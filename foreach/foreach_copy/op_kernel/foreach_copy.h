@@ -43,8 +43,8 @@ private:
     __aicore__ inline void ParseTilingData(const ForeachCommonTilingData* tilingData);
     __aicore__ inline void SingleTensorProcess(int64_t dataCount, LocalTensor<float>& float32Tensor);
     __aicore__ inline void CopyIn(uint16_t index, int64_t dataCount, bool isRemainder);
-    __aicore__ inline void ComputeAndCopyOut(
-        uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder);
+    __aicore__ inline void ComputeAndCopyOut(uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor,
+                                             bool isRemainder);
     __aicore__ inline __gm__ T* GetTensorAddr(uint16_t index, GM_ADDR tensorPtr);
 
 private:
@@ -62,10 +62,10 @@ private:
     // tiling params
     uint64_t inputsTensorUbSize = 0;
     const int64_t* tensorDataCountList = nullptr;
-    uint16_t tensorStart = {0};
-    uint16_t tensorEnd = {0};
     int64_t tensorStartOffset = {0};
     int64_t tensorEndOffset = {0};
+    uint16_t tensorStart = {0};
+    uint16_t tensorEnd = {0};
 
     TQue<QuePosition::VECIN, 1> float32Queue;
 
@@ -73,8 +73,8 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void ForeachCopyND<T>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData)
+__aicore__ inline void ForeachCopyND<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
+                                              const ForeachCommonTilingData* tilingData)
 {
     blockIdx = GetBlockIdx();
     inTensorsPtr = x;
@@ -91,19 +91,19 @@ __aicore__ inline void ForeachCopyND<T>::Process()
     LocalTensor<float> float32Tensor;
 
     for (uint16_t i = tensorStart; i <= tensorEnd; i++) {
-        int64_t cursorStart = 0;
+        int64_t cursorStart_2 = 0;
         int64_t cursorEnd = tensorDataCountList[i] - 1;
         int64_t dataCount = 0;
         if (i == tensorStart) {
-            cursorStart = tensorStartOffset;
+            cursorStart_2 = tensorStartOffset;
         }
         if (i == tensorEnd) {
             cursorEnd = tensorEndOffset;
         }
 
-        dataCount = cursorEnd - cursorStart + 1;
-        inTensorsGM.SetGlobalBuffer(GetTensorAddr(i, inTensorsPtr) + cursorStart);
-        outTensorsGM.SetGlobalBuffer(GetTensorAddr(i, outTensorsPtr) + cursorStart);
+        dataCount = cursorEnd - cursorStart_2 + 1;
+        inTensorsGM.SetGlobalBuffer(GetTensorAddr(i, inTensorsPtr) + cursorStart_2);
+        outTensorsGM.SetGlobalBuffer(GetTensorAddr(i, outTensorsPtr) + cursorStart_2);
         SingleTensorProcess(dataCount, float32Tensor);
     }
 }
@@ -157,8 +157,8 @@ __aicore__ inline void ForeachCopyND<T>::CopyIn(uint16_t index, int64_t dataCoun
 }
 
 template <typename T>
-__aicore__ inline void ForeachCopyND<T>::ComputeAndCopyOut(
-    uint16_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder)
+__aicore__ inline void ForeachCopyND<T>::ComputeAndCopyOut(uint16_t index, int64_t dataCount,
+                                                           LocalTensor<float>& float32Tensor, bool isRemainder)
 {
     LocalTensor<T> dataLocal = dataQueue.DeQue<T>();
 

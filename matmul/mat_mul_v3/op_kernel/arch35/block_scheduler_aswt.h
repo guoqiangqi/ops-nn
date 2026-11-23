@@ -25,16 +25,11 @@ namespace Gemm {
 namespace Block {
 constexpr uint16_t A_FULL_LOAD_MODE = 1;
 constexpr uint16_t B_FULL_LOAD_MODE = 2;
-constexpr int64_t FP32_K_SWITCH_THRESHOLD = 268435456; // 1024 * 32 * 8192
-constexpr int64_t FP32_SPLIT_K_THRESHOLD1 = 1024;
-constexpr int64_t FP32_SPLIT_K_THRESHOLD2 = 8192;
+constexpr int64_t FP32_K_SWITCH_BASE = 268435456; // 1024 * 32 * 8192
+constexpr int64_t FP32_SPLIT_K_BASE1 = 1024;
+constexpr int64_t FP32_SPLIT_K_BASE2 = 8192;
 
-template <
-    class ProblemShape_,
-    class L1TileShape_,
-    class L0TileShape_,
-    int64_t FullLoadMode_ = 0
->
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, int64_t FullLoadMode_ = 0>
 class BlockSchedulerAswtBuiltIn {
 public:
     int64_t mTileNum_{0};
@@ -75,7 +70,7 @@ public:
     int64_t baseM_{0};
     int64_t baseN_{0};
     int64_t baseK_{0};
-    uint8_t isHf32_{0};
+    uint8_t mmadParam_{0};
     uint8_t l1BuferNum_{0};
     uint8_t l0cDB_{1};
     uint8_t ubDB_{1};
@@ -104,8 +99,8 @@ public:
     };
 
 public:
-    __aicore__ inline BlockSchedulerAswtBuiltIn(
-        const ProblemShape& shape, int64_t blockIdx, int64_t blockNum, const Params& params, bool isFp32=false, bool isNdFormat=true)
+    __aicore__ inline BlockSchedulerAswtBuiltIn(const ProblemShape& shape, int64_t blockIdx, int64_t blockNum,
+                                                const Params& params, bool isFp32 = false, bool isNdFormat = true)
         : blockIdx_(blockIdx), blockNum_(blockNum), isFp32_(isFp32), isNdFormat_(isNdFormat)
     {
         k_ = shape.k;
@@ -117,7 +112,7 @@ public:
         baseM_ = params.tilingData->baseM;
         baseN_ = params.tilingData->baseN;
         baseK_ = params.tilingData->baseK;
-        isHf32_ = params.tilingData->isHf32;
+        mmadParam_ = params.tilingData->mmadParam; // 非__FIXED_POINT_ONLY_CUBE_TO_L0C__场景mmadParam代表isHf32Flag
         l1BuferNum_ = params.tilingData->l1BufferNum;
         l0cDB_ = params.tilingData->l0cDB;
         ubDB_ = params.tilingData->ubDB;
@@ -142,9 +137,9 @@ public:
         srcNdStride_ = params.tilingData->srcNdStride;
         isSlice_ = srcNdStride_ != 1 && sliceM_ != 0;
         blkK_ = k_;
-        int64_t fp32SplitKThreshold = k_ > FP32_K_SWITCH_THRESHOLD ? FP32_SPLIT_K_THRESHOLD2 : FP32_SPLIT_K_THRESHOLD1;
+        int64_t fp32SplitKThreshold = k_ > FP32_K_SWITCH_BASE ? FP32_SPLIT_K_BASE2 : FP32_SPLIT_K_BASE1;
         // 连续且非全载场景切K
-        if (!isSlice_ && isFp32_ && !isHf32_ && isNdFormat_ && k_ > fp32SplitKThreshold && FullLoadMode_ == 0) {
+        if (!isSlice_ && isFp32_ && !mmadParam_ && isNdFormat_ && k_ > fp32SplitKThreshold && FullLoadMode_ == 0) {
             isSplitSingleK_ = true;
             splitSingleK_ = fp32SplitKThreshold;
             splitSingleKRound_ = k_ / fp32SplitKThreshold;
@@ -165,35 +160,19 @@ public:
         tailWindow_ = mTileNum_ - mainRow_ * mainWindow_;
     }
 
-    __aicore__ inline void DisableSplitSingleK()
-    {
-        isSplitSingleK_ = false;
-    }
+    __aicore__ inline void DisableSplitSingleK() { isSplitSingleK_ = false; }
 
-    __aicore__ inline int64_t GetTileNum()
-    {
-        return tileNum_ * batch_;
-    }
+    __aicore__ inline int64_t GetTileNum() { return tileNum_ * batch_; }
 
-    __aicore__ inline bool Gethf32Flag()
-    {
-        return isHf32_ > 0;
-    }
+    __aicore__ inline bool GetHf32Flag() { return mmadParam_ > 0; }
 
-    __aicore__ inline uint64_t GetL1BuferNum_()
-    {
-        return static_cast<uint64_t>(l1BuferNum_);
-    }
+    __aicore__ inline uint8_t GetShiftValue() { return static_cast<uint8_t>(mmadParam_); }
 
-    __aicore__ inline bool GetL0cDB()
-    {
-        return l0cDB_ > 1;
-    }
+    __aicore__ inline uint64_t GetL1BuferNum_() { return static_cast<uint64_t>(l1BuferNum_); }
 
-    __aicore__ inline bool GetUbDB()
-    {
-        return ubDB_ > 1;
-    }
+    __aicore__ inline bool GetL0cDB() { return l0cDB_ > 1; }
+
+    __aicore__ inline bool GetUbDB() { return ubDB_ > 1; }
 
     __aicore__ inline bool GetAL2CacheDisable()
     {
@@ -217,13 +196,9 @@ public:
         return {mL1NormCnt_, mL1TailMain_, nL1NormCnt_, nL1TailMain_};
     }
 
-    __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape() {
-        return {mL1_, nL1_, kL1_, 1};
-    }
+    __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape() { return {mL1_, nL1_, kL1_, 1}; }
 
-    __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL0Shape() {
-        return {baseM_, baseN_, baseK_, 1};
-    }
+    __aicore__ inline Shape<int64_t, int64_t, int64_t, int64_t> GetTileL0Shape() { return {baseM_, baseN_, baseK_, 1}; }
 
     __aicore__ inline int64_t GetBlockNum(ProblemShape shape, int64_t blockNum)
     {
@@ -252,6 +227,9 @@ public:
         }
         int64_t splitBlkM = CeilDiv(blkM, mTailCnt_);
         int64_t splitBlkN = CeilDiv(blkN, nTailCnt_);
+        if (isSlice_) {
+            splitBlkM = CeilAlign(splitBlkM, sliceM_);
+        }
         int64_t mSplitIdx = (blockIdx_ % tailCnt_) % mTailCnt_;
         int64_t nSplitIdx = (blockIdx_ % tailCnt_) / mTailCnt_;
         mSplitOffset_ = mSplitIdx * splitBlkM;
@@ -265,7 +243,8 @@ public:
     }
 
     template <CubeFormat LayoutB = CubeFormat::ND, bool TransB_ = false, class B_T>
-    __aicore__ inline BlockL1L0Shape GetBlockShape(int64_t tileIdx, int64_t mOffset, int64_t nOffset, int64_t kOffset=0)
+    __aicore__ inline BlockL1L0Shape GetBlockShape(int64_t tileIdx, int64_t mOffset, int64_t nOffset,
+                                                   int64_t kOffset = 0)
     {
         UpdateMNTileIdx(tileIdx);
         int64_t blkM = mL1_;
@@ -297,6 +276,9 @@ public:
         // SplitM and SplitN
         int64_t splitBlkM = CeilDiv(blkM, mTailCnt_);
         int64_t splitBlkN = CeilDiv(blkN, nTailCnt_);
+        if (isSlice_) {
+            splitBlkM = CeilAlign(splitBlkM, sliceM_);
+        }
         if constexpr (LayoutB == CubeFormat::NZ) {
             splitBlkN = Align(splitBlkN, nAlignSize);
             nTailCnt_ = CeilDiv(blkN, splitBlkN);
@@ -326,6 +308,9 @@ public:
         int64_t nOffset = nTileIdx_ * nL1_ + nSplitOffset_;
         int64_t ndNum = mL1_ > sliceM_ ? mL1_ / sliceM_ : 1;
         int64_t mOffsetNonContiguous = mTileIdx_ * (ndNum * (srcNdStride_ / k_)) + mSplitOffset_;
+        if (isSlice_) {
+            mOffsetNonContiguous += mSplitOffset_ / sliceM_ * (srcNdStride_ / k_ - sliceM_);
+        }
         if (mTileIdx_ > mL1NormCnt_) {
             mOffset = mL1NormCnt_ * mL1_ + (mTileIdx_ - mL1NormCnt_) * mL1TailMain_ + mSplitOffset_;
         }
@@ -369,10 +354,7 @@ public:
         return {mOffset, nOffset, kOffset, batchIdx};
     }
 
-    __aicore__ inline Shape<int64_t, int64_t> GetSplitOffset()
-    {
-        return {mSplitOffset_, nSplitOffset_};
-    }
+    __aicore__ inline Shape<int64_t, int64_t> GetSplitOffset() { return {mSplitOffset_, nSplitOffset_}; }
 
 private:
     __aicore__ inline void UpdateMNTileIdx(int64_t tmpIdx)
@@ -402,58 +384,24 @@ private:
     }
 };
 
-template <
-    class ProblemShape_,
-    class L1TileShape_,
-    class L0TileShape_,
-    bool TransA_,
-    bool TransB_>
-struct BlockSchedulerSelector<
-    ProblemShape_,
-    L1TileShape_,
-    L0TileShape_,
-    Cmct::Gemm::BuiltInAswtScheduler<>,
-    TransA_,
-    TransB_
-> {
-  using SchedulerOp = BlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_>;
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::BuiltInAswtScheduler<>, TransA_,
+                              TransB_> {
+    using SchedulerOp = BlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_>;
 };
 
-template <
-    class ProblemShape_,
-    class L1TileShape_,
-    class L0TileShape_,
-    bool TransA_,
-    bool TransB_>
-struct BlockSchedulerSelector<
-    ProblemShape_,
-    L1TileShape_,
-    L0TileShape_,
-    Cmct::Gemm::BuiltInAswtScheduler<B_FULL_LOAD_MODE>,
-    TransA_,
-    TransB_
-> {
-  using SchedulerOp = BlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_, B_FULL_LOAD_MODE>;
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_,
+                              Cmct::Gemm::BuiltInAswtScheduler<B_FULL_LOAD_MODE>, TransA_, TransB_> {
+    using SchedulerOp = BlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_, B_FULL_LOAD_MODE>;
 };
 
-template <
-    class ProblemShape_,
-    class L1TileShape_,
-    class L0TileShape_,
-    bool TransA_,
-    bool TransB_>
-struct BlockSchedulerSelector<
-    ProblemShape_,
-    L1TileShape_,
-    L0TileShape_,
-    Cmct::Gemm::BuiltInAswtScheduler<A_FULL_LOAD_MODE>,
-    TransA_,
-    TransB_
-> {
-  using SchedulerOp = BlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_, A_FULL_LOAD_MODE>;
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_,
+                              Cmct::Gemm::BuiltInAswtScheduler<A_FULL_LOAD_MODE>, TransA_, TransB_> {
+    using SchedulerOp = BlockSchedulerAswtBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_, A_FULL_LOAD_MODE>;
 };
 
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

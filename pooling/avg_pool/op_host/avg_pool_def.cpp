@@ -12,17 +12,15 @@
  * \file avg_pool_def.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
-
 class AvgPool : public OpDef {
 public:
-    const std::vector<ge::DataType> AvgPoolXDataType = {
-        ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
-    const std::vector<ge::Format> AvgPoolXFormat = {
-        ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
-    explicit AvgPool(const char *name) : OpDef(name)
+    const std::vector<ge::DataType> AvgPoolXDataType = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
+    const std::vector<ge::Format> AvgPoolXFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    explicit AvgPool(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -48,9 +46,12 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "avg_pool_apt");
-        this->AICore().AddConfig("ascend950", aiCoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aiCoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aiCoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aiCoreConfig);
+        this->AICore().AddConfig("ascend5162", aiCoreConfig);
     }
 };
 
 OP_ADD(AvgPool);
-}  // namespace ops
+} // namespace ops

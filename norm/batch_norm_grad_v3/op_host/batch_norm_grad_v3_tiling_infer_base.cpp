@@ -20,6 +20,14 @@
 
 using namespace ge;
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成E89999/EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "BatchNormGradV3", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 constexpr int64_t VL_DOUBLE = 2;
 
 void BatchNormGradV3InferBase::Reset()
@@ -71,15 +79,19 @@ void BatchNormGradV3InferBase::CalcBasicInfo()
         bytesPerWeight_ = FLOAT16_BYTES;
     }
 
-    OP_LOGD(
-        context_->GetNodeName(), "aTileBase_: %ld, bytesPerDy_: %ld, bytesPerWeight_: %ld,bytesPerRunningVar_: %ld.",
-        aTileBase_, bytesPerDy_, bytesPerWeight_, bytesPerRunningVar_);
+    OP_LOGD(context_->GetNodeName(),
+            "aTileBase_: %ld, bytesPerDy_: %ld, bytesPerWeight_: %ld, bytesPerRunningVar_: %ld.", aTileBase_,
+            bytesPerDy_, bytesPerWeight_, bytesPerRunningVar_);
 }
 
 ge::graphStatus BatchNormGradV3InferBase::GetPlatformInfo()
 {
     auto compileInfo = static_cast<const BatchNormGradV3CompileInfo*>(context_->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr,
+                ReportTilingStageError(
+                    context_->GetNodeName(),
+                    "GetPlatformInfo: compile info is null; check the SoC-specific OPP package and its loading logs"),
+                return ge::GRAPH_FAILED);
     blockSize_ = compileInfo->blockSize;
     vlFp32_ = compileInfo->vlFp32;
     vlFp16_ = vlFp32_ * VL_DOUBLE;
@@ -103,42 +115,58 @@ ge::graphStatus BatchNormGradV3InferBase::GetPlatformInfo()
 ge::graphStatus BatchNormGradV3InferBase::GetShapeAttrsInfo()
 {
     if (context_ == nullptr) {
-        OP_LOGE("BatchNormGradV3InferBase", "TilingContext is nullptr.");
+        ReportTilingStageError("BatchNormGradV3",
+                               "GetShapeAttrsInfo: TilingContext is null; the tiling framework contract is broken");
         return ge::GRAPH_FAILED;
     }
 
+    OP_TILING_CHECK(ParseBatchNormGradV3OutputMask(context_, outputMask_) != ge::GRAPH_SUCCESS, ,
+                    return ge::GRAPH_FAILED);
+
     auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    OP_CHECK_IF(
+        attrs == nullptr,
+        ReportTilingStageError(context_->GetNodeName(),
+                               "GetShapeAttrsInfo: GetAttrs() returned null; check the TilingContext construction"),
+        return ge::GRAPH_FAILED);
 
     const bool* isTrainingPtr = attrs->GetBool(0);
     bool isTraining = (isTrainingPtr == nullptr) ? true : *isTrainingPtr;
-    OP_TILING_CHECK(
-        isTraining == true, OP_LOGI(context_->GetNodeName(), "This node only support inference."),
-        return ge::GRAPH_PARAM_INVALID);
+    OP_TILING_CHECK(isTraining == true, OP_LOGI(context_->GetNodeName(), "This node only support inference."),
+                    return ge::GRAPH_PARAM_INVALID);
 
     const float* epsilonPtr = attrs->GetFloat(PARAM_ATTRS_EPSILON_INDEX);
     epsilon_ = (epsilonPtr == nullptr) ? DEFAULT_EPSILON_VAL : *epsilonPtr;
 
     auto ret = GetDyInfo();
-    OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS, OP_LOGW(context_->GetNodeName(), "GetShapeAttrsInfo failed."), return ret);
+    OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS, OP_LOGW(context_->GetNodeName(), "GetShapeAttrsInfo failed."),
+                    return ret);
 
-    OP_TILING_CHECK(
-        GetWeightRunningVarDxInfo() != ge::GRAPH_SUCCESS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Inputs are invalid."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(GetWeightRunningVarDxInfo() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Inputs are invalid."), return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(
-        CheckInputValid() != ge::GRAPH_SUCCESS,
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Inputs are invalid."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(CheckInputValid() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Inputs are invalid."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus BatchNormGradV3InferBase::GetDyInfo()
 {
     auto dyDesc = context_->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
+    OP_CHECK_IF(
+        dyDesc == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dy",
+                                                 "the input desc of required input dy is missing in the tiling "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     dyDtype_ = dyDesc->GetDataType();
     auto dyShape = context_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dyShape);
+    OP_CHECK_IF(
+        dyShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dy",
+                                                 "the input shape of required input dy is missing in the tiling "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     auto dyStorageShape = dyShape->GetStorageShape();
     dyDimNum_ = dyStorageShape.GetDimNum();
 
@@ -146,8 +174,8 @@ ge::graphStatus BatchNormGradV3InferBase::GetDyInfo()
     if (dyFormat_ == FORMAT_NHWC) {
         OP_CHECK_IF(
             dyDimNum_ != DIM_NUM_4,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "dy",
-                std::to_string(dyDimNum_).c_str(), "dy should be 4D with NHWC format"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "dy", std::to_string(dyDimNum_).c_str(),
+                                                     "dy should be 4D with NHWC format"),
             return ge::GRAPH_FAILED);
         fusedALen_ = dyStorageShape.GetDim(DIM_3);
         fusedB0Len_ = dyStorageShape.GetDim(DIM_0) * dyStorageShape.GetDim(DIM_1) * dyStorageShape.GetDim(DIM_2);
@@ -155,31 +183,33 @@ ge::graphStatus BatchNormGradV3InferBase::GetDyInfo()
     } else if (dyFormat_ == FORMAT_NDHWC) {
         OP_CHECK_IF(
             dyDimNum_ != DIM_NUM_5,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "dy",
-                std::to_string(dyDimNum_).c_str(), "dy should be 5D with NDHWC format"),
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "dy", std::to_string(dyDimNum_).c_str(),
+                                                     "dy should be 5D with NDHWC format"),
             return ge::GRAPH_FAILED);
         fusedALen_ = dyStorageShape.GetDim(DIM_4);
         fusedB0Len_ = dyStorageShape.GetDim(DIM_0) * dyStorageShape.GetDim(DIM_1) * dyStorageShape.GetDim(DIM_2) *
                       dyStorageShape.GetDim(DIM_3);
         fusedB1Len_ = 1;
     } else if (dyFormat_ == FORMAT_NCHW) {
-        OP_CHECK_IF(dyDimNum_ != DIM_NUM_4,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "dy",
-                std::to_string(dyDimNum_).c_str(), "dy should be 4D with NCHW format"),
+        OP_CHECK_IF(
+            dyDimNum_ != DIM_NUM_4,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "dy", std::to_string(dyDimNum_).c_str(),
+                                                     "dy should be 4D with NCHW format"),
             return ge::GRAPH_FAILED);
-        fusedB0Len_ = dyStorageShape.GetDim(DIM_0);
-        fusedALen_ = dyStorageShape.GetDim(DIM_1);
         fusedB1Len_ = dyStorageShape.GetDim(DIM_2) * dyStorageShape.GetDim(DIM_3);
-    } else if (dyFormat_ == FORMAT_NCDHW) {
-        OP_CHECK_IF(dyDimNum_ != DIM_NUM_5,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "dy",
-                std::to_string(dyDimNum_).c_str(), "dy should be 5D with NCDHW format"),
-            return ge::GRAPH_FAILED);
-        fusedB0Len_ = dyStorageShape.GetDim(DIM_0);
         fusedALen_ = dyStorageShape.GetDim(DIM_1);
+        fusedB0Len_ = dyStorageShape.GetDim(DIM_0);
+    } else if (dyFormat_ == FORMAT_NCDHW) {
+        OP_CHECK_IF(
+            dyDimNum_ != DIM_NUM_5,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "dy", std::to_string(dyDimNum_).c_str(),
+                                                     "dy should be 5D with NCDHW format"),
+            return ge::GRAPH_FAILED);
         fusedB1Len_ = dyStorageShape.GetDim(DIM_2) * dyStorageShape.GetDim(DIM_3) * dyStorageShape.GetDim(DIM_4);
+        fusedALen_ = dyStorageShape.GetDim(DIM_1);
+        fusedB0Len_ = dyStorageShape.GetDim(DIM_0);
     } else {
-        OP_LOGI(context_->GetNodeName(), "batch norm grad infer only support format NCHW/NCDHW/NHWC/HCDHW.");
+        OP_LOGI(context_->GetNodeName(), "batch norm grad infer only support format NCHW/NCDHW/NHWC/NDHWC.");
         return ge::GRAPH_PARAM_INVALID;
     }
 
@@ -195,28 +225,57 @@ ge::graphStatus BatchNormGradV3InferBase::GetDyInfo()
 ge::graphStatus BatchNormGradV3InferBase::GetWeightRunningVarDxInfo()
 {
     auto weightTensorDesc = context_->GetInputDesc(PARAM_INPUT_WEIGHT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, weightTensorDesc);
+    OP_CHECK_IF(
+        weightTensorDesc == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "weight",
+                                                 "the input desc of required input weight is missing in the tiling "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     weightDtype_ = weightTensorDesc->GetDataType();
     auto weightTensorShape = context_->GetInputShape(PARAM_INPUT_WEIGHT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, weightTensorShape);
+    OP_CHECK_IF(
+        weightTensorShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "weight",
+                                                 "the input shape of required input weight is missing in the tiling "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     auto weightTensorStorageShape = weightTensorShape->GetStorageShape();
     weightDimNum_ = weightTensorStorageShape.GetDimNum();
     weightDimLen_ = weightTensorStorageShape.GetDim(0);
 
     auto runningVarTensorDesc = context_->GetInputDesc(PARAM_INPUT_RUNNINGVAR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, runningVarTensorDesc);
+    OP_CHECK_IF(runningVarTensorDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context_->GetNodeName(), "running_var",
+                    "the input desc of required input running_var is missing in the tiling context; check that the "
+                    "graph node provides all required inputs"),
+                return ge::GRAPH_FAILED);
     runningVarDtype_ = runningVarTensorDesc->GetDataType();
     auto runningVarTensorShape = context_->GetInputShape(PARAM_INPUT_RUNNINGVAR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, runningVarTensorShape);
+    OP_CHECK_IF(runningVarTensorShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context_->GetNodeName(), "running_var",
+                    "the input shape of required input running_var is missing in the tiling context; check that the "
+                    "graph node provides all required inputs"),
+                return ge::GRAPH_FAILED);
     auto runningVarTensorStorageShape = runningVarTensorShape->GetStorageShape();
     runningVarDimNum_ = runningVarTensorStorageShape.GetDimNum();
     runningVarDimLen_ = runningVarTensorStorageShape.GetDim(0);
 
     auto dxTensorDesc = context_->GetOutputDesc(PARAM_OUTPUT_DX_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dxTensorDesc);
+    OP_CHECK_IF(
+        dxTensorDesc == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dx",
+                                                 "the output desc of required output dx is missing in the tiling "
+                                                 "context; check that the graph node provides all required outputs"),
+        return ge::GRAPH_FAILED);
     dxDtype_ = dxTensorDesc->GetDataType();
     auto dxTensorShape = context_->GetOutputShape(PARAM_OUTPUT_DX_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dxTensorShape);
+    OP_CHECK_IF(dxTensorShape == nullptr,
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "the output shape of dx is missing in the tiling context; check that InferShape "
+                                       "executed and the framework propagated the output shapes"),
+                return ge::GRAPH_FAILED);
     auto dxTensorStorageShape = dxTensorShape->GetStorageShape();
     dxDimNum_ = dxTensorStorageShape.GetDimNum();
 
@@ -225,12 +284,12 @@ ge::graphStatus BatchNormGradV3InferBase::GetWeightRunningVarDxInfo()
 
 ge::graphStatus BatchNormGradV3InferBase::CheckInputValid()
 {
-    OP_CHECK_IF(
-        dyDtype_ != dxDtype_,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dy and dx",
-            (Ops::Base::ToString(dyDtype_) + " and " + Ops::Base::ToString(dxDtype_)).c_str(),
-            "dy and dx should have the same dtype"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dyDtype_ != dxDtype_,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context_->GetNodeName(), "dy and dx",
+                    (Ops::Base::ToString(dyDtype_) + " and " + Ops::Base::ToString(dxDtype_)).c_str(),
+                    "dy and dx should have the same dtype"),
+                return ge::GRAPH_FAILED);
 
     bool inputDtypeValid = false;
     for (uint32_t i = 0; i < validInputDtypes.size(); i++) {
@@ -244,45 +303,41 @@ ge::graphStatus BatchNormGradV3InferBase::CheckInputValid()
 
     OP_CHECK_IF(
         !inputDtypeValid,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dy, weight and running_var",
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context_->GetNodeName(), "dy, weight and running_var",
             (Ops::Base::ToString(dyDtype_) + ", " + Ops::Base::ToString(weightDtype_) + " and " +
-             Ops::Base::ToString(runningVarDtype_)).c_str(),
+             Ops::Base::ToString(runningVarDtype_))
+                .c_str(),
             "The dtypes of dy, weight and running_var are not within the supported (all float, all bf16, all fp16, "
             "(fp16, float, float), (bf16, float, float), (fp16, fp16, float) or (bf16, bf16, float)) combination "
             "range"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        !(weightDimNum_ == runningVarDimNum_ && weightDimNum_ == 1),
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            context_->GetNodeName(), "weight and running_var",
-            (std::to_string(weightDimNum_) + " and " + std::to_string(runningVarDimNum_)).c_str(),
-            "The Shapes of weight and running_var must be 1D"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!(weightDimNum_ == runningVarDimNum_ && weightDimNum_ == 1),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context_->GetNodeName(), "weight and running_var",
+                    (std::to_string(weightDimNum_) + " and " + std::to_string(runningVarDimNum_)).c_str(),
+                    "The Shapes of weight and running_var must be 1D"),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        (dyDimNum_ != dxDimNum_),
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            context_->GetNodeName(), "dy and dx",
-            (std::to_string(dyDimNum_) + " and " + std::to_string(dxDimNum_)).c_str(),
-            "The shape dims of dy and dx must be the same"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        !(weightDimLen_ == runningVarDimLen_ && weightDimLen_ == fusedALen_),
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            context_->GetNodeName(), "weight, running_var and dy",
-            (std::to_string(dyDimNum_) + ", " + std::to_string(dxDimNum_) + " and " + std::to_string(dyDimNum_))
-                .c_str(),
-            "The number of elements of weight and running_var must be the same as the C-dimension of paremeter dy, "
-            "where C is the 1st axis of dy"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((dyDimNum_ != dxDimNum_),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context_->GetNodeName(), "dy and dx",
+                    (std::to_string(dyDimNum_) + " and " + std::to_string(dxDimNum_)).c_str(),
+                    "The shape dims of dy and dx must be the same"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!(weightDimLen_ == runningVarDimLen_ && weightDimLen_ == fusedALen_),
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                    context_->GetNodeName(), "weight, running_var and dy",
+                    ("(weight=" + std::to_string(weightDimLen_) + ", running_var=" + std::to_string(runningVarDimLen_) +
+                     ", dy channel=" + std::to_string(fusedALen_) + ")")
+                        .c_str(),
+                    "The lengths of weight and running_var must equal the channel dimension of dy"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus BatchNormGradV3InferBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus BatchNormGradV3InferBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus BatchNormGradV3InferBase::GetWorkspaceSize()
 {

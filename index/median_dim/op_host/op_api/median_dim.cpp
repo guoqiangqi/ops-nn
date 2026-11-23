@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "median_dim.h"
+#include "index/common/op_api/median_dim.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
@@ -22,20 +22,22 @@ namespace l0op {
 
 OP_TYPE_REGISTER(MedianDim);
 
-static const std::tuple<aclTensor*, aclTensor*> MedianDimAiCore(const aclTensor *self, int64_t dim, bool keepDim,
-                                                         aclTensor *valuesOut, aclTensor *indicesOut, 
-                                                         aclOpExecutor *executor) {
+static const std::tuple<aclTensor*, aclTensor*> MedianDimAiCore(const aclTensor* self, int64_t dim, bool keepDim,
+                                                                aclTensor* valuesOut, aclTensor* indicesOut,
+                                                                aclOpExecutor* executor)
+{
     L0_DFX(MedianDimAiCore, self, dim, keepDim, valuesOut, indicesOut);
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MedianDim, OP_INPUT(self), OP_OUTPUT(valuesOut, indicesOut), OP_ATTR(dim, keepDim));
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MedianDim, OP_INPUT(self), OP_OUTPUT(valuesOut, indicesOut),
+                                           OP_ATTR(dim, keepDim));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MedianDimAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_WITHOUT_REPORT(ret, "MedianDim ADD_TO_LAUNCHER_LIST_AICORE failed, ret: %d.", ret);
         return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
     }
     return std::tuple<aclTensor*, aclTensor*>(valuesOut, indicesOut);
 }
 
-static bool MedianDimInferShape(const op::Shape &selfShape, int64_t dim,
-                         bool keepDims, op::Shape &reduceShape) {
+static bool MedianDimInferShape(const op::Shape& selfShape, int64_t dim, bool keepDims, op::Shape& reduceShape)
+{
     int64_t reduceDim = 1;
     for (size_t i = 0; i < selfShape.GetDimNum(); i++) {
         if (keepDims) {
@@ -53,12 +55,21 @@ static bool MedianDimInferShape(const op::Shape &selfShape, int64_t dim,
     return true;
 }
 
-const std::tuple<aclTensor*, aclTensor*> MedianDim(const aclTensor *self, int64_t dim, bool keepDim, aclOpExecutor *executor) {
+const std::tuple<aclTensor*, aclTensor*> MedianDim(const aclTensor* self, int64_t dim, bool keepDim,
+                                                   aclOpExecutor* executor)
+{
     op::Shape reduceShape;
     MedianDimInferShape(self->GetViewShape(), dim, keepDim, reduceShape);
     auto values = executor->AllocTensor(reduceShape, self->GetDataType());
+    if (values == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "MedianDim AllocTensor for values failed.");
+        return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
+    }
     auto indices = executor->AllocTensor(reduceShape, DataType::DT_INT32);
+    if (indices == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "MedianDim AllocTensor for indices failed.");
+        return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
+    }
     return MedianDimAiCore(self, dim, keepDim, values, indices, executor);
 }
-}  // namespace l0op
- 
+} // namespace l0op

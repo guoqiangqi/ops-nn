@@ -12,8 +12,8 @@
  * \file any_value.h
  */
 
-#ifndef OPS_NN_DEV_TESTS_UT_COMMON_ANY_VALUE_H
-#define OPS_NN_DEV_TESTS_UT_COMMON_ANY_VALUE_H
+#ifndef OPS_NN_TESTS_UT_COMMON_ANY_VALUE_H
+#define OPS_NN_TESTS_UT_COMMON_ANY_VALUE_H
 
 #include <memory>
 #include <cstdint>
@@ -28,8 +28,7 @@ namespace Ops {
 namespace NN {
 class AnyValue {
 public:
-    enum ValueType
-    {
+    enum ValueType {
         VT_STRING = 1,
         VT_FLOAT = 2,
         VT_BOOL = 3,
@@ -42,17 +41,15 @@ public:
         VT_LIST_INT = static_cast<int32_t>(VT_LIST_BASE) + static_cast<int32_t>(VT_INT),
     };
 
-    AnyValue(ValueType type, const std::shared_ptr<void>& valuePtr) : type_(type), valuePtr_(valuePtr)
-    {}
+    AnyValue(ValueType type, const std::shared_ptr<void>& valuePtr) : type_(type), valuePtr_(valuePtr) {}
     ~AnyValue() = default;
-    AnyValue(const AnyValue& anyValue) : type_(anyValue.type_), valuePtr_(anyValue.valuePtr_)
-    {}
+    AnyValue(const AnyValue& anyValue) : type_(anyValue.type_), valuePtr_(anyValue.valuePtr_) {}
 
-    template<typename T>
+    template <typename T>
     static inline AnyValue CreateFrom(const T& value);
 
     template <typename T>
-    void SetAttr(const std::string &item, T& faker) const
+    void SetAttr(const std::string& item, T& faker) const
     {
         switch (type_) {
             case ValueType::VT_BOOL:
@@ -153,4 +150,4 @@ inline AnyValue AnyValue::CreateFrom<std::vector<std::vector<int64_t>>>(const st
 }
 } // namespace NN
 } // namespace Ops
-#endif // OPS_NN_DEV_TESTS_UT_COMMON_ANY_VALUE_H
+#endif // OPS_NN_TESTS_UT_COMMON_ANY_VALUE_H

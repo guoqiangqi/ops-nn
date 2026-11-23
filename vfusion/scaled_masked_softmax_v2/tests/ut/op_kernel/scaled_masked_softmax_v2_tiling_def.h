@@ -51,14 +51,16 @@ struct ScaledMaskedSoftmaxV2TilingData {
     uint64_t lineTailIter;
     uint64_t lineLastTailIter;
 
+    uint64_t softmaxBuffSize;
+
     SoftMaxTiling softmaxTilingData;
 };
 
 #pragma pack()
 
-#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
-    __ubuf__ tilingStruct* tilingDataPointer =                              \
-        reinterpret_cast<__ubuf__ tilingStruct*>((__ubuf__ uint8_t*)(tilingPointer));
+#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer)              \
+    __ubuf__ tilingStruct* tilingDataPointer = reinterpret_cast<__ubuf__ tilingStruct*>( \
+        (__ubuf__ uint8_t*)(tilingPointer));
 
 #define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
@@ -92,5 +94,6 @@ struct ScaledMaskedSoftmaxV2TilingData {
     (tilingData).iterTailCore = tilingDataPointer->iterTailCore;                         \
     (tilingData).lineTailIter = tilingDataPointer->lineTailIter;                         \
     (tilingData).lineLastTailIter = tilingDataPointer->lineLastTailIter;                 \
+    (tilingData).softmaxBuffSize = tilingDataPointer->softmaxBuffSize;                   \
     (tilingData).softmaxTilingData = tilingDataPointer->softmaxTilingData;
 #endif

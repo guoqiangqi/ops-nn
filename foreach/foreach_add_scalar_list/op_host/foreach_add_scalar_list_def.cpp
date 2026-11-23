@@ -14,6 +14,7 @@
  */
 
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class ForeachAddScalarList : public OpDef {
@@ -47,14 +48,12 @@ public:
             .AutoContiguous();
 
         OpAICoreConfig regbaseCfg;
-        regbaseCfg.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_add_scalar_list_apt");
-        this->AICore().AddConfig("ascend950", regbaseCfg);
+        regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, regbaseCfg);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, regbaseCfg);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, regbaseCfg);
 
-        this->AICore().AddConfig("ascend910_93");
-        this->AICore().AddConfig("ascend910b");
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_2201);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
@@ -74,11 +73,10 @@ private:
         std::vector<ge::DataType> tensor_dtype_list_kirin = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32};
         std::vector<ge::Format> format_list_kirin(tensor_dtype_list_kirin.size(), ge::FORMAT_ND);
         std::vector<ge::DataType> scalar_dtype_list_kirin;
-        std::for_each(
-            tensor_dtype_list_kirin.cbegin(), tensor_dtype_list_kirin.cend(),
-            [&scalar_dtype_list_kirin](ge::DataType dtype) {
-                scalar_dtype_list_kirin.push_back(DtypeTensor2Scalar(dtype));
-            });
+        std::for_each(tensor_dtype_list_kirin.cbegin(), tensor_dtype_list_kirin.cend(),
+                      [&scalar_dtype_list_kirin](ge::DataType dtype) {
+                          scalar_dtype_list_kirin.push_back(DtypeTensor2Scalar(dtype));
+                      });
         config_kirin.Input("x")
             .ParamType(DYNAMIC)
             .DataType(tensor_dtype_list_kirin)

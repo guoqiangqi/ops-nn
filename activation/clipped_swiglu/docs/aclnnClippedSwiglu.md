@@ -1,29 +1,37 @@
 # aclnnClippedSwiglu
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/clipped_swiglu)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |    ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |    ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算。本接口相较于aclnnSwiGlu，新增了部分输入参数：groupIndex、alpha、limit、bias、interleaved，用于支持GPT-OSS模型使用的变体SwiGlu以及MoE模型使用的分组场景。
+- 接口功能：带截断的Swish门控线性单元激活函数，实现x的SwiGLU计算。本接口相较于aclnnSwiGlu，新增了部分输入参数：groupIndex、alpha、limit、bias、interleaved，用于支持GPT-OSS模型使用的变体SwiGLU以及MoE模型使用的分组场景。
 
-- 计算公式：  
+- 计算公式：
 
-  对给定的输入张量 x ，其维度为[a,b,c,d,e,f,g…]，aclnnClippedSwiglu对其进行以下计算：
+  对给定的输入张量x，其维度为[a,b,c,d,e,f,g…]，aclnnClippedSwiglu对其进行以下计算：
 
-  1. 将x基于输入参数 dim 进行合轴，合轴后维度为[pre,cut,after]。其中cut轴为合轴之后需要切分为两个张量的轴，切分方式分为前后切分或者奇偶切分；pre，after可以等于1。例如当dim为3，合轴后x的维度为[a*b*c,d,e*f*g*…]。此外，由于after轴的元素为连续存放，且计算操作为逐元素的，因此将cut轴与after轴合并，得到x的维度为[pre,cut]。
+  1. 将x基于输入参数dim进行合轴，合轴后维度为[pre,cut,after]。其中cut轴为合轴之后需要切分为两个张量的轴，切分方式分为前后切分或者奇偶切分；pre，after可以等于1。例如当dim为3，合轴后x的维度为[a*b*c,d,e*f*g*…]。此外，由于after轴的元素为连续存放，且计算操作为逐元素的，因此将cut轴与after轴合并，得到x的维度为[pre,cut]。
 
-  2. 根据输入参数 group_index, 对 x 的pre轴进行过滤处理，公式如下：
+  2. 根据输入参数group_index，对x的pre轴进行过滤处理，公式如下：
 
      $$
      sum = \text{Sum}(group\_index)
@@ -33,11 +41,11 @@
      x = x[ : sum, : ]
      $$
 
-     其中sum表示group_index的所有元素之和。当不输入 group_index 时，跳过该步骤。
+     其中sum表示group_index的所有元素之和。当不输入group_index时，跳过该步骤。
 
-  3. 根据输入参数 interleaved，对 x 进行切分，公式如下：
+  3. 根据输入参数interleaved，对x进行切分，公式如下：
 
-     当 interleaved 为 true 时，表示奇偶切分：
+     当interleaved为true时，表示奇偶切分：
 
      $$
      A = x[ : , : : 2]
@@ -47,7 +55,7 @@
      B = x[ : , 1 : : 2]
      $$
 
-     当 interleaved 为 false 时，表示前后切分：
+     当interleaved为false时，表示前后切分：
 
      $$
      h = x.shape[1] // 2
@@ -60,7 +68,7 @@
      $$
      B = x[ : , h : ]
      $$
-  4. 根据输入参数 alpha、limit、bias 进行变体SwiGlu计算，公式如下：
+  4. 根据输入参数alpha、limit、bias进行变体SwiGLU计算，公式如下：
 
      $$
      A = A.clamp(min=None, max=limit)
@@ -81,27 +89,27 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnClippedSwigluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnClippedSwiglu”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnClippedSwigluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnClippedSwiglu”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnClippedSwigluGetWorkspaceSize(
-    const aclTensor *x, 
-    const aclTensor *groupIndexOptional, 
-    int64_t          dim, 
-    double           alpha, 
-    double           limit, 
-    double           bias, 
-    bool             interleaved, 
-    const aclTensor *out, 
-    uint64_t        *workspaceSize, 
+    const aclTensor *x,
+    const aclTensor *groupIndexOptional,
+    int64_t          dim,
+    double           alpha,
+    double           limit,
+    double           bias,
+    bool             interleaved,
+    const aclTensor *out,
+    uint64_t        *workspaceSize,
     aclOpExecutor   **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnClippedSwiglu(
-    void          *workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor *executor, 
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream    stream)
 ```
 
@@ -134,21 +142,21 @@ aclnnStatus aclnnClippedSwiglu(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入x。</td>
-      <td>不支持空指针，维度必须大于0且shape必须在入参dim对应维度上是偶数。</td>
+      <td>不支持空指针，维度必须大于0且shape必须在入参dim对应维度上是偶数。支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>-</td>
+      <td>参见约束说明</td>
     </tr>
     <tr>
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入group_index，表示分组的情况。</td>
-      <td>支持空指针。不为空指针时，维度要求为1维，且元素需大于等于0。第i个元素代表第i组需要处理x的batch数量。</td>
+      <td>支持空指针。不为空指针时，维度要求为1维，每个元素必须为大于等于0的整数，所有元素之和必须大于0，且必须小于等于x的shape中dim轴之前所有维度的乘积（即总行数）；当dim=0时，dim轴之前无维度，该乘积视为1，所有元素之和必须大于0且小于等于1。第i个元素代表第i组需要处理x的batch数量。</td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
-      <td>-</td>
+      <td>参见约束说明</td>
     </tr>
     <tr>
       <td>dim（int64_t）</td>
@@ -163,7 +171,7 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>alpha（double）</td>
       <td>输入</td>
-      <td>公式中的输入alpha，表示变体SwiGlu使用的参数。</td>
+      <td>公式中的输入alpha，表示变体SwiGLU使用的参数。</td>
       <td>建议为1.702。</td>
       <td>-</td>
       <td>-</td>
@@ -173,8 +181,8 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>limit（double）</td>
       <td>输入</td>
-      <td>公式中的输入limit，表示变体SwiGlu使用的门限值。</td>
-      <td>建议为7.0。</td>
+      <td>公式中的输入limit，表示变体SwiGLU使用的门限值。</td>
+      <td>必须大于0，建议为7.0。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -183,7 +191,7 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>bias（double）</td>
       <td>输入</td>
-      <td>公式中的输入bias，表示变体SwiGlu使用的偏差参数。</td>
+      <td>公式中的输入bias，表示变体SwiGLU使用的偏差参数。</td>
       <td>建议为1.0。</td>
       <td>-</td>
       <td>-</td>
@@ -204,11 +212,11 @@ aclnnStatus aclnnClippedSwiglu(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的输出y。</td>
-      <td>不支持空指针。shape在入参dim对应的维度上为x的一半，其他维度上与x一致。</td>
+      <td>不支持空指针。shape在入参dim对应的维度上为x的一半，其他维度上与x一致。支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>-</td>
+      <td>参见约束说明</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -233,9 +241,18 @@ aclnnStatus aclnnClippedSwiglu(
   </tbody>
   </table>
 
+  <!-- npu="950" id7 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+    - 入参`groupIndexOptional`，不支持空tensor，支持的group分组数量由UB空间大小决定。
+  <!-- end id7 -->
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+    - 入参`groupIndexOptional`，支持空tensor。
+  <!-- end id8 -->
+
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -255,18 +272,20 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x、y是空指针。</td>
+      <td>传入的x、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
       <td>输入或输出的参数维度不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>dim不在指定的取值范围内</td>
+      <td>dim不在指定的取值范围内。</td>
     </tr>
   </tbody>
   </table>
@@ -311,15 +330,24 @@ aclnnStatus aclnnClippedSwiglu(
 
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
-确定性计算： aclnnClippedSwiglu默认为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
+- 确定性计算：aclnnClippedSwiglu默认为确定性实现，暂不支持非确定性实现，即便通过确定性计算配置也不会生效。
+- 张量参数非连续性说明：
+  <!-- npu="950" id9 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+    - 所有输入张量参数支持非连续Tensor，输出张量参数不支持非连续tensor。
+  <!-- end id9 -->
+  <!-- npu="A3,910b" id10 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+    - 所有输入/输出张量参数均不支持非连续Tensor。
+  <!-- end id10 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -413,9 +441,9 @@ int main()
                                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
     int dim = -1;
-    float alpha = 1.0;
+    float alpha = 1.702;
     float limit = 7.0;
-    float bias = 1.702;
+    float bias = 1.0;
     bool interleaved = true;
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
@@ -425,7 +453,7 @@ int main()
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnClippedSwiglu第一段接口

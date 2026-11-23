@@ -4,14 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×   |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×   |
+|  <term>Atlas推理系列产品</term>    |     √    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Kirin X90处理器系列产品</term> | √ |
+|  <term>Kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -28,7 +28,7 @@
   $$
 
   $$
-  rstd = \frac{1}{ \sqrt{\mathrm{Var}[x] + eps}} 
+  rstd = \frac{1}{ \sqrt{\mathrm{Var}[x] + eps}}
   $$
 
   $$
@@ -100,22 +100,22 @@
     <tr>
       <td>mean</td>
       <td>输出</td>
-      <td>表示进行归一化后的均值，对应公式中的`mean`。与rstd的shape相同，shape为[A1,...,Ai,1,...,1]，Ai后共有j个1，与需要norm的轴长度保持相同。数据类型与x的数据类型保持一致。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>表示进行归一化后的均值，对应公式中的`mean`。与rstd的shape相同，shape为[A1,...,Ai,1,...,1]，Ai后共有j个1，与需要norm的轴长度保持相同。数据类型为FLOAT32。</td>
+      <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td>表示进行归一化后的标准差倒数，对应公式中的`rstd`。与mean的shape相同，shape为[A1,...,Ai,1,...,1]，Ai后共有j个1，与需要norm的轴长度保持相同。数据类型与x的数据类型保持一致。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>表示进行归一化后的标准差倒数，对应公式中的`rstd`。与mean的shape相同，shape为[A1,...,Ai,1,...,1]，Ai后共有j个1，与需要norm的轴长度保持相同。数据类型为FLOAT32。</td>
+      <td>FLOAT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
-  - <term>Atlas 推理系列产品</term>：输入参数（除了normalized_shape）和所有输出参数的数据类型不支持BFLOAT16。
+  - <term>Atlas推理系列产品</term>：x与y仅支持FLOAT16；gamma/beta支持FLOAT、FLOAT16。
 
-  - Kirin X90/Kirin 9030处理器系列产品：
+  - <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：
     - 所有输入、输出的数据类型不支持BFLOAT16。
     - normalized_shape的数据类型不支持INT64。
 
@@ -127,7 +127,7 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_fast_layer_norm](examples/test_aclnn_fast_layer_norm.cpp) | 通过[aclnnFastLayerNorm](docs/aclnnFastLayerNorm.md)接口方式调用LayerNormV4算子。 |
-| aclnn接口  | [test_aclnn_layer_norm_v4](examples/test_aclnn_layer_norm_v4.cpp) | 通过[aclnnLayerNorm](docs/aclnnLayerNorm&aclnnLayerNormWithImplMode.md)接口方式调用LayerNormV4算子。 |
-| aclnn接口  | [test_aclnn_layer_norm_with_impl_mode](examples/test_aclnn_layer_norm_with_impl_mode.cpp) | 通过[aclnnLayerNormWithImplMode](docs/aclnnLayerNorm&aclnnLayerNormWithImplMode.md)接口方式调用LayerNormV4算子。 |
-| 图模式 | - | 通过[算子IR](op_graph/layer_norm_v4_proto.h)构图方式调用LayerNormV4算子。         |
+| aclnn API  | [test_aclnn_fast_layer_norm](examples/test_aclnn_fast_layer_norm.cpp) | 通过[aclnnFastLayerNorm](docs/aclnnFastLayerNorm.md)接口方式调用LayerNormV4算子。 |
+| aclnn API  | [test_aclnn_layer_norm_v4](examples/test_aclnn_layer_norm_v4.cpp) | 通过[aclnnLayerNorm](docs/aclnnLayerNorm&aclnnLayerNormWithImplMode.md)接口方式调用LayerNormV4算子。 |
+| aclnn API  | [test_aclnn_layer_norm_with_impl_mode](examples/test_aclnn_layer_norm_with_impl_mode.cpp) | 通过[aclnnLayerNormWithImplMode](docs/aclnnLayerNorm&aclnnLayerNormWithImplMode.md)接口方式调用LayerNormV4算子。 |
+| GE图模式 | [test_geir_layer_norm_v4](examples/test_geir_layer_norm_v4.cpp) | 通过[Ascend IR](docs/ascendirLayerNormV4.md)构图方式调用LayerNormV4算子。 |

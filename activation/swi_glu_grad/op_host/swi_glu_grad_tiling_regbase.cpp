@@ -45,7 +45,9 @@ bool GluBaseTiling4RegBase::CalcShapeTo2D(const gert::Shape& inShape, const int6
 
     // 如果shape 不是2的倍数，则报错
     if (shapeAfter % DOUBLE != 0) {
-        OP_LOGE(opName_, "CalcShapeTo2D Unsupported splitDim %ld, shapeAfter %ld %% 2 != 0", splitDim, shapeAfter);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            opName_.c_str(), "x", std::to_string(shapeAfter),
+            "Shape[" + std::to_string(splitDim) + "] of x must be exactly divisible by 2");
         return false;
     }
 
@@ -59,12 +61,16 @@ bool GluBaseTiling4RegBase::CheckShapeValid(const gert::Shape& gradYShape, const
     int64_t dimGradYNum = gradYShape.GetDimNum();
     int64_t dimXNum = xShape.GetDimNum();
     if (dimGradYNum != dimXNum) {
-        OP_LOGE(opName_, "y_grad dim number(%ld) is not equal x(%ld).", dimGradYNum, dimXNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName_.c_str(), "y_grad, x",
+                                                  std::to_string(dimGradYNum) + ", " + std::to_string(dimXNum),
+                                                  "The shape dims of y_grad, x must be the same");
         return false;
     }
 
     if (dim < -dimXNum || dim >= dimXNum) {
-        OP_LOGE(opName_, "CheckShapeValid Unsupported dim %ld", dim);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_.c_str(), "dim", std::to_string(dim),
+                                              "The value of dim must be in range [" + std::to_string(-dimXNum) + ", " +
+                                                  std::to_string(dimXNum - 1) + "]");
         return false;
     }
 
@@ -74,16 +80,18 @@ bool GluBaseTiling4RegBase::CheckShapeValid(const gert::Shape& gradYShape, const
         int64_t yDim = gradYShape.GetDim(i);
         if (i != splitDim) {
             if (xDim != yDim) {
-                OP_LOGE(
-                    opName_, "[cur_dim(%ld) split_dim(%ld)]: y_grad number(%ld) is not equal to x(%ld).", i, splitDim,
-                    yDim, xDim);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    opName_.c_str(), "y_grad, x", std::to_string(yDim) + ", " + std::to_string(xDim),
+                    "Shape[" + std::to_string(i) + "] of y_grad must be equal to Shape[" + std::to_string(i) +
+                        "] of x");
                 return false;
             }
         } else {
             if (xDim != yDim * DOUBLE) {
-                OP_LOGE(
-                    opName_, "[cur_dim(%ld) split_dim(%ld)]: y_grad number(%ld) is not equal to x(%ld) / 2.", i,
-                    splitDim, yDim, xDim);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    opName_.c_str(), "y_grad, x", std::to_string(yDim) + ", " + std::to_string(xDim),
+                    "Shape[" + std::to_string(i) + "] of y_grad must be equal to Shape[" + std::to_string(i) +
+                        "] of x / 2");
                 return false;
             }
         }
@@ -95,13 +103,12 @@ bool GluBaseTiling4RegBase::CheckShapeValid(const gert::Shape& gradYShape, const
 // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
 ge::graphStatus GluBaseTiling4RegBase::GetPlatformInfo()
 {
-    OP_LOGD(opName_, "GluBaseTiling4RegBase GetPlatformInfo.");
     auto platformInfo = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     blockDim_ = platformInfo.GetCoreNumAiv();
 
     platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
     if (ubSize_ <= (uint64_t)UB_RESERVED_BUFF) {
-        OP_LOGI(opName_, "Compile Info is invalid, coreNum: %u, ubSize: %lu", blockDim_, ubSize_);
+        OP_LOGE(opName_, "Compile Info is invalid, coreNum: %u, ubSize: %lu", blockDim_, ubSize_);
         return ge::GRAPH_PARAM_INVALID;
     }
 
@@ -112,7 +119,6 @@ ge::graphStatus GluBaseTiling4RegBase::GetPlatformInfo()
 // 2、获取INPUT/OUTPUT/ATTR信息
 ge::graphStatus GluBaseTiling4RegBase::GetShapeAttrsInfo()
 {
-    OP_LOGD(opName_, "GluBaseTiling4RegBase GetShapeAttrsInfo.");
     auto inputGrad = context_->GetInputShape(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, inputGrad);
 
@@ -138,15 +144,11 @@ ge::graphStatus GluBaseTiling4RegBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool GluBaseTiling4RegBase::IsCapable()
-{
-    return true;
-}
+bool GluBaseTiling4RegBase::IsCapable() { return true; }
 
 // 3、计算数据切分TilingData
 ge::graphStatus GluBaseTiling4RegBase::DoOpTiling()
 {
-    OP_LOGD(opName_, "GluBaseTiling4RegBase DoOpTiling.");
     dataSize_ = ge::GetSizeByDataType(this->dataType_);
     if (dataSize_ <= static_cast<uint64_t>(0)) {
         return ge::GRAPH_FAILED;
@@ -165,21 +167,12 @@ ge::graphStatus GluBaseTiling4RegBase::DoOpTiling()
 }
 
 // 4、计算高阶API的TilingData
-ge::graphStatus GluBaseTiling4RegBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GluBaseTiling4RegBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 // 5、计算TilingKey
 uint64_t GluBaseTiling4RegBase::GetTilingKey() const
 {
-    OP_LOGD(opName_, "GluBaseTiling4RegBase GetTilingKey.");
-    enum class DtypeEnum : uint8_t
-    {
-        FLOAT16 = 0,
-        FLOAT32 = 1,
-        BFLOAT16 = 2
-    };
+    enum class DtypeEnum : uint8_t { FLOAT16 = 0, FLOAT32 = 1, BFLOAT16 = 2 };
 
     DtypeEnum inDtype = DtypeEnum::FLOAT16;
     if (dataType_ == ge::DT_BF16) {
@@ -200,15 +193,11 @@ uint64_t GluBaseTiling4RegBase::GetTilingKey() const
 }
 
 // 6、计算Workspace 大小
-ge::graphStatus GluBaseTiling4RegBase::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus GluBaseTiling4RegBase::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
 // 7、保存Tiling数据
 ge::graphStatus GluBaseTiling4RegBase::PostTiling()
 {
-    OP_LOGD(opName_, "GluBaseTiling4RegBase PostTiling.");
     SetTilingData();
     context_->SetBlockDim(static_cast<uint32_t>(usedCoreNum_));
 
@@ -220,7 +209,6 @@ ge::graphStatus GluBaseTiling4RegBase::PostTiling()
 
 void GluBaseTiling4RegBase::AutoTiling()
 {
-    OP_LOGD(opName_, "GluBaseTiling4RegBase AutoTiling Enter.");
     int64_t base = static_cast<int64_t>(static_cast<uint64_t>(BASE_BLOCK_COPY_ALIGN) / dataSize_);
     int64_t colNumAlign = (colTotalNum_ + base - 1) / base;
     /*
@@ -262,8 +250,9 @@ void GluBaseTiling4RegBase::AutoTiling()
         // 正常切分块和尾块的差值计算
         int64_t delta = rowNormalBlock * colNormalBlock;
         if (colNormalBlock == 0 || rowNormalBlock == 0) {
-            OP_LOGE(opName_, "GluBaseTiling4RegBase::AutoTiling devide by 0\
-                colNormalBlock:%ld rowNormalBlock:%ld",colNormalBlock, rowNormalBlock);
+            OP_LOGE(opName_, "GluBaseTiling4RegBase::AutoTiling divide by 0\
+                colNormalBlock:%ld rowNormalBlock:%ld",
+                    colNormalBlock, rowNormalBlock);
         }
         if (m * n == static_cast<int64_t>(usedCoreNum_)) {
             if (rowTotalNum_ % m == 0 && colNumAlign % n == 0) {
@@ -320,7 +309,6 @@ uint64_t GluBaseTiling4RegBase::ComputeTiling(const std::vector<uint32_t>& args)
 
 void GluBaseTiling4RegBase::SetTilingData()
 {
-    OP_LOGD(opName_, "GluBaseTiling4RegBase SetTilingData.");
     GluBaseTilingData* tilingData = context_->GetTilingData<GluBaseTilingData>();
     tilingData->rowTotal = rowTotalNum_;
     tilingData->colTotal = colTotalNum_;

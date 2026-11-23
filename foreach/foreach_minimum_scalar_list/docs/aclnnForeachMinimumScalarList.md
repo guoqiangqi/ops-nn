@@ -1,17 +1,25 @@
 # aclnnForeachMinimumScalarList
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_minimum_scalar_list)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -31,7 +39,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachMinimumScalarListGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachMinimumScalarList”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnForeachMinimumScalarListGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnForeachMinimumScalarList”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnForeachMinimumScalarListGetWorkspaceSize(
@@ -90,8 +98,8 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td>scalars（aclScalarList*）</td>
       <td>输入</td>
       <td>表示取最小值运算的输入标量列表，对应公式中的`scalars`。</td>
-      <td><ul><li>元素个数与`x`中Tensor的个数相等。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32、DOUBLE。</li><li>当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</li></ul></li></ul></td>
-      <td>FLOAT32、INT64、DOUBLE</td>
+      <td><ul><li>元素个数与`x`中Tensor的个数相等。</li><li>数据类型与入参`x`的数据类型具有一定对应关系：<ul><li>当入参`x`的数据类型为FLOAT32、FLOAT16、BFLOAT16时，`scalars`的数据类型支持FLOAT32、DOUBLE（当数据类型为DOUBLE时，内部转换为FLOAT32后参与计算）。</li><li>当入参`x`的数据类型为INT32时，`scalars`的数据类型仅支持INT64。</li></ul></li></ul></td>
+      <td>FLOAT32、DOUBLE、INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -100,7 +108,7 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示取最小值运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size（元素个数）大于等于入参`x`的shape size（元素个数）。</li><li>Tensor个数大于等于入参`x`的Tensor个数，多出的Tensor不会被写入计算结果。</li></ul></td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -131,10 +139,10 @@ aclnnStatus aclnnForeachMinimumScalarList(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
@@ -154,23 +162,32 @@ aclnnStatus aclnnForeachMinimumScalarList(
       <td>传入的x、scalars、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>x、scalars、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td>out的Tensor个数小于入参`x`的Tensor个数。</td>
+    </tr>
+    <tr>
+      <td>scalars的元素个数与`x`中Tensor的个数不一致。</td>
+    </tr>
+    <tr>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
       <td>x与out的shape不满足约束。</td>
     </tr>
     <tr>
       <td>x或out中的Tensor的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>x或out中的Tensor维度超过8维。</td>
+      <td>x中的Tensor维度超过8维。</td>
+    </tr>
+    <tr>
+      <td>传入的x中Tensor的个数超过256。</td>
     </tr>
   </tbody></table>
 
@@ -215,16 +232,22 @@ aclnnStatus aclnnForeachMinimumScalarList(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
+- `out`的Tensor个数大于等于入参`x`的Tensor个数，多出的Tensor不会被写入计算结果。
+- 输入张量列表`x`中Tensor的数量不超过256。
 - 确定性计算：
   - aclnnForeachMinimumScalarList默认确定性实现。
+- 输入`x`、输出`out`支持包含的最大Tensor个数均为256。
+- 输出`out`的shape size需大于等于`x`中对应位置Tensor的shape size。
+- 输入`scalars`的ScalarList长度需要与`x`的TensorList长度相等，支持的最大元素个数为256。
+- 输入`x`、输出`out`支持非连续Tensor；非连续输入会先转换为连续Tensor参与计算，非连续输出通过连续结果回写。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -295,56 +318,56 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> selfShape1 = {2, 3};
-  std::vector<int64_t> selfShape2 = {1, 3};
+  std::vector<int64_t> xShape1 = {2, 3};
+  std::vector<int64_t> xShape2 = {1, 3};
   std::vector<int64_t> outShape1 = {2, 3};
   std::vector<int64_t> outShape2 = {1, 3};
-  void* input1DeviceAddr = nullptr;
-  void* input2DeviceAddr = nullptr;
+  void* x1DeviceAddr = nullptr;
+  void* x2DeviceAddr = nullptr;
   void* out1DeviceAddr = nullptr;
   void* out2DeviceAddr = nullptr;
-  aclTensor* input1 = nullptr;
-  aclTensor* input2 = nullptr;
-  aclScalar* alpha1 = nullptr;
-  aclScalar* alpha2 = nullptr;
+  aclTensor* x1 = nullptr;
+  aclTensor* x2 = nullptr;
+  aclScalar* scalar1 = nullptr;
+  aclScalar* scalar2 = nullptr;
   aclTensor* out1 = nullptr;
   aclTensor* out2 = nullptr;
-  std::vector<float> input1HostData = {1, 2, 3, 4, 5, 6};
-  std::vector<float> input2HostData = {7, 8, 9};
+  std::vector<float> x1HostData = {1, 2, 3, 4, 5, 6};
+  std::vector<float> x2HostData = {7, 8, 9};
   std::vector<float> out1HostData(6, 0);
   std::vector<float> out2HostData(3, 0);
-  float alpha1Value = 4.2f;
-  float alpha2Value = 8.2f;
-  // 创建input1 aclTensor
-  ret = CreateAclTensor(input1HostData, selfShape1, &input1DeviceAddr, aclDataType::ACL_FLOAT, &input1);
+  float scalar1Value = 4.2f;
+  float scalar2Value = 8.2f;
+  // 创建x1 aclTensor
+  ret = CreateAclTensor(x1HostData, xShape1, &x1DeviceAddr, aclDataType::ACL_FLOAT, &x1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建input2 aclTensor
-  ret = CreateAclTensor(input2HostData, selfShape2, &input2DeviceAddr, aclDataType::ACL_FLOAT, &input2);
+  // 创建x2 aclTensor
+  ret = CreateAclTensor(x2HostData, xShape2, &x2DeviceAddr, aclDataType::ACL_FLOAT, &x2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建alpha1 aclScalar
-  alpha1 = aclCreateScalar(&alpha1Value, aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha1 != nullptr, return ret);
-  // 创建alpha2 aclScalar
-  alpha2 = aclCreateScalar(&alpha2Value, aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha2 != nullptr, return ret);
+  // 创建scalar1 aclScalar
+  scalar1 = aclCreateScalar(&scalar1Value, aclDataType::ACL_FLOAT);
+  CHECK_RET(scalar1 != nullptr, return ACL_ERROR_INTERNAL_ERROR);
+  // 创建scalar2 aclScalar
+  scalar2 = aclCreateScalar(&scalar2Value, aclDataType::ACL_FLOAT);
+  CHECK_RET(scalar2 != nullptr, return ACL_ERROR_INTERNAL_ERROR);
   // 创建out1 aclTensor
   ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建out2 aclTensor
   ret = CreateAclTensor(out2HostData, outShape2, &out2DeviceAddr, aclDataType::ACL_FLOAT, &out2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  std::vector<aclTensor*> tempInput{input1, input2};
-  aclTensorList* tensorListInput = aclCreateTensorList(tempInput.data(), tempInput.size());
+  std::vector<aclTensor*> tempX{x1, x2};
+  aclTensorList* tensorListX = aclCreateTensorList(tempX.data(), tempX.size());
   std::vector<aclTensor*> tempOutput{out1, out2};
   aclTensorList* tensorListOutput = aclCreateTensorList(tempOutput.data(), tempOutput.size());
-  std::vector<aclScalar*> tempscalar{alpha1, alpha2};
+  std::vector<aclScalar*> tempscalar{scalar1, scalar2};
   aclScalarList* scalarlist = aclCreateScalarList(tempscalar.data(), tempscalar.size());
 
   // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnForeachMinimumScalarList第一段接口
-  ret = aclnnForeachMinimumScalarListGetWorkspaceSize(tensorListInput, scalarlist, tensorListOutput, &workspaceSize, &executor);
+  ret = aclnnForeachMinimumScalarListGetWorkspaceSize(tensorListX, scalarlist, tensorListOutput, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnForeachMinimumScalarListGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
@@ -365,6 +388,7 @@ int main() {
   std::vector<float> out1Data(size, 0);
   ret = aclrtMemcpy(out1Data.data(), out1Data.size() * sizeof(out1Data[0]), out1DeviceAddr,
                     size * sizeof(out1Data[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("out1 result[%ld] is: %f\n", i, out1Data[i]);
   }
@@ -379,13 +403,13 @@ int main() {
   }
 
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-  aclDestroyTensorList(tensorListInput);
+  aclDestroyTensorList(tensorListX);
   aclDestroyTensorList(tensorListOutput);
   aclDestroyScalarList(scalarlist);
 
-  // 7.释放device资源，需要根据具体API的接口定义修改
-  aclrtFree(input1DeviceAddr);
-  aclrtFree(input2DeviceAddr);
+  // 7. 释放device资源，需要根据具体API的接口定义修改
+  aclrtFree(x1DeviceAddr);
+  aclrtFree(x2DeviceAddr);
   aclrtFree(out1DeviceAddr);
   aclrtFree(out2DeviceAddr);
   if (workspaceSize > 0) {

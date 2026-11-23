@@ -39,6 +39,23 @@ do
     fi
 done
 
+experimental_valid_dirs=()
+for category in "${op_categories[@]}"
+do
+    category_path="$current_dir/experimental/$category"
+    if [ -d "$category_path" ]; then
+        for dir in "$category_path"/*/
+        do
+            if [ -d "$dir/tests/ut/op_kernel" ]; then
+                dir_name=$(basename "$dir")
+                if [[ "$dir_name" != *"common"* ]]; then
+                    experimental_valid_dirs+=("$dir_name")
+                fi
+            fi
+        done
+    fi
+done
+
 cov="--cov"
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -54,6 +71,7 @@ done
 
 #搜索变更文件清单，将存在于valid_dirs清单中的算子保存到ops_name中，路径中需要出现'op_kernel'
 
+experimental_ops_name=()
 ops_name=()
 found_mirror_update=false
 mapfile -t lines < ${pr_file}
@@ -70,20 +88,35 @@ do
         continue
     fi
     # 检查该路径是否包含 valid_dirs 中的任意一个目录名
-    for dir in "${valid_dirs[@]}"
-    do
-        if [[ "$file_path" == *"/$dir/"* ]]; then
-            if [[ "$file_path" == *"op_kernel"* ]]; then
-                # 去重后添加到 ops_name 数组中
-                if [[ ! " ${ops_name[@]} " =~ " $dir " ]]; then
-                    ops_name+=("$dir")
+    if [[ "$file_path" != experimental/* ]]; then
+        for dir in "${valid_dirs[@]}"
+        do
+            if [[ "$file_path" == *"/$dir/"* ]]; then
+                if [[ "$file_path" == *"op_kernel"* ]]; then
+                    # 去重后添加到 ops_name 数组中
+                    if [[ ! " ${ops_name[@]} " =~ " $dir " ]]; then
+                        ops_name+=("$dir")
+                    fi
                 fi
+                break
             fi
-            break
-        fi
-    done
+        done
+    else
+        for dir in "${experimental_valid_dirs[@]}"
+        do
+            if [[ "$file_path" == *"/$dir/"* ]]; then
+                if [[ "$file_path" == *"op_kernel"* ]]; then
+                    # 去重后添加到 ops_name 数组中
+                    if [[ ! " ${experimental_ops_name[@]} " =~ " $dir " ]]; then
+                        experimental_ops_name+=("$dir")
+                    fi
+                fi
+                break
+            fi
+        done
+    fi
 
-    if [[ "$file_path" == "scripts/ci/mirror_update_time.txt" ]]; then 
+    if [[ "$file_path" == "scripts/ci/mirror_update_time.txt" ]]; then
         found_mirror_update=true;
     fi
 
@@ -105,6 +138,20 @@ do
     done
 done
 
+for name in "${experimental_ops_name[@]}"
+do
+    for soc_version in "${supportedSocVersion[@]}"
+    do
+        echo "[EXECUTE_COMMAND] bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --experimental"
+        bash build.sh -u --opkernel --ops=$name ${cov} --soc=$soc_version --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16  --experimental
+        status=$?
+        if [ $status -ne 0 ]; then
+            echo "${name} kernel ut fail"
+            exit 1
+        fi
+    done
+done
+
 #更新镜像验证全量算子UT
 if [[ "$found_mirror_update" == "true" ]]; then
     foreach_ops_910b=("foreach_abs" "foreach_add_list")
@@ -117,8 +164,8 @@ if [[ "$found_mirror_update" == "true" ]]; then
     loss_ops_910b=("logit" "logit_grad")
     optim_ops_910b=("apply_adam_w_v2" "apply_fused_ema_adam")
     norm_ops_910b=("rms_norm" "add_layer_norm" "add_layer_norm_grad")
-    quant_ops_910b=("flat_quant")
-    matmul_ops_910b=("addmv" "batch_mat_mul_v3" "fused_linear_cross_entropy_loss_grad" "fused_linear_online_max_sum" "fused_quant_mat_mul" "gemm" "mat_mul_v3" "mv" "quant_batch_matmul_v3" "weight_quant_batch_matmul_v2")
+    quant_ops_910b=()
+    matmul_ops_910b=("addmv" "batch_mat_mul_v3" "fused_linear_cross_entropy_loss_grad" "fused_linear_online_max_sum" "fused_quant_mat_mul" "gemm" "mat_mul_v3" "mv" "quant_batch_matmul_v3" "weight_quant_batch_matmul_v2" "flat_quant")
     conv_ops_910b=("conv2d_v2" "conv3d_v2")
     operator_list_910b=("${foreach_ops_910b[@]}" "${control_ops_910b[@]}" "${index_ops_910b[@]}" "${vfusion_ops_910b[@]}" "${rnn_ops_910b[@]}" "${pooling_ops_910b[@]}" "${activation_ops_910b[@]}" "${loss_ops_910b[@]}" "${optim_ops_910b[@]}" "${norm_ops_910b[@]}" "${quant_ops_910b[@]}" "${matmul_ops_910b[@]}" "${conv_ops_910b[@]}")
 

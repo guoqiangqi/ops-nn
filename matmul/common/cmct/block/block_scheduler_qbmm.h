@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
- * \file qbmm_block_scheduler.h
+/*!
+ * \file block_scheduler_qbmm.h
  * \brief
  */
 
@@ -23,7 +23,8 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-template <class ProblemShape_, class L1TileShape_, class L0TileShape_, uint64_t FullLoadMode_, bool TransA_, bool TransB_, class AType_>
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, uint64_t FullLoadMode_, bool TransA_,
+          bool TransB_, class AType_>
 class BlockSchedulerQuantBatchMatmulV3 {
 public:
     int64_t m_{0};
@@ -48,8 +49,8 @@ public:
     int64_t endBlockIdx_{0};
     int64_t roundIdx_{0};
     int64_t round_{0};
-    int64_t mTailTile_{1}; // init value must be 1
-    int64_t nTailTile_{1}; // init value must be 1
+    int64_t mTailTile_{1};     // init value must be 1
+    int64_t nTailTile_{1};     // init value must be 1
     int64_t totalTailTile_{1}; // init value must be 1
     int64_t mSplitAddrOffset_{0};
     int64_t nSplitAddrOffset_{0};
@@ -72,12 +73,13 @@ public:
         int64_t nBaseTailSplitCnt;
         int64_t mTailMain;
         int64_t nTailMain;
+        // windowLen由tilingData传入,如果不传入则默认为4
+        // 但当c++ < 14时，若初始化列表中的数量小于struct成员数量，默认值不会生效，而是被赋值成0
+        int64_t windowLen{WINDOW_LEN};
     };
 
-    const int64_t WINDOW_LEN = 4;
-
 public:
-    __aicore__ inline BlockSchedulerQuantBatchMatmulV3(const ProblemShape &shape, const Params &params)
+    __aicore__ inline BlockSchedulerQuantBatchMatmulV3(const ProblemShape& shape, const Params& params)
     {
         m_ = shape.m;
         n_ = shape.n;
@@ -87,7 +89,12 @@ public:
         mCnt_ = Cmct::Gemm::CeilDiv(m_, baseM_);
         nCnt_ = Cmct::Gemm::CeilDiv(n_, baseN_);
         totalCnt_ = mCnt_ * nCnt_;
-        mCoreNum_ = Cmct::Gemm::Min(WINDOW_LEN, mCnt_);
+
+        if (params.windowLen > 0) {
+            mCoreNum_ = Cmct::Gemm::Min(params.windowLen, mCnt_);
+        } else {
+            mCoreNum_ = Cmct::Gemm::Min(static_cast<int64_t>(WINDOW_LEN), mCnt_);
+        }
         mainRow_ = mCnt_ / mCoreNum_ - 1;
         mTailCoreNum_ = mCnt_ - mCoreNum_ * mainRow_;
         endBlockIdx_ = (totalCnt_ - 1) % blockNum_;
@@ -131,15 +138,9 @@ public:
         endBlockIdx_ = newEndBlockIdx;
     }
 
-    __aicore__ inline int64_t GetTotalCnt()
-    {
-        return totalCnt_;
-    }
+    __aicore__ inline int64_t GetTotalCnt() { return totalCnt_; }
 
-    __aicore__ inline int64_t GetEndBlockIdx()
-    {
-        return endBlockIdx_;
-    }
+    __aicore__ inline int64_t GetEndBlockIdx() { return endBlockIdx_; }
 
     /**
      * @brief Round the input value up to the smallest power of two.
@@ -163,8 +164,8 @@ public:
         inputValue++;
     }
 
-    __aicore__ inline void CalSingleCoreShapeByCoord(
-        int64_t& singleCoreM, int64_t& singleCoreN, const BlockCoord& blockCoord)
+    __aicore__ inline void CalSingleCoreShapeByCoord(int64_t& singleCoreM, int64_t& singleCoreN,
+                                                     const BlockCoord& blockCoord)
     {
         if constexpr (!TransA_) {
             if (Get<MNK_M>(blockCoord) >= mBaseNormCnt_) {
@@ -200,16 +201,21 @@ public:
 
         int64_t singleCoreMSplit = Cmct::Gemm::CeilDiv(singleCoreM, mTailTile_);
         int64_t singleCoreNSplit = Cmct::Gemm::CeilDiv(singleCoreN, nTailTile_);
-        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+#if CMCT_HIF4_SUPPORT
+        constexpr bool isFourBitA = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value ||
+                                    AscendC::IsSameType<AType, hifloat4x2_t>::value;
+#else
+        constexpr bool isFourBitA = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
+#endif
+        if constexpr (isFourBitA) {
             singleCoreMSplit = (singleCoreMSplit + 1) & ~1;
         }
-        if constexpr (AscendC::IsSameType<AType, fp4x2_e2m1_t>::value) {
+        if constexpr (isFourBitA) {
             singleCoreNSplit = (singleCoreNSplit + 1) & ~1;
         }
-        if constexpr (
-            (aQuantMode == QuantBatchMatmul::QuantMode::PERGROUP_MODE ||
-             aQuantMode == QuantBatchMatmul::QuantMode::PERBLOCK_MODE) &&
-            TransA_) {
+        if constexpr ((aQuantMode == QuantBatchMatmul::QuantMode::PERGROUP_MODE ||
+                       aQuantMode == QuantBatchMatmul::QuantMode::PERBLOCK_MODE) &&
+                      TransA_) {
             singleCoreMSplit = PER_BLOCK_SIZE << (singleCoreMSplit > PER_BLOCK_SIZE);
         } else if constexpr (aQuantMode == QuantBatchMatmul::QuantMode::PERBLOCK_MODE) {
             CeilPowerOfTwo(singleCoreMSplit);
@@ -234,6 +240,8 @@ public:
         int64_t nSplitIdx = 0;
         if constexpr (FullLoadMode_ == A_FULL_LOAD_MODE) {
             nSplitIdx = blockIdx_ / mCnt_ % nTailTile_;
+        } else if constexpr (FullLoadMode_ == B_FULL_LOAD_MODE) {
+            mSplitIdx = blockIdx_ / nCnt_ % mTailTile_;
         } else {
             nSplitIdx = (blockIdx_ % totalTailTile_) / mTailTile_;
         }
@@ -267,7 +275,7 @@ public:
         }
     }
 
-    __aicore__ inline bool GetTileIdx(BlockCoord &blockCoord)
+    __aicore__ inline bool GetTileIdx(BlockCoord& blockCoord)
     {
         if (roundIdx_ >= round_) {
             return false;
@@ -279,6 +287,13 @@ public:
             Get<MNK_M>(blockCoord) = blockIdx_ % mCnt_;
             int64_t curNTailTile = (roundIdx_ == round_ - 1) ? nTailTile_ : 1;
             Get<MNK_N>(blockCoord) = roundIdx_ * blockNum_ / mCnt_ % nCnt_ + blockIdx_ / mCnt_ / curNTailTile;
+            roundIdx_++;
+            return true;
+        }
+        if constexpr (FullLoadMode_ == B_FULL_LOAD_MODE) {
+            Get<MNK_N>(blockCoord) = blockIdx_ % nCnt_;
+            int64_t curMTailTile = (roundIdx_ == round_ - 1) ? mTailTile_ : 1;
+            Get<MNK_M>(blockCoord) = roundIdx_ * blockNum_ / nCnt_ % mCnt_ + blockIdx_ / nCnt_ / curMTailTile;
             roundIdx_++;
             return true;
         }
@@ -310,15 +325,23 @@ public:
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_, class AType_>
 struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::QuantBatchMatmulV3Scheduler<>,
                               TransA_, TransB_, AType_> {
-    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, 0, TransA_, TransB_, AType_>;
+    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, 0, TransA_, TransB_,
+                                                         AType_>;
 };
 
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_, class AType_>
-struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::QuantBatchMatmulV3Scheduler<A_FULL_LOAD_MODE>,
-                              TransA_, TransB_, AType_> {
-    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, A_FULL_LOAD_MODE, TransA_, TransB_, AType_>;
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_,
+                              Cmct::Gemm::QuantBatchMatmulV3Scheduler<A_FULL_LOAD_MODE>, TransA_, TransB_, AType_> {
+    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, A_FULL_LOAD_MODE,
+                                                         TransA_, TransB_, AType_>;
 };
-}  // namespace Block
-}  // namespace Gemm
-}  // namespace Cmct
 
+template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_, class AType_>
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_,
+                              Cmct::Gemm::QuantBatchMatmulV3Scheduler<B_FULL_LOAD_MODE>, TransA_, TransB_, AType_> {
+    using SchedulerOp = BlockSchedulerQuantBatchMatmulV3<ProblemShape_, L1TileShape_, L0TileShape_, B_FULL_LOAD_MODE,
+                                                         TransA_, TransB_, AType_>;
+};
+} // namespace Block
+} // namespace Gemm
+} // namespace Cmct

@@ -13,10 +13,11 @@
  * \brief RmsNormDynamicMxQuant operator definition
  */
 
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
-static constexpr int DEAF_DST_TYPE = 40;  // ge::DT_FLOAT4_E2M1
+static constexpr int DEAF_DST_TYPE = 40; // ge::DT_FLOAT4_E2M1
 static const std::vector<ge::DataType> xDataTypeRegbase = {
     ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16,
     ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16};
@@ -99,7 +100,9 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "rms_norm_dynamic_mx_quant_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig950);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig950);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig950);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig950);
     }
 };
 

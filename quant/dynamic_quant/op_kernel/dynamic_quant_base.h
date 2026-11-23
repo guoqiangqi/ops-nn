@@ -47,11 +47,9 @@ constexpr float DYNAMIC_QUANT_EPSINON = 1e-12;
 constexpr float MIN_FLOAT_VALUE = -3.4028235e+38f;
 constexpr float MAX_FLOAT_VALUE = 3.402823466e+38f;
 
-class DynamicQuantBase
-{
+class DynamicQuantBase {
 public:
-    __aicore__ inline DynamicQuantBase()
-    {}
+    __aicore__ inline DynamicQuantBase() {}
 
     __aicore__ inline void ParseTilingData(const DynamicQuantTilingData* tilingData)
     {
@@ -74,7 +72,7 @@ public:
     __aicore__ inline void InitBaseBuffer()
     {
         pPipe->InitBuffer(quantTemp, QUANT_TEMP_LEN * sizeof(float));
-        pPipe->InitBuffer(tempCastUb, (sizeHalfLen + SIXTY_THREE) / SIXTY_FOUR * SIXTY_FOUR  * sizeof(float));
+        pPipe->InitBuffer(tempCastUb, (sizeHalfLen + SIXTY_THREE) / SIXTY_FOUR * SIXTY_FOUR * sizeof(float));
         pPipe->InitBuffer(fp32_buf_, sizeHalfLen * sizeof(float));
     }
 
@@ -188,13 +186,25 @@ public:
         }
     }
 
+    // 非对称量化行内极差 (max_value - min_value) 在 bf16 极值输入（|x| > FLT_MAX/2）下会超出
+    // fp32 表示范围溢出为 inf，导致 scale=inf、y 全饱和；溢出时改用两端分别除以量化粒度再作差，
+    // 结果仍在 fp32 可表示范围内，正常场景（极差不溢出）计算路径保持不变
+    __aicore__ inline float GetAsymQuantScale(float max_value, float min_value, float quantScale)
+    {
+        float range = max_value - min_value;
+        if (unlikely(range > MAX_FLOAT_VALUE)) {
+            return GetMax(max_value / quantScale - min_value / quantScale, DYNAMIC_QUANT_EPSINON);
+        }
+        return GetMax(range / quantScale, DYNAMIC_QUANT_EPSINON);
+    }
+
     __aicore__ inline void GetScaleAndOffset(float max_value, float min_value, float& scale, float& offset)
     {
         if (ORIG_DTYPE_Y == DT_INT4) {
-            scale = GetMax((max_value - min_value) / DYNAMIC_QUANT_INT4_SCALE, DYNAMIC_QUANT_EPSINON);
+            scale = GetAsymQuantScale(max_value, min_value, DYNAMIC_QUANT_INT4_SCALE);
             offset = DYNAMIC_QUANT_INT4_OFFSET - max_value / scale;
         } else {
-            scale = GetMax((max_value - min_value) / DYNAMIC_QUANT_INT8_SCALE, DYNAMIC_QUANT_EPSINON);
+            scale = GetAsymQuantScale(max_value, min_value, DYNAMIC_QUANT_INT8_SCALE);
             offset = DYNAMIC_QUANT_INT8_OFFSET - max_value / scale;
         }
     }
@@ -211,8 +221,8 @@ public:
                 Max(src_local, src_local[ELEM_PER_REP_FP32], src_local, ELEM_PER_REP_FP32, MAX_REPEAT,
                     {1, 1, 1, 0, 8, 0});
                 PipeBarrier<PIPE_V>();
-                Max(src_local, src_local[ELEM_PER_REP_FP32 * MAX_REPEAT], src_local, ELEM_PER_REP_FP32, repsFp32 - MAX_REPEAT - 1,
-                    {1, 1, 1, 0, 8, 0});
+                Max(src_local, src_local[ELEM_PER_REP_FP32 * MAX_REPEAT], src_local, ELEM_PER_REP_FP32,
+                    repsFp32 - MAX_REPEAT - 1, {1, 1, 1, 0, 8, 0});
             } else {
                 Max(src_local, src_local[ELEM_PER_REP_FP32], src_local, ELEM_PER_REP_FP32, repsFp32 - 1,
                     {1, 1, 1, 0, 8, 0});
@@ -249,29 +259,27 @@ public:
         WholeReduceMax(src_local, src_local, mask, 1, 8, 1, 8);
     }
 
-    __aicore__ inline float GetMax(float a, float b)
-    {
-        return a > b ? a : b;
-    }
+    __aicore__ inline float GetMax(float a, float b) { return a > b ? a : b; }
 
     template <typename T1, typename T2>
     __aicore__ inline auto GetMin(T1 a, T2 b)
     {
         return a < b ? a : b;
     };
+
 protected:
     TPipe* pPipe = nullptr;
     /* tiling data */
     DynamicQuantTilingData tilingData_;
 
     /* variable */
-    uint32_t blockIdx, sizeFloatLen, sizeHalfLen, outAlignLen, multiRowNum;
-    uint32_t rowPerHeadCore, rowPerTailCore;
-    uint32_t lenHead, lenTail, lenMultiRow, lenGMMultiRow, outLen;
-    uint32_t outInt8PaddingLen, outInt4PaddingLen;
-    uint32_t outLenHead, outLenTail, originOutSize;
-    uint32_t loopCnt = 0;
-    uint32_t remainRow = 0;
+    uint64_t blockIdx, sizeFloatLen, sizeHalfLen, outAlignLen, multiRowNum;
+    uint64_t rowPerHeadCore, rowPerTailCore;
+    uint64_t lenHead, lenTail, lenMultiRow, lenGMMultiRow, outLen;
+    uint64_t outInt8PaddingLen, outInt4PaddingLen;
+    uint64_t outLenHead, outLenTail, originOutSize;
+    uint64_t loopCnt = 0;
+    uint64_t remainRow = 0;
     uint8_t rightPadding = 0;
     bool isPad = false;
     bool isAsymmetrical = false;

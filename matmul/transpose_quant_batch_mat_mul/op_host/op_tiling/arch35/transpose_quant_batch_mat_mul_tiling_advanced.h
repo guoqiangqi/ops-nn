@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -38,7 +38,28 @@ protected:
 
     ge::graphStatus CheckScale(const int64_t b, const int64_t m, const int64_t n, const int64_t k,
                                const int64_t* bPerm) const;
+
+    bool CheckMxScaleDim(const size_t scaleDimNum, const char* scaleName) const;
+
+    ge::graphStatus CheckMxScaleShape(const gert::StorageShape* scaleX1ShapePtr,
+                                      const gert::StorageShape* scaleX2ShapePtr, const size_t scaleX1DimNum,
+                                      const size_t scaleX2DimNum, const int64_t b, const int64_t m, const int64_t n,
+                                      const int64_t k, const int64_t* bPerm) const;
+
+    ge::graphStatus CheckHifp4ScaleShape(const gert::StorageShape* scaleX1ShapePtr,
+                                         const gert::StorageShape* scaleX2ShapePtr, const size_t scaleX1DimNum,
+                                         const size_t scaleX2DimNum, const int64_t b, const int64_t m, const int64_t n,
+                                         const int64_t k, const int64_t* bPerm) const;
+
+    ge::graphStatus CheckNonMxScaleShape(const gert::StorageShape* scaleX1ShapePtr,
+                                         const gert::StorageShape* scaleX2ShapePtr, const size_t scaleX1DimNum,
+                                         const size_t scaleX2DimNum, const int64_t m, const int64_t n) const;
+
+    MatMulV3BatchInfo batchInfo_{};
+
+    bool isMXFP8_ = false;
+    bool isHIFP8_ = false;
+    bool isHIFP4_ = false;
 };
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling
-

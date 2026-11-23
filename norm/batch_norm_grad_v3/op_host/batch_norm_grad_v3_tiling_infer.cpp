@@ -21,30 +21,34 @@
 using namespace ge;
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成E89999/EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "BatchNormGradV3", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 class BatchNormGradV3InferTiling : public BatchNormGradV3InferBase {
 public:
-    explicit BatchNormGradV3InferTiling(gert::TilingContext* context) : BatchNormGradV3InferBase(context)
-    {}
+    explicit BatchNormGradV3InferTiling(gert::TilingContext* context) : BatchNormGradV3InferBase(context) {}
     ~BatchNormGradV3InferTiling() override = default;
 
 protected:
     bool IsCapable() override
     {
         // B0AB1, B1==1时走BA模板
-        OP_TILING_CHECK(
-            fusedB1Len_ == 1,
-            OP_LOGD(
-                context_->GetNodeName(),
-                "BatchNormGradV3InferTiling BAB template is not capable, fused shape: (%ld, %ld, %ld)", fusedB0Len_,
-                fusedALen_, fusedB1Len_),
-            return false);
+        OP_TILING_CHECK(fusedB1Len_ == 1,
+                        OP_LOGD(context_->GetNodeName(),
+                                "BatchNormGradV3InferTiling BAB template is not capable, fused shape: (%ld, %ld, %ld)",
+                                fusedB0Len_, fusedALen_, fusedB1Len_),
+                        return false);
 
         CalcBasicInfo();
 
-        OP_LOGD(
-            context_->GetNodeName(),
-            "BatchNormGradV3InferTiling BAB template is capable, , fused shape: (%ld, %ld, %ld)", fusedB0Len_,
-            fusedALen_, fusedB1Len_);
+        OP_LOGD(context_->GetNodeName(),
+                "BatchNormGradV3InferTiling BAB template is capable, fused shape: (%ld, %ld, %ld)", fusedB0Len_,
+                fusedALen_, fusedB1Len_);
         return true;
     }
 
@@ -60,9 +64,9 @@ ge::graphStatus BatchNormGradV3InferTiling::DoOpTiling()
 {
     // 切分A、B基本块， （B0,A,B1） -- >(b0Outer*aOuter*b1Outer, B0inner*Ainner*B1innerA(TileBase))
     int64_t aInner = 1;
-    int64_t ubBufferSize =
-        (aicoreParams_.ubSize / DOUBLE_BUFFER - (bytesPerWeight_ + bytesPerRunningVar_) * aInner * aTileBase_) /
-        bytesPerDy_ / INPUT_OUTPUT_NUM;
+    int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
+                            (bytesPerWeight_ + bytesPerRunningVar_) * aInner * aTileBase_) /
+                           bytesPerDy_ / INPUT_OUTPUT_NUM;
 
     // 先按照B切分，再切A
     // UB可载入最大tile块数
@@ -81,6 +85,16 @@ ge::graphStatus BatchNormGradV3InferTiling::DoOpTiling()
     factorMax = factorMax / b0Inner;
     int64_t aFactorMax = fusedALen_;
     aInner = factorMax <= aFactorMax ? factorMax : aFactorMax;
+    // 初始容量按 aInner=1 估算，gamma/runningVar 队列实际按最终 aInner 分配。
+    // 按四组双缓冲队列对齐后的总字节数复核容量，必要时减小 aInner。
+    auto ubUsed = [this, &b1Inner, &b0Inner](int64_t a) {
+        auto alignUp = [this](int64_t byteCount) { return Ops::Base::CeilAlign(byteCount, blockSize_); };
+        return DOUBLE_BUFFER * (alignUp(a * bytesPerWeight_) + alignUp(a * bytesPerRunningVar_)) +
+               DOUBLE_BUFFER * INPUT_OUTPUT_NUM * alignUp(b1Inner * aTileBase_ * a * b0Inner * bytesPerDy_);
+    };
+    while (aInner > 1 && ubUsed(aInner) > static_cast<int64_t>(aicoreParams_.ubSize)) {
+        aInner--;
+    }
     int64_t aOuter = Ops::Base::CeilDiv(fusedALen_, aInner);
 
     int64_t totalTiles = b0Outer * aOuter * b1Outer;
@@ -92,11 +106,11 @@ ge::graphStatus BatchNormGradV3InferTiling::DoOpTiling()
     int64_t tileBlockB1Tail = fusedB1Len_ - b1Inner * aTileBase_ * (b1Outer - 1);
 
     tilingData_.set_totalTiles(totalTiles);
-    tilingData_.set_tilesPerCore(tilesPerCore);
-    tilingData_.set_usedCoreNums(usedCoreNums_);
     tilingData_.set_totalB0Len(fusedB0Len_);
     tilingData_.set_totalALen(fusedALen_);
     tilingData_.set_totalB1Len(fusedB1Len_);
+    tilingData_.set_tilesPerCore(tilesPerCore);
+    tilingData_.set_usedCoreNums(usedCoreNums_);
     tilingData_.set_b0Outer(b0Outer);
     tilingData_.set_aOuter(aOuter);
     tilingData_.set_b1Outer(b1Outer);
@@ -111,17 +125,19 @@ ge::graphStatus BatchNormGradV3InferTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormGradV3InferTiling::GetTilingKey() const
-{
-    return (TILINGKEY_INFER_BASE);
-}
+uint64_t BatchNormGradV3InferTiling::GetTilingKey() const { return (TILINGKEY_INFER_BASE); }
 
 ge::graphStatus BatchNormGradV3InferTiling::PostTiling()
 {
     context_->SetBlockDim(usedCoreNums_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "PostTiling: GetWorkspaceSizes(1) returned null; required output-slot count is "
+                                       "1. Check the TilingContext construction, not the user device allocation"),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = workspaceSize_;
+    tilingData_.set_outputMask(outputMask_);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;

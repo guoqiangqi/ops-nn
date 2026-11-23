@@ -1,17 +1,25 @@
 # aclnnMaxPool3dWithArgmaxBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/max_pool3d_grad_with_argmax)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -19,14 +27,14 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool3dWithArgmaxBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool3dWithArgmaxBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize(
   const aclTensor   *gradOutput,
   const aclTensor   *self,
   const aclTensor   *indices,
-  const aclIntArray *kernelSize, 
+  const aclIntArray *kernelSize,
   const aclIntArray *stride,
   const aclIntArray *padding,
   const aclIntArray *dilation,
@@ -103,7 +111,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
     <td>kernelSize</td>
     <td>输入</td>
     <td>池化操作中使用的滑动窗口大小。</td>
-    <td>长度为1 (kD = kH = kW) 或3 (kD, kH, kW)。</td>
+    <td>长度为1 (kD = kH = kW)或3 (kD, kH, kW)。</td>
     <td>INT64</td>
     <td>-</td>
     <td>-</td>
@@ -181,11 +189,14 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
   </tr>
   </tbody></table>
 
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：`indices` 数据类型不支持INT64。depth *height* width 不支持大于 max int32。
-  
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：`indices`数据类型不支持INT64。depth\* height* width不支持大于max int32。
+
+  <!-- end id7 -->
+
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
@@ -206,8 +217,8 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
       <td>传入的self、indices是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>gradOutput、self、indices、gradInput的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -283,12 +294,17 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
 
 - **返回值：**
 
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
-  - aclnnMaxPool3dWithArgmaxBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  <!-- npu="A3,910b" id11 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnMaxPool3dWithArgmaxBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
+  <!-- end id11 -->
+  <!-- npu="950" id12 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnMaxPool3dWithArgmaxBackward默认确定性实现。
+  <!-- end id12 -->
 
 - 未支持类型说明：
   - DOUBLE：指令不支持DOUBLE。
@@ -300,7 +316,7 @@ aclnnStatus aclnnMaxPool3dWithArgmaxBackward(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <cstdio>
@@ -365,7 +381,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -433,7 +449,7 @@ int main() {
   ret = aclnnMaxPool3dWithArgmaxBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxPool3dWithArgmaxBackward failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

@@ -21,15 +21,17 @@
 
 namespace InstanceNormOps {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 template <typename T>
 __aicore__ inline void CopyIn(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, const int64_t rowSize)
@@ -56,11 +58,8 @@ __aicore__ inline void CopyOut(const GlobalTensor<T>& dstTensor, const LocalTens
 template <typename T, typename T_BETA, typename T_MEAN>
 class InstanceNormARWelford {
 public:
-    __aicore__ inline uint64_t CEIL_DIV(uint64_t x, uint64_t y)
-    {
-        return (y != 0) ? (x + y - 1) / y : 0;
-    }
-    
+    __aicore__ inline uint64_t CEIL_DIV(uint64_t x, uint64_t y) { return (y != 0) ? (x + y - 1) / y : 0; }
+
     __aicore__ inline InstanceNormARWelford(const InstanceNormARWelfordTilingData* tilingData)
     {
         this->r_ = tilingData->r;
@@ -70,13 +69,13 @@ public:
         this->blockNum_ = tilingData->blockNum;
         this->totalTiles_ = tilingData->totalTiles;
         this->tilesPerCore_ = tilingData->tilesPerCore;
-        this->a0Outer_ = tilingData->a0Outer; 
-        this->a0Inner_ = tilingData->a0Inner; 
-        this->a0Tail_ = tilingData->a0Tail; 
+        this->a0Outer_ = tilingData->a0Outer;
+        this->a0Inner_ = tilingData->a0Inner;
+        this->a0Tail_ = tilingData->a0Tail;
 
         this->welfordTileLength_ = tilingData->welfordTileLength;
         this->welfordUpdateTimes_ = tilingData->welfordUpdateTimes;
-        this->welfordUpdateTail_ = tilingData->welfordUpdateTail;   
+        this->welfordUpdateTail_ = tilingData->welfordUpdateTail;
         this->epsilon_ = tilingData->epsilon;
         this->welfordTempSize_ = tilingData->welfordTempSize;
         this->apiTempBufferSize_ = tilingData->apiTempBufferSize;
@@ -132,7 +131,7 @@ public:
         CaculateCountBuf(counts_);
 
         for (int64_t i = 0; i < processTileNum_; ++i) {
-            uint64_t aOffsetNow = aOffsetStart_ + i; 
+            uint64_t aOffsetNow = aOffsetStart_ + i;
             uint64_t a1Offest = aOffsetNow % a1_;
             uint64_t a0Offest = (aOffsetNow / a1_) * a0Inner_;
 
@@ -200,7 +199,7 @@ public:
 private:
     __aicore__ inline void CaculateCountBuf(LocalTensor<int32_t>& tCountTensor)
     {
-        __local_mem__ int32_t* tmpCountLocal = (__local_mem__ int32_t*)tCountTensor.GetPhyAddr();
+        __ubuf__ int32_t* tmpCountLocal = (__ubuf__ int32_t*)tCountTensor.GetPhyAddr();
 
         int64_t tailcoreProcessNum = welfordUpdateTimes_;
         int64_t formercoreProcessNum = welfordUpdateTimes_;
@@ -228,14 +227,14 @@ private:
             uint32_t sreg3 = firstNum;
             Duplicate(tmpCount, tailCoreAddCount, pregMain);
             for (uint16_t i = 0; i < fisrstLoopCount; i++) {
-                pregLoop = AscendC::MicroAPI::UpdateMask<int32_t>(sreg3);
-                DataCopy(((__local_mem__ int32_t*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+                pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg3);
+                StoreAlign(((__ubuf__ int32_t*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
             }
             uint32_t sreg4 = secondNum;
             Duplicate(tmpCount, formerCoreAddCount, pregMain);
             for (uint16_t i = 0; i < secondLoopCount; i++) {
-                pregLoop = AscendC::MicroAPI::UpdateMask<int32_t>(sreg4);
-                DataCopy(((__local_mem__ int32_t*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+                pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg4);
+                StoreAlign(((__ubuf__ int32_t*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
             }
         }
     }
@@ -249,10 +248,10 @@ private:
 
     __aicore__ inline void CastBatchMeanVariance(uint64_t currentANum)
     {
-        __local_mem__ float* batchMeanInAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
-        __local_mem__ float* batchVarianceInAddr = (__local_mem__ float*)varianceTensor.GetPhyAddr();
-        __local_mem__ T_MEAN* batchMeanOutAddr = (__local_mem__ T_MEAN*)meanTensor.GetPhyAddr();
-        __local_mem__ T_MEAN* batchVarianceOutAddr = (__local_mem__ T_MEAN*)varianceTensor.GetPhyAddr();
+        __ubuf__ float* batchMeanInAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+        __ubuf__ float* batchVarianceInAddr = (__ubuf__ float*)varianceTensor.GetPhyAddr();
+        __ubuf__ T_MEAN* batchMeanOutAddr = (__ubuf__ T_MEAN*)meanTensor.GetPhyAddr();
+        __ubuf__ T_MEAN* batchVarianceOutAddr = (__ubuf__ T_MEAN*)varianceTensor.GetPhyAddr();
 
         uint32_t castCount = static_cast<uint32_t>(currentANum);
         uint16_t castLoops = static_cast<uint32_t>((castCount + VL_F32 - 1) / VL_F32);
@@ -262,22 +261,24 @@ private:
             RegTensor<float> input_variance;
             RegTensor<T_MEAN> output_mean;
             RegTensor<T_MEAN> output_variance;
-            MicroAPI::MaskReg pregLoop;
+            Reg::MaskReg pregLoop;
             for (uint16_t i = 0; i < castLoops; i++) {
-                pregLoop = MicroAPI::UpdateMask<float>(castCount);
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_variance, batchVarianceInAddr + VL_F32 * i);
+                pregLoop = Reg::UpdateMask<float>(castCount);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_variance, batchVarianceInAddr + VL_F32 * i);
                 Cast<T_MEAN, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
                 Cast<T_MEAN, float, castTraitB322B16>(output_variance, input_variance, pregLoop);
-                DataCopy<T_MEAN, StoreDist::DIST_PACK_B32>(((__local_mem__ T_MEAN *)batchMeanOutAddr + i * VL_MEAN), output_mean, pregLoop);
-                DataCopy<T_MEAN, StoreDist::DIST_PACK_B32>(((__local_mem__ T_MEAN *)batchVarianceOutAddr + i * VL_MEAN), output_variance, pregLoop);
+                StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(((__ubuf__ T_MEAN*)batchMeanOutAddr + i * VL_MEAN),
+                                                             output_mean, pregLoop);
+                StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(((__ubuf__ T_MEAN*)batchVarianceOutAddr + i * VL_MEAN),
+                                                             output_variance, pregLoop);
             }
         }
     }
 
-    __aicore__ inline void CopyoutMeanVarience(const int64_t elemCnt) 
+    __aicore__ inline void CopyoutMeanVarience(const int64_t elemCnt)
     {
-        if constexpr(!IsSameType<T_MEAN, float>::value) {
+        if constexpr (!IsSameType<T_MEAN, float>::value) {
             // float to bfloat16 or float16, input continue and output each repeat have only half value
             CastBatchMeanVariance(elemCnt);
             outQueueMean_.EnQue(meanTensor);
@@ -306,12 +307,14 @@ private:
                 copyInParamsTail.blockLen = tailSize * sizeof(T_MEAN);
                 copyInParamsTail.srcStride = 0;
                 copyInParamsTail.dstStride = 0;
-                DataCopyPad(meanGm_[meanGmOffset + castDmaLoops * VL_F32], meanTensor[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(), copyInParamsTail);
-                DataCopyPad(varianceGm_[meanGmOffset + castDmaLoops * VL_F32], varianceTensor[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(), copyInParamsTail);
+                DataCopyPad(meanGm_[meanGmOffset + castDmaLoops * VL_F32],
+                            meanTensor[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(), copyInParamsTail);
+                DataCopyPad(varianceGm_[meanGmOffset + castDmaLoops * VL_F32],
+                            varianceTensor[castDmaLoops * VL_F32].ReinterpretCast<T_MEAN>(), copyInParamsTail);
             }
             outQueueMean_.FreeTensor(meanTensor);
             outQueueVariance_.FreeTensor(varianceTensor);
-            } else {
+        } else {
             // Refresh Cache
             outQueueMean_.EnQue(meanTensor);
             meanTensor = outQueueMean_.template DeQue<float>();
@@ -334,16 +337,16 @@ private:
         uint16_t loopTimes = (elemCnt + VL_B32 - 1) / VL_B32;
         __VEC_SCOPE__
         {
-            __local_mem__ float* meamPtr = (__local_mem__ float*)mean.GetPhyAddr();
-            __local_mem__ float* variancePtr = (__local_mem__ float*)variance.GetPhyAddr();
+            __ubuf__ float* meamPtr = (__ubuf__ float*)mean.GetPhyAddr();
+            __ubuf__ float* variancePtr = (__ubuf__ float*)variance.GetPhyAddr();
             uint32_t count = static_cast<uint32_t>(elemCnt);
-            AscendC::MicroAPI::RegTensor<float> xReg;
-            AscendC::MicroAPI::MaskReg pMask;
+            AscendC::Reg::RegTensor<float> xReg;
+            AscendC::Reg::MaskReg pMask;
             Duplicate(xReg, 0.0f);
             for (uint16_t i = 0; i < loopTimes; ++i) {
-                pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-                DataCopy((__local_mem__ float*)meamPtr + i * VL_B32, xReg, pMask);
-                DataCopy((__local_mem__ float*)variancePtr + i * VL_B32, xReg, pMask);
+                pMask = AscendC::Reg::UpdateMask<float>(count);
+                StoreAlign((__ubuf__ float*)meamPtr + i * VL_B32, xReg, pMask);
+                StoreAlign((__ubuf__ float*)variancePtr + i * VL_B32, xReg, pMask);
             }
         }
     }
@@ -369,8 +372,8 @@ private:
 
     __aicore__ inline void CalculateBatchRstd(const int64_t offset)
     {
-        __local_mem__ float* batchRstdTensorAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
-        __local_mem__ float* batchVarTensorAddr = (__local_mem__ float*)varianceTensor.GetPhyAddr();
+        __ubuf__ float* batchRstdTensorAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+        __ubuf__ float* batchVarTensorAddr = (__ubuf__ float*)varianceTensor.GetPhyAddr();
         __VEC_SCOPE__
         {
             RegTensor<float> var;
@@ -390,9 +393,9 @@ private:
             MaskReg cmpRegZero;
             MaskReg cmpRegInf;
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            Duplicate(one, 1.0, pregOne);
+            Duplicate(one, 1.0f, pregOne);
 
-            DataCopy<float, LoadDist::DIST_BRC_B32>(var, ((__local_mem__ float*)batchVarTensorAddr + offset));
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(var, ((__ubuf__ float*)batchVarTensorAddr + offset));
             Duplicate(scalar1, float(0.5), pregOne);
             Duplicate(scalarInf, POS_INF, pregOne);
             Duplicate(scalarZero, float(0.0), pregOne);
@@ -412,15 +415,16 @@ private:
             Mula(s, var, r, pregOne);             // s + x * t
             Mul(s, s, rstd, pregOne);             // e * y
             Mula(rstd, s, scalar1, pregOne);      // y + y * e * 0.5
-            CompareScalar(cmpRegZero, var, POS_INF, pregOne);
+            Compares(cmpRegZero, var, POS_INF, pregOne);
             Select(rstd, scalarZero, rstd, cmpRegZero);
-            CompareScalar(cmpRegInf, var, float(0.0), pregOne);
+            Compares(cmpRegInf, var, float(0.0), pregOne);
             Select(rstd, scalarInf, rstd, cmpRegInf);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)batchRstdTensorAddr + offset), rstd, pregOne);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchRstdTensorAddr + offset), rstd,
+                                                                 pregOne);
         }
     }
 
-    __aicore__ inline void CopyInGammaBetta(const int64_t paramOffset, const int64_t elemCnt) 
+    __aicore__ inline void CopyInGammaBetta(const int64_t paramOffset, const int64_t elemCnt)
     {
         gammaTensor = inQueueGamma_.template AllocTensor<T_BETA>();
         CopyIn<T_BETA>(gammaTensor, gammaGm_[paramOffset], elemCnt);
@@ -434,47 +438,47 @@ private:
     }
 
     template <typename T_SRC>
-    __aicore__ inline void LoadTensorForDtypeT(
-        RegTensor<float>& dst, __local_mem__ T_SRC* input, MaskReg& preg, uint32_t offset)
+    __aicore__ inline void LoadTensorForDtypeT(RegTensor<float>& dst, __ubuf__ T_SRC* input, MaskReg& preg,
+                                               uint32_t offset)
     {
         if constexpr (IsSameType<T_SRC, half>::value) {
             RegTensor<half> xFp16;
-            DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ half*)(input) + (offset)));
+            LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ half*)(input) + (offset)));
             Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
         } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
             RegTensor<bfloat16_t> xBf16;
-            DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, ((__local_mem__ bfloat16_t*)(input) + (offset)));
+            LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, ((__ubuf__ bfloat16_t*)(input) + (offset)));
             Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
         } else {
-            DataCopy(dst, ((__local_mem__ float*)(input) + (offset)));
+            LoadAlign(dst, ((__ubuf__ float*)(input) + (offset)));
         }
     }
 
     template <typename T_SRC_GAMMA>
-    __aicore__ inline void LoadOneNumberTensorForDtypeT(
-        RegTensor<float>& dst, __local_mem__ T_SRC_GAMMA* input, MaskReg& preg, uint32_t offset)
+    __aicore__ inline void LoadOneNumberTensorForDtypeT(RegTensor<float>& dst, __ubuf__ T_SRC_GAMMA* input,
+                                                        MaskReg& preg, uint32_t offset)
     {
         if constexpr (IsSameType<T_SRC_GAMMA, half>::value) {
             RegTensor<half> xFp16;
-            DataCopy<half, LoadDist::DIST_BRC_B16>(xFp16, ((__local_mem__ half*)(input) + (offset)));
+            LoadAlign<half, LoadDist::DIST_BRC_B16>(xFp16, ((__ubuf__ half*)(input) + (offset)));
             Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
         } else if constexpr (IsSameType<T_SRC_GAMMA, bfloat16_t>::value) {
             RegTensor<bfloat16_t> xBf16;
-            DataCopy<bfloat16_t, LoadDist::DIST_BRC_B16>(xBf16, ((__local_mem__ bfloat16_t*)(input) + (offset)));
+            LoadAlign<bfloat16_t, LoadDist::DIST_BRC_B16>(xBf16, ((__ubuf__ bfloat16_t*)(input) + (offset)));
             Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
         } else {
-            DataCopy<float, LoadDist::DIST_BRC_B32>(dst, ((__local_mem__ float*)(input) + (offset)));
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, ((__ubuf__ float*)(input) + (offset)));
         }
     }
 
     __aicore__ inline void CalY(const int64_t elemCnt, const int64_t gammaUbOffset)
     {
-        __local_mem__ float* batchMeanTensorAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
-        __local_mem__ float* batchRstdTensorAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
-        __local_mem__ T* xTensorAddr = (__local_mem__ T*)xTensor.GetPhyAddr();
-        __local_mem__ T* yTensorAddr = (__local_mem__ T*)yTensor.GetPhyAddr();
-        __local_mem__ T_BETA* gammaTensorAddr = (__local_mem__ T_BETA*)gammaTensor.GetPhyAddr();
-        __local_mem__ T_BETA* betaTensorAddr = (__local_mem__ T_BETA*)betaTensor.GetPhyAddr();
+        __ubuf__ float* batchMeanTensorAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+        __ubuf__ float* batchRstdTensorAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+        __ubuf__ T* xTensorAddr = (__ubuf__ T*)xTensor.GetPhyAddr();
+        __ubuf__ T* yTensorAddr = (__ubuf__ T*)yTensor.GetPhyAddr();
+        __ubuf__ T_BETA* gammaTensorAddr = (__ubuf__ T_BETA*)gammaTensor.GetPhyAddr();
+        __ubuf__ T_BETA* betaTensorAddr = (__ubuf__ T_BETA*)betaTensor.GetPhyAddr();
 
         uint16_t numLoop = CEIL_DIV(elemCnt, VL_F32);
         __VEC_SCOPE__
@@ -485,13 +489,13 @@ private:
             RegTensor<float> gamma;
             RegTensor<float> beta;
             RegTensor<float> y;
-            DataCopy<float, LoadDist::DIST_BRC_B32>(mean, ((__local_mem__ float*)batchMeanTensorAddr + gammaUbOffset));
-            DataCopy<float, LoadDist::DIST_BRC_B32>(rstd, ((__local_mem__ float*)batchRstdTensorAddr + gammaUbOffset));
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)batchMeanTensorAddr + gammaUbOffset));
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, ((__ubuf__ float*)batchRstdTensorAddr + gammaUbOffset));
 
             MaskReg mask0;
             uint32_t sreg0 = elemCnt;
             for (uint16_t i = 0; i < numLoop; i++) {
-                mask0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
                 LoadOneNumberTensorForDtypeT<T_BETA>(gamma, gammaTensorAddr, mask0, gammaUbOffset);
                 LoadOneNumberTensorForDtypeT<T_BETA>(beta, betaTensorAddr, mask0, gammaUbOffset);
 
@@ -503,15 +507,13 @@ private:
                 if constexpr (IsSameType<T, half>::value) {
                     RegTensor<half> yFp16;
                     Cast<half, float, castTraitB322B16>(yFp16, y, mask0);
-                    DataCopy<half, StoreDist::DIST_PACK_B32>(
-                        yTensorAddr + i * VL_F32, yFp16, mask0);
+                    StoreAlign<half, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_F32, yFp16, mask0);
                 } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                     RegTensor<bfloat16_t> xBf16;
                     Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y, mask0);
-                    DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                        yTensorAddr + i * VL_F32, xBf16, mask0);
+                    StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_F32, xBf16, mask0);
                 } else {
-                    DataCopy(yTensorAddr + i * VL_F32, y, mask0);
+                    StoreAlign(yTensorAddr + i * VL_F32, y, mask0);
                 }
             }
         }
@@ -528,7 +530,7 @@ private:
         yTensor = outQueueY_.template AllocTensor<T>();
 
         CalY(elemCnt, gammaUbOffset);
-    
+
         inQueueX_.FreeTensor(xTensor);
 
         outQueueY_.EnQue(yTensor);
@@ -548,7 +550,7 @@ private:
     TPipe pipe_;
 
     // GM Buffer
-    // global memory address 
+    // global memory address
     GlobalTensor<T> xGm_;
     GlobalTensor<T_BETA> gammaGm_;
     GlobalTensor<T_BETA> betaGm_;

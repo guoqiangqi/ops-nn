@@ -20,8 +20,7 @@
 #include "../inc/kernel_utils.h"
 #include "kernel_operator.h"
 
-namespace CopyPad
-{
+namespace CopyPad {
 
 using namespace AscendC;
 
@@ -33,7 +32,7 @@ const uint32_t SCATTER_THREE_DIMS = 3;
 const uint32_t SCATTER_FOUR_DIMS = 4;
 const uint32_t SCATTER_FIVE_DIMS = 5;
 
-const int64_t DIM0 = 0;  // 第一个非连续轴从这里开始
+const int64_t DIM0 = 0; // 第一个非连续轴从这里开始
 const int64_t DIM1 = 1;
 const int64_t DIM2 = 2;
 const int64_t DIM3 = 3;
@@ -54,11 +53,11 @@ constexpr int32_t SPLIT_BATCHS = 4;
 const uint32_t DEFAULT_MODE_NEG_INF = 0;
 const uint32_t DEFAULT_MODE_ZERO = 1;
 
-constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;      // -inf 0xFC00
-constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;  // -inf 0xFF800000
-constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;     // -inf 0xFF80
+constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;     // -inf 0xFC00
+constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000; // -inf 0xFF800000
+constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;    // -inf 0xFF80
 constexpr int32_t MIN_INT32 = -2147483648;
-constexpr int64_t MIN_INT64 = -9223372036854775807LL-1;
+constexpr int64_t MIN_INT64 = -9223372036854775807LL - 1;
 constexpr uint8_t MIN_UINT8 = 0;
 constexpr int16_t MIN_INT16 = -32768;
 constexpr uint16_t MIN_UINT16 = 0;
@@ -72,14 +71,13 @@ struct CopyPadShapeInfo {
     uint32_t totalSize = 0;
 };
 
-
 template <typename T>
 struct indexTypeGet {
-    using type =
-        typename std::conditional<std::is_same<T, uint32_t>::value, int32_t,
-                                  typename std::conditional<std::is_same<T, uint16_t>::value, int16_t,
-                                                            typename std::conditional<std::is_same<T, uint64_t>::value,
-                                                                                      int64_t, T>::type>::type>::type;
+    using type = typename std::conditional<
+        std::is_same<T, uint32_t>::value, int32_t,
+        typename std::conditional<
+            std::is_same<T, uint16_t>::value, int16_t,
+            typename std::conditional<std::is_same<T, uint64_t>::value, int64_t, T>::type>::type>::type;
 };
 
 template <typename T>
@@ -136,85 +134,84 @@ __aicore__ inline uint32_t GetCopyMode(const CopyPadShapeInfo& params, int32_t s
 }
 
 template <typename T, uint32_t DEFAULT_MODE>
-__aicore__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t calNum, int16_t loop)
+__aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, int16_t loop)
 {
     uint32_t sreg = calNum;
-    using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
-                                              MicroAPI::RegTensor<T>>::type;
+    using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
+                                              Reg::RegTensor<T>>::type;
     RegDstT v0;
     // if use vaule batter then mode, like T value
     if constexpr (DEFAULT_MODE == DEFAULT_MODE_NEG_INF) {
         if constexpr (std::is_same<T, bfloat16_t>::value) {
-            MicroAPI::Duplicate((MicroAPI::RegTensor<uint16_t>&)v0, BFLOAT16_NEG_INF);
+            Reg::Duplicate((Reg::RegTensor<uint16_t>&)v0, BFLOAT16_NEG_INF);
         } else {
             T value = GetDefaultNegInf<T>();
-            MicroAPI::Duplicate(v0, value);
+            Reg::Duplicate(v0, value);
         }
     } else {
-        MicroAPI::Duplicate(v0, (T)0);
+        Reg::Duplicate(v0, (T)0);
     }
     if constexpr (sizeof(T) == B64) {
         constexpr int16_t repeatElm = TWO * platform::GetVRegSize() / sizeof(T);
         for (int16_t i = 0; i < loop; i++) {
-            MicroAPI::MaskReg preg = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumTwo>(sreg);
-            MicroAPI::DataCopy(dstAddr + i * repeatElm, v0, preg);
+            Reg::MaskReg preg = Reg::UpdateMask<T, Reg::RegTraitNumTwo>(sreg);
+            Reg::StoreAlign(dstAddr + i * repeatElm, v0, preg);
         }
     } else {
         constexpr int16_t repeatElm = platform::GetVRegSize() / sizeof(T);
         for (int16_t i = 0; i < loop; i++) {
-            MicroAPI::MaskReg preg = MicroAPI::UpdateMask<T>(sreg);
-            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatElm);
-            MicroAPI::DataCopy(dstAddr, v0, offset, preg);
+            Reg::MaskReg preg = Reg::UpdateMask<T>(sreg);
+            Reg::AddrReg offset = Reg::CreateAddrReg<T>(i, repeatElm);
+            Reg::StoreAlign(dstAddr, v0, offset, preg);
         }
     }
 }
 
 template <typename T>
-__aicore__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
-                                  const CopyPadShapeInfo& params, int16_t loopCols, int16_t tailCols,
-                                  int16_t repeatElm)
+__aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, const CopyPadShapeInfo& params,
+                                  int16_t loopCols, int16_t tailCols, int16_t repeatElm)
 {
-    using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
-                                              MicroAPI::RegTensor<T>>::type;
+    using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
+                                              Reg::RegTensor<T>>::type;
     RegDstT v0;
-    MicroAPI::UnalignReg u0;
+    Reg::UnalignRegForStore u0;
 
     for (int16_t i = 0; i < params.inSize[DIM3]; i++) {
-        auto srcAddr1 = (__local_mem__ T*)srcAddr + i * params.srcStride[DIM3];
-        auto dstAddr1 = (__local_mem__ T*)dstAddr +  i * params.dstStride[DIM3];
+        auto srcAddr1 = (__ubuf__ T*)srcAddr + i * params.srcStride[DIM3];
+        auto dstAddr1 = (__ubuf__ T*)dstAddr + i * params.dstStride[DIM3];
         for (int16_t d = 0; d < params.inSize[DIM2]; d++) {
-            auto srcAddr2 = srcAddr1 +  d * params.srcStride[DIM2];
+            auto srcAddr2 = srcAddr1 + d * params.srcStride[DIM2];
             auto dstAddr2 = dstAddr1 + d * params.dstStride[DIM2];
             for (int16_t j = 0; j < params.inSize[DIM1]; j++) {
                 auto curSrcAddr = srcAddr2 + j * params.srcStride[DIM1];
                 auto curDstAddr = dstAddr2 + j * params.dstStride[DIM1];
                 for (int16_t k = 0; k < loopCols; k++) {
-                    MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
-                    MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, repeatElm);
+                    Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
+                    Reg::StoreUnAlign(curDstAddr, v0, u0, repeatElm);
                 }
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
-                MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, tailCols);
-                MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);
+                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
+                Reg::StoreUnAlign(curDstAddr, v0, u0, tailCols);
+                Reg::StoreUnAlignPost(curDstAddr, u0, 0);
             }
         }
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
                                                     const CopyPadShapeInfo& params, int16_t loopCols, int16_t elems,
                                                     int16_t repeatElm)
 {
-    using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
-                                              MicroAPI::RegTensor<T>>::type;
+    using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
+                                              Reg::RegTensor<T>>::type;
     RegDstT v0;
-    MicroAPI::RegTensor<U> sIndex;
-    MicroAPI::MaskReg preg;
+    Reg::RegTensor<U> sIndex;
+    Reg::MaskReg preg;
     using regType = typename indexTypeGet<U>::type;
-    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)sIndex, 0);
+    Reg::Arange((Reg::RegTensor<regType>&)sIndex, 0);
     for (int16_t i = 0; i < params.inSize[DIM3]; i++) {
-        auto dstAddr2 = (__local_mem__ T*)dstAddr + i * params.dstStride[DIM3];
-        auto srcAddr0 = (__local_mem__ T*)srcAddr + i * params.srcStride[DIM3];
+        auto dstAddr2 = (__ubuf__ T*)dstAddr + i * params.dstStride[DIM3];
+        auto srcAddr0 = (__ubuf__ T*)srcAddr + i * params.srcStride[DIM3];
         for (int16_t d = 0; d < params.inSize[DIM2]; d++) {
             auto dstAddr3 = dstAddr2 + d * params.dstStride[DIM2];
             auto srcAddr1 = srcAddr0 + d * params.srcStride[DIM2];
@@ -223,18 +220,17 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAd
                 auto curDstAddr = dstAddr3 + j * repeatElm;
                 auto curSrcAddr = srcAddr1 + j * repeatElm;
                 if constexpr (sizeof(T) == B64) {
-                    preg = MicroAPI::UpdateMask<U, MicroAPI::RegTraitNumTwo>(sreg);
+                    preg = Reg::UpdateMask<U, Reg::RegTraitNumTwo>(sreg);
                 } else {
-                    preg = MicroAPI::UpdateMask<U>(sreg);
+                    preg = Reg::UpdateMask<U>(sreg);
                 }
                 for (int16_t k = 0; k < params.inSize[DIM1]; k++) {
                     if constexpr (sizeof(T) == B8) {
-                        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B8>(
-                            v0, curSrcAddr + k * params.srcStride[DIM1]);
+                        Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B8>(v0, curSrcAddr + k * params.srcStride[DIM1]);
                     } else {
-                        MicroAPI::DataCopy(v0, curSrcAddr + k * params.srcStride[DIM1]);
+                        Reg::LoadAlign(v0, curSrcAddr + k * params.srcStride[DIM1]);
                     }
-                    MicroAPI::DataCopyScatter(curDstAddr + k * params.dstStride[DIM1], v0, sIndex, preg);
+                    Reg::Scatter(curDstAddr + k * params.dstStride[DIM1], v0, sIndex, preg);
                 }
             }
         }
@@ -242,58 +238,58 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterTwoDims(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
-                                                  MicroAPI::RegTensor<U> index, const CopyPadShapeInfo& params,
-                                                  uint32_t srcStrideDim2, uint32_t dstStrideDim2,
-                                                  int16_t loopRows, uint32_t repeatElm, uint32_t tailElm)
+__aicore__ inline void CustomCopyByScatterTwoDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                  Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
+                                                  uint32_t srcStrideDim2, uint32_t dstStrideDim2, int16_t loopRows,
+                                                  uint32_t repeatElm, uint32_t tailElm)
 {
-    using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
-                                              MicroAPI::RegTensor<T>>::type;
+    using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
+                                              Reg::RegTensor<T>>::type;
     RegDstT vd1;
-    MicroAPI::RegTensor<U> v1, v2, v3, v4, v5, v6, v7, v8;
-    MicroAPI::RegTensor<U> gIndex;
+    Reg::RegTensor<U> v1, v2, v3, v4, v5, v6, v7, v8;
+    Reg::RegTensor<U> gIndex;
     uint32_t sreg = repeatElm;
     uint32_t tailSreg = tailElm;
-    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg preg;
-    MicroAPI::MaskReg tailPreg;
+    Reg::MaskReg maskAll = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::MaskReg preg;
+    Reg::MaskReg tailPreg;
     if constexpr (sizeof(T) == B64) {
-        preg = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumTwo>(sreg);
-        tailPreg = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumTwo>(tailSreg);
+        preg = Reg::UpdateMask<T, Reg::RegTraitNumTwo>(sreg);
+        tailPreg = Reg::UpdateMask<T, Reg::RegTraitNumTwo>(tailSreg);
     } else {
-        preg = MicroAPI::UpdateMask<U>(sreg);
-        tailPreg = MicroAPI::UpdateMask<U>(tailSreg);
+        preg = Reg::UpdateMask<U>(sreg);
+        tailPreg = Reg::UpdateMask<U>(tailSreg);
     }
-    MicroAPI::RegTensor<U> vd0;
+    Reg::RegTensor<U> vd0;
     using regType = typename indexTypeGet<U>::type;
-    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)gIndex, 0);
-    __local_mem__ T* curDstAddr = (__local_mem__ T*)dstAddr;
+    Reg::Arange((Reg::RegTensor<regType>&)gIndex, 0);
+    __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr;
     for (uint32_t k = 0; k < params.inSize[DIM4]; k++) {
-        MicroAPI::Adds(v1, index, k * params.dstStride[DIM4], maskAll);
-        MicroAPI::Adds(v2, gIndex, k * params.srcStride[DIM4], maskAll);
+        Reg::Adds(v1, index, k * params.dstStride[DIM4], maskAll);
+        Reg::Adds(v2, gIndex, k * params.srcStride[DIM4], maskAll);
         for (int16_t i = 0; i < params.inSize[DIM3]; i++) {
-            MicroAPI::Adds(v3, v1, i * params.dstStride[DIM3], maskAll);
-            MicroAPI::Adds(v4, v2, i * params.srcStride[DIM3], maskAll);
+            Reg::Adds(v3, v1, i * params.dstStride[DIM3], maskAll);
+            Reg::Adds(v4, v2, i * params.srcStride[DIM3], maskAll);
             for (int16_t d = 0; d < params.inSize[DIM2]; d++) {
-                MicroAPI::Adds(v5, v3, d * params.dstStride[DIM2], maskAll);
-                MicroAPI::Adds(v6, v4, d * params.srcStride[DIM2], maskAll);
+                Reg::Adds(v5, v3, d * params.dstStride[DIM2], maskAll);
+                Reg::Adds(v6, v4, d * params.srcStride[DIM2], maskAll);
                 for (int16_t j = 0; j < loopRows; j++) {
-                    MicroAPI::Adds(v7, v5, j * dstStrideDim2, preg);
-                    MicroAPI::Adds(v8, v6, j * srcStrideDim2, preg);
-                    MicroAPI::DataCopyGather(vd1, srcAddr, v8, preg);
+                    Reg::Adds(v7, v5, j * dstStrideDim2, preg);
+                    Reg::Adds(v8, v6, j * srcStrideDim2, preg);
+                    Reg::Gather(vd1, srcAddr, v8, preg);
                     if constexpr (sizeof(T) == B8) {
-                        MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v7, preg);
+                        Reg::Scatter(curDstAddr, (Reg::RegTensor<T>&)vd1, v7, preg);
                     } else {
-                        MicroAPI::DataCopyScatter(curDstAddr, vd1, v7, preg);
+                        Reg::Scatter(curDstAddr, vd1, v7, preg);
                     }
                 }
-                MicroAPI::Adds(v7, v5, loopRows * dstStrideDim2, tailPreg);
-                MicroAPI::Adds(v8, v6, loopRows * srcStrideDim2, tailPreg);
-                MicroAPI::DataCopyGather(vd1, srcAddr, v8, tailPreg);
+                Reg::Adds(v7, v5, loopRows * dstStrideDim2, tailPreg);
+                Reg::Adds(v8, v6, loopRows * srcStrideDim2, tailPreg);
+                Reg::Gather(vd1, srcAddr, v8, tailPreg);
                 if constexpr (sizeof(T) == B8) {
-                    MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v7, tailPreg);
+                    Reg::Scatter(curDstAddr, (Reg::RegTensor<T>&)vd1, v7, tailPreg);
                 } else {
-                    MicroAPI::DataCopyScatter(curDstAddr, vd1, v7, tailPreg);
+                    Reg::Scatter(curDstAddr, vd1, v7, tailPreg);
                 }
             }
         }
@@ -301,173 +297,172 @@ __aicore__ inline void CustomCopyByScatterTwoDims(const __local_mem__ T* dstAddr
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterThreeDims(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
-                                                    MicroAPI::RegTensor<U> index, const CopyPadShapeInfo& params,
-                                                    uint32_t srcStrideDim3, uint32_t dstStrideDim3,
-                                                    int16_t loopDeps, uint32_t repeatElm, uint32_t tailElm)
+__aicore__ inline void CustomCopyByScatterThreeDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                    Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
+                                                    uint32_t srcStrideDim3, uint32_t dstStrideDim3, int16_t loopDeps,
+                                                    uint32_t repeatElm, uint32_t tailElm)
 {
-    using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
-                                              MicroAPI::RegTensor<T>>::type;
+    using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
+                                              Reg::RegTensor<T>>::type;
     RegDstT vd1;
-    MicroAPI::RegTensor<U> v1, v2, v3, v4, v5, v6;
-    MicroAPI::RegTensor<U> gIndex;
+    Reg::RegTensor<U> v1, v2, v3, v4, v5, v6;
+    Reg::RegTensor<U> gIndex;
     uint32_t sreg = repeatElm;
     uint32_t tailSreg = tailElm;
-    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg preg;
-    MicroAPI::MaskReg tailPreg;
+    Reg::MaskReg maskAll = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::MaskReg preg;
+    Reg::MaskReg tailPreg;
     if constexpr (sizeof(T) == B64) {
-        preg = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumTwo>(sreg);
-        tailPreg = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumTwo>(tailSreg);
+        preg = Reg::UpdateMask<T, Reg::RegTraitNumTwo>(sreg);
+        tailPreg = Reg::UpdateMask<T, Reg::RegTraitNumTwo>(tailSreg);
     } else {
-        preg = MicroAPI::UpdateMask<U>(sreg);
-        tailPreg = MicroAPI::UpdateMask<U>(tailSreg);
+        preg = Reg::UpdateMask<U>(sreg);
+        tailPreg = Reg::UpdateMask<U>(tailSreg);
     }
     using regType = typename indexTypeGet<U>::type;
-    MicroAPI::RegTensor<U> vd0;
-    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)gIndex, 0);
-    __local_mem__ T* curDstAddr = (__local_mem__ T*)dstAddr;
+    Reg::RegTensor<U> vd0;
+    Reg::Arange((Reg::RegTensor<regType>&)gIndex, 0);
+    __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr;
     for (int16_t i = 0; i < params.inSize[DIM4]; i++) {
-        MicroAPI::Adds(v1, index, i * params.dstStride[DIM4], maskAll);
-        MicroAPI::Adds(v2, gIndex, i * params.srcStride[DIM4], maskAll);
+        Reg::Adds(v1, index, i * params.dstStride[DIM4], maskAll);
+        Reg::Adds(v2, gIndex, i * params.srcStride[DIM4], maskAll);
         for (int16_t d = 0; d < params.inSize[DIM3]; d++) {
-            MicroAPI::Adds(v3, v1, d * params.dstStride[DIM3], maskAll);
-            MicroAPI::Adds(v4, v2, d * params.srcStride[DIM3], maskAll);
+            Reg::Adds(v3, v1, d * params.dstStride[DIM3], maskAll);
+            Reg::Adds(v4, v2, d * params.srcStride[DIM3], maskAll);
             for (int16_t j = 0; j < loopDeps; j++) {
-                MicroAPI::Adds(v5, v3, j * dstStrideDim3, preg);
-                MicroAPI::Adds(v6, v4, j * srcStrideDim3, preg);
-                MicroAPI::DataCopyGather(vd1, srcAddr, v6, preg);
+                Reg::Adds(v5, v3, j * dstStrideDim3, preg);
+                Reg::Adds(v6, v4, j * srcStrideDim3, preg);
+                Reg::Gather(vd1, srcAddr, v6, preg);
                 if constexpr (sizeof(T) == B8) {
-                    MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v5, preg);
+                    Reg::Scatter(curDstAddr, (Reg::RegTensor<T>&)vd1, v5, preg);
                 } else {
-                    MicroAPI::DataCopyScatter(curDstAddr, vd1, v5, preg);
+                    Reg::Scatter(curDstAddr, vd1, v5, preg);
                 }
             }
-            MicroAPI::Adds(v5, v3, loopDeps * dstStrideDim3, tailPreg);
-            MicroAPI::Adds(v6, v4, loopDeps * srcStrideDim3, tailPreg);
-            MicroAPI::DataCopyGather(vd1, srcAddr, v6, tailPreg);
+            Reg::Adds(v5, v3, loopDeps * dstStrideDim3, tailPreg);
+            Reg::Adds(v6, v4, loopDeps * srcStrideDim3, tailPreg);
+            Reg::Gather(vd1, srcAddr, v6, tailPreg);
             if constexpr (sizeof(T) == B8) {
-                MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v5, tailPreg);
+                Reg::Scatter(curDstAddr, (Reg::RegTensor<T>&)vd1, v5, tailPreg);
             } else {
-                MicroAPI::DataCopyScatter(curDstAddr, vd1, v5, tailPreg);
+                Reg::Scatter(curDstAddr, vd1, v5, tailPreg);
             }
         }
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterFourDims(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
-                                                   MicroAPI::RegTensor<U> index, const CopyPadShapeInfo& params,
-                                                   uint32_t srcStrideDim4, uint32_t dstStrideDim4,
-                                                   int16_t loopDim4, uint32_t repeatElm, uint32_t tailElm)
+__aicore__ inline void CustomCopyByScatterFourDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                   Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
+                                                   uint32_t srcStrideDim4, uint32_t dstStrideDim4, int16_t loopDim4,
+                                                   uint32_t repeatElm, uint32_t tailElm)
 {
-    using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
-                                              MicroAPI::RegTensor<T>>::type;
+    using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
+                                              Reg::RegTensor<T>>::type;
     RegDstT vd1;
-    MicroAPI::RegTensor<U> v1, v2, v3, v4, v5, v6;
-    MicroAPI::RegTensor<U> gIndex;
+    Reg::RegTensor<U> v1, v2, v3, v4, v5, v6;
+    Reg::RegTensor<U> gIndex;
     uint32_t sreg = repeatElm;
     uint32_t tailSreg = tailElm;
-    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg preg;
-    MicroAPI::MaskReg tailPreg;
+    Reg::MaskReg maskAll = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::MaskReg preg;
+    Reg::MaskReg tailPreg;
     if constexpr (sizeof(T) == B64) {
-        preg = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumTwo>(sreg);
-        tailPreg = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumTwo>(tailSreg);
+        preg = Reg::UpdateMask<T, Reg::RegTraitNumTwo>(sreg);
+        tailPreg = Reg::UpdateMask<T, Reg::RegTraitNumTwo>(tailSreg);
     } else {
-        preg = MicroAPI::UpdateMask<U>(sreg);
-        tailPreg = MicroAPI::UpdateMask<U>(tailSreg);
+        preg = Reg::UpdateMask<U>(sreg);
+        tailPreg = Reg::UpdateMask<U>(tailSreg);
     }
     using regType = typename indexTypeGet<U>::type;
-    MicroAPI::RegTensor<U> vd0;
-    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)gIndex, 0);
-    __local_mem__ T* curDstAddr = (__local_mem__ T*)dstAddr;
+    Reg::RegTensor<U> vd0;
+    Reg::Arange((Reg::RegTensor<regType>&)gIndex, 0);
+    __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr;
     for (int16_t i = 0; i < params.inSize[DIM4]; i++) {
-        MicroAPI::Adds(v1, index, i * params.dstStride[DIM4], maskAll);
-        MicroAPI::Adds(v2, gIndex, i * params.srcStride[DIM4], maskAll);
+        Reg::Adds(v1, index, i * params.dstStride[DIM4], maskAll);
+        Reg::Adds(v2, gIndex, i * params.srcStride[DIM4], maskAll);
         for (int16_t j = 0; j < loopDim4; j++) {
-            MicroAPI::Adds(v3, v1, j * dstStrideDim4, preg);
-            MicroAPI::Adds(v4, v2, j * srcStrideDim4, preg);
-            MicroAPI::DataCopyGather(vd1, srcAddr, v4, preg);
+            Reg::Adds(v3, v1, j * dstStrideDim4, preg);
+            Reg::Adds(v4, v2, j * srcStrideDim4, preg);
+            Reg::Gather(vd1, srcAddr, v4, preg);
             if constexpr (sizeof(T) == B8) {
-                MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v3, preg);
+                Reg::Scatter(curDstAddr, (Reg::RegTensor<T>&)vd1, v3, preg);
             } else {
-                MicroAPI::DataCopyScatter(curDstAddr, vd1, v3, preg);
+                Reg::Scatter(curDstAddr, vd1, v3, preg);
             }
         }
-        MicroAPI::Adds(v3, v1, loopDim4 * dstStrideDim4, tailPreg);
-        MicroAPI::Adds(v4, v2, loopDim4 * srcStrideDim4, tailPreg);
-        MicroAPI::DataCopyGather(vd1, srcAddr, v4, tailPreg);
+        Reg::Adds(v3, v1, loopDim4 * dstStrideDim4, tailPreg);
+        Reg::Adds(v4, v2, loopDim4 * srcStrideDim4, tailPreg);
+        Reg::Gather(vd1, srcAddr, v4, tailPreg);
         if constexpr (sizeof(T) == B8) {
-            MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v3, tailPreg);
+            Reg::Scatter(curDstAddr, (Reg::RegTensor<T>&)vd1, v3, tailPreg);
         } else {
-            MicroAPI::DataCopyScatter(curDstAddr, vd1, v3, tailPreg);
+            Reg::Scatter(curDstAddr, vd1, v3, tailPreg);
         }
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterFiveDims(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
-                                                   MicroAPI::RegTensor<U> index, const CopyPadShapeInfo& params,
-                                                   uint32_t srcStrideDim5, uint32_t dstStrideDim5,
-                                                   int16_t loopDim5, uint32_t repeatElm, uint32_t tailElm)
+__aicore__ inline void CustomCopyByScatterFiveDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                   Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
+                                                   uint32_t srcStrideDim5, uint32_t dstStrideDim5, int16_t loopDim5,
+                                                   uint32_t repeatElm, uint32_t tailElm)
 {
-    using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
-                                              MicroAPI::RegTensor<T>>::type;
+    using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
+                                              Reg::RegTensor<T>>::type;
     RegDstT vd1;
-    MicroAPI::RegTensor<U> v1, v2, v3, v4, v5, v6;
-    MicroAPI::RegTensor<U> gIndex;
+    Reg::RegTensor<U> v1, v2, v3, v4, v5, v6;
+    Reg::RegTensor<U> gIndex;
     uint32_t sreg = repeatElm;
     uint32_t tailSreg = tailElm;
-    MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::MaskReg preg;
-    MicroAPI::MaskReg tailPreg;
+    Reg::MaskReg maskAll = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::MaskReg preg;
+    Reg::MaskReg tailPreg;
     if constexpr (sizeof(T) == B64) {
-        preg = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumTwo>(sreg);
-        tailPreg = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumTwo>(tailSreg);
+        preg = Reg::UpdateMask<T, Reg::RegTraitNumTwo>(sreg);
+        tailPreg = Reg::UpdateMask<T, Reg::RegTraitNumTwo>(tailSreg);
     } else {
-        preg = MicroAPI::UpdateMask<U>(sreg);
-        tailPreg = MicroAPI::UpdateMask<U>(tailSreg);
+        preg = Reg::UpdateMask<U>(sreg);
+        tailPreg = Reg::UpdateMask<U>(tailSreg);
     }
     using regType = typename indexTypeGet<U>::type;
-    MicroAPI::RegTensor<U> vd0;
-    MicroAPI::Arange((MicroAPI::RegTensor<regType>&)gIndex, 0);
-    __local_mem__ T* curDstAddr = (__local_mem__ T*)dstAddr;
-    for (int16_t j = 0; j < loopDim5; j++) {  // 用dim2 计算loopDeps
-        MicroAPI::Adds(v1, index, j * dstStrideDim5, preg);
-        MicroAPI::Adds(v2, gIndex, j * srcStrideDim5, preg);
-        MicroAPI::DataCopyGather(vd1, srcAddr, v2, preg);
+    Reg::RegTensor<U> vd0;
+    Reg::Arange((Reg::RegTensor<regType>&)gIndex, 0);
+    __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr;
+    for (int16_t j = 0; j < loopDim5; j++) { // 用dim2 计算loopDeps
+        Reg::Adds(v1, index, j * dstStrideDim5, preg);
+        Reg::Adds(v2, gIndex, j * srcStrideDim5, preg);
+        Reg::Gather(vd1, srcAddr, v2, preg);
         if constexpr (sizeof(T) == B8) {
-            MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v1, preg);
+            Reg::Scatter(curDstAddr, (Reg::RegTensor<T>&)vd1, v1, preg);
         } else {
-            MicroAPI::DataCopyScatter(curDstAddr, vd1, v1, preg);
+            Reg::Scatter(curDstAddr, vd1, v1, preg);
         }
     }
-    MicroAPI::Adds(v1, index, loopDim5 * dstStrideDim5, tailPreg);
-    MicroAPI::Adds(v2, gIndex, loopDim5 * srcStrideDim5, tailPreg);
-    MicroAPI::DataCopyGather(vd1, srcAddr, v2, tailPreg);
+    Reg::Adds(v1, index, loopDim5 * dstStrideDim5, tailPreg);
+    Reg::Adds(v2, gIndex, loopDim5 * srcStrideDim5, tailPreg);
+    Reg::Gather(vd1, srcAddr, v2, tailPreg);
     if constexpr (sizeof(T) == B8) {
-        MicroAPI::DataCopyScatter(curDstAddr, (MicroAPI::RegTensor<T>&)vd1, v1, tailPreg);
+        Reg::Scatter(curDstAddr, (Reg::RegTensor<T>&)vd1, v1, tailPreg);
     } else {
-        MicroAPI::DataCopyScatter(curDstAddr, vd1, v1, tailPreg);
+        Reg::Scatter(curDstAddr, vd1, v1, tailPreg);
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void ScatterOneDim(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__aicore__ inline void ScatterOneDim(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
                                      const CopyPadShapeInfo& params)
 {
     constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(U);
     int16_t realColsElm = params.inSize[DIM0];
     int16_t preColsLoop = static_cast<int16_t>((realColsElm + repeatElm - 1) / repeatElm);
     uint32_t dstOffset = params.expectStart[DIM4] * params.dstStride[DIM4] +
-                     params.expectStart[DIM3] * params.dstStride[DIM3] +
-                     params.expectStart[DIM2] * params.dstStride[DIM2] +
-                     params.expectStart[DIM1] * params.dstStride[DIM1] + params.expectStart[DIM0];
+                         params.expectStart[DIM3] * params.dstStride[DIM3] +
+                         params.expectStart[DIM2] * params.dstStride[DIM2] +
+                         params.expectStart[DIM1] * params.dstStride[DIM1] + params.expectStart[DIM0];
     for (int i = 0; i < params.inSize[DIM4]; i++) {
-        __local_mem__ T* curSrcAddr = (__local_mem__ T*)srcAddr + i * params.srcStride[DIM4];
-        __local_mem__ T* curDstAddr =
-            (__local_mem__ T*)dstAddr + i * params.dstStride[DIM4] + dstOffset;
+        __ubuf__ T* curSrcAddr = (__ubuf__ T*)srcAddr + i * params.srcStride[DIM4];
+        __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr + i * params.dstStride[DIM4] + dstOffset;
         __VEC_SCOPE__
         {
             CustomCopyByScatterSingleRow<T, U>(curDstAddr, curSrcAddr, params, preColsLoop, realColsElm, repeatElm);
@@ -476,9 +471,8 @@ __aicore__ inline void ScatterOneDim(const __local_mem__ T* dstAddr, const __loc
 }
 
 template <typename T, typename U>
-__aicore__ inline void ScatterTwoDims(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
-                                      LocalTensor<U>& indexLocal, const CopyPadShapeInfo& params,
-                                      uint32_t maxRepeatElms)
+__aicore__ inline void ScatterTwoDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, LocalTensor<U>& indexLocal,
+                                      const CopyPadShapeInfo& params, uint32_t maxRepeatElms)
 {
     uint32_t onceCopyRow = maxRepeatElms / params.inSize[DIM0];
     uint32_t dstOffset = params.expectStart[DIM4] * params.dstStride[DIM4] +
@@ -495,15 +489,15 @@ __aicore__ inline void ScatterTwoDims(const __local_mem__ T* dstAddr, const __lo
     auto curDstAddr = dstAddr + dstOffset;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
-        CustomCopyByScatterTwoDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim2, dstStrideDim2,
-                                         loopRows, repeatElm, tailRepeatElm);
+        Reg::RegTensor<U> v0;
+        Reg::LoadAlign(v0, indexAddr);
+        CustomCopyByScatterTwoDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim2, dstStrideDim2, loopRows,
+                                         repeatElm, tailRepeatElm);
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void ScatterThreeDims(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__aicore__ inline void ScatterThreeDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
                                         LocalTensor<U>& indexLocal, const CopyPadShapeInfo& params,
                                         uint32_t maxRepeatElms)
 {
@@ -522,17 +516,16 @@ __aicore__ inline void ScatterThreeDims(const __local_mem__ T* dstAddr, const __
     auto curDstAddr = dstAddr + dstOffset;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
-        CustomCopyByScatterThreeDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim3, dstStrideDim3,
-                                           loopDeps, repeatElm, tailRepeatElm);
+        Reg::RegTensor<U> v0;
+        Reg::LoadAlign(v0, indexAddr);
+        CustomCopyByScatterThreeDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim3, dstStrideDim3, loopDeps,
+                                           repeatElm, tailRepeatElm);
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void ScatterFourDims(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
-                                       LocalTensor<U>& indexLocal, const CopyPadShapeInfo& params,
-                                       uint32_t maxRepeatElms)
+__aicore__ inline void ScatterFourDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, LocalTensor<U>& indexLocal,
+                                       const CopyPadShapeInfo& params, uint32_t maxRepeatElms)
 {
     uint32_t oneDimElms = params.inSize[DIM0] * params.inSize[DIM1] * params.inSize[DIM2];
     uint32_t onceCopyDim4 = maxRepeatElms / oneDimElms;
@@ -549,17 +542,16 @@ __aicore__ inline void ScatterFourDims(const __local_mem__ T* dstAddr, const __l
     auto curDstAddr = dstAddr + dstOffset;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
-        CustomCopyByScatterFourDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim4, dstStrideDim4,
-                                          loopDim4, repeatElm, tailRepeatElm);
+        Reg::RegTensor<U> v0;
+        Reg::LoadAlign(v0, indexAddr);
+        CustomCopyByScatterFourDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim4, dstStrideDim4, loopDim4,
+                                          repeatElm, tailRepeatElm);
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void ScatterFiveDims(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
-                                       LocalTensor<U>& indexLocal, const CopyPadShapeInfo& params,
-                                       uint32_t maxRepeatElms)
+__aicore__ inline void ScatterFiveDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, LocalTensor<U>& indexLocal,
+                                       const CopyPadShapeInfo& params, uint32_t maxRepeatElms)
 {
     uint32_t oneDimElms = params.inSize[DIM0] * params.inSize[DIM1] * params.inSize[DIM2] * params.inSize[DIM3];
     uint32_t onceCopyDim5 = maxRepeatElms / oneDimElms;
@@ -576,15 +568,15 @@ __aicore__ inline void ScatterFiveDims(const __local_mem__ T* dstAddr, const __l
     auto curDstAddr = dstAddr + dstOffset;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::DataCopy(v0, indexAddr);
-        CustomCopyByScatterFiveDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim5, dstStrideDim5,
-                                          loopDim5, repeatElm, tailRepeatElm);
+        Reg::RegTensor<U> v0;
+        Reg::LoadAlign(v0, indexAddr);
+        CustomCopyByScatterFiveDims<T, U>(curDstAddr, srcAddr, v0, params, srcStrideDim5, dstStrideDim5, loopDim5,
+                                          repeatElm, tailRepeatElm);
     }
 }
 
 template <typename T, typename U>
-__aicore__ inline void CopySingleDim(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__aicore__ inline void CopySingleDim(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
                                      const CopyPadShapeInfo& params)
 {
     constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T);
@@ -592,26 +584,22 @@ __aicore__ inline void CopySingleDim(const __local_mem__ T* dstAddr, const __loc
     int16_t preColsLoop = static_cast<int16_t>(realColsElm / repeatElm);
     uint32_t tailPreCols = realColsElm - preColsLoop * repeatElm;
     uint32_t dstOffset = params.expectStart[DIM4] * params.dstStride[DIM4] +
-                     params.expectStart[DIM3] * params.dstStride[DIM3] +
-                     params.expectStart[DIM2] * params.dstStride[DIM2] +
-                     params.expectStart[DIM1] * params.dstStride[DIM1] + params.expectStart[DIM0];
+                         params.expectStart[DIM3] * params.dstStride[DIM3] +
+                         params.expectStart[DIM2] * params.dstStride[DIM2] +
+                         params.expectStart[DIM1] * params.dstStride[DIM1] + params.expectStart[DIM0];
     for (int i = 0; i < params.inSize[DIM4]; i++) {
-        __local_mem__ T* curSrcAddr = (__local_mem__ T*)srcAddr + i * params.srcStride[DIM4];
-        __local_mem__ T* curDstAddr =
-            (__local_mem__ T*)dstAddr + i * params.dstStride[DIM4] + dstOffset;
-        __VEC_SCOPE__
-        {
-            CustomCopy(curDstAddr, curSrcAddr, params, preColsLoop, tailPreCols, repeatElm);
-        }
+        __ubuf__ T* curSrcAddr = (__ubuf__ T*)srcAddr + i * params.srcStride[DIM4];
+        __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr + i * params.dstStride[DIM4] + dstOffset;
+        __VEC_SCOPE__ { CustomCopy(curDstAddr, curSrcAddr, params, preColsLoop, tailPreCols, repeatElm); }
     }
 }
 
 template <typename T, typename U, uint32_t DEFAULT_MODE>
 __aicore__ inline void CopyAndPad(LocalTensor<T>& inLocal, LocalTensor<T>& outLocal, LocalTensor<U>& scatterLocal,
-                                  const CopyPadShapeInfo& params, uint32_t copyMode)  // copy row copy 自己算
+                                  const CopyPadShapeInfo& params, uint32_t copyMode) // copy row copy 自己算
 {
-    __local_mem__ T* inLocalAddr = (__local_mem__ T*)inLocal.GetPhyAddr();
-    __local_mem__ T* outLocalAddr = (__local_mem__ T*)outLocal.GetPhyAddr();
+    __ubuf__ T* inLocalAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
+    __ubuf__ T* outLocalAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
     uint32_t dupRepeatElm = platform::GetVRegSize() / sizeof(T);
     if constexpr (sizeof(T) == sizeof(int64_t)) {
         dupRepeatElm = platform::GetVRegSize() / sizeof(int32_t);
@@ -622,7 +610,7 @@ __aicore__ inline void CopyAndPad(LocalTensor<T>& inLocal, LocalTensor<T>& outLo
     __VEC_SCOPE__
     {
         CustomDuplicate<T, DEFAULT_MODE>(outLocalAddr, totalDupNum, dupLoop);
-        MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
     }
     if (copyMode == SCATTER_ONE_DIM) {
         ScatterOneDim<T, U>(outLocalAddr, inLocalAddr, params);
@@ -654,6 +642,6 @@ __aicore__ inline void CopyAndPad(LocalTensor<T>& inLocal, LocalTensor<T>& outLo
 
 **/
 
-}  // namespace CopyPad
+} // namespace CopyPad
 
-#endif  // COPY_PAD_IMPL_H
+#endif // COPY_PAD_IMPL_H

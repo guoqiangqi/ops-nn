@@ -4,12 +4,12 @@
 
 | 产品                                                                            | 是否支持 |
 | :------------------------------------------------------------------------------ | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                                                |    ×     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>                          |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                                          |    ×     |
-| <term>Atlas 推理系列产品</term>                                                 |    ×     |
-| <term>Atlas 训练系列产品</term>                                                  |    ×     |
+| <term>Ascend 950PR&950DT系列产品</term>                                                |    √     |
+| <term>Atlas A3系列产品</term>                         |    √     |
+| <term>Atlas A2系列产品</term>    |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                                          |    ×     |
+| <term>Atlas推理系列产品</term>                                                 |    ×     |
+| <term>Atlas训练系列产品</term>                                                  |    ×     |
 
 ## 功能说明
 
@@ -21,7 +21,7 @@
 
 * **输入梯度**：$\delta h_t$ (`gradHy`)， $\delta c_t$ (`gradC`)
 * **前向缓存**：$i，f，g，o$ (各门激活值`storage`)，$c_{t-1}$ (`cx`)，$c_t$ (`cy`)
-* **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入 `gradInGatesOut`)，$\delta c_{t-1}$ (`gradCPrevOut`)
+* **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入`gradInGatesOut`)，$\delta c_{t-1}$ (`gradCPrevOut`)
 
 **第一阶段：中间梯度与状态回传**
 
@@ -35,7 +35,7 @@ gcx &= \tanh(c_t) \\
 \end{aligned}
 $$
 
-**第二阶段：门控分量梯度 (Pre-activation)**
+**第二阶段：门控分量梯度(Pre-activation)**
 
 根据代码逻辑，各门控在进入激活函数前的梯度 $\delta a$ 计算如下：
 
@@ -48,9 +48,9 @@ $$
 \end{aligned}
 $$
 
-**第三阶段：参数梯度 (db)**
+**第三阶段：参数梯度(db)**
 
-**1. 偏置梯度 (db)：**对 Batch 维度（$N$）进行求和：
+**1. 偏置梯度(db)：**对Batch维度（$N$）进行求和：
 
 $$
 \delta b = \sum_{n=1}^{N} \begin{bmatrix} \delta a_i \\ \delta a_f \\ \delta a_g \\ \delta a_o \end{bmatrix}_n
@@ -117,14 +117,14 @@ $$
     </tr>
     <tr>
       <td>dc_prev</td>
-      <td>输入</td>
+      <td>输出</td>
       <td><ul><li>表示LSTMCell正向中输入细胞状态的梯度。</li><li>shape为[batch，hidden_size]。</li></ul></td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>db</td>
-      <td>输入</td>
+      <td>输出</td>
       <td><ul><li>表示LSTMCell正向中输入偏置的梯度。</li><li>shape为[4 * hidden_size]。</li></ul></td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
@@ -133,7 +133,7 @@ $$
       <td>has_bias</td>
       <td>属性</td>
       <td>是否需要计算bias梯度。</td>
-      <td>STRING</td>
+      <td>BOOL</td>
       <td>-</td>
     </tr>
   </tbody></table>
@@ -146,4 +146,4 @@ $$
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_thnn_fused_lstm_cell_grad.cpp](examples/test_aclnn_thnn_fused_lstm_cell_grad.cpp) | 通过[aclnnThnnFusedLstmCellBackward](docs/aclnnThnnFusedLstmCellBackward.md)接口方式调用ThnnFusedLstmCellGrad算子。 |      |
+| aclnn接口  | [test_aclnn_thnn_fused_lstm_cell_grad.cpp](examples/test_aclnn_thnn_fused_lstm_cell_grad.cpp) | 通过[aclnnThnnFusedLstmCellBackward](docs/aclnnThnnFusedLstmCellBackward.md)接口方式调用ThnnFusedLstmCellGrad算子。 |

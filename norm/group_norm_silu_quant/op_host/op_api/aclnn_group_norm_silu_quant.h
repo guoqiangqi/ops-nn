@@ -30,7 +30,7 @@ extern "C" {
  * Silu计算公式为：
  * f(x) = x * sigmoid(x)
  * 当x大于0时,Silu激活函数将会放大x,而当x小于0时,Silu激活函数将会降低x,可以抑制过拟合
- * 
+ *
  * Quant计算公式为：
  * out = round((x / quantScale))
  *
@@ -47,7 +47,8 @@ extern "C" {
  * npu device侧的aclTensor，数据类型支持FLOAT32类型，
  * 数据格式支持ND，支持非连续的Tensor。
  * @param [in] group：计算属性，host侧的整数，数据类型支持INT64,分组信息
- * @param [in] esp：计算属性，host侧的浮点数，数据类型支持double,默认le-5
+ * @param [in] eps：计算属性，host侧的浮点数，数据类型支持double，默认1e-5
+ * @param [in] activateSilu：计算属性，是否开启Silu计算，数据类型支持BOOL，当前仅支持开启。
  * @param [out] out：y的输出。
  * npu device侧的aclTensor，数据类型支持FLOAT16、FLOAT32、BFLOAT16类型，
  * 数据格式支持ND。
@@ -61,15 +62,17 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnGroupNormSiluQuantGetWorkspaceSize(
-    const aclTensor* self, const aclTensor* gamma, const aclTensor* beta, const aclTensor* quantScale, int64_t group, double eps, bool activateSilu,
-    aclTensor* out, aclTensor* meanOut, aclTensor* rstdOut, uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnGroupNormSiluQuantGetWorkspaceSize(const aclTensor* self, const aclTensor* gamma,
+                                                              const aclTensor* beta, const aclTensor* quantScale,
+                                                              int64_t group, double eps, bool activateSilu,
+                                                              aclTensor* out, aclTensor* meanOut, aclTensor* rstdOut,
+                                                              uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnGroupNormSiluQuant的第二段接口，用于执行计算
-*/
-ACLNN_API aclnnStatus
-aclnnGroupNormSiluQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ */
+ACLNN_API aclnnStatus aclnnGroupNormSiluQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                              aclrtStream stream);
 
 #ifdef __cplusplus
 }

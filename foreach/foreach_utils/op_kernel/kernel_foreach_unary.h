@@ -26,11 +26,9 @@ constexpr int32_t BUFFER_NUM = 2;
 constexpr uint8_t INPUT_PARAMETER_COUNT = 2;
 constexpr bool NEED_COPY_OUT = true;
 
-template <
-    typename T, typename Predicate, int32_t bufferNum = BUFFER_NUM, uint8_t paramsCount = INPUT_PARAMETER_COUNT,
-    bool needCopyOut = NEED_COPY_OUT>
-class KernelForeachUnary : public KernelForeachBase<T>
-{
+template <typename T, typename Predicate, int32_t bufferNum = BUFFER_NUM, uint8_t paramsCount = INPUT_PARAMETER_COUNT,
+          bool needCopyOut = NEED_COPY_OUT>
+class KernelForeachUnary : public KernelForeachBase<T> {
 protected:
     using Base = KernelForeachBase<T>;
 
@@ -53,8 +51,8 @@ protected:
 
 private:
     __aicore__ inline void CopyIn(uint32_t index, int64_t dataCount, bool isRemainder);
-    __aicore__ inline void Compute(
-        uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder);
+    __aicore__ inline void Compute(uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor,
+                                   bool isRemainder);
     __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder);
     __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder);
     __aicore__ inline void BeforeProcess();
@@ -75,7 +73,8 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
     outTensorsPtr = y;
 
 #if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-    if (std::is_same_v<T, bfloat16_t>) {
+    if (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, int16_t> || std::is_same_v<T, int8_t> ||
+        std::is_same_v<T, uint8_t>) {
         Base::pipe.InitBuffer(dataQueue, bufferNum, Base::totalTensorUbSize);
         if (needCopyOut) {
             Base::pipe.InitBuffer(outQueue, bufferNum, Base::totalTensorUbSize);
@@ -103,7 +102,8 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
     /* 将中间量预留出来 */
     LocalTensor<float> float32Tensor;
 #if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-    if (std::is_same_v<T, bfloat16_t>) {
+    if (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, int16_t> || std::is_same_v<T, int8_t> ||
+        std::is_same_v<T, uint8_t>) {
         float32Tensor = float32Queue.DeQue<float>();
     }
 #endif
@@ -132,7 +132,8 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
     AfterProcess();
 
 #if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-    if (std::is_same_v<T, bfloat16_t>) {
+    if (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, int16_t> || std::is_same_v<T, int8_t> ||
+        std::is_same_v<T, uint8_t>) {
         float32Queue.FreeTensor(float32Tensor);
     }
 #endif
@@ -167,8 +168,9 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
 }
 
 template <typename T, typename Predicate, int32_t bufferNum, uint8_t paramsCount, bool needCopyOut>
-__aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, needCopyOut>::CopyIn(
-    uint32_t index, int64_t dataCount, bool isRemainder)
+__aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, needCopyOut>::CopyIn(uint32_t index,
+                                                                                                     int64_t dataCount,
+                                                                                                     bool isRemainder)
 {
     LocalTensor<T> dataLocal = dataQueue.template AllocTensor<T>();
     if (isRemainder) {
@@ -182,8 +184,9 @@ __aicore__ inline void KernelForeachUnary<T, Predicate, bufferNum, paramsCount, 
 }
 
 template <typename T, typename Predicate, int32_t bufferNum, uint8_t paramsCount, bool needCopyOut>
-__aicore__ inline bool KernelForeachUnary<T, Predicate, bufferNum, paramsCount, needCopyOut>::CopyOut(
-    uint32_t index, int64_t dataCount, bool isRemainder)
+__aicore__ inline bool KernelForeachUnary<T, Predicate, bufferNum, paramsCount, needCopyOut>::CopyOut(uint32_t index,
+                                                                                                      int64_t dataCount,
+                                                                                                      bool isRemainder)
 {
     static_assert(std::is_member_function_pointer_v<decltype(&Predicate::CopyOut)>);
     if (!pred.CopyOut(index, dataCount, isRemainder)) {

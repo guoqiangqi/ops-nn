@@ -20,6 +20,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -37,12 +38,12 @@ static const std::initializer_list<op::DataType> SOFTMAX_X_DTYPE_SUPPORT_LIST = 
 
 static const std::initializer_list<op::DataType> MASK_DTYPE_SUPPORT_LIST = {op::DataType::DT_BOOL};
 
-extern aclnnStatus aclnnInnerScaledMaskedSoftmaxV2GetWorkspaceSize(
-    const aclTensor* x, const aclTensor* mask, double scale, bool fixedTriuMask, aclTensor* y, uint64_t* workspaceSize,
-    aclOpExecutor** executor);
+extern aclnnStatus aclnnInnerScaledMaskedSoftmaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* mask,
+                                                                   double scale, bool fixedTriuMask, aclTensor* y,
+                                                                   uint64_t* workspaceSize, aclOpExecutor** executor);
 
-extern aclnnStatus aclnnInnerScaledMaskedSoftmaxV2(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+extern aclnnStatus aclnnInnerScaledMaskedSoftmaxV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                                   aclrtStream stream);
 
 static bool CheckNotNull(const aclTensor* x, const aclTensor* mask, aclTensor* y)
 {
@@ -73,8 +74,14 @@ static bool CheckTensorDim(const aclTensor* x, const aclTensor* mask, const aclT
     return true;
 }
 
-static bool CheckShape(const aclTensor* x, const aclTensor* mask)
+static bool CheckShape(const aclTensor* x, const aclTensor* mask, const aclTensor* y)
 {
+    OP_CHECK_SHAPE_NOT_EQUAL(x, y, return false);
+    if (!IsContiguous(y)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected y to be a contiguous tensor.");
+        return false;
+    }
+
     if ((x->GetViewShape().GetDim(DIM_0) != mask->GetViewShape().GetDim(DIM_0)) &&
         (mask->GetViewShape().GetDim(DIM_0) != 1)) {
         OP_LOGE(
@@ -113,23 +120,25 @@ static bool CheckShape(const aclTensor* x, const aclTensor* mask)
 
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* mask, aclTensor* y)
 {
-    CHECK_RET(CheckNotNull(x, mask, y), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CheckNotNull(x, mask, y), ACLNN_ERR_PARAM_NULLPTR);
 
     CHECK_RET(CheckDtypeValid(x, mask, y), ACLNN_ERR_PARAM_INVALID);
 
     CHECK_RET(CheckTensorDim(x, mask, y), ACLNN_ERR_PARAM_INVALID);
 
-    CHECK_RET(CheckShape(x, mask), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(x, mask, y), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 } // namespace
 
-aclnnStatus aclnnScaledMaskedSoftmaxGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* mask, double scale, bool fixedTriuMask, aclTensor* y, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+aclnnStatus aclnnScaledMaskedSoftmaxGetWorkspaceSize(const aclTensor* x, const aclTensor* mask, double scale,
+                                                     bool fixedTriuMask, aclTensor* y, uint64_t* workspaceSize,
+                                                     aclOpExecutor** executor)
 {
     auto ret_param = CheckParams(x, mask, y);
     CHECK_RET(ret_param == ACLNN_SUCCESS, ret_param);
+    CHECK_RET(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     if (fixedTriuMask) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the param fixedTriuMask only suppport false.");
         return ACLNN_ERR_PARAM_INVALID;
@@ -138,8 +147,8 @@ aclnnStatus aclnnScaledMaskedSoftmaxGetWorkspaceSize(
     return result;
 }
 
-aclnnStatus aclnnScaledMaskedSoftmax(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnScaledMaskedSoftmax(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                     aclrtStream stream)
 {
     return aclnnInnerScaledMaskedSoftmaxV2(workspace, workspaceSize, executor, stream);
 }

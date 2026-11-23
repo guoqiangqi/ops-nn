@@ -18,8 +18,8 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 
-namespace GatherNd
-{
+#include "simt_api/asc_simt.h"
+namespace GatherNd {
 using namespace AscendC;
 
 constexpr uint64_t TOTAL_DIGITS = 64;
@@ -40,7 +40,7 @@ constexpr uint32_t THREAD_DIMS = 1024;
 #endif
 
 template <typename T1>
-__simt_callee__ __aicore__ inline void SetOutOfBoundValue(__ubuf__ T1 *dstTensor, const uint32_t idx)
+__simt_callee__ __aicore__ inline void SetOutOfBoundValue(__ubuf__ T1* dstTensor, const uint32_t idx)
 {
     if constexpr (IsSameType<T1, int4>::value) {
         dstTensor[idx] = (int4){defaultZero[0], defaultZero[1], defaultZero[2], defaultZero[3]};
@@ -50,19 +50,20 @@ __simt_callee__ __aicore__ inline void SetOutOfBoundValue(__ubuf__ T1 *dstTensor
 }
 
 template <typename T1, typename T2, typename T3, const bool NIS>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIMS) inline void SimtDim(
-    __ubuf__ T1 *dstTensor, __ubuf__ T2 *src1Tensor, __ubuf__ T3* inputShape, __gm__ T1 *src2Tensor, 
-    const T3 curSize, const T3 curBegin, const T3 indicesRank, const T3 lastDimSize, const uint32_t rank,
-    const T3 shift, const T3 m)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIMS) inline void SimtDim(__ubuf__ T1* dstTensor, __ubuf__ T2* src1Tensor,
+                                                                     __ubuf__ T3* inputShape, __gm__ T1* src2Tensor,
+                                                                     const T3 curSize, const T3 curBegin,
+                                                                     const T3 indicesRank, const T3 lastDimSize,
+                                                                     const uint32_t rank, const T3 shift, const T3 m)
 {
-    for (T3 idx = Simt::GetThreadIdx(); idx < curSize; idx += Simt::GetThreadNum()) {
+    for (T3 idx = threadIdx.x; idx < curSize; idx += blockDim.x) {
         bool idxOutOfBound = false;
         T3 outputGlobalIdx = idx + curBegin;
         T3 gatherAxisIdx = 0;
         T3 indicesCurrentIdx = 0;
         T2 srcIdx = 0;
         if constexpr (IsSameType<T3, uint32_t>::value) {
-            T3 t1 = Simt::MulHi(outputGlobalIdx, m);
+            T3 t1 = __umulhi(outputGlobalIdx, m);
             t1 += outputGlobalIdx;
             T3 indicesIdx = t1 >> shift;
             indicesCurrentIdx = indicesIdx - indicesRank;
@@ -110,12 +111,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIMS) inline void SimtDim(
 }
 
 template <typename T1, typename T2, typename T3, const bool NIS>
-class GatherNdSimt
-{
+class GatherNdSimt {
 public:
     __aicore__ inline GatherNdSimt(){};
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR y, GM_ADDR workspace,
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR y,
                                 const GatherNdTilingData* __restrict ordTilingData, TPipe* pipeIn);
     __aicore__ inline void CopyIn(LocalTensor<T2>& dstTensor, uint32_t gatherLength);
     __aicore__ inline void CopyOut(LocalTensor<T1>& srcTensor, uint32_t gatherLength);
@@ -160,7 +160,7 @@ protected:
 };
 
 template <typename T1, typename T2, typename T3, const bool NIS>
-__aicore__ inline void GatherNdSimt<T1, T2, T3, NIS>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR y, GM_ADDR workspace,
+__aicore__ inline void GatherNdSimt<T1, T2, T3, NIS>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR y,
                                                            const GatherNdTilingData* __restrict ordTilingData,
                                                            TPipe* pipeIn)
 {
@@ -220,8 +220,8 @@ __aicore__ inline void GatherNdSimt<T1, T2, T3, NIS>::Process()
     GetUintDivMagicAndShift(m, shift, gatherSize);
 
     T3 beginIdx = cBlockIdx * blockFactor * ubFactor;
-    T3 endIdx =
-        (cBlockIdx + 1) * blockFactor * ubFactor < outputSize ? (cBlockIdx + 1) * blockFactor * ubFactor : outputSize;
+    T3 endIdx = (cBlockIdx + 1) * blockFactor * ubFactor < outputSize ? (cBlockIdx + 1) * blockFactor * ubFactor :
+                                                                        outputSize;
     AscendC::LocalTensor<T3> xInShape = inShapeBuf.Get<T3>();
     for (uint32_t i = 0; i < MAX_INPUT_RANK; i++) {
         xInShape.SetValue(i, (T3)(tilingData->xShape[i]));
@@ -242,12 +242,10 @@ __aicore__ inline void GatherNdSimt<T1, T2, T3, NIS>::Process()
         vecInQue.DeQue<T2>();
         LocalTensor<T1> outputBuffer = vecOutQue.AllocTensor<T1>();
 
-        Simt::VF_CALL<SimtDim<T1, T2, T3, NIS>>(Simt::Dim3(static_cast<uint32_t>(THREAD_DIMS)),
-                                                (__ubuf__ T1*)outputBuffer.GetPhyAddr(),
-                                                (__ubuf__ T2*)indicesBuffer.GetPhyAddr(),
-                                                (__ubuf__ T3*)xInShape.GetPhyAddr(),
-                                                (__gm__ T1*)xGm.GetPhyAddr(),
-                                                curSize, curBegin, indicesRank, gatherSize, rank, shift, m);
+        asc_vf_call<SimtDim<T1, T2, T3, NIS>>(
+            dim3(static_cast<uint32_t>(THREAD_DIMS)), (__ubuf__ T1*)outputBuffer.GetPhyAddr(),
+            (__ubuf__ T2*)indicesBuffer.GetPhyAddr(), (__ubuf__ T3*)xInShape.GetPhyAddr(), (__gm__ T1*)xGm.GetPhyAddr(),
+            curSize, curBegin, indicesRank, gatherSize, rank, shift, m);
         vecInQue.FreeTensor(indicesBuffer);
         vecOutQue.EnQue(outputBuffer);
         vecOutQue.DeQue<T1>();
@@ -257,6 +255,6 @@ __aicore__ inline void GatherNdSimt<T1, T2, T3, NIS>::Process()
         vecOutQue.FreeTensor(outputBuffer);
     }
 }
-}  // namespace GatherNd
+} // namespace GatherNd
 
-#endif  // ASCENDC_GATHER_ND_GATHER_ND_SIMT_H_
+#endif // ASCENDC_GATHER_ND_GATHER_ND_SIMT_H_

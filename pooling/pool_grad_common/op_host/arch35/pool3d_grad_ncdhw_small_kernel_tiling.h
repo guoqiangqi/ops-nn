@@ -34,6 +34,9 @@ struct Pool3DGradNCDHWInputInfo {
     int64_t dPad{0};
     int64_t hPad{0};
     int64_t wPad{0};
+    int64_t dPadBack{0};
+    int64_t hPadBack{0};
+    int64_t wPadBack{0};
     int64_t dStride{1};
     int64_t hStride{1};
     int64_t wStride{1};
@@ -110,6 +113,7 @@ struct Pool3DGradNCDHWSplitInfo {
     int64_t gradBufferSize{0};
     int64_t argmaxBufferSize{0};
     int64_t totalBufferSize{0};
+    int64_t isBigKernel{0};
 };
 
 struct Tiling4Pool3DGradCompileInfo {
@@ -120,15 +124,20 @@ struct Tiling4Pool3DGradCompileInfo {
 
 class Pool3DGradNCDHWSmallKernelCommonTiling {
 public:
-    Pool3DGradNCDHWSmallKernelCommonTiling(Pool3DGradNCDHWInputInfo* input) : inputData(input) 
-    {}
+    Pool3DGradNCDHWSmallKernelCommonTiling(Pool3DGradNCDHWInputInfo* input) : inputData(input) {}
+    virtual ~Pool3DGradNCDHWSmallKernelCommonTiling() = default;
+
+    // 约定: IsMeetUBSize / IsMeetTargetCoreNum 需公开, 供 pool_grad_tiling_split_helper 模板调用
+    bool IsMeetTargetCoreNum() const;
+    virtual bool IsMeetUBSize() = 0;
 
     void InitializationVars(gert::TilingContext* context_, int64_t ubSize_, int64_t coreNum_);
     ge::graphStatus DoOpTiling(gert::TilingContext* context);
     ge::graphStatus PostTiling(gert::TilingContext* context_, uint64_t key);
     Pool3DGradNCDHWSplitInfo& GetSplitData();
     Pool3DGradNCDHWBaseInfo& GetBaseData();
-    void DoBufferCalculate();
+    // 多核调整后需按算子侧实现(如大 kernel 口径)刷新 buffer, 因此需虚化
+    virtual void DoBufferCalculate();
 
 private:
     void DoUBTiling();
@@ -137,14 +146,24 @@ private:
     bool TrySplitAlignH();
     bool TrySplitAlignW();
     void SplitUnalignDHW();
-    bool IsMeetTargetCoreNum() const;
-    bool IsMeetUBSize();
     void SearchBestTiling();
     void DynamicAdjustmentDWH();
+    // D/H/W 三轴对齐二分切分公共实现: 对 axisInner 轴在 [1, CeilDiv(axisX/2, axisStride)] 内
+    // 按 axisStride 对齐二分, 其余两轴与 highAxis 预置为 otherInnerA/B 与 1。
+    bool TrySplitAlignedAxis(int64_t Pool3DGradNCDHWSplitInfo::*axisInner, int64_t axisX, int64_t axisStride,
+                             int64_t Pool3DGradNCDHWSplitInfo::*otherInnerA, int64_t otherValA,
+                             int64_t Pool3DGradNCDHWSplitInfo::*otherInnerB, int64_t otherValB);
     void SetTilingData(gert::TilingContext* context);
     void PrintBaseData() const;
     void PrintSplitData() const;
     void DoBlockTiling();
+    // 单轴贪心搜索: 逐步缩减 inner 增大 outer, normalCoreProcessNum 跳升时回退(负载不均加剧)
+    void SearchOuterSingle(int64_t& inner, int64_t step);
+    // stride 网格对齐版: kernel=1 时窗口为单点可用 step=1; 否则整轴先向下对齐到 stride 网格,
+    // 再按 stride 步长缩减, 保证 isCheckRange=0 路径 tile 边界不切割 pooling 窗口
+    void SearchOuterSingleAligned(int64_t& inner, int64_t stride, int64_t kernelSize);
+    // 多核利用率调整: usedCoreNum < totalCoreNum 时按 NC -> D -> H -> W 优先级缩减 inner
+    void AdjustInnerSplitForMultiCore();
 
     Pool3DGradNCDHWBaseInfo baseData;
     Pool3DGradNCDHWSplitInfo splitData;

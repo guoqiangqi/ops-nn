@@ -11,10 +11,12 @@
 set -e
 RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph" "tfplugin")
 
-SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend950" "ascend910b" "ascend910" "kirinx90" "kirin9030" "mc62cm12a")
-declare -A SOC_TO_ARCH
-SOC_TO_ARCH=(["ascend310b"]="3002" ["ascend310p"]="2002" ["ascend910_93"]="2201" ["ascend910b"]="2201"
-            ["ascend950"]="3510" ["ascend910"]="1001" ["mc62cm12a"]="5102")
+export BASE_PATH=$(
+  cd "$(dirname $0)"
+  pwd
+)
+
+SUPPORT_COMPUTE_UNIT_SHORT=($(cmake -P ${BASE_PATH}/cmake/query.cmake Value ASCEND_ALL_COMPUTE_UNIT 2>&1))
 # 对SUPPORT_COMPUTE_UNIT_SHORT按字符串长度从长到短排序，避免前缀匹配时出错
 SUPPORT_COMPUTE_UNIT_SHORT=($(printf '%s\n' "${SUPPORT_COMPUTE_UNIT_SHORT[@]}" | awk '{print length($0) " " $0}' | sort -rn | cut -d ' ' -f2-))
 TRIGER_UTS=()
@@ -25,9 +27,10 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
-   "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
+   "jit" "pkg" "asan" "valgrind" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
-  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer"
+  "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension" "pkg-type="
+  "ut_mode=" "ut_timeout="
 )
 
 source "./install_deps.sh"
@@ -47,6 +50,14 @@ in_array() {
     fi
   done
   return 1
+}
+
+check_pkg_type() {
+  local pkg_type="$1"
+  if [[ "$pkg_type" != "run" && "$pkg_type" != "rpm" && "$pkg_type" != "deb" && "$pkg_type" != "all" ]]; then
+    echo "[ERROR] --pkg-type only supports run/rpm/deb/all, got: $pkg_type"
+    exit 1
+  fi
 }
 
 # 检查参数是否合法
@@ -138,7 +149,7 @@ export EAGER_LIBRARY_OPP_PATH="${ASCEND_OPP_PATH}/lib64"
 export EAGER_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64"
 export GRAPH_LIBRARY_STUB_PATH="${ASCEND_HOME_PATH}/lib64/stub"
 export GRAPH_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64"
-CANN_3RD_LIB_PATH="${BUILD_PATH}/third_party"
+CANN_3RD_LIB_PATH="${BASE_PATH}/third_party"
 # print usage message
 usage() {
   local specific_help="$1"
@@ -149,32 +160,36 @@ usage() {
         echo "pkg Build Options:"
         echo $dotted_line
         echo "    --pkg                  Build run pkg with kernel bin"
+        echo "    --pkg-type=<TYPE>      Specify package type(TYPE options: run/rpm/deb/all), Default: run"
         echo "    --jit                  Build run pkg without kernel bin"
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --vendor_name=name     Specify custom operator pkg vendor name"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
-        echo "    -j[n]                  Compile thread nums, default is 8"
+        echo "    -j[n]                  Compile thread nums, default is CPU core count"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
         echo "    --asan                 Enable ASAN (Address Sanitizer) on the host side"
+        echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo "    --experimental         Build experimental version"
         echo "    --cann_3rd_lib_path=<PATH>"
         echo "                           Set ascend third_party package install path, default ./third_party"
-        echo "    --mssanitizer          Build with mssanitizer mode on the kernel side, with options: '-g --cce-enable-sanitizer'"
-        echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
+        echo "    --mssanitizer          Build with mssanitizer mode on the kernel side"
+        echo "    --oom                  Build with oom mode on the kernel side"
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --bisheng_flags=ccec_g,oom"
         echo "                           Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --kernel_template_input="args0=args0;args1=args1;args2=args2;args3=args3""
+        echo "    --kernel_template_input=\"args0=args0;args1=args1;args2=args2;args3=args3\""
         echo "                           Specify kernel template input arguments (semicolon-separated for multiple)"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --pkg --soc=ascend910b --vendor_name=customize -j16 -O3"
+        echo "    bash build.sh --pkg --pkg-type=deb --soc=ascend910b"
+        echo "    bash build.sh --pkg --pkg-type=rpm --soc=ascend910b"
         echo "    bash build.sh --pkg --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --pkg --soc=ascend910b --ops=transpose_batch_mat_mul --oom"
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=\${experimental_op}"
         echo "    bash build.sh --pkg --experimental --soc=ascend910b --ops=\${experimental_op} --bisheng_flags=ccec_g,oom"
-        echo "    bash build.sh --pkg --soc=ascend910b --ops=transpose_batch_mat_mul --kernel_template_input="BATCH_SPLIT=0;PP_MAT_MUL_EINSUM_MODE=0;PERM_X1=2;PERM_X2=0""
+        echo "    bash build.sh --pkg --soc=ascend910b --ops=transpose_batch_mat_mul --kernel_template_input=\"BATCH_SPLIT=0;PP_MAT_MUL_EINSUM_MODE=0;PERM_X1=2;PERM_X2=0\""
         return
         ;;
       opkernel)
@@ -184,20 +199,21 @@ usage() {
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
-        echo "    --mssanitizer          Build with mssanitizer mode on the kernel side, with options: '-g --cce-enable-sanitizer'"
-        echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
+        echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
+        echo "    --mssanitizer          Build with mssanitizer mode on the kernel side"
+        echo "    --oom                  Build with oom mode on the kernel side"
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --bisheng_flags=ccec_g,oom"
         echo "                           Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --no_force             Don't force dependency installation"
-        echo "    --kernel_template_input="args0=args0;args1=args1;args2=args2;args3=args3""
+        echo "    --no_force             Do not force building the kernels of dependent operators; only the specified operators are compiled."
+        echo "    --kernel_template_input=\"args0=args0;args1=args1;args2=args2;args3=args3\""
         echo "                           Specify kernel template input arguments (semicolon-separated for multiple)"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --build-type=Debug"
         echo "    bash build.sh --opkernel --soc=ascend310p --ops=transpose_batch_mat_mul,fatrelu_mul --oom"
-        echo "    bash build.sh --opkernel --soc=ascend910b --ops=transpose_batch_mat_mul --kernel_template_input="BATCH_SPLIT=0;PP_MAT_MUL_EINSUM_MODE=0;PERM_X1=2;PERM_X2=0""
+        echo "    bash build.sh --opkernel --soc=ascend910b --ops=transpose_batch_mat_mul --kernel_template_input=\"BATCH_SPLIT=0;PP_MAT_MUL_EINSUM_MODE=0;PERM_X1=2;PERM_X2=0\""
         return
         ;;
       opkernel_aicpu)
@@ -207,8 +223,9 @@ usage() {
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
-        echo "    --mssanitizer          Build with mssanitizer mode on the kernel side, with options: '-g --cce-enable-sanitizer'"
-        echo "    --oom                  Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
+        echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
+        echo "    --mssanitizer          Build with mssanitizer mode on the kernel side"
+        echo "    --oom                  Build with oom mode on the kernel side"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --opkernel_aicpu --soc=ascend910b --ops=transpose_batch_mat_mul,fatrelu_mul"
@@ -222,14 +239,22 @@ usage() {
         echo "    -u                     Build and run all unit tests"
         echo "    --noexec               Only compile ut, do not execute"
         echo "    --asan                 Enable ASAN (Address Sanitizer) on the host side"
+        echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
         echo "    --ophost -u            Same as ophost test"
         echo "    --opgraph -u           Same as opgraph test"
         echo "    --opapi -u             Same as opapi test"
         echo "    --opkernel -u          Same as opkernel test"
+        echo "    --ut_mode=<MODE>       UT mode for all UT types (MODE: debug/fast)"
+        echo "                           debug: enable addr2line symbolization, -g, -O0 (for development)"
+        echo "                           fast:  disable symbolization, -g0, -O2 (for quick validation, anti-hang)"
+        echo "                           Affects: op_kernel, op_host(tiling/infershape), op_api, op_graph, op_kernel_aicpu"
+        echo "                           Default: debug"
+        echo "    --ut_timeout=<N>       Per-case timeout in seconds for kernel UT, Default: 120"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh -u"
         echo "    bash build.sh -u --ophost"
+        echo "    bash build.sh -u --opkernel --ut_mode=fast --ut_timeout=60"
         return
         ;;
       clean)
@@ -244,9 +269,10 @@ usage() {
         echo "Ophost Build Options:"
         echo $dotted_line
         echo "    --ophost               Build ophost library"
-        echo "    -j[n]                  Compile thread nums, default is 8"
+        echo "    -j[n]                  Compile thread nums, default is CPU core count"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
+        echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --ophost -j16 -O3"
@@ -257,9 +283,10 @@ usage() {
         echo "ONNXPlugin Build Options:"
         echo $dotted_line
         echo "    --onnxplugin           Build onnxplugin library"
-        echo "    -j[n]                  Compile thread nums, default is 8, eg: -j8"
+        echo "    -j[n]                  Compile thread nums, default is CPU core count, eg: -j8"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3], eg:-O3"
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
+        echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --onnxplugin -j16 -O3"
@@ -270,9 +297,10 @@ usage() {
         echo "TFPlugin Build Options:"
         echo $dotted_line
         echo "    --tfplugin             Build tfplugin library"
-        echo "    -j[n]                  Compile thread nums, default is 8, eg: -j8"
+        echo "    -j[n]                  Compile thread nums, default is CPU core count, eg: -j8"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3], eg:-O3"
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
+        echo "    --ccache=<VALUE>       Enable or disable ccache (VALUE: on/off/true/false/disable), Default: on"
         echo $dotted_line
         echo "Examples:"
         echo "    bash build.sh --tfplugin -j16 -O3"
@@ -283,7 +311,7 @@ usage() {
         echo "Opgraph Build Options:"
         echo $dotted_line
         echo "    --opgraph              Build opgraph library"
-        echo "    -j[n]                  Compile thread nums, default is 8"
+        echo "    -j[n]                  Compile thread nums, default is CPU core count"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
@@ -296,7 +324,7 @@ usage() {
         echo "Opapi Build Options:"
         echo $dotted_line
         echo "    --opapi                Build opapi library"
-        echo "    -j[n]                  Compile thread nums, default is 8"
+        echo "    -j[n]                  Compile thread nums, default is CPU core count"
         echo "    -O[n]                  Compile optimization options, support [O0 O1 O2 O3]"
         echo "    --build-type=<TYPE>    Specify build type (TYPE options: Release/Debug), Default: Release"
         echo $dotted_line
@@ -350,7 +378,7 @@ usage() {
   echo "    Build parameters "
   echo $dotted_line
   echo "    --help, -h Print usage"
-  echo "    -j[n] Compile thread nums, default is 8"
+  echo "    -j[n] Compile thread nums, default is CPU core count"
   echo "    -v Cmake compile verbose"
   echo "    -O[n] Compile optimization options, support [O0 O1 O2 O3]"
   echo "    -u Compile all ut, default run ophost opgraph opapi test"
@@ -365,13 +393,16 @@ usage() {
   echo "    --make_clean make clean"
   echo "    --make_clean_all make clean and delete related file"
   echo "    --asan enable asan on the host side"
-  echo ""
+  echo "    --valgrind run ut with valgrind. This option will disable asan and direct execution (same as --noexec, ut is only run under valgrind)"
+  echo "    --ccache=<VALUE> Enable or disable ccache compilation acceleration"
+  echo "                     VALUE options: on/off/true/false/disable, Default: on"
+  echo "                     Example: --ccache=off to disable ccache"
   echo "    --ops Compile specified operator, use snake name, like: --ops=add,add_lora, use ',' to separate different operator"
-  echo "    --soc Compile binary with specified Ascend SoC, like: --soc=ascend910b,ascend910_93,ascend950 use ',' to separate different SoC"
- 	echo "    --soc supported parameters must only in [ascend910b ascend910_93 ascend950 ascend310p kirinx90 kirin9030 mc62cm12a], A3(--soc=ascedn910_93)"
-  echo "    --vendor_name Specify the custom operator pkg vendor name, like: --vendor_name=customize, default to customize-nn"
+  echo "    --soc Compile binary with specified Ascend SoC, like: --soc=ascend910b"
+	echo "    --soc supported prefixes: [ascend910b ascend910_93 ascend950 ascend350 ascend310p kirinx90 kirin9030 mc62 ascend5162], case-insensitive"
+  echo "    --vendor_name Specify the custom operator pkg vendor name, like: --vendor_name=customize, default to custom"
   echo "    --tfplugin build optf_plugin_nn.so"
-  echo "    --onnxplugin build op_nn_onnx_plugin.so"
+  echo "    --onnxplugin build oponnx_plugin_nn.so"
   echo "    --opapi build opapi_nn.so"
   echo "    --opgraph build opgraph_nn.so"
   echo "    --ophost build ophost_nn.so"
@@ -380,16 +411,23 @@ usage() {
   echo "    --opkernel_aicpu_test build and run aicpu opkernel unit tests"
   echo "    --pkg build run pkg"
   echo "    --jit build run pkg without kernel bin"
+  echo "    --torch_extension Build torch_extension whl only, support --ops for single op packaging"
   echo "    --experimental Build experimental version"
   echo "    --run_example Compile and execute the example. use --run_example --help for more detail"
   echo "    --genop Create the initial directory for op, like: --genop=op_class/op_name"
   echo "    --genop_aicpu Create the initial directory for AI CPU op, like: --genop_aicpu=op_class/op_name"
-  echo "    --mssanitizer Build with mssanitizer mode on the kernel side, with options: '-g --cce-enable-sanitizer'"
-  echo "    --oom Build with oom mode on the kernel side, with options: '-g --cce-enable-oom'"
+  echo "    --mssanitizer Build with mssanitizer mode on the kernel side"
+  echo "    --oom Build with oom mode on the kernel side"
   echo "    --dump_cce Dump kernel precompiled files (.i) for debugging"
   echo "    --bisheng_flags Specify bisheng compiler config, like: --bisheng_flags=ccec_g,oom, use ',' to separate different compiler flags"
-  echo "    --kernel_template_input Specify kernel template input arguments, like: --kernel_template_input="args0=args0;args1=args1;args2=args2;args3=args3""
+  echo "    --kernel_template_input Specify kernel template input arguments, like: --kernel_template_input=\"args0=args0;args1=args1;args2=args2;args3=args3\""
   echo "                                                                                                  Use ';' to separate different kernel template args, can only specify a single kernel template input"
+  echo "    --ut_mode=<MODE>       UT mode for all UT types (MODE: debug/fast)"
+  echo "                           debug: enable addr2line symbolization, -g, -O0 (for development)"
+  echo "                           fast:  disable symbolization, -g0, -O2 (for quick validation, anti-hang)"
+  echo "                           Affects: op_kernel, op_host(tiling/infershape), op_api, op_graph, op_kernel_aicpu"
+  echo "                           Default: debug"
+  echo "    --ut_timeout=<N>       Per-case timeout in seconds for kernel UT, Default: 120"
   echo "to be continued ..."
 }
 
@@ -452,6 +490,32 @@ check_param() {
 
     if [[ "$OP_HOST" == "TRUE" || "$OP_GRAPH" == "TRUE" || "$OP_API" == "TRUE" ]]; then
       print_error "--pkg cannot be used with --ophost, --opapi, --opgraph"
+      exit 1
+    fi
+  fi
+
+  if [[ "$PACKAGE_TYPE_SET" == "TRUE" && "$ENABLE_PACKAGE" != "TRUE" ]]; then
+    echo "[ERROR] --pkg-type can only be used with --pkg"
+    exit 1
+  fi
+
+  if [[ "$ENABLE_VALGRIND" == "TRUE" && "$ENABLE_ASAN" == "TRUE" ]]; then
+    # 按文档约定：--valgrind 生效时自动关闭 ASAN（与 --asan 传参顺序无关），不中断构建
+    echo "[INFO] --valgrind is enabled, disabling ASAN"
+    ENABLE_ASAN=FALSE
+  fi
+
+  if [[ "$PACKAGE_TYPE" != "run" && "$PACKAGE_TYPE" != "all" ]]; then
+    if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
+      echo "[ERROR] --pkg-type=${PACKAGE_TYPE} cannot be used with --static"
+      exit 1
+    fi
+    if [[ "$ENABLE_JIT" == "TRUE" ]]; then
+      echo "[ERROR] --pkg-type=${PACKAGE_TYPE} cannot be used with --jit"
+      exit 1
+    fi
+    if [[ "$ENABLE_CUSTOM" == "TRUE" ]]; then
+      echo "[ERROR] --pkg-type=${PACKAGE_TYPE} only supports built-in ops-nn packages; do not use --ops, --vendor_name, or --experimental"
       exit 1
     fi
   fi
@@ -526,7 +590,7 @@ set_create_libs() {
     return
   fi
   if [[ "$ENABLE_PACKAGE" == "TRUE" && "$ENABLE_CUSTOM" != "TRUE" ]]; then
-    BUILD_LIBS=("ophost_${REPOSITORY_NAME}" "opapi_${REPOSITORY_NAME}" "op_${REPOSITORY_NAME}_onnx_plugin" "optf_plugin_${REPOSITORY_NAME}" "opgraph_${REPOSITORY_NAME}")
+    BUILD_LIBS=("ophost_${REPOSITORY_NAME}" "opapi_${REPOSITORY_NAME}" "oponnx_plugin_${REPOSITORY_NAME}" "optf_plugin_${REPOSITORY_NAME}" "opgraph_${REPOSITORY_NAME}")
     ENABLE_CREATE_LIB=TRUE
   else
     if [[ "$OP_HOST" == "TRUE" ]]; then
@@ -538,7 +602,7 @@ set_create_libs() {
       ENABLE_CREATE_LIB=TRUE
     fi
     if [[ "$ONNX_PLUGIN" == "TRUE" ]]; then
-      BUILD_LIBS+=("op_${REPOSITORY_NAME}_onnx_plugin")
+      BUILD_LIBS+=("oponnx_plugin_${REPOSITORY_NAME}")
       ENABLE_CREATE_LIB=TRUE
     fi
     if [[ "$TF_PLUGIN" == "TRUE" ]]; then
@@ -618,7 +682,16 @@ make_clean() {
 make_clean_all() {
   clean_build
   clean_build_out
+  clean_third_party
   print_success "make clean all success!"
+}
+
+clean_third_party() {
+  THIRD_PARTY_PATH=${BASE_PATH}/third_party
+  if [ -d "${THIRD_PARTY_PATH}" ]; then
+    rm -rf ${THIRD_PARTY_PATH}/abseil-cpp
+    rm -rf ${THIRD_PARTY_PATH}/ascend_protobuf
+  fi
 }
 
 checkopts() {
@@ -650,10 +723,13 @@ checkopts() {
   ENABLE_CUSTOM=FALSE
   ENABLE_STATIC=FALSE
   ENABLE_PACKAGE=FALSE
+  PACKAGE_TYPE="run"
+  PACKAGE_TYPE_SET=FALSE
   ENABLE_JIT=FALSE
   ENABLE_TEST=FALSE
   ENABLE_EXPERIMENTAL=FALSE
   ENABLE_TORCH_EXTENSION=FALSE
+  ENABLE_TORCH_EXTENSION_ONLY=FALSE
   NO_FORCE=FALSE
   AICPU_ONLY=FALSE
   NO_AICPU=FALSE
@@ -669,9 +745,11 @@ checkopts() {
   OP_GRAPH=FALSE
   OP_KERNEL=FALSE
   OP_KERNEL_AICPU=FALSE
+  ENABLE_OP_KERNEL=FALSE
   ENABLE_CREATE_LIB=FALSE
   ENABLE_RUN_EXAMPLE=FALSE
   ENABLE_SIMULATOR=FALSE
+  ENABLE_RULE_LAUNCH=""
   BISHENG_FLAGS=""
   BUILD_LIBS=()
   UT_TARGES=()
@@ -683,6 +761,12 @@ checkopts() {
   GENOP_BASE=${BASE_PATH}
   MODULE_EXT=""
   NO_ACLNN=FALSE
+  ENABLE_CCACHE=TRUE
+
+  ENABLE_UT_SYMBOLIZE=TRUE
+  UT_CASE_TIMEOUT=120
+  UT_MODE=debug
+  UT_DEBUG_FLAG=-g
 
   if [ $# -eq 0 ]; then
     usage "$SHOW_HELP"
@@ -790,6 +874,7 @@ checkopts() {
         ops=*)
           COMPILED_OPS=${OPTARG#*=}
           ENABLE_CUSTOM=TRUE
+          ENABLE_BINARY=TRUE
           ;;
         genop=*)
           process_genop "genop" "${OPTARG#*=}"
@@ -799,7 +884,6 @@ checkopts() {
           ;;
         soc=*)
           COMPUTE_UNIT=${OPTARG#*=}
-          COMPUTE_UNIT=$(echo "$COMPUTE_UNIT" | sed 's/ascend950/ascend950/g')
           ;;
         vendor_name=*)
           VENDOR_NAME=${OPTARG#*=}
@@ -844,7 +928,14 @@ checkopts() {
         jit)
           ENABLE_JIT=TRUE
           ;;
+        torch_extension)
+          ENABLE_TORCH_EXTENSION_ONLY=TRUE
+          ;;
         asan) ENABLE_ASAN=TRUE ;;
+        valgrind)
+          ENABLE_VALGRIND=TRUE
+          ENABLE_UT_EXEC=FALSE
+          ;;
         run_example) ENABLE_RUN_EXAMPLE=TRUE
           set_example_opt "$@"
           ;;
@@ -855,11 +946,48 @@ checkopts() {
                     exit 0 ;;
         no_force) NO_FORCE=TRUE ;;
         simulator) ENABLE_SIMULATOR=TRUE ;;
+        rule_launch=*)
+          ENABLE_RULE_LAUNCH=${OPTARG#*=}
+          ;;
         bisheng_flags=*)
           BISHENG_FLAGS=${OPTARG#*=}
           ;;
         kernel_template_input=*)
           KERNEL_TEMPLATE_INPUT=${OPTARG#*=}
+          ;;
+        ccache=*)
+          local ccache_val=${OPTARG#*=}
+          if [[ "$ccache_val" == "off" || "$ccache_val" == "false" || "$ccache_val" == "disable" ]]; then
+            ENABLE_CCACHE=FALSE
+          fi
+          ;;
+        pkg-type=*)
+          PACKAGE_TYPE=${OPTARG#*=}
+          check_pkg_type "${PACKAGE_TYPE}"
+          PACKAGE_TYPE_SET=TRUE
+          ;;
+        ut_mode=*)
+          UT_MODE=${OPTARG#*=}
+          if [[ "$UT_MODE" == "fast" ]]; then
+            ENABLE_UT_SYMBOLIZE=FALSE
+            UT_DEBUG_FLAG=-g0
+            if [[ -z "$BUILD_MODE" ]]; then
+              BUILD_MODE="-O2"
+            fi
+          elif [[ "$UT_MODE" == "debug" ]]; then
+            ENABLE_UT_SYMBOLIZE=TRUE
+            UT_DEBUG_FLAG=-g
+          else
+            print_error "--ut_mode only support debug/fast"
+            exit 1
+          fi
+          ;;
+        ut_timeout=*)
+          UT_CASE_TIMEOUT=${OPTARG#*=}
+          if ! [[ "$UT_CASE_TIMEOUT" =~ ^[0-9]+$ ]] || [[ "$UT_CASE_TIMEOUT" -eq 0 ]]; then
+            print_error "--ut_timeout must be a positive integer"
+            exit 1
+          fi
           ;;
         *)
           ## 如果不在RELEASE_TARGETS，不做处理
@@ -907,6 +1035,12 @@ checkopts() {
   if [[ "$ENABLE_JIT" == "TRUE" ]]; then
     ENABLE_PACKAGE=TRUE
     ENABLE_BINARY=FALSE
+  fi
+  if [[ "$OP_KERNEL" == "TRUE" && "$ENABLE_PACKAGE" != "TRUE" && "$ENABLE_TEST" != "TRUE" ]]; then
+    # --opkernel 单独构建二进制 kernel，不依赖 GenerateEsPackage / add_es_library_and_whl
+    ENABLE_OP_KERNEL=TRUE
+  else
+    ENABLE_OP_KERNEL=FALSE
   fi
   check_param
   set_create_libs
@@ -971,23 +1105,33 @@ assemble_cmake_args() {
     fi
     set -e
   fi
-  if [[ "$ENABLE_CUSTOM" == "TRUE" ]]; then
-    ENABLE_BINARY=TRUE
-  fi
   if [[ "$NO_AICPU" == "TRUE" ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DNO_AICPU=TRUE"
   fi
+  if [[ "x$ENABLE_RULE_LAUNCH" != "x" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DRULE_LAUNCH=${ENABLE_RULE_LAUNCH}"
+  fi
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_BINARY=${ENABLE_BINARY}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_PACKAGE=${ENABLE_PACKAGE}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL}"
+  if [[ "$ENABLE_PACKAGE" == "TRUE" ]]; then
+    local cmake_pkg_type="${PACKAGE_TYPE}"
+    [[ "${PACKAGE_TYPE}" == "all" ]] && cmake_pkg_type="run"
+    CMAKE_ARGS="$CMAKE_ARGS -DPACKAGE_TYPE=${cmake_pkg_type}"
+  fi
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL}"
   CMAKE_ARGS="$CMAKE_ARGS -DNO_FORCE=${NO_FORCE}"
   CMAKE_ARGS="$CMAKE_ARGS -DBUILD_MODE=${BUILD_MODE}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_CCACHE=${ENABLE_CCACHE}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_HOST_UT=${OP_HOST_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_GRAPH_UT=${OP_GRAPH_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_API_UT=${OP_API_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_KERNEL_UT=${OP_KERNEL_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_KERNEL_AICPU_UT=${OP_KERNEL_AICPU_UT}"
   CMAKE_ARGS="$CMAKE_ARGS -DUT_TEST_ALL=${UT_TEST_ALL}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_UT_SYMBOLIZE=${ENABLE_UT_SYMBOLIZE}"
+  CMAKE_ARGS="$CMAKE_ARGS -DUT_CASE_TIMEOUT=${UT_CASE_TIMEOUT}"
+  CMAKE_ARGS="$CMAKE_ARGS -DUT_DEBUG_FLAG=${UT_DEBUG_FLAG}"
   if [[ "x$BISHENG_FLAGS" != "x" ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DBISHENG_FLAGS=${BISHENG_FLAGS}"
   fi
@@ -998,7 +1142,9 @@ assemble_cmake_args() {
       for support_unit in "${SUPPORT_COMPUTE_UNIT_SHORT[@]}"; do
         lowercase_word=$(echo "$unit" | tr '[:upper:]' '[:lower:]')
         if [[ "$lowercase_word" == *"$support_unit"* ]]; then
-          COMPUTE_UNIT_SHORT="$COMPUTE_UNIT_SHORT$support_unit;"
+          if [[ ";${COMPUTE_UNIT_SHORT};" != *";${support_unit};"* ]]; then
+            COMPUTE_UNIT_SHORT="$COMPUTE_UNIT_SHORT$support_unit;"
+          fi
           break
         fi
       done
@@ -1036,7 +1182,7 @@ cmake_init() {
 
   [ -f "${BUILD_PATH}/CMakeCache.txt" ] && rm -f ${BUILD_PATH}/CMakeCache.txt
 
-  cd "${BUILD_PATH}" && cmake -DENABLE_ASAN=${ENABLE_ASAN} -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL} -DPREPROCESS_ONLY=ON ..
+  cd "${BUILD_PATH}" && cmake -DENABLE_ASAN=${ENABLE_ASAN} -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL} -DENABLE_CCACHE=${ENABLE_CCACHE} -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL} -DPREPROCESS_ONLY=ON ..
 }
 
 clean_build() {
@@ -1091,7 +1237,9 @@ build_static_lib() {
   if [[ ${#UNITS[@]} -eq 0 ]]; then
     UNITS+=("ascend910b")
   fi
-  cmake --build . --target opapi_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  if grep -wq "opapi_nn_static" <<< "${all_targets}"; then
+    cmake --build . --target opapi_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  fi
   local jit_command=""
   if [[ "$ENABLE_JIT" == "TRUE" ]]; then
     jit_command="-j"
@@ -1102,7 +1250,9 @@ build_static_lib() {
     python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" GenStaticOpResourceIni -s ${unit} -b ${BUILD_PATH} ${jit_command}
     python3 "${BASE_PATH}/scripts/util/build_opp_kernel_static.py" StaticCompile -s ${unit} -b ${BUILD_PATH} -n=0 -a=${ARCH_INFO} ${jit_command}
   done
-  cmake --build . --target cann_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  if grep -wq "cann_nn_static" <<< "${all_targets}"; then
+    cmake --build . --target cann_nn_static -- ${VERBOSE} -j $THREAD_NUM
+  fi
   print_success "Build static lib success!"
 }
 
@@ -1136,7 +1286,7 @@ build_binary() {
   rm -f ${tilingSo}  # 临时方案，简单实现，强制先删再编，tiling代码不变时仅浪费链接时间
   local TMP_BUILD_LIBS=${BUILD_LIBS}
   local TMP_CMAKE_ARGS=${CMAKE_ARGS}
-  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE"
+  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL}"
   BUILD_LIBS+=("${tilingLib}")
   build_lib
   BUILD_LIBS=${TMP_BUILD_LIBS}
@@ -1215,12 +1365,72 @@ build_pkg() {
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} .. >/dev/null
 
   if echo "${all_targets}" | grep -wq "build_es_nn"; then
- 	     cmake --build . --target build_es_nn -- ${VERBOSE} -j $THREAD_NUM
- 	     [ $? -ne 0 ] && echo "[ERROR] target:build_es_nn compile failed!" && exit 1
- 	fi
-  cmake --build . --target package -- ${VERBOSE} -j $THREAD_NUM
+  	     cmake --build . --target build_es_nn -- ${VERBOSE} -j $THREAD_NUM
+  	     [ $? -ne 0 ] && echo "[ERROR] target:build_es_nn compile failed!" && exit 1
+  	fi
+
+  if [[ "${PACKAGE_TYPE}" == "all" ]]; then
+    local saved_pkg_type="${PACKAGE_TYPE}"
+    for PACKAGE_TYPE in run rpm deb; do
+      clean_rpm_deb_package
+      cmake -DPACKAGE_TYPE="${PACKAGE_TYPE}" "${BUILD_PATH}" > /dev/null 2>&1
+      cmake --build . --target package -- ${VERBOSE} -j $THREAD_NUM
+      if [ $? -ne 0 ]; then
+        echo "[ERROR] target:package (${PACKAGE_TYPE}) build failed!"
+        exit 1
+      fi
+      collect_rpm_deb_package
+    done
+    PACKAGE_TYPE="${saved_pkg_type}"
+  else
+    clean_rpm_deb_package
+    cmake --build . --target package -- ${VERBOSE} -j $THREAD_NUM
+    if [ $? -ne 0 ]; then
+      echo "[ERROR] target:package build failed!"
+      exit 1
+    fi
+    collect_rpm_deb_package
+  fi
 
   print_success "Build package success!"
+}
+
+find_rpm_deb_package() {
+  if [[ "$PACKAGE_TYPE" == "run" ]]; then
+    return 0
+  fi
+  find "${BUILD_PATH}" -type f -name "cann-ops-nn*.${PACKAGE_TYPE}" | sort
+}
+
+clean_rpm_deb_package() {
+  if [[ "$PACKAGE_TYPE" == "run" ]]; then
+    return 0
+  fi
+  local package_files=()
+  while IFS= read -r package_file; do
+    package_files+=("${package_file}")
+  done < <(find_rpm_deb_package)
+  if [[ ${#package_files[@]} -eq 0 ]]; then
+    return 0
+  fi
+  for package_file in "${package_files[@]}"; do
+    rm -f "${package_file}"
+    echo "[INFO] Removed stale package artifact: ${package_file}"
+  done
+}
+
+collect_rpm_deb_package() {
+  if [[ "$PACKAGE_TYPE" == "run" ]]; then
+    return 0
+  fi
+  local package_files=()
+  while IFS= read -r package_file; do
+    package_files+=("${package_file}")
+  done < <(find_rpm_deb_package)
+  for package_file in "${package_files[@]}"; do
+    cp -f "${package_file}" "${BUILD_OUT_PATH}/"
+    echo "[INFO] Package artifact copied to ${BUILD_OUT_PATH}/$(basename "${package_file}")"
+  done
 }
 
 parse_op_dependencies() {
@@ -1267,19 +1477,20 @@ build_ut() {
   # 删除ai_core下的json文件，强制UT执行时重新生成json文件，避免多次执行之间的干扰
   cd "${BUILD_PATH}"  && rm -rf ${BUILD_PATH}/tbe/op_info_cfg/ai_core/* && cmake ${CMAKE_ARGS} .. >/dev/null
   local enable_cov=FALSE
+  local ut_build_failed=0
   if [[ "$CI_MODE" == "TRUE" ]]; then
     # ci 模式
     for trigger_option in "${TRIGGER_UTS[@]}"; do
- 	    ut_args=(${trigger_option//:/ })
+	    ut_args=(${trigger_option//:/ })
       if [[ "${UT_TARGES[@]}" =~ "${ut_args[0]}" ]]; then
         enable_cov=TRUE
-        echo "Trigger Ut: ${ut_args[0]} for ops: ${ut_args[1]}"
- 	        if [[ ${ut_args[3]} == "default" ]]; then
- 	          cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
- 	        else
- 	          cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} -DASCEND_COMPUTE_UNIT=${ut_args[3]} ..
- 	        fi
-        cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -j $THREAD_NUM
+        echo "Trigger Ut: ${ut_args[0]} for ops: ${ut_args[1]}, for version: ${ut_args[3]}"
+	        if [[ ${ut_args[3]} == "default" ]]; then
+	          cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} ..
+	        else
+	          cmake ${CMAKE_ARGS} -DASCEND_OP_NAME=${ut_args[1]} -DASCEND_COMPILE_OPS=${ut_args[2]} -DASCEND_COMPUTE_UNIT=${ut_args[3]} ..
+	        fi
+        cmake --build . --target ${REPOSITORY_NAME}_${ut_args[0]} -- ${VERBOSE} -k -j $THREAD_NUM || ut_build_failed=1
       else
         echo "Not need trigger Ut: ${ut_args[0]}"
       fi
@@ -1294,34 +1505,37 @@ build_ut() {
         cmake ${CMAKE_ARGS} ..
       fi
     fi
-    cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -j $THREAD_NUM
+    cmake --build . --target ${UT_TARGES[@]} -- ${VERBOSE} -k -j $THREAD_NUM || ut_build_failed=1
   fi
 
   if [[ "$ENABLE_COVERAGE" =~ "TRUE" && "$enable_cov" == "TRUE" ]]; then
-    cmake --build . --target generate_ops_cpp_cov -- ${VERBOSE} -j $THREAD_NUM
+    # 直接调用覆盖率脚本，不依赖 generate_ops_cpp_cov target
+    # 因为该 target 依赖 UT target，UT 测试失败会导致 target 被删除，覆盖率无法生成
+    local _cov_data="${BUILD_PATH}/tests/ut/cov_report/cpp_utest/ops.info"
+    local _cov_html="${BUILD_PATH}/tests/ut/cov_report/cpp_utest"
+    bash "${BASE_PATH}/scripts/util/generate_cpp_cov.sh" "${BUILD_PATH}" "${_cov_data}" "${_cov_html}"
+  fi
+
+  if [[ "$ut_build_failed" == "1" ]]; then
+    print_error "UT build/test failed"
+    exit 1
   fi
 }
 
 build_single_example() {
-  echo "Start to run example,op_name:${OP_NAME} example_name:${example} mode:${EXAMPLE_MODE}."
+  echo "Start to run example,op_name:${OP_NAME} example_name:${arch}${example} mode:${EXAMPLE_MODE}."
 
   if [[ "${ENABLE_SIMULATOR}" == "TRUE" ]]; then
     if [[ "${EXAMPLE_MODE}" == "graph" ]]; then
       usage "run_example"
       exit 1
     fi
-    # 根据soc设置仿真库路径
-    if [[ -n $COMPUTE_UNIT_SHORT ]]; then
-      IFS=';' read -ra COMPUTE_UNITS <<<"$COMPUTE_UNIT_SHORT"
-      unit=${COMPUTE_UNITS[0]}
-    else
-      unit="ascend910b"
-    fi
-    if [[ "${SOC_TO_ARCH[${unit}]}x" == "x" ]]; then
+    local arch=$(cmake -P ${BASE_PATH}/cmake/query.cmake Func get_npu_arch_by_soc_version ${unit} 2>&1)
+    if [[ "${arch}x" == "x" ]]; then
       usage "run_example"
       exit 1
     fi
-    SIMULATOR_PATH="${ASCEND_HOME_PATH}/${ARCH_INFO}-linux/simulator/dav_${SOC_TO_ARCH[${unit}]}/lib"
+    SIMULATOR_PATH="${ASCEND_HOME_PATH}/${ARCH_INFO}-linux/simulator/${arch}/lib"
     if [[ ! -f ${SIMULATOR_PATH}/libruntime_camodel.so ]]; then
       echo "[ERROR] ${SIMULATOR_PATH}/libruntime_camodel.so not found."
       exit 1
@@ -1343,16 +1557,27 @@ build_single_example() {
       if [[ "${VENDOR_NAME}" == "" ]]; then
         VENDOR_NAME="custom"
       fi
-      export CUST_LIBRARY_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/lib"     # 仅自定义算子需要
-      export CUST_INCLUDE_PATH="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/include" # 仅自定义算子需要
-      export LD_LIBRARY_PATH=${CUST_LIBRARY_PATH}:${LD_LIBRARY_PATH}
-      if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ]; then
-        g++ ${file} -I ${CUST_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lascendcl -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
+      if [[ -n "${ASCEND_CUSTOM_OPP_PATH}" ]]; then
+        IFS=':' read -ra PATH_ARRAY <<< "${ASCEND_CUSTOM_OPP_PATH}"
+        for path in "${PATH_ARRAY[@]}"; do
+          cust_include_flags="${cust_include_flags} -I ${path}/op_api/include"
+          cust_library_flags="${cust_library_flags} -L ${path}/op_api/lib"
+          cust_rpath_flags="${cust_rpath_flags}:${path}/op_api/lib"
+        done
+        cust_rpath_flags="${cust_rpath_flags#:}"
       else
-        g++ ${file} -I ${CUST_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -L ${CUST_LIBRARY_PATH} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lacl_rt -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${CUST_LIBRARY_PATH}
+        cust_include_flags="-I ${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/include"
+        cust_library_flags="-L ${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/lib"
+        cust_rpath_flags="${ASCEND_HOME_PATH}/opp/vendors/${VENDOR_NAME}_nn/op_api/lib"
+      fi
+      export LD_LIBRARY_PATH=${cust_rpath_flags}:${LD_LIBRARY_PATH}
+      if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ]; then
+        g++ ${file} ${cust_include_flags} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop ${cust_library_flags} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lascendcl -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${cust_rpath_flags}
+      else
+        g++ ${file} ${cust_include_flags} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop ${cust_library_flags} -L ${EAGER_LIBRARY_PATH} -lcust_opapi -lopapi_math -lacl_rt -lnnopbase -o test_aclnn_${example} -Wl,-rpath=${cust_rpath_flags}
       fi
     elif [[ "${PKG_MODE}" == "" ]]; then
-      if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ] || [ -f ${EAGER_LIBRARY_OPP_PATH}/libascendcl.so]; then
+      if [ -f ${EAGER_LIBRARY_PATH}/libascendcl.so ] || [ -f ${EAGER_LIBRARY_OPP_PATH}/libascendcl.so ]; then
         g++ ${file} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi_nn -lopapi_math -lascendcl -lnnopbase -o test_aclnn_${example}
       else
         g++ ${file} -I ${INCLUDE_PATH} -I ${INCLUDE_PATH}/aclnnop -I ${ACLNN_INCLUDE_PATH} -L ${EAGER_LIBRARY_OPP_PATH} -L ${EAGER_LIBRARY_PATH} -lopapi_nn -lopapi_math -lacl_rt -lnnopbase -o test_aclnn_${example}
@@ -1364,9 +1589,15 @@ build_single_example() {
   elif [[ "${EXAMPLE_MODE}" == "graph" ]]; then
     g++ ${file} -I ${GRAPH_INCLUDE_PATH} -I ${GE_INCLUDE_PATH} -I ${INCLUDE_PATH} -I ${EXTERNAL_INCLUDE_PATH} -I ${LINUX_INCLUDE_PATH} -I ${INC_INCLUDE_PATH} \
                 -L ${GRAPH_LIBRARY_STUB_PATH} -L ${GRAPH_LIBRARY_PATH} \
-                -lgraph -lge_runner -lgraph_base -lge_compiler -o test_geir_${example}
+                -lgraph -lge_runner -lgraph_base -lge_compiler -lc_sec -o test_geir_${example}
   fi
-  ${BUILD_PATH}/"${pattern}${example}" && success_example+=(${example}) && echo -e "\n$dotted_line\nRun ${pattern}${example} success.\n$dotted_line\n"
+  ${BUILD_PATH}/"${pattern}${example}" | tail -n 10
+  status=${PIPESTATUS[0]}
+  if [[ $status -eq 0 ]]; then
+    success_example+=(${arch}${example}) && echo -e "\n$dotted_line\nRun ${arch}${pattern}${example} success.\n$dotted_line\n"
+  else
+    return $status
+  fi
 }
 
 build_example() {
@@ -1393,17 +1624,21 @@ build_example() {
 
   OLDIFS=$IFS
   IFS=$'\n'
-  {
-    files=($(find ../ -path "*/${OP_NAME}/examples/${pattern}*.cpp" -not -path "*/opgen/template/*" | grep ${grep_word} "experimental"))
-  } || {
-    files=()
-    echo "INFO: not find ${OP_NAME} A2/A3 examples."
-  }
-  if [[ "$COMPUTE_UNIT" == "ascend950" ]]; then
-    files=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp" | grep ${grep_word} "experimental"))
+  files=($(find ../ -path "*/${OP_NAME}/examples/${pattern}*.cpp" -not -path "*/opgen/template/*" | grep ${grep_word} "experimental" || true))
+  # 获取处理过的soc
+  local unit="ascend910b"
+  if [[ -n $COMPUTE_UNIT_SHORT ]]; then
+    IFS=';' read -ra COMPUTE_UNITS <<<"$COMPUTE_UNIT_SHORT"
+    unit=${COMPUTE_UNITS[0]}
   fi
-  if [[ "$COMPUTE_UNIT" == "ascend310p" ]]; then
-    files=($(find ../ -path "*/${OP_NAME}/examples/arch20/${pattern}*.cpp" | grep ${grep_word} "experimental"))
+  if [[ "$unit" == "ascend950" || "$unit" == "ascend350" || "$unit" == "ascend960dt" || "$unit" == "ascend960pr" ]]; then
+    files+=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp" | grep ${grep_word} "experimental" || true))
+  fi
+  if [[ "$unit" == "ascend910b" ]]; then
+    files+=($(find ../ -path "*/${OP_NAME}/examples/arch22/${pattern}*.cpp" | grep ${grep_word} "experimental" || true))
+  fi
+  if [[ "$unit" == "ascend310p" ]]; then
+    files+=($(find ../ -path "*/${OP_NAME}/examples/arch20/${pattern}*.cpp" | grep ${grep_word} "experimental" || true))
   fi
   IFS=$OLDIFS
 
@@ -1413,23 +1648,29 @@ build_example() {
   for file in "${files[@]}"; do
     example=${file#*"${pattern}"}
     example=${example%.*}
-    examples+=($example)
+    arch=$(dirname $file)
+    arch="$(basename $arch)/"
+    if [[ "${arch}" != arch* ]]; then
+      arch=""
+    fi
+
     local old_ld_path=${LD_LIBRARY_PATH}
     if [[ $EXAMPLE_NAME == "" || $EXAMPLE_NAME == $example ]]; then
+
       build_single_example || {
-        echo -e "\n$dotted_line\nRun ${pattern}${example} failed. \n$dotted_line\n"
-        failed_example+=(${example})
+        echo -e "\n$dotted_line\nRun ${arch}${pattern}${example} failed. \n$dotted_line\n"
+        failed_example+=(${arch}${example})
       }
     fi
     export LD_LIBRARY_PATH=${old_ld_path}
   done
 
-  examples=$(IFS=,; echo "${examples[*]}")
   failed_example=$(IFS=,; echo "${failed_example[*]}")
   success_example=$(IFS=,; echo "${success_example[*]}")
 
   if [[ ${#files[@]} -eq 0 ]]; then
     echo "ERROR: ${OP_NAME} doesn't have ${EXAMPLE_MODE} examples."
+    exit 1
   elif [[ ${failed_example} != "" || ${success_example} == "" ]]; then
     echo "Run ${EXAMPLE_MODE} example failed, op_name: ${OP_NAME}, \
 success examples: ${success_example}, failed_example: ${failed_example[@]}."
@@ -1456,7 +1697,11 @@ gen_op() {
   fi
 
   if [ -n "${python_cmd}" ]; then
-    ${python_cmd} "${BASE_PATH}/scripts/opgen/opgen_standalone.py" -t ${GENOP_TYPE} -n ${GENOP_NAME} -p ${GENOP_BASE}
+    local soc_arg=""
+    if [[ -n "${COMPUTE_UNIT:-}" ]]; then
+      soc_arg="--soc ${COMPUTE_UNIT[0]}"
+    fi
+    ${python_cmd} "${BASE_PATH}/scripts/opgen/opgen_standalone.py" -t ${GENOP_TYPE} -n ${GENOP_NAME} -p ${GENOP_BASE} ${soc_arg}
     return $?
   fi
 }
@@ -1509,7 +1754,6 @@ package_static() {
 
     # Get filename of *.run file and set new directory name
     local run_file=$(basename "${run_files[0]}")
-    echo "Found .run file: $run_file"
     if [[ "$run_file" != *"ops-nn"* ]]; then
         echo "Error: Filename '$run_file' does not contain 'ops-nn'."
         return 1
@@ -1520,8 +1764,7 @@ package_static() {
     # Check weather $BUILD_PATH/static_library_files directory exists and not empty
     local static_files_dir="$BUILD_PATH/static_library_files"
     if [ ! -d "$static_files_dir" ]; then
-        echo "Error: Directory $static_files_dir does not exist."
-        return 1
+        return 0
     fi
     if [ -z "$(ls -A "$static_files_dir")" ]; then
         echo "Error: Directory $static_files_dir is empty."
@@ -1550,6 +1793,50 @@ package_static() {
         # Attempt to restore original directory name
         mv "$new_dir_path" "$static_files_dir"
         return 1
+    fi
+}
+
+build_torch_extension_whl() {
+    local torch_ext_dir="${BASE_PATH}/torch_extension"
+    local original_dir=$(pwd)
+    if [ -d "${torch_ext_dir}" ]; then
+        echo "[INFO] Building torch_extension whl package..."
+        cd "${torch_ext_dir}"
+
+        if ! python3 -c "import build" 2>/dev/null; then
+            echo "[WARNING] Python build module not found, skipping whl build"
+            cd "${original_dir}"
+            return 0
+        fi
+
+        if [[ -n "${COMPILED_OPS}" ]]; then
+            local ops_arg="${COMPILED_OPS//;/,}"
+            export TORCH_EXTENSION_OPS="${ops_arg}"
+            if [[ -n "${VENDOR_NAME}" ]]; then
+                export TORCH_EXTENSION_VENDOR="${VENDOR_NAME}"
+            else
+                export TORCH_EXTENSION_VENDOR="custom"
+            fi
+            echo "[INFO] Building torch_extension whl with ops: ${ops_arg}, vendor: ${TORCH_EXTENSION_VENDOR}"
+        else
+            unset TORCH_EXTENSION_OPS
+            unset TORCH_EXTENSION_VENDOR
+        fi
+
+        if [[ "${ENABLE_EXPERIMENTAL}" == "TRUE" ]]; then
+            export TORCH_EXTENSION_EXPERIMENTAL="TRUE"
+            echo "[INFO] Building torch_extension whl with experimental ops only"
+        else
+            unset TORCH_EXTENSION_EXPERIMENTAL
+        fi
+
+        python3 -m build --wheel -n 2>&1 || {
+            echo "[ERROR] Failed to build torch_extension whl package"
+            cd "${original_dir}"
+            return 1
+        }
+        cd "${original_dir}"
+        echo "[INFO] torch_extension whl package built successfully"
     fi
 }
 
@@ -1601,6 +1888,13 @@ main() {
     gen_aicpu_op
     exit $?
   fi
+  if [[ "$ENABLE_TORCH_EXTENSION_ONLY" == "TRUE" ]]; then
+    build_torch_extension_whl || exit 1
+    mkdir -p "${BUILD_OUT_PATH}"
+    cp -f "${BASE_PATH}/torch_extension/dist/"*.whl "${BUILD_OUT_PATH}/" 2>/dev/null
+    echo "[INFO] torch_extension whl copied to ${BUILD_OUT_PATH}"
+    exit 0
+  fi
   assemble_cmake_args
   echo "CMAKE_ARGS: ${CMAKE_ARGS}"
 
@@ -1628,13 +1922,18 @@ main() {
   if [ "$ENABLE_CREATE_LIB" == "TRUE" ]; then
     build_lib
   fi
-  if [[ "$ENABLE_BINARY" == "TRUE" || "$ENABLE_CUSTOM" == "TRUE" ]] && [[ "$ENABLE_JIT" == "FALSE" ]]; then
+  if [[ "$ENABLE_BINARY" == "TRUE" || "$ENABLE_PACKAGE" == "TRUE" ]]; then
+    local OLD_ASCEND_OPP_PATH=${ASCEND_OPP_PATH}
+    local OLD_LD_LIBRARY_PATH=${LD_LIBRARY_PATH}
     build_binary
+    export ASCEND_OPP_PATH=${OLD_ASCEND_OPP_PATH}
+    export LD_LIBRARY_PATH=${OLD_LD_LIBRARY_PATH}
   fi
   if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
     build_static_lib
   fi
   if [[ "$ENABLE_PACKAGE" == "TRUE" || "$ENABLE_JIT" == "TRUE" ]]; then
+    build_torch_extension_whl || exit 1
     build_pkg
     if [[ "$ENABLE_STATIC" == "TRUE" ]]; then
       package_static

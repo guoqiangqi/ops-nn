@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file add_layer_norm_dynamic_quant_regbase_full_load_kernel.h
  * \brief
@@ -33,22 +32,19 @@ class KernelAddLayerNormDynamicQuantRegbaseFullLoad {
 #define ROWS_PER_LOOP_ (tilingData_->rowsPerLoop)
 
 public:
-    __aicore__ inline KernelAddLayerNormDynamicQuantRegbaseFullLoad(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    __aicore__ inline KernelAddLayerNormDynamicQuantRegbaseFullLoad(TPipe* pipe) { pipe_ = pipe; }
 
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR y1,
-        GM_ADDR y2, GM_ADDR x, GM_ADDR outScale1, GM_ADDR outScale2, GM_ADDR workspace,
-        const AddLayerNormQuantRegbaseTilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR smooth1,
+                                GM_ADDR smooth2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR outScale1,
+                                GM_ADDR outScale2, GM_ADDR workspace,
+                                const AddLayerNormQuantRegbaseTilingData* tilingData)
     {
         uint32_t coreIdx = GetBlockIdx();
         tilingData_ = tilingData;
 
         powerOfTwo_ = 1;
         while (powerOfTwo_ < COLS_PER_LOOP_) {
-            powerOfTwo_ *= AddLayerNorm::TWO;
+            powerOfTwo_ *= AddLayerNorm::NUM_TWO;
         }
 
         int32_t rem = COLS_PER_LOOP_ % blockSize_;
@@ -109,18 +105,21 @@ public:
         pipe_->InitBuffer(betaQueue_, 1, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(gammaQueue_, 1, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
 
-        CONST_CONDITIONAL_EXPR(
-            IS_SCALE1_EXIST, pipe_->InitBuffer(smooth1Queue_, 1, (colsPerLoopAlign_ * sizeof(SMOOTH_TYPE))));
-        CONST_CONDITIONAL_EXPR(
-            IS_SCALE2_EXIST, pipe_->InitBuffer(smooth2Queue_, 1, (colsPerLoopAlign_ * sizeof(SMOOTH_TYPE))));
+        CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST,
+                               pipe_->InitBuffer(smooth1Queue_, 1, (colsPerLoopAlign_ * sizeof(SMOOTH_TYPE))));
+        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                               pipe_->InitBuffer(smooth2Queue_, 1, (colsPerLoopAlign_ * sizeof(SMOOTH_TYPE))));
 
         CONST_CONDITIONAL_EXPR(
             IS_SCALE2_EXIST,
             pipe_->InitBuffer(y2Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(int8_t))));
-        CONST_CONDITIONAL_EXPR(
-            IS_SCALE2_EXIST, pipe_->InitBuffer(outScale2Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * sizeof(float))));
+        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                               pipe_->InitBuffer(outScale2Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * sizeof(float))));
 
         int64_t binaryAddBufSize = BLOCK_ALIGN((BINARY_ADD_NUM_ / vlFp32_) * sizeof(float), blockSize_);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        binaryAddBufSize *= ROWS_PER_LOOP_;
+#endif
         if (binaryAddBufSize > 0) {
             pipe_->InitBuffer(binaryAddBuf_, binaryAddBufSize);
         }
@@ -130,43 +129,24 @@ public:
 
     __aicore__ inline void CopyBiasToUB(LocalTensor<X1_TYPE> biasLocal, int32_t copyLen)
     {
-        int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(X1_TYPE), blockSize_) / sizeof(X1_TYPE);
-
-        DataCopyPadExtParams<X1_TYPE> padParams;
-        padParams.isPad = true;
-        padParams.paddingValue = static_cast<X1_TYPE>(0.0);
-        padParams.rightPadding = copyLenAlign - copyLen;
-
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-
-        DataCopyPad(biasLocal, biasGm_[0], dataCopyParams, padParams);
+        DataCopyPadExtParams<X1_TYPE> biasPadParams = MakeZeroPadParams<X1_TYPE>(copyLen, blockSize_);
+        DataCopyExtParams biasCopyParams = MakeDataCopyParams<X1_TYPE>(copyLen);
+        DataCopyPad(biasLocal, biasGm_[0], biasCopyParams, biasPadParams);
         biasQueue_.EnQue(biasLocal);
     }
 
-    __aicore__ inline void CopyInputsToUB(
-        LocalTensor<X1_TYPE> x1Local, LocalTensor<X1_TYPE> x2Local, LocalTensor<X1_TYPE> biasLocal, int64_t inputOffset,
-        int32_t copyLen, int32_t rowsCount)
+    __aicore__ inline void CopyInputsToUB(LocalTensor<X1_TYPE> x1Local, LocalTensor<X1_TYPE> x2Local,
+                                          LocalTensor<X1_TYPE> biasLocal, int64_t inputOffset, int32_t copyLen,
+                                          int32_t rowsCount)
     {
-        int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(X1_TYPE), blockSize_) / sizeof(X1_TYPE);
-        DataCopyPadExtParams<X1_TYPE> padParams;
-        padParams.isPad = true;
-        padParams.paddingValue = static_cast<X1_TYPE>(0.0);
-        padParams.rightPadding = copyLenAlign - copyLen;
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = rowsCount;
-        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = dmaStride_;
-        DataCopyPad(x1Local, x1Gm_[inputOffset], dataCopyParams, padParams);
+        DataCopyPadExtParams<X1_TYPE> inputPadParams = MakeZeroPadParams<X1_TYPE>(copyLen, blockSize_);
+        DataCopyExtParams inputCopyParams = MakeDataCopyParams<X1_TYPE>(copyLen, rowsCount, dmaStride_);
+        DataCopyPad(x1Local, x1Gm_[inputOffset], inputCopyParams, inputPadParams);
         x1Queue_.EnQue(x1Local);
-        DataCopyPad(x2Local, x2Gm_[inputOffset], dataCopyParams, padParams);
+        DataCopyPad(x2Local, x2Gm_[inputOffset], inputCopyParams, inputPadParams);
         x2Queue_.EnQue(x2Local);
         if constexpr (IS_BIAS_ELEWISE) {
-            DataCopyPad(biasLocal, biasGm_[inputOffset], dataCopyParams, padParams);
+            DataCopyPad(biasLocal, biasGm_[inputOffset], inputCopyParams, inputPadParams);
             biasQueue_.EnQue(biasLocal);
         }
     }
@@ -182,8 +162,8 @@ public:
         DataCopyPad(xGm_[xOffset], xLocal, dataCopyParams);
     }
 
-    __aicore__ inline void CopyYToGm(
-        LocalTensor<int8_t> y1Local, LocalTensor<int8_t> y2Local, int64_t yOffset, int32_t copyLen, int32_t rowsCount)
+    __aicore__ inline void CopyYToGm(LocalTensor<int8_t> y1Local, LocalTensor<int8_t> y2Local, int64_t yOffset,
+                                     int32_t copyLen, int32_t rowsCount)
     {
         DataCopyExtParams dataCopyParams;
         dataCopyParams.blockCount = rowsCount;
@@ -195,8 +175,8 @@ public:
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, DataCopyPad(y2Gm_[yOffset], y2Local, dataCopyParams));
     }
 
-    __aicore__ inline void CopyOutScaleToGm(
-        LocalTensor<float> outScale1Local, LocalTensor<float> outScale2Local, int64_t outScaleOffset, int32_t rowsCount)
+    __aicore__ inline void CopyOutScaleToGm(LocalTensor<float> outScale1Local, LocalTensor<float> outScale2Local,
+                                            int64_t outScaleOffset, int32_t rowsCount)
     {
         DataCopyExtParams dataCopyParams;
         dataCopyParams.blockCount = 1;
@@ -206,36 +186,17 @@ public:
 
         if (useWs_) {
             DataCopyPad(ws1Gm_[outScaleOffset], outScale1Local, dataCopyParams);
-            CONST_CONDITIONAL_EXPR(
-                IS_SCALE2_EXIST, DataCopyPad(ws2Gm_[outScaleOffset], outScale2Local, dataCopyParams));
+            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                                   DataCopyPad(ws2Gm_[outScaleOffset], outScale2Local, dataCopyParams));
         } else {
             DataCopyPad(outScale1Gm_[outScaleOffset], outScale1Local, dataCopyParams);
-            CONST_CONDITIONAL_EXPR(
-                IS_SCALE2_EXIST, DataCopyPad(outScale2Gm_[outScaleOffset], outScale2Local, dataCopyParams));
+            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                                   DataCopyPad(outScale2Gm_[outScaleOffset], outScale2Local, dataCopyParams));
         }
     }
 
-    __aicore__ inline void CopyGammaAndBetaToUB(
-        LocalTensor<X1_TYPE> gammaLocal, LocalTensor<X1_TYPE> betaLocal, int64_t offset, int32_t copyLen)
-    {
-        int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(X1_TYPE), blockSize_) / sizeof(X1_TYPE);
-        DataCopyPadExtParams<X1_TYPE> padParams;
-        padParams.isPad = true;
-        padParams.paddingValue = static_cast<X1_TYPE>(0.0);
-        padParams.rightPadding = copyLenAlign - copyLen;
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-        DataCopyPad(betaLocal, betaGm_[offset], dataCopyParams, padParams);
-        betaQueue_.EnQue(betaLocal);
-        DataCopyPad(gammaLocal, gammaGm_[offset], dataCopyParams, padParams);
-        gammaQueue_.EnQue(gammaLocal);
-    }
-
-    __aicore__ inline void CopyQuantParams2UB(
-        LocalTensor<SMOOTH_TYPE> smooth1Local, LocalTensor<SMOOTH_TYPE> smooth2Local, int64_t offset, int32_t copyLen)
+    __aicore__ inline void CopyQuantParams2UB(LocalTensor<SMOOTH_TYPE> smooth1Local,
+                                              LocalTensor<SMOOTH_TYPE> smooth2Local, int64_t offset, int32_t copyLen)
     {
         if constexpr (IS_SCALE1_EXIST) {
             DataCopyExtParams dataCopyParams;
@@ -260,22 +221,20 @@ public:
         LocalTensor<float>& outScale2Local, uint32_t rowsCount, uint32_t colsCount, uint32_t colsPerLoopAlign,
         uint32_t vlFp32)
     {
-        __local_mem__ float* x32Addr = (__local_mem__ float*)x32Local[0].GetPhyAddr();
-        __local_mem__ float* meanAddr = (__local_mem__ float*)meanLocal[0].GetPhyAddr();
-        __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal[0].GetPhyAddr();
-        __local_mem__ X1_TYPE* betaAddr = (__local_mem__ X1_TYPE*)betaLocal[0].GetPhyAddr();
-        __local_mem__ X1_TYPE* gammaAddr = (__local_mem__ X1_TYPE*)gammaLocal[0].GetPhyAddr();
-        __local_mem__ float* outScale1Addr = (__local_mem__ float*)outScale1Local[0].GetPhyAddr();
+        __ubuf__ float* x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
+        __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal[0].GetPhyAddr();
+        __ubuf__ X1_TYPE* betaAddr = (__ubuf__ X1_TYPE*)betaLocal[0].GetPhyAddr();
+        __ubuf__ X1_TYPE* gammaAddr = (__ubuf__ X1_TYPE*)gammaLocal[0].GetPhyAddr();
+        __ubuf__ float* outScale1Addr = (__ubuf__ float*)outScale1Local[0].GetPhyAddr();
 
-        __local_mem__ SMOOTH_TYPE* smooth1Addr;
-        __local_mem__ float* outScale2Addr;
-        __local_mem__ SMOOTH_TYPE* smooth2Addr;
+        __ubuf__ SMOOTH_TYPE* smooth1Addr;
+        __ubuf__ float* outScale2Addr;
+        __ubuf__ SMOOTH_TYPE* smooth2Addr;
 
-        CONST_CONDITIONAL_ASSIGN(
-            IS_SCALE1_EXIST, smooth1Addr, (__local_mem__ SMOOTH_TYPE*)smooth1Local[0].GetPhyAddr());
-        CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, outScale2Addr, (__local_mem__ float*)outScale2Local[0].GetPhyAddr());
-        CONST_CONDITIONAL_ASSIGN(
-            IS_SCALE2_EXIST, smooth2Addr, (__local_mem__ SMOOTH_TYPE*)smooth2Local[0].GetPhyAddr());
+        CONST_CONDITIONAL_ASSIGN(IS_SCALE1_EXIST, smooth1Addr, (__ubuf__ SMOOTH_TYPE*)smooth1Local[0].GetPhyAddr());
+        CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, outScale2Addr, (__ubuf__ float*)outScale2Local[0].GetPhyAddr());
+        CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, smooth2Addr, (__ubuf__ SMOOTH_TYPE*)smooth2Local[0].GetPhyAddr());
 
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
         constexpr float quantConst = static_cast<float>(1.0 / 127.0);
@@ -313,18 +272,22 @@ public:
                 for (uint16_t i = 0; i < colsLoopCount; i++) {
                     pregLoop = UpdateMask<float>(sreg0);
                     LoadGammaBeta(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
-                    CONST_CONDITIONAL_EXPR(
-                        IS_SCALE1_EXIST, LoadQuantParams(smooth1Addr, smooth1, pregLoop, i * vlFp32));
-                    CONST_CONDITIONAL_EXPR(
-                        IS_SCALE2_EXIST, LoadQuantParams(smooth2Addr, smooth2, pregLoop, i * vlFp32));
+                    CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST,
+                                           LoadQuantParams(smooth1Addr, smooth1, pregLoop, i * vlFp32));
+                    CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                                           LoadQuantParams(smooth2Addr, smooth2, pregLoop, i * vlFp32));
 
-                    DataCopy(x, ((__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign));
-                    DataCopy<float, LoadDist::DIST_BRC_B32>(mean, ((__local_mem__ float*)meanAddr + k));
-                    DataCopy<float, LoadDist::DIST_BRC_B32>(rstd, ((__local_mem__ float*)rstdAddr + k));
+                    LoadAlign(x, ((__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign));
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)meanAddr + k));
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, ((__ubuf__ float*)rstdAddr + k));
                     Sub(x, x, mean, pregLoop);
                     Mul(y, x, rstd, pregLoop);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    MulDstAdd(y, gamma, beta, pregLoop);
+#else
                     Mul(y, y, gamma, pregLoop);
                     Add(y, y, beta, pregLoop); // LayerNorm result
+#endif
 
                     // Do LocalMax1:
                     if constexpr (IS_SCALE2_EXIST) {
@@ -339,45 +302,44 @@ public:
                         Abs(outNorm1, y, pregLoop);
                         Max(tmpMax1, tmpMax1, outNorm1, pregAll);
                     }
-                    DataCopy(((__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign), y, pregLoop);
+                    StoreAlign(((__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign), y, pregLoop);
                 }
                 // compute row max
-                ReduceMax(outScale1, tmpMax1, pregAll);
-                CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, ReduceMax(outScale2, tmpMax2, pregAll));
+                Reduce<AscendC::Reg::ReduceType::MAX>(outScale1, tmpMax1, pregAll);
+                CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                                       Reduce<AscendC::Reg::ReduceType::MAX>(outScale2, tmpMax2, pregAll));
                 // compute scale
                 Muls(outScale1, outScale1, quantConst, pregOne);
                 CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, Muls(outScale2, outScale2, quantConst, pregOne));
 
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    (__local_mem__ float*)outScale1Addr + k, outScale1, pregOne);
-                CONST_CONDITIONAL_EXPR(
-                    IS_SCALE2_EXIST, (DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                                         (__local_mem__ float*)outScale2Addr + k, outScale2, pregOne)));
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)outScale1Addr + k, outScale1,
+                                                                     pregOne);
+                CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                                                            (__ubuf__ float*)outScale2Addr + k, outScale2, pregOne)));
             }
         }
     }
 
-    static __aicore__ inline void VFCalcYQuant(
-        LocalTensor<float>& x32Local, LocalTensor<SMOOTH_TYPE>& smooth1Local, LocalTensor<SMOOTH_TYPE>& smooth2Local,
-        LocalTensor<X1_TYPE>& yOutLocal, LocalTensor<float>& outScale1Local, LocalTensor<float>& outScale2Local,
-        LocalTensor<int8_t>& y1Local, LocalTensor<int8_t>& y2Local, uint32_t rowsCount, uint32_t colsCount,
-        uint32_t colsPerLoopAlign, uint32_t vlFp32)
+    static __aicore__ inline void VFCalcYQuant(LocalTensor<float>& x32Local, LocalTensor<SMOOTH_TYPE>& smooth1Local,
+                                               LocalTensor<SMOOTH_TYPE>& smooth2Local, LocalTensor<X1_TYPE>& yOutLocal,
+                                               LocalTensor<float>& outScale1Local, LocalTensor<float>& outScale2Local,
+                                               LocalTensor<int8_t>& y1Local, LocalTensor<int8_t>& y2Local,
+                                               uint32_t rowsCount, uint32_t colsCount, uint32_t colsPerLoopAlign,
+                                               uint32_t vlFp32)
     {
-        __local_mem__ float* x32Addr = (__local_mem__ float*)x32Local[0].GetPhyAddr();
-        __local_mem__ float* outScale1Addr = (__local_mem__ float*)outScale1Local[0].GetPhyAddr();
-        __local_mem__ int8_t* y1Addr = (__local_mem__ int8_t*)y1Local[0].GetPhyAddr();
+        __ubuf__ float* x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
+        __ubuf__ float* outScale1Addr = (__ubuf__ float*)outScale1Local[0].GetPhyAddr();
+        __ubuf__ int8_t* y1Addr = (__ubuf__ int8_t*)y1Local[0].GetPhyAddr();
 
-        __local_mem__ SMOOTH_TYPE* smooth1Addr;
-        __local_mem__ SMOOTH_TYPE* smooth2Addr;
-        __local_mem__ float* outScale2Addr;
-        __local_mem__ int8_t* y2Addr;
+        __ubuf__ SMOOTH_TYPE* smooth1Addr;
+        __ubuf__ SMOOTH_TYPE* smooth2Addr;
+        __ubuf__ float* outScale2Addr;
+        __ubuf__ int8_t* y2Addr;
 
-        CONST_CONDITIONAL_ASSIGN(
-            IS_SCALE1_EXIST, smooth1Addr, (__local_mem__ SMOOTH_TYPE*)smooth1Local[0].GetPhyAddr());
-        CONST_CONDITIONAL_ASSIGN(
-            IS_SCALE2_EXIST, smooth2Addr, (__local_mem__ SMOOTH_TYPE*)smooth2Local[0].GetPhyAddr());
-        CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, outScale2Addr, (__local_mem__ float*)outScale2Local[0].GetPhyAddr());
-        CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, y2Addr, (__local_mem__ int8_t*)y2Local[0].GetPhyAddr());
+        CONST_CONDITIONAL_ASSIGN(IS_SCALE1_EXIST, smooth1Addr, (__ubuf__ SMOOTH_TYPE*)smooth1Local[0].GetPhyAddr());
+        CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, smooth2Addr, (__ubuf__ SMOOTH_TYPE*)smooth2Local[0].GetPhyAddr());
+        CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, outScale2Addr, (__ubuf__ float*)outScale2Local[0].GetPhyAddr());
+        CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, y2Addr, (__ubuf__ int8_t*)y2Local[0].GetPhyAddr());
 
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
         __VEC_SCOPE__
@@ -397,12 +359,11 @@ public:
                 uint32_t sreg1 = colsCount * 2;
                 for (uint16_t i = 0; i < colsLoopCount; i++) {
                     pregLoop = UpdateMask<float>(sreg0);
-                    DataCopy(x, ((__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign));
-                    DataCopy<float, LoadDist::DIST_BRC_B32>(outScale1, ((__local_mem__ float*)outScale1Addr + k));
+                    LoadAlign(x, ((__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign));
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(outScale1, ((__ubuf__ float*)outScale1Addr + k));
 
-                    CONST_CONDITIONAL_EXPR(
-                        IS_SCALE2_EXIST, (DataCopy<float, LoadDist::DIST_BRC_B32>(
-                                             outScale2, ((__local_mem__ float*)outScale2Addr + k))));
+                    CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (LoadAlign<float, LoadDist::DIST_BRC_B32>(
+                                                                outScale2, ((__ubuf__ float*)outScale2Addr + k))));
 
                     if constexpr (IS_SCALE2_EXIST) {
                         // Dual Quant need to re-compute smooth
@@ -413,12 +374,12 @@ public:
                     } else {
                         ComputeDynamicQuantWithOutSmooth(q1, x, outScale1, pregLoop);
                     }
-                    DataCopy<int8_t, StoreDist::DIST_PACK4_B32>(
-                        (__local_mem__ int8_t*)y1Addr + i * vlFp32 + k * colsPerLoopAlign, q1, pregLoop);
+                    StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
+                        (__ubuf__ int8_t*)y1Addr + i * vlFp32 + k * colsPerLoopAlign, q1, pregLoop);
                     CONST_CONDITIONAL_EXPR(
                         IS_SCALE2_EXIST,
-                        (DataCopy<int8_t, StoreDist::DIST_PACK4_B32>(
-                            (__local_mem__ int8_t*)y2Addr + i * vlFp32 + k * colsPerLoopAlign, q2, pregLoop)));
+                        (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
+                            (__ubuf__ int8_t*)y2Addr + i * vlFp32 + k * colsPerLoopAlign, q2, pregLoop)));
                 }
             }
         }
@@ -477,14 +438,14 @@ public:
             LocalTensor<X1_TYPE> xOutLocal = xQueue_.template AllocTensor<X1_TYPE>();
 
             if (COLS_PER_LOOP_ <= vlFp32_) {
-                VFCalcMeanVarFast<X1_TYPE, TILING_KEY>(
-                    x1Local, x2Local, biasLocal, xOutLocal, x32Local, meanLocal, rstdLocal, rowsCount, powerOfTwo_,
-                    COLS_PER_LOOP_, colsPerLoopAlign_, vlFp32_);
+                VFCalcMeanVarFast<X1_TYPE, TILING_KEY>(x1Local, x2Local, biasLocal, xOutLocal, x32Local, meanLocal,
+                                                       rstdLocal, rowsCount, powerOfTwo_, COLS_PER_LOOP_,
+                                                       colsPerLoopAlign_, vlFp32_);
             } else {
-                VFCalcMeanVar<X1_TYPE, TILING_KEY>(
-                    x1Local, x2Local, biasLocal, xOutLocal, x32Local, meanLocal, rstdLocal, binaryAddLocal, rowsCount,
-                    powerOfTwo_, COLS_PER_LOOP_, colsPerLoopAlign_, vlFp32_, BINARY_ADD_LAST_NUM_, BINARY_ADD_NUM_,
-                    BINARY_ADD_K_);
+                VFCalcMeanVar<X1_TYPE, TILING_KEY>(x1Local, x2Local, biasLocal, xOutLocal, x32Local, meanLocal,
+                                                   rstdLocal, binaryAddLocal, rowsCount, powerOfTwo_, COLS_PER_LOOP_,
+                                                   colsPerLoopAlign_, vlFp32_, BINARY_ADD_LAST_NUM_, BINARY_ADD_NUM_,
+                                                   BINARY_ADD_K_);
             }
 
             x1Queue_.FreeTensor(x1Local);
@@ -501,11 +462,12 @@ public:
             xQueue_.FreeTensor(xOutLocal);
 
             // // calc rstd
-            VFCalcRstd(rstdLocal, rowsCount, vlFp32_, EPS_);
+            NormCommon::ComputeRstdNewtonRaphson<false>(rstdLocal, rstdLocal, rowsCount, EPS_, 1.0f, vlFp32_);
 
             // copy in gamma, beta
             if (unlikely((i == 0))) {
-                CopyGammaAndBetaToUB(gammaLocal, betaLocal, 0, COLS_PER_LOOP_);
+                CopyGammaAndBetaToUBCommon(gammaLocal, betaLocal, gammaGm_, betaGm_, gammaQueue_, betaQueue_, 0,
+                                           COLS_PER_LOOP_, blockSize_);
                 CopyQuantParams2UB(smooth1Local, smooth2Local, 0, COLS_PER_LOOP_);
                 gammaLocal = gammaQueue_.template DeQue<X1_TYPE>();
                 betaLocal = betaQueue_.template DeQue<X1_TYPE>();
@@ -518,17 +480,16 @@ public:
             CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, outScale2Local, outScale2Queue_.template AllocTensor<float>());
 
             // calc outScale with VF
-            VFCalcYNormlization(
-                x32Local, betaLocal, gammaLocal, meanLocal, rstdLocal, smooth1Local, smooth2Local, xOutLocal,
-                outScale1Local, outScale2Local, rowsCount, COLS_PER_LOOP_, colsPerLoopAlign_, vlFp32_);
+            VFCalcYNormlization(x32Local, betaLocal, gammaLocal, meanLocal, rstdLocal, smooth1Local, smooth2Local,
+                                xOutLocal, outScale1Local, outScale2Local, rowsCount, COLS_PER_LOOP_, colsPerLoopAlign_,
+                                vlFp32_);
 
             // calc quant with VF
             LocalTensor<int8_t> y1Local = y1Queue_.template AllocTensor<int8_t>();
             LocalTensor<int8_t> y2Local;
             CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, y2Local, y2Queue_.template AllocTensor<int8_t>());
-            VFCalcYQuant(
-                x32Local, smooth1Local, smooth2Local, xOutLocal, outScale1Local, outScale2Local, y1Local, y2Local,
-                rowsCount, COLS_PER_LOOP_, colsPerLoopAlign_, vlFp32_);
+            VFCalcYQuant(x32Local, smooth1Local, smooth2Local, xOutLocal, outScale1Local, outScale2Local, y1Local,
+                         y2Local, rowsCount, COLS_PER_LOOP_, colsPerLoopAlign_, vlFp32_);
 
             // copy out y
             y1Queue_.EnQue(y1Local);

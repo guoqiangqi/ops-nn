@@ -4,7 +4,7 @@
 
 本文档介绍如何使用Ascend C和[PyTorch Extension](https://docs.pytorch.org/tutorials/extension.html)能力开发自定义NPU算子。通过PyTorch Extension机制，可以将Ascend C开发的算子封装成PyTorch可调用的扩展包，实现与PyTorch原生操作一致的使用体验。
 
-**核心优势:**
+**核心优势：**
 
 - **单交付件：** 一个文件完成算子开发和PyTorch框架适配。
 - **高效调用：** 使用`<<<>>>`语法启动核函数，流程简单高效。
@@ -13,10 +13,10 @@
 ## 环境要求
 
 - 请先参考[环境部署](../install/quick_install.md)完成基础环境搭建，注意以下基础库依赖的版本。
-- python >= 3.8.0
+- python >= 3.9.0（PyTorch 2.6.0的最低版本要求）
 - gcc >= 9.4.0
 - PyTorch >= 2.6.0
-- 对应版本的[torch_npu](https://gitcode.com/Ascend/pytorch/releases)
+- 对应版本的[TorchNPU](https://gitcode.com/Ascend/pytorch/releases)
 
 ## 算子开发流程
 
@@ -39,7 +39,7 @@ experimental/
 
 算子实现文件需要包含以下四个部分：
 
-1. **算子SchemaSchema注册**
+1. **算子Schema注册**
 2. **算子Meta Function实现（InferShape + InferDtype）**
 3. **算子Kernel实现（Ascend C）**
 4. **算子NPU调用实现**
@@ -98,7 +98,8 @@ __global__ __aicore__ void add_kernel(GM_ADDR x, GM_ADDR y, GM_ADDR z, int64_t t
 }
 
 /**
- * 算子NPU调用实现算子NPU调用实现
+ * 算子NPU调用实现
+ * 具体实现参考(./examples/fast_kernel_launch_example/csrc/add/ascend910b/add.cpp)文件
  */
 torch::Tensor add_npu(const torch::Tensor &x, const torch::Tensor &y)
 {
@@ -147,7 +148,7 @@ TORCH_LIBRARY_IMPL(EXTENSION_MODULE_NAME, PrivateUse1, m)
 
 ```cmake
 add_sources()
-# 若需指定自定义源文件列表，使用 add_sources("file1.cpp;file2.cpp")
+# 若需指定自定义源文件列表，使用add_sources("file1.cpp;file2.cpp")
 ```
 
 ## 编译与打包
@@ -155,10 +156,7 @@ add_sources()
 ### 安装依赖
 
 ```bash
-build
-pyyaml
-numpy<2
-pytest
+pip install build pyyaml "numpy<2" pytest
 ```
 
 ### 编译命令
@@ -166,7 +164,7 @@ pytest
 在`ops-nn`目录下执行以下命令进行编译打包：
 
 ```bash
-bash build.sh --pkg --experimental --soc=${soc} --ops=${op1,op2}
+bash build.sh --pkg --experimental --soc=${soc} --ops=${ops}
 ```
 
 **参数说明：**
@@ -232,5 +230,5 @@ cpu_y = y.cpu()
 cpu_result = cpu_x + cpu_y
 
 assert torch.allclose(cpu_result, result.cpu(), rtol=1e-6)
-print("验证成功！")
+print("验证成功!")
 ```

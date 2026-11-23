@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -56,8 +56,7 @@ static const std::vector<ge::Format> format310p = {ge::FORMAT_ND, ge::FORMAT_ND,
                                                    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
-class ScatterList : public OpDef
-{
+class ScatterList : public OpDef {
 public:
     explicit ScatterList(const char* name) : OpDef(name)
     {
@@ -65,27 +64,32 @@ public:
             .ParamType(DYNAMIC)
             .DataType(varDataType910b)
             .Format(format910b)
-            .UnknownShapeFormat(format910b);
+            .UnknownShapeFormat(format910b)
+            .AutoContiguous();
         this->Input("indice")
             .ParamType(REQUIRED)
             .DataType(indiceDataType910b)
             .Format(format910b)
-            .UnknownShapeFormat(format910b);
+            .UnknownShapeFormat(format910b)
+            .AutoContiguous();
         this->Input("updates")
             .ParamType(REQUIRED)
             .DataType(varDataType910b)
             .Format(format910b)
-            .UnknownShapeFormat(format910b);
+            .UnknownShapeFormat(format910b)
+            .AutoContiguous();
         this->Input("mask")
             .ParamType(OPTIONAL)
             .DataType(maskDataType910b)
             .Format(format910b)
-            .UnknownShapeFormat(format910b);
+            .UnknownShapeFormat(format910b)
+            .AutoContiguous();
         this->Output("var")
             .ParamType(DYNAMIC)
             .DataType(varDataType910b)
             .Format(format910b)
-            .UnknownShapeFormat(format910b);
+            .UnknownShapeFormat(format910b)
+            .AutoContiguous();
         this->Attr("reduce").AttrType(OPTIONAL).String("update");
         this->Attr("axis").AttrType(OPTIONAL).Int(AXIS_DEFAULT);
 
@@ -106,27 +110,32 @@ public:
             .ParamType(DYNAMIC)
             .DataType(varDataType310p)
             .Format(format310p)
-            .UnknownShapeFormat(format310p);
+            .UnknownShapeFormat(format310p)
+            .AutoContiguous();
         config310p.Input("indice")
             .ParamType(REQUIRED)
             .DataType(indiceDataType310p)
             .Format(format310p)
-            .UnknownShapeFormat(format310p);
+            .UnknownShapeFormat(format310p)
+            .AutoContiguous();
         config310p.Input("updates")
             .ParamType(REQUIRED)
             .DataType(varDataType310p)
             .Format(format310p)
-            .UnknownShapeFormat(format310p);
+            .UnknownShapeFormat(format310p)
+            .AutoContiguous();
         config310p.Input("mask")
             .ParamType(OPTIONAL)
             .DataType(maskDataType310p)
             .Format(format310p)
-            .UnknownShapeFormat(format310p);
+            .UnknownShapeFormat(format310p)
+            .AutoContiguous();
         config310p.Output("var")
             .ParamType(DYNAMIC)
             .DataType(varDataType310p)
             .Format(format310p)
-            .UnknownShapeFormat(format310p);
+            .UnknownShapeFormat(format310p)
+            .AutoContiguous();
         config310p.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
@@ -155,27 +164,32 @@ private:
             .ParamType(DYNAMIC)
             .DataType(varDataType310p)
             .Format(format310p)
-            .UnknownShapeFormat(format310p);
+            .UnknownShapeFormat(format310p)
+            .AutoContiguous();
         config_kirin.Input("indice")
             .ParamType(REQUIRED)
             .DataType(indiceDataType310p)
             .Format(format310p)
-            .UnknownShapeFormat(format310p);
+            .UnknownShapeFormat(format310p)
+            .AutoContiguous();
         config_kirin.Input("updates")
             .ParamType(REQUIRED)
             .DataType(varDataType310p)
             .Format(format310p)
-            .UnknownShapeFormat(format310p);
+            .UnknownShapeFormat(format310p)
+            .AutoContiguous();
         config_kirin.Input("mask")
             .ParamType(OPTIONAL)
             .DataType(maskDataType310p)
             .Format(format310p)
-            .UnknownShapeFormat(format310p);
+            .UnknownShapeFormat(format310p)
+            .AutoContiguous();
         config_kirin.Output("var")
             .ParamType(DYNAMIC)
             .DataType(varDataType310p)
             .Format(format310p)
-            .UnknownShapeFormat(format310p);
+            .UnknownShapeFormat(format310p)
+            .AutoContiguous();
         return config_kirin;
     }
 };

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -45,7 +45,15 @@ public:
             .Format(format_list)
             .UnknownShapeFormat(format_list)
             .AutoContiguous();
-        this->AICore().AddConfig("ascend950");
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend350", aicoreConfig);
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");
 
@@ -67,11 +75,10 @@ private:
         std::vector<ge::DataType> tensor_dtype_list_kirin = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32};
         std::vector<ge::Format> format_list_kirin(tensor_dtype_list_kirin.size(), ge::FORMAT_ND);
         std::vector<ge::DataType> scalar_dtype_list_kirin;
-        std::for_each(
-            tensor_dtype_list_kirin.cbegin(), tensor_dtype_list_kirin.cend(),
-            [&scalar_dtype_list_kirin](ge::DataType dtype) {
-                scalar_dtype_list_kirin.push_back(DtypeTensor2Scalar(dtype));
-            });
+        std::for_each(tensor_dtype_list_kirin.cbegin(), tensor_dtype_list_kirin.cend(),
+                      [&scalar_dtype_list_kirin](ge::DataType dtype) {
+                          scalar_dtype_list_kirin.push_back(DtypeTensor2Scalar(dtype));
+                      });
         config_kirin.Input("x")
             .ParamType(DYNAMIC)
             .DataType(tensor_dtype_list_kirin)

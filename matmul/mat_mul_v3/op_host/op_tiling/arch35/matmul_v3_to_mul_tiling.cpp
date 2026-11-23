@@ -8,22 +8,23 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /* !
- * \file matmul_v3_to_mul_tiling.cc
+ * \file matmul_v3_to_mul_tiling.cpp
  * \brief
  */
 
 #include "matmul_v3_to_mul_tiling.h"
 #include "matmul_tiling_registry.h"
 #include "matmul_v3_tiling_strategy.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 
 namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToMulTiling, DAV_3510, TO_MUL);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToMulTiling, DAV_9201, TO_MUL);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3ToMulTiling, DAV_9202, TO_MUL);
 
 bool MatMulV3ToMulTiling::IsCapable()
 {
@@ -31,14 +32,14 @@ bool MatMulV3ToMulTiling::IsCapable()
     if (!args_.isForceGrpAccForFp32) {
         return false;
     }
-    // m=1 || n=1 || m!=1 n!=1 but BTrans
-    if (args_.mValue != 1UL && args_.nValue != 1UL && (args_.isATrans || !args_.isBTrans)) {
+    if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
+        return false;
+    }
+    // m=1 || n=1
+    if (args_.mValue != 1UL && args_.nValue != 1UL) {
         return false;
     }
     if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
-        return false;
-    }
-    if (args_.kValue < LIMIT_K) {
         return false;
     }
     return true;
@@ -47,10 +48,6 @@ bool MatMulV3ToMulTiling::IsCapable()
 ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
 {
     uint64_t m = args_.mValue;
-    if (args_.mValue != 1 && args_.nValue != 1) {
-        runInfo_.mmToMulInfo.loopM = args_.mValue;
-        m = 1;
-    }
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
     uint64_t shapeMN = n * m;
@@ -71,11 +68,14 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
         baseK = (ubCount - baseMN - biasCount) / NUM_FIVE / baseMN;
     } else { // (m, k) || (n, k)
         biasCount = args_.hasBias ? tmpMN : 0;
+        OP_CHECK_IF(tmpMN == 0, OP_LOGE(args_.opName, "tmpMN is 0"), return ge::GRAPH_FAILED);
         uint64_t tmpK = ubCount <= (tmpMN + biasCount) ? 0 : (ubCount - tmpMN - biasCount) / NUM_FIVE / tmpMN;
         baseK = std::max(ops::FloorAlign(tmpK, ALIGN_NUM), BASE_K);
         biasCount = args_.hasBias ? 1 : 0;
         baseMN = std::min(tmpMN, ubCount / (NUM_FIVE * baseK + biasCount + 1));
     }
+    OP_CHECK_IF(baseMN == 0 || baseK == 0, OP_LOGE(args_.opName, "baseMN/baseK is 0, ubSize:%lu", compileInfo_.ubSize),
+                return ge::GRAPH_FAILED);
     // 尾核需要处理的MN方向个数
     uint64_t tailMN = shapeMN % baseMN;
     // 每个核K方向尾次处理的个数
@@ -113,5 +113,5 @@ ge::graphStatus MatMulV3ToMulTiling::GetTilingData(TilingResult& tiling) const
 {
     return GetTilingDataImpl<MatMulToMulBasicTilingData>(tiling);
 }
-}
-}
+} // namespace matmul_v3_advanced
+} // namespace optiling

@@ -17,6 +17,7 @@
 
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "common/op_host/op_tiling/conv_tiling_templates_registry.h"
 
 using namespace optiling::conv_ops_tiling;
@@ -24,14 +25,11 @@ using namespace optiling::conv_ops_tiling;
 namespace optiling {
 
 // using op_tiling register capability in "tiling_templates_registry" for AscendC conv2d operator
-CONV_REGISTER_TILING_TEMPLATE(Conv2DV2, Conv2dBaseTiling, static_cast<int32_t>(NpuArch::DAV_3510), 0);
+CONV_REGISTER_TILING_TEMPLATE(Conv2DV2, Conv2dBaseTiling, static_cast<int32_t>(Ops::Base::DAV_3510), 0);
+CONV_REGISTER_TILING_TEMPLATE(Conv2DV2, Conv2dBaseTiling, static_cast<int32_t>(Ops::Base::DAV_9201), 1);
+CONV_REGISTER_TILING_TEMPLATE(Conv2DV2, Conv2dBaseTiling, static_cast<int32_t>(Ops::Base::DAV_9202), 2);
 
-static ge::graphStatus Conv2DV2TilingFunc(gert::TilingContext* context)
-{
-    return ConvTilingFunc(context);
-}
+static ge::graphStatus Conv2DV2TilingFunc(gert::TilingContext* context) { return ConvTilingFunc(context); }
 
-IMPL_OP_OPTILING(Conv2DV2)
-    .Tiling(Conv2DV2TilingFunc)
-    .TilingParse<ConvTilingParseInfo>(TilingPrepareForConv);
-}
+IMPL_OP_OPTILING(Conv2DV2).Tiling(Conv2DV2TilingFunc).TilingParse<ConvTilingParseInfo>(TilingPrepareForConv);
+} // namespace optiling

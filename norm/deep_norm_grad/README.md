@@ -4,53 +4,53 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     √    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
 - 算子功能：[DeepNorm](../deep_norm/README.md)的反向传播，完成张量x、张量gx、张量gamma的梯度计算，以及张量dy的求和计算。
 
 - 计算公式：
-  
+
   $$
   dgx_i = tmpone_i * rstd + dvar * tmptwo_i + dmean
   $$
-  
+
   $$
   dx_i = alpha * {dgx}_i
   $$
-  
+
   $$
   dbeta = \sum_{i=1}^{N} dy_i
   $$
-  
+
   $$
   dgamma =  \sum_{i=1}^{N} dy_i * rstd * {tmptwo}_i
   $$
-  
+
   其中：
-  
+
   $$
   oneDiv=-1/SizeOf(gamma)
   $$
-  
+
   $$
   tmpone_i = dy_i * gamma
   $$
-  
+
   $$
   tmptwo_i = alpha * x_i + {gx}_i - mean
   $$
-  
+
   $$
   dvar = (oneDiv) * \sum_{i=1}^{N} {tmpone}_i * {tmptwo}_i * {rstd}^3
   $$
-  
+
   $$
   dmean = (oneDiv) * \sum_{i=1}^{N} {tmpone}_i * rstd
   $$
@@ -152,11 +152,16 @@
     </tr>
   </tbody></table>
 
-  - <term>Atlas 推理系列产品</term>：输入参数x、gx、gamma和输出参数dx、dgx的数据类型不支持BFLOAT16。
+  - <term>Atlas推理系列产品</term>：输入参数x、gx、gamma和输出参数dx、dgx的数据类型不支持BFLOAT16。
 
 ## 约束说明
 
-无
+- `dy`、`x`、`gx`、`dx`、`dgx` 的 shape 必须完全一致，且 `dy` 的各维度都必须大于 0。
+- `mean`、`rstd` 的 rank 必须与 `dy` 一致，前导维与 `dy` 对齐，归一化对应的尾部维必须全部为 `1`，并且 `mean` 与 `rstd` 的 shape 必须一致。
+- `gamma` 的 rank 必须小于 `dy` 的 rank，且其各维度必须与 `dy` 的尾部维一一匹配；`dbeta`、`dgamma` 的 shape 也必须与 `gamma` 一致。
+- `dy/x/gx/gamma/dx/dgx` 的 dtype 必须一致，只支持 `FLOAT32`、`FLOAT16`、`BFLOAT16`；`mean/rstd/dbeta/dgamma` 只支持 `FLOAT32`。
+- tiling 侧会对 shape 乘积和字节跨度做溢出检查，不满足约束时会直接拒绝输入。
+- 当 `numCols < 500 && numRows >= 1024` 时，算子走 small-D tiling 分支，并要求额外 workspace；其余场景走普通分支。
 
 ## 调用说明
 

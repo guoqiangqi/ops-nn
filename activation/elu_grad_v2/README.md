@@ -1,17 +1,15 @@
 # EluGradV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/elu_grad_v2)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-| <term>Atlas 推理系列产品</term>    |     √    |
-| <term>Atlas 训练系列产品</term>    |     √    |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>     |     √    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -61,14 +59,14 @@
       <td>grads</td>
       <td>输入</td>
       <td>公式中的gradOutput</td>
-      <td>FLOAT,FLOAT16,BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>activations</td>
       <td>输入</td>
       <td>公式中的x</td>
-      <td>FLOAT,FLOAT16,BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -102,11 +100,15 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>公式中的输出张量gradInput</td>
+      <td>公式中的输出张量gradInput。</td>
       <td>同grads</td>
       <td>ND</td>
     </tr>
   </tbody></table>
+
+## 约束说明
+
+无
 
 ## 调用说明
 

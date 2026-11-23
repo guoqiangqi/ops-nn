@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -23,25 +23,20 @@
 #include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
 #include "foreach_div_list_tensorlist.h"
 
-extern "C" __global__ __aicore__ void foreach_div_list(GM_ADDR inputs_1, GM_ADDR inputs_2,
-                                                    GM_ADDR outputs, GM_ADDR workspace,
-                                                    GM_ADDR tiling);
+extern "C" __global__ __aicore__ void foreach_div_list(GM_ADDR inputs_1, GM_ADDR inputs_2, GM_ADDR outputs,
+                                                       GM_ADDR workspace, GM_ADDR tiling);
 
 class foreach_div_list_test : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "foreach_div_list_test SetUp\n" << std::endl;
-    }
-    static void TearDownTestCase() {
-        std::cout << "foreach_div_list_test TearDown\n" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "foreach_div_list_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "foreach_div_list_test TearDown\n" << std::endl; }
 };
 
-TEST_F(foreach_div_list_test, test_case_float_1) {
+TEST_F(foreach_div_list_test, test_case_float_1)
+{
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_div_list/tests/ut/op_kernel/div_list_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_div_list/tests/ut/op_kernel/div_list_data ./");
     system("chmod -R 755 ./div_list_data/");
     system("cd ./div_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -72,11 +67,11 @@ TEST_F(foreach_div_list_test, test_case_float_1) {
     system("cd ./div_list_data/ && python3 compare_data.py 'float32'");
 }
 
-TEST_F(foreach_div_list_test, test_case_float16_2) {
+TEST_F(foreach_div_list_test, test_case_float16_2)
+{
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_div_list/tests/ut/op_kernel/div_list_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_div_list/tests/ut/op_kernel/div_list_data ./");
     system("chmod -R 755 ./div_list_data/");
     system("cd ./div_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -107,11 +102,11 @@ TEST_F(foreach_div_list_test, test_case_float16_2) {
     system("cd ./div_list_data/ && python3 compare_data.py 'float16'");
 }
 
-TEST_F(foreach_div_list_test, test_case_bfloat16_3) {
+TEST_F(foreach_div_list_test, test_case_bfloat16_3)
+{
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_div_list/tests/ut/op_kernel/div_list_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_div_list/tests/ut/op_kernel/div_list_data ./");
     system("chmod -R 755 ./div_list_data/");
     system("cd ./div_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);

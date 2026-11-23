@@ -22,27 +22,9 @@ template <typename T, typename PD_GAMMA_TYPE>
 class LayerNormGradV3RecomputeGammaBeta : public LayerNormGradV3Base {
 public:
     __aicore__ inline LayerNormGradV3RecomputeGammaBeta() : LayerNormGradV3Base(){};
-    __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR pdGamma, GM_ADDR pdBeta, GM_ADDR workspace,
-        const LayerNormGradV3TilingDataRecompute* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR pdGamma, GM_ADDR pdBeta,
+                                GM_ADDR workspace, const LayerNormGradV3TilingDataRecompute* tilingData, TPipe* pipeIn);
     __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void DoTiling();
-    __aicore__ inline void Prologue();
-    __aicore__ inline void Epilogue(const int64_t offset, const int64_t extent);
-    __aicore__ inline void ProcessMainBlock(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessFoldBlock(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessSummation(
-        const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-
-private:
-    __aicore__ inline void ComputeGamma(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
-        const LocalTensor<float>& rstdTensor, const LocalTensor<float>& meanTensor, const int64_t rowSize,
-        const int64_t colSize);
 
 private:
     const LayerNormGradV3TilingDataRecompute* __restrict td_;
@@ -83,32 +65,28 @@ template <typename T, typename U>
 class LayerNormGradV3RecomputeBackward : public LayerNormGradV3Base {
 public:
     __aicore__ inline LayerNormGradV3RecomputeBackward() : LayerNormGradV3Base(){};
-    __aicore__ inline void Init(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR pdX, GM_ADDR workspace,
-        const LayerNormGradV3TilingDataRecompute* tilingData, TPipe* pipeIn);
+    __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR rstd, GM_ADDR mean, GM_ADDR gamma, GM_ADDR pdX,
+                                GM_ADDR workspace, const LayerNormGradV3TilingDataRecompute* tilingData, TPipe* pipeIn);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void Prologue(const int64_t mi, const int64_t mfactor);
-    __aicore__ inline void ProcessMainBlock(
-        const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessFoldBlock(
-        const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ProcessSummation(
-        const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor);
+    __aicore__ inline void ProcessMainBlock(const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor);
+    __aicore__ inline void ProcessFoldBlock(const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor);
+    __aicore__ inline void ProcessSummation(const int64_t mi, const int64_t basicBlockIdx, const int64_t mfactor,
+                                            const int64_t nfactor);
     __aicore__ inline void ProcessX(const int64_t mi, const int64_t ni, const int64_t mfactor, const int64_t nfactor);
-    __aicore__ inline void ComputeDx(
-        const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
-        const LocalTensor<float>& gammaTensor, const LocalTensor<float>& sum1Tensor,
-        const LocalTensor<float>& sum2Tensor, const LocalTensor<float>& rstdTensor, const int64_t rowSize,
-        const int64_t colSize, const int64_t stride);
+    __aicore__ inline void LoadGamma(LocalTensor<float>& gamma, const int64_t gmOffset, const int64_t copyLen);
     __aicore__ inline void Epilogue();
 
 private:
     const LayerNormGradV3TilingDataRecompute* __restrict td_;
-    
+
     int64_t Mloop = 0;
     int64_t Mtail = 0;
+    bool gammaCached = false;
 
     // GM Tensor
     GlobalTensor<T> dyInTensorGM;
@@ -129,6 +107,8 @@ private:
     LocalTensor<float> cacheTensor0;
     LocalTensor<float> cacheTensor1;
     LocalTensor<float> reduceSumTempTensor;
+    LocalTensor<float> gammaMainCached_;
+    LocalTensor<float> gammaFoldCached_;
 
     // TQue
     TQue<QuePosition::VECIN, 1> inQueueDy;

@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "max_pool_with_argmax_v3_base.h"
+#include "pool_utils/arch35/data_move/max_pool_with_argmax_data_move.h"
 
 namespace MaxPoolWithArgmaxV3NHWC {
 using namespace AscendC;
@@ -34,8 +35,8 @@ constexpr int64_t DIGIT_2 = 2;
 template <typename T1, typename T2, const uint32_t IS_PAD = 0>
 class MaxPoolWithArgmaxV3NhwCKernel {
 public:
-    __aicore__ inline MaxPoolWithArgmaxV3NhwCKernel(
-        TPipe* pipe, const MaxPoolWithArgmaxV3NhwcTilingData* __restrict tiling)
+    __aicore__ inline MaxPoolWithArgmaxV3NhwCKernel(TPipe* pipe,
+                                                    const MaxPoolWithArgmaxV3NhwcTilingData* __restrict tiling)
         : pipe_(pipe), tilingData_(tiling){};
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR argmax);
@@ -43,18 +44,16 @@ public:
     __aicore__ inline void Process();
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void CopyIn();
-    __aicore__ inline void FillPadNegVF(__local_mem__ T1* xLocalAddr);
-    __aicore__ inline void Compute(__local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal);
+    __aicore__ inline void Compute(__ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal);
 
     __aicore__ inline void InitHelpBuf();
-    __aicore__ inline void CopyResultToUb(__local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal);
 
     template <const bool IS_SPLIT_KERNEL>
-    __aicore__ inline void MaxPoolAndArgmaxV3VF(
-        __local_mem__ T1* xLocal, __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal);
+    __aicore__ inline void MaxPoolAndArgmaxV3VF(__ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal,
+                                                __ubuf__ T2* argmaxLocal);
     template <const bool IS_SPLIT_KERNEL>
-    __aicore__ inline void MaxPoolAndArgmaxV3VFForPad(
-        __local_mem__ T1* xLocal, __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal);
+    __aicore__ inline void MaxPoolAndArgmaxV3VFForPad(__ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal,
+                                                      __ubuf__ T2* argmaxLocal);
     __aicore__ inline void CopyOut();
 
     TPipe* pipe_;
@@ -71,8 +70,9 @@ public:
     uint32_t blockIdx_ = 0;
 
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
-    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK =
-        BLOCK_SIZE / sizeof(T1) >= BLOCK_SIZE / sizeof(T2) ? BLOCK_SIZE / sizeof(T1) : BLOCK_SIZE / sizeof(T2);
+    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T1) >= BLOCK_SIZE / sizeof(T2) ?
+                                                             BLOCK_SIZE / sizeof(T1) :
+                                                             BLOCK_SIZE / sizeof(T2);
     constexpr static int64_t VREG_LENGTH_DATA_NUM_T2 = platform::GetVRegSize() / sizeof(T2);
 
     // tilingdata
@@ -307,41 +307,19 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::ScalarComp
 template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::InitHelpBuf()
 {
-    __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __local_mem__ T2* argmaxHelp =
-        (__local_mem__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
+    __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<T1> negInfReg;
-        AscendC::MicroAPI::RegTensor<T2> negOne;
-        DuplicateNegInfReg(negInfReg);
-        AscendC::MicroAPI::Duplicate(negOne, 0);
-        AscendC::MicroAPI::MaskReg pregAll = AscendC::MicroAPI::CreateMask<T1, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg pregAllT2 = AscendC::MicroAPI::CreateMask<T2, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::DataCopy(maxValueHelp, negInfReg, pregAll);
-        AscendC::MicroAPI::DataCopy(argmaxHelp, negOne, pregAllT2);
-    }
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::CopyResultToUb(
-    __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal)
-{
-    __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __local_mem__ T2* argmaxHelp =
-        (__local_mem__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
-
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<T1> vreg0;
-        AscendC::MicroAPI::RegTensor<T2> argmaxUpdateVreg;
-        AscendC::MicroAPI::MaskReg pregAllT1 = AscendC::MicroAPI::CreateMask<T1, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg pregAllT2 = AscendC::MicroAPI::CreateMask<T2, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::DataCopy(vreg0, maxValueHelp);
-        AscendC::MicroAPI::DataCopy(argmaxUpdateVreg, argmaxHelp);
-        AscendC::MicroAPI::DataCopy(maxValueLocal, vreg0, pregAllT1);
-        AscendC::MicroAPI::DataCopy(argmaxLocal, argmaxUpdateVreg, pregAllT2);
+        AscendC::Reg::RegTensor<T1> negInfReg;
+        AscendC::Reg::RegTensor<T2> negOne;
+        PoolUtils::Compute::DuplicateNegInfReg<T1>(negInfReg);
+        AscendC::Reg::Duplicate(negOne, 0);
+        AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg pregAllT2 = AscendC::Reg::CreateMask<T2, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::StoreAlign(maxValueHelp, negInfReg, pregAll);
+        AscendC::Reg::StoreAlign(argmaxHelp, negOne, pregAllT2);
     }
 }
 
@@ -357,8 +335,8 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Process()
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum; loopNum++) {
         LocalTensor<T1> maxValueLocal = maxValueQue_.AllocTensor<T1>();
         LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
-        __local_mem__ T1* maxValueAddr = (__local_mem__ T1*)maxValueLocal.GetPhyAddr();
-        __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+        __ubuf__ T1* maxValueAddr = (__ubuf__ T1*)maxValueLocal.GetPhyAddr();
+        __ubuf__ T2* argmaxAddr = (__ubuf__ T2*)argmaxLocal.GetPhyAddr();
         if (isSplitKernel_ == 1) {
             InitHelpBuf();
             for (hKernelIndex_ = 0; hKernelIndex_ < tilingData_->hKernelOuter; ++hKernelIndex_) {
@@ -371,7 +349,10 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Process()
                     Compute(maxValueAddr, argmaxAddr);
                 }
             }
-            CopyResultToUb(maxValueAddr, argmaxAddr);
+            __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
+            __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() +
+                                      HELPER_BUFFER_SIZE_512 / sizeof(T1);
+            PoolUtils::DataMove::CopyResultToUb(maxValueAddr, argmaxAddr, maxValueHelp, argmaxHelp);
         } else {
             ScalarCompute(loopNum);
             CopyIn();
@@ -385,11 +366,11 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Process()
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Compute(
-    __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal)
+__aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Compute(__ubuf__ T1* maxValueLocal,
+                                                                              __ubuf__ T2* argmaxLocal)
 {
     LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
-    __local_mem__ T1* xAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
+    __ubuf__ T1* xAddr = (__ubuf__ T1*)xLocal.GetPhyAddr();
 
     if constexpr (IS_PAD == 1) {
         if (isSplitKernel_ == 1) {
@@ -409,12 +390,12 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Compute(
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
 template <const bool IS_SPLIT_KERNEL>
-__aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAndArgmaxV3VF(
-    __local_mem__ T1* xLocal, __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal)
+__aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAndArgmaxV3VF(__ubuf__ T1* xLocal,
+                                                                                           __ubuf__ T1* maxValueLocal,
+                                                                                           __ubuf__ T2* argmaxLocal)
 {
-    __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __local_mem__ T2* argmaxHelp =
-        (__local_mem__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
+    __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
 
     int64_t nOutputActual = nOutputActual_;
     int64_t hOutputActual = hOutputActual_;
@@ -445,17 +426,17 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
             uint32_t computeLoopVLT2 = computeLoopTmp;
             __VEC_SCOPE__
             {
-                AscendC::MicroAPI::RegTensor<T1> vreg0;
-                AscendC::MicroAPI::RegTensor<T1> vreg1;
-                AscendC::MicroAPI::RegTensor<T2> argmaxUpdateVreg;
-                AscendC::MicroAPI::RegTensor<T2> argmaxResVreg;
-                AscendC::MicroAPI::MaskReg neMask;
-                AscendC::MicroAPI::MaskReg gtMask;
-                AscendC::MicroAPI::MaskReg gtMaskT2;
-                AscendC::MicroAPI::MaskReg gtMaskT4;
+                AscendC::Reg::RegTensor<T1> vreg0;
+                AscendC::Reg::RegTensor<T1> vreg1;
+                AscendC::Reg::RegTensor<T2> argmaxUpdateVreg;
+                AscendC::Reg::RegTensor<T2> argmaxResVreg;
+                AscendC::Reg::MaskReg neMask;
+                AscendC::Reg::MaskReg gtMask;
+                AscendC::Reg::MaskReg gtMaskT2;
+                AscendC::Reg::MaskReg gtMaskT4;
 
-                AscendC::MicroAPI::MaskReg computeMaskT1 = AscendC::MicroAPI::UpdateMask<T1>(computeLoopVL);
-                AscendC::MicroAPI::MaskReg computeMaskT2 = AscendC::MicroAPI::UpdateMask<T2>(computeLoopVLT2);
+                AscendC::Reg::MaskReg computeMaskT1 = AscendC::Reg::UpdateMask<T1>(computeLoopVL);
+                AscendC::Reg::MaskReg computeMaskT2 = AscendC::Reg::UpdateMask<T2>(computeLoopVLT2);
                 for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hOutputActual); ++hIndex) {
                     for (uint16_t wIndex = 0; wIndex < static_cast<uint16_t>(wOutputActual); ++wIndex) {
                         int64_t outputOffset = nIndex * hOutputActual * wOutputActual * cOutputActualAlign +
@@ -472,44 +453,44 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
                         int64_t scopeHWOffset = indexWHplanOffset + hIndex * hStride * wInput + wIndex * wStride;
 
                         if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::MicroAPI::DataCopy(vreg0, maxValueHelp);
-                            AscendC::MicroAPI::DataCopy(argmaxResVreg, argmaxHelp);
+                            AscendC::Reg::LoadAlign(vreg0, maxValueHelp);
+                            AscendC::Reg::LoadAlign(argmaxResVreg, argmaxHelp);
                         } else {
-                            AscendC::MicroAPI::DataCopy(vreg0, xLocal + startInUb);
-                            AscendC::MicroAPI::Duplicate(argmaxResVreg, scopeHWOffset);
+                            AscendC::Reg::LoadAlign(vreg0, xLocal + startInUb);
+                            AscendC::Reg::Duplicate(argmaxResVreg, scopeHWOffset);
                         }
 
                         for (uint16_t hKernelIdx = 0; hKernelIdx < static_cast<uint16_t>(hKernel); ++hKernelIdx) {
                             for (uint16_t wKernelIdx = 0; wKernelIdx < static_cast<uint16_t>(wKernel); wKernelIdx++) {
-                                AscendC::MicroAPI::DataCopy(
+                                AscendC::Reg::LoadAlign(
                                     vreg1,
                                     xLocal + startInUb + (hKernelIdx * wInputActual + wKernelIdx) * cOutputActualAlign);
-                                AscendC::MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
-                                AscendC::MicroAPI::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
-                                AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
+                                AscendC::Reg::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
+                                AscendC::Reg::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
+                                AscendC::Reg::Or(gtMask, gtMask, neMask, computeMaskT1);
 
                                 Duplicate(argmaxUpdateVreg, scopeHWOffset + hKernelIdx * wInput + wKernelIdx);
                                 if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
-                                    AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
+                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
                                 } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT2, gtMask);
-                                    AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT2);
+                                    AscendC::Reg::UnPack(gtMaskT2, gtMask);
+                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT2);
                                 } else {
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT2, gtMask);
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT4, gtMaskT2);
-                                    AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT4);
+                                    AscendC::Reg::UnPack(gtMaskT2, gtMask);
+                                    AscendC::Reg::UnPack(gtMaskT4, gtMaskT2);
+                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT4);
                                 }
 
-                                AscendC::MicroAPI::Max(vreg0, vreg0, vreg1, computeMaskT1);
+                                AscendC::Reg::Max(vreg0, vreg0, vreg1, computeMaskT1);
                             }
                         }
 
                         if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::MicroAPI::DataCopy(maxValueHelp, vreg0, computeMaskT1);
-                            AscendC::MicroAPI::DataCopy(argmaxHelp, argmaxResVreg, computeMaskT2);
+                            AscendC::Reg::StoreAlign(maxValueHelp, vreg0, computeMaskT1);
+                            AscendC::Reg::StoreAlign(argmaxHelp, argmaxResVreg, computeMaskT2);
                         } else {
-                            AscendC::MicroAPI::DataCopy(maxValueLocal + outputOffset, vreg0, computeMaskT1);
-                            AscendC::MicroAPI::DataCopy(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
+                            AscendC::Reg::StoreAlign(maxValueLocal + outputOffset, vreg0, computeMaskT1);
+                            AscendC::Reg::StoreAlign(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
                         }
                     }
                 }
@@ -521,11 +502,10 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
 template <typename T1, typename T2, const uint32_t IS_PAD>
 template <const bool IS_SPLIT_KERNEL>
 __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAndArgmaxV3VFForPad(
-    __local_mem__ T1* xLocal, __local_mem__ T1* maxValueLocal, __local_mem__ T2* argmaxLocal)
+    __ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal)
 {
-    __local_mem__ T1* maxValueHelp = (__local_mem__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
-    __local_mem__ T2* argmaxHelp =
-        (__local_mem__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
+    __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
+    __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
     int64_t nOutputActual = nOutputActual_;
     int64_t hOutputActual = hOutputActual_;
     int64_t wOutputActual = wOutputActual_;
@@ -591,62 +571,62 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
 
                     __VEC_SCOPE__
                     {
-                        AscendC::MicroAPI::RegTensor<T1> vreg0;
-                        AscendC::MicroAPI::RegTensor<T1> vreg1;
+                        AscendC::Reg::RegTensor<T1> vreg0;
+                        AscendC::Reg::RegTensor<T1> vreg1;
 
-                        AscendC::MicroAPI::RegTensor<T2> argmaxUpdateVreg;
-                        AscendC::MicroAPI::RegTensor<T2> argmaxResVreg;
+                        AscendC::Reg::RegTensor<T2> argmaxUpdateVreg;
+                        AscendC::Reg::RegTensor<T2> argmaxResVreg;
 
-                        AscendC::MicroAPI::RegTensor<uint32_t> startOffsetRegU32;
-                        AscendC::MicroAPI::RegTensor<uint32_t> separateOffsetRegU32;
-                        AscendC::MicroAPI::RegTensor<uint16_t> separateOffsetRegU16;
-                        AscendC::MicroAPI::MaskReg computeMaskT1 = AscendC::MicroAPI::UpdateMask<T1>(computeLoopVL);
-                        AscendC::MicroAPI::MaskReg computeMaskT2 = AscendC::MicroAPI::UpdateMask<T2>(computeLoopVLT2);
-                        AscendC::MicroAPI::MaskReg neMask;
-                        AscendC::MicroAPI::MaskReg gtMask;
-                        AscendC::MicroAPI::MaskReg gtMaskT2;
-                        AscendC::MicroAPI::MaskReg gtMaskT4;
+                        AscendC::Reg::RegTensor<uint32_t> startOffsetRegU32;
+                        AscendC::Reg::RegTensor<uint32_t> separateOffsetRegU32;
+                        AscendC::Reg::RegTensor<uint16_t> separateOffsetRegU16;
+                        AscendC::Reg::MaskReg computeMaskT1 = AscendC::Reg::UpdateMask<T1>(computeLoopVL);
+                        AscendC::Reg::MaskReg computeMaskT2 = AscendC::Reg::UpdateMask<T2>(computeLoopVLT2);
+                        AscendC::Reg::MaskReg neMask;
+                        AscendC::Reg::MaskReg gtMask;
+                        AscendC::Reg::MaskReg gtMaskT2;
+                        AscendC::Reg::MaskReg gtMaskT4;
 
                         if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::MicroAPI::DataCopy(vreg0, maxValueHelp);
-                            AscendC::MicroAPI::DataCopy(argmaxResVreg, argmaxHelp);
+                            AscendC::Reg::LoadAlign(vreg0, maxValueHelp);
+                            AscendC::Reg::LoadAlign(argmaxResVreg, argmaxHelp);
                         } else {
-                            AscendC::MicroAPI::DataCopy(vreg0, xLocal + startInUb);
-                            AscendC::MicroAPI::Duplicate(argmaxResVreg, kernelStartArgmaxOffset);
+                            AscendC::Reg::LoadAlign(vreg0, xLocal + startInUb);
+                            AscendC::Reg::Duplicate(argmaxResVreg, kernelStartArgmaxOffset);
                         }
 
                         for (uint16_t hKernelIdx = 0; hKernelIdx < static_cast<uint16_t>(correctHKernel);
                              ++hKernelIdx) {
                             for (uint16_t wKernelIdx = 0; wKernelIdx < static_cast<uint16_t>(correctWKernel);
                                  ++wKernelIdx) {
-                                AscendC::MicroAPI::DataCopy(
+                                AscendC::Reg::LoadAlign(
                                     vreg1, xLocal + startInUb +
                                                (hKernelIdx * wInputActualPad + wKernelIdx) * cOutputActualAlign);
 
-                                AscendC::MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
-                                AscendC::MicroAPI::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
-                                AscendC::MicroAPI::MaskOr(gtMask, gtMask, neMask, computeMaskT1);
+                                AscendC::Reg::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
+                                AscendC::Reg::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
+                                AscendC::Reg::Or(gtMask, gtMask, neMask, computeMaskT1);
                                 Duplicate(argmaxUpdateVreg, hKernelIdx * wInput + wKernelIdx + kernelStartArgmaxOffset);
                                 if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
-                                    AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
+                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
                                 } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT2, gtMask);
-                                    AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT2);
+                                    AscendC::Reg::UnPack(gtMaskT2, gtMask);
+                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT2);
                                 } else {
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT2, gtMask);
-                                    AscendC::MicroAPI::MaskUnPack(gtMaskT4, gtMaskT2);
-                                    AscendC::MicroAPI::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT4);
+                                    AscendC::Reg::UnPack(gtMaskT2, gtMask);
+                                    AscendC::Reg::UnPack(gtMaskT4, gtMaskT2);
+                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT4);
                                 }
 
-                                AscendC::MicroAPI::Max(vreg0, vreg0, vreg1, computeMaskT1);
+                                AscendC::Reg::Max(vreg0, vreg0, vreg1, computeMaskT1);
                             }
                         }
                         if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::MicroAPI::DataCopy(maxValueHelp, vreg0, computeMaskT1);
-                            AscendC::MicroAPI::DataCopy(argmaxHelp, argmaxResVreg, computeMaskT2);
+                            AscendC::Reg::StoreAlign(maxValueHelp, vreg0, computeMaskT1);
+                            AscendC::Reg::StoreAlign(argmaxHelp, argmaxResVreg, computeMaskT2);
                         } else {
-                            AscendC::MicroAPI::DataCopy(maxValueLocal + outputOffset, vreg0, computeMaskT1);
-                            AscendC::MicroAPI::DataCopy(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
+                            AscendC::Reg::StoreAlign(maxValueLocal + outputOffset, vreg0, computeMaskT1);
+                            AscendC::Reg::StoreAlign(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
                         }
                     }
                 }
@@ -668,9 +648,8 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::CopyOut()
         copyOutParamT.srcStride = (cOutputActualAlign_ - cOutputActual_) * sizeof(T1) / BLOCK_SIZE;
         copyOutParamT.dstStride = 0;
 
-        DataCopyPad(
-            yGm_[nOutputAxisOffset_ + hOutputAxisOffset_ + wOutputAxisOffset_ + cOutputAxisOffset_], maxValueLocal,
-            copyOutParamT);
+        DataCopyPad(yGm_[nOutputAxisOffset_ + hOutputAxisOffset_ + wOutputAxisOffset_ + cOutputAxisOffset_],
+                    maxValueLocal, copyOutParamT);
     }
 
     {
@@ -679,93 +658,18 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::CopyOut()
         copyOutParamT.blockLen = cOutputActual_ * sizeof(T2);
         copyOutParamT.srcStride = (cOutputActualAlign_ - cOutputActual_) * sizeof(T2) / BLOCK_SIZE;
         copyOutParamT.dstStride = 0;
-        DataCopyPad(
-            argmaxGm_[nOutputAxisOffset_ + hOutputAxisOffset_ + wOutputAxisOffset_ + cOutputAxisOffset_], argmaxLocal,
-            copyOutParamT);
+        DataCopyPad(argmaxGm_[nOutputAxisOffset_ + hOutputAxisOffset_ + wOutputAxisOffset_ + cOutputAxisOffset_],
+                    argmaxLocal, copyOutParamT);
     }
     maxValueQue_.FreeTensor(maxValueLocal);
     argmaxQue_.FreeTensor(argmaxLocal);
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::FillPadNegVF(__local_mem__ T1* xLocalAddr)
-{
-    int32_t top = baseBlockTopOffsetInOcean_;
-    int32_t left = baseBlockLeftOffsetInOcean_;
-    int32_t right = baseBlockRightOffsetInOcean_;
-    int32_t down = baseBlockDownOffsetInOcean_;
-    int64_t wInputActual = wInputActual_;
-    int64_t hInputActual = hInputActual_;
-    int32_t cOutputActualAlign = cOutputActualAlign_;
-    int32_t hInputActualAmend = (hOutputActual_ - 1) * hStride_ + hKernel_;
-    int32_t wInputActualAmend = (wOutputActual_ - 1) * wStride_ + wKernel_;
-    uint32_t computeSize = platform::GetVRegSize() / sizeof(T1);
-
-    uint32_t topCount = top * wInputActualAmend * cOutputActualAlign;
-    uint16_t topRepeatTimes = (topCount + computeSize - 1) / computeSize;
-
-    int32_t leftSingleRowCount = left * cOutputActualAlign;
-    uint16_t leftSingleRowRepeatTimes = (leftSingleRowCount + computeSize - 1) / computeSize;
-    int32_t leftStartOffset = topCount;
-
-    int32_t rightSingleRowCount = right * cOutputActualAlign;
-    uint16_t rightSingleRowRepeatTimes = (rightSingleRowCount + computeSize - 1) / computeSize;
-    int32_t rightStartOffset = topCount + (wInputActual + left) * cOutputActualAlign;
-
-    uint32_t downCount = down * wInputActualAmend * cOutputActualAlign;
-    uint16_t downRepeatTimes = (downCount + computeSize - 1) / computeSize;
-    int32_t downStartOffset = (hInputActual + top) * wInputActualAmend * cOutputActualAlign;
-    uint16_t nOutputActual = nOutputActual_;
-    int32_t nStartOffset = hInputActualAmend * wInputActualAmend * cOutputActualAlign;
-    __VEC_SCOPE__
-
-    {
-        AscendC::MicroAPI::RegTensor<T1> negInfReg;
-        DuplicateNegInfReg(negInfReg);
-        for (uint16_t n = 0; n < nOutputActual; n++) {
-            int32_t nOffset = n * nStartOffset;
-            // top
-            uint32_t topCountTmp = topCount;
-            for (uint16_t i = 0; i < topRepeatTimes; i++) {
-                AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(topCountTmp);
-                AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + i * computeSize, negInfReg, preg);
-            }
-
-            // left
-            for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
-                int32_t leftOffset = hIndex * wInputActualAmend * cOutputActualAlign + leftStartOffset;
-                uint32_t leftCount = leftSingleRowCount;
-                for (uint16_t i = 0; i < leftSingleRowRepeatTimes; i++) {
-                    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(leftCount);
-                    AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + leftOffset + i * computeSize, negInfReg, preg);
-                }
-            }
-
-            // right
-            for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
-                int32_t rightOffset = hIndex * wInputActualAmend * cOutputActualAlign + rightStartOffset;
-                uint32_t rightCount = rightSingleRowCount;
-                for (uint16_t i = 0; i < rightSingleRowRepeatTimes; i++) {
-                    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(rightCount);
-                    AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + rightOffset + i * computeSize, negInfReg, preg);
-                }
-            }
-
-            // down
-            uint32_t downCountTmp = downCount;
-            for (uint16_t i = 0; i < downRepeatTimes; i++) {
-                AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(downCountTmp);
-                AscendC::MicroAPI::DataCopy(xLocalAddr + nOffset + downStartOffset + i * computeSize, negInfReg, preg);
-            }
-        }
-    }
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::CopyIn()
 {
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
-    __local_mem__ T1* xLocalAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
+    __ubuf__ T1* xLocalAddr = (__ubuf__ T1*)xLocal.GetPhyAddr();
 
     int64_t nOutputActual = nOutputActual_;
     int64_t hInputWithPad = (hInputActual_ + baseBlockTopOffsetInOcean_ + baseBlockDownOffsetInOcean_);

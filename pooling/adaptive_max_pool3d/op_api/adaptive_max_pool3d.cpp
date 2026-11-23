@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "log/log.h"
 #include "adaptive_max_pool3d.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/common_types.h"
@@ -32,33 +33,36 @@ static const int32_t DTYPE_INT32 = 3;
 static const int32_t DTYPE_INT64 = 9;
 static const int32_t DHW_DIMS = 3;
 
-static const std::tuple<aclTensor*, aclTensor*> AdaptiveMaxPool3dAiCore(
-    const aclTensor* self, const aclIntArray* outputSize, aclTensor* outputOut, aclTensor* indicesOut,
-    aclOpExecutor* executor)
+static const std::tuple<aclTensor*, aclTensor*> AdaptiveMaxPool3dAiCore(const aclTensor* self,
+                                                                        const aclIntArray* outputSize,
+                                                                        aclTensor* outputOut, aclTensor* indicesOut,
+                                                                        aclOpExecutor* executor)
 {
     L0_DFX(AdaptiveMaxPool3dAiCore, self, outputSize, outputOut, indicesOut);
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         int32_t indicesDtype = (indicesOut->GetDataType() == op::DataType::DT_INT64) ? DTYPE_INT64 : DTYPE_INT32;
-        ADD_TO_LAUNCHER_LIST_AICORE(
-        AdaptiveMaxPool3d, OP_INPUT(self), OP_OUTPUT(outputOut, indicesOut), OP_ATTR(outputSize, indicesDtype));
+        ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveMaxPool3d, OP_INPUT(self), OP_OUTPUT(outputOut, indicesOut),
+                                    OP_ATTR(outputSize, indicesDtype));
     } else {
-        ADD_TO_LAUNCHER_LIST_AICORE(
-        AdaptiveMaxPool3d, OP_INPUT(self), OP_OUTPUT(outputOut, indicesOut), OP_ATTR(outputSize));
+        ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveMaxPool3d, OP_INPUT(self), OP_OUTPUT(outputOut, indicesOut),
+                                    OP_ATTR(outputSize));
     }
 
     return std::tuple<aclTensor*, aclTensor*>(outputOut, indicesOut);
 }
 
-const std::tuple<const aclTensor*, const aclTensor*> AdaptiveMaxPool3d(
-    const aclTensor* self, const aclIntArray* outputSize, aclOpExecutor* executor, op::DataType indicesDtype)
+const std::tuple<const aclTensor*, const aclTensor*> AdaptiveMaxPool3d(const aclTensor* self,
+                                                                       const aclIntArray* outputSize,
+                                                                       aclOpExecutor* executor,
+                                                                       op::DataType indicesDtype)
 {
     L0_DFX(AdaptiveMaxPool3d, self, outputSize);
 
     op::Shape outShape = self->GetViewShape();
     size_t dimNum = outShape.GetDimNum();
     if (dimNum != NCDHW_DIM_NUM) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Input dim num is not supported.");
+        OP_LOGE_FOR_INVALID_SHAPEDIM("AdaptiveMaxPool3d", "self", std::to_string(dimNum).c_str(), "5");
         return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
     }
 
@@ -69,7 +73,7 @@ const std::tuple<const aclTensor*, const aclTensor*> AdaptiveMaxPool3d(
     auto outputOut = executor->AllocTensor(outShape, self->GetDataType(), self->GetStorageFormat());
     auto indicesOut = executor->AllocTensor(outShape, indicesDtype, self->GetStorageFormat());
     if (outputOut == nullptr || indicesOut == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "outputOut or indicesOut is nullptr.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "outputOut or indicesOut is nullptr.");
         return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
     }
     return AdaptiveMaxPool3dAiCore(self, outputSize, outputOut, indicesOut, executor);

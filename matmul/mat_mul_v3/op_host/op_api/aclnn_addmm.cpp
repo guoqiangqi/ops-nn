@@ -10,13 +10,16 @@
 
 #include "aclnn_addmm.h"
 #include "level0/add.h"
+#include "level0/fill.h"
 #include "level0/axpy.h"
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/transdata.h"
 #include "matmul/common/op_host/op_api/matmul.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/common/op_host/op_api/fused_mat_mul.h"
 #include "level0/muls.h"
 
 #include "aclnn/aclnn_base.h"
@@ -64,20 +67,20 @@ static inline bool CheckNotNull(AclnnAddmmTensor& addmmTensor)
 }
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> dtypeSupportList = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> dtypeSupportListMat1AndMat2 = {
- 	op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> dtypeSupportList = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
+                                                                     op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {op::DataType::DT_FLOAT,
+                                                                                op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> dtypeSupportListMat1AndMat2 = {op::DataType::DT_FLOAT16,
+                                                                                op::DataType::DT_BF16};
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
-static inline bool CheckWeightNzDtypeValid(
-    const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out)
+static inline bool CheckWeightNzDtypeValid(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2,
+                                           const aclTensor* out)
 {
     bool bf16flag = CheckNpuArchIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -115,8 +118,7 @@ static inline bool CheckMatmul(const aclTensor* self, const aclTensor* mat1, con
     }
 
     if (self->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The formats of self should be ND, but the actual formats are [%s]",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The formats of self should be ND, but the actual formats are [%s]",
                 op::ToString(self->GetStorageFormat()).GetString());
         return false;
     }
@@ -131,7 +133,7 @@ static inline bool CheckBroadcast(const aclTensor* self, const aclTensor* mat1, 
         return false;
     }
     if (self->GetStorageShape().GetDimNum() < DIM_SIZE_ONE) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self can not be empty.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self cannot be empty.");
         return false;
     }
     op::Shape matmulShape = {(mat1->GetViewShape())[0], (mat2->GetViewShape())[1]};
@@ -140,7 +142,7 @@ static inline bool CheckBroadcast(const aclTensor* self, const aclTensor* mat1, 
     return true;
 }
 
-// 假设mat1是 n x m，mat2是 m x p，out必须是 n x p    如果n / p为0，那么out为empty即可
+// 假设mat1是 n x k，mat2是 k x p，out必须是 n x p    如果n / p为0，那么out为empty即可
 static inline bool CheckOutShape(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out)
 {
     int64_t n = mat1->GetViewShape().GetDim(0);
@@ -151,9 +153,8 @@ static inline bool CheckOutShape(const aclTensor* mat1, const aclTensor* mat2, c
         return out->IsEmpty();
     }
     if (n != out_n || p != out_p) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Shape of out should be [%ld,%ld], but the current is %s.", n, p,
-            op::ToString(out->GetViewShape()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of out should be [%ld,%ld], but the current is %s.", n, p,
+                op::ToString(out->GetViewShape()).GetString());
         return false;
     }
     return true;
@@ -175,9 +176,8 @@ static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMa
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     auto archRule = BuildRule();
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(
-        archRule -> CheckInput(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
-        ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(archRule->CheckInput(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
+              ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查self, mat1和mat2是否满足matmul条件
     CHECK_RET(CheckMatmul(addmmTensor.self, addmmTensor.mat1, addmmTensor.mat2), ACLNN_ERR_PARAM_INVALID);
@@ -189,9 +189,7 @@ static aclnnStatus CheckInputParams(AclnnAddmmTensor& addmmTensor, int8_t cubeMa
     CHECK_RET(CheckOutShape(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out), ACLNN_ERR_PARAM_INVALID);
 
     // 6. 检查是否满足GemmV3BaseKernel条件。
-    CHECK_RET(
-        CheckCubeMathTypeForAddMm(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
-        ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckCubeMathTypeForAddMm(cubeMathType), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -204,8 +202,8 @@ static inline bool CheckMulResIsEmpty(const aclTensor* mat1, const aclTensor* ma
 }
 
 // mat1 * mat2结果为空tensor，返回 beta * self 并且broadcast成out的shape
-static aclnnStatus AddmmMulEmptyProcess(
-    const aclTensor* self, const aclScalar* beta, aclTensor* out, aclOpExecutor* executor)
+static aclnnStatus AddmmMulEmptyProcess(const aclTensor* self, const aclScalar* beta, aclTensor* out,
+                                        aclOpExecutor* executor)
 {
     auto selfContiguous = l0op::Contiguous(self, executor);
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -230,8 +228,8 @@ static aclnnStatus AddmmMulEmptyProcess(
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* AddProcess(
-    const aclTensor* mulOut, const aclTensor* matmulOut, const aclScalar* alpha, bool isInplace, aclOpExecutor* executor)
+static const aclTensor* AddProcess(const aclTensor* mulOut, const aclTensor* matmulOut, const aclScalar* alpha,
+                                   bool isInplace, aclOpExecutor* executor)
 {
     // Add算子需要对self和mat1两个输入做隐式数据类型转换，根据具体算子语义按需调用
     auto promoteTypeAdd = op::PromoteType(mulOut->GetDataType(), matmulOut->GetDataType());
@@ -246,36 +244,42 @@ static const aclTensor* AddProcess(
     const aclTensor* addOut = nullptr;
     if (std::abs(alpha->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) {
         addOut = reinterpret_cast<void*>(l0op::AddInplace) != nullptr && !isInplace ?
-            l0op::AddInplace(mulOutCasted, matmulOutCasted, executor) :
-            l0op::Add(mulOutCasted, matmulOutCasted, executor);
+                     l0op::AddInplace(mulOutCasted, matmulOutCasted, executor) :
+                     l0op::Add(mulOutCasted, matmulOutCasted, executor);
     } else {
         addOut = reinterpret_cast<void*>(l0op::AxpyInplace) != nullptr && !isInplace ?
-            l0op::AxpyInplace(mulOutCasted, matmulOutCasted, alpha->ToFloat(), executor) :
-            l0op::Axpy(mulOutCasted, matmulOutCasted, alpha->ToFloat(), executor);
+                     l0op::AxpyInplace(mulOutCasted, matmulOutCasted, alpha->ToFloat(), executor) :
+                     l0op::Axpy(mulOutCasted, matmulOutCasted, alpha->ToFloat(), executor);
     }
     return addOut;
 }
 
-static const aclTensor* MulsProcess(const aclTensor* mat, const aclScalar* scalar, bool isMulsInplace, aclOpExecutor* executor){
+static const aclTensor* MulsProcess(const aclTensor* mat, const aclScalar* scalar, bool isMulsInplace,
+                                    aclOpExecutor* executor)
+{
     const aclTensor* mulsOut = nullptr;
     auto matContiguous = l0op::Contiguous(mat, executor);
+    CHECK_RET(matContiguous != nullptr, nullptr);
     if (fabs(scalar->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon()) {
         mulsOut = matContiguous;
     } else {
         mulsOut = (reinterpret_cast<void*>(l0op::MulsInplace) != nullptr && isMulsInplace) ?
-            l0op::MulsInplace(matContiguous, scalar->ToFloat(), executor) :
-            l0op::Muls(matContiguous, scalar->ToFloat(), executor);
+                      l0op::MulsInplace(matContiguous, scalar->ToFloat(), executor) :
+                      l0op::Muls(matContiguous, scalar->ToFloat(), executor);
         CHECK_RET(mulsOut != nullptr, nullptr);
     }
     return mulsOut;
 }
 
-static const aclTensor* MatmulProcess(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor)
+static const aclTensor* MatmulProcess(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out,
+                                      int8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor)
 {
     return MatmulCommonProcess(mat1, mat2, nullptr, out, cubeMathType, mmOpInfo, executor, false, true);
 }
 
-static const aclTensor* MatmulWithBiasProcess(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self, const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo, aclOpExecutor* executor)
+static const aclTensor* MatmulWithBiasProcess(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self,
+                                              const aclTensor* out, int8_t cubeMathType, MmOpInfo& mmOpInfo,
+                                              aclOpExecutor* executor)
 {
     return MatmulCommonProcess(mat1, mat2, self, out, cubeMathType, mmOpInfo, executor, false, true);
 }
@@ -292,19 +296,23 @@ static const aclTensor* MatmulMulProcess(AclnnAddmmTensor& addmmTensor, int8_t c
         mulOut = matmulOut;
     } else {
         mulOut = reinterpret_cast<void*>(l0op::MulsInplace) != nullptr ?
-            l0op::MulsInplace(matmulOut, addmmTensor.alpha->ToFloat(), executor) :
-            l0op::Muls(matmulOut, addmmTensor.alpha->ToFloat(), executor);
+                     l0op::MulsInplace(matmulOut, addmmTensor.alpha->ToFloat(), executor) :
+                     l0op::Muls(matmulOut, addmmTensor.alpha->ToFloat(), executor);
         CHECK_RET(mulOut != nullptr, nullptr);
     }
     auto castOut = l0op::Cast(mulOut, addmmTensor.out->GetDataType(), executor);
     return castOut;
 }
 
-static const aclTensor* AddMatmulProcess(
-    AclnnAddmmTensor& addmmTensor, int8_t cubeMathType, aclOpExecutor* uniqueExecutor)
+static const aclTensor* AddMatmulProcess(AclnnAddmmTensor& addmmTensor, int8_t cubeMathType, bool enable16In32Out,
+                                         aclOpExecutor* uniqueExecutor)
 {
     auto selfContiguous = l0op::Contiguous(addmmTensor.self, uniqueExecutor);
-    if (addmmTensor.self != nullptr && addmmTensor.self->GetDataType() == op::DataType::DT_BF16) {
+    CHECK_RET(selfContiguous != nullptr, nullptr);
+    bool needCastBiasToFp32 = addmmTensor.self != nullptr &&
+                              (addmmTensor.self->GetDataType() == op::DataType::DT_BF16 ||
+                               (enable16In32Out && addmmTensor.self->GetDataType() != op::DataType::DT_FLOAT));
+    if (needCastBiasToFp32) {
         selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor);
     }
     CHECK_RET(selfContiguous != nullptr, nullptr);
@@ -384,9 +392,8 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
 {
     if (mat1->GetDataType() == op::DataType::DT_FLOAT || mat2->GetDataType() == op::DataType::DT_FLOAT ||
         mat1->GetDataType() != mat2->GetDataType()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "invalid mat1 dtype [%s] or mat2 dtype [%s] ",
-            op::ToString(mat1->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "invalid mat1 dtype [%s] or mat2 dtype [%s]",
+                op::ToString(mat1->GetDataType()).GetString(), op::ToString(mat2->GetDataType()).GetString());
         return false;
     }
     auto storageShape = mat2->GetStorageShape();
@@ -401,7 +408,7 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
     if (!CheckWeightNzStorageShape(weightNzShape, mat2->GetStorageShape())) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "mat2'format only support NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
+            "mat2's format only supports NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
         return false;
     }
 
@@ -415,9 +422,12 @@ static inline bool CheckMatmulWeightNz(const aclTensor* mat1, const aclTensor* m
     }
 
     if ((mat2->GetViewShape())[0] == 1 || (mat2->GetViewShape())[1] == 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis can not be 1.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis or n-axis cannot be 1.");
         return false;
     }
+
+    // mat2的view stride需为可判定的标准布局（[1,K]转置或[N,1]非转置），否则拒绝
+    CHECK_RET(CheckWeightNzViewStrideValid(mat2), false);
 
     return true;
 }
@@ -426,37 +436,34 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isSupportNpuArch = ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510));
+    bool isSupportNpuArch = ((npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series());
     if (!isSupportNpuArch) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Weight NZ is unsupported by the current SOC version [%s].",
-            op::ToString(socVersion).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Weight NZ is unsupported by the current SOC version [%s].",
+                op::ToString(socVersion).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(addmmTensor), ACLNN_ERR_PARAM_NULLPTR);
-    
+
     // 仅支持 self ND， mat1 Nd，mat2 Nz排布
     if (addmmTensor.self->GetStorageFormat() != Format::FORMAT_ND ||
         addmmTensor.mat1->GetStorageFormat() != Format::FORMAT_ND ||
         addmmTensor.mat2->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Invalid format, Format of self is [%s], mat1 is [%s], mat2 is [%s].",
-            op::ToString(addmmTensor.self->GetStorageFormat()).GetString(),
-            op::ToString(addmmTensor.mat1->GetStorageFormat()).GetString(),
-            op::ToString(addmmTensor.mat2->GetStorageFormat()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid format, Format of self is [%s], mat1 is [%s], mat2 is [%s].",
+                op::ToString(addmmTensor.self->GetStorageFormat()).GetString(),
+                op::ToString(addmmTensor.mat1->GetStorageFormat()).GetString(),
+                op::ToString(addmmTensor.mat2->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckWeightNzDtypeValid(addmmTensor.self, addmmTensor.mat1, addmmTensor.mat2,
-        addmmTensor.out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckWeightNzDtypeValid(addmmTensor.self, addmmTensor.mat1, addmmTensor.mat2, addmmTensor.out),
+              ACLNN_ERR_PARAM_INVALID);
 
     auto archRule = BuildRule();
     CHECK_RET(archRule != nullptr, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(
-        archRule->CheckInput(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
-        ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(archRule->CheckInput(addmmTensor.mat1, addmmTensor.mat2, addmmTensor.self, addmmTensor.out, cubeMathType),
+              ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查mat1和mat2是否满足matmulweightNz条件
     CHECK_RET(CheckMatmulWeightNz(addmmTensor.mat1, addmmTensor.mat2), ACLNN_ERR_PARAM_INVALID);
@@ -473,8 +480,23 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
     return ACL_SUCCESS;
 }
 
-static bool ProcessEmptyTensor(
-   AclnnAddmmTensor& addmmTensor, uint64_t* workspaceSize, aclOpExecutor* executor)
+static bool check16In32Output(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out)
+{
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_2201) {
+        return true;
+    }
+    bool dtypeBf16 = mat1->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_BF16;
+    bool dtypeFp16 = mat1->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_FLOAT16;
+    bool outFp32 = out->GetDataType() == op::DataType::DT_FLOAT;
+    if ((dtypeBf16 || dtypeFp16) && outFp32) {
+        return false;
+    }
+
+    return true;
+}
+
+static bool ProcessEmptyTensor(AclnnAddmmTensor& addmmTensor, uint64_t* workspaceSize, aclOpExecutor* executor)
 {
     // 如果self是空tensor，返回空tensor。如果mat1 a*b 和mat2 b*c是空tensor，a*c也是空tensor，返回空tensor
     if (addmmTensor.self->IsEmpty() || CheckMulResIsEmpty(addmmTensor.mat1, addmmTensor.mat2)) {
@@ -495,29 +517,49 @@ static bool ProcessEmptyTensor(
 
 // =============================================================================================================================
 
-class AddmmMatmulGraph : public Ops::NN::MatmulGraphImpl{
+class AddmmMatmulGraph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus Impl() override{
+    aclnnStatus Impl() override
+    {
         auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
         bool isSupportNpuArch = (npuArch == NpuArch::DAV_2201);
-        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType) && isSupportNpuArch) {
-            auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor);
+        bool enableFp32Output = NeedEnableFp32Output(matA->GetDataType(), matB->GetDataType(), output->GetDataType(),
+                                                     cubeMathType, nullptr, true);
+        bool enableGemm16In32Out = NeedEnableFp32Output(matA->GetDataType(), matB->GetDataType(), output->GetDataType(),
+                                                        cubeMathType);
+        op::DataType biasDtype = bias->GetDataType();
+        bool biasDtypeValid = biasDtype == matA->GetDataType() || biasDtype == op::DataType::DT_FLOAT;
+        bool needBroadcast = CheckAddmmTensorShapeNeedBroadcast(matA, matB, bias);
+        bool useGemm16In32Out = enableGemm16In32Out && !needBroadcast && biasDtypeValid;
+        bool useGemmFp32Add = CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType) ||
+                              (enableGemm16In32Out && cubeMathType == USE_FP32_ADD && biasDtypeValid);
+        // USE_FP32_ADD（包括broadcast及16in32out），或无需broadcast的普通16in32out场景走GemmV3
+        if ((useGemmFp32Add || useGemm16In32Out) && isSupportNpuArch) {
+            auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor, enableGemm16In32Out);
             CHECK_RET(outGemmV3 != nullptr, ACLNN_ERR_INNER_NULLPTR);
             convOut = outGemmV3;
             return ACLNN_SUCCESS;
         }
         // 执行 Muls: out1 = beta * bias
         // 非inplace接口不能改变输入tensor，isMulsInplace=false
-        const aclTensor* out1 = MulsProcess(bias, beta, false, executor);
+        const aclTensor* biasCastType = bias;
+        if (enableFp32Output && bias->GetDataType() != DataType::DT_FLOAT) {
+            biasCastType = l0op::Contiguous(bias, executor);
+            CHECK_RET(biasCastType != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            biasCastType = l0op::Cast(biasCastType, op::DataType::DT_FLOAT, executor);
+            CHECK_RET(biasCastType != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        const aclTensor* out1 = MulsProcess(biasCastType, beta, false, executor);
         CHECK_RET(out1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 执行 Matmul: out2 = mat1 @ mat2
         // 为了提升addmm的精度，如果输入是fp16或者bf16时，输出需要是fp32类型
-        if (((matA->GetDataType() == DataType::DT_FLOAT16 && matB->GetDataType() == DataType::DT_FLOAT16) || 
-            (matA->GetDataType() == DataType::DT_BF16 && matB->GetDataType() == DataType::DT_BF16)) &&
+        if (((matA->GetDataType() == DataType::DT_FLOAT16 && matB->GetDataType() == DataType::DT_FLOAT16) ||
+             (matA->GetDataType() == DataType::DT_BF16 && matB->GetDataType() == DataType::DT_BF16)) &&
             (cubeMathType == KEEP_DTYPE || cubeMathType == USE_HF32) && isSupportNpuArch) {
-            cubeMathType = USE_HIGH_PREC_MODE;
+            cubeMathType = USE_FP32_ADD;
+            OP_LOGD("AddmmMatmulGraph: cubeMathType now transfers to USE_FP32_ADD");
         }
         const aclTensor* out2 = MatmulProcess(matA, matB, output, cubeMathType, opInfo, executor);
         CHECK_RET(out2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -532,27 +574,116 @@ public:
     ~AddmmMatmulGraph() override = default;
 };
 
-class AddmmEmptyTensorGraph : public Ops::NN::MatmulGraphImpl{
+class AddmmEmptyTensorGraph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus Impl() override{
+    aclnnStatus Impl() override
+    {
         // 空Tensor 不做处理
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess() override{
-        return ACLNN_SUCCESS;
-    };
+    aclnnStatus PostProcess() override { return ACLNN_SUCCESS; };
 
     ~AddmmEmptyTensorGraph() override = default;
 };
 
-class AddmmAlpha0Graph : public Ops::NN::MatmulGraphImpl{
+class AddmmAlpha0Beta0Graph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus Impl() override{
+    aclnnStatus PreProcess() override { return ACLNN_SUCCESS; };
+
+    aclnnStatus Impl() override
+    {
+        FVector<int64_t> fillShape = {output->GetViewShape().GetDim(0), output->GetViewShape().GetDim(1)};
+        const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
+        CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        aclIntArray* shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
+        CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const aclScalar* valueScalar = executor->AllocScalar(0);
+        CHECK_RET(valueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const aclTensor* valueTensor = executor->ConvertToTensor(valueScalar, output->GetDataType());
+        CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const aclTensor* fillTensor = l0op::Fill(dims, valueTensor, shapeArray, executor);
+        CHECK_RET(fillTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        convOut = fillTensor;
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus PostProcess() override
+    {
+        auto viewCopyResult = l0op::ViewCopy(convOut, output, executor);
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        return ACLNN_SUCCESS;
+    };
+
+    ~AddmmAlpha0Beta0Graph() override = default;
+};
+
+class AddmmWeightNzGraph : public Ops::NN::MatmulGraphImpl {
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus Impl() override
+    {
+        const aclTensor* self = bias;
+        const aclTensor* mat1 = matA;
+        const aclTensor* mat2 = matB;
+        aclTensor* out = output;
+        AclnnAddmmTensor addmmTensor = {self, mat1, mat2, beta, alpha, out};
+        uint64_t emptyWorkspaceSize = 0;
+        if (ProcessEmptyTensor(addmmTensor, &emptyWorkspaceSize, executor)) {
+            return ACLNN_SUCCESS;
+        }
+
+        bool enableFp32Output = NeedEnableFp32Output(mat1->GetDataType(), mat2->GetDataType(), out->GetDataType(),
+                                                     cubeMathType, nullptr, true);
+        bool enableGemm16In32Out = NeedEnableFp32Output(mat1->GetDataType(), mat2->GetDataType(), out->GetDataType(),
+                                                        cubeMathType);
+        bool isSupportNpuArch = op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201;
+        op::DataType biasDtype = self->GetDataType();
+        bool biasDtypeValid = biasDtype == mat1->GetDataType() || biasDtype == op::DataType::DT_FLOAT;
+        bool needBroadcast = CheckAddmmTensorShapeNeedBroadcast(mat1, mat2, self);
+        bool useGemm16In32Out = enableGemm16In32Out && !needBroadcast && biasDtypeValid && isSupportNpuArch;
+        bool useGemmFp32Add = CheckGemmV3WithAlphaBeta(self, mat1, mat2, cubeMathType) ||
+                              (enableGemm16In32Out && cubeMathType == USE_FP32_ADD && biasDtypeValid &&
+                               isSupportNpuArch);
+
+        const aclTensor* castOut = nullptr;
+        if (fabs(beta->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()) {
+            castOut = MatmulMulProcess(addmmTensor, cubeMathType, executor);
+        } else if (useGemmFp32Add || useGemm16In32Out) {
+            OP_LOGD("aclnnAddmmWeightNz run in ExecGemmV3WithAlphaBetaOp branch");
+            castOut = ExecGemmV3WithAlphaBetaOp(self, mat1, mat2, alpha, beta, executor, enableGemm16In32Out);
+        } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha) && check16In32Output(mat1, mat2, out)) {
+            OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
+            auto biasMmOut = ExecMmOpWithBias(mat1, mat2, self, out, cubeMathType, executor, false, false);
+            CHECK_RET(biasMmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            castOut = l0op::Cast(biasMmOut, out->GetDataType(), executor);
+        } else {
+            castOut = AddMatmulProcess(addmmTensor, cubeMathType, enableFp32Output, executor);
+        }
+        CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto viewCopyResult = l0op::ViewCopy(castOut, out, executor);
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus PostProcess() override { return ACLNN_SUCCESS; };
+
+    ~AddmmWeightNzGraph() override = default;
+};
+
+class AddmmAlpha0Graph : public Ops::NN::MatmulGraphImpl {
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus Impl() override
+    {
         // 执行 Muls: out1 = beta * bias
         // 非inplace接口不能改变输入tensor，isMulsInplace=false
         const aclTensor* out1 = MulsProcess(bias, beta, false, executor);
@@ -561,7 +692,8 @@ public:
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess() override{
+    aclnnStatus PostProcess() override
+    {
         // 执行broadCast操作, broadcast成和out一个shape
         if (convOut->GetViewShape() != output->GetViewShape()) {
             int64_t tensorSize = static_cast<int64_t>(output->GetViewShape().GetDimNum());
@@ -587,11 +719,22 @@ public:
     ~AddmmAlpha0Graph() override = default;
 };
 
-class AddmmBeta0Graph : public Ops::NN::MatmulGraphImpl{
+class AddmmBeta0Graph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus Impl() override{
+    aclnnStatus Impl() override
+    {
+        auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+        bool isSupportNpuArch = (npuArch == NpuArch::DAV_2201);
+        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType) && isSupportNpuArch) {
+            bool enableGemm16In32Out = NeedEnableFp32Output(matA->GetDataType(), matB->GetDataType(),
+                                                            output->GetDataType(), cubeMathType);
+            auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor, enableGemm16In32Out);
+            CHECK_RET(outGemmV3 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = outGemmV3;
+            return ACLNN_SUCCESS;
+        }
         // 执行 Matmul: out = mat1 @ mat2
         const aclTensor* out = MatmulProcess(matA, matB, output, cubeMathType, opInfo, executor);
         CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -606,11 +749,12 @@ public:
     ~AddmmBeta0Graph() override = default;
 };
 
-class AddmmMmOpWithBiasGraph : public Ops::NN::MatmulGraphImpl{
+class AddmmMmOpWithBiasGraph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus Impl() override{
+    aclnnStatus Impl() override
+    {
         // 执行 MatmulWithBias: out = mat1 @ mat2 + self
         const aclTensor* out = MatmulWithBiasProcess(matA, matB, bias, output, cubeMathType, opInfo, executor);
         CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -621,11 +765,12 @@ public:
     ~AddmmMmOpWithBiasGraph() override = default;
 };
 
-class AddmmGemmV3Graph : public Ops::NN::MatmulGraphImpl{
+class AddmmGemmV3Graph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus Impl() override{
+    aclnnStatus Impl() override
+    {
         // 执行 Gemmv3 流程, mmOpInfo需要提前获取
         const aclTensor* out = ExecGemmV3Op(matA, matB, bias, opInfo, executor);
         CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -636,21 +781,148 @@ public:
     ~AddmmGemmV3Graph() override = default;
 };
 
+// ================================================================================================
+// fmm(add) 路由: addmm -> FusedMatMul(fusedOpType="add") 单kernel融合
+// 仅当 fmm 的支持域完整覆盖当前入参时启用，否则回退小算子拼接(AddmmMatmulGraph)，行为不变。
+// fmm add 语义: y = (x1@x2 + bias) + x3, bias=nullptr, x3=self
+// ================================================================================================
+constexpr int64_t FMM_INNER_PRECISE_HIGH_PRECISION = 0;
+constexpr size_t FMM_MM_DIM = 2; // mat1/mat2/self 的二维矩阵维度数
+constexpr int64_t FMM_INNER_PRECISE_HIGH_PERFORMANCE = 1;
+
+static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2,
+                               const aclTensor* out, const aclScalar* alpha, const aclScalar* beta, int8_t cubeMathType)
+{
+    // fmm add/mul 的核配硬校验(MIX_AIC_1_2 依赖 1:2 核配, 见 cube_util.h)
+    if (!IsAivNumDoubleOfAicNum()) {
+        return false;
+    }
+    // fmm 的 add 无缩放语义：仅覆盖 alpha==1 && beta==1 (out = self + mat1@mat2)
+    if (fabs(alpha->ToFloat() - 1.0f) > numeric_limits<float>::epsilon() ||
+        fabs(beta->ToFloat() - 1.0f) > numeric_limits<float>::epsilon()) {
+        return false;
+    }
+    // fmm x3 硬约束：self 必须已是完整 (M,N)，不支持 (n,)/(1,n) 广播（回退默认通路的广播链路）
+    const op::Shape& selfShape = self->GetViewShape();
+    const op::Shape& mat1Shape = mat1->GetViewShape();
+    const op::Shape& mat2Shape = mat2->GetViewShape();
+    if (mat1Shape.GetDimNum() != FMM_MM_DIM || mat2Shape.GetDimNum() != FMM_MM_DIM ||
+        selfShape.GetDimNum() != FMM_MM_DIM) {
+        return false;
+    }
+    if (selfShape.GetDim(0) != mat1Shape.GetDim(0) || selfShape.GetDim(1) != mat2Shape.GetDim(1)) {
+        return false;
+    }
+    // K=0 (mat1 列数为 0): 保持 addmm 既有的空tensor广播处理(ProcessEmptyTensor -> β·self 广播链),
+    // 不路由 fmm, 行为与 master 基线完全一致。
+    if (mat1Shape.GetDim(1) == 0 || mat2Shape.GetDim(0) == 0) {
+        return false;
+    }
+    // fmm dtype 组合约束：x1/x2/y/x3 同 dtype 且 ∈ {FP16, BF16, FP32}（默认通路的隐式提升不覆盖）
+    const op::DataType matDtype = mat1->GetDataType();
+    if (matDtype != op::DataType::DT_FLOAT16 && matDtype != op::DataType::DT_BF16 &&
+        matDtype != op::DataType::DT_FLOAT) {
+        return false;
+    }
+    if (mat2->GetDataType() != matDtype || self->GetDataType() != matDtype || out->GetDataType() != matDtype) {
+        return false;
+    }
+    // fmm 的 cubeMathType×dtype 矩阵：FP32 输入仅 USE_HF32(3) 接受（fmm CheckMathType 对 FP32+其他值直接报错），
+    // FP32+0(直算)/1(降精度)/4(提精度) 的 addmm 合法场景必须回退原通路；FP16/BF16 输入全值域安全。
+    if (matDtype == op::DataType::DT_FLOAT && cubeMathType != USE_HF32) {
+        return false;
+    }
+    // storage format 必须 ND（非 ND 视图回退原通路）
+    if (mat1->GetStorageFormat() != op::Format::FORMAT_ND || mat2->GetStorageFormat() != op::Format::FORMAT_ND ||
+        self->GetStorageFormat() != op::Format::FORMAT_ND) {
+        return false;
+    }
+    // 输入布局: 仅接受连续或标准末两维转置(ContiguousAndCast 零拷贝), 其余非连续布局回退默认拼接路径
+    if ((!op::IsContiguous(mat1) && !IsTransposeLastTwoDims(mat1)) ||
+        (!op::IsContiguous(mat2) && !IsTransposeLastTwoDims(mat2))) {
+        return false;
+    }
+    return true;
+}
+
+class AddmmFmmGraph : public Ops::NN::MatmulGraphImpl {
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus Impl() override
+    {
+        // 单kernel融合: out = (mat1 @ mat2) + self (bias成员即self)
+        MmOpInfo mmOpInfo = GetMatmulOpInfo(matA, matB, nullptr, output, cubeMathType);
+        auto selfCastOut = matA;
+        bool selfCastRes = ContiguousAndCast(matA, selfCastOut, mmOpInfo.shapeInfo.transposeX1,
+                                             mmOpInfo.support_info.self_dtype, executor);
+        CHECK_RET(selfCastRes, ACLNN_ERR_INNER_NULLPTR);
+        auto mat2CastOut = matB;
+        bool mat2CastRes = ContiguousAndCast(matB, mat2CastOut, mmOpInfo.shapeInfo.transposeX2,
+                                             mmOpInfo.support_info.mat2_dtype, executor);
+        CHECK_RET(mat2CastRes, ACLNN_ERR_INNER_NULLPTR);
+        auto selfContiguous = l0op::Contiguous(bias, executor);
+        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        selfContiguous = l0op::ReFormat(selfContiguous, op::Format::FORMAT_ND);
+        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 退化 shape 布局修正(对齐 fmm 直调链 BuildDirectFusedMatMulGraph):
+        // K=1 消转置 / M=1(x1转置时)M 转外轴 / N=1(x2非转置时)N 转外轴,
+        // 避免 fmm tiling 在 1 维内轴+transpose 组合上的边界问题。bias 恒 null(addmm 无 fmm bias)。
+        auto selfReshapeOutput = selfCastOut;
+        auto mat2ReshapeOutput = mat2CastOut;
+        const aclTensor* nullBias = nullptr; // ProcessSpecialCases 第四参为 const aclTensor*&, 需左值
+        bool ifKEqual1 = false;
+        CHECK_RET(ProcessSpecialCases(selfCastOut, mat2CastOut, mmOpInfo, nullBias, selfReshapeOutput,
+                                      mat2ReshapeOutput, executor, ifKEqual1) != -1,
+                  ACLNN_ERR_INNER_NULLPTR);
+        auto selfNd = l0op::ReFormat(selfReshapeOutput, op::Format::FORMAT_ND);
+        CHECK_RET(selfNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto mat2Nd = l0op::ReFormat(mat2ReshapeOutput, op::Format::FORMAT_ND);
+        CHECK_RET(mat2Nd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // innerPrecise 与 fmm GetInnerPrecise 同构: FP16/BF16 + USE_FP32_ADD 走高精度(累加FP32域)
+        int64_t innerPrecise = FMM_INNER_PRECISE_HIGH_PERFORMANCE;
+        if (cubeMathType == USE_FP32_ADD &&
+            (matA->GetDataType() == DataType::DT_FLOAT16 || matA->GetDataType() == DataType::DT_BF16)) {
+            innerPrecise = FMM_INNER_PRECISE_HIGH_PRECISION;
+        }
+        auto fmmOut = l0op::FusedMatMulNd(selfNd, mat2Nd, nullptr, selfContiguous, mmOpInfo.shapeInfo.transposeX1,
+                                          mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, "add", innerPrecise,
+                                          executor);
+        CHECK_RET(fmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        convOut = fmmOut;
+        return ACLNN_SUCCESS;
+    }
+
+    ~AddmmFmmGraph() override = default;
+};
+
 // 创建计算图
-std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(
-    const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha,
-    aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor, bool isAclnnWeightNz = false)
+std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, const aclTensor* mat1,
+                                                      const aclTensor* mat2, const aclScalar* beta,
+                                                      const aclScalar* alpha, aclTensor* out, int8_t cubeMathType,
+                                                      aclOpExecutor* executor, bool isAclnnWeightNz = false)
 {
     std::shared_ptr<MatmulGraphImpl> matmulGraph = nullptr;
 
     // 空tensor处理: 如果self是空tensor，返回空tensor。如果mat1 a*b 和mat2 b*c是空tensor，a*c也是空tensor，返回空tensor
     if (self->IsEmpty() || CheckMulResIsEmpty(mat1, mat2)) {
-        matmulGraph = std::make_shared<AddmmEmptyTensorGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+        matmulGraph = std::make_shared<AddmmEmptyTensorGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType,
+                                                              executor);
         return matmulGraph;
     }
 
+    // alpha == 0 && beta == 0: neither input term participates in the result.
+    if (fabs(alpha->ToFloat()) <= numeric_limits<float>::epsilon() &&
+        fabs(beta->ToFloat()) <= numeric_limits<float>::epsilon()) {
+        return std::make_shared<AddmmAlpha0Beta0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+    }
+
+    if (isAclnnWeightNz) {
+        return std::make_shared<AddmmWeightNzGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+    }
+
     // 空tensor处理与判断: 如果mat1 a*b 和mat2 b*c是空tensor，但是a*c不是空tensor, 返回Beta self
-    if (!CheckMulResIsEmpty(mat1, mat2) && (mat1->IsEmpty() || mat2->IsEmpty())){
+    if (!CheckMulResIsEmpty(mat1, mat2) && (mat1->IsEmpty() || mat2->IsEmpty())) {
         matmulGraph = std::make_shared<AddmmAlpha0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
     }
@@ -662,28 +934,40 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(
     }
 
     // alpha != 0 && beta == 0
-    if (fabs(beta->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()){
+    if (fabs(beta->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()) {
         matmulGraph = std::make_shared<AddmmBeta0Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
     }
     // 以下全部是 alpha != 0 && beta != 0
 
-    if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
+    if (NeedToConvertBias(self, mat1, mat2, beta, alpha) && check16In32Output(mat1, mat2, out)) {
         OP_LOGI("run in NeedToConvertBias branch");
-        matmulGraph = std::make_shared<AddmmMmOpWithBiasGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+        matmulGraph = std::make_shared<AddmmMmOpWithBiasGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType,
+                                                               executor);
         return matmulGraph;
     }
 
-    if(!isAclnnWeightNz) {
+    if (!isAclnnWeightNz) {
         MmOpInfo mmOpInfo;
         if (fabs(alpha->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon() &&
-                    fabs(beta->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon() && out->GetData() == self->GetData() &&
-                    out->GetDataType() == op::DataType::DT_FLOAT && CheckGemmV3Support(mat1, mat2, mmOpInfo, cubeMathType)) {
+            fabs(beta->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon() && out->GetData() == self->GetData() &&
+            out->GetDataType() == op::DataType::DT_FLOAT && CheckGemmV3Support(mat1, mat2, mmOpInfo, cubeMathType)) {
             // 切换GemmV3算子条件：判断alpha和beta等于1 && self和out共地址 && shape属于支持范围 && 输出类型dtype=fp32
-            matmulGraph = std::make_shared<AddmmGemmV3Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
-            matmulGraph -> SetOpInfo (mmOpInfo); // 将CheckGemmV3Support计算出的mmOpInfo 直接赋值;
+            matmulGraph = std::make_shared<AddmmGemmV3Graph>(mat1, mat2, self, out, alpha, beta, cubeMathType,
+                                                             executor);
+            matmulGraph->SetOpInfo(mmOpInfo); // 将CheckGemmV3Support计算出的mmOpInfo 直接赋值;
             return matmulGraph;
         }
+    }
+
+    // fmm(add) 单kernel融合: 3510(仅950, 归一后 IsNpuArch3510Series 含 DAV_920x, 但 TENSOR_LEVEL Blaze TPL
+    // 仅注册在 950 的 TPL 段, DAV_920x 上无对应 binary, 必须排除) && 门禁通过时路由到 FusedMatMul（MM 走 Blaze 通路），
+    // 消除小算子拼接的中间tensor HBM往返与多次kernel下发。
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
+        CheckFmmAddSupport(self, mat1, mat2, out, alpha, beta, cubeMathType)) {
+        OP_LOGI("run in AddmmFmmGraph branch (FusedMatMul add, single fused kernel)");
+        matmulGraph = std::make_shared<AddmmFmmGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+        return matmulGraph;
     }
 
     // 多数场景
@@ -693,34 +977,46 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(
 
 } // namespace
 
-aclnnStatus aclnnAddmmGetWorkspaceSize(
-    const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha,
-    aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
-{
-    L2_DFX_PHASE_1(aclnnAddmm, DFX_IN(self, mat1, mat2, beta, alpha, cubeMathType), DFX_OUT(out));
+namespace Ops {
+namespace NN {
 
+aclnnStatus ExecAddmmGraph(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta,
+                           const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor)
+{
     // 校验参数
     AclnnAddmmTensor addmmTensor = {self, mat1, mat2, beta, alpha, out};
     auto ret = CheckInputParams(addmmTensor, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-
     // 空tensor处理
     if (self->IsEmpty() || CheckMulResIsEmpty(mat1, mat2)) {
         // 如果self是空tensor，返回空tensor。如果mat1 a*b 和mat2 b*c是空tensor，a*c也是空tensor，返回空tensor
-        *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
     // 根据不同的输入选择不同的计算图
-    std::shared_ptr<MatmulGraphImpl> matmulGraph = CreateAddmmGraphImpl(self, mat1, mat2, beta, alpha, out, cubeMathType, uniqueExecutor.get(), false);
+    std::shared_ptr<MatmulGraphImpl> matmulGraph = CreateAddmmGraphImpl(self, mat1, mat2, beta, alpha, out,
+                                                                        cubeMathType, executor, false);
     CHECK_RET(matmulGraph != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 执行计算图
-    auto executeStatus = matmulGraph -> Execute();
+    return matmulGraph->Execute();
+}
+
+} // namespace NN
+} // namespace Ops
+
+aclnnStatus aclnnAddmmGetWorkspaceSize(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2,
+                                       const aclScalar* beta, const aclScalar* alpha, aclTensor* out,
+                                       int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnAddmm, DFX_IN(self, mat1, mat2, beta, alpha, cubeMathType), DFX_OUT(out));
+
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    auto executeStatus = Ops::NN::ExecAddmmGraph(self, mat1, mat2, beta, alpha, out, cubeMathType,
+                                                 uniqueExecutor.get());
     CHECK_RET(executeStatus == ACLNN_SUCCESS, executeStatus);
 
     // return
@@ -737,25 +1033,25 @@ aclnnStatus aclnnAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* e
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnInplaceAddmmGetWorkspaceSize(
-    const aclTensor* selfRef, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta,
-    const aclScalar* alpha, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnInplaceAddmmGetWorkspaceSize(const aclTensor* selfRef, const aclTensor* mat1, const aclTensor* mat2,
+                                              const aclScalar* beta, const aclScalar* alpha, int8_t cubeMathType,
+                                              uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     auto out = const_cast<aclTensor*>(selfRef);
     return aclnnAddmmGetWorkspaceSize(selfRef, mat1, mat2, beta, alpha, out, cubeMathType, workspaceSize, executor);
 }
 
-aclnnStatus aclnnInplaceAddmm(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnInplaceAddmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     // 固定写法，调用框架能力，完成计算
     L2_DFX_PHASE_2(aclnnInplaceAddmm);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
-    const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta, const aclScalar* alpha,
-    aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
+ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(const aclTensor* self, const aclTensor* mat1,
+                                                         const aclTensor* mat2, const aclScalar* beta,
+                                                         const aclScalar* alpha, aclTensor* out, int8_t cubeMathType,
+                                                         uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnAddmmWeightNz, DFX_IN(self, mat1, mat2, beta, alpha, cubeMathType), DFX_OUT(out));
 
@@ -766,27 +1062,11 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    if (ProcessEmptyTensor(addmmTensor, workspaceSize, uniqueExecutor.get())) {
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
-
-    const aclTensor* castOut = nullptr;
-    if (fabs(beta->ToFloat() - 0.0f) <= numeric_limits<float>::epsilon()) {
-        castOut = MatmulMulProcess(addmmTensor, cubeMathType, uniqueExecutor.get());
-    } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
-        OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
-        auto biasMmOut = ExecMmOpWithBias(
-            mat1, mat2, self, out, cubeMathType, uniqueExecutor.get(), false, false);
-        CHECK_RET(biasMmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        castOut = l0op::Cast(biasMmOut, out->GetDataType(), uniqueExecutor.get());
-    } else {
-        castOut = AddMatmulProcess(addmmTensor, cubeMathType, uniqueExecutor.get());
-    }
-    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto matmulGraph = CreateAddmmGraphImpl(self, mat1, mat2, beta, alpha, out, cubeMathType, uniqueExecutor.get(),
+                                            true);
+    CHECK_RET(matmulGraph != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto executeStatus = matmulGraph->Execute();
+    CHECK_RET(executeStatus == ACLNN_SUCCESS, executeStatus);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
@@ -794,8 +1074,8 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-ACLNN_API aclnnStatus
-aclnnAddmmWeightNz(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+ACLNN_API aclnnStatus aclnnAddmmWeightNz(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                         aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnAddmmWeightNz);
     // 固定写法，调用框架能力，完成计算

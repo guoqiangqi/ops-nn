@@ -1,59 +1,67 @@
 # aclnnAdaLayerNormQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/ada_layer_norm_quant)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：AdaLayerNormQuant算子将AdaLayerNorm和下游的量化（目前仅支持DynamicQuant）融合起来。该算子主要是用于执行自适应层归一化的量化操作，即将输入数据进行归一化处理，并将其量化为低精度整数，以提高计算效率和减少内存占用。
 
 - 计算公式：
-  
-  1.先对输入x进行LayerNorm归一化处理：
-  
-    $$
-    LayerNorm(x) = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * weightOptional + biasOptional
-    $$
 
-  2.再通过自适应参数scale和shift来调整归一化结果：
-  
-    $$
-    y = LayerNorm(x) * (1 + scale) + shift
-    $$
+  1. 先对输入x进行LayerNorm归一化处理：
 
-  3.若smoothScalesOptional不为空，则：
-  
-    $$
-    y = y \cdot smoothScalesOptional
-    $$
+     $$
+     LayerNorm(x) = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * weightOptional + biasOptional
+     $$
 
-  4.然后对y计算最大绝对值并除以$(FP8\_MAX / HIF8\_MAX / INT8\_MAX)$以计算需量化为FLOAT8/HIF8/INT8格式的量化因子：
-  
-    $$
-    quantScale = row\_max(abs(y)) / (FP8\_MAX / HIF8\_MAX / INT8\_MAX)
-    $$
+  2. 再通过自适应参数scale和shift来调整归一化结果：
 
-  5.最后y除以量化因子再四舍五入得到量化输出：
-  
-    $$
-    out = round(y / quantScale)
-    $$
+     $$
+     y = LayerNorm(x) * (1 + scale) + shift
+     $$
+
+  3. 若smoothScalesOptional不为空，则：
+
+     $$
+     y = y \cdot smoothScalesOptional
+     $$
+
+  4. 然后对y计算最大绝对值并除以$(FP8\_MAX / HIF8\_MAX / INT8\_MAX)$以计算需量化为FLOAT8/HIF8/INT8格式的量化因子：
+
+     $$
+     quantScale = row\_max(abs(y)) / (FP8\_MAX / HIF8\_MAX / INT8\_MAX)
+     $$
+
+  5. 最后y除以量化因子再四舍五入得到量化输出：
+
+     $$
+     out = round(y / quantScale)
+     $$
 
   其中，E(x)表示输入的均值，Var(x)表示输入的方差，row_max代表每行求最大值。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAdaLayerNormQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaLayerNormQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnAdaLayerNormQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAdaLayerNormQuant”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAdaLayerNormQuantGetWorkspaceSize(
@@ -110,7 +118,7 @@ aclnnStatus aclnnAdaLayerNormQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入待处理的数据。对应公式中的`x`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[B, S, H]，其中B支持0到6维。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[B…, S, H]，其中B支持0到6个维度。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
@@ -120,7 +128,7 @@ aclnnStatus aclnnAdaLayerNormQuant(
       <td>scale（aclTensor*）</td>
       <td>输入</td>
       <td>表示自适应缩放参数。对应公式中的`scale`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[B, H]或[B, 1, H]，其中B支持0到6维，维度数量和大小与`x`中的B保持一致，H与`x`中H维一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[B…, H]或[B…, 1, H]，其中B支持0到6个维度，维度数量和大小与`x`中的B保持一致，H与`x`中H维一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -130,7 +138,7 @@ aclnnStatus aclnnAdaLayerNormQuant(
       <td>shift（aclTensor*）</td>
       <td>输入</td>
       <td>表示自适应偏移参数。对应公式中的`shift`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[B, H]或[B, 1, H]，其中B支持0到6维，维度数量和大小与`x`中的B保持一致，H与`x`中H维一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[B…, H]或[B…, 1, H]，其中B支持0到6个维度，维度数量和大小与`x`中的B保持一致，H与`x`中H维一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -169,8 +177,8 @@ aclnnStatus aclnnAdaLayerNormQuant(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>-</td>
+      <td>表示添加到分母中的值，以确保数值稳定，用于防止除0错误。对应公式中的`epsilon`。</td>
+      <td>建议传较小的正数，如1e-5。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -200,7 +208,7 @@ aclnnStatus aclnnAdaLayerNormQuant(
       <td>quantScale（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化系数。对应公式中的`quantScale`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[B, S]，其中B支持0到6维，维度数量和大小与`x`中的B保持一致，S与`x`中S维一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[B…, S]，其中B支持0到6个维度，维度数量和大小与`x`中的B保持一致，S与`x`中S维一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -239,12 +247,14 @@ aclnnStatus aclnnAdaLayerNormQuant(
   </tbody>
   </table>
 
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：输出`out`的数据类型仅支持INT8。
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：输出`out`的数据类型仅支持INT8。
+  <!-- end id7 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -334,7 +344,7 @@ aclnnStatus aclnnAdaLayerNormQuant(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -343,7 +353,7 @@ aclnnStatus aclnnAdaLayerNormQuant(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>

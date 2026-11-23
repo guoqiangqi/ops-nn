@@ -1,15 +1,17 @@
 /*
-* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
-#include <iostream>
-#include <fstream>
+ */
+#include <map>
+#include <memory>
+#include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
@@ -18,874 +20,257 @@
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "../../../op_graph/fusion_pass/add_layer_norm_fusion_pass.h"
-#include "register/register_custom_pass.h"
 
-using namespace ut_util;
-using namespace std;
 using namespace ge;
-using namespace fe;
-using namespace ops;
+
+namespace {
+using Holder = es::EsTensorHolder;
+const std::vector<int64_t> kXShape = {2, 2, 64};
+const std::vector<int64_t> kScaleShape = {64};
+const std::vector<int64_t> kStatsShape = {2, 2, 1};
+
+enum class Scenario { V4_DIRECT, V4_BIAS, V3_DOUBLE_ADD, V3_INPUT_CAST, V3_NON_LAST_AXIS };
+
+TensorDesc Desc(DataType dtype, const std::vector<int64_t>& dims)
+{
+    TensorDesc desc(Shape(dims), FORMAT_ND, dtype);
+    desc.SetOriginShape(Shape(dims));
+    desc.SetOriginFormat(FORMAT_ND);
+    desc.SetRealDimCnt(static_cast<int64_t>(dims.size()));
+    return desc;
+}
+
+void SetOutput(const Holder& holder, const TensorDesc& desc)
+{
+    ASSERT_NE(holder.GetProducer(), nullptr);
+    ASSERT_EQ(holder.GetProducer()->UpdateOutputDesc(holder.GetProducerOutIndex(), desc), GRAPH_SUCCESS);
+}
+
+void SetInput(const Holder& holder, int32_t index, const TensorDesc& desc)
+{
+    ASSERT_NE(holder.GetProducer(), nullptr);
+    ASSERT_EQ(holder.GetProducer()->UpdateInputDesc(index, desc), GRAPH_SUCCESS);
+}
+
+Holder Data(es::EsGraphBuilder& builder, int64_t index, const char* name, const TensorDesc& desc)
+{
+    auto data = builder.CreateInput(index, name, desc.GetDataType(), desc.GetFormat(), desc.GetShape().GetDims());
+    SetInput(data, 0, desc);
+    SetOutput(data, desc);
+    return data;
+}
+
+Holder Add(const Holder& x1, const Holder& x2, const TensorDesc& desc1, const TensorDesc& desc2)
+{
+    auto add = es::Add(x1, x2);
+    SetInput(add, 0, desc1);
+    SetInput(add, 1, desc2);
+    SetOutput(add, desc1);
+    return add;
+}
+
+Holder Cast(const Holder& x, const TensorDesc& input, const TensorDesc& output)
+{
+    auto cast = es::Cast(x, output.GetDataType());
+    SetInput(cast, 0, input);
+    SetOutput(cast, output);
+    return cast;
+}
+
+GraphPtr BuildGraph(Scenario scenario)
+{
+    const bool v4 = scenario == Scenario::V4_DIRECT || scenario == Scenario::V4_BIAS;
+    const bool third = scenario == Scenario::V3_DOUBLE_ADD;
+    const bool inputCast = scenario == Scenario::V3_INPUT_CAST;
+    const bool withBias = scenario == Scenario::V4_BIAS;
+    const bool nonLast = scenario == Scenario::V3_NON_LAST_AXIS;
+    const DataType addType = third ? DT_BF16 : (inputCast ? DT_FLOAT : DT_FLOAT16);
+    const TensorDesc xDesc = Desc(addType, kXShape);
+    const TensorDesc rawDesc = Desc(inputCast ? DT_FLOAT16 : addType, kXShape);
+    const TensorDesc normDesc = Desc(third ? DT_FLOAT : addType, kXShape);
+    const TensorDesc scaleDesc = Desc(normDesc.GetDataType(), nonLast ? std::vector<int64_t>{2, 64} : kScaleShape);
+    const TensorDesc statsDesc = Desc(v4 ? DT_FLOAT : normDesc.GetDataType(),
+                                      nonLast ? std::vector<int64_t>{2, 1, 1} : kStatsShape);
+    es::EsGraphBuilder builder("add_layer_norm_retained_case");
+    int64_t index = 0;
+    auto x1 = Data(builder, index++, "x1", rawDesc);
+    auto x2 = Data(builder, index++, "x2", xDesc);
+    Holder bias;
+    if (third || withBias) {
+        bias = Data(builder, index++, "bias", Desc(addType, kScaleShape));
+    }
+    auto gamma = Data(builder, index++, "gamma", scaleDesc);
+    auto beta = Data(builder, index++, "beta", scaleDesc);
+    Holder left = inputCast ? Cast(x1, rawDesc, xDesc) : x1;
+    Holder right = x2;
+    if (third || withBias) {
+        right = Add(x2, bias, xDesc, Desc(addType, kScaleShape));
+    }
+    auto add = Add(left, right, xDesc, xDesc);
+    Holder normX = third ? Cast(add, xDesc, normDesc) : add;
+    Holder y;
+    Holder mean;
+    Holder rstd;
+    if (v4) {
+        auto normalizedShape = Data(builder, index++, "normalized_shape", Desc(DT_INT64, {1}));
+        auto norm = es::LayerNormV4(normX, normalizedShape, gamma, beta, 1.0e-5F);
+        y = norm.y;
+        mean = norm.mean;
+        rstd = norm.rstd;
+        SetInput(y, 1, Desc(DT_INT64, {1}));
+        SetInput(y, 2, scaleDesc);
+        SetInput(y, 3, scaleDesc);
+    } else {
+        const int64_t axis = nonLast ? 1 : -1;
+        auto norm = es::LayerNormV3(normX, gamma, beta, axis, axis, 1.0e-5F);
+        y = norm.y;
+        mean = norm.mean;
+        rstd = norm.rstd;
+        SetInput(y, 1, scaleDesc);
+        SetInput(y, 2, scaleDesc);
+    }
+    SetInput(y, 0, normDesc);
+    SetOutput(y, normDesc);
+    SetOutput(mean, statsDesc);
+    SetOutput(rstd, statsDesc);
+    if (third) {
+        y = Cast(y, normDesc, xDesc);
+    }
+    return inputCast ? builder.BuildAndReset({y, add}) : builder.BuildAndReset({y});
+}
+
+std::string Type(const GNode& node)
+{
+    AscendString type;
+    return node.GetType(type) == GRAPH_SUCCESS && type.GetString() != nullptr ? type.GetString() : "";
+}
+
+size_t Count(const GraphPtr& graph, const std::string& type)
+{
+    size_t count = 0;
+    for (const auto& node : graph->GetAllNodes()) {
+        count += Type(node) == type;
+    }
+    return count;
+}
+
+GNode Find(const GraphPtr& graph, const std::string& type)
+{
+    for (const auto& node : graph->GetAllNodes()) {
+        if (Type(node) == type) {
+            return node;
+        }
+    }
+    return GNode();
+}
+
+void CheckFused(const GraphPtr& graph, DataType dtype, bool hasBias)
+{
+    ASSERT_EQ(Count(graph, "AddLayerNorm"), 1U);
+    EXPECT_EQ(Count(graph, "Add"), 0U);
+    EXPECT_EQ(Count(graph, "LayerNormV3"), 0U);
+    EXPECT_EQ(Count(graph, "LayerNormV4"), 0U);
+    EXPECT_EQ(Count(graph, "Cast"), 0U);
+    auto fused = Find(graph, "AddLayerNorm");
+    for (int32_t port = 0; port < 4; ++port) {
+        TensorDesc desc;
+        ASSERT_EQ(fused.GetOutputDesc(port, desc), GRAPH_SUCCESS);
+        EXPECT_EQ(desc.GetDataType(), (port == 1 || port == 2) ? DT_FLOAT : dtype);
+        EXPECT_EQ(desc.GetShape().GetDims(), (port == 1 || port == 2) ? kStatsShape : kXShape);
+    }
+    EXPECT_EQ(fused.GetInDataNodesAndPortIndexs(4).first != nullptr, hasBias);
+}
 
 class AddLayerNormFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
+    void SetUp() override
     {
-        // set version
-        fe::PlatformInfo platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
-        platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend910_93";
-        optiCompilationInfo.soc_version = "Ascend910_93";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        fe::PlatFormInfos platformInfos;
+        fe::OptionalInfos optionalInfos;
+        platformInfos.Init();
+        optionalInfos.Init();
+        std::map<std::string, std::string> version = {{"NpuArch", "3510"}};
+        platformInfos.SetPlatformRes("version", version);
+        optionalInfos.SetSocVersion("3510");
+        fe::PlatformInfoManager::Instance().platform_infos_map_["3510"] = platformInfos;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfos);
     }
 
-    static void InferShapeForTest(
-        DataType dtype, Shape& shape_x, Shape& shape_gamma, Shape& shape_bias,
-        es::EsTensorHolder& x1, es::EsTensorHolder& x2, es::EsTensorHolder& bias, es::EsTensorHolder& gamma,
-        es::EsTensorHolder& beta, es::EsTensorHolder& add1, es::EsTensorHolder& add2, es::EsTensorHolder& cast1,
-        es::EsTensorHolder& layernorm, es::EsTensorHolder& cast2)
+    static Status Run(GraphPtr& graph)
     {
-        //x1
-        TensorDesc x1_output_desc;
-        x1.GetProducer()->GetOutputDesc(0, x1_output_desc);
-        x1_output_desc.SetDataType(dtype);
-        x1_output_desc.SetShape(shape_x);
-        x1.GetProducer()->UpdateOutputDesc(0, x1_output_desc);
-        //x2
-        TensorDesc x2_output_desc;
-        x2.GetProducer()->GetOutputDesc(0, x2_output_desc);
-        x2_output_desc.SetDataType(dtype);
-        x2_output_desc.SetShape(shape_x);
-        x2.GetProducer()->UpdateOutputDesc(0, x2_output_desc);
-        //bias
-        TensorDesc bias_output_desc;
-        bias.GetProducer()->GetOutputDesc(0, bias_output_desc);
-        bias_output_desc.SetDataType(dtype);
-        bias_output_desc.SetShape(shape_bias);
-        bias.GetProducer()->UpdateOutputDesc(0, bias_output_desc);
-        //gamma
-        TensorDesc gamma_output_desc;
-        gamma.GetProducer()->GetOutputDesc(0, gamma_output_desc);
-        gamma_output_desc.SetDataType(DT_FLOAT);
-        gamma_output_desc.SetShape(shape_gamma);
-        gamma.GetProducer()->UpdateOutputDesc(0, gamma_output_desc);
-        //beta
-        TensorDesc beta_output_desc;
-        beta.GetProducer()->GetOutputDesc(0, beta_output_desc);
-        beta_output_desc.SetDataType(DT_FLOAT);
-        beta_output_desc.SetShape(shape_gamma);
-        beta.GetProducer()->UpdateOutputDesc(0, beta_output_desc);
-        //add1
-        TensorDesc add1_input_0_desc;
-        add1.GetProducer()->GetInputDesc(0, add1_input_0_desc);
-        add1_input_0_desc.SetDataType(dtype);
-        add1_input_0_desc.SetShape(shape_x);
-        add1.GetProducer()->UpdateInputDesc(0, add1_input_0_desc);
-        TensorDesc add1_input_1_desc;
-        add1.GetProducer()->GetInputDesc(1, add1_input_1_desc);
-        add1_input_1_desc.SetDataType(dtype);
-        add1_input_1_desc.SetShape(shape_bias);
-        add1.GetProducer()->UpdateInputDesc(1, add1_input_1_desc);
-        TensorDesc add1_output_desc;
-        add1.GetProducer()->GetOutputDesc(0, add1_output_desc);
-        add1_output_desc.SetDataType(dtype);
-        add1_output_desc.SetShape(shape_x);
-        add1.GetProducer()->UpdateOutputDesc(0, add1_output_desc);
-        //add2
-        TensorDesc add2_input_0_desc;
-        add2.GetProducer()->GetInputDesc(0, add2_input_0_desc);
-        add2_input_0_desc.SetDataType(dtype);
-        add2_input_0_desc.SetShape(shape_x);
-        add2.GetProducer()->UpdateInputDesc(0, add2_input_0_desc);
-        TensorDesc add2_input_1_desc;
-        add2.GetProducer()->GetInputDesc(1, add2_input_1_desc);
-        add2_input_1_desc.SetDataType(dtype);
-        add2_input_1_desc.SetShape(shape_x);
-        add2.GetProducer()->UpdateInputDesc(1, add2_input_1_desc);
-        TensorDesc add2_output_desc;
-        add2.GetProducer()->GetOutputDesc(0, add2_output_desc);
-        add2_output_desc.SetDataType(dtype);
-        add2_output_desc.SetShape(shape_x);
-        add2.GetProducer()->UpdateOutputDesc(0, add2_output_desc);
-        //cast1
-        TensorDesc cast1_input_0_desc;
-        cast1.GetProducer()->GetInputDesc(0, cast1_input_0_desc);
-        cast1_input_0_desc.SetDataType(dtype);
-        cast1_input_0_desc.SetShape(shape_x);
-        cast1.GetProducer()->UpdateInputDesc(0, cast1_input_0_desc);
-        TensorDesc cast1_output_desc;
-        cast1.GetProducer()->GetOutputDesc(0, cast1_output_desc);
-        cast1_output_desc.SetDataType(DT_FLOAT);
-        cast1_output_desc.SetShape(shape_x);
-        cast1.GetProducer()->UpdateOutputDesc(0, cast1_output_desc);
-        //layernorm
-        TensorDesc layernorm_input_0_desc;
-        layernorm.GetProducer()->GetInputDesc(0, layernorm_input_0_desc);
-        layernorm_input_0_desc.SetDataType(DT_FLOAT);
-        layernorm_input_0_desc.SetShape(shape_x);
-        layernorm.GetProducer()->UpdateInputDesc(0, layernorm_input_0_desc);
-        TensorDesc layernorm_input_1_desc;
-        layernorm.GetProducer()->GetInputDesc(1, layernorm_input_1_desc);
-        layernorm_input_1_desc.SetDataType(DT_FLOAT);
-        layernorm_input_1_desc.SetShape(shape_gamma);
-        layernorm.GetProducer()->UpdateInputDesc(1, layernorm_input_1_desc);
-        TensorDesc layernorm_input_2_desc;
-        layernorm.GetProducer()->GetInputDesc(2, layernorm_input_2_desc);
-        layernorm_input_2_desc.SetDataType(DT_FLOAT);
-        layernorm_input_2_desc.SetShape(shape_gamma);
-        layernorm.GetProducer()->UpdateInputDesc(2, layernorm_input_2_desc);
-        TensorDesc layernorm_output_0_desc;
-        layernorm.GetProducer()->GetOutputDesc(0, layernorm_output_0_desc);
-        layernorm_output_0_desc.SetDataType(DT_FLOAT);
-        layernorm_output_0_desc.SetShape(shape_x);
-        layernorm.GetProducer()->UpdateOutputDesc(0, layernorm_output_0_desc);
-        //cast2
-        TensorDesc cast2_input_0_desc;
-        cast2.GetProducer()->GetInputDesc(0, cast2_input_0_desc);
-        cast2_input_0_desc.SetDataType(DT_FLOAT);
-        cast2_input_0_desc.SetShape(shape_x);
-        cast2.GetProducer()->UpdateInputDesc(0, cast2_input_0_desc);
-        TensorDesc cast2_output_desc;
-        cast1.GetProducer()->GetOutputDesc(0, cast2_output_desc);
-        cast2_output_desc.SetDataType(dtype);
-        cast2_output_desc.SetShape(shape_x);
-        cast1.GetProducer()->UpdateOutputDesc(0, cast2_output_desc);
-    }
-
-    bool IsAddLayerNormInputRight(GNode& node, Shape& shape_x, Shape& shape_gamma, Shape& shape_bias, DataType dtype)
-    {
-        TensorDesc x1_desc;
-        TensorDesc x2_desc;
-        TensorDesc gamma_desc;
-        TensorDesc beta_desc;
-        TensorDesc bias_desc;
-
-        node.GetInputDesc(0, x1_desc);
-        node.GetInputDesc(1, x2_desc);
-        node.GetInputDesc(2, gamma_desc);
-        node.GetInputDesc(3, beta_desc);
-        node.GetInputDesc(4, bias_desc);
-
-        if (x1_desc.GetDataType() != x2_desc.GetDataType() ||
-            x1_desc.GetDataType() != bias_desc.GetDataType() ||
-            x1_desc.GetDataType() != dtype) {
-            return false;
-        }
-
-        if (gamma_desc.GetDataType() != beta_desc.GetDataType() ||
-            gamma_desc.GetDataType() != DT_FLOAT) {
-            return false;
-        }
-
-        if (x1_desc.GetShape().GetShapeSize() != shape_x.GetShapeSize() ||
-            gamma_desc.GetShape().GetShapeSize() != shape_gamma.GetShapeSize() ||
-            bias_desc.GetShape().GetShapeSize() != shape_bias.GetShapeSize() ||
-            x1_desc.GetShape().GetShapeSize() != x2_desc.GetShape().GetShapeSize() ||
-            gamma_desc.GetShape().GetShapeSize() != beta_desc.GetShape().GetShapeSize()) {
-            return false;
-        }
-        return true;
+        CustomPassContext context;
+        ge::fusion::AddLayerNormFusionPass pass;
+        return pass.Run(graph, context);
     }
 };
 
-TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_93_fp_OK)
+TEST_F(AddLayerNormFusionPassTest, p1_lnv4_fp16)
 {
-    std::vector<int64_t> dims_x{1, 128, 256};
-    std::vector<int64_t> dims_gamma{256};
-    std::vector<int64_t> dims_bias{256};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
+    auto graph = BuildGraph(Scenario::V4_DIRECT);
+    ASSERT_NE(graph, nullptr);
+    ASSERT_EQ(Run(graph), SUCCESS);
+    CheckFused(graph, DT_FLOAT16, false);
+    EXPECT_EQ(Count(graph, "Reshape"), 0U);
+}
 
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
+TEST_F(AddLayerNormFusionPassTest, legacy_p1_v4_fp16_bias)
+{
+    auto graph = BuildGraph(Scenario::V4_BIAS);
+    ASSERT_NE(graph, nullptr);
+    ASSERT_EQ(Run(graph), SUCCESS);
+    CheckFused(graph, DT_FLOAT16, true);
+    EXPECT_EQ(Count(graph, "Reshape"), 0U);
+    const auto source = Find(graph, "AddLayerNorm").GetInDataNodesAndPortIndexs(4);
+    ASSERT_NE(source.first, nullptr);
+    EXPECT_EQ(Type(*source.first), "Data");
+}
 
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNorm(cast1, gamma, beta, 2, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.variance});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, SUCCESS);
-
-    bool findAddLayerNorm = false;
-    int node_count = 0;
-    for (auto node : graph->GetAllNodes()) {
-        node_count++;
-        AscendString type;
-        node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_FLOAT16)) {
-            findAddLayerNorm = true;
-        }
+TEST_F(AddLayerNormFusionPassTest, p3_lnv3_bf16)
+{
+    auto graph = BuildGraph(Scenario::V3_DOUBLE_ADD);
+    ASSERT_NE(graph, nullptr);
+    ASSERT_EQ(Run(graph), SUCCESS);
+    CheckFused(graph, DT_BF16, true);
+    auto fused = Find(graph, "AddLayerNorm");
+    for (int32_t port : {2, 3}) {
+        TensorDesc desc;
+        ASSERT_EQ(fused.GetInputDesc(port, desc), GRAPH_SUCCESS);
+        EXPECT_EQ(desc.GetDataType(), DT_FLOAT);
     }
-    EXPECT_EQ(findAddLayerNorm, true);
-    EXPECT_EQ(node_count, 7);
 }
 
-TEST_F(AddLayerNormFusionPassTest, add_layer_normV3_fusion_93_bf16_OK)
+TEST_F(AddLayerNormFusionPassTest, input_cast_before_add)
 {
-    std::vector<int64_t> dims_x{2, 8, 128, 256};
-    std::vector<int64_t> dims_gamma{256};
-    std::vector<int64_t> dims_bias{2, 256};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_BF16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNormV3(cast1, gamma, beta, -1, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_BF16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, SUCCESS);
-    bool findAddLayerNorm = false;
-    int node_count = 0;
-    for (auto node : graph->GetAllNodes()) {
-        node_count++;
-        AscendString type;
-        node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_BF16)) {
-            findAddLayerNorm = true;
-        }
-    }
-    EXPECT_EQ(findAddLayerNorm, true);
-    EXPECT_EQ(node_count, 7);
+    auto graph = BuildGraph(Scenario::V3_INPUT_CAST);
+    ASSERT_NE(graph, nullptr);
+    ASSERT_EQ(Run(graph), SUCCESS);
+    CheckFused(graph, DT_FLOAT, false);
+    auto fused = Find(graph, "AddLayerNorm");
+    TensorDesc input;
+    ASSERT_EQ(fused.GetInputDesc(0, input), GRAPH_SUCCESS);
+    EXPECT_EQ(input.GetDataType(), DT_FLOAT16);
+    bool additionalOutput = false;
+    ASSERT_EQ(fused.GetAttr("additional_output", additionalOutput), GRAPH_SUCCESS);
+    EXPECT_TRUE(additionalOutput);
+    auto output = Find(graph, "NetOutput");
+    const auto residual = output.GetInDataNodesAndPortIndexs(1);
+    ASSERT_NE(residual.first, nullptr);
+    EXPECT_EQ(Type(*residual.first), "AddLayerNorm");
+    EXPECT_EQ(residual.second, 3);
 }
 
-TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_95_fp_OK)
+TEST_F(AddLayerNormFusionPassTest, invalid_axis_reject)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-
-    std::vector<int64_t> dims_x{1, 128, 1024};
-    std::vector<int64_t> dims_gamma{1024};
-    std::vector<int64_t> dims_bias{64, 1024};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNorm(cast1, gamma, beta, -1, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.variance});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, SUCCESS);
-    bool findAddLayerNorm = false;
-    int node_count = 0;
-    for (auto node : graph->GetAllNodes()) {
-        node_count++;
-        AscendString type;
-        node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_FLOAT16)) {
-            findAddLayerNorm = true;
-        }
-    }
-    EXPECT_EQ(findAddLayerNorm, true);
-    EXPECT_EQ(node_count, 7);
+    auto graph = BuildGraph(Scenario::V3_NON_LAST_AXIS);
+    ASSERT_NE(graph, nullptr);
+    const auto count = graph->GetAllNodes().size();
+    EXPECT_EQ(Run(graph), GRAPH_NOT_CHANGED);
+    EXPECT_EQ(graph->GetAllNodes().size(), count);
+    EXPECT_EQ(Count(graph, "AddLayerNorm"), 0U);
+    EXPECT_EQ(Count(graph, "Add"), 1U);
+    EXPECT_EQ(Count(graph, "LayerNormV3"), 1U);
+    const auto source = Find(graph, "LayerNormV3").GetInDataNodesAndPortIndexs(0);
+    ASSERT_NE(source.first, nullptr);
+    EXPECT_EQ(Type(*source.first), "Add");
 }
-
-TEST_F(AddLayerNormFusionPassTest, add_layer_normV3_fusion_xLastDimNotEqualBias_Fail)
-{
-    std::vector<int64_t> dims_x{1, 128, 256};
-    std::vector<int64_t> dims_gamma{256};
-    std::vector<int64_t> dims_bias{128};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNormV3(cast1, gamma, beta, 2, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
-
-TEST_F(AddLayerNormFusionPassTest, add_layer_normV3_fusion_xDTypeAndBiasDTypeNotSame_Fail)
-{
-    std::vector<int64_t> dims_x{1, 128, 256};
-    std::vector<int64_t> dims_gamma{256};
-    std::vector<int64_t> dims_bias{256};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_BF16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNormV3(cast1, gamma, beta, -1, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    //bias
-    TensorDesc bias_output_desc;
-    bias.GetProducer()->GetOutputDesc(0, bias_output_desc);
-    bias_output_desc.SetDataType(DT_BF16);
-    bias_output_desc.SetShape(shape_bias);
-    bias.GetProducer()->UpdateOutputDesc(0, bias_output_desc);
-    //add1
-    TensorDesc add1_input_1_desc;
-    add1.GetProducer()->GetInputDesc(1, add1_input_1_desc);
-    add1_input_1_desc.SetDataType(DT_BF16);
-    add1_input_1_desc.SetShape(shape_bias);
-    add1.GetProducer()->UpdateInputDesc(1, add1_input_1_desc);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
-
-TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_x1DTypeAndx2DTypeNotSame_Fail)
-{
-    std::vector<int64_t> dims_x{1, 2, 128, 128};
-    std::vector<int64_t> dims_gamma{128};
-    std::vector<int64_t> dims_bias{2, 128};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNorm(cast1, gamma, beta, 3, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    //x1
-    TensorDesc x1_output_desc;
-    x1.GetProducer()->GetOutputDesc(0, x1_output_desc);
-    x1_output_desc.SetDataType(DT_BF16);
-    x1_output_desc.SetShape(shape_x);
-    x1.GetProducer()->UpdateOutputDesc(0, x1_output_desc);
-    //add2
-    TensorDesc add2_input_0_desc;
-    add2.GetProducer()->GetInputDesc(0, add2_input_0_desc);
-    add2_input_0_desc.SetDataType(DT_BF16);
-    add2_input_0_desc.SetShape(shape_x);
-    add2.GetProducer()->UpdateInputDesc(0, add2_input_0_desc);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.variance});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
-
-TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_GammaDTypeNotfp32_Fail)
-{
-    std::vector<int64_t> dims_x{1, 128, 256};
-    std::vector<int64_t> dims_gamma{256};
-    std::vector<int64_t> dims_bias{256};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT16, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT16, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNorm(cast1, gamma, beta, 2, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    //gamma
-    TensorDesc gamma_output_desc;
-    gamma.GetProducer()->GetOutputDesc(0, gamma_output_desc);
-    gamma_output_desc.SetDataType(DT_FLOAT16);
-    gamma_output_desc.SetShape(shape_gamma);
-    gamma.GetProducer()->UpdateOutputDesc(0, gamma_output_desc);
-    TensorDesc layernorm_input_1_desc;
-    layernorm.y.GetProducer()->GetInputDesc(1, layernorm_input_1_desc);
-    layernorm_input_1_desc.SetDataType(DT_FLOAT16);
-    layernorm_input_1_desc.SetShape(shape_gamma);
-    layernorm.y.GetProducer()->UpdateInputDesc(1, layernorm_input_1_desc);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.variance});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
-
-TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_cast1HaveCtlEdge_Fail)
-{
-    std::vector<int64_t> dims_x{1, 128, 256};
-    std::vector<int64_t> dims_gamma{256};
-    std::vector<int64_t> dims_bias{256};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNorm(cast1, gamma, beta, 2, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.variance});
-    graph->AddControlEdge(*add2.GetProducer(), *cast1.GetProducer());
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
-
-TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_AddInputShapeIsDynamic_Fail)
-{
-    std::vector<int64_t> dims_x{-1, 128, 128, 256};
-    std::vector<int64_t> dims_gamma{256};
-    std::vector<int64_t> dims_bias{2, 256};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = x2 + bias;
-    auto add2 = x1 + add1;
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNormV3(cast1, gamma, beta);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
-
-TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_AddInputIsScaler_Fail)
-{
-    std::vector<int64_t> dims_x;
-    std::vector<int64_t> dims_gamma{256};
-    std::vector<int64_t> dims_bias{2, 256};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = x2 + bias;
-    auto add2 = x1 + add1;
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNormV3(cast1, gamma, beta);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
-
-TEST_F(AddLayerNormFusionPassTest, add_layer_normV4_fusion_BegiNnormAxis_wrong_Fail)
-{
-    std::vector<int64_t> dims_x{1, 128, 128, 256};
-    std::vector<int64_t> dims_gamma{256};
-    std::vector<int64_t> dims_bias{2, 256};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
-    auto normalized_shape = graph_builder.CreateInput(
-        5, "normalized_shape", DT_INT32, FORMAT_ND, shape_gamma.GetDims());
-    auto add1 = x2 + bias;
-    auto add2 = x1 + add1;
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNormV3(cast1, normalized_shape, gamma, 2);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
-
-TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_PlatformNotRight_Fail)
-{
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910B";
-    optiCompilationInfo.soc_version = "Ascend910B";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-
-    std::vector<int64_t> dims_x{1, 128, 128, 256};
-    std::vector<int64_t> dims_gamma{256};
-    std::vector<int64_t> dims_bias{2, 256};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = x2 + bias;
-    auto add2 = x1 + add1;
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto layernorm = es::LayerNormV3(cast1, gamma, beta);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
-
-//场景2
-TEST_F(AddLayerNormFusionPassTest, for2_add_layer_norm_fusion_95_fp_OK)
-{
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-
-    std::vector<int64_t> dims_x{1, 128, 1024};
-    std::vector<int64_t> dims_gamma{1024};
-    std::vector<int64_t> dims_bias{64, 1024};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_FLOAT16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_FLOAT16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto add3 = es::Add(cast1, cast1);
-    auto layernorm = es::LayerNorm(cast1, gamma, beta, -1, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_FLOAT16);
-
-    InferShapeForTest(
-        DT_FLOAT16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.variance, add3});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, SUCCESS);
-    bool findAddLayerNorm = false;
-    int node_count = 0;
-    for (auto node : graph->GetAllNodes()) {
-        node_count++;
-        AscendString type;
-        node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_FLOAT16)) {
-            findAddLayerNorm = true;
-        }
-    }
-    EXPECT_EQ(findAddLayerNorm, true);
-    EXPECT_EQ(node_count, 9);
-}
-
-TEST_F(AddLayerNormFusionPassTest, for2_add_layer_normV3_fusion_93_bf_OK)
-{
-    std::vector<int64_t> dims_x{1, 128, 1024};
-    std::vector<int64_t> dims_gamma{1024};
-    std::vector<int64_t> dims_bias{1024};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_BF16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto add3 = es::Add(cast1, cast1);
-    auto layernorm = es::LayerNormV3(cast1, gamma, beta, -1, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_BF16);
-
-    InferShapeForTest(
-        DT_BF16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd, add3});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, SUCCESS);
-    bool findAddLayerNorm = false;
-    int node_count = 0;
-    for (auto node : graph->GetAllNodes()) {
-        node_count++;
-        AscendString type;
-        node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_BF16)) {
-            findAddLayerNorm = true;
-        }
-    }
-    EXPECT_EQ(findAddLayerNorm, true);
-    EXPECT_EQ(node_count, 9);
-}
-
-TEST_F(AddLayerNormFusionPassTest, for2_add_layer_normV3_fusion_MultiQuoteAdd2_93_bf_OK)
-{
-    std::vector<int64_t> dims_x{1, 128, 1024};
-    std::vector<int64_t> dims_gamma{1024};
-    std::vector<int64_t> dims_bias{1024};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_BF16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto multiquote_add2 = es::Add(add2, add2);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto add3 = es::Add(cast1, cast1);
-    auto layernorm = es::LayerNormV3(cast1, gamma, beta, -1, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_BF16);
-
-    InferShapeForTest(
-        DT_BF16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd, add3});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, SUCCESS);
-    bool findAddLayerNorm = false;
-    int node_count = 0;
-    for (auto node : graph->GetAllNodes()) {
-        node_count++;
-        AscendString type;
-        node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_BF16)) {
-            findAddLayerNorm = true;
-        }
-    }
-    EXPECT_EQ(findAddLayerNorm, true);
-}
-
-TEST_F(AddLayerNormFusionPassTest, for2_add_layer_normV3_fusion_ReverseAddOrder_93_bf_OK)
-{
-    std::vector<int64_t> dims_x{1, 128, 1024};
-    std::vector<int64_t> dims_gamma{1024};
-    std::vector<int64_t> dims_bias{1024};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_BF16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(bias, x2);
-    auto add2 = es::Add(add1, x1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto add3 = es::Add(cast1, cast1);
-    auto layernorm = es::LayerNormV3(cast1, gamma, beta, -1, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_BF16);
-
-    InferShapeForTest(
-        DT_BF16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd, add3});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, SUCCESS);
-    bool findAddLayerNorm = false;
-    int node_count = 0;
-    for (auto node : graph->GetAllNodes()) {
-        node_count++;
-        AscendString type;
-        node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_BF16)) {
-            findAddLayerNorm = true;
-        }
-    }
-    EXPECT_EQ(findAddLayerNorm, true);
-}
-
-TEST_F(AddLayerNormFusionPassTest, for2_add_layer_normV3_fusion_AddLayerNormFirstOutputMultiQuote_95_FP16_Fail)
-{
-    std::vector<int64_t> dims_x{1, 128, 1024};
-    std::vector<int64_t> dims_gamma{1024};
-    std::vector<int64_t> dims_bias{1024};
-    Shape shape_x(dims_x);
-    Shape shape_gamma(dims_gamma);
-    Shape shape_bias(dims_bias);
-
-    auto graph_builder = es::EsGraphBuilder("add_layer_norm_fusion_third_patten");
-    auto x1 = graph_builder.CreateInput(0, "x1", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto x2 = graph_builder.CreateInput(1, "x2", DT_BF16, FORMAT_ND, shape_x.GetDims());
-    auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
-    auto bias = graph_builder.CreateInput(4, "bias", DT_BF16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(x2, bias);
-    auto add2 = es::Add(x1, add1);
-    auto cast1 = es::Cast(add2, DT_FLOAT);
-    auto add3 = es::Add(cast1, cast1);
-    auto layernorm = es::LayerNormV3(cast1, gamma, beta, -1, 0, 1e-5);
-    auto cast2 = es::Cast(layernorm.y, DT_BF16);
-    auto multiquote_y = es::Add(layernorm.y, layernorm.y);
-
-    InferShapeForTest(
-        DT_BF16, shape_x, shape_gamma, shape_bias, x1, x2, bias, gamma, beta,
-        add1, add2, cast1, layernorm.y, cast2);
-
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({cast2, layernorm.mean, layernorm.rstd, add3});
-    CustomPassContext pass_contex;
-    ops::AddLayerNormFusionPass pass;
-    Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-}
+} // namespace

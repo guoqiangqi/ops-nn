@@ -42,14 +42,12 @@ struct EmbeddingHashTableApplyAdamWCompileInfo {};
 
 class EmbeddingHashTableApplyAdamWTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit EmbeddingHashTableApplyAdamWTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context)
+    explicit EmbeddingHashTableApplyAdamWTiling(gert::TilingContext* context)
+        : Ops::NN::Optiling::TilingBaseClass(context)
     {}
 
 protected:
-    bool IsCapable() override
-    {
-        return true;
-    }
+    bool IsCapable() override { return true; }
 
     // 计算数据切分TilingData
     ge::graphStatus DoOpTiling() override;
@@ -70,7 +68,7 @@ private:
     static constexpr uint32_t MIN_THREAD = 32;
     static constexpr uint32_t MAX_THREAD = 512;
     static constexpr uint32_t DCACHE_SIZE = 32 * 1024;
-    static constexpr uint32_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
+    static constexpr uint32_t DEFAULT_WORKSPACE_SIZE = 0;
 
     uint32_t coreNum_ = 0;
     uint32_t bitWidth_ = 0;

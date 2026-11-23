@@ -1,55 +1,80 @@
 # aclnnBatchNormBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/batch_norm_grad_v3)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：[aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm.md)的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
+- 接口功能：计算[aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm.md)反向传播中的输入梯度、缩放参数梯度和偏置参数梯度。
 
 - 计算公式：
 
-  - 当training为true时：
-  
+  每个通道的元素数`n`为除通道轴外各维长度的乘积。$x_i$、$\mathrm{gradOut}_i$分别为该通道的输入元素和上游梯度元素，$i=0,\ldots,n-1$。
+
+  - 当`training`为true时：
+
+    `rstd`为计算中使用的标准差倒数。
+
+    <!-- npu="A3,910b,910" id12 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas训练系列产品</term>：`saveInvstd`传入保存的方差，算子计算$\mathrm{rstd}=1/\sqrt{\mathrm{saveInvstd}+\mathrm{eps}}$。
+    <!-- end id12 -->
+    <!-- npu="950" id13 -->
+    - <term>Ascend 950PR&950DT系列产品</term>：`saveInvstd`传入前向保存的标准差倒数，直接作为`rstd`使用。
+    <!-- end id13 -->
+
     $$
-    gradInput = \frac{weight}{ n{\sqrt{saveVar + eps}} }(n * gradOut - \sum^m_{i=0}{gradOut} - \frac{x-saveMean}{ {\sqrt{saveVar + eps}} }\sum^m_{i=0}({gradOut} *\frac{x-saveMean}{ {\sqrt{saveVar + eps}} } ))
+    \mathrm{gradInput}_i=
+    \frac{\mathrm{weight}\,\mathrm{rstd}}{n}
+    \left(n\,\mathrm{gradOut}_i-\mathrm{gradBias}
+    -(x_i-\mathrm{saveMean})\,\mathrm{rstd}\,\mathrm{gradWeight}\right)
     $$
 
     $$
-    gradWeight = \sum^m_{i=0}[{gradOut} * (x - saveMean)] * \frac{1}{ {\sqrt{saveVar + eps}} } 
+    \mathrm{gradWeight}=\mathrm{rstd}\sum_{i=0}^{n-1}
+    \mathrm{gradOut}_i(x_i-\mathrm{saveMean})
     $$
 
     $$
-    gradBias = \sum^m_{i=0}{gradOut} 
+    \mathrm{gradBias}=\sum_{i=0}^{n-1}\mathrm{gradOut}_i
     $$
 
-  - 当training为false时：
+  - 当`training`为false时：
 
     $$
-    gradInput = gradOut * \frac{1}{ {\sqrt{runningVar + eps}} } * weight
-    $$
-
-    $$
-    gradWeight = \sum^m_{i=0}[{gradOut} * (x - runningMean)] * \frac{1}{ {\sqrt{runningVar + eps}} } 
+    \mathrm{gradInput}_i=\mathrm{gradOut}_i\,
+    \frac{\mathrm{weight}}{\sqrt{\mathrm{runningVar}+\mathrm{eps}}}
     $$
 
     $$
-    gradBias = \sum^m_{i=0}{gradOut} 
+    \mathrm{gradWeight}=\frac{1}{\sqrt{\mathrm{runningVar}+\mathrm{eps}}}
+    \sum_{i=0}^{n-1}\mathrm{gradOut}_i(x_i-\mathrm{runningMean})
+    $$
+
+    $$
+    \mathrm{gradBias}=\sum_{i=0}^{n-1}\mathrm{gradOut}_i
     $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchNormBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchNormBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnBatchNormBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchNormBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(
@@ -108,7 +133,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>gradOut（aclTensor*）</td>
       <td>输入</td>
       <td>表示梯度Tensor，对应公式中的`gradOut`。</td>
-      <td><ul><li>支持空Tensor。</li><li>支持的shape和格式有：2维（对应的格式为NC），3维（对应的格式为NCL），4维（对应的格式为NCHW、NHWC），5维（对应的格式为NCDHW、NDHWC），6-8维（对应的格式为ND，其中第2维固定为channel轴）。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>支持的shape和格式有：2维（对应的格式为NC），3维（对应的格式为NCL），4维（对应的格式为NCHW、NHWC），5维（对应的格式为NCDHW、NDHWC），6-8维（对应的格式为ND）。</li><li>NHWC、NDHWC的通道轴为最后一维，其余所列格式的通道轴为第2维。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NC、NCL、NCHW、NHWC、NCDHW、NDHWC、ND</td>
       <td>2-8</td>
@@ -126,9 +151,9 @@ aclnnStatus aclnnBatchNormBackward(
     </tr>
     <tr>
       <td>weight（aclTensor*）</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>表示权重Tensor，对应公式中的`weight`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>可选。传空指针时，各通道使用1。</li><li>主输入非空时，传入的张量Shape为[C]，其中C为通道数。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -136,9 +161,9 @@ aclnnStatus aclnnBatchNormBackward(
     </tr>
     <tr>
       <td>runningMean（aclTensor*）</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>表示训练期间计算的平均值，对应公式中的`runningMean`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>可选。传空指针时，各通道使用0。</li><li>主输入非空时，传入的张量Shape为[C]，其中C为通道数。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -146,9 +171,9 @@ aclnnStatus aclnnBatchNormBackward(
     </tr>
     <tr>
       <td>runningVar（aclTensor*）</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>表示训练期间计算的方差，对应公式中的`runningVar`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>可选。传空指针时，各通道使用1。</li><li>主输入非空时，传入的张量Shape为[C]，其中C为通道数。</li><li>请传入有限非负值。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -156,9 +181,9 @@ aclnnStatus aclnnBatchNormBackward(
     </tr>
     <tr>
       <td>saveMean（aclTensor*）</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>表示保存的均值，对应公式中的`saveMean`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等，或在推理场景下长度为0。</li></ul></td>
+      <td><ul><li>可选。传空指针时，各通道使用0。</li><li>训练且主输入非空时，传入的张量Shape为[C]。推理时该统计量不参与计算，也可传Shape为[0]的张量。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -166,9 +191,9 @@ aclnnStatus aclnnBatchNormBackward(
     </tr>
     <tr>
       <td>saveInvstd（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示保存的标准差的倒数，分别对应公式中的(Var(x) + eps)开平方的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等，或在推理场景下长度为0。</li></ul></td>
+      <td>可选输入</td>
+      <td>训练时使用的保存方差或标准差倒数，取决于产品。参见训练公式和产品约束。</td>
+      <td><ul><li>可选。传空指针时，各通道使用1。</li><li>训练且主输入非空时，传入的张量Shape为[C]。推理时该统计量不参与计算，也可传Shape为[0]的张量。</li><li>请传入有限非负值。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -188,7 +213,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>eps（double）</td>
       <td>输入</td>
       <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`eps`。</td>
-      <td>-</td>
+      <td>必填，由调用方指定。建议使用有限正数，例如示例中的1e-5。训练时的用法参见计算公式。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -198,7 +223,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>outputMask（aclBoolArray*）</td>
       <td>输入</td>
       <td>表示输出的掩码。</td>
-      <td>size为3。分别表示是否输出`gradInput`、`gradWeight`、 `gradBias`，若为true则输出，否则输出对应位置返回空。</td>
+      <td>传入长度为3的非空指针，元素顺序为gradInput、gradWeight、gradBias。对应元素为true时，需要传入对应的输出Tensor。为false时跳过该结果，可传空指针。</td>
       <td>BoolArray</td>
       <td>-</td>
       <td>-</td>
@@ -257,16 +282,23 @@ aclnnStatus aclnnBatchNormBackward(
   </tbody>
   </table>
 
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+  <!-- npu="910,310p" id7 -->
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
     - 参数`gradOut`、`input`、`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`gradInput`、`gradWeight`、`gradBias`的数据类型不支持BFLOAT16。
     - 参数`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`gradWeight`、`gradBias`的数据类型与`gradOut`的保持一致。
     - 参数`gradOut`、`input`、`gradInput`的数据格式不支持NHWC、NDHWC。
+    - 参数`saveInvstd`表示input的方差。
+  <!-- end id7 -->
 
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - 参数`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`、`gradWeight`、`gradBias`的数据类型与`gradOut`的保持一致。
     - 参数`gradOut`、`input`、`gradInput`的数据格式不支持NHWC、NDHWC。
+    - 参数`saveInvstd`表示input的方差。
+  <!-- end id8 -->
 
-  - <term>Ascend 950PR/Ascend 950DT</term>：
+  <!-- npu="950" id9 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
     - 当`gradOut`为FLOAT32，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为FLOAT32。
     - 当`gradOut`为FLOAT16，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为FLOAT16或FLOAT32。
     - 当`gradOut`为BFLOAT16，`weight`、`runningMean`、`runningVar`、`saveMean`、`saveInvstd`必须为BFLOAT16或FLOAT32。
@@ -274,11 +306,13 @@ aclnnStatus aclnnBatchNormBackward(
     - `gradWeight`、`gradBias`的数据类型需要保持一致。
     - `runningVar`数据类型需要与`runningMean`的数据类型一致。
     - `saveInvstd`数据类型需要与`saveMean`的数据类型一致。
+    - 参数`saveInvstd`为前向保存的标准差倒数，已包含epsilon。
+  <!-- end id9 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -295,9 +329,12 @@ aclnnStatus aclnnBatchNormBackward(
   </thead>
   <tbody>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_NULLPTR</td>
-      <td rowspan="4">161001</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td rowspan="5">161001</td>
       <td>传入的gradOut、input指针是空指针。</td>
+    </tr>
+    <tr>
+      <td>当gradOut和input均为非空Tensor时，传入的outputMask是空指针。</td>
     </tr>
     <tr>
       <td>当outputMask[0]为true，传入的gradInput是空指针时。</td>
@@ -317,7 +354,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>weight，runningMean，runningVar，saveMean，saveInvstd非空时，数据类型、数据格式和shape不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>outputMask的长度不为3。</td>
+      <td>outputMask的长度为0。</td>
     </tr>
     <tr>
       <td>当outputMask[0]为true，gradInput数据类型、数据格式和shape不在支持的范围之内时。</td>
@@ -341,6 +378,10 @@ aclnnStatus aclnnBatchNormBackward(
       <td>input、gradOut、gradInput（非空时）的shape不一致，或者shape的维度大于8维或者小于2维。</td>
     </tr>
   </tbody></table>
+
+  <!-- npu="950" id14 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：当gradOut和input均为非空Tensor时，outputMask的长度必须为3，否则返回ACLNN_ERR_PARAM_INVALID（161002）。
+  <!-- end id14 -->
 
 ## aclnnBatchNormBackward
 
@@ -383,16 +424,25 @@ aclnnStatus aclnnBatchNormBackward(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
+- ACLNN接口接收具体的Tensor shape。`-1`（未知维）和`[-2]`（未知秩）属于GE图定义，应在执行前具体化。参见[图算子约束](../README.md#约束说明)。
+- 当`input`或`gradOut`是零元素Tensor时，第一段接口跳过常规参数校验。执行时会将掩码已启用且提供了非空Tensor的`gradWeight`、`gradBias`置零。
+
 - 确定性计算：
-  - aclnnBatchNormBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+  <!-- npu="A3,910b,910" id10 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnBatchNormBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
+  <!-- end id10 -->
+  <!-- npu="950" id11 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnBatchNormBackward默认确定性实现。
+  <!-- end id11 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -427,9 +477,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+        aclrtResetDevice(deviceId); aclFinalize(); return ret);
     return 0;
 }
 
@@ -513,7 +565,7 @@ int main()
     std::vector<float> gradInHostData(8, 0);
     std::vector<float> gradWeightHostData(2, 0);
     std::vector<float> gradBiasHostData(2, 0);
-    
+
     bool training = true;
     double eps = 1e-5;
     // 创建gradOut aclTensor

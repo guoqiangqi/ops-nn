@@ -43,7 +43,9 @@ extern "C" {
  * @param [in]
  * dstTypeMax：用于指定量化输出的最大值，当前支持0 ~ 32768。仅在输出y是hifloat8的场景生效。
  * @param [in] yOut: npu
- * 量化后的输出Tensor，shape和x保持一致，类型由dstType指定。支持非连续的Tensor，数据格式支持ND。
+ * 量化后的输出Tensor，类型由dstType指定。支持非连续的Tensor，数据格式支持ND。
+ * 数据类型为INT32时（INT32实际为8个INT4拼接），shape的最后一维是x最后一维的1/8，其余维度和x一致；
+ * 其他数据类型时shape和x保持一致。
  * @param [in] scaleOut: npu
  * 量化使用的scale，Device侧的aclTensor，数据类型支持FLOAT，支持非连续的Tensor，数据格式支持ND。
  * @param [in] offsetOut: npu
@@ -53,10 +55,9 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 __attribute__((visibility("default"))) aclnnStatus aclnnDynamicQuantV4GetWorkspaceSize(
-    const aclTensor* x, const aclTensor* smoothScalesOptional, const aclTensor* groupIndexOptional,
-    int64_t dstType, bool isSymmetrical, const char* quantMode, float dstTypeMax,
-    const aclTensor* yOut, const aclTensor* scaleOut, const aclTensor* offsetOut, uint64_t* workspaceSize,
-    aclOpExecutor** executor);
+    const aclTensor* x, const aclTensor* smoothScalesOptional, const aclTensor* groupIndexOptional, int64_t dstType,
+    bool isSymmetrical, const char* quantMode, float dstTypeMax, const aclTensor* yOut, const aclTensor* scaleOut,
+    const aclTensor* offsetOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnDynamicQuantV4的第二段接口，用于执行计算。
@@ -74,4 +75,4 @@ __attribute__((visibility("default"))) aclnnStatus aclnnDynamicQuantV4(void* wor
 }
 #endif
 
-#endif  // ACLNN_DYNAMIC_QUANT_V4_H_
+#endif // ACLNN_DYNAMIC_QUANT_V4_H_

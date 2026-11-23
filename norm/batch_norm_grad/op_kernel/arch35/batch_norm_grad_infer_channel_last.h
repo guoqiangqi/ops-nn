@@ -21,24 +21,24 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "batch_norm_grad_common.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
 namespace BatchNormGrad {
 using namespace AscendC;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
 
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MemType;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MemType;
 
-using namespace AscendC::MicroAPI;
-using AscendC::MicroAPI::MaskMergeMode;
-using AscendC::MicroAPI::StoreDist;
+using namespace AscendC::Reg;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::StoreDist;
 
 template <typename T1, typename T2>
-class BatchNormGradInferChannelLastDx
-{
+class BatchNormGradInferChannelLastDx {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 
@@ -89,8 +89,8 @@ public:
             // ping、pang搬运首次或者tile块沿B轴换列时需要拷贝gamma、runningVar
             bool needCopy = (curIdx <= beginIdx + 1) || (curRowIdx <= 1);
 
-            int64_t curTileBLen =
-                curRowIdx == (tilingData_->bOuter - 1) ? tilingData_->tileBlockBTail : tilingData_->tileBlockBLen;
+            int64_t curTileBLen = curRowIdx == (tilingData_->bOuter - 1) ? tilingData_->tileBlockBTail :
+                                                                           tilingData_->tileBlockBLen;
 
             int64_t curTileALen = tilingData_->tileBlockALen;
             int64_t ubStrideT1 = 0;
@@ -167,10 +167,10 @@ private:
         LocalTensor<T2> runningVar = runningVarQueue_.DeQue<T2>();
         LocalTensor<T1> dx = dxQueue_.AllocTensor<T1>();
 
-        __local_mem__ T1* dyLocal = (__local_mem__ T1*)dy.GetPhyAddr();
-        __local_mem__ T2* gammaLocal = (__local_mem__ T2*)gamma.GetPhyAddr();
-        __local_mem__ T2* varLocal = (__local_mem__ T2*)runningVar.GetPhyAddr();
-        __local_mem__ T1* dxLocal = (__local_mem__ T1*)dx.GetPhyAddr();
+        __ubuf__ T1* dyLocal = (__ubuf__ T1*)dy.GetPhyAddr();
+        __ubuf__ T2* gammaLocal = (__ubuf__ T2*)gamma.GetPhyAddr();
+        __ubuf__ T2* varLocal = (__ubuf__ T2*)runningVar.GetPhyAddr();
+        __ubuf__ T1* dxLocal = (__ubuf__ T1*)dx.GetPhyAddr();
 
         VFNormalize(dyLocal, gammaLocal, varLocal, dxLocal, curTileBLen, curTileALen);
 
@@ -181,9 +181,8 @@ private:
         runningVarQueue_.FreeTensor<T2>(runningVar);
     }
 
-    __aicore__ inline void VFNormalize(
-        __local_mem__ T1* dyLocal, __local_mem__ T2* gammaLocal, __local_mem__ T2* varLocal, __local_mem__ T1* dxLocal,
-        uint16_t curTileBLen, uint16_t curTileALen)
+    __aicore__ inline void VFNormalize(__ubuf__ T1* dyLocal, __ubuf__ T2* gammaLocal, __ubuf__ T2* varLocal,
+                                       __ubuf__ T1* dxLocal, uint16_t curTileBLen, uint16_t curTileALen)
     {
         __VEC_SCOPE__
         {
@@ -193,7 +192,7 @@ private:
             RegTensor<float> dx;
             RegTensor<float> invstd;
 
-            MaskReg pregMaskFp32 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            MaskReg pregMaskFp32 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             uint32_t tileBlockALenTmp = static_cast<uint32_t>(tilingData_->tileBlockALen);
             float epsilonTmp = tilingData_->epsilon;
             uint16_t loopNum = ops::CeilDiv(curTileALen, VL_FP32);
@@ -202,7 +201,8 @@ private:
 
                 // load runningVar, gamma
                 LoadOneTensor<T2>(varLocal, runningVar, pregMaskFp32, offset);
-                CalRstdByHighPrecision(runningVar, invstd, epsilonTmp);
+                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                NormCommon::ComputeRstdNewtonRaphsonReg(runningVar, invstd, pregRstdAll1, epsilonTmp);
 
                 LoadOneTensor<T2>(gammaLocal, gamma, pregMaskFp32, offset);
 
@@ -255,8 +255,7 @@ private:
 };
 
 template <typename T1, typename T2, int BUFFER_NUM = 1, bool EN_DGAMMA = true, bool EN_DBETA = true>
-class BatchNormGradInferChannelLastRecompute
-{
+class BatchNormGradInferChannelLastRecompute {
     static constexpr int32_t BUFFER_DEPTH = 1;
 
     static constexpr uint16_t VECTOR_LENGTH = platform::GetVRegSize();
@@ -277,9 +276,8 @@ public:
         enableDbeta = tilingData_->enableDbeta;
     }
 
-    __aicore__ inline void Process(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR save_mean, GM_ADDR runningVar, GM_ADDR dgamma, GM_ADDR dbeta,
-        GM_ADDR usrWorkspace)
+    __aicore__ inline void Process(GM_ADDR dy, GM_ADDR x, GM_ADDR save_mean, GM_ADDR runningVar, GM_ADDR dgamma,
+                                   GM_ADDR dbeta, GM_ADDR usrWorkspace)
     {
         int64_t blockIdx = GetBlockIdx();
         if (blockIdx >= tilingData_->usedCoreNumsStg1) {
@@ -292,8 +290,8 @@ public:
 
         // [R, A]
         for (int64_t curIdx = beginIdx; curIdx < endIdx; curIdx++) {
-            int64_t curALen =
-                curIdx == (tilingData_->aOuterStg1 - 1) ? tilingData_->aTailStg1 : tilingData_->aInnerStg1;
+            int64_t curALen = curIdx == (tilingData_->aOuterStg1 - 1) ? tilingData_->aTailStg1 :
+                                                                        tilingData_->aInnerStg1;
 
             int64_t meanOffset = curIdx * tilingData_->aInnerStg1;
             uint16_t vlLoopNum = ops::CeilDiv(curALen, static_cast<int64_t>(VL_FP32));
@@ -302,9 +300,8 @@ public:
         }
     }
 
-    __aicore__ inline void InitStage1(
-        __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* mean, __gm__ uint8_t* runningVar, __gm__ uint8_t* dgamma,
-        __gm__ uint8_t* dbeta)
+    __aicore__ inline void InitStage1(__gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* mean,
+                                      __gm__ uint8_t* runningVar, __gm__ uint8_t* dgamma, __gm__ uint8_t* dbeta)
     {
         dyGm_.SetGlobalBuffer((__gm__ T1*)(dy));
         xGm_.SetGlobalBuffer((__gm__ T1*)(x));
@@ -347,7 +344,7 @@ public:
             cacheTensorDgamma_ = cacheBufferDgamma_.Get<float>();
             mean_ = meanQueue_.DeQue<float>();
             var_ = varQueue_.DeQue<float>();
-            ComputeRstd(curALen, meanOffset, vlLoopNum);
+            NormCommon::ComputeRstdNewtonRaphson(var_, var_, static_cast<uint32_t>(curALen), epsilon, 1.0f, VL_FP32);
         }
 
         if constexpr (!IsSameType<T1, float>::value) {
@@ -357,18 +354,17 @@ public:
 
         int64_t blockOffset = tilingData_->aDimStg1 * tilingData_->binAddRFactorStg1;
         for (int64_t basicBlockIdx = 0; basicBlockIdx < tilingData_->binAddBasicBlockLoopStg1; basicBlockIdx++) {
-            ProcessMainBlock(
-                tilingData_->binAddRFactorStg1, curALen, meanOffset + basicBlockIdx * blockOffset, vlLoopNum);
+            ProcessMainBlock(tilingData_->binAddRFactorStg1, curALen, meanOffset + basicBlockIdx * blockOffset,
+                             vlLoopNum);
             if (basicBlockIdx < tilingData_->binAddMainFoldCountStg1) {
-                ProcessFoldBlock(
-                    tilingData_->binAddRFactorStg1, curALen,
-                    meanOffset + (basicBlockIdx + tilingData_->binAddBasicBlockLoopStg1) * blockOffset, vlLoopNum);
-            } else if (
-                basicBlockIdx == tilingData_->binAddMainFoldCountStg1 && tilingData_->binAddRTailStg1 > 0 &&
-                tilingData_->binAddRTailStg1 != tilingData_->binAddRFactorStg1) {
-                ProcessFoldBlock(
-                    tilingData_->binAddRTailStg1, curALen,
-                    meanOffset + (basicBlockIdx + tilingData_->binAddBasicBlockLoopStg1) * blockOffset, vlLoopNum);
+                ProcessFoldBlock(tilingData_->binAddRFactorStg1, curALen,
+                                 meanOffset + (basicBlockIdx + tilingData_->binAddBasicBlockLoopStg1) * blockOffset,
+                                 vlLoopNum);
+            } else if (basicBlockIdx == tilingData_->binAddMainFoldCountStg1 && tilingData_->binAddRTailStg1 > 0 &&
+                       tilingData_->binAddRTailStg1 != tilingData_->binAddRFactorStg1) {
+                ProcessFoldBlock(tilingData_->binAddRTailStg1, curALen,
+                                 meanOffset + (basicBlockIdx + tilingData_->binAddBasicBlockLoopStg1) * blockOffset,
+                                 vlLoopNum);
             }
             ProcessSummation(basicBlockIdx, tilingData_->binAddRFactorStg1);
         }
@@ -383,48 +379,22 @@ public:
         }
         if constexpr (EN_DBETA) {
             LocalTensor<T2> dbeta = dbetaQueue_.AllocTensor<T2>();
-            CopyUB2UB(
-                dbeta, cacheTensorDbeta_[tilingData_->binAddResultCacheIDStg1 * tilingData_->aInnerStg1],
-                tilingData_->aInnerStg1);
+            CopyUB2UB(dbeta, cacheTensorDbeta_[tilingData_->binAddResultCacheIDStg1 * tilingData_->aInnerStg1],
+                      tilingData_->aInnerStg1);
             dbetaQueue_.EnQue(dbeta);
         }
         if constexpr (EN_DGAMMA) {
             LocalTensor<T2> dgamma = dgammaQueue_.AllocTensor<T2>();
-            CopyUB2UB(
-                dgamma, cacheTensorDgamma_[tilingData_->binAddResultCacheIDStg1 * tilingData_->aInnerStg1],
-                tilingData_->aInnerStg1);
+            CopyUB2UB(dgamma, cacheTensorDgamma_[tilingData_->binAddResultCacheIDStg1 * tilingData_->aInnerStg1],
+                      tilingData_->aInnerStg1);
             dgammaQueue_.EnQue(dgamma);
         }
         CopyOutDbetaAndDgamma(meanOffset, curALen);
     }
 
-    __aicore__ inline void ComputeRstd(const int64_t curALen, const int64_t gmOffset, uint16_t vlLoopNum)
-    {
-        __local_mem__ float* var = (__local_mem__ float*)var_.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            MaskReg pregMask;
-            uint32_t sreg = curALen;
-            uint16_t loopNum = vlLoopNum;
-
-            RegTensor<float> varReg;
-            RegTensor<float> rstdReg;
-
-            for (uint16_t j = 0; j < loopNum; ++j) {
-                pregMask = UpdateMask<float>(sreg);
-                uint32_t varOffset = j * VL_FP32;
-                LoadOneTensor<float>(var, varReg, pregMask, varOffset);
-
-                CalRstdByHighPrecision(varReg, rstdReg, epsilon);
-
-                StoreOneTensor<float>(var, rstdReg, pregMask, varOffset);
-            }
-        }
-    }
-
     // copy to main
-    __aicore__ inline void ProcessMainBlock(
-        const int64_t curRLen, const int64_t curALen, const int64_t gmOffset, uint16_t vlLoopNum)
+    __aicore__ inline void ProcessMainBlock(const int64_t curRLen, const int64_t curALen, const int64_t gmOffset,
+                                            uint16_t vlLoopNum)
     {
         CopyInDyAndX(gmOffset, curRLen, curALen);
 
@@ -433,22 +403,22 @@ public:
             xMain_ = xQueue_.DeQue<T1>();
         }
 
-        __local_mem__ T1* dy = (__local_mem__ T1*)dyMain_.GetPhyAddr();
-        __local_mem__ T1* x = (__local_mem__ T1*)xMain_.GetPhyAddr();
+        __ubuf__ T1* dy = (__ubuf__ T1*)dyMain_.GetPhyAddr();
+        __ubuf__ T1* x = (__ubuf__ T1*)xMain_.GetPhyAddr();
 
-        __local_mem__ float* dyDst = nullptr;
-        __local_mem__ float* xDst = nullptr;
+        __ubuf__ float* dyDst = nullptr;
+        __ubuf__ float* xDst = nullptr;
 
         if constexpr (IsSameType<T1, float>::value) {
-            dyDst = (__local_mem__ float*)dyMain_.GetPhyAddr();
-            xDst = (__local_mem__ float*)xMain_.GetPhyAddr();
+            dyDst = (__ubuf__ float*)dyMain_.GetPhyAddr();
+            xDst = (__ubuf__ float*)xMain_.GetPhyAddr();
         } else {
-            dyDst = (__local_mem__ float*)tempTensorDy_.GetPhyAddr();
-            xDst = (__local_mem__ float*)tempTensorX_.GetPhyAddr();
+            dyDst = (__ubuf__ float*)tempTensorDy_.GetPhyAddr();
+            xDst = (__ubuf__ float*)tempTensorX_.GetPhyAddr();
         }
 
-        __local_mem__ float* mean = (__local_mem__ float*)mean_.GetPhyAddr();
-        __local_mem__ float* rstd = (__local_mem__ float*)var_.GetPhyAddr();
+        __ubuf__ float* mean = (__ubuf__ float*)mean_.GetPhyAddr();
+        __ubuf__ float* rstd = (__ubuf__ float*)var_.GetPhyAddr();
 
         uint16_t rLoopTimes = static_cast<uint16_t>(curRLen);
         uint32_t rLoopStride = tilingData_->aInnerStg1;
@@ -499,8 +469,8 @@ public:
     }
 
     // fold cast fp32 加到main
-    __aicore__ inline void ProcessFoldBlock(
-        const int64_t curRLen, const int64_t curALen, const int64_t gmOffset, uint16_t vlLoopNum)
+    __aicore__ inline void ProcessFoldBlock(const int64_t curRLen, const int64_t curALen, const int64_t gmOffset,
+                                            uint16_t vlLoopNum)
     {
         CopyInDyAndX(gmOffset, curRLen, curALen);
 
@@ -510,21 +480,21 @@ public:
             xFold = xQueue_.DeQue<T1>();
         }
 
-        __local_mem__ float* dyDst = nullptr;
-        __local_mem__ float* xDst = nullptr;
+        __ubuf__ float* dyDst = nullptr;
+        __ubuf__ float* xDst = nullptr;
         if constexpr (IsSameType<T1, float>::value) {
-            dyDst = (__local_mem__ float*)dyMain_.GetPhyAddr();
-            xDst = (__local_mem__ float*)xMain_.GetPhyAddr();
+            dyDst = (__ubuf__ float*)dyMain_.GetPhyAddr();
+            xDst = (__ubuf__ float*)xMain_.GetPhyAddr();
         } else {
-            dyDst = (__local_mem__ float*)tempTensorDy_.GetPhyAddr();
-            xDst = (__local_mem__ float*)tempTensorX_.GetPhyAddr();
+            dyDst = (__ubuf__ float*)tempTensorDy_.GetPhyAddr();
+            xDst = (__ubuf__ float*)tempTensorX_.GetPhyAddr();
         }
 
-        __local_mem__ T1* dyFoldLocal = (__local_mem__ T1*)dyFold.GetPhyAddr();
-        __local_mem__ T1* xFoldLocal = (__local_mem__ T1*)xFold.GetPhyAddr();
+        __ubuf__ T1* dyFoldLocal = (__ubuf__ T1*)dyFold.GetPhyAddr();
+        __ubuf__ T1* xFoldLocal = (__ubuf__ T1*)xFold.GetPhyAddr();
 
-        __local_mem__ float* mean = (__local_mem__ float*)mean_.GetPhyAddr();
-        __local_mem__ float* rstd = (__local_mem__ float*)var_.GetPhyAddr();
+        __ubuf__ float* mean = (__ubuf__ float*)mean_.GetPhyAddr();
+        __ubuf__ float* rstd = (__ubuf__ float*)var_.GetPhyAddr();
 
         uint16_t rLoopTimes = static_cast<uint16_t>(curRLen);
         uint32_t rLoopStride = tilingData_->aInnerStg1;
@@ -578,33 +548,32 @@ public:
         dyQueue_.FreeTensor(dyFold);
     }
 
-    __aicore__ inline void UpdateCache(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheId,
-        const int64_t stride, const int64_t count)
+    __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+                                       const int64_t cacheId, const int64_t stride, const int64_t count)
     {
-        uint16_t outerLoopTimes =
-            ops::CeilDiv(static_cast<int64_t>(count * sizeof(float)), static_cast<int64_t>(platform::GetVRegSize()));
+        uint16_t outerLoopTimes = ops::CeilDiv(static_cast<int64_t>(count * sizeof(float)),
+                                               static_cast<int64_t>(platform::GetVRegSize()));
         uint16_t innerLoopTimes = cacheId;
         uint32_t outerLoopStride = VL_FP32;
         uint32_t innerLoopStride = stride;
 
-        __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-        __local_mem__ float* cache = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
-        __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
+        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+        __ubuf__ float* cache = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
+        __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
 
         __VEC_SCOPE__
         {
             uint32_t sreg = static_cast<uint32_t>(count);
-            MicroAPI::RegTensor<float> aReg, bReg;
-            MicroAPI::MaskReg pMask;
+            Reg::RegTensor<float> aReg, bReg;
+            Reg::MaskReg pMask;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = MicroAPI::UpdateMask<float>(sreg);
-                MicroAPI::DataCopy(aReg, (__local_mem__ float*)src + i * outerLoopStride);
+                pMask = Reg::UpdateMask<float>(sreg);
+                Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    MicroAPI::DataCopy(bReg, (__local_mem__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                    MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                    Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
+                    Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
                 }
-                MicroAPI::DataCopy((__local_mem__ float*)cache + i * outerLoopStride, aReg, pMask);
+                Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
             }
         }
     }
@@ -616,12 +585,12 @@ public:
 
         if constexpr (EN_DBETA) {
             if constexpr (IsSameType<T1, float>::value) {
-                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(
-                    tempTensorDbeta_, dyMain_, srcShape, false);
+                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensorDbeta_, dyMain_, srcShape,
+                                                                              false);
                 dyQueue_.FreeTensor(dyMain_);
             } else {
-                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(
-                    tempTensorDbeta_, tempTensorDy_, srcShape, false);
+                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensorDbeta_, tempTensorDy_, srcShape,
+                                                                              false);
             }
 
             UpdateCache(cacheTensorDbeta_, tempTensorDbeta_, cacheID, tilingData_->aInnerStg1, tilingData_->aInnerStg1);
@@ -629,16 +598,16 @@ public:
 
         if constexpr (EN_DGAMMA) {
             if constexpr (IsSameType<T1, float>::value) {
-                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(
-                    tempTensorDgamma_, xMain_, srcShape, false);
+                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensorDgamma_, xMain_, srcShape,
+                                                                              false);
                 xQueue_.FreeTensor(xMain_);
             } else {
-                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(
-                    tempTensorDgamma_, tempTensorX_, srcShape, false);
+                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensorDgamma_, tempTensorX_, srcShape,
+                                                                              false);
             }
 
-            UpdateCache(
-                cacheTensorDgamma_, tempTensorDgamma_, cacheID, tilingData_->aInnerStg1, tilingData_->aInnerStg1);
+            UpdateCache(cacheTensorDgamma_, tempTensorDgamma_, cacheID, tilingData_->aInnerStg1,
+                        tilingData_->aInnerStg1);
         }
     }
 
@@ -682,13 +651,12 @@ public:
         varQueue_.EnQue(var);
     }
 
-    __aicore__ inline void CopyUB2UB(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t count)
+    __aicore__ inline void CopyUB2UB(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+                                     const int64_t count)
     {
-        DataCopy(
-            dstTensor, srcTensor,
-            ops::Aligned(
-                static_cast<int64_t>(count), static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(float))));
+        DataCopy(dstTensor, srcTensor,
+                 ops::Aligned(static_cast<int64_t>(count),
+                              static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(float))));
     }
 
     __aicore__ inline void CopyOutDbetaAndDgamma(int64_t gmOffset, uint32_t curALen)
@@ -761,8 +729,7 @@ private:
 };
 
 template <typename T1, typename T2>
-class BatchNormGradInferChannelLast
-{
+class BatchNormGradInferChannelLast {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 
@@ -773,8 +740,8 @@ class BatchNormGradInferChannelLast
 public:
     __aicore__ inline BatchNormGradInferChannelLast(){};
 
-    __aicore__ inline BatchNormGradInferChannelLast(
-        TPipe* pipeIn, const BatchNormGradInferChannelLastTilingData* tilingDataIn)
+    __aicore__ inline BatchNormGradInferChannelLast(TPipe* pipeIn,
+                                                    const BatchNormGradInferChannelLastTilingData* tilingDataIn)
     {
         pipe_ = pipeIn;
         tilingData_ = tilingDataIn;
@@ -783,9 +750,8 @@ public:
         enableDbeta = tilingData_->enableDbeta;
     }
 
-    __aicore__ inline void Process(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR gamma, GM_ADDR save_mean, GM_ADDR runningVar, GM_ADDR dx, GM_ADDR dgamma,
-        GM_ADDR dbeta, GM_ADDR usrWorkspace)
+    __aicore__ inline void Process(GM_ADDR dy, GM_ADDR x, GM_ADDR gamma, GM_ADDR save_mean, GM_ADDR runningVar,
+                                   GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR usrWorkspace)
     {
         if (enableDx) {
             BatchNormGradInferChannelLastDx<T1, T2> opDx(&tilingData_->dxTilingData);
@@ -814,7 +780,6 @@ private:
     bool enableDgamma;
     bool enableDbeta;
 };
-
 } // namespace BatchNormGrad
 
 #endif

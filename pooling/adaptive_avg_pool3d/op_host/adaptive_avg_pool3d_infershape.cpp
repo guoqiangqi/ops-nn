@@ -40,13 +40,29 @@ namespace ops {
 static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* context)
 {
     const gert::Shape* x_shape = context->GetInputShape(X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+    OP_CHECK_IF(
+        x_shape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x", "required input x shape is missing"),
+        return ge::GRAPH_FAILED);
     gert::Shape* y_shape = context->GetOutputShape(Y_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
+    OP_CHECK_IF(
+        y_shape == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(),
+                                                            "y_shape is null; shape/type inference cannot continue"})),
+        return ge::GRAPH_FAILED);
     auto attr_ptr = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attr_ptr);
+    OP_CHECK_IF(
+        attr_ptr == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(),
+                                                            "attr_ptr is null; shape/type inference cannot continue"})),
+        return ge::GRAPH_FAILED);
     auto output_size_ptr = attr_ptr->GetAttrPointer<gert::ContinuousVector>(OUTPUT_SIZE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, output_size_ptr);
+    OP_CHECK_IF(output_size_ptr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "output_size",
+                                                         "required parameter output_size is missing"),
+                return ge::GRAPH_FAILED);
     auto output_size = static_cast<const int64_t*>(output_size_ptr->GetData());
     if (Ops::Base::IsUnknownRank(*x_shape)) {
         Ops::Base::SetUnknownRank(*y_shape);
@@ -55,22 +71,26 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
     size_t input_dim_num = x_shape->GetDimNum();
     size_t output_size_len = output_size_ptr->GetSize();
     OP_CHECK_IF(input_dim_num != X_DIMS_4 && input_dim_num != X_DIMS_5,
-            OP_LOGE(context, "The dims of x must be 4 or 5, but got %zu.", input_dim_num),
-                return GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("AdaptiveAvgPool3d", "X",
+                                                         std::to_string(input_dim_num).c_str(), "must be 4 or 5"),
+                GRAPH_FAILED);
     OP_CHECK_IF(
         output_size_len != OUTPUT_SIZE_DIMS,
-        OP_LOGE(context, "The size of output_size not equal 3."),
-        return GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_LISTSIZE("AdaptiveAvgPool3d", "output_size", std::to_string(output_size_len).c_str(), "3"),
+        GRAPH_FAILED);
     y_shape->SetDimNum(input_dim_num);
 
     const char* data_format = attr_ptr->GetAttrPointer<char>(DATA_FORTMAT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, data_format);
+    OP_CHECK_IF(data_format == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "data_format",
+                                                         "required parameter data_format is missing"),
+                return ge::GRAPH_FAILED);
     std::string data_format_str = data_format;
-    size_t s_idx = 0; 
+    size_t s_idx = 0;
     if (data_format_str == "NCDHW") {
         // NCDHW --> 2,CDHW-->1
         s_idx = (input_dim_num == X_DIMS_5) ? NUM_TWO : NUM_ONE;
-    } else { 
+    } else {
         // NDHWC -> 1, DHWC-->0
         s_idx = (input_dim_num == X_DIMS_5) ? NUM_ONE : 0;
     }
@@ -88,7 +108,7 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
             y_shape->SetDim(i, x_shape->GetDim(i));
         }
     }
-    
+
     return GRAPH_SUCCESS;
 }
 

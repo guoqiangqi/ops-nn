@@ -4,19 +4,29 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    ×     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：
-实现输入Tensor的dtype是float16, 输出的dtype是int8的矩阵乘计算。
+实现输入Tensor的dtype是float16,输出的dtype是int8的矩阵乘计算。
 
 - 计算公式：
 
@@ -26,26 +36,26 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 aclnnBatchMatmulQuantGetWorkspaceSize 接口获取入参并根据流程计算所需workspace大小，再调用 aclnnBatchMatmulQuant 接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用aclnnBatchMatmulQuantGetWorkspaceSize接口获取入参并根据流程计算所需workspace大小，再调用aclnnBatchMatmulQuant接口执行计算。
 
 ```cpp
 aclnnStatus aclnnBatchMatmulQuantGetWorkspaceSize(
-  const aclTensor* x1, 
-  const aclTensor* x2, 
-  const aclTensor* quantParam, 
-  const aclTensor* bias, 
-  bool             transposeX1, 
-  bool             transposeX2, 
-  aclTensor*       out, 
-  uint64_t*        workspaceSize, 
+  const aclTensor* x1,
+  const aclTensor* x2,
+  const aclTensor* quantParam,
+  const aclTensor* bias,
+  bool             transposeX1,
+  bool             transposeX2,
+  aclTensor*       out,
+  uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
 
 ```cpp
 aclnnStatus aclnnBatchMatmulQuant(
-  void*             workspace, 
-  uint64_t          workspaceSize, 
-  aclOpExecutor*    executor, 
+  void*             workspace,
+  uint64_t          workspaceSize,
+  aclOpExecutor*    executor,
   const aclrtStream stream)
 ```
 
@@ -170,7 +180,7 @@ aclnnStatus aclnnBatchMatmulQuant(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -200,7 +210,7 @@ aclnnStatus aclnnBatchMatmulQuant(
       <td>x1、x2、quantParam或out的数据格式不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>quantParam的维度值不为1, 或者不为输出tensor(out)最后一个维度的大小向上对齐到16的倍数。</td>
+      <td>quantParam的维度值不为1,或者不为输出tensor(out)最后一个维度的大小向上对齐到16的倍数。</td>
     </tr>
     <tr>
       <td>x1和x2的输入shape在根据输入transpose描述处理后不满足矩阵乘的关系。</td>
@@ -255,16 +265,20 @@ aclnnStatus aclnnBatchMatmulQuant(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnBatchMatmulQuant默认确定性实现。
+
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnBatchMatmulQuant默认确定性实现。
+
+  <!-- end id7 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -493,7 +507,7 @@ int aclnnBatchMatmulQuantTest(int32_t deviceId, aclrtStream &stream) {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatmulQuant failed. ERROR: %d\n", ret); return ret);
 
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -511,7 +525,7 @@ int aclnnBatchMatmulQuantTest(int32_t deviceId, aclrtStream &stream) {
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;

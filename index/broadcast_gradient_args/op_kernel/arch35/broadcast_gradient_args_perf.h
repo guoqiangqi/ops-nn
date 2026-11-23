@@ -21,19 +21,14 @@ namespace BroadcastGradientArgs {
 using namespace AscendC;
 
 template <typename T>
-class BroadcastGradientArgsPerf : public BroadcastGradientArgsBase<T>
-{
+class BroadcastGradientArgsPerf : public BroadcastGradientArgsBase<T> {
 public:
     __aicore__ inline BroadcastGradientArgsPerf(){};
 
-    __aicore__ inline uint16_t CEIL_DIV(uint16_t x, uint16_t y)
-    {
-        return (x + y - 1) / y;
-    }
+    __aicore__ inline uint16_t CEIL_DIV(uint16_t x, uint16_t y) { return (x + y - 1) / y; }
 
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR y1, GM_ADDR y2, GM_ADDR outShape,
-        const BroadcastGradientArgsTilingData* __restrict tilingData)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR y1, GM_ADDR y2, GM_ADDR outShape,
+                                const BroadcastGradientArgsTilingData* __restrict tilingData)
     {
         // init global memory
         tilingData_ = tilingData;
@@ -77,93 +72,89 @@ public:
         }
     }
 
-    __aicore__ inline int64_t CalcReduceAxes(__local_mem__ T* x, __local_mem__ int32_t* y, uint32_t xLen)
+    __aicore__ inline int64_t CalcReduceAxes(__ubuf__ T* x, __ubuf__ int32_t* y, uint32_t xLen)
     {
         __VEC_SCOPE__
         {
             uint32_t srg0 = xLen;
-            MicroAPI::RegTensor<int32_t> init_index_reg, calc_index_reg, x_int32_reg, dst_reg;
-            MicroAPI::RegTensor<T> in_reg;
-            MicroAPI::UnalignReg ureg;
-            MicroAPI::MaskReg maskCompare;
-            MicroAPI::MaskReg maskCalc;
-            MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
-            MicroAPI::Arange(init_index_reg, 0);
+            Reg::RegTensor<int32_t> init_index_reg, calc_index_reg, x_int32_reg, dst_reg;
+            Reg::RegTensor<T> in_reg;
+            Reg::UnalignRegForStore ureg;
+            Reg::MaskReg maskCompare;
+            Reg::MaskReg maskCalc;
+            Reg::MaskReg maskAll = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
+            Reg::ClearSpr<AscendC::SpecialPurposeReg::AR>();
+            Reg::Arange(init_index_reg, 0);
             if constexpr (IsSameType<T, int64_t>::value) {
                 for (uint16_t i = 0; i < vLoopInt64; i++) {
-                    MicroAPI::Adds(calc_index_reg, init_index_reg, i * vlInt64, maskAll);
-                    MicroAPI::DataCopy(in_reg, x + i * vlInt64);
-                    maskCalc = MicroAPI::UpdateMask<int64_t>(srg0);
+                    Reg::Adds(calc_index_reg, init_index_reg, i * vlInt64, maskAll);
+                    Reg::LoadAlign(in_reg, x + i * vlInt64);
+                    maskCalc = Reg::UpdateMask<int64_t>(srg0);
                     // mask未选择位置会置0，对尾块无影响
-                    MicroAPI::Cast<int32_t, int64_t, castTraitB642B32>(x_int32_reg, in_reg, maskCalc);
-                    MicroAPI::Pack(
-                        (MicroAPI::RegTensor<uint32_t>&)x_int32_reg, (MicroAPI::RegTensor<uint64_t>&)x_int32_reg);
-                    MicroAPI::CompareScalar<int32_t, CMPMODE::EQ>(maskCompare, x_int32_reg, 1, maskAll);
-                    MicroAPI::GatherMask<int32_t, MicroAPI::GatherMaskMode::STORE_REG>(
-                        dst_reg, calc_index_reg, maskCompare);
-                    MicroAPI::DataCopyUnAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
+                    Reg::Cast<int32_t, int64_t, castTraitB642B32>(x_int32_reg, in_reg, maskCalc);
+                    Reg::Pack((Reg::RegTensor<uint32_t>&)x_int32_reg, (Reg::RegTensor<uint64_t>&)x_int32_reg);
+                    Reg::Compares<int32_t, CMPMODE::EQ>(maskCompare, x_int32_reg, 1, maskAll);
+                    Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg, maskCompare);
+                    Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
                 }
             } else {
                 for (uint16_t i = 0; i < vLoopT; i++) {
-                    maskCalc = MicroAPI::UpdateMask<int32_t>(srg0);
-                    MicroAPI::Adds(calc_index_reg, init_index_reg, i * vlInput, maskAll);
-                    MicroAPI::DataCopy(in_reg, x + i * vlInput);
-                    MicroAPI::CompareScalar<int32_t, CMPMODE::EQ>(maskCompare, in_reg, 1, maskCalc);
-                    MicroAPI::GatherMask<int32_t, MicroAPI::GatherMaskMode::STORE_REG>(
-                        dst_reg, calc_index_reg, maskCompare);
-                    MicroAPI::DataCopyUnAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
+                    maskCalc = Reg::UpdateMask<int32_t>(srg0);
+                    Reg::Adds(calc_index_reg, init_index_reg, i * vlInput, maskAll);
+                    Reg::LoadAlign(in_reg, x + i * vlInput);
+                    Reg::Compares<int32_t, CMPMODE::EQ>(maskCompare, in_reg, 1, maskCalc);
+                    Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(dst_reg, calc_index_reg, maskCompare);
+                    Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(y, dst_reg, ureg);
                 }
             }
-            MicroAPI::DataCopyUnAlignPost(y, ureg);
+            Reg::StoreUnAlignPost(y, ureg);
         }
-        return ((MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t));
+        return ((Reg::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t));
     }
 
-    __aicore__ inline void CheckInput(
-        __local_mem__ T* x1, __local_mem__ T* x2, __local_mem__ T* invalidFlag, __local_mem__ T* equalFlag,
-        uint32_t calcLen)
+    __aicore__ inline void CheckInput(__ubuf__ T* x1, __ubuf__ T* x2, __ubuf__ T* invalidFlag, __ubuf__ T* equalFlag,
+                                      uint32_t calcLen)
     {
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<T> x1_reg, x2_reg, one_reg, zero_reg, eq_flag_reg, bool_reg1, bool_reg2, out_eq_reg,
+            Reg::RegTensor<T> x1_reg, x2_reg, one_reg, zero_reg, eq_flag_reg, bool_reg1, bool_reg2, out_eq_reg,
                 out_invalid_reg;
-            MicroAPI::MaskReg maskCompare0, maskCompare1, maskCompare2;
-            MicroAPI::MaskReg maskCalc;
-            MicroAPI::MaskReg maskMerge = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::VL1>();
-            MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::Duplicate(one_reg, 1, maskAll);
-            MicroAPI::Duplicate(zero_reg, 0, maskAll);
-            MicroAPI::Duplicate(out_eq_reg, 0, maskAll);
-            MicroAPI::Duplicate(out_invalid_reg, 0, maskAll);
+            Reg::MaskReg maskCompare0, maskCompare1, maskCompare2;
+            Reg::MaskReg maskCalc;
+            Reg::MaskReg maskMerge = Reg::CreateMask<T, Reg::MaskPattern::VL1>();
+            Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+            Reg::Duplicate(one_reg, 1, maskAll);
+            Reg::Duplicate(zero_reg, 0, maskAll);
+            Reg::Duplicate(out_eq_reg, 0, maskAll);
+            Reg::Duplicate(out_invalid_reg, 0, maskAll);
             for (uint16_t i = 0; i < vLoopT; i++) {
-                maskCalc = MicroAPI::UpdateMask<T>(calcLen);
-                MicroAPI::DataCopy(x1_reg, x1 + i * vlInput);
-                MicroAPI::DataCopy(x2_reg, x2 + i * vlInput);
+                maskCalc = Reg::UpdateMask<T>(calcLen);
+                Reg::LoadAlign(x1_reg, x1 + i * vlInput);
+                Reg::LoadAlign(x2_reg, x2 + i * vlInput);
                 // x1 x2不等的维度标识为true
-                MicroAPI::Compare<T, CMPMODE::NE>(maskCompare0, x1_reg, x2_reg, maskCalc);
+                Reg::Compare<T, CMPMODE::NE>(maskCompare0, x1_reg, x2_reg, maskCalc);
                 // x1 维度值不等于1维度标识为true
-                MicroAPI::CompareScalar<T, CMPMODE::NE>(maskCompare1, x1_reg, 1, maskCalc);
+                Reg::Compares<T, CMPMODE::NE>(maskCompare1, x1_reg, 1, maskCalc);
                 // x2 维度值不等于1维度标识为true
-                MicroAPI::CompareScalar<T, CMPMODE::NE>(maskCompare2, x2_reg, 1, maskCalc);
+                Reg::Compares<T, CMPMODE::NE>(maskCompare2, x2_reg, 1, maskCalc);
                 // maskReg转RegTensor
                 // 可修改为Mask计算
-                MicroAPI::Select(eq_flag_reg, one_reg, zero_reg, maskCompare0);
-                MicroAPI::Select(bool_reg1, one_reg, zero_reg, maskCompare1);
-                MicroAPI::Select(bool_reg2, one_reg, zero_reg, maskCompare2);
+                Reg::Select(eq_flag_reg, one_reg, zero_reg, maskCompare0);
+                Reg::Select(bool_reg1, one_reg, zero_reg, maskCompare1);
+                Reg::Select(bool_reg2, one_reg, zero_reg, maskCompare2);
                 // 将未筛选的置0
-                MicroAPI::Adds(eq_flag_reg, eq_flag_reg, 0, maskCalc);
+                Reg::Adds(eq_flag_reg, eq_flag_reg, 0, maskCalc);
                 // 两次与筛选出(x1 != x2) && (x1 != 1) && (x2 != 1)
-                MicroAPI::And(bool_reg1, bool_reg1, eq_flag_reg, maskCalc);
-                MicroAPI::And(bool_reg2, bool_reg2, bool_reg1, maskCalc);
+                Reg::And(bool_reg1, bool_reg1, eq_flag_reg, maskCalc);
+                Reg::And(bool_reg2, bool_reg2, bool_reg1, maskCalc);
                 // 与之前vl循环的结果Max
-                MicroAPI::Max(out_eq_reg, out_eq_reg, eq_flag_reg, maskAll);
-                MicroAPI::Max(out_invalid_reg, out_invalid_reg, bool_reg2, maskAll);
+                Reg::Max(out_eq_reg, out_eq_reg, eq_flag_reg, maskAll);
+                Reg::Max(out_invalid_reg, out_invalid_reg, bool_reg2, maskAll);
             }
-            MicroAPI::ReduceSum(x1_reg, out_invalid_reg, maskAll);
-            MicroAPI::ReduceSum(x2_reg, out_eq_reg, maskAll);
-            MicroAPI::DataCopy(invalidFlag, x1_reg, maskMerge);
-            MicroAPI::DataCopy(equalFlag, x2_reg, maskMerge);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(x1_reg, out_invalid_reg, maskAll);
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(x2_reg, out_eq_reg, maskAll);
+            Reg::StoreAlign(invalidFlag, x1_reg, maskMerge);
+            Reg::StoreAlign(equalFlag, x2_reg, maskMerge);
         }
     }
 
@@ -200,12 +191,12 @@ public:
         SetFlag<HardEvent::S_V>(4);
         WaitFlag<HardEvent::S_V>(4);
 
-        __local_mem__ T* x1UbAddr = (__local_mem__ T*)x1Ub.GetPhyAddr();
-        __local_mem__ T* x2UbAddr = (__local_mem__ T*)x2Ub.GetPhyAddr();
-        __local_mem__ T* y1UbAddr = (__local_mem__ T*)y1Ub.GetPhyAddr();
-        __local_mem__ T* y2UbAddr = (__local_mem__ T*)y2Ub.GetPhyAddr();
-        __local_mem__ T* invalidFlagUbAddr = (__local_mem__ T*)invalidFlagUb.GetPhyAddr();
-        __local_mem__ T* equalFlagUbAddr = (__local_mem__ T*)equalFlagUb.GetPhyAddr();
+        __ubuf__ T* x1UbAddr = (__ubuf__ T*)x1Ub.GetPhyAddr();
+        __ubuf__ T* x2UbAddr = (__ubuf__ T*)x2Ub.GetPhyAddr();
+        __ubuf__ T* y1UbAddr = (__ubuf__ T*)y1Ub.GetPhyAddr();
+        __ubuf__ T* y2UbAddr = (__ubuf__ T*)y2Ub.GetPhyAddr();
+        __ubuf__ T* invalidFlagUbAddr = (__ubuf__ T*)invalidFlagUb.GetPhyAddr();
+        __ubuf__ T* equalFlagUbAddr = (__ubuf__ T*)equalFlagUb.GetPhyAddr();
 
         CheckInput(x1UbAddr, x2UbAddr, invalidFlagUbAddr, equalFlagUbAddr, tilingData_->maxRank);
         // invalidFlagUb.GetValue Scalar操作依赖CheckInput VF计算完成
@@ -219,7 +210,7 @@ public:
             y2ShapeUb.SetValue(SHAPE_DIM0_IDX, 0);
             SetFlag<HardEvent::S_MTE3>(2);
             WaitFlag<HardEvent::S_MTE3>(2);
-            DataCopyExtParams copyOutShapeParams {1, 2 * sizeof(uint64_t), 0, 0, 0};
+            DataCopyExtParams copyOutShapeParams{1, 2 * sizeof(uint64_t), 0, 0, 0};
             DataCopyPad(this->outShapeGm, y1ShapeUb, copyOutShapeParams);
             DataCopyPad(this->outShapeGm[SHAPE1_GM_IDX], y2ShapeUb, copyOutShapeParams);
             return;
@@ -230,8 +221,8 @@ public:
         if constexpr (IsSameType<T, int64_t>::value) {
             LocalTensor<int32_t> y1UbInt32 = y1Ub.template ReinterpretCast<int32_t>()[tilingData_->ubMaxRank];
             LocalTensor<int32_t> y2UbInt32 = y2Ub.template ReinterpretCast<int32_t>()[tilingData_->ubMaxRank];
-            __local_mem__ int32_t* y1UbInt32Addr = (__local_mem__ int32_t*)y1UbInt32.GetPhyAddr();
-            __local_mem__ int32_t* y2UbInt32Addr = (__local_mem__ int32_t*)y2UbInt32.GetPhyAddr();
+            __ubuf__ int32_t* y1UbInt32Addr = (__ubuf__ int32_t*)y1UbInt32.GetPhyAddr();
+            __ubuf__ int32_t* y2UbInt32Addr = (__ubuf__ int32_t*)y2UbInt32.GetPhyAddr();
             y1Num = CalcReduceAxes(x1UbAddr, y1UbInt32Addr, tilingData_->maxRank);
             y2Num = CalcReduceAxes(x2UbAddr, y2UbInt32Addr, tilingData_->maxRank);
             Cast(y1Ub, y1UbInt32, RoundMode::CAST_NONE, tilingData_->maxRank);
@@ -269,7 +260,7 @@ public:
         y2ShapeUb.SetValue(SHAPE_DIM0_IDX, y2Num);
         SetFlag<HardEvent::S_MTE3>(2);
         WaitFlag<HardEvent::S_MTE3>(2);
-        DataCopyExtParams copyOutShapeParams {1, 2 * sizeof(uint64_t), 0, 0, 0};
+        DataCopyExtParams copyOutShapeParams{1, 2 * sizeof(uint64_t), 0, 0, 0};
         DataCopyPad(this->outShapeGm, y1ShapeUb, copyOutShapeParams);
         DataCopyPad(this->outShapeGm[SHAPE1_GM_IDX], y2ShapeUb, copyOutShapeParams);
     }

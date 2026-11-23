@@ -36,8 +36,7 @@ constexpr int64_t DOUBLE_BUFFER_NUM = 2;
 namespace optiling {
 class BatchNormV3RAWelfordTilingBase : public BatchNormV3RegbaseTilingBase {
 public:
-    explicit BatchNormV3RAWelfordTilingBase(gert::TilingContext* context) : BatchNormV3RegbaseTilingBase(context)
-    {}
+    explicit BatchNormV3RAWelfordTilingBase(gert::TilingContext* context) : BatchNormV3RegbaseTilingBase(context) {}
     ~BatchNormV3RAWelfordTilingBase() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -49,11 +48,9 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (format != FORMAT_NHWC && format != FORMAT_NDHWC) {
-            // NCHW和NCDHW场景中，如果r0是1，也放在RA模版处理
-            if (r0 != 1) {
-                return false;
-            }
+        // 只支持 RA pattern。NHWC / NDHWC 折算后 r0 也是 1，不需要按 format 特判。
+        if (r0 != 1) {
+            return false;
         }
         return true;
     }
@@ -83,7 +80,8 @@ void BatchNormV3RAWelfordTilingBase::SetInputInfo()
 }
 
 // aFactor must be aligned
-ge::graphStatus BatchNormV3RAWelfordTilingBase::BinaryAddTiling(int64_t elemSize, int64_t weightElemSize, int64_t aFactor)
+ge::graphStatus BatchNormV3RAWelfordTilingBase::BinaryAddTiling(int64_t elemSize, int64_t weightElemSize,
+                                                                int64_t aFactor)
 {
     // rFactor
     int64_t runningMeanVarSize = aFactor * static_cast<int64_t>(sizeof(float)) * RUNNING_MEAN_VAR_BUFFER_NUM;
@@ -95,14 +93,13 @@ ge::graphStatus BatchNormV3RAWelfordTilingBase::BinaryAddTiling(int64_t elemSize
     int64_t tmpCountPerR = sizeof(float);
 
     int64_t ubSizeCanUse = aicoreParams_.ubSize - runningMeanVarSize - saveMeanRstdSize - betaGammaSize;
-    OP_CHECK_IF(
-        ubSizeCanUse <= 0, OP_LOGE(context_->GetNodeName(), "ubSizeCanUse is not a positive number."),
-        return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(ubSizeCanUse <= 0, OP_LOGE(context_->GetNodeName(), "ubSizeCanUse is not a positive number."),
+                return ge::GRAPH_PARAM_INVALID);
     int64_t rFactor = ubSizeCanUse / (xSizePerR + ySizePerR + tmpMeanM2PerR + tmpCountPerR);
     rFactor = Ops::Base::FloorAlign(rFactor, RA_BINARY_ADD_THRESHOLD);
     OP_CHECK_IF(rFactor == 0, OP_LOGE(context_->GetNodeName(), "rfactor is 0."), return ge::GRAPH_FAILED);
-    int64_t rFactorAlign =
-        Ops::Base::CeilAlign(static_cast<int64_t>(rFactor * sizeof(float)), blockSize) / sizeof(float);
+    int64_t rFactorAlign = Ops::Base::CeilAlign(static_cast<int64_t>(rFactor * sizeof(float)), blockSize) /
+                           sizeof(float);
     if ((rFactor != rFactorAlign) &&
         ((rFactor * (xSizePerR + ySizePerR + tmpMeanM2PerR) + rFactorAlign * tmpCountPerR) > ubSizeCanUse)) {
         rFactor -= RA_BINARY_ADD_THRESHOLD;
@@ -112,29 +109,17 @@ ge::graphStatus BatchNormV3RAWelfordTilingBase::BinaryAddTiling(int64_t elemSize
     }
     batchNormV3TilingData.set_rFactor(rFactor);
 
-    int64_t binaryQuotient = RA_BINARY_ADD_THRESHOLD;
-    while (binaryQuotient < rFactor) {
-        binaryQuotient *= BINARY_ADD_COEF;
-    }
-    binaryQuotient /= BINARY_ADD_COEF;
+    int64_t binaryQuotient = GetBatchNormV3BinaryQuotient(rFactor, RA_BINARY_ADD_THRESHOLD);
     batchNormV3TilingData.set_binaryAddQuotient(binaryQuotient);
     int64_t binaryAddNum = binaryQuotient / RA_BINARY_ADD_THRESHOLD;
     int64_t binaryAddK = 0;
-    int64_t curBinaryAddNum = 1;
-    while (curBinaryAddNum < binaryAddNum) {
-        binaryAddK++;
-        curBinaryAddNum *= BINARY_ADD_COEF_FOUR;
-    }
-    if (curBinaryAddNum == binaryAddNum) {
-        batchNormV3TilingData.set_binaryAddK(binaryAddK);
-        batchNormV3TilingData.set_binaryAddLast(0);
-    } else if (curBinaryAddNum == binaryAddNum * BINARY_ADD_COEF) {
-        batchNormV3TilingData.set_binaryAddK(binaryAddK - 1);
-        batchNormV3TilingData.set_binaryAddLast(1);
-    } else {
+    int64_t binaryAddLast = 0;
+    if (!GetBatchNormV3BinaryAddParam(binaryAddNum, binaryAddK, binaryAddLast)) {
         OP_LOGE(context_->GetNodeName(), "Binary add calculate error.");
         return ge::GRAPH_FAILED;
     }
+    batchNormV3TilingData.set_binaryAddK(binaryAddK);
+    batchNormV3TilingData.set_binaryAddLast(binaryAddLast);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -175,10 +160,7 @@ ge::graphStatus BatchNormV3RAWelfordTilingBase::DoOpTiling()
     return BinaryAddTiling(elemSize, weightElemSize, aFactor);
 }
 
-uint64_t BatchNormV3RAWelfordTilingBase::GetTilingKey() const
-{
-    return TILINGKEY_RA_WELFORD;
-}
+uint64_t BatchNormV3RAWelfordTilingBase::GetTilingKey() const { return TILINGKEY_RA_WELFORD; }
 
 ge::graphStatus BatchNormV3RAWelfordTilingBase::PostTiling()
 {
@@ -186,12 +168,10 @@ ge::graphStatus BatchNormV3RAWelfordTilingBase::PostTiling()
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(
-        batchNormV3TilingData.GetDataSize() > rawTilingData->GetCapacity(),
-        OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-            batchNormV3TilingData.GetDataSize(), rawTilingData->GetCapacity()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(batchNormV3TilingData.GetDataSize() > rawTilingData->GetCapacity(),
+                OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
+                        batchNormV3TilingData.GetDataSize(), rawTilingData->GetCapacity()),
+                return ge::GRAPH_FAILED);
     batchNormV3TilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(batchNormV3TilingData.GetDataSize());
 

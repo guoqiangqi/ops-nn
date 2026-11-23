@@ -1,17 +1,25 @@
 # aclnnBinaryCrossEntropyWithLogitsBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/sigmoid_cross_entropy_with_logits_grad_v2)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     x    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>     |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -19,7 +27,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBinaryCrossEntropyWithLogitsBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBinaryCrossEntropyWithLogitsBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize(
@@ -72,7 +80,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
         <td>gradOutput（aclTensor*）</td>
         <td>输入</td>
         <td>网络反向传播前一步的梯度值。</td>
-        <td>shape可以<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</td>
+        <td>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>-</td>
@@ -85,7 +93,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
         <td>-</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
-        <td>1-8</td>
+        <td>0-8</td>
         <td>√</td>
       </tr>
       <tr>
@@ -102,7 +110,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
         <td>weightOptional（aclTensor*）</td>
         <td>输入</td>
         <td>二分交叉熵权重。</td>
-        <td><ul><li>shape可以<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</li><li>当weightOptional为空时，会以self的shape创建一个全1的Tensor。</li></ul></td>
+        <td><ul><li>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</li><li>当weightOptional为空时，会以self的shape创建一个全1的Tensor。</li></ul></td>
         <td>与self保持一致</td>
         <td>ND</td>
         <td>-</td>
@@ -112,7 +120,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
         <td>posWeightOptional（aclTensor*）</td>
         <td>输入</td>
         <td>正类的权重。</td>
-        <td><ul><li>shape可以<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</li><li>当posWeightOptional为空时，会以self的shape创建一个全1的Tensor。</li></ul></td>
+        <td><ul><li>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</li><li>当posWeightOptional为空时，会以self的shape创建一个全1的Tensor。</li></ul></td>
         <td>与self保持一致</td>
         <td>ND</td>
         <td>-</td>
@@ -132,7 +140,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
         <td>out（aclTensor*）</td>
         <td>输出</td>
         <td>存储梯度计算结果。</td>
-        <td><a href="../../../docs/zh/context/数据格式.md">数据格式</a>需要与self保持一致。</td>
+        <td><a href="../../../docs/zh/context/data_format.md">数据格式</a>需要与self保持一致。</td>
         <td>与self保持一致</td>
         <td>-</td>
         <td>与self保持一致</td>
@@ -162,7 +170,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -195,10 +203,10 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
       <td>self、target、out的shape不一致。</td>
       </tr>
       <tr>
-      <td>当weightOptional和posWeightOptional不为空指针，其shape不能<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</td>
+      <td>当weightOptional和posWeightOptional不为空指针，其shape不能<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       </tr>
       <tr>
-      <td>gradOutput不能<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast</a>到self的shape。</td>
+      <td>gradOutput不能<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       </tr>
       <tr>
       <td>reduction的值非0,1,2三值之一。</td>
@@ -247,7 +255,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -257,7 +265,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -321,7 +329,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -395,7 +403,7 @@ int main() {
   ret = aclnnBinaryCrossEntropyWithLogitsBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropyWithLogitsBackward failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

@@ -18,19 +18,20 @@
 #include "kernel_operator.h"
 
 namespace SigmoidGrad {
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::MaskReg;
 using AscendC::GlobalTensor;
 using AscendC::LocalTensor;
+using AscendC::TBuf;
 using AscendC::TPipe;
 using AscendC::TQue;
-using AscendC::TBuf;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
 
 // y is float16, dy is float16, z is float16
 class SigmoidGradF16 {
 public:
-    __aicore__ inline SigmoidGradF16() {};
-    __aicore__ inline void Init(GM_ADDR y, GM_ADDR dy, GM_ADDR z, GM_ADDR workspace, const SigmoidGradTilingData* tilingDataPtr, TPipe* pipePtr)
+    __aicore__ inline SigmoidGradF16(){};
+    __aicore__ inline void Init(GM_ADDR y, GM_ADDR dy, GM_ADDR z, GM_ADDR workspace,
+                                const SigmoidGradTilingData* tilingDataPtr, TPipe* pipePtr)
     {
         pipePtr_ = pipePtr;
         tilingDataPtr_ = tilingDataPtr;
@@ -46,8 +47,10 @@ public:
 
     __aicore__ inline void Process()
     {
-        int64_t ubLoopNum = AscendC::GetBlockIdx() == AscendC::GetBlockNum() - 1 ? tilingDataPtr_->ubLoopOfTailBlock : tilingDataPtr_->ubLoopOfFormerBlock;
-        int64_t tailExtent = AscendC::GetBlockIdx() == AscendC::GetBlockNum() - 1 ? tilingDataPtr_->ubTailOfTailBlock : tilingDataPtr_->ubTailOfFormerBlock;
+        int64_t ubLoopNum = AscendC::GetBlockIdx() == AscendC::GetBlockNum() - 1 ? tilingDataPtr_->ubLoopOfTailBlock :
+                                                                                   tilingDataPtr_->ubLoopOfFormerBlock;
+        int64_t tailExtent = AscendC::GetBlockIdx() == AscendC::GetBlockNum() - 1 ? tilingDataPtr_->ubTailOfTailBlock :
+                                                                                    tilingDataPtr_->ubTailOfFormerBlock;
         for (int64_t ubLoopIdx = 0; ubLoopIdx < ubLoopNum; ubLoopIdx += 1) {
             int64_t i0Extent = ubLoopIdx == ubLoopNum - 1 ? tailExtent : tilingDataPtr_->ubFormer;
             CopyIn0(i0Extent, ubLoopIdx);
@@ -65,7 +68,10 @@ private:
         AscendC::DataCopyPadExtParams<half> dataCopyPadExtParams;
         dataCopyExtParams.blockCount = 1;
         dataCopyExtParams.blockLen = i0Extent * sizeof(half);
-        AscendC::DataCopyPad(bufferIn0_[0], inputGmY_[tilingDataPtr_->blockFormer * AscendC::GetBlockIdx() + ubLoopIdx * tilingDataPtr_->ubFormer], dataCopyExtParams, dataCopyPadExtParams);
+        AscendC::DataCopyPad(
+            bufferIn0_[0],
+            inputGmY_[tilingDataPtr_->blockFormer * AscendC::GetBlockIdx() + ubLoopIdx * tilingDataPtr_->ubFormer],
+            dataCopyExtParams, dataCopyPadExtParams);
         queIn0_.EnQue<half>(bufferIn0_);
     }
 
@@ -76,7 +82,10 @@ private:
         AscendC::DataCopyPadExtParams<half> dataCopyPadExtParams;
         dataCopyExtParams.blockCount = 1;
         dataCopyExtParams.blockLen = i0Extent * sizeof(half);
-        AscendC::DataCopyPad(bufferIn1_[0], inputGmDy_[tilingDataPtr_->blockFormer * AscendC::GetBlockIdx() + ubLoopIdx * tilingDataPtr_->ubFormer], dataCopyExtParams, dataCopyPadExtParams);
+        AscendC::DataCopyPad(
+            bufferIn1_[0],
+            inputGmDy_[tilingDataPtr_->blockFormer * AscendC::GetBlockIdx() + ubLoopIdx * tilingDataPtr_->ubFormer],
+            dataCopyExtParams, dataCopyPadExtParams);
         queIn1_.EnQue<half>(bufferIn1_);
     }
 
@@ -85,7 +94,8 @@ private:
         bufferIn0_ = queIn0_.DeQue<half>();
         bufferIn1_ = queIn1_.DeQue<half>();
         bufferOut0_ = queOut0_.AllocTensor<half>();
-        __VEC_SCOPE__ {
+        __VEC_SCOPE__
+        {
             RegTensor<half> vreg0;
             RegTensor<float> vreg1;
             RegTensor<float> vreg2;
@@ -97,27 +107,28 @@ private:
             RegTensor<half> vreg8;
             MaskReg preg0;
             uint32_t size = i0Extent;
-            preg0 = AscendC::MicroAPI::CreateMask<float>();
-            AscendC::MicroAPI::Duplicate<float, AscendC::MicroAPI::MaskMergeMode::ZEROING, float>(vreg2, static_cast<float>(1.0), preg0);
-            uint16_t vfLoopNum = (i0Extent + (AscendC::VECTOR_REG_WIDTH / sizeof(float)) - 1) / 
-                (AscendC::VECTOR_REG_WIDTH / sizeof(float));
-            __local_mem__ half* bufferIn0Addr = (__local_mem__ half *)bufferIn0_.GetPhyAddr();
-            __local_mem__ half* bufferIn1Addr = (__local_mem__ half *)bufferIn1_.GetPhyAddr();
-            __local_mem__ half* bufferOut0Addr = (__local_mem__ half *)bufferOut0_.GetPhyAddr();
+            preg0 = AscendC::Reg::CreateMask<float>();
+            AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(vreg2, static_cast<float>(1.0),
+                                                                                        preg0);
+            uint16_t vfLoopNum = (i0Extent + (AscendC::VECTOR_REG_WIDTH / sizeof(float)) - 1) /
+                                 (AscendC::VECTOR_REG_WIDTH / sizeof(float));
+            __ubuf__ half* bufferIn0Addr = (__ubuf__ half*)bufferIn0_.GetPhyAddr();
+            __ubuf__ half* bufferIn1Addr = (__ubuf__ half*)bufferIn1_.GetPhyAddr();
+            __ubuf__ half* bufferOut0Addr = (__ubuf__ half*)bufferOut0_.GetPhyAddr();
             for (uint16_t i = 0; i < vfLoopNum; i++) {
-                preg0 = AscendC::MicroAPI::UpdateMask<float>(size);
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg5, 
-                    bufferIn1Addr + i * (AscendC::VECTOR_REG_WIDTH / sizeof(float)));
-                AscendC::MicroAPI::Cast<float, half, castTrait0>(vreg6, vreg5, preg0);
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, 
-                    bufferIn0Addr + i * (AscendC::VECTOR_REG_WIDTH / sizeof(float)));
-                AscendC::MicroAPI::Cast<float, half, castTrait0>(vreg1, vreg0, preg0);
-                AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg3, vreg2, vreg1, preg0);
-                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg4, vreg6, vreg3, preg0);
-                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg7, vreg4, vreg1, preg0);
-                AscendC::MicroAPI::Cast<half, float, castTrait1>(vreg8, vreg7, preg0);
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(bufferOut0Addr + 
-                    i * (AscendC::VECTOR_REG_WIDTH / sizeof(float)), vreg8, preg0);
+                preg0 = AscendC::Reg::UpdateMask<float>(size);
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vreg5, bufferIn1Addr + i * (AscendC::VECTOR_REG_WIDTH / sizeof(float)));
+                AscendC::Reg::Cast<float, half, castTrait0>(vreg6, vreg5, preg0);
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vreg0, bufferIn0Addr + i * (AscendC::VECTOR_REG_WIDTH / sizeof(float)));
+                AscendC::Reg::Cast<float, half, castTrait0>(vreg1, vreg0, preg0);
+                AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg3, vreg2, vreg1, preg0);
+                AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg4, vreg6, vreg3, preg0);
+                AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg7, vreg4, vreg1, preg0);
+                AscendC::Reg::Cast<half, float, castTrait1>(vreg8, vreg7, preg0);
+                AscendC::Reg::StoreAlign<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(
+                    bufferOut0Addr + i * (AscendC::VECTOR_REG_WIDTH / sizeof(float)), vreg8, preg0);
             }
         }
         queIn0_.FreeTensor(bufferIn0_);
@@ -131,7 +142,9 @@ private:
         AscendC::DataCopyExtParams dataCopyExtParams;
         dataCopyExtParams.blockCount = 1;
         dataCopyExtParams.blockLen = i0Extent * sizeof(half);
-        AscendC::DataCopyPad(outputGmZ_[tilingDataPtr_->blockFormer * AscendC::GetBlockIdx() + ubLoopIdx * tilingDataPtr_->ubFormer], bufferOut0_[0], dataCopyExtParams);
+        AscendC::DataCopyPad(
+            outputGmZ_[tilingDataPtr_->blockFormer * AscendC::GetBlockIdx() + ubLoopIdx * tilingDataPtr_->ubFormer],
+            bufferOut0_[0], dataCopyExtParams);
         queOut0_.FreeTensor(bufferOut0_);
     }
 
@@ -147,16 +160,12 @@ private:
     LocalTensor<half> bufferIn0_;
     LocalTensor<half> bufferIn1_;
     LocalTensor<half> bufferOut0_;
-    constexpr static AscendC::MicroAPI::CastTrait castTrait0 = {
-        AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    constexpr static AscendC::Reg::CastTrait castTrait0 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
         AscendC::RoundMode::UNKNOWN};
-    constexpr static AscendC::MicroAPI::CastTrait castTrait1 = {
-        AscendC::MicroAPI::RegLayout::ZERO,
-        AscendC::MicroAPI::SatMode::NO_SAT,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT};
+    constexpr static AscendC::Reg::CastTrait castTrait1 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING,
+                                                           AscendC::RoundMode::CAST_RINT};
 };
 
 } // namespace SigmoidGrad

@@ -18,8 +18,25 @@
 #include "op_api/aclnn_util.h"
 #include "ada_layer_norm_quant.h"
 #include "aclnn_ada_layer_norm_quant.h"
+#include "log/log.h"
 
 using namespace op;
+
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -43,8 +60,8 @@ struct AdaLayerNormQuantOutputTensor {
 static constexpr int32_t MIN_X_DIM = 2;
 static constexpr int32_t MAX_X_DIM = 8;
 
-static const std::initializer_list<op::DataType> X_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> X_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16,
+                                                                         op::DataType::DT_BF16};
 
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT8};
 
@@ -55,11 +72,12 @@ static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST = {op:
 
 static bool CheckNotNull(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQuantOutputTensor& outputTensor)
 {
-    OP_CHECK_NULL(inputTensor.x, return false);
-    OP_CHECK_NULL(inputTensor.scale, return false);
-    OP_CHECK_NULL(inputTensor.shift, return false);
-    OP_CHECK_NULL(outputTensor.out, return false);
-    OP_CHECK_NULL(outputTensor.quantScale, return false);
+    OP_CHECK(inputTensor.x != nullptr, ReportNullPointerError(__func__, "inputTensor.x"), return false);
+    OP_CHECK(inputTensor.scale != nullptr, ReportNullPointerError(__func__, "inputTensor.scale"), return false);
+    OP_CHECK(inputTensor.shift != nullptr, ReportNullPointerError(__func__, "inputTensor.shift"), return false);
+    OP_CHECK(outputTensor.out != nullptr, ReportNullPointerError(__func__, "outputTensor.out"), return false);
+    OP_CHECK(outputTensor.quantScale != nullptr, ReportNullPointerError(__func__, "outputTensor.quantScale"),
+             return false);
     return true;
 }
 
@@ -84,7 +102,8 @@ static bool CheckDtypeValid(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerN
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.quantScale, SCALE_DTYPE_SUPPORT_LIST, return false);
     if (outputTensor.quantOffsetOptional != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantOffsetOptional should be nullptr.");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON("aclnnAdaLayerNormQuant", "quantOffsetOptional",
+                                                 "quantOffsetOptional should be nullptr");
         return false;
     }
     return true;
@@ -95,7 +114,8 @@ static bool CheckShape(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQu
     int64_t xDim = inputTensor.x->GetViewShape().GetDimNum();
     OP_CHECK(
         xDim >= MIN_X_DIM && xDim <= MAX_X_DIM,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input x dim num should be between 2 and 8."), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnAdaLayerNormQuant", "x", std::to_string(xDim).c_str(), "between 2 and 8"),
+        return false);
 
     op::Shape xShape = inputTensor.x->GetViewShape();
     op::Shape expectShape1;
@@ -114,7 +134,11 @@ static bool CheckShape(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQu
     expectShape1.AppendDim(H);
     expectShape2.AppendDim(H);
     scaleExpectShape.AppendDim(S);
-    OP_CHECK(B > 0 && S > 0 && H > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x sizes should greater than 0."), return false);
+    OP_CHECK(B > 0 && S > 0 && H > 0,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnAdaLayerNormQuant", "x",
+                                                   op::ToString(inputTensor.x->GetViewShape()).GetString(),
+                                                   "x sizes should be greater than 0"),
+             return false);
 
     op::Shape scaleShape = inputTensor.scale->GetViewShape();
     op::Shape shiftShape = inputTensor.shift->GetViewShape();
@@ -126,16 +150,40 @@ static bool CheckShape(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQu
     }
     op::Shape expectShape = {H};
     if (inputTensor.weightOptional != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.weightOptional, expectShape, return false);
+        OP_CHECK(inputTensor.weightOptional->GetViewShape() == expectShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                     "aclnnAdaLayerNormQuant", "inputTensor.weightOptional",
+                     op::ToString(inputTensor.weightOptional->GetViewShape()).GetString(),
+                     "shape of inputTensor.weightOptional should be the same as expectShape"),
+                 return false);
     }
     if (inputTensor.biasOptional != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.biasOptional, expectShape, return false);
+        OP_CHECK(inputTensor.biasOptional->GetViewShape() == expectShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                     "aclnnAdaLayerNormQuant", "inputTensor.biasOptional",
+                     op::ToString(inputTensor.biasOptional->GetViewShape()).GetString(),
+                     "shape of inputTensor.biasOptional should be the same as expectShape"),
+                 return false);
     }
     if (inputTensor.smoothScalesOptional != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.smoothScalesOptional, expectShape, return false);
+        OP_CHECK(inputTensor.smoothScalesOptional->GetViewShape() == expectShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                     "aclnnAdaLayerNormQuant", "inputTensor.smoothScalesOptional",
+                     op::ToString(inputTensor.smoothScalesOptional->GetViewShape()).GetString(),
+                     "shape of inputTensor.smoothScalesOptional should be the same as expectShape"),
+                 return false);
     }
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor.out, xShape, return false);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor.quantScale, scaleExpectShape, return false);
+    OP_CHECK(outputTensor.out->GetViewShape() == xShape,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnAdaLayerNormQuant", "outputTensor.out",
+                                                   op::ToString(outputTensor.out->GetViewShape()).GetString(),
+                                                   "shape of outputTensor.out should be the same as xShape"),
+             return false);
+    OP_CHECK(outputTensor.quantScale->GetViewShape() == scaleExpectShape,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                 "aclnnAdaLayerNormQuant", "outputTensor.quantScale",
+                 op::ToString(outputTensor.quantScale->GetViewShape()).GetString(),
+                 "shape of outputTensor.quantScale should be the same as scaleExpectShape"),
+             return false);
     return true;
 }
 
@@ -146,14 +194,15 @@ static bool CheckAttr(const char* quantMode)
         mode = std::string(quantMode);
     }
     if (mode != "dynamic") {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantMode only support dynamic.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnAdaLayerNormQuant", "quantMode", mode.c_str(),
+                                              "quantMode only supports dynamic");
         return false;
     }
     return true;
 }
 
-static aclnnStatus CheckParams(
-    AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQuantOutputTensor& outputTensor, const char* quantMode)
+static aclnnStatus CheckParams(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQuantOutputTensor& outputTensor,
+                               const char* quantMode)
 {
     // 1. 检查参数是否为空指针
     CHECK_COND(CheckNotNull(inputTensor, outputTensor), ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
@@ -171,16 +220,16 @@ static aclnnStatus CheckParams(
 }
 }; // namespace
 
-aclnnStatus aclnnAdaLayerNormQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional,
-    const aclTensor* biasOptional, const aclTensor* smoothScalesOptional, double epsilon, const char* quantMode,
-    aclTensor* out, aclTensor* quantScale, aclTensor* quantOffsetOptional, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+aclnnStatus aclnnAdaLayerNormQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* scale, const aclTensor* shift,
+                                                   const aclTensor* weightOptional, const aclTensor* biasOptional,
+                                                   const aclTensor* smoothScalesOptional, double epsilon,
+                                                   const char* quantMode, aclTensor* out, aclTensor* quantScale,
+                                                   aclTensor* quantOffsetOptional, uint64_t* workspaceSize,
+                                                   aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(
-        aclnnAdaLayerNormQuant,
-        DFX_IN(x, scale, shift, weightOptional, biasOptional, smoothScalesOptional, epsilon, quantMode),
-        DFX_OUT(out, quantScale, quantOffsetOptional));
+    L2_DFX_PHASE_1(aclnnAdaLayerNormQuant,
+                   DFX_IN(x, scale, shift, weightOptional, biasOptional, smoothScalesOptional, epsilon, quantMode),
+                   DFX_OUT(out, quantScale, quantOffsetOptional));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);

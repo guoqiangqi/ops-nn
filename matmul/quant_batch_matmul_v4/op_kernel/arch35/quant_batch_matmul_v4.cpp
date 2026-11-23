@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include "../../inc/macro.h"
+
 #define K_MAX_SHAPE_DIM 0
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -61,7 +63,9 @@
 
 #include "quant_batch_matmul_v4_tiling_key.h"
 #include "quant_batch_matmul_v4_tiling_data_apt.h"
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
+#include "quant_batch_matmul_v4_920.h"
+#elif !__FIXED_POINT_ONLY_CUBE_TO_L0C__
 // define DTYPE_X2 should before cmct
 #if CMCT_PRETILE_INT4_INT4_ASYMMETRICAL
 #include "../quant_batch_matmul_v4_tiling_data.h"
@@ -69,9 +73,8 @@
 #include "../quant_batch_matmul_v4_constant.h"
 #include "quant_batch_matmul_v4_pertoken_pergroup.h"
 #else
-#include "cmct_convertor.h"
-#include "quant_batch_matmul_v4_constant.h"
-#include "quant_batch_matmul_v4_perchannel.h"
+#include "quant_batch_matmul_v4_weight_quant_pergroup_blaze.h"
+#include "quant_batch_matmul_v4_weight_quant_mx_blaze.h"
 #include "../../quant_batch_matmul_v3/arch35/qbmm_mix_pertile_cmct.h"
 #endif
 #else
@@ -81,64 +84,44 @@
 using namespace AscendC;
 #endif
 
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
 #if !CMCT_PRETILE_INT4_INT4_ASYMMETRICAL
 using namespace QuantBatchMatmulV4;
-namespace QuantBatchMatmulV4 {
-namespace Arch35 {
-template <class TemplateClass>
-__aicore__ inline void InvokeWeightQuantBmmOpImpl(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
-                                                  GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-                                                  GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace,
-                                                  GM_ADDR tiling)
-{
-    GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
-    if (userWS == nullptr) {
-        return;
-    }
-    AscendC::TPipe tPipe;
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-    GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams, tilingDataIn, tiling);
-    TemplateClass op;
-    op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn,
-            &tPipe);
-    op.Process();
-}
-}  // namespace Arch35
-}  // namespace QuantBatchMatmulV4
 #endif
 #endif
 
 #define QBMM_QUANT_GB_IMPL_CLASS(xLayout, wLayout, yLayout)                                                     \
     do {                                                                                                        \
-        TPipe tPipe;                                                                                            \
         GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);                                                  \
         GET_TILING_DATA(tilingData, tiling);                                                                    \
-        QbmmCmctPertileKernel<                                                                                  \
-            DTYPE_X1, DTYPE_X2, DTYPE_BIAS, float, float, DTYPE_Y, xLayout, wLayout, yLayout, DTYPE_LOC_LOCAL>( \
-            x1, x2, bias, x2_scale, x1_scale, y, userWS, &tilingData, &tPipe);                                  \
+        QbmmCmctPertileKernel<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, float, float, DTYPE_Y, xLayout, wLayout, yLayout, \
+                              DTYPE_LOC_LOCAL>(x1, x2, bias, x2_scale, x1_scale, y, userWS, &tilingData);       \
     } while (0)
 
-template <int TRANS, int QUANT_TYPE, int OPTION_ATTRS, int WEIGHTNZ, int KERNEL_TEMPLATE_TYPE>
-__global__ __aicore__ void quant_batch_matmul_v4(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-    GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+template <int TRANS, int QUANT_TYPE, int OPTION_ATTRS, int WEIGHTNZ, int SCALEBNZ, int KERNEL_TEMPLATE_TYPE>
+__global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                 GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+                                                 GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR x2_table, GM_ADDR y,
+                                                 GM_ADDR workspace, GM_ADDR tiling)
 {
-#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
+    QuantBatchMatmulV4::Arch35::InvokeWeightQuantMatmulOpImpl920<TRANS, QUANT_TYPE, KERNEL_TEMPLATE_TYPE>(
+        x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
+#elif !__FIXED_POINT_ONLY_CUBE_TO_L0C__
 #if CMCT_PRETILE_INT8_INT8_BF16
-    REGISTER_TILING_DEFAULT(qbmmv4_tiling::QuantBatchMatmulV3TilingDataParams);
+    REGISTER_TILING_DEFAULT(qbmmv4_tiling::QuantBatchMatmulV3BasicAPITilingData);
     if constexpr (TRANS == QBMMV4_NOT_TRANS) {
-        QBMM_QUANT_GB_IMPL_CLASS(
-            Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign);
+        QBMM_QUANT_GB_IMPL_CLASS(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor,
+                                 Cmct::Gemm::layout::RowMajorAlign);
     } else if constexpr (TRANS == QBMMV4_ALL_TRANS) {
-        QBMM_QUANT_GB_IMPL_CLASS(
-            Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign);
+        QBMM_QUANT_GB_IMPL_CLASS(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor,
+                                 Cmct::Gemm::layout::RowMajorAlign);
     } else if constexpr (TRANS == QBMMV4_A_TRANS) {
-        QBMM_QUANT_GB_IMPL_CLASS(
-            Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign);
+        QBMM_QUANT_GB_IMPL_CLASS(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor,
+                                 Cmct::Gemm::layout::RowMajorAlign);
     } else if constexpr (TRANS == QBMMV4_B_TRANS) {
-        QBMM_QUANT_GB_IMPL_CLASS(
-            Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign);
+        QBMM_QUANT_GB_IMPL_CLASS(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
+                                 Cmct::Gemm::layout::RowMajorAlign);
     }
 #else
 #if CMCT_PRETILE_INT4_INT4_ASYMMETRICAL
@@ -168,23 +151,19 @@ __global__ __aicore__ void quant_batch_matmul_v4(
         uint64_t offsetB = DequantBmm::Align(x1TotalElems * sizeof(int8_t), ALIGN_SIZE_128);
         uint64_t offsetMMOut = offsetB + DequantBmm::Align(x2TotalElems * sizeof(int8_t), ALIGN_SIZE_128);
         AscendC::QuantBatchMatmulV4Pergroup<int8_t, int8_t, float, float, DTYPE_Y> op;
-        op.Init(
-            userWS + offsetA, userWS + offsetB, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y,
-            userWS + offsetMMOut, tilingData_, &tPipe);
+        op.Init(userWS + offsetA, userWS + offsetB, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset,
+                y, userWS + offsetMMOut, tilingData_, &tPipe);
         op.Process();
         tPipe.Destroy();
     }
 #else
-    REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3TilingDataParams);
-    if (QUANT_TYPE == QBMMV4_PER_GROUP) {
-        constexpr bool isTransA = TRANS == QBMMV4_A_TRANS || TRANS == QBMMV4_ALL_TRANS;
-        constexpr bool isTransB = TRANS == QBMMV4_B_TRANS || TRANS == QBMMV4_ALL_TRANS;
-        QuantBatchMatmulV4::Arch35::InvokeWeightQuantBmmOpImpl<QuantBatchMatmulV4PerChannelKernel<
-            DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_Y, isTransA, isTransB, false, QuantType::PER_GROUP, DTYPE_Y,
-            WEIGHTNZ>>(
+    REGISTER_TILING_DEFAULT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams);
+    if constexpr (QUANT_TYPE == QBMMV4_PER_GROUP) {
+        QuantBatchMatmulV4::Arch35::InvokeWeightQuantPergroupBlaze<WEIGHTNZ>(
             x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
-    } else if (QUANT_TYPE == QBMMV4_MX) {
-        QuantBatchMatmulV4::InvokeKernel<WEIGHTNZ>(KERNEL_PARAMS);
+    } else if constexpr (QUANT_TYPE == QBMMV4_MX) {
+        QuantBatchMatmulV4::Arch35::InvokeWeightQuantMxBlazeSwat<WEIGHTNZ, SCALEBNZ>(
+            x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, y, workspace, tiling);
     }
 #endif
 #endif

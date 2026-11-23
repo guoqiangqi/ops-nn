@@ -27,7 +27,8 @@ template <typename T1, typename T2>
 class MaxPoolGradWithArgmaxV3NCHWScalar {
 public:
     __aicore__ inline MaxPoolGradWithArgmaxV3NCHWScalar(
-        const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWScalarTilingCommonData& tilingData, TPipe& pipe)
+        const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWScalarTilingCommonData& tilingData,
+        TPipe& pipe)
         : tilingData_(tilingData), pipe_(pipe){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y);
     __aicore__ inline void Process();
@@ -36,22 +37,21 @@ private:
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void ProcessPerLoop();
     __aicore__ inline void CopyOut();
-    __aicore__ inline void Compute(
-        LocalTensor<computeType>& yLocal, int64_t argmaxNcActual, int64_t argmaxHActual, int64_t argmaxWActual,
-        int64_t argmaxLoopIndex);
-    __aicore__ inline uint32_t ConvertIndexToUBIndex(int64_t indexValue);
-    __aicore__ inline void ComputeActualOffset(
-        int64_t loopIndex, int64_t& argmaxNcActual, int64_t& argmaxHActual, int64_t& argmaxWActual,
-        int64_t& argmaxGmOffset, int64_t& argmaxNcIndex);
-    __aicore__ inline void CopyInArgmaxGrad(
-        int64_t& argmaxNcActual, int64_t& argmaxHActual, int64_t& argmaxWActual, int64_t& argmaxGmOffset);
-    __aicore__ inline uint32_t ConvertIndexToUBIndex(int64_t indexValue, int64_t innerNcIndex, int64_t argmaxLoopIndex);
-    __aicore__ inline void ComputeActualOffsetTail(
-        int64_t loopIndex, int64_t& argmaxNcActual, int64_t& argmaxHActual, int64_t& argmaxWActual,
-        int64_t& argmaxGmOffset, int64_t& argmaxNcIndex);
-    __aicore__ inline void ComputeActualOffsetNorm(
-        int64_t loopIndex, int64_t& argmaxNcActual, int64_t& argmaxHActual, int64_t& argmaxWActual,
-        int64_t& argmaxGmOffset, int64_t& argmaxNcIndex);
+    __aicore__ inline void Compute(LocalTensor<computeType>& yLocal, int64_t argmaxNcActual, int64_t argmaxHActual,
+                                   int64_t argmaxWActual, int64_t argmaxLoopIndex);
+    __aicore__ inline int32_t ConvertIndexToUBIndex(int64_t indexValue);
+    __aicore__ inline void ComputeActualOffset(int64_t loopIndex, int64_t& argmaxNcActual, int64_t& argmaxHActual,
+                                               int64_t& argmaxWActual, int64_t& argmaxGmOffset, int64_t& argmaxNcIndex);
+    __aicore__ inline void CopyInArgmaxGrad(int64_t& argmaxNcActual, int64_t& argmaxHActual, int64_t& argmaxWActual,
+                                            int64_t& argmaxGmOffset);
+    __aicore__ inline int32_t ConvertIndexToUBIndex(int64_t indexValue, int64_t innerNcIndex, int64_t argmaxLoopIndex);
+    __aicore__ inline void ComputeActualOffsetTail(int64_t loopIndex, int64_t& argmaxNcActual, int64_t& argmaxHActual,
+                                                   int64_t& argmaxWActual, int64_t& argmaxGmOffset,
+                                                   int64_t& argmaxNcIndex);
+    __aicore__ inline void ComputeActualOffsetNorm(int64_t loopIndex, int64_t& argmaxNcActual, int64_t& argmaxHActual,
+                                                   int64_t& argmaxWActual, int64_t& argmaxGmOffset,
+                                                   int64_t& argmaxNcIndex);
+
 private:
     const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWScalarTilingCommonData& tilingData_;
     TPipe& pipe_;
@@ -76,13 +76,13 @@ private:
     bool isTailBlock_ = false;
 };
 template <typename T1, typename T2>
-__aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Init(
-    GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y)
+__aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Init(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax,
+                                                                       GM_ADDR y)
 {
     blockIdx_ = GetBlockIdx();
     argmaxPlaneSize_ = tilingData_.hArgmax * tilingData_.wArgmax;
-    curCoreProcessNum_ =
-        (blockIdx_ + 1 == tilingData_.usedCoreNum) ? tilingData_.tailCoreProcessNum : tilingData_.normalCoreProcessNum;
+    curCoreProcessNum_ = (blockIdx_ + 1 == tilingData_.usedCoreNum) ? tilingData_.tailCoreProcessNum :
+                                                                      tilingData_.normalCoreProcessNum;
     gradGm_.SetGlobalBuffer((__gm__ T1*)grad);
     argmaxGm_.SetGlobalBuffer((__gm__ T2*)argmax);
     yGm_.SetGlobalBuffer((__gm__ T1*)y);
@@ -132,12 +132,10 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ScalarCompute(
     } else {
         wOutputActual_ = tilingData_.wOutputInner;
     }
-    int64_t hArgmaxActualStart = PStart(
-        hAxisIndex_ * tilingData_.hOutputInner, tilingData_.padH, tilingData_.hKernel, tilingData_.dilationH,
-        tilingData_.hStride);
-    int64_t wArgmaxActualStart = PStart(
-        wAxisIndex_ * tilingData_.wOutputInner, tilingData_.padW, tilingData_.wKernel, tilingData_.dilationW,
-        tilingData_.wStride);
+    int64_t hArgmaxActualStart = PStart(hAxisIndex_ * tilingData_.hOutputInner, tilingData_.padH, tilingData_.hKernel,
+                                        tilingData_.dilationH, tilingData_.hStride);
+    int64_t wArgmaxActualStart = PStart(wAxisIndex_ * tilingData_.wOutputInner, tilingData_.padW, tilingData_.wKernel,
+                                        tilingData_.dilationW, tilingData_.wStride);
 
     highAxisArgmaxOffset_ = highAxisIndex_ * tilingData_.highAxisInner * argmaxPlaneSize_;
     hAxisArgmaxOffset_ = hArgmaxActualStart * tilingData_.wArgmax;
@@ -150,15 +148,24 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ComputeActualO
     int64_t& argmaxNcIndex)
 {
     argmaxNcIndex = loopIndex / (tilingData_.argmaxHOuterTail * tilingData_.argmaxWOuterTail);
-    argmaxNcActual =
-        (argmaxNcIndex == (tilingData_.argmaxNcOuterTail - 1) ? tilingData_.argmaxNcTailTail : tilingData_.argmaxNcInnerTail);
+    argmaxNcActual = (argmaxNcIndex == (tilingData_.argmaxNcOuterTail - 1) ? tilingData_.argmaxNcTailTail :
+                                                                             tilingData_.argmaxNcInnerTail);
     int64_t remain = loopIndex - argmaxNcIndex * tilingData_.argmaxHOuterTail * tilingData_.argmaxWOuterTail;
     int64_t argmaxHIndex = remain / tilingData_.argmaxWOuterTail;
-    argmaxHActual =
-        (argmaxHIndex == (tilingData_.argmaxHOuterTail - 1) ? tilingData_.argmaxHTailTail : tilingData_.argmaxHInnerTail);
+    argmaxHActual = (argmaxHIndex == (tilingData_.argmaxHOuterTail - 1) ? tilingData_.argmaxHTailTail :
+                                                                          tilingData_.argmaxHInnerTail);
     int64_t argmaxWIndex = remain - argmaxHIndex * tilingData_.argmaxWOuterTail;
-    argmaxWActual =
-        (argmaxWIndex == (tilingData_.argmaxWOuterTail - 1) ? tilingData_.argmaxWTailTail : tilingData_.argmaxWInnerTail);
+    argmaxWActual = (argmaxWIndex == (tilingData_.argmaxWOuterTail - 1) ? tilingData_.argmaxWTailTail :
+                                                                          tilingData_.argmaxWInnerTail);
+    const int64_t hWindowRows = tilingData_.hArgmax - hAxisArgmaxOffset_ / tilingData_.wArgmax -
+                                argmaxHIndex * tilingData_.argmaxHInnerTail;
+    const int64_t wWindowCols = tilingData_.wArgmax - wAxisArgmaxOffset_ - argmaxWIndex * tilingData_.argmaxWInnerTail;
+    if (argmaxHActual > hWindowRows) {
+        argmaxHActual = hWindowRows;
+    }
+    if (argmaxWActual > wWindowCols) {
+        argmaxWActual = wWindowCols;
+    }
     argmaxGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_ +
                      argmaxNcIndex * tilingData_.argmaxNcInnerTail * tilingData_.hArgmax * tilingData_.wArgmax +
                      argmaxHIndex * tilingData_.argmaxHInnerTail * tilingData_.wArgmax +
@@ -171,15 +178,24 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ComputeActualO
     int64_t& argmaxNcIndex)
 {
     argmaxNcIndex = loopIndex / (tilingData_.argmaxHOuter * tilingData_.argmaxWOuter);
-    argmaxNcActual =
-        (argmaxNcIndex == (tilingData_.argmaxNcOuter - 1) ? tilingData_.argmaxNcTail : tilingData_.argmaxNcInner);
+    argmaxNcActual = (argmaxNcIndex == (tilingData_.argmaxNcOuter - 1) ? tilingData_.argmaxNcTail :
+                                                                         tilingData_.argmaxNcInner);
     int64_t remain = loopIndex - argmaxNcIndex * tilingData_.argmaxHOuter * tilingData_.argmaxWOuter;
     int64_t argmaxHIndex = remain / tilingData_.argmaxWOuter;
-    argmaxHActual =
-        (argmaxHIndex == (tilingData_.argmaxHOuter - 1) ? tilingData_.argmaxHTail : tilingData_.argmaxHInner);
+    argmaxHActual = (argmaxHIndex == (tilingData_.argmaxHOuter - 1) ? tilingData_.argmaxHTail :
+                                                                      tilingData_.argmaxHInner);
     int64_t argmaxWIndex = remain - argmaxHIndex * tilingData_.argmaxWOuter;
-    argmaxWActual =
-        (argmaxWIndex == (tilingData_.argmaxWOuter - 1) ? tilingData_.argmaxWTail : tilingData_.argmaxWInner);
+    argmaxWActual = (argmaxWIndex == (tilingData_.argmaxWOuter - 1) ? tilingData_.argmaxWTail :
+                                                                      tilingData_.argmaxWInner);
+    const int64_t hWindowRows = tilingData_.hArgmax - hAxisArgmaxOffset_ / tilingData_.wArgmax -
+                                argmaxHIndex * tilingData_.argmaxHInner;
+    const int64_t wWindowCols = tilingData_.wArgmax - wAxisArgmaxOffset_ - argmaxWIndex * tilingData_.argmaxWInner;
+    if (argmaxHActual > hWindowRows) {
+        argmaxHActual = hWindowRows;
+    }
+    if (argmaxWActual > wWindowCols) {
+        argmaxWActual = wWindowCols;
+    }
     argmaxGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_ +
                      argmaxNcIndex * tilingData_.argmaxNcInner * tilingData_.hArgmax * tilingData_.wArgmax +
                      argmaxHIndex * tilingData_.argmaxHInner * tilingData_.wArgmax +
@@ -196,7 +212,7 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ComputeActualO
     } else {
         ComputeActualOffsetNorm(loopIndex, argmaxNcActual, argmaxHActual, argmaxWActual, argmaxGmOffset, argmaxNcIndex);
     }
-    return ;
+    return;
 }
 template <typename T1, typename T2>
 __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ProcessPerLoop()
@@ -213,12 +229,33 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ProcessPerLoop
     if (isTailBlock_) {
         currentInnerLoop = tilingData_.argmaxInnerLoopTail;
     }
+    // Precise sync, deferred until just before the first Scalar accumulation writes
+    // yLocal: the Vector zero-fill (Duplicate) must complete before Scalar reads yLocal,
+    // otherwise UB may hold stale data (occasional error). Deferring lets the Vector
+    // zero-fill overlap the preceding setup/CopyIn work.
+    event_t eventVSToCompute = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventVSToCompute);
+    WaitFlag<HardEvent::V_S>(eventVSToCompute);
+    if (tilingData_.hArgmax - hAxisArgmaxOffset_ / tilingData_.wArgmax <= 0 ||
+        tilingData_.wArgmax - wAxisArgmaxOffset_ <= 0) {
+        outputQue_.EnQue(yLocal);
+        CopyOut();
+        return;
+    }
     for (int64_t i = 0; i < currentInnerLoop; i++) {
         ComputeActualOffset(i, argmaxNcActual, argmaxHActual, argmaxWActual, argmaxGmOffset, argmaxNcIndex);
+        if (argmaxHActual <= 0 || argmaxWActual <= 0) {
+            continue;
+        }
         CopyInArgmaxGrad(argmaxNcActual, argmaxHActual, argmaxWActual, argmaxGmOffset);
         Compute(yLocal, argmaxNcActual, argmaxHActual, argmaxWActual, argmaxNcIndex);
     }
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
+        // Precise sync: the Scalar accumulation writes to yLocal must complete before
+        // the Vector Cast reads yLocal, otherwise the cast may consume stale data.
+        event_t eventSVToCast = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventSVToCast);
+        WaitFlag<HardEvent::S_V>(eventSVToCast);
         Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
     }
     outputQue_.EnQue(yLocal);
@@ -226,8 +263,10 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ProcessPerLoop
     return;
 }
 template <typename T1, typename T2>
-__aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::CopyInArgmaxGrad(
-    int64_t& argmaxNcActual, int64_t& argmaxHActual, int64_t& argmaxWActual, int64_t& argmaxGmOffset)
+__aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::CopyInArgmaxGrad(int64_t& argmaxNcActual,
+                                                                                   int64_t& argmaxHActual,
+                                                                                   int64_t& argmaxWActual,
+                                                                                   int64_t& argmaxGmOffset)
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
@@ -266,9 +305,10 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::CopyOut()
     outputQue_.FreeTensor(yLocal);
 }
 template <typename T1, typename T2>
-__aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Compute(
-    LocalTensor<computeType>& yLocal, int64_t argmaxNcActual, int64_t argmaxHActual, int64_t argmaxWActual,
-    int64_t argmaxLoopIndex)
+__aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Compute(LocalTensor<computeType>& yLocal,
+                                                                          int64_t argmaxNcActual, int64_t argmaxHActual,
+                                                                          int64_t argmaxWActual,
+                                                                          int64_t argmaxLoopIndex)
 {
     LocalTensor<T1> gradLocal = gradQue_.DeQue<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.DeQue<T2>();
@@ -277,9 +317,9 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Compute(
     WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
     computeType gradValue;
     int64_t argmaxCountInner = argmaxHActual * argmaxWActual;
-    for(int64_t i = 0; i < argmaxNcActual; i++) {
+    for (int64_t i = 0; i < argmaxNcActual; i++) {
         int64_t argmaxOffsetHigh = i * argmaxCountInner;
-        for(int64_t j = 0; j < argmaxCountInner; j++) {
+        for (int64_t j = 0; j < argmaxCountInner; j++) {
             int64_t indexValue = argmaxLocal.GetValue(argmaxOffsetHigh + j);
             int32_t outputIndexInUB = ConvertIndexToUBIndex(indexValue, i, argmaxLoopIndex);
             if (outputIndexInUB == INVALID_INDEX_VALUE) {
@@ -299,8 +339,9 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Compute(
     return;
 }
 template <typename T1, typename T2>
-__aicore__ inline uint32_t MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ConvertIndexToUBIndex(
-    int64_t indexValue, int64_t innerNcIndex, int64_t argmaxLoopIndex)
+__aicore__ inline int32_t MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ConvertIndexToUBIndex(int64_t indexValue,
+                                                                                           int64_t innerNcIndex,
+                                                                                           int64_t argmaxLoopIndex)
 {
     int64_t curHStartIndex = hAxisIndex_ * tilingData_.hOutputInner;
     int64_t curWStartIndex = wAxisIndex_ * tilingData_.wOutputInner;
@@ -311,14 +352,15 @@ __aicore__ inline uint32_t MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ConvertInd
     int64_t relativeHIndex = indexValue / tilingData_.wOutput;
     int64_t relativeWIndex = indexValue - relativeHIndex * tilingData_.wOutput;
 
-    if (relativeHIndex < curHStartIndex || relativeHIndex > curHEndIndex || relativeWIndex < curWStartIndex ||
-        relativeWIndex > curWEndIndex) {
+    if (relativeHIndex < curHStartIndex || relativeHIndex >= curHEndIndex || relativeWIndex < curWStartIndex ||
+        relativeWIndex >= curWEndIndex) {
         return INVALID_INDEX_VALUE;
     }
+    int64_t ncInnerStride = isTailBlock_ ? tilingData_.argmaxNcInnerTail : tilingData_.argmaxNcInner;
     int32_t ubIndex = (relativeHIndex - curHStartIndex) * wOutputActual_ + (relativeWIndex - curWStartIndex) +
-                      (argmaxLoopIndex * tilingData_.argmaxNcInner + innerNcIndex) * tilingData_.hOutputInner *
+                      (argmaxLoopIndex * ncInnerStride + innerNcIndex) * tilingData_.hOutputInner *
                           tilingData_.wOutputInner;
     return ubIndex;
 }
-} // namespace MaxPoolGradWithArgmaxV3ScalarNameSpace
+} // namespace MaxPoolGradWithArgmaxV3NCHWScalarNameSpace
 #endif

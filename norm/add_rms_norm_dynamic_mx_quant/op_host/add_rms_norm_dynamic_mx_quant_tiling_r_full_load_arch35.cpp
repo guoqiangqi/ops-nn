@@ -29,41 +29,62 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
     // binAdd buffer per row
     uint64_t vlfp32 = vecLengthFP32_;
     uint64_t ubfp32 = ubBlockSize_ / FP32_SIZE;
-    uint64_t binAddBufPerRow = Ops::Base::CeilAlign(
-        Ops::Base::CeilDiv(binAddQuotient_, vlfp32), ubfp32) * FP32_SIZE;
+    uint64_t binAddBufPerRow = Ops::Base::CeilAlign(Ops::Base::CeilDiv(binAddQuotient_, vlfp32), ubfp32) * FP32_SIZE;
 
     // Max_tmp and Half_tmp per row: CeilDiv(R, 32) * B16_SIZE, 32-byte aligned
     uint64_t maxTmpPerRow = Ops::Base::CeilAlign(blockNumInColAxis_ * xDtypeSize_, ubBlockSize_);
     uint64_t halfTmpPerRow = maxTmpPerRow;
 
-    // InQue
+    // InQue (per row)
     uint64_t x1Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t x2Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
+    uint64_t x3Buf = hasX3_ ? DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_) : 0;
 
-    // OutQue
-    uint64_t yBuf = 0;
-    if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
-        yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align, ubBlockSize_);
-    } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-        yBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align / NUM_TWO, ubBlockSize_);
-    }
+    // OutQue: xOut per row; quantY/rstd are rowFactor-dependent fixed costs (handled in CalFixedCost).
+    // The original code used fixed UB_RESERVE constants (1024+1536) to cover the gap between per-row
+    // estimates and actual rowFactor-scaled buffer sizes. CalFixedCost computes the exact cost instead,
+    // avoiding UB overflow when numCol is not aligned to MX_STEP_PROCESS_NUM (256) and rowFactor=1.
     uint64_t xOutBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t mxscaleBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(mxscaleBufPerRow, ubBlockSize_);
-    uint64_t rstdBuf = DOUBLE_BUFFER * FP32_SIZE;
 
-    // TmpBuffer
+    // TmpBuffer (per row)
     uint64_t xTmpBuf = Ops::Base::CeilAlign(R_Align * FP32_SIZE, ubBlockSize_);
     uint64_t binAddBuf = Ops::Base::CeilAlign(binAddBufPerRow, ubBlockSize_);
-    uint64_t xReduceBuff = FP32_SIZE;
 
     uint64_t maxTmpBuf = maxTmpPerRow;
     uint64_t halfTmpBuf = halfTmpPerRow;
 
-    uint64_t total = x1Buf + x2Buf +
-                     yBuf + xOutBuf + mxscaleBuf + rstdBuf +
-                     xTmpBuf + binAddBuf + xReduceBuff + maxTmpBuf + halfTmpBuf;
+    // Per-row total only (excludes rstd/xReduce/quantY which are rowFactor-dependent fixed costs)
+    return x1Buf + x2Buf + x3Buf + xOutBuf + mxscaleBuf + xTmpBuf + binAddBuf + maxTmpBuf + halfTmpBuf;
+}
 
-    return total;
+uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalFixedCost(uint64_t rowFactor)
+{
+    // rstd + xReduce: 3 * CeilAlign(rowFactor, VL_F32) * sizeof(float)
+    // (2 double-buffered rstd queues + 1 xReduce buffer, each CeilAlign(rowFactor, VL_F32) * 4 bytes)
+    uint64_t ceilRf = Ops::Base::CeilAlign(rowFactor, vecLengthFP32_);
+    uint64_t rstdXReduceCost = (DOUBLE_BUFFER + 1) * ceilRf * FP32_SIZE;
+
+    // quantY: matches kernel's quantYBufSize formula exactly
+    // kernel: CeilAlign(CeilDiv(numColAlign * rowFactor [/2 for FP4], MX_STEP_PROCESS_NUM), 4) * MX_STEP_PROCESS_NUM
+    uint64_t mxStepProcessNum = vecLengthFP32_ * FP32_SIZE; // 256 bytes
+    uint64_t quantYElements;
+    if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
+        quantYElements = numColAlign_ * rowFactor;
+    } else {
+        quantYElements = numColAlign_ * rowFactor / NUM_TWO;
+    }
+    uint64_t quantYBufSize = Ops::Base::CeilAlign(Ops::Base::CeilDiv(quantYElements, mxStepProcessNum),
+                                                  static_cast<uint64_t>(NUM_FOUR)) *
+                             mxStepProcessNum;
+    uint64_t quantYCost = DOUBLE_BUFFER * quantYBufSize;
+
+    // Per-row scale temporaries are counted in CalUBTotalSize. The kernel aligns
+    // each complete temporary to one vector register so a masked tail load stays inside UB.
+    uint64_t scaleBaseBytes = Ops::Base::CeilAlign(blockNumInColAxis_ * xDtypeSize_, ubBlockSize_) * rowFactor;
+    uint64_t scalePaddingCost = NUM_TWO * (Ops::Base::CeilAlign(scaleBaseBytes, mxStepProcessNum) - scaleBaseBytes);
+
+    return rstdXReduceCost + quantYCost + scalePaddingCost;
 }
 
 ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
@@ -80,18 +101,31 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
         }
     }
 
-    // Pre-reserve UB for rstd alignment padding
     uint64_t binaryAddElemtMaxLen = vecLengthFP32_ * vecLengthFP32_ * NUM_TWO * NUM_TWO;
 
     uint64_t gammaBuf = Ops::Base::CeilAlign(numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
     uint64_t betaBuf = Ops::Base::CeilAlign(betaFlag_ * numCol_, ubBlockSize_ / gammaDtypeSize_) * gammaDtypeSize_;
-    uint64_t availableUb = maxUbSize_ - UB_RESERVE_FOR_RSTD_ALIGN - UB_RESERVE_FOR_OUTPUT_Y_ALIGN - gammaBuf - betaBuf;
+    uint64_t availableUb = maxUbSize_ - gammaBuf - betaBuf;
+
+    uint64_t perRowCost = CalUBTotalSize();
 
     uint64_t rowFactor = 0;
 
-    // Try R-full-load: find max rowFactor A that fits in UB
     if (availableUb > 0 && numColAlign_ <= binaryAddElemtMaxLen) {
-        rowFactor = availableUb / CalUBTotalSize();
+        // Two-pass: first estimate rowFactor ignoring fixed costs, then compute actual fixed costs and re-estimate
+        uint64_t estRowFactor = availableUb / perRowCost;
+        if (estRowFactor > 0) {
+            uint64_t fixedCost = CalFixedCost(estRowFactor);
+            if (availableUb > fixedCost) {
+                rowFactor = (availableUb - fixedCost) / perRowCost;
+            }
+        }
+    }
+
+    rowFactor = std::min(rowFactor, blockFactor_);
+    // Alignment padding can change after the two-pass estimate; check the exact final budget.
+    while (rowFactor > 0 && rowFactor * perRowCost + CalFixedCost(rowFactor) > availableUb) {
+        --rowFactor;
     }
 
     if (rowFactor < 1) {
@@ -99,10 +133,10 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::SetTilingParams()
         return ge::GRAPH_PARAM_INVALID; // R轴不能全载，继续调下个模板
     }
 
-    rowFactor_ = std::min(rowFactor, blockFactor_);
+    rowFactor_ = rowFactor;
 
-    OP_LOGI(context_->GetNodeName(), "R-full-load: rowFactor=%lu, numCol=%lu, numColAlign=%lu.",
-            rowFactor_, numCol_, numColAlign_);
+    OP_LOGI(context_->GetNodeName(), "R-full-load: rowFactor=%lu, numCol=%lu, numColAlign=%lu.", rowFactor_, numCol_,
+            numColAlign_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -111,12 +145,12 @@ bool AddRmsNormDynamicMxQuantRFullLoadTiling::IsCapable()
     if (Y_SUPPORT_DTYPE_SET.count(yDtype_) == 0) {
         return false;
     }
-    if (numCol_ > FULL_LOAD_R_MAX) {
-        OP_LOGD(
-            context_->GetNodeName(),
-            "FullLoad IsCapable false: numCol=%ld >= fullLoadRMax=%ld, "
-            "binary add rounds increase, recommend SplitR mode.",
-            numCol_, FULL_LOAD_R_MAX);
+    uint64_t fullLoadRMax = DOUBLE_BUFFER * vecLengthFP32_ * vecLengthFP32_ * NUM_TWO;
+    if (numCol_ > fullLoadRMax) {
+        OP_LOGD(context_->GetNodeName(),
+                "FullLoad IsCapable false: numCol=%ld >= fullLoadRMax=%ld, "
+                "binary add rounds increase, recommend SplitR mode.",
+                numCol_, fullLoadRMax);
         return false;
     }
     return true;
@@ -171,62 +205,28 @@ void AddRmsNormDynamicMxQuantRFullLoadTiling::PrintTilingData()
             "TilingData numRow: %lu, numCol: %lu, numColAlign: %lu, "
             "blockFactor: %lu, rowFactor: %lu, binAddQuotient: %lu, "
             "epsilon: %f, avgFactor: %f.",
-            tilingData.numRow, tilingData.numCol, tilingData.numColAlign,
-            tilingData.blockFactor, tilingData.rowFactor, tilingData.binAddQuotient,
-            tilingData.epsilon, tilingData.avgFactor);
+            tilingData.numRow, tilingData.numCol, tilingData.numColAlign, tilingData.blockFactor, tilingData.rowFactor,
+            tilingData.binAddQuotient, tilingData.epsilon, tilingData.avgFactor);
     OP_LOGI(context_->GetNodeName(),
             "TilingData roundMode: %ld, mxBlockSize: %ld, scaleAlg: %ld, "
             "blockNumInColAxis: %ld, dstStrideUbBlocks: %ld, mxScaleSize: %ld, betaFlag: %u, rstdFlag: %u.",
-            tilingData.roundMode, tilingData.mxBlockSize,
-            tilingData.scaleAlg, tilingData.blockNumInColAxis,
-            tilingData.dstStrideUbBlocks, tilingData.mxScaleSize,
-            tilingData.betaFlag, tilingData.rstdFlag);
+            tilingData.roundMode, tilingData.mxBlockSize, tilingData.scaleAlg, tilingData.blockNumInColAxis,
+            tilingData.dstStrideUbBlocks, tilingData.mxScaleSize, tilingData.betaFlag, tilingData.rstdFlag);
 }
 
-ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::PostTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %lu.", usedCoreNum_);
-    context_->SetBlockDim(usedCoreNum_);
-
-    auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(
-        sizeof(tilingData) > rawTilingData->GetCapacity(),
-        OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", sizeof(tilingData),
-            rawTilingData->GetCapacity()),
-        return ge::GRAPH_FAILED);
-    auto capSize = rawTilingData->GetCapacity();
-    void* ptrData = rawTilingData->GetData();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
-    void* ptrStruct = static_cast<void*>(&tilingData);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
-    OP_CHECK_IF(
-        memcpy_s(ptrData, capSize, ptrStruct, sizeof(tilingData)) != 0,
-        OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
-    rawTilingData->SetDataSize(sizeof(tilingData));
-
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = workspaceSize_;
-    return ge::GRAPH_SUCCESS;
+    return PostTilingImpl(static_cast<void*>(&tilingData), sizeof(tilingData));
 }
 
 uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::GetTilingKey() const
 {
-    AddRmsNormDynamicMxQuantTilingKey tilingKey;
-    tilingKey.SetComputeMode(ComputeMode::FULL_LOAD);
-    if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
-        tilingKey.SetYDataType(YDataType::FP8);
-    } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-        tilingKey.SetYDataType(YDataType::FP4);
-    }
-    return tilingKey.GetTilingKey();
+    return GetTilingKeyCommon(ComputeMode::FULL_LOAD);
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AddRmsNormDynamicMxQuant, AddRmsNormDynamicMxQuantRFullLoadTiling, ARND_R_FULL_LOAD_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(AddRmsNormDynamicMxQuant, AddRmsNormDynamicMxQuantRFullLoadTiling,
+                             ARND_R_FULL_LOAD_PRIORITY);
 } // namespace optiling

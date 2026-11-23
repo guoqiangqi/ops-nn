@@ -27,25 +27,24 @@ constexpr int32_t BUFFER_NUM = 2;
 constexpr uint8_t COPY_SPACE_MULTIPLE = 9;
 
 template <typename T>
-class InnerComputer
-{
+class InnerComputer {
 public:
-    __aicore__ inline void Compute(
-        LocalTensor<T>& dataLocal, LocalTensor<T>& outLocal, TQue<QuePosition::VECIN, BUFFER_NUM>& dataCastQueue,
-        TQue<QuePosition::VECIN, BUFFER_NUM>& outCastQueue, T scalarValue, uint32_t maxCastDataCount, int64_t dataCount)
+    __aicore__ inline void Compute(LocalTensor<T>& dataLocal, LocalTensor<T>& outLocal,
+                                   TQue<QuePosition::VECIN, BUFFER_NUM>& dataCastQueue,
+                                   TQue<QuePosition::VECIN, BUFFER_NUM>& outCastQueue, T scalarValue,
+                                   uint32_t maxCastDataCount, int64_t dataCount)
     {
         Power<T, false>(outLocal, dataLocal, scalarValue);
     }
 };
 
 template <>
-class InnerComputer<bfloat16_t>
-{
+class InnerComputer<bfloat16_t> {
 public:
-    __aicore__ inline void Compute(
-        LocalTensor<bfloat16_t>& dataLocal, LocalTensor<bfloat16_t>& outLocal,
-        TQue<QuePosition::VECIN, BUFFER_NUM>& dataCastQueue, TQue<QuePosition::VECIN, BUFFER_NUM>& outCastQueue,
-        float scalarValue, uint32_t maxCastDataCount, int64_t dataCount)
+    __aicore__ inline void Compute(LocalTensor<bfloat16_t>& dataLocal, LocalTensor<bfloat16_t>& outLocal,
+                                   TQue<QuePosition::VECIN, BUFFER_NUM>& dataCastQueue,
+                                   TQue<QuePosition::VECIN, BUFFER_NUM>& outCastQueue, float scalarValue,
+                                   uint32_t maxCastDataCount, int64_t dataCount)
     {
         uint32_t castTimes;
         uint32_t castTimesRemainder;
@@ -62,15 +61,15 @@ public:
 
         if (castTimesRemainder > 0) {
             CopyPerCast(dataLocal, dataCastQueue, maxCastDataCount, castTimes, castTimesRemainder);
-            ComputerPerCast(
-                outLocal, dataCastQueue, outCastQueue, scalarValue, maxCastDataCount, castTimes, castTimesRemainder);
+            ComputerPerCast(outLocal, dataCastQueue, outCastQueue, scalarValue, maxCastDataCount, castTimes,
+                            castTimesRemainder);
         }
     }
 
 private:
-    __aicore__ inline void CopyPerCast(
-        LocalTensor<bfloat16_t>& dataLocal, TQue<QuePosition::VECIN, BUFFER_NUM>& dataCastQueue,
-        uint32_t maxCastDataCount, uint16_t index, int64_t dataCount)
+    __aicore__ inline void CopyPerCast(LocalTensor<bfloat16_t>& dataLocal,
+                                       TQue<QuePosition::VECIN, BUFFER_NUM>& dataCastQueue, uint32_t maxCastDataCount,
+                                       uint16_t index, int64_t dataCount)
     {
         LocalTensor<float> dataCastLocal = dataCastQueue.AllocTensor<float>();
         PipeBarrier<PIPE_V>();
@@ -79,10 +78,10 @@ private:
         dataCastQueue.EnQue(dataCastLocal);
     }
 
-    __aicore__ inline void ComputerPerCast(
-        LocalTensor<bfloat16_t>& outLocal, TQue<QuePosition::VECIN, BUFFER_NUM>& dataCastQueue,
-        TQue<QuePosition::VECIN, BUFFER_NUM>& outCastQueue, float scalarValue, uint32_t maxCastDataCount,
-        uint16_t index, int64_t dataCount)
+    __aicore__ inline void ComputerPerCast(LocalTensor<bfloat16_t>& outLocal,
+                                           TQue<QuePosition::VECIN, BUFFER_NUM>& dataCastQueue,
+                                           TQue<QuePosition::VECIN, BUFFER_NUM>& outCastQueue, float scalarValue,
+                                           uint32_t maxCastDataCount, uint16_t index, int64_t dataCount)
     {
         LocalTensor<float> dataCastLocal = dataCastQueue.DeQue<float>();
         LocalTensor<float> outCastLocal = outCastQueue.AllocTensor<float>();
@@ -103,12 +102,11 @@ private:
 };
 
 template <typename T>
-class ForeachPowScalarListND
-{
+class ForeachPowScalarListND {
 public:
     __aicore__ inline ForeachPowScalarListND(){};
-    __aicore__ inline void Init(
-        GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace, const ForeachCommonTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace,
+                                const ForeachCommonTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -155,8 +153,8 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void ForeachPowScalarListND<T>::Init(
-    GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace, const ForeachCommonTilingData* tilingData)
+__aicore__ inline void ForeachPowScalarListND<T>::Init(GM_ADDR inputs, GM_ADDR scalar, GM_ADDR outputs,
+                                                       GM_ADDR workspace, const ForeachCommonTilingData* tilingData)
 {
     blockIdx = GetBlockIdx();
     inTensorPtr = inputs;
@@ -185,11 +183,11 @@ template <typename T>
 __aicore__ inline void ForeachPowScalarListND<T>::Process()
 {
     for (uint16_t i = tensorStart; i <= tensorEnd; i++) {
-        int64_t cursorStart = 0;
+        int64_t cursorStart_7 = 0;
         int64_t cursorEnd = tensorDataCountList[i] - 1;
         int64_t dataCount = 0;
         if (i == tensorStart) {
-            cursorStart = tensorStartOffset;
+            cursorStart_7 = tensorStartOffset;
         }
         if (i == tensorEnd) {
             cursorEnd = tensorEndOffset;
@@ -201,9 +199,9 @@ __aicore__ inline void ForeachPowScalarListND<T>::Process()
             scalarValue = T(inScalarGM.GetValue(i));
         }
 
-        dataCount = cursorEnd - cursorStart + 1;
-        inTensorGM.SetGlobalBuffer(GetInputTensorAddr(i) + cursorStart);
-        outTensorGM.SetGlobalBuffer(GetOutputTensorAddr(i) + cursorStart);
+        dataCount = cursorEnd - cursorStart_7 + 1;
+        inTensorGM.SetGlobalBuffer(GetInputTensorAddr(i) + cursorStart_7);
+        outTensorGM.SetGlobalBuffer(GetOutputTensorAddr(i) + cursorStart_7);
         SingleTensorProcess(dataCount);
     }
 }

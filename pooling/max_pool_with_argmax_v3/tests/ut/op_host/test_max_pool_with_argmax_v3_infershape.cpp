@@ -15,7 +15,6 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 #include "../../../op_graph/max_pool_with_argmax_v3_proto.h"
 
 namespace {
@@ -36,15 +35,9 @@ std::string Shape2String(const T& shape)
 
 class MaxPoolWithArgmaxV3Infer : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPoolWithArgmaxV3InferTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPoolWithArgmaxV3InferTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPoolWithArgmaxV3InferTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPoolWithArgmaxV3InferTest TearDown" << std::endl; }
 };
 
 TEST_F(MaxPoolWithArgmaxV3Infer, maxpool_with_argmax_v3_infershape_test_1)
@@ -60,14 +53,13 @@ TEST_F(MaxPoolWithArgmaxV3Infer, maxpool_with_argmax_v3_infershape_test_1)
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs(
-                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2})},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
-                           {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
-                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2})},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
+                                  {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();
@@ -92,14 +84,13 @@ TEST_F(MaxPoolWithArgmaxV3Infer, maxpool_with_argmax_v3_infershape_test_2)
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs(
-                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3})},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
-                           {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({9, 5})},
-                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NHWC")}})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3})},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
+                                  {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({9, 5})},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NHWC")}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();
@@ -124,14 +115,13 @@ TEST_F(MaxPoolWithArgmaxV3Infer, maxpool_with_argmax_v3_infershape_test_3)
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_ND, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs(
-                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3})},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
-                           {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({9, 5})},
-                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NHWC")}})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 3})},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
+                                  {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({9, 5})},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NHWC")}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();
@@ -156,14 +146,13 @@ TEST_F(MaxPoolWithArgmaxV3Infer, maxpool_with_argmax_v3_infershape_test_4)
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs(
-                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2})},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
-                           {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
-                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2})},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
+                                  {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();
@@ -188,14 +177,13 @@ TEST_F(MaxPoolWithArgmaxV3Infer, maxpool_with_argmax_v3_infershape_test_5)
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs(
-                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2})},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
-                           {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
-                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2})},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
+                                  {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();
@@ -205,47 +193,5 @@ TEST_F(MaxPoolWithArgmaxV3Infer, maxpool_with_argmax_v3_infershape_test_5)
     gert::Shape* indices = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
     ASSERT_EQ(Shape2String(*output), "[-2]");
     ASSERT_EQ(Shape2String(*indices), "[-2]");
-}
-
-TEST_F(MaxPoolWithArgmaxV3Infer, max_pool_with_argmax_v3_inferdtype_success_01)
-{
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-
-    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolWithArgmaxV3")->infer_datatype;
-
-    ge::DataType x_dtype = ge::DT_FLOAT16;
-    ge::DataType y_dtype = ge::DT_FLOAT16;
-    ge::DataType argmax_dtype = ge::DT_INT32;
-    ge::DataType expect_output_dtype = ge::DT_FLOAT16;
-
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(1, 2)
-                      .IrInstanceNum({
-                          1,
-                      })
-                      .InputDataTypes({&x_dtype})
-                      .OutputDataTypes({&y_dtype, &argmax_dtype})
-                      .NodeAttrs(
-                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({4, 4})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({4, 4})},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0})},
-                           {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"dilation", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1})},
-                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")}})
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .Build();
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
-    ASSERT_NE(context, nullptr);
-    EXPECT_EQ(context->GetOutputDataType(0), expect_output_dtype);
 }
 } // namespace

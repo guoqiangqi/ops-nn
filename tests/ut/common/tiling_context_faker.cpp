@@ -9,6 +9,7 @@
  */
 
 #include "tiling_context_faker.h"
+#include <algorithm>
 
 namespace gert {
 TilingContextFaker& TilingContextFaker::operator=(TilingContextFaker&& faker)
@@ -17,8 +18,7 @@ TilingContextFaker& TilingContextFaker::operator=(TilingContextFaker&& faker)
     return *this;
 }
 
-TilingContextFaker::TilingContextFaker(TilingContextFaker&& faker) : KernelRunContextHolder(std::move(faker))
-{}
+TilingContextFaker::TilingContextFaker(TilingContextFaker&& faker) : KernelRunContextHolder(std::move(faker)) {}
 
 TilingContextFaker& TilingContextFaker::SetOpType(const std::string opType)
 {
@@ -35,8 +35,8 @@ TilingContextFaker& TilingContextFaker::NodeIoNum(size_t inputNum, size_t output
     return *this;
 }
 
-TilingContextFaker& TilingContextFaker::IrInstanceNum(
-    const std::vector<uint32_t>& inputInstanceNum, const std::vector<uint32_t>& outputInstanceNum)
+TilingContextFaker& TilingContextFaker::IrInstanceNum(const std::vector<uint32_t>& inputInstanceNum,
+                                                      const std::vector<uint32_t>& outputInstanceNum)
 {
     inputInstanceNum_ = inputInstanceNum;
     outputInstanceNum_ = outputInstanceNum;
@@ -55,8 +55,8 @@ TilingContextFaker& TilingContextFaker::IrInstanceNum(const std::vector<uint32_t
     return *this;
 }
 
-TilingContextFaker& TilingContextFaker::NodeInputTd(
-    int32_t index, ge::DataType dtype, ge::Format originFormat, ge::Format storageFormat)
+TilingContextFaker& TilingContextFaker::NodeInputTd(int32_t index, ge::DataType dtype, ge::Format originFormat,
+                                                    ge::Format storageFormat)
 {
     int32_t lowTensorIdx = 0;
     int32_t highTensorIdx = 0;
@@ -89,8 +89,8 @@ TilingContextFaker& TilingContextFaker::NodeInputTd(
     return *this;
 }
 
-TilingContextFaker& TilingContextFaker::NodeOutputTd(
-    int32_t index, ge::DataType dtype, ge::Format originFormat, ge::Format storageFormat)
+TilingContextFaker& TilingContextFaker::NodeOutputTd(int32_t index, ge::DataType dtype, ge::Format originFormat,
+                                                     ge::Format storageFormat)
 {
     // 暂时没有输出TensorList的场景
     while (outputTensors_.size() <= index) {
@@ -260,10 +260,16 @@ TilingContextFaker& TilingContextFaker::DeterministicInfo(int32_t deterministicI
     return *this;
 }
 
+TilingContextFaker& TilingContextFaker::DeterministicLevelInfo(int32_t deterministicLevel)
+{
+    OpTilingContextBuilder::DeterministicLevel(deterministicLevel);
+    return *this;
+}
+
 TilingContextFaker& TilingContextFaker::ConstInput(
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>>& constTensors)
 {
-    for (auto& constPair: constTensors) {
+    for (auto& constPair : constTensors) {
         while (inputTensors_.size() <= constPair.first) {
             inputTensors_.emplace_back(Tensor());
         }
@@ -300,7 +306,10 @@ KernelRunContextHolder TilingContextFaker::Build()
     std::vector<Tensor*> inputTensorsPtr;
     bool inputPacked = std::find(inputInstanceNum_.begin(), inputInstanceNum_.end(), 0) != inputInstanceNum_.end();
     for (size_t idx = 0; idx < inputTensors_.size(); ++idx) {
-        if (inputPacked || inputInstanceNumPacked_[idx] > 0) {
+        // idx >= inputInstanceNumPacked_.size()的场景为动态输入展开后的额外实例，必须传入context，
+        // 否则ComputeNodeInfo中声明的inputs_num_与实际传入的tensor个数不一致，
+        // 导致GetPlatformInfo/GetCompileInfo按inputs_num_+outputs_num_计算slot索引时越界返回空指针
+        if (inputPacked || idx >= inputInstanceNumPacked_.size() || inputInstanceNumPacked_[idx] > 0) {
             inputTensorsPtr.push_back(&(inputTensors_[idx]));
         }
     }

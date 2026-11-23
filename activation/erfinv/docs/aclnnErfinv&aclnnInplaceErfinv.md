@@ -1,21 +1,29 @@
 # aclnnErfinv&aclnnInplaceErfinv
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/erfinv)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能: erfinv是高斯误差函数erf的反函数。返回输入Tensor中每个元素对应在标准正态分布函数的分位数。
+- 接口功能：erfinv是高斯误差函数erf的反函数。返回输入Tensor中每个元素对应在标准正态分布函数的分位数。
 - 计算公式：
 
   $$
@@ -28,7 +36,7 @@
 - aclnnErfinv和aclnnInplaceErfinv实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
   - aclnnErfinv：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceErfinv：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
-- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnErfinvGetWorkspaceSize”或者“aclnnInplaceErfinvGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnErfinv”或者“aclnnInplaceErfinv”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnErfinvGetWorkspaceSize”或者“aclnnInplaceErfinvGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnErfinv”或者“aclnnInplaceErfinv”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnErfinvGetWorkspaceSize(
@@ -64,7 +72,7 @@ aclnnStatus aclnnInplaceErfinv(
 ## aclnnErfinvGetWorkspaceSize
 
 - **参数说明：**
-  
+
   <table style="undefined;table-layout: fixed; width: 1370px"><colgroup>
   <col style="width: 271px">
   <col style="width: 115px">
@@ -101,8 +109,8 @@ aclnnStatus aclnnInplaceErfinv(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>erfinv计算的出参。对应计算公式中的y。</td>
-      <td>shape需要与self一致。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td><ul><li>shape需要与self一致。</li><li>out需为浮点类型。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16、DOUBLE</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -128,15 +136,17 @@ aclnnStatus aclnnInplaceErfinv(
       <td>-</td>
     </tr>
   </tbody>
-  </table>  
-   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+  </table>
+   <!-- npu="910" id7 -->
+   - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+   <!-- end id7 -->
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -156,8 +166,8 @@ aclnnStatus aclnnInplaceErfinv(
       <td>传入的self或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>self和out的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -209,7 +219,7 @@ aclnnStatus aclnnInplaceErfinv(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnInplaceErfinvGetWorkspaceSize
 
@@ -268,15 +278,17 @@ aclnnStatus aclnnInplaceErfinv(
       <td>-</td>
     </tr>
   </tbody>
-  </table>  
-   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+  </table>
+   <!-- npu="910" id8 -->
+   - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+   <!-- end id8 -->
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -296,8 +308,8 @@ aclnnStatus aclnnInplaceErfinv(
       <td>传入的selfRef是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>selfRef的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -346,7 +358,7 @@ aclnnStatus aclnnInplaceErfinv(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -355,7 +367,7 @@ aclnnStatus aclnnInplaceErfinv(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -432,8 +444,8 @@ int main() {
   void* outDeviceAddr = nullptr;
   aclTensor* self = nullptr;
   aclTensor* out = nullptr;
-  std::vector<float> selfHostData = {0, 1.123, -2.001, 303.45, 40009, -50.1234, 60.666, -7.6543,
-                                     8000, -9.009, 1024, -11.23345, 12, 1356, -14.99, -15.34023};
+  std::vector<float> selfHostData = {-0.95, -0.5, -0.1, 0.0, 0.1, 0.3, 0.5, 0.7,
+                                     0.9, 0.99, -0.3, 0.25, -0.8, 0.6, -0.2, 0.45};
   std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
   // 创建self aclTensor
@@ -443,7 +455,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnErfinv第一段接口
@@ -473,7 +485,7 @@ int main() {
   }
 
   // 以下3-5为aclnnInplaceErfinv调用示例
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t inplaceWorkspaceSize = 0;
   aclOpExecutor* inplaceExecutor;
   // 调用aclnnInplaceErfinv第一段接口
@@ -483,7 +495,7 @@ int main() {
   void* inplaceWorkspaceAddr = nullptr;
   if (inplaceWorkspaceSize > 0) {
     ret = aclrtMalloc(&inplaceWorkspaceAddr, inplaceWorkspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnInplaceErfinv第二段接口
   ret = aclnnInplaceErfinv(inplaceWorkspaceAddr, inplaceWorkspaceSize, inplaceExecutor, stream);

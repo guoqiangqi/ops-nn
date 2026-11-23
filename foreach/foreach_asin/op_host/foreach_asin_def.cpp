@@ -16,7 +16,7 @@
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {
-class ForeachAsin: public OpDef {
+class ForeachAsin : public OpDef {
 public:
     explicit ForeachAsin(const char* name) : OpDef(name)
     {
@@ -35,6 +35,7 @@ public:
             .UnknownShapeFormat(format_list)
             .AutoContiguous();
         this->AICore().AddConfig("ascend950");
+        this->AICore().AddConfig("ascend350");
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");
 

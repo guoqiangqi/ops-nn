@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -17,7 +17,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -30,7 +30,8 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
-#include "index/gather_v2/op_api/gather_v2.h"
+#include "index/index_check/op_api/index_check.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 /* AdvancedIndex operator's flow as:
  *      self          indexed_sizes     indexed_strides     indices_0                 indices_1   ...
@@ -90,9 +91,15 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BOOL,   op::DataType::DT_INT8,    op::DataType::DT_UINT8, op::DataType::DT_BF16,
     op::DataType::DT_DOUBLE, op::DataType::DT_INT16};
 
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_REGBASE = {
+    op::DataType::DT_FLOAT,  op::DataType::DT_FLOAT16, op::DataType::DT_INT64,    op::DataType::DT_INT32,
+    op::DataType::DT_BOOL,   op::DataType::DT_INT8,    op::DataType::DT_UINT8,    op::DataType::DT_BF16,
+    op::DataType::DT_DOUBLE, op::DataType::DT_INT16,   op::DataType::DT_COMPLEX64};
+
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_REGBASE = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64, op::DataType::DT_INT32,
-    op::DataType::DT_BOOL,  op::DataType::DT_INT8,    op::DataType::DT_UINT8, op::DataType::DT_BF16};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT64,
+    op::DataType::DT_INT32, op::DataType::DT_BOOL,    op::DataType::DT_INT8,
+    op::DataType::DT_UINT8, op::DataType::DT_BF16,    op::DataType::DT_COMPLEX64};
 
 static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT64, op::DataType::DT_INT32, op::DataType::DT_BOOL};
@@ -110,15 +117,19 @@ static bool CheckPtrValid(const aclTensor* self, const aclTensorList* indices, c
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensorList* indices, const aclTensor* out)
 {
-    bool bf16Invalid = op::GetCurrentPlatformInfo().GetSocVersion() < op::SocVersion::ASCEND910B &&
-                       self->GetDataType() == op::DataType::DT_BF16;
+    bool bf16Invalid = false;
+    auto bf16CurArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (bf16CurArch != Ops::Base::DAV_2201 && !Ops::NN::AclnnUtil::IsRegbase(bf16CurArch)) {
+        bf16Invalid = (self->GetDataType() == op::DataType::DT_BF16);
+    }
     if (bf16Invalid) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self not implemented for DT_BF16, when SocVersion is less than ASCEND910B.");
         return false;
     }
     OP_CHECK_DTYPE_NOT_MATCH(self, out->GetDataType(), return false);
-    // 检查数据类型
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
+    // 检查数据类型，按芯片选用不同的支持列表
+    const auto& dtypeSupportList = Ops::NN::AclnnUtil::IsRegbase() ? DTYPE_SUPPORT_LIST_REGBASE : DTYPE_SUPPORT_LIST;
+    OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
 
     for (size_t i = 0; i < indices->Size(); i++) {
         if ((*indices)[i]->GetViewShape().GetShapeSize() != 0) {
@@ -132,18 +143,18 @@ static bool CheckFormat(const aclTensor* self, const aclTensorList* indices, con
 {
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(self->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self don't support private format.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self doesn't support private format.");
         return false;
     }
 
     if (op::IsPrivateFormat(out->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out don't support private format.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out doesn't support private format.");
         return false;
     }
 
     for (size_t i = 0; i < indices->Size(); i++) {
         if (op::IsPrivateFormat((*indices)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices don't support private format.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices doesn't support private format.");
             return false;
         }
     }
@@ -162,9 +173,8 @@ static void CheckShape(const aclTensor* self, const aclTensorList* indices)
     }
     bool indicesSizeInvalid = (selfDimNum > 0 && indicesSize > selfDimNum);
     if (indicesSizeInvalid) {
-        OP_LOGW(
-            "indices size must not greater than self dim nums, bug got indices size %zu and self dim nums %zu",
-            indicesSize, selfDimNum);
+        OP_LOGW("indices size must not be greater than self dim nums, but got indices size %zu and self dim nums %zu",
+                indicesSize, selfDimNum);
     }
 }
 
@@ -231,14 +241,52 @@ static const inline std::initializer_list<DataType>& GetAicoreSupportDtypeList()
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return AICORE_DTYPE_SUPPORT_LIST_REGBASE;
-    } else if (curArch == NpuArch::DAV_2201) {
+    } else if (curArch == Ops::Base::DAV_2201) {
         return AICORE_DTYPE_SUPPORT_LIST_910B;
     }
     return AICORE_DTYPE_SUPPORT_LIST;
 }
 
-bool check_index_aicore(
-    const aclTensor* self, const FVector<const aclTensor*, 8>& indices, const FVector<int64_t, 8>& masks)
+static bool IndicesBroadcastable(const FVector<const aclTensor*, 8>& indices)
+{
+    size_t maxRank = 0;
+    for (size_t idx = 0; idx < indices.size(); idx++) {
+        maxRank = std::max(maxRank, indices[idx]->GetViewShape().GetDimNum());
+    }
+    if (maxRank > MAX_DIM_LEN) {
+        return false;
+    }
+    for (size_t d = 0; d < maxRank; d++) {
+        int64_t target = -1;
+        for (size_t idx = 0; idx < indices.size(); idx++) {
+            size_t rank = indices[idx]->GetViewShape().GetDimNum();
+            int64_t alignedDim = static_cast<int64_t>(d) + static_cast<int64_t>(rank) - static_cast<int64_t>(maxRank);
+            int64_t dim = (alignedDim < 0) ? 1 : indices[idx]->GetViewShape().GetDim(alignedDim);
+            if (dim == 1) {
+                continue;
+            }
+            if (target == -1) {
+                target = dim;
+            } else if (dim != target) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static bool IndicesAllSameShape(const FVector<const aclTensor*, 8>& indices)
+{
+    for (size_t idx = 1; idx < indices.size(); idx++) {
+        if (indices[idx]->GetViewShape() != indices[idx - 1]->GetViewShape()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool check_index_aicore(const aclTensor* self, const FVector<const aclTensor*, 8>& indices,
+                        const FVector<int64_t, 8>& masks)
 {
     // indices don't support bool
     for (size_t idx = 0; idx < indices.size(); idx++) {
@@ -247,9 +295,11 @@ bool check_index_aicore(
         }
     }
 
-    // indices must have same shape
-    for (size_t idx = 1; idx < indices.size(); idx++) {
-        if (indices[idx]->GetViewShape() != indices[idx - 1]->GetViewShape()) {
+    if (!IndicesAllSameShape(indices)) {
+        if (!Ops::NN::AclnnUtil::IsRegbase()) {
+            return false;
+        }
+        if (!IndicesBroadcastable(indices)) {
             return false;
         }
     }
@@ -269,19 +319,17 @@ bool check_index_aicore(
         }
     }
 
-    bool dataSizeInvalid =
-        ((curArch != NpuArch::DAV_2201 &&
-          (!isRegbase)) &&
-         self->GetViewShape().GetDimNum() == indices.size() &&
-         indices[0]->GetViewShape().GetShapeSize() > DATA_LIMIT_MULTI_INDEX);
+    bool dataSizeInvalid = ((curArch != Ops::Base::DAV_2201 && (!isRegbase)) &&
+                            self->GetViewShape().GetDimNum() == indices.size() &&
+                            indices[0]->GetViewShape().GetShapeSize() > DATA_LIMIT_MULTI_INDEX);
     if (dataSizeInvalid) {
         return false;
     }
     return true;
 }
 
-static op::ShapeVector GetTransposedOutputShape(
-    const FVector<const aclTensor*, 8>& allDefinedIndices, const aclTensor* self, int64_t masksNum, int64_t indicesNum)
+static op::ShapeVector GetTransposedOutputShape(const FVector<const aclTensor*, 8>& allDefinedIndices,
+                                                const aclTensor* self, int64_t masksNum, int64_t indicesNum)
 {
     // construct output shape after transpose
     op::ShapeVector transposedOutputShape;
@@ -326,6 +374,18 @@ static bool IsUseNonContiguous(const aclTensor* self, const aclTensorList* indic
     if (allDefinedIndices.size() <= 1) {
         return false;
     }
+    // broadcast + non-continuous view: dim<=4 -> nocon_broadcast (view passthrough); dim>4 -> Contiguous then broadcast
+    if (!IndicesAllSameShape(allDefinedIndices)) {
+        size_t maxRank = 0;
+        for (auto* t : allDefinedIndices) {
+            maxRank = std::max(maxRank, t->GetViewShape().GetDimNum());
+        }
+        bool dimsOk = self->GetViewShape().GetDimNum() <= DIM_BOUND_NON_CONTIGUOUS &&
+                      maxRank <= DIM_BOUND_NON_CONTIGUOUS && allDefinedIndices.size() <= DIM_BOUND_NON_CONTIGUOUS;
+        if (!dimsOk) {
+            return false;
+        }
+    }
     bool selfIsNonContiguous = !IsContiguous(self);
     bool isContiguous = !selfIsNonContiguous && !existIndicesNonContiguous;
     if (isContiguous) {
@@ -334,7 +394,8 @@ static bool IsUseNonContiguous(const aclTensor* self, const aclTensorList* indic
     return check_index_aicore(self, allDefinedIndices, masks);
 }
 
-IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* executor, bool isNonContiguous){
+IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* executor, bool isNonContiguous)
+{
     IndicesInfo indicesInfo;
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
     // 封装输入输出Tensor
@@ -344,9 +405,9 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
         if (curIndice->GetViewShape().GetShapeSize() != 0) {
             indicesInfo.indicesNum += 1;
             if (isNonContiguous) {
-                auto indexNonContiguous = executor->CreateView(
-                    curIndice, curIndice->GetViewShape(), curIndice->GetStorageShape(), curIndice->GetViewStrides(),
-                    curIndice->GetViewOffset());
+                auto indexNonContiguous = executor->CreateView(curIndice, curIndice->GetViewShape(),
+                                                               curIndice->GetStorageShape(),
+                                                               curIndice->GetViewStrides(), curIndice->GetViewOffset());
                 indicesInfo.allDefinedIndices.emplace_back(indexNonContiguous);
             } else {
                 auto indexContiguous = l0op::Contiguous(curIndice, executor);
@@ -359,12 +420,17 @@ IndicesInfo ProcessIndicesAndMasks(const aclTensorList* indices, aclOpExecutor* 
         indicesInfo.masksNum += 1;
     }
 
-    indicesInfo.indicesDim = indicesInfo.indicesNum > 0 ? indicesInfo.allDefinedIndices[0]->GetViewShape().GetDimNum() : 0UL;
+    indicesInfo.indicesDim = 0;
+    for (size_t i = 0; i < indicesInfo.allDefinedIndices.size(); i++) {
+        indicesInfo.indicesDim = std::max(indicesInfo.indicesDim,
+                                          indicesInfo.allDefinedIndices[i]->GetViewShape().GetDimNum());
+    }
     OP_LOGI("masksNum is %zu, indicesNum is %zu", indicesInfo.masksNum, indicesInfo.indicesNum);
     return indicesInfo;
 }
 
-ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesInfo& indicesInfo){
+ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesInfo& indicesInfo)
+{
     ChooseInfo chooseInfo;
     size_t xDim = self->GetViewShape().GetDimNum();
     auto indicesDim = indicesInfo.indicesDim;
@@ -379,11 +445,11 @@ ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesIn
     for (size_t i = indicesInfo.masks.size(); i < self->GetViewShape().GetDimNum(); i++) {
         int64_t dim = self->GetViewShape().GetDim(i);
         if (dim < 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GetDim returns negative value");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GetDim returns negative value %ld at dim %zu", dim, i);
             return chooseInfo;
         }
         if (tailSize > SIZE_MAX / static_cast<size_t>(dim)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tailSize overflow detected");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tailSize overflow detected, tailSize is %zu, dim is %ld", tailSize, dim);
             return chooseInfo;
         }
         tailSize = tailSize * static_cast<size_t>(dim);
@@ -393,19 +459,23 @@ ChooseInfo CalculateOutputShapeAndTransposeFlag(const aclTensor* self, IndicesIn
     chooseInfo.isAicore = check_index_aicore(self, indicesInfo.allDefinedIndices, indicesInfo.masks);
     // small tail size will use transpose
     bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
-    chooseInfo.isNeedTranspose = chooseInfo.isAicore && indicesInfo.masksNum > indicesInfo.indicesNum && chooseInfo.tailSize < TAIL_SIZE_LIMIT && !isRegbase;
+    chooseInfo.isNeedTranspose = chooseInfo.isAicore && indicesInfo.masksNum > indicesInfo.indicesNum &&
+                                 chooseInfo.tailSize < TAIL_SIZE_LIMIT && !isRegbase &&
+                                 IndicesAllSameShape(indicesInfo.allDefinedIndices);
     if (chooseInfo.isNeedTranspose) {
         indicesInfo.masks.clear();
         for (int64_t i = 0; i < indicesInfo.indicesNum; i++) {
-           indicesInfo.masks.emplace_back(1);
+            indicesInfo.masks.emplace_back(1);
         }
     }
     return chooseInfo;
 }
 
-const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const IndicesInfo& indicesInfo, const ChooseInfo& chooseInfo, aclOpExecutor* executor) {
+const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const IndicesInfo& indicesInfo,
+                            const ChooseInfo& chooseInfo, aclOpExecutor* executor)
+{
     const aclTensor* selfContiguous = nullptr;
-    if (!chooseInfo.isNonContiguous){
+    if (!chooseInfo.isNonContiguous) {
         selfContiguous = l0op::Contiguous(self, executor);
         CHECK_RET(selfContiguous != nullptr, nullptr);
     }
@@ -427,40 +497,41 @@ const aclTensor* CallKernel(const aclTensor* self, const aclTensor* out, const I
         auto indicesDimNum = indicesInfo.allDefinedIndices[0]->GetViewShape().GetDimNum();
         auto perm = GetPerm(indicesInfo.masksNum, indicesInfo.indicesNum, selfDimNum, executor);
         selfContiguous = l0op::Transpose(selfContiguous, perm, executor);
-        opOut = l0op::IndexAiCore(
-            selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
+        opOut = l0op::IndexAiCore(selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape,
+                                  IndicesTensorList, executor);
         auto permBack = GetPermBack(indicesInfo.masksNum - indicesInfo.indicesNum, indicesDimNum, outDimNum, executor);
         opOut = l0op::Transpose(opOut, permBack, executor);
     } else if (aicoreNotNeedTranspose) {
         bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
         bool isOutEqualSelf = (!isRegbase) && (selfContiguous->GetViewShape().GetDimNum() == 0);
-        if (isRegbase && indicesInfo.indicesNum == 1) {
-            opOut = l0op::GatherV2(selfContiguous, indicesInfo.dim, indicesInfo.allDefinedIndices[0], executor, 0, true);
-        } else if (isOutEqualSelf) {
+        if (isOutEqualSelf) {
             opOut = selfContiguous;
         } else if (chooseInfo.isNonContiguous) {
-            auto newself = executor->CreateView(
-                self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(), self->GetViewOffset());
-            opOut = l0op::IndexAiCore(
-                newself, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
+            auto newself = executor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
+                                                self->GetViewStrides(), self->GetViewOffset());
+            opOut = l0op::IndexAiCore(newself, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList,
+                                      executor);
         } else {
-            opOut = l0op::IndexAiCore(
-                selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
+            opOut = l0op::IndexAiCore(selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape,
+                                      IndicesTensorList, executor);
         }
     } else {
+        if (self->GetDataType() == op::DataType::DT_COMPLEX64) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "AICPU does not support DT_COMPLEX64 for Index.");
+            return nullptr;
+        }
         if (selfContiguous->GetViewShape().GetDimNum() == 0) {
             opOut = selfContiguous;
         } else {
-            opOut = l0op::IndexAiCpu(
-                selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape, IndicesTensorList, executor);
+            opOut = l0op::IndexAiCpu(selfContiguous, indexedSizes, indexedStrides, chooseInfo.outputShape,
+                                     IndicesTensorList, executor);
         }
     }
     return opOut;
 }
 
-aclnnStatus aclnnIndexGetWorkspaceSize(
-    const aclTensor* self, const aclTensorList* indices, aclTensor* out, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor* self, const aclTensorList* indices, aclTensor* out,
+                                       uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnIndex, DFX_IN(self, indices), DFX_OUT(out));
@@ -478,6 +549,43 @@ aclnnStatus aclnnIndexGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
+    auto b4curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (b4curArch == Ops::Base::DAV_2201) {
+        int64_t indicesSize = static_cast<int64_t>(indices->Size());
+        if (indicesSize <= static_cast<int64_t>(MAX_SUPPORT_DIMS_NUMS)) {
+            FVector<const aclTensor*, MAX_SUPPORT_DIMS_NUMS> indicesTensors;
+            FVector<bool, MAX_SUPPORT_DIMS_NUMS> dimMask;
+            for (int64_t i = 0; i < indicesSize; ++i) {
+                const aclTensor* curIndices = (*indices)[i];
+                op::DataType curDataType = curIndices->GetDataType();
+                if (!curIndices->IsEmpty() &&
+                    (curDataType == op::DataType::DT_INT64 || curDataType == op::DataType::DT_INT32)) {
+                    const aclTensor* curIndicesTensor = l0op::Contiguous(curIndices, uniqueExecutor.get());
+                    CHECK_RET(curIndicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                    indicesTensors.emplace_back(curIndicesTensor);
+                    dimMask.emplace_back(true);
+                } else {
+                    dimMask.emplace_back(false);
+                }
+            }
+            aclTensorList* IndicesTensorList = uniqueExecutor.get()->AllocTensorList(indicesTensors.data(),
+                                                                                     indicesTensors.size());
+            CHECK_RET(IndicesTensorList != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
+            for (size_t i = 0; i < dimMask.size(); i++) {
+                if (dimMask[i]) {
+                    int64_t bound = (self->GetViewShape().GetDimNum() == 0) ? 1 : self->GetViewShape().GetDim(i);
+                    boundsVec.emplace_back(bound);
+                }
+            }
+            aclIntArray* boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
+            const aclTensor* boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray,
+                                                                                  op::ToOpDataType(ACL_INT64));
+            CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            l0op::IndexCheck(boundsTensor, IndicesTensorList, uniqueExecutor.get());
+        }
+    }
+
     bool isNonContiguous = IsUseNonContiguous(self, indices);
     OP_LOGI("isNonContiguous is %s", isNonContiguous ? "true" : "false");
 
@@ -486,12 +594,14 @@ aclnnStatus aclnnIndexGetWorkspaceSize(
     ChooseInfo chooseInfo = CalculateOutputShapeAndTransposeFlag(self, indicesInfo);
     chooseInfo.isNonContiguous = isNonContiguous;
     if (chooseInfo.outputDim > MAX_DIM_LEN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Outputshape Dim should be less than or equal 8, but got [%zu]", chooseInfo.outputDim);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Output shape Dim should be less than or equal to 8, but got [%zu]",
+                chooseInfo.outputDim);
         return ACLNN_ERR_PARAM_INVALID;
     }
 
     // construct output shape after transpose
-    op::ShapeVector transposedOutputShape = GetTransposedOutputShape(indicesInfo.allDefinedIndices, self, indicesInfo.masksNum, indicesInfo.indicesNum);
+    op::ShapeVector transposedOutputShape = GetTransposedOutputShape(indicesInfo.allDefinedIndices, self,
+                                                                     indicesInfo.masksNum, indicesInfo.indicesNum);
     if (chooseInfo.isNeedTranspose == 1) {
         ToShape(transposedOutputShape, chooseInfo.outputShape);
         chooseInfo.permMasksNum = indicesInfo.indicesNum;

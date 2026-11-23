@@ -21,6 +21,7 @@
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
+#include "op_host/tiling_util.h"
 #include "../op_kernel/arch35/adaptive_avg_pool3d_grad_struct.h"
 
 namespace optiling {
@@ -46,13 +47,11 @@ struct AdaptiveAvgPool3dGradInputInfo {
 
 class AdaptiveAvgPool3dGradTilingBaseV35 : public TilingBaseClass {
 public:
-    explicit AdaptiveAvgPool3dGradTilingBaseV35(gert::TilingContext* context) : TilingBaseClass(context)
-    {}
-    ~AdaptiveAvgPool3dGradTilingBaseV35() override
-    {}
+    explicit AdaptiveAvgPool3dGradTilingBaseV35(gert::TilingContext* context) : TilingBaseClass(context) {}
+    ~AdaptiveAvgPool3dGradTilingBaseV35() override {}
 
     const std::string nodeName = "AdaptiveAvgPool3dGrad";
-    //71TilingData
+    // 71TilingData
     AdaptiveAvgPool3dGradTilingDataV35* tilingData_ = context_->GetTilingData<AdaptiveAvgPool3dGradTilingDataV35>();
     AdaptiveAvgPool3dGradInputInfo inputData;
     int64_t coreNum_{0};
@@ -78,11 +77,9 @@ protected:
 
 class AdaptiveAvgPool3dGradTilingSimt : public AdaptiveAvgPool3dGradTilingBaseV35 {
 public:
-    explicit AdaptiveAvgPool3dGradTilingSimt(gert::TilingContext* context)
-        : AdaptiveAvgPool3dGradTilingBaseV35(context)
+    explicit AdaptiveAvgPool3dGradTilingSimt(gert::TilingContext* context) : AdaptiveAvgPool3dGradTilingBaseV35(context)
     {}
-    ~AdaptiveAvgPool3dGradTilingSimt() override
-    {}
+    ~AdaptiveAvgPool3dGradTilingSimt() override {}
 
 protected:
     bool IsCapable() override;
@@ -90,8 +87,9 @@ protected:
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
     bool NeedInt64(int64_t isize, int64_t osize) const;
+    int64_t GetSimtThreadNum() const;
 };
 
-}  // namespace optiling
+} // namespace optiling
 
 #endif

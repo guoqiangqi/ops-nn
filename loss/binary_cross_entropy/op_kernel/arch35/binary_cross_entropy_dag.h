@@ -29,67 +29,71 @@
 namespace AscendC {
 namespace Vec {
 #ifdef __CCE_AICORE__
-using AscendC::MicroAPI::RegTensor;
+using AscendC::Reg::RegTensor;
 
 constexpr static uint16_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
 
 template <typename U = float>
-__aicore__ inline void CalcYLogX(MicroAPI::RegTensor<U> &regYLogX, MicroAPI::RegTensor<U> &regX, MicroAPI::RegTensor<U> &regY,
-                                 MicroAPI::MaskReg &pregUp)
+__aicore__ inline void CalcYLogX(Reg::RegTensor<U>& regYLogX, Reg::RegTensor<U>& regX, Reg::RegTensor<U>& regY,
+                                 Reg::MaskReg& pregUp)
 {
-    MicroAPI::RegTensor<U> regLogX;
-    MicroAPI::RegTensor<U> regClipLogX;
-    MicroAPI::Log(regLogX, regX, pregUp);
-    MicroAPI::Maxs(regClipLogX, regLogX, (U)-100.0, pregUp);
-    MicroAPI::Mul(regYLogX, regClipLogX, regY, pregUp);
+    Reg::RegTensor<U> regLogX;
+    Reg::RegTensor<U> regClipLogX;
+    Reg::Log(regLogX, regX, pregUp);
+    Reg::Maxs(regClipLogX, regLogX, (U)-100.0, pregUp);
+    Reg::Mul(regYLogX, regClipLogX, regY, pregUp);
 }
 #endif
 template <typename U = float>
 struct CalcBinaryYLogX : public Ops::Base::Vec::ElemwiseBinaryOP<U, U, U> {
-    __aicore__ inline CalcBinaryYLogX(Ops::Base::LocalTensor<U>& yLogX, Ops::Base::LocalTensor<U>& x, Ops::Base::LocalTensor<U>& y, int32_t count) {
+    __aicore__ inline CalcBinaryYLogX(Ops::Base::LocalTensor<U>& yLogX, Ops::Base::LocalTensor<U>& x,
+                                      Ops::Base::LocalTensor<U>& y, int32_t count)
+    {
 #ifdef __CCE_AICORE__
 
         uint32_t oneRepeat = VECTOR_LENGTH / sizeof(U);
         uint32_t totalLen = count;
         uint32_t repeatTimes = Ops::Base::CeilDiv<uint32_t>(totalLen, oneRepeat);
 
-        __ubuf__ U * xAddr = (__ubuf__ U *)x.GetPhyAddr();
-        __ubuf__ U * yAddr = (__ubuf__ U *)y.GetPhyAddr();
-        __ubuf__ U * yLogXTAddr = (__ubuf__ U *)yLogX.GetPhyAddr();
+        __ubuf__ U* xAddr = (__ubuf__ U*)x.GetPhyAddr();
+        __ubuf__ U* yAddr = (__ubuf__ U*)y.GetPhyAddr();
+        __ubuf__ U* yLogXTAddr = (__ubuf__ U*)yLogX.GetPhyAddr();
 
-        __VEC_SCOPE__ {
-            MicroAPI::MaskReg pregUp;
-            MicroAPI::RegTensor<U> regX;
-            MicroAPI::RegTensor<U> regY;
-            MicroAPI::RegTensor<U> regTensorOne;
-            MicroAPI::RegTensor<U> regOneSubX;
-            MicroAPI::RegTensor<U> regOneSubY;
-            MicroAPI::RegTensor<U> regOneSubYLogX;
-            MicroAPI::RegTensor<U> regYLogX;
-            MicroAPI::RegTensor<U> regDataSum;
-            MicroAPI::RegTensor<U> regBinaryYLogX;
+        __VEC_SCOPE__
+        {
+            Reg::MaskReg pregUp;
+            Reg::RegTensor<U> regX;
+            Reg::RegTensor<U> regY;
+            Reg::RegTensor<U> regTensorOne;
+            Reg::RegTensor<U> regOneSubX;
+            Reg::RegTensor<U> regOneSubY;
+            Reg::RegTensor<U> regOneSubYLogX;
+            Reg::RegTensor<U> regYLogX;
+            Reg::RegTensor<U> regDataSum;
+            Reg::RegTensor<U> regBinaryYLogX;
 
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
-                pregUp = MicroAPI::UpdateMask<U>(totalLen);
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regX, xAddr, (int32_t)oneRepeat);
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regY, yAddr, (int32_t)oneRepeat);
-                
-                CalcYLogX<U>(regYLogX, regX, regY, pregUp);
-                MicroAPI::Duplicate(regTensorOne, (U)1.0f, pregUp);
-                MicroAPI::Sub(regOneSubX, regTensorOne, regX, pregUp);
-                MicroAPI::Sub(regOneSubY, regTensorOne, regY, pregUp);
-                CalcYLogX<U>(regOneSubYLogX, regOneSubX, regOneSubY, pregUp);
-                MicroAPI::Add(regDataSum, regYLogX, regOneSubYLogX, pregUp);
-                MicroAPI::Muls(regBinaryYLogX, regDataSum, (U)-1.0f, pregUp);
+                pregUp = Reg::UpdateMask<U>(totalLen);
+                Reg::LoadAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(regX, xAddr, (int32_t)oneRepeat);
+                Reg::LoadAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(regY, yAddr, (int32_t)oneRepeat);
 
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(yLogXTAddr, regBinaryYLogX, (int32_t)oneRepeat, pregUp);
+                CalcYLogX<U>(regYLogX, regX, regY, pregUp);
+                Reg::Duplicate(regTensorOne, (U)1.0f, pregUp);
+                Reg::Sub(regOneSubX, regTensorOne, regX, pregUp);
+                Reg::Sub(regOneSubY, regTensorOne, regY, pregUp);
+                CalcYLogX<U>(regOneSubYLogX, regOneSubX, regOneSubY, pregUp);
+                Reg::Add(regDataSum, regYLogX, regOneSubYLogX, pregUp);
+                Reg::Muls(regBinaryYLogX, regDataSum, (U)-1.0f, pregUp);
+
+                Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(yLogXTAddr, regBinaryYLogX, (int32_t)oneRepeat,
+                                                                       pregUp);
             }
         }
 #endif
     }
 };
-}
-}
+} // namespace Vec
+} // namespace AscendC
 
 namespace BinaryCrossEntropy {
 
@@ -208,4 +212,4 @@ struct BCEHasWeightMeanDag {
     using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
 };
 } // namespace BinaryCrossEntropy
-#endif //ASCENDC_BINARY_CROSS_ENTROPY_DAG_H_
+#endif // ASCENDC_BINARY_CROSS_ENTROPY_DAG_H_

@@ -1,21 +1,29 @@
 # aclnnBatchNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/batch_norm_v3)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：对一个批次的数据做批量归一化处理，正则化之后生成的数据的统计结果为0均值、1标准差。
+- 接口功能：对一个批次的数据做批量归一化处理，归一化之后生成的数据的统计结果为0均值、1标准差。
 
 - 计算公式：
 
@@ -26,7 +34,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchNormGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchNorm”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnBatchNormGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchNorm”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnBatchNormGetWorkspaceSize(
@@ -111,9 +119,9 @@ aclnnStatus aclnnBatchNorm(
     </tr>
     <tr>
       <td>runningMean（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示推理期间使用的平均值，对应公式中的`E(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>可选参数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td>输入/输出</td>
+      <td>训练场景：训练期间动量更新前后的均值；推理场景：推理期间使用的均值，对应公式中的`E(x)`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>可选参数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -121,9 +129,9 @@ aclnnStatus aclnnBatchNorm(
     </tr>
     <tr>
       <td>runningVar（aclTensor*）</td>
-      <td>输入</td>
-      <td>表示推理期间使用的方差，对应公式中的`Var(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>可选参数，数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td>输入/输出</td>
+      <td>训练场景：训练期间动量更新前后的方差；推理场景：推理期间使用的方差，对应公式中的`Var(x)`。</td>
+      <td><ul><li>不支持空Tensor。</li><li>可选参数，数值为非负数。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -142,7 +150,7 @@ aclnnStatus aclnnBatchNorm(
     <tr>
       <td>momentum（double）</td>
       <td>输入</td>
-      <td>表示用于更新运行均值和方差。</td>
+      <td>表示用于更新运行均值和方差的动量系数。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -172,8 +180,8 @@ aclnnStatus aclnnBatchNorm(
     <tr>
       <td>saveMean（aclTensor*）</td>
       <td>输出</td>
-      <td>只在训练场景输出，表示保存的均值，对应公式中的`E(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td>只在训练场景输出，表示保存的均值，对应公式中的`E(x)`。推理场景下不计算、不写入有效内容。</td>
+      <td><ul><li>支持空Tensor。</li><li>训练场景下为必选输出，shape长度与入参`input`中channel轴的长度相等。</li><li>推理场景下该参数被忽略，可传入空指针，数据类型和shape不作校验，输出内容为未定义值，不应参与数值比对。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -182,8 +190,8 @@ aclnnStatus aclnnBatchNorm(
     <tr>
       <td>saveInvstd（aclTensor*）</td>
       <td>输出</td>
-      <td>只在训练场景输出，表示保存的input方差或者input标准差倒数，分别对应公式中的`Var(x)`、(Var(x) + eps)开平方的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td>只在训练场景输出，表示保存的input方差或者input标准差倒数，分别对应公式中的`Var(x)`、(Var(x) + eps)开平方的倒数。推理场景下不计算、不写入有效内容。</td>
+      <td><ul><li>支持空Tensor。</li><li>训练场景下为必选输出，shape长度与入参`input`中channel轴的长度相等。</li><li>推理场景下该参数被忽略，可传入空指针，数据类型和shape不作校验，输出内容为未定义值，不应参与数值比对。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -212,19 +220,25 @@ aclnnStatus aclnnBatchNorm(
   </tbody>
   </table>
 
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+  <!-- npu="910,310p" id7 -->
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
     - 参数`input`、`weight`、`bias`、`runningMean`、`runningVar`、`output`、`saveMean`、`saveInvstd`的数据类型不支持BFLOAT16。
     - 参数`input`、`output`的数据格式不支持NHWC、NDHWC。
     - 参数`saveInvstd`表示input的方差。
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  <!-- end id7 -->
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - 参数`input`、`output`的数据格式不支持NHWC、NDHWC。
     - 参数`saveInvstd`表示input的方差。
-  - <term>Ascend 950PR/Ascend 950DT</term>：参数`saveInvstd`表示input标准差的倒数。
-  
+  <!-- end id8 -->
+  <!-- npu="950" id9 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：参数`saveInvstd`表示input标准差的倒数。
+  <!-- end id9 -->
+
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -249,6 +263,7 @@ aclnnStatus aclnnBatchNorm(
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="5">161002</td>
       <td>输入或输出Tensor的数据类型和数据格式不在支持的范围之内。</td>
+    </tr>
     <tr>
       <td>输入或输出Tensor的shape不在支持的范围内。</td>
     </tr>
@@ -260,7 +275,6 @@ aclnnStatus aclnnBatchNorm(
     </tr>
     <tr>
       <td>input和output的shape不一致，或者shape的维度大于8维或者小于2维。</td>
-    </tr>
     </tr>
   </tbody></table>
 
@@ -305,16 +319,22 @@ aclnnStatus aclnnBatchNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
-  - aclnnBatchNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+  <!-- npu="A3,910b,910,310p" id10 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnBatchNorm默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
+  <!-- end id10 -->
+  <!-- npu="950" id11 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnBatchNorm默认确定性实现。
+  <!-- end id11 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -349,9 +369,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+        aclrtResetDevice(deviceId); aclFinalize(); return ret);
     return 0;
 }
 

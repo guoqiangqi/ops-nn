@@ -31,13 +31,21 @@
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_common/op_host/util/op_const_def.h"
+
+namespace Ops {
+namespace NN {
+aclnnStatus ExecAddmmGraph(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta,
+                           const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor);
+} // namespace NN
+} // namespace Ops
 
 using namespace Ops::NN;
 using namespace op;
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> dtypeSupportList = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> dtypeSupportList = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
+                                                                     op::DataType::DT_BF16};
 
 static inline bool CheckNotNull(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
 {
@@ -51,7 +59,7 @@ static inline bool CheckNotNull(const aclTensor* A, const aclTensor* B, const ac
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || (npuArch == Ops::Base::DAV_3510);
 }
 
 static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
@@ -64,7 +72,7 @@ static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const acl
     return true;
 }
 
-static inline bool CheckDtypeValid(const aclTensor* C, const aclTensor* A, const aclTensor* B, const aclTensor* out)
+static inline bool CheckDtypeValid(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(A, dtypeSupportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(B, dtypeSupportList, return false);
@@ -75,12 +83,11 @@ static inline bool CheckDtypeValid(const aclTensor* C, const aclTensor* A, const
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (!bf16flag && (C->GetDataType() == op::DataType::DT_BF16 || A->GetDataType() == op::DataType::DT_BF16 ||
                       B->GetDataType() == op::DataType::DT_BF16 || out->GetDataType() == op::DataType::DT_BF16)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Bfloat16 is unsupported by the current SOC version [%s], A is %s, B is %s, C is %s, out is %s",
-            op::ToString(socVersion).GetString(), op::ToString(A->GetDataType()).GetString(),
-            op::ToString(B->GetDataType()).GetString(), op::ToString(C->GetDataType()).GetString(),
-            op::ToString(out->GetDataType()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Bfloat16 is unsupported by the current SOC version [%s], A is %s, B is %s, C is %s, out is %s",
+                op::ToString(socVersion).GetString(), op::ToString(A->GetDataType()).GetString(),
+                op::ToString(B->GetDataType()).GetString(), op::ToString(C->GetDataType()).GetString(),
+                op::ToString(out->GetDataType()).GetString());
         return false;
     }
 
@@ -106,8 +113,8 @@ static inline bool CheckMatmul(const aclTensor* A, const aclTensor* B, int64_t t
     return true;
 }
 
-static inline bool CheckBroadcast(
-    const aclTensor* A, const aclTensor* B, const aclTensor* C, int64_t transA, int64_t transB)
+static inline bool CheckBroadcast(const aclTensor* A, const aclTensor* B, const aclTensor* C, int64_t transA,
+                                  int64_t transB)
 {
     auto mDim = static_cast<bool>(transA) ? (A->GetViewShape())[1] : (A->GetViewShape())[0];
     auto nDim = static_cast<bool>(transB) ? (B->GetViewShape())[0] : (B->GetViewShape())[1];
@@ -118,9 +125,10 @@ static inline bool CheckBroadcast(
 }
 
 // 假设A是 n x m，B是 m x p，out必须是 n x p    如果n / p为0，那么out为empty即可
-static inline bool CheckOutShape(
-    const aclTensor* A, const aclTensor* B, int64_t transA, int64_t transB, const aclTensor* out)
+static inline bool CheckOutShape(const aclTensor* A, const aclTensor* B, int64_t transA, int64_t transB,
+                                 const aclTensor* out)
 {
+    OP_CHECK_WRONG_DIMENSION(out, 2, return false); // 2 is the expected dimension of out
     auto mDim = static_cast<bool>(transA) ? A->GetViewShape().GetDim(1) : A->GetViewShape().GetDim(0);
     auto nDim = static_cast<bool>(transB) ? B->GetViewShape().GetDim(0) : B->GetViewShape().GetDim(1);
 
@@ -141,12 +149,11 @@ static inline bool CheckMathType(const aclTensor* A, const aclTensor* B, int8_t 
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* A, const aclTensor* B, const aclTensor* C, int64_t transA, int64_t transB, const aclTensor* out,
-    int8_t cubeMathType)
+static aclnnStatus CheckParams(const aclTensor* A, const aclTensor* B, const aclTensor* C, int64_t transA,
+                               int64_t transB, const aclTensor* out, int8_t cubeMathType)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(A, B, C, out), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CheckNotNull(A, B, C, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(A, B, C, out), ACLNN_ERR_PARAM_INVALID);
@@ -162,10 +169,10 @@ static aclnnStatus CheckParams(
 
     // 6. 检查cubeMathType
     CHECK_RET(CheckMathType(A, B, cubeMathType), ACLNN_ERR_PARAM_INVALID);
-    
+
     // 7. 检查数据格式是否在API支持的范围之内
     CHECK_RET(CheckFormat(A, B, C, out), ACLNN_ERR_PARAM_INVALID);
-    
+
     return ACLNN_SUCCESS;
 }
 
@@ -202,8 +209,21 @@ static aclnnStatus GemmMulEmptyProcess(const aclTensor* C, float beta, aclTensor
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* AddProcess(
-    const aclTensor* mulOut, const aclTensor* matmulOut, float alpha, aclOpExecutor* executor)
+static const aclTensor* CreateTransposeViewForAddmm(const aclTensor* tensor, int64_t transpose, aclOpExecutor* executor)
+{
+    if (!static_cast<bool>(transpose)) {
+        return tensor;
+    }
+
+    auto viewShape = SwapLastTwoDimValue(tensor->GetViewShape());
+    auto viewStrides = tensor->GetViewStrides();
+    std::swap(viewStrides[0], viewStrides[1]);
+
+    return executor->CreateView(tensor, viewShape, tensor->GetStorageShape(), viewStrides, tensor->GetViewOffset());
+}
+
+static const aclTensor* AddProcess(const aclTensor* mulOut, const aclTensor* matmulOut, float alpha,
+                                   aclOpExecutor* executor)
 {
     // Add算子需要对C和A两个输入做隐式数据类型转换，根据具体算子语义按需调用
     auto promoteTypeAdd = op::PromoteType(mulOut->GetDataType(), matmulOut->GetDataType());
@@ -222,21 +242,44 @@ static const aclTensor* AddProcess(
     return addOut;
 }
 
-aclnnStatus aclnnGemmGetWorkspaceSize(
-    const aclTensor* A, const aclTensor* B, const aclTensor* C, float alpha, float beta, int64_t transA, int64_t transB,
-    aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnGemmGetWorkspaceSize(const aclTensor* A, const aclTensor* B, const aclTensor* C, float alpha,
+                                      float beta, int64_t transA, int64_t transB, aclTensor* out, int8_t cubeMathType,
+                                      uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnGemm, DFX_IN(A, B, C, alpha, beta, transA, transB, cubeMathType), DFX_OUT(out));
 
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     auto ret = CheckParams(A, B, C, transA, transB, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
     // 如果C是空tensor，返回空tensor。如果A 和B是空tensor，则乘积也是空tensor，返回空tensor
     if (C->IsEmpty() || CheckMulResIsEmpty(A, B, transA, transB)) {
         *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    // 950系列将Gemm的转置属性转换成tensor view后，复用Addmm的校验和计算图。
+    if (IsNpuArch3510Series()) {
+        OP_LOGI("Gemm routes to Addmm on Ascend 950 series.");
+        auto mat1 = CreateTransposeViewForAddmm(A, transA, uniqueExecutor.get());
+        CHECK_RET(mat1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto mat2 = CreateTransposeViewForAddmm(B, transB, uniqueExecutor.get());
+        CHECK_RET(mat2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto betaScalar = uniqueExecutor->AllocScalar(beta);
+        CHECK_RET(betaScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto alphaScalar = uniqueExecutor->AllocScalar(alpha);
+        CHECK_RET(alphaScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto addmmStatus = Ops::NN::ExecAddmmGraph(C, mat1, mat2, betaScalar, alphaScalar, out, cubeMathType,
+                                                   uniqueExecutor.get());
+        CHECK_RET(addmmStatus == ACLNN_SUCCESS, addmmStatus);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
@@ -255,7 +298,9 @@ aclnnStatus aclnnGemmGetWorkspaceSize(
         auto matmulOut = ExecMmOpWithTrans(A, B, transA, transB, cubeMathType, uniqueExecutor.get());
         CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto mulOut = matmulOut;
-        if (std::abs(alpha - 1.0f) >= std::numeric_limits<float>::epsilon()) {
+        // alpha 为 NaN 时 std::abs(NaN - 1.0f) >= eps 恒为 false，会跳过 Muls 把 NaN 当 1.0，
+        // 与 BLAS/torch 语义不符；显式放行让 NaN 参与计算
+        if (std::isnan(alpha) || std::abs(alpha - 1.0f) >= std::numeric_limits<float>::epsilon()) {
             mulOut = l0op::Muls(matmulOut, alpha, uniqueExecutor.get());
             CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
@@ -265,7 +310,8 @@ aclnnStatus aclnnGemmGetWorkspaceSize(
         auto CContiguous = l0op::Contiguous(C, uniqueExecutor.get());
         CHECK_RET(CContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto mulOut = CContiguous;
-        if (std::abs(beta - 1.0f) >= std::numeric_limits<float>::epsilon()) {
+        // beta 为 NaN 时与 alpha 同理，显式放行让 NaN 参与计算
+        if (std::isnan(beta) || std::abs(beta - 1.0f) >= std::numeric_limits<float>::epsilon()) {
             mulOut = l0op::Muls(CContiguous, beta, uniqueExecutor.get());
             CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }

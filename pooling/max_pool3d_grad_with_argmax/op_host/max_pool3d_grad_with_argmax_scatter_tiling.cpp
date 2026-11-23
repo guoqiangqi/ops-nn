@@ -12,9 +12,10 @@
  * \file max_pool3d_grad_with_argmax_scatter_tiling.cpp
  * \brief
  */
+#include "log/log.h"
 #include <iostream>
 #include "max_pool3d_grad_with_argmax_tiling.h"
-#include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_common.h"
+#include "../../pool_3d_common/op_host/arch22/max_pool3d_grad_tiling_common.h"
 
 namespace optiling {
 ge::graphStatus MaxPool3DGradWithArgmaxScatterTiling::GetShapeAttrsInfo()
@@ -26,34 +27,21 @@ ge::graphStatus MaxPool3DGradWithArgmaxScatterTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool MaxPool3DGradWithArgmaxScatterTiling::IsCapable()
-{
-    return true;
-}
+bool MaxPool3DGradWithArgmaxScatterTiling::IsCapable() { return true; }
 
 bool MaxPool3DGradWithArgmaxScatterTiling::SetScatterTilingParams()
 {
-    return CalculateScatterTilingParams(
-        maxPoolGradParams,
-        maxPoolGradParams.doDim,
-        maxPoolGradParams.hoDim,
-        maxPoolGradParams.woDim,
-        maxPoolGradParams.xDtypeSize,
-        maxPoolGradParams.indexDtypeSize,
-        MAX_BLOCK_COUNT,
-        BLOCK_SIZE);
+    return CalculateScatterTilingParams(maxPoolGradParams, maxPoolGradParams.doDim, maxPoolGradParams.hoDim,
+                                        maxPoolGradParams.woDim, maxPoolGradParams.xDtypeSize,
+                                        maxPoolGradParams.indexDtypeSize, MAX_BLOCK_COUNT, BLOCK_SIZE);
 }
 
 void MaxPool3DGradWithArgmaxScatterTiling::SetOtherTilingParams()
 {
     SetCntTailTilingParams();
-    
-    CalculateRoundParams(
-        maxPoolGradParams,
-        maxPoolGradParams.isOverLap,
-        maxPoolGradParams.diDim,
-        maxPoolGradParams.hiDim,
-        maxPoolGradParams.wiDim);
+
+    CalculateRoundParams(maxPoolGradParams, maxPoolGradParams.isOverLap, maxPoolGradParams.diDim,
+                         maxPoolGradParams.hiDim, maxPoolGradParams.wiDim);
 }
 
 void MaxPool3DGradWithArgmaxScatterTiling::SetScatterTilingData()
@@ -69,18 +57,21 @@ void MaxPool3DGradWithArgmaxScatterTiling::PrintScatterTilingData()
 ge::graphStatus MaxPool3DGradWithArgmaxScatterTiling::DoOpTiling()
 {
     bool res = SetScatterTilingParams();
-    OP_CHECK_IF(!res, OP_LOGE(context_->GetNodeName(), "Scatter cal tiling params failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!res,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context_->GetNodeName(), "Scatter cal tiling params failed."})),
+                return ge::GRAPH_FAILED);
     maxPoolGradParams.tilingType = TILING_TYPE_SCATTER;
     SetOtherTilingParams();
     SetBaseTilingData();
     SetScatterTilingData();
     PrintTilingData();
     PrintScatterTilingData();
-    
+
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DGradWithArgmax", 
-                         MaxPool3DGradWithArgmaxScatterTiling, 16);
+REGISTER_TILING_TEMPLATE("MaxPool3DGradWithArgmax", MaxPool3DGradWithArgmaxScatterTiling, 16);
 
 } // namespace optiling

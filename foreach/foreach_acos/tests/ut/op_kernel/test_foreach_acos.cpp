@@ -17,31 +17,26 @@
 #include <vector>
 #include <iostream>
 #include <string>
+#include <cstdlib>
 #include <cstdint>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
 #include "tensor_list_operate.h"
 
-extern "C" __global__ __aicore__ void foreach_acos(GM_ADDR inputs, GM_ADDR outputs,
-                                                                GM_ADDR workspace,
-                                                                GM_ADDR tiling);
+extern "C" __global__ __aicore__ void foreach_acos(GM_ADDR inputs, GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling);
 
 class foreach_acos_test : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "foreach_acos_test SetUp\n" << std::endl;
-    }
-    static void TearDownTestCase() {
-        std::cout << "foreach_acos_test TearDown\n" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "foreach_acos_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "foreach_acos_test TearDown\n" << std::endl; }
 };
 
-TEST_F(foreach_acos_test, test_case_float_1) {
+TEST_F(foreach_acos_test, test_case_float_1)
+{
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_acos/tests/ut/op_kernel/acos_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_acos/tests/ut/op_kernel/acos_data ./");
     system("chmod -R 755 ./acos_data/");
     system("cd ./acos_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -67,14 +62,14 @@ TEST_F(foreach_acos_test, test_case_float_1) {
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./acos_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(std::system("cd ./acos_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
-TEST_F(foreach_acos_test, test_case_float16_2) {
+TEST_F(foreach_acos_test, test_case_float16_2)
+{
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_acos/tests/ut/op_kernel/acos_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_acos/tests/ut/op_kernel/acos_data ./");
     system("chmod -R 755 ./acos_data/");
     system("cd ./acos_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -100,14 +95,14 @@ TEST_F(foreach_acos_test, test_case_float16_2) {
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./acos_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(std::system("cd ./acos_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
-TEST_F(foreach_acos_test, test_case_bfloat16_3) {
+TEST_F(foreach_acos_test, test_case_bfloat16_3)
+{
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_acos/tests/ut/op_kernel/acos_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_acos/tests/ut/op_kernel/acos_data ./");
     system("chmod -R 755 ./acos_data/");
     system("cd ./acos_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -133,5 +128,5 @@ TEST_F(foreach_acos_test, test_case_bfloat16_3) {
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./acos_data/ && python3 compare_data.py 'bfloat16_t'");
+    ASSERT_EQ(std::system("cd ./acos_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
 }

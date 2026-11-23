@@ -28,8 +28,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 
-namespace optiling
-{
+namespace optiling {
 using namespace std;
 
 const int HW_DIMS = 2;
@@ -53,7 +52,7 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(MaxPoolWithArgmax, MaxPoolWithArgmaxTilingData);
 
-struct InputInfo {
+struct MaxPoolWithArgmaxInputInfo {
     array<uint64_t, HW_DIMS> inputShape;
     array<uint64_t, HW_DIMS> outShape;
     array<uint64_t, HW_DIMS> kernelSize;
@@ -73,16 +72,11 @@ struct MaxPoolWithArgmaxCompileInfo {
     uint64_t ubSize;
 };
 
-class MaxPoolWithArgmaxBaseTiling : public Ops::NN::Optiling::TilingBaseClass
-{
+class MaxPoolWithArgmaxBaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit MaxPoolWithArgmaxBaseTiling(gert::TilingContext* context) : TilingBaseClass(context)
-    {
-    }
+    explicit MaxPoolWithArgmaxBaseTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
 
-    ~MaxPoolWithArgmaxBaseTiling() override
-    {
-    }
+    ~MaxPoolWithArgmaxBaseTiling() override {}
 
 protected:
     bool IsCapable() override;
@@ -95,11 +89,11 @@ protected:
     ge::graphStatus PostTiling() override;
 
 public:
-    InputInfo inputData;
+    MaxPoolWithArgmaxInputInfo inputData;
     ge::DataType dtype = ge::DataType::DT_FLOAT;
     uint32_t coreNum = 1;
     uint32_t ubSize = 0;
 };
-}  // namespace optiling
+} // namespace optiling
 
 #endif

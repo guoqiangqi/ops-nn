@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -22,22 +32,22 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnEinsumGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEinsum”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnEinsumGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEinsum”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnEinsumGetWorkspaceSize(
-  const aclTensorList *tensors, 
-  const char          *equation, 
-  aclTensor           *output, 
-  uint64_t            *workspaceSize, 
+  const aclTensorList *tensors,
+  const char          *equation,
+  aclTensor           *output,
+  uint64_t            *workspaceSize,
   aclOpExecutor       **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnEinsum(
-  void            *workspace, 
-  uint64_t         workspaceSize, 
-  aclOpExecutor   *executor, 
+  void            *workspace,
+  uint64_t         workspaceSize,
+  aclOpExecutor   *executor,
   aclrtStream      stream)
 ```
 
@@ -80,7 +90,7 @@ aclnnStatus aclnnEinsum(
       <td>equation</td>
       <td>输入</td>
       <td>表示爱因斯坦求和约定的简写公式。</td>
-      <td>当前取值只支持"abcd,abced-&gt;abce"、"a,b-&gt;ab"。Host侧表达式字符串。</td>
+      <td>字母名称不参与匹配：先按字母首次出现顺序归一化，再与注册表比对。目前注册表含"abcd,abced-&gt;abce"与"a,b-&gt;ab"两条，其它标签排列一律返回161002。Host侧表达式字符串。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -118,11 +128,14 @@ aclnnStatus aclnnEinsum(
     </tr>
   </tbody></table>
 
-  - <term>Atlas 推理系列产品</term>：tensors和output不支持数据类型FLOAT。
+  <!-- npu="310p" id7 -->
+  - <term>Atlas推理系列产品</term>：tensors和output不支持数据类型FLOAT。
+
+  <!-- end id7 -->
 
 - **返回值**:
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错:
   <table style="undefined;table-layout: fixed; width: 828px"><colgroup>
@@ -148,21 +161,21 @@ aclnnStatus aclnnEinsum(
       <td>tensors和output的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>equation(可扩充) 不在注册表内。</td>
+      <td>equation(可扩充)不在注册表内。</td>
     </tr>
     <tr>
       <td>当equation=='abcd,abced-&gt;abce':
-      <ul><li>tensors 中包含2个Tensor (i.e. tensors[0] & tensors[1]);</li>
+      <ul><li>tensors中包含2个Tensor (i.e. tensors[0] & tensors[1]);</li>
       <li>tensors[0] 、tensors[1]、output三者数据类型需保持一致;</li>
       <li>tensors[0] 必须为4维;</li>
       <li>tensors[1] 必须为5维;</li>
-      <li>tensors[0] 前3维 必须等于 tensors[1] 前3维度;</li>
-      <li>tensors[0] 第4维 必须等于 tensors[1] 第5维度。</li></ul>
+      <li>tensors[0] 前3维必须等于tensors[1] 前3维度;</li>
+      <li>tensors[0] 第4维必须等于tensors[1] 第5维度。</li></ul>
       </td>
     </tr>
     <tr>
       <td>当equation=='a,b-&gt;ab':
-      <ul><li>tensorList 中包含2个Tensor (i.e. tensors[0] & tensors[1]);</li>
+      <ul><li>tensorList中包含2个Tensor (i.e. tensors[0] & tensors[1]);</li>
       <li>tensors[0] 、tensors[1]、output三者数据类型需保持一致;</li>
       <li>tensors[0] 必须为1维;</li>
       <li>tensors[1] 必须为1维。</li></ul>
@@ -210,18 +223,18 @@ aclnnStatus aclnnEinsum(
   </table>
 
 - **返回值**:
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：aclnnEinsum默认确定性实现。
 
-- 目前equation需完全匹配，才能找到对应函数。
+- equation的匹配按字母首次出现顺序归一化后再与注册表比对，因此`a,b->ab`与`i,j->ij`、`x,y->xy`等价；而`a,b->ba`（输出标签顺序不同）不在注册表内，返回161002。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -250,7 +263,7 @@ int64_t GetShapeSize(const std::vector<T>& shape) {
   return shape_size;
 }
 int Init(int32_t deviceId, aclrtStream* stream) {
-  // 固定写法, 资源初始化
+  // 固定写法,资源初始化
   auto ret = aclInit(nullptr);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSetDevice(deviceId);
@@ -285,14 +298,14 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. (固定写法)device/stream初始化, 参考acl API手册
+  // 1. (固定写法)device/stream初始化,参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-  // 2. 构造输入与输出, 需要根据API的接口自定义构造
+  // 2. 构造输入与输出,需要根据API的接口自定义构造
   std::vector<int64_t> selfShape1 = {1, 2, 3, 4};
   std::vector<int64_t> selfShape2 = {1, 2, 3, 5, 4};
   std::vector<int64_t> outShape = {1, 2, 3, 5};
@@ -337,7 +350,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnEinsum第二段接口
   ret = aclnnEinsum(workspaceAddr, workspaceSize, executor, stream);
@@ -347,7 +360,7 @@ int main() {
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // 5. 获取输出的值, 将device侧内存上的结果拷贝至host侧, 需要根据具体API的接口定义修改
+  // 5. 获取输出的值,将device侧内存上的结果拷贝至host侧,需要根据具体API的接口定义修改
   auto size = GetShapeSize(outShape);
   ret = aclrtMemcpy(outHostData.data(), outHostData.size() * sizeof(outHostData[0]),
                     outDeviceAddr, size * sizeof(outHostData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
@@ -356,12 +369,12 @@ int main() {
     LOG_PRINT("result[%ld] is: %i\n", i, outHostData[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar, 需要根据具体API的接口定义修改
+  // 6. 释放aclTensor和aclScalar,需要根据具体API的接口定义修改
   aclDestroyTensorList(tensorList);
   aclDestroyTensor(out);
 
 
-  // 7. 释放Device资源, 需要根据具体API的接口定义修改
+  // 7. 释放Device资源,需要根据具体API的接口定义修改
   aclrtFree(input1DeviceAddr);
   aclrtFree(input2DeviceAddr);
   aclrtFree(outDeviceAddr);

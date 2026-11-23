@@ -17,8 +17,8 @@
 #include "graph/operator_reg.h"
 #include "nn_norm.h"
 
-namespace ge{
-    /**
+namespace ge {
+/**
 *@brief Computes gradients for a softmax operation.
 
 *@par Inputs:
@@ -29,7 +29,7 @@ namespace ge{
 
 *@par Attributes:
 * axes: An optional list of ints. Multi-axis reduction is supported. Defaults to "{-1}".
-* In Ascend 950 AI Processor, only single-axis reduction is supported. \n
+* In Ascend 950PR&950DT products, only single-axis reduction is supported. \n
 
 *@par Outputs:
 *grad_x: A ND tensor. Has the same shape and data type as "softmax" . \n
@@ -38,10 +38,10 @@ namespace ge{
 * Compatible with TensorFlow operator SoftmaxGrad.
 */
 REG_OP(SoftmaxGrad)
-    .INPUT(softmax, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))
-    .INPUT(grad_softmax, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))
-    .OUTPUT(grad_x, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))
+    .INPUT(softmax, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .INPUT(grad_softmax, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OUTPUT(grad_x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .ATTR(axes, ListInt, {-1})
     .OP_END_FACTORY_REG(SoftmaxGrad)
-}
+} // namespace ge
 #endif

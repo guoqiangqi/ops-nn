@@ -25,32 +25,29 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "register/op_def_registry.h"
 #include "op_host/tiling_base.h"
+#include "op_host/pcie_through_util.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
-#include "index/scatter_update/op_kernel/arch35/scatter_update_struct.h" 
+#include "op_common/op_host/tiling_base_util.h"
+#include "index/scatter_update/op_kernel/arch35/scatter_update_struct.h"
 
-namespace optiling
-{
+namespace optiling {
 struct ScatterUpdateCompileInfo {
-  int64_t core_num{1};
-  int64_t ub_size{1};
-  bool is_950{false};
+    int64_t core_num{1};
+    int64_t ub_size{1};
+    bool is_950{false};
 };
 
 using namespace Ops::NN::Optiling;
-class ScatterUpdateTiling : public TilingBaseClass
-{
+class ScatterUpdateTiling : public TilingBaseClass {
 public:
-    explicit ScatterUpdateTiling(gert::TilingContext* context) : TilingBaseClass(context){}
+    explicit ScatterUpdateTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
 
 protected:
-    constexpr static uint64_t BASE_BLOCK_SIZE {8192};
-    constexpr static uint64_t MOVE_ALIGN_LIMIT_BYTE {256};
-    constexpr static uint64_t BASE_BLOCK_COPY_ALIGN {2048};
-    bool IsCapable() override
-    {
-        return true;
-    }
+    constexpr static uint64_t BASE_BLOCK_SIZE{8192};
+    constexpr static uint64_t MOVE_ALIGN_LIMIT_BYTE{256};
+    constexpr static uint64_t BASE_BLOCK_COPY_ALIGN{2048};
+    bool IsCapable() override { return true; }
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus DoOpTiling() override;
@@ -60,22 +57,33 @@ protected:
     ge::graphStatus PostTiling() override;
     void DumpTilingInfo() override;
     void SetTilingData();
+    void DumpSimdTilingInfo(std::ostringstream& info);
+    void SetSimdTilingData(ScatterUpdateTilingData* tilingData);
+    void SetDeterSimdSplitCol(ScatterUpdateTilingData* tilingData);
     ge::graphStatus CheckInputDtype();
     ge::graphStatus CheckUpdatesShape(const gert::Shape& varShape, const gert::Shape& indicesShape,
-                                    const gert::Shape& updatesShape);
+                                      const gert::Shape& updatesShape);
     void CalcKernelParam();
     uint64_t CalBestBaseSize(uint64_t baseXoStart, uint64_t baseXoEnd, uint64_t updatesSize, uint64_t reserveSize);
-    void ClacColUbParam(uint64_t blockColNum);
-    void ClacRowUbParam(uint64_t processRowPerub, uint64_t blockColNum);
+    void ClacColUbParam(uint64_t blockColNum, int32_t coreTypeIndex);
+    void ClacRowUbParam(uint64_t processRowPerub, uint64_t blockRowNum, int32_t coreTypeIndex);
+    void ClacSimdTilingParam(int32_t coreTypeIndex);
+    void ClacSimdTilingParamNonSort(uint64_t existNodeSize, int32_t coreTypeIndex);
     void ProcessSimdSort();
     void ProcessSimdNonSort(uint64_t existNodeSize);
     void DoMaskSimdTiling();
     void DoSimtTiling();
+    void IsUpdateColMany();
+    void SetUpdateColManyTiling();
     void DoDeterministicTiling();
     void CalcMask();
     uint64_t CalcIndicesUbFactor();
     uint64_t CalcSimtIndicesUbFactor();
     ge::graphStatus GetCastType();
+    ge::graphStatus CheckNpuArch();
+    ge::graphStatus CheckShapeForHif4();
+    void VarDtypeImprove();
+    void ProcessSimdNonSortScatterDMA();
 
 private:
     uint64_t varSize_ = 0;
@@ -105,16 +113,22 @@ private:
     uint64_t tailBlockColNum_ = 0;
     uint64_t tailBlockRowNum_ = 0;
     uint64_t normNeedSplitRow_ = 0;
+    bool coreNeedSplitRow_[ScatterUpdateTilingData::CORE_TYPE] = {false};
     uint64_t tailNeedSplitRow_ = 0;
     uint64_t processRowPerUb_ = 0;
-    uint64_t processColNum_ = 0;
-    uint64_t rowLoopByUb_ = 0;
-    uint64_t processRowTail_ = 0;
+    uint64_t simdProcessRowPerUb_[ScatterUpdateTilingData::CORE_TYPE] = {0};
+    uint64_t rowLoopByUb_[ScatterUpdateTilingData::CORE_TYPE] = {0};
+    uint64_t processRowTail_[ScatterUpdateTilingData::CORE_TYPE] = {0};
     uint64_t indicesUbFactor_ = 0;
+    uint64_t simdIndicesUbFactor_[ScatterUpdateTilingData::CORE_TYPE] = {0};
     uint64_t updateUbSize_ = 0;
+    uint64_t simdUpdateUbSize_[ScatterUpdateTilingData::CORE_TYPE] = {0};
     uint64_t processColPerUb_ = 0;
+    uint64_t simdProcessColPerUb_[ScatterUpdateTilingData::CORE_TYPE] = {0};
     uint64_t colLoopByUb_ = 0;
+    uint64_t simdColLoopByUb_[ScatterUpdateTilingData::CORE_TYPE] = {0};
     uint64_t processColTail_ = 0;
+    uint64_t simdProcessColTail_[ScatterUpdateTilingData::CORE_TYPE] = {0};
     uint64_t templateKey_ = 0;
     uint64_t indicesBatchCopySizeAlign_ = 0;
     uint64_t varStride_ = 0;
@@ -131,26 +145,40 @@ private:
     uint64_t maskNormBlockLen_ = 0;
     uint64_t maskTailBlockLen_ = 0;
     bool isIndicesSizeInt64_ = false;
-    uint64_t indicesCastMode_ = 0;  // 0: 不Cast；1：int32 Cast int16；2：int64 Cast int32；3：int64 Cast int16
+    bool updateColMany_ = false;
+    uint64_t updateUbProNum_ = 0;
+    uint64_t updateOneColAlign_ = 0;
+    uint64_t indicesUbForUpLoopSize_ = 0;
+    uint64_t indicesUbForUpTailLoopNum_ = 0;
+    uint64_t indicesTailForUpLoopSize_ = 0;
+    uint64_t indicesTailForUpTailLoopNum_ = 0;
+    uint64_t indicesCastMode_ = 0; // 0: 不Cast；1：int32 Cast int16；2：int64 Cast int32；3：int64 Cast int16
     uint64_t indicesCastDtypeSize_ = 0;
+    uint32_t isUseScatterDma_ = 0;
+    uint32_t isCastIndices_ = 0;
+    int32_t rowFormerNum_ = 0;
+    int32_t colFormerNum_ = 0;
 
     ge::DataType varDtype_ = ge::DT_UNDEFINED;
     ge::DataType indicesDtype_ = ge::DT_UNDEFINED;
     ge::DataType indicesCastDtype_ = ge::DT_UNDEFINED;
     const char* opName = "ScatterUpdate";
+    bool isAscend960DT_ = false;
 
-    uint64_t rowTotalNum_ {0};
-    uint64_t colTotalNum_ {0};
-    uint64_t rowNormalNum_ {0};
-    uint64_t colNormalNum_ {0};
-    uint64_t rowTailNum_ {0};
-    uint64_t colTailNum_ {0};
-    uint64_t rowTileNum_ {0};// 行切片数量
-    uint64_t colTileNum_ {0};// 列切片数量
-    ge::DataType dataType_ {ge::DataType::DT_FLOAT};
+    uint64_t rowTotalNum_{0};
+    uint64_t colTotalNum_{0};
+    uint64_t rowNormalNum_{0};
+    uint64_t colNormalNum_{0};
+    uint64_t rowTailNum_{0};
+    uint64_t colTailNum_{0};
+    uint64_t rowTileNum_{0}; // 行切片数量
+    uint64_t colTileNum_{0}; // 列切片数量
+    ge::DataType dataType_{ge::DataType::DT_FLOAT};
+
+    bool isPcieThrough_ = false;
 
     void AutoTiling();
     std::set<uint64_t> FindUniqueCut();
 };
-}  // namespace optiling
-#endif  // AIR_CXX_RUNTIME_V2_OP_IMPL_SCATTER_UPDATE_TILING_H_
+} // namespace optiling
+#endif // AIR_CXX_RUNTIME_V2_OP_IMPL_SCATTER_UPDATE_TILING_H_

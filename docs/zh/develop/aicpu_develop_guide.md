@@ -24,7 +24,7 @@
 
 6. [编译部署](#编译部署)：通过工程编译脚本完成自定义算子的编译和安装。
 
-7. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。  
+7. [算子验证](#算子验证)：通过常见算子调用方式，验证自定义算子功能。
 
 ## 工程创建
 
@@ -62,23 +62,23 @@ ${op_name}                              # 替换为实际算子名的小写下�
 └── CMakeLists.txt                      # 算子cmakelist入口
 ```
 
- 若```${op_class}```为全新算子分类需额外在`CMakeLists`中添加```add_subdirectory(${op_class})```，否则无法正常编译。
- 	 
- 	 ```
- 	 if(ENABLE_EXPERIMENTAL)
- 	   # genop新增experimental算子分类
- 	   # add_subdirectory(${op_class})
- 	   add_subdirectory(experimental/nn)
- 	 else()
- 	   # genop新增非experimental算子分类
- 	   # add_subdirectory(${op_class})
- 	   add_subdirectory(nn)
- 	 endif()
- 	 ```
+ 若`${op_class}`为全新算子分类需额外在`CMakeLists`中添加`add_subdirectory(${op_class})`，否则无法正常编译。
+
+  ```bash
+  if(ENABLE_EXPERIMENTAL)
+      # genop新增experimental算子分类
+      # add_subdirectory(${op_class})
+      add_subdirectory(experimental/nn)
+  else()
+      # genop新增非experimental算子分类
+      # add_subdirectory(${op_class})
+      add_subdirectory(nn)
+      endif()
+  ```
 
 ## 算子定义
 
-算子定义需要完成两个交付件：`README.md` ```${op_name}.json```
+算子定义需要完成两个交付件：`README.md` `${op_name}.json`
 
 **交付件1：README.md**
 
@@ -106,13 +106,13 @@ graph LR
 
 ### 代码实现
 
-Kernel一共需要两个交付件：```${op_name}_aicpu.cpp``` ```${op_name}_aicpu.h```
+Kernel一共需要两个交付件：`${op_name}_aicpu.cpp` `${op_name}_aicpu.h`
 
 **交付件1：${op_name}_aicpu.h**
 
 算子类声明
 
-Kernel实现的第一步，需在头文件```op_kernel_aicpu/${op_name}_aicpu.h```进行算子类的声明，算子类需继承CpuKernel基类。
+Kernel实现的第一步，需在头文件`op_kernel_aicpu/${op_name}_aicpu.h`进行算子类的声明，算子类需继承CpuKernel基类。
 如需查看详细实现，请参考[add_example_aicpu.h](../../../examples/add_example_aicpu/op_kernel_aicpu/add_example_aicpu.h)。
 
 ```CPP
@@ -159,7 +159,7 @@ uint32_t AddExampleCpuKernel::Compute(CpuKernelContext& ctx) {
   // 从CpuKernelContext中获取output tensor
   Tensor* output = ctx.Output(0);
 
-  // 对tensor进行基本校验, 判断是否为空指针
+  // 对tensor进行基本校验,判断是否为空指针
   if (input0 == nullptr || input1 == nullptr || output == nullptr) {
     return kParamInvalid;
   }
@@ -169,7 +169,7 @@ uint32_t AddExampleCpuKernel::Compute(CpuKernelContext& ctx) {
   // 获取input tensor的数据地址，例如输入的数据类型是int32
   auto input0_data = reinterpret_cast<int32_t*>(input0->GetData());
   // 获取tensor的shape
-  auto input0_shape = input->GetTensorShape();
+  auto input0_shape = input0->GetTensorShape();
 
   // 获取output tensor的数据地址，例如输出的数据类型是int32
   auto y = reinterpret_cast<int32_t*>(output->GetData());
@@ -180,9 +180,9 @@ uint32_t AddExampleCpuKernel::Compute(CpuKernelContext& ctx) {
     case DT_FLOAT:
       return AddCompute<float>(...);
     case DT_INT32:
-      return AddCompute<int32>(...);
-      ....
-    default : return PARAM_INVALID;
+      return AddCompute<int32_t>(...);
+      ...
+    default : return kParamInvalid;
   }
 }
 
@@ -193,7 +193,7 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
 
 ## aclnn适配
 
-通常算子开发和编译完成后，会自动生成aclnn接口（一套基于C 的API），无需做其他配置，可直接在应用程序中调用aclnn接口实现调用算子。
+通常算子开发和编译完成后，会自动生成aclnn接口（一套基于C的API），无需做其他配置，可直接在应用程序中调用aclnn接口实现调用算子。
 
 ## 编译部署
 
@@ -212,7 +212,7 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
     bash build.sh --pkg --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_list} [--experimental] [-j${n}]
     ```
 
-    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend950"。
+    - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR&950DT系列产品使用"ascend950"。
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
     - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。格式形如"--ops=add_example"。
     - --experimental（可选）：若编译的算子为贡献算子，需配置--experimental。
@@ -231,14 +231,14 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
     ./build_out/cann-ops-nn-${vendor_name}_linux-${arch}.run
     ```
 
-    自定义算子包安装在```${ASCEND_HOME_PATH}/opp/vendors```路径中，```${ASCEND_HOME_PATH}```表示CANN软件安装目录，可提前在环境变量中配置。
-    
+    自定义算子包安装在`${ASCEND_HOME_PATH}/opp/vendors`路径中，`${ASCEND_HOME_PATH}`表示CANN软件安装目录，可提前在环境变量中配置。
+
 4. **（可选）卸载自定义算子包。**
 
-    自定义算子包安装后在```${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts```目录会生成`uninstall.sh`，通过该脚本可卸载自定义算子包，命令如下：
-    
+    自定义算子包安装后在`${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts`目录会生成`uninstall.sh`，通过该脚本可卸载自定义算子包，命令如下：
+
     ```bash
-    bash ${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts/uninstall.sh
+    bash ${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts/uninstall.sh
     ```
 
 ## 算子验证

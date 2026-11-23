@@ -4,12 +4,13 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------- |
-| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品</term> | √        |
+| <term>Atlas A2系列产品</term> | √        |
 
 ## 功能说明
 
 - 算子功能：对输入张量 x 在指定维度 dim 上执行 Softmax 运算，将该维度上的数值归一化为概率分布。
 - 计算公式：
+
 $$
 y_i = \frac{\exp(x_i - m)}{\sum_{j}\exp(x_j - m)}, \quad
 m = \max_{j}(x_j)
@@ -26,7 +27,7 @@ $$
 | dim   | 输入数组       | 整型，代表指定的维度。取值需在[0，3]范围内。 | INT32    | -        |
 | out    | 输出           | 维度为4维，shape和原selfx的一致，dtype需要与selfx一致。 | 同x   | ND       |
 
-- <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品</term>：数据类型支持FLOAT、FLOAT16
+- <term>Atlas A2系列产品</term>：数据类型支持FLOAT、FLOAT16
 
 ## 约束说明
 
@@ -36,4 +37,4 @@ $$
 
 | 调用方式  | 样例代码                                                     | 说明                                                         |
 | :-------- | :----------------------------------------------------------- | :----------------------------------------------------------- |
-| aclnn接口 | [test_softmax_v2v](ops-math/conversion/transposev/examples/test_aclnn_test_softmax_v2v.cpp) | 通过[aclnnSoftmaxV2v]接口方式调用softmax_v2v算子。 |
+| aclnn接口 | [test_aclnn_softmax_v2](./examples/test_aclnn_softmax_v2.cpp) | 通过aclnnSoftmaxV2接口方式调用SoftmaxV2算子。 |

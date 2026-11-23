@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <algorithm>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/math_util.h"
@@ -37,11 +38,13 @@ constexpr size_t SHAPE_DIM_7 = 7;
 constexpr size_t SHAPE_DIM_8 = 8;
 constexpr size_t DIV_NUM = 2;
 constexpr int64_t SHAPE_DIM_MAX = 7;
-constexpr int64_t WORKSPACE_SIZE_OFFSET = 9216L; // 72 * 128
-constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024 + WORKSPACE_SIZE_OFFSET;
+constexpr int64_t WORKSPACE_SIZE_BASE = 16 * 1024 * 1024;
 constexpr int64_t TMP_UB_SIZE_SMALL = 128;
-constexpr int64_t TMP_UB_SIZE_BIG = 2304L;    // 72 * 32
-constexpr int64_t TMP_UB_SIZE_BIGMASK = 9216; // 72 * 128
+// 跨核归约预留的基准核数，实际核数超过该值时按实际核数计算，以兼容核数更多的芯片(如 Ascend960)
+constexpr int64_t CORE_NUM_CAP = 72;
+// 每核在归约区中占用的槽位数：small mask 路径 32，big mask 路径 128
+constexpr int64_t REDUCE_SLOT_NUM_SMALL = 32;
+constexpr int64_t REDUCE_SLOT_NUM_BIG = 128;
 constexpr int64_t ALIGN_UB_SIZE = 256;
 constexpr int64_t ALIGN_UB_32 = 32;
 constexpr int64_t ALIGN_NUM = 32;
@@ -91,7 +94,7 @@ constexpr int64_t TILING_KEY_BIG_MASK_6_DIM = 20006;
 constexpr int64_t TILING_KEY_BIG_MASK_7_DIM = 20007;
 constexpr int64_t TILING_KEY_BIG_MASK_8_DIM = 20008;
 constexpr int64_t TILING_KEY_NULL_INPUT_TENSOR = 30001;
-constexpr size_t WORKSPACE_SIZE_NULL_TENSOR = 16 * 1024 * 1024;
+constexpr size_t WORKSPACE_SIZE_NULL_TENSOR = 0;
 
 constexpr int64_t TILING_KEY_FULL_LOAD_BASE = 40000;
 constexpr int64_t FULL_LOAD_DIM_1_HRESHOLD = 16384; // 1维进入全载模板的数据量阈值 16K
@@ -121,6 +124,11 @@ private:
     void PrintNullTensorTilingData();
     ge::graphStatus DoTilingForNullInputTensor();
     bool IsUseFullLoad() const;
+    // 跨核归约占用的 UB 预留量，按实际核数动态计算；核数不超过 CORE_NUM_CAP 时与历史取值一致
+    int64_t GetSmallMaskUbReserve() const { return std::max(coreNum_, CORE_NUM_CAP) * REDUCE_SLOT_NUM_SMALL; }
+    int64_t GetBigMaskUbReserve() const { return std::max(coreNum_, CORE_NUM_CAP) * REDUCE_SLOT_NUM_BIG; }
+    // GM workspace = 框架预留 + big mask 跨核归约区
+    int64_t GetWorkspaceSize() const { return WORKSPACE_SIZE_BASE + GetBigMaskUbReserve(); }
 
 private:
     int64_t inputDims_ = 0;
@@ -154,7 +162,7 @@ private:
     int64_t coreNum_ = 0;
     int64_t inputUbSize_ = 0;
     int64_t maskUbSize_ = 0;
-    int64_t intputDtypeSize_ = 0;
+    int64_t inputDtypeSize_ = 0;
     int64_t outputDtypeSize_ = 0;
 
     int64_t dimSize_ = 0;
@@ -182,7 +190,11 @@ ge::graphStatus NonZeroAscendCTilingImpl::Init(const NonZeroCompileInfo* compile
     vRegSize_ = compileInfo->vRegSize;
     OP_CHECK_IF(
         coreNum_ <= 0 || ubSize_ <= 0 || vRegSize_ <= 0,
-        OP_LOGE(context_->GetNodeName(), "coreNum or ubSize or vRegSize is small than zero"), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context_->GetNodeName(), "coreNum, ubSize, vRegSize",
+            (std::to_string(coreNum_) + ", " + std::to_string(ubSize_) + ", " + std::to_string(vRegSize_)).c_str(),
+            "value must be greater than 0"),
+        return ge::GRAPH_FAILED);
 
     // get attrs: transpose
     auto attrs = context_->GetAttrs();
@@ -199,9 +211,13 @@ ge::graphStatus NonZeroAscendCTilingImpl::Init(const NonZeroCompileInfo* compile
     inputDtype_ = inputXDesc->GetDataType();
     outputDtype_ = outputYDesc->GetDataType();
 
-    intputDtypeSize_ = GetSizeByDataType(inputDtype_);
+    inputDtypeSize_ = GetSizeByDataType(inputDtype_);
     outputDtypeSize_ = GetSizeByDataType(outputDtype_);
-    OP_CHECK_IF(intputDtypeSize_ <= 0, OP_LOGE(context_->GetNodeName(), "dtype size is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputDtypeSize_ <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "inputDtypeSize",
+                                                      std::to_string(inputDtypeSize_).c_str(),
+                                                      "dtype size must be greater than 0"),
+                return ge::GRAPH_FAILED);
 
     OP_LOGD(context_->GetNodeName(), "Exit NonZeroAscendCTilingImpl init.");
     return ge::GRAPH_SUCCESS;
@@ -209,14 +225,13 @@ ge::graphStatus NonZeroAscendCTilingImpl::Init(const NonZeroCompileInfo* compile
 
 void NonZeroAscendCTilingImpl::CalcMaskUbSize(int64_t inputDtypeSize)
 {
-    maskUbSize_ =
-        CeilDiv(numPerCore_, vRegSize_ / inputDtypeSize) * (UNPACK_NUM / inputDtypeSize) * UB_REG_SIZE;
+    maskUbSize_ = CeilDiv(numPerCore_, vRegSize_ / inputDtypeSize) * (UNPACK_NUM / inputDtypeSize) * UB_REG_SIZE;
 }
 
 void NonZeroAscendCTilingImpl::MatchTilingStrategyAndCalcUbSizeInfo(int64_t inputDataSize)
 {
     numPerCore_ = CeilDiv(inputDataSize, coreNum_);
-    CalcMaskUbSize(intputDtypeSize_);
+    CalcMaskUbSize(inputDtypeSize_);
     if (maskUbSize_ < maskUbSizeThres_) {
         if (inputDims_ == SHAPE_DIM_1) {
             tilingKey_ = 1;
@@ -259,7 +274,7 @@ void NonZeroAscendCTilingImpl::MatchTilingStrategyForFullLoad(int64_t inputDataS
     realCoreNum_ = 1;
     numPerCore_ = inputDataSize;
     tilingKey_ = TILING_KEY_FULL_LOAD_BASE + inputDims_;
-    CalcMaskUbSize(intputDtypeSize_);
+    CalcMaskUbSize(inputDtypeSize_);
     CalcUbSizeInfoSmallMask();
 }
 
@@ -301,29 +316,27 @@ void NonZeroAscendCTilingImpl::FillTilingData()
 
 void NonZeroAscendCTilingImpl::PrintTilingData()
 {
-    OP_LOGI(
-        context_->GetNodeName(),
-        "tilingData is tilingKey:%ld, inputDims:%ld,realCoreNum:%ld, numPerCore:%ld, numTailCore:%ld,\
+    OP_LOGI(context_->GetNodeName(),
+            "tilingData is tilingKey:%ld, inputDims:%ld,realCoreNum:%ld, numPerCore:%ld, numTailCore:%ld,\
           ubFactorNum:%ld, loopNumPerCore:%ld, loopTailPerCore:%ld, loopNumTailCore:%ld, loopTailTailCore:%ld,\
           needTranspose:%ld, offsetInt32Trans:%ld,offsetInt64:%ld, maskLoopNum:%ld,\
           loopNumO:%ld,beforeNumO:%ld, loopTailO:%ld, loopNumTo:%ld,\
           loopTailTo:%ld, maskLoopNumO:%ld, xInputSize:%ld, maskSize:%ld",
-        tilingData_.get_tilingKey(), tilingData_.get_inputDims(), tilingData_.get_realCoreNum(),
-        tilingData_.get_numPerCore(), tilingData_.get_numTailCore(), tilingData_.get_ubFactorNum(),
-        tilingData_.get_loopNumPerCore(), tilingData_.get_loopTailPerCore(), tilingData_.get_loopNumTailCore(),
-        tilingData_.get_loopTailTailCore(), tilingData_.get_needTranspose(),
+            tilingData_.get_tilingKey(), tilingData_.get_inputDims(), tilingData_.get_realCoreNum(),
+            tilingData_.get_numPerCore(), tilingData_.get_numTailCore(), tilingData_.get_ubFactorNum(),
+            tilingData_.get_loopNumPerCore(), tilingData_.get_loopTailPerCore(), tilingData_.get_loopNumTailCore(),
+            tilingData_.get_loopTailTailCore(), tilingData_.get_needTranspose(),
 
-        tilingData_.get_offsetInt32Trans(), tilingData_.get_offsetInt64(), tilingData_.get_maskLoopNum(),
+            tilingData_.get_offsetInt32Trans(), tilingData_.get_offsetInt64(), tilingData_.get_maskLoopNum(),
 
-        tilingData_.get_loopNumO(), tilingData_.get_beforeNumO(), tilingData_.get_loopTailO(),
-        tilingData_.get_loopNumTo(), tilingData_.get_loopTailTo(), tilingData_.get_maskLoopNumO(),
+            tilingData_.get_loopNumO(), tilingData_.get_beforeNumO(), tilingData_.get_loopTailO(),
+            tilingData_.get_loopNumTo(), tilingData_.get_loopTailTo(), tilingData_.get_maskLoopNumO(),
 
-        tilingData_.get_xInputSize(), tilingData_.get_maskSize());
+            tilingData_.get_xInputSize(), tilingData_.get_maskSize());
 
     for (int64_t i = 0; i < SHAPE_DIM_MAX; i++) {
-        OP_LOGI(
-            context_->GetNodeName(), "mulInDimRList:%ld, quickDivRKList:%ld, quickDivRMList:%ld", mulInDimRList_[i],
-            quickDivRKList_[i], quickDivRMList_[i]);
+        OP_LOGI(context_->GetNodeName(), "mulInDimRList:%ld, quickDivRKList:%ld, quickDivRMList:%ld", mulInDimRList_[i],
+                quickDivRKList_[i], quickDivRMList_[i]);
     }
 }
 
@@ -350,10 +363,13 @@ ge::graphStatus NonZeroAscendCTilingImpl::CalcQuickDivParams()
     // calc quick div params rk and rm
     for (int64_t i = 0; i < SHAPE_DIM_MAX; i++) {
         uint64_t c = mulInDimRList_[i];
-        OP_CHECK_IF(c <= 0, OP_LOGE(context_->GetNodeName(), "divisor c is small than zero"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(c <= 0,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "c", std::to_string(c).c_str(),
+                                                          "divisor c must be greater than 0"),
+                    return ge::GRAPH_FAILED);
         quickDivRKList_[i] = std::ceil(std::log2(c));
-        quickDivRMList_[i] =
-            std::ceil(std::exp2(quickDivRKList_[i] + QUICK_DIV_NUM_32) / c) - std::exp2(QUICK_DIV_NUM_32);
+        quickDivRMList_[i] = std::ceil(std::exp2(quickDivRKList_[i] + QUICK_DIV_NUM_32) / c) -
+                             std::exp2(QUICK_DIV_NUM_32);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -370,21 +386,23 @@ static std::vector<int64_t> GetXShape(const gert::Shape& shape)
 
 void NonZeroAscendCTilingImpl::CalcMaskLoopNum(int64_t numInput)
 {
-    ubFactorNum_ = FloorDiv(numInput, (vRegSize_ / intputDtypeSize_)) * (vRegSize_ / intputDtypeSize_);
-    maskLoopNum_ =
-        (ubFactorNum_ / (vRegSize_ / intputDtypeSize_) * (UNPACK_NUM / intputDtypeSize_) * UB_REG_SIZE) / UNPACK_NUM;
+    ubFactorNum_ = FloorDiv(numInput, (vRegSize_ / inputDtypeSize_)) * (vRegSize_ / inputDtypeSize_);
+    maskLoopNum_ = (ubFactorNum_ / (vRegSize_ / inputDtypeSize_) * (UNPACK_NUM / inputDtypeSize_) * UB_REG_SIZE) /
+                   UNPACK_NUM;
 }
 
 void NonZeroAscendCTilingImpl::CalcUbSizeInfoSmallMask()
 {
-    inputUbSize_ = FloorDiv(((ubSize_ - TMP_UB_SIZE_BIG - maskUbSize_) / DIV_NUM), static_cast<uint64_t>(ALIGN_UB_32)) * ALIGN_UB_32;
-    int64_t numInput = inputUbSize_ / intputDtypeSize_;
+    inputUbSize_ = FloorDiv(((ubSize_ - GetSmallMaskUbReserve() - maskUbSize_) / DIV_NUM),
+                            static_cast<uint64_t>(ALIGN_UB_32)) *
+                   ALIGN_UB_32;
+    int64_t numInput = inputUbSize_ / inputDtypeSize_;
 
     CalcMaskLoopNum(numInput);
     loopNumPerCore_ = numPerCore_ / ubFactorNum_;
     if (numPerCore_ % ubFactorNum_ == 0) {
         loopNumPerCore_ = loopNumPerCore_ - 1;
-        CalcMaskUbSize(intputDtypeSize_);
+        CalcMaskUbSize(inputDtypeSize_);
     }
     loopTailPerCore_ = numPerCore_ - loopNumPerCore_ * ubFactorNum_;
     loopNumTailCore_ = numTailCore_ / ubFactorNum_;
@@ -392,7 +410,9 @@ void NonZeroAscendCTilingImpl::CalcUbSizeInfoSmallMask()
         loopNumTailCore_ = loopNumTailCore_ - 1;
     }
     loopTailTailCore_ = numTailCore_ - loopNumTailCore_ * ubFactorNum_;
-    inputUbSize_ = FloorDiv(((ubSize_ - TMP_UB_SIZE_BIG - maskUbSize_) / DIV_NUM), static_cast<uint64_t>(ALIGN_UB_32)) * ALIGN_UB_32;
+    inputUbSize_ = FloorDiv(((ubSize_ - GetSmallMaskUbReserve() - maskUbSize_) / DIV_NUM),
+                            static_cast<uint64_t>(ALIGN_UB_32)) *
+                   ALIGN_UB_32;
     int32_t inputDimsNew = inputDims_;
     // 输出是int32且需要转置场景
     if ((inputDims_ != 1) && outputDtypeSize_ == B32_BYTES && (needTranspose_ == 1)) {
@@ -432,10 +452,10 @@ void NonZeroAscendCTilingImpl::CalcUbSizeInfoSmallMask()
 
 void NonZeroAscendCTilingImpl::CalcUbSizeInfoBigMask()
 {
-    ubFactorNum_ = (ubSize_ - TMP_UB_SIZE_BIGMASK) / static_cast<int64_t>(DIV_NUM) /
-                   (intputDtypeSize_ + VSQZ_UB_SIZE + inputDims_ * outputDtypeSize_);
+    ubFactorNum_ = (ubSize_ - GetBigMaskUbReserve()) / static_cast<int64_t>(DIV_NUM) /
+                   (inputDtypeSize_ + VSQZ_UB_SIZE + inputDims_ * outputDtypeSize_);
     // 按照256Byte向下对齐
-    ubAlignNum_ = ALIGN_UB_SIZE / intputDtypeSize_;
+    ubAlignNum_ = ALIGN_UB_SIZE / inputDtypeSize_;
     ubFactorNum_ = FloorDiv(ubFactorNum_, ubAlignNum_) * ubAlignNum_;
 
     loopNumPerCore_ = numPerCore_ / ubFactorNum_;
@@ -444,9 +464,8 @@ void NonZeroAscendCTilingImpl::CalcUbSizeInfoBigMask()
 
 void NonZeroAscendCTilingImpl::PrintNullTensorTilingData()
 {
-    OP_LOGI(
-        context_->GetNodeName(), "tilingData is inputDims:%ld, realCoreNum:%ld, needTranspose:%ld",
-        tilingData_.get_inputDims(), tilingData_.get_realCoreNum(), tilingData_.get_needTranspose());
+    OP_LOGI(context_->GetNodeName(), "tilingData is inputDims:%ld, realCoreNum:%ld, needTranspose:%ld",
+            tilingData_.get_inputDims(), tilingData_.get_realCoreNum(), tilingData_.get_needTranspose());
     return;
 }
 
@@ -522,7 +541,7 @@ ge::graphStatus NonZeroAscendCTilingImpl::DoTiling()
     for (size_t i = 0; i < xShape_.GetDimNum(); i++) {
         innerSize_ *= xShape_.GetDim(i);
     }
-    maskUbSizeThres_ = (ubSize_ - TMP_UB_SIZE_BIGMASK) / HALF_PARAM;
+    maskUbSizeThres_ = (ubSize_ - GetBigMaskUbReserve()) / HALF_PARAM;
 
     // match tiling strategy and calc Ub size info
     if (IsUseFullLoad()) {
@@ -541,7 +560,7 @@ ge::graphStatus NonZeroAscendCTilingImpl::DoTiling()
     context_->SetScheduleMode(1);
 
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    workspaces[0] = WORKSPACE_SIZE;
+    workspaces[0] = GetWorkspaceSize();
     OP_LOGD(context_->GetNodeName(), "Exit NonZeroAscendCTilingImpl DoTiling.");
     return ge::GRAPH_SUCCESS;
 }
@@ -573,17 +592,22 @@ static ge::graphStatus TilingPrepare4NonZero(gert::TilingParseContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(
-        (compileInfo->coreNum <= 0), OP_LOGE(context->GetNodeName(), "core num invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0),
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "coreNum",
+                                          std::to_string(compileInfo->coreNum).c_str(), "> 0"),
+                return ge::GRAPH_FAILED);
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
     OP_CHECK_IF(
-        (compileInfo->ubSize <= 0), OP_LOGE(context->GetNodeName(), "ub size invalid."), return ge::GRAPH_FAILED);
-    compileInfo->vRegSize = static_cast<int64_t>(GetVRegSize(context));
-    OP_CHECK_IF(
-        (compileInfo->vRegSize <= 0), OP_LOGE(context->GetNodeName(), "vRegSize size invalid."),
+        (compileInfo->ubSize <= 0),
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ubSize", std::to_string(compileInfo->ubSize).c_str(), "> 0"),
         return ge::GRAPH_FAILED);
+    compileInfo->vRegSize = static_cast<int64_t>(GetVRegSize(context));
+    OP_CHECK_IF((compileInfo->vRegSize <= 0),
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "vRegSize",
+                                          std::to_string(compileInfo->vRegSize).c_str(), "> 0"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -1,16 +1,3 @@
-<!--
- Copyright (c) 2026 Huawei Technologies Co., Ltd.
- This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- CANN Open Software License Agreement Version 2.0 (the "License").
- Please refer to the License for details. You may not use this file except in compliance with the License.
- THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- See LICENSE in the root of the software repository for the full text of the License.
-
- NOTE: Portions of this content were AI-generated and have been
- technically reviewed for functional accuracy and security
--->
-
 # ApplyRmsProp
 
 > TensorFlow `ApplyRMSProp`（RMSProp 优化器，非 centered 版本）算子在 Ascend 950 上的自定义实现。
@@ -19,14 +6,14 @@
 
 | 产品 | 是否支持 |
 | :----------------------------------------- | :------:|
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term>| × |
+| <term>Atlas A2系列产品</term> | × |
+| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas推理系列产品</term> | × |
+| <term>Atlas训练系列产品</term> | × |
 
-> 本次交付仅适配 <term>Ascend 950PR/Ascend 950DT</term>（DAV_3510 / `__NPU_ARCH__ == 3510`）。其他产品后续按规划扩展。
+> 本次交付仅适配 <term>Ascend 950PR&950DT系列产品</term>（DAV_3510 / `__NPU_ARCH__ == 3510`）。其他产品后续按规划扩展。
 
 ## 功能说明
 
@@ -81,11 +68,11 @@
 
 | 调用方式 | 调用样例 |
 |----------|----------|
-| aclnn 调用 | [examples/test_aclnn_apply_rms_prop.cpp](./examples/test_aclnn_apply_rms_prop.cpp) |
+| aclnn 调用 | [examples/test_aclnn_apply_rms_prop.cpp](./examples/arch35/test_aclnn_apply_rms_prop.cpp) |
 
 ## 目录结构
 
-```
+```text
 apply_rms_prop/
 ├── README.md                         # 本文件
 ├── CMakeLists.txt                    # 顶层 CMake 配置

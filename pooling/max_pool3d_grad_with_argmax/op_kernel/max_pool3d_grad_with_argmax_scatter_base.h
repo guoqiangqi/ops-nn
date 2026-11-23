@@ -18,7 +18,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "max_pool3d_grad_with_argmax_common.h"
-#include "../pool_3d_common/arch32/max_pool3d_grad_scatter_base_template.h"
+#include "../pool_3d_common/arch22/max_pool3d_grad_scatter_base_template.h"
 
 namespace MaxPool3DGradWithArgmax {
 using namespace AscendC;
@@ -26,12 +26,8 @@ using namespace MaxPool3DGradWithArgmaxComm;
 using namespace MaxPool3DGradScatterInternal;
 
 template <typename TX, typename TGrad, typename TArgmax, typename TY>
-using MaxPoolGradWithArgScatterBase = 
-    MaxPool3DGradScatterBaseTemplate<
-        TX, TGrad, TArgmax, TY,
-        MaxPool3DGradWithArgmaxTilingData,
-        TilingParams,
-        BlockParams>;
+using MaxPoolGradWithArgScatterBase = MaxPool3DGradScatterBaseTemplate<
+    TX, TGrad, TArgmax, TY, MaxPool3DGradWithArgmaxTilingData, TilingParams, BlockParams>;
 
 } // namespace MaxPool3DGradWithArgmax
 #endif // MAX_POOL_GRAD3D_WITH_ARGMAX_SCATTER_BASE_H

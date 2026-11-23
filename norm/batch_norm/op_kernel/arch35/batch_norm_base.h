@@ -19,19 +19,22 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
-namespace BatchNormOps
-{
+namespace BatchNormOps {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::Reduce;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 constexpr static int64_t DOUBLE_BUFFER = 2;
 constexpr static int32_t BUFFER_DEPTH = 1;
@@ -45,165 +48,129 @@ constexpr static int64_t NDDMA_THRESHOLD = 32;
 constexpr static int64_t NDDMA_SECOND_DIM = 1;
 constexpr static int64_t NDDMA_THIRD_DIM = 2;
 constexpr static int64_t NDDMA_DIM_NUM = 3;
-constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr static uint32_t SHIFT_BITS_ONE = 1;
+constexpr static uint32_t SHIFT_BITS_TWO = 2;
+constexpr static uint32_t SHIFT_BITS_FOUR = 4;
+constexpr static uint32_t SHIFT_BITS_EIGHT = 8;
+constexpr static uint32_t SHIFT_BITS_SIXTEEN = 16;
+constexpr static AscendC::Reg::CastTrait castTraitB162B32 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN,
 };
 
-constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
 
-static constexpr float SCALAR1 = -0.5;
-static constexpr float SCALAR2 = 1.5;
-static constexpr float SCALAR3 = 0.5;
-static constexpr float SCALAR0 = -99.99;
-
-__aicore__ inline void CalRstdByHighPrecision(RegTensor<float>& var, RegTensor<float>& rstd, float epsilon)
+// 找到比n大的最邻近的二次幂数, n = 15，结果为16
+__aicore__ inline uint32_t FindCofFactor(uint32_t n)
 {
-    RegTensor<float> r;
-    RegTensor<float> y;
-    RegTensor<float> s;
-    RegTensor<float> t;
-    RegTensor<float> e;
-    RegTensor<float> one;
-    RegTensor<float> scalar1;
-    RegTensor<float> scalar2;
-    RegTensor<float> t1;
-    RegTensor<float> t2;
-    RegTensor<float> t3;
-    RegTensor<float> t4;
-    RegTensor<float> scalarInf;
-    RegTensor<float> scalarZero;
-    MaskReg cmpRegZero;
-    MaskReg cmpRegInf;
-    MaskReg pregMerge = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-
-    Duplicate(scalarInf, POS_INF, pregMerge);
-    Duplicate(scalarZero, zero, pregMerge);
-    Duplicate(one, float(1.0), pregMerge);
-    Duplicate(scalar1, SCALAR3, pregMerge);
-    Duplicate(t1, SCALAR2, pregMerge);
-    Duplicate(s, float(1.0), pregMerge);
-
-    Adds(var, var, epsilon, pregMerge);
-    // we need sqrt(1/var) = nan, when var < 0.
-    // But div donot support subnormal(when var is less -1e38, 1/var will be 0), then sqrt(1/var) is 0.
-    // So we do maxs to avoid the subnormal problem, sqrt(1/var) = nan
-    Maxs(var, var, SCALAR0, pregMerge);
-    Div(r, one, var, pregMerge);
-    Sqrt(y, r, pregMerge);
-    Muls(t, var, SCALAR1, pregMerge);
-    Mul(t, t, y, pregMerge);                 // -0.5 * x * y
-    Mula(t1, t, y, pregMerge);               // 1.5 + (-0.5 * x * y) * y
-    Mul(rstd, y, t1, pregMerge);             // y = y * (1.5 - 0.5 * x * y)
-    Muls(t3, var, float(-1.0), pregMerge);   // -1 * x
-    Mula(s, t3, r, pregMerge);               // 1 + (-1) * x * r
-    Muls(t4, rstd, float(-1.0), pregMerge);  // (-1) * y
-    Mula(r, t4, rstd, pregMerge);            // r + (-1) * y * y
-    Mula(s, var, r, pregMerge);              // s + x * t
-    Mul(s, s, rstd, pregMerge);              // e * y
-    Mula(rstd, s, scalar1, pregMerge);       // y + y * e * 0.5
-    CompareScalar(cmpRegZero, var, POS_INF, pregMerge);
-    Select(rstd, scalarZero, rstd, cmpRegZero);
-    CompareScalar(cmpRegInf, var, zero, pregMerge);
-    Select(rstd, scalarInf, rstd, cmpRegInf);
+    if ((n & (n - 1)) != 0) {
+        uint32_t temp = n - 1;
+        temp |= temp >> SHIFT_BITS_ONE;
+        temp |= temp >> SHIFT_BITS_TWO;
+        temp |= temp >> SHIFT_BITS_FOUR;
+        temp |= temp >> SHIFT_BITS_EIGHT;
+        temp |= temp >> SHIFT_BITS_SIXTEEN;
+        return (temp + 1);
+    } else {
+        return n;
+    }
 }
 
 template <typename T>
-__aicore__ inline void LoadTensorForDtypeT(AscendC::MicroAPI::RegTensor<float>& dst, __local_mem__ T* src,
-                                           AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
+__aicore__ inline void LoadTensorForDtypeT(AscendC::Reg::RegTensor<float>& dst, __ubuf__ T* src,
+                                           AscendC::Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
-    } else {  // fp16、bf16
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
+    } else { // fp16、bf16
         RegTensor<T> xFp16;
-        DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
         Cast<float, T, castTraitB162B32>(dst, xFp16, preg);
     }
 }
 
 template <typename T>
-__aicore__ inline void LoadTensorForDtypeTBrc(RegTensor<float>& dst, __local_mem__ T* src, MaskReg& preg,
-                                              uint32_t offset)
+__aicore__ inline void LoadTensorForDtypeTBrc(RegTensor<float>& dst, __ubuf__ T* src, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, LoadDist::DIST_BRC_B32>(dst, (__local_mem__ float*)src + offset);
-    } else {  // fp16、bf16
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, (__ubuf__ float*)src + offset);
+    } else { // fp16、bf16
         RegTensor<T> xFp16;
-        DataCopy<T, LoadDist::DIST_BRC_B16>(xFp16, ((__local_mem__ T*)src + offset));
+        LoadAlign<T, LoadDist::DIST_BRC_B16>(xFp16, ((__ubuf__ T*)src + offset));
         Cast<float, T, castTraitB162B32>(dst, xFp16, preg);
     }
 }
 
 template <typename T>
-__aicore__ inline void LoadTwoTensorForDtypeT(RegTensor<float>& dst1, RegTensor<float>& dst2, __local_mem__ T* src1,
-                                              __local_mem__ T* src2, MaskReg& dst1Preg, MaskReg& dst2Preg,
+__aicore__ inline void LoadTwoTensorForDtypeT(RegTensor<float>& dst1, RegTensor<float>& dst2, __ubuf__ T* src1,
+                                              __ubuf__ T* src2, MaskReg& dst1Preg, MaskReg& dst2Preg,
                                               uint32_t src1Offset, uint32_t src2Offset)
 {
     if constexpr (IsSameType<T, half>::value) {
-        RegTensor<half> xFp16Q;
         RegTensor<half> xFp16R;
-        DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__local_mem__ half*)(src1) + (src1Offset)));
-        DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__local_mem__ half*)(src2) + (src2Offset)));
+        RegTensor<half> xFp16Q;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__ubuf__ half*)(src1) + (src1Offset)));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__ubuf__ half*)(src2) + (src2Offset)));
         Cast<float, half, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
         Cast<float, half, castTraitB162B32>(dst2, xFp16R, dst2Preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        RegTensor<bfloat16_t> xFp16Q;
         RegTensor<bfloat16_t> xFp16R;
-        DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__local_mem__ bfloat16_t*)(src1) + (src1Offset)));
-        DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__local_mem__ bfloat16_t*)(src2) + (src2Offset)));
+        RegTensor<bfloat16_t> xFp16Q;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__ubuf__ bfloat16_t*)(src1) + (src1Offset)));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__ubuf__ bfloat16_t*)(src2) + (src2Offset)));
         Cast<float, bfloat16_t, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
         Cast<float, bfloat16_t, castTraitB162B32>(dst2, xFp16R, dst2Preg);
     } else {
-        DataCopy(dst1, ((__local_mem__ float*)(src1) + (src1Offset)));
-        DataCopy(dst2, ((__local_mem__ float*)(src2) + (src2Offset)));
+        LoadAlign(dst1, ((__ubuf__ float*)(src1) + (src1Offset)));
+        LoadAlign(dst2, ((__ubuf__ float*)(src2) + (src2Offset)));
     }
 }
 
 template <typename T>
-__aicore__ inline void LoadTwoTensorForDtypeTBrc(RegTensor<float>& dst1, RegTensor<float>& dst2, __local_mem__ T* src1,
-                                                 __local_mem__ T* src2, MaskReg& dst1Preg, MaskReg& dst2Preg,
+__aicore__ inline void LoadTwoTensorForDtypeTBrc(RegTensor<float>& dst1, RegTensor<float>& dst2, __ubuf__ T* src1,
+                                                 __ubuf__ T* src2, MaskReg& dst1Preg, MaskReg& dst2Preg,
                                                  uint32_t src1Offset, uint32_t src2Offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         RegTensor<half> xFp16Q;
         RegTensor<half> xFp16R;
-        DataCopy<half, LoadDist::DIST_BRC_B16>(xFp16Q, ((__local_mem__ half*)(src1) + (src1Offset)));
-        DataCopy<half, LoadDist::DIST_BRC_B16>(xFp16R, ((__local_mem__ half*)(src2) + (src2Offset)));
+        LoadAlign<half, LoadDist::DIST_BRC_B16>(xFp16Q, ((__ubuf__ half*)(src1) + (src1Offset)));
+        LoadAlign<half, LoadDist::DIST_BRC_B16>(xFp16R, ((__ubuf__ half*)(src2) + (src2Offset)));
         Cast<float, half, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
         Cast<float, half, castTraitB162B32>(dst2, xFp16R, dst2Preg);
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         RegTensor<bfloat16_t> xFp16Q;
         RegTensor<bfloat16_t> xFp16R;
-        DataCopy<bfloat16_t, LoadDist::DIST_BRC_B16>(xFp16Q, ((__local_mem__ bfloat16_t*)(src1) + (src1Offset)));
-        DataCopy<bfloat16_t, LoadDist::DIST_BRC_B16>(xFp16R, ((__local_mem__ bfloat16_t*)(src2) + (src2Offset)));
+        LoadAlign<bfloat16_t, LoadDist::DIST_BRC_B16>(xFp16Q, ((__ubuf__ bfloat16_t*)(src1) + (src1Offset)));
+        LoadAlign<bfloat16_t, LoadDist::DIST_BRC_B16>(xFp16R, ((__ubuf__ bfloat16_t*)(src2) + (src2Offset)));
         Cast<float, bfloat16_t, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
         Cast<float, bfloat16_t, castTraitB162B32>(dst2, xFp16R, dst2Preg);
     } else {
-        DataCopy<float, LoadDist::DIST_BRC_B32>(dst1, ((__local_mem__ float*)(src1) + (src1Offset)));
-        DataCopy<float, LoadDist::DIST_BRC_B32>(dst2, ((__local_mem__ float*)(src2) + (src2Offset)));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(dst1, ((__ubuf__ float*)(src1) + (src1Offset)));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(dst2, ((__ubuf__ float*)(src2) + (src2Offset)));
     }
 }
 
 template <typename T>
-__aicore__ inline void StoreTensorForDtypeT(__local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src,
-                                               AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
+__aicore__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
+                                            AscendC::Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(dst + offset, src, preg);
     } else {
-        AscendC::MicroAPI::RegTensor<T> xFp16;
+        AscendC::Reg::RegTensor<T> xFp16;
         Cast<T, float, castTraitB322B16>(xFp16, src, preg);
-        DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
     }
 }
 
-}  // namespace BatchNormOps
+} // namespace BatchNormOps
 
 #endif // NORM_BATCH_NORM_BASE_H

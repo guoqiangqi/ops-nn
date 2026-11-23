@@ -16,25 +16,13 @@
 #ifndef CONV_BP_CONFIG_H
 #define CONV_BP_CONFIG_H
 
-#include "conv_bp_util.h"
+#include "conv_bp_util_arch35.h"
 
 using namespace AscendC;
 
 namespace ConvolutionBackprop {
 
-enum class CubeFormat {
-    NC1HWC0,
-    NCHW,
-    NHWC,
-    HWCN,
-    FRACTALZ_C04,
-    ND,
-    NDC1HWC0,
-    NCDHW,
-    FRACTAL_Z_3D,
-    NDHWC,
-    DHWCN
-};
+enum class CubeFormat { NC1HWC0, NCHW, NHWC, HWCN, FRACTALZ_C04, ND, NDC1HWC0, NCDHW, FRACTAL_Z_3D, NDHWC, DHWCN };
 
 template <typename T>
 struct GetDstType {
@@ -61,22 +49,17 @@ struct GetDstType<bfloat16_t> {
     using Type = float;
 };
 
-template <>
-struct GetDstType<hifloat8_t> {
-    using Type = float;
-};
-
 // ConvType，定义卷积输入输出对象的属性
 template <TPosition POSITION, CubeFormat FORMAT, typename T>
 struct ConvType {
-    constexpr static TPosition pos = POSITION;    // Convolution输入或输出时的scope
-    constexpr static CubeFormat format = FORMAT;  // Convolution输入或者输出的format
-    using Type = T;                               // Convolution输入或输出的数据类型
+    constexpr static TPosition pos = POSITION;   // Convolution输入或输出时的scope
+    constexpr static CubeFormat format = FORMAT; // Convolution输入或者输出的format
+    using Type = T;                              // Convolution输入或输出的数据类型
 };
 
 struct Conv3ddwConfig {
     bool isSplitKernelHW = false;
-    uint32_t l0cCondition = TPL_STREAM_DFL;
+    bool groupEnlarge = false;
 };
 
 // 该函数提供默认的模板参数，完成最基本的算子功能场景，尽量泛化
@@ -84,7 +67,7 @@ __aicore__ constexpr Conv3ddwConfig GetDefaultConfig()
 {
     return {
         .isSplitKernelHW = false,
-        .l0cCondition = TPL_STREAM_DFL,
+        .groupEnlarge = false,
     };
 }
 
@@ -116,5 +99,5 @@ struct ConvBpContext {
         __aicore__ inline _() {}
     };
 };
-}  // namespace ConvolutionBackprop
+} // namespace ConvolutionBackprop
 #endif

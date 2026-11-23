@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -31,24 +31,20 @@ extern "C" {
  * @domain aclnnop_math
  * 参数描述：
  * @param [in]   x1
- * 输入Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16，INT32。数据格式支持ND。
+ * 输入Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16，INT32，INT16，INT8，UINT8。数据格式支持ND。
  * @param [in]   x2
- * 输入Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16，INT32。数据格式支持ND。
+ * 输入Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16，INT32，INT16，INT8，UINT8。数据格式支持ND。
  * @param [in]   alpha
- * 输入Scalar，数据类型支持FLOAT、FLOAT16和INT32。数据格式支持ND。
+ * 输入Scalar，数据类型支持FLOAT、FLOAT16、INT32、DOUBLE、INT64。数据格式支持ND。
  * @param [in]   out
- * 输出Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16，INT32。数据格式支持ND。
+ * 输出Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16，INT32，INT16，INT8，UINT8。数据格式支持ND。
  * @param [out]  workspaceSize   返回用户需要在npu device侧申请的workspace大小。
  * @param [out]  executor         返回op执行器，包含了算子计算流程。
  * @return       aclnnStatus      返回状态码
  */
-ACLNN_API aclnnStatus aclnnForeachAddListV2GetWorkspaceSize(
-    const aclTensorList *x1,
-    const aclTensorList *x2,
-    const aclScalar *alpha,
-    aclTensorList *out,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor);
+ACLNN_API aclnnStatus aclnnForeachAddListV2GetWorkspaceSize(const aclTensorList* x1, const aclTensorList* x2,
+                                                            const aclScalar* alpha, aclTensorList* out,
+                                                            uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnForeachAddListV2的第二段接口，用于执行计算。
@@ -63,11 +59,8 @@ ACLNN_API aclnnStatus aclnnForeachAddListV2GetWorkspaceSize(
  * param [in] executor: op执行器，包含了算子计算流程。
  * return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnForeachAddListV2(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream);
+ACLNN_API aclnnStatus aclnnForeachAddListV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                            aclrtStream stream);
 
 #ifdef __cplusplus
 }

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -23,9 +23,9 @@ namespace ge {
  * @par Inputs:
  * Two inputs:
  * @li x1: A tensor list containing multiple tensors
- * @li x2: Another tensor list containing multiple tensorsr
+ * @li x2: Another tensor list containing multiple tensors
  * @par Outputs:
- * @li y: A tensor list which store the tensors whose value are div by the scalars in scalar list
+ * @li y: A tensor list which stores each element-wise division result of x1 by x2
  */
 REG_OP(ForeachDivList)
     .DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))

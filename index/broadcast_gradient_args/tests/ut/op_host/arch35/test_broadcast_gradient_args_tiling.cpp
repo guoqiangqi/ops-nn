@@ -28,15 +28,9 @@ using namespace std;
 
 class BroadcastGradientArgsTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "BroadcastGradientArgsTilingTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "BroadcastGradientArgsTilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "BroadcastGradientArgsTilingTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "BroadcastGradientArgsTilingTest TearDown" << std::endl; }
 };
 
 template <typename T>
@@ -54,12 +48,10 @@ static string to_string(void* buf, size_t size)
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_int32_normal)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 8 }, { 8 } };
-    gert::StorageShape x2Shape = { { 8 }, { 8 } };
-    gert::StorageShape y1Shape = { { 8 }, { 8 } };
-    gert::StorageShape y2Shape = { { 8 }, { 8 } };
+    gert::StorageShape x1Shape = {{8}, {8}};
+    gert::StorageShape x2Shape = {{8}, {8}};
+    gert::StorageShape y1Shape = {{8}, {8}};
+    gert::StorageShape y2Shape = {{8}, {8}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -89,12 +81,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -106,7 +98,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -115,9 +106,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -127,7 +118,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -141,19 +132,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "8 0 8 0 8 0 12208 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 8 0 8 0 12208 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_int64_normal)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 8 }, { 8 } };
-    gert::StorageShape x2Shape = { { 8 }, { 8 } };
-    gert::StorageShape y1Shape = { { 8 }, { 8 } };
-    gert::StorageShape y2Shape = { { 8 }, { 8 } };
+    gert::StorageShape x1Shape = {{8}, {8}};
+    gert::StorageShape x2Shape = {{8}, {8}};
+    gert::StorageShape y1Shape = {{8}, {8}};
+    gert::StorageShape y2Shape = {{8}, {8}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -183,12 +170,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -200,7 +187,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -209,9 +195,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -221,7 +207,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -235,19 +221,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "8 0 8 0 8 0 6096 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 8 0 8 0 6096 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1_short)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 3 }, { 3 } };
-    gert::StorageShape x2Shape = { { 8 }, { 8 } };
-    gert::StorageShape y1Shape = { { 8 }, { 8 } };
-    gert::StorageShape y2Shape = { { 8 }, { 8 } };
+    gert::StorageShape x1Shape = {{3}, {3}};
+    gert::StorageShape x2Shape = {{8}, {8}};
+    gert::StorageShape y1Shape = {{8}, {8}};
+    gert::StorageShape y2Shape = {{8}, {8}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -277,12 +259,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -294,7 +276,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -303,9 +284,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -315,7 +296,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -329,19 +310,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "3 0 8 0 8 0 6096 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "3 0 8 0 8 0 6096 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2_short)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 8 }, { 8 } };
-    gert::StorageShape x2Shape = { { 3 }, { 3 } };
-    gert::StorageShape y1Shape = { { 8 }, { 8 } };
-    gert::StorageShape y2Shape = { { 8 }, { 8 } };
+    gert::StorageShape x1Shape = {{8}, {8}};
+    gert::StorageShape x2Shape = {{3}, {3}};
+    gert::StorageShape y1Shape = {{8}, {8}};
+    gert::StorageShape y2Shape = {{8}, {8}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -371,12 +348,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -388,7 +365,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -397,9 +373,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -409,7 +385,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -423,19 +399,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "8 0 3 0 8 0 6096 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 3 0 8 0 6096 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1_null)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 0 }, { 0 } };
-    gert::StorageShape x2Shape = { { 8 }, { 8 } };
-    gert::StorageShape y1Shape = { { 8 }, { 8 } };
-    gert::StorageShape y2Shape = { { 8 }, { 8 } };
+    gert::StorageShape x1Shape = {{0}, {0}};
+    gert::StorageShape x2Shape = {{8}, {8}};
+    gert::StorageShape y1Shape = {{8}, {8}};
+    gert::StorageShape y2Shape = {{8}, {8}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -465,12 +437,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -482,7 +454,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -491,9 +462,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -503,7 +474,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -517,19 +488,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "0 0 8 0 8 0 6096 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "0 0 8 0 8 0 6096 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2_null)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 8 }, { 8 } };
-    gert::StorageShape x2Shape = { { 0 }, { 0 } };
-    gert::StorageShape y1Shape = { { 8 }, { 8 } };
-    gert::StorageShape y2Shape = { { 8 }, { 8 } };
+    gert::StorageShape x1Shape = {{8}, {8}};
+    gert::StorageShape x2Shape = {{0}, {0}};
+    gert::StorageShape y1Shape = {{8}, {8}};
+    gert::StorageShape y2Shape = {{8}, {8}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -559,12 +526,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -576,7 +543,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -585,9 +551,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -597,7 +563,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -611,19 +577,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "8 0 0 0 8 0 6096 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 0 0 8 0 6096 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1_x2_both_null)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 0 }, { 0 } };
-    gert::StorageShape x2Shape = { { 0 }, { 0 } };
-    gert::StorageShape y1Shape = { { 0 }, { 0 } };
-    gert::StorageShape y2Shape = { { 0 }, { 0 } };
+    gert::StorageShape x1Shape = {{0}, {0}};
+    gert::StorageShape x2Shape = {{0}, {0}};
+    gert::StorageShape y1Shape = {{0}, {0}};
+    gert::StorageShape y2Shape = {{0}, {0}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -653,12 +615,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -670,7 +632,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -679,9 +640,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -691,7 +652,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -705,19 +666,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     ASSERT_EQ(tiling_key, 0);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "0 0 0 0 0 0 6096 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "0 0 0 0 0 0 6096 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1_not_1D)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 8, 9 }, { 8, 9 } };
-    gert::StorageShape x2Shape = { { 8 }, { 8 } };
-    gert::StorageShape y1Shape = { { 8 }, { 8 } };
-    gert::StorageShape y2Shape = { { 8 }, { 8 } };
+    gert::StorageShape x1Shape = {{8, 9}, {8, 9}};
+    gert::StorageShape x2Shape = {{8}, {8}};
+    gert::StorageShape y1Shape = {{8}, {8}};
+    gert::StorageShape y2Shape = {{8}, {8}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -747,12 +704,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -764,7 +721,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -773,9 +729,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -785,7 +741,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -795,17 +751,14 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2_not_1D)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 8 }, { 8 } };
-    gert::StorageShape x2Shape = { { 8, 9 }, { 8, 9 } };
-    gert::StorageShape y1Shape = { { 8 }, { 8 } };
-    gert::StorageShape y2Shape = { { 8 }, { 8 } };
+    gert::StorageShape x1Shape = {{8}, {8}};
+    gert::StorageShape x2Shape = {{8, 9}, {8, 9}};
+    gert::StorageShape y1Shape = {{8}, {8}};
+    gert::StorageShape y2Shape = {{8}, {8}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -835,12 +788,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -852,7 +805,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -861,9 +813,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -873,7 +825,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -883,17 +835,14 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x2
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1_x2_both_not_1D)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 8, 9 }, { 8, 9 } };
-    gert::StorageShape x2Shape = { { 8, 6 }, { 8, 6 } };
-    gert::StorageShape y1Shape = { { 8 }, { 8 } };
-    gert::StorageShape y2Shape = { { 8 }, { 8 } };
+    gert::StorageShape x1Shape = {{8, 9}, {8, 9}};
+    gert::StorageShape x2Shape = {{8, 6}, {8, 6}};
+    gert::StorageShape y1Shape = {{8}, {8}};
+    gert::StorageShape y2Shape = {{8}, {8}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -923,12 +872,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -940,7 +889,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -949,9 +897,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -961,7 +909,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -971,17 +919,14 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_x1
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_int32_normal)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape x2Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape y1Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape y2Shape = { { 88888 }, { 88888 } };
+    gert::StorageShape x1Shape = {{88888}, {88888}};
+    gert::StorageShape x2Shape = {{88888}, {88888}};
+    gert::StorageShape y1Shape = {{88888}, {88888}};
+    gert::StorageShape y2Shape = {{88888}, {88888}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1011,12 +956,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -1028,7 +973,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -1037,9 +981,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1049,7 +993,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -1063,19 +1007,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "88888 0 88888 0 88888 0 12208 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 88888 0 88888 0 12208 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_int64_normal)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape x2Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape y1Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape y2Shape = { { 88888 }, { 88888 } };
+    gert::StorageShape x1Shape = {{88888}, {88888}};
+    gert::StorageShape x2Shape = {{88888}, {88888}};
+    gert::StorageShape y1Shape = {{88888}, {88888}};
+    gert::StorageShape y2Shape = {{88888}, {88888}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1105,12 +1045,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -1122,7 +1062,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -1131,9 +1070,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1143,7 +1082,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -1157,19 +1096,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "88888 0 88888 0 88888 0 6096 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 88888 0 88888 0 6096 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_x1_short)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 8 }, { 8 } };
-    gert::StorageShape x2Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape y1Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape y2Shape = { { 88888 }, { 88888 } };
+    gert::StorageShape x1Shape = {{8}, {8}};
+    gert::StorageShape x2Shape = {{88888}, {88888}};
+    gert::StorageShape y1Shape = {{88888}, {88888}};
+    gert::StorageShape y2Shape = {{88888}, {88888}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1199,12 +1134,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -1216,7 +1151,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -1225,9 +1159,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1237,7 +1171,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -1251,19 +1185,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "8 0 88888 0 88888 0 12208 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 88888 0 88888 0 12208 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_x2_short)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 88888 }, { 88888} };
-    gert::StorageShape x2Shape = { { 8 }, { 8 } };
-    gert::StorageShape y1Shape = { { 88888 }, { 88888} };
-    gert::StorageShape y2Shape = { { 88888 }, { 88888} };
+    gert::StorageShape x1Shape = {{88888}, {88888}};
+    gert::StorageShape x2Shape = {{8}, {8}};
+    gert::StorageShape y1Shape = {{88888}, {88888}};
+    gert::StorageShape y2Shape = {{88888}, {88888}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1293,12 +1223,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -1310,7 +1240,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -1319,9 +1248,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1331,7 +1260,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -1345,19 +1274,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "88888 0 8 0 88888 0 12208 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 8 0 88888 0 12208 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_x1_null)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 0 }, { 0 } };
-    gert::StorageShape x2Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape y1Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape y2Shape = { { 88888 }, { 88888 } };
+    gert::StorageShape x1Shape = {{0}, {0}};
+    gert::StorageShape x2Shape = {{88888}, {88888}};
+    gert::StorageShape y1Shape = {{88888}, {88888}};
+    gert::StorageShape y2Shape = {{88888}, {88888}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1387,12 +1312,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -1404,7 +1329,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -1413,9 +1337,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1425,7 +1349,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -1439,19 +1363,15 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "0 0 88888 0 88888 0 12208 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "0 0 88888 0 88888 0 12208 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load_x2_null)
 {
-    dlog_setlevel(0, 0, 0);
-
-    gert::StorageShape x1Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape x2Shape = { { 0 }, { 0 } };
-    gert::StorageShape y1Shape = { { 88888 }, { 88888 } };
-    gert::StorageShape y2Shape = { { 88888 }, { 88888 } };
+    gert::StorageShape x1Shape = {{88888}, {88888}};
+    gert::StorageShape x2Shape = {{0}, {0}};
+    gert::StorageShape y1Shape = {{88888}, {88888}};
+    gert::StorageShape y2Shape = {{88888}, {88888}};
 
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1481,12 +1401,12 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
@@ -1498,7 +1418,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
@@ -1507,9 +1426,9 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     auto holder = gert::TilingContextFaker()
                       .SetOpType("BroadcastGradientArgs")
                       .NodeIoNum(2, 2)
-                      .IrInstanceNum({ 1, 1 })
-                      .InputShapes({ &x1Shape, &x2Shape })
-                      .OutputShapes({ &y1Shape, &y2Shape })
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x1Shape, &x2Shape})
+                      .OutputShapes({&y1Shape, &y2Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -1519,7 +1438,7 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
-    
+
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
@@ -1533,7 +1452,5 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parital_load
     ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-            "88888 0 0 0 88888 0 12208 0 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "88888 0 0 0 88888 0 12208 0 ");
 }

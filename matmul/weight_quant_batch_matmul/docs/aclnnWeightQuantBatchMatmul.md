@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    ×     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √       |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |     ×     |
-| <term>Atlas 推理系列产品</term>                             |   ×     |
-| <term>Atlas 训练系列产品</term>                              |   ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -24,32 +34,32 @@
 
 ## 函数原型
 
-- [两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用 aclnnWeightQuantBatchMatmulGetWorkspaceSize 接口获取入参并根据计算流程计算所需workspace大小，再调用 aclnnWeightQuantBatchMatmul 接口执行计算。
+- [两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用aclnnWeightQuantBatchMatmulGetWorkspaceSize接口获取入参并根据计算流程计算所需workspace大小，再调用aclnnWeightQuantBatchMatmul接口执行计算。
 
 ```cpp
 aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(
-  const aclTensor *x1, 
-  const aclTensor *x2, 
-  const aclTensor *diagonalMatrix, 
-  const aclTensor *deqOffset, 
-  const aclTensor *deqScale, 
-  const aclTensor *addOffset, 
-  const aclTensor *mulScale, 
-  const aclTensor *bias, 
-  bool             transposeX1, 
-  bool             transposeX2, 
-  float            antiquantScale, 
-  float            antiquantOffset, 
-  aclTensor       *out, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *x1,
+  const aclTensor *x2,
+  const aclTensor *diagonalMatrix,
+  const aclTensor *deqOffset,
+  const aclTensor *deqScale,
+  const aclTensor *addOffset,
+  const aclTensor *mulScale,
+  const aclTensor *bias,
+  bool             transposeX1,
+  bool             transposeX2,
+  float            antiquantScale,
+  float            antiquantOffset,
+  aclTensor       *out,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnWeightQuantBatchMatmul(
-  void              *workspace, 
-  uint64_t           workspaceSize, 
-  aclOpExecutor     *executor, 
+  void              *workspace,
+  uint64_t           workspaceSize,
+  aclOpExecutor     *executor,
   const aclrtStream  stream)
 ```
 
@@ -83,7 +93,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>x1</td>
       <td>输入</td>
       <td>公式中的输入self。</td>
-      <td>维度仅支持2维不支持batch轴，与x2需满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</td>
+      <td>维度仅支持2维不支持batch轴，与x2需满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -93,7 +103,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>x2</td>
       <td>输入</td>
       <td>经处理能得到公式中的输入mat2。</td>
-      <td>维度仅支持2维不支持batch轴，但与x1需满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</td>
+      <td>维度仅支持2维不支持batch轴，但与x1需满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2</td>
@@ -113,7 +123,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>deqOffset</td>
       <td>输入</td>
       <td>对x2反量化得到公式中的输入mat2，由addOffset、antiquantOffset、antiquantScale计算得到，计算方式见示例代码。</td>
-      <td>shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。m > 64时不参与计算且可以为空。</td>
+      <td>shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。m > 64时不参与计算且可以为空。</td>
       <td>INT32</td>
       <td>ND</td>
       <td>n或者（1, 1）或者（1, n）或者（n, 1）</td>
@@ -123,30 +133,30 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>deqScale</td>
       <td>输入</td>
       <td>对x2反量化得到公式中的输入mat2，由接口aclnnTransQuantParam计算得到，计算方式见示例代码。</td>
-      <td>shape支持 1 或者 n 或者（1, 1） 或者（1, n） 或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。m > 64时不参与计算且可以为空。</td>
+      <td>shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。m > 64时不参与计算且可以为空。</td>
       <td>UINT64</td>
       <td>ND</td>
-      <td>1 或者 n 或者（1, 1） 或者（1, n） 或者（n, 1）</td>
+      <td>1或者n或者（1, 1）或者（1, n）或者（n, 1）</td>
       <td>-</td>
     </tr>
     <tr>
       <td>addOffset</td>
       <td>输入</td>
       <td>对x2反量化得到公式中的输入mat2。</td>
-      <td>shape支持 1 或者 n 或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。m < 64时不参与计算, 任意情况都可以为空。</td>
+      <td>shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。m < 64时不参与计算,任意情况都可以为空。</td>
       <td>FLOAT16</td>
       <td>ND</td>
-      <td>1 或者 n 或者（1, 1）或者（1, n）或者（n, 1）</td>
+      <td>1或者n或者（1, 1）或者（1, n）或者（n, 1）</td>
       <td>-</td>
     </tr>
     <tr>
       <td>mulScale</td>
       <td>输入</td>
       <td>对x2反量化得到公式中的输入mat2。</td>
-      <td>shape支持 1 或者 n 或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。m < 64时不参与计算, 任意情况都可以为空。</td>
+      <td>shape支持1或者n或者（1, 1）或者（1, n）或者（n, 1），需和x2满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。m < 64时不参与计算,任意情况都可以为空。</td>
       <td>FLOAT16</td>
       <td>ND</td>
-      <td>1 或者 n 或者（1, 1）或者（1, n）或者（n, 1）</td>
+      <td>1或者n或者（1, 1）或者（1, n）或者（n, 1）</td>
       <td>-</td>
     </tr>
     <tr>
@@ -233,7 +243,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -303,16 +313,20 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnWeightQuantBatchMatmul默认确定性实现。
+
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnWeightQuantBatchMatmul默认确定性实现。
+
+  <!-- end id7 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -378,7 +392,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -447,14 +461,13 @@ int main() {
   std::vector<int32_t> deqOffsetHostData(deqOffsetData, deqOffsetData + deqOffsetSize);
 
   // Get deqScale
-  uint64_t deqScaleSize = mulScaleSize;
-  uint64_t *deqScaleData = (uint64_t *)calloc(deqScaleSize, sizeof(uint64_t));
-  for (int64_t i = 0; i < deqScaleSize; i++) {
-    mulScaleData[i] = mulScaleData[i] * antiquantScale;
-  }
+  uint64_t deqScaleSize = 0;
+  uint64_t *deqScaleData = nullptr;
+  ret = aclnnTransQuantParam(mulScaleData, mulScaleSize, addOffsetData, addOffsetSize, &deqScaleData, &deqScaleSize);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
   std::vector<uint64_t> deqScaleHostData(deqScaleData, deqScaleData + deqScaleSize);
 
-  // creat aclTensor
+  // create aclTensor
   aclTensor* x1 = nullptr;
   aclTensor* x2 = nullptr;
   aclTensor* addOffset = nullptr;
@@ -505,7 +518,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outFp16DeviceAddr, aclDataType::ACL_FLOAT16, &outFp16);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   // aclnnWeightQuantBatchMatmul接口调用示例
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
@@ -566,7 +579,7 @@ int main() {
   ret = aclnnWeightQuantBatchMatmul(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnWeightQuantBatchMatmul failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

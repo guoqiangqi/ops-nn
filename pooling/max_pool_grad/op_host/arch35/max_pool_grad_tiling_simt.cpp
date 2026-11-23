@@ -18,17 +18,15 @@
 #include "max_pool_grad_tiling_simt.h"
 #include "op_host/tiling_util.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "../../op_kernel/arch35/max_pool_grad_struct.h"
+#include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_struct.h"
 
 using namespace ge;
 using namespace PoolGradNameSpace;
 namespace optiling {
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
+static constexpr uint32_t BATCH_MODE = 1;
 
-bool MaxPoolGradTiling::IsCapable()
-{
-    return true;
-}
+bool MaxPoolGradTiling::IsCapable() { return true; }
 
 ge::graphStatus MaxPoolGradTiling::DoOpTiling()
 {
@@ -56,10 +54,7 @@ ge::graphStatus MaxPoolGradTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolGradTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPoolGradTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 uint64_t MaxPoolGradTiling::GetTilingKey() const
 {
@@ -79,6 +74,7 @@ ge::graphStatus MaxPoolGradTiling::PostTiling()
     blockNum = std::min(blockNum, static_cast<int64_t>(hardwareData.coreNum));
     context_->SetBlockDim(blockNum);
     context_->SetLocalMemorySize(hardwareData.ubSize - DCACHE_SIZE);
+    context_->SetScheduleMode(BATCH_MODE);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -93,6 +89,7 @@ ge::graphStatus MaxPoolGradTiling::GetWorkspaceSize()
     size_t argmaxSize = argmaxCount * indicesSize;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    // SIMT 模板需要 16MB 系统区 + argmax 业务区，不得削减。
     currentWorkspace[0] = argmaxSize + WS_SYS_SIZE;
 
     return ge::GRAPH_SUCCESS;

@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
 #include "op_api/op_util.h"
 #include "log/log.h"
 #include "op_common/log/log.h"
@@ -21,9 +21,9 @@
 #include "op_host/tiling_templates_registry.h"
 #include "index_fill_tiling_arch35.h"
 #include "index_fill_tiling_common.h"
+#include "version/metadef_version.h"
 
-namespace optiling
-{
+namespace optiling {
 void CalculatePNQ(gert::Shape& xShape, int64_t dim, IndexFillInputInfo& inputData)
 {
     // 非尾轴场景，统一合轴为shape: (P, N, Q); 尾轴场景，统一合轴为shape: (P, N),该shape可以看成是(P, N, 1)
@@ -38,6 +38,40 @@ void CalculatePNQ(gert::Shape& xShape, int64_t dim, IndexFillInputInfo& inputDat
     }
 }
 
+ge::graphStatus CheckSupportForHif4(gert::TilingContext* context, IndexFillInputInfo& inputData)
+{
+    // FLOAT4在Ascend 960系列(960DT/960PR)且尾轴是偶数时支持
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+    if (inputData.dtype != ge::DataType::DT_HIFLOAT4 && inputData.dtype != ge::DataType::DT_FLOAT4_E2M1 &&
+        inputData.dtype != ge::DataType::DT_FLOAT4_E1M2) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    bool isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                         ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
+
+    OP_CHECK_IF(
+        !isAscend960DT,
+        OP_LOGE(context->GetNodeName(), "DT_HIFLOAT4, DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2 not support on this platform"),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(inputData.Q % TWO != 0,
+                OP_LOGE(context->GetNodeName(), "The number of input in each line must be an even number when dtype is \
+                    DT_HIFLOAT4, DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2."),
+                return ge::GRAPH_FAILED);
+    // HIFLOAT4在kernel按int8进行搬运，尾轴长度减半
+    inputData.Q = inputData.Q / TWO;
+    inputData.dtype = ge::DT_INT8;
+    inputData.dtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
+    inputData.numel = inputData.numel / TWO;
+    inputData.fp4Support = 1;
+#endif
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFillInputInfo& inputData)
 {
     // 校验x和y的shape是否一致；并且dtype是否相同
@@ -48,20 +82,37 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     auto outputDesc = context->GetOutputDesc(INDEX_OUTPUT_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     ge::DataType yDtype = outputDesc->GetDataType();
-    OP_CHECK_IF(xDtype != yDtype,
-                    OP_LOGE(context->GetNodeName(), "x and y should have same dtype, please check."),
-                    return ge::GRAPH_FAILED);
+    if (xDtype != yDtype) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context->GetNodeName(), "x, y",
+            (std::to_string(static_cast<int32_t>(xDtype)) + ", " + std::to_string(static_cast<int32_t>(yDtype)))
+                .c_str(),
+            "dtype of x must be same as dtype of y");
+        return ge::GRAPH_FAILED;
+    }
 
     auto xShapePtr = context->GetInputShape(INDEX_INPUT_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
-    auto xShape = xShapePtr->GetStorageShape();
+    auto xShape = Ops::Base::EnsureNotScalar(xShapePtr->GetStorageShape());
 
     auto yShapePtr = context->GetOutputShape(INDEX_OUTPUT_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
-    auto yShape = yShapePtr->GetStorageShape();
-    OP_CHECK_IF(xShape != yShape,
-                    OP_LOGE(context->GetNodeName(), "x and y should have same shape, please check."),
-                    return ge::GRAPH_FAILED);
+    auto yShape = Ops::Base::EnsureNotScalar(yShapePtr->GetStorageShape());
+    if (xShape != yShape) {
+        auto shapeStr = [](const gert::Shape& s) {
+            std::string r;
+            for (size_t i = 0; i < s.GetDimNum(); ++i) {
+                if (i > 0)
+                    r += ",";
+                r += std::to_string(s.GetDim(i));
+            }
+            return r;
+        };
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y",
+                                               (shapeStr(xShape) + ", " + shapeStr(yShape)).c_str(),
+                                               "shape of x must be same as shape of y");
+        return ge::GRAPH_FAILED;
+    }
     inputData.dtype = xDtype;
     inputData.dtypeSize = ge::GetSizeByDataType(xDtype);
 
@@ -69,19 +120,26 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     auto valueDesc = context->GetInputDesc(INDEX_INPUT_VALUE);
     OP_CHECK_NULL_WITH_CONTEXT(context, valueDesc);
     ge::DataType valueDtype = valueDesc->GetDataType();
-    OP_CHECK_IF(xDtype != valueDtype,
-                    OP_LOGE(context->GetNodeName(), "x and value should have same dtype, please check."),
-                    return ge::GRAPH_FAILED);
+    if (xDtype != valueDtype) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context->GetNodeName(), "x, value",
+            (std::to_string(static_cast<int32_t>(xDtype)) + ", " + std::to_string(static_cast<int32_t>(valueDtype)))
+                .c_str(),
+            "dtype of x must be same as dtype of value");
+        return ge::GRAPH_FAILED;
+    }
 
     int64_t xDims = xShape.GetDimNum();
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     int64_t dim = *(attrs->GetAttrPointer<int64_t>(0)); // 获取算子输入的dim属性值.
     dim = dim >= 0 ? dim : dim + xDims;
-    // dim如果不在[0, xDims)这个范围内，需要校验报错
-    OP_CHECK_IF(dim < 0 || dim >= xDims,
-                    OP_LOGE(context->GetNodeName(), "Dim value error, abs(input dim) is greater than the dim of x, please check."),
-                    return ge::GRAPH_FAILED);
+    if (dim < 0 || dim >= xDims) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "dim", std::to_string(dim).c_str(),
+            "dim must be less than the dimension count of x and greater than the negative of dimension count of x");
+        return ge::GRAPH_FAILED;
+    }
 
     inputData.dim = dim;
     inputData.xDims = xDims;
@@ -94,6 +152,14 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     uint64_t indicesNum = indicesShape->GetStorageShape().GetShapeSize();
     inputData.indicesNum = indicesNum;
     inputData.numel = xShape.GetShapeSize();
+    OP_CHECK_IF(CheckSupportForHif4(context, inputData) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "CheckSupportForHif4 failed."), return ge::GRAPH_FAILED);
+
+    auto indicesDesc = context->GetInputDesc(INDEX_INPUT_INDICES);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+    ge::DataType indicesDtype = indicesDesc->GetDataType();
+    inputData.indicesDtype = indicesDtype;
+    inputData.indicesDtypeSize = ge::GetSizeByDataType(indicesDtype);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -116,6 +182,8 @@ ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
         sysWorkspaceSize_ = compileInfo->sysWorkspaceSize;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+        inputData.isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                                  ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
         coreNum_ = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
@@ -125,15 +193,16 @@ ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
         sysWorkspaceSize_ = (sysWorkspaceSize <= 0) ? WS_SYS_SIZE : sysWorkspaceSize;
     }
 
-    OP_CHECK_IF(coreNum_ == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
+    if (coreNum_ == 0) {
+        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(context_->GetNodeName(), "0", "coreNum", "platform",
+                                               "platform coreNum must be greater than 0");
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus IndexFillCommonTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus IndexFillCommonTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus IndexFillCommonTiling::GetWorkspaceSize()
 {
@@ -156,4 +225,4 @@ ge::graphStatus Tiling4IndexFillArch35(gert::TilingContext* context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-}  // namespace optiling
+} // namespace optiling

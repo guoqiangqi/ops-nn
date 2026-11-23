@@ -13,12 +13,12 @@
  * \brief
  */
 
-#include "foreach_pow_scalar_and_tensor.h"
+#include "foreach_pow_scalar_and_tensor_wrap.h"
 
 using namespace ForeachPowScalarAndTensor;
 
-extern "C" __global__ __aicore__ void foreach_pow_scalar_and_tensor(
-    GM_ADDR scalar, GM_ADDR inputs, GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void foreach_pow_scalar_and_tensor(GM_ADDR scalar, GM_ADDR inputs, GM_ADDR outputs,
+                                                                    GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
 

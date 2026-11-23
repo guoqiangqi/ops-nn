@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -21,14 +21,14 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
-#include "op_api/op_api_def.h"
-#include "op_api/level2_base.h"
+#include "op_api/op_api_def_nn.h"
+#include "op_api/level2_base_nn.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
 
-static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
+static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
+                                                                   DataType::DT_BF16};
 
 static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
@@ -49,21 +49,22 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
     OP_CHECK_BROADCAST_AND_INFER_SHAPE(gradOutput, self, shapeBroadcast, return false);
 
     if (shapeBroadcast != gradInputShape) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Shape of out should be %s, but current is %s.",
-            op::ToString(shapeBroadcast).GetString(), op::ToString(gradInputShape).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of out should be %s, but current is %s.",
+                op::ToString(shapeBroadcast).GetString(), op::ToString(gradInputShape).GetString());
         return false;
     }
     return true;
 }
 
 namespace {
-static bool CheckPromoteType(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* /* gradInput */)
+static bool CheckPromoteType(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
     op::DataType promoteType;
     if (!CheckPromoteTypeGeluBackward(gradOutput, self, promoteType, DTYPE_SUPPORT_LIST)) {
         return false;
     }
+    // 检查出参gradInput的数据类型在支持列表内
+    OP_CHECK_DTYPE_NOT_SUPPORT(gradInput, DTYPE_SUPPORT_LIST, return false);
     return true;
 }
 } // namespace
@@ -84,7 +85,7 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, self, gradInput), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查gradOutput和self的dtype能否作类型推导,类型推导后的结果需要与gradInput一致
+    // 2. 检查gradOutput和self的dtype能否作类型推导,并检查gradInput的数据类型在支持列表内
     CHECK_RET(CheckPromoteType(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查gradOutput和self以及gradInput的维度匹配关系
@@ -106,20 +107,65 @@ static const aclTensor* BroadcastTensor(const aclTensor* self, const op::Shape b
     return self;
 }
 
-aclnnStatus aclnnGeluBackwardGetWorkspaceSize(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+static aclnnStatus RunGeluGradAndCopy(const aclTensor* gradOutputCasted, const aclTensor* selfCasted,
+                                      const aclTensor* gradInputCasted, const aclTensor* gradInput,
+                                      aclOpExecutor* executor)
+{
+    auto GeluBackwardResult = l0op::GeluGrad(gradOutputCasted, selfCasted, gradOutputCasted, gradInputCasted, executor);
+    CHECK_RET(GeluBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto castOut = l0op::Cast(GeluBackwardResult, gradInput->GetDataType(), executor);
+    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyResult = l0op::ViewCopy(castOut, gradInput, executor);
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus ComputeGeluGradRegbase(const aclTensor* gradOutputContiguous, const aclTensor* selfContiguous,
+                                          const aclTensor* gradInputCasted, const aclTensor* gradInput,
+                                          op::DataType promoteType, aclOpExecutor* executor)
+{
+    auto selfCasted = l0op::Cast(selfContiguous, promoteType, executor);
+    CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto gradOutputCasted = l0op::Cast(gradOutputContiguous, promoteType, executor);
+    CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    return RunGeluGradAndCopy(gradOutputCasted, selfCasted, gradInputCasted, gradInput, executor);
+}
+
+static aclnnStatus ComputeGeluGradBroadcast(const aclTensor* gradOutputContiguous, const aclTensor* selfContiguous,
+                                            const aclTensor* gradInputCasted, const aclTensor* gradInput,
+                                            op::DataType promoteType, const op::Shape& broadcastShape,
+                                            aclOpExecutor* executor)
+{
+    auto gradOutputBroadcast = BroadcastTensor(gradOutputContiguous, broadcastShape, executor);
+    CHECK_RET(gradOutputBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto selfBroadcast = BroadcastTensor(selfContiguous, broadcastShape, executor);
+    CHECK_RET(selfBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto selfCasted = l0op::Cast(selfBroadcast, promoteType, executor);
+    CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto gradOutputCasted = l0op::Cast(gradOutputBroadcast, promoteType, executor);
+    CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    return RunGeluGradAndCopy(gradOutputCasted, selfCasted, gradInputCasted, gradInput, executor);
+}
+
+aclnnStatus aclnnGeluBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self,
+                                              const aclTensor* gradInput, uint64_t* workspaceSize,
+                                              aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnGeluBackward, DFX_IN(gradOutput, self), DFX_OUT(gradInput));
-    // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    // 固定写法，参数检查
     auto ret = CheckParams(gradOutput, self, gradInput);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 空Tensor处理
     if (self->IsEmpty() || gradOutput->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
@@ -128,83 +174,37 @@ aclnnStatus aclnnGeluBackwardGetWorkspaceSize(
 
     op::Shape broadcastShape;
     BroadcastInferShape(gradOutput->GetViewShape(), self->GetViewShape(), broadcastShape);
-
-    // 对gradOutput和self两个输入做隐式数据类型转换，根据具体算子语义按需调用
     auto promoteType = op::PromoteType(gradOutput->GetDataType(), self->GetDataType());
 
-    // gradOutput如果非连续，需要转连续
     auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());
     CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // self如果非连续，需要转连续
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // gradInput如果非连续，需要转连续
     auto gradInputContiguous = l0op::Contiguous(gradInput, uniqueExecutor.get());
     CHECK_RET(gradInputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto gradInputCasted = l0op::Cast(gradInputContiguous, promoteType, uniqueExecutor.get());
     CHECK_RET(gradInputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    aclnnStatus status;
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        // 将输入self的数据类型转换成隐式数据类型，根据具体算子语义按需调用
-        auto selfCasted = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
-        CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        // 将输入gradOutput的数据类型转换成隐式数据类型，根据具体算子语义按需调用
-        auto gradOutputCasted = l0op::Cast(gradOutputContiguous, promoteType, uniqueExecutor.get());
-        CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        // 调用l0算子GeluGrad进行计算,输出dtype与gradInput一致
-        auto GeluBackwardResult =
-            l0op::GeluGrad(gradOutputCasted, selfCasted, gradOutputCasted, gradInputCasted, uniqueExecutor.get());
-        CHECK_RET(GeluBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto castOut = l0op::Cast(GeluBackwardResult, gradInput->GetDataType(), uniqueExecutor.get());
-        CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
-        auto viewCopyResult = l0op::ViewCopy(castOut, gradInput, uniqueExecutor.get());
-        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        status = ComputeGeluGradRegbase(gradOutputContiguous, selfContiguous, gradInputCasted, gradInput, promoteType,
+                                        uniqueExecutor.get());
     } else {
-        // 判断gradOutput是否需要进行broadcast
-        auto gradOutputBroadcast = BroadcastTensor(gradOutputContiguous, broadcastShape, uniqueExecutor.get());
-        CHECK_RET(gradOutputBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        // 判断self是否需要进行broadcast
-        auto selfBroadcast = BroadcastTensor(selfContiguous, broadcastShape, uniqueExecutor.get());
-        CHECK_RET(selfBroadcast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        // 将输入self的数据类型转换成隐式数据类型，根据具体算子语义按需调用
-        auto selfCasted = l0op::Cast(selfBroadcast, promoteType, uniqueExecutor.get());
-        CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        // 将输入gradOutput的数据类型转换成隐式数据类型，根据具体算子语义按需调用
-        auto gradOutputCasted = l0op::Cast(gradOutputBroadcast, promoteType, uniqueExecutor.get());
-        CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        // 调用l0算子GeluGrad进行计算,输出dtype与gradInput一致
-        auto GeluBackwardResult =
-            l0op::GeluGrad(gradOutputCasted, selfCasted, gradOutputCasted, gradInputCasted, uniqueExecutor.get());
-        CHECK_RET(GeluBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        auto castOut = l0op::Cast(GeluBackwardResult, gradInput->GetDataType(), uniqueExecutor.get());
-        CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
-        auto viewCopyResult = l0op::ViewCopy(castOut, gradInput, uniqueExecutor.get());
-        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        status = ComputeGeluGradBroadcast(gradOutputContiguous, selfContiguous, gradInputCasted, gradInput, promoteType,
+                                          broadcastShape, uniqueExecutor.get());
     }
+    CHECK_RET(status == ACLNN_SUCCESS, status);
 
-    // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnGeluBackward(
-    void* workspace, uint64_t workspace_size, aclOpExecutor* executor, const aclrtStream stream)
+aclnnStatus aclnnGeluBackward(void* workspace, uint64_t workspace_size, aclOpExecutor* executor,
+                              const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnGeluBackward);
     // 固定写法，调用框架能力，完成计算

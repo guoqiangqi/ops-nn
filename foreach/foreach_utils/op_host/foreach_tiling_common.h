@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -40,16 +40,11 @@ struct ForeachSoloCompileInfo {
     platform_ascendc::SocVersion socVersion;
 };
 
-class ForeachBaseClass : public Ops::NN::Optiling::TilingBaseClass
-{
+class ForeachBaseClass : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit ForeachBaseClass(gert::TilingContext* context) : TilingBaseClass(context)
-    {}
+    explicit ForeachBaseClass(gert::TilingContext* context) : TilingBaseClass(context) {}
 
-    void Reset(gert::TilingContext* context) override
-    {
-        TilingBaseClass::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { TilingBaseClass::Reset(context); }
 
 protected:
     ge::graphStatus GetPlatformInfo() override;
@@ -57,6 +52,7 @@ protected:
     ge::graphStatus DoLibApiTiling() override;
 
     platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
+    bool isAscend960 = false;
 };
 
 } // namespace optiling

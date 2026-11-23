@@ -1,96 +1,104 @@
 # aclnnAddLayerNormQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_layer_norm_quant)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能 ：LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuant算子将LayerNorm前的Add算子和LayerNorm归一化输出给1个或2个下游的量化算子融合起来，减少搬入搬出操作。LayerNorm下游的量化算子可以是Quantize、AscendQuantV2或DynamicQuant算子，具体的量化算子类型由attr入参divMode和quantMode决定。当下游有2个量化算子时，2个量化算子的算子类型、输入输出dtype组合和可选输入的组合需要完全一致。
+- 接口功能：LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuant算子将LayerNorm前的Add算子和LayerNorm归一化输出给1个或2个下游的量化算子融合起来，减少搬入搬出操作。LayerNorm下游的量化算子可以是Quantize、AscendQuantV2或DynamicQuant算子，具体的量化算子类型由attr入参divMode和quantMode决定。当下游有2个量化算子时，2个量化算子的算子类型、输入输出dtype组合和可选输入的组合需要完全一致。
 - 计算公式：
-  
+
   $$
   x = x1 + x2 + biasOptional
   $$
-  
+
   $$
   y = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * gamma + beta
   $$
-  
+
   - 当quantMode输入为"static"时，输出outScales1Out和outScales2Out无实际意义。取决于divMode的输入，融合的量化算子可能是Quantize或AscendQuantV2：
     - 当divMode输入为true时，融合的量化算子为Quantize，计算公式如下所示：
-  
+
         $$
         y1Out = round(y / scales1Optional + zeroPoints1Optional)
         $$
-  
+
         $$
         y2Out = round(y / scales2Optional + zeroPoints2Optional), \quad \text{当且仅当scales2Optional存在}
         $$
-  
+
     - 当divMode输入为false时，融合的量化算子为AscendQuantV2，计算公式如下所示：
-  
+
         $$
         y1Out = round(y * scales1Optional + zeroPoints1Optional)
         $$
-  
+
         $$
         y2Out = round(y * scales2Optional + zeroPoints2Optional), \quad \text{当且仅当scales2Optional存在}
         $$
-  
+
   - 当quantMode输入为"dynamic"时，输入zeroPoints1Optional和zeroPoints2Optional无实际意义。融合的量化算子是DynamicQuant，此时divMode无效：
     - 若scales1Optional和scales2Optional均无输入，则y2Out和scale2Out输出无实际意义，可忽略。计算公式如下所示：
-  
+
         $$
         outScales1Out = row\_max(abs(y))/127
         $$
-  
+
         $$
         y1Out = round(y / outScales1Out)
         $$
-  
+
     - 若仅输入scales1Optional，则y2Out和scale2Out输出无实际意义，可忽略。计算公式如下所示：
-  
+
         $$
         tmp1 = y * scales1Optional
         $$
-  
+
         $$
         outScales1Out = row\_max(abs(tmp1))/127
         $$
-  
+
         $$
         y1Out = round(tmp1 / outScales1Out)
         $$
-  
+
     - 若scales1Optional和scales2Optional均存在，则y2Out和scale2Out输出有效。计算公式如下所示：
-  
+
         $$
         tmp1 = y * scales1Optional, \quad tmp2 = y * scales2Optional
         $$
-  
+
         $$
         outScales1Out = row\_max(abs(tmp1))/127, \quad outScales2Out = row\_max(abs(tmp2))/127
         $$
-  
+
         $$
         y1Out = round(tmp1 / outScales1Out),\quad y2Out = round(tmp2 / outScales2Out)
         $$
-  
+
         其中row\_max代表对每行求最大值
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnAddLayerNormQuantGetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnAddLayerNormQuant`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnAddLayerNormQuantGetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnAddLayerNormQuant`接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
@@ -184,7 +192,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>beta（aclTensor*）</td>
       <td>输入</td>
       <td>对应LayerNorm计算公式中的beta，表示层归一化中的beta参数。对应公式中的`beta`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape与`gamma`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -193,7 +201,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，可以传入满足下述约束的aclTensor，或使用nullptr占为表示该可选输入不存在。表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`biasOptional`。</td>
+      <td>可选输入参数，可以传入满足下述约束的aclTensor，或使用nullptr占位表示该可选输入不存在。表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`biasOptional`。</td>
       <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，shape支持2-8维度，数据类型支持FLOAT16、BFLOAT16。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -203,7 +211,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>scales1Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第一个被融合的量化计算子中的scale/smooth输入。对应公式中的`scales1Optional`。</td>
+      <td>可选输入参数，表示第一个被融合的量化算子中的scale/smooth输入。对应公式中的`scales1Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -213,7 +221,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>scales2Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第二个被融合的量化计算子中的scale/smooth输入。对应公式中的`scales2Optional`。</td>
+      <td>可选输入参数，表示第二个被融合的量化算子中的scale/smooth输入。对应公式中的`scales2Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -223,7 +231,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>zeroPoints1Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第一个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints1Optional`。</td>
+      <td>可选输入参数，表示第一个被融合的量化算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints1Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -233,7 +241,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>zeroPoints2Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第二个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints2Optional`。</td>
+      <td>可选输入参数，表示第二个被融合的量化算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints2Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，数据类型支持FLOAT32、FLOAT16、BFLOAT16。</li><li>当quantMode = "dynamic"时，数据类型支持FLOAT16、BFLOAT16。</li><li>shape和`gamma`一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -243,7 +251,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>quantMode（char*）</td>
       <td>输入</td>
-      <td>量化模式，用于确定融合算子融合的是静态还是动态量化算子。对应公式描述中的`quantMode`。取值可以是 "static"或 "dynamic"。</td>
+      <td>量化模式，用于确定融合算子融合的是静态还是动态量化算子。对应公式描述中的`quantMode`。取值可以是"static"或"dynamic"。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -294,7 +302,7 @@ aclnnStatus aclnnAddLayerNormQuant(
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示LayerNorm的结果输出y被第二路量化算子量化后的结果。对应公式中的`y2Out`。</td>
-      <td>shape需要与输入x1/x2一致。</td>
+      <td>当scales2Optional为空指针时，y2Out为占位输出，不会被写入，不校验shape；其他场景，shape需要与输入x1/x2一致。</td>
       <td>INT8</td>
       <td>ND</td>
       <td>1-8</td>
@@ -352,11 +360,11 @@ aclnnStatus aclnnAddLayerNormQuant(
     </tr>
   </tbody>
   </table>
-  
+
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -398,7 +406,7 @@ aclnnStatus aclnnAddLayerNormQuant(
     <tr>
       <td>全部输入tensor的shape满足以下等量关系：
       <ol>
-      <li>1. x1、x2、xOut、y1的shape不相同；当scales2Optional可选输入存在时，该条件严格化为x1、x2、xOut、y1、y2的shape不相同。</li>
+      <li>x1、x2、xOut、y1的shape不相同；当scales2Optional可选输入存在时，该条件严格化为x1、x2、xOut、y1、y2的shape不相同。</li>
       <li>gamma、beta的shape不相同；当可选输入scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional存在时，它们的shape和gamma相异。</li>
       <li>当biasOptional存在时，它的shape既和gamma相异，也和x1相异。</li>
       <li>当量化模式为动态，即输入quantMode的值为"dynamic"，且在此同时scales2Optional可选输入存在时，outScales1Out的shape和outScales2Out的shape相异。</li>
@@ -451,14 +459,14 @@ aclnnStatus aclnnAddLayerNormQuant(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 功能维度：
-  
+
   * 可选输入（scales1Optional、scales2Optional、zeroPoints1Optional、zeroPoints2Optional）支持的可选输入组合如下所示：
-    
+
     | scales1Optional | scales2Optional | zeroPoints1Optional | zeroPoints2Optional | quantMode | 是否合法 |
     | --------------- | --------------- | ------------------- | ------------------- | ----------------- | :------ |
     | T               | T               | T                   | T                   | "static"          | T       |
@@ -483,8 +491,8 @@ aclnnStatus aclnnAddLayerNormQuant(
     - `X`代表任意情况均可。
 - 数据类型支持说明：
   - 当`quantMode`为"static"时：
-    
-    | x1 数据类型 | x2 数据类型 | gamma 数据类型 | beta 数据类型 | bias 数据类型 | scale1 数据类型 | scale2 数据类型 | zeroPoints1 数据类型 | zeroPoints2 数据类型 | y1 数据类型 | y2 数据类型 | x 数据类型 | outScale1 数据类型 | outScale2 数据类型 |
+
+    | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | bias数据类型 | scale1数据类型 | scale2数据类型 | zeroPoints1数据类型 | zeroPoints2数据类型 | y1数据类型 | y2数据类型 | x数据类型 | outScale1数据类型 | outScale2数据类型 |
     | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
     | FLOAT16    | FLOAT16   | FLOAT16       | FLOAT16     | FLOAT16      | FLOAT16        | FLOAT16        | FLOAT16            | FLOAT16             | INT8      | INT8       | FLOAT16   | FLOAT32           | FLOAT32          |
     | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | BFLOAT16       | BFLOAT16       | BFLOAT16           | BFLOAT16            | INT8      | INT8       | BFLOAT16  | FLOAT32           | FLOAT32          |
@@ -493,8 +501,8 @@ aclnnStatus aclnnAddLayerNormQuant(
     | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | FLOAT32        | FLOAT32        | FLOAT32            | FLOAT32             | INT8      | INT8       | BFLOAT16  | FLOAT32           | FLOAT32          |
 
   - 当`quantMode`为"dynamic"时：
-    
-    | x1 数据类型 | x2 数据类型 | gamma 数据类型 | beta 数据类型 | bias 数据类型 | scale1 数据类型 | scale2 数据类型 | zeroPoints1 数据类型 | zeroPoints2 数据类型 | y1 数据类型 | y2 数据类型 | x 数据类型 | outScale1 数据类型 | outScale2 数据类型 |
+
+    | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | bias数据类型 | scale1数据类型 | scale2数据类型 | zeroPoints1数据类型 | zeroPoints2数据类型 | y1数据类型 | y2数据类型 | x数据类型 | outScale1数据类型 | outScale2数据类型 |
     | ---------- | --------- | ------------- | ----------- | ------------ | -------------- | -------------- | ------------------ | ------------------- | --------- | ---------- | --------- | ----------------- | :--------------- |
     | FLOAT16    | FLOAT16   | FLOAT16       | FLOAT16     | FLOAT16      | FLOAT16        | FLOAT16        | FLOAT16            | FLOAT16             | INT8      | INT8       | FLOAT16   | FLOAT32           | FLOAT32          |
     | BFLOAT16   | BFLOAT16  | BFLOAT16      | BFLOAT16    | BFLOAT16     | BFLOAT16       | BFLOAT16       | BFLOAT16           | BFLOAT16            | INT8      | INT8       | BFLOAT16  | FLOAT32           | FLOAT32          |
@@ -504,10 +512,10 @@ aclnnStatus aclnnAddLayerNormQuant(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
-#include <iostream>
+#include <cstdio>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_add_layer_norm_quant.h"
@@ -521,7 +529,7 @@ do {                                \
 
 #define LOG_PRINT(message, ...)   \
     do {                          \
-  printf(message, ##__VA_ARGS__); \
+  std::printf(message, ##__VA_ARGS__); \
 } while (0)
 
 int64_t GetShapeSize(const std::vector<int64_t> &shape) {
@@ -537,9 +545,11 @@ int Init(int32_t deviceId, aclrtStream *stream) {
   auto ret = aclInit(nullptr);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSetDevice(deviceId);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevicefailed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
   ret = aclrtCreateStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS,
+      LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+      aclrtResetDevice(deviceId); aclFinalize(); return ret);
   return 0;
 }
 
@@ -579,7 +589,7 @@ int main() {
   float eps = 1e-6;
   bool additionalOut = true;
   bool divMode = true;
-  const char* quantMode = "dynamic";
+  const char* quantMode = "static";
 
   std::vector<int64_t> xShape = {8, 64};
   std::vector<int64_t> gammaShape = {64};
@@ -643,23 +653,23 @@ int main() {
   std::vector<float> outScales2HostData(reduceShapeSize, 0);
 
   // 创建self aclTensor
-  ret = CreateAclTensor(x1HostData, xShape, &x1DeviceAddr, aclDataType::ACL_FLOAT16, &x1);
+  ret = CreateAclTensor(x1HostData, xShape, &x1DeviceAddr, aclDataType::ACL_FLOAT, &x1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(x2HostData, xShape, &x2DeviceAddr, aclDataType::ACL_FLOAT16, &x2);
+  ret = CreateAclTensor(x2HostData, xShape, &x2DeviceAddr, aclDataType::ACL_FLOAT, &x2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(gammaHostData, gammaShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT16, &gamma);
+  ret = CreateAclTensor(gammaHostData, gammaShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT, &gamma);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(betaHostData,  gammaShape, & betaDeviceAddr, aclDataType::ACL_FLOAT16, &beta);
+  ret = CreateAclTensor(betaHostData,  gammaShape, &betaDeviceAddr, aclDataType::ACL_FLOAT, &beta);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(biasHostData, gammaShape, &biasDeviceAddr, aclDataType::ACL_FLOAT16, &bias);
+  ret = CreateAclTensor(biasHostData, gammaShape, &biasDeviceAddr, aclDataType::ACL_FLOAT, &bias);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(s1HostData, gammaShape, &s1DeviceAddr, aclDataType::ACL_FLOAT16, &s1);
+  ret = CreateAclTensor(s1HostData, gammaShape, &s1DeviceAddr, aclDataType::ACL_FLOAT, &s1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(s2HostData, gammaShape, &s2DeviceAddr, aclDataType::ACL_FLOAT16, &s2);
+  ret = CreateAclTensor(s2HostData, gammaShape, &s2DeviceAddr, aclDataType::ACL_FLOAT, &s2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(z1HostData, gammaShape, &z1DeviceAddr, aclDataType::ACL_FLOAT16, &z1);
+  ret = CreateAclTensor(z1HostData, gammaShape, &z1DeviceAddr, aclDataType::ACL_FLOAT, &z1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(z2HostData, gammaShape, &z2DeviceAddr, aclDataType::ACL_FLOAT16, &z2);
+  ret = CreateAclTensor(z2HostData, gammaShape, &z2DeviceAddr, aclDataType::ACL_FLOAT, &z2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 创建不带 bias 的 aclTensor
@@ -667,7 +677,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(y2HostData, xShape, &y2DeviceAddr, aclDataType::ACL_INT8, &y2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
+  ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(outScales1HostData, reduceShape, &outScales1DeviceAddr, aclDataType::ACL_FLOAT, &outScales1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -688,7 +698,7 @@ int main() {
   void *workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnAddLayerNormQuant第二段接口
   ret = aclnnAddLayerNormQuant(workspaceAddr, workspaceSize, executor, stream);
@@ -703,7 +713,7 @@ int main() {
   auto y1Size = GetShapeSize(xShape);
   std::vector<int8_t> resultDataY1(y1Size, 0);
   ret = aclrtMemcpy(resultDataY1.data(), resultDataY1.size() * sizeof(resultDataY1[0]), y1DeviceAddr, y1Size * sizeof(resultDataY1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Device to host failed. ERROR: %d\n", ret); return ret);
   LOG_PRINT("==== AddLayerNormQuant y1 output");
   for (int64_t i = 0; i < y1Size; i++) {
     LOG_PRINT("result[%ld] is: %d\n", i, resultDataY1[i]);
@@ -712,7 +722,7 @@ int main() {
   auto y2Size = GetShapeSize(xShape);
   std::vector<int8_t> resultDataY2(y2Size, 0);
   ret = aclrtMemcpy(resultDataY2.data(), resultDataY2.size() * sizeof(resultDataY2[0]), y2DeviceAddr, y2Size * sizeof(resultDataY2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Device to host failed. ERROR: %d\n", ret); return ret);
   LOG_PRINT("==== AddLayerNormQuant y2 output");
   for (int64_t i = 0; i < y2Size; i++) {
     LOG_PRINT("result[%ld] is: %d\n", i, resultDataY2[i]);
@@ -721,7 +731,7 @@ int main() {
   auto xSize = GetShapeSize(xShape);
   std::vector<float> resultDataX(xSize, 0);
   ret = aclrtMemcpy(resultDataX.data(), resultDataX.size() * sizeof(resultDataX[0]), xDeviceAddr, xSize * sizeof(resultDataX[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Device to host failed. ERROR: %d\n", ret); return ret);
   LOG_PRINT("==== AddLayerNormQuant x output");
   for (int64_t i = 0; i < xSize; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultDataX[i]);
@@ -730,7 +740,7 @@ int main() {
   auto outScale1Size = GetShapeSize(reduceShape);
   std::vector<float> resultDataOutScale1(outScale1Size, 0);
   ret = aclrtMemcpy(resultDataOutScale1.data(), resultDataOutScale1.size() * sizeof(resultDataOutScale1[0]), outScales1DeviceAddr, outScale1Size * sizeof(resultDataOutScale1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Device to host failed. ERROR: %d\n", ret); return ret);
   LOG_PRINT("==== AddLayerNormQuant outScale1 output");
   for (int64_t i = 0; i < outScale1Size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultDataOutScale1[i]);
@@ -739,7 +749,7 @@ int main() {
   auto outScale2Size = GetShapeSize(reduceShape);
   std::vector<float> resultDataOutScale2(outScale2Size, 0);
   ret = aclrtMemcpy(resultDataOutScale2.data(), resultDataOutScale2.size() * sizeof(resultDataOutScale2[0]), outScales2DeviceAddr, outScale2Size * sizeof(resultDataOutScale2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Deviceto host failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from Device to host failed. ERROR: %d\n", ret); return ret);
   LOG_PRINT("==== AddLayerNormQuant outScale2 output");
   for (int64_t i = 0; i < outScale2Size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultDataOutScale2[i]);

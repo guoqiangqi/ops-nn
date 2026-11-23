@@ -53,8 +53,8 @@ constexpr float COEFFICIENT_13 = 0.26267224157e5;
 template <typename T>
 class GeGluGradV2ErfBase {
 public:
-    __aicore__ inline GeGluGradV2ErfBase(
-        GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, const GeGluGradV2TilingData* tilingDataPtr, TPipe* tPipe)
+    __aicore__ inline GeGluGradV2ErfBase(GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx,
+                                         const GeGluGradV2TilingData* tilingDataPtr, TPipe* tPipe)
     {
         approximate = tilingDataPtr->approximate;
         activateLeft = static_cast<bool>(tilingDataPtr->activateLeft);
@@ -91,55 +91,53 @@ protected:
         return T1(b == 0 ? a : CeilDiv(a, b) * b);
     };
 
-    template <
-        typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
-        void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
+    template <typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
+              void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
     __aicore__ inline void ProcessLessEqual(CLS_NAME* objPtr);
-    template <
-        typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
-        void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
+    template <typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
+              void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
     __aicore__ inline void ProcessGreater(CLS_NAME* objPtr);
-    template <
-        typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
-        void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
+    template <typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
+              void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
     __aicore__ inline void ProcessPerf(CLS_NAME* objPtr);
+    template <typename CLS_NAME, void (CLS_NAME::*funComputeFused)(const int64_t&)>
+    __aicore__ inline void ProcessFused(CLS_NAME* objPtr);
 
     __aicore__ inline void ComputeCDF(LocalTensor<float>& y, LocalTensor<float>& x, const int64_t& realProcCount);
     __aicore__ inline void ComputePDF(LocalTensor<float>& y, LocalTensor<float>& x, const int64_t& realProcCount);
-    __aicore__ inline void ComputeGeluGrad(
-        LocalTensor<float>& y, LocalTensor<float>& dy, LocalTensor<float>& x, const int64_t& realProcCount);
-    __aicore__ inline void CopyInDyAndGelu(
-        const int64_t& gmOffset, const int64_t& dataCount, const int64_t& blockCount);
+    __aicore__ inline void ComputeGeluGrad(LocalTensor<float>& y, LocalTensor<float>& dy, LocalTensor<float>& x,
+                                           const int64_t& realProcCount);
+    __aicore__ inline void CopyInDyAndGelu(const int64_t& gmOffset, const int64_t& dataCount,
+                                           const int64_t& blockCount);
     __aicore__ inline void CopyInX(const int64_t& gmOffset, const int64_t& dataCount, const int64_t& blockCount);
 
     __aicore__ inline void CopyInXPerf(const int64_t& gmOffset, const int64_t& dataCount);
     template <typename T2>
-    __aicore__ inline void SplitXLeftAndRight(
-        LocalTensor<T2> dst1, LocalTensor<T2> dst2, LocalTensor<T2> src, const int64_t& nBatch);
+    __aicore__ inline void SplitXLeftAndRight(LocalTensor<T2> dst1, LocalTensor<T2> dst2, LocalTensor<T2> src,
+                                              const int64_t& nBatch);
     template <typename T2>
     __aicore__ inline void TransposeX(LocalTensor<T2>& dst, LocalTensor<T2>& src, const int64_t& nBatch);
     template <typename T2>
-    __aicore__ inline void CopySplitTensor(
-        LocalTensor<T2>& dst1, LocalTensor<T2>& dst2, LocalTensor<T2>& src, const int64_t& nBatch);
+    __aicore__ inline void CopySplitTensor(LocalTensor<T2>& dst1, LocalTensor<T2>& dst2, LocalTensor<T2>& src,
+                                           const int64_t& nBatch);
     template <typename T2>
-    __aicore__ inline void TransposeXBack(
-        LocalTensor<T2>& dst1, LocalTensor<T2>& dst2, LocalTensor<T2>& src1, LocalTensor<T2>& src2,
-        const int64_t& nBatch);
+    __aicore__ inline void TransposeXBack(LocalTensor<T2>& dst1, LocalTensor<T2>& dst2, LocalTensor<T2>& src1,
+                                          LocalTensor<T2>& src2, const int64_t& nBatch);
 
     __aicore__ inline void CopyOutLeft(const int64_t& gmOffset, const int64_t& dataCount, const int64_t& blockCount);
     __aicore__ inline void CopyOutRight(const int64_t& gmOffset, const int64_t& dataCount, const int64_t& blockCount);
 
     __aicore__ inline void CopyOutDXPerf(const int64_t& gmOffset, const int64_t& dataCount);
+    __aicore__ inline void CopyOutBoth(const int64_t& gmOffset, const int64_t& dataCount, const int64_t& blockCount);
     template <typename T2>
-    __aicore__ inline void ConcatDXLeftAndRight(
-        LocalTensor<T2> dst, LocalTensor<T2> src1, LocalTensor<T2> src2, const int64_t& nBatch);
+    __aicore__ inline void ConcatDXLeftAndRight(LocalTensor<T2> dst, LocalTensor<T2> src1, LocalTensor<T2> src2,
+                                                const int64_t& nBatch);
     template <typename T2>
-    __aicore__ inline void TransposeDX(
-        LocalTensor<T2>& dst1, LocalTensor<T2>& dst2, LocalTensor<T2>& src1, LocalTensor<T2>& src2,
-        const int64_t& nBatch);
+    __aicore__ inline void TransposeDX(LocalTensor<T2>& dst1, LocalTensor<T2>& dst2, LocalTensor<T2>& src1,
+                                       LocalTensor<T2>& src2, const int64_t& nBatch);
     template <typename T2>
-    __aicore__ inline void CopyConcatTensor(
-        LocalTensor<T2>& dst, LocalTensor<T2>& src1, LocalTensor<T2>& src2, const int64_t& nBatch);
+    __aicore__ inline void CopyConcatTensor(LocalTensor<T2>& dst, LocalTensor<T2>& src1, LocalTensor<T2>& src2,
+                                            const int64_t& nBatch);
     template <typename T2>
     __aicore__ inline void TransposeDXBack(LocalTensor<T2>& dst, LocalTensor<T2>& src, const int64_t& nBatch);
 
@@ -200,9 +198,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::BaseInit()
 }
 
 template <typename T>
-template <
-    typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
-    void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
+template <typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
+          void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
 __aicore__ inline void GeGluGradV2ErfBase<T>::ProcessLessEqual(CLS_NAME* objPtr)
 {
     int64_t loopNum = loopNumPerCore;
@@ -233,9 +230,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::ProcessLessEqual(CLS_NAME* objPtr)
 }
 
 template <typename T>
-template <
-    typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
-    void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
+template <typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
+          void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
 __aicore__ inline void GeGluGradV2ErfBase<T>::ProcessGreater(CLS_NAME* objPtr)
 {
     int64_t loopNum = loopNumPerCore;
@@ -244,9 +240,12 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::ProcessGreater(CLS_NAME* objPtr)
     }
     int64_t modCount = valueM % maxProcCount;
     modCount = modCount ? modCount : maxProcCount;
+    // Keep each core's large-M tasks contiguous to distribute row tails evenly.
+    int64_t firstTask = blockIdx * loopNumPerCore + (blockIdx < tailCoreIndex ? blockIdx : tailCoreIndex);
     for (int64_t idx = 0; idx < loopNum; idx++) {
-        int64_t mIndex = (needCoreNum * idx + blockIdx) / groupNum;
-        int64_t mIndexSub = (needCoreNum * idx + blockIdx) % groupNum;
+        int64_t taskIndex = firstTask + idx;
+        int64_t mIndex = taskIndex / groupNum;
+        int64_t mIndexSub = taskIndex % groupNum;
         int64_t tempOffset = mIndex * valueM + mIndexSub * maxProcCount;
         int64_t tempXOffset = 2 * mIndex * valueM + mIndexSub * maxProcCount;
         if (mIndexSub + 1 == groupNum) {
@@ -268,9 +267,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::ProcessGreater(CLS_NAME* objPtr)
 }
 
 template <typename T>
-template <
-    typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
-    void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
+template <typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
+          void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
 __aicore__ inline void GeGluGradV2ErfBase<T>::ProcessPerf(CLS_NAME* objPtr)
 {
     int64_t loopNum = loopNumPerCore;
@@ -299,8 +297,56 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::ProcessPerf(CLS_NAME* objPtr)
 }
 
 template <typename T>
-__aicore__ inline void GeGluGradV2ErfBase<T>::ComputeCDF(
-    LocalTensor<float>& y, LocalTensor<float>& x, const int64_t& realProcCount)
+template <typename CLS_NAME, void (CLS_NAME::*funComputeFused)(const int64_t&)>
+__aicore__ inline void GeGluGradV2ErfBase<T>::ProcessFused(CLS_NAME* objPtr)
+{
+    int64_t loopNum = loopNumPerCore;
+    if (blockIdx < tailCoreIndex) {
+        loopNum += 1;
+    }
+
+    if (valueM <= maxProcCount) {
+        int64_t idx = 0;
+        for (; idx < loopNum; ++idx) {
+            int64_t tempOffset = (needCoreNum * idx + blockIdx) * valueM * groupNum;
+            int64_t realProcCount = CeilAlignA2B(valueM, perBlockCount) * groupNum;
+            CopyInDyAndGelu(tempOffset, valueM, groupNum);
+            CopyInX(2 * tempOffset, valueM, groupNum);
+            (objPtr->*funComputeFused)(realProcCount);
+            CopyOutBoth(2 * tempOffset, valueM, groupNum);
+        }
+        if (blockIdx == tailCoreIndex && tailUbLoopNum > 0) {
+            int64_t tempOffset = (needCoreNum * idx + blockIdx) * valueM * groupNum;
+            int64_t realProcCount = CeilAlignA2B(valueM, perBlockCount) * tailUbLoopNum;
+            CopyInDyAndGelu(tempOffset, valueM, tailUbLoopNum);
+            CopyInX(2 * tempOffset, valueM, tailUbLoopNum);
+            (objPtr->*funComputeFused)(realProcCount);
+            CopyOutBoth(2 * tempOffset, valueM, tailUbLoopNum);
+        }
+        return;
+    }
+
+    int64_t modCount = valueM % maxProcCount;
+    modCount = modCount ? modCount : maxProcCount;
+    int64_t firstTask = blockIdx * loopNumPerCore + (blockIdx < tailCoreIndex ? blockIdx : tailCoreIndex);
+    for (int64_t idx = 0; idx < loopNum; ++idx) {
+        int64_t taskIndex = firstTask + idx;
+        int64_t mIndex = taskIndex / groupNum;
+        int64_t mIndexSub = taskIndex % groupNum;
+        int64_t tempOffset = valueM * mIndex + mIndexSub * maxProcCount;
+        int64_t tempXOffset = 2 * mIndex * valueM + maxProcCount * mIndexSub;
+        int64_t realProcCount = (mIndexSub + 1 == groupNum) ? CeilAlignA2B(modCount, perBlockCount) : maxProcCount;
+        int64_t dataCount = (mIndexSub + 1 == groupNum) ? modCount : maxProcCount;
+        CopyInDyAndGelu(tempOffset, dataCount, 1);
+        CopyInX(tempXOffset, dataCount, 1);
+        (objPtr->*funComputeFused)(realProcCount);
+        CopyOutBoth(tempXOffset, dataCount, 1);
+    }
+}
+
+template <typename T>
+__aicore__ inline void GeGluGradV2ErfBase<T>::ComputeCDF(LocalTensor<float>& y, LocalTensor<float>& x,
+                                                         const int64_t& realProcCount)
 {
     LocalTensor<float> t1 = resultTempBuf2.Get<float>();
     LocalTensor<float> t2 = resultTempBuf5.Get<float>();
@@ -339,8 +385,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::ComputeCDF(
 }
 
 template <typename T>
-__aicore__ inline void GeGluGradV2ErfBase<T>::ComputePDF(
-    LocalTensor<float>& y, LocalTensor<float>& x, const int64_t& realProcCount)
+__aicore__ inline void GeGluGradV2ErfBase<T>::ComputePDF(LocalTensor<float>& y, LocalTensor<float>& x,
+                                                         const int64_t& realProcCount)
 {
     Mul(y, x, x, realProcCount);
     Muls(y, y, NEG_HALF, realProcCount);
@@ -349,8 +395,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::ComputePDF(
 }
 
 template <typename T>
-__aicore__ inline void GeGluGradV2ErfBase<T>::ComputeGeluGrad(
-    LocalTensor<float>& y, LocalTensor<float>& dy, LocalTensor<float>& x, const int64_t& realProcCount)
+__aicore__ inline void GeGluGradV2ErfBase<T>::ComputeGeluGrad(LocalTensor<float>& y, LocalTensor<float>& dy,
+                                                              LocalTensor<float>& x, const int64_t& realProcCount)
 {
     LocalTensor<float> t0 = resultTempBuf1.Get<float>();
     LocalTensor<float> t1 = resultTempBuf2.Get<float>();
@@ -363,8 +409,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::ComputeGeluGrad(
 }
 
 template <typename T>
-__aicore__ inline void GeGluGradV2ErfBase<T>::CopyInDyAndGelu(
-    const int64_t& gmOffset, const int64_t& dataCount, const int64_t& blockCount)
+__aicore__ inline void GeGluGradV2ErfBase<T>::CopyInDyAndGelu(const int64_t& gmOffset, const int64_t& dataCount,
+                                                              const int64_t& blockCount)
 {
     LocalTensor<T> ubGelu = inQueueGelu.AllocTensor<T>();
     LocalTensor<T> ubDY = inQueueDY.AllocTensor<T>();
@@ -376,7 +422,7 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyInDyAndGelu(
         DataCopy(ubDY, dyGm[gmOffset], copyInParams);
     } else {
         copyInParams.blockLen = dataCount * dtypeSize;
-        struct DataCopyPadParams padParams = {true, 0, 0, 1};
+        struct DataCopyPadParams padParams = {true, 0, 0, 0};
         padParams.rightPadding = CeilAlignA2B(dataCount, perBlockCount) - dataCount;
         DataCopyPad(ubGelu, geluGm[gmOffset], copyInParams, padParams);
         DataCopyPad(ubDY, dyGm[gmOffset], copyInParams, padParams);
@@ -386,8 +432,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyInDyAndGelu(
 }
 
 template <typename T>
-__aicore__ inline void GeGluGradV2ErfBase<T>::CopyInX(
-    const int64_t& gmOffset, const int64_t& dataCount, const int64_t& blockCount)
+__aicore__ inline void GeGluGradV2ErfBase<T>::CopyInX(const int64_t& gmOffset, const int64_t& dataCount,
+                                                      const int64_t& blockCount)
 {
     LocalTensor<T> ubX1 = inQueueX1.AllocTensor<T>();
     LocalTensor<T> ubX2 = inQueueX2.AllocTensor<T>();
@@ -402,7 +448,7 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyInX(
     } else {
         copyInParams.blockLen = dataCount * dtypeSize;
         copyInParams.srcStride = copyInParams.blockLen;
-        struct DataCopyPadParams padParams = {true, 0, 0, 1};
+        struct DataCopyPadParams padParams = {true, 0, 0, 0};
         padParams.rightPadding = CeilAlignA2B(dataCount, perBlockCount) - dataCount;
         DataCopyPad(ubX1, xGm[x1GmOffset], copyInParams, padParams);
         DataCopyPad(ubX2, xGm[x2GmOffset], copyInParams, padParams);
@@ -429,7 +475,7 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyInXPerf(const int64_t& gmOffse
         DataCopy(t0, xGm[gmOffset], copyInParams);
     } else {
         copyInParams.blockLen = dataCount * dtypeSize;
-        struct DataCopyPadParams padParams = {true, 0, 0, 1};
+        struct DataCopyPadParams padParams = {true, 0, 0, 0};
         padParams.rightPadding = CeilAlignA2B(dataCount, perBlockCount) - dataCount;
         DataCopyPad(t0, xGm[gmOffset], copyInParams, padParams);
     }
@@ -438,13 +484,11 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyInXPerf(const int64_t& gmOffse
     WaitFlag<HardEvent::MTE2_V>(eventID2);
 
 #if defined(ORIG_DTYPE_DY) && ORIG_DTYPE_DY != DT_FLOAT
-    SplitXLeftAndRight(
-        ubX1.template ReinterpretCast<half>(), ubX2.template ReinterpretCast<half>(),
-        t0.template ReinterpretCast<half>(), nBatch);
+    SplitXLeftAndRight(ubX1.template ReinterpretCast<half>(), ubX2.template ReinterpretCast<half>(),
+                       t0.template ReinterpretCast<half>(), nBatch);
 #else
-    SplitXLeftAndRight(
-        ubX1.template ReinterpretCast<float>(), ubX2.template ReinterpretCast<float>(),
-        t0.template ReinterpretCast<float>(), nBatch);
+    SplitXLeftAndRight(ubX1.template ReinterpretCast<float>(), ubX2.template ReinterpretCast<float>(),
+                       t0.template ReinterpretCast<float>(), nBatch);
 #endif
 
     inQueueX1.EnQue(ubX1);
@@ -453,8 +497,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyInXPerf(const int64_t& gmOffse
 
 template <typename T>
 template <typename T2>
-__aicore__ inline void GeGluGradV2ErfBase<T>::SplitXLeftAndRight(
-    LocalTensor<T2> dst1, LocalTensor<T2> dst2, LocalTensor<T2> src, const int64_t& nBatch)
+__aicore__ inline void GeGluGradV2ErfBase<T>::SplitXLeftAndRight(LocalTensor<T2> dst1, LocalTensor<T2> dst2,
+                                                                 LocalTensor<T2> src, const int64_t& nBatch)
 {
     LocalTensor<T2> t0 = src;
     LocalTensor<T2> t1 = t0[maxProcCount];
@@ -468,8 +512,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::SplitXLeftAndRight(
 
 template <typename T>
 template <typename T2>
-__aicore__ inline void GeGluGradV2ErfBase<T>::TransposeX(
-    LocalTensor<T2>& dst, LocalTensor<T2>& src, const int64_t& nBatch)
+__aicore__ inline void GeGluGradV2ErfBase<T>::TransposeX(LocalTensor<T2>& dst, LocalTensor<T2>& src,
+                                                         const int64_t& nBatch)
 {
     __ubuf__ T2* srcAddr = (__ubuf__ T2*)src.GetPhyAddr();
     __ubuf__ T2* dstAddr = (__ubuf__ T2*)dst.GetPhyAddr();
@@ -493,8 +537,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::TransposeX(
 
 template <typename T>
 template <typename T2>
-__aicore__ inline void GeGluGradV2ErfBase<T>::CopySplitTensor(
-    LocalTensor<T2>& dst1, LocalTensor<T2>& dst2, LocalTensor<T2>& src, const int64_t& nBatch)
+__aicore__ inline void GeGluGradV2ErfBase<T>::CopySplitTensor(LocalTensor<T2>& dst1, LocalTensor<T2>& dst2,
+                                                              LocalTensor<T2>& src, const int64_t& nBatch)
 {
     struct DataCopyParams copyParams(tpsWidth * nBatch, 0, 0, 0);
     copyParams.blockLen = 16 * valueM / tpsWidth;
@@ -510,8 +554,9 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopySplitTensor(
 
 template <typename T>
 template <typename T2>
-__aicore__ inline void GeGluGradV2ErfBase<T>::TransposeXBack(
-    LocalTensor<T2>& dst1, LocalTensor<T2>& dst2, LocalTensor<T2>& src1, LocalTensor<T2>& src2, const int64_t& nBatch)
+__aicore__ inline void GeGluGradV2ErfBase<T>::TransposeXBack(LocalTensor<T2>& dst1, LocalTensor<T2>& dst2,
+                                                             LocalTensor<T2>& src1, LocalTensor<T2>& src2,
+                                                             const int64_t& nBatch)
 {
     __ubuf__ T2* src1Addr = (__ubuf__ T2*)src1.GetPhyAddr();
     __ubuf__ T2* src2Addr = (__ubuf__ T2*)src2.GetPhyAddr();
@@ -554,8 +599,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::TransposeXBack(
 }
 
 template <typename T>
-__aicore__ inline void GeGluGradV2ErfBase<T>::CopyOutLeft(
-    const int64_t& gmOffset, const int64_t& dataCount, const int64_t& blockCount)
+__aicore__ inline void GeGluGradV2ErfBase<T>::CopyOutLeft(const int64_t& gmOffset, const int64_t& dataCount,
+                                                          const int64_t& blockCount)
 {
     LocalTensor<T> outLocalLeft = outQueueDX1.DeQue<T>();
     struct DataCopyParams copyOutParams(blockCount, 0, 0, 0);
@@ -573,8 +618,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyOutLeft(
 }
 
 template <typename T>
-__aicore__ inline void GeGluGradV2ErfBase<T>::CopyOutRight(
-    const int64_t& gmOffset, const int64_t& dataCount, const int64_t& blockCount)
+__aicore__ inline void GeGluGradV2ErfBase<T>::CopyOutRight(const int64_t& gmOffset, const int64_t& dataCount,
+                                                           const int64_t& blockCount)
 {
     LocalTensor<T> outLocalRight = outQueueDX2.DeQue<T>();
     struct DataCopyParams copyOutParams(blockCount, 0, 0, 0);
@@ -592,6 +637,30 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyOutRight(
 }
 
 template <typename T>
+__aicore__ inline void GeGluGradV2ErfBase<T>::CopyOutBoth(const int64_t& gmOffset, const int64_t& dataCount,
+                                                          const int64_t& blockCount)
+{
+    LocalTensor<T> outLocalLeft = outQueueDX1.DeQue<T>();
+    LocalTensor<T> outLocalRight = outQueueDX2.DeQue<T>();
+    struct DataCopyParams copyOutParams(blockCount, 0, 0, 0);
+    int64_t x1GmOffset = activateLeft ? gmOffset + valueM : gmOffset;
+    int64_t x2GmOffset = activateLeft ? gmOffset : gmOffset + valueM;
+    if (dataCount % perBlockCount == 0) {
+        copyOutParams.blockLen = dataCount / perBlockCount;
+        copyOutParams.dstStride = copyOutParams.blockLen;
+        DataCopy(dxGm[x1GmOffset], outLocalLeft, copyOutParams);
+        DataCopy(dxGm[x2GmOffset], outLocalRight, copyOutParams);
+    } else {
+        copyOutParams.blockLen = dataCount * dtypeSize;
+        copyOutParams.dstStride = copyOutParams.blockLen;
+        DataCopyPad(dxGm[x1GmOffset], outLocalLeft, copyOutParams);
+        DataCopyPad(dxGm[x2GmOffset], outLocalRight, copyOutParams);
+    }
+    outQueueDX1.FreeTensor(outLocalLeft);
+    outQueueDX2.FreeTensor(outLocalRight);
+}
+
+template <typename T>
 __aicore__ inline void GeGluGradV2ErfBase<T>::CopyOutDXPerf(const int64_t& gmOffset, const int64_t& dataCount)
 {
     LocalTensor<T> ubDX1 = outQueueDX1.DeQue<T>();
@@ -600,13 +669,11 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyOutDXPerf(const int64_t& gmOff
     int32_t nBatch = CeilDiv(dataCount / (2 * valueM), TPS_REPEAT_SIZE / dtypeSize);
 
 #if defined(ORIG_DTYPE_DY) && ORIG_DTYPE_DY != DT_FLOAT
-    ConcatDXLeftAndRight(
-        t0.template ReinterpretCast<half>(), ubDX1.template ReinterpretCast<half>(),
-        ubDX2.template ReinterpretCast<half>(), nBatch);
+    ConcatDXLeftAndRight(t0.template ReinterpretCast<half>(), ubDX1.template ReinterpretCast<half>(),
+                         ubDX2.template ReinterpretCast<half>(), nBatch);
 #else
-    ConcatDXLeftAndRight(
-        t0.template ReinterpretCast<float>(), ubDX1.template ReinterpretCast<float>(),
-        ubDX2.template ReinterpretCast<float>(), nBatch);
+    ConcatDXLeftAndRight(t0.template ReinterpretCast<float>(), ubDX1.template ReinterpretCast<float>(),
+                         ubDX2.template ReinterpretCast<float>(), nBatch);
 #endif
 
     event_t eventID1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -627,8 +694,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyOutDXPerf(const int64_t& gmOff
 
 template <typename T>
 template <typename T2>
-__aicore__ inline void GeGluGradV2ErfBase<T>::ConcatDXLeftAndRight(
-    LocalTensor<T2> dst, LocalTensor<T2> src1, LocalTensor<T2> src2, const int64_t& nBatch)
+__aicore__ inline void GeGluGradV2ErfBase<T>::ConcatDXLeftAndRight(LocalTensor<T2> dst, LocalTensor<T2> src1,
+                                                                   LocalTensor<T2> src2, const int64_t& nBatch)
 {
     LocalTensor<T2> t0 = dst;
     LocalTensor<T2> t1 = t0[maxProcCount];
@@ -641,8 +708,9 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::ConcatDXLeftAndRight(
 
 template <typename T>
 template <typename T2>
-__aicore__ inline void GeGluGradV2ErfBase<T>::TransposeDX(
-    LocalTensor<T2>& dst1, LocalTensor<T2>& dst2, LocalTensor<T2>& src1, LocalTensor<T2>& src2, const int64_t& nBatch)
+__aicore__ inline void GeGluGradV2ErfBase<T>::TransposeDX(LocalTensor<T2>& dst1, LocalTensor<T2>& dst2,
+                                                          LocalTensor<T2>& src1, LocalTensor<T2>& src2,
+                                                          const int64_t& nBatch)
 {
     __ubuf__ T2* src1Addr = (__ubuf__ T2*)src1.GetPhyAddr();
     __ubuf__ T2* src2Addr = (__ubuf__ T2*)src2.GetPhyAddr();
@@ -671,8 +739,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::TransposeDX(
 
 template <typename T>
 template <typename T2>
-__aicore__ inline void GeGluGradV2ErfBase<T>::CopyConcatTensor(
-    LocalTensor<T2>& dst, LocalTensor<T2>& src1, LocalTensor<T2>& src2, const int64_t& nBatch)
+__aicore__ inline void GeGluGradV2ErfBase<T>::CopyConcatTensor(LocalTensor<T2>& dst, LocalTensor<T2>& src1,
+                                                               LocalTensor<T2>& src2, const int64_t& nBatch)
 {
     struct DataCopyParams copyParams(tpsWidth * nBatch, 0, 0, 0);
     copyParams.blockLen = 16 * valueM / tpsWidth;
@@ -688,8 +756,8 @@ __aicore__ inline void GeGluGradV2ErfBase<T>::CopyConcatTensor(
 
 template <typename T>
 template <typename T2>
-__aicore__ inline void GeGluGradV2ErfBase<T>::TransposeDXBack(
-    LocalTensor<T2>& dst, LocalTensor<T2>& src, const int64_t& nBatch)
+__aicore__ inline void GeGluGradV2ErfBase<T>::TransposeDXBack(LocalTensor<T2>& dst, LocalTensor<T2>& src,
+                                                              const int64_t& nBatch)
 {
     __ubuf__ T2* srcAddr = (__ubuf__ T2*)src.GetPhyAddr();
     __ubuf__ T2* dstAddr = (__ubuf__ T2*)dst.GetPhyAddr();

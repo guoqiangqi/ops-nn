@@ -9,21 +9,15 @@
  */
 
 #include "gtest/gtest.h"
-#include "../../../../op_host/op_api/aclnn_hardswish_backward_v2.h"
+#include "../../../../op_api/aclnn_hardswish_backward_v2.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 
 class l2_hardswish_backward_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "l2_hardswish_backward_v2_test SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "l2_hardswish_backward_v2_test SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "l2_hardswish_backward_v2_test TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "l2_hardswish_backward_v2_test TearDown" << std::endl; }
 };
 
 // 正常场景_float32_nd
@@ -32,6 +26,21 @@ TEST_F(l2_hardswish_backward_v2_test, normal_dtype_float32_format_nd)
     auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto selfDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnHardswishBackwardV2, INPUT(gradOutputDesc, selfDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+
+    ut.TestPrecision();
+}
+
+TEST_F(l2_hardswish_backward_v2_test, normal_scalar_float32_format_nd)
+{
+    auto gradOutputDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto selfDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto outDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
 
     auto ut = OP_API_UT(aclnnHardswishBackwardV2, INPUT(gradOutputDesc, selfDesc), OUTPUT(outDesc));
 

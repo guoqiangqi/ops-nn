@@ -1,24 +1,32 @@
 # aclnnForeachSign
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_sign)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：计算输入张量列表中每个张量的符号值。
 
 - 计算公式：
-  
+
   $$
   x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
   y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
@@ -36,7 +44,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachSignGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachSign”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnForeachSignGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnForeachSign”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnForeachSignGetWorkspaceSize(
@@ -83,7 +91,7 @@ aclnnStatus aclnnForeachSign(
       <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示进行符号值提取运算的输入张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT8、INT32、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -93,7 +101,7 @@ aclnnStatus aclnnForeachSign(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行符号值提取运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape与入参`x`对应位置的Tensor一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT8、INT32、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -124,7 +132,9 @@ aclnnStatus aclnnForeachSign(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
+  第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
@@ -145,21 +155,25 @@ aclnnStatus aclnnForeachSign(
       <td>传入的x或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x和out的数据类型不一致。</td></tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">561002</td>
-      <td>x与out的shape不满足约束。</td>
-    </tr>
-    <tr>
       <td>x或out中的Tensor的数据类型不一致。</td></tr>
     <tr>
+      <td>x与out的Tensor数量不一致。</td>
+    </tr>
+    <tr>
       <td>x或out中的Tensor维度超过8维。</td>
+    </tr>
+    <tr>
+      <td>x与out中对应位置的Tensor的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>x或out的Tensor列表中存在空指针的Tensor。</td>
     </tr>
   </tbody></table>
 
@@ -204,16 +218,23 @@ aclnnStatus aclnnForeachSign(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
+- x与out的Tensor数量必须一致。
+- x中所有Tensor的数据类型必须一致，支持的数据类型见参数说明。
+- out中对应位置的Tensor的数据类型与x一致。
+- x/out中单个Tensor的维度取值范围为0-8维，超过时报错。
+- out中对应位置的Tensor的shape必须与x一致。
+- 支持空Tensor（元素数为0）。
+- 支持非连续Tensor：x与out均支持非连续Tensor，非连续时接口内部先转为连续Tensor计算，再将结果写回。
 - 确定性计算：
   - aclnnForeachSign默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -361,6 +382,7 @@ int main()
         out1DeviceAddr,
         size * sizeof(out1Data[0]),
         ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("out1 result[%ld] is: %f\n", i, out1Data[i]);
     }

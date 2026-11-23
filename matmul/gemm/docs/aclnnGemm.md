@@ -2,13 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
+<!-- npu="950" id10 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id10 -->
+<!-- npu="A3" id1 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="910b" id2 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="310b" id3 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310p" id4 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id4 -->
+<!-- npu="910" id5 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id5 -->
 
 ## 功能说明
 
@@ -28,28 +39,28 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGemmGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnGemm”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGemmGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnGemm”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnGemmGetWorkspaceSize(
-  const aclTensor *A, 
-  const aclTensor *B, 
-  const aclTensor *C, 
-  float           alpha, 
-  float           beta, 
-  int64_t         transA, 
-  int64_t         transB, 
-  aclTensor       *out, 
-  int8_t          cubeMathType, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *A,
+  const aclTensor *B,
+  const aclTensor *C,
+  float           alpha,
+  float           beta,
+  int64_t         transA,
+  int64_t         transB,
+  aclTensor       *out,
+  int8_t          cubeMathType,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnGemm(
-  void          *workspace, 
-  uint64_t      workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t      workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream   stream)
 ```
 
@@ -105,10 +116,10 @@ aclnnStatus aclnnGemm(
       <td>输入</td>
       <td>公式中的输入C，Device侧的aclTensor。</td>
       <td><ul><li>数据类型需要与AB计算后的结果构成互相推导关系。</li>
-      <li>shape需要与A@B计算后的结果 一致或满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</li></ul></td>
+      <li>shape支持一维或二维，需要与A@B计算后的结果一致或满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>2</td>
+      <td>1、2</td>
       <td>√</td>
     </tr>
     <tr>
@@ -134,7 +145,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>transA</td>
       <td>输入</td>
-      <td>公式中的输入transA，Host侧的整型，表示矩阵A是否需要转置，非零表示转置, A矩阵为[K,M]，零表示不需要转置, A矩阵为[M, K]。</td>
+      <td>公式中的输入transA，Host侧的整型，表示矩阵A是否需要转置，非零表示转置，A矩阵为[K,M]，零表示不需要转置，A矩阵为[M, K]。</td>
       <td>-</td>
       <td>int64_t</td>
       <td>-</td>
@@ -144,7 +155,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>transB</td>
       <td>输入</td>
-      <td>公式中的输入transB，Host侧的整型，表示矩阵B是否需要转置，非零表示转置, B矩阵为[N, K]，零表示不需要转置, B矩阵为[K, N]。</td>
+      <td>公式中的输入transB，Host侧的整型，表示矩阵B是否需要转置，非零表示转置，B矩阵为[N, K]，零表示不需要转置，B矩阵为[K, N]。</td>
       <td>-</td>
       <td>int64_t</td>
       <td>-</td>
@@ -154,7 +165,7 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>公式中的out，Device侧的aclTensor，数据类型需要与C构成互相推导关系，shape需要A@B计算后的结果一致。</td>
+      <td>公式中的out，Device侧的aclTensor，数据类型需要与C构成互相推导关系，shape需要与A@B计算后的结果一致。</td>
       <td>-</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -169,7 +180,8 @@ aclnnStatus aclnnGemm(
         <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
         <li>1：ALLOW_FP32_DOWN_PRECISION，允许转换输入数据类型降低精度计算。</li>
         <li>2：USE_FP16，允许转换输入数据类型至FLOAT16计算。</li>
-        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li></ul>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
+        <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。</li></ul>
       </td>
       <td>INT8</td>
       <td>-</td>
@@ -196,29 +208,42 @@ aclnnStatus aclnnGemm(
       <td>-</td>
       <td>-</td>
     </tr>
-  </tbody></table>  
+  </tbody></table>
 
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - A 数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-    - B 数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-    - C 数据类型支持BFLOAT16、FLOAT16、FLOAT32。
-    - out 数据类型支持BFLOAT16、FLOAT16、FLOAT32。
+  <!-- npu="A3,910b" id6 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    - A数据类型支持BFLOAT16、FLOAT16、FLOAT32。
+    - B数据类型支持BFLOAT16、FLOAT16、FLOAT32。
+    - C数据类型支持BFLOAT16、FLOAT16、FLOAT32。
+    - out数据类型支持BFLOAT16、FLOAT16、FLOAT32。
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
+    - cubeMathType=2，当输入数据类型为BFLOAT16时该选项不生效（按KEEP_DTYPE计算），仅打印告警；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
-    - A 数据类型支持FLOAT16、FLOAT32。
-    - B 数据类型支持FLOAT16、FLOAT32。
-    - C 数据类型支持FLOAT16、FLOAT32。
-    - out 数据类型支持FLOAT16、FLOAT32。
+  <!-- end id6 -->
+  <!-- npu="950" id11 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
+    - cubeMathType=2，当输入数据类型为BFLOAT16时该选项不生效（按KEEP_DTYPE计算），仅打印告警；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+    - cubeMathType=4，当输入数据类型为FLOAT16/BFLOAT16时，gemm过程会升精度计算，该情况下当前不支持输入C与matmul计算结果矩阵做broadcast；当输入数据类型为FLOAT32，并满足以下任一条件时，会使用vector核进行计算以提升结果精度（该方式在部分场景下可能导致算子性能下降）。条件1：m轴等于1或n轴等于1；条件2：A转置、B不转置。
+
+  <!-- end id11 -->
+  <!-- npu="910,310p" id7 -->
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
+    - A数据类型支持FLOAT16、FLOAT32。
+    - B数据类型支持FLOAT16、FLOAT32。
+    - C数据类型支持FLOAT16、FLOAT32。
+    - out数据类型支持FLOAT16、FLOAT32。
     - 不支持BFLOAT16数据类型；
     - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
     - 不支持cubeMathType=3。
 
+  <!-- end id7 -->
+
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 887px"><colgroup>
@@ -236,21 +261,18 @@ aclnnStatus aclnnGemm(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的A, B，C或out是空指针。</td>
+      <td>传入的A、B、C或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>A或B不是2维，或者进行计算时，shape不满足[m, k]和[k, n]的k维度相等关系。</td>
     </tr>
     <tr>
-      <td>self不能与batch1@batch2做broadcast操作。</td>
-    </tr>
-    <tr>
-      <td>C和AB计算后的结果不满足broadcast关系。</td>
+      <td>C和A@B计算后的结果不满足broadcast关系。</td>
     </tr>
     <tr>
       <td>out和AB计算后的shape不一致。</td>
@@ -300,24 +322,51 @@ aclnnStatus aclnnGemm(
   </table>
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnGemm默认确定性实现。
 
-- <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：Cube单元不支持FLOAT32计算。当输入为FLOAT32，可通过设置cubeMathType=1（ALLOW_FP32_DOWN_PRECISION）来允许接口内部cast到FLOAT16进行计算.
+  <!-- npu="950" id12 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnGemm默认确定性实现。
+
+  <!-- end id12 -->
+
+  <!-- npu="A3,910b" id14 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnGemm默认确定性实现。
+
+  <!-- end id14 -->
+
+  <!-- npu="910,310p" id8 -->
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnGemm默认确定性实现。
+
+  <!-- end id8 -->
+
+<!-- npu="950" id13 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - 当A和B的数据类型同为FLOAT16或同为BFLOAT16时，aclnnGemm的计算精度如下：
+    - out的数据类型为FLOAT32时，MatMul使用FLOAT32累加，beta×C、alpha×(A@B)以及两部分相加的中间结果均使用FLOAT32，最终结果以FLOAT32写入out。
+    - out的数据类型为FLOAT16或BFLOAT16且cubeMathType=4时，上述中间结果使用FLOAT32，最终结果转换为out指定的数据类型。
+    - out的数据类型为FLOAT16或BFLOAT16且cubeMathType不为4时，中间结果不会转换为FLOAT32。
+    - C的shape为[n]或[1, n]且alpha=1、beta=1时，C直接作为MatMul的bias输入，加法在MatMul内部完成。
+
+<!-- end id13 -->
+
+<!-- npu="910,310p" id9 -->
+- <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：Cube单元不支持FLOAT32计算。当输入为FLOAT32，可通过设置cubeMathType=1（ALLOW_FP32_DOWN_PRECISION）来允许接口内部cast到FLOAT16进行计算。
+
+<!-- end id9 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/level2/aclnn_gemm.h"
+#include "aclnnop/aclnn_gemm.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -375,7 +424,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化, 参考acl对外接口列表
+  // 1.（固定写法）device/stream初始化,参考acl对外接口列表
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -433,7 +482,7 @@ int main() {
   // 调用aclnnGemm第二段接口
   ret = aclnnGemm(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGemm failed. ERROR: %d\n", ret); return ret);
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改

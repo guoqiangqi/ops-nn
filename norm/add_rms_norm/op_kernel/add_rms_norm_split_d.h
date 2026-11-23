@@ -19,15 +19,12 @@
 using namespace AscendC;
 using namespace RmsNorm;
 
-template <typename T, int32_t MODE>
+template <typename T, int32_t MODE, int32_t IS_BATCH_INVARIANT>
 class KernelAddRmsNormSplitD {
 public:
-    __aicore__ inline KernelAddRmsNormSplitD(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace, const AddRMSNormTilingData* tiling)
+    __aicore__ inline KernelAddRmsNormSplitD(TPipe* pipe) { Ppipe = pipe; }
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
+                                GM_ADDR workspace, const AddRMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
         this->numRow = tiling->num_row;
@@ -46,16 +43,18 @@ public:
         } else {
         }
         // get start index for current core, core parallel
-        x1Gm.SetGlobalBuffer((__gm__ T*)x1 + blockIdx_ * this->blockFactor * this->numCol, this->rowWork * this->numCol);
-        x2Gm.SetGlobalBuffer((__gm__ T*)x2 + blockIdx_ * this->blockFactor * this->numCol, this->rowWork * this->numCol);
+        uint64_t calcOffset = static_cast<uint64_t>(blockIdx_) * this->blockFactor * this->numCol;
+        uint64_t calcNum = static_cast<uint64_t>(this->rowWork) * this->numCol;
+        x1Gm.SetGlobalBuffer((__gm__ T*)x1 + calcOffset, calcNum);
+        x2Gm.SetGlobalBuffer((__gm__ T*)x2 + calcOffset, calcNum);
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma, this->numCol);
-        yGm.SetGlobalBuffer((__gm__ T*)y + blockIdx_ * this->blockFactor * this->numCol, this->rowWork * this->numCol);
+        yGm.SetGlobalBuffer((__gm__ T*)y + calcOffset, calcNum);
         if constexpr (MODE == ADD_RMS_NORM_MODE) {
             rstdGm.SetGlobalBuffer((__gm__ float*)rstd + blockIdx_ * this->blockFactor, this->blockFactor);
-            xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * this->blockFactor * this->numCol, this->rowWork * this->numCol);
+            xGm.SetGlobalBuffer((__gm__ T*)x + calcOffset, calcNum);
         }
         if constexpr (MODE == PRE_RMS_NORM_MODE) {
-            xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * blockFactor * numCol, rowWork * numCol);
+            xGm.SetGlobalBuffer((__gm__ T*)x + calcOffset, calcNum);
         }
 
         // pipe alloc memory to queue, the unit is Bytes.
@@ -103,7 +102,7 @@ public:
             ComputeLatter(i_o, calc_row_num, j, rstdLocal, ubFactor);
         }
         ComputeLatter(i_o, calc_row_num, j_max - 1, rstdLocal, col_tail);
-        
+
         if constexpr (MODE == ADD_RMS_NORM_MODE) {
             outQueueRstd.EnQue<float>(rstdLocal);
             CopyOutRstd(i_o, calc_row_num);
@@ -118,8 +117,9 @@ private:
         LocalTensor<T> splitX1X2In = inQueueX.AllocTensor<T>();
         LocalTensor<T> splitX1In = splitX1X2In[0];
         LocalTensor<T> splitX2In = splitX1X2In[this->ubFactor];
-        DataCopyCustom<T>(splitX1In, x1Gm[i_idx * this->numCol + j_idx * this->ubFactor], num);
-        DataCopyCustom<T>(splitX2In, x2Gm[i_idx * this->numCol + j_idx * this->ubFactor], num);
+        uint64_t gmOffset = static_cast<uint64_t>(i_idx) * this->numCol + static_cast<uint64_t>(j_idx) * this->ubFactor;
+        DataCopyCustom<T>(splitX1In, x1Gm[gmOffset], num);
+        DataCopyCustom<T>(splitX2In, x2Gm[gmOffset], num);
         inQueueX.EnQue(splitX1X2In);
     }
 
@@ -130,7 +130,22 @@ private:
 
         auto splitX1Local = splitX1X2Local[0];
         auto splitX2Local = splitX1X2Local[this->ubFactor];
-        if constexpr (is_same<T, bfloat16_t>::value) {
+        if constexpr (is_same<T, half>::value) {
+            if constexpr (IS_BATCH_INVARIANT != 0) {
+                // batch invariant: recompute the same T-rounded sum used by the reduce
+                LocalTensor<float> x1_fp32 = xFp32Buf.Get<float>();
+                LocalTensor<float> x2_fp32 = splitX1X2Local.template ReinterpretCast<float>();
+                Cast(x1_fp32, splitX1Local, RoundMode::CAST_NONE, num);
+                PipeBarrier<PIPE_V>();
+                Cast(x2_fp32, splitX2Local, RoundMode::CAST_NONE, num);
+                PipeBarrier<PIPE_V>();
+                Add(x1_fp32, x1_fp32, x2_fp32, num);
+                PipeBarrier<PIPE_V>();
+                Cast(splitX1X2Local, x1_fp32, RoundMode::CAST_NONE, num);
+            } else {
+                Add(splitX1X2Local, splitX1Local, splitX2Local, num);
+            }
+        } else if constexpr (is_same<T, bfloat16_t>::value) {
             LocalTensor<float> x1_fp32 = xFp32Buf.Get<float>();
             LocalTensor<float> x2_fp32 = splitX1X2Local.template ReinterpretCast<float>();
             Cast(x1_fp32, splitX1Local, RoundMode::CAST_NONE, num);
@@ -158,12 +173,26 @@ private:
 
         if constexpr (is_same<T, half>::value) {
             LocalTensor<float> splitX1Fp32 = xFp32Buf.Get<float>();
-
-            Add(splitXLocal, splitX1Local, splitX2Local, num);
-            PipeBarrier<PIPE_V>();
-            Cast(splitX1Fp32, splitXLocal, RoundMode::CAST_NONE, num);
-            PipeBarrier<PIPE_V>();
-            // x1+x2 saved in x1_fp32
+            if constexpr (IS_BATCH_INVARIANT != 0) {
+                // batch invariant: add in fp32, round to T, then use the rounded sum
+                LocalTensor<float> splitX2Fp32 = splitX1X2Local.template ReinterpretCast<float>();
+                Cast(splitX1Fp32, splitX1Local, RoundMode::CAST_NONE, num);
+                PipeBarrier<PIPE_V>();
+                Cast(splitX2Fp32, splitX2Local, RoundMode::CAST_NONE, num);
+                PipeBarrier<PIPE_V>();
+                Add(splitX1Fp32, splitX1Fp32, splitX2Fp32, num);
+                PipeBarrier<PIPE_V>();
+                Cast(splitXLocal, splitX1Fp32, RoundMode::CAST_NONE, num);
+                PipeBarrier<PIPE_V>();
+                Cast(splitX1Fp32, splitXLocal, RoundMode::CAST_NONE, num);
+                PipeBarrier<PIPE_V>();
+            } else {
+                Add(splitXLocal, splitX1Local, splitX2Local, num);
+                PipeBarrier<PIPE_V>();
+                Cast(splitX1Fp32, splitXLocal, RoundMode::CAST_NONE, num);
+                PipeBarrier<PIPE_V>();
+                // x1+x2 saved in x1_fp32
+            }
         } else if constexpr (is_same<T, bfloat16_t>::value) {
             LocalTensor<float> x1_fp32 = xFp32Buf.Get<float>();
             LocalTensor<float> x2_fp32 = splitX1X2Local.template ReinterpretCast<float>();
@@ -177,6 +206,11 @@ private:
             PipeBarrier<PIPE_V>();
             Cast(splitXLocal, x1_fp32, RoundMode::CAST_RINT, num);
             PipeBarrier<PIPE_V>();
+            if constexpr (IS_BATCH_INVARIANT != 0) {
+                // batch invariant: use the rounded sum for the following compute
+                Cast(x1_fp32, splitXLocal, RoundMode::CAST_NONE, num);
+                PipeBarrier<PIPE_V>();
+            }
             // x1+x2 saved in x1_fp32
         } else {
             Add(splitX1Local, splitX1Local, splitX2Local, num);
@@ -190,14 +224,14 @@ private:
         outQueueY.EnQue(splitXLocal);
         auto x_out = outQueueY.DeQue<T>();
         if constexpr (MODE == ADD_RMS_NORM_MODE || MODE == PRE_RMS_NORM_MODE) {
-            DataCopyCustom<T>(xGm[i_idx * numCol + j_idx * ubFactor], x_out, num);
+            uint64_t gmOffset = static_cast<uint64_t>(i_idx) * numCol + static_cast<uint64_t>(j_idx) * ubFactor;
+            DataCopyCustom<T>(xGm[gmOffset], x_out, num);
         }
         outQueueY.FreeTensor(x_out);
     }
 
-    __aicore__ inline void ComputeFormer(
-        uint32_t i_o_idx, uint32_t calc_row_num, uint32_t j_idx, LocalTensor<float>& rstdLocal,
-        LocalTensor<float>& sumLocal, uint32_t num)
+    __aicore__ inline void ComputeFormer(uint32_t i_o_idx, uint32_t calc_row_num, uint32_t j_idx,
+                                         LocalTensor<float>& rstdLocal, LocalTensor<float>& sumLocal, uint32_t num)
     {
         for (uint32_t i_i = 0; i_i < calc_row_num; i_i++) {
             CopyInAndAdd(i_o_idx * rowFactor + i_i, j_idx, num);
@@ -241,8 +275,8 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void ComputeLatter(
-        uint32_t i_o_idx, uint32_t calc_row_num, uint32_t j_idx, LocalTensor<float>& rstdLocal, uint32_t num)
+    __aicore__ inline void ComputeLatter(uint32_t i_o_idx, uint32_t calc_row_num, uint32_t j_idx,
+                                         LocalTensor<float>& rstdLocal, uint32_t num)
     {
         CopyInGamma(j_idx, num);
         LocalTensor<T> splitGammaLocal = inQueueGamma.DeQue<T>();
@@ -265,7 +299,8 @@ private:
     {
         if constexpr (MODE == ADD_RMS_NORM_MODE || MODE == PRE_RMS_NORM_MODE) {
             LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
-            DataCopyCustom<T>(xLocal, xGm[i_idx * numCol + j_idx * ubFactor], num);
+            uint64_t gmOffset = static_cast<uint64_t>(i_idx) * numCol + static_cast<uint64_t>(j_idx) * ubFactor;
+            DataCopyCustom<T>(xLocal, xGm[gmOffset], num);
             inQueueX.EnQue<T>(xLocal);
         }
         if constexpr (MODE == POST_RMS_NORM_MODE) {
@@ -280,8 +315,8 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeY(
-        uint32_t i_i_idx, LocalTensor<half>& splitGammaLocal, LocalTensor<float>& splitRstdLocal, uint32_t num)
+    __aicore__ inline void ComputeY(uint32_t i_i_idx, LocalTensor<half>& splitGammaLocal,
+                                    LocalTensor<float>& splitRstdLocal, uint32_t num)
     {
         LocalTensor<float> splitXFp32 = xFp32Buf.Get<float>();
         LocalTensor<float> splitSqx = sqxBuf.Get<float>();
@@ -296,15 +331,25 @@ private:
         Muls(splitXFp32, splitXFp32, splitRstdValue, num);
         PipeBarrier<PIPE_V>();
         LocalTensor<half> splitYLocal = outQueueY.AllocTensor<half>();
-        Cast(splitYLocal, splitXFp32, RoundMode::CAST_NONE, num);
-        PipeBarrier<PIPE_V>();
-        Mul(splitYLocal, splitGammaLocal, splitYLocal, num);
-        PipeBarrier<PIPE_V>();
+        if constexpr (IS_BATCH_INVARIANT != 0) {
+            // batch invariant: multiply gamma in fp32, round only once at the end
+            Cast(splitSqx, splitGammaLocal, RoundMode::CAST_NONE, num);
+            PipeBarrier<PIPE_V>();
+            Mul(splitXFp32, splitSqx, splitXFp32, num);
+            PipeBarrier<PIPE_V>();
+            Cast(splitYLocal, splitXFp32, RoundMode::CAST_NONE, num);
+            PipeBarrier<PIPE_V>();
+        } else {
+            Cast(splitYLocal, splitXFp32, RoundMode::CAST_NONE, num);
+            PipeBarrier<PIPE_V>();
+            Mul(splitYLocal, splitGammaLocal, splitYLocal, num);
+            PipeBarrier<PIPE_V>();
+        }
         outQueueY.EnQue<half>(splitYLocal);
     }
 
-    __aicore__ inline void ComputeY(
-        uint32_t i_i_idx, LocalTensor<float>& gammaLocal, LocalTensor<float>& rstdLocal, uint32_t num)
+    __aicore__ inline void ComputeY(uint32_t i_i_idx, LocalTensor<float>& gammaLocal, LocalTensor<float>& rstdLocal,
+                                    uint32_t num)
     {
         LocalTensor<float> xLocal = inQueueX.DeQue<float>();
         LocalTensor<float> sqx = sqxBuf.Get<float>();
@@ -324,8 +369,8 @@ private:
         outQueueY.EnQue<float>(yLocal);
     }
 
-    __aicore__ inline void ComputeY(
-        uint32_t i_i_idx, LocalTensor<bfloat16_t>& gammaLocal, LocalTensor<float>& rstdLocal, uint32_t num)
+    __aicore__ inline void ComputeY(uint32_t i_i_idx, LocalTensor<bfloat16_t>& gammaLocal,
+                                    LocalTensor<float>& rstdLocal, uint32_t num)
     {
         LocalTensor<float> splitXFp32Bf16 = xFp32Buf.Get<float>();
         LocalTensor<float> splitSqxBf16 = sqxBuf.Get<float>();
@@ -340,10 +385,12 @@ private:
         Muls(splitXFp32Bf16, splitXFp32Bf16, splitRstdValueBf16, num);
         PipeBarrier<PIPE_V>();
         LocalTensor<bfloat16_t> splitYLocalBf16 = outQueueY.AllocTensor<bfloat16_t>();
-        Cast(splitYLocalBf16, splitXFp32Bf16, RoundMode::CAST_RINT, num);
-        PipeBarrier<PIPE_V>();
-        Cast(splitXFp32Bf16, splitYLocalBf16, RoundMode::CAST_NONE, num);
-        PipeBarrier<PIPE_V>();
+        if constexpr (IS_BATCH_INVARIANT == 0) {
+            Cast(splitYLocalBf16, splitXFp32Bf16, RoundMode::CAST_RINT, num);
+            PipeBarrier<PIPE_V>();
+            Cast(splitXFp32Bf16, splitYLocalBf16, RoundMode::CAST_NONE, num);
+            PipeBarrier<PIPE_V>();
+        }
         Cast(splitSqxBf16, gammaLocal, RoundMode::CAST_NONE, num);
         PipeBarrier<PIPE_V>();
         Mul(splitXFp32Bf16, splitXFp32Bf16, splitSqxBf16, num);
@@ -356,7 +403,8 @@ private:
     __aicore__ inline void CopyOutY(uint32_t i_idx, uint32_t j_idx, uint32_t num)
     {
         LocalTensor<T> splitYLocalOut = outQueueY.DeQue<T>();
-        DataCopyCustom<T>(yGm[i_idx * this->numCol + j_idx * this->ubFactor], splitYLocalOut, num);
+        uint64_t gmOffset = static_cast<uint64_t>(i_idx) * this->numCol + static_cast<uint64_t>(j_idx) * this->ubFactor;
+        DataCopyCustom<T>(yGm[gmOffset], splitYLocalOut, num);
         outQueueY.FreeTensor(splitYLocalOut);
     }
 

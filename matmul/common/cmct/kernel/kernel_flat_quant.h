@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026. All rights reserved.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -162,11 +162,15 @@ public:
             return;
         }
 
-        blockMmadOp.Init(problemShape_, tileL1, tileL0, hasP2);
+        if ASCEND_IS_AIC {
+            blockMmadOp.Init(problemShape_, tileL1, tileL0, hasP2);
+        }
         uint64_t curML1 = Get<MNK_M>(tileL1);
         uint64_t curKL1 = Get<MNK_K>(tileL1);
 
-        epilogueOp.Init(params.epilogueParams, problemShape_, dstTypeMax, invDstTypeMax);
+        if ASCEND_IS_AIV {
+            epilogueOp.Init(params.epilogueParams, problemShape_, dstTypeMax, invDstTypeMax);
+        }
         auto ubLocal = epilogueOp.GetTensor();
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx);
@@ -174,33 +178,27 @@ public:
             uint64_t roundIdx = tileIdx / blockNum;
             int64_t batchOffset = bs.GetBatchOffset(tileIdx, curBlockIdx);
             if ASCEND_IS_AIC {
-                // sync with aiv
                 if (roundIdx > 0) {
-                    if ((roundIdx & 1) == 1) {
-                        CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
-                    } else {
-                        CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
-                    }
+                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
                 }
-                int64_t offsetA = batchOffset * m_ * k_;
-                blockMmadOp.template operator()<AscendC::LocalTensor<AType>>(
-                    ubLocal, aGlobal_[offsetA], p1Global_, p2Global_, blockShape, tileIdx < blockNum);
-                // skip last round
-                if (roundIdx % 2 == 0) {
-                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIC_AIV_FLAG);
-                } else {
-                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIC_AIV_FLAG + FLAG_ID_MAX);
+                if (iterBatch > 0) {
+                    int64_t offsetA = batchOffset * m_ * k_;
+                    // ubLocal comes from epilogueOp.GetTensor(); its element type may differ from
+                    // AType (e.g. hif4 epilogue always returns LocalTensor<bfloat16_t> because
+                    // matmul CopyOut hardcodes F322BF16, even when AType=half). Drive the template
+                    // argument from the actual ubLocal type so BlockMmad::operator()<T> matches.
+                    blockMmadOp.template operator()<decltype(ubLocal)>(ubLocal, aGlobal_[offsetA], p1Global_, p2Global_,
+                                                                       blockShape, tileIdx < blockNum);
                 }
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIC_AIV_FLAG);
             }
             if ASCEND_IS_AIV {
-                if ((roundIdx & 1) == AscendC::GetSubBlockIdx()) {
-                    // sync with aic
-                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIC_AIV_FLAG);
-                    // epilogue calc
+                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIC_AIV_FLAG);
+                if (iterBatch > 0) {
                     epilogueOp(batchOffset, iterBatch);
-                    if (tileIdx + blockNum < CeilAlign(tileNum, blockNum)) {
-                        CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
-                    }
+                }
+                if (tileIdx + blockNum < CeilAlign(tileNum, blockNum)) {
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
                 }
             }
         }
@@ -260,10 +258,7 @@ public:
         return params;
     }
 
-    __aicore__ inline void operator()(const Params& params)
-    {
-        Run(params);
-    }
+    __aicore__ inline void operator()(const Params& params) { Run(params); }
 };
 
 } // namespace Kernel

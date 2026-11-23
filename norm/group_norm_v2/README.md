@@ -4,31 +4,31 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-|  <term>Ascend 950PR/Ascend 950DT</term>                   |     √     |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |     √   |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>                   |     √     |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>    |     √   |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 
 - 算子功能：计算输入x的组归一化结果out，均值meanOut，以及标准差的倒数rstdOut。
 
 - 计算公式：
-  - **GroupNorm:**
+  - **GroupNorm：**
   记 $E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的方差，则
 
   $$
   \left\{
   \begin{array} {rcl}
-  out& &= \frac{x - E[x]}{\sqrt{Var[x] + eps}} * \gamma + \beta \\
-  meanOut& &= E[x]\\
-  rstdOut& &= \frac{1}{\sqrt{Var[x] + eps}}\\
+  y& &= \frac{x - E[x]}{\sqrt{Var[x] + eps}} * \gamma + \beta \\
+  mean& &= E[x]\\
+  rstd& &= \frac{1}{\sqrt{Var[x] + eps}}\\
   \end{array}
   \right.
   $$
-      
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
@@ -69,7 +69,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>group</td>
+      <td>num_groups</td>
       <td>属性</td>
       <td>x的第1维度分为group组。</td>
       <td>INT32、INT64</td>
@@ -97,21 +97,21 @@
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>y</td>
       <td>输出</td>
-      <td>out输出张量。</td>
+      <td>输出张量。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>meanOut</td>
+      <td>mean</td>
       <td>输出</td>
       <td>mean输出张量。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>rstdOut</td>
+      <td>rstd</td>
       <td>输出</td>
       <td>rstd输出张量。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>

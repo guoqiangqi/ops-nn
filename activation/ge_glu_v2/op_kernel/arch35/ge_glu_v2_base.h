@@ -21,6 +21,108 @@
 namespace GeGluV2 {
 using namespace AscendC;
 
+constexpr ErfConfig kGeGluV2ErfConfig = {ErfAlgo::SUBSECTION_POLYNOMIAL_APPROXIMATION};
+
+constexpr uint32_t VF_VL_FP32 = 64;
+
+constexpr AscendC::Reg::CastTrait castTraitB162B32Even = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN,
+};
+
+constexpr AscendC::Reg::CastTrait castTraitB322B16Even = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT,
+};
+
+template <typename T>
+__simd_callee__ inline void LoadToFloat(AscendC::Reg::RegTensor<float>& dst, __ubuf__ T* src,
+                                        AscendC::Reg::MaskReg& mask, uint32_t offset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        AscendC::Reg::LoadAlign<float>(dst, src + offset);
+    } else {
+        AscendC::Reg::RegTensor<T> tmp;
+        AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(tmp, src + offset);
+        AscendC::Reg::Cast<float, T, castTraitB162B32Even>(dst, tmp, mask);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreFromFloat(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
+                                           AscendC::Reg::MaskReg& mask, uint32_t offset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        AscendC::Reg::StoreAlign<float>(dst + offset, src, mask);
+    } else {
+        AscendC::Reg::RegTensor<T> tmp;
+        AscendC::Reg::Cast<T, float, castTraitB322B16Even>(tmp, src, mask);
+        AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, tmp, mask);
+    }
+}
+
+__simd_callee__ inline void VFGeluTanh(AscendC::Reg::RegTensor<float>& gelu, AscendC::Reg::RegTensor<float>& x,
+                                       AscendC::Reg::RegTensor<float>& tmp, AscendC::Reg::MaskReg& mask)
+{
+    AscendC::Reg::Mul(tmp, x, x, mask);
+    AscendC::Reg::Mul(tmp, x, tmp, mask);
+    AscendC::Reg::Muls(tmp, tmp, 0.044715f, mask);
+    AscendC::Reg::Add(tmp, x, tmp, mask);
+    AscendC::Reg::Muls(tmp, tmp, 1.5957691f, mask);
+    AscendC::Reg::Muls(tmp, tmp, -1.0f, mask);
+    AscendC::Reg::Exp(tmp, tmp, mask);
+    AscendC::Reg::Adds(tmp, tmp, 1.0f, mask);
+    AscendC::Reg::Div(gelu, x, tmp, mask);
+}
+
+template <typename TOut, typename TIn>
+__simd_vf__ inline void GeGluV2ComputeVf(__ubuf__ TIn* x1Addr, __ubuf__ TIn* x2Addr, __ubuf__ TOut* geluAddr,
+                                         __ubuf__ TOut* mulAddr, uint32_t size)
+{
+    AscendC::Reg::RegTensor<float> x2Reg, x1Reg, geluReg, tmpReg;
+    uint32_t vfLoopNum = (size + VF_VL_FP32 - 1) / VF_VL_FP32;
+    for (uint32_t i = 0; i < vfLoopNum; i++) {
+        uint32_t remain = size - i * VF_VL_FP32;
+        uint32_t active = remain > VF_VL_FP32 ? VF_VL_FP32 : remain;
+        AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(active);
+
+        LoadToFloat<TIn>(x2Reg, x2Addr, mask, i * VF_VL_FP32);
+        VFGeluTanh(geluReg, x2Reg, tmpReg, mask);
+        StoreFromFloat<TOut>(geluAddr, geluReg, mask, i * VF_VL_FP32);
+
+        LoadToFloat<TIn>(x1Reg, x1Addr, mask, i * VF_VL_FP32);
+        AscendC::Reg::Mul(tmpReg, geluReg, x1Reg, mask);
+        StoreFromFloat<TOut>(mulAddr, tmpReg, mask, i * VF_VL_FP32);
+    }
+}
+
+__simd_vf__ inline void GeGluV2ComputeVfFp16(__ubuf__ half* x1Addr, __ubuf__ half* x2Addr, __ubuf__ half* geluAddr,
+                                             __ubuf__ half* mulAddr, uint32_t size)
+{
+    AscendC::Reg::RegTensor<float> x2Reg, tmpReg;
+    AscendC::Reg::RegTensor<half> x1Reg, geluHalfReg, mulReg;
+    uint32_t vfLoopNum = (size + VF_VL_FP32 - 1) / VF_VL_FP32;
+    for (uint32_t i = 0; i < vfLoopNum; i++) {
+        uint32_t remain = size - i * VF_VL_FP32;
+        uint32_t active = remain > VF_VL_FP32 ? VF_VL_FP32 : remain;
+        AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(active);
+
+        LoadToFloat<half>(x2Reg, x2Addr, mask, i * VF_VL_FP32);
+        VFGeluTanh(tmpReg, x2Reg, tmpReg, mask);
+        AscendC::Reg::Cast<half, float, castTraitB322B16Even>(geluHalfReg, tmpReg, mask);
+        AscendC::Reg::StoreAlign<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(geluAddr + i * VF_VL_FP32, geluHalfReg,
+                                                                               mask);
+
+        AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(x1Reg, x1Addr + i * VF_VL_FP32);
+        AscendC::Reg::Mul<half>(mulReg, geluHalfReg, x1Reg, mask);
+        AscendC::Reg::StoreAlign<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(mulAddr + i * VF_VL_FP32, mulReg, mask);
+    }
+}
+
 template <typename T>
 class GeGluV2Base {
 public:
@@ -49,31 +151,30 @@ public:
 
 protected:
     __aicore__ inline void ParseTilingData(const GeGluV2TilingData* tilingData, GeGluV2TilingData& m_tilingData);
-    __aicore__ inline void BaseInit(
-        GM_ADDR x, GM_ADDR y, GM_ADDR gelu, const GeGluV2TilingData* tilingData, bool isLastBig = false,
-        bool isVreudce = false);
-    __aicore__ inline void CopyInXAlign(
-        const int64_t& index, const int64_t& blockCount, LocalTensor<T>& ubX1, LocalTensor<T>& ubX2);
-    __aicore__ inline void CopyOutMulBase(
-        const int64_t& index, const int64_t& ub_num, const int64_t& group, LocalTensor<T>& outLocal);
-    __aicore__ inline void CopyOutGeluBase(
-        const int64_t& index, const int64_t& ub_num, const int64_t& group, LocalTensor<T>& outLocal);
-    __aicore__ inline void ComputeGeluBase(
-        LocalTensor<float>& ubx2_fp32, LocalTensor<float>& tmpBuf2, const int64_t& ub_num);
+    __aicore__ inline void BaseInit(GM_ADDR x, GM_ADDR y, GM_ADDR gelu, const GeGluV2TilingData* tilingData,
+                                    bool isLastBig = false, bool isVreudce = false);
+    __aicore__ inline void CopyInXAlign(const int64_t& index, const int64_t& blockCount, LocalTensor<T>& ubX1,
+                                        LocalTensor<T>& ubX2);
+    __aicore__ inline void CopyOutMulBase(const int64_t& index, const int64_t& ub_num, const int64_t& group,
+                                          LocalTensor<T>& outLocal);
+    __aicore__ inline void CopyOutGeluBase(const int64_t& index, const int64_t& ub_num, const int64_t& group,
+                                           LocalTensor<T>& outLocal);
+    __aicore__ inline void ComputeGeluBase(LocalTensor<float>& ubx2_fp32, LocalTensor<float>& tmpBuf2,
+                                           const int64_t& ub_num);
     template <typename U>
-    __aicore__ inline void ComputeGeluErf(
-        LocalTensor<float>& gelu_out, U& computeOutQue, LocalTensor<float>& ubx2_fp32, LocalTensor<float>& tmpBuf1,
-        LocalTensor<float>& tmpBuf2, const int64_t length);
-    __aicore__ inline void ComputeFp16VReduce(
-        LocalTensor<half>& ubX1, LocalTensor<half>& ubX2, LocalTensor<half>& ubX, const int64_t& ub_num);
-    __aicore__ inline void ComputeFp32VReduce(
-        LocalTensor<float>& ubX1, LocalTensor<float>& ubX2, LocalTensor<float>& ubX, const int64_t& ub_num);
-    __aicore__ inline void CopyInXAlignLastBig(
-        const int64_t& idx_x, const int64_t& idx_y, const int64_t& length, LocalTensor<T>& ubX1, LocalTensor<T>& ubX2);
-    __aicore__ inline void CopyOutMulBaseLastBig(
-        const int64_t& idx_x, const int64_t& idx_y, const int64_t& length, LocalTensor<T>& outLocal);
-    __aicore__ inline void CopyOutGeluBaseLastBig(
-        const int64_t& idx_x, const int64_t& idx_y, const int64_t& length, LocalTensor<T>& outLocal);
+    __aicore__ inline void ComputeGeluErf(LocalTensor<float>& gelu_out, U& computeOutQue, LocalTensor<float>& ubx2_fp32,
+                                          LocalTensor<float>& tmpBuf1, LocalTensor<float>& tmpBuf2,
+                                          const int64_t length);
+    __aicore__ inline void ComputeFp16VReduce(LocalTensor<half>& ubX1, LocalTensor<half>& ubX2, LocalTensor<half>& ubX,
+                                              const int64_t& ub_num);
+    __aicore__ inline void ComputeFp32VReduce(LocalTensor<float>& ubX1, LocalTensor<float>& ubX2,
+                                              LocalTensor<float>& ubX, const int64_t& ub_num);
+    __aicore__ inline void CopyInXAlignLastBig(const int64_t& idx_x, const int64_t& idx_y, const int64_t& length,
+                                               LocalTensor<T>& ubX1, LocalTensor<T>& ubX2);
+    __aicore__ inline void CopyOutMulBaseLastBig(const int64_t& idx_x, const int64_t& idx_y, const int64_t& length,
+                                                 LocalTensor<T>& outLocal);
+    __aicore__ inline void CopyOutGeluBaseLastBig(const int64_t& idx_x, const int64_t& idx_y, const int64_t& length,
+                                                  LocalTensor<T>& outLocal);
     __aicore__ inline void CopyInXVreduce(const int64_t& index, const int64_t& blockCount, LocalTensor<T>& ubX);
     __aicore__ inline void CopyOutGeluVreduce(const int64_t& index, const int64_t& ub_num, LocalTensor<T>& outLocal);
     __aicore__ inline void CopyOutMulVreduce(const int64_t& index, const int64_t& ub_num, LocalTensor<T>& outLocal);
@@ -103,8 +204,8 @@ protected:
 };
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::BaseInit(
-    GM_ADDR x, GM_ADDR y, GM_ADDR gelu, const GeGluV2TilingData* tilingData, bool isLastBig, bool isVreduce)
+__aicore__ inline void GeGluV2Base<T>::BaseInit(GM_ADDR x, GM_ADDR y, GM_ADDR gelu, const GeGluV2TilingData* tilingData,
+                                                bool isLastBig, bool isVreduce)
 {
     blockIdx = GetBlockIdx();
     this->ParseTilingData(tilingData, m_tilingData);
@@ -120,8 +221,8 @@ __aicore__ inline void GeGluV2Base<T>::BaseInit(
         nlast_tail_ub_num = m_tilingData.nLastTailGroup * this->m_tilingData.splitSize;
         last_tail_ub_num = m_tilingData.lastTailGroup * this->m_tilingData.splitSize;
     } else {
-        int64_t splitSizeAlign =
-            (m_tilingData.splitSize + m_tilingData.blockSize - 1) / m_tilingData.blockSize * m_tilingData.blockSize;
+        int64_t splitSizeAlign = (m_tilingData.splitSize + m_tilingData.blockSize - 1) / m_tilingData.blockSize *
+                                 m_tilingData.blockSize;
         group_ub_num = m_tilingData.group * splitSizeAlign;
         nlast_tail_ub_num = m_tilingData.nLastTailGroup * splitSizeAlign;
         last_tail_ub_num = m_tilingData.lastTailGroup * splitSizeAlign;
@@ -143,8 +244,8 @@ __aicore__ inline void GeGluV2Base<T>::BaseInit(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::CopyInXAlign(
-    const int64_t& index, const int64_t& group, LocalTensor<T>& ubX1, LocalTensor<T>& ubX2)
+__aicore__ inline void GeGluV2Base<T>::CopyInXAlign(const int64_t& index, const int64_t& group, LocalTensor<T>& ubX1,
+                                                    LocalTensor<T>& ubX2)
 {
     DataCopyParams intriParams;
     intriParams.blockCount = group;
@@ -170,8 +271,8 @@ __aicore__ inline void GeGluV2Base<T>::CopyInXAlign(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::CopyOutMulBase(
-    const int64_t& index, const int64_t& ub_num, const int64_t& group, LocalTensor<T>& outLocal)
+__aicore__ inline void GeGluV2Base<T>::CopyOutMulBase(const int64_t& index, const int64_t& ub_num, const int64_t& group,
+                                                      LocalTensor<T>& outLocal)
 {
     if (m_tilingData.splitSize % m_tilingData.blockSize == 0) {
         DataCopy(yMulGm[gmDYOffset + index * one_process_out_stride], outLocal, ub_num);
@@ -186,8 +287,8 @@ __aicore__ inline void GeGluV2Base<T>::CopyOutMulBase(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::CopyOutGeluBase(
-    const int64_t& index, const int64_t& ub_num, const int64_t& group, LocalTensor<T>& outLocal)
+__aicore__ inline void GeGluV2Base<T>::CopyOutGeluBase(const int64_t& index, const int64_t& ub_num,
+                                                       const int64_t& group, LocalTensor<T>& outLocal)
 {
     if (m_tilingData.splitSize % m_tilingData.blockSize == 0) {
         DataCopy(yGeluGm[gmDYOffset + index * one_process_out_stride], outLocal, ub_num);
@@ -202,8 +303,9 @@ __aicore__ inline void GeGluV2Base<T>::CopyOutGeluBase(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::CopyInXAlignLastBig(
-    const int64_t& idx_x, const int64_t& idx_y, const int64_t& length, LocalTensor<T>& ubX1, LocalTensor<T>& ubX2)
+__aicore__ inline void GeGluV2Base<T>::CopyInXAlignLastBig(const int64_t& idx_x, const int64_t& idx_y,
+                                                           const int64_t& length, LocalTensor<T>& ubX1,
+                                                           LocalTensor<T>& ubX2)
 {
     DataCopyParams intriParams;
     intriParams.blockCount = 1;
@@ -220,8 +322,8 @@ __aicore__ inline void GeGluV2Base<T>::CopyInXAlignLastBig(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::CopyOutMulBaseLastBig(
-    const int64_t& idx_x, const int64_t& idx_y, const int64_t& length, LocalTensor<T>& outLocal)
+__aicore__ inline void GeGluV2Base<T>::CopyOutMulBaseLastBig(const int64_t& idx_x, const int64_t& idx_y,
+                                                             const int64_t& length, LocalTensor<T>& outLocal)
 {
     DataCopyParams intriParams;
     intriParams.blockCount = 1;
@@ -234,8 +336,8 @@ __aicore__ inline void GeGluV2Base<T>::CopyOutMulBaseLastBig(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::CopyOutGeluBaseLastBig(
-    const int64_t& idx_x, const int64_t& idx_y, const int64_t& length, LocalTensor<T>& outLocal)
+__aicore__ inline void GeGluV2Base<T>::CopyOutGeluBaseLastBig(const int64_t& idx_x, const int64_t& idx_y,
+                                                              const int64_t& length, LocalTensor<T>& outLocal)
 {
     DataCopyParams intriParams;
     intriParams.blockCount = 1;
@@ -248,15 +350,15 @@ __aicore__ inline void GeGluV2Base<T>::CopyOutGeluBaseLastBig(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::ComputeGeluBase(
-    LocalTensor<float>& ubx2_fp32, LocalTensor<float>& tmpBuf, const int64_t& ub_num)
+__aicore__ inline void GeGluV2Base<T>::ComputeGeluBase(LocalTensor<float>& ubx2_fp32, LocalTensor<float>& tmpBuf,
+                                                       const int64_t& ub_num)
 {
     // compute (2 * np.sqrt(2 / np.pi) * (x + 0.044715 * tf.pow(x, 3)))
     Mul(tmpBuf, ubx2_fp32, ubx2_fp32, ub_num);
     Mul(tmpBuf, ubx2_fp32, tmpBuf, ub_num);
     Muls(tmpBuf, tmpBuf, beta, ub_num);
     Add(tmpBuf, ubx2_fp32, tmpBuf, ub_num);
-    Muls(tmpBuf, tmpBuf, alpha, ub_num); // get tan paramter tmpBuf
+    Muls(tmpBuf, tmpBuf, alpha, ub_num); // get tan parameter tmpBuf
 
     // compute x * 0.5 * (1 + tanh(tmpBuf))
     Muls(tmpBuf, tmpBuf, negativeOne, ub_num);
@@ -267,26 +369,25 @@ __aicore__ inline void GeGluV2Base<T>::ComputeGeluBase(
 
 template <typename T>
 template <typename U>
-__aicore__ inline void GeGluV2Base<T>::ComputeGeluErf(
-    LocalTensor<float>& gelu_out, U& computeOutQue, LocalTensor<float>& ubx2_fp32, LocalTensor<float>& tmpBuf1,
-    LocalTensor<float>& tmpBuf2, const int64_t length)
+__aicore__ inline void GeGluV2Base<T>::ComputeGeluErf(LocalTensor<float>& gelu_out, U& computeOutQue,
+                                                      LocalTensor<float>& ubx2_fp32, LocalTensor<float>& tmpBuf1,
+                                                      LocalTensor<float>& tmpBuf2, const int64_t length)
 {
     AscendC::Muls(tmpBuf1, ubx2_fp32, ERF_SQRT_TWO_REC, length);
-    static constexpr ErfConfig config = { ErfAlgo::SUBSECTION_POLYNOMIAL_APPROXIMATION };
-    AscendC::Erf<float,false,config>(tmpBuf2, tmpBuf1, length);
+    AscendC::Erf<float, false, kGeGluV2ErfConfig>(tmpBuf2, tmpBuf1, length);
     AscendC::Adds(tmpBuf1, tmpBuf2, ERF_ONE, length);
     AscendC::Muls(tmpBuf2, tmpBuf1, ERF_DOT_FIVE, length);
 
-    if constexpr (std::is_same<T, float>::value) {
-        gelu_out = computeOutQue.template AllocTensor<T>();
-    }
+    // if constexpr (std::is_same<T, float>::value) {
+    //     gelu_out = computeOutQue.template AllocTensor<T>();
+    // }
 
     AscendC::Mul(gelu_out, ubx2_fp32, tmpBuf2, length);
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::CopyInXVreduce(
-    const int64_t& index, const int64_t& blockCount, LocalTensor<T>& ubX)
+__aicore__ inline void GeGluV2Base<T>::CopyInXVreduce(const int64_t& index, const int64_t& blockCount,
+                                                      LocalTensor<T>& ubX)
 {
     int64_t one_process_total_num = blockCount * m_tilingData.splitSize * 2;
     DataCopyParams intriParams;
@@ -300,8 +401,8 @@ __aicore__ inline void GeGluV2Base<T>::CopyInXVreduce(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::ComputeFp16VReduce(
-    LocalTensor<half>& ubX1, LocalTensor<half>& ubX2, LocalTensor<half>& ubX, const int64_t& ub_num)
+__aicore__ inline void GeGluV2Base<T>::ComputeFp16VReduce(LocalTensor<half>& ubX1, LocalTensor<half>& ubX2,
+                                                          LocalTensor<half>& ubX, const int64_t& ub_num)
 {
     // do computeVreduce
     uint64_t rsvdCnt = 0;
@@ -312,8 +413,8 @@ __aicore__ inline void GeGluV2Base<T>::ComputeFp16VReduce(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::ComputeFp32VReduce(
-    LocalTensor<float>& ubX1, LocalTensor<float>& ubX2, LocalTensor<float>& ubX, const int64_t& ub_num)
+__aicore__ inline void GeGluV2Base<T>::ComputeFp32VReduce(LocalTensor<float>& ubX1, LocalTensor<float>& ubX2,
+                                                          LocalTensor<float>& ubX, const int64_t& ub_num)
 {
     // do computeVreduce
     uint64_t rsvdCnt = 0;
@@ -324,8 +425,8 @@ __aicore__ inline void GeGluV2Base<T>::ComputeFp32VReduce(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::CopyOutMulVreduce(
-    const int64_t& index, const int64_t& ub_num, LocalTensor<T>& outLocal)
+__aicore__ inline void GeGluV2Base<T>::CopyOutMulVreduce(const int64_t& index, const int64_t& ub_num,
+                                                         LocalTensor<T>& outLocal)
 {
     DataCopyParams intriParams;
     intriParams.blockCount = 1;
@@ -336,8 +437,8 @@ __aicore__ inline void GeGluV2Base<T>::CopyOutMulVreduce(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::CopyOutGeluVreduce(
-    const int64_t& index, const int64_t& ub_num, LocalTensor<T>& outLocal)
+__aicore__ inline void GeGluV2Base<T>::CopyOutGeluVreduce(const int64_t& index, const int64_t& ub_num,
+                                                          LocalTensor<T>& outLocal)
 {
     DataCopyParams intriParams;
     intriParams.blockCount = 1;
@@ -348,8 +449,8 @@ __aicore__ inline void GeGluV2Base<T>::CopyOutGeluVreduce(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Base<T>::ParseTilingData(
-    const GeGluV2TilingData* tilingData, GeGluV2TilingData& m_tilingData)
+__aicore__ inline void GeGluV2Base<T>::ParseTilingData(const GeGluV2TilingData* tilingData,
+                                                       GeGluV2TilingData& m_tilingData)
 {
     m_tilingData.group = tilingData->group;
     m_tilingData.loopNum = tilingData->loopNum;
@@ -364,6 +465,7 @@ __aicore__ inline void GeGluV2Base<T>::ParseTilingData(
     m_tilingData.activateLeft = tilingData->activateLeft;
     m_tilingData.ny = tilingData->ny;
     m_tilingData.approximate = tilingData->approximate;
+    m_tilingData.bufSize = tilingData->bufSize;
 }
 } // namespace GeGluV2
 #endif // GeGluV2_BASE_H

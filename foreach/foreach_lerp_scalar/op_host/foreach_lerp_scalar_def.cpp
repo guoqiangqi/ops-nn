@@ -8,12 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file foreach_lerp_scalar_def.cpp
  * \brief
  */
 
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "../../foreach_utils/op_host/foreach_proto_utils.h"
 
 namespace ops {
@@ -51,11 +51,10 @@ public:
             .AutoContiguous();
 
         OpAICoreConfig regbaseCfg;
-        regbaseCfg.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_lerp_scalar_apt");
-        this->AICore().AddConfig("ascend950", regbaseCfg);
+        regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, regbaseCfg);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, regbaseCfg);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, regbaseCfg);
 
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");

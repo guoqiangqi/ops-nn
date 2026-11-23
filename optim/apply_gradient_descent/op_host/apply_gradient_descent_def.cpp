@@ -13,44 +13,31 @@
  * \brief apply_gradient_descent def
  */
 
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
-static const std::vector<ge::DataType> dataType = {
-    ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT
-};
+static const std::vector<ge::DataType> dataType = {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT};
 
-static const std::vector<ge::Format> dataFormat = {
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-};
+static const std::vector<ge::Format> dataFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
 class ApplyGradientDescent : public OpDef {
-    public:
-        explicit ApplyGradientDescent(const char* name) : OpDef (name) {
-            this->Input("var")
-                .ParamType(REQUIRED)
-                .DataType(dataType)
-                .Format(dataFormat);
-            this->Input("alpha")
-                .ParamType(REQUIRED)
-                .DataType(dataType)
-                .Format(dataFormat);
-            this->Input("delta")
-                .ParamType(REQUIRED)
-                .DataType(dataType)
-                .Format(dataFormat);
-            this->Output("var")
-                .ParamType(REQUIRED)
-                .DataType(dataType)
-                .Format(dataFormat);
-            OpAICoreConfig aicoreConfig;
-            aicoreConfig.DynamicCompileStaticFlag(true)
-                .DynamicRankSupportFlag(true)
-                .DynamicShapeSupportFlag(true)
-                .PrecisionReduceFlag(false)
-                .ExtendCfgInfo("opFile.value", "apply_gradient_descent_apt");
-            this->AICore().AddConfig("ascend950", aicoreConfig);
-        }
+public:
+    explicit ApplyGradientDescent(const char* name) : OpDef(name)
+    {
+        this->Input("var").ParamType(REQUIRED).DataType(dataType).Format(dataFormat);
+        this->Input("alpha").ParamType(REQUIRED).DataType(dataType).Format(dataFormat);
+        this->Input("delta").ParamType(REQUIRED).DataType(dataType).Format(dataFormat);
+        this->Output("var").ParamType(REQUIRED).DataType(dataType).Format(dataFormat);
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .PrecisionReduceFlag(false);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
+    }
 };
 
 OP_ADD(ApplyGradientDescent);

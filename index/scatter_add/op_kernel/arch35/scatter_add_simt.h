@@ -20,8 +20,7 @@
 #include "../inc/kernel_utils.h"
 #include "scatter_add_common.h"
 
-namespace ScatterAdd
-{
+namespace ScatterAdd {
 using namespace AscendC;
 using namespace ScatterAddCommon;
 
@@ -37,12 +36,11 @@ constexpr uint32_t THREAD_NUM = 1024;
 constexpr uint32_t THREAD_NUM_LAUNCH_BOUND = 1024;
 #endif
 
-static constexpr MicroAPI::CastTrait castTraitB8B162B32 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                                           MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+static constexpr Reg::CastTrait castTraitB8B162B32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+                                                      Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename IDX_T, typename VAR_T, typename CAST_T, typename ADDR_T, bool isUpdateScalar, uint32_t scatterOp>
-class ScatterAddSimt
-{
+class ScatterAddSimt {
 public:
     __aicore__ inline ScatterAddSimt(const ScatterAddTilingData& tilingData, TPipe& pipe)
         : td_(tilingData), pipe_(pipe){};
@@ -75,9 +73,10 @@ private:
 };
 
 template <typename IDX_T, typename VAR_T, typename CAST_T, typename ADDR_T, bool isUpdateScalar, uint32_t scatterOp>
-__aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScalar, scatterOp>::Init(GM_ADDR var, GM_ADDR indices,
-                                                                                          GM_ADDR updates,
-                                                                                          GM_ADDR workspace)
+__aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScalar, scatterOp>::Init(GM_ADDR var,
+                                                                                                     GM_ADDR indices,
+                                                                                                     GM_ADDR updates,
+                                                                                                     GM_ADDR workspace)
 {
     blockIdx_ = GetBlockIdx();
     blockNum_ = GetBlockNum();
@@ -133,8 +132,8 @@ __aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScal
 }
 
 template <typename IDX_T, typename VAR_T, typename CAST_T, typename ADDR_T, bool isUpdateScalar, uint32_t scatterOp>
-__aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScalar, scatterOp>::CopyWsToOutputGm(int64_t offset,
-                                                                                                      int64_t dataLen)
+__aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScalar, scatterOp>::CopyWsToOutputGm(
+    int64_t offset, int64_t dataLen)
 {
     DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(CAST_T)),
                                     static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
@@ -164,27 +163,45 @@ __aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScal
     varQue_.FreeTensor(dstLocal);
 }
 
+template <typename VAR_T, typename CAST_T>
+__simd_vf__ inline void CastToInt32Vf(__ubuf__ VAR_T* srcAddr, __ubuf__ CAST_T* dstAddr, uint32_t dataLen,
+                                      uint16_t loopTimes)
+{
+    Reg::RegTensor<VAR_T> srcValue;
+    Reg::RegTensor<CAST_T> dstValue;
+    Reg::MaskReg preg;
+    uint32_t sregMask = dataLen;
+    for (uint16_t j = 0; j < loopTimes; j++) {
+        preg = Reg::UpdateMask<uint32_t>(sregMask);
+        Reg::LoadAlign<VAR_T, Reg::LoadDist::DIST_UNPACK4_B8>(srcValue, srcAddr + VL_B32 * j);
+        Reg::Cast<CAST_T, VAR_T, castTraitB8B162B32>(dstValue, srcValue, preg);
+        Reg::StoreAlign<CAST_T, Reg::StoreDist::DIST_NORM>(dstAddr + VL_B32 * j, dstValue, preg);
+    }
+}
+
 template <typename IDX_T, typename VAR_T, typename CAST_T, typename ADDR_T, bool isUpdateScalar, uint32_t scatterOp>
 __aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScalar, scatterOp>::CastToInt32(
     LocalTensor<CAST_T>& dstLocal, LocalTensor<VAR_T>& srcLocal, uint32_t dataLen)
 {
-    __local_mem__ VAR_T* srcAddr = (__local_mem__ VAR_T*)srcLocal.GetPhyAddr();
-    __local_mem__ CAST_T* dstAddr = (__local_mem__ CAST_T*)dstLocal.GetPhyAddr();
-
+    __ubuf__ VAR_T* srcAddr = (__ubuf__ VAR_T*)srcLocal.GetPhyAddr();
+    __ubuf__ CAST_T* dstAddr = (__ubuf__ CAST_T*)dstLocal.GetPhyAddr();
     uint16_t loopTimes = ops::CeilDiv(dataLen, VL_B32);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<VAR_T> srcValue;
-        MicroAPI::RegTensor<CAST_T> dstValue;
-        MicroAPI::MaskReg preg;
-        uint32_t sregMask = dataLen;
-        for (uint16_t j = 0; j < loopTimes; j++) {
-            preg = MicroAPI::UpdateMask<uint32_t>(sregMask);
-            MicroAPI::DataCopy<VAR_T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(srcValue, srcAddr + VL_B32 * j);
-            MicroAPI::Cast<CAST_T, VAR_T, castTraitB8B162B32>(dstValue, srcValue, preg);
-            MicroAPI::DataCopy<CAST_T, MicroAPI::StoreDist::DIST_NORM>(dstAddr + VL_B32 * j, dstValue, preg);
-        }
+    CastToInt32Vf(srcAddr, dstAddr, dataLen, loopTimes);
+}
+
+template <typename VAR_T, typename CAST_T>
+__simd_vf__ inline void CastToOriginVf(__ubuf__ CAST_T* srcAddr, __ubuf__ VAR_T* dstAddr, uint32_t dataLen,
+                                       uint16_t loopTimes)
+{
+    Reg::RegTensor<CAST_T> srcValue;
+    Reg::MaskReg preg;
+    uint32_t sregMask = dataLen;
+    for (uint16_t j = 0; j < loopTimes; j++) {
+        preg = Reg::UpdateMask<uint32_t>(sregMask);
+        Reg::LoadAlign<CAST_T, Reg::LoadDist::DIST_NORM>(srcValue, srcAddr + VL_B32 * j);
+        Reg::StoreAlign<VAR_T, Reg::StoreDist::DIST_PACK4_B32>(dstAddr + VL_B32 * j, (Reg::RegTensor<VAR_T>&)srcValue,
+                                                               preg);
     }
 }
 
@@ -192,23 +209,11 @@ template <typename IDX_T, typename VAR_T, typename CAST_T, typename ADDR_T, bool
 __aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScalar, scatterOp>::CastToOrigin(
     LocalTensor<VAR_T>& dstLocal, LocalTensor<CAST_T>& srcLocal, uint32_t dataLen)
 {
-    __local_mem__ CAST_T* srcAddr = (__local_mem__ CAST_T*)srcLocal.GetPhyAddr();
-    __local_mem__ VAR_T* dstAddr = (__local_mem__ VAR_T*)dstLocal.GetPhyAddr();
-
+    __ubuf__ CAST_T* srcAddr = (__ubuf__ CAST_T*)srcLocal.GetPhyAddr();
+    __ubuf__ VAR_T* dstAddr = (__ubuf__ VAR_T*)dstLocal.GetPhyAddr();
     uint16_t loopTimes = ops::CeilDiv(dataLen, VL_B32);
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<CAST_T> srcValue;
-        MicroAPI::MaskReg preg;
-        uint32_t sregMask = dataLen;
-        for (uint16_t j = 0; j < loopTimes; j++) {
-            preg = MicroAPI::UpdateMask<uint32_t>(sregMask);
-            MicroAPI::DataCopy<CAST_T, MicroAPI::LoadDist::DIST_NORM>(srcValue, srcAddr + VL_B32 * j);
-            MicroAPI::DataCopy<VAR_T, MicroAPI::StoreDist::DIST_PACK4_B32>(dstAddr + VL_B32 * j,
-                                                                           (MicroAPI::RegTensor<VAR_T>&)srcValue, preg);
-        }
-    }
+    CastToOriginVf(srcAddr, dstAddr, dataLen, loopTimes);
 }
 
 template <typename IDX_T, typename VAR_T, typename CAST_T, typename ADDR_T, bool isUpdateScalar, uint32_t scatterOp>
@@ -247,8 +252,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddSimtComput
     __gm__ IDX_T* indices, __gm__ VAR_T* updates, __gm__ CAST_T* varWorkspaceGm, ADDR_T blockIdx, ADDR_T blockNum)
 {
     ADDR_T totalSize = indicesSize * totalCol;
-    for (ADDR_T i = blockIdx * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < totalSize;
-         i += blockNum * Simt::GetThreadNum()) {
+    for (ADDR_T i = blockIdx * blockDim.x + threadIdx.x; i < totalSize; i += blockNum * blockDim.x) {
         ADDR_T indiceRow = Simt::UintDiv(i, magic, shift);
         IDX_T varRow = indices[indiceRow];
         if (!(varRow >= 0 && varRow < varFirstDimSize)) {
@@ -260,29 +264,29 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void ScatterAddSimtComput
         if constexpr (scatterOp == ADD) {
             if constexpr (IsSameType<VAR_T, int8_t>::value || IsSameType<VAR_T, uint8_t>::value) {
                 if constexpr (isUpdateScalar) {
-                    Simt::AtomicAdd(varWorkspaceGm + varDataIdx, static_cast<CAST_T>(updates[0]));
+                    asc_atomic_add(varWorkspaceGm + varDataIdx, static_cast<CAST_T>(updates[0]));
                 } else {
-                    Simt::AtomicAdd(varWorkspaceGm + varDataIdx, static_cast<CAST_T>(updates[i]));
+                    asc_atomic_add(varWorkspaceGm + varDataIdx, static_cast<CAST_T>(updates[i]));
                 }
             } else {
                 if constexpr (isUpdateScalar) {
-                    Simt::AtomicAdd(var + varDataIdx, static_cast<VAR_T>(updates[0]));
+                    asc_atomic_add(var + varDataIdx, static_cast<VAR_T>(updates[0]));
                 } else {
-                    Simt::AtomicAdd(var + varDataIdx, static_cast<VAR_T>(updates[i]));
+                    asc_atomic_add(var + varDataIdx, static_cast<VAR_T>(updates[i]));
                 }
             }
         } else if constexpr (scatterOp == SUB) {
             if constexpr (IsSameType<VAR_T, int8_t>::value || IsSameType<VAR_T, uint8_t>::value) {
                 if constexpr (isUpdateScalar) {
-                    Simt::AtomicAdd(varWorkspaceGm + varDataIdx, static_cast<CAST_T>(-updates[0]));
+                    asc_atomic_add(varWorkspaceGm + varDataIdx, static_cast<CAST_T>(-updates[0]));
                 } else {
-                    Simt::AtomicAdd(varWorkspaceGm + varDataIdx, static_cast<CAST_T>(-updates[i]));
+                    asc_atomic_add(varWorkspaceGm + varDataIdx, static_cast<CAST_T>(-updates[i]));
                 }
             } else {
                 if constexpr (isUpdateScalar) {
-                    Simt::AtomicAdd(var + varDataIdx, static_cast<VAR_T>(-updates[0]));
+                    asc_atomic_add(var + varDataIdx, static_cast<VAR_T>(-updates[0]));
                 } else {
-                    Simt::AtomicAdd(var + varDataIdx, static_cast<VAR_T>(-updates[i]));
+                    asc_atomic_add(var + varDataIdx, static_cast<VAR_T>(-updates[i]));
                 }
             }
         }
@@ -306,10 +310,10 @@ __aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScal
     ADDR_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, totalCol);
 
-    Simt::VF_CALL<ScatterAddSimtCompute<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScalar, scatterOp>>(Simt::Dim3(THREAD_NUM), 
-            totalCol, indicesSize, varFirstDimSize, magic, shift, (__gm__ VAR_T*)(var_.GetPhyAddr()),
-            (__gm__ IDX_T*)(indices_.GetPhyAddr()), (__gm__ VAR_T*)(updates_.GetPhyAddr()),
-            (__gm__ CAST_T*)(varWorkspaceGm_.GetPhyAddr()), blockIdx_, blockNum_);
+    asc_vf_call<ScatterAddSimtCompute<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScalar, scatterOp>>(
+        dim3(THREAD_NUM), totalCol, indicesSize, varFirstDimSize, magic, shift, (__gm__ VAR_T*)(var_.GetPhyAddr()),
+        (__gm__ IDX_T*)(indices_.GetPhyAddr()), (__gm__ VAR_T*)(updates_.GetPhyAddr()),
+        (__gm__ CAST_T*)(varWorkspaceGm_.GetPhyAddr()), blockIdx_, blockNum_);
 
     if constexpr (IsSameType<VAR_T, int8_t>::value || IsSameType<VAR_T, uint8_t>::value) {
         SyncAll();
@@ -318,6 +322,6 @@ __aicore__ inline void ScatterAddSimt<IDX_T, VAR_T, CAST_T, ADDR_T, isUpdateScal
         }
     }
 }
-}  // namespace ScatterAdd
+} // namespace ScatterAdd
 
 #endif

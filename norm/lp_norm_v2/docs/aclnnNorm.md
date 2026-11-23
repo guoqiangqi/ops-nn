@@ -1,54 +1,68 @@
 # aclnnNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/lp_norm_v2)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    √     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：返回给定张量的矩阵范数或者向量范数。
 
-- 计算公式：支持1/2范数、无穷范数以及其他`p`为float类型的范数计算。
-  - 1-范数：  
-  
+- 计算公式：支持0/1/2范数、无穷范数以及其他`p`为float类型的范数计算。
+  - 0-范数：
+
+    $$
+    \Vert x \Vert = \sum_{i=1}^{N}{(x_i ≠ 0)}
+    $$
+
+  - 1-范数：
+
     $$
     \Vert x \Vert = \sum_{i=1}^{N}{\vert x_i \vert}
     $$
 
-  - 2-范数（默认值）：  
+  - 2-范数（默认值）：
 
     $$
     \Vert x \Vert_2 = (\sum_{i=1}^{N}{\vert x_i \vert^2})^{\frac{1}{2}}
     $$
 
   - 无穷范数：
-  
+
     $$
     \Vert x \Vert_\infty = \max\limits_{i}{\vert x_i \vert}
     $$
-  
+
     $$
     \Vert x \Vert_{-\infty} = \min\limits_{i}{\vert x_i \vert}
     $$
 
   - p范数：
-  
+
     $$
     \Vert x \Vert_p = (\sum_{i=1}^{N}{\vert x_i \vert^p})^{\frac{1}{p}}
     $$
-  
+
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnNormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnNorm”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnNormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnNorm”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnNormGetWorkspaceSize(
@@ -119,7 +133,7 @@ aclnnStatus aclnnNorm(
       <td>dim（aclIntArray*）</td>
       <td>输入</td>
       <td>计算self范数的维度。</td>
-      <td>支持[-N, N-1]，且dims中的元素不能重复，N为self的维度，支持负数。</td>
+      <td>dim不能为空指针。dim中的元素支持[-N, N-1]，且不能重复，N为self的维度，支持负数。当dim为空数组（数组长度为0）时，表示对self的所有维度计算范数。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -138,8 +152,8 @@ aclnnStatus aclnnNorm(
     <tr>
       <td>out（aclTensor*）</td>
       <td>输出</td>
-      <td>公式中的out。</td>
-      <td><ul><li>若keepdim为true，除dim指定维度上的size为1以外，其余维度的shape需要与self保持一致。</li><li>若keepdim为false，reduce轴的维度不保留，其余维度shape需要与self一致。</li></ul></td>
+      <td>公式中的输出。</td>
+      <td><ul><li>若keepdim为true，除dim指定维度上的size为1以外，其余维度的shape需要与self保持一致；当dim为空数组时，out的每个维度大小均为1。</li><li>若keepdim为false，reduce轴的维度不保留，其余维度shape需要与self一致；当dim为空数组时，out为0维Tensor。</li></ul></td>
       <td>
         FLOAT32、FLOAT16、BFLOAT16
       </td>
@@ -172,8 +186,8 @@ aclnnStatus aclnnNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -200,7 +214,7 @@ aclnnStatus aclnnNorm(
       <td>self的数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>dim和keepdim的数据类型和数据格式不符合接口入参要求。</td>
+      <td>dim和keepdim的数据类型不符合接口入参要求。</td>
     </tr>
     <tr>
       <td>dim超过[-N, N-1] (N表示self的维度)。</td>
@@ -257,16 +271,27 @@ aclnnStatus aclnnNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算
-  - aclnnNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+  <!-- npu="A3,910b,910,310p,310b" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnNorm默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
+  <!-- end id7 -->
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnNorm默认确定性实现。
+  <!-- end id8 -->
+
+<!-- npu="950" id9 -->
+- Batch一致性说明：
+  - <term>Ascend 950PR&950DT系列产品</term>：默认非Batch一致性实现，支持通过aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, 3)开启Batch一致性。开启后，非归约轴的计算结果与所在批次大小、位置无关；归约轴不支持Batch一致性。开启Batch一致性后，性能可能存在劣化。
+<!-- end id9 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -301,9 +326,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+        aclrtResetDevice(deviceId); aclFinalize(); return ret);
     return 0;
 }
 

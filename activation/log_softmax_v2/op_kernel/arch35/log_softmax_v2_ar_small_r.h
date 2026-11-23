@@ -26,20 +26,18 @@
 #define INFINITY (__builtin_inff())
 #endif
 
-namespace LogSoftmaxV2Ops
-{
+namespace LogSoftmaxV2Ops {
 using namespace AscendC;
 using namespace SoftmaxV2Ops;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskMergeMode;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
 
 template <typename Tx, typename Ty>
-class LogSoftmaxV2ArSmallR : public SoftmaxV2OpsBase
-{
+class LogSoftmaxV2ArSmallR : public SoftmaxV2OpsBase {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
     static constexpr int64_t DATA_BLOCK_COUNT = 16;
@@ -48,10 +46,7 @@ class LogSoftmaxV2ArSmallR : public SoftmaxV2OpsBase
     static constexpr int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
 
 public:
-    __aicore__ inline LogSoftmaxV2ArSmallR(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    };
+    __aicore__ inline LogSoftmaxV2ArSmallR(TPipe* pipe) { pipe_ = pipe; };
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const SoftmaxV2ArSmallRTilingData* tilingDataIn)
     {
@@ -79,7 +74,8 @@ public:
 
         // preload
         int64_t xOffset = beginIdx * tl_->tileA0Len * tl_->totalRLen;
-        CopyInAndTransPose(xOffset, beginIdx == (tl_->totalTiles - 1) ?  tl_->tileA0Tail : tl_->tileA0Len, tl_->totalRLen);
+        CopyInAndTransPose(xOffset, beginIdx == (tl_->totalTiles - 1) ? tl_->tileA0Tail : tl_->tileA0Len,
+                           tl_->totalRLen);
 
         int curIdx;
         uint32_t curTileA0Len = tl_->tileA0Len;
@@ -92,7 +88,7 @@ public:
             xOffset = curIdx * tl_->tileA0Len * tl_->totalRLen;
 
             CalcMaxSubExp(curTileA0Len, tl_->totalRLen);
-            CopyInAndTransPose(xOffsetPreLoad, nextTileA0Len, tl_->totalRLen);      // (curA0, R) -> (R, curA0)
+            CopyInAndTransPose(xOffsetPreLoad, nextTileA0Len, tl_->totalRLen); // (curA0, R) -> (R, curA0)
             CalcReduceSum(curTileA0Len, tl_->totalRLen);
             CalcOutput(curTileA0Len, tl_->totalRLen);
             CalcTranspose(curTileA0Len, tl_->rAligned);
@@ -114,38 +110,38 @@ private:
     __aicore__ inline void CalcMaxSubExp(uint32_t curTileA0Len, uint32_t totalRLen)
     {
         LocalTensor<Tx> xLocal_ = xQueue_.DeQue<Tx>();
-        __local_mem__ Tx* xAddr = (__local_mem__ Tx*)xLocal_.GetPhyAddr();
-        __local_mem__ float* tmpAddr = (__local_mem__ float*)tmpLocal_.GetPhyAddr();
-        __local_mem__ float* tmpAddr2 = (__local_mem__ float*)tmpLocal_[tl_->tileA0Len * tl_->rAligned].GetPhyAddr();
+        __ubuf__ Tx* xAddr = (__ubuf__ Tx*)xLocal_.GetPhyAddr();
+        __ubuf__ float* tmpAddr = (__ubuf__ float*)tmpLocal_.GetPhyAddr();
+        __ubuf__ float* tmpAddr2 = (__ubuf__ float*)tmpLocal_[tl_->tileA0Len * tl_->rAligned].GetPhyAddr();
 
         uint16_t aLoopTimes = Ops::Base::CeilDiv(curTileA0Len, VL_FP32);
         uint16_t rLoopTimes = static_cast<uint16_t>(totalRLen);
 
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<Tx> reg0;
-            MicroAPI::RegTensor<float> reg1, reg2, reg3, maxReg;
-            MicroAPI::MaskReg mask;
+            Reg::RegTensor<Tx> reg0;
+            Reg::RegTensor<float> reg1, reg2, reg3, maxReg;
+            Reg::MaskReg mask;
             uint32_t width = curTileA0Len;
             uint32_t tileA0LenLocal = tl_->tileA0Len;
 
             for (uint16_t j = 0; j < aLoopTimes; j++) {
-                mask = MicroAPI::UpdateMask<uint32_t>(width);
-                MicroAPI::Duplicate<float>(maxReg, static_cast<float>(-INFINITY));
+                mask = Reg::UpdateMask<uint32_t>(width);
+                Reg::Duplicate<float>(maxReg, static_cast<float>(-INFINITY));
 
                 for (uint16_t i = 0; i < rLoopTimes; i++) {
                     uint32_t offset = j * VL_FP32 + i * tileA0LenLocal;
                     LoadTensorForDtypeT(xAddr, reg1, mask, offset);
-                    MicroAPI::Max(maxReg, maxReg, reg1, mask);
+                    Reg::Max(maxReg, maxReg, reg1, mask);
                 }
 
                 for (uint16_t i = 0; i < rLoopTimes; i++) {
                     uint32_t offset = j * VL_FP32 + i * tileA0LenLocal;
                     LoadTensorForDtypeT(xAddr, reg2, mask, offset);
-                    MicroAPI::Sub(reg2, reg2, maxReg, mask);
-                    MicroAPI::DataCopy(tmpAddr2 + offset, reg2, mask);
-                    MicroAPI::Exp(reg2, reg2, mask);
-                    MicroAPI::DataCopy(tmpAddr + offset, reg2, mask);
+                    Reg::Sub(reg2, reg2, maxReg, mask);
+                    Reg::StoreAlign(tmpAddr2 + offset, reg2, mask);
+                    Reg::Exp(reg2, reg2, mask);
+                    Reg::StoreAlign(tmpAddr + offset, reg2, mask);
                 }
             }
         }
@@ -161,40 +157,40 @@ private:
 
     __aicore__ inline void CalcOutput(uint32_t curTileA0Len, uint32_t totalRLen)
     {
-        __local_mem__ float* sumAddr = (__local_mem__ float*)sumLocal_.GetPhyAddr();
-        __local_mem__ float* tmpAddr2 = (__local_mem__ float*)tmpLocal_[tl_->tileA0Len * tl_->rAligned].GetPhyAddr();
+        __ubuf__ float* sumAddr = (__ubuf__ float*)sumLocal_.GetPhyAddr();
+        __ubuf__ float* tmpAddr2 = (__ubuf__ float*)tmpLocal_[tl_->tileA0Len * tl_->rAligned].GetPhyAddr();
         tmpLocalTy_ = tmpLocal_.template ReinterpretCast<Ty>();
-        __local_mem__ Ty* tmpAddrTy = (__local_mem__ Ty*)tmpLocalTy_.GetPhyAddr();
+        __ubuf__ Ty* tmpAddrTy = (__ubuf__ Ty*)tmpLocalTy_.GetPhyAddr();
 
         uint16_t aLoopTimes = static_cast<uint16_t>(Ops::Base::CeilDiv(curTileA0Len, VL_FP32));
         uint16_t rLoopTimes = static_cast<uint16_t>(tl_->totalRLen);
 
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<float> reg1;
-            MicroAPI::RegTensor<float> sumReg, lnReg;
-            MicroAPI::MaskReg mask;
+            Reg::RegTensor<float> reg1;
+            Reg::RegTensor<float> sumReg, lnReg;
+            Reg::MaskReg mask;
 
             uint32_t sreg = curTileA0Len;
             uint32_t tileA0LenLocal = tl_->tileA0Len;
 
             for (uint16_t j = 0; j < aLoopTimes; j++) { // 列
-                mask = MicroAPI::UpdateMask<float>(sreg);
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(sumReg, (__local_mem__ float*)sumAddr + j * VL_FP32);
-                MicroAPI::Ln(lnReg, sumReg, mask);
+                mask = Reg::UpdateMask<float>(sreg);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)sumAddr + j * VL_FP32);
+                Reg::Ln(lnReg, sumReg, mask);
 
                 for (uint16_t i = 0; i < rLoopTimes; i++) { // 行
                     uint32_t offset = j * VL_FP32 + i * tileA0LenLocal;
 
-                    MicroAPI::DataCopy(reg1, tmpAddr2 + offset);
-                    MicroAPI::Sub(reg1, reg1, lnReg, mask);
+                    Reg::LoadAlign(reg1, tmpAddr2 + offset);
+                    Reg::Sub(reg1, reg1, lnReg, mask);
 
                     if constexpr (yToFp32_) {
-                        MicroAPI::DataCopy(tmpAddrTy + offset, reg1, mask);
-                    } else {  // fp16、bf16
-                        MicroAPI::RegTensor<Ty> xFp16;
-                        MicroAPI::Cast<Ty, float, castTraitFp32ToFp16>(xFp16, reg1, mask);
-                        MicroAPI::DataCopy<Ty, MicroAPI::StoreDist::DIST_PACK_B32>(tmpAddrTy + offset, xFp16, mask);
+                        Reg::StoreAlign(tmpAddrTy + offset, reg1, mask);
+                    } else { // fp16、bf16
+                        Reg::RegTensor<Ty> xFp16;
+                        Reg::Cast<Ty, float, castTraitFp32ToFp16>(xFp16, reg1, mask);
+                        Reg::StoreAlign<Ty, Reg::StoreDist::DIST_PACK_B32>(tmpAddrTy + offset, xFp16, mask);
                     }
                 }
             }
@@ -221,7 +217,8 @@ private:
             for (int j = 0; j < DATA_BLOCK_COUNT_HALF; j++) {
                 uint32_t offset = DATA_BLOCK_COUNT_HALF * i + DATA_BLOCK_COUNT_HALF * rRepeartTimes * j;
                 dstLocalList[j * CONST_TWO] = yLocal[offset];
-                dstLocalList[j * CONST_TWO + 1] = yLocal[offset + DATA_BLOCK_COUNT_HALF * DATA_BLOCK_COUNT_HALF * rRepeartTimes];
+                dstLocalList[j * CONST_TWO + 1] = yLocal[offset +
+                                                         DATA_BLOCK_COUNT_HALF * DATA_BLOCK_COUNT_HALF * rRepeartTimes];
             }
 
             AscendC::TransDataTo5HD(dstLocalList, srcLocalList, params);
@@ -244,7 +241,7 @@ private:
                 srcLocalList[j] = tmpLocalTy_[offset];
             }
             for (int j = 0; j < DATA_BLOCK_COUNT; j++) {
-                uint32_t offset = tl_->rTileBase * i + rAligned * j;  // R和16对齐，即16*2=32B对齐
+                uint32_t offset = tl_->rTileBase * i + rAligned * j; // R和16对齐，即16*2=32B对齐
                 dstLocalList[j] = yLocal[offset];
             }
 
@@ -265,29 +262,29 @@ private:
         yQueue_.EnQue(yLocal);
     }
 
-    __aicore__ inline void LoadTensorForDtypeT(const __local_mem__ Tx* src, RegTensor<float>& dst, MaskReg& preg,
+    __aicore__ inline void LoadTensorForDtypeT(const __ubuf__ Tx* src, RegTensor<float>& dst, MaskReg& preg,
                                                uint32_t offset)
-    {  
+    {
         if constexpr (xToFp32_) {
-            MicroAPI::RegTensor<Tx> xFp16;
-            MicroAPI::DataCopy<Tx, MicroAPI::LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ Tx*)src + offset));
-            MicroAPI::Cast<float, Tx, castTraitFp16ToFp32>(dst, xFp16, preg);
+            Reg::RegTensor<Tx> xFp16;
+            Reg::LoadAlign<Tx, Reg::LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ Tx*)src + offset));
+            Reg::Cast<float, Tx, castTraitFp16ToFp32>(dst, xFp16, preg);
         } else {
-            MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
         }
     }
 
     __aicore__ inline void CopyInAndTransPose(int64_t xGmOffset, uint32_t curTileA0Len, uint32_t totalRLen)
     {
-        static constexpr MultiCopyConfig config = {false};
-        MultiCopyLoopInfo<CONST_TWO> copyLoopInfo;
+        static constexpr NdDmaConfig config = {false};
+        NdDmaLoopInfo<CONST_TWO> copyLoopInfo;
         copyLoopInfo.loopSrcStride[0] = 1;
         copyLoopInfo.loopSrcStride[1] = totalRLen;
         copyLoopInfo.loopDstStride[0] = tl_->tileA0Len;
         copyLoopInfo.loopDstStride[1] = 1;
         copyLoopInfo.loopSize[0] = totalRLen;
         copyLoopInfo.loopSize[1] = curTileA0Len;
-        MultiCopyParams<Tx, CONST_TWO> params = {copyLoopInfo, 0};
+        NdDmaParams<Tx, CONST_TWO> params = {copyLoopInfo, 0};
 
         LocalTensor<Tx> xLocal_ = xQueue_.AllocTensor<Tx>();
         DataCopy<Tx, CONST_TWO, config>(xLocal_, xGm_[xGmOffset], params);
@@ -296,7 +293,7 @@ private:
 
     __aicore__ inline void CopyOutFp32(const LocalTensor<Ty>& yLocal, int64_t yGmOffset, uint32_t curTileA0Len)
     {
-        DataCopyParams copyOutParams;
+        DataCopyExtParams copyOutParams;
         copyOutParams.blockCount = curTileA0Len;
         copyOutParams.blockLen = tl_->totalRLen * sizeof(Ty);
         copyOutParams.dstStride = 0;
@@ -306,9 +303,9 @@ private:
 
     __aicore__ inline void CopyOutFp16(const LocalTensor<Ty>& yLocal, int64_t yGmOffset, uint32_t curTileA0Len)
     {
-        DataCopyParams copyOutParams;
+        DataCopyExtParams copyOutParams;
         copyOutParams.blockCount = curTileA0Len;
-        copyOutParams.blockLen =  tl_->totalRLen * sizeof(Ty);
+        copyOutParams.blockLen = tl_->totalRLen * sizeof(Ty);
         copyOutParams.srcStride = 0;
         copyOutParams.dstStride = 0;
         DataCopyPad(yGm_[yGmOffset], yLocal[0], copyOutParams);
@@ -349,7 +346,6 @@ private:
     static constexpr bool yToFp32_ = IsSameType<Ty, float>::value;
 };
 
-
-}  // namespace SoftmaxV2Ops
+} // namespace LogSoftmaxV2Ops
 
 #endif

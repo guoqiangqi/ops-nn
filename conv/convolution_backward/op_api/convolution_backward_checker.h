@@ -22,7 +22,7 @@
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/transdata.h"
 #include "../../convolution_forward/op_host/op_api/convolution.h"
-#include "pooling/avg_pool3_d_grad/op_api/dilation.h"
+#include "op_api/dilation.h"
 #include "level0/fill.h"
 #include "level0/reduce_sum_op.h"
 #include "level0/squeeze.h"
@@ -97,71 +97,78 @@ const int64_t INDEX_ZERO = 0;
 const int64_t INDEX_ONE = 1;
 const int64_t INDEX_TWO = 2;
 const int64_t INDEX_THREE = 3;
-static size_t DIM_FOUR = 4;
-static std::map<ge::Format, std::string> g_formatToStrTab = {
-    {ge::FORMAT_NCHW, "NCHW"},
-    {ge::FORMAT_NHWC, "NHWC"},
-    {ge::FORMAT_HWCN, "HWCN"},
-    {ge::FORMAT_DHWNC, "DHWNC"},
-    {ge::FORMAT_DHWCN, "DHWCN"},
-    {ge::FORMAT_NDHWC, "NDHWC"},
-    {ge::FORMAT_NCDHW, "NCDHW"},
-    {ge::FORMAT_NC1HWC0, "NC1HWC0"},
-    {ge::FORMAT_ND, "ND"},
-    {ge::FORMAT_NDC1HWC0, "NDC1HWC0"},
-    {ge::FORMAT_FRACTAL_Z_3D, "FRACTAL_Z_3D"}};
-}
+constexpr size_t DIM_FOUR = 4;
+static std::map<ge::Format, std::string> g_formatToStrTab = {{ge::FORMAT_NCHW, "NCHW"},
+                                                             {ge::FORMAT_NHWC, "NHWC"},
+                                                             {ge::FORMAT_HWCN, "HWCN"},
+                                                             {ge::FORMAT_DHWNC, "DHWNC"},
+                                                             {ge::FORMAT_DHWCN, "DHWCN"},
+                                                             {ge::FORMAT_NDHWC, "NDHWC"},
+                                                             {ge::FORMAT_NCDHW, "NCDHW"},
+                                                             {ge::FORMAT_NC1HWC0, "NC1HWC0"},
+                                                             {ge::FORMAT_ND, "ND"},
+                                                             {ge::FORMAT_NDC1HWC0, "NDC1HWC0"},
+                                                             {ge::FORMAT_FRACTAL_Z_3D, "FRACTAL_Z_3D"}};
+} // namespace
 
 struct ConvolutionBackwardOutput {
-  aclTensor *gradInput;
-  aclTensor *gradWeight;
-  aclTensor *gradBias;
+    aclTensor* gradInput;
+    aclTensor* gradWeight;
+    aclTensor* gradBias;
 };
 
 struct ConvolutionBackwardResult {
-  const aclTensor *gradInput;
-  const aclTensor *gradWeight;
-  const aclTensor *gradBias;
+    const aclTensor* gradInput;
+    const aclTensor* gradWeight;
+    const aclTensor* gradBias;
 };
 
 struct BatchMatmulInput {
-  const aclTensor *leftData;
-  const aclTensor *rightData;
-  const aclTensor *outputData;
-  bool isLeftTranspose;
-  bool isRightTranspose;
+    const aclTensor* leftData;
+    const aclTensor* rightData;
+    const aclTensor* outputData;
+    bool isLeftTranspose;
+    bool isRightTranspose;
 };
 
 enum class Conv3DBp2MmMode {
-  CONV3D_BP_NO_MM = 0,
-  CONV3D_BP_MM_1x1_KERNEL = 1,
-  CONV3D_BP_MM_STRIDE_EQ_KERNEL = 2,
-  CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL = 3,
+    CONV3D_BP_NO_MM = 0,
+    CONV3D_BP_MM_1x1_KERNEL = 1,
+    CONV3D_BP_MM_STRIDE_EQ_KERNEL = 2,
+    CONV3D_BP_MM_FEATURE_MAP_EQ_KERNEL = 3,
 };
 
 struct ExpectValue {
-  int64_t doExpect;
-  int64_t hoExpect;
-  int64_t woExpect;
+    int64_t doExpect;
+    int64_t hoExpect;
+    int64_t woExpect;
 };
 
-bool CheckDtypeValid(const aclTensor *inputTensor, bool transposed = false);
-bool CheckParamsValueAllZero(const aclIntArray *params);
-bool CheckParamsValue(const aclIntArray *params, bool isPad);
+bool CheckDtypeValid(const aclTensor* inputTensor, bool transposed = false);
+bool CheckParamsValueAllZero(const aclIntArray* params);
+bool CheckParamsValue(const aclIntArray* params, bool isPad);
 // 需要调整
-void GetChannleIndex(const op::Shape &shape, const op::Format &format, int64_t &channelIndex);
-bool CheckResolutionGEKernelShape(const op::Shape &inputShape, const op::Shape &weightShape, const l0op::ConvolutionBackwardParams &params, int64_t dimIdx);
-void GetInputShapeSize(const op::Format &format, const op::Shape &shape, int64_t &shapeDVal, int64_t &shapeHVal, int64_t &shapeWVal);
-bool GetExpectValueDHW_95(const l0op::ConvolutionBackwardInputTensor &inputTensor, const l0op::ConvolutionBackwardParams &params, struct ExpectValue &expectValue, const op::Shape &inputShape, const op::Shape &weightShape);
-bool CheckResolutionGEKernelShape_95(int64_t inputVal, int64_t weightVal, int64_t dimOrder, const l0op::ConvolutionBackwardParams &params);
-int64_t GetExpectNum_95(int64_t inputVal, int64_t weightVal, int64_t dimOrder, const l0op::ConvolutionBackwardParams &params);
-int64_t GetExpectNum(const op::Shape &inputShape, const op::Shape &weightShape, const l0op::ConvolutionBackwardParams &params, int64_t dimIdx);
-bool CheckFormatValid(const aclTensor *inputTensor, const string &tensorName);
-void GetWeightShapeSize(const op::Format &weightFormat, const op::Shape &weightShape, int64_t &weightDVal, int64_t &weightHVal, int64_t &weightWVal);
-string AclarrayToString(const aclIntArray *array);
-aclnnStatus CalculateConvolutionBackwardWithEmpty(l0op::ConvolutionBackwardInputTensor &inputTensor,
-                                                  ConvolutionBackwardOutput &outputTensor,
-                                                  l0op::ConvolutionBackwardParams &params, aclOpExecutor *executor);
+void GetChannleIndex(const op::Shape& shape, const op::Format& format, int64_t& channelIndex);
+bool CheckResolutionGEKernelShape(const op::Shape& inputShape, const op::Shape& weightShape,
+                                  const l0op::ConvolutionBackwardParams& params, int64_t dimIdx);
+void GetInputShapeSize(const op::Format& format, const op::Shape& shape, int64_t& shapeDVal, int64_t& shapeHVal,
+                       int64_t& shapeWVal);
+bool GetExpectValueDHW_95(const l0op::ConvolutionBackwardInputTensor& inputTensor,
+                          const l0op::ConvolutionBackwardParams& params, struct ExpectValue& expectValue,
+                          const op::Shape& inputShape, const op::Shape& weightShape);
+bool CheckResolutionGEKernelShape_95(int64_t inputVal, int64_t weightVal, int64_t dimOrder,
+                                     const l0op::ConvolutionBackwardParams& params);
+int64_t GetExpectNum_95(int64_t inputVal, int64_t weightVal, int64_t dimOrder,
+                        const l0op::ConvolutionBackwardParams& params);
+int64_t GetExpectNum(const op::Shape& inputShape, const op::Shape& weightShape,
+                     const l0op::ConvolutionBackwardParams& params, int64_t dimIdx);
+bool CheckFormatValid(const aclTensor* inputTensor, const string& tensorName);
+void GetWeightShapeSize(const op::Format& weightFormat, const op::Shape& weightShape, int64_t& weightDVal,
+                        int64_t& weightHVal, int64_t& weightWVal);
+string AclarrayToString(const aclIntArray* array);
+aclnnStatus CalculateConvolutionBackwardWithEmpty(l0op::ConvolutionBackwardInputTensor& inputTensor,
+                                                  ConvolutionBackwardOutput& outputTensor,
+                                                  l0op::ConvolutionBackwardParams& params, aclOpExecutor* executor);
 
 namespace Ops {
 namespace NN {
@@ -169,66 +176,76 @@ namespace Conv {
 
 class ConvolutionBackwardChecker {
 public:
-ConvolutionBackwardChecker(const l0op::ConvolutionBackwardInputTensor &inputTensor, const ConvolutionBackwardOutput &outputTensor,
-                           const l0op::ConvolutionBackwardParams &params, const NpuArch npuArch):
-                           inputTensor_(inputTensor),
-                           outputTensor_(outputTensor),
-                           params_(params),
-                           npuArch_(npuArch){}
+    ConvolutionBackwardChecker(const l0op::ConvolutionBackwardInputTensor& inputTensor,
+                               const ConvolutionBackwardOutput& outputTensor,
+                               const l0op::ConvolutionBackwardParams& params, const NpuArch npuArch)
+        : inputTensor_(inputTensor), outputTensor_(outputTensor), params_(params), npuArch_(npuArch)
+    {}
 
 public:
+    bool CheckDataTypeValidForGradInput();
 
-bool CheckDataTypeValidForGradInput();
+    bool CheckDataTypeValidForGradWeight();
 
-bool CheckDataTypeValidForGradWeight();
+    bool CheckDataTypeValidForGradBias();
 
-bool CheckDataTypeValidForGradBias();
+    bool CheckDtypeValidFor8bit(const op::DataType& dType);
 
-bool CheckDtypeValidFor8bit(const op::DataType& dType);
+    bool InterceptConvFor8bit();
 
-bool InterceptConvFor8bit();
+    bool IsConv8bit(const op::DataType& dType) const;
 
-bool IsConv8bit(const op::DataType& dType) const;
+    bool CheckDtypeValidForBpFilter8bit(const op::DataType& dType);
 
-bool CheckDtypeValidForBpFilter8bit(const op::DataType& dType);
+    bool CheckParamsValidForBpFilter8bit();
 
-bool CheckParamsValidForBpFilter8bit();
+    bool CheckConvParams(size_t inputDim);
+    // 需要调整
+    inline op::DataType CalcPromoteType();
 
-bool CheckConvParams(size_t inputDim);
-// 需要调整
-inline op::DataType CalcPromoteType();
+    bool CheckCubeMathTypeConvBackward();
 
-bool CheckCubeMathTypeConvBackward();
+    bool CheckConvShape();
 
-bool CheckConvShape();
+    bool CheckConvChannelAndGroup();
 
-bool CheckConvChannelAndGroup();
+    bool CheckConvShapePlus();
 
-bool CheckConvShapePlus();
+    inline bool CheckNotNull();
 
-inline bool CheckNotNull();
+    bool CheckConv3DTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
+                                    const op::Shape& gradOutShape);
 
-aclnnStatus CheckParamsFor8Bit();
+    bool CheckConv3DNonTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
+                                       const op::Shape& gradOutShape);
 
-aclnnStatus CheckParams();
+    bool CheckConv1DTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
+                                    const op::Shape& gradOutShape);
 
-bool CheckParamsDim();
+    bool CheckConv2DTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
+                                    const op::Shape& gradOutShape);
 
-bool CheckEmptyTensor();
+    aclnnStatus CheckParamsFor8Bit();
 
-bool CheckParamsGroup();
+    aclnnStatus CheckParams();
 
-bool CheckShapeTransposed();
+    bool CheckParamsDim();
 
-bool CheckShape();
+    bool CheckEmptyTensor();
 
-bool CheckShapeEmpty();
+    bool CheckParamsGroup();
+
+    bool CheckShapeTransposed();
+
+    bool CheckShape();
+
+    bool CheckShapeEmpty();
 
 private:
-const l0op::ConvolutionBackwardInputTensor inputTensor_;
-const ConvolutionBackwardOutput outputTensor_;
-const l0op::ConvolutionBackwardParams params_;
-const NpuArch npuArch_;
+    const l0op::ConvolutionBackwardInputTensor inputTensor_;
+    const ConvolutionBackwardOutput outputTensor_;
+    const l0op::ConvolutionBackwardParams params_;
+    const NpuArch npuArch_;
 };
 } // namespace Conv
 } // namespace NN
@@ -237,4 +254,4 @@ const NpuArch npuArch_;
 }
 #endif
 
-#endif  // OP_API_INC_CONVOLUTION_BACKWARD_CHECKER_H_
+#endif // OP_API_INC_CONVOLUTION_BACKWARD_CHECKER_H_

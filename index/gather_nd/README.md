@@ -4,12 +4,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+| <term>Ascend 950PR&950DT系列产品</term>                          |    √     |
+| <term>Atlas A3系列产品</term>    |    ×     |
+| <term>Atlas A2系列产品</term>     |    ×     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×     |
 
 ## 功能说明
 
@@ -17,7 +17,7 @@
 - 计算流程：
   - 如果indices_shape[-1] > r，不合法场景。
   - 如果indices_shape[-1] = r，则输出张量out的维度为q-1，即out的shape为 [indices_shape[0:q-1]]，out中元素为self的索引对位置的元素。（见例1）
-  - 如果indices_shape[-1] < r，则输出张量out的维度为 (q-1) + (r - indices_shape[-1])，设c=indices_shape[-1]，即out的shape为 [indices_shape[0:q-1],self_shape[c:r]] ，`out`由`self`的索引对位置的切片组成。（见例2、例3、例4）
+  - 如果indices_shape[-1] < r，则输出张量out的维度为(q-1) + (r - indices_shape[-1])，设c=indices_shape[-1]，即out的shape为 [indices_shape[0:q-1],self_shape[c:r]]，`out`由`self`的索引对位置的切片组成。（见例2、例3、例4）
 
   关于**r**、**q**、**indices_shape[-1]** 的一些限制条件如下：
   - 必须满足r≥1，q≥1。
@@ -93,8 +93,8 @@
       </tr>
     </tbody></table>
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型不支持DOUBLE、INT16、UINT16、UINT32、UINT64。
-- <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT16、DOUBLE、INT16、UINT16、UINT32、UINT64。
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：数据类型不支持DOUBLE、INT16、UINT16、UINT32、UINT64。
+- <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：数据类型不支持BFLOAT16、DOUBLE、INT16、UINT16、UINT32、UINT64。
 
 ## 约束说明
 

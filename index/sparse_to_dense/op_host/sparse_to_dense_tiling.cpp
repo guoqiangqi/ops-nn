@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <string>
 #include <vector>
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
@@ -22,8 +23,7 @@
 #include "sparse_to_dense_tiling.h"
 
 using namespace AscendC;
-namespace optiling
-{
+namespace optiling {
 constexpr int64_t INDICES_IDX = 0;
 constexpr int64_t SHAPE_IDX = 1;
 constexpr int64_t VALUES_IDX = 2;
@@ -33,21 +33,20 @@ constexpr int64_t ATTR_VALIDATE_INDICES_IDX = 0;
 constexpr int64_t DIM_NUM_2 = 2;
 constexpr int64_t DCACHE_SIZE_SIMT = 32 * 1024;
 constexpr int64_t MIN_THREAD_NUM = 128;
-constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216;  // 16M
 constexpr int64_t MAX_INT32_NUM = 2147483647;
 constexpr int64_t SINGLE_CORE_SPARSE_NUM = 1024;
 constexpr int64_t SINGLE_CORE_DENSE_NUM = 8192;
 
-
-static const std::set<ge::DataType> VALUE_DTYPE = {ge::DT_INT8, ge::DT_UINT8, ge::DT_INT16, ge::DT_UINT16, ge::DT_INT32,
-                                                   ge::DT_BF16, ge::DT_INT64, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BOOL};
+static const std::set<ge::DataType> VALUE_DTYPE = {ge::DT_INT8,    ge::DT_UINT8, ge::DT_INT16, ge::DT_UINT16,
+                                                   ge::DT_INT32,   ge::DT_BF16,  ge::DT_INT64, ge::DT_FLOAT,
+                                                   ge::DT_FLOAT16, ge::DT_BOOL};
 static const std::set<ge::DataType> INDICES_DTYPE = {ge::DT_INT32, ge::DT_INT64};
 
 template <typename T>
-ge::graphStatus SparseToDenseTiling::GetIntValue(const gert::Tensor *constTensor, gert::Shape &constShape)
+ge::graphStatus SparseToDenseTiling::GetIntValue(const gert::Tensor* constTensor, gert::Shape& constShape)
 {
     OP_LOGI(opName_, "SparseToDenseTiling::GetIntValue begin.");
-    const T *constValue = constTensor->GetData<T>();
+    const T* constValue = constTensor->GetData<T>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, constValue);
     OP_LOGD(opName_, "SparseToDenseTiling::GetIntValue constValue=%d.", constValue[0]);
     const size_t constNum = constTensor->GetShapeSize();
@@ -59,10 +58,7 @@ ge::graphStatus SparseToDenseTiling::GetIntValue(const gert::Tensor *constTensor
     return ge::GRAPH_SUCCESS;
 }
 
-bool SparseToDenseTiling::IsCapable()
-{
-    return true;
-}
+bool SparseToDenseTiling::IsCapable() { return true; }
 
 ge::graphStatus SparseToDenseTiling::GetPlatformInfo()
 {
@@ -71,7 +67,7 @@ ge::graphStatus SparseToDenseTiling::GetPlatformInfo()
     totalCoreNum_ = compileInfo->coreNum;
     ubSize_ = compileInfo->ubSize;
     OP_CHECK_IF((ubSize_ <= DCACHE_SIZE_SIMT), OP_LOGE(opName_, "ub size less than Dcache Size"),
-                     return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED);
     ubSize_ = ubSize_ - DCACHE_SIZE_SIMT;
     return ge::GRAPH_SUCCESS;
 }
@@ -91,39 +87,52 @@ ge::graphStatus SparseToDenseTiling::GetShapeAttrsInfo()
     indicesDimNum_ = static_cast<int64_t>(indicesShape.GetDimNum());
     indicesFirstDim_ = indicesDimNum_ == 0 ? 1 : indicesShape.GetDim(0);
     indicesLastDim_ = indicesDimNum_ > 1 ? indicesShape.GetDim(1) : 1;
-    OP_CHECK_IF((indicesDimNum_ > DIM_NUM_2), OP_LOGE(opName_, "indicesDimNum cannnot be greater than 2"),
-                    return ge::GRAPH_FAILED);
+    if (indicesDimNum_ > DIM_NUM_2) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "Number of dimensions of indices", std::to_string(indicesDimNum_).c_str(),
+                                     "2");
+        return ge::GRAPH_FAILED;
+    }
 
     auto outputShapeShapePtr = context_->GetInputShape(SHAPE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputShapeShapePtr);
     auto outputShapeShape = outputShapeShapePtr->GetStorageShape();
     outputShapeDimNum_ = outputShapeShape.GetDimNum();
-    OP_CHECK_IF((outputShapeDimNum_ != 1),
-                    OP_LOGE(opName_, "outputShapeDimNum must be 1, but current is %ld.", outputShapeDimNum_),
-                    return ge::GRAPH_FAILED);
+    if (outputShapeDimNum_ != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "Number of dimensions of output_shape",
+                                     std::to_string(outputShapeDimNum_).c_str(), "1");
+        return ge::GRAPH_FAILED;
+    }
 
     auto valuesShapePtr = context_->GetInputShape(VALUES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, valuesShapePtr);
     auto valuesShape = valuesShapePtr->GetStorageShape();
     valueDimNum_ = static_cast<int64_t>(valuesShape.GetDimNum());
     valueSize_ = valuesShape.GetShapeSize();
-    OP_CHECK_IF((valueDimNum_ > 1), OP_LOGE(opName_, "valueDimNum cannnot be greater than 1"),
-                    return ge::GRAPH_FAILED);
+    if (valueDimNum_ > 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "Number of dimensions of values", std::to_string(valueDimNum_).c_str(),
+                                     "1");
+        return ge::GRAPH_FAILED;
+    }
 
     auto defaultValueShapePtr = context_->GetInputShape(DEFAULT_VALUE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, defaultValueShapePtr);
     auto defaultValueShape = defaultValueShapePtr->GetStorageShape();
     defaultValueDimNum_ = static_cast<int64_t>(defaultValueShape.GetDimNum());
     defaultValueSize_ = defaultValueShape.GetShapeSize();
-    OP_CHECK_IF((defaultValueSize_ != 1),
-                    OP_LOGE(opName_, "defaultValueSize must be 1, but current is %ld.", defaultValueSize_),
-                    return ge::GRAPH_FAILED);
+    if (defaultValueSize_ != 1) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE(opName_, "Size of default_value", std::to_string(defaultValueSize_).c_str(), "1");
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(opName_, "input dtype check failed."),
-                    return ge::GRAPH_FAILED);
+    if (CheckInputDtype() != ge::GRAPH_SUCCESS) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "input", "unknown", "input dtype check failed");
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(CheckInputShape() != ge::GRAPH_SUCCESS, OP_LOGE(opName_, "input shape check failed."),
-                    return ge::GRAPH_FAILED);
+    if (CheckInputShape() != ge::GRAPH_SUCCESS) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName_, "input", "unknown", "input shape check failed");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -132,39 +141,63 @@ ge::graphStatus SparseToDenseTiling::CheckInputDtype()
     auto indicesPtr = context_->GetInputDesc(INDICES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indicesPtr);
     indicesDtype_ = indicesPtr->GetDataType();
-    OP_CHECK_IF(
-        (INDICES_DTYPE.find(indicesDtype_) == INDICES_DTYPE.end()),
-        OP_LOGE(opName_, "indices dtype only support int32 and int64 currently, please check."),
-        return ge::GRAPH_FAILED);
+    if (INDICES_DTYPE.find(indicesDtype_) == INDICES_DTYPE.end()) {
+        OP_LOGE_FOR_INVALID_DTYPE(opName_, "indices",
+                                  (ge::TypeUtils::DataTypeToSerialString(indicesDtype_) + "(" +
+                                   std::to_string(static_cast<int32_t>(indicesDtype_)) + ")")
+                                      .c_str(),
+                                  "[DT_INT32(3), DT_INT64(9)]");
+        return ge::GRAPH_FAILED;
+    }
 
     auto outputShapePtr = context_->GetInputDesc(SHAPE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputShapePtr);
     auto outputShapeDtype = outputShapePtr->GetDataType();
-    OP_CHECK_IF(outputShapeDtype != indicesDtype_,
-        OP_LOGE(opName_, "expected outputShape dtype to be equal to indices dtype, please check."),
-        return ge::GRAPH_FAILED);
+    if (outputShapeDtype != indicesDtype_) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName_, "output_shape, indices",
+                                               (ge::TypeUtils::DataTypeToSerialString(outputShapeDtype) + ", " +
+                                                ge::TypeUtils::DataTypeToSerialString(indicesDtype_))
+                                                   .c_str(),
+                                               "expected outputShape dtype to be equal to indices dtype");
+        return ge::GRAPH_FAILED;
+    }
 
     auto valuesPtr = context_->GetInputDesc(VALUES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, valuesPtr);
     valuesDtype_ = valuesPtr->GetDataType();
-    OP_CHECK_IF(
-        (VALUE_DTYPE.find(valuesDtype_) == VALUE_DTYPE.end()),
-        OP_LOGE(opName_,
-            "values dtype only support float32, float16, bfloat16,, uint8, int8, int16, uint16, int32, int64, bool currently, please check."),
-        return ge::GRAPH_FAILED);
+    if (VALUE_DTYPE.find(valuesDtype_) == VALUE_DTYPE.end()) {
+        OP_LOGE_FOR_INVALID_DTYPE(opName_, "values",
+                                  (ge::TypeUtils::DataTypeToSerialString(valuesDtype_) + "(" +
+                                   std::to_string(static_cast<int32_t>(valuesDtype_)) + ")")
+                                      .c_str(),
+                                  "[DT_INT8(2), DT_UINT8(3), DT_INT16(5), DT_UINT16(4), DT_INT32(1), DT_BF16(27), "
+                                  "DT_INT64(9), DT_FLOAT(0), DT_FLOAT16(4), DT_BOOL(30)]");
+        return ge::GRAPH_FAILED;
+    }
 
     auto defaultValuePtr = context_->GetInputDesc(DEFAULT_VALUE_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, defaultValuePtr);
     auto defaultValueDtype = defaultValuePtr->GetDataType();
-    OP_CHECK_IF(defaultValueDtype != valuesDtype_,
-        OP_LOGE(opName_, "expected defaultValueDtype dtype to be equal to values dtype, please check."),
-        return ge::GRAPH_FAILED);
+    if (defaultValueDtype != valuesDtype_) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName_, "default_value, values",
+                                               (ge::TypeUtils::DataTypeToSerialString(defaultValueDtype) + ", " +
+                                                ge::TypeUtils::DataTypeToSerialString(valuesDtype_))
+                                                   .c_str(),
+                                               "expected defaultValueDtype to be equal to values dtype");
+        return ge::GRAPH_FAILED;
+    }
 
     auto outputPtr = context_->GetOutputDesc(Y_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputPtr);
     auto outputDtype = outputPtr->GetDataType();
-    OP_CHECK_IF(outputDtype != valuesDtype_, OP_LOGE(opName_, "expected output dtype to be equal to values dtype, please check."),
-        return ge::GRAPH_FAILED);
+    if (outputDtype != valuesDtype_) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName_, "y, values",
+                                               (ge::TypeUtils::DataTypeToSerialString(outputDtype) + ", " +
+                                                ge::TypeUtils::DataTypeToSerialString(valuesDtype_))
+                                                   .c_str(),
+                                               "expected output dtype to be equal to values dtype");
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -181,20 +214,29 @@ ge::graphStatus SparseToDenseTiling::CheckInputShape()
     numDims_ = static_cast<int64_t>(outputShape_.GetDimNum());
 
     if (indicesDimNum_ <= 1) {
-        OP_CHECK_IF((numDims_ != 1), OP_LOGE(opName_, "If indicesDimNum is 0 or 1, outputDimNum must be 1"),
-            return ge::GRAPH_FAILED);
+        if (numDims_ != 1) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName_, "Number of dimensions of output",
+                                                     std::to_string(numDims_).c_str(),
+                                                     "If indicesDimNum is 0 or 1, outputDimNum must be 1");
+            return ge::GRAPH_FAILED;
+        }
     } else {
-        OP_CHECK_IF((numDims_ != indicesLastDim_), 
-            OP_LOGE(opName_, "If indicesDimNum is 2, outputDimNum should be equal to last dim of indices"),
-            return ge::GRAPH_FAILED);
+        if (numDims_ != indicesLastDim_) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                opName_, "Number of dimensions of output", std::to_string(numDims_).c_str(),
+                "If indicesDimNum is 2, outputDimNum should be equal to last dim of indices");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     if (valueDimNum_ == 0) {
         isValuesScalar_ = 1;
     } else {
-        OP_CHECK_IF((valueSize_ != indicesFirstDim_), 
-            OP_LOGE(opName_, "Size of values should be equal to dim_0 of indices"),
-            return ge::GRAPH_FAILED);
+        if (valueSize_ != indicesFirstDim_) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_, "Size of values", std::to_string(valueSize_).c_str(),
+                                                      "Size of values should be equal to dim_0 of indices");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     return ge::GRAPH_SUCCESS;
@@ -204,16 +246,15 @@ ge::graphStatus SparseToDenseTiling::DoOpTiling()
 {
     OP_LOGD(opName_, "SparseToDense tiling DoOpTiling.");
     numValues_ = indicesFirstDim_;
-    
+
     for (uint32_t i = 0; i < numDims_; i++) {
         outSize_ *= outputShape_.GetDim(i);
     }
 
     int64_t valuesTypeSize = ge::GetSizeByDataType(valuesDtype_);
-    OP_CHECK_IF(valuesTypeSize <= 0, OP_LOGE(opName_, "get valuesTypeSize size fail."),
-                    return ge::GRAPH_FAILED);
+    OP_CHECK_IF(valuesTypeSize <= 0, OP_LOGE(opName_, "get valuesTypeSize size fail."), return ge::GRAPH_FAILED);
     int64_t valuesUbBlock = Ops::Base::GetUbBlockSize(context_) / valuesTypeSize;
-    if (outSize_ <= SINGLE_CORE_DENSE_NUM && numValues_ <= SINGLE_CORE_SPARSE_NUM ) {
+    if (outSize_ <= SINGLE_CORE_DENSE_NUM && numValues_ <= SINGLE_CORE_SPARSE_NUM) {
         defaultValueUsedCoreNum_ = 1;
         normCoreHandleDefaultValues_ = outSize_;
 
@@ -264,10 +305,7 @@ void SparseToDenseTiling::SetTilingData()
     tilingData->validateIndices = validateIndices_;
 }
 
-ge::graphStatus SparseToDenseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SparseToDenseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 uint64_t SparseToDenseTiling::GetTilingKey() const
 {
@@ -279,23 +317,19 @@ uint64_t SparseToDenseTiling::GetTilingKey() const
     return tilingKey;
 }
 
-ge::graphStatus SparseToDenseTiling::GetWorkspaceSize()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus SparseToDenseTiling::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus SparseToDenseTiling::PostTiling()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = ASCENDC_TOOLS_WORKSPACE;
+    workspaces[0] = 0; // 模板均不读写 workspace，显式置 0
 
     context_->SetBlockDim(useCoreNum_);
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_);
-    OP_CHECK_IF(
-        (res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetLocalMemorySize ubSize = %ld failed.", ubSize_),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetLocalMemorySize ubSize = %ld failed.", ubSize_),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -337,18 +371,16 @@ ge::graphStatus TilingPrepareForSparseToDense(gert::TilingParseContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-        OP_LOGE(context, "Failed to get core num."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get core num."), return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compileInfo->ubSize <= 0),
-        OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_OPTILING(SparseToDense)
     .Tiling(TilingForSparseToDense)
     .TilingParse<SparseToDenseCompileInfo>(TilingPrepareForSparseToDense)
-    .TilingInputsDataDependency({ SHAPE_IDX });
-}  // namespace optiling
+    .TilingInputsDataDependency({SHAPE_IDX});
+} // namespace optiling

@@ -12,49 +12,50 @@
  * \file embedding_hash_table_import_def.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
 class EmbeddingHashTableImport : public OpDef {
 public:
-    explicit EmbeddingHashTableImport(const char *name) : OpDef(name)
+    explicit EmbeddingHashTableImport(const char* name) : OpDef(name)
     {
         this->Input("table_handles")
             .ParamType(REQUIRED)
-            .DataType({ ge::DT_INT64 })
-            .Format({ ge::FORMAT_ND })
-            .UnknownShapeFormat({ ge::FORMAT_ND });
+            .DataType({ge::DT_INT64})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("embedding_dims")
             .ParamType(REQUIRED)
-            .DataType({ ge::DT_INT64 })
-            .Format({ ge::FORMAT_ND })
-            .UnknownShapeFormat({ ge::FORMAT_ND });
+            .DataType({ge::DT_INT64})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("bucket_sizes")
             .ParamType(REQUIRED)
-            .DataType({ ge::DT_INT64 })
-            .Format({ ge::FORMAT_ND })
-            .UnknownShapeFormat({ ge::FORMAT_ND });
+            .DataType({ge::DT_INT64})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("keys")
             .ParamType(DYNAMIC)
             .ValueDepend(OPTIONAL)
-            .DataType({ ge::DT_INT64 })
-            .Format({ ge::FORMAT_ND })
-            .UnknownShapeFormat({ ge::FORMAT_ND });
+            .DataType({ge::DT_INT64})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("counters")
             .ParamType(DYNAMIC)
-            .DataType({ ge::DT_UINT64 })
-            .Format({ ge::FORMAT_ND })
-            .UnknownShapeFormat({ ge::FORMAT_ND });
+            .DataType({ge::DT_UINT64})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("filter_flags")
             .ParamType(DYNAMIC)
-            .DataType({ ge::DT_UINT8 })
-            .Format({ ge::FORMAT_ND })
-            .UnknownShapeFormat({ ge::FORMAT_ND });
+            .DataType({ge::DT_UINT8})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("values")
             .ParamType(DYNAMIC)
-            .DataType({ ge::DT_FLOAT })
-            .Format({ ge::FORMAT_ND })
-            .UnknownShapeFormat({ ge::FORMAT_ND });
+            .DataType({ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
@@ -62,9 +63,10 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "embedding_hash_table_import");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+            .PrecisionReduceFlag(true);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
     }
 };
 

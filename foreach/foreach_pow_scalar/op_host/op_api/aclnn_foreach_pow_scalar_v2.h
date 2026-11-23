@@ -25,21 +25,18 @@ extern "C" {
  * @domain aclnnop_math
  * 参数描述：
  * @param [in]   x
- * 输入Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16。数据格式支持ND。
+ * 输入TensorList，数据类型支持FLOAT、FLOAT16、BFLOAT16、INT32。数据格式支持ND。
  * @param [in]   scalar
- * 输入Scalar，数据类型支持FLOAT、FLOAT16。数据格式支持ND。
+ * 输入Scalar，数据类型支持FLOAT、FLOAT16、DOUBLE、INT32、INT64。
  * @param [in]   out
- * 输出Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16。数据格式支持ND。
+ * 输出TensorList，数据类型和格式与入参x一致，支持FLOAT、FLOAT16、BFLOAT16、INT32。
  * @param [out]  workspaceSize   返回用户需要在npu device侧申请的workspace大小。
  * @param [out]  executor         返回op执行器，包含了算子计算流程。
  * @return       aclnnStatus      返回状态码
  */
-ACLNN_API aclnnStatus aclnnForeachPowScalarV2GetWorkspaceSize(
-    const aclTensorList *x,
-    const aclScalar *scalar,
-    aclTensorList *out,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor);
+ACLNN_API aclnnStatus aclnnForeachPowScalarV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* scalar,
+                                                              aclTensorList* out, uint64_t* workspaceSize,
+                                                              aclOpExecutor** executor);
 
 /**
  * @brief aclnnForeachPowScalarV2的第二段接口，用于执行计算。
@@ -49,16 +46,12 @@ ACLNN_API aclnnStatus aclnnForeachPowScalarV2GetWorkspaceSize(
  * @domain aclnnop_math
  * 参数描述：
  * param [in] workspace: 在npu device侧申请的workspace内存起址。
- * param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnForeachPowScalarV2GetWorkspaceSize获取。
- * param [in] stream: acl stream流。
- * param [in] executor: op执行器，包含了算子计算流程。
- * return aclnnStatus: 返回状态码。
+ * param [in] workspaceSize: 在npu
+ * device侧申请的workspace大小，由第一段接口aclnnForeachPowScalarV2GetWorkspaceSize获取。 param [in] stream: acl
+ * stream流。 param [in] executor: op执行器，包含了算子计算流程。 return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnForeachPowScalarV2(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream);
+ACLNN_API aclnnStatus aclnnForeachPowScalarV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                              aclrtStream stream);
 
 #ifdef __cplusplus
 }

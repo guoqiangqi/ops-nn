@@ -14,10 +14,8 @@
  */
 #include "register/op_def_registry.h"
 
-namespace ops
-{
-class AdaLayerNormGrad : public OpDef
-{
+namespace ops {
+class AdaLayerNormGrad : public OpDef {
 public:
     explicit AdaLayerNormGrad(const char* name) : OpDef(name)
     {
@@ -85,7 +83,6 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-
         OpAICoreConfig membaseCfg;
         membaseCfg.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
@@ -93,8 +90,13 @@ public:
             .ExtendCfgInfo("opFile.value", "ada_layer_norm_grad");
         this->AICore().AddConfig("ascend910b", membaseCfg);
         this->AICore().AddConfig("ascend910_93", membaseCfg);
+
+        OpAICoreConfig config_950;
+        config_950.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        this->AICore().AddConfig("ascend950", config_950);
+        this->AICore().AddConfig("ascend350", config_950);
     }
 };
 
 OP_ADD(AdaLayerNormGrad);
-}  // namespace ops
+} // namespace ops

@@ -4,20 +4,20 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Kirin X90处理器系列产品</term> | √ |
+|  <term>Kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
 - 算子功能：对张量列表x1和张量列表x2执行逐元素比较，计算每个元素对应的最小值。
 - 计算公式：
-  
+
   $$
   x1 = [{x1_0}, {x1_1}, ... {x1_{n-1}}], x2 = [{x2_0}, {x2_1}, ... {x2_{n-1}}]\\
   y = [{y_0}, {y_1}, ... {y_{n-1}}]\\
@@ -68,15 +68,16 @@
     </tr>
   </tbody></table>
 
-- Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
+- <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：不支持BFLOAT16。
 
 ## 约束说明
 
-无
+- 输入、输出均支持非连续Tensor。
+- <term>Ascend 950PR&950DT系列产品</term>：aclnn API或GE图模式单次调用支持1至256组张量；超过256组时需分批调用。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_foreach_minimum_list](examples/test_aclnn_foreach_minimum_list.cpp) | 通过[aclnnForeachMinimumList](docs/aclnnForeachMinimumList.md)接口方式调用ForeachMinimumList算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/foreach_minimum_list_proto.h)构图方式调用ForeachMinimumList算子。         |
+| aclnn API  | [test_aclnn_foreach_minimum_list](examples/test_aclnn_foreach_minimum_list.cpp) | 通过[aclnnForeachMinimumList](docs/aclnnForeachMinimumList.md)接口方式调用ForeachMinimumList算子。 |
+| GE图模式 | [test_geir_foreach_minimum_list](examples/test_geir_foreach_minimum_list.cpp) | 通过[算子IR](op_graph/foreach_minimum_list_proto.h)构图方式调用ForeachMinimumList算子。         |

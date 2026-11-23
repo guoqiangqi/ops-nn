@@ -15,8 +15,8 @@
 #include "quant_batch_matmul_v3_tiling_cache.h"
 
 namespace optiling {
-QuantBatchMatmulV3HashInput::QuantBatchMatmulV3HashInput(const QuantBatchMatmulInfo &params,
-                                                         const Ops::NN::Optiling::AiCoreParams &aicoreParams)
+QuantBatchMatmulV3HashInput::QuantBatchMatmulV3HashInput(const QuantBatchMatmulInfo& params,
+                                                         const Ops::NN::Optiling::AiCoreParams& aicoreParams)
 {
     mSize = params.mSize;
     mSizePerNpu = params.mSizePerNpu;
@@ -42,7 +42,7 @@ QuantBatchMatmulV3HashInput::QuantBatchMatmulV3HashInput(const QuantBatchMatmulI
     scaleDtype = static_cast<int32_t>(params.scaleDtype);
     outDtype = static_cast<int32_t>(params.outDtype);
     aicNum = static_cast<int32_t>(aicoreParams.aicNum);
-    reserved = 0;
+    scaleFormat = static_cast<int32_t>(params.scaleFormat);
 
     bitField.transA = static_cast<uint16_t>(params.transA);
     bitField.transB = static_cast<uint16_t>(params.transB);
@@ -56,4 +56,4 @@ QuantBatchMatmulV3HashInput::QuantBatchMatmulV3HashInput(const QuantBatchMatmulI
 
     bitField.reserved = 0U;
 }
-}  // namespace optiling
+} // namespace optiling

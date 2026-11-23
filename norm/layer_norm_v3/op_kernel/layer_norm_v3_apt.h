@@ -21,6 +21,11 @@
 #include "arch35/layer_norm_v3_welford.h"
 #include "arch35/layer_norm_v3_two_pass_perf.h"
 #include "arch35/layer_norm_v3_no_reduce.h"
+#include "arch35/layer_norm_v3_norm_not_equal_params.h"
+#include "arch35/layer_norm_v3_welford_multi_reduce.h"
+#include "arch35/layer_norm_v3_welford_multi_params.h"
+#include "arch35/layer_norm_v3_regbase_transpose.h"
+#include "arch35/layer_norm_v3_regbase_reduce_empty.h"
 
 using namespace LayerNormV3;
 using AscendC::AIC;
@@ -49,9 +54,34 @@ using AscendC::AIC;
 #define LNV3_REGBASE_TWO_PASS_PERF_BF16_FLOAT 520
 #define LNV3_REGBASE_TWO_PASS_PERF_BF16_BF16 522
 
+#define LNV3_REGBASE_NORM_NOT_EQUAL_PARAMS_FLOAT_FLOAT 700
+#define LNV3_REGBASE_NORM_NOT_EQUAL_PARAMS_HALF_FLOAT 710
+#define LNV3_REGBASE_NORM_NOT_EQUAL_PARAMS_HALF_HALF 711
+#define LNV3_REGBASE_NORM_NOT_EQUAL_PARAMS_BF16_FLOAT 720
+#define LNV3_REGBASE_NORM_NOT_EQUAL_PARAMS_BF16_BF16 722
+
+#define LNV3_REGBASE_WELFORD_MULTI_REDUCE_FLOAT_FLOAT 800
+#define LNV3_REGBASE_WELFORD_MULTI_REDUCE_HALF_FLOAT 810
+#define LNV3_REGBASE_WELFORD_MULTI_REDUCE_HALF_HALF 811
+#define LNV3_REGBASE_WELFORD_MULTI_REDUCE_BF16_FLOAT 820
+#define LNV3_REGBASE_WELFORD_MULTI_REDUCE_BF16_BF16 822
+
+#define LNV3_REGBASE_WELFORD_MULTI_PARAMS_FLOAT_FLOAT 900
+#define LNV3_REGBASE_WELFORD_MULTI_PARAMS_HALF_FLOAT 910
+#define LNV3_REGBASE_WELFORD_MULTI_PARAMS_HALF_HALF 911
+#define LNV3_REGBASE_WELFORD_MULTI_PARAMS_BF16_FLOAT 920
+#define LNV3_REGBASE_WELFORD_MULTI_PARAMS_BF16_BF16 922
+
+#define LNV3_REGBASE_TRANSPOSE_FLOAT_FLOAT 1000
+#define LNV3_REGBASE_TRANSPOSE_HALF_FLOAT 1010
+#define LNV3_REGBASE_TRANSPOSE_HALF_HALF 1011
+#define LNV3_REGBASE_TRANSPOSE_BF16_FLOAT 1020
+#define LNV3_REGBASE_TRANSPOSE_BF16_BF16 1022
+#define LNV3_REGBASE_REDUCE_EMPTY 1100
+
 template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd>
-__aicore__ inline void RegbaseNoReduceImpl(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR lastout, GM_ADDR tiling)
+__aicore__ inline void RegbaseNoReduceImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                           GM_ADDR lastout, GM_ADDR tiling)
 {
     TPipe pipeIn;
     GET_TILING_DATA_WITH_STRUCT(LayerNormV3TilingDataRegBaseNoReduce, tiling_data_in, tiling);
@@ -62,8 +92,8 @@ __aicore__ inline void RegbaseNoReduceImpl(
 }
 
 template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd>
-__aicore__ inline void RegbaseTwoPassImpl(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR lastout, GM_ADDR tiling)
+__aicore__ inline void RegbaseTwoPassImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                          GM_ADDR lastout, GM_ADDR tiling)
 {
     GET_TILING_DATA_WITH_STRUCT(LayerNormV3TilingDataRegBaseTwoPass, tiling_data_in, tiling);
     const LayerNormV3TilingDataRegBaseTwoPass* __restrict tilingData = &tiling_data_in;
@@ -73,8 +103,8 @@ __aicore__ inline void RegbaseTwoPassImpl(
 }
 
 template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd>
-__aicore__ inline void RegbaseWelfordImpl(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR lastout, GM_ADDR tiling)
+__aicore__ inline void RegbaseWelfordImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                          GM_ADDR lastout, GM_ADDR tiling)
 {
     TPipe pipeIn;
     GET_TILING_DATA_WITH_STRUCT(LayerNormV3TilingDataWelford, tiling_data_in, tiling);
@@ -84,35 +114,125 @@ __aicore__ inline void RegbaseWelfordImpl(
     op.Process();
 }
 
-template <typename Tfm, typename Tweight, typename Tmean>
-__aicore__ inline void RegbaseTwoPassPerfImpl(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR rstd, GM_ADDR tiling)
+template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd>
+__aicore__ inline void RegbaseTwoPassPerfImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                              GM_ADDR lastout, GM_ADDR tiling)
 {
     TPipe pipeIn;
     GET_TILING_DATA_WITH_STRUCT(LayerNormV3TilingDataRegBaseTwoPassPerf, tiling_data_in, tiling);
     const LayerNormV3TilingDataRegBaseTwoPassPerf* __restrict tilingData = &tiling_data_in;
-    LayerNormV3RegbaseTwoPassPerf<Tfm, Tweight, Tmean> op(tilingData, &pipeIn);
+    LayerNormV3RegbaseTwoPassPerf<Tfm, Tweight, Tmean, IsOutRstd> op(tilingData, &pipeIn);
+    op.Init(x, gamma, beta, y, mean, lastout);
+    op.Process();
+}
+template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd>
+__aicore__ inline void RegbaseNormNotEqualParamsImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                                     GM_ADDR rstd, GM_ADDR tiling)
+{
+    TPipe pipeIn;
+    GET_TILING_DATA_WITH_STRUCT(LayerNormV3TilingDataRegBaseNormNotEqualParams, tiling_data_in, tiling);
+    const LayerNormV3TilingDataRegBaseNormNotEqualParams* __restrict tilingData = &tiling_data_in;
+    LayerNormV3RegbaseNormNotEqualParams<Tfm, Tweight, Tmean, IsOutRstd> op(tilingData, &pipeIn);
     op.Init(x, gamma, beta, y, mean, rstd);
     op.Process();
 }
+template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd>
+__aicore__ inline void RegbaseWelfordMultiReduceImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                                     GM_ADDR lastout, GM_ADDR tiling)
+{
+    TPipe pipeIn;
+    GET_TILING_DATA_WITH_STRUCT(LayerNormV3TilingDataWelfordMultiReduce, tiling_data_in, tiling);
+    const LayerNormV3TilingDataWelfordMultiReduce* __restrict tilingData = &tiling_data_in;
+    LayerNormV3WelfordMultiReduce<Tfm, Tweight, Tmean, IsOutRstd> op(tilingData, &pipeIn);
+    op.Init(x, gamma, beta, y, mean, lastout);
+    op.Process();
+}
+
+template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd>
+__aicore__ inline void RegbaseWelfordMultiParamsImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                                     GM_ADDR lastout, GM_ADDR tiling)
+{
+    TPipe pipeIn;
+    GET_TILING_DATA_WITH_STRUCT(LayerNormV3TilingDataWelfordMultiParams, tiling_data_in, tiling);
+    const LayerNormV3TilingDataWelfordMultiParams* __restrict tilingData = &tiling_data_in;
+    LayerNormV3WelfordMultiParams<Tfm, Tweight, Tmean, IsOutRstd> op(tilingData, &pipeIn);
+    op.Init(x, gamma, beta, y, mean, lastout);
+    op.Process();
+}
+
+template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd, uint32_t PARAM_MODE>
+__aicore__ inline void RunRegbaseTranspose(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                           GM_ADDR lastout, const LayerNormV3TilingDataRegBaseTranspose* tiling,
+                                           TPipe* pipe)
+{
+    LayerNormV3RegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, PARAM_MODE> op(tiling, pipe);
+    op.Init(x, gamma, beta, y, mean, lastout);
+    op.Process();
+}
+
+template <typename Tfm, typename Tweight, typename Tmean, bool IsOutRstd>
+__aicore__ inline void RegbaseTransposeImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                            GM_ADDR lastout, GM_ADDR tiling)
+{
+    TPipe pipe;
+    GET_TILING_DATA_WITH_STRUCT(LayerNormV3TilingDataRegBaseTranspose, tilingData, tiling);
+    switch (tilingData.paramMode) {
+        case TRANSPOSE_PARAM_SAME:
+            RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TRANSPOSE_PARAM_SAME>(x, gamma, beta, y, mean, lastout,
+                                                                                      &tilingData, &pipe);
+            break;
+        case TRANSPOSE_PARAM_BRC_P:
+            RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TRANSPOSE_PARAM_BRC_P>(x, gamma, beta, y, mean, lastout,
+                                                                                       &tilingData, &pipe);
+            break;
+        case TRANSPOSE_PARAM_FULL_PARAMS:
+            RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TRANSPOSE_PARAM_FULL_PARAMS>(
+                x, gamma, beta, y, mean, lastout, &tilingData, &pipe);
+            break;
+        case TRANSPOSE_PARAM_TILE_PARAMS:
+            RunRegbaseTranspose<Tfm, Tweight, Tmean, IsOutRstd, TRANSPOSE_PARAM_TILE_PARAMS>(
+                x, gamma, beta, y, mean, lastout, &tilingData, &pipe);
+            break;
+        default:
+            break;
+    }
+}
 
 template <bool IsOutRstd>
-__aicore__ inline void layer_norm_impl(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR lastout, GM_ADDR workspace, GM_ADDR tiling)
+static __aicore__ inline void layer_norm_impl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
+                                              GM_ADDR lastout, GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (workspace == nullptr) {
-        return;
-    }
-
-    GM_ADDR userWS = GetUserWorkspace(workspace);
-    if (userWS == nullptr) {
-        return;
-    }
-
     if (g_coreType == AIC) {
         return;
     }
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    if (TILING_KEY_IS(LNV3_REGBASE_REDUCE_EMPTY)) {
+        GET_TILING_DATA_WITH_STRUCT(LayerNormV3TilingDataRegBaseReduceEmpty, tilingData, tiling);
+        LayerNormV3RegbaseReduceEmpty<DTYPE_MEAN> op(&tilingData);
+        op.Init(mean, lastout);
+        op.Process();
+        return;
+    }
+    if (TILING_KEY_IS(LNV3_REGBASE_TRANSPOSE_FLOAT_FLOAT)) {
+        RegbaseTransposeImpl<float, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    }
+    if (TILING_KEY_IS(LNV3_REGBASE_TRANSPOSE_HALF_FLOAT)) {
+        RegbaseTransposeImpl<half, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    }
+    if (TILING_KEY_IS(LNV3_REGBASE_TRANSPOSE_HALF_HALF)) {
+        RegbaseTransposeImpl<half, half, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    }
+    if (TILING_KEY_IS(LNV3_REGBASE_TRANSPOSE_BF16_FLOAT)) {
+        RegbaseTransposeImpl<bfloat16_t, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    }
+    if (TILING_KEY_IS(LNV3_REGBASE_TRANSPOSE_BF16_BF16)) {
+        RegbaseTransposeImpl<bfloat16_t, bfloat16_t, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    }
     if (TILING_KEY_IS(LNV3_REGBASE_TWO_PASS_FLOAT_FLOAT)) {
         RegbaseTwoPassImpl<float, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
         return;
@@ -144,19 +264,19 @@ __aicore__ inline void layer_norm_impl(
         RegbaseWelfordImpl<bfloat16_t, bfloat16_t, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
         return;
     } else if (TILING_KEY_IS(LNV3_REGBASE_TWO_PASS_PERF_FLOAT_FLOAT)) {
-        RegbaseTwoPassPerfImpl<float, float, DTYPE_MEAN>(x, gamma, beta, y, mean, lastout, tiling);
+        RegbaseTwoPassPerfImpl<float, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
         return;
     } else if (TILING_KEY_IS(LNV3_REGBASE_TWO_PASS_PERF_HALF_FLOAT)) {
-        RegbaseTwoPassPerfImpl<half, float, DTYPE_MEAN>(x, gamma, beta, y, mean, lastout, tiling);
+        RegbaseTwoPassPerfImpl<half, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
         return;
     } else if (TILING_KEY_IS(LNV3_REGBASE_TWO_PASS_PERF_HALF_HALF)) {
-        RegbaseTwoPassPerfImpl<half, half, DTYPE_MEAN>(x, gamma, beta, y, mean, lastout, tiling);
+        RegbaseTwoPassPerfImpl<half, half, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
         return;
     } else if (TILING_KEY_IS(LNV3_REGBASE_TWO_PASS_PERF_BF16_FLOAT)) {
-        RegbaseTwoPassPerfImpl<bfloat16_t, float, DTYPE_MEAN>(x, gamma, beta, y, mean, lastout, tiling);
+        RegbaseTwoPassPerfImpl<bfloat16_t, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
         return;
     } else if (TILING_KEY_IS(LNV3_REGBASE_TWO_PASS_PERF_BF16_BF16)) {
-        RegbaseTwoPassPerfImpl<bfloat16_t, bfloat16_t, DTYPE_MEAN>(x, gamma, beta, y, mean, lastout, tiling);
+        RegbaseTwoPassPerfImpl<bfloat16_t, bfloat16_t, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
         return;
     } else if (TILING_KEY_IS(LNV3_REGBASE_NO_REDUCE_FLOAT_FLOAT)) {
         RegbaseNoReduceImpl<float, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
@@ -172,6 +292,57 @@ __aicore__ inline void layer_norm_impl(
         return;
     } else if (TILING_KEY_IS(LNV3_REGBASE_NO_REDUCE_BF16_BF16)) {
         RegbaseNoReduceImpl<bfloat16_t, bfloat16_t, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_NORM_NOT_EQUAL_PARAMS_FLOAT_FLOAT)) {
+        RegbaseNormNotEqualParamsImpl<float, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_NORM_NOT_EQUAL_PARAMS_HALF_FLOAT)) {
+        RegbaseNormNotEqualParamsImpl<half, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_NORM_NOT_EQUAL_PARAMS_HALF_HALF)) {
+        RegbaseNormNotEqualParamsImpl<half, half, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_NORM_NOT_EQUAL_PARAMS_BF16_FLOAT)) {
+        RegbaseNormNotEqualParamsImpl<bfloat16_t, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout,
+                                                                                tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_NORM_NOT_EQUAL_PARAMS_BF16_BF16)) {
+        RegbaseNormNotEqualParamsImpl<bfloat16_t, bfloat16_t, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout,
+                                                                                     tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_WELFORD_MULTI_REDUCE_FLOAT_FLOAT)) {
+        RegbaseWelfordMultiReduceImpl<float, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_WELFORD_MULTI_REDUCE_HALF_FLOAT)) {
+        RegbaseWelfordMultiReduceImpl<half, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_WELFORD_MULTI_REDUCE_HALF_HALF)) {
+        RegbaseWelfordMultiReduceImpl<half, half, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_WELFORD_MULTI_REDUCE_BF16_FLOAT)) {
+        RegbaseWelfordMultiReduceImpl<bfloat16_t, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout,
+                                                                                tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_WELFORD_MULTI_REDUCE_BF16_BF16)) {
+        RegbaseWelfordMultiReduceImpl<bfloat16_t, bfloat16_t, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout,
+                                                                                     tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_WELFORD_MULTI_PARAMS_FLOAT_FLOAT)) {
+        RegbaseWelfordMultiParamsImpl<float, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_WELFORD_MULTI_PARAMS_HALF_FLOAT)) {
+        RegbaseWelfordMultiParamsImpl<half, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_WELFORD_MULTI_PARAMS_HALF_HALF)) {
+        RegbaseWelfordMultiParamsImpl<half, half, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout, tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_WELFORD_MULTI_PARAMS_BF16_FLOAT)) {
+        RegbaseWelfordMultiParamsImpl<bfloat16_t, float, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout,
+                                                                                tiling);
+        return;
+    } else if (TILING_KEY_IS(LNV3_REGBASE_WELFORD_MULTI_PARAMS_BF16_BF16)) {
+        RegbaseWelfordMultiParamsImpl<bfloat16_t, bfloat16_t, DTYPE_MEAN, IsOutRstd>(x, gamma, beta, y, mean, lastout,
+                                                                                     tiling);
         return;
     }
 

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file swi_glu_grad_move_align.h
+ * \file swi_glu_grad_ub_rearrange.h
  * \brief
  */
 
@@ -23,7 +23,8 @@ using namespace AscendC;
 
 constexpr int32_t BLOCK = 32;
 
-template <typename T> struct VciTypeGet;
+template <typename T>
+struct VciTypeGet;
 template <>
 struct VciTypeGet<uint32_t> {
     using T = int32_t;
@@ -51,6 +52,7 @@ protected:
     __aicore__ inline void ProcessNotGather();
     __aicore__ inline void ProcessWithGather();
     __aicore__ inline void ComputePerLoop(uint32_t dataCount);
+    __aicore__ inline void ComputeFusedAligned(uint32_t rowLen, uint32_t colLen);
 
 protected:
     TPipe& pipe_;
@@ -68,10 +70,9 @@ protected:
     GlobalTensor<T> gradYGm_;
     GlobalTensor<T> outGm_;
 
-    // mode
     bool needGather_{false};
+    bool fusedAligned_{false};
 
-    // ub内循环处理大小
     uint32_t rowUbNorm_{0};
     uint32_t rowUbTail_{0};
     int64_t rowLoopByUb_{0};
@@ -79,15 +80,13 @@ protected:
     uint32_t vfLen_ = platform::GetVRegSize() / sizeof(T);
     const uint32_t EXTRA_BUFFER_SIZE{256};
     static constexpr int32_t BLOCK_NUM = BLOCK / sizeof(T);
-
-    // gather var
     uint32_t perVfColNum_{0};
     uint32_t gatherNormNum_{0};
 };
 
 template <typename T, typename U>
-__aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Init(
-    GM_ADDR grad, GM_ADDR x, GM_ADDR out, const GluBaseTilingData& tilingData)
+__aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Init(GM_ADDR grad, GM_ADDR x, GM_ADDR out,
+                                                               const GluBaseTilingData& tilingData)
 {
     if (!this->InitBase(tilingData)) {
         return;
@@ -97,14 +96,13 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Init(
     uint64_t tBufferSize = RoundDownToVL(existNodeSize / SPLIT_HALF);
     existNodeSize = tBufferSize * SPLIT_HALF;
 
-    rowUbNorm_ = existNodeSize / (this->colTotal_ * sizeof(T)); // 单次搬入的数据量，向下取整，正常块大小
+    rowUbNorm_ = existNodeSize / (this->colTotal_ * sizeof(T));
     if (rowUbNorm_ > this->rowProcess_) {
         rowUbNorm_ = this->rowProcess_;
     }
 
-    rowLoopByUb_ = (this->rowProcess_ + rowUbNorm_ - 1) / rowUbNorm_; // 总行数 / 单次处理行数 = 循环次数。 向上取整
-    rowUbTail_ = this->rowProcess_ -
-                 rowUbNorm_ * (rowLoopByUb_ - 1); // 最后一次的尾块，总行数 - 单次处理行数 * (总次数 - 1) < 单次处理行数
+    rowLoopByUb_ = (this->rowProcess_ + rowUbNorm_ - 1) / rowUbNorm_;
+    rowUbTail_ = this->rowProcess_ - rowUbNorm_ * (rowLoopByUb_ - 1);
 
     if (this->colProcess_ * sizeof(T) < BLOCK) {
         needGather_ = true;
@@ -112,7 +110,19 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Init(
         gatherNormNum_ = vfLen_ / this->colProcess_ * this->colProcess_;
     }
 
-    // init params
+    fusedAligned_ = !needGather_ && (static_cast<uint64_t>(this->colProcess_) * sizeof(T)) % ONE_BLK_SIZE == 0;
+    bool useLegacyBuf = needGather_ || !fusedAligned_;
+    if (fusedAligned_) {
+        tBufferSize = RoundDownToVL((tilingData.ubSize - EXTRA_BUFFER_SIZE) / (BUFFER_NUMBER * DOUBLE_BUFFER));
+        rowUbNorm_ = (tBufferSize * SPLIT_HALF) / (this->colTotal_ * sizeof(T));
+        if (rowUbNorm_ > this->rowProcess_) {
+            rowUbNorm_ = this->rowProcess_;
+        }
+        rowLoopByUb_ = (this->rowProcess_ + rowUbNorm_ - 1) / rowUbNorm_;
+        rowUbTail_ = this->rowProcess_ - rowUbNorm_ * (rowLoopByUb_ - 1);
+    }
+    existNodeSize = tBufferSize * SPLIT_HALF;
+
     xGm_.SetGlobalBuffer((__gm__ T*)x);
     gradYGm_.SetGlobalBuffer((__gm__ T*)grad);
     outGm_.SetGlobalBuffer((__gm__ T*)out);
@@ -121,10 +131,12 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Init(
     pipe_.InitBuffer(inQueGrad_, DOUBLE_BUFFER, tBufferSize);
     pipe_.InitBuffer(outQueXGrad_, DOUBLE_BUFFER, existNodeSize);
 
-    pipe_.InitBuffer(Apart_, tBufferSize);
-    pipe_.InitBuffer(Bpart_, tBufferSize);
-    pipe_.InitBuffer(OutApart_, tBufferSize);
-    pipe_.InitBuffer(OutBpart_, tBufferSize);
+    if (useLegacyBuf) {
+        pipe_.InitBuffer(Apart_, tBufferSize);
+        pipe_.InitBuffer(Bpart_, tBufferSize);
+        pipe_.InitBuffer(OutApart_, tBufferSize);
+        pipe_.InitBuffer(OutBpart_, tBufferSize);
+    }
     pipe_.InitBuffer(indexBuf_, EXTRA_BUFFER_SIZE);
 }
 
@@ -143,21 +155,19 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::CopyIn(int64_t offset,
     uint8_t rightPadNum = (xTotalNum + BLOCK_NUM - 1) / BLOCK_NUM * BLOCK_NUM - xTotalNum;
     uint8_t rightPadNumGrad = (gradTotalNum + BLOCK_NUM - 1) / BLOCK_NUM * BLOCK_NUM - gradTotalNum;
 
-    DataCopyExtParams copyParamForX{
-        static_cast<uint16_t>(1), static_cast<uint32_t>(xTotalNum * sizeof(T)), static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyExtParams copyParamForX{static_cast<uint16_t>(1), static_cast<uint32_t>(xTotalNum * sizeof(T)),
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
-    DataCopyPadExtParams<T> padParams{
-        true, static_cast<uint8_t>(0), static_cast<uint8_t>(rightPadNum), static_cast<uint8_t>(0)};
+    DataCopyPadExtParams<T> padParams{true, static_cast<uint8_t>(0), static_cast<uint8_t>(rightPadNum),
+                                      static_cast<uint8_t>(0)};
 
     DataCopyPad(xTensor, xGm_[inputX], copyParamForX, padParams);
 
-    DataCopyExtParams copyParamForGrad{
-        static_cast<uint16_t>(1), static_cast<uint32_t>(gradTotalNum * sizeof(T)), static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyExtParams copyParamForGrad{static_cast<uint16_t>(1), static_cast<uint32_t>(gradTotalNum * sizeof(T)),
+                                       static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
-    DataCopyPadExtParams<T> padParamsForGrad{
-        true, static_cast<uint8_t>(0), static_cast<uint8_t>(rightPadNumGrad), static_cast<uint8_t>(0)};
+    DataCopyPadExtParams<T> padParamsForGrad{true, static_cast<uint8_t>(0), static_cast<uint8_t>(rightPadNumGrad),
+                                             static_cast<uint8_t>(0)};
     DataCopyPad(gradTensor, gradYGm_[grad], copyParamForGrad, padParamsForGrad);
 
     inQueX_.EnQue<T>(xTensor);
@@ -170,9 +180,8 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::CopyOut(int64_t offset
     LocalTensor<T> outTensor = outQueXGrad_.DeQue<T>();
     uint64_t partA = this->partAStart_ + offset;
 
-    DataCopyExtParams copyParams{
-        static_cast<uint16_t>(1), static_cast<uint32_t>(rowLen * colLen * sizeof(T)), static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyExtParams copyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(rowLen * colLen * sizeof(T)),
+                                 static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
     DataCopyPad(outGm_[partA], outTensor, copyParams);
 
@@ -198,12 +207,12 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbIn(uint32_t
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<T> vregA;
-        MicroAPI::RegTensor<T> vregB;
-        MicroAPI::UnalignReg uSrcA;
-        MicroAPI::UnalignReg uSrcB;
-        MicroAPI::UnalignReg uDstA;
-        MicroAPI::UnalignReg uDstB;
+        Reg::RegTensor<T> vregA;
+        Reg::RegTensor<T> vregB;
+        Reg::UnalignRegForLoad uSrcA;
+        Reg::UnalignRegForLoad uSrcB;
+        Reg::UnalignRegForStore uDstA;
+        Reg::UnalignRegForStore uDstB;
 
         for (uint16_t row = 0; row < size0; ++row) {
             auto curASrcAddr = ubSrcAddrA + row * rowStride;
@@ -211,23 +220,23 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbIn(uint32_t
             auto curADstAddr = ubDstAddrA + row * colLen;
             auto curBDstAddr = ubDstAddrB + row * colLen;
 
-            MicroAPI::DataCopyUnAlignPre(uSrcA, curASrcAddr);
-            MicroAPI::DataCopyUnAlignPre(uSrcB, curBSrcAddr);
+            Reg::LoadUnAlignPre(uSrcA, curASrcAddr);
+            Reg::LoadUnAlignPre(uSrcB, curBSrcAddr);
 
             for (uint16_t i = 0; i < size1; ++i) {
-                MicroAPI::DataCopyUnAlign(vregA, uSrcA, curASrcAddr, main);
-                MicroAPI::DataCopyUnAlign(vregB, uSrcB, curBSrcAddr, main);
-                MicroAPI::DataCopyUnAlign(curADstAddr, vregA, uDstA, main);
-                MicroAPI::DataCopyUnAlign(curBDstAddr, vregB, uDstB, main);
+                Reg::LoadUnAlign(vregA, uSrcA, curASrcAddr, main);
+                Reg::LoadUnAlign(vregB, uSrcB, curBSrcAddr, main);
+                Reg::StoreUnAlign(curADstAddr, vregA, uDstA, main);
+                Reg::StoreUnAlign(curBDstAddr, vregB, uDstB, main);
             }
 
-            MicroAPI::DataCopyUnAlign(vregA, uSrcA, curASrcAddr, tail);
-            MicroAPI::DataCopyUnAlign(curADstAddr, vregA, uDstA, tail);
-            MicroAPI::DataCopyUnAlignPost(curADstAddr, uDstA, 0);
+            Reg::LoadUnAlign(vregA, uSrcA, curASrcAddr, tail);
+            Reg::StoreUnAlign(curADstAddr, vregA, uDstA, tail);
+            Reg::StoreUnAlignPost(curADstAddr, uDstA, 0);
 
-            MicroAPI::DataCopyUnAlign(vregB, uSrcB, curBSrcAddr, tail);
-            MicroAPI::DataCopyUnAlign(curBDstAddr, vregB, uDstB, tail);
-            MicroAPI::DataCopyUnAlignPost(curBDstAddr, uDstB, 0);
+            Reg::LoadUnAlign(vregB, uSrcB, curBSrcAddr, tail);
+            Reg::StoreUnAlign(curBDstAddr, vregB, uDstB, tail);
+            Reg::StoreUnAlignPost(curBDstAddr, uDstB, 0);
         }
     }
 
@@ -253,12 +262,12 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbOut(uint32_
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<T> vregA;
-        MicroAPI::RegTensor<T> vregB;
-        MicroAPI::UnalignReg uSrcA;
-        MicroAPI::UnalignReg uSrcB;
-        MicroAPI::UnalignReg uDstA;
-        MicroAPI::UnalignReg uDstB;
+        Reg::RegTensor<T> vregA;
+        Reg::RegTensor<T> vregB;
+        Reg::UnalignRegForLoad uSrcA;
+        Reg::UnalignRegForLoad uSrcB;
+        Reg::UnalignRegForStore uDstA;
+        Reg::UnalignRegForStore uDstB;
 
         for (uint16_t row = 0; row < size0; ++row) {
             auto curASrcAddr = ubSrcAddrA + row * colLen;
@@ -266,23 +275,23 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbOut(uint32_
             auto curADstAddr = ubDstAddrA + row * dstPerRowLen;
             auto curBDstAddr = ubDstAddrB + row * dstPerRowLen;
 
-            MicroAPI::DataCopyUnAlignPre(uSrcA, curASrcAddr);
-            MicroAPI::DataCopyUnAlignPre(uSrcB, curBSrcAddr);
+            Reg::LoadUnAlignPre(uSrcA, curASrcAddr);
+            Reg::LoadUnAlignPre(uSrcB, curBSrcAddr);
 
             for (uint16_t i = 0; i < size1; ++i) {
-                MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vregA, uSrcA, curASrcAddr, main);
-                MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vregB, uSrcB, curBSrcAddr, main);
-                MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(curADstAddr, vregA, uDstA, main);
-                MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(curBDstAddr, vregB, uDstB, main);
+                Reg::LoadUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(vregA, uSrcA, curASrcAddr, main);
+                Reg::LoadUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(vregB, uSrcB, curBSrcAddr, main);
+                Reg::StoreUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(curADstAddr, vregA, uDstA, main);
+                Reg::StoreUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(curBDstAddr, vregB, uDstB, main);
             }
 
-            MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vregA, uSrcA, curASrcAddr, tail);
-            MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(curADstAddr, vregA, uDstA, tail);
-            MicroAPI::DataCopyUnAlignPost(curADstAddr, uDstA, 0);
+            Reg::LoadUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(vregA, uSrcA, curASrcAddr, tail);
+            Reg::StoreUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(curADstAddr, vregA, uDstA, tail);
+            Reg::StoreUnAlignPost(curADstAddr, uDstA, 0);
 
-            MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vregB, uSrcB, curBSrcAddr, tail);
-            MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(curBDstAddr, vregB, uDstB, tail);
-            MicroAPI::DataCopyUnAlignPost(curBDstAddr, uDstB, 0);
+            Reg::LoadUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(vregB, uSrcB, curBSrcAddr, tail);
+            Reg::StoreUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(curBDstAddr, vregB, uDstB, tail);
+            Reg::StoreUnAlignPost(curBDstAddr, uDstB, 0);
         }
     }
 
@@ -299,34 +308,33 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::GenerateGatherIndex(ui
     __VEC_SCOPE__
     {
         using regType = typename VciTypeGet<U>::T;
-        MicroAPI::RegTensor<regType> index;
-        MicroAPI::RegTensor<U> indexCast;
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::RegTensor<U> v1;
-        MicroAPI::RegTensor<U> v2;
+        Reg::RegTensor<regType> index;
+        Reg::RegTensor<U> indexCast;
+        Reg::RegTensor<U> v0;
+        Reg::RegTensor<U> v1;
+        Reg::RegTensor<U> v2;
 
-        MicroAPI::RegTensor<T> vregA;
-        MicroAPI::RegTensor<T> vregB;
+        Reg::RegTensor<T> vregA;
+        Reg::RegTensor<T> vregB;
 
-        MicroAPI::MaskReg pIndex = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::ALL>();
+        Reg::MaskReg pIndex = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
 
-        MicroAPI::Arange(index, 0); // a = 0 ~ 254/sizeof(T)
+        Reg::Arange(index, 0);
         if constexpr (sizeof(U) == sizeof(uint32_t) || sizeof(U) == sizeof(uint16_t)) {
-            indexCast = (MicroAPI::RegTensor<U>&)index;
+            indexCast = (Reg::RegTensor<U>&)index;
         }
         Duplicate(v0, (U)colLen, pIndex);
 
-        Div(v1, indexCast, v0, pIndex);       // b = a / (cut / SPLIT_HALF)
-        Muls(v1, v1, (U)colTotalLen, pIndex); // c = b * cut
+        Div(v1, indexCast, v0, pIndex);
+        Muls(v1, v1, (U)colTotalLen, pIndex);
 
-        Div(v2, indexCast, v0,
-            pIndex); // d = a % (cut/2) = index % (cut / SPLIT_HALF) = index - index / (cut/2) * (cut/2)
+        Div(v2, indexCast, v0, pIndex);
         Mul(v2, v2, v0, pIndex);
         Sub(v2, indexCast, v2, pIndex);
 
-        Add(indexCast, v1, v2, pIndex); // e = c + d
+        Add(indexCast, v1, v2, pIndex);
 
-        MicroAPI::DataCopy(indexAddr, indexCast, pIndex);
+        Reg::StoreAlign(indexAddr, indexCast, pIndex);
     }
 }
 
@@ -352,42 +360,42 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbInByGather(
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> index;
-        MicroAPI::RegTensor<U> indexUpd;
+        Reg::RegTensor<U> index;
+        Reg::RegTensor<U> indexUpd;
 
-        MicroAPI::UnalignReg uDstA;
-        MicroAPI::UnalignReg uDstB;
+        Reg::UnalignRegForStore uDstA;
+        Reg::UnalignRegForStore uDstB;
 
-        MicroAPI::RegTensor<T> vregA;
-        MicroAPI::RegTensor<T> vregB;
+        Reg::RegTensor<T> vregA;
+        Reg::RegTensor<T> vregB;
 
-        MicroAPI::DataCopy(index, indexAddr);
+        Reg::LoadAlign(index, indexAddr);
 
-        MicroAPI::MaskReg pMain = MicroAPI::UpdateMask<T>(main);
-        MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<T>(tail);
+        Reg::MaskReg pMain = Reg::UpdateMask<T>(main);
+        Reg::MaskReg pTail = Reg::UpdateMask<T>(tail);
 
         for (uint16_t i = 0; i < size0; ++i) {
-            MicroAPI::Adds(indexUpd, index, (U)(i * stride * SPLIT_HALF), pMain);
+            Reg::Adds(indexUpd, index, (U)(i * stride * SPLIT_HALF), pMain);
 
-            MicroAPI::DataCopyGather(vregA, (__local_mem__ T*)(ubSrcAddrA), indexUpd, pMain);
-            MicroAPI::DataCopyGather(vregB, (__local_mem__ T*)(ubSrcAddrB), indexUpd, pMain);
+            Reg::Gather(vregA, (__ubuf__ T*)(ubSrcAddrA), indexUpd, pMain);
+            Reg::Gather(vregB, (__ubuf__ T*)(ubSrcAddrB), indexUpd, pMain);
 
-            MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(ubDstAddrA, vregA, uDstA, stride);
-            MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(ubDstAddrB, vregB, uDstB, stride);
+            Reg::StoreUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(ubDstAddrA, vregA, uDstA, stride);
+            Reg::StoreUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(ubDstAddrB, vregB, uDstB, stride);
         }
 
-        MicroAPI::DataCopyUnAlignPost(ubDstAddrA, uDstA, 0);
-        MicroAPI::DataCopyUnAlignPost(ubDstAddrB, uDstB, 0);
+        Reg::StoreUnAlignPost(ubDstAddrA, uDstA, 0);
+        Reg::StoreUnAlignPost(ubDstAddrB, uDstB, 0);
 
-        MicroAPI::Adds(indexUpd, index, (U)(size0 * stride * SPLIT_HALF), pTail);
+        Reg::Adds(indexUpd, index, (U)(size0 * stride * SPLIT_HALF), pTail);
 
-        MicroAPI::DataCopyGather(vregA, (__local_mem__ T*)(ubSrcAddrA), indexUpd, pTail);
-        MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(ubDstAddrA, vregA, uDstA, strideTail);
-        MicroAPI::DataCopyUnAlignPost(ubDstAddrA, uDstA, 0);
+        Reg::Gather(vregA, (__ubuf__ T*)(ubSrcAddrA), indexUpd, pTail);
+        Reg::StoreUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(ubDstAddrA, vregA, uDstA, strideTail);
+        Reg::StoreUnAlignPost(ubDstAddrA, uDstA, 0);
 
-        MicroAPI::DataCopyGather(vregB, (__local_mem__ T*)(ubSrcAddrB), indexUpd, pTail);
-        MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(ubDstAddrB, vregB, uDstB, strideTail);
-        MicroAPI::DataCopyUnAlignPost(ubDstAddrB, uDstB, 0);
+        Reg::Gather(vregB, (__ubuf__ T*)(ubSrcAddrB), indexUpd, pTail);
+        Reg::StoreUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(ubDstAddrB, vregB, uDstB, strideTail);
+        Reg::StoreUnAlignPost(ubDstAddrB, uDstB, 0);
     }
 
     inQueX_.FreeTensor(xLocal);
@@ -416,44 +424,59 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbOutByScatte
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> index;
-        MicroAPI::RegTensor<U> indexUpd;
+        Reg::RegTensor<U> index;
+        Reg::RegTensor<U> indexUpd;
 
-        MicroAPI::RegTensor<T> vregA;
-        MicroAPI::RegTensor<T> vregB;
+        Reg::RegTensor<T> vregA;
+        Reg::RegTensor<T> vregB;
 
-        MicroAPI::UnalignReg uSrcA;
-        MicroAPI::UnalignReg uSrcB;
+        Reg::UnalignRegForLoad uSrcA;
+        Reg::UnalignRegForLoad uSrcB;
 
-        MicroAPI::DataCopy(index, indexAddr);
+        Reg::LoadAlign(index, indexAddr);
 
-        MicroAPI::MaskReg pMain = MicroAPI::UpdateMask<T>(main);
-        MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<T>(tail);
+        Reg::MaskReg pMain = Reg::UpdateMask<T>(main);
+        Reg::MaskReg pTail = Reg::UpdateMask<T>(tail);
 
-        MicroAPI::DataCopyUnAlignPre(uSrcA, ubSrcAddrA);
-        MicroAPI::DataCopyUnAlignPre(uSrcB, ubSrcAddrB);
+        Reg::LoadUnAlignPre(uSrcA, ubSrcAddrA);
+        Reg::LoadUnAlignPre(uSrcB, ubSrcAddrB);
         for (uint16_t i = 0; i < size0; ++i) {
-            MicroAPI::Adds(indexUpd, index, (U)(i * stride * SPLIT_HALF), pMain);
+            Reg::Adds(indexUpd, index, (U)(i * stride * SPLIT_HALF), pMain);
 
-            MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vregA, uSrcA, ubSrcAddrA, stride);
-            MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vregB, uSrcB, ubSrcAddrB, stride);
+            Reg::LoadUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(vregA, uSrcA, ubSrcAddrA, stride);
+            Reg::LoadUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(vregB, uSrcB, ubSrcAddrB, stride);
 
-            MicroAPI::DataCopyScatter(ubDstAddrA, vregA, indexUpd, pMain);
-            MicroAPI::DataCopyScatter(ubDstAddrB, vregB, indexUpd, pMain);
+            Reg::Scatter(ubDstAddrA, vregA, indexUpd, pMain);
+            Reg::Scatter(ubDstAddrB, vregB, indexUpd, pMain);
         }
 
-        MicroAPI::Adds(indexUpd, index, (U)(size0 * stride * SPLIT_HALF), pTail);
+        Reg::Adds(indexUpd, index, (U)(size0 * stride * SPLIT_HALF), pTail);
 
-        MicroAPI::DataCopyUnAlignPre(uSrcA, ubSrcAddrA);
-        MicroAPI::DataCopyUnAlignPre(uSrcB, ubSrcAddrB);
+        Reg::LoadUnAlignPre(uSrcA, ubSrcAddrA);
+        Reg::LoadUnAlignPre(uSrcB, ubSrcAddrB);
 
-        MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vregA, uSrcA, ubSrcAddrA, strideTail);
-        MicroAPI::DataCopyUnAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(vregB, uSrcB, ubSrcAddrB, strideTail);
+        Reg::LoadUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(vregA, uSrcA, ubSrcAddrA, strideTail);
+        Reg::LoadUnAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(vregB, uSrcB, ubSrcAddrB, strideTail);
 
-        MicroAPI::DataCopyScatter((__local_mem__ T*)(ubDstAddrA), vregA, indexUpd, pTail);
-        MicroAPI::DataCopyScatter((__local_mem__ T*)(ubDstAddrB), vregB, indexUpd, pTail);
+        Reg::Scatter((__ubuf__ T*)(ubDstAddrA), vregA, indexUpd, pTail);
+        Reg::Scatter((__ubuf__ T*)(ubDstAddrB), vregB, indexUpd, pTail);
     }
 
+    outQueXGrad_.EnQue<T>(outLocal);
+}
+
+template <typename T, typename U>
+__aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::ComputeFusedAligned(uint32_t rowLen, uint32_t colLen)
+{
+    LocalTensor<T> xLocal = inQueX_.DeQue<T>();
+    LocalTensor<T> gradLocal = inQueGrad_.DeQue<T>();
+    LocalTensor<T> outLocal = outQueXGrad_.AllocTensor<T>();
+
+    this->ComputeInterleaved((__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
+                             (__ubuf__ T*)outLocal.GetPhyAddr(), rowLen, colLen, this->colTotal_);
+
+    inQueX_.FreeTensor(xLocal);
+    inQueGrad_.FreeTensor(gradLocal);
     outQueXGrad_.EnQue<T>(outLocal);
 }
 
@@ -464,6 +487,21 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::ProcessNotGather()
 
     uint32_t dataCount = this->colProcess_ * rowUbNorm_;
     uint32_t loopStride = dataCount * SPLIT_HALF;
+
+    if (fusedAligned_) {
+        for (int64_t i = 0; i < rowLoopByUb_ - 1; i++) {
+            CopyIn(offset, rowUbNorm_, this->colProcess_);
+            ComputeFusedAligned(rowUbNorm_, this->colProcess_);
+            CopyOut(offset, rowUbNorm_, this->colTotal_);
+            offset = offset + loopStride;
+        }
+
+        dataCount = this->colProcess_ * rowUbTail_;
+        CopyIn(offset, rowUbTail_, this->colProcess_);
+        ComputeFusedAligned(rowUbTail_, this->colProcess_);
+        CopyOut(offset, rowUbTail_, this->colTotal_);
+        return;
+    }
 
     for (int64_t i = 0; i < rowLoopByUb_ - 1; i++) {
         CopyIn(offset, rowUbNorm_, this->colProcess_);

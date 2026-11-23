@@ -19,6 +19,7 @@
 #include <vector>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #define private public
 #define protected public
 #include "exe_graph/runtime/storage_shape.h"
@@ -33,22 +34,18 @@ using Ops::NN::Conv3dTilingEngineApi::Conv3dTilingEngine;
 
 namespace {
 
-static Conv3dTilingEngine BuildEngineFromBase(const optiling::Conv3dOpsTiling::Conv3dBaseTiling &base);
+static Conv3dTilingEngine BuildEngineFromBase(const optiling::Conv3dOpsTiling::Conv3dBaseTiling& base);
 static optiling::Conv3dOpsTiling::NumBlocksRes ComputeNumBlocksViaEngine(
-    const optiling::Conv3dOpsTiling::Conv3dBaseTiling &base);
+    const optiling::Conv3dOpsTiling::Conv3dBaseTiling& base);
 static std::unique_ptr<Conv3dTilingEngine> MakeInitializedEngineForTest(uint32_t aicoreNum = 20,
-                                                                        const char *socVersion = "Ascend910B");
-static std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeConv3DV2Attrs(const std::vector<int64_t> &strides,
-                                                                               const std::vector<int64_t> &pads,
-                                                                               const std::vector<int64_t> &dilations,
-                                                                               int64_t groups,
-                                                                               const std::string &dataFormat,
-                                                                               int64_t offsetX = 0,
-                                                                               const std::string &padMode = "SPECIFIC",
-                                                                               bool enableHf32 = false);
+                                                                        const char* socVersion = "Ascend910B");
+static std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeConv3DV2Attrs(
+    const std::vector<int64_t>& strides, const std::vector<int64_t>& pads, const std::vector<int64_t>& dilations,
+    int64_t groups, const std::string& dataFormat, int64_t offsetX = 0, const std::string& padMode = "SPECIFIC",
+    bool enableHf32 = false);
 
-const char *const DEFAULT_ATTR_VAL = "NONE";
-const std::vector<int64_t> kMinimalShape = {1, 1, 1, 1, 1};  // Minimal NCDHW shape for tiling context build.
+const char* const DEFAULT_ATTR_VAL = "NONE";
+const std::vector<int64_t> kMinimalShape = {1, 1, 1, 1, 1}; // Minimal NCDHW shape for tiling context build.
 
 struct Conv3DV2TilingTestParam {
     std::string caseName;
@@ -93,7 +90,8 @@ protected:
         fe::PlatFormInfos platform_info;
     };
 
-    CompileAndPlatformInfo CreateDefaultCompileAndPlatformInfo() {
+    CompileAndPlatformInfo CreateDefaultCompileAndPlatformInfo()
+    {
         CompileAndPlatformInfo info;
         info.compile_info.tilingType = "Conv3DV2";
         info.compile_info.aicoreNum = 20;
@@ -114,14 +112,14 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2AllDimEqualTo1)
                       .NodeInputTd(2, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .Build();
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
-    optiling::Conv3DTilingParseInfo &opInfo = conv3dBT.opInfo_;
+    optiling::Conv3DTilingParseInfo& opInfo = conv3dBT.opInfo_;
     opInfo.aicoreNum = aicoreNum;
     opInfo.l2Rate = 110;
 
-    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo &shapeInfo = conv3dBT.shapeInfo_;
+    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo& shapeInfo = conv3dBT.shapeInfo_;
     shapeInfo.batch = 1;
     shapeInfo.cIn = 1;
     shapeInfo.di = 1;
@@ -160,14 +158,14 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2BatchDimEqualToAicoreNum)
                       .NodeInputTd(2, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .Build();
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
-    optiling::Conv3DTilingParseInfo &opInfo = conv3dBT.opInfo_;
+    optiling::Conv3DTilingParseInfo& opInfo = conv3dBT.opInfo_;
     opInfo.aicoreNum = aicoreNum;
     opInfo.l2Rate = 110;
 
-    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo &shapeInfo = conv3dBT.shapeInfo_;
+    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo& shapeInfo = conv3dBT.shapeInfo_;
     shapeInfo.batch = 4096;
     shapeInfo.cIn = 1;
     shapeInfo.di = 1;
@@ -194,7 +192,6 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2BatchDimEqualToAicoreNum)
     ASSERT_EQ(res.groupDim, expectRes.groupDim);
 }
 
-
 TEST_F(Conv3DV2TilingRuntime, TestConv3DV2KB)
 {
     uint32_t aicoreNum = 20;
@@ -207,14 +204,14 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2KB)
                       .NodeInputTd(2, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .Build();
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
-    optiling::Conv3DTilingParseInfo &opInfo = conv3dBT.opInfo_;
+    optiling::Conv3DTilingParseInfo& opInfo = conv3dBT.opInfo_;
     opInfo.aicoreNum = aicoreNum;
     opInfo.l2Rate = 110;
 
-    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo &shapeInfo = conv3dBT.shapeInfo_;
+    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo& shapeInfo = conv3dBT.shapeInfo_;
     shapeInfo.batch = 16;
     shapeInfo.cIn = 3;
     shapeInfo.di = 26;
@@ -280,7 +277,6 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2KB)
     ASSERT_EQ(conv3dBT.tilingData_.convApiTiling.groupOpt, conv3dBT.attrInfo_.groupOpt);
 }
 
-
 TEST_F(Conv3DV2TilingRuntime, TestConv3DV2NdimEqualToAicoreNum)
 {
     uint32_t aicoreNum = 16;
@@ -293,14 +289,14 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2NdimEqualToAicoreNum)
                       .NodeInputTd(2, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .Build();
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
-    optiling::Conv3DTilingParseInfo &opInfo = conv3dBT.opInfo_;
+    optiling::Conv3DTilingParseInfo& opInfo = conv3dBT.opInfo_;
     opInfo.aicoreNum = aicoreNum;
     opInfo.l2Rate = 110;
 
-    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo &shapeInfo = conv3dBT.shapeInfo_;
+    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo& shapeInfo = conv3dBT.shapeInfo_;
     shapeInfo.batch = 1;
     shapeInfo.cIn = 1;
     shapeInfo.di = 1;
@@ -339,14 +335,14 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2MdimEqualToAicoreNum)
                       .NodeInputTd(2, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .Build();
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
-    optiling::Conv3DTilingParseInfo &opInfo = conv3dBT.opInfo_;
+    optiling::Conv3DTilingParseInfo& opInfo = conv3dBT.opInfo_;
     opInfo.aicoreNum = aicoreNum;
     opInfo.l2Rate = 110;
 
-    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo &shapeInfo = conv3dBT.shapeInfo_;
+    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo& shapeInfo = conv3dBT.shapeInfo_;
     shapeInfo.batch = 1;
     shapeInfo.cIn = 1;
     shapeInfo.di = 1;
@@ -385,14 +381,14 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2DodimEqualToAicoreNum)
                       .NodeInputTd(2, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .Build();
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
-    optiling::Conv3DTilingParseInfo &opInfo = conv3dBT.opInfo_;
+    optiling::Conv3DTilingParseInfo& opInfo = conv3dBT.opInfo_;
     opInfo.aicoreNum = aicoreNum;
     opInfo.l2Rate = 110;
 
-    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo &shapeInfo = conv3dBT.shapeInfo_;
+    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo& shapeInfo = conv3dBT.shapeInfo_;
     shapeInfo.batch = 1;
     shapeInfo.cIn = 1;
     shapeInfo.di = 1;
@@ -431,7 +427,7 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2GetGroupOptSuccess)
                       .NodeInputTd(2, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .Build();
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
     conv3dBT.attrInfo_.groups = 64;
@@ -456,14 +452,14 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2NumBlocksEqualToHoDim)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .Build();
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
-    optiling::Conv3DTilingParseInfo &opInfo = conv3dBT.opInfo_;
+    optiling::Conv3DTilingParseInfo& opInfo = conv3dBT.opInfo_;
     opInfo.aicoreNum = aicoreNum;
     opInfo.l2Rate = 110;
 
-    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo &shapeInfo = conv3dBT.shapeInfo_;
+    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo& shapeInfo = conv3dBT.shapeInfo_;
     shapeInfo.batch = 1;
     shapeInfo.cIn = 1;
     shapeInfo.di = 1;
@@ -504,15 +500,15 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2InitOutputOrderMMode)
                       .NodeInputTd(2, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .Build();
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
-    optiling::Conv3DTilingParseInfo &opInfo = conv3dBT.opInfo_;
+    optiling::Conv3DTilingParseInfo& opInfo = conv3dBT.opInfo_;
     opInfo.aicoreNum = aicoreNum;
     opInfo.l2Rate = 110;
     opInfo.l1Size = 64; // make sure M_MODE fits into L1
 
-    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo &shapeInfo = conv3dBT.shapeInfo_;
+    optiling::Conv3dOpsTiling::Conv3DAscendcShapesInfo& shapeInfo = conv3dBT.shapeInfo_;
     shapeInfo.batch = 1;
     shapeInfo.cIn = 1;
     shapeInfo.di = 1;
@@ -545,13 +541,70 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2InitOutputOrderMMode)
     engine.numBlocksRes_.nDim = 1;
     engine.numBlocksRes_.doDim = 1;
     engine.numBlocksRes_.groupDim = 1;
-    engine.SetSingleOutputShapeByMode();
+    engine.SetSingleOutputShapeByMode(engine.numBlocksRes_);
     EXPECT_EQ(engine.conv3dApiTiling_.shapeInfo.singleCo, static_cast<int64_t>(shapeInfo.cOut));
     EXPECT_EQ(engine.conv3dApiTiling_.shapeInfo.singleDo, static_cast<int64_t>(shapeInfo.dOut));
-    uint64_t expectedSingleM = optiling::Conv3dOpsTiling::CeilDiv(
-        static_cast<uint64_t>(shapeInfo.ho * shapeInfo.wo),
-        static_cast<uint64_t>(engine.numBlocksRes_.mDim));
+    uint64_t expectedSingleM = optiling::Conv3dOpsTiling::CeilDiv(static_cast<uint64_t>(shapeInfo.ho * shapeInfo.wo),
+                                                                  static_cast<uint64_t>(engine.numBlocksRes_.mDim));
     EXPECT_EQ(engine.conv3dApiTiling_.shapeInfo.singleM, static_cast<uint64_t>(expectedSingleM));
+}
+
+TEST_F(Conv3DV2TilingRuntime, TestConv3DV2L1CapacityDiagnostics)
+{
+    Conv3dTilingEngine engine;
+    engine.descInfo_.fMapDtype = Conv3dApiTiling::ConvDtype::FLOAT32;
+    engine.shapeInfo_.hi = 255;
+    engine.shapeInfo_.wi = 512;
+    engine.shapeInfo_.ho = 157;
+    engine.shapeInfo_.wo = 358;
+    engine.shapeInfo_.kh = 8;
+    engine.shapeInfo_.kw = 13;
+    engine.attrInfo_.dilationH = 14;
+    engine.attrInfo_.dilationW = 13;
+    engine.attrInfo_.strideH = engine.attrInfo_.strideW = 1;
+    engine.attrInfo_.groups = 1;
+    engine.platformInfo_.l1Size = 524032;
+    for (bool hasBias : {false, true}) {
+        engine.flagInfo_.hasBias = hasBias;
+        const uint64_t mRequired = 1638400 + (hasBias ? 64 : 0);
+        const uint64_t hwRequired = 544896 + (hasBias ? 64 : 0);
+        EXPECT_EQ(engine.CalcMinL1LoadSize(Conv3dApiTiling::M_Mode), mRequired);
+        EXPECT_EQ(engine.CalcMinL1LoadSize(Conv3dApiTiling::HW_Mode), hwRequired);
+        EXPECT_FALSE(engine.InitOutputOrder()); // case 30246, including the no-bias variant.
+        for (uint64_t capacity : {mRequired, mRequired - 1, hwRequired, hwRequired - 1}) {
+            engine.platformInfo_.l1Size = capacity;
+            engine.outputOrder_ = 99;
+            const bool success = engine.InitOutputOrder();
+            EXPECT_EQ(success, capacity >= hwRequired);
+            EXPECT_EQ(engine.outputOrder_,
+                      capacity >= mRequired ? Conv3dApiTiling::M_Mode : (success ? Conv3dApiTiling::HW_Mode : 99));
+        }
+        engine.platformInfo_.l1Size = 524032;
+    }
+    std::string diagnostic;
+    EXPECT_EQ(engine.CalcMinL1LoadSize(Conv3dApiTiling::HW_Mode, &diagnostic), 544960U);
+    for (const char* field : {"failed in HW_Mode.", "\n  Input  : dtype=float32", "KeffH=99, KeffW=157",
+                              "HoTile=1, WoTile=16, HiL1=99, WiL1=172", "99*172*8*4 = 544896 B", "minBias=64 B",
+                              "required=544896+64=544960 B, available=524032 B, excess=20928 B"}) {
+        EXPECT_NE(diagnostic.find(field), std::string::npos) << field;
+    }
+    engine.platformInfo_.l1Size = 544960;
+    engine.attrInfo_.groups = 2;
+    EXPECT_FALSE(engine.InitOutputOrder()); // HW is ineligible even though its L1 requirement fits.
+    engine.attrInfo_.groups = 1;
+    engine.descInfo_.fMapDtype = Conv3dApiTiling::ConvDtype::INT32;
+    EXPECT_FALSE(engine.InitOutputOrder());
+    engine.descInfo_.fMapDtype = Conv3dApiTiling::ConvDtype::FLOAT32;
+    engine.isPointWise = true;
+    engine.shapeInfo_.kh = engine.shapeInfo_.kw = 1;
+    engine.shapeInfo_.ho = engine.shapeInfo_.hi;
+    engine.shapeInfo_.wo = engine.shapeInfo_.wi;
+    engine.attrInfo_.dilationH = engine.attrInfo_.dilationW = 1;
+    engine.platformInfo_.l1Size = 32831;
+    EXPECT_FALSE(engine.InitOutputOrder());
+    ++engine.platformInfo_.l1Size;
+    EXPECT_TRUE(engine.InitOutputOrder());
+    EXPECT_EQ(engine.outputOrder_, Conv3dApiTiling::M_Mode);
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestConv3DV2CheckPointWiseSuccess)
@@ -566,10 +619,9 @@ TEST_F(Conv3DV2TilingRuntime, TestConv3DV2CheckPointWiseSuccess)
                       .NodeInputTd(2, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .Build();
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling conv3dBT(tilingContext);
-    conv3dBT.isPointWise = true;
     conv3dBT.shapeInfo_.kh = 1;
     conv3dBT.shapeInfo_.kw = 1;
     conv3dBT.shapeInfo_.kd = 1;
@@ -607,7 +659,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractOriginShapes_NCDHW)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -630,9 +682,9 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractOriginShapes_NCDHW)
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractOriginShapes_NDHWC)
 {
     // NDHWC input + DHWCN weight + NDHWC output.
-    gert::StorageShape fmap = {{2, 4, 5, 6, 3}, {2, 4, 5, 6, 3}};           // N D H W C
-    gert::StorageShape weight = {{1, 3, 3, 3, 7}, {1, 3, 3, 3, 7}};         // D H W C N
-    gert::StorageShape out = {{2, 4, 5, 6, 7}, {2, 4, 5, 6, 7}};            // N D H W C
+    gert::StorageShape fmap = {{2, 4, 5, 6, 3}, {2, 4, 5, 6, 3}};   // N D H W C
+    gert::StorageShape weight = {{1, 3, 3, 3, 7}, {1, 3, 3, 3, 7}}; // D H W C N
+    gert::StorageShape out = {{2, 4, 5, 6, 7}, {2, 4, 5, 6, 7}};    // N D H W C
 
     auto info = CreateDefaultCompileAndPlatformInfo();
 
@@ -643,7 +695,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractOriginShapes_NDHWC)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_NDHWC)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_DHWCN)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_NDHWC)
@@ -683,7 +735,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractPadList_ValidPadding)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -716,7 +768,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractPadList_MissingPadding)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -736,7 +788,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractPadList_InvalidDimension)
 
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
         {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
-        {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 3})},  // Wrong size.
+        {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 3})}, // Wrong size.
     };
 
     auto info = CreateDefaultCompileAndPlatformInfo();
@@ -748,7 +800,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractPadList_InvalidDimension)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -757,7 +809,14 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractPadList_InvalidDimension)
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
     std::vector<int64_t> padList;
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     EXPECT_FALSE(base.ExtractPadList(padList));
+    const auto reports = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(reports.size(), 1U);
+    EXPECT_EQ(reports[0].error_id, "EZ0025");
+    EXPECT_EQ(reports[0].args_map.at("param_name"), "pads");
+    EXPECT_EQ(reports[0].args_map.at("incorrect_size"), "3");
+    EXPECT_EQ(reports[0].args_map.at("correct_size"), "6");
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractStrideList_NCDHW)
@@ -779,7 +838,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractStrideList_NCDHW)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -815,7 +874,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractStrideList_NDHWC)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_NDHWC)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_DHWCN, ge::Format::FORMAT_DHWCN)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NDHWC, ge::Format::FORMAT_NDHWC)
@@ -839,7 +898,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractStrideList_InvalidDimension)
     gert::StorageShape out = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
 
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
-        {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 3})},  // Wrong size.
+        {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 3})}, // Wrong size.
     };
 
     auto info = CreateDefaultCompileAndPlatformInfo();
@@ -851,7 +910,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractStrideList_InvalidDimension)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -864,7 +923,14 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractStrideList_InvalidDimension)
     base.originalFormat_.FORMAT_DATA_W_INDEX = 4;
 
     std::vector<int64_t> strideList;
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     EXPECT_FALSE(base.ExtractStrideList(strideList));
+    const auto reports = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(reports.size(), 1U);
+    EXPECT_EQ(reports[0].error_id, "EZ0025");
+    EXPECT_EQ(reports[0].args_map.at("param_name"), "strides");
+    EXPECT_EQ(reports[0].args_map.at("incorrect_size"), "3");
+    EXPECT_EQ(reports[0].args_map.at("correct_size"), "5");
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractDilationList_DefaultValue)
@@ -888,7 +954,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractDilationList_DefaultValue)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -926,7 +992,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractDilationList_Valid)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -952,7 +1018,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractDilationList_InvalidDimension
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
         {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
         {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
-        {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 3})},  // Wrong size.
+        {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 3})}, // Wrong size.
     };
 
     auto info = CreateDefaultCompileAndPlatformInfo();
@@ -964,7 +1030,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractDilationList_InvalidDimension
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -977,7 +1043,14 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractDilationList_InvalidDimension
     base.originalFormat_.FORMAT_DATA_W_INDEX = 4;
 
     std::vector<int64_t> dilationList;
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     EXPECT_FALSE(base.ExtractDilationList(dilationList));
+    const auto reports = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(reports.size(), 1U);
+    EXPECT_EQ(reports[0].error_id, "EZ0025");
+    EXPECT_EQ(reports[0].args_map.at("param_name"), "dilations");
+    EXPECT_EQ(reports[0].args_map.at("incorrect_size"), "3");
+    EXPECT_EQ(reports[0].args_map.at("correct_size"), "5");
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractGroups_DefaultAndPresent)
@@ -1002,7 +1075,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractGroups_DefaultAndPresent)
                              .InputShapes({&fmap, &weight})
                              .OutputShapes({&out})
                              .CompileInfo(&info_default.compile_info)
-                             .PlatformInfo(reinterpret_cast<char *>(&info_default.platform_info))
+                             .PlatformInfo(reinterpret_cast<char*>(&info_default.platform_info))
                              .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                              .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                              .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -1029,7 +1102,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractGroups_DefaultAndPresent)
                              .InputShapes({&fmap, &weight})
                              .OutputShapes({&out})
                              .CompileInfo(&info_present.compile_info)
-                             .PlatformInfo(reinterpret_cast<char *>(&info_present.platform_info))
+                             .PlatformInfo(reinterpret_cast<char*>(&info_present.platform_info))
                              .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                              .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                              .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
@@ -1058,17 +1131,14 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractBiasAndScaleShape_Optional)
                           .InputShapes({&fmap, &weight, nullptr, nullptr})
                           .OutputShapes({&out})
                           .CompileInfo(&info_none.compile_info)
-                          .PlatformInfo(reinterpret_cast<char *>(&info_none.platform_info))
+                          .PlatformInfo(reinterpret_cast<char*>(&info_none.platform_info))
                           .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                           .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                           .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                           .NodeInputTd(3, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                           .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                          .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                      {0, 0, 0, 0, 0, 0},
-                                                      {1, 1, 1, 1, 1},
-                                                      1,
-                                                      "NCDHW"))
+                          .NodeAttrs(
+                              MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
                           .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling baseNone(holderNone.GetContext<gert::TilingContext>());
@@ -1089,17 +1159,14 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractBiasAndScaleShape_Optional)
                           .InputShapes({&fmap, &weight, &bias, &scale})
                           .OutputShapes({&out})
                           .CompileInfo(&info_both.compile_info)
-                          .PlatformInfo(reinterpret_cast<char *>(&info_both.platform_info))
+                          .PlatformInfo(reinterpret_cast<char*>(&info_both.platform_info))
                           .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                           .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                           .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                           .NodeInputTd(3, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                           .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                          .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                      {0, 0, 0, 0, 0, 0},
-                                                      {1, 1, 1, 1, 1},
-                                                      1,
-                                                      "NCDHW"))
+                          .NodeAttrs(
+                              MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
                           .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling baseBoth(holderBoth.GetContext<gert::TilingContext>());
@@ -1126,15 +1193,11 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractAndSetDataTypesAndFormats)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                  {0, 0, 0, 0, 0, 0},
-                                                  {1, 1, 1, 1, 1},
-                                                  1,
-                                                  "NCDHW"))
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
                       .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
@@ -1168,20 +1231,16 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractAndSetBiasScale_HF32Enabled)
                       .InputShapes({&fmap, &weight, &bias, &scale})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                  {0, 0, 0, 0, 0, 0},
-                                                  {1, 1, 1, 1, 1},
-                                                  1,
-                                                  "NCDHW",
-                                                  /*offsetX*/ 0,
-                                                  /*padMode*/ "SPECIFIC",
-                                                  /*enableHf32*/ true))
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW",
+                                                   /*offsetX*/ 0,
+                                                   /*padMode*/ "SPECIFIC",
+                                                   /*enableHf32*/ true))
                       .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
@@ -1225,16 +1284,13 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingPostTiling_BufferBounds)
                           .InputShapes({&fmap, &weight})
                           .OutputShapes({&out})
                           .CompileInfo(&compileInfo)
-                          .PlatformInfo(reinterpret_cast<char *>(&platform_info))
+                          .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                           .TilingData(tilingSmall.get())
                           .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                           .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                           .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                          .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                      {0, 0, 0, 0, 0, 0},
-                                                      {1, 1, 1, 1, 1},
-                                                      1,
-                                                      "NCDHW"))
+                          .NodeAttrs(
+                              MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
                           .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling baseFail(holderFail.GetContext<gert::TilingContext>());
@@ -1252,16 +1308,12 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingPostTiling_BufferBounds)
                         .InputShapes({&fmap, &weight})
                         .OutputShapes({&out})
                         .CompileInfo(&compileInfo)
-                        .PlatformInfo(reinterpret_cast<char *>(&platform_info))
+                        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                         .TilingData(tilingOk.get())
                         .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                         .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                         .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                        .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                    {0, 0, 0, 0, 0, 0},
-                                                    {1, 1, 1, 1, 1},
-                                                    1,
-                                                    "NCDHW"))
+                        .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
                         .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling baseOk(holderOk.GetContext<gert::TilingContext>());
@@ -1270,7 +1322,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingPostTiling_BufferBounds)
     EXPECT_EQ(baseOk.PostTiling(), ge::GRAPH_SUCCESS);
 }
 
-static std::unique_ptr<Conv3dTilingEngine> MakeInitializedEngineForTest(uint32_t aicoreNum, const char *socVersion)
+static std::unique_ptr<Conv3dTilingEngine> MakeInitializedEngineForTest(uint32_t aicoreNum, const char* socVersion)
 {
     auto engine = std::make_unique<Conv3dTilingEngine>("Conv3DV2");
     engine->platformInfo_.aicoreNum = aicoreNum;
@@ -1286,14 +1338,9 @@ static std::unique_ptr<Conv3dTilingEngine> MakeInitializedEngineForTest(uint32_t
     return engine;
 }
 
-static std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeConv3DV2Attrs(const std::vector<int64_t> &strides,
-                                                                               const std::vector<int64_t> &pads,
-                                                                               const std::vector<int64_t> &dilations,
-                                                                               int64_t groups,
-                                                                               const std::string &dataFormat,
-                                                                               int64_t offsetX,
-                                                                               const std::string &padMode,
-                                                                               bool enableHf32)
+static std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeConv3DV2Attrs(
+    const std::vector<int64_t>& strides, const std::vector<int64_t>& pads, const std::vector<int64_t>& dilations,
+    int64_t groups, const std::string& dataFormat, int64_t offsetX, const std::string& padMode, bool enableHf32)
 {
     // NOTE: In these UT fakers, attr names are not used to bind by schema; values are appended in order.
     // Keep the append order aligned with conv3d_tiling_utils.h attr indices:
@@ -1314,7 +1361,7 @@ static std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeConv3DV2Attrs(
 // NumBlocksDecision helpers using Conv3dTilingEngine directly
 // ---------------------------------------------------------------------------
 
-static Conv3dTilingEngine BuildEngineFromBase(const optiling::Conv3dOpsTiling::Conv3dBaseTiling &base)
+static Conv3dTilingEngine BuildEngineFromBase(const optiling::Conv3dOpsTiling::Conv3dBaseTiling& base)
 {
     Conv3dTilingEngine engine("Conv3DV2");
     engine.platformInfo_.aicoreNum = static_cast<uint32_t>(base.opInfo_.aicoreNum);
@@ -1331,7 +1378,8 @@ static Conv3dTilingEngine BuildEngineFromBase(const optiling::Conv3dOpsTiling::C
     engine.attrInfo_.groups = static_cast<int64_t>(base.attrInfo_.groups);
     engine.attrInfo_.groupOpt = static_cast<int64_t>(base.attrInfo_.groupOpt);
     engine.outputOrder_ = base.outputOrder_;
-    engine.isPointWise = base.isPointWise;
+    engine.outputBatch_ = static_cast<int64_t>(base.shapeInfo_.batch);
+    engine.outputCOut_ = static_cast<int64_t>(base.shapeInfo_.cOut);
 
     // Default dtype/format for tests (align with BF16 NCDHW setup)
     engine.descInfo_.fMapDtype = Conv3dApiTiling::ConvDtype::BF16;
@@ -1340,20 +1388,20 @@ static Conv3dTilingEngine BuildEngineFromBase(const optiling::Conv3dOpsTiling::C
     engine.descInfo_.fMapFormat = Conv3dApiTiling::ConvFormat::NCDHW;
     engine.descInfo_.weightFormat = Conv3dApiTiling::ConvFormat::NCDHW;
     engine.descInfo_.outFormat = Conv3dApiTiling::ConvFormat::NCDHW;
+    engine.kernelPointWise_ = engine.shapeInfo_.kd == 1 && engine.shapeInfo_.kh == 1 && engine.shapeInfo_.kw == 1;
+    engine.UpdatePointWiseMode();
     return engine;
 }
 
 static optiling::Conv3dOpsTiling::NumBlocksRes ComputeNumBlocksViaEngine(
-    const optiling::Conv3dOpsTiling::Conv3dBaseTiling &base)
+    const optiling::Conv3dOpsTiling::Conv3dBaseTiling& base)
 {
     auto engine = BuildEngineFromBase(base);
     engine.GetNumBlocksRange();
     engine.GetNumBlocksInit();
     engine.CoreNumBlocksDecision();
 
-    optiling::Conv3dOpsTiling::NumBlocksRes res;
-    engine.GetNumBlocksDetail(res.batchDim, res.mDim, res.nDim, res.doDim, res.groupDim);
-    return res;
+    return engine.numBlocksResOpt_;
 }
 
 // ============================================================================
@@ -1377,17 +1425,13 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingGetDescInfo_WithBiasAndScale)
                       .InputShapes({&fmap, &weight, &bias, &scale})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                  {0, 0, 0, 0, 0, 0},
-                                                  {1, 1, 1, 1, 1},
-                                                  1,
-                                                  "NCDHW"))
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
                       .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
@@ -1421,15 +1465,11 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingGetDescInfo_WithoutBiasAndScale)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                  {0, 0, 0, 0, 0, 0},
-                                                  {1, 1, 1, 1, 1},
-                                                  1,
-                                                  "NCDHW"))
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
                       .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
@@ -1460,19 +1500,13 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingGetDescInfo_HF32Enabled_FP32Inputs)
                       .InputShapes({&fmap, &weight, &bias})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                  {0, 0, 0, 0, 0, 0},
-                                                  {1, 1, 1, 1, 1},
-                                                  1,
-                                                  "NCDHW",
-                                                  0,
-                                                  "SPECIFIC",
-                                                  true))
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", 0,
+                                                   "SPECIFIC", true))
                       .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
@@ -1484,7 +1518,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingGetDescInfo_HF32Enabled_FP32Inputs)
     EXPECT_EQ(base.descInfo_.weightDtype, ge::DT_FLOAT);
     EXPECT_EQ(base.descInfo_.outDtype, ge::DT_FLOAT);
     EXPECT_EQ(base.descInfo_.biasDtype, ge::DT_FLOAT);
-    EXPECT_EQ(base.attrInfo_.hf32Mode, 1);  // ENABLE_HF32
+    EXPECT_EQ(base.attrInfo_.hf32Mode, 1); // ENABLE_HF32
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingGetDescInfo_HF32Disabled_FP32Inputs)
@@ -1502,18 +1536,12 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingGetDescInfo_HF32Disabled_FP32Inputs)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                  {0, 0, 0, 0, 0, 0},
-                                                  {1, 1, 1, 1, 1},
-                                                  1,
-                                                  "NCDHW",
-                                                  0,
-                                                  "SPECIFIC",
-                                                  false))
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", 0,
+                                                   "SPECIFIC", false))
                       .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
@@ -1523,7 +1551,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingGetDescInfo_HF32Disabled_FP32Inputs)
     EXPECT_EQ(base.descInfo_.fMapDtype, ge::DT_FLOAT);
     EXPECT_EQ(base.descInfo_.weightDtype, ge::DT_FLOAT);
     EXPECT_EQ(base.descInfo_.outDtype, ge::DT_FLOAT);
-    EXPECT_EQ(base.attrInfo_.hf32Mode, 0);  // DISABLE_HF32
+    EXPECT_EQ(base.attrInfo_.hf32Mode, 0); // DISABLE_HF32
 }
 
 TEST_F(Conv3DV2TilingRuntime, TestBaseTilingGetDescInfo_HF32NotApplicable_NonFP32Inputs)
@@ -1541,18 +1569,12 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingGetDescInfo_HF32NotApplicable_NonFP3
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                  {0, 0, 0, 0, 0, 0},
-                                                  {1, 1, 1, 1, 1},
-                                                  1,
-                                                  "NCDHW",
-                                                  0,
-                                                  "SPECIFIC",
-                                                  false))
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", 0,
+                                                   "SPECIFIC", false))
                       .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
@@ -1562,7 +1584,7 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingGetDescInfo_HF32NotApplicable_NonFP3
     EXPECT_EQ(base.descInfo_.fMapDtype, ge::DT_BF16);
     EXPECT_EQ(base.descInfo_.weightDtype, ge::DT_BF16);
     EXPECT_EQ(base.descInfo_.outDtype, ge::DT_BF16);
-    EXPECT_EQ(base.attrInfo_.hf32Mode, 0);  // Not enabled due to non-FP32 inputs
+    EXPECT_EQ(base.attrInfo_.hf32Mode, 0); // Not enabled due to non-FP32 inputs
 }
 
 // ============================================================================
@@ -1585,16 +1607,12 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractAndPassParams_WithBias)
                       .InputShapes({&fmap, &weight, &bias})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                  {0, 0, 0, 0, 0, 0},
-                                                  {1, 1, 1, 1, 1},
-                                                  1,
-                                                  "NCDHW"))
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
                       .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
@@ -1622,15 +1640,11 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractAndPassParams_WithoutBias)
                       .InputShapes({&fmap, &weight})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                  {0, 0, 0, 0, 0, 0},
-                                                  {1, 1, 1, 1, 1},
-                                                  1,
-                                                  "NCDHW"))
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
                       .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
@@ -1659,17 +1673,13 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractAndPassParams_WithScale)
                       .InputShapes({&fmap, &weight, nullptr, &scale})
                       .OutputShapes({&out})
                       .CompileInfo(&info.compile_info)
-                      .PlatformInfo(reinterpret_cast<char *>(&info.platform_info))
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_FLOAT, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
-                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1},
-                                                  {0, 0, 0, 0, 0, 0},
-                                                  {1, 1, 1, 1, 1},
-                                                  1,
-                                                  "NCDHW"))
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
                       .Build();
 
     optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
@@ -1684,3 +1694,83 @@ TEST_F(Conv3DV2TilingRuntime, TestBaseTilingExtractAndPassParams_WithScale)
 }
 
 } // namespace
+
+// ============================================================================
+// Legacy (DAV_2201) full tiling pipeline: drives Conv3dBaseTiling::DoTiling
+// with a pre-initialized engine, covering the base <-> engine bridge.
+// ============================================================================
+TEST_F(Conv3DV2TilingRuntime, TestBaseTilingDoTilingLegacyPath)
+{
+    gert::StorageShape fmap = {{1, 16, 4, 16, 16}, {1, 16, 4, 16, 16}};
+    gert::StorageShape weight = {{16, 16, 3, 3, 3}, {16, 16, 3, 3, 3}};
+    gert::StorageShape bias = {{16}, {16}};
+    gert::StorageShape out = {{1, 16, 2, 14, 14}, {1, 16, 2, 14, 14}};
+
+    auto info = CreateDefaultCompileAndPlatformInfo();
+    info.compile_info.socVersion = "Ascend910B";
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(tilingData, nullptr);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Conv3DV2")
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&fmap, &weight, &bias})
+                      .OutputShapes({&out})
+                      .CompileInfo(&info.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
+                      .TilingData(tilingData.get())
+                      .Workspace(ws)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NDC1HWC0)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_FRACTAL_Z_3D)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NDC1HWC0)
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
+                      .Build();
+
+    optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
+    base.engine_ = MakeInitializedEngineForTest(20, "Ascend910B");
+    ASSERT_EQ(base.DoTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_GT(base.numBlocksRes.batchDim * base.numBlocksRes.nDim * base.numBlocksRes.mDim * base.numBlocksRes.doDim *
+                  base.numBlocksRes.groupDim,
+              0u);
+    EXPECT_EQ(base.tilingData_.convRunInfo.batch, 1u);
+    EXPECT_GT(holder.GetContext<gert::TilingContext>()->GetBlockDim(), 0u);
+}
+
+TEST_F(Conv3DV2TilingRuntime, TestBaseTilingDoTilingPointWise)
+{
+    gert::StorageShape fmap = {{1, 16, 1, 8, 8}, {1, 16, 1, 8, 8}};
+    gert::StorageShape weight = {{16, 16, 1, 1, 1}, {16, 16, 1, 1, 1}};
+    gert::StorageShape out = {{1, 16, 1, 8, 8}, {1, 16, 1, 8, 8}};
+
+    auto info = CreateDefaultCompileAndPlatformInfo();
+    info.compile_info.socVersion = "Ascend910B";
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(tilingData, nullptr);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Conv3DV2")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&fmap, &weight})
+                      .OutputShapes({&out})
+                      .CompileInfo(&info.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&info.platform_info))
+                      .TilingData(tilingData.get())
+                      .Workspace(ws)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_NCDHW, ge::Format::FORMAT_NCDHW)
+                      .NodeAttrs(MakeConv3DV2Attrs({1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW"))
+                      .Build();
+
+    optiling::Conv3dOpsTiling::Conv3dBaseTiling base(holder.GetContext<gert::TilingContext>());
+    base.engine_ = MakeInitializedEngineForTest(20, "Ascend910B");
+    ASSERT_EQ(base.DoTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(base.tilingData_.convApiTiling.mL0 > 0, true);
+}

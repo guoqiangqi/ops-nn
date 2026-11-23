@@ -19,13 +19,11 @@
 namespace GroupNormSilu {
 using namespace AscendC;
 template <typename T1, typename T2, int32_t BUFFER_NUM = 2>
-class GroupNormSiluWelfordGeneralized
-{
+class GroupNormSiluWelfordGeneralized {
 public:
     __aicore__ inline GroupNormSiluWelfordGeneralized(){};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR silu, GM_ADDR mean, GM_ADDR rstd, GM_ADDR workspace,
-        const GroupNormSiluRegbaseTilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR silu, GM_ADDR mean, GM_ADDR rstd,
+                                const GroupNormSiluRegbaseTilingData* tilingData)
     {
         tiling = tilingData;
         blockIdx = GetBlockIdx();
@@ -69,13 +67,11 @@ public:
             if constexpr (sizeof(T2) == sizeof(float)) {
                 LocalTensor<T2> meanOutTensorNew = meanOutTensor.template ReinterpretCast<T2>();
                 LocalTensor<T2> rstdOutTensorNew = rstdOutTensor.template ReinterpretCast<T2>();
-                ProcessMeanAndRstd<T2>(
-                    meanTensor, meanOutTensorNew, meanT2Gm, rstdTensor, rstdOutTensorNew, rstdT2Gm,
-                    blockIdx * tiling->numPerCore + i * innerNumPerCore, numPerCoreOneLoop);
+                ProcessMeanAndRstd<T2>(meanTensor, meanOutTensorNew, meanT2Gm, rstdTensor, rstdOutTensorNew, rstdT2Gm,
+                                       blockIdx * tiling->numPerCore + i * innerNumPerCore, numPerCoreOneLoop);
             } else {
-                ProcessMeanAndRstd<T1>(
-                    meanTensor, meanOutTensor, meanGm, rstdTensor, rstdOutTensor, rstdGm,
-                    blockIdx * tiling->numPerCore + i * innerNumPerCore, numPerCoreOneLoop);
+                ProcessMeanAndRstd<T1>(meanTensor, meanOutTensor, meanGm, rstdTensor, rstdOutTensor, rstdGm,
+                                       blockIdx * tiling->numPerCore + i * innerNumPerCore, numPerCoreOneLoop);
             }
             if (i < numPerCoreLoop - 1) {
                 SetFlag<HardEvent::MTE3_MTE2>(eventIDMte3ToMte2);
@@ -102,11 +98,11 @@ private:
 
     __aicore__ inline void CalMeanAndRstdByWelford(uint64_t curNumPerCore, uint64_t curInnerNumPerCore)
     {
-        __local_mem__ float* tmpMeanLocal = (__local_mem__ float*)tMeanTensor.GetPhyAddr();
-        __local_mem__ float* tmpVarLocal = (__local_mem__ float*)tVarTensor.GetPhyAddr();
-        __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
-        __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor.GetPhyAddr();
-        __local_mem__ float* dichotomyAddLocal = (__local_mem__ float*)dichotomyAddTensor.GetPhyAddr();
+        __ubuf__ float* tmpMeanLocal = (__ubuf__ float*)tMeanTensor.GetPhyAddr();
+        __ubuf__ float* tmpVarLocal = (__ubuf__ float*)tVarTensor.GetPhyAddr();
+        __ubuf__ float* meanLocal = (__ubuf__ float*)meanTensor.GetPhyAddr();
+        __ubuf__ float* rstdLocal = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+        __ubuf__ float* dichotomyAddLocal = (__ubuf__ float*)dichotomyAddTensor.GetPhyAddr();
         uint64_t xGmOffset = blockIdx * tiling->numPerCore * elemNum;
         uint32_t welfordLen = parallelN;
         count = 0;
@@ -123,11 +119,11 @@ private:
             if (i > BUFFER_NUM - 1) {
                 WaitFlag<HardEvent::V_MTE2>(isPing ? eventIDVToMte2Ping : eventIDVToMte2Pong);
             }
-            CopyX2UB<T1>(
-                xGm[xGmOffset + curNumPerCore * elemNum + i * parallelN], xPhase1Tensor[xPhase1Offset], 1, welfordLen);
+            CopyX2UB<T1>(xGm[xGmOffset + curNumPerCore * elemNum + i * parallelN], xPhase1Tensor[xPhase1Offset], 1,
+                         welfordLen);
             SetFlag<HardEvent::MTE2_V>(isPing ? eventIDMte2ToVPing : eventIDMte2ToVPong);
             WaitFlag<HardEvent::MTE2_V>(isPing ? eventIDMte2ToVPing : eventIDMte2ToVPong);
-            __local_mem__ T1* x1Local = (__local_mem__ T1*)xPhase1Tensor[xPhase1Offset].GetPhyAddr();
+            __ubuf__ T1* x1Local = (__ubuf__ T1*)xPhase1Tensor[xPhase1Offset].GetPhyAddr();
             count = count + 1;
             float scale = static_cast<float>(1.0) / static_cast<float>(count);
             VFWelfordParallelUpdate<T1>(x1Local, tmpMeanLocal, tmpVarLocal, i, welfordLen, scale);
@@ -142,10 +138,9 @@ private:
 
         float reduceScale = float(1.0) / static_cast<float>(elemNum);
         float scale = float(1.0) / static_cast<float>(parallelN);
-        VFWelfordParallelFinalize(
-            meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, parallelN, dichotomyAddPower,
-            dichotomyAddK, dichotomyAddLastNum, curInnerNumPerCore, welfordLoopTail, reduceScale, scale, count, eps,
-            welfordAlign);
+        VFWelfordParallelFinalize(meanLocal, rstdLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal, parallelN,
+                                  dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum, curInnerNumPerCore,
+                                  welfordLoopTail, reduceScale, scale, count, eps, welfordAlign);
         auto eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
         SetFlag<HardEvent::V_MTE2>(eventId);
         WaitFlag<HardEvent::V_MTE2>(eventId);
@@ -180,10 +175,10 @@ private:
         auto eventIDMte3ToVPing = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
         auto eventIDMte3ToVPong = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
 
-        __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor[curInnerNumPerCore].GetPhyAddr();
-        __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor[curInnerNumPerCore].GetPhyAddr();
-        __local_mem__ T2* gammaLocal = (__local_mem__ T2*)gammaTensor.GetPhyAddr();
-        __local_mem__ T2* betaLocal = (__local_mem__ T2*)betaTensor.GetPhyAddr();
+        __ubuf__ float* meanLocal = (__ubuf__ float*)meanTensor[curInnerNumPerCore].GetPhyAddr();
+        __ubuf__ float* rstdLocal = (__ubuf__ float*)rstdTensor[curInnerNumPerCore].GetPhyAddr();
+        __ubuf__ T2* gammaLocal = (__ubuf__ T2*)gammaTensor.GetPhyAddr();
+        __ubuf__ T2* betaLocal = (__ubuf__ T2*)betaTensor.GetPhyAddr();
         for (int64_t i = 0; i < loopNum; i++) {
             uint64_t inputGmOffset = inputBaseOffset + hwNum * rowsCount * i + elemNum * curNumPerCore;
             bool isPing = (i % BUFFER_NUM) == 0;
@@ -199,8 +194,8 @@ private:
             if (i > 0) {
                 WaitFlag<HardEvent::V_MTE2>(eventIDVToMte2);
             }
-            CopyGammaAndBeta2UB<T2>(
-                gammaGm[gmOffset], betaGm[gmOffset], gammaTensor, betaTensor, 1, rowsCount, hasGamma, hasBeta);
+            CopyGammaAndBeta2UB<T2>(gammaGm[gmOffset], betaGm[gmOffset], gammaTensor, betaTensor, 1, rowsCount,
+                                    hasGamma, hasBeta);
             if (i > 1) {
                 WaitFlag<HardEvent::MTE3_V>(isPing ? eventIDMte3ToVPing : eventIDMte3ToVPong);
             }
@@ -208,11 +203,10 @@ private:
             WaitFlag<HardEvent::MTE2_V>(isPing ? eventIDMte2ToVPing : eventIDMte2ToVPong);
             SetFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
-            __local_mem__ T1* xLocal = (__local_mem__ T1*)xPhase2Tensor[inputUbOffset].GetPhyAddr();
-            __local_mem__ T1* yOutLocal = (__local_mem__ T1*)yTensor[inputUbOffset].GetPhyAddr();
-            VFNormalizeAndSwishAlign<T1, T2>(
-                xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, rowsCount, reduceCount, activateSilu,
-                hasGamma, hasBeta);
+            __ubuf__ T1* xLocal = (__ubuf__ T1*)xPhase2Tensor[inputUbOffset].GetPhyAddr();
+            __ubuf__ T1* yOutLocal = (__ubuf__ T1*)yTensor[inputUbOffset].GetPhyAddr();
+            VFNormalizeAndSwishAlign<T1, T2>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, rowsCount,
+                                             reduceCount, activateSilu, hasGamma, hasBeta);
             SetFlag<HardEvent::V_MTE3>(isPing ? eventIDVToMte3Ping : eventIDVToMte3Pong);
             WaitFlag<HardEvent::V_MTE3>(isPing ? eventIDVToMte3Ping : eventIDVToMte3Pong);
             if (i < loopNum - 1) {
@@ -221,8 +215,8 @@ private:
             if (i < loopNum - BUFFER_NUM) {
                 SetFlag<HardEvent::V_MTE2>(isPing ? eventIDVToMte2Ping : eventIDVToMte2Pong);
             }
-            int32_t outputGmOffset =
-                outputBaseOffset + hwNum * (processSize / hwNumAlign) * i + elemNum * curNumPerCore;
+            int32_t outputGmOffset = outputBaseOffset + hwNum * (processSize / hwNumAlign) * i +
+                                     elemNum * curNumPerCore;
             CopySilu2Gm<T1>(siluGm[outputGmOffset], yTensor[inputUbOffset], rowsCount, hwNum);
             if (i < loopNum - BUFFER_NUM) {
                 SetFlag<HardEvent::MTE3_V>(isPing ? eventIDMte3ToVPing : eventIDMte3ToVPong);
@@ -260,10 +254,10 @@ private:
         auto eventIDVToMte2Pong = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_MTE2>());
         auto eventIDMte3ToVPing = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
         auto eventIDMte3ToVPong = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
-        __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor[curInnerNumPerCore].GetPhyAddr();
-        __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor[curInnerNumPerCore].GetPhyAddr();
-        __local_mem__ T2* gammaLocal = (__local_mem__ T2*)gammaTensor.GetPhyAddr();
-        __local_mem__ T2* betaLocal = (__local_mem__ T2*)betaTensor.GetPhyAddr();
+        __ubuf__ float* meanLocal = (__ubuf__ float*)meanTensor[curInnerNumPerCore].GetPhyAddr();
+        __ubuf__ float* rstdLocal = (__ubuf__ float*)rstdTensor[curInnerNumPerCore].GetPhyAddr();
+        __ubuf__ T2* gammaLocal = (__ubuf__ T2*)gammaTensor.GetPhyAddr();
+        __ubuf__ T2* betaLocal = (__ubuf__ T2*)betaTensor.GetPhyAddr();
         for (int64_t i = 0; i < loopNum; i++) { // for D
             int64_t copyLen = totalSize;
             uint64_t gammaOffset = gammaBaseOffset + i;
@@ -271,8 +265,8 @@ private:
             if (i > 0) {
                 WaitFlag<HardEvent::V_MTE2>(eventIDVToMte2);
             }
-            CopyGammaAndBeta2UB<T2>(
-                gammaGm[gammaOffset], betaGm[betaOffset], gammaTensor, betaTensor, 1, 1, hasGamma, hasBeta);
+            CopyGammaAndBeta2UB<T2>(gammaGm[gammaOffset], betaGm[betaOffset], gammaTensor, betaTensor, 1, 1, hasGamma,
+                                    hasBeta);
             SetFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIDMte2ToV);
             for (int64_t j = 0; j < innerLoopNum; j++) { // for HW
@@ -292,12 +286,11 @@ private:
                 if (extent > 1) {
                     WaitFlag<HardEvent::MTE3_V>(isPing ? eventIDMte3ToVPing : eventIDMte3ToVPong);
                 }
-                __local_mem__ T1* xLocal = (__local_mem__ T1*)xPhase2Tensor[inputUbOffset].GetPhyAddr();
-                __local_mem__ T1* yOutLocal = (__local_mem__ T1*)yTensor[inputUbOffset].GetPhyAddr();
+                __ubuf__ T1* xLocal = (__ubuf__ T1*)xPhase2Tensor[inputUbOffset].GetPhyAddr();
+                __ubuf__ T1* yOutLocal = (__ubuf__ T1*)yTensor[inputUbOffset].GetPhyAddr();
                 int32_t reduceCount = copyLen;
-                VFNormalizeAndSwishAlign<T1, T2>(
-                    xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, 1, copyLen, activateSilu, hasGamma,
-                    hasBeta);
+                VFNormalizeAndSwishAlign<T1, T2>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, yOutLocal, 1,
+                                                 copyLen, activateSilu, hasGamma, hasBeta);
                 SetFlag<HardEvent::V_MTE3>(isPing ? eventIDVToMte3Ping : eventIDVToMte3Pong);
                 WaitFlag<HardEvent::V_MTE3>(isPing ? eventIDVToMte3Ping : eventIDVToMte3Pong);
                 if (extent < loopNum * innerLoopNum - BUFFER_NUM) {

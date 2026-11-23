@@ -2,18 +2,28 @@
 
 ## 产品支持情况
 
-| 产品                                                     | 是否支持 |
-| :------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                   |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-| <term>Atlas 推理系列产品</term>    |     √    |
-| <term>Atlas 训练系列产品</term>    |     √    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：卷积的反向传播。根据输出掩码设置计算输入、权重和偏差的梯度。此函数支持1D、2D和3D卷积。   
+- 接口功能：卷积的反向传播。根据输出掩码设置计算输入、权重和偏差的梯度。此函数支持1D、2D和3D卷积。
 
 - 计算公式：
 
@@ -30,35 +40,35 @@
   $$
     W_{out}=\lfloor \frac{W_{in}+2*padding[2]-dilation[2] * (kernelSize[2] -1) -1}{stride[2]}+1 \rfloor
   $$
-  
-  卷积反向传播需要计算对卷积正向的输入张量 $x$（对应函数原型中的input）、卷积核权重张量 $w$ （对应函数原型中的weight）和偏置 $b$ 的梯度。 
+
+  卷积反向传播需要计算对卷积正向的输入张量 $x$（对应函数原型中的input）、卷积核权重张量 $w$ （对应函数原型中的weight）和偏置 $b$ 的梯度。
 
   - 对于 $x$ 的梯度 $\frac{\partial L}{\partial x}$（对应函数原型中的gradInput参数）：
-  
+
     $$
     \frac{\partial L}{\partial x_{n, c_{in}, i, j}} = \sum_{c_{out}=1}^{C_{out}} \sum_{p=1}^{k_H} \sum_{q=1}^{k_W} \frac{\partial L}{\partial y_{n, c_{out}, i-p, j-q}}\cdot w_{c_{out}, c_{in}, p, q}
     $$
-  
+
     其中，$L$ 为损失函数，$\frac{\partial L}{\partial y}$ 为输出张量 $y$ 对 $L$ 的梯度（对应函数原型中的gradOutput参数）。
-  
+
   - 对于 $w$ 的梯度 $\frac{\partial L}{\partial w}$（对应函数原型中的gradWeight参数）：
-  
+
     $$
     \frac{\partial L}{\partial w_{c_{out}, c_{in}, p, q}} = \sum_{n=1}^{N} \sum_{i=1}^{H_{out}} \sum_{j=1}^{W_{out}} x_{n, c_{in}, i \cdot s_H + p, j \cdot s_W + q} \cdot \frac{\partial L}{\partial y_{n, c_{out}, i, j}}
     $$
-  
+
   - 对于 $b$ 的梯度 $\frac{\partial L}{\partial b}$（对应函数原型中的gradBias参数）：
-  
+
     $$
     \frac{\partial L}{\partial b_{c_{out}}} = \sum_{n=1}^{N}       \sum_{i=1}^{H_{out}} \sum_{j=1}^{W_{out}} \frac{\partial L}{\partial y_{n, c_{out}, i, j}}
     $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnConvolutionBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvolutionBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnConvolutionBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConvolutionBackward”接口执行计算。
 
 ```cpp
-aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(  
+aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     const aclTensor     *gradOutput,
     const aclTensor     *input,
     const aclTensor     *weight,
@@ -79,10 +89,10 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
 ```
 
 ```cpp
-aclnnStatus aclnnConvolutionBackward(   
-    void                *workspace,   
-    uint64_t             workspaceSize,  
-    aclOpExecutor       *executor,  
+aclnnStatus aclnnConvolutionBackward(
+    void                *workspace,
+    uint64_t             workspaceSize,
+    aclOpExecutor       *executor,
     const aclrtStream    stream)
 ```
 
@@ -116,9 +126,9 @@ aclnnStatus aclnnConvolutionBackward(
       <td>gradOutput</td>
       <td>输入</td>
       <td>输出张量y对L的梯度。</td>
-      <td>  
+      <td>
        <ul><li>支持空Tensor。</li>
-       <li>数据类型与input、weight满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>和<a href="#约束说明" target="_blank">约束说明</a>）。</li>
+       <li>数据类型与input、weight满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>和<a href="#约束说明" target="_blank">约束说明</a>）。</li>
        <li>shape不支持broadcast，要求和input、weight满足卷积输入输出shape的推导关系。</li>
        <li>数据格式需要与input、gradInput一致。</li></ul>
       </td>
@@ -133,7 +143,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>公式中的x。</td>
       <td>
        <ul><li>支持空Tensor。</li>
-       <li>数据类型与gradOutput、weight满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推关系</a>和<a href="#约束说明" target="_blank">约束说明</a>）。</li>
+       <li>数据类型与gradOutput、weight满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>和<a href="#约束说明" target="_blank">约束说明</a>）。</li>
        <li>shape不支持broadcast，要求和gradOutput、weight满足卷积输入输出shape的推导关系。</li>
        <li>数据格式需要与gradOutput、gradInput一致。</li></ul>
       </td>
@@ -148,7 +158,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>公式中的w。</td>
       <td>
        <ul><li>支持空Tensor。</li>
-       <li>数据类型与gradOutput、input满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推关系</a>和<a href="#约束说明" target="_blank">约束说明</a>）。</li>
+       <li>数据类型与gradOutput、input满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推关系</a>和<a href="#约束说明" target="_blank">约束说明</a>）。</li>
        <li>shape不支持broadcast，要求和gradOutput、input满足卷积输入输出shape的推导关系。</li>
        <li>数据格式需要与gradWeight一致。</li></ul>
       </td>
@@ -215,7 +225,7 @@ aclnnStatus aclnnConvolutionBackward(
     <tr>
       <td>transposed</td>
       <td>输入</td>
-      <td>转置卷积使能标志位, 当其值为True时使能转置卷积。</td>
+      <td>转置卷积开启标志位，当其值为True时开启转置卷积。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -227,8 +237,8 @@ aclnnStatus aclnnConvolutionBackward(
       <td>输入</td>
       <td>反向传播过程中对于输出填充。</td>
       <td>
-       <ul><li>数组长度可以为weight维度减2，各维度的数值范围满足[0,stride对应维度数值)。</li>
-       <li>transposed为False场景下，要求每个元素值为0。</li></ul>
+        <ul><li>数组长度可以为weight维度减2，各维度的数值范围满足[0, max(stride对应维度数值, dilation对应维度数值))。</li>
+        <li>transposed为False场景下，要求每个元素值为0。</li></ul>
       </td>
       <td>INT64</td>
       <td>-</td>
@@ -251,7 +261,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>outputMask</td>
       <td>输入</td>
       <td>
-       <ul><li>输出掩码参数, 指定输出中是否包含输入、权重、偏差的梯度。</li>
+       <ul><li>输出掩码参数，指定输出中是否包含输入、权重、偏差的梯度。</li>
        <li>反向传播过程输出掩码参数为True对应位置的梯度。</li></ul>
       </td>
       <td>-</td>
@@ -265,7 +275,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>输入</td>
       <td>用于判断Cube单元应该使用哪种计算逻辑进行运算。</td>
       <td>
-       <ul><li>如果输入的数据类型存在<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>，该参数默认对互推导后的数据类型进行处理。</li>
+       <ul><li>如果输入的数据类型存在<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>，该参数默认对互推导后的数据类型进行处理。</li>
        <li>支持的枚举值如下：</li>
        <ul><li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
        <li>1：ALLOW_FP32_DOWN_PRECISION，允许将输入数据降精度计算。</li>
@@ -284,6 +294,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>
        <ul><li>支持空Tensor。</li>
        <li>数据类型与input保持一致。</li>
+       <li>shape必须与input一致；当input为空Tensor时，gradInput也必须使用相同的空shape。</li>
        <li>数据格式需要与input、gradOutput一致。</li></ul>
       </td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
@@ -338,11 +349,11 @@ aclnnStatus aclnnConvolutionBackward(
       <td>×</td>
     </tr>
    </tbody>
-  </table>  
+  </table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -361,8 +372,8 @@ aclnnStatus aclnnConvolutionBackward(
    <tbody>
 
    <tr>
-     <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
-     <td rowspan="2">161001</td>
+     <td >ACLNN_ERR_PARAM_NULLPTR</td>
+     <td >161001</td>
      <td>传入的gradOutput、input、weight、biasSizes、stride、padding、dilation、outputPadding、outputMask、求解gradInput、求解gradWeight、求解gradBias时是空指针。</td>
    </tr>
    <tr>
@@ -425,23 +436,29 @@ aclnnStatus aclnnConvolutionBackward(
        <td>executor</td>
        <td>输入</td>
        <td>op执行器，包含了算子计算流程。</td>
-       </tr>       
+       </tr>
        <tr>
        <td>stream</td>
        <td>输入</td>
        <td>指定执行任务的Stream。</td>
-       </tr> 
+       </tr>
     </tbody>
   </table>
 
 - **返回值：**
 
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
-  
+
 - 确定性计算
-  - aclnnConvolutionBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+  <!-- npu="A3,910b,910,310b" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas训练系列产品</term>：aclnnConvolutionBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
+  <!-- end id7 -->
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnConvolutionBackward默认确定性实现。
+  <!-- end id8 -->
 
 <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
   <col style="width: 150px">
@@ -452,9 +469,15 @@ aclnnStatus aclnnConvolutionBackward(
    <thead>
     <tr>
      <th>约束类型</th>
-     <th><term>Ascend 950PR/Ascend 950DT</term></th>
-     <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
-     <th><term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term></th>
+     <!-- npu="950" id9 -->
+     <th><term>Ascend 950PR&950DT系列产品</term></th>
+     <!-- end id9 -->
+     <!-- npu="A3,910b" id10 -->
+     <th><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></th>
+     <!-- end id10 -->
+     <!-- npu="910,310p" id11 -->
+     <th><term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term></th>
+     <!-- end id11 -->
    </tr>
    </thead>
    <tbody>
@@ -475,7 +498,7 @@ aclnnStatus aclnnConvolutionBackward(
      <th scope="row">gradOutput约束</th>
      <td>-</td>
      <td>
-        1d、2d和3d transposed=false场景，各个维度的大小应该大于等于1, 当input为空Tensor时，支持N、C、D、H、W维度为0。
+        1d、2d和3d transposed=false场景，各个维度的大小应该大于等于1,当input为空Tensor时，支持N、C、D、H、W维度为0。
      </td>
      <td>
         不支持空Tensor。
@@ -580,7 +603,7 @@ aclnnStatus aclnnConvolutionBackward(
    </tr>
    </tbody>
   </table>
-    
+
   - 公式一：
     $$
         (input_{dim} + pad_{dim} \times 2) \ge ((weight_{dim}  - 1) \times dilation_{dim} + 1)
@@ -590,7 +613,7 @@ aclnnStatus aclnnConvolutionBackward(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -785,7 +808,7 @@ int aclnnConvolutionBackwardTest(int32_t deviceId, aclrtStream &stream)
     std::unique_ptr<aclBoolArray, aclnnStatus (*)(const aclBoolArray *)> outMaskPtr(outMask, aclDestroyBoolArray);
     CHECK_FREE_RET(outMask != nullptr, return ACL_ERROR_INTERNAL_ERROR);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor *executor;
     // 调用aclnnConvolutionBackwardGetWorkspaceSize第一段接口
@@ -805,7 +828,7 @@ int aclnnConvolutionBackwardTest(int32_t deviceId, aclrtStream &stream)
     // 调用aclnnConvolutionBackward第二段接口
     ret = aclnnConvolutionBackward(workspaceAddr, workspaceSize, executor, stream);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvolutionBackward failed. ERROR: %d\n", ret); return ret);
-    // 4. （固定写法）同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
@@ -843,7 +866,7 @@ int aclnnConvolutionBackwardTest(int32_t deviceId, aclrtStream &stream)
 
 int main()
 {
-    // 1. （固定写法）device/stream初始化
+    // 1.（固定写法）device/stream初始化
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;

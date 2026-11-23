@@ -21,23 +21,20 @@
 using namespace MultiAddRmsNormDynQnt;
 
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
-class KernelMultiAddRmsNormDynamicQuantNormal : public KernelMultiAddRmsNormDynamicQuantBase<T, TILING_KEY, BUFFER_NUM>
-{
+class KernelMultiAddRmsNormDynamicQuantNormal
+    : public KernelMultiAddRmsNormDynamicQuantBase<T, TILING_KEY, BUFFER_NUM> {
 public:
-    __aicore__ inline KernelMultiAddRmsNormDynamicQuantNormal(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelMultiAddRmsNormDynamicQuantNormal(TPipe* pipe) { Ppipe = pipe; }
 
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
-        GM_ADDR y, GM_ADDR outScale1, GM_ADDR outScale2, GM_ADDR workspace,
-        const MultiAddRmsNormDynamicQuantTilingData* tiling)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR y1,
+                                GM_ADDR y2, GM_ADDR x, GM_ADDR y, GM_ADDR outScale1, GM_ADDR outScale2,
+                                GM_ADDR workspace, const MultiAddRmsNormDynamicQuantTilingData* tiling)
     {
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, smooth1, smooth2);
         this->InitOutGlobalTensors(y1, y2, x, y, outScale1, outScale2);
-        this->numRowsAligned = (this->rowStep + MultiAddRNDQ::ELEM_PER_BLK_FP32 - 1) / MultiAddRNDQ::ELEM_PER_BLK_FP32 * MultiAddRNDQ::ELEM_PER_BLK_FP32;
+        this->numRowsAligned = (this->rowStep + MultiAddRNDQ::ELEM_PER_BLK_FP32 - 1) / MultiAddRNDQ::ELEM_PER_BLK_FP32 *
+                               MultiAddRNDQ::ELEM_PER_BLK_FP32;
         this->ubAligned = (this->numLastDimAligned - this->numLastDim) >= ELEM_PER_BLK_FP16;
         /*
           UB = 3 * this->rowStep * alignedCol * sizeof(T)
@@ -63,9 +60,9 @@ public:
 
         LocalTensor<T> gammaLocal = weightBuf01.template Get<T>();
 
-        int32_t gmOffset = 0;
-        int32_t gmOffsetScale = 0;
-        int32_t elementCount = this->numLastDimAligned * this->rowStep;
+        uint64_t gmOffset = 0;
+        uint64_t gmOffsetScale = 0;
+        uint32_t elementCount = this->numLastDimAligned * this->rowStep;
 
         for (int32_t rowIdx = 0; rowIdx < rowMoveCnt - 1; ++rowIdx) {
             CopyInX1X2AndAddX1X2(gmOffset, this->rowStep, elementCount);
@@ -78,7 +75,7 @@ public:
             gmOffsetScale += this->rowStep;
         }
         {
-            elementCount = this->numLastDimAligned * this->rowTail_;
+            elementCount = static_cast<uint32_t>(this->numLastDimAligned * this->rowTail_);
             int32_t rowIdx = rowMoveCnt - 1;
             CopyInX1X2AndAddX1X2(gmOffset, this->rowTail_, elementCount);
             CopyOutX(gmOffset, this->rowTail_, elementCount);
@@ -90,7 +87,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyInX1X2AndAddX1X2(int32_t gmOffset, int32_t rowCount, int32_t elementCount)
+    __aicore__ inline void CopyInX1X2AndAddX1X2(uint64_t gmOffset, int32_t rowCount, uint32_t elementCount)
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
@@ -111,8 +108,8 @@ private:
         // 2. 将x1剩余的tensor相加
         for (int32_t i = 1; i < this->x1Num; ++i) {
             SetWaitFlag<HardEvent::V_MTE2>(HardEvent::V_MTE2);
-            DataCopyEx(
-                x1x2LocalIn[elementCount], this->x1GmList[i][gmOffset], this->numLastDim, rowCount, this->ubAligned);
+            DataCopyEx(x1x2LocalIn[elementCount], this->x1GmList[i][gmOffset], this->numLastDim, rowCount,
+                       this->ubAligned);
             SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
             auto xiLocal = x1x2LocalIn[elementCount];
             Cast(yLocalFp32, xiLocal, RoundMode::CAST_NONE, elementCount);
@@ -123,7 +120,7 @@ private:
         inRowsQue.FreeTensor(x1x2LocalIn);
     }
 
-    __aicore__ inline void CopyOutX(int32_t gmOffset, int32_t rowCount, int32_t elementCount)
+    __aicore__ inline void CopyOutX(uint64_t gmOffset, int32_t rowCount, uint32_t elementCount)
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<T> xOut = outRowsQue.template AllocTensor<T>();
@@ -138,7 +135,7 @@ private:
         outRowsQue.FreeTensor(x);
     }
 
-    __aicore__ inline void CopyOutY(int32_t gmOffset, int32_t rowCount, int32_t elementCount)
+    __aicore__ inline void CopyOutY(uint64_t gmOffset, int32_t rowCount, uint32_t elementCount)
     {
         LocalTensor<float> yLocal = xBufFp32.Get<float>();
         LocalTensor<T> yOut = outRowsQue.template AllocTensor<T>();
@@ -167,7 +164,7 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeRmsNorm(int32_t nums, int32_t elementCount, LocalTensor<T>& gammaLocal)
+    __aicore__ inline void ComputeRmsNorm(int32_t nums, uint32_t elementCount, LocalTensor<T>& gammaLocal)
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>(); // xLocalFp32 <-- x1 + x2
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
@@ -178,15 +175,14 @@ private:
         // reduce#1 for mean
         for (int32_t rid = 0; rid < nums; ++rid) {
             auto roundOffset = rid * this->numLastDimAligned;
-            float squareSumTemp =
-                ReduceSumHalfInterval(yLocalFp32[roundOffset], this->numLastDim); // aveLocalTemp <-- E(x**2)
+            float squareSumTemp = ReduceSumHalfInterval(yLocalFp32[roundOffset],
+                                                        this->numLastDim); // aveLocalTemp <-- E(x**2)
             float rstdLocalTemp = 1 / sqrt(squareSumTemp * this->aveNum + this->eps);
             event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
             SetFlag<HardEvent::S_V>(eventSV);
             WaitFlag<HardEvent::S_V>(eventSV);
-            Muls(
-                xLocalFp32[roundOffset], xLocalFp32[roundOffset], rstdLocalTemp,
-                this->numLastDim); // xLocalFp32 <- x * rstd
+            Muls(xLocalFp32[roundOffset], xLocalFp32[roundOffset], rstdLocalTemp,
+                 this->numLastDim); // xLocalFp32 <- x * rstd
         }
         PipeBarrier<PIPE_V>();
 
@@ -200,7 +196,7 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void ComputeDynamicQuant(int32_t nums, int32_t elementCount)
+    __aicore__ inline void ComputeDynamicQuant(int32_t nums, uint32_t elementCount)
     {
         if (!this->smooth1Exist) {
             ComputeZeroDynamicQuant(nums, elementCount);
@@ -211,7 +207,7 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeDualDynamicQuant(int32_t nums, int32_t elementCount)
+    __aicore__ inline void ComputeDualDynamicQuant(int32_t nums, uint32_t elementCount)
     {
         LocalTensor<float> scaleLocal = scalesBuf.Get<float>();
         LocalTensor<float> scale1Local = scaleLocal[0];
@@ -248,12 +244,10 @@ private:
         PipeBarrier<PIPE_V>();
         SetDeqScale((half)1.000000e+00f);
         PipeBarrier<PIPE_V>();
-        Cast(
-            yLocalFp32.ReinterpretCast<half>(), yLocalFp32.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-            elementCount);
-        Cast(
-            xLocalFp32.ReinterpretCast<half>(), xLocalFp32.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
-            elementCount);
+        Cast(yLocalFp32.ReinterpretCast<half>(), yLocalFp32.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
+             elementCount);
+        Cast(xLocalFp32.ReinterpretCast<half>(), xLocalFp32.ReinterpretCast<int32_t>(), RoundMode::CAST_NONE,
+             elementCount);
         PipeBarrier<PIPE_V>();
         Cast(outQuant01, yLocalFp32.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, elementCount);
         Cast(outQuant02, xLocalFp32.ReinterpretCast<half>(), RoundMode::CAST_TRUNC, elementCount);
@@ -261,7 +255,7 @@ private:
         outRowsQue.EnQue(zLocalFp32);
     }
 
-    __aicore__ inline void CopyOut(int32_t gmOffset, int32_t gmOffsetScale, int32_t rowCount)
+    __aicore__ inline void CopyOut(uint64_t gmOffset, uint64_t gmOffsetScale, int32_t rowCount)
     {
         LocalTensor<int8_t> outY12 = outRowsQue.template DeQue<int8_t>();
         LocalTensor<float> scaleLocal = scalesBuf.Get<float>();
@@ -279,9 +273,8 @@ private:
         outRowsQue.FreeTensor(outY12);
     }
 
-    __aicore__ inline void ScaleTensor(
-        LocalTensor<float>& srcTensor, LocalTensor<float>& tmpTensor, LocalTensor<float>& scaleTensor, int32_t size,
-        int32_t nums)
+    __aicore__ inline void ScaleTensor(LocalTensor<float>& srcTensor, LocalTensor<float>& tmpTensor,
+                                       LocalTensor<float>& scaleTensor, uint32_t size, int32_t nums)
     {
         float maxTemp;
         float scaleTemp;
@@ -294,7 +287,7 @@ private:
             eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventVS);
             WaitFlag<HardEvent::V_S>(eventVS);
-            
+
             maxTemp = tmpTensor[rid * this->numLastDimAligned].GetValue(0); // Reduce
             scaleTemp = SafeDiv(DYNAMIC_QUANT_DIVIDEND, maxTemp);
             scaleTensor.SetValue(rid, 1 / scaleTemp);
@@ -306,7 +299,7 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeZeroDynamicQuant(int32_t nums, int32_t elementCount)
+    __aicore__ inline void ComputeZeroDynamicQuant(int32_t nums, uint32_t elementCount)
     {
         LocalTensor<float> scaleLocal = scalesBuf.Get<float>();
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>(); // xLocalFp32 <-- RmsNorm(x)
@@ -320,7 +313,7 @@ private:
         outRowsQue.EnQue(yLocal);
     }
 
-    __aicore__ inline void ComputeSoleDynamicQuant(int32_t nums, int32_t elementCount)
+    __aicore__ inline void ComputeSoleDynamicQuant(int32_t nums, uint32_t elementCount)
     {
         LocalTensor<float> scaleLocal = scalesBuf.Get<float>();
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>(); // xLocalFp32 <-- y

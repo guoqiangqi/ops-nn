@@ -2,27 +2,37 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    ×     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品</term>                             |    ×    |
-| <term>Atlas 训练系列产品</term>                              |    ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：量化矩阵乘和Gelu计算融合。
 - 计算公式：
 
-  - x1Scale， bias INT32（此场景无offset）：
+  - x1Scale，bias INT32（此场景无offset）：
 
     $$
     qbmmout = (x1@x2 + bias) * x2Scale * x1Scale
     $$
 
-  - x1Scale， bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
+  - x1Scale，bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
 
     $$
     qbmmout = x1@x2 * x2scale * x1Scale + bias
@@ -50,7 +60,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFusedQuantMatmulWeightNzGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedQuantMatmulWeightNz”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnFusedQuantMatmulWeightNzGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedQuantMatmulWeightNz”接口执行计算。
 
 ```c++
 aclnnStatus aclnnFusedQuantMatmulWeightNzGetWorkspaceSize(
@@ -108,9 +118,9 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>x1</td>
         <td>输入</td>
         <td>公式中的输入x1。</td>
-        <td> 
+        <td>
           <ul>
-            <li>仅最后m和k轴转置情况下支持<a href="../../../docs/zh/context/非连续的Tensor.md">非连续的Tensor</a>，其他轴方向不支持非连续的Tensor。</li>
+            <li>仅最后m和k轴转置情况下支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>，其他轴方向不支持非连续的Tensor。</li>
             <li>最后一维大小不能超过65535。</li>
           </ul>
         </td>
@@ -228,7 +238,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>groupSizeOptional</td>
         <td>输入</td>
         <td>用于输入m、n、k方向上的量化分组大小。</td>
-        <td>预留参数，当前版本不支持，需要传入nullptr。</td>
+        <td>预留参数，当前版本不支持，建议传入0。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -268,8 +278,8 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1083px"><colgroup>
   <col style="width: 251px">
@@ -286,7 +296,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_NULLPTR</td>
       <td rowspan="1">161001</td>
-      <td>传入的x1、x2、x1Scale、x2Scale或out是空指针。</td>
+      <td>传入的x1、x2、x1Scale、x2Scale、out或fusedOpType是空指针。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
@@ -348,13 +358,17 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnFusedQuantMatmulWeightNz默认确定性实现。
-  
+
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnFusedQuantMatmulWeightNz默认确定性实现。
+
+  <!-- end id7 -->
+
 - 输入和输出支持以下数据类型组合：
 
   | x1                        | x2                        | x1Scale     | x2Scale         | x2OffsetOptional    | yScaleOptional   | biasOptional         | yOffsetOptional    | out                                    |
@@ -363,8 +377,8 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
   | INT8                      | INT8                      | FLOAT32     | FLOAT32         | null        | null     | null/INT32/FLOAT16/FLOAT32    | null       | FLOAT16               |
   | INT4/INT32                | INT4/INT32                | FLOAT32     | FLOAT32/BFLOAT16| null        | null     | null/INT32/BFLOAT16/FLOAT32   | null       | BFLOAT16              |
   | INT4/INT32                | INT4/INT32                | FLOAT32     | FLOAT32         | null        | null     | null/INT32/FLOAT16/FLOAT32    | null       | FLOAT16               |
-  
-- 当前接口支持x1 pertoken量化和x2 perchannel/pertensor量化，不同的[量化模式](../../../docs/zh/context/量化介绍.md)支持的x1、 x2、x1Scale和x2Scale的输入dtype组合约束为：
+
+- 当前接口支持x1 pertoken量化和x2 perchannel/pertensor量化，不同的[量化模式](../../../docs/zh/context/quant_mode_introduction.md)支持的x1、x2、x1Scale和x2Scale的输入dtype组合约束为：
   - x1数据类型支持INT8、INT32、INT4。
     - 当数据类型为INT32、INT4时，为INT4量化场景：
       - 当前仅支持ND输入。
@@ -372,13 +386,12 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
       - 要求x1内轴为偶数。
     - 当数据类型为INT32时，每个INT32数据存放8个INT4数据，对应维度表示：（batch，m，k // 8），要求k为8的倍数。
   - x2数据类型支持INT8、INT32、INT4。
-    - 该接口仅支持x2为NZ格式，此时x2是NZ格式时，k、n不能为1。
+    - 该接口仅支持x2为NZ格式，此时k、n不能为1。
     - 数据类型为INT32时，每个INT32数据存放8个INT4数据。
     - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
-    - AI处理器亲和数据排布格式下，shape支持4~8维。
-      - 转置时维度为：（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32， n0 = 16， x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1。
-      - 不转置时维度为：（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1。
-      - 可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口完成输入Format从ND到AI处理器亲和数据排布格式的转换。
+    - x2按逻辑shape声明，维度为2~6。不转置时为（batch，k，n），转置时为（batch，n，k），batch可不存在。数据格式为NZ。不要把NZ内部块排布当作入参shape。
+      - 内部存储才是4~8维。不转置时为（batch，n1，k1，k0，n0），其中k0 = 16，n0 = 32，ceil（k / 16） = k1；转置时为（batch，k1，n1，n0，k0），其中k0 = 32，n0 = 16，ceil（k / 32） = k1。
+      - 可使用aclnnCalculateMatmulWeightSizeV2接口以及aclnnTransMatmulWeight接口，把原始ND数据转换成上述内部排布。入参仍声明逻辑shape，并设置format为NZ。
   - x1Scale约束如下：
     - shape支持1维，形状为（m,），数据类型支持FLOAT32。
   - x2Scale的约束如下：
@@ -391,9 +404,12 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
+<!-- npu="A3,910b" id8 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+<!-- end id8 -->
+
 x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
 
   ```Cpp
@@ -569,7 +585,7 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
       int64_t groupSize = 0;
       const char fusedOpType[] = "gelu_tanh";
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       void* workspaceAddr = nullptr;
@@ -609,7 +625,7 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
       ret = aclnnFusedQuantMatmulWeightNz(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedQuantMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -629,7 +645,7 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
 
   int main()
   {
-      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;
@@ -640,4 +656,3 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
       return 0;
   }
   ```
-  

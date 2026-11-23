@@ -13,46 +13,32 @@
  * \brief mse_loss_grad def
  */
 
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
-namespace ops{
-static const std::vector<ge::DataType> dataType = {
-    ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT   
-};
+namespace ops {
+static const std::vector<ge::DataType> dataType = {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT};
 
-static const std::vector<ge::Format> dataFormat = {
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-};
+static const std::vector<ge::Format> dataFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
 class MseLossGrad : public OpDef {
 public:
     explicit MseLossGrad(const char* name) : OpDef(name)
     {
-        this->Input("predict")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat);
-        this->Input("label")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat);
-        this->Input("dout")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat);
-        this->Output("y")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat);
+        this->Input("predict").ParamType(REQUIRED).DataType(dataType).Format(dataFormat);
+        this->Input("label").ParamType(REQUIRED).DataType(dataType).Format(dataFormat);
+        this->Input("dout").ParamType(REQUIRED).DataType(dataType).Format(dataFormat);
+        this->Output("y").ParamType(REQUIRED).DataType(dataType).Format(dataFormat);
         this->Attr("reduction").AttrType(OPTIONAL).String("mean");
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "mse_loss_grad_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+            .PrecisionReduceFlag(false);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
     }
 };
 

@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -45,6 +45,7 @@ string(APPEND OPS_NN_CXX_FLAGS " -Wshadow")
 string(APPEND OPS_NN_CXX_FLAGS " -Wformat=2")
 string(APPEND OPS_NN_CXX_FLAGS " -fno-common")
 string(APPEND OPS_NN_CXX_FLAGS " -fPIC")
+string(APPEND OPS_NN_CXX_FLAGS " -Wno-error=deprecated-declarations")
 if(NOT "${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang")
   if(ENABLE_ASAN)
     string(APPEND OPS_NN_CXX_FLAGS " -Wno-error")
@@ -61,15 +62,17 @@ if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   if(EXISTS "${ASCEND_CANN_PACKAGE_PATH}/${SYSTEM_PREFIX}/tikcpp/ascendc_kernel_cmake")
     find_package(ASC REQUIRED HINTS ${ASCEND_CANN_PACKAGE_PATH}/${SYSTEM_PREFIX}/tikcpp/ascendc_kernel_cmake)
     list(APPEND CMAKE_MODULE_PATH ${ASCEND_CANN_PACKAGE_PATH}/include/ge/cmake)
-    find_package(GenerateEsPackage MODULE QUIET)
-    if(NOT GenerateEsPackage_FOUND)
-      message("")
-      message("================================================================")
-      message(" GenerateEsPackage package not found!")
-      message("================================================================")
-      message("Refer to the \"Operator Invocation\" chapter (environment preparation section) in the README and update the toolkit package to the latest version.")
-      message("")
-      message(FATAL_ERROR "Build terminated: Missing required dependency package GenerateEsPackage.")
+    if(NOT ENABLE_OP_KERNEL)
+      find_package(GenerateEsPackage MODULE QUIET)
+      if(NOT GenerateEsPackage_FOUND)
+        message("")
+        message("================================================================")
+        message(" GenerateEsPackage package not found!")
+        message("================================================================")
+        message("Refer to the \"Operator Invocation\" chapter (environment preparation section) in the README and update the toolkit package to the latest version.")
+        message("")
+        message(FATAL_ERROR "Build terminated: Missing required dependency package GenerateEsPackage.")
+      endif()
     endif()
   else()
     find_package(ASC REQUIRED HINTS ${ASCEND_CANN_PACKAGE_PATH}/compiler/tikcpp/ascendc_kernel_cmake)

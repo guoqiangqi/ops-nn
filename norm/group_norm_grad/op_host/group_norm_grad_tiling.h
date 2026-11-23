@@ -31,32 +31,32 @@
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(GroupNormGradTilingData)
-TILING_DATA_FIELD_DEF(uint32_t, Tiling_key);               // 0
-TILING_DATA_FIELD_DEF(uint32_t, N);                        // 1
-TILING_DATA_FIELD_DEF(uint32_t, C);                        // 2
-TILING_DATA_FIELD_DEF(uint32_t, HXW);                      // 3
-TILING_DATA_FIELD_DEF(uint32_t, G);                        // 4
-TILING_DATA_FIELD_DEF(uint32_t, NXG);                      // 5
-TILING_DATA_FIELD_DEF(uint32_t, C_G);                      // 6
-TILING_DATA_FIELD_DEF(uint32_t, task_num_per_core);        // 7
-TILING_DATA_FIELD_DEF(uint32_t, task_num_per_tail_core);   // 8
-TILING_DATA_FIELD_DEF(uint32_t, tail_core);                // 9
-TILING_DATA_FIELD_DEF(uint32_t, mode1_ub_cap_C_num);       // 10
-TILING_DATA_FIELD_DEF(uint32_t, mode1_ub_iter_C_num);      // 11
-TILING_DATA_FIELD_DEF(uint32_t, mode1_ub_tail_C_num);      // 12
-TILING_DATA_FIELD_DEF(uint32_t, mode2_ub_capacity_ele);    // 13
-TILING_DATA_FIELD_DEF(uint32_t, mode2_ub_iteration_num);   // 14
-TILING_DATA_FIELD_DEF(uint32_t, mode2_ub_tail_num);        // 15
-TILING_DATA_FIELD_DEF(uint32_t, workSpaceSize);            // 16
-TILING_DATA_FIELD_DEF(uint32_t, stage2CoreUsed);           // 17
-TILING_DATA_FIELD_DEF(uint32_t, castEleNum);               // 18
-TILING_DATA_FIELD_DEF(uint32_t, tailCastNum);              // 19
-TILING_DATA_FIELD_DEF(uint32_t, coreBatchParts);           // 20
-TILING_DATA_FIELD_DEF(uint32_t, coreBatchPartsTailRepeat); // 21
-TILING_DATA_FIELD_DEF(uint32_t, repeatTime4Stage2);        // 22
-TILING_DATA_FIELD_DEF(int32_t, dx_is_require);             // 23
-TILING_DATA_FIELD_DEF(int32_t, dgamma_is_require);         // 24
-TILING_DATA_FIELD_DEF(int32_t, dbeta_is_require);          // 25
+TILING_DATA_FIELD_DEF(uint64_t, Tiling_key);               // 0
+TILING_DATA_FIELD_DEF(uint64_t, N);                        // 1
+TILING_DATA_FIELD_DEF(uint64_t, C);                        // 2
+TILING_DATA_FIELD_DEF(uint64_t, HXW);                      // 3
+TILING_DATA_FIELD_DEF(uint64_t, G);                        // 4
+TILING_DATA_FIELD_DEF(uint64_t, NXG);                      // 5
+TILING_DATA_FIELD_DEF(uint64_t, C_G);                      // 6
+TILING_DATA_FIELD_DEF(uint64_t, task_num_per_core);        // 7
+TILING_DATA_FIELD_DEF(uint64_t, task_num_per_tail_core);   // 8
+TILING_DATA_FIELD_DEF(uint64_t, tail_core);                // 9
+TILING_DATA_FIELD_DEF(uint64_t, mode1_ub_cap_C_num);       // 10
+TILING_DATA_FIELD_DEF(uint64_t, mode1_ub_iter_C_num);      // 11
+TILING_DATA_FIELD_DEF(uint64_t, mode1_ub_tail_C_num);      // 12
+TILING_DATA_FIELD_DEF(uint64_t, mode2_ub_capacity_ele);    // 13
+TILING_DATA_FIELD_DEF(uint64_t, mode2_ub_iteration_num);   // 14
+TILING_DATA_FIELD_DEF(uint64_t, mode2_ub_tail_num);        // 15
+TILING_DATA_FIELD_DEF(uint64_t, workSpaceSize);            // 16
+TILING_DATA_FIELD_DEF(uint64_t, stage2CoreUsed);           // 17
+TILING_DATA_FIELD_DEF(uint64_t, castEleNum);               // 18
+TILING_DATA_FIELD_DEF(uint64_t, tailCastNum);              // 19
+TILING_DATA_FIELD_DEF(uint64_t, coreBatchParts);           // 20
+TILING_DATA_FIELD_DEF(uint64_t, coreBatchPartsTailRepeat); // 21
+TILING_DATA_FIELD_DEF(uint64_t, repeatTime4Stage2);        // 22
+TILING_DATA_FIELD_DEF(uint64_t, dx_is_require);            // 23
+TILING_DATA_FIELD_DEF(uint64_t, dgamma_is_require);        // 24
+TILING_DATA_FIELD_DEF(uint64_t, dbeta_is_require);         // 25
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(GroupNormGrad, GroupNormGradTilingData)
@@ -185,12 +185,12 @@ struct GroupNormGradCompileInfo {
 
 struct TilingCalculationParameters {
     uint32_t tilingKey = -1;
-    uint32_t n = 0;
-    uint32_t c = 0;
-    uint32_t hxw = 0;
-    uint32_t g = 0;
-    uint32_t nxg = 0;
-    uint32_t channelPerGroup = 0;
+    uint64_t n = 0;
+    uint64_t c = 0;
+    uint64_t hxw = 0;
+    uint64_t g = 0;
+    uint64_t nxg = 0;
+    uint64_t channelPerGroup = 0;
     uint32_t taskNumPerCore = 0;
     uint32_t taskNumPerTailCore = 0;
     uint32_t tailCore = 0;
@@ -201,17 +201,73 @@ struct TilingCalculationParameters {
     uint32_t mode2UbCapacityEle = 0;
     uint32_t mode2UbIterationNum = 0;
     uint32_t mode2UbTailNum = 0;
-    uint32_t workSpaceSize = 0;
+    uint64_t workSpaceSize = 0;
     uint32_t stage2CoreUsed = 0;
     uint32_t castEleNum = 0;
     uint32_t tailCastNum = 0;
     uint32_t coreBatchParts = 0;
     uint32_t coreBatchPartsTailRepeat = 0;
-    uint32_t repeatTime4Stage2 = 0;
+    uint64_t repeatTime4Stage2 = 0;
     uint32_t coreNumUsed = 0;
     bool dxIsRequire = true;
     bool dgammaIsRequire = true;
     bool dbetaIsRequire = true;
+};
+
+// TilingKey 的 dtype 组合后缀，供各 regbase tiling 模板复用
+enum class GNGDtypeKey : int { FLOAT_FLOAT = 1, HALF_HALF = 2, BF16_BF16 = 3, HALF_FLOAT = 4, BF16_FLOAT = 5 };
+
+// regbase 各 tiling 模板共享的公共参数，由基类统一解析填充
+struct ParamsGroupNormGrad {
+    uint32_t coreNum = 0;                     // AIV 核数
+    uint64_t ubSizePlatForm = 0;              // 平台 UB 大小
+    uint32_t vectorLen = 0;                   // 矢量寄存器长度(fp32 元素数)
+    uint32_t blockSize = 0;                   // UB 搬运对齐块大小
+    uint32_t sysWorkspaceSize = 0;            // 系统 workspace 大小
+    int64_t N = 0;                            // x/dy 的 N 维
+    int64_t C = 0;                            // x/dy 的 C 维
+    int64_t G = 0;                            // num_groups
+    int64_t CPerG = 0;                        // C / G
+    int64_t HxW = 1;                          // 空间维乘积
+    ge::DataType tTypeStr = ge::DT_UNDEFINED; // T type: x, dy, dx
+    ge::DataType uTypeStr = ge::DT_UNDEFINED; // U type: mean, rstd, gamma, dgamma, dbeta
+    bool isRegBase = false;
+    bool dxIsRequire = true;
+    bool dgammaIsRequire = true;
+    bool dbetaIsRequire = true;
+};
+
+// group_norm_grad regbase 模板 tiling 公共基类：
+// 仅内置公共参数 commonParams 与方法默认实现（参考 layer_norm_grad_v3 的 TilingBase 形态），
+// 不内置任何模板私有成员；各 regbase tiling 模板（empty/mix 及后续新增）继承本类，
+// 由注册路由机制按优先级调度
+class GroupNormGradTilingBase : public Ops::NN::Optiling::TilingBaseClass {
+public:
+    explicit GroupNormGradTilingBase(gert::TilingContext* context) : TilingBaseClass(context) {}
+    ~GroupNormGradTilingBase() override = default;
+    ParamsGroupNormGrad commonParams;
+
+protected:
+    // 1、获取INPUT/OUTPUT/ATTR信息（公共骨架，子类按需 override）
+    ge::graphStatus GetShapeAttrsInfo() override;
+    // 2、获取平台信息（从 compileInfo 统一取值填充 commonParams）
+    ge::graphStatus GetPlatformInfo() override;
+    // 3、模板能力自判（默认恒 true，特殊条件场景由子类 override）
+    bool IsCapable() override;
+    // 4、计算数据切分TilingData
+    ge::graphStatus DoOpTiling() override;
+    // 5、计算高阶API的TilingData
+    ge::graphStatus DoLibApiTiling() override;
+    // 6、计算TilingKey
+    uint64_t GetTilingKey() const override;
+    // 7、计算Workspace大小
+    ge::graphStatus GetWorkspaceSize() override;
+    // 8、保存Tiling数据
+    ge::graphStatus PostTiling() override;
+    // 公共输入校验（默认严格版：要求所有维度大于等于1；空tensor等宽松场景由子类 override）
+    virtual ge::graphStatus InputCheck(gert::Shape& dyShape);
+    // 公共参数校验（默认严格版；C为0等宽松场景由子类 override）
+    virtual ge::graphStatus ParamsCheck();
 };
 
 } // namespace optiling

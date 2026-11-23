@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -17,16 +17,18 @@
 #define QUANT_BATCH_MATMUL_V3_TILING_BASE_H
 #include <memory>
 #include <set>
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "quant_batch_matmul_v3_compile_info.h"
 #include "op_host/tiling_base.h"
 #include "op_cache_tiling.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 
 namespace optiling {
 
 constexpr uint64_t BASIC_ALIGN_16 = 16;
+constexpr uint64_t HIF4_SCALE_BYTES = 4UL;
 
 // QuantBatchMatmulV4 input index
 constexpr uint32_t X1_INDEX_V4 = 0;
@@ -53,12 +55,12 @@ constexpr uint32_t X2_TABLE_INDEX_V4 = 9;
  */
 struct QuantBatchMatmulInfo {
 public:
-    uint64_t GetMatmulApiMSize() const;  // mm api单次计算的M
+    uint64_t GetMatmulApiMSize() const; // mm api单次计算的M
     uint64_t GetTotalMatmulApiMSize(uint64_t baseM) const;
     uint64_t GetTotalBaseMCnt(uint64_t baseM) const;
-    void Reset();  // 新增数据成员要修改Reset函数
+    void Reset(); // 新增数据成员要修改Reset函数
 
-    bool initFlag = false;  // 避免重复解析flag
+    bool initFlag = false; // 避免重复解析flag
     bool transA = false;
     bool transB = false;
     bool hasBias = false;
@@ -96,6 +98,9 @@ public:
     bool isMxPerGroup = false;
     bool isPerBlock = false;
     bool isPerBlockPerToken = false;
+    bool isHif4PerGroup = false;
+    bool isMxA8W4 = false;
+    bool isX2PerGroup = false;
     bool isLut = false;
     int64_t outDtype = 0L;
     uint32_t libApiWorkSpaceSize = 0U;
@@ -106,7 +111,8 @@ public:
     uint64_t groupSizeN = 0UL;
     uint64_t x2TableKSize = 0UL;
     uint64_t x2TableNSize = 0UL;
-    const char *opName = nullptr;
+    const char* opName = nullptr;
+    ge::Format scaleFormat = ge::FORMAT_ND;
     ge::Format aFormat = ge::FORMAT_ND;
     ge::Format bFormat = ge::FORMAT_ND;
     ge::Format cFormat = ge::FORMAT_ND; // 新增数据成员要修改Reset函数
@@ -127,11 +133,14 @@ enum class BasicQuantMode : uint32_t {
     MX_PERGROUP_MODE = 0x1U << 3,
     PERBLOCK_MODE = 0x1U << 4,
     PERGROUP_MODE = 0x1U << 5,
+    HIF4_PERGROUP_MODE = 0x1U << 6,
 };
+
+void ResetQuantBatchMatmulV3InputParams();
 
 class QuantBatchMatmulV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit QuantBatchMatmulV3TilingBase(gert::TilingContext *context, bool isTilingOut);
+    explicit QuantBatchMatmulV3TilingBase(gert::TilingContext* context, bool isTilingOut);
     ~QuantBatchMatmulV3TilingBase() override = default;
 
 protected:
@@ -150,61 +159,70 @@ protected:
     // mc2使用的直接接口：begin
     virtual const gert::Shape GetX1Shape(const size_t index);
     virtual const gert::Shape GetX2Shape(const size_t index);
-    virtual const gert::Shape &GetScaleShape(const size_t index);
-    virtual const gert::StorageShape *GetPertokenShape(const size_t index);
-    virtual const gert::StorageShape *GetBiasShape(const size_t index);
+    virtual const gert::Shape& GetScaleShape(const size_t index);
+    virtual const gert::StorageShape* GetPertokenShape(const size_t index);
+    virtual const gert::StorageShape* GetBiasShape(const size_t index);
     virtual bool AnalyzeInputs();
     // mc2使用的直接接口：end
 
     virtual bool GetUbDequantExtreSpace();
     virtual ge::graphStatus CalcUbTiling();
     virtual bool CheckDtype() const;
-    virtual bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape* biasShape,
-                            const gert::StorageShape* pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const;
+    virtual bool CheckShape(const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
+                            const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const;
 
     virtual ge::graphStatus CheckContext();
     virtual bool AnalyzeDtype();
     virtual bool AnalyzeAttrs();
     void SetFormat();
-    bool SetQuantMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape);
-    bool SetX1QuantMode(BasicQuantMode &x1QuantMode, bool isFp8Hif8Input, const gert::StorageShape *pertokenShape);
-    bool SetX2QuantMode(BasicQuantMode &x2QuantMode, bool isFp8Hif8Input, const gert::Shape& scaleShape);
+    bool SetQuantMode(const gert::Shape& scaleShape, const gert::StorageShape* pertokenShape);
+    bool SetX1QuantMode(BasicQuantMode& x1QuantMode, bool isFp8Hif8Input, const gert::StorageShape* pertokenShape);
+    bool SetX2QuantMode(BasicQuantMode& x2QuantMode, bool isFp8Hif8Input, const gert::Shape& scaleShape);
+    bool IsX2PerGroupScale(const gert::Shape& scaleShape) const;
     std::string QuantModeMapToString(const std::vector<BasicQuantMode>& quantModeList) const;
     bool IsMicroScaling() const;
+    bool IsHif4Scale() const;
     std::string QuantModeToString(BasicQuantMode quantMode) const;
-    uint64_t GetBatchSize(const gert::Shape &shape) const;
-    bool InferOutBatchDim(const gert::Shape &x1Shape, const gert::Shape &x2Shape);
+    uint64_t GetBatchSize(const gert::Shape& shape) const;
+    bool InferOutBatchDim(const gert::Shape& x1Shape, const gert::Shape& x2Shape);
     int8_t CheckFusionBatchA(const gert::Shape& x1Shape, const gert::Shape& x2Shape,
                              const gert::StorageShape* biasShape, uint64_t fusedDimValue) const;
     bool CheckOutputShapeAvailable() const;
     bool ReCalcGroupSize(uint64_t& groupSize, uint64_t inputSize, uint64_t scaleSize, const char* dimensionName);
-    bool AnalyzeGroupInfo(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape);
-    void AnalyzeBatchInfo(const gert::Shape &oriShapeA, const gert::Shape &oriShapeB);
+    bool AnalyzeGroupInfo(const gert::Shape& scaleShape, const gert::StorageShape* pertokenShape);
+    bool AnalyzeMxGroupInfo(const gert::Shape& scaleShape, const gert::Shape& pertoken, size_t pertokenShapeLen,
+                            size_t scaleShapeLen);
+    bool AnalyzeHif4GroupInfo(const gert::Shape& scaleShape, const gert::Shape& pertoken, size_t pertokenShapeLen,
+                              size_t scaleShapeLen);
+    void AnalyzeBatchInfo(const gert::Shape& oriShapeA, const gert::Shape& oriShapeB);
     void DoBatchFusion(uint64_t fusedDimValue);
     bool CheckShapeInRangeForMandtoryInputs(size_t x1ShapeLen, size_t x2ShapeLen) const;
     bool CheckShape4WeightNz() const;
-    bool CheckStorageShape4WeightNz(const gert::Shape &x2StorageShape, size_t &x2StorageDim) const;
+    bool CheckStorageShape4WeightNz(const gert::Shape& x2StorageShape, size_t& x2StorageDim) const;
     bool CheckStorageShape4WeightNzDimAlignment(uint64_t innerDim, uint64_t outerDim, uint64_t x2StorageLastThirdDim,
-        uint64_t x2StorageLastFourthDim) const;
-    void SetTransAttr(QuantBatchMatmulV3Trans &trans) const;
+                                                uint64_t x2StorageLastFourthDim) const;
+    void SetTransAttr(QuantBatchMatmulV3Trans& trans) const;
     virtual bool SetPlatformInfoForTiling();
+    virtual const char* GetDefaultOpName() const;
 
-    template<typename T>
-    inline bool CheckNumberIsValid(const T &num, const std::string &opName, const std::string &description) const {
+    template <typename T>
+    inline bool CheckNumberIsValid(const T& num, const std::string& opName, const std::string& description) const
+    {
         if (num > static_cast<uint64_t>(INT32_MAX)) {
-            OP_LOGW(opName.c_str(), "%s size is greater than INT32_MAX or less than 0, num:%s",
-                        description.c_str(), std::to_string(num).c_str());
+            OP_LOGW(opName.c_str(), "%s size is greater than INT32_MAX or less than 0, num:%s", description.c_str(),
+                    std::to_string(num).c_str());
             return true;
         }
         return false;
     };
 
     // 需要对齐16的参数需要判断是否大于floorAlign(uint32_max, 16)
-    template<typename T>
-    inline bool CheckNumberIsValid2(const T &num, const std::string &opName, const std::string &description) const {
+    template <typename T>
+    inline bool CheckNumberIsValid2(const T& num, const std::string& opName, const std::string& description) const
+    {
         if (num > ops::FloorAlign(static_cast<uint64_t>(INT32_MAX), BASIC_ALIGN_16)) {
             OP_LOGW(opName.c_str(), "%s size is greater than floorAlign(INT32_MAX, 16) or less than 0, num:%s",
-                        description.c_str(), std::to_string(num).c_str());
+                    description.c_str(), std::to_string(num).c_str());
             return true;
         }
         return false;
@@ -213,21 +231,27 @@ protected:
     template <typename T>
     T GetShapeWithDataType(T size, ge::DataType dtype) const
     {
-        if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1) {
+        if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == Ops::NN::DT_HIFLOAT4) {
             return size + size;
-        } else {
-            return size / static_cast<T>(ge::GetSizeByDataType(dtype));
         }
+        if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+            // hif4_scale 为 4Byte
+            return size / static_cast<T>(HIF4_SCALE_BYTES);
+        }
+        return size / static_cast<T>(ge::GetSizeByDataType(dtype));
     }
 
     template <typename T>
     T GetSizeWithDataType(T shape, ge::DataType dtype) const
     {
-        if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4) {
+        if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4 || dtype == Ops::NN::DT_HIFLOAT4) {
             return (shape + 1) >> 1;
-        } else {
-            return shape * static_cast<T>(ge::GetSizeByDataType(dtype));
         }
+        if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+            // hif4_scale 为 4Byte
+            return shape * static_cast<T>(HIF4_SCALE_BYTES);
+        }
+        return shape * static_cast<T>(ge::GetSizeByDataType(dtype));
     }
 
     static constexpr uint64_t MB_SIZE = 1024UL * 1024UL;
@@ -246,7 +270,7 @@ protected:
     static constexpr uint64_t WEIGHTNZ_STORAGE_PENULTIMATE_DIM = 16UL;
 
     // 新增数据成员请注意：如果是在GetShapeAttrsInfo函数过程中获取的，请放到QuantBatchMatmulInfo结构体中，或者保证在DoOpTiling赋值
-    QuantBatchMatmulInfo &inputParams_;
+    QuantBatchMatmulInfo& inputParams_;
     bool isBf16Opt_ = false;
     bool isUbQuant_ = false;
     CacheTilingData tbeTiling_;
@@ -255,5 +279,5 @@ protected:
     bool isTilingOut_ = false;
     size_t tilingDataSize_ = 0;
 };
-}  // namespace optiling
-#endif  // QUANT_BATCH_MATMUL_V3_TILING_BASE_H
+} // namespace optiling
+#endif // QUANT_BATCH_MATMUL_V3_TILING_BASE_H

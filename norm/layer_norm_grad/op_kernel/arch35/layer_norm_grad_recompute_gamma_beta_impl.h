@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -21,6 +21,8 @@
 
 namespace LayerNormGrad {
 using namespace AscendC;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::StoreAlign;
 template <typename T, typename PD_GAMMA_TYPE>
 __aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::Init(
     GM_ADDR dy, GM_ADDR x, GM_ADDR var, GM_ADDR mean, GM_ADDR pdGamma, GM_ADDR pdBeta, GM_ADDR workspace,
@@ -72,9 +74,9 @@ __aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::Proces
     cacheTensor0 = cacheBuffer0.Get<float>();
     cacheTensor1 = cacheBuffer1.Get<float>();
 
-    int64_t mfactorMain = td_->gammaBetaBasicBlockLoop
-                              ? td_->gammaBetaMfactor
-                              : (td_->row == td_->gammaBetaMfactor ? td_->gammaBetaMfactor : td_->gammaBetaMtail);
+    int64_t mfactorMain = td_->gammaBetaBasicBlockLoop ?
+                              td_->gammaBetaMfactor :
+                              (td_->row == td_->gammaBetaMfactor ? td_->gammaBetaMfactor : td_->gammaBetaMtail);
     int64_t loopCount = td_->gammaBetaBasicBlockLoop ? td_->gammaBetaBasicBlockLoop : 1;
     for (int64_t ni = 0; ni < NTotalloop; ++ni) {
         Prologue();
@@ -87,8 +89,8 @@ __aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::Proces
             if (td_->gammaBetaBasicBlockLoop > 0 &&
                 ((basicBlockIdx < td_->gammaBetaMainFoldCount) ||
                  (basicBlockIdx == td_->gammaBetaMainFoldCount && td_->gammaBetaMtail > 0))) {
-                const int64_t mfactorFold =
-                    (basicBlockIdx < td_->gammaBetaMainFoldCount) ? td_->gammaBetaMfactor : td_->gammaBetaMtail;
+                const int64_t mfactorFold = (basicBlockIdx < td_->gammaBetaMainFoldCount) ? td_->gammaBetaMfactor :
+                                                                                            td_->gammaBetaMtail;
                 ProcessFoldBlock(ni, basicBlockIdx, mfactorFold, nfactor);
             }
 
@@ -113,7 +115,8 @@ __aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::Prolog
 }
 
 template <typename T, typename PD_GAMMA_TYPE>
-__aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::Epilogue(const int64_t offset, const int64_t extent)
+__aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::Epilogue(const int64_t offset,
+                                                                                   const int64_t extent)
 {
     // Epilogue
     if (td_->pdbetaIsRequire) {
@@ -136,8 +139,10 @@ __aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::Epilog
 }
 
 template <typename T, typename PD_GAMMA_TYPE>
-__aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::ProcessMainBlock(
-    const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
+__aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::ProcessMainBlock(const int64_t ni,
+                                                                                           const int64_t basicBlockIdx,
+                                                                                           const int64_t mfactor,
+                                                                                           const int64_t nfactor)
 {
     // ProcessMainBlock
     int64_t offset = ni * td_->gammaBetaNfactor + basicBlockIdx * td_->gammaBetaMfactor * td_->col;
@@ -189,12 +194,14 @@ __aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::Proces
 }
 
 template <typename T, typename PD_GAMMA_TYPE>
-__aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::ProcessFoldBlock(
-    const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
+__aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::ProcessFoldBlock(const int64_t ni,
+                                                                                           const int64_t basicBlockIdx,
+                                                                                           const int64_t mfactor,
+                                                                                           const int64_t nfactor)
 {
     // ProcessFoldBlock
-    int64_t offset =
-        ni * td_->gammaBetaNfactor + (basicBlockIdx + td_->gammaBetaBasicBlockLoop) * td_->gammaBetaMfactor * td_->col;
+    int64_t offset = ni * td_->gammaBetaNfactor +
+                     (basicBlockIdx + td_->gammaBetaBasicBlockLoop) * td_->gammaBetaMfactor * td_->col;
     LocalTensor<float> dyFold_ = inQueueDy.template AllocTensor<float>();
     if constexpr (IsSameType<T, float>::value) {
         CopyIn(dyFold_, dyInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactor, td_->col);
@@ -248,8 +255,10 @@ __aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::Proces
 }
 
 template <typename T, typename PD_GAMMA_TYPE>
-__aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::ProcessSummation(
-    const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
+__aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::ProcessSummation(const int64_t ni,
+                                                                                           const int64_t basicBlockIdx,
+                                                                                           const int64_t mfactor,
+                                                                                           const int64_t nfactor)
 {
     // ProcessSummation
     int64_t cacheID = GetCacheID(basicBlockIdx);
@@ -284,58 +293,60 @@ __aicore__ inline void LayerNormGradRecomputeGammaBeta<T, PD_GAMMA_TYPE>::Comput
     if (innerLoopTimes == 1) {
         __VEC_SCOPE__
         {
-            __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
-            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
-            __local_mem__ float* mean = (__local_mem__ float*)meanTensor.GetPhyAddr();
-            __local_mem__ float* var = (__local_mem__ float*)varTensor.GetPhyAddr();
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* x = (__ubuf__ float*)xTensor.GetPhyAddr();
+            __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
+            __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
+            __ubuf__ float* var = (__ubuf__ float*)varTensor.GetPhyAddr();
             uint32_t count = static_cast<uint32_t>(colSize);
-            AscendC::MicroAPI::MaskReg pMask;
-            pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+            AscendC::Reg::MaskReg pMask;
+            pMask = AscendC::Reg::UpdateMask<float>(count);
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                AscendC::MicroAPI::RegTensor<float> meanReg;
-                AscendC::MicroAPI::RegTensor<float> varReg, rstdReg;
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(meanReg, (__local_mem__ float*)mean + i);
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(varReg, (__local_mem__ float*)var + i);
-                CalRstdByHighPrecision(varReg, rstdReg, epsilonTmp);
+                AscendC::Reg::RegTensor<float> meanReg;
+                AscendC::Reg::RegTensor<float> varReg, rstdReg;
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, (__ubuf__ float*)mean + i);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(varReg, (__ubuf__ float*)var + i);
+                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll1, epsilonTmp);
 
-                AscendC::MicroAPI::RegTensor<float> xReg;
-                AscendC::MicroAPI::RegTensor<float> dyReg;
-                DataCopy(xReg, (__local_mem__ float*)x + i * outerStride + 0 * innerStride);
-                Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                DataCopy(dyReg, (__local_mem__ float*)dy + i * outerStride + 0 * innerStride);
-                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                DataCopy((__local_mem__ float*)dst + i * outerStride + 0 * innerStride, xReg, pMask);
+                AscendC::Reg::RegTensor<float> xReg;
+                AscendC::Reg::RegTensor<float> dyReg;
+                LoadAlign(xReg, (__ubuf__ float*)x + i * outerStride + 0 * innerStride);
+                Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                LoadAlign(dyReg, (__ubuf__ float*)dy + i * outerStride + 0 * innerStride);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                StoreAlign((__ubuf__ float*)dst + i * outerStride + 0 * innerStride, xReg, pMask);
             }
         }
     } else {
         __VEC_SCOPE__
         {
-            __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
-            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
-            __local_mem__ float* mean = (__local_mem__ float*)meanTensor.GetPhyAddr();
-            __local_mem__ float* var = (__local_mem__ float*)varTensor.GetPhyAddr();
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* x = (__ubuf__ float*)xTensor.GetPhyAddr();
+            __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
+            __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
+            __ubuf__ float* var = (__ubuf__ float*)varTensor.GetPhyAddr();
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 uint32_t count = static_cast<uint32_t>(colSize);
-                AscendC::MicroAPI::RegTensor<float> meanReg;
-                AscendC::MicroAPI::RegTensor<float> varReg, rstdReg;
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(meanReg, (__local_mem__ float*)mean + i);
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(varReg, (__local_mem__ float*)var + i);
-                CalRstdByHighPrecision(varReg, rstdReg, epsilonTmp);
+                AscendC::Reg::RegTensor<float> meanReg;
+                AscendC::Reg::RegTensor<float> varReg, rstdReg;
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, (__ubuf__ float*)mean + i);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(varReg, (__ubuf__ float*)var + i);
+                AscendC::Reg::MaskReg pregRstdAll2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll2, epsilonTmp);
 
-                AscendC::MicroAPI::RegTensor<float> xReg;
-                AscendC::MicroAPI::RegTensor<float> dyReg;
-                AscendC::MicroAPI::MaskReg pMask;
+                AscendC::Reg::RegTensor<float> xReg;
+                AscendC::Reg::RegTensor<float> dyReg;
+                AscendC::Reg::MaskReg pMask;
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-                    DataCopy(xReg, (__local_mem__ float*)x + i * outerStride + j * innerStride);
-                    Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    DataCopy(dyReg, (__local_mem__ float*)dy + i * outerStride + j * innerStride);
-                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                    DataCopy((__local_mem__ float*)dst + i * outerStride + j * innerStride, xReg, pMask);
+                    pMask = AscendC::Reg::UpdateMask<float>(count);
+                    LoadAlign(xReg, (__ubuf__ float*)x + i * outerStride + j * innerStride);
+                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    LoadAlign(dyReg, (__ubuf__ float*)dy + i * outerStride + j * innerStride);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    StoreAlign((__ubuf__ float*)dst + i * outerStride + j * innerStride, xReg, pMask);
                 }
             }
         }

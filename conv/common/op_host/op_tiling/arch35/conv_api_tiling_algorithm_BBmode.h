@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file conv_api_tiling_algorithm_BBmode.h
  * \brief
@@ -16,12 +16,10 @@
 #ifndef ASCENDC_TILING_CONV_API_TILING_ALGORITHM_BBMODE_H
 #define ASCENDC_TILING_CONV_API_TILING_ALGORITHM_BBMODE_H
 
-#include <cstdint>
 #include <unordered_map>
 #include <memory>
 #include "conv_api_tiling_algorithm_base.h"
-#include "conv_api_tiling_base.h"
-#include "conv/conv2d_v2/op_host/op_tiling/arch35/conv2d_v2_api_tiling.h"
+#include "conv_api_strategy.h"
 
 namespace conv_tiling_algo_bb {
 using namespace conv_tiling;
@@ -40,6 +38,11 @@ struct PreSetFullLoadFlag {
     bool fixpFullLoad = false;
 };
 
+struct L0MNTileEvalResult {
+    uint8_t pbAL0 = 0;
+    uint8_t pbBL0 = 0;
+};
+
 enum class L1LoadStrategyType : int8_t {
     K_AND_MAL1_FULL_LOAD = 0,
     K_AND_NBL1_FULL_LOAD,
@@ -54,26 +57,38 @@ enum class L1LoadStrategyType : int8_t {
     INVALID
 };
 
-enum class Kl1MultiAxis : int8_t {
-    KAL1 = 0,
-    KBL1,
-    INVALID
-};
+enum class Kl1MultiAxis : int8_t { KAL1 = 0, KBL1, INVALID };
 
 class ConvTilingAlgorithmBBmode : public ConvTilingAlgorithmBase {
 public:
-    Conv2DBasicBlockInfo* conv2DBasicBlockInfoPtr = nullptr;
+    BasicBlockInfo* basicBlockInfoPtr = nullptr;
 
-    explicit ConvTilingAlgorithmBBmode(ConvTilingBase *tilingIns, Conv2DBasicBlockInfo& conv2DBasicBlockInfo) :
-        ConvTilingAlgorithmBase(tilingIns), conv2DBasicBlockInfoPtr(&conv2DBasicBlockInfo) {
-            singleCi1xC0 = AlignB(tilingIns_->shapeInfo.singleCi, tilingIns_->cubeInfo.k0);
-            groupOpt = tilingIns_->optGroupFlag ? tilingIns_->attrInfo.groups * 
-                tilingIns_->shapeInfo.enlarge : tilingIns_->attrInfo.groups;
-        };
+    explicit ConvTilingAlgorithmBBmode(ConvTilingBase* tilingIns, BasicBlockInfo& basicBlockInfo)
+        : ConvTilingAlgorithmBase(tilingIns),
+          basicBlockInfoPtr(&basicBlockInfo),
+          apiStrategy_(std::make_shared<ConvAPIStrategy>())
+    {
+        singleCi1xC0 = AlignB(tilingIns_->shapeInfo.singleCi, tilingIns_->cubeInfo.k0);
+        groupOpt = tilingIns_->optGroupFlag ? tilingIns_->attrInfo.groups * tilingIns_->shapeInfo.enlarge :
+                                              tilingIns_->attrInfo.groups;
+    };
+    ConvTilingAlgorithmBBmode(ConvTilingBase* tilingIns, BasicBlockInfo& basicBlockInfo,
+                              std::shared_ptr<ConvAPIStrategy> apiStrategy)
+        : ConvTilingAlgorithmBase(tilingIns), basicBlockInfoPtr(&basicBlockInfo), apiStrategy_(apiStrategy)
+    {
+        singleCi1xC0 = AlignB(tilingIns_->shapeInfo.singleCi, tilingIns_->cubeInfo.k0);
+        groupOpt = tilingIns_->optGroupFlag ? tilingIns_->attrInfo.groups * tilingIns_->shapeInfo.enlarge :
+                                              tilingIns_->attrInfo.groups;
+        if (apiStrategy_ != nullptr) {
+            apiStrategy_->Bind(this);
+        }
+    };
     ~ConvTilingAlgorithmBBmode() override {};
     int64_t Process() override;
     void SetL1TilingRes() override;
     void SetL0TilingRes() override;
+
+    ConvTilingBase* GetTilingIns() const { return tilingIns_; }
 
     // abstract stragety base class
     class L1LoadStrategyBase {
@@ -81,7 +96,7 @@ public:
         bool MultiLoadKL1(ConvTilingAlgorithmBBmode* bbPtr, const Kl1MultiAxis& kL1MultiAxis) const;
         bool MultiLoadMAL1(ConvTilingAlgorithmBBmode* bbPtr);
         bool MultiLoadNBL1(ConvTilingAlgorithmBBmode* bbPtr);
-        
+
         virtual bool GetL1LoadStrategy(ConvTilingAlgorithmBBmode* bbPtr) = 0;
         virtual bool GetL1LoadTilingParams(ConvTilingAlgorithmBBmode* bbPtr) = 0;
         virtual ~L1LoadStrategyBase() = default;
@@ -91,15 +106,16 @@ public:
     class L1LoadStrategyKFullLoad : public L1LoadStrategyBase {
     public:
         bool GetL1LoadTilingParams(ConvTilingAlgorithmBBmode* bbPtr) override;
-        void GetL1LoadTilingBothFullLoad(ConvTilingAlgorithmBBmode* bbPtr,
-                uint64_t maxMAL1Iter, uint64_t maxNBL1Iter) const;
+        void GetL1LoadTilingBothFullLoad(ConvTilingAlgorithmBBmode* bbPtr, uint64_t maxMAL1Iter,
+                                         uint64_t maxNBL1Iter) const;
         void GetL1LoadTilingFmapFullLoad(ConvTilingAlgorithmBBmode* bbPtr, uint64_t maxMAL1Iter) const;
         void GetL1LoadTilingWeightFullLoad(ConvTilingAlgorithmBBmode* bbPtr, uint64_t maxNBL1Iter) const;
         void GetL1LoadTilingWithoutFullLoad(ConvTilingAlgorithmBBmode* bbPtr) const;
         bool GetAOrBFullLoadL1TilingParams(ConvTilingAlgorithmBBmode* bbPtr, int64_t fmapLoadSizeMultix1,
-            int64_t weightLoadBBSizeMultix1, int64_t singleBBFmapSize, int64_t singleBBWeightSize) const;
+                                           int64_t weightLoadBBSizeMultix1, int64_t singleBBFmapSize,
+                                           int64_t singleBBWeightSize) const;
         bool GetNoneFullLoadL1TilingParams(ConvTilingAlgorithmBBmode* bbPtr, int64_t fmapLoadSizeMultix1,
-            int64_t weightLoadBBSizeMultix1) const;
+                                           int64_t weightLoadBBSizeMultix1) const;
     };
     class L1LoadStrategyNFirst : public L1LoadStrategyBase {
     public:
@@ -115,6 +131,7 @@ public:
     class KAllSplit : public L1LoadStrategyBase {
     public:
         bool GetL1LoadStrategy(ConvTilingAlgorithmBBmode* bbPtr) override;
+        bool AdjustKL1(ConvTilingAlgorithmBBmode* bbPtr) const;
         bool GetL1LoadTilingParams(ConvTilingAlgorithmBBmode* bbPtr) override;
         bool MultiLoadKAllSplit(ConvTilingAlgorithmBBmode* bbPtr) const;
         bool MultiLoadKAllSplit(ConvTilingAlgorithmBBmode* bbPtr, const Kl1MultiAxis& kL1MultiAxis) const;
@@ -166,6 +183,7 @@ public:
     L1TilingParams l1TilingParams;
     L1TilingParams tmpL1TilingParams;
     PreSetFullLoadFlag preSetFullLoadFlag;
+    std::shared_ptr<ConvAPIStrategy> apiStrategy_;
 
     void AdjustM();
     void AdjustN();
@@ -181,6 +199,7 @@ private:
     uint32_t l1ScoreBase = 0;
     int64_t fmapL1FullLoadSize = 0;
     int64_t weightL1FullLoadSize = 0;
+    uint64_t fullLoadFactor = 1;
     uint64_t minL1Load = 0;
     uint64_t singleCi1xC0 = 0;
     int64_t availableL1Size = 0;
@@ -212,6 +231,10 @@ private:
     void GetL0Tiling();
     void GetKL0() const;
     void CheckL0CDoubleBuffer();
+    void TryOptimizeL0MNTile();
+    bool EvalL0MNTileCandidate(uint64_t tryMTile, uint64_t tryNTile, L0MNTileEvalResult& result) const;
+    void ScaleBiasUbTilingDecision() const;
+    void GetUbTiling() const;
 
     void CalcMNFullLoadFlag() const;
     void CalcAvalibleL1Size();

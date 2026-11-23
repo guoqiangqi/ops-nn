@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -26,13 +26,13 @@ namespace ge {
  * @li x2: Another tensor list containing multiple tensors
  * @li alpha: The elements in x2 should perform multipy with alpha which is a scalar
  * @par Outputs:
- * @li y: A tensor list which store the tensors whose value are sub by the scalars in scalar list
+ * @li y: A tensor list which stores the results of x1 minus alpha multiplied by x2
  */
 REG_OP(ForeachSubList)
-    .DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
-    .DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
+    .DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_INT16, DT_INT8, DT_UINT8}))
+    .DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_INT16, DT_INT8, DT_UINT8}))
     .INPUT(alpha, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
-    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
+    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_INT16, DT_INT8, DT_UINT8}))
     .OP_END_FACTORY_REG(ForeachSubList)
 } // namespace ge
 #endif // OPS_OP_PROTO_INC_FOREACH_SUB_LIST_H_

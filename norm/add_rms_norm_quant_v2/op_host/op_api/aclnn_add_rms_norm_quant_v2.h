@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -41,45 +41,48 @@ extern "C" {
  * @param [in] scales1:
  * 公式中的输入`scales1`，数据类型支持BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。
+ * 各参数支持的数据类型组合参见aclnnAddRmsNormQuantV2接口文档。
  * @param [in] scales2Optional:
  * 公式中的输入`scales2`，数据类型支持BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
- * 支持非连续的Tensor，数据格式支持ND。
+ * 支持非连续的Tensor，数据格式支持ND。在Ascend 950PR&950DT系列产品上，当本参数为空且zeroPoints2Optional非空时，
+ * scales2按1处理；其他产品不支持该参数组合。
  * @param [in] zeroPoints1Optional:
- * 公式中的输入`zero_points1`，可选参数，数据类型支持INT32、BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
+ * 公式中的输入`zero_points1`，可选参数，数据类型支持INT8、INT32、BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。
+ * Ascend 950PR&950DT系列产品上，仅当x1为FLOAT16或BFLOAT16时支持INT8；具体数据类型组合参见接口文档。
  * @param [in] zeroPoints2Optional:
  * 公式中的输入`zero_points2`，可选参数，数据类型支持INT32、BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
- * 支持非连续的Tensor，数据格式支持ND。
+ * 支持非连续的Tensor，数据格式支持ND。在Ascend 950PR&950DT系列产品以外的产品上，本参数非空时scales2Optional必须非空。
  * @param [in] betaOptional:
  * 公式中的输入`beta`，可选参数，数据类型支持BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。
- * @param [in] axis: int64 类型，指定要应用的量化轴，当前仅支持-1。
- * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
- * @param [in] divMode: bool 类型，用于指定静态量化计算的算法。当为False时，静态量化计算计算使用乘法，反之亦然。
+ * @param [in] axis: int64类型，指定要应用的量化轴，当前仅支持-1。
+ * @param [in] epsilon: double类型，层归一化中用到的防止除0的参数。
+ * @param [in] divMode: bool类型，用于指定静态量化计算的算法。当为False时，静态量化计算计算使用乘法，反之亦然。
  * @param [in] y1Out:
- * 公式中的输出`y1`，数据类型支持INT8，shape需要与x1一致。
+ * 公式中的输出`y1`，Ascend 950PR&950DT系列产品上数据类型支持INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN，
+ * 其他支持产品上数据类型支持INT8，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] y2Out:
- * 公式中的输出`y2`，数据类型支持INT8，shape需要与x1一致。
+ * 公式中的输出`y2`，数据类型需要与y1Out一致，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] xOut:
  * 公式中的输出`x`，数据类型支持BFLOAT16、FLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。
+ * 在Ascend 950PR&950DT系列产品上为必选输出，不支持传入空指针。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] rmsNormOut:
  * 公式中的输出`rmsNormout`，数据类型支持BFLOAT16、FLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。
+ * 在Ascend 950PR&950DT系列产品上为可选输出，支持传入空指针，且与betaOptional相互独立。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
-    const aclTensor *x1, const aclTensor *x2, const aclTensor *gamma,
-    const aclTensor *scales1, const aclTensor *scales2Optional,
-    const aclTensor *zeroPoints1Optional, const aclTensor *zeroPoints2Optional,
-    const aclTensor *betaOptional,
-    int64_t axis, double epsilon, bool divMode,
-    aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* rmsNormOut,
-    uint64_t* workspaceSize, aclOpExecutor** executor);
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
+    const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
+    const aclTensor* betaOptional, int64_t axis, double epsilon, bool divMode, aclTensor* y1Out, aclTensor* y2Out,
+    aclTensor* xOut, aclTensor* rmsNormOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnAddRmsNormQuantV2的第二段接口，用于执行计算。
@@ -87,13 +90,14 @@ ACLNN_API aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
  * 算子功能：将输入tensor转换为指定的dtype类型。
  *
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
- * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnAddRmsNormQuantV2GetWorkspaceSize获取。
+ * @param [in] workspaceSize: 在npu
+ * device侧申请的workspace大小，由第一段接口aclnnAddRmsNormQuantV2GetWorkspaceSize获取。
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus
-aclnnAddRmsNormQuantV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus aclnnAddRmsNormQuantV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                             aclrtStream stream);
 
 #ifdef __cplusplus
 }

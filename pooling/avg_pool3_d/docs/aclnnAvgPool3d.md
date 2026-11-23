@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -34,7 +44,7 @@
   $$
   (D_{out} - 1) * stride[0] >= D_{in} + padding[0]
   $$
-  
+
   则D_{out}的shape需减1。H_{out},W_{out}同理。
 
   $$
@@ -43,13 +53,13 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAvgPool3dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAvgPool3d”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnAvgPool3dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAvgPool3d”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAvgPool3dGetWorkspaceSize(
   const aclTensor   *self,
   const aclIntArray *kernelSize,
-  const aclIntArray *strides,
+  const aclIntArray *stride,
   const aclIntArray *padding,
   bool              ceilMode,
   bool              countIncludePad,
@@ -114,9 +124,9 @@ aclnnStatus aclnnAvgPool3d(
       <td>-</td>
     </tr>
     <tr>
-      <td>strides</td>
+      <td>stride</td>
       <td>输入</td>
-      <td>池化操作的步长，公式中的strides。</td>
+      <td>池化操作的步长，公式中的stride。</td>
       <td>长度为0（数值与kernelSize数值保持一致）或者1(SD = SH = SW)或者3(SD, SH, SW)，长度为1或3时数值必须大于0。</td>
       <td>INT64</td>
       <td>-</td>
@@ -126,7 +136,7 @@ aclnnStatus aclnnAvgPool3d(
     <tr>
       <td>padding</td>
       <td>输入</td>
-      <td>在输入的D、H、W方向上padding补0的层数，公式中的paddings。</td>
+      <td>在输入的D、H、W方向上padding补0的层数，公式中的padding。</td>
       <td>长度为1(PD = PH = PW)或3(PD, PH, PW)，数值在[0, kernelSize/2]的范围内。</td>
       <td>INT64</td>
       <td>-</td>
@@ -195,10 +205,13 @@ aclnnStatus aclnnAvgPool3d(
     </tr>
   </tbody></table>
 
-  - <term>Atlas 推理系列产品</term>：参数self、out的数据类型不支持BFLOAT16。
+  <!-- npu="310p" id7 -->
+  - <term>Atlas推理系列产品</term>：参数self、out的数据类型不支持BFLOAT16。
+  <!-- end id7 -->
+
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
     第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
@@ -281,16 +294,18 @@ aclnnStatus aclnnAvgPool3d(
 
 - **返回值：**
 
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
   - aclnnAvgPool3d默认确定性实现。
 
+- divisorOverride使用INT64类型作为属性输入，而内部按FLOAT32进行计算。当divisorOverride的绝对值大于2^24（16777216）时，可能无法精确表示，存在精度损失。
+
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <cstdio>
@@ -418,7 +433,7 @@ int aclnnAvgPool3dTest(int32_t deviceId, aclrtStream& stream) {
   std::unique_ptr<void, aclError (*)(void *)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
   CHECK_FREE_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnAvgPool3d第一段接口
@@ -445,7 +460,7 @@ int aclnnAvgPool3dTest(int32_t deviceId, aclrtStream& stream) {
   ret = aclnnAvgPool3d(workspaceAddr, workspaceSize, executor, stream);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAvgPool3d failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -463,7 +478,7 @@ int aclnnAvgPool3dTest(int32_t deviceId, aclrtStream& stream) {
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;

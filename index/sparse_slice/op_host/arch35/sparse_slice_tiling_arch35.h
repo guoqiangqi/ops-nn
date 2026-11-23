@@ -18,7 +18,7 @@
 
 #include <cstdint>
 #include <vector>
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
@@ -77,10 +77,8 @@ struct SparseSliceTilingParam {
 
 class SparseSliceTiling : public TilingBaseClass {
 public:
-    explicit SparseSliceTiling(gert::TilingContext* context_) : TilingBaseClass(context_)
-    {}
-    ~SparseSliceTiling() override
-    {}
+    explicit SparseSliceTiling(gert::TilingContext* context_) : TilingBaseClass(context_) {}
+    ~SparseSliceTiling() override {}
 
     const string nodeName = "SparseSlice";
     SparseSliceTilingData tilingData;

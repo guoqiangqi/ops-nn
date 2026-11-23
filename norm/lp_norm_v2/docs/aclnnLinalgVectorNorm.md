@@ -1,22 +1,30 @@
 # aclnnLinalgVectorNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/lp_norm_v2)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    √     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：计算输入张量的向量范数。
-- 计算公式：计算公式中n为dims参数指定的维度的size。
+- 计算公式：公式中n为dims参数指定的维度的size。
 
 $$
 out=(\sum_{i=1}^{n}|self_{i}|^{ord})^{1/ord}
@@ -24,13 +32,13 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnLinalgVectorNormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLinalgVectorNorm”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnLinalgVectorNormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLinalgVectorNorm”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnLinalgVectorNormGetWorkspaceSize(
   const aclTensor    *self,
   const aclScalar    *ord,
-  const aclIntArray   *dims,
+  const aclIntArray  *dims,
   bool                keepDims,
   const aclDataType   dtype,
   aclTensor          *out,
@@ -83,7 +91,7 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>√</td>
     </tr>
     <tr>
-      <td>ord（aclTensor*）</td>
+      <td>ord（aclScalar*）</td>
       <td>输入</td>
       <td>表示范数的类型。对应公式中的ord。</td>
       <td>-</td>
@@ -126,7 +134,7 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>计算输出张量。对应公式中的out。</td>
-      <td>若keepDims为true，除dim指定维度上的size为1以外，其余维度的shape需要与self保持一致；若keepDims为false，reduce轴的维度不保留，其余维度shape需要与self一致。</td>
+      <td>若keepDims为true，除dims指定维度上的size为1以外，其余维度的shape需要与self保持一致；若keepDims为false，reduce轴的维度不保留，其余维度shape需要与self一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -157,8 +165,8 @@ aclnnStatus aclnnLinalgVectorNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -180,11 +188,12 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>传入的self、ord、dims或out参数是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
+      <td>dims超过[-N, N-1] (N表示self的维度)。</td>
     </tr>
     <tr>
-      <td>dims超过[-N, N-1] (N表示self的维度)。</td>
+      <td>self和out的数据类型不在支持范围内。</td>
     </tr>
     <tr>
       <td>dtype数据类型与out数据类型不一致。</td>
@@ -193,13 +202,10 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>dims中数值重复。</td>
     </tr>
     <tr>
-      <td>ord的值不在支持范围内。</td>
-    </tr>
-    <tr>
       <td>self或out的shape超过8维。</td>
     </tr>
     <tr>
-      <td>out的shape不等于由self，dim，keepDim推导得到的shape。</td>
+      <td>out的shape不等于由self，dims，keepDims推导得到的shape。</td>
     </tr>
   </tbody></table>
 
@@ -244,16 +250,37 @@ aclnnStatus aclnnLinalgVectorNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算
-  - aclnnLinalgVectorNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+  <!-- npu="A3,910b,910,310b" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas训练系列产品</term>：aclnnLinalgVectorNorm默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
+  <!-- end id7 -->
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnLinalgVectorNorm默认确定性实现。
+  <!-- end id8 -->
+
+<!-- npu="950" id9 -->
+- Batch一致性说明：
+  - <term>Ascend 950PR&950DT系列产品</term>：默认非Batch一致性实现，支持通过aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, 3)开启Batch一致性。开启后，非归约轴的计算结果与所在批次大小、位置无关；归约轴不支持Batch一致性。开启Batch一致性后，性能可能存在劣化。
+<!-- end id9 -->
+
+- 参数`self`、`dtype`、`out`支持的数据类型组合：
+
+  | `self`数据类型 | `dtype`数据类型 | `out`数据类型 |
+  | ----------- | ----------- | -------------- |
+  | FLOAT32     | FLOAT32     | FLOAT32        |
+  | FLOAT16     | FLOAT32     | FLOAT32        |
+  | FLOAT16     | FLOAT16     | FLOAT16        |
+  | BFLOAT16    | FLOAT32     | FLOAT32        |
+  | BFLOAT16    | BFLOAT16    | BFLOAT16       |
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -270,7 +297,7 @@ aclnnStatus aclnnLinalgVectorNorm(
 
 #define LOG_PRINT(message, ...)         \
     do {                                \
-        printf(message, ##__VA_ARGS__); \ 
+        printf(message, ##__VA_ARGS__); \
     } while (0)
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
@@ -288,9 +315,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+        aclrtResetDevice(deviceId); aclFinalize(); return ret);
     return 0;
 }
 

@@ -11,10 +11,41 @@
 #include <gtest/gtest.h>
 #include <unistd.h>
 #include <limits.h>
+#include <dlfcn.h>
+#include <iostream>
 #include "platform/platform_info.h"
 #include "base/registry/op_impl_space_registry_v2.h"
+#include "register/register_custom_pass.h"
 
 using namespace std;
+
+namespace ge {
+/*
+ * UT框架自动兜底pass名:
+ * 生产环境由GE框架在执行pass前调用SetPassName; UT中测试直接构造CustomPassContext调用pass.Run,
+ * 容易遗漏SetPassName, 导致三参数重载SubgraphRewriter::Replace内部ReportFuse因pass名为空而失败。
+ * 本可执行文件符号在全局符号解析顺序中优先于libregister.so(libge_compiler经PLT调用GetPassName),
+ * 在此定义同名符号完成拦截: pass名非空时透传真实值, 为空时自动回填当前gtest用例名并打印告警。
+ */
+AscendString CustomPassContext::GetPassName() const
+{
+    using RealGetPassNameFunc = AscendString (*)(const CustomPassContext*);
+    static RealGetPassNameFunc realGetPassName = reinterpret_cast<RealGetPassNameFunc>(
+        dlsym(RTLD_NEXT, "_ZNK2ge17CustomPassContext11GetPassNameEv"));
+    if (realGetPassName != nullptr) {
+        AscendString passName = realGetPassName(this);
+        const char* name = passName.GetString();
+        if (name != nullptr && name[0] != '\0') {
+            return passName;
+        }
+    }
+    const ::testing::TestInfo* testInfo = ::testing::UnitTest::GetInstance()->current_test_info();
+    const char* fallbackName = (testInfo != nullptr) ? testInfo->name() : "UnknownFusionPass";
+    std::cout << "[ut-framework] CustomPassContext pass name is empty, auto filled with '" << fallbackName
+              << "', consider calling passContext.SetPassName in test" << std::endl;
+    return AscendString(fallbackName);
+}
+} // namespace ge
 
 #ifdef __aarch64__
 const string CPU_ARCH_STR = "aarch64";
@@ -24,8 +55,7 @@ const string CPU_ARCH_STR = "x86_64";
 
 class OpGraphUtEnvironment : public testing::Environment {
 public:
-    OpGraphUtEnvironment()
-    {}
+    OpGraphUtEnvironment() {}
     virtual void SetUp()
     {
         cout << "Global Environment SetpUp." << endl;
@@ -48,13 +78,12 @@ public:
         string mathHostSoPath;
         const char* ascendToolkitHome = getenv("ASCEND_TOOLKIT_HOME");
         if (ascendToolkitHome == nullptr || strlen(ascendToolkitHome) == 0) {
-            cout << "can not find env ASCEND_TOOLKIT_HOME." << endl; 
+            cout << "can not find env ASCEND_TOOLKIT_HOME." << endl;
         }
         string ascendRoot(ascendToolkitHome);
-        mathHostSoPath = ascendRoot + "/opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/"
-                        + CPU_ARCH_STR
-                        + "/libophost_math.so";
-        if(access(mathHostSoPath.c_str(), R_OK) == -1) {
+        mathHostSoPath = ascendRoot + "/opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/" + CPU_ARCH_STR +
+                         "/libophost_math.so";
+        if (access(mathHostSoPath.c_str(), R_OK) == -1) {
             cout << "libophost_math.so could not be found. Please install ops-math package." << endl;
         } else {
             cout << "Success found libophost_math.so." << endl;
@@ -74,15 +103,12 @@ public:
         gert::DefaultOpImplSpaceRegistryV2::GetInstance().SetSpaceRegistry(opImplSpaceRegistryV2);
     }
 
-    virtual void TearDown()
-    {
-        cout << "Global Environment TearDown" << endl;
-    }
+    virtual void TearDown() { cout << "Global Environment TearDown" << endl; }
 };
 
 int main(int argc, char** argv)
 {
     testing::InitGoogleTest(&argc, argv);
     testing::AddGlobalTestEnvironment(new OpGraphUtEnvironment());
-    _exit(RUN_ALL_TESTS());
+    return RUN_ALL_TESTS();
 }

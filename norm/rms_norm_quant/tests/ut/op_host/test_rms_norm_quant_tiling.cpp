@@ -22,6 +22,7 @@
 #include "ut_op_util.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
@@ -29,15 +30,9 @@ using namespace ge;
 
 class RmsNormAtbTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "RmsNormAtbTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "RmsNormAtbTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "RmsNormAtbTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "RmsNormAtbTiling TearDown" << std::endl; }
 };
 
 struct NormCommonCompileInfo {
@@ -47,11 +42,10 @@ struct NormCommonCompileInfo {
 };
 
 template <typename T, bool EN_QUANT, bool EN_PRE_POST>
-void TilingTest(
-    std::string opName, std::initializer_list<int64_t>& xShape, std::initializer_list<int64_t>& gammaShape,
-    std::initializer_list<int64_t>& betaShape, std::initializer_list<int64_t>& resultShape, float epsilon,
-    bool gemma_mode, bool high_precision_mode, ge::DataType datatype, ge::Format format, const ge::graphStatus status,
-    uint64_t tilingKeyValue)
+void TilingTest(std::string opName, std::initializer_list<int64_t>& xShape, std::initializer_list<int64_t>& gammaShape,
+                std::initializer_list<int64_t>& betaShape, std::initializer_list<int64_t>& resultShape, float epsilon,
+                bool gemma_mode, bool high_precision_mode, ge::DataType datatype, ge::Format format,
+                const ge::graphStatus status, uint64_t tilingKeyValue)
 {
     std::string op_type(opName);
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -81,19 +75,19 @@ void TilingTest(
     // 编译信息
     NormCommonCompileInfo compile_info;
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -142,12 +136,10 @@ void TilingTest(
                              .NodeInputTd(4, ge::DT_INT8, format, format)
                              .NodeOutputTd(0, resdatatype, format, format)
                              .TilingData(param.get())
-                             .NodeAttrs({
-                                 {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
-                                 {"high_precision_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                 {"gemma_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                 {"dstType", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}
-                             })
+                             .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
+                                         {"high_precision_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                         {"gemma_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                         {"dstType", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
                              .Workspace(ws_size)
                              .Build();
 
@@ -156,8 +148,8 @@ void TilingTest(
     holderBuilder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holderBuilder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holderBuilder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holderBuilder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    holderBuilder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                       intrinsics);
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), status);
@@ -168,6 +160,49 @@ void TilingTest(
 }
 
 // RmsNormQuant
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
+}
+
 TEST_F(RmsNormAtbTiling, RmsNormQuantTilingData_test_float16_success_tilingKey_0b1_1_1_0_000001)
 {
     // half & FastCompute
@@ -180,9 +215,8 @@ TEST_F(RmsNormAtbTiling, RmsNormQuantTilingData_test_float16_success_tilingKey_0
     const ge::graphStatus status = ge::GRAPH_SUCCESS;
 
     // PreRmsNorm  RmsNormQuant  PreRmsNormQuant
-    TilingTest<int64_t, true, false>(
-        "RmsNormQuant", xShape, gamma, beta, result, epsilon, true, true, ge::DT_FLOAT16, ge::FORMAT_ND, status,
-        0b0100000001);
+    TilingTest<int64_t, true, false>("RmsNormQuant", xShape, gamma, beta, result, epsilon, true, true, ge::DT_FLOAT16,
+                                     ge::FORMAT_ND, status, 0b0100000001);
 }
 
 TEST_F(RmsNormAtbTiling, RmsNormQuantTilingData_test_bfloat16_success_tilingKey_0b1_1_1_0_011011)
@@ -195,7 +229,40 @@ TEST_F(RmsNormAtbTiling, RmsNormQuantTilingData_test_bfloat16_success_tilingKey_
     float epsilon = 0.01;
     const ge::graphStatus status = ge::GRAPH_SUCCESS;
 
-    TilingTest<int64_t, true, false>(
-        "RmsNormQuant", xShape, gamma, beta, result, epsilon, true, true, ge::DT_BF16, ge::FORMAT_ND, status,
-        0b0100011011);
+    TilingTest<int64_t, true, false>("RmsNormQuant", xShape, gamma, beta, result, epsilon, true, true, ge::DT_BF16,
+                                     ge::FORMAT_ND, status, 0b0100011011);
 }
+
+// namespace error_message
+
+// Global listener: after each test, verify no EZ9999 was captured
+class RMS_NORM_QUANTNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"RmsNormAtbTiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_RMS_NORM_QUANT = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new RMS_NORM_QUANTNoEz9999Check());
+    return 0;
+}();

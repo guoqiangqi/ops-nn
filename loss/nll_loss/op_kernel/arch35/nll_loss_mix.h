@@ -20,6 +20,7 @@
 #include <cstdint>
 #include "kernel_operator.h"
 #include "../../inc/platform.h"
+#include "simt_api/asc_simt.h"
 
 using namespace AscendC;
 
@@ -34,36 +35,39 @@ constexpr uint32_t THIRD = 3;
 constexpr uint32_t TWO_NUMBER = 2;
 constexpr uint32_t FOUR_NUMBER = 4;
 
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtZeroPadTo256B(
-    const uint64_t start, const uint64_t padSize, __ubuf__ float* outBuffer)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtZeroPadTo256B(const uint64_t start,
+                                                                              const uint64_t padSize,
+                                                                              __ubuf__ float* outBuffer)
 {
-    for (uint32_t ubIdx = Simt::GetThreadIdx(); ubIdx < padSize; ubIdx += Simt::GetThreadNum()) {
+    for (uint32_t ubIdx = threadIdx.x; ubIdx < padSize; ubIdx += blockDim.x) {
         outBuffer[start + ubIdx] = static_cast<float>(0);
     }
 }
 
-__simt_vf__ __aicore__ LAUNCH_BOUND(MIN_THREAD) inline void GetReduceValueGm(
-    int64_t blockId_, __ubuf__ float* srcBuffer, __gm__ volatile float* dstBuffer)
+__simt_vf__ __aicore__ LAUNCH_BOUND(MIN_THREAD) inline void GetReduceValueGm(int64_t blockId_,
+                                                                             __ubuf__ float* srcBuffer,
+                                                                             __gm__ volatile float* dstBuffer)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         dstBuffer[blockId_] = srcBuffer[0];
     }
 }
 
-__simt_vf__ __aicore__ LAUNCH_BOUND(MIN_THREAD) inline void GetReduceValue(
-    uint32_t level1Idx, __ubuf__ float* srcBuffer, __ubuf__ float* dstBuffer)
+__simt_vf__ __aicore__ LAUNCH_BOUND(MIN_THREAD) inline void GetReduceValue(uint32_t level1Idx,
+                                                                           __ubuf__ float* srcBuffer,
+                                                                           __ubuf__ float* dstBuffer)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         dstBuffer[level1Idx] = srcBuffer[0];
     }
 }
 
 template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(MIN_THREAD) inline void GetRes(
-    uint32_t reduction_, __gm__ T* yGm_, __gm__ T* totalWeight_, __ubuf__ float* midOutResUB_,
-    __ubuf__ float* midWeightResUB_)
+__simt_vf__ __aicore__ LAUNCH_BOUND(MIN_THREAD) inline void GetRes(uint32_t reduction_, __gm__ T* yGm_,
+                                                                   __gm__ T* totalWeight_, __ubuf__ float* midOutResUB_,
+                                                                   __ubuf__ float* midWeightResUB_)
 {
-    if (Simt::GetThreadIdx() == 0) {
+    if (threadIdx.x == 0) {
         if (reduction_ == 1) {
             yGm_[0] = static_cast<T>(midOutResUB_[0] / midWeightResUB_[0]);
         } else {
@@ -78,7 +82,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtMeanModeCompute2
     const uint32_t maxSize, const uint64_t offset, int64_t ignoreIndex_, uint32_t xDimC_, uint32_t isWeightPresent_,
     __ubuf__ float* outBuffer, __ubuf__ float* weightbBuffer, __gm__ U* targetGm_, __gm__ T* xGm_, __gm__ T* weightGm_)
 {
-    for (uint32_t ubIdx = Simt::GetThreadIdx(); ubIdx < maxSize; ubIdx += Simt::GetThreadNum()) {
+    for (uint32_t ubIdx = threadIdx.x; ubIdx < maxSize; ubIdx += blockDim.x) {
         uint64_t i = ubIdx + offset;
         U targetIndex = targetGm_[i];
         if (targetIndex == ignoreIndex_) {
@@ -99,7 +103,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtMeanModeCompute4
     int64_t xDimH_, int64_t xDimW_, uint32_t isWeightPresent_, __ubuf__ float* outBuffer, __ubuf__ float* weightbBuffer,
     __gm__ U* targetGm_, __gm__ T* xGm_, __gm__ T* weightGm_, int64_t productOfCHW_, int64_t productOfHW_)
 {
-    for (uint32_t ubIdx = Simt::GetThreadIdx(); ubIdx < maxSize; ubIdx += Simt::GetThreadNum()) {
+    for (uint32_t ubIdx = threadIdx.x; ubIdx < maxSize; ubIdx += blockDim.x) {
         uint64_t i = ubIdx + offset;
         U targetIndex = targetGm_[i];
         auto n = i / productOfHW_;
@@ -119,12 +123,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void SimtMeanModeCompute4
 template <typename T, typename U>
 class KernelNLLLossSimd {
 public:
-    __aicore__ inline KernelNLLLossSimd()
-    {}
+    __aicore__ inline KernelNLLLossSimd() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR totalWeight, GM_ADDR workSpace,
-        NLLLossACTilingData tilingData)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR target, GM_ADDR weight, GM_ADDR y, GM_ADDR totalWeight,
+                                GM_ADDR workSpace, NLLLossACTilingData tilingData)
     {
         xGm_.SetGlobalBuffer((__gm__ T*)(x));
         yGm_.SetGlobalBuffer((__gm__ T*)(y));
@@ -195,14 +197,13 @@ public:
         workspaceWeightGm_.SetGlobalBuffer((__gm__ float*)workSpace + coreNum_, coreNum_);
     }
 
-    __aicore__ inline void ReduceSumInCore(
-        const LocalTensor<float>& reduceBuf, const LocalTensor<float>& midRes, uint32_t mainReduceLength,
-        uint32_t tailReduceLength)
+    __aicore__ inline void ReduceSumInCore(const LocalTensor<float>& reduceBuf, const LocalTensor<float>& midRes,
+                                           uint32_t mainReduceLength, uint32_t tailReduceLength)
     {
-        __local_mem__ float* mainAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr();
-        __local_mem__ float* tailAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr(mainReduceLength);
-        __local_mem__ float* remainAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr(tailReduceLength);
-        __local_mem__ float* midResAddr = (__ubuf__ float*)midRes.GetPhyAddr();
+        __ubuf__ float* mainAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr();
+        __ubuf__ float* tailAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr(mainReduceLength);
+        __ubuf__ float* remainAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr(tailReduceLength);
+        __ubuf__ float* midResAddr = (__ubuf__ float*)midRes.GetPhyAddr();
 
         uint32_t tailLoop = tailReduceLength / reduceOnceSize_;
         uint32_t mainLoop = (mainReduceLength - tailReduceLength) / reduceOnceSize_;
@@ -211,106 +212,98 @@ public:
 
         __VEC_SCOPE__
         {
-            AscendC::MicroAPI::RegTensor<float> main1, main2, tail1, tail2, res;
-            AscendC::MicroAPI::MaskReg pregMain =
-                AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-            AscendC::MicroAPI::MaskReg pregLoop;
+            AscendC::Reg::RegTensor<float> main1, main2, tail1, tail2, res;
+            AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::MaskReg pregLoop;
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(tailLoop); ++i) {
-                pregLoop = AscendC::MicroAPI::UpdateMask<float>(tailReduceLength);
-                DataCopy(main1, mainAddr + i * DOUBLE * vfFloatNum_);
-                DataCopy(main2, mainAddr + (i * DOUBLE + 1) * vfFloatNum_);
-                DataCopy(tail1, tailAddr + i * DOUBLE * vfFloatNum_);
-                DataCopy(tail2, tailAddr + (i * DOUBLE + 1) * vfFloatNum_);
+                pregLoop = AscendC::Reg::UpdateMask<float>(tailReduceLength);
+                LoadAlign(main1, mainAddr + i * DOUBLE * vfFloatNum_);
+                LoadAlign(main2, mainAddr + (i * DOUBLE + 1) * vfFloatNum_);
+                LoadAlign(tail1, tailAddr + i * DOUBLE * vfFloatNum_);
+                LoadAlign(tail2, tailAddr + (i * DOUBLE + 1) * vfFloatNum_);
 
                 Add(main1, main1, tail1, pregLoop);
                 Add(main2, main2, tail2, pregLoop);
                 Add(main1, main1, main2, pregLoop);
-                ReduceSum(res, main1, pregLoop);
-                DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(midResAddr + i, res, pregMain);
+                Reduce<AscendC::Reg::ReduceType::SUM>(res, main1, pregLoop);
+                StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(midResAddr + i, res, pregMain);
             }
-            AscendC::MicroAPI::LocalMemBar<
-                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
             for (uint16_t i = 0; i < static_cast<uint16_t>(mainLoop); ++i) {
                 uint32_t sreg0 = mainReduceLength - tailReduceLength;
-                pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                DataCopy(main1, remainAddr + i * DOUBLE * vfFloatNum_);
-                DataCopy(main2, remainAddr + (i * DOUBLE + 1) * vfFloatNum_);
+                pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
+                LoadAlign(main1, remainAddr + i * DOUBLE * vfFloatNum_);
+                LoadAlign(main2, remainAddr + (i * DOUBLE + 1) * vfFloatNum_);
                 Add(main1, main1, main2, pregLoop);
-                ReduceSum(res, main1, pregLoop);
-                DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    midResAddr + tailLoop + i, res, pregMain);
+                Reduce<AscendC::Reg::ReduceType::SUM>(res, main1, pregLoop);
+                StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(midResAddr + tailLoop + i, res,
+                                                                                   pregMain);
             }
-            AscendC::MicroAPI::LocalMemBar<
-                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
             for (uint16_t i = 0; i < static_cast<uint16_t>(restLoop); ++i) {
                 uint32_t sreg0 = tailLoop + mainLoop;
-                pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                DataCopy(main1, midResAddr + i * DOUBLE * vfFloatNum_);
-                DataCopy(main2, midResAddr + (i * DOUBLE + 1) * vfFloatNum_);
+                pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
+                LoadAlign(main1, midResAddr + i * DOUBLE * vfFloatNum_);
+                LoadAlign(main2, midResAddr + (i * DOUBLE + 1) * vfFloatNum_);
                 Add(main1, main1, main2, pregLoop);
-                ReduceSum(res, main1, pregLoop);
-                DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(midResAddr + i, res, pregMain);
+                Reduce<AscendC::Reg::ReduceType::SUM>(res, main1, pregLoop);
+                StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(midResAddr + i, res, pregMain);
             }
-            AscendC::MicroAPI::LocalMemBar<
-                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
             {
-                pregLoop = AscendC::MicroAPI::UpdateMask<float>(lengthBeforeLastReduce);
-                DataCopy(main1, midResAddr);
-                ReduceSum(res, main1, pregLoop);
-                DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(mainAddr, res, pregMain);
+                pregLoop = AscendC::Reg::UpdateMask<float>(lengthBeforeLastReduce);
+                LoadAlign(main1, midResAddr);
+                Reduce<AscendC::Reg::ReduceType::SUM>(res, main1, pregLoop);
+                StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(mainAddr, res, pregMain);
             }
-            AscendC::MicroAPI::LocalMemBar<
-                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
     }
 
-    __aicore__ inline void ReduceSum256(
-        const LocalTensor<float>& reduceBuf, const LocalTensor<float>& nextLevelReduceBuf, uint32_t idx)
+    __aicore__ inline void ReduceSum256(const LocalTensor<float>& reduceBuf,
+                                        const LocalTensor<float>& nextLevelReduceBuf, uint32_t idx)
     {
-        __local_mem__ float* mainAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr();
-        __local_mem__ float* outAddr = (__ubuf__ float*)nextLevelReduceBuf.GetPhyAddr();
+        __ubuf__ float* mainAddr = (__ubuf__ float*)reduceBuf.GetPhyAddr();
+        __ubuf__ float* outAddr = (__ubuf__ float*)nextLevelReduceBuf.GetPhyAddr();
         __VEC_SCOPE__
         {
-            AscendC::MicroAPI::RegTensor<float> main1, main2, main3, main4, res;
+            AscendC::Reg::RegTensor<float> main1, main2, main3, main4, res;
             uint32_t sreg0 = vfFloatNum_;
-            AscendC::MicroAPI::MaskReg pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-            AscendC::MicroAPI::MaskReg pregMain =
-                AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-            DataCopy(main1, mainAddr);
-            DataCopy(main2, mainAddr + vfFloatNum_);
-            DataCopy(main3, mainAddr + DOUBLE * vfFloatNum_);
-            DataCopy(main4, mainAddr + THIRD * vfFloatNum_);
+            AscendC::Reg::MaskReg pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
+            AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            LoadAlign(main1, mainAddr);
+            LoadAlign(main2, mainAddr + vfFloatNum_);
+            LoadAlign(main3, mainAddr + DOUBLE * vfFloatNum_);
+            LoadAlign(main4, mainAddr + THIRD * vfFloatNum_);
 
             Add(main1, main1, main2, pregLoop);
             Add(main3, main3, main4, pregLoop);
             Add(main1, main1, main3, pregLoop);
-            ReduceSum(res, main1, pregLoop);
-            DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(outAddr + idx, res, pregMain);
-            AscendC::MicroAPI::LocalMemBar<
-                AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
+            Reduce<AscendC::Reg::ReduceType::SUM>(res, main1, pregLoop);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(outAddr + idx, res, pregMain);
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
     }
 
-    __aicore__ inline void FinalCoreRes2Worksapce(
-        const LocalTensor<float>& outBuffer, const GlobalTensor<float>& workspace)
+    __aicore__ inline void FinalCoreRes2Worksapce(const LocalTensor<float>& outBuffer,
+                                                  const GlobalTensor<float>& workspace)
     {
         ReduceSum256(outBuffer, outBuffer, 0);
         PipeBarrier<PIPE_ALL>();
 
-        AscendC::Simt::VF_CALL<GetReduceValueGm>(
-            AscendC::Simt::Dim3{static_cast<uint32_t>(MIN_THREAD)}, blockId_, (__ubuf__ float*)outBuffer.GetPhyAddr(),
-            (__gm__ volatile float*)workspace.GetPhyAddr());
+        asc_vf_call<GetReduceValueGm>(dim3{static_cast<uint32_t>(MIN_THREAD)}, blockId_,
+                                      (__ubuf__ float*)outBuffer.GetPhyAddr(),
+                                      (__gm__ volatile float*)workspace.GetPhyAddr());
     }
 
     __aicore__ inline void MeanModeSubProcess(uint32_t& level1Idx, uint32_t& level2Idx, uint32_t& level3Idx)
     {
-        AscendC::Simt::VF_CALL<GetReduceValue>(
-            AscendC::Simt::Dim3{static_cast<uint32_t>(MIN_THREAD)}, level1Idx, (__ubuf__ float*)outUB_.GetPhyAddr(),
-            (__ubuf__ float*)level1OutUB_.GetPhyAddr());
-        AscendC::Simt::VF_CALL<GetReduceValue>(
-            AscendC::Simt::Dim3{static_cast<uint32_t>(MIN_THREAD)}, level1Idx, (__ubuf__ float*)weightUB_.GetPhyAddr(),
-            (__ubuf__ float*)level1WeightUB_.GetPhyAddr());
+        asc_vf_call<GetReduceValue>(dim3{static_cast<uint32_t>(MIN_THREAD)}, level1Idx,
+                                    (__ubuf__ float*)outUB_.GetPhyAddr(), (__ubuf__ float*)level1OutUB_.GetPhyAddr());
+        asc_vf_call<GetReduceValue>(dim3{static_cast<uint32_t>(MIN_THREAD)}, level1Idx,
+                                    (__ubuf__ float*)weightUB_.GetPhyAddr(),
+                                    (__ubuf__ float*)level1WeightUB_.GetPhyAddr());
         ++level1Idx;
         PipeBarrier<PIPE_ALL>();
         if (level1Idx == MAX_UINT8) {
@@ -337,9 +330,8 @@ public:
 
     __aicore__ inline void SumModeSubProcess(uint32_t& level1Idx, uint32_t& level2Idx, uint32_t& level3Idx)
     {
-        AscendC::Simt::VF_CALL<GetReduceValue>(
-            AscendC::Simt::Dim3{static_cast<uint32_t>(MIN_THREAD)}, level1Idx, (__ubuf__ float*)outUB_.GetPhyAddr(),
-            (__ubuf__ float*)level1OutUB_.GetPhyAddr());
+        asc_vf_call<GetReduceValue>(dim3{static_cast<uint32_t>(MIN_THREAD)}, level1Idx,
+                                    (__ubuf__ float*)outUB_.GetPhyAddr(), (__ubuf__ float*)level1OutUB_.GetPhyAddr());
         ++level1Idx;
         PipeBarrier<PIPE_ALL>();
         if (level1Idx == MAX_UINT8) {
@@ -385,17 +377,15 @@ public:
                     mainReduceLen = tailMainReduceSize_;
                     tailLen = tailRemainSize_;
                     if (tailSize_ % MID_RES_128 != 0) {
-                        AscendC::Simt::VF_CALL<SimtZeroPadTo256B>(
-                            AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
-                            (__ubuf__ float*)outUB_.GetPhyAddr());
-                        AscendC::Simt::VF_CALL<SimtZeroPadTo256B>(
-                            AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
-                            (__ubuf__ float*)weightUB_.GetPhyAddr());
+                        asc_vf_call<SimtZeroPadTo256B>(dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
+                                                       (__ubuf__ float*)outUB_.GetPhyAddr());
+                        asc_vf_call<SimtZeroPadTo256B>(dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
+                                                       (__ubuf__ float*)weightUB_.GetPhyAddr());
                     }
                 }
 
-                AscendC::Simt::VF_CALL<SimtMeanModeCompute2d<U, T>>(
-                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
+                asc_vf_call<SimtMeanModeCompute2d<U, T>>(
+                    dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
                     isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(), (__ubuf__ float*)weightUB_.GetPhyAddr(),
                     (__gm__ U*)targetGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr());
 
@@ -413,8 +403,8 @@ public:
                     simtMoveSize += mainReduceSize_;
                 }
 
-                AscendC::Simt::VF_CALL<SimtMeanModeCompute2d<U, T>>(
-                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
+                asc_vf_call<SimtMeanModeCompute2d<U, T>>(
+                    dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
                     isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(), (__ubuf__ float*)weightUB_.GetPhyAddr(),
                     (__gm__ U*)targetGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr());
 
@@ -426,15 +416,15 @@ public:
                 MeanModeSubProcess(level1Idx, level2Idx, level3Idx);
             }
         } else {
-            uint64_t offset =
-                ((blockId_ + 1 - fullIndex_) * loopInCore_ + (fullIndex_ - 1) * (loopInCore_ + 1)) * mainReduceSize_;
+            uint64_t offset = ((blockId_ + 1 - fullIndex_) * loopInCore_ + (fullIndex_ - 1) * (loopInCore_ + 1)) *
+                              mainReduceSize_;
             for (uint64_t i = 0; i < loopNum3_; ++i) {
                 if (i == loopNum3_ - tailNum3_) {
                     simtMoveSize += mainReduceSize_;
                 }
 
-                AscendC::Simt::VF_CALL<SimtMeanModeCompute2d<U, T>>(
-                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
+                asc_vf_call<SimtMeanModeCompute2d<U, T>>(
+                    dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
                     isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(), (__ubuf__ float*)weightUB_.GetPhyAddr(),
                     (__gm__ U*)targetGm_.GetPhyAddr(), (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr());
 
@@ -485,18 +475,16 @@ public:
                     mainReduceLen = tailMainReduceSize_;
                     tailLen = tailRemainSize_;
                     if (tailSize_ % MID_RES_128 != 0) {
-                        AscendC::Simt::VF_CALL<SimtZeroPadTo256B>(
-                            AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
-                            (__ubuf__ float*)outUB_.GetPhyAddr());
-                        AscendC::Simt::VF_CALL<SimtZeroPadTo256B>(
-                            AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
-                            (__ubuf__ float*)weightUB_.GetPhyAddr());
+                        asc_vf_call<SimtZeroPadTo256B>(dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
+                                                       (__ubuf__ float*)outUB_.GetPhyAddr());
+                        asc_vf_call<SimtZeroPadTo256B>(dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, padSize_,
+                                                       (__ubuf__ float*)weightUB_.GetPhyAddr());
                     }
                 }
 
-                AscendC::Simt::VF_CALL<SimtMeanModeCompute4d<U, T>>(
-                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
-                    xDimN_, xDimH_, xDimW_, isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(),
+                asc_vf_call<SimtMeanModeCompute4d<U, T>>(
+                    dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_, xDimN_, xDimH_,
+                    xDimW_, isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(),
                     (__ubuf__ float*)weightUB_.GetPhyAddr(), (__gm__ U*)targetGm_.GetPhyAddr(),
                     (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr(), productOfCHW_, productOfHW_);
 
@@ -514,9 +502,9 @@ public:
                     simtMoveSize += mainReduceSize_;
                 }
 
-                AscendC::Simt::VF_CALL<SimtMeanModeCompute4d<U, T>>(
-                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
-                    xDimN_, xDimH_, xDimW_, isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(),
+                asc_vf_call<SimtMeanModeCompute4d<U, T>>(
+                    dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_, xDimN_, xDimH_,
+                    xDimW_, isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(),
                     (__ubuf__ float*)weightUB_.GetPhyAddr(), (__gm__ U*)targetGm_.GetPhyAddr(),
                     (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr(), productOfCHW_, productOfHW_);
 
@@ -528,16 +516,16 @@ public:
                 MeanModeSubProcess(level1Idx, level2Idx, level3Idx);
             }
         } else {
-            uint64_t offset =
-                ((blockId_ + 1 - fullIndex_) * loopInCore_ + (fullIndex_ - 1) * (loopInCore_ + 1)) * mainReduceSize_;
+            uint64_t offset = ((blockId_ + 1 - fullIndex_) * loopInCore_ + (fullIndex_ - 1) * (loopInCore_ + 1)) *
+                              mainReduceSize_;
             for (uint64_t i = 0; i < loopNum3_; ++i) {
                 if (i == loopNum3_ - tailNum3_) {
                     simtMoveSize += mainReduceSize_;
                 }
 
-                AscendC::Simt::VF_CALL<SimtMeanModeCompute4d<U, T>>(
-                    AscendC::Simt::Dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_,
-                    xDimN_, xDimH_, xDimW_, isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(),
+                asc_vf_call<SimtMeanModeCompute4d<U, T>>(
+                    dim3{static_cast<uint32_t>(THREAD_DIM)}, simtMoveSize, offset, ignoreIndex_, xDimC_, xDimN_, xDimH_,
+                    xDimW_, isWeightPresent_, (__ubuf__ float*)outUB_.GetPhyAddr(),
                     (__ubuf__ float*)weightUB_.GetPhyAddr(), (__gm__ U*)targetGm_.GetPhyAddr(),
                     (__gm__ T*)xGm_.GetPhyAddr(), (__gm__ T*)weightGm_.GetPhyAddr(), productOfCHW_, productOfHW_);
 
@@ -563,8 +551,8 @@ public:
         SyncAll();
     }
 
-    __aicore__ inline void ReduceSumAmongCores(
-        const LocalTensor<float>& outBuffer, const LocalTensor<float>& tmpBuffer, const GlobalTensor<float>& workspace)
+    __aicore__ inline void ReduceSumAmongCores(const LocalTensor<float>& outBuffer, const LocalTensor<float>& tmpBuffer,
+                                               const GlobalTensor<float>& workspace)
     {
         DataCopyExtParams extParams{static_cast<uint16_t>(1), static_cast<uint32_t>(coreNum_ * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
@@ -587,10 +575,9 @@ public:
             ReduceSumAmongCores(midOutResUB_, level2OutUB_, workspaceOutGm_);
             ReduceSumAmongCores(midWeightResUB_, level3OutUB_, workspaceWeightGm_);
             PipeBarrier<PIPE_ALL>();
-            AscendC::Simt::VF_CALL<GetRes<T>>(
-                AscendC::Simt::Dim3{static_cast<uint32_t>(MIN_THREAD)}, reduction_, (__gm__ T*)yGm_.GetPhyAddr(),
-                (__gm__ T*)totalWeight_.GetPhyAddr(), (__ubuf__ float*)midOutResUB_.GetPhyAddr(),
-                (__ubuf__ float*)midWeightResUB_.GetPhyAddr());
+            asc_vf_call<GetRes<T>>(dim3{static_cast<uint32_t>(MIN_THREAD)}, reduction_, (__gm__ T*)yGm_.GetPhyAddr(),
+                                   (__gm__ T*)totalWeight_.GetPhyAddr(), (__ubuf__ float*)midOutResUB_.GetPhyAddr(),
+                                   (__ubuf__ float*)midWeightResUB_.GetPhyAddr());
         }
     }
 

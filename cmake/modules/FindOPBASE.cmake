@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -16,7 +16,9 @@ endif()
 include(FindPackageHandleStandardArgs)
 
 set(OPBASE_HEAD_SEARCH_PATHS
+  ${OPBASE_SOURCE_PATH}/include
   ${OPBASE_SOURCE_PATH}/pkg_inc
+  ${TOP_DIR}/ops-base/include
   ${TOP_DIR}/ops-base/pkg_inc             # compile with ci
 )
 
@@ -25,6 +27,7 @@ find_path(OPBASE_INC_DIR
   PATHS ${OPBASE_HEAD_SEARCH_PATHS}
   NO_CMAKE_SYSTEM_PATH
   NO_CMAKE_FIND_ROOT_PATH
+  NO_DEFAULT_PATH
 )
 
 
@@ -41,5 +44,10 @@ if(OPBASE_FOUND)
     ${OPBASE_INC_DIR}
     ${OPBASE_INC_DIR}/op_common
     ${OPBASE_INC_DIR}/op_common/op_host
+    ${OPBASE_INC_DIR}/op_common/op_graph
+    ${OPBASE_INC_DIR}/../pkg_inc
+    ${OPBASE_INC_DIR}/../pkg_inc/op_common
+    ${OPBASE_INC_DIR}/../pkg_inc/op_common/op_host
+    ${OPBASE_INC_DIR}/../pkg_inc/op_common/op_graph
   )
 endif()

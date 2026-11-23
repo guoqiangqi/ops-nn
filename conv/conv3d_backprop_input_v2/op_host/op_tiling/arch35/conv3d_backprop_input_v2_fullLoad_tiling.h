@@ -18,7 +18,6 @@
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
 #include "op_host/tiling_base.h"
-#include "conv3d_backprop_input_v2_base_tiling.h"
 #include "conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "conv3d_backprop_input_v2_common.h"
 
@@ -28,10 +27,7 @@ namespace Conv {
 
 class Conv3DDXV2FullLoadTiling : public Conv3DDXV2InnerProductTiling {
 public:
-    explicit Conv3DDXV2FullLoadTiling(gert::TilingContext* context) : Conv3DDXV2InnerProductTiling(context)
-    {
-        Reset();
-    }
+    explicit Conv3DDXV2FullLoadTiling(gert::TilingContext* context) : Conv3DDXV2InnerProductTiling(context) { Reset(); }
     ~Conv3DDXV2FullLoadTiling() override = default;
 
 protected:
@@ -42,8 +38,12 @@ protected:
     void InitBaseMNK(L0TilingParams& l0Params) override;
     void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
     void SetSingleCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params) override;
+    void EqualL1MatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
+    void LadderMatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
 
-    void AdjustSingleCoreInfo(CoreTilingParams& coreParams, uint64_t& batchDepthCnt, uint64_t& nCnt);
+    void AdjustSingleCoreInfo(CoreTilingParams& coreParams, uint64_t& batchDepthGroupCnt, uint64_t& nCnt,
+                              uint64_t baseM);
+    bool CheckFullLoadCapable();
 };
 
 } // namespace Conv

@@ -1,21 +1,29 @@
 # aclnnIndexPutImpl
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/index_put_v2)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √    |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    √   |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：根据索引 indices 将输入 self 对应坐标的数据与输入 values 进行替换或累加。
+- 接口功能：根据索引indices将输入self对应坐标的数据与输入values进行替换或累加。
 - 计算公式：
 
   - accumulate = False:
@@ -25,14 +33,14 @@
     $$
 
   - accumulate = True:
-    
+
     $$
     self[indices]  = self[indices]  + values
     $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnIndexPutImplGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnIndexPutImpl”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnIndexPutImplGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnIndexPutImpl”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnIndexPutImplGetWorkspaceSize(
@@ -82,7 +90,7 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>selfRef</td>
         <td>输入</td>
-        <td>公式中的 self。</td>
+        <td>公式中的self。</td>
         <td>数据类型和values一致。</td>
         <td>FLOAT、FLOAT16、DOUBLE、INT32、INT64、INT16、INT8、UINT8、BOOL、BFLOAT16</td>
         <td>ND</td>
@@ -92,22 +100,22 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>indices</td>
         <td>输入</td>
-        <td>公式中的 indices。</td>
-        <td>-</td>
+        <td>公式中的indices。</td>
+        <td>indices中Tensor个数不能超过selfRef的维度数（最大8维）。当数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致</td>
         <td>INT32、INT64、BOOL</td>
         <td>ND</td>
-        <td>-</td>
-        <td>-</td>
+        <td>1-8</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>values</td>
         <td>输入</td>
-        <td>公式中的 values。</td>
-        <td>-</td>
+        <td>公式中的values。</td>
+        <td> - </td>
         <td>和selfRef一致</td>
         <td>ND</td>
-        <td>-</td>
-        <td>-</td>
+        <td>维度数 = indices广播后维度数 + (selfRef维度数 - indices个数)</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>accumulate</td>
@@ -122,8 +130,8 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>unsafe</td>
         <td>输入</td>
-        <td>检查索引是否在有效范围内标志位。</td>
-        <td><ul><li>unsafe为True时，索引越界会直接报错退出执行；</li><li>当unsafe为False时，如果出现了索引越界，就可能出现运行时异常。</li></ul></td>
+        <td>是否跳过索引越界检查的标志位。</td>
+        <td><ul><li>unsafe为True时，不检查索引是否越界；</li><li>unsafe为False时，检查索引是否越界。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -151,13 +159,17 @@ aclnnStatus aclnnIndexPutImpl(
       </tr>
     </tbody></table>
 
-    - <term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
-    - <term>Ascend 950PR/Ascend 950DT</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
+    <!-- npu="910" id7 -->
+    - <term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
+    <!-- end id7 -->
+    <!-- npu="950" id8 -->
+    - <term>Ascend 950PR&950DT系列产品</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
+    <!-- end id8 -->
 
 * **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
     <col style="width: 276px">
@@ -177,15 +189,21 @@ aclnnStatus aclnnIndexPutImpl(
       <td>传入的selfRef、indices、values是空指针时。</td>
       </tr>
       <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>selfRef、values、indices的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
       <td>selfRef和values数据类型不同。</td>
       </tr>
       <tr>
-      <td>selfRef和values数据格式不同。</td>
+      <td>selfRef维度数超过8维。</td>
+      </tr>
+      <tr>
+      <td>indices中Tensor个数超过selfRef维度数。</td>
+      </tr>
+      <tr>
+      <td>indices中BOOL类型索引（掩码）的shape与selfRef对应维度不一致时。</td>
       </tr>
     </tbody>
     </table>
@@ -227,25 +245,37 @@ aclnnStatus aclnnIndexPutImpl(
       </tr>
       </tbody>
     </table>
- 
+
 - **返回值**
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
-  - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 - 输入参数selfRef, indices, values一般有以下约束：
-  - indices中的Tensor个数不能超过selfRef的维度。
+  - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
+  - 当indices数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致。例如selfRef的shape为(3,4,5)，indices包含两个BOOL类型的Tensor，则第一个掩码的shape必须为(3,)，第二个掩码的shape必须为(4,)。
   - values的维度需满足以下公式或广播后满足以下公式：
       - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
       - 其意义是values前一半维度需要与indices中的Tensor维度相同（indices中的Tensor会广播成相同shape），后一半维度需要与selfRef维度扣除indices中Tensor个数后相同。
 
+- 非连续Tensor支持：
+  - selfRef、indices、values均支持非连续Tensor（即strides不满足连续存储条件的Tensor）。
+  - 非连续场景有以下限制条件：
+      - selfRef、indices、values的维度数均不超过4维。
+      - 当accumulate为True且数据类型为FLOAT16/BFLOAT16/INT8/UINT8时，非连续优化不生效（走高精度路径）。
+
+- 索引元素数量限制：
+  - 一般情况下，单个index Tensor的元素数量不超过60,000,000。
+  - 高维场景有更严格的限制：5维不超过54,247,424；6维不超过48,611,328；7维不超过44,384,256；8维不超过40,861,696。
+  - 使用IndexPutWithSortV2优化路径时，索引取值范围不超过16,777,216，self尾轴元素数不超过2,147,483,647。
+
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -306,7 +336,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化, 参考acl API手册
+  // 1.（固定写法）device/stream初始化,参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -351,18 +381,18 @@ int main() {
   // 3.调用CANN算子库API，需要修改为具体的算子接口
   // 调用aclnnIndexPutImpl第一段接口
   ret = aclnnIndexPutImplGetWorkspaceSize(self, indexTensorList, value, true, false, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplGetWorkspaceSizefailed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnIndexPutImpl第二段接口
   ret = aclnnIndexPutImpl(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplfailed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImpl failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

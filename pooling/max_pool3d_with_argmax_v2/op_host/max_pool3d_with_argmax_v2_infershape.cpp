@@ -20,12 +20,10 @@
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include <string>
-#include "common_dtype.h"
 
 using namespace ge;
 
-namespace ops
-{
+namespace ops {
 static constexpr size_t INDEX_KSIZE = 0;
 static constexpr size_t INDEX_STRIDES = 1;
 static constexpr size_t INDEX_PADS = 2;
@@ -50,11 +48,13 @@ static constexpr size_t INT64_DTYPE = 9;
 static int64_t DivRtn(int64_t x, int64_t y)
 {
     if (y == 0) {
-        OP_LOGE("MaxPool3DWithArgmaxV2", "strides value cannot be zero.");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON("MaxPool3DWithArgmaxV2", "strides", "stride must be nonzero");
         return GRAPH_FAILED;
     }
     if (x < 0) {
-        OP_LOGE("MaxPool3DWithArgmaxV2", "x value cannot small than zero.");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            "MaxPool3DWithArgmaxV2", "x, ksize, strides, pads, dilation",
+            (std::string("effective pooling numerator must be nonnegative, actual: ") + std::to_string(x)).c_str());
         return GRAPH_FAILED;
     }
     int64_t q = x / y;
@@ -81,15 +81,25 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
 {
     OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DWithArgmaxV2 infershape running");
     auto src_td = context->GetInputDesc(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, src_td);
+    OP_CHECK_IF(
+        src_td == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x", "required input x descriptor is missing"),
+        return ge::GRAPH_FAILED);
     auto input_format = src_td->GetOriginFormat();
     auto indices_td = context->GetOutputDesc(INDEX_OUT_INDICES);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, indices_td);
+    OP_CHECK_IF(indices_td == nullptr,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context->GetNodeName(),
+                                              "indices_td is null; shape/type inference cannot continue"})),
+                return ge::GRAPH_FAILED);
     auto indices_dtype = indices_td->GetDataType();
     OP_LOGD(context->GetNodeName(), "indices_dtype = %d", indices_dtype);
-    OP_CHECK_IF(input_format != FORMAT_ND && input_format != FORMAT_NCDHW && input_format != FORMAT_NDHWC,
-             OP_LOGE(context->GetNodeName(), "format only supports ND, NCDHW, NDHWC"),
-             return GRAPH_FAILED);
+    if (input_format != FORMAT_ND && input_format != FORMAT_NCDHW && input_format != FORMAT_NDHWC) {
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "input_format", Ops::Base::ToString(input_format).c_str(),
+                                   "ND, NCDHW or NDHWC");
+        return GRAPH_FAILED;
+    }
 
     size_t param_d_dim = PARAM_D_DIM;
     size_t param_h_dim = PARAM_H_DIM;
@@ -99,41 +109,72 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     size_t input_w_dim = SHAPE_W_DIM;
 
     auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(
+        attrs == nullptr,
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{context->GetNodeName(), "attrs is null; shape/type inference cannot continue"})),
+        return ge::GRAPH_FAILED);
 
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, ksize);
-    std::string errMsg4Ksize = optiling::ConcatString("Length of ksize ", ksize->GetSize(), " must be 3!");
-    OP_CHECK_IF(ksize->GetSize() != ATTR_LIST_SHAPE_SIZE,
-             OP_LOGE(context->GetNodeName(), "%s", errMsg4Ksize.c_str()), return GRAPH_FAILED);
+    OP_CHECK_IF(ksize == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "ksize",
+                                                         "required parameter ksize is missing"),
+                return ge::GRAPH_FAILED);
+    if (ksize->GetSize() != ATTR_LIST_SHAPE_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "ksize", std::to_string(ksize->GetSize()).c_str(),
+                                     std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
+        return GRAPH_FAILED;
+    }
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
 
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, strides);
-    std::string errMsg4Strides = optiling::ConcatString("Length of strides ", strides->GetSize(), " must be 3!");
-    OP_CHECK_IF(strides->GetSize() != ATTR_LIST_SHAPE_SIZE,
-             OP_LOGE(context->GetNodeName(), "%s", errMsg4Strides.c_str()), return GRAPH_FAILED);
+    OP_CHECK_IF(strides == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "strides",
+                                                         "required parameter strides is missing"),
+                return ge::GRAPH_FAILED);
+    if (strides->GetSize() != ATTR_LIST_SHAPE_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "strides", std::to_string(strides->GetSize()).c_str(),
+                                     std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
+        return GRAPH_FAILED;
+    }
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
 
     auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_PADS);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, pads);
-    std::string errMsg4Pads = optiling::ConcatString("Length of pads ", pads->GetSize(), " must be 3!");
-    OP_CHECK_IF(pads->GetSize() != ATTR_LIST_SHAPE_SIZE,
-             OP_LOGE(context->GetNodeName(), "%s", errMsg4Pads.c_str()), return GRAPH_FAILED);
+    OP_CHECK_IF(
+        pads == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "pads", "required parameter pads is missing"),
+        return ge::GRAPH_FAILED);
+    if (pads->GetSize() != ATTR_LIST_SHAPE_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "pads", std::to_string(pads->GetSize()).c_str(),
+                                     std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
+        return GRAPH_FAILED;
+    }
     auto pads_data = static_cast<const int64_t*>(pads->GetData());
 
     auto dilation = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_DILATION);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, dilation);
-    std::string errMsg4Dilation = optiling::ConcatString("Length of dilation ", dilation->GetSize(), " must be 3!");
-    OP_CHECK_IF(dilation->GetSize() != ATTR_LIST_SHAPE_SIZE,
-             OP_LOGE(context->GetNodeName(), "%s", errMsg4Dilation.c_str()), return GRAPH_FAILED);
+    OP_CHECK_IF(dilation == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "dilation",
+                                                         "required parameter dilation is missing"),
+                return ge::GRAPH_FAILED);
+    if (dilation->GetSize() != ATTR_LIST_SHAPE_SIZE) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "dilation", std::to_string(dilation->GetSize()).c_str(),
+                                     std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
+        return GRAPH_FAILED;
+    }
     auto dilation_data = static_cast<const int64_t*>(dilation->GetData());
 
     auto ceil_mode = attrs->GetAttrPointer<bool>(INDEX_CEIL_MODE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, ceil_mode);
+    OP_CHECK_IF(ceil_mode == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "ceil_mode",
+                                                         "required parameter ceil_mode is missing"),
+                return ge::GRAPH_FAILED);
 
     const char* data_format = attrs->GetAttrPointer<char>(INDEX_DATA_FORMAT);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, data_format);
+    OP_CHECK_IF(data_format == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "data_format",
+                                                         "required parameter data_format is missing"),
+                return ge::GRAPH_FAILED);
 
     std::string data_format_str = data_format;
     if (data_format_str == "NDHWC") {
@@ -141,14 +182,27 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
         input_h_dim = input_h_dim - 1;
         input_w_dim = input_w_dim - 1;
     }
-    
+
     const gert::Shape* in_shape = context->GetInputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_IF(
+        in_shape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x", "required input x shape is missing"),
+        return ge::GRAPH_FAILED);
     gert::Shape* out_max_shape = context->GetOutputShape(INDEX_OUT_MAX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, out_max_shape);
+    OP_CHECK_IF(out_max_shape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context->GetNodeName(),
+                                              "out_max_shape is null; shape/type inference cannot continue"})),
+                return ge::GRAPH_FAILED);
     *out_max_shape = *in_shape;
     gert::Shape* out_indices_shape = context->GetOutputShape(INDEX_OUT_INDICES);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, out_indices_shape);
+    OP_CHECK_IF(out_indices_shape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context->GetNodeName(),
+                                              "out_indices_shape is null; shape/type inference cannot continue"})),
+                return ge::GRAPH_FAILED);
     *out_indices_shape = *in_shape;
 
     if (Ops::Base::IsUnknownRank(*in_shape) || Ops::Base::IsUnknownShape(*in_shape)) {
@@ -201,9 +255,17 @@ static ge::graphStatus InferDataType4MaxPool3DWithArgmaxV2(gert::InferDataTypeCo
     context->SetOutputDataType(INDEX_OUT_MAX, x);
 
     auto attrsPtr = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
+    OP_CHECK_IF(
+        attrsPtr == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(),
+                                                            "attrsPtr is null; shape/type inference cannot continue"})),
+        return ge::GRAPH_FAILED);
     const int64_t* dstDtype = attrsPtr->GetAttrPointer<int64_t>(INDEX_DTYPE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
+    OP_CHECK_IF(dstDtype == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "dtype",
+                                                         "required parameter dtype is missing"),
+                return ge::GRAPH_FAILED);
     ge::DataType indicesDtype = *dstDtype == INT32_DTYPE ? ge::DT_INT32 : ge::DT_INT64;
 
     context->SetOutputDataType(INDEX_OUT_INDICES, indicesDtype);

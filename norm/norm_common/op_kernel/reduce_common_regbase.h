@@ -17,20 +17,20 @@
 
 namespace NormCommon {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 namespace NormCommonRegbase {
 __aicore__ inline constexpr uint32_t GetVRegSize()
 {
-#if __CCE_AICORE__ == 310
+#if __CCE_AICORE__ == 310 || __NPU_ARCH__ == 5162
     return AscendC::VECTOR_REG_WIDTH;
 #else
     return 256U;
@@ -40,8 +40,8 @@ __aicore__ inline constexpr uint32_t GetVRegSize()
 template <typename T>
 __aicore__ inline T CeilDiv(T a, T b)
 {
-    using type = typename std::conditional<
-        sizeof(T) == sizeof(uint8_t) || sizeof(T) == sizeof(uint16_t), uint32_t, uint64_t>::type;
+    using type = typename std::conditional<sizeof(T) == sizeof(uint8_t) || sizeof(T) == sizeof(uint16_t), uint32_t,
+                                           uint64_t>::type;
     type res = (static_cast<type>(a) + static_cast<type>(b) - 1) / static_cast<type>(b);
     return static_cast<T>(res);
 }
@@ -49,8 +49,8 @@ __aicore__ inline T CeilDiv(T a, T b)
 template <typename T>
 __aicore__ inline T CeilAlign(T a, T b)
 {
-    using type = typename std::conditional<
-        sizeof(T) == sizeof(uint8_t) || sizeof(T) == sizeof(uint16_t), uint32_t, uint64_t>::type;
+    using type = typename std::conditional<sizeof(T) == sizeof(uint8_t) || sizeof(T) == sizeof(uint16_t), uint32_t,
+                                           uint64_t>::type;
     type res = (static_cast<type>(a) + static_cast<type>(b) - 1) / static_cast<type>(b) * static_cast<type>(b);
     return static_cast<T>(res);
 }
@@ -64,29 +64,54 @@ __aicore__ inline T Aligned(T value, T alignment)
     return (value + alignment - 1) / alignment * alignment;
 }
 
-} // namespace
+} // namespace NormCommonRegbase
 
 constexpr int32_t VL_SIZE = NormCommonRegbase::GetVRegSize();
 constexpr int32_t V_LENGTH = (VL_SIZE / static_cast<int32_t>(sizeof(float)));
-constexpr uint32_t ONCE_VECTOR_SIZE = 256;
+constexpr uint32_t ONCE_VECTOR_SIZE = NormCommonRegbase::GetVRegSize();
+constexpr uint16_t DICHOTOMY_ADD_COEFF = 2;
 
-constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN,
 };
 
-constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitB322B16 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
 
+__aicore__ inline void DichotomyAdd(RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop,
+                                    uint16_t innerLoop, uint32_t lastNum)
+{
+    RegTensor<float> tmpReg1;
+    RegTensor<float> tmpReg2;
+    RegTensor<float> tmpReg3;
+    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+    for (uint16_t k = 0; k < outerLoop; k++) {
+        innerLoop = innerLoop / DICHOTOMY_ADD_COEFF;
+        for (uint16_t i = 0; i < innerLoop; i++) {
+            DataCopy(tmpReg1, src + i * V_LENGTH);
+            DataCopy(tmpReg2, src + (i + innerLoop) * V_LENGTH);
+            Add(tmpReg3, tmpReg1, tmpReg2, pregMain);
+            DataCopy(src + i * V_LENGTH, tmpReg3, pregMain);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    }
+    uint32_t sreg0 = lastNum;
+    MaskReg pregLoop = UpdateMask<float>(sreg0);
+    DataCopy(tmpReg3, src);
+    ReduceSum(dstReg, tmpReg3, pregLoop);
+}
+
 template <typename U>
-__aicore__ inline void LoadTwoCloseRegVF(
-    RegTensor<U>& dstA, RegTensor<U>& dstB, __local_mem__ U* srcAddr, uint16_t offset)
+__aicore__ inline void LoadTwoCloseRegVF(RegTensor<U>& dstA, RegTensor<U>& dstB, __local_mem__ U* srcAddr,
+                                         uint16_t offset)
 {
     if constexpr (IsSameType<U, float>::value) {
         DataCopy(dstA, srcAddr + offset);
@@ -98,8 +123,8 @@ __aicore__ inline void LoadTwoCloseRegVF(
 }
 
 template <typename U>
-__aicore__ inline void CastAddVF(
-    RegTensor<float>& dstReg, RegTensor<U>& src1Reg, RegTensor<U>& src2Reg, MaskReg& pregLoop)
+__aicore__ inline void CastAddVF(RegTensor<float>& dstReg, RegTensor<U>& src1Reg, RegTensor<U>& src2Reg,
+                                 MaskReg& pregLoop)
 {
     if constexpr (IsSameType<U, float>::value) {
         Add(dstReg, src1Reg, src2Reg, pregLoop);
@@ -116,8 +141,8 @@ __aicore__ inline void CastAddVF(
  * @param offset idx of VF loop.
  */
 template <typename T>
-__aicore__ inline void LoadCastRegVF(
-    RegTensor<float>& dstTensor, __local_mem__ T* srcAddr, uint16_t offset, MaskReg& pregLoop)
+__aicore__ inline void LoadCastRegVF(RegTensor<float>& dstTensor, __local_mem__ T* srcAddr, uint16_t offset,
+                                     MaskReg& pregLoop)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy(dstTensor, srcAddr + offset * V_LENGTH);
@@ -129,8 +154,8 @@ __aicore__ inline void LoadCastRegVF(
 }
 
 template <typename T>
-__aicore__ inline void CastStoreTwoCloseRegVF(
-    __local_mem__ T* dstAddr, RegTensor<float>& srcA, RegTensor<float>& srcB, uint16_t offset, MaskReg& pregLoop)
+__aicore__ inline void CastStoreTwoCloseRegVF(__local_mem__ T* dstAddr, RegTensor<float>& srcA, RegTensor<float>& srcB,
+                                              uint16_t offset, MaskReg& pregLoop)
 {
     if constexpr (IsSameType<T, float>::value) {
         DataCopy(dstAddr + offset, srcA, pregLoop);
@@ -154,8 +179,9 @@ __aicore__ inline void CastStoreTwoCloseRegVF(
  */
 template <typename U, bool HAS_XOUT = false, bool HAS_XOUT_FP32 = false, bool IS_RSTD = false>
 __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U>& xOutLocal,
-    LocalTensor<float>& xOutFp32Local, LocalTensor<U>& x1Local, LocalTensor<U>& x2Local, LocalTensor<float>& workLocal,
-    uint32_t dstOffset, uint32_t count, uint32_t powerSplit, float avgFactor = 1.0f, float epsilon = 0.0f)
+                                     LocalTensor<float>& xOutFp32Local, LocalTensor<U>& x1Local,
+                                     LocalTensor<U>& x2Local, LocalTensor<float>& workLocal, uint32_t dstOffset,
+                                     uint32_t count, uint32_t powerSplit, float avgFactor = 1.0f, float epsilon = 0.0f)
 {
     uint32_t remainTile = count - powerSplit;
     uint32_t remainSreg = remainTile;
@@ -202,7 +228,6 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
         RegTensor<float> mainA, mainB, tailA, tailB, vSum, vDupReg;
         RegTensor<U> x1MainA, x1MainB, x1TailA, x1TailB;
         RegTensor<U> x2MainA, x2MainB, x2TailA, x2TailB;
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         MaskReg pregLoop;
 
@@ -291,239 +316,9 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
  *        If IS_RSTD is true, dstLocal = 1.0 / sqrt(avgFactor * reduceSum((x1+x2)^2) + epsilon)
  *        Use float32 VL_LENGTH
  */
-template <typename U, bool HAS_XOUT = false, bool HAS_XOUT_FP32 = false, bool IS_RSTD = false>
-__aicore__ inline void ReduceSumRstdMulti(
-    LocalTensor<float>& rstdLocal, LocalTensor<U>& xOutLocal, LocalTensor<float>& xOutFp32Local,
-    LocalTensor<U>& x1Local, LocalTensor<U>& x2Local, LocalTensor<float>& workLocal, uint32_t rstdOffsetStart,
-    uint32_t count, uint32_t powerSplit, uint32_t repeatTimes, float avgFactor = 1.0f, float epsilon = 0.0f)
-{
-    uint32_t rstdOffset = rstdOffsetStart;
-    uint32_t remainTile = count - powerSplit;
-    uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
+#include "reduce_common_regbase_part1.h"
+#include "reduce_common_regbase_part2.h"
 
-    uint32_t masterTile = powerSplit - remainTile;
-    uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
-
-    uint32_t mergeTile = powerSplit / (2 * V_LENGTH);
-    uint16_t mergeRepeats = mergeTile / (2 * V_LENGTH);
-
-    uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
-
-    __local_mem__ U* x1MainAddr = (__ubuf__ U*)x1Local.GetPhyAddr();
-    __local_mem__ U* x1TailAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x1MasterAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
-    __local_mem__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U *xOutMainAddr, *xOutTailAddr, *xOutMasterAddr;
-    if constexpr (HAS_XOUT) {
-        xOutMainAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr();
-        xOutTailAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(powerSplit);
-        xOutMasterAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(remainTile);
-    }
-    __local_mem__ float *xOutFp32MainAddr, *xOutFp32TailAddr, *xOutFp32MasterAddr;
-    if constexpr (HAS_XOUT_FP32) {
-        xOutFp32MainAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr();
-        xOutFp32TailAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(powerSplit);
-        xOutFp32MasterAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(remainTile);
-    }
-    __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
-    __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-
-    __VEC_SCOPE__
-    {
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-
-        for (uint16_t row = 0; row < (uint16_t)repeatTimes; row++) {
-            uint32_t remainSreg = remainTile;
-            uint32_t masterSreg = masterTile;
-            uint32_t mergeSreg = mergeTile;
-            uint32_t meanSreg = meanTile;
-            RegTensor<U> x1MainA, x1MainB, x1TailA, x1TailB;
-            RegTensor<U> x2MainA, x2MainB, x2TailA, x2TailB;
-            RegTensor<float> mainA, mainB, tailA, tailB, vSum, vDupReg, rstdReg;
-            MaskReg pregLoop;
-
-            for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-                pregLoop = UpdateMask<float>(remainSreg);
-                uint16_t offset = i * 2 * V_LENGTH;
-                // 1. Copy in reg
-                LoadTwoCloseRegVF(x1MainA, x1MainB, x1MainAddr, offset);
-                LoadTwoCloseRegVF(x1TailA, x1TailB, x1TailAddr, offset);
-                LoadTwoCloseRegVF(x2MainA, x2MainB, x2MainAddr, offset);
-                LoadTwoCloseRegVF(x2TailA, x2TailB, x2TailAddr, offset);
-                // 2. Cast add
-                CastAddVF(mainA, x1MainA, x2MainA, pregLoop);
-                CastAddVF(tailA, x1TailA, x2TailA, pregLoop);
-                CastAddVF(mainB, x1MainB, x2MainB, pregLoop);
-                CastAddVF(tailB, x1TailB, x2TailB, pregLoop);
-                if constexpr (HAS_XOUT) {
-                    CastStoreTwoCloseRegVF(xOutMainAddr, mainA, mainB, offset, pregLoop);
-                    CastStoreTwoCloseRegVF(xOutTailAddr, tailA, tailB, offset, pregLoop);
-                }
-                if constexpr (HAS_XOUT_FP32) {
-                    CastStoreTwoCloseRegVF(xOutFp32MainAddr, mainA, mainB, offset, pregLoop);
-                    CastStoreTwoCloseRegVF(xOutFp32TailAddr, tailA, tailB, offset, pregLoop);
-                }
-                // 3. Cal x^2
-                Mul(mainA, mainA, mainA, pregLoop);
-                Mul(tailA, tailA, tailA, pregLoop);
-                Mul(mainB, mainB, mainB, pregLoop);
-                Mul(tailB, tailB, tailB, pregLoop);
-                Add(mainA, mainA, tailA, pregLoop);
-                Add(mainB, mainB, tailB, pregLoop);
-                Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vSum, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
-            }
-            for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
-                pregLoop = UpdateMask<float>(masterSreg);
-                uint16_t offset = i * 2 * V_LENGTH;
-                // 1. Copy in reg
-                LoadTwoCloseRegVF(x1MainA, x1MainB, x1MasterAddr, offset);
-                LoadTwoCloseRegVF(x2MainA, x2MainB, x2MasterAddr, offset);
-                // 2. Cast add
-                CastAddVF(mainA, x1MainA, x2MainA, pregLoop);
-                CastAddVF(mainB, x1MainB, x2MainB, pregLoop);
-                if constexpr (HAS_XOUT) {
-                    CastStoreTwoCloseRegVF(xOutMasterAddr, mainA, mainB, offset, pregLoop);
-                }
-                if constexpr (HAS_XOUT_FP32) {
-                    CastStoreTwoCloseRegVF(xOutFp32MasterAddr, mainA, mainB, offset, pregLoop);
-                }
-                // 3. Cal x^2
-                Mul(mainA, mainA, mainA, pregLoop);
-                Mul(mainB, mainB, mainB, pregLoop);
-                Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vSum, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vSum, pregMerge);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
-                pregLoop = UpdateMask<float>(mergeSreg);
-                uint16_t offset = i * 2 * V_LENGTH;
-                LoadTwoCloseRegVF(mainA, mainB, workAddr, offset);
-                Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vSum, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            pregLoop = UpdateMask<float>(meanSreg);
-            DataCopy(mainA, workAddr);
-            ReduceSum(vSum, mainA, pregLoop);
-            if constexpr (IS_RSTD) {
-                Muls(vSum, vSum, avgFactor, pregMerge);
-                Adds(vSum, vSum, epsilon, pregMerge);
-                Sqrt(vSum, vSum, pregMerge);
-                Duplicate(vDupReg, float(1.0), pregMerge);
-                Div(rstdReg, vDupReg, vSum, pregMerge);
-            }
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr + rstdOffset, rstdReg, pregMerge);
-
-            rstdOffset++;
-            x1MainAddr += int64_t(count);
-            x1TailAddr += int64_t(count);
-            x1MasterAddr += int64_t(count);
-            x2MainAddr += int64_t(count);
-            x2TailAddr += int64_t(count);
-            x2MasterAddr += int64_t(count);
-            if constexpr (HAS_XOUT) {
-                xOutMainAddr += int64_t(count);
-                xOutTailAddr += int64_t(count);
-                xOutMasterAddr += int64_t(count);
-            }
-            if constexpr (HAS_XOUT_FP32) {
-                xOutFp32MainAddr += int64_t(count);
-                xOutFp32TailAddr += int64_t(count);
-                xOutFp32MasterAddr += int64_t(count);
-            }
-        }
-    }
-}
-
-/*!
- * @brief Compute ReduceSum mean
- *        IS_RSTD: if True, will cal rstd otherwise sum.
- * @param dstLocal dst levelTensor
- * @param srcLocal src LevelTensor
- * @param offset dst offset
- * @param count src level size, must be ONCE_VECTOR_SIZE
- * @param avgFactor avgFactor for cal rstd
- * @param epsilon epsilon for cal rstd
- * @return
- */
-template <bool IS_RSTD>
-__aicore__ inline void LevelMergeRstd(
-    LocalTensor<float>& dstLocal, LocalTensor<float> srcLocal, uint64_t offset, uint32_t count, float avgFactor = 1.0f,
-    float epsilon = 0.0f)
-{
-    uint64_t calCount = count / 4; // Div 4 for VF parallel execution.
-    uint32_t sreg = (uint32_t)(calCount);
-    uint16_t repeatTimes = CeilDivision(calCount, V_LENGTH);
-    uint32_t meanTile = repeatTimes;
-
-    __local_mem__ float* src1Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 0 * calCount;
-    __local_mem__ float* src2Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 1 * calCount;
-    __local_mem__ float* src3Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 2 * calCount;
-    __local_mem__ float* src4Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 3 * calCount;
-    __local_mem__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
-
-    __VEC_SCOPE__
-    {
-        RegTensor<float> vRegA, vRegB, vRegC, vRegD, dstReg, vSum, vDupReg;
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-        MaskReg pregLoop;
-        for (uint16_t i = 0; i < repeatTimes; ++i) {
-            pregLoop = UpdateMask<float>(sreg);
-            DataCopy(vRegA, src1Addr + i * V_LENGTH);
-            DataCopy(vRegB, src2Addr + i * V_LENGTH);
-            DataCopy(vRegC, src3Addr + i * V_LENGTH);
-            DataCopy(vRegD, src4Addr + i * V_LENGTH);
-            Add(vRegA, vRegA, vRegB, pregLoop);
-            Add(vRegC, vRegC, vRegD, pregLoop);
-            Add(dstReg, vRegA, vRegC, pregLoop);
-            ReduceSum(vSum, dstReg, pregLoop);
-            if constexpr (IS_RSTD) {
-                Muls(vSum, vSum, avgFactor, pregMerge);
-                Adds(vSum, vSum, epsilon, pregMerge);
-                Sqrt(vSum, vSum, pregMerge);
-                Duplicate(vDupReg, float(1.0), pregMerge);
-                Div(vSum, vDupReg, vSum, pregMerge);
-            }
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vSum, pregMerge);
-        }
-    }
-}
-
-/*!
- * @brief compute final ReduceSum result
- *        IS_RSTD: if True, will cal rstd otherwise sum.
- * @param dstLocal dst Tensor
- * @param offset dst offset
- * @param level1Local level1 Tensor
- * @param level2Local level2 Tensor
- * @param level3Local level3 Tensor
- * @param level1 level1 elements
- * @param level2 level2 elements
- * @param level3 level3 elements
- * @param avgFactor avgFactor for cal rstd
- * @param epsilon epsilon for cal rstd
- * @return
- */
-template <bool IS_RSTD>
-__aicore__ inline void ComputeMultiLevelRstd(
-    LocalTensor<float>& dstLocal, uint32_t offset, LocalTensor<float>& level1Local, LocalTensor<float>& level2Local,
-    LocalTensor<float>& level3Local, uint32_t& level1, uint32_t& level2, float avgFactor = 1.0f, float epsilon = 0.0f)
-{
-    if (level1 > 0 && level1 < ONCE_VECTOR_SIZE) {
-        LevelMergeRstd<IS_RSTD>(dstLocal, level1Local, offset, ONCE_VECTOR_SIZE, avgFactor, epsilon);
-    } else if (level2 > 0 && level2 < ONCE_VECTOR_SIZE) {
-        LevelMergeRstd<IS_RSTD>(dstLocal, level2Local, offset, ONCE_VECTOR_SIZE, avgFactor, epsilon);
-    } else {
-        LevelMergeRstd<IS_RSTD>(dstLocal, level3Local, offset, ONCE_VECTOR_SIZE, avgFactor, epsilon);
-    }
-}
 } // namespace NormCommon
 
-#endif // _REDUCE_COMMON_REBASE_H_
+#endif // REDUCE_COMMON_REGBASE_H_RMS_NORM

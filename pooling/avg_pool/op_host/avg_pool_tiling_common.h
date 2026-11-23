@@ -16,31 +16,28 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_AVG_POOL_TILING_COMMON_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_AVG_POOL_TILING_COMMON_H_
 
-#include <array>
-
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
 #include "avg_pool_common.h"
 
-namespace optiling
-{
+namespace optiling {
 using TilingBaseClass = Ops::NN::Optiling::TilingBaseClass;
- 
+
 struct AvgPoolCommon {
-    int64_t nDim; 
-    int64_t cDim; 
-    int64_t hDim; 
-    int64_t wDim; 
+    int64_t nDim;
+    int64_t cDim;
+    int64_t hDim;
+    int64_t wDim;
     std::string padModeStr;
 };
 
 ge::graphStatus Tiling4AvgPoolRegBase(gert::TilingContext* context);
 
-ge::graphStatus GetAvgPoolPlatformInfo(gert::TilingContext *context, uint64_t& ubSize, uint64_t& coreNum);
+ge::graphStatus GetAvgPoolPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, uint64_t& coreNum);
 
-ge::graphStatus GetAvgPoolShapeAttrsInfo(gert::TilingContext *context, AvgPoolInputInfo& inputData);
+ge::graphStatus GetAvgPoolShapeAttrsInfo(gert::TilingContext* context, AvgPoolInputInfo& inputData);
 
-}  // namespace optiling
- 
+} // namespace optiling
+
 #endif

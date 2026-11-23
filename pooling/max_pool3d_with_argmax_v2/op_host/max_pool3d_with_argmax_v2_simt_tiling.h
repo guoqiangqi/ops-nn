@@ -19,9 +19,8 @@
 #include "max_pool3d_with_argmax_v2_tiling_base.h"
 #include "../op_kernel/arch35/max_pool3d_with_argmax_v2_tiling_struct.h"
 
-namespace optiling
-{
-const int64_t NCDHW_DIMS = 5;   
+namespace optiling {
+const int64_t NCDHW_DIMS = 5;
 const int64_t KERNEL_POS = 0;
 const int64_t STRIDE_POS = 1;
 const int64_t PADDING_POS = 2;
@@ -40,14 +39,19 @@ const int64_t DOUB = 2;
 const int64_t FIRPOS = 0;
 const int64_t SECPOS = 1;
 constexpr int64_t MAX_INT32 = 2147483647;
-constexpr uint64_t SIMT_NCDHW_TILING_KEY_INT32 = 600001;
-constexpr uint64_t SIMT_NDHWC_TILING_KEY_INT32 = 600002;
-constexpr uint64_t SIMT_NCDHW_TILING_KEY_INT64 = 600011;
-constexpr uint64_t SIMT_NDHWC_TILING_KEY_INT64 = 600012;
-constexpr int64_t MAX_THREAD_NUM = 256;
+constexpr uint64_t SIMT_NCDHW_TILING_KEY_INT32_T256 = 600001;
+constexpr uint64_t SIMT_NDHWC_TILING_KEY_INT32_T256 = 600002;
+constexpr uint64_t SIMT_NCDHW_TILING_KEY_INT64_T256 = 600011;
+constexpr uint64_t SIMT_NDHWC_TILING_KEY_INT64_T256 = 600012;
+constexpr uint64_t SIMT_NCDHW_TILING_KEY_INT32_T512 = 600101;
+constexpr uint64_t SIMT_NDHWC_TILING_KEY_INT32_T512 = 600102;
+constexpr int64_t MAX_THREAD_NUM = 512;
+constexpr int64_t DEFAULT_THREAD_NUM = 256;
+constexpr int64_t KERNEL_SIZE_THRESHOLD = 64;
+
 constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 
-struct InputSIMTInfo {
+struct MaxPool3DWithArgmaxV2InputSIMTInfo {
     array<uint64_t, NCDHW_DIMS> inputShape;
     array<uint64_t, NCDHW_DIMS> outShape;
     array<uint64_t, DHW_DIMS> kernelSize;
@@ -58,16 +62,11 @@ struct InputSIMTInfo {
     std::string data_format;
 };
 
-class MaxPool3DWithArgmaxV2TilingSIMT : public MaxPool3DWithArgmaxV2BaseTiling
-{
+class MaxPool3DWithArgmaxV2TilingSIMT : public MaxPool3DWithArgmaxV2BaseTiling {
 public:
-    explicit MaxPool3DWithArgmaxV2TilingSIMT(gert::TilingContext* context) : MaxPool3DWithArgmaxV2BaseTiling(context)
-    {
-    }
+    explicit MaxPool3DWithArgmaxV2TilingSIMT(gert::TilingContext* context) : MaxPool3DWithArgmaxV2BaseTiling(context) {}
 
-    ~MaxPool3DWithArgmaxV2TilingSIMT() override
-    {
-    }
+    ~MaxPool3DWithArgmaxV2TilingSIMT() override {}
 
 protected:
     bool IsCapable() override;
@@ -87,16 +86,17 @@ protected:
 
 private:
     uint64_t GenerateTilingKey(uint64_t innerKey);
-    MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData* tilingData_ = 
-        context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData>();
-    InputSIMTInfo inputData;
+    MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData*
+        tilingData_ = context_->GetTilingData<MaxPool3DWithArgmaxV2Tiling::MaxPool3DWithArgmaxV2SimtTilingData>();
+    MaxPool3DWithArgmaxV2InputSIMTInfo inputData;
     int nDimPos = 0;
     int cDimPos = 1;
     int dDimPos = 2;
     int hDimPos = 3;
     int wDimPos = 4;
     int64_t outputDataCount = 0;
+    bool isThreadNum512 = false;
 };
 
-}  // namespace optiling
-#endif  // MAX_POOL3D_WITH_ARGMAX_V2_SIMT_TILING_H
+} // namespace optiling
+#endif // MAX_POOL3D_WITH_ARGMAX_V2_SIMT_TILING_H

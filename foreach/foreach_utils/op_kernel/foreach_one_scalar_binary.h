@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -26,12 +26,11 @@ template <typename T>
 using OneScalarBinaryOp = void(const LocalTensor<T>&, const LocalTensor<T>&, const T&, const int32_t&);
 
 template <typename T, typename P, OneScalarBinaryOp<P>* op, uint8_t paramsCount>
-class InnerComputer
-{
+class InnerComputer {
 public:
-    __aicore__ inline void Compute(
-        const LocalTensor<T>& dataLocal, const LocalTensor<T>& outLocal, LocalTensor<float>& float32Tensor, T scalarVal,
-        uint32_t maxCastDataCount, int64_t dataCount)
+    __aicore__ inline void Compute(const LocalTensor<T>& dataLocal, const LocalTensor<T>& outLocal,
+                                   LocalTensor<float>& float32Tensor, T scalarVal, uint32_t maxCastDataCount,
+                                   int64_t dataCount)
     {
         PipeBarrier<PIPE_V>();
         op(outLocal, dataLocal, scalarVal, dataCount);
@@ -40,13 +39,13 @@ public:
 };
 
 #if __CCE_AICORE__ >= 220
-template <OneScalarBinaryOp<float>* op, uint8_t paramsCount>
-class InnerComputer<bfloat16_t, float, op, paramsCount>
-{
+
+template <typename T, typename P, OneScalarBinaryOp<P>* op, uint8_t paramsCount>
+class InnerComputerCastBase {
 public:
-    __aicore__ inline void Compute(
-        const LocalTensor<bfloat16_t>& dataLocal, const LocalTensor<bfloat16_t>& outLocal,
-        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, int64_t dataCount)
+    __aicore__ inline void Compute(const LocalTensor<T>& dataLocal, const LocalTensor<T>& outLocal,
+                                   LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount,
+                                   int64_t dataCount)
     {
         uint32_t castTimes = dataCount / maxCastDataCount;
         uint32_t castTimesRemainder = dataCount % maxCastDataCount;
@@ -55,56 +54,80 @@ public:
         }
 
         if (castTimesRemainder > 0) {
-            ComputePerCast(
-                dataLocal, outLocal, float32Tensor, scalarVal, maxCastDataCount, castTimes, castTimesRemainder);
+            ComputePerCast(dataLocal, outLocal, float32Tensor, scalarVal, maxCastDataCount, castTimes,
+                           castTimesRemainder);
         }
     }
 
 private:
-    __aicore__ inline void ComputePerCast(
-        const LocalTensor<bfloat16_t>& dataLocal, const LocalTensor<bfloat16_t>& outLocal,
-        LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount, uint32_t index,
-        int64_t dataCount)
+    __aicore__ inline void ComputePerCast(const LocalTensor<T>& dataLocal, const LocalTensor<T>& outLocal,
+                                          LocalTensor<float>& float32Tensor, float scalarVal, uint32_t maxCastDataCount,
+                                          uint32_t index, int64_t dataCount)
     {
-        PipeBarrier<PIPE_V>();
-        Cast(float32Tensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
-        PipeBarrier<PIPE_V>();
-        uint32_t offset = (paramsCount == 1) ? 0 : maxCastDataCount;
-        op(float32Tensor[offset], float32Tensor, scalarVal, dataCount);
-        PipeBarrier<PIPE_V>();
-        Cast(outLocal[index * maxCastDataCount], float32Tensor[offset], RoundMode::CAST_RINT, dataCount);
+        if constexpr (std::is_same_v<P, float>) {
+            PipeBarrier<PIPE_V>();
+            Cast(float32Tensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+            PipeBarrier<PIPE_V>();
+            uint32_t offset = (paramsCount == 1) ? 0 : maxCastDataCount;
+            op(float32Tensor[offset], float32Tensor, scalarVal, dataCount);
+            PipeBarrier<PIPE_V>();
+            Cast(outLocal[index * maxCastDataCount], float32Tensor[offset], RoundMode::CAST_RINT, dataCount);
+        } else if constexpr (std::is_same_v<P, half>) {
+            LocalTensor<half> halfTensor = float32Tensor.template ReinterpretCast<half>();
+            PipeBarrier<PIPE_V>();
+            Cast(halfTensor, dataLocal[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+            PipeBarrier<PIPE_V>();
+            uint32_t offset = (paramsCount == 1) ? 0 : maxCastDataCount;
+            op(halfTensor[offset], halfTensor, scalarVal, dataCount);
+            PipeBarrier<PIPE_V>();
+            Cast(outLocal[index * maxCastDataCount], halfTensor[offset], RoundMode::CAST_RINT, dataCount);
+        }
     }
 };
+
+template <OneScalarBinaryOp<float>* op, uint8_t paramsCount>
+class InnerComputer<bfloat16_t, float, op, paramsCount>
+    : public InnerComputerCastBase<bfloat16_t, float, op, paramsCount> {};
+
+template <OneScalarBinaryOp<float>* op, uint8_t paramsCount>
+class InnerComputer<int16_t, float, op, paramsCount> : public InnerComputerCastBase<int16_t, float, op, paramsCount> {};
+
+template <OneScalarBinaryOp<half>* op, uint8_t paramsCount>
+class InnerComputer<int8_t, half, op, paramsCount> : public InnerComputerCastBase<int8_t, half, op, paramsCount> {};
+
+template <OneScalarBinaryOp<half>* op, uint8_t paramsCount>
+class InnerComputer<uint8_t, half, op, paramsCount> : public InnerComputerCastBase<uint8_t, half, op, paramsCount> {};
+
 #endif
 
-template <
-    typename T, typename P, OneScalarBinaryOp<P>* op, int32_t bufferNum = BUFFER_NUM,
-    uint8_t paramsCount = INPUT_PARAMETER_COUNT, bool needCopyOut = NEED_COPY_OUT>
+template <typename T, typename P, OneScalarBinaryOp<P>* op, int32_t bufferNum = BUFFER_NUM,
+          uint8_t paramsCount = INPUT_PARAMETER_COUNT, bool needCopyOut = NEED_COPY_OUT>
 class ForeachOneScalarBinary
-    : public KernelForeachUnary<
-          T, ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum, paramsCount, needCopyOut>
-{
+    : public KernelForeachUnary<T, ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum,
+                                paramsCount, needCopyOut> {
 public:
-    using Base = KernelForeachUnary<
-        T, ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum, paramsCount, needCopyOut>;
+    using Base = KernelForeachUnary<T, ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, needCopyOut>, bufferNum,
+                                    paramsCount, needCopyOut>;
     using Operator = OneScalarBinaryOp<P>;
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR scalar, GM_ADDR y, GM_ADDR workspace, const ForeachCommonTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scalar, GM_ADDR y, GM_ADDR workspace,
+                                const ForeachCommonTilingData* tilingData);
     __aicore__ inline ForeachOneScalarBinary() : Base(*this){};
     using Base::Process;
 
 protected:
     GlobalTensor<DTYPE_SCALAR> inScalarGM;
 #if __CCE_AICORE__ >= 220
-    using TT = std::conditional_t<std::is_same_v<T, bfloat16_t>, float, T>;
+    using TT = std::conditional_t<std::is_same_v<T, bfloat16_t> || std::is_same_v<T, int16_t> ||
+                                      std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>,
+                                  float, T>;
     TT scalarVal = 0;
 #else
     T scalarVal = 0;
 #endif
 
 private:
-    __aicore__ inline void Compute(
-        uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor, bool isRemainder)
+    __aicore__ inline void Compute(uint32_t index, int64_t dataCount, LocalTensor<float>& float32Tensor,
+                                   bool isRemainder)
     {
         LocalTensor<T> dataLocal = Base::dataQueue.template DeQue<T>();
         LocalTensor<T> outLocal = Base::outQueue.template AllocTensor<T>();
@@ -116,22 +139,15 @@ private:
         Base::outQueue.template EnQue<T>(outLocal);
     }
 
-    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder)
-    {}
+    __aicore__ inline void CopyInPlus(uint32_t index, int64_t dataCount, bool isRemainder) {}
 
-    __aicore__ inline void BeforeProcess()
-    {}
+    __aicore__ inline void BeforeProcess() {}
 
-    __aicore__ inline void AfterProcess()
-    {}
+    __aicore__ inline void AfterProcess() {}
 
-    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder)
-    {
-        return false;
-    }
+    __aicore__ inline bool CopyOut(uint32_t index, int64_t dataCount, bool isRemainder) { return false; }
 
-    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart)
-    {}
+    __aicore__ inline void ProcessPlusInLoop(uint32_t index, uint64_t cursorStart) {}
 
     friend Base;
 };
@@ -144,8 +160,9 @@ __aicore__ inline void ForeachOneScalarBinary<T, P, op, bufferNum, paramsCount, 
 
     inScalarGM.SetGlobalBuffer((__gm__ DTYPE_SCALAR*)scalar, 1);
 #if __CCE_AICORE__ >= 220
-    if (std::is_same_v<T, bfloat16_t>) {
-        scalarVal = inScalarGM.GetValue(0);
+    if constexpr (std::is_same_v<T, bfloat16_t> || std::is_same_v<T, int16_t> || std::is_same_v<T, int8_t> ||
+                  std::is_same_v<T, uint8_t>) {
+        scalarVal = TT(inScalarGM.GetValue(0));
     } else {
         scalarVal = T(inScalarGM.GetValue(0));
     }

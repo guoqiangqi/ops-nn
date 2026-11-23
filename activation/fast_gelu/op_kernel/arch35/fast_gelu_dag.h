@@ -17,7 +17,7 @@
 namespace FastGeluDag {
 using namespace Ops::Base;
 
-template <class T>
+template <class T, bool highPrecisionDiv>
 struct FastGeluCustom : public Vec::ElemwiseUnaryOP<T, T> {
     __aicore__ inline FastGeluCustom(LocalTensor<T>& dst, LocalTensor<T>& src, uint32_t count)
     {
@@ -34,23 +34,23 @@ struct FastGeluCustom : public Vec::ElemwiseUnaryOP<T, T> {
             __ubuf__ T* srcAddr = (__ubuf__ T*)src.GetPhyAddr();
             __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr();
 
-            AscendC::MicroAPI::RegTensor<T, AscendC::MicroAPI::RegTraitNumOne> x;
-            AscendC::MicroAPI::RegTensor<T, AscendC::MicroAPI::RegTraitNumOne> denominator;
-            AscendC::MicroAPI::RegTensor<T, AscendC::MicroAPI::RegTraitNumOne> result;
-            static constexpr AscendC::MicroAPI::DivSpecificMode mode = {
-                AscendC::MicroAPI::MaskMergeMode::ZEROING, true};
-            AscendC::MicroAPI::MaskReg mask;
+            AscendC::Reg::RegTensor<T, AscendC::Reg::RegTraitNumOne> x;
+            AscendC::Reg::RegTensor<T, AscendC::Reg::RegTraitNumOne> denominator;
+            AscendC::Reg::RegTensor<T, AscendC::Reg::RegTraitNumOne> result;
+            static constexpr AscendC::Reg::DivSpecificMode mode = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                                   highPrecisionDiv};
+            AscendC::Reg::MaskReg mask;
 
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
-                mask = AscendC::MicroAPI::UpdateMask<T, AscendC::MicroAPI::RegTraitNumOne>(count);
-                AscendC::MicroAPI::DataCopy(x, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
-                AscendC::MicroAPI::Muls(denominator, x, value1, mask);
-                AscendC::MicroAPI::Exp(denominator, denominator, mask);
-                AscendC::MicroAPI::Adds(denominator, denominator, value2, mask);
+                mask = AscendC::Reg::UpdateMask<T, AscendC::Reg::RegTraitNumOne>(count);
+                AscendC::Reg::LoadAlign(x, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                AscendC::Reg::Muls(denominator, x, value1, mask);
+                AscendC::Reg::Exp(denominator, denominator, mask);
+                AscendC::Reg::Adds(denominator, denominator, value2, mask);
                 // result = x / (Exp(-1.702 * x) + 1)
-                AscendC::MicroAPI::Div<T, &mode>(result, x, denominator, mask);
+                AscendC::Reg::Div<T, &mode>(result, x, denominator, mask);
                 // OpCopyOut
-                AscendC::MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), result, mask);
+                AscendC::Reg::StoreAlign((__ubuf__ T*)(dstAddr + loopIdx * vlSize), result, mask);
             }
         }
 #endif
@@ -61,7 +61,7 @@ template <typename T>
 struct FastGeluNoCast {
     // 通过Compute构造计算图
     using OpCopyIn = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-    using OpFastGelu = Bind<FastGeluCustom<float>, OpCopyIn>;
+    using OpFastGelu = Bind<FastGeluCustom<float, true>, OpCopyIn>;
 
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpFastGelu>;
     // 指定输出节点
@@ -74,7 +74,7 @@ struct FastGeluNeedCast {
     // 通过Compute构造计算图
     using OpCopyIn = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>; // x
     using CastIn = Bind<Vec::Cast<float, T, 0>, OpCopyIn>;
-    using OpFastGelu = Bind<FastGeluCustom<float>, CastIn>;
+    using OpFastGelu = Bind<FastGeluCustom<float, false>, CastIn>;
 
     using CastOut = Bind<Vec::Cast<T, float, 1>, OpFastGelu>;
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, CastOut>;
@@ -83,5 +83,5 @@ struct FastGeluNeedCast {
     using OpDag = DAGSch<Outputs>;
 };
 
-};     // namespace FastGeluDag
+}; // namespace FastGeluDag
 #endif // CANN_CUSTOM_OPS_FAST_GELU_DAG_H

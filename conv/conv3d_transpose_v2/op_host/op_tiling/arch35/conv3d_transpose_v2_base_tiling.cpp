@@ -15,12 +15,14 @@
 
 #include <log/log.h>
 #include "op_host/tiling_templates_registry.h"
-#include "conv3d_transpose_v2_base_tiling.h"
+#include "conv3d_transpose_v2_base_tiling_arch35.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
 
+REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2PolyphaseTiling, 95);
+REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2SmallKernelTiling, 96);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2KernelSplitFullLoadTiling, 97);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2KernelSplitTiling, 98);
 REGISTER_TILING_TEMPLATE("Conv3DTransposeV2", Conv3DTransposeV2SmallShapeTiling, 99);

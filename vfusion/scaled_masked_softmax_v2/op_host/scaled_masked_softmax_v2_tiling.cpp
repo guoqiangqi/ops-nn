@@ -53,8 +53,7 @@ constexpr uint64_t SOFTMAX_BUF_SIZE_D = 64 * 1024;
 namespace optiling {
 using namespace Ops::NN::OpTiling;
 
-class ScaledMaskedSoftmaxV2Tiling
-{
+class ScaledMaskedSoftmaxV2Tiling {
 public:
     explicit ScaledMaskedSoftmaxV2Tiling(gert::TilingContext* tilingContext) : context(tilingContext) {};
     ge::graphStatus Init();
@@ -96,10 +95,7 @@ bool ScaledMaskedSoftmaxV2Tiling::InitInputDtype()
     auto inputDtype = context->GetInputDesc(X_INDEX)->GetDataType();
     xDtypeSize = getDataTypeSize(inputDtype);
 
-    OP_CHECK_IF(
-        xDtypeSize == 0,
-        OP_LOGE(context, "[ScaledMaskedSoftmaxV2Tiling] X Dtype invalid."),
-        return false);
+    OP_CHECK_IF(xDtypeSize == 0, OP_LOGE(context, "[ScaledMaskedSoftmaxV2Tiling] X Dtype invalid."), return false);
 
     return true;
 }
@@ -135,17 +131,10 @@ bool ScaledMaskedSoftmaxV2Tiling::InitPlatformInfo()
 
 ge::graphStatus ScaledMaskedSoftmaxV2Tiling::Init()
 {
-    OP_CHECK_IF(
-        !InitPlatformInfo(), OP_LOGE(context, "InitPlatformInfo failed."),
-        return false);
-    OP_CHECK_IF(
-        !InitAttr(), OP_LOGE(context, "InitAttr failed."), return false);
-    OP_CHECK_IF(
-        !InitInputDtype(), OP_LOGE(context, "InitInputDtype failed."),
-        return false);
-    OP_CHECK_IF(
-        !InitInputShape(), OP_LOGE(context, "InitInputShape failed."),
-        return false);
+    OP_CHECK_IF(!InitPlatformInfo(), OP_LOGE(context, "InitPlatformInfo failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!InitAttr(), OP_LOGE(context, "InitAttr failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!InitInputDtype(), OP_LOGE(context, "InitInputDtype failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!InitInputShape(), OP_LOGE(context, "InitInputShape failed."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -156,9 +145,8 @@ bool ScaledMaskedSoftmaxV2Tiling::InitInputShape()
     auto const maskShape = context->GetInputShape(MASK_INDEX);
     auto maskShapeVal = maskShape->GetStorageShape();
 
-    OP_CHECK_IF(
-        xShapeVal.GetDimNum() != DIM_NUM || maskShapeVal.GetDimNum() != DIM_NUM,
-        OP_LOGE(context, "x or mask DimNum is not 4."), return false);
+    OP_CHECK_IF(xShapeVal.GetDimNum() != DIM_NUM || maskShapeVal.GetDimNum() != DIM_NUM,
+                OP_LOGE(context, "x or mask DimNum is not 4."), return false);
 
     batch = xShapeVal.GetDim(DIM_0);
     channel = xShapeVal.GetDim(DIM_1);
@@ -172,23 +160,18 @@ bool ScaledMaskedSoftmaxV2Tiling::InitInputShape()
     if (IsRegbaseSocVersion(context)) {
         maxDimLimit = MAX_DIM_NUM_D;
     }
-    OP_CHECK_IF(
-        width > maxDimLimit || width <= 0,
-        OP_LOGE(context, "x dim 3 should in (0, 4096]."), return false);
+    OP_CHECK_IF(width > maxDimLimit || width <= 0, OP_LOGE(context, "x dim 3 should in (0, 4096]."), return false);
 
     maskBatch = maskShapeVal.GetDim(DIM_0);
     maskChannel = maskShapeVal.GetDim(DIM_1);
     uint64_t maskHeight = maskShapeVal.GetDim(DIM_2);
     uint64_t maskWidth = maskShapeVal.GetDim(DIM_3);
 
-    OP_CHECK_IF(
-        maskHeight != height || maskWidth != width,
-        OP_LOGE(context, "x and mask height or width not equal."), return false);
+    OP_CHECK_IF(maskHeight != height || maskWidth != width, OP_LOGE(context, "x and mask height or width not equal."),
+                return false);
 
-    OP_CHECK_IF(
-        (batch != maskBatch && maskBatch != 1) || (channel != maskChannel && maskChannel != 1),
-        OP_LOGE(context, "x and mask batch or channel can't broadcast."),
-        return false);
+    OP_CHECK_IF((batch != maskBatch && maskBatch != 1) || (channel != maskChannel && maskChannel != 1),
+                OP_LOGE(context, "x and mask batch or channel can't broadcast."), return false);
     return true;
 }
 
@@ -258,16 +241,33 @@ bool ScaledMaskedSoftmaxV2Tiling::SetUbSplitInfo()
     uint64_t padedWidth = tiling.get_padLineNum();
     uint64_t maskPaddedWidth = tiling.get_alignedMaskWidth();
     uint64_t maxByteLine = padedWidth * XY_PARAMS * xDtypeSize + padedWidth * FP32_SIZE + maskPaddedWidth * BOOL_SIZE;
-    // 高阶api使用tmpBuf复用
-    uint64_t softmaxBuffSize = SOFTMAX_BUF_SIZE;
-    if (IsRegbaseSocVersion(context)) {
-        softmaxBuffSize = SOFTMAX_BUF_SIZE_D;
-    }
-    uint64_t availableLinePerIter = (availableUbSize - softmaxBuffSize) / maxByteLine;
 
     uint64_t coreNum = tiling.get_coreNum();
     uint64_t totalLine = batch * channel * height;
-    if (coreNum == 0 || availableLinePerIter == 0) {
+    if (coreNum == 0) {
+        return false;
+    }
+
+    uint64_t availableLinePerIter = 0;
+    if (IsRegbaseSocVersion(context)) {
+        auto shapeOf = [&padedWidth](uint64_t lineNum) {
+            return ge::Shape({static_cast<int64_t>(lineNum), static_cast<int64_t>(padedWidth)});
+        };
+        uint64_t line = static_cast<uint64_t>(availableUbSize) / (maxByteLine + padedWidth * FP32_SIZE);
+        while (line > 1 && line * maxByteLine + AscendC::GetSoftMaxMaxTmpSize(shapeOf(line), FP32_SIZE, false) >
+                               static_cast<uint64_t>(availableUbSize)) {
+            line--;
+        }
+        if (line * maxByteLine + AscendC::GetSoftMaxMaxTmpSize(shapeOf(line), FP32_SIZE, false) >
+            static_cast<uint64_t>(availableUbSize)) {
+            return false;
+        }
+        availableLinePerIter = line;
+    } else {
+        // 910B维持原来
+        availableLinePerIter = (availableUbSize - SOFTMAX_BUF_SIZE) / maxByteLine;
+    }
+    if (availableLinePerIter == 0) {
         return false;
     }
 
@@ -298,11 +298,17 @@ bool ScaledMaskedSoftmaxV2Tiling::SetUbSplitInfo()
 
 void ScaledMaskedSoftmaxV2Tiling::SetSoftmaxTiling()
 {
-    auto shape =
-        ge::Shape({static_cast<int64_t>(tiling.get_lineHeadIter()), static_cast<int64_t>(tiling.get_padLineNum())});
+    auto shape = ge::Shape(
+        {static_cast<int64_t>(tiling.get_lineHeadIter()), static_cast<int64_t>(tiling.get_padLineNum())});
     auto size = AscendC::GetSoftMaxMaxTmpSize(shape, FP32_SIZE, false);
-    if (size > SOFTMAX_BUF_SIZE) {
-        size = SOFTMAX_BUF_SIZE;
+    if (!IsRegbaseSocVersion(context)) {
+        if (size > SOFTMAX_BUF_SIZE) {
+            size = SOFTMAX_BUF_SIZE;
+        }
+        uint64_t bufElems = tiling.get_padLineNum() * tiling.get_lineHeadIter();
+        tiling.set_softmaxBuffSize(bufElems > SOFTMAX_BUF_SIZE ? SOFTMAX_BUF_SIZE_D : SOFTMAX_BUF_SIZE);
+    } else {
+        tiling.set_softmaxBuffSize(size);
     }
     AscendC::SoftMaxTilingFunc(shape, FP32_SIZE, size, tiling.softmaxTilingData);
 }
@@ -343,7 +349,10 @@ ge::graphStatus ScaledMaskedSoftmaxV2Tiling::DoTiling()
 ge::graphStatus TilingScaledMaskedSoftmaxV2(gert::TilingContext* context)
 {
     ScaledMaskedSoftmaxV2Tiling tilingObj(context);
-    tilingObj.Init();
+    ge::graphStatus initStatus = tilingObj.Init();
+    if (initStatus != ge::GRAPH_SUCCESS) {
+        return initStatus;
+    }
     return tilingObj.DoTiling();
 }
 
@@ -384,11 +393,11 @@ void ScaledMaskedSoftmaxV2Tiling::TilingDataPrint()
     OP_LOGD(context, ">>> iterTailCore:                    %lu", tiling.get_iterTailCore());
     OP_LOGD(context, ">>> lineTailIter:                    %lu", tiling.get_lineTailIter());
     OP_LOGD(context, ">>> lineLastTailIter:                %lu", tiling.get_lineLastTailIter());
+    OP_LOGD(context, ">>> softmaxBuffSize:                 %lu", tiling.get_softmaxBuffSize());
     OP_LOGD(context, ">>>>>>>>>>>>>>> Print ScaledMaskedSoftmaxV2 tiling data end <<<<<<<<<<<<<<<<");
 }
 
-struct ScaledMaskedSoftmaxV2CompileInfo {
-};
+struct ScaledMaskedSoftmaxV2CompileInfo {};
 
 IMPL_OP_OPTILING(ScaledMaskedSoftmaxV2)
     .Tiling(TilingScaledMaskedSoftmaxV2)

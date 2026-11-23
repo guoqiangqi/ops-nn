@@ -16,11 +16,17 @@
 #include "layer_norm_v4_tiling.h"
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "LayerNormV4", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 static constexpr int64_t LN_DOUBLE_BUFFER = 2;
-static constexpr uint32_t LN_MINIMAL_WORKSPACE = 32;
+static constexpr uint32_t LN_MINIMAL_WORKSPACE = 0;
 static constexpr int64_t LN_NUM_TWO = 2;
-static constexpr int64_t LN_BLOCK_SIZE = 32;
-static constexpr int64_t LN_B32_ALIGN_NUM = LN_BLOCK_SIZE / sizeof(float);
 static constexpr int64_t LN_ROW_THRESHOLD = 4096;
 static constexpr int64_t LN_COL_THRESHOLD = 8192;
 
@@ -46,7 +52,8 @@ int64_t LayerNormV4RegBaseTwoPassPerfTiling::GetRowWeight()
 
 bool LayerNormV4RegBaseTwoPassPerfTiling::CanFitInBuffer(int64_t curA)
 {
-    int64_t curAAlign = (curA + LN_B32_ALIGN_NUM - 1) / LN_B32_ALIGN_NUM * LN_B32_ALIGN_NUM;
+    int64_t b32AlignNum = commonParams.blockSize / sizeof(float);
+    int64_t curAAlign = (curA + b32AlignNum - 1) / b32AlignNum * b32AlignNum;
     int64_t ubCanUseSize = GetUBCanUseSize();
     int64_t rowWeight = GetRowWeight();
 
@@ -60,7 +67,8 @@ bool LayerNormV4RegBaseTwoPassPerfTiling::IsCapable()
         return false;
     }
 
-    if (static_cast<int64_t>(commonParams.rowAlign) > LN_NUM_TWO * commonParams.vlFp32 * commonParams.vlFp32 * LN_NUM_TWO) {
+    if (static_cast<int64_t>(commonParams.rowAlign) >
+        LN_NUM_TWO * commonParams.vlFp32 * commonParams.vlFp32 * LN_NUM_TWO) {
         return false;
     }
 
@@ -122,7 +130,8 @@ ge::graphStatus LayerNormV4RegBaseTwoPassPerfTiling::DoOpTiling()
         aUbFactor--;
     }
     td_.set_aUbFactor(aUbFactor);
-    int64_t aUbFactorAlignB32 = (aUbFactor + LN_B32_ALIGN_NUM - 1) / LN_B32_ALIGN_NUM * LN_B32_ALIGN_NUM;
+    int64_t b32AlignNum = commonParams.blockSize / sizeof(float);
+    int64_t aUbFactorAlignB32 = (aUbFactor + b32AlignNum - 1) / b32AlignNum * b32AlignNum;
     td_.set_aUbFactorAlignB32(aUbFactorAlignB32);
 
     int64_t formerBlockUbLoops = (aBlockFactor + aUbFactor - 1) / aUbFactor;
@@ -139,10 +148,7 @@ ge::graphStatus LayerNormV4RegBaseTwoPassPerfTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus LayerNormV4RegBaseTwoPassPerfTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus LayerNormV4RegBaseTwoPassPerfTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus LayerNormV4RegBaseTwoPassPerfTiling::PostTiling()
 {
@@ -150,7 +156,11 @@ ge::graphStatus LayerNormV4RegBaseTwoPassPerfTiling::PostTiling()
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "PostTiling: GetWorkspaceSizes(1) returned null; required output-slot count is "
+                                       "1. Check the TilingContext construction, not the user device allocation"),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = LN_MINIMAL_WORKSPACE;
 
     return ge::GRAPH_SUCCESS;

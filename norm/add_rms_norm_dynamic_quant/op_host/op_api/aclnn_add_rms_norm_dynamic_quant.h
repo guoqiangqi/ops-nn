@@ -29,6 +29,9 @@ extern "C" {
  *     y1 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *     y2 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *
+ * @note Ascend 950PR&950DT系列产品：gamma为一维Tensor，长度与x1的最后一维一致。
+ * x2、gamma、非空指针的smoothScale1Optional和smoothScale2Optional、xOut的数据类型与x1一致。
+ * smoothScale1Optional和smoothScale2Optional的shape与gamma一致。
  * @param [in] x1:
  * 公式中的输入`x1`，数据类型支持BFLOAT16、FLOAT16，shape维度支持2-8维。
  * 支持非连续的Tensor，数据格式支持ND。
@@ -74,13 +77,14 @@ ACLNN_API aclnnStatus aclnnAddRmsNormDynamicQuantGetWorkspaceSize(
  * @brief aclnnAddRmsNormQuant的第二段接口，用于执行计算。
  *
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
- * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnAddRmsNormDynamicQuantGetWorkspaceSize获取。
+ * @param [in] workspaceSize: 在npu
+ * device侧申请的workspace大小，由第一段接口aclnnAddRmsNormDynamicQuantGetWorkspaceSize获取。
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus
-aclnnAddRmsNormDynamicQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus aclnnAddRmsNormDynamicQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                                  aclrtStream stream);
 
 #ifdef __cplusplus
 }

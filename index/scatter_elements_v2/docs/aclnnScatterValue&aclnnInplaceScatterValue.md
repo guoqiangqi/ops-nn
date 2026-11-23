@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×   |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -19,14 +29,14 @@
   对于一个3D tensor， self会按照如下的规则进行更新：
 
   ```text
-  self[index[i][j][k]][j][k] = value # 如果 dim == 0
-  self[i][index[i][j][k]][k] = value # 如果 dim == 1
-  self[i][j][index[i][j][k]] = value # 如果 dim == 2
+  self[index[i][j][k]][j][k] = value # 如果dim == 0
+  self[i][index[i][j][k]][k] = value # 如果dim == 1
+  self[i][j][index[i][j][k]] = value # 如果dim == 2
   ```
 
   在计算时需要满足以下要求：
   - self、index维度数量必须相同。
-  - 对于每一个维度d，如果d != dim, 有index.size(d) <= self.size(d)的限制。
+  - 对于每一个维度d，如果d != dim,有index.size(d) <= self.size(d)的限制。
   - dim的值的大小必须在 [-self的维度数量, self的维度数量-1] 之间。
   - self的维度数应该小于等于8。
   - index中对应维度dim的值大小必须在[0, self.size(dim)-1]之间。
@@ -38,44 +48,44 @@
   - aclnnScatterValue：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceScatterValue：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
 
-- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnScatterValueGetWorkspaceSize”或者“aclnnInplaceScatterValueGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnScatterValue”或者“aclnnInplaceScatterValue”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnScatterValueGetWorkspaceSize”或者“aclnnInplaceScatterValueGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnScatterValue”或者“aclnnInplaceScatterValue”接口执行计算。
 
   ```cpp
   aclnnStatus aclnnScatterValueGetWorkspaceSize(
-    const aclTensor *self, 
-    int64_t          dim, 
-    const aclTensor *index, 
-    const aclScalar *value, 
-    int64_t          reduce, 
-    aclTensor       *out, 
-    uint64_t        *workspaceSize, 
+    const aclTensor *self,
+    int64_t          dim,
+    const aclTensor *index,
+    const aclScalar *value,
+    int64_t          reduce,
+    aclTensor       *out,
+    uint64_t        *workspaceSize,
     aclOpExecutor  **executor)
   ```
 
   ```cpp
   aclnnStatus aclnnScatterValue(
-    void             *workspace, 
-    uint64_t          workspaceSize, 
-    aclOpExecutor    *executor, 
+    void             *workspace,
+    uint64_t          workspaceSize,
+    aclOpExecutor    *executor,
     const aclrtStream stream)
   ```
 
   ```cpp
   aclnnStatus aclnnInplaceScatterValueGetWorkspaceSize(
-    aclTensor       *selfRef, 
-    int64_t          dim, 
-    const aclTensor *index, 
-    const aclScalar *value, 
-    int64_t          reduce, 
-    uint64_t        *workspaceSize, 
+    aclTensor       *selfRef,
+    int64_t          dim,
+    const aclTensor *index,
+    const aclScalar *value,
+    int64_t          reduce,
+    uint64_t        *workspaceSize,
     aclOpExecutor  **executor)
   ```
 
   ```cpp
   aclnnStatus aclnnInplaceScatterValue(
-    void          *workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor *executor, 
+    void          *workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream    stream)
   ```
 
@@ -149,7 +159,7 @@
       <td rowspan="4">reduce</td>
       <td rowspan="4">输入</td>
       <td rowspan="4">选择应用的reduction操作。</td>
-      <td rowspan="4">选的操作选项以及对应的int值为 (add, 1), (mul, 2)，(none, 0)。具体操作含义如下：<br>0：表示替换操作，将value按照index替换到out中的对应位置。<br>1：表示累加操作，将value按照index累加到out中的对应位置。<br>2：表示累乘操作，将value按照index累乘到out的对应位置。<br></td>
+      <td rowspan="4">选的操作选项以及对应的int值为(add, 1), (mul, 2)，(none, 0)。具体操作含义如下：<br>0：表示替换操作，将value按照index替换到out中的对应位置。<br>1：表示累加操作，将value按照index累加到out中的对应位置。<br>2：表示累乘操作，将value按照index累乘到out的对应位置。<br></td>
       <td rowspan="4">-</td>
       <td rowspan="4">-</td>
       <td rowspan="4">-</td>
@@ -195,7 +205,7 @@
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -231,7 +241,7 @@
       <td>self和out的shape不一致。</td>
     </tr>
     <tr>
-      <td rowspan="2">self、index的shape不符合以下限制：<br>对于每一个维度d，如果d != dim, 有index.size(d) <= self.size(d)的限制。 </td>
+      <td>self、index的shape不符合以下限制：<br>对于每一个维度d，如果d != dim,有index.size(d) <= self.size(d)的限制。 </td>
     </tr>
     <tr>
     </tr>
@@ -284,11 +294,11 @@
       <td>指定执行任务的Stream。</td>
     </tr>
   </tbody>
-  </table> 
+  </table>
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnInplaceScatterValueGetWorkspaceSize
 
@@ -321,7 +331,7 @@
         <td>输入/输出</td>
         <td>公式中的self。</td>
         <td>scatter的目标张量。selfRef的维度数量需要与index相同，支持空tensor。</td>
-        <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16。</td>
+        <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16。</td>
         <td>ND</td>
         <td>0-8</td>
         <td>√</td>
@@ -340,7 +350,7 @@
         <td>index</td>
         <td>输入</td>
         <td>公式中的index。</td>
-        <td>索引张量。index的维度数量需要与selfRef相同。对于每一个维度d，如果d != dim, 需保证index.size(d) &lt;= selfRef.size(d)。支持空tensor。</td>
+        <td>索引张量。index的维度数量需要与selfRef相同。对于每一个维度d，如果d != dim,需保证index.size(d) &lt;= selfRef.size(d)。支持空tensor。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>0-8</td>
@@ -360,7 +370,7 @@
         <td rowspan="4">reduce</td>
         <td rowspan="4">输入</td>
         <td rowspan="4">选择应用的reduction操作。</td>
-        <td rowspan="4">选的操作选项以及对应的int值为 (add, 1), (mul, 2)，(none, 0)。具体操作含义如下：<br>0：表示替换操作，将value按照index替换到selfRef中的对应位置。<br>1：表示累加操作，将value按照index累加到selfRef中的对应位置<br>2：表示累乘操作，将value按照index累乘到selfRef的对应位置</td>
+        <td rowspan="4">选的操作选项以及对应的int值为(add, 1), (mul, 2)，(none, 0)。具体操作含义如下：<br>0：表示替换操作，将value按照index替换到selfRef中的对应位置。<br>1：表示累加操作，将value按照index累加到selfRef中的对应位置<br>2：表示累乘操作，将value按照index累乘到selfRef的对应位置</td>
         <td rowspan="4">-</td>
         <td rowspan="4">-</td>
         <td rowspan="4">-</td>
@@ -396,8 +406,8 @@
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed; width: 1015px"><colgroup>
@@ -426,7 +436,7 @@
       <td>selfRef、index的维度数不一致</td>
     </tr>
     <tr>
-      <td rowspan="2">self、index的shape不符合以下限制：<br>对于每一个维度d，如果d != dim, 有index.size(d) <= selfRef.size(d)的限制。<br></td>
+      <td rowspan="2">self、index的shape不符合以下限制：<br>对于每一个维度d，如果d != dim,有index.size(d) <= selfRef.size(d)的限制。<br></td>
     </tr>
     <tr>
     </tr>
@@ -480,19 +490,26 @@
     </tr>
   </tbody>
   </table>
- 
+
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
-- 确定性计算：
-  - aclnnScatterValue&aclnnInplaceScatterValue默认确定性实现。
+确定性说明:
+
+<!-- npu="950" id7 -->
+- <term>Ascend 950PR&950DT系列产品</term>：默认非确定性,支持通过aclrtSetSysParamOpt开启确定性（当reduction为累乘场景，开启确定性也不生效，依旧为非确定性）。
+<!-- end id7 -->
+<!-- npu="A3,910b" id8 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：默认确定性。
+
+<!-- end id8 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 **aclnnScatterValue示例代码：**
 
@@ -557,7 +574,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -590,12 +607,12 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建value aclScalar
   value = aclCreateScalar(&Value, aclDataType::ACL_FLOAT);
-  CHECK_RET(value != nullptr, return ret);
+  CHECK_RET(value != nullptr, return ACL_ERROR_INTERNAL_ERROR);
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnScatterValue第一段接口
@@ -611,7 +628,7 @@ int main() {
   ret = aclnnScatterValue(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnScatterValue failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -708,7 +725,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -737,9 +754,9 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建value aclScalar
   value = aclCreateScalar(&Value, aclDataType::ACL_FLOAT);
-  CHECK_RET(value != nullptr, return ret);
+  CHECK_RET(value != nullptr, return ACL_ERROR_INTERNAL_ERROR);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnInplaceScatterValue第一段接口
@@ -755,7 +772,7 @@ int main() {
   ret = aclnnInplaceScatterValue(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceScatterValue failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

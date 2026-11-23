@@ -31,33 +31,34 @@ namespace l0op {
 OP_TYPE_REGISTER(RmsNormQuant);
 OP_TYPE_REGISTER(RmsNormQuantV2);
 
-const aclTensor* RmsNormQuant(
-    const aclTensor* x, const aclTensor* gamma, const aclTensor* beta, const aclTensor* scale,
-    const aclTensor* offset,
-    double epsilon, int32_t dstType, aclOpExecutor* executor)
+const aclTensor* RmsNormQuant(const aclTensor* x, const aclTensor* gamma, const aclTensor* beta, const aclTensor* scale,
+                              const aclTensor* offset, double epsilon, int32_t dstType, aclOpExecutor* executor)
 {
     L0_DFX(RmsNormQuant, x, gamma, beta, scale, offset, epsilon, dstType);
 
     auto y = executor->AllocTensor(x->GetViewShape(), op::DataType(dstType), x->GetViewFormat());
 
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        RmsNormQuant, OP_INPUT(x, gamma, beta, scale, offset), OP_OUTPUT(y),
-        OP_ATTR(static_cast<float>(epsilon), false, false, dstType));
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(RmsNormQuant, OP_INPUT(x, gamma, beta, scale, offset), OP_OUTPUT(y),
+                                           OP_ATTR(static_cast<float>(epsilon), false, false, dstType));
     if (ret != ACL_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "RmsNormQuant ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        // 下层已在根因点首报, 此处只记录日志并透传状态, 不再追加EZ9999
+        OP_LOGE_WITHOUT_REPORT(ret,
+                               "RmsNormQuant: ADD_TO_LAUNCHER_LIST_AICORE failed during task-list "
+                               "construction, ret=%d. See the first error reported by the failing "
+                               "stage.",
+                               static_cast<int32_t>(ret));
         return nullptr;
     }
     return y;
 }
 
-const std::array<aclTensor*, 2> RmsNormQuantV2(
-    const aclTensor* x, const aclTensor* gamma, const aclTensor* scales1, const aclTensor* scales2Optional,
-    const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional, const aclTensor* betaOptional,
-    double epsilon, bool divMode, int32_t dstType, aclOpExecutor* executor)
+const std::array<aclTensor*, 2> RmsNormQuantV2(const aclTensor* x, const aclTensor* gamma, const aclTensor* scales1,
+                                               const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
+                                               const aclTensor* zeroPoints2Optional, const aclTensor* betaOptional,
+                                               double epsilon, bool divMode, int32_t dstType, aclOpExecutor* executor)
 {
-    L0_DFX(
-        RmsNormQuantV2, x, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, betaOptional,
-        epsilon, divMode, dstType);
+    L0_DFX(RmsNormQuantV2, x, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, betaOptional,
+           epsilon, divMode, dstType);
 
     aclTensor* y1 = executor->AllocTensor(x->GetViewShape(), op::DataType(dstType), x->GetViewFormat());
     aclTensor* y2 = y1;
@@ -69,7 +70,12 @@ const std::array<aclTensor*, 2> RmsNormQuantV2(
         OP_INPUT(x, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, betaOptional),
         OP_OUTPUT(y1, y2), OP_ATTR(static_cast<float>(epsilon), divMode, dstType));
     if (ret != ACL_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "RmsNormQuantV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        // 下层已在根因点首报, 此处只记录日志并透传状态, 不再追加EZ9999
+        OP_LOGE_WITHOUT_REPORT(ret,
+                               "RmsNormQuantV2: ADD_TO_LAUNCHER_LIST_AICORE failed during task-list "
+                               "construction, ret=%d. See the first error reported by the failing "
+                               "stage.",
+                               static_cast<int32_t>(ret));
         return std::array<aclTensor*, 2>{nullptr, nullptr};
     }
     return {y1, y2};

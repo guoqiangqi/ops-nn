@@ -1,17 +1,25 @@
 # aclnnRReluWithNoise&aclnnInplaceRReluWithNoise
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/leaky_relu)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -28,7 +36,7 @@
 
   其中a是随机变量，服从均匀分布$U$(lower,upper)。
   如果是训练模式（training == true），noise计算公式如下：
-  
+
   $$
   noise_i = \begin{cases}
   1, & self_i \gt 0 \\
@@ -41,7 +49,7 @@
 - aclnnRReluWithNoise和aclnnInplaceRReluWithNoise实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
   - aclnnRReluWithNoise：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceRReluWithNoise：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
-- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnRReluWithNoiseGetWorkspaceSize”或”aclnnInplaceRReluWithNoiseGetWorkspaceSize“接口获取入参并根据流程计算所需workspace大小，再调用“aclnnRReluWithNoise”或”aclnnInplaceRReluWithNoise“接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnRReluWithNoiseGetWorkspaceSize”或“aclnnInplaceRReluWithNoiseGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnRReluWithNoise”或“aclnnInplaceRReluWithNoise”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(
@@ -116,27 +124,27 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>待进行RReluWithNoise计算的入参，公式中的self。</td>
-      <td><ul><li>shape支持的维度不超过32。</li><li>数据类型需要和out的数据类型保持一致。</li><li>shape需要和out的shape保持一致。</li><li>数据格式需要和out的数据格式类型保持一致。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>shape支持的维度不超过25。</li><li>数据类型需要和out的数据类型保持一致。</li><li>shape需要和out的shape保持一致。</li><li>数据格式需要和out的数据格式保持一致。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>0-32</td>
+      <td>0-25</td>
       <td>√</td>
     </tr>
     <tr>
       <td>noise（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的noise_i。</td>
-      <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>shape支持的维度不超过32。</li><li>支持空Tensor。</li></ul></td>
+      <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>shape支持的维度不超过25。</li><li>支持空Tensor。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>0-32</td>
+      <td>0-25</td>
       <td>√</td>
     </tr>
       <tr>
       <td>lower（aclScalar*）</td>
       <td>输入</td>
       <td>均匀分布U中的lower。</td>
-      <td>数据类型需要与self、out满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</td>
+      <td>数据类型需要与self、out满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -146,7 +154,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>upper（aclScalar*）</td>
       <td>输入</td>
       <td>均匀分布U中的upper。</td>
-      <td>数据类型需要与self、out满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</td>
+      <td>数据类型需要与self、out满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -214,12 +222,14 @@ aclnnStatus aclnnInplaceRReluWithNoise(
     </tr>
   </tbody>
   </table>
-  
-  - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。 
+
+  <!-- npu="910" id7 -->
+  - <term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
+  <!-- end id7 -->
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
@@ -241,8 +251,8 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>传入的self、noise或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>self或noise的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -255,7 +265,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>self、out的shape不一致。</td>
     </tr>
     <tr>
-      <td>self或noise的shape维度超过32。</td>
+      <td>self或noise的shape维度超过25。</td>
     </tr>
   </tbody></table>
 
@@ -300,7 +310,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnInplaceRReluWithNoiseGetWorkspaceSize
 
@@ -332,20 +342,20 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>self</td>
       <td>输入</td>
       <td>公式中的self。</td>
-      <td>shape支持的维度不超过32。</td>
+      <td>shape支持的维度不超过25。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>0-32</td>
+      <td>0-25</td>
       <td>√</td>
     </tr>
     <tr>
       <td>noise</td>
       <td>输入</td>
       <td>公式中的noise_i。</td>
-      <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>数据格式需要和self的数据格式保持一致。</li><li>shape支持的维度不超过32。</li></ul></td>
+      <td><ul><li>Size需要不小于self（shape建议与self一致）。</li><li>数据类型需要和self的数据类型保持一致。</li><li>数据格式需要和self的数据格式保持一致。</li><li>shape支持的维度不超过25。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>0-32</td>
+      <td>0-25</td>
       <td>√</td>
     </tr>
       <tr>
@@ -420,12 +430,14 @@ aclnnStatus aclnnInplaceRReluWithNoise(
     </tr>
   </tbody>
   </table>
-  
-   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
+
+   <!-- npu="910" id8 -->
+   - <term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT。
+   <!-- end id8 -->
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -448,8 +460,8 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>传入的self或noise是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>self或noise的数据类型不在支持的范围之内。</td>
     </tr>
        <tr>
@@ -459,7 +471,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>self、noise的数据类型、数据格式不一致。</td>
     </tr>
     <tr>
-      <td>self或noise的shape维度超过32。</td>
+      <td>self或noise的shape维度超过25。</td>
     </tr>
   </tbody></table>
 
@@ -504,7 +516,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -513,7 +525,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -622,10 +634,10 @@ int main() {
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  
+
   // aclnnRReluWithNoise接口调用示例
   // 3. 调用aclnnRReluWithNoise第一段接口
-  ret = aclnnRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset, 
+  ret = aclnnRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
                                             out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRReluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
@@ -654,9 +666,9 @@ int main() {
 
   // aclnnInplaceRReluWithNoise接口调用示例
   // step3.调用aclnnInplaceRReluWithNoise第一段接口
-  ret = aclnnInplaceRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset, 
+  ret = aclnnInplaceRReluWithNoiseGetWorkspaceSize(self, noise, lower, upper, training, seed, offset,
                                                    &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRReluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret); 
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRReluWithNoiseGetWorkspaceSize failed. ERROR: %d\n", ret);
                                           return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   if (workspaceSize > 0) {

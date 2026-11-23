@@ -32,8 +32,8 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void InitGlobalBuffer(
-        GM_ADDR x1Indices, GM_ADDR x1Values, GM_ADDR x2, GM_ADDR y, GM_ADDR workspace);
+    __aicore__ inline void InitGlobalBuffer(GM_ADDR x1Indices, GM_ADDR x1Values, GM_ADDR x2, GM_ADDR y,
+                                            GM_ADDR workspace);
     __aicore__ inline void InitWorkspaceGm();
     __aicore__ inline void InitTQueBuffer();
     __aicore__ inline void ProcessYResult();
@@ -59,8 +59,9 @@ private:
 };
 
 template <typename T_IDX, typename T_VAL, typename T_SUM, bool ADJ_A, bool ADJ_B>
-__aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, ADJ_B>::Init(
-    GM_ADDR x1Indices, GM_ADDR x1Values, GM_ADDR x2, GM_ADDR y, GM_ADDR workspace)
+__aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, ADJ_B>::Init(GM_ADDR x1Indices,
+                                                                                           GM_ADDR x1Values, GM_ADDR x2,
+                                                                                           GM_ADDR y, GM_ADDR workspace)
 {
     blockIdx_ = static_cast<uint32_t>(GetBlockIdx());
     InitGlobalBuffer(x1Indices, x1Values, x2, y, workspace);
@@ -110,8 +111,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_MAX_THREAD_NUM) inline void ComputeB16(
     __gm__ T_SUM* workspaceGmAddr)
 {
     // 总共有usedCoreNum*ThreadNum个线程，每个线程所在的位置为currCoreIdx*ThreadNum+LocalThreadIdx
-    for (int32_t elemIdx = currCoreIdx * Simt::GetThreadNum() + Simt::GetThreadIdx(); elemIdx < elemNum;
-         elemIdx += usedCoreNum * Simt::GetThreadNum()) {
+    for (int32_t elemIdx = currCoreIdx * blockDim.x + threadIdx.x; elemIdx < elemNum;
+         elemIdx += usedCoreNum * blockDim.x) {
         // 计算索引i、j、k，用于找到v1=x1(i,k)和v2=x2GmAddr(k,j)
         // i、j、k 统一转成int32类型
         int32_t x1VecIdx = elemIdx / p;
@@ -132,7 +133,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_MAX_THREAD_NUM) inline void ComputeB16(
         }
         // 累加到对应位置
         __gm__ T_SUM* outAddr = workspaceGmAddr + i * p + j;
-        Simt::AtomicAdd(outAddr, v1 * v2);
+        asc_atomic_add(outAddr, v1 * v2);
     }
 }
 
@@ -144,10 +145,10 @@ __aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, AD
         __gm__ T_VAL* x1ValuesGmAddr = (__gm__ T_VAL*)x1ValuesGm_.GetPhyAddr();
         __gm__ T_VAL* x2GmAddr = (__gm__ T_VAL*)x2Gm_.GetPhyAddr();
         __gm__ T_SUM* workspaceGmAddr = (__gm__ T_SUM*)workspaceGm_.GetPhyAddr();
-        Simt::VF_CALL<ComputeB16<T_IDX, T_VAL, T_SUM, ADJ_A, ADJ_B>>(
-            Simt::Dim3{SIMT_MAX_THREAD_NUM, 1, 1}, tilingData_->computeUsedCoreNum, blockIdx_,
-            tilingData_->computeTotalElemNum, tilingData_->computeM, tilingData_->computeN,
-            tilingData_->computeP, x1IndicesGmAddr, x1ValuesGmAddr, x2GmAddr, workspaceGmAddr);
+        asc_vf_call<ComputeB16<T_IDX, T_VAL, T_SUM, ADJ_A, ADJ_B>>(
+            dim3{SIMT_MAX_THREAD_NUM, 1, 1}, tilingData_->computeUsedCoreNum, blockIdx_,
+            tilingData_->computeTotalElemNum, tilingData_->computeM, tilingData_->computeN, tilingData_->computeP,
+            x1IndicesGmAddr, x1ValuesGmAddr, x2GmAddr, workspaceGmAddr);
     }
     SyncAll();
     if (blockIdx_ < tilingData_->initAndOutUsedCoreNum) {
@@ -172,8 +173,8 @@ __aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, AD
         }
         DataCopyExtParams dataCopyInParams = {1, static_cast<uint32_t>(processNumPerLoop * sizeof(T_SUM)), 0, 0, 0};
         DataCopyExtParams dataCopyOutParams = {1, static_cast<uint32_t>(processNumPerLoop * sizeof(T_VAL)), 0, 0, 0};
-        uint64_t resultGmOffset =
-            blockIdx_ * tilingData_->initAndOutFormerCoreElemNum + ubLoopNum * tilingData_->outFormerCoreUbFactor;
+        uint64_t resultGmOffset = blockIdx_ * tilingData_->initAndOutFormerCoreElemNum +
+                                  ubLoopNum * tilingData_->outFormerCoreUbFactor;
         CopyInYWorkspace(resultGmOffset, dataCopyInParams);
         CastY(processNumPerLoop);
         CopyOutY(resultGmOffset, dataCopyOutParams);
@@ -191,7 +192,8 @@ __aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, AD
 }
 
 template <typename T_IDX, typename T_VAL, typename T_SUM, bool ADJ_A, bool ADJ_B>
-__aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, ADJ_B>::CastY(const uint64_t& processNumPerLoop)
+__aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, ADJ_B>::CastY(
+    const uint64_t& processNumPerLoop)
 {
     LocalTensor<T_SUM> tempResultTensor = wsInQue_.DeQue<T_SUM>();
     LocalTensor<T_VAL> resultTensor = yOutQue_.AllocTensor<T_VAL>();
@@ -210,4 +212,3 @@ __aicore__ inline void SparseTensorDenseMatMulB16<T_IDX, T_VAL, T_SUM, ADJ_A, AD
 }
 
 } // namespace SparseTensorDenseMatMul
-

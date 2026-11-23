@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -24,14 +24,13 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(ForeachSubList);
 
-const aclTensorList* ForeachSubListV2(
-    const aclTensorList* x1, const aclTensorList* x2, const aclTensor* alpha, const aclTensorList* out,
-    aclOpExecutor* executor)
+const aclTensorList* ForeachSubListV2(const aclTensorList* x1, const aclTensorList* x2, const aclTensor* alpha,
+                                      const aclTensorList* out, aclOpExecutor* executor)
 {
     L0_DFX(ForeachSubListV2, x1, x2, alpha);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ForeachSubList, OP_INPUT(x1, x2, alpha), OP_OUTPUT(out));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return nullptr;
     }
     return out;

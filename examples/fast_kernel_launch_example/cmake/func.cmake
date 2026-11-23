@@ -14,8 +14,8 @@
 macro(recursive_add_subdirectory)
     file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
     foreach(SUB_DIR ${CURRENT_DIRS})
-        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/${NPU_ARCH}/CMakeLists.txt")
-            add_subdirectory(${SUB_DIR}/${NPU_ARCH})
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/${NPU_SOC_VERSION}/CMakeLists.txt")
+            add_subdirectory(${SUB_DIR}/${NPU_SOC_VERSION})
         endif()
     endforeach()
 endmacro()
@@ -84,6 +84,7 @@ macro(add_sources ARGS)
     # set target name
     set(TARGET_NAME ${OP_NAME}_obj)
     add_library(${TARGET_NAME} OBJECT ${SOURCE_FILES})
+    add_dependencies(${TARGET_NAME} nlohmann_json)
     target_compile_options(${TARGET_NAME} PRIVATE ${COMPILE_OPTIONS})
     target_include_directories(${TARGET_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${INCLUDE_DIRECTORIES})
 

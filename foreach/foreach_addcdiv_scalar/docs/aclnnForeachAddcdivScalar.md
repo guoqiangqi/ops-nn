@@ -1,17 +1,25 @@
 # aclnnForeachAddcdivScalar
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_addcdiv_scalar)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -30,7 +38,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnForeachAddcdivScalarGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnForeachAddcdivScalar”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnForeachAddcdivScalarGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnForeachAddcdivScalar”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnForeachAddcdivScalarGetWorkspaceSize(
@@ -38,7 +46,7 @@ aclnnStatus aclnnForeachAddcdivScalarGetWorkspaceSize(
   const aclTensorList *x2,
   const aclTensorList *x3,
   const aclTensor     *scalar,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -121,7 +129,7 @@ aclnnStatus aclnnForeachAddcdivScalar(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示混合运算的输出张量列表。对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape与入参`x1`的shape一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -152,10 +160,10 @@ aclnnStatus aclnnForeachAddcdivScalar(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
   <col style="width: 140px">
@@ -175,16 +183,14 @@ aclnnStatus aclnnForeachAddcdivScalar(
       <td>传入的x1、x2、x3、scalar、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>x1、x2、x3、scalar、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x1、x2、x3、out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
       <td>x1、x2、x3、out的shape不满足约束。</td>
     </tr>
     <tr>
@@ -195,6 +201,9 @@ aclnnStatus aclnnForeachAddcdivScalar(
     </tr>
     <tr>
       <td>scalar元素个数不为1。</td>
+    </tr>
+    <tr>
+      <td>x1、x2、x3、scalar、out的数据格式不在支持的范围之内。</td>
     </tr>
   </tbody></table>
 
@@ -239,16 +248,17 @@ aclnnStatus aclnnForeachAddcdivScalar(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
+- `x1`、`x2`、`x3`的Tensor列表长度必须一致，`out`的Tensor数量必须大于等于`x1`的tensor数量， 单个Tensor列表中Tensor的数量不超过256个。
 - 确定性计算：
   - aclnnForeachAddcdivScalar默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -356,104 +366,174 @@ int main() {
   std::vector<float> out1HostData(6, 0);
   std::vector<float> out2HostData(3, 0);
   std::vector<float> alphaValueHostData = {1.2f};
+  aclTensorList* tensorListInput1 = nullptr;
+  aclTensorList* tensorListInput2 = nullptr;
+  aclTensorList* tensorListAnother = nullptr;
+  aclTensorList* tensorListOutput = nullptr;
+  uint64_t workspaceSize = 0;
+  aclOpExecutor* executor = nullptr;
+  void* workspaceAddr = nullptr;
+  std::vector<aclTensor*> tempInput1;
+  std::vector<aclTensor*> tempInput2;
+  std::vector<aclTensor*> tempAnother;
+  std::vector<aclTensor*> tempOutput;
+  int64_t size = 0;
+  std::vector<float> out1Data;
+  std::vector<float> out2Data;
+
   // 创建input1 aclTensor
   ret = CreateAclTensor(input1HostData, selfShape1, &input1DeviceAddr, aclDataType::ACL_FLOAT, &input1);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
   // 创建input2 aclTensor
   ret = CreateAclTensor(input2HostData, selfShape2, &input2DeviceAddr, aclDataType::ACL_FLOAT, &input2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
   // 创建other1 aclTensor
   ret = CreateAclTensor(other1HostData, otherShape1, &other1DeviceAddr, aclDataType::ACL_FLOAT, &other1);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
   // 创建other2 aclTensor
   ret = CreateAclTensor(other2HostData, otherShape2, &other2DeviceAddr, aclDataType::ACL_FLOAT, &other2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
   // 创建another1 aclTensor
   ret = CreateAclTensor(another1HostData, anotherShape1, &another1DeviceAddr, aclDataType::ACL_FLOAT, &another1);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
   // 创建another2 aclTensor
   ret = CreateAclTensor(another2HostData, anotherShape2, &another2DeviceAddr, aclDataType::ACL_FLOAT, &another2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
   // 创建alpha aclTensor
   ret = CreateAclTensor(alphaValueHostData, alphaShape, &alphaDeviceAddr, aclDataType::ACL_FLOAT, &alpha);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
   // 创建out1 aclTensor
   ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
   // 创建out2 aclTensor
   ret = CreateAclTensor(out2HostData, outShape2, &out2DeviceAddr, aclDataType::ACL_FLOAT, &out2);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
-  std::vector<aclTensor*> tempInput1{input1, input2};
-  aclTensorList* tensorListInput1 = aclCreateTensorList(tempInput1.data(), tempInput1.size());
-  std::vector<aclTensor*> tempInput2{other1, other2};
-  aclTensorList* tensorListInput2 = aclCreateTensorList(tempInput2.data(), tempInput2.size());
-  std::vector<aclTensor*> tempAnother{another1, another2};
-  aclTensorList* tensorListAnother = aclCreateTensorList(tempAnother.data(), tempAnother.size());
-  std::vector<aclTensor*> tempOutput{out1, out2};
-  aclTensorList* tensorListOutput = aclCreateTensorList(tempOutput.data(), tempOutput.size());
+  tempInput1 = {input1, input2};
+  tensorListInput1 = aclCreateTensorList(tempInput1.data(), tempInput1.size());
+  tempInput2 = {other1, other2};
+  tensorListInput2 = aclCreateTensorList(tempInput2.data(), tempInput2.size());
+  tempAnother = {another1, another2};
+  tensorListAnother = aclCreateTensorList(tempAnother.data(), tempAnother.size());
+  tempOutput = {out1, out2};
+  tensorListOutput = aclCreateTensorList(tempOutput.data(), tempOutput.size());
 
   // 3. 调用CANN算子库API，需要修改为具体的API名称
-  uint64_t workspaceSize = 0;
-  aclOpExecutor* executor;
   // 调用aclnnForeachAddcdivScalar第一段接口
   ret = aclnnForeachAddcdivScalarGetWorkspaceSize(tensorListInput1, tensorListInput2, tensorListAnother, alpha, tensorListOutput, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnForeachAddcdivScalarGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnForeachAddcdivScalarGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
   // 根据第一段接口计算出的workspaceSize申请device内存
-  void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
   }
   // 调用aclnnForeachAddcdivScalar第二段接口
   ret = aclnnForeachAddcdivScalar(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnForeachAddcdivScalar failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnForeachAddcdivScalar failed. ERROR: %d\n", ret); goto cleanup);
 
   // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
 
   // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
-  auto size = GetShapeSize(outShape1);
-  std::vector<float> out1Data(size, 0);
+  size = GetShapeSize(outShape1);
+  out1Data.resize(size, 0);
   ret = aclrtMemcpy(out1Data.data(), out1Data.size() * sizeof(out1Data[0]), out1DeviceAddr,
                     size * sizeof(out1Data[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("out1 result[%ld] is: %f\n", i, out1Data[i]);
   }
 
   size = GetShapeSize(outShape2);
-  std::vector<float> out2Data(size, 0);
+  out2Data.resize(size, 0);
   ret = aclrtMemcpy(out2Data.data(), out2Data.size() * sizeof(out2Data[0]), out2DeviceAddr,
                     size * sizeof(out2Data[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("out2 result[%ld] is: %f\n", i, out2Data[i]);
   }
 
+cleanup:
   // 6. 释放aclTensor，需要根据具体API的接口定义修改
-  aclDestroyTensorList(tensorListInput1);
-  aclDestroyTensorList(tensorListInput2);
-  aclDestroyTensorList(tensorListAnother);
-  aclDestroyTensorList(tensorListOutput);
-  aclDestroyTensor(alpha);
+  if (tensorListInput1 != nullptr) {
+    aclDestroyTensorList(tensorListInput1);
+  } else {
+    if (input1 != nullptr) {
+      aclDestroyTensor(input1);
+    }
+    if (input2 != nullptr) {
+      aclDestroyTensor(input2);
+    }
+  }
+  if (tensorListInput2 != nullptr) {
+    aclDestroyTensorList(tensorListInput2);
+  } else {
+    if (other1 != nullptr) {
+      aclDestroyTensor(other1);
+    }
+    if (other2 != nullptr) {
+      aclDestroyTensor(other2);
+    }
+  }
+  if (tensorListAnother != nullptr) {
+    aclDestroyTensorList(tensorListAnother);
+  } else {
+    if (another1 != nullptr) {
+      aclDestroyTensor(another1);
+    }
+    if (another2 != nullptr) {
+      aclDestroyTensor(another2);
+    }
+  }
+  if (tensorListOutput != nullptr) {
+    aclDestroyTensorList(tensorListOutput);
+  } else {
+    if (out1 != nullptr) {
+      aclDestroyTensor(out1);
+    }
+    if (out2 != nullptr) {
+      aclDestroyTensor(out2);
+    }
+  }
+  if (alpha != nullptr) {
+    aclDestroyTensor(alpha);
+  }
 
   // 7.释放device资源，需要根据具体API的接口定义修改
-  aclrtFree(input1DeviceAddr);
-  aclrtFree(input2DeviceAddr);
-  aclrtFree(other1DeviceAddr);
-  aclrtFree(other2DeviceAddr);
-  aclrtFree(another1DeviceAddr);
-  aclrtFree(another2DeviceAddr);
-  aclrtFree(out1DeviceAddr);
-  aclrtFree(out2DeviceAddr);
-  aclrtFree(alphaDeviceAddr);
-  if (workspaceSize > 0) {
+  if (input1DeviceAddr != nullptr) {
+    aclrtFree(input1DeviceAddr);
+  }
+  if (input2DeviceAddr != nullptr) {
+    aclrtFree(input2DeviceAddr);
+  }
+  if (other1DeviceAddr != nullptr) {
+    aclrtFree(other1DeviceAddr);
+  }
+  if (other2DeviceAddr != nullptr) {
+    aclrtFree(other2DeviceAddr);
+  }
+  if (another1DeviceAddr != nullptr) {
+    aclrtFree(another1DeviceAddr);
+  }
+  if (another2DeviceAddr != nullptr) {
+    aclrtFree(another2DeviceAddr);
+  }
+  if (out1DeviceAddr != nullptr) {
+    aclrtFree(out1DeviceAddr);
+  }
+  if (out2DeviceAddr != nullptr) {
+    aclrtFree(out2DeviceAddr);
+  }
+  if (alphaDeviceAddr != nullptr) {
+    aclrtFree(alphaDeviceAddr);
+  }
+  if (workspaceAddr != nullptr) {
     aclrtFree(workspaceAddr);
   }
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
-  return 0;
+  return ret;
 }
 ```

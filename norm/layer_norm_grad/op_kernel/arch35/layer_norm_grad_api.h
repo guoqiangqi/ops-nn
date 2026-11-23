@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -17,12 +17,16 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "op_kernel/platform_util.h"
 
 namespace LayerNormGrad {
 using namespace AscendC;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::Move;
+using AscendC::Reg::StoreAlign;
 
-constexpr static int64_t BLOCK_SIZE = 32;
-
+constexpr static int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
+constexpr static int64_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
 namespace Arith {
 /**
  * Computes the minimum of two 64-bit integers (aicore)
@@ -33,10 +37,7 @@ namespace Arith {
  *
  * Note: This is optimized for AI Core execution (low-latency).
  */
-__aicore__ inline int64_t Min(int64_t a, int64_t b)
-{
-    return (a < b) ? a : b;
-}
+__aicore__ inline int64_t Min(int64_t a, int64_t b) { return (a < b) ? a : b; }
 
 /**
  * Computes the maximum of two 64-bit integers (aicore)
@@ -47,10 +48,7 @@ __aicore__ inline int64_t Min(int64_t a, int64_t b)
  *
  * Note: This is optimized for AI Core execution (low-latency).
  */
-__aicore__ inline int64_t Max(int64_t a, int64_t b)
-{
-    return (a > b) ? a : b;
-}
+__aicore__ inline int64_t Max(int64_t a, int64_t b) { return (a > b) ? a : b; }
 
 /**
  * Computes ceiling division of two 64-bit integers (aicore)
@@ -123,9 +121,9 @@ __aicore__ inline void CopyIn1D(const LocalTensor<T>& dstTensor, const GlobalTen
 }
 
 template <typename T>
-__aicore__ inline void CopyIn2D(
-    const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, const int64_t rowSize, const int64_t colSize,
-    const int64_t dstStride, const int64_t srcStride)
+__aicore__ inline void CopyIn2D(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor,
+                                const int64_t rowSize, const int64_t colSize, const int64_t dstStride,
+                                const int64_t srcStride)
 {
     DataCopyExtParams params;
     params.blockCount = rowSize;
@@ -151,28 +149,31 @@ __aicore__ inline void CopyOut1D(const GlobalTensor<T>& dstTensor, const LocalTe
 } // namespace DMA
 
 namespace CalcOp {
-__aicore__ inline void VectorAdd(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
-    const int64_t count)
+__aicore__ inline void VectorAdd(const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor,
+                                 const LocalTensor<float>& src1Tensor, const int64_t count)
 {
-    constexpr static int64_t VREG_SIZE = 256;
+    constexpr static int64_t VREG_SIZE = VECTOR_LENGTH;
     constexpr static int64_t VL_FP32 = VREG_SIZE / sizeof(float);
     uint16_t loopTimes = Arith::CeilDiv(static_cast<int64_t>(count * sizeof(float)), static_cast<int64_t>(VREG_SIZE));
     __VEC_SCOPE__
     {
-        __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-        __local_mem__ float* src0 = (__local_mem__ float*)src0Tensor.GetPhyAddr();
-        __local_mem__ float* src1 = (__local_mem__ float*)src1Tensor.GetPhyAddr();
+        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+        __ubuf__ float* src0 = (__ubuf__ float*)src0Tensor.GetPhyAddr();
+        __ubuf__ float* src1 = (__ubuf__ float*)src1Tensor.GetPhyAddr();
         uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::MicroAPI::RegTensor<float> aReg, bReg, cReg;
-        AscendC::MicroAPI::MaskReg pMask;
+        AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+        AscendC::Reg::MaskReg pMask;
         for (uint16_t i = 0; i < loopTimes; ++i) {
-            pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
-            DataCopy(aReg, (__local_mem__ float*)src0 + i * VL_FP32);
-            DataCopy(bReg, (__local_mem__ float*)src1 + i * VL_FP32);
-            Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(aReg, cReg, pMask);
-            DataCopy((__local_mem__ float*)dst + i * VL_FP32, aReg, pMask);
+            pMask = AscendC::Reg::UpdateMask<float>(sreg);
+            LoadAlign(aReg, (__ubuf__ float*)src0 + i * VL_FP32);
+            LoadAlign(bReg, (__ubuf__ float*)src1 + i * VL_FP32);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
+#else
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#endif
+            StoreAlign((__ubuf__ float*)dst + i * VL_FP32, aReg, pMask);
         }
     }
 }
@@ -203,11 +204,10 @@ __aicore__ inline int64_t GetCacheID(const int64_t idx)
     return ScalarGetCountOfValue<1>(idx ^ (idx + CONST_ONE)) - CONST_ONE;
 }
 
-__aicore__ inline void UpdateCache(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheID,
-    const int64_t stride, const int64_t count)
+__aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+                                   const int64_t cacheID, const int64_t stride, const int64_t count)
 {
-    constexpr static int64_t VREG_SIZE = 256;
+    constexpr static int64_t VREG_SIZE = VECTOR_LENGTH;
     constexpr static int64_t VL_FP32 = VREG_SIZE / sizeof(float);
     uint16_t outerLoopTimes = Arith::CeilDiv(count * sizeof(float), VREG_SIZE);
     uint16_t innerLoopTimes = cacheID;
@@ -215,20 +215,20 @@ __aicore__ inline void UpdateCache(
     uint32_t innerLoopStride = stride;
     __VEC_SCOPE__
     {
-        __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-        __local_mem__ float* cah = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
-        __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
+        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+        __ubuf__ float* cah = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
+        __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
         uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::MicroAPI::RegTensor<float> aReg, bReg;
-        AscendC::MicroAPI::MaskReg pMask;
+        AscendC::Reg::RegTensor<float> aReg, bReg;
+        AscendC::Reg::MaskReg pMask;
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
-            DataCopy(aReg, (__local_mem__ float*)src + i * outerLoopStride);
+            pMask = AscendC::Reg::UpdateMask<float>(sreg);
+            LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                DataCopy(bReg, (__local_mem__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
-            DataCopy((__local_mem__ float*)cah + i * outerLoopStride, aReg, pMask);
+            StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
         }
     }
 }

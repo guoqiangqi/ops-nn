@@ -6,7 +6,7 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
 #ifndef LEGACY_COMMMON_MANAGER_H
 #define LEGACY_COMMMON_MANAGER_H
@@ -28,6 +28,8 @@ public:
     // 获取实例
     static const LegacyCommonMgr& GetInstance();
 
+    bool IsSupport() const { return isSupported_; }
+
     /**
      * @brief 获取函数指针
      * @tparam FuncType 函数指针类型
@@ -35,10 +37,10 @@ public:
      * @param symbol_name 符号名称
      * @return 函数指针
      */
-    template<typename FuncType>
-    FuncType GetFunc(const char * symbolName) const
+    template <typename FuncType>
+    FuncType GetFunc(const char* symbolName) const
     {
-        if (handle_ == nullptr || symbolName == nullptr) {
+        if (!isSupported_ || handle_ == nullptr || symbolName == nullptr) {
             return nullptr;
         }
 
@@ -65,9 +67,11 @@ private:
 
     std::string GetCpuArch() const;
 
+    bool isSupported_ = true;
+
     void* handle_;
 };
 } // namespace NN
 } // namespace Ops
 
-#endif  // LEGACY_COMMMON_MANAGER_H
+#endif // LEGACY_COMMMON_MANAGER_H

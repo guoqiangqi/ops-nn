@@ -1,17 +1,25 @@
 # aclnnFusedCrossEntropyLossWithMaxSum
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/fused_cross_entropy_loss_with_max_sum)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>     |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -28,14 +36,14 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedCrossEntropyLossWithMaxSum”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedCrossEntropyLossWithMaxSum”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize(
     const aclTensor* logitsMax,
     const aclTensor* sumExpLogits,
     const aclTensor* predictedLogits,
-    float            labelSmoothing, 
+    float            labelSmoothing,
     const aclTensor* inputOptional,
     const aclTensor* weightOptional,
     const aclTensor* vocabParallelLogitsOptional,
@@ -127,7 +135,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">weightOptional（aclTensor*）</td>
@@ -137,11 +145,11 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">vocabParallelLogitsOptional（aclTensor*）</td>
-      <td class="tg-0pky">输出</td>
+      <td class="tg-0pky">输入</td>
       <td class="tg-0pky">matmul计算结果，公式中的vocabParallelLogits。</td>
       <td class="tg-0pky">shape第1维需要与logitsMax第1维一致。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
@@ -163,7 +171,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <td class="tg-0pky">softMaxOutOptional（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">中间变量，公式中的vocabParallelLogits。</td>
-      <td class="tg-0pky">shape与vocabParallelLogitsOptional一致。</td>
+      <td class="tg-0pky">shape与vocabParallelLogitsOptional一致；vocabParallelLogitsOptional非空时必须传入，否则第一段返回161001。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">2</td>
@@ -193,10 +201,10 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table class="tg" style="undefined;table-layout: fixed; width: 970px"><colgroup>
   <col style="width: 263px">
   <col style="width: 88px">
@@ -212,11 +220,11 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     <tr>
       <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
       <td class="tg-0pky">161001</td>
-      <td class="tg-0pky">logitsMax、sumExpLogits、predictedLogits、lossOut是空指针。</td>
+      <td class="tg-0pky">logitsMax、sumExpLogits、predictedLogits、lossOut是空指针；vocabParallelLogitsOptional非空时softMaxOutOptional是空指针。</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="4">161002</td>
+      <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="6">161002</td>
       <td class="tg-0pky">输入和输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -224,6 +232,12 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">输入和输出维度不满足约束。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">vocabParallelLogitsOptional第1维与logitsMax第1维不一致。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">vocabParallelLogitsOptional词表维（最后一维）为0。</td>
     </tr>
     <tr>
       <td class="tg-0lax">labelSmoothing不等于0。</td>
@@ -269,10 +283,10 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
         </tr>
       </tbody>
     </table>
- 
+
 - **返回值**
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -281,7 +295,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -343,7 +357,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -354,8 +368,6 @@ int main() {
   std::vector<int64_t> logitsMaxShape = {2};
   std::vector<int64_t> sumExpLogitsShape = {2};
   std::vector<int64_t> predictedLogitsShape = {2};
-  std::vector<int64_t> inputShape = {2};
-  std::vector<int64_t> weightShape = {2};
   std::vector<int64_t> vocabParallelLogitsOptionalShape = {2, 2};
   std::vector<int64_t> lossOutShape = {2};
   std::vector<int64_t> softMaxOutOptionalShape = {2, 2};
@@ -365,8 +377,6 @@ int main() {
   void* logitsMaxDeviceAddr = nullptr;
   void* sumExpLogitsDeviceAddr = nullptr;
   void* predictedLogitsDeviceAddr = nullptr;
-  void* inputDeviceAddr = nullptr;
-  void* weightDeviceAddr = nullptr;
   void* vocabParallelLogitsOptionalDeviceAddr = nullptr;
   void* lossOutDeviceAddr = nullptr;
   void* softMaxOutOptionalDeviceAddr = nullptr;
@@ -374,6 +384,7 @@ int main() {
   aclTensor* logitsMax = nullptr;
   aclTensor* sumExpLogits = nullptr;
   aclTensor* predictedLogits = nullptr;
+  // input和weight当前仅支持空指针（nullptr），与参数说明保持一致
   aclTensor* input = nullptr;
   aclTensor* weight = nullptr;
   aclTensor* vocabParallelLogitsOptional = nullptr;
@@ -383,12 +394,10 @@ int main() {
   std::vector<float> logitsMaxHostData = {0.5, 1};
   std::vector<float> sumExpLogitsHostData = {0.5, 1};
   std::vector<float> predictedLogitsHostData = {0.5, 1};
-  std::vector<float> inputHostData = {0, 1};
-  std::vector<float> weightHostData = {0, 1};
   std::vector<float> vocabParallelLogitsOptionalHostData = {1, 0.5, 0.5, 1};
   std::vector<float> lossOutHostData = {0, 0};
   std::vector<float> softMaxOutOptionalHostData = {0, 0, 0, 0};
-  // 创建 aclTensor
+  // 创建aclTensor
   ret = CreateAclTensor(logitsMaxHostData, logitsMaxShape, &logitsMaxDeviceAddr, aclDataType::ACL_FLOAT, &logitsMax);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
@@ -398,11 +407,7 @@ int main() {
   ret = CreateAclTensor(predictedLogitsHostData, predictedLogitsShape, &predictedLogitsDeviceAddr, aclDataType::ACL_FLOAT, &predictedLogits);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-  ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // input和weight当前仅支持空指针（nullptr），不创建Tensor
 
   ret = CreateAclTensor(vocabParallelLogitsOptionalHostData, vocabParallelLogitsOptionalShape, &vocabParallelLogitsOptionalDeviceAddr, aclDataType::ACL_FLOAT, &vocabParallelLogitsOptional);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -413,7 +418,7 @@ int main() {
   ret = CreateAclTensor(softMaxOutOptionalHostData, softMaxOutOptionalShape, &softMaxOutOptionalDeviceAddr, aclDataType::ACL_FLOAT, &softMaxOutOptional);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnFusedCrossEntropyLossWithMaxSum第一段接口
@@ -430,7 +435,7 @@ int main() {
   ret = aclnnFusedCrossEntropyLossWithMaxSum(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedCrossEntropyLossWithMaxSum failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -457,8 +462,6 @@ int main() {
   aclDestroyTensor(logitsMax);
   aclDestroyTensor(sumExpLogits);
   aclDestroyTensor(predictedLogits);
-  aclDestroyTensor(input);
-  aclDestroyTensor(weight);
   aclDestroyTensor(vocabParallelLogitsOptional);
   aclDestroyTensor(lossOut);
   aclDestroyTensor(softMaxOutOptional);
@@ -467,8 +470,6 @@ int main() {
   aclrtFree(logitsMaxDeviceAddr);
   aclrtFree(sumExpLogitsDeviceAddr);
   aclrtFree(predictedLogitsDeviceAddr);
-  aclrtFree(inputDeviceAddr);
-  aclrtFree(weightDeviceAddr);
   aclrtFree(vocabParallelLogitsOptionalDeviceAddr);
   aclrtFree(lossOutDeviceAddr);
   aclrtFree(softMaxOutOptionalDeviceAddr);

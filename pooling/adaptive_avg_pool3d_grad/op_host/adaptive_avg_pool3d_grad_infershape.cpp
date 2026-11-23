@@ -14,6 +14,7 @@
  */
 
 #include "register/op_impl_registry.h"
+#include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "platform/platform_info.h"
@@ -35,23 +36,43 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
 {
     // input 1: y_grad shape
     const gert::Shape* gradShape = context->GetInputShape(Y_GRAD_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
+    OP_CHECK_IF(
+        gradShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "y_grad",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
 
     // input 2: x shape
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(
+        xShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "x",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
 
     // output shape
     gert::Shape* xGradShape = context->GetOutputShape(X_GRAD_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xGradShape);
+    OP_CHECK_IF(xGradShape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                                    "xGradShape is null; InferShape cannot continue"})),
+                return ge::GRAPH_FAILED);
 
     // attributes ptr
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(
+        attrs == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "attributes",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
 
     // 获取数据格式属性
     const char* dataFormat = attrs->GetAttrPointer<char>(INDEX_DATAFORMAT);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dataFormat);
+    OP_CHECK_IF(
+        dataFormat == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "data_format",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     std::string dataFormatStr = dataFormat;
     size_t xDimNum = xShape->GetDimNum();
 
@@ -62,16 +83,18 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
         return ge::GRAPH_SUCCESS;
     }
 
-    // 维度数赋值    
+    // 维度数赋值
     xGradShape->SetDimNum(xDimNum);
 
     fe::PlatformInfo platform_info;
     fe::OptionalInfo optional_info;
     OP_CHECK_IF(
-    (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
-        ge::GRAPH_SUCCESS),
-    OP_LOGE(context->GetNodeName(), "Cannot get platform info!"), return ge::GRAPH_FAILED);
-    
+        (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+         ge::GRAPH_SUCCESS),
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(), "Cannot get platform info!"})),
+        return ge::GRAPH_FAILED);
+
     // 输出shape赋值+0维度校验
     for (size_t i = 0; i < xDimNum; ++i) {
         xGradShape->SetDim(i, xShape->GetDim(i));
@@ -81,23 +104,27 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3dGrad(gert::InferShapeContext*
 }
 
 static graphStatus InferDtype4AdaptiveAvgPool3dGrad(gert::InferDataTypeContext* context)
-{   
+{
     auto gradDataType = context->GetInputDataType(Y_GRAD_INDEX);
     auto xDataType = context->GetInputDataType(X_INDEX);
-    
+
     // 校验输入数据类型一致性
     OP_CHECK_IF(xDataType != gradDataType,
-                OP_LOGE(context->GetNodeName(), "Data type mismatch: x(%d) != grad(%d)",
-                        xDataType, gradDataType),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, grad",
+                                                       (ge::TypeUtils::DataTypeToSerialString(xDataType) + ", " +
+                                                        ge::TypeUtils::DataTypeToSerialString(gradDataType))
+                                                           .c_str(),
+                                                       "the dtypes of x and grad must be the same"),
                 return GRAPH_FAILED);
-    
+
     // 校验数据类型合法性
     OP_CHECK_IF((xDataType != ge::DT_FLOAT) && (xDataType != ge::DT_FLOAT16) && (xDataType != ge::DT_BF16),
-                OP_LOGE(context->GetNodeName(), "Data type invalid: x(%d), expect fp32/fp16/bf16.",
-                        xDataType),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                                      ge::TypeUtils::DataTypeToSerialString(xDataType).c_str(),
+                                                      "the dtype of x must be fp32, fp16, or bf16"),
                 return ge::GRAPH_FAILED);
-    
-    context->SetOutputDataType(X_GRAD_INDEX, xDataType);    
+
+    context->SetOutputDataType(X_GRAD_INDEX, xDataType);
     return GRAPH_SUCCESS;
 }
 

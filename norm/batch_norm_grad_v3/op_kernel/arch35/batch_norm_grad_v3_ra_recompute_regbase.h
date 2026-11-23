@@ -22,22 +22,25 @@
 
 namespace BatchNormGradV3 {
 using namespace AscendC;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MemType;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MemType;
 
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARecompute {
 public:
-    __aicore__ inline BatchNormGradV3RARecompute(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
 
-    __aicore__ inline void Init(
-        __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* mean, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma,
-        __gm__ uint8_t* dx, __gm__ uint8_t* dgamma, __gm__ uint8_t* dbeta, __gm__ uint8_t* workspace,
-        const BatchNormGradV3RARecomputeTilingData* tilingData)
+    __aicore__ inline BatchNormGradV3RARecompute(TPipe* pipe) { pipe_ = pipe; }
+
+    __aicore__ inline void Init(__gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* mean, __gm__ uint8_t* rstd,
+                                __gm__ uint8_t* gamma, __gm__ uint8_t* dx, __gm__ uint8_t* dgamma,
+                                __gm__ uint8_t* dbeta, __gm__ uint8_t* workspace,
+                                const BatchNormGradV3RARecomputeTilingData* tilingData)
     {
+        outputMask_ = tilingData->outputMask;
+        if (outputMask_ == OUTPUT_MASK_NONE) {
+            return;
+        }
         const BatchNormGradV3BaseTilingData& baseTilingData = tilingData->baseTilingData;
         rDim_ = baseTilingData.r1Dim;
         aDim_ = baseTilingData.aDim;
@@ -90,6 +93,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
+            return;
+        }
         if (GetBlockIdx() >= numBlocks) {
             return;
         }
@@ -138,29 +144,27 @@ public:
         uint32_t factor = aLength;
         __VEC_SCOPE__
         {
-            __local_mem__ float* xMainAddr = (__local_mem__ float*)xMain.GetPhyAddr();
-            __local_mem__ float* dyMainAddr = (__local_mem__ float*)dyMain.GetPhyAddr();
-            __local_mem__ float* xFoldAddr = (__local_mem__ float*)xFold.GetPhyAddr();
-            __local_mem__ float* dyFoldAddr = (__local_mem__ float*)dyFold.GetPhyAddr();
-            __local_mem__ float* meanAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
-            __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
-            AscendC::MicroAPI::MaskReg pMask;
+            __ubuf__ float* xMainAddr = (__ubuf__ float*)xMain.GetPhyAddr();
+            __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMain.GetPhyAddr();
+            __ubuf__ float* xFoldAddr = (__ubuf__ float*)xFold.GetPhyAddr();
+            __ubuf__ float* dyFoldAddr = (__ubuf__ float*)dyFold.GetPhyAddr();
+            __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+            __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+            AscendC::Reg::MaskReg pMask;
             uint32_t count = factor;
-            AscendC::MicroAPI::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
+            AscendC::Reg::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                pMask = AscendC::Reg::UpdateMask<float>(count);
                 LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(xFoldAddr, xMainReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(dyFoldAddr, dyMainReg, pMask, offset);
-                    AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xMainReg, xMainReg, meanReg, pMask);
-                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xMainReg, xMainReg, dyMainReg, pMask);
-                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xMainReg, xMainReg, rstdReg, pMask);
+                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, meanReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, dyMainReg,
+                                                                                   pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
                     StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
                     StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
                 }
@@ -192,36 +196,33 @@ public:
         uint32_t factor = aLength;
         __VEC_SCOPE__
         {
-            __local_mem__ float* dyMainAddr = (__local_mem__ float*)dyMain.GetPhyAddr();
-            __local_mem__ float* dyFoldAddr = (__local_mem__ float*)dyFold.GetPhyAddr();
-            __local_mem__ float* xMainAddr = (__local_mem__ float*)xMain.GetPhyAddr();
-            __local_mem__ float* xFoldAddr = (__local_mem__ float*)xFold.GetPhyAddr();
-            __local_mem__ float* meanAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
-            __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
-            AscendC::MicroAPI::MaskReg pMask;
+            __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMain.GetPhyAddr();
+            __ubuf__ float* dyFoldAddr = (__ubuf__ float*)dyFold.GetPhyAddr();
+            __ubuf__ float* xMainAddr = (__ubuf__ float*)xMain.GetPhyAddr();
+            __ubuf__ float* xFoldAddr = (__ubuf__ float*)xFold.GetPhyAddr();
+            __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+            __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+            AscendC::Reg::MaskReg pMask;
             uint32_t count = factor;
-            AscendC::MicroAPI::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
+            AscendC::Reg::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                pMask = AscendC::Reg::UpdateMask<float>(count);
                 LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(dyFoldAddr, dyFoldReg, pMask, offset);
-                    AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        dyMainReg, dyMainReg, dyFoldReg, pMask);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyMainReg, dyMainReg, dyFoldReg,
+                                                                                   pMask);
                     StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
                     LoadOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(xFoldAddr, xFoldReg, pMask, offset);
-                    AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xFoldReg, xFoldReg, meanReg, pMask);
-                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xFoldReg, xFoldReg, dyFoldReg, pMask);
-                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xFoldReg, xFoldReg, rstdReg, pMask);
-                    AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xMainReg, xMainReg, xFoldReg, pMask);
+                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, meanReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, dyFoldReg,
+                                                                                   pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, rstdReg, pMask);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, xFoldReg, pMask);
                     StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
                 }
             }
@@ -240,56 +241,59 @@ public:
         uint16_t outerLoopStride = VL_FP32;
         uint16_t innerLoopStride = aLoopFactorAligned;
         uint32_t factor = aLength;
+        uint16_t reductionRows = rLoopFactor;
+        uint16_t recursionTimes = 0;
+        constexpr int FINAL_REDUCTION_ROWS = 2;
+        for (int64_t rows = rLoopFactor; rows > FINAL_REDUCTION_ROWS; rows /= TWO) {
+            ++recursionTimes;
+        }
         __VEC_SCOPE__
         {
-            __local_mem__ float* dbetaAddr = (__local_mem__ float*)dbetaTensor.GetPhyAddr();
-            __local_mem__ float* dgammaAddr = (__local_mem__ float*)dgammaTensor.GetPhyAddr();
-            __local_mem__ float* dyMainAddr = (__local_mem__ float*)dyMain.GetPhyAddr();
-            __local_mem__ float* xMainAddr = (__local_mem__ float*)xMain.GetPhyAddr();
-            AscendC::MicroAPI::MaskReg pMask;
+            __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
+            __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr();
+            __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMain.GetPhyAddr();
+            __ubuf__ float* xMainAddr = (__ubuf__ float*)xMain.GetPhyAddr();
+            AscendC::Reg::MaskReg pMask;
             uint32_t count = factor;
-            AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
-            AscendC::MicroAPI::RegTensor<float> dbetaCacheReg, dgammaCacheReg;
-            AscendC::MicroAPI::RegTensor<float> dyMainReg, xMainReg;
-            AscendC::MicroAPI::RegTensor<float> aReg, bReg, cReg, dReg;
+            AscendC::Reg::RegTensor<float> dbetaReg, dgammaReg;
+            AscendC::Reg::RegTensor<float> dbetaCacheReg, dgammaCacheReg;
+            AscendC::Reg::RegTensor<float> dyMainReg, xMainReg;
+            AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-                uint16_t recursionTimes = 5;
-                uint16_t loopTimes = 64;
+                pMask = AscendC::Reg::UpdateMask<float>(count);
+                uint16_t loopTimes = reductionRows;
                 for (uint16_t k = 0; k < recursionTimes; ++k) {
                     loopTimes = loopTimes >> 1;
                     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                     for (uint16_t j = 0; j < loopTimes; ++j) {
-                        LoadTwoTensorSum(
-                            dyMainAddr, dyMainReg, pMask, i * outerLoopStride + j * innerLoopStride,
-                            i * outerLoopStride + (j + loopTimes) * innerLoopStride);
+                        LoadTwoTensorSum(dyMainAddr, dyMainReg, pMask, i * outerLoopStride + j * innerLoopStride,
+                                         i * outerLoopStride + (j + loopTimes) * innerLoopStride);
                         StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, i * outerLoopStride + j * innerLoopStride);
-                        LoadTwoTensorSum(
-                            xMainAddr, xMainReg, pMask, i * outerLoopStride + j * innerLoopStride,
-                            i * outerLoopStride + (j + loopTimes) * innerLoopStride);
+                        LoadTwoTensorSum(xMainAddr, xMainReg, pMask, i * outerLoopStride + j * innerLoopStride,
+                                         i * outerLoopStride + (j + loopTimes) * innerLoopStride);
                         StoreOneTensor<float>(xMainAddr, xMainReg, pMask, i * outerLoopStride + j * innerLoopStride);
                     }
                 }
                 {
                     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                    LoadTwoTensorSum(
-                        dyMainAddr, dbetaReg, pMask, i * outerLoopStride, i * outerLoopStride + innerLoopStride);
-                    LoadTwoTensorSum(
-                        xMainAddr, dgammaReg, pMask, i * outerLoopStride, i * outerLoopStride + innerLoopStride);
+                    LoadTwoTensorSum(dyMainAddr, dbetaReg, pMask, i * outerLoopStride,
+                                     i * outerLoopStride + innerLoopStride);
+                    LoadTwoTensorSum(xMainAddr, dgammaReg, pMask, i * outerLoopStride,
+                                     i * outerLoopStride + innerLoopStride);
                 }
 
                 for (uint16_t j = 0; j < cacheIdLoop; ++j) { // update cache
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<float>(dbetaAddr, dbetaCacheReg, pMask, offset);
                     LoadOneTensor<float>(dgammaAddr, dgammaCacheReg, pMask, offset);
-                    AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        dbetaReg, dbetaReg, dbetaCacheReg, pMask);
-                    AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        dgammaReg, dgammaReg, dgammaCacheReg, pMask);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, dbetaCacheReg,
+                                                                                   pMask);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, dgammaCacheReg,
+                                                                                   pMask);
                 }
                 StoreOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride + cacheIdLoop * innerLoopStride);
-                StoreOneTensor<float>(
-                    dgammaAddr, dgammaReg, pMask, i * outerLoopStride + cacheIdLoop * innerLoopStride);
+                StoreOneTensor<float>(dgammaAddr, dgammaReg, pMask,
+                                      i * outerLoopStride + cacheIdLoop * innerLoopStride);
             }
         }
         dyInQue_.FreeTensor(dyMain);
@@ -318,43 +322,42 @@ public:
         uint32_t gammaBetaOffset = resultCacheId * aLoopFactorAligned;
         __VEC_SCOPE__
         {
-            __local_mem__ float* dyAddr = (__local_mem__ float*)dyTensor.GetPhyAddr();
-            __local_mem__ float* xAddr = (__local_mem__ float*)xTensor.GetPhyAddr();
-            __local_mem__ float* meanAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
-            __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
-            __local_mem__ float* gammaAddr = (__local_mem__ float*)gammaTensor.GetPhyAddr();
-            __local_mem__ float* dxAddr = (__local_mem__ float*)dxTensor.GetPhyAddr();
-            __local_mem__ float* dbetaAddr = (__local_mem__ float*)dbetaTensor.GetPhyAddr() + gammaBetaOffset;
-            __local_mem__ float* dgammaAddr = (__local_mem__ float*)dgammaTensor.GetPhyAddr() + gammaBetaOffset;
-            AscendC::MicroAPI::MaskReg pMask;
+            __ubuf__ float* dyAddr = (__ubuf__ float*)dyTensor.GetPhyAddr();
+            __ubuf__ float* xAddr = (__ubuf__ float*)xTensor.GetPhyAddr();
+            __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+            __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+            __ubuf__ float* gammaAddr = (__ubuf__ float*)gammaTensor.GetPhyAddr();
+            __ubuf__ float* dxAddr = (__ubuf__ float*)dxTensor.GetPhyAddr();
+            __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr() + gammaBetaOffset;
+            __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr() + gammaBetaOffset;
+            AscendC::Reg::MaskReg pMask;
             uint32_t count = factor;
-            AscendC::MicroAPI::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
+            AscendC::Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
+            AscendC::Reg::RegTensor<float> rstdMulGammaReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                pMask = AscendC::Reg::UpdateMask<float>(count);
                 LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
                 LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
+                // rstd and gamma are invariant along R. Reuse their FP32 product
+                // for every row in this channel vector.
+                AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(rstdMulGammaReg, rstdReg, gammaReg,
+                                                                               pMask);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
-                    AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xReg, xReg, meanReg, pMask);
-                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xReg, xReg, rstdReg, pMask);
-                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xReg, xReg, dgammaReg, pMask);
-                    AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xReg, xReg, dbetaReg, pMask);
-                    AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        xReg, xReg, reciprocal, pMask);
-                    AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        dxReg, rstdReg, gammaReg, pMask);
-                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
-                        dxReg, dxReg, dyReg, pMask);
+                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
+                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
+                    AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal,
+                                                                                           pMask);
+                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+                    AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, rstdMulGammaReg, dyReg,
+                                                                                   pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
                 }
             }
@@ -364,7 +367,9 @@ public:
         // Copy Out dxTensor
         dxOutQue_.EnQue(dxTensor);
         dxTensor = dxOutQue_.template DeQue<DY_TYPE>();
-        CopyOut(dxGm_[offset], dxTensor, rLength, aLength, aDim_, aLoopFactorAligned);
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
+            CopyOut(dxGm_[offset], dxTensor, rLength, aLength, aDim_, aLoopFactorAligned);
+        }
         dxOutQue_.FreeTensor(dxTensor);
     }
 
@@ -418,29 +423,39 @@ public:
         }
 
         int64_t resultOffset = resultCacheId * aLoopFactorAligned;
+        uint16_t outputLoopTimes = CeilDiv(aLength, VL_FP32);
+        uint32_t outputElements = aLength;
         __VEC_SCOPE__
         {
-            __local_mem__ float* dbetaAddr = (__local_mem__ float*)dbetaTensor.GetPhyAddr() + resultOffset;
-            __local_mem__ float* dgammaAddr = (__local_mem__ float*)dgammaTensor.GetPhyAddr() + resultOffset;
-            __local_mem__ WEIGHT_TYPE* dbetaTypeAddr = (__local_mem__ WEIGHT_TYPE*)dbetaTensor.GetPhyAddr();
-            __local_mem__ WEIGHT_TYPE* dgammaTypeAddr = (__local_mem__ WEIGHT_TYPE*)dgammaTensor.GetPhyAddr();
-            AscendC::MicroAPI::MaskReg pFull =
-                AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-            AscendC::MicroAPI::RegTensor<float> dbetaReg, dgammaReg;
-            LoadOneTensor<float>(dbetaAddr, dbetaReg, pFull, 0);
-            LoadOneTensor<float>(dgammaAddr, dgammaReg, pFull, 0);
-            StoreOneTensor<WEIGHT_TYPE>(dbetaTypeAddr, dbetaReg, pFull, 0);
-            StoreOneTensor<WEIGHT_TYPE>(dgammaTypeAddr, dgammaReg, pFull, 0);
+            __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr() + resultOffset;
+            __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr() + resultOffset;
+            __ubuf__ WEIGHT_TYPE* dbetaTypeAddr = (__ubuf__ WEIGHT_TYPE*)dbetaTensor.GetPhyAddr();
+            __ubuf__ WEIGHT_TYPE* dgammaTypeAddr = (__ubuf__ WEIGHT_TYPE*)dgammaTensor.GetPhyAddr();
+            AscendC::Reg::MaskReg pMask;
+            AscendC::Reg::RegTensor<float> dbetaReg, dgammaReg;
+            uint32_t count = outputElements;
+            for (uint16_t i = 0; i < outputLoopTimes; ++i) {
+                pMask = AscendC::Reg::UpdateMask<float>(count);
+                uint32_t offset = i * VL_FP32;
+                LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, offset);
+                LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, offset);
+                StoreOneTensor<WEIGHT_TYPE>(dbetaTypeAddr, dbetaReg, pMask, offset);
+                StoreOneTensor<WEIGHT_TYPE>(dgammaTypeAddr, dgammaReg, pMask, offset);
+            }
         }
 
         dbetaOutQue_.EnQue(dbetaTensor);
         dbetaTensor = dbetaOutQue_.template DeQue<float>();
         LocalTensor<WEIGHT_TYPE> dbetaType = dbetaTensor.template ReinterpretCast<WEIGHT_TYPE>();
-        CopyOut(dbetaGm_[gmOffset], dbetaType, aLength);
+        if ((outputMask_ & OUTPUT_MASK_DBETA) != OUTPUT_MASK_NONE) {
+            CopyOut(dbetaGm_[gmOffset], dbetaType, aLength);
+        }
         dgammaOutQue_.EnQue(dgammaTensor);
         dgammaTensor = dgammaOutQue_.template DeQue<float>();
         LocalTensor<WEIGHT_TYPE> dgammaType = dgammaTensor.template ReinterpretCast<WEIGHT_TYPE>();
-        CopyOut(dgammaGm_[gmOffset], dgammaType, aLength);
+        if ((outputMask_ & OUTPUT_MASK_DGAMMA) != OUTPUT_MASK_NONE) {
+            CopyOut(dgammaGm_[gmOffset], dgammaType, aLength);
+        }
 
         gammaInQue_.FreeTensor(gammaTensor);
         meanInQue_.FreeTensor(meanTensor);

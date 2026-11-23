@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                     | 是否支持 |
-| :------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                   |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                  |    ×     |
-| <term>Atlas 推理系列产品</term>                         |    ×     |
-| <term>Atlas 训练系列产品</term>                          |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -25,26 +35,26 @@
   - x1Level1Scale、x2Level1Scale二级量化参数，数据类型为FLOAT8_E8M0
   - bias可选参数，矩阵乘运算后累加的偏置，数据类型为FLOAT32
   - level0GroupSize为一级量化groupsize的大小，仅支持512
-  - level1GroupSize为一级量化groupsize的大小，仅支持32
+  - level1GroupSize为二级量化groupsize的大小，仅支持32
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDualLevelQuantMatmulWeightNz”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDualLevelQuantMatmulWeightNz”接口执行计算。
 
 ```c++
 aclnnStatus aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
-    const aclTensor* x1, 
-    const aclTensor* x2, 
-    const aclTensor* x1Level0Scale, 
-    const aclTensor* x2Level0Scale, 
+    const aclTensor* x1,
+    const aclTensor* x2,
+    const aclTensor* x1Level0Scale,
+    const aclTensor* x2Level0Scale,
     const aclTensor* x1Level1Scale,
-    const aclTensor* x2Level1Scale, 
-    const aclTensor* optionalBias, 
+    const aclTensor* x2Level1Scale,
+    const aclTensor* optionalBias,
     bool transposeX1,
-    bool transposeX2, 
-    int64_t level0GroupSize, 
-    int64_t level1GroupSize, 
-    aclTensor* out, 
+    bool transposeX2,
+    int64_t level0GroupSize,
+    int64_t level1GroupSize,
+    aclTensor* out,
     uint64_t* workspaceSize,
     aclOpExecutor** executor)
 ```
@@ -106,6 +116,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
           <ul>
             <li>不支持空Tensor。</li>
             <li>仅支持转置。</li>
+            <li>要求使用INT8数据类型传入，一个int8数据包含2个float4_e2m1数据。</li>
           </ul>
         </td>
         <td>FLOAT4_E2M1</td>
@@ -129,21 +140,6 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
         <td>-</td>
       </tr>
       <tr>
-        <td>x1Level1Scale(aclTensor*)</td>
-        <td>输入</td>
-        <td>x1的二级量化参数的缩放因子，对应公式的x1Level1Scale。</td>
-        <td>
-          <ul>
-            <li>不支持空Tensor。</li>
-            <li>仅支持非转置。</li>
-          </ul>
-        </td>
-        <td>FLOAT8_E8M0</td>
-        <td>ND</td>
-        <td>3</td>
-        <td>-</td>
-      </tr>
-      <tr>
         <td>x2Level0Scale(aclTensor*)</td>
         <td>输入</td>
         <td>x2的一级量化参数的缩放因子，对应公式的x2Level0Scale。</td>
@@ -159,6 +155,21 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
         <td>-</td>
       </tr>
       <tr>
+        <td>x1Level1Scale(aclTensor*)</td>
+        <td>输入</td>
+        <td>x1的二级量化参数的缩放因子，对应公式的x1Level1Scale。</td>
+        <td>
+          <ul>
+            <li>不支持空Tensor。</li>
+            <li>仅支持非转置。</li>
+          </ul>
+        </td>
+        <td>FLOAT8_E8M0</td>
+        <td>ND、NCL</td>
+        <td>3</td>
+        <td>-</td>
+      </tr>
+      <tr>
         <td>x2Level1Scale(aclTensor*)</td>
         <td>输入</td>
         <td>x2的二级量化参数的缩放因子，对应公式的x2Level1Scale。</td>
@@ -169,7 +180,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
          </ul>
         </td>
         <td>FLOAT8_E8M0</td>
-        <td>ND</td>
+        <td>ND、NCL</td>
         <td>3</td>
         <td>-</td>
       </tr>
@@ -238,7 +249,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
       <tr>
         <td>out(aclTensor)</td>
         <td>输出</td>
-        <td>举证计算的输出out。</td>
+        <td>矩阵计算的输出out。</td>
         <td>
           <ul>
             <li>不支持空Tensor。</li>
@@ -273,7 +284,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -295,15 +306,15 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
         <td>传入的x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale或out是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="5">161002</td>
-        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale、level0GroupSize、level1GroupSize是空tensor。</td>
+        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="4">161002</td>
+        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale是空tensor。</td>
       </tr>
       <tr>
-        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale、level0GroupSize、level1GroupSize或out的数据类型和数据格式不在支持的范围之内。</td>
+        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale或out的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
-        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale、level0GroupSize、level1GroupSize或out的shape不满足校验条件。</td>
+        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale或out的shape不满足校验条件。</td>
       </tr>
       <tr>
         <td>传入的level0GroupSize或level1GroupSize不满足校验条件。</td>
@@ -350,7 +361,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -358,7 +369,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```cpp
 #include <iostream>
@@ -611,7 +622,7 @@ int AclnnDualLevelQuantMatmulWeightNz(int32_t deviceId, aclrtStream stream)
     std::unique_ptr<void, aclError (*)(void*)> outFp32DeviceAddrPtr(outFp32DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     void* workspaceAddr = nullptr;
@@ -629,7 +640,7 @@ int AclnnDualLevelQuantMatmulWeightNz(int32_t deviceId, aclrtStream stream)
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
         workspaceNpuFormatCastAddrPtr.reset(workspaceNpuFormatCastAddr);
     }
-    // 调用aclnnNpuFormatCastGetWorkspaceSize第二段接口
+    // 调用aclnnNpuFormatCast第二段接口
     ret = aclnnNpuFormatCast(workspaceNpuFormatCastAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCast failed. ERROR: %d\n", ret); return ret);
 

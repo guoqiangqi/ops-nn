@@ -20,52 +20,48 @@
 namespace ge {
 /**
 * @brief Fused Operator of Add, RmsNorm and DynamicQuant.
-* Calculating input: x1, x2, gamma, smooth_scale1, smooth_scale2 \n
+* On Ascend 950PR&950DT系列产品, intermediate values are computed in float32.
+* Calculating input: x1, x2, gamma, smooth_scale1, smooth_scale2, beta \n
 * Calculating process: \n
 *  x = x1 + x2 \n
-*  rstd = np.rsqrt(np.mean(np.power(x, 2), reduce_axis, keepdims=True) + epsilon)) \n
-*  rmsnorm_out = x * rstd * gamma \n
-*  if smooth_scales1 exist: \n
-*    scale1 = row_max(abs(rmsnorm_out * smooth_scale1)) / 127 \n
-*  if smooth_scales1 not exist: \n
-*    scale1 = row_max(abs(rmsnorm_out)) / 127 \n
-*  y1 = round(rmsnorm_out / scale1) \n
-*  if smooth_scales2 exist: \n
-*    scale2 = row_max(abs(rmsnorm_out * smooth_scale2)) / 127 \n
-*    y2 = round(rmsnorm_out / scale2) \n
-*  if smooth_scales2 not exist:  \n
-*    not calculate scale2 and y2. \n
+*  rmsnorm_out = x * rsqrt(mean(x * x, axis=-1, keepdims=True) + epsilon) * gamma \n
+*  quant_input_i = (rmsnorm_out + beta_or_zero) * smooth_scale_i_or_one \n
+*  scale_i = row_max(abs(quant_input_i)) / quantMax \n
+*  y_i = quantize(quant_input_i / scale_i); a zero row produces zero scale and zero quantized values. \n
+* quantMax: INT8=127, INT4=7, FLOAT8_E4M3FN=448, FLOAT8_E5M2=57344, HIFLOAT8=32768. \n
+* Integer outputs use round-to-nearest-even; floating outputs use their dtype conversion. \n
+* output_mask controls valid quantized outputs; disabled outputs are placeholders. \n
 
-* @par Inputs
-* @li x1: A tensor. Input x1 for the add operation.
-*         Support dtype: float16/bfloat16, support format: ND.
-* @li x2: A tensor. Input x2 for the add operation.
-*         Support dtype: float16/bfloat16, support format: ND.
-* @li gamma: A tensor. Describing the weight of the rmsnorm operation.
-*            Support dtype: float16/bfloat16, support format: ND.
-* @li smooth_scale1: A tensor. Describing the weight of the first dynamic quantization.
-*              Support dtype: float16/bfloat16, support format: ND.
-* @li smooth_scale2: An optional input tensor. Describing the weight of the secend dynamic quantization.
-*              Support dtype: float16/bfloat16, support format: ND.
-* @li beta: An optional input tensor. Describing the offset value of dynamic quantization.
-*              Support dtype: float16/bfloat16, support format: ND. Has the same dtype and shape as "gamma".
-* @par Attributes
-* @li epsilon: An optional attribute. Describing the epsilon of the rmsnorm operation.
-*          The type is float. Defaults to 1e-6.
-* @li dst_type: An optional int32. Output y data type enum value. Support DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2,
-*               DT_FLOAT8_E4M3FN. Defaults to DT_INT8.
+* @par Inputs:
+* @li x1: A tensor of type float16/bfloat16. Supported format "ND". \n
+* @li x2: A tensor of type float16/bfloat16. Has the same dtype and shape as x1. Supported format "ND". \n
+* @li gamma: A tensor of type float16/bfloat16. Supported format "ND". \n
+* The dtype is the same as x1, and the shape matches the last axis of x1. \n
+* @li smooth_scale1: Optional Input. A tensor of type float16/bfloat16. Supported format "ND". \n
+* The dtype is the same as x1, and the shape matches the last axis of x1. \n
+* @li smooth_scale2: Optional Input. A tensor of type float16/bfloat16. Supported format "ND". \n
+* The dtype is the same as x1, and the shape matches the last axis of x1. \n
+* @li beta: Optional Input. A tensor of type float16/bfloat16. Supported format "ND". \n
+* The dtype is the same as x1, and the shape matches the last axis of x1. \n
 
-* @par Outputs
-* @li y1: A tensor. Describing the output of the first dynamic quantization.
-*                   Support dtype: int8/hifloat8/float8e5m2/float8e4m3fn, support format: ND.
-* @li y2: A tensor. Describing the output of the second dynamic quantization.
-*                   Support dtype: int8/hifloat8/float8e5m2/float8e4m3fn, support format: ND.
-* @li x: A tensor. Describing the output of the x1+x2 add operation.
-*                  Support dtype: float16/bfloat16, support format: ND.
-* @li scale1: A tensor. Describing of the factor for the first dynamic quantization.
-*                  Support dtype: float32, support format: ND.
-* @li scale2: A tensor. Describing of the factor for the second dynamic quantization.
-*                  Support dtype: float32, support format: ND.
+* @par Attributes:
+* epsilon: An optional Float, default value is 1e-6.
+* output_mask: An optional ListBool, default value is {}.
+* dst_type: An optional Int, default value is DT_INT8.
+
+* @par Outputs:
+* @li y1: A tensor of type int8/hifloat8/float8_e5m2/float8_e4m3fn/int4, quantize result for
+(rmsnorm(x1+x2)+beta)*smooth1. Supported format "ND". \n
+* Has the same shape as x1. \n
+* @li y2: A tensor of type int8/hifloat8/float8_e5m2/float8_e4m3fn/int4, quantize result for
+(rmsnorm(x1+x2)+beta)*smooth2. Supported format "ND". \n
+* Has the same shape as x1. \n
+* @li x: A tensor of type float16/bfloat16, describing the result of x1 + x2. Supported format "ND". \n
+* Has the same dtype and shape as x1. \n
+* @li scale1: A tensor of type float32, describing the result of dynamic quantize scales. Supported format "ND". \n
+* Consistent with x1 except for the last axis, with one less dimension than x1. \n
+* @li scale2: A tensor of type float32, describing the result of dynamic quantize scales. Supported format "ND". \n
+* Consistent with x1 except for the last axis, with one less dimension than x1. \n
 */
 
 REG_OP(AddRmsNormDynamicQuant)

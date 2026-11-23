@@ -28,7 +28,7 @@ namespace ge {
 * float16, float32. Has format [ND, NHWC, NCHW, NZ].
 * @li bias: A 1D Tensor. Must be one of the following types: float32,
 * float16, float32. Has format [ND, NHWC, NCHW]. \n
-* bfloat16 is only supported in Ascend 950 AI processor
+* bfloat16 is only supported in Ascend 950PR&950DT products
 * @li offset_w: An optional matrix Tensor. 2D. Must be one of the following
 * types: int8, int4.
 
@@ -40,7 +40,7 @@ namespace ge {
 * @li offset_x: An optional integer for quantized MatMulV2Compress.
 * The negative offset added to the input x1 for int8 type. Ensure offset_x
 * within the effective range of int8 [-128, 127]. Defaults to "0".
-* @li opImplMode: An optional integer for MatMulV3. op_impl_mode_enum: 0x1: default 
+* @li opImplMode: An optional integer for MatMulV3. op_impl_mode_enum: 0x1: default
 * 0x2: high_performance 0x4: high_precision 0x8: super_performance
 * 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
 * before multiplication. \n

@@ -8,49 +8,49 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "aclnn_nll_loss_backward.h"
-#include "aclnn_kernels/cast.h"
-#include "aclnn_kernels/contiguous.h"
-#include "nll_loss_grad.h"
-#include "level0/squeeze.h"
-#include "level0/unsqueeze.h"
+#include "opdev/shape_utils.h"
+#include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/aclnn_util.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
+#include "aclnn_nll_loss_backward.h"
+#include "aclnn_kernels/cast.h"
+#include "aclnn_kernels/contiguous.h"
+#include "nll_loss_grad.h"
+#include "level0/squeeze.h"
+#include "level0/unsqueeze.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
-#include "opdev/shape_utils.h"
-#include "opdev/tensor_view_utils.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-static const std::string REDUCTION_NONE = "none";
-static const std::string REDUCTION_MEAN = "mean";
-static const std::string REDUCTION_SUM = "sum";
+static const std::string REDUCTION_NONE_NLL = "none";
+static const std::string REDUCTION_MEAN_NLL = "mean";
+static const std::string REDUCTION_SUM_NLL = "sum";
 static const int64_t REDUCTION_NONE_NUM = 0;
 static const int64_t REDUCTION_SUM_NUM = 2;
 static const int64_t MAX_SELF_DIM_NUM = 2;
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                                 op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> TARGET_DTYPE_SUPPORT_LIST = {
-    DataType::DT_INT64, DataType::DT_UINT8, DataType::DT_INT32};
+static const std::initializer_list<op::DataType> TARGET_DTYPE_SUPPORT_LIST = {DataType::DT_INT64, DataType::DT_UINT8,
+                                                                              DataType::DT_INT32};
 
-static bool CheckNotNull(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, const aclTensor* weight,
-    const aclTensor* totalWeight, const aclTensor* out)
+static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
+                         const aclTensor* weight, const aclTensor* totalWeight, const aclTensor* out)
 {
     OP_CHECK_NULL(gradOutput, return false);
     OP_CHECK_NULL(self, return false);
@@ -65,11 +65,13 @@ static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySo
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
-        case NpuArch::DAV_2201:
-        case NpuArch::DAV_3510: {
+        case Ops::Base::DAV_2201:
+        case Ops::Base::DAV_3510:
+        case Ops::Base::DAV_9202:
+        case Ops::Base::DAV_9201: {
             return ASCEND910B_DTYPE_SUPPORT_LIST;
         }
-        case NpuArch::DAV_1001: {
+        case Ops::Base::DAV_1001: {
             return ASCEND910_DTYPE_SUPPORT_LIST;
         }
         default: {
@@ -88,9 +90,8 @@ static bool CheckReduction(int64_t reduction)
     return true;
 }
 
-static bool CheckDtypeValid(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, const aclTensor* weight,
-    const aclTensor* totalWeight, const aclTensor* out)
+static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
+                            const aclTensor* weight, const aclTensor* totalWeight, const aclTensor* out)
 {
     OP_CHECK_DTYPE_NOT_MATCH(weight, self->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(gradOutput, self->GetDataType(), return false);
@@ -106,68 +107,55 @@ static bool CheckDtypeValid(
     return true;
 }
 
-static bool CheckShape(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, const aclTensor* weight,
-    const aclTensor* totalWeight, const aclTensor* out, int64_t reduction)
+static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
+                       const aclTensor* weight, const aclTensor* totalWeight, const aclTensor* out, int64_t reduction)
 {
     size_t selfDimNum = self->GetViewShape().GetDimNum();
-    OP_CHECK(
-        selfDimNum > 0 && selfDimNum <= MAX_SELF_DIM_NUM,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor should be 1D or 2D."), return false);
+    OP_CHECK(selfDimNum > 0 && selfDimNum <= MAX_SELF_DIM_NUM,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor should be 1D or 2D."), return false);
 
     size_t targetDimNum = target->GetViewShape().GetDimNum();
-    OP_CHECK(
-        targetDimNum <= 1,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "0D or 1D target tensor expected, multi-target not supported."), return false);
+    OP_CHECK(targetDimNum <= 1,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "0D or 1D target tensor expected, multi-target not supported."),
+             return false);
 
     bool noBatchDim = selfDimNum == 1 && targetDimNum == 0;
-    OP_CHECK(
-        noBatchDim || self->GetViewShape().GetDim(0) == target->GetViewShape().GetDim(0),
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Size mismatch (got input: %s, target: %s) ",
-            op::ToString(self->GetViewShape()).GetString(), op::ToString(target->GetViewShape()).GetString()),
-        return false);
+    OP_CHECK(noBatchDim || self->GetViewShape().GetDim(0) == target->GetViewShape().GetDim(0),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Size mismatch (got input: %s, target: %s) ",
+                     op::ToString(self->GetViewShape()).GetString(), op::ToString(target->GetViewShape()).GetString()),
+             return false);
 
     const auto nClasses = self->GetViewShape().GetDim(selfDimNum - 1);
-    OP_CHECK(
-        weight->GetViewShape().GetDimNum() == 1 && weight->GetViewShape().GetDim(0) == nClasses,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Weight tensor should be defined for all %ld classes but got weight tensor of shape: %s", nClasses,
-            op::ToString(weight->GetViewShape()).GetString()),
-        return false);
+    OP_CHECK(weight->GetViewShape().GetDimNum() == 1 && weight->GetViewShape().GetDim(0) == nClasses,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "Weight tensor should be defined for all %ld classes but got weight tensor of shape: %s", nClasses,
+                     op::ToString(weight->GetViewShape()).GetString()),
+             return false);
 
-    OP_CHECK(
-        totalWeight->GetViewShape().GetShapeSize() == 1,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Expected totalWeight to be a single element tensor, but current is %s.",
-            op::ToString(totalWeight->GetViewShape()).GetString()),
-        return false);
+    OP_CHECK(totalWeight->GetViewShape().GetShapeSize() == 1,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected totalWeight to be a single element tensor, but current is %s.",
+                     op::ToString(totalWeight->GetViewShape()).GetString()),
+             return false);
 
     if (reduction == 0 && selfDimNum == MAX_SELF_DIM_NUM) {
-        OP_CHECK(
-            gradOutput->GetViewShape().GetDimNum() == 1 &&
-                gradOutput->GetViewShape().GetDim(0) == self->GetViewShape().GetDim(0),
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "Expect gradOutput shape [%ld], but got: %s.", self->GetViewShape().GetDim(0),
-                op::ToString(gradOutput->GetViewShape()).GetString()),
-            return false);
+        OP_CHECK(gradOutput->GetViewShape().GetDimNum() == 1 &&
+                     gradOutput->GetViewShape().GetDim(0) == self->GetViewShape().GetDim(0),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expect gradOutput shape [%ld], but got: %s.",
+                         self->GetViewShape().GetDim(0), op::ToString(gradOutput->GetViewShape()).GetString()),
+                 return false);
     } else {
-        OP_CHECK(
-            gradOutput->GetViewShape().GetDimNum() <= 1 && gradOutput->GetViewShape().GetShapeSize() == 1,
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "Expected a single element grad_output tensor, but got: %s",
-                op::ToString(gradOutput->GetViewShape()).GetString()),
-            return false);
+        OP_CHECK(gradOutput->GetViewShape().GetDimNum() <= 1 && gradOutput->GetViewShape().GetShapeSize() == 1,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected a single element grad_output tensor, but got: %s",
+                         op::ToString(gradOutput->GetViewShape()).GetString()),
+                 return false);
     }
 
     OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
     return true;
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, const aclTensor* weight,
-    int64_t reduction, const aclTensor* totalWeight, aclTensor* out)
+static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
+                               const aclTensor* weight, int64_t reduction, const aclTensor* totalWeight, aclTensor* out)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, self, target, weight, totalWeight, out), ACLNN_ERR_PARAM_NULLPTR);
@@ -187,22 +175,21 @@ static aclnnStatus CheckParams(
 static const std::string& GetReductionStr(int64_t reduction)
 {
     if (reduction == 0) {
-        return REDUCTION_NONE;
+        return REDUCTION_NONE_NLL;
     } else if (reduction == 1) {
-        return REDUCTION_MEAN;
+        return REDUCTION_MEAN_NLL;
     } else {
-        return REDUCTION_SUM;
+        return REDUCTION_SUM_NLL;
     }
 }
 
-aclnnStatus aclnnNLLLossBackwardGetWorkspaceSize(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, const aclTensor* weight,
-    int64_t reduction, int64_t ignoreIndex, const aclTensor* totalWeight, aclTensor* out, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+aclnnStatus aclnnNLLLossBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self,
+                                                 const aclTensor* target, const aclTensor* weight, int64_t reduction,
+                                                 int64_t ignoreIndex, const aclTensor* totalWeight, aclTensor* out,
+                                                 uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(
-        aclnnNLLLossBackward, DFX_IN(gradOutput, self, target, weight, reduction, ignoreIndex, totalWeight),
-        DFX_OUT(out));
+    L2_DFX_PHASE_1(aclnnNLLLossBackward, DFX_IN(gradOutput, self, target, weight, reduction, ignoreIndex, totalWeight),
+                   DFX_OUT(out));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -219,23 +206,24 @@ aclnnStatus aclnnNLLLossBackwardGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    op::DataType promoteType = self->GetDataType();
+    op::DataType lossPromoteType = self->GetDataType();
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        promoteType = self->GetDataType() == op::DataType::DT_FLOAT16 ? op::DataType::DT_FLOAT : self->GetDataType();
+        lossPromoteType = self->GetDataType() == op::DataType::DT_FLOAT16 ? op::DataType::DT_FLOAT :
+                                                                            self->GetDataType();
     }
 
     // 固定写法，将输入gradOutput转换成连续的tensor
     auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());
     CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto gradOutputCast = l0op::Cast(gradOutputContiguous, promoteType, uniqueExecutor.get());
+    auto gradOutputCast = l0op::Cast(gradOutputContiguous, lossPromoteType, uniqueExecutor.get());
     CHECK_RET(gradOutputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto selfCast = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
+    auto selfCast = l0op::Cast(selfContiguous, lossPromoteType, uniqueExecutor.get());
     CHECK_RET(selfCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     int64_t squeezeDim = 0;
@@ -248,7 +236,7 @@ aclnnStatus aclnnNLLLossBackwardGetWorkspaceSize(
     auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
     CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto weightCast = l0op::Cast(weightContiguous, promoteType, uniqueExecutor.get());
+    auto weightCast = l0op::Cast(weightContiguous, lossPromoteType, uniqueExecutor.get());
     CHECK_RET(weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将输入target转换成连续的tensor
@@ -267,17 +255,16 @@ aclnnStatus aclnnNLLLossBackwardGetWorkspaceSize(
     auto totalWeightContiguous = l0op::Contiguous(totalWeight, uniqueExecutor.get());
     CHECK_RET(totalWeightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto totalWeightCast = l0op::Cast(totalWeightContiguous, promoteType, uniqueExecutor.get());
+    auto totalWeightCast = l0op::Cast(totalWeightContiguous, lossPromoteType, uniqueExecutor.get());
     CHECK_RET(totalWeightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 进行计算
-    auto grad = l0op::NLLLossGrad(
-        gradOutputCast, selfReshape, targetCasted, weightCast, GetReductionStr(reduction), ignoreIndex, totalWeightCast,
-        uniqueExecutor.get());
+    auto grad = l0op::NLLLossGrad(gradOutputCast, selfReshape, targetCasted, weightCast, GetReductionStr(reduction),
+                                  ignoreIndex, totalWeightCast, uniqueExecutor.get());
     CHECK_RET(grad != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto gradReshape =
-        self->GetViewShape().GetDimNum() == 1 ? l0op::SqueezeNd(grad, squeezeDim, uniqueExecutor.get()) : grad;
+    auto gradReshape = self->GetViewShape().GetDimNum() == 1 ? l0op::SqueezeNd(grad, squeezeDim, uniqueExecutor.get()) :
+                                                               grad;
     CHECK_RET(gradReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果转换成输出out的数据类型

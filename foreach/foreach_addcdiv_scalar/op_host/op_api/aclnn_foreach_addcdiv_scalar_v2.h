@@ -30,28 +30,24 @@ extern "C" {
  * out_i = {x}_{1i}+ \frac{{x}_{2i}}{{x}_{3i}}\times{scalar}
  * @domain aclnnop_math
  * 参数描述：
- * @param [in]   input
+ * @param [in]   x1
  * 输入Tensor，数据类型支持FLOAT、FLOAT16、BFLOAT16。数据格式支持ND。
-  * @param [in]   input
+ * @param [in]   x2
  * 输入Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16。数据格式支持ND。
-  * @param [in]   input
+ * @param [in]   x3
  * 输入Tensor，数据类型支持FLOAT，FLOAT16，BFLOAT16。数据格式支持ND。
-  * @param [in]  input
- * 输入Scalar，数据类型支持FLOAT、FLOAT16。数据格式支持ND。
- * @param [in]   out
- * 输出Tensor，数据类型支持FLOAT、FLOAT16、BFLOAT16、INT32。数据格式支持ND。
+ * @param [in]   scalar
+ * 输入Scalar，数据类型支持FLOAT32、FLOAT16、DOUBLE。
+ * @param [out]  out
+ * 输出Tensor，数据类型支持FLOAT、FLOAT16、BFLOAT16。数据格式支持ND。
  * @param [out]  workspaceSize   返回用户需要在npu device侧申请的workspace大小。
  * @param [out]  executor         返回op执行器，包含了算子计算流程。
  * @return       aclnnStatus      返回状态码
  */
-ACLNN_API aclnnStatus aclnnForeachAddcdivScalarV2GetWorkspaceSize(
-    const aclTensorList *x1,
-    const aclTensorList *x2,
-    const aclTensorList *x3,
-    const aclScalar *scalar,
-    aclTensorList *out,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor);
+ACLNN_API aclnnStatus aclnnForeachAddcdivScalarV2GetWorkspaceSize(const aclTensorList* x1, const aclTensorList* x2,
+                                                                  const aclTensorList* x3, const aclScalar* scalar,
+                                                                  aclTensorList* out, uint64_t* workspaceSize,
+                                                                  aclOpExecutor** executor);
 
 /**
  * @brief aclnnForeachAddcdivScalarV2的第二段接口，用于执行计算。
@@ -61,16 +57,12 @@ ACLNN_API aclnnStatus aclnnForeachAddcdivScalarV2GetWorkspaceSize(
  * @domain aclnnop_math
  * 参数描述：
  * param [in] workspace: 在npu device侧申请的workspace内存起址。
- * param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnForeachAddcdivScalarV2GetWorkspaceSize获取。
- * param [in] stream: acl stream流。
- * param [in] executor: op执行器，包含了算子计算流程。
- * return aclnnStatus: 返回状态码。
+ * param [in] workspaceSize: 在npu
+ * device侧申请的workspace大小，由第一段接口aclnnForeachAddcdivScalarV2GetWorkspaceSize获取。 param [in] stream: acl
+ * stream流。 param [in] executor: op执行器，包含了算子计算流程。 return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnForeachAddcdivScalarV2(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream);
+ACLNN_API aclnnStatus aclnnForeachAddcdivScalarV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                                  aclrtStream stream);
 
 #ifdef __cplusplus
 }

@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "ge/fusion/pass/pattern_fusion_pass.h"
+#ifndef PRELU_GRAD_FUSION_PASS_H
+#define PRELU_GRAD_FUSION_PASS_H
 
-#ifndef NN_PRELU_GRAD_FUSION_PASS_H
-#define NN_PRELU_GRAD_FUSION_PASS_H
+#include "ge/fusion/pass/pattern_fusion_pass.h"
 
 namespace ops {
 using namespace ge;
@@ -27,8 +27,8 @@ protected:
 };
 
 static void GetInputsInfo(const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shapes,
-    std::vector<DataType>& input_dtypes, std::vector<Format>& input_formats);
+                          std::vector<DataType>& input_dtypes, std::vector<Format>& input_formats);
 static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs);
 
-} //namespace ops
-#endif // NN_PRELU_GRAD_FUSION_PASS_H
+} // namespace ops
+#endif // PRELU_GRAD_FUSION_PASS_H

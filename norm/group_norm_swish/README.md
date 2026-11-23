@@ -4,21 +4,22 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
-| <term>Kirin X90 处理器系列产品</term>                        | √ |
-| <term>Kirin 9030 处理器系列产品</term>                       | √ |
+| <term>Ascend 950PR&950DT系列产品</term>                             |    √     |
+| <term>Atlas A3系列产品</term>     |    √     |
+| <term>Atlas A2系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×     |
+| <term>Kirin X90处理器系列产品</term>                        | √ |
+| <term>Kirin 9030处理器系列产品</term>                       | √ |
 
 ## 功能说明
 
 - 算子功能：计算输入x的组归一化结果out，均值meanOut，标准差的倒数rstdOut，以及Swish的输出。
 
 - 计算公式：
-  - **GroupNorm:**
+  - **GroupNorm：**
+
     记 $E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的方差，则
 
     $$
@@ -31,13 +32,13 @@
     \right.
     $$
 
-  - **Swish:**
+  - **Swish：**
 
     $$
     yOut = \frac{x}{1+e^{-scale * x}}
     $$
 
-    当activateSwish为True时，会计算Swish， 此时Swish计算公式的x为GroupNorm公式得到的out。
+    当activateSwish为True时，会计算Swish，此时Swish计算公式的x为GroupNorm公式得到的out。
 
 ## 参数说明
 
@@ -67,14 +68,14 @@
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>组归一化中的 gamma 参数，`yOut`计算公式中的gamma。</td>
+      <td>组归一化中的gamma参数，`yOut`计算公式中的gamma。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>输入</td>
-      <td>组归一化中的 beta 参数，`yOut`计算公式中的beta。</td>
+      <td>组归一化中的beta参数，`yOut`计算公式中的beta。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -136,7 +137,7 @@
     </tr>
   </tbody></table>
 
-- Kirin X90/Kirin 9030处理器系列产品：所有输入、输出的数据类型不支持BFLOAT16。
+- <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：所有输入、输出的数据类型不支持BFLOAT16。
 
 ## 约束说明
 

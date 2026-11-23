@@ -4,14 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>     |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>kirin X90处理器系列产品</term>    |     √    |
+|  <term>Kirin 9030处理器系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -20,15 +20,15 @@
   将输入Tensor按照最后一个维度分为左右两个Tensor：x1和x2，对左边的x1进行GELU计算，将计算结果与x2相乘。
 
 - 计算公式：
-  
-  给定输入张量 `input`，最后一维的长度为 `2d`，函数 `GeluMul` 进行以下计算：
 
-  1. 将 `input` 分割为两部分：
+  给定输入张量`input`，最后一维的长度为`2d`，函数`GeluMul`进行以下计算：
+
+  1. 将`input`分割为两部分：
 
      $$
      x_1 = \text{input}[..., :d], \quad x_2 = \text{input}[..., d:]
      $$
-  2. 对x1应用GELU激活函数，"tanh"模式公式如下：
+  2. 对x1应用GELU激活函数，“tanh”模式公式如下：
 
      $$
      \text{GELU}(x) = 0.5 \cdot x \cdot \left( 1 + \tanh\left( \sqrt{\frac{2}{\pi}} \cdot \left( x + 0.044715 x^3 \right) \right) \right)
@@ -46,7 +46,7 @@
      x_1 = \text{GELU}(x_1)
      $$
   3. 最终输出是x1和x2的逐元素乘积：
-  
+
      $$
      \text{out} = x_1 \times x_2
      $$
@@ -92,11 +92,11 @@
     </tr>
   </tbody></table>
 
-- Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
+- <term>kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：不支持BFLOAT16。
 
 ## 约束说明
 
-典型场景尾轴为16的倍数，当尾轴为非32B对齐时，建议走小算子拼接逻辑。 
+典型场景尾轴为16的倍数，当尾轴为非32B对齐时，建议走小算子拼接逻辑。
 
 ## 调用说明
 

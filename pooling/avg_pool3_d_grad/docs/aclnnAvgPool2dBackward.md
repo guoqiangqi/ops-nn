@@ -1,17 +1,25 @@
 # aclnnAvgPool2dBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/avg_pool3_d_grad)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -25,7 +33,7 @@
 
   各参数意义如下：
 
-  * $L$为损失函数，$\lfloor\cdot\rfloor$表示向上取整。
+  * $L$为损失函数，$\lfloor\cdot\rfloor$表示向下取整，即取不大于该值的最大整数。
   * $X_{i,j}$表示输入特征图中第$i$行，第$j$列。
   * $Y_{\lfloor\frac{i*s+m}{k}\rfloor,\lfloor\frac{j*s+n}{k}\rfloor}$表示输出特征图中第$\lfloor\frac{i*s+m}{k}\rfloor$行，第$\lfloor\frac{j*s+n}{k}\rfloor$列的像素值。
   * $k$表示池化窗口的大小。
@@ -35,7 +43,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAvgPool2dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAvgPool2dBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnAvgPool2dBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAvgPool2dBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAvgPool2dBackwardGetWorkspaceSize(
@@ -130,7 +138,7 @@ aclnnStatus aclnnAvgPool2dBackward(
       <td>padding</td>
       <td>输入</td>
       <td>在输入的H、W方向上padding补0的层数，公式中的paddings。</td>
-      <td>长度为1（padH=padW）或2（padH, padW），数值不能小于0。</td>
+      <td>长度为1（padH=padW）或2（padH, padW），数值在[0, kernelSize/2]的范围内。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -160,7 +168,9 @@ aclnnStatus aclnnAvgPool2dBackward(
       <td>divisorOverride</td>
       <td>输入</td>
       <td>取平均的除数。</td>
-      <td><term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：支持范围为[-255,255]，0表示不影响padding是否参与平均计算。</td>
+      <!-- npu="910,310p" id8 -->
+      <td><term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：支持范围为[-255,255]，0表示不影响padding是否参与平均计算。</td>
+      <!-- end id8 -->
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -207,25 +217,45 @@ aclnnStatus aclnnAvgPool2dBackward(
       <td>-</td>
     </tr>
   </tbody></table>
-  <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：参数self、out的数据类型不支持BFLOAT16。
+  <!-- npu="910,310p" id9 -->
+  <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：参数self、out的数据类型不支持BFLOAT16。
+  <!-- end id9 -->
 
   cubeMathType：支持的枚举值如下：
     * 0：KEEP_DTYPE，保持输入的数据类型进行计算。
-      * <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：当输入数据类型为FLOAT32时不支持该选项。
+      <!-- npu="910,310p" id10 -->
+      * <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：当输入数据类型为FLOAT32时不支持该选项。
+      <!-- end id10 -->
     * 1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。
-      * <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：当输入数据类型为FLOAT32时，会转换为FLOAT16计算。当输入为其他数据类型时不做处理。
-      * <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
-      * <term>Ascend 950PR/Ascend 950DT</term>：在globalPooling模式下，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
+      <!-- npu="910,310p" id11 -->
+      * <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：当输入数据类型为FLOAT32时，会转换为FLOAT16计算。当输入为其他数据类型时不做处理。
+      <!-- end id11 -->
+      <!-- npu="A3,910b" id12 -->
+      * <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：当输入数据类型为FLOAT32时，会转换为FLOAT16计算。当输入为其他数据类型时不做处理。
+      <!-- end id12 -->
+      <!-- npu="950" id13 -->
+      * <term>Ascend 950PR&950DT系列产品</term>：在globalPooling模式下，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
+      <!-- end id13 -->
     * 2：USE_FP16，支持将输入降精度至FLOAT16计算。
-      * <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入数据类型为BFLOAT16时不支持该选项。
-      * <term>Ascend 950PR/Ascend 950DT</term>：在globalPooling模式下，当输入数据类型为BFLOAT16时不支持该选项。
+      <!-- npu="A3,910b" id14 -->
+      * <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：当输入数据类型为BFLOAT16时不支持该选项。
+      <!-- end id14 -->
+      <!-- npu="950" id15 -->
+      * <term>Ascend 950PR&950DT系列产品</term>：在globalPooling模式下，当输入数据类型为BFLOAT16时不支持该选项。
+      <!-- end id15 -->
     * 3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。
-      * <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：不支持该选项。
-      * <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
-      * <term>Ascend 950PR/Ascend 950DT</term>：在globalPooling模式下，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
+      <!-- npu="910,310p" id16 -->
+      * <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：不支持该选项。
+      <!-- end id16 -->
+      <!-- npu="A3,910b" id17 -->
+      * <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
+      <!-- end id17 -->
+      <!-- npu="950" id18 -->
+      * <term>Ascend 950PR&950DT系列产品</term>：在globalPooling模式下，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
+      <!-- end id18 -->
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
@@ -266,7 +296,7 @@ aclnnStatus aclnnAvgPool2dBackward(
       <td>属性padding超过kernelSize对应位置的1/2，例如paddingH=2，kernelSizeH=2，paddingH>kernelSizeH*1/2。</td>
     </tr>
     <tr>
-      <td>传入的divisorOverride不在支持范围内，但对Ascend 950PR/Ascend 950DT无此校验</td>
+      <td>传入的divisorOverride不在支持范围内，但对Ascend 950PR&950DT系列产品无此校验</td>
     </tr>
   </tbody>
   </table>
@@ -311,18 +341,28 @@ aclnnStatus aclnnAvgPool2dBackward(
 
 - **返回值：**
 
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
-  - aclnnAvgPool2dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  <!-- npu="A3,910b,310p,910" id19 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnAvgPool2dBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
+  <!-- end id19 -->
+  <!-- npu="950" id20 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnAvgPool2dBackward默认确定性实现。
+  <!-- end id20 -->
 
-- <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：Cube单元不支持FLOAT32计算。当输入为FLOAT32，可通过设置cubeMathType=1（ALLOW_FP32_DOWN_PRECISION）来允许接口内部cast到FLOAT16进行计算。
+- divisorOverride使用INT64类型作为属性输入，而内部按FLOAT32进行计算。当divisorOverride的绝对值大于2^24（16777216）时，可能无法精确表示，存在精度损失。
+
+<!-- npu="910,310p" id7 -->
+- <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：Cube单元不支持FLOAT32计算。当输入为FLOAT32，可通过设置cubeMathType=1（ALLOW_FP32_DOWN_PRECISION）来允许接口内部cast到FLOAT16进行计算。
+
+<!-- end id7 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <cstdio>
@@ -385,7 +425,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl对外接口列表
+  // 1.（固定写法）device/stream初始化，参考acl对外接口列表
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -437,7 +477,7 @@ int main() {
   // 创建paddings aclIntArray
   aclIntArray *padding = aclCreateIntArray(paddingDims.data(), 2);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnAvgPool2dBackward第一段接口
@@ -464,7 +504,7 @@ int main() {
   ret = aclnnAvgPool2dBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAvgPool2dBackward failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

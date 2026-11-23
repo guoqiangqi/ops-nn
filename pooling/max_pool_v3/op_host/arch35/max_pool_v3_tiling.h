@@ -27,6 +27,7 @@
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "op_api/op_util.h"
+#include <algorithm>
 
 namespace optiling {
 const int32_t HW_DIMS = 2;
@@ -63,7 +64,7 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(MaxPoolV3, MaxPoolV3TilingData);
 REGISTER_TILING_DATA_CLASS(MaxPoolV2, MaxPoolV3TilingData);
 
-struct InputInfo {
+struct MaxPoolV3InputInfo {
     int64_t batches;
     int64_t channels;
     std::array<int64_t, HW_DIMS> inputShape;
@@ -85,11 +86,9 @@ struct MaxPoolV3CompileInfo {
 
 class MaxPoolV3BaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit MaxPoolV3BaseTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context)
-    {}
+    explicit MaxPoolV3BaseTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {}
 
-    ~MaxPoolV3BaseTiling() override
-    {}
+    ~MaxPoolV3BaseTiling() override {}
 
 protected:
     bool IsCapable() override;
@@ -112,12 +111,11 @@ protected:
     ge::graphStatus PostTiling() override;
     bool IsInvalidType(const ge::DataType dataType);
     bool IsInvalidPaddingMode(std::string padMode);
-    int64_t InferCalculateOutShape(
-        const int64_t ksize, const int64_t padL, const int64_t padR, const int64_t stride, const bool ceilMode,
-        int64_t dimSize);
+    int64_t InferCalculateOutShape(const int64_t ksize, const int64_t padL, const int64_t padR, const int64_t stride,
+                                   const bool ceilMode, int64_t dimSize);
 
 public:
-    InputInfo inputData;
+    MaxPoolV3InputInfo inputData;
     ge::DataType dtype = ge::DataType::DT_FLOAT;
     int64_t dtypeSize = 0;
     int64_t coreNum = 1;

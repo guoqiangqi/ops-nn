@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -22,13 +22,11 @@ namespace ScatterList {
 using namespace AscendC;
 
 template <typename T1, typename T2>
-class ScatterListTransposeLarge : public ScatterListBase<T1>
-{
+class ScatterListTransposeLarge : public ScatterListBase<T1> {
 public:
     __aicore__ inline ScatterListTransposeLarge(){};
-    __aicore__ inline void Init(
-        GM_ADDR var, GM_ADDR indice, GM_ADDR updates, GM_ADDR mask, GM_ADDR tempOut, GM_ADDR workspace,
-        const ScatterListTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR indice, GM_ADDR updates, GM_ADDR mask, GM_ADDR tempOut,
+                                GM_ADDR workspace, const ScatterListTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -46,18 +44,15 @@ private:
     constexpr static int32_t bufferNum = 1;
     __aicore__ inline void CopyIn(const uint64_t& CoreBatchNum);
     __aicore__ inline void CopyOut(const uint64_t& CoreBatchNum);
-    __aicore__ inline void CopyOutPre(
-        copyPreParams& preCopyParams, LocalTensor<T1>& updatesUb, LocalTensor<T2>& indiceUb,
-        LocalTensor<T1>& dataUbSize, LocalTensor<T1>& transposeUbSize);
-    __aicore__ inline void TransposeB1(
-        LocalTensor<T1>& dataUbSize, LocalTensor<T1>& transposeUbSize, LocalTensor<T1>& updatesUb,
-        copyPreParams& params);
-    __aicore__ inline void TransposeB2(
-        LocalTensor<T1>& dataUbSize, LocalTensor<T1>& transposeUbSize, LocalTensor<T1>& updatesUb,
-        copyPreParams& params);
-    __aicore__ inline void TransposeB4(
-        LocalTensor<T1>& dataUbSize, LocalTensor<T1>& transposeUbSize, LocalTensor<T1>& updatesUb,
-        copyPreParams& params);
+    __aicore__ inline void CopyOutPre(copyPreParams& preCopyParams, LocalTensor<T1>& updatesUb,
+                                      LocalTensor<T2>& indiceUb, LocalTensor<T1>& dataUbSize,
+                                      LocalTensor<T1>& transposeUbSize);
+    __aicore__ inline void TransposeB1(LocalTensor<T1>& dataUbSize, LocalTensor<T1>& transposeUbSize,
+                                       LocalTensor<T1>& updatesUb, copyPreParams& params);
+    __aicore__ inline void TransposeB2(LocalTensor<T1>& dataUbSize, LocalTensor<T1>& transposeUbSize,
+                                       LocalTensor<T1>& updatesUb, copyPreParams& params);
+    __aicore__ inline void TransposeB4(LocalTensor<T1>& dataUbSize, LocalTensor<T1>& transposeUbSize,
+                                       LocalTensor<T1>& updatesUb, copyPreParams& params);
 
 private:
     TPipe pipe;
@@ -79,16 +74,15 @@ private:
 };
 
 template <typename T1, typename T2>
-__aicore__ inline void ScatterListTransposeLarge<T1, T2>::Init(
-    GM_ADDR var, GM_ADDR indice, GM_ADDR updates, GM_ADDR mask, GM_ADDR tempOut, GM_ADDR workspace,
-    const ScatterListTilingData* tilingData)
+__aicore__ inline void ScatterListTransposeLarge<T1, T2>::Init(GM_ADDR var, GM_ADDR indice, GM_ADDR updates,
+                                                               GM_ADDR mask, GM_ADDR tempOut, GM_ADDR workspace,
+                                                               const ScatterListTilingData* tilingData)
 {
     blockIdx = GetBlockIdx();
     this->ParseTilingData(tilingData, m_tilingData);
     varPtr = var;
     indiceGm.SetGlobalBuffer((__gm__ T2*)indice);
     updatesGm.SetGlobalBuffer((__gm__ T1*)updates);
-    ;
     if (mask == nullptr) {
         maskIsNull = true;
     } else {
@@ -134,9 +128,10 @@ __aicore__ inline void ScatterListTransposeLarge<T1, T2>::CopyIn(const uint64_t&
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void ScatterListTransposeLarge<T1, T2>::TransposeB2(
-    LocalTensor<T1>& dataUbSize, LocalTensor<T1>& transposeUbSize, LocalTensor<T1>& updatesUb,
-    copyPreParams& transParams)
+__aicore__ inline void ScatterListTransposeLarge<T1, T2>::TransposeB2(LocalTensor<T1>& dataUbSize,
+                                                                      LocalTensor<T1>& transposeUbSize,
+                                                                      LocalTensor<T1>& updatesUb,
+                                                                      copyPreParams& transParams)
 {
     TransposeParams params;
     TransposeParams paramsBack;
@@ -169,9 +164,10 @@ __aicore__ inline void ScatterListTransposeLarge<T1, T2>::TransposeB2(
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void ScatterListTransposeLarge<T1, T2>::TransposeB4(
-    LocalTensor<T1>& dataUbSize, LocalTensor<T1>& transposeUbSize, LocalTensor<T1>& updatesUb,
-    copyPreParams& transParams)
+__aicore__ inline void ScatterListTransposeLarge<T1, T2>::TransposeB4(LocalTensor<T1>& dataUbSize,
+                                                                      LocalTensor<T1>& transposeUbSize,
+                                                                      LocalTensor<T1>& updatesUb,
+                                                                      copyPreParams& transParams)
 {
     TransposeParams params;
     TransposeParams paramsBack;
@@ -205,9 +201,10 @@ __aicore__ inline void ScatterListTransposeLarge<T1, T2>::TransposeB4(
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void ScatterListTransposeLarge<T1, T2>::TransposeB1(
-    LocalTensor<T1>& dataUbSize, LocalTensor<T1>& transposeUbSize, LocalTensor<T1>& updatesUb,
-    copyPreParams& transParams)
+__aicore__ inline void ScatterListTransposeLarge<T1, T2>::TransposeB1(LocalTensor<T1>& dataUbSize,
+                                                                      LocalTensor<T1>& transposeUbSize,
+                                                                      LocalTensor<T1>& updatesUb,
+                                                                      copyPreParams& transParams)
 {
     TransposeParams params;
     TransposeParams paramsBack;
@@ -241,14 +238,16 @@ __aicore__ inline void ScatterListTransposeLarge<T1, T2>::TransposeB1(
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void ScatterListTransposeLarge<T1, T2>::CopyOutPre(
-    copyPreParams& preCopyParams, LocalTensor<T1>& updatesUb, LocalTensor<T2>& indiceUb, LocalTensor<T1>& dataUbSize,
-    LocalTensor<T1>& transposeUbSize)
+__aicore__ inline void ScatterListTransposeLarge<T1, T2>::CopyOutPre(copyPreParams& preCopyParams,
+                                                                     LocalTensor<T1>& updatesUb,
+                                                                     LocalTensor<T2>& indiceUb,
+                                                                     LocalTensor<T1>& dataUbSize,
+                                                                     LocalTensor<T1>& transposeUbSize)
 {
     this->Mte3ToMte2();
-    int64_t srcOffset =
-        (blockIdx * m_tilingData.preCoreBatchNum + preCopyParams.eachCoreBatchIdx) * m_tilingData.varDim2Count +
-        preCopyParams.inner_loop_idx * m_tilingData.eachPreLoopEle;
+    int64_t srcOffset = (blockIdx * m_tilingData.preCoreBatchNum + preCopyParams.eachCoreBatchIdx) *
+                            m_tilingData.varDim2Count +
+                        preCopyParams.inner_loop_idx * m_tilingData.eachPreLoopEle;
     DataCopy(updatesUb, updatesGm[srcOffset], preCopyParams.onceNumAlign);
     varGm.SetGlobalBuffer(this->GetTensorAddr(varPtr, preCopyParams.dim0Idx));
     uint64_t dim1Idx = preCopyParams.allCoreBatchIdx % m_tilingData.dim1Count;

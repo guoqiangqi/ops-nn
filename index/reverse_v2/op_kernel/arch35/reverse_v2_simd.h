@@ -22,8 +22,7 @@
 #include "op_kernel/math_util.h"
 #include "op_kernel/platform_util.h"
 
-namespace ReverseV2
-{
+namespace ReverseV2 {
 
 using namespace AscendC;
 
@@ -43,8 +42,54 @@ const int32_t INDEX_7 = 7;
 constexpr int64_t TWO_DIMS = 2;
 constexpr int64_t THREE_DIMS = 3;
 
-class ReverseV2Simd
+__simd_vf__ inline void AreaReverseSmallTailVf(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr, int32_t dim1,
+                                               int32_t dim2Stride, int32_t repeatNum, uint16_t dim2Loop,
+                                               uint16_t dim1Loop, uint16_t dim0Loop)
 {
+    AscendC::Reg::RegTensor<int8_t> inReg;
+    uint32_t sreg = dim2Stride;
+    AscendC::Reg::MaskReg preg;
+    for (uint16_t i = 0; i < dim2Loop; i++) {
+        preg = AscendC::Reg::UpdateMask<int8_t>(sreg);
+        auto srcAddr = xPtr + i * repeatNum;
+        auto dstAddr = yPtr + i * repeatNum + (dim1 - 1) * dim2Stride;
+        for (uint16_t j = 0; j < dim0Loop; j++) {
+            auto srcAddr1 = srcAddr + j * dim1 * dim2Stride;
+            auto dstAddr1 = dstAddr + j * dim1 * dim2Stride;
+            for (uint16_t k = 0; k < dim1Loop; k++) {
+                auto curSrcAddr = srcAddr1 + k * dim2Stride;
+                auto curDstAddr = dstAddr1 - k * dim2Stride;
+                AscendC::Reg::LoadAlign(inReg, curSrcAddr);
+                AscendC::Reg::StoreAlign(curDstAddr, inReg, preg);
+            }
+        }
+    }
+}
+
+__simd_vf__ inline void AreaReverseVf(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr, int32_t dim1, int32_t dim2Size,
+                                      int32_t dim2Stride, int32_t repeatNum, uint16_t dim0Loop, uint16_t dim1Loop,
+                                      uint16_t dim2Loop)
+{
+    AscendC::Reg::RegTensor<int8_t> inReg;
+    for (uint16_t i = 0; i < dim0Loop; i++) {
+        auto srcAddr = xPtr + i * dim1 * dim2Stride;
+        auto dstAddr = yPtr + i * dim1 * dim2Stride + (dim1 - 1) * dim2Stride;
+        for (uint16_t j = 0; j < dim1Loop; j++) {
+            auto srcAddr1 = srcAddr + j * dim2Stride;
+            auto dstAddr1 = dstAddr - j * dim2Stride;
+            uint32_t sreg = dim2Size;
+            for (uint16_t k = 0; k < dim2Loop; k++) {
+                AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<int8_t>(sreg);
+                auto curSrcAddr = srcAddr1 + k * repeatNum;
+                auto curDstAddr = dstAddr1 + k * repeatNum;
+                AscendC::Reg::LoadAlign(inReg, curSrcAddr);
+                AscendC::Reg::StoreAlign(curDstAddr, inReg, preg);
+            }
+        }
+    }
+}
+
+class ReverseV2Simd {
 public:
     __aicore__ inline ReverseV2Simd(){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReverseV2TilingData4AscendC* tilingData, TPipe* pipe);
@@ -52,9 +97,9 @@ public:
     __aicore__ inline void CopyIn(int64_t srcOffset, int64_t inUbBlockCount, int64_t inUbBlockLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t nBurst, int64_t copyLen);
     __aicore__ inline void Compute(int64_t outBlockOffset, int64_t dimInNum, int64_t splitIdx);
-    __aicore__ inline void AreaReverse(__local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr, int32_t dim0,
-                                       int32_t dim1, int32_t dim2);
-    __aicore__ inline void AreaReverseSmallTail(__local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr, int32_t dim0,
+    __aicore__ inline void AreaReverse(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr, int32_t dim0, int32_t dim1,
+                                       int32_t dim2);
+    __aicore__ inline void AreaReverseSmallTail(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr, int32_t dim0,
                                                 int32_t dim1, int32_t dim2);
     __aicore__ inline int64_t CalcDimUbStride(int64_t dim, int64_t tailNum);
     __aicore__ inline void CalcUbStride(int64_t tailDimNum);
@@ -157,8 +202,8 @@ __aicore__ inline void ReverseV2Simd::Process()
         int64_t inBlockOffset = 0;
         int64_t outBlockOffset = 0;
         int64_t splitIdx = GetBlockOffsetAndIdx(idx, inBlockOffset, outBlockOffset);
-        int64_t splitDimIn =
-            splitIdx == tilingData_->splitDimLoop - 1 ? tilingData_->splitDimTailInNum : tilingData_->splitDimInNum;
+        int64_t splitDimIn = splitIdx == tilingData_->splitDimLoop - 1 ? tilingData_->splitDimTailInNum :
+                                                                         tilingData_->splitDimInNum;
         inBlockOffset += splitIdx * tilingData_->splitDimInNum * xStride_[tilingData_->splitDim];
         int64_t inUbBlockCount = tilingData_->splitDim == tilingData_->dimNum - 1 ? 1 : splitDimIn;
         for (int64_t i = tilingData_->splitDim + 1; i < tilingData_->dimNum - 1; i++) {
@@ -168,8 +213,8 @@ __aicore__ inline void ReverseV2Simd::Process()
         if ((blockIdx_ == tilingData_->usedCoreNum - 1) && (idx == endIdx - 1)) {
             coreDimInNum = tilingData_->splitDimTailInNum;
         }
-        int64_t inUbBlockLen = tilingData_->splitDim == tilingData_->dimNum - 1 ? coreDimInNum
-                                                                                : xShape_[tilingData_->dimNum - 1];
+        int64_t inUbBlockLen = tilingData_->splitDim == tilingData_->dimNum - 1 ? coreDimInNum :
+                                                                                  xShape_[tilingData_->dimNum - 1];
         int64_t srcOffset = inBlockOffset * tilingData_->dtypeSize;
         CopyIn(srcOffset, inUbBlockCount, inUbBlockLen);
         Compute(outBlockOffset, splitDimIn, splitIdx);
@@ -215,11 +260,11 @@ __aicore__ inline void ReverseV2Simd::Compute(int64_t outBlockOffset, int64_t di
     CalcUbStride(tailDimNum);
     int64_t splitDimRemain = tilingData_->splitDimInNum * splitIdx;
     LocalTensor<int8_t> xLocal = inQueue_.DeQue<int8_t>();
-    __local_mem__ int8_t* srcAddr = (__local_mem__ int8_t*)xLocal.GetPhyAddr();
+    __ubuf__ int8_t* srcAddr = (__ubuf__ int8_t*)xLocal.GetPhyAddr();
     for (int16_t i = 0; i < loop; i++) {
-        __local_mem__ int8_t* srcAddr1 = srcAddr + tailUbStride * i;
+        __ubuf__ int8_t* srcAddr1 = srcAddr + tailUbStride * i;
         LocalTensor<int8_t> yLocal = outQueue_.AllocTensor<int8_t>();
-        __local_mem__ int8_t* yAddr = (__local_mem__ int8_t*)yLocal.GetPhyAddr();
+        __ubuf__ int8_t* yAddr = (__ubuf__ int8_t*)yLocal.GetPhyAddr();
         if (dim2Size * tilingData_->dtypeSize > LOOP_THRESHOLD) {
             AreaReverse(srcAddr1, yAddr, dim0Size, dim1Size, dim2Size);
         } else {
@@ -306,8 +351,8 @@ __aicore__ inline int64_t ReverseV2Simd::GetBlockOffsetAndIdx(int64_t idx, int64
     return tmpIdx;
 }
 
-__aicore__ inline void ReverseV2Simd::AreaReverseSmallTail(__local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr,
-                                                           int32_t dim0, int32_t dim1, int32_t dim2)
+__aicore__ inline void ReverseV2Simd::AreaReverseSmallTail(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr, int32_t dim0,
+                                                           int32_t dim1, int32_t dim2)
 {
     int32_t dim2Size = dim2 * tilingData_->dtypeSize;
     int32_t dim2Stride = ops::Aligned(dim2Size, static_cast<int32_t>(ubBlockSize_));
@@ -315,30 +360,11 @@ __aicore__ inline void ReverseV2Simd::AreaReverseSmallTail(__local_mem__ int8_t*
     uint16_t dim2Loop = (dim2Stride + repeatNum - 1) / repeatNum;
     uint16_t dim1Loop = static_cast<uint16_t>(dim1);
     uint16_t dim0Loop = static_cast<uint16_t>(dim0);
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<int8_t> inReg;
-        uint32_t sreg = dim2Stride;
-        AscendC::MicroAPI::MaskReg preg;
-        for (uint16_t i = 0; i < dim2Loop; i++) {
-            preg = AscendC::MicroAPI::UpdateMask<int8_t>(sreg);
-            auto srcAddr = xPtr + i * repeatNum;
-            auto dstAddr = yPtr + i * repeatNum + (dim1 - 1) * dim2Stride;
-            for (uint16_t j = 0; j < dim0Loop; j++) {
-                auto srcAddr1 = srcAddr + j * dim1 * dim2Stride;
-                auto dstAddr1 = dstAddr + j * dim1 * dim2Stride;
-                for (uint16_t k = 0; k < dim1Loop; k++) {
-                    auto curSrcAddr = srcAddr1 + k * dim2Stride;
-                    auto curDstAddr = dstAddr1 - k * dim2Stride;
-                    AscendC::MicroAPI::DataCopy(inReg, curSrcAddr);
-                    AscendC::MicroAPI::DataCopy(curDstAddr, inReg, preg);
-                }
-            }
-        }
-    }
+    AreaReverseSmallTailVf((__ubuf__ int8_t*)xPtr, (__ubuf__ int8_t*)yPtr, dim1, dim2Stride, repeatNum, dim2Loop,
+                           dim1Loop, dim0Loop);
 }
 
-__aicore__ inline void ReverseV2Simd::AreaReverse(__local_mem__ int8_t* xPtr, __local_mem__ int8_t* yPtr, int32_t dim0,
+__aicore__ inline void ReverseV2Simd::AreaReverse(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr, int32_t dim0,
                                                   int32_t dim1, int32_t dim2)
 {
     int32_t dim2Size = dim2 * tilingData_->dtypeSize;
@@ -347,28 +373,10 @@ __aicore__ inline void ReverseV2Simd::AreaReverse(__local_mem__ int8_t* xPtr, __
     uint16_t dim2Loop = (dim2Stride + repeatNum - 1) / repeatNum;
     uint16_t dim1Loop = static_cast<uint16_t>(dim1);
     uint16_t dim0Loop = static_cast<uint16_t>(dim0);
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<int8_t> inReg;
-        for (uint16_t i = 0; i < dim0Loop; i++) {
-            auto srcAddr = xPtr + i * dim1 * dim2Stride;
-            auto dstAddr = yPtr + i * dim1 * dim2Stride + (dim1 - 1) * dim2Stride;
-            for (uint16_t j = 0; j < dim1Loop; j++) {
-                auto srcAddr1 = srcAddr + j * dim2Stride;
-                auto dstAddr1 = dstAddr - j * dim2Stride;
-                uint32_t sreg = dim2Size;
-                for (uint16_t k = 0; k < dim2Loop; k++) {
-                    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<int8_t>(sreg);
-                    auto curSrcAddr = srcAddr1 + k * repeatNum;
-                    auto curDstAddr = dstAddr1 + k * repeatNum;
-                    AscendC::MicroAPI::DataCopy(inReg, curSrcAddr);
-                    AscendC::MicroAPI::DataCopy(curDstAddr, inReg, preg);
-                }
-            }
-        }
-    }
+    AreaReverseVf((__ubuf__ int8_t*)xPtr, (__ubuf__ int8_t*)yPtr, dim1, dim2Size, dim2Stride, repeatNum, dim0Loop,
+                  dim1Loop, dim2Loop);
 }
 
-}  // namespace ReverseV2
+} // namespace ReverseV2
 
-#endif  // ASCENDC_REVERSE_V2_SIMD_H
+#endif // ASCENDC_REVERSE_V2_SIMD_H

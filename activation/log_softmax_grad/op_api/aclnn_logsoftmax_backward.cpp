@@ -23,13 +23,15 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-static bool CheckNotNull(const aclTensor *gradOutput, const aclTensor *output, const aclTensor *out) {
+static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* output, const aclTensor* out)
+{
     OP_CHECK_NULL(output, return false);
     OP_CHECK_NULL(gradOutput, return false);
     OP_CHECK_NULL(out, return false);
@@ -37,20 +39,22 @@ static bool CheckNotNull(const aclTensor *gradOutput, const aclTensor *output, c
 }
 
 // CPU支持 DT_BF16/DT_FLOAT/DT_DOUBLE，AIC支持 DT_FLOAT16/DT_FLOAT，AICPU不支持
-static const std::initializer_list<op::DataType> dtype_support_list = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const size_t AXIS_LIMIT = 8;  // 底层算子不支持超过8维
+static const std::initializer_list<op::DataType> dtype_support_list = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
+                                                                       op::DataType::DT_BF16};
+static const size_t AXIS_LIMIT = 8; // 底层算子不支持超过8维
 
-static inline bool CheckSocVersionIsSupportBf16(void) {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+static inline bool CheckSocVersionIsSupportBf16(void)
+{
+    return (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+            GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+           Ops::NN::AclnnUtil::IsRegbase();
 }
 
-static bool CheckDtypeValid(const aclTensor *gradOutput, const aclTensor *output) {
+static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* output)
+{
     if (!CheckSocVersionIsSupportBf16() &&
         ((gradOutput->GetDataType() == op::DataType::DT_BF16) || (output->GetDataType() == op::DataType::DT_BF16))) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-        "aclnnLogSoftmaxBackward is not support bfloat16 in current socversion.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnLogSoftmaxBackward is not support bfloat16 in current socversion.");
         return false;
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(output, dtype_support_list, return false);
@@ -59,7 +63,8 @@ static bool CheckDtypeValid(const aclTensor *gradOutput, const aclTensor *output
     return true;
 }
 
-static bool CheckDim(const aclTensor *self, int64_t dim) {
+static bool CheckDim(const aclTensor* self, int64_t dim)
+{
     // 检查指定dim是否在self的维度范围内
     auto selfViewShape = self->GetViewShape();
     auto selfDimNumber = static_cast<int64_t>(selfViewShape.GetDimNum());
@@ -73,7 +78,8 @@ static bool CheckDim(const aclTensor *self, int64_t dim) {
     return true;
 }
 
-static bool CheckShape(const aclTensor *gradOutput, const aclTensor *output, aclTensor *out) {
+static bool CheckShape(const aclTensor* gradOutput, const aclTensor* output, const aclTensor* out)
+{
     if (gradOutput->GetViewShape().GetDimNum() > AXIS_LIMIT || output->GetViewShape().GetDimNum() > AXIS_LIMIT) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim of input tensor can't be greater than 8.");
         return false;
@@ -84,13 +90,16 @@ static bool CheckShape(const aclTensor *gradOutput, const aclTensor *output, acl
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor *gradOutput, const aclTensor *output, int64_t dim, aclTensor *out) {
+static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* output, int64_t dim, aclTensor* out)
+{
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, output, out), ACLNN_ERR_PARAM_NULLPTR);
-    // 空tensor直接返回
-    if ((gradOutput->IsEmpty()) || (output->IsEmpty())) {
+
+    // 非regbase场景空tensor直接返回，regbase场景走正常校验流程
+    if (!Ops::NN::AclnnUtil::IsRegbase() && ((gradOutput->IsEmpty()) || (output->IsEmpty()))) {
         return ACLNN_SUCCESS;
     }
+
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(gradOutput, output), ACLNN_ERR_PARAM_INVALID);
 
@@ -102,8 +111,10 @@ static aclnnStatus CheckParams(const aclTensor *gradOutput, const aclTensor *out
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnLogSoftmaxBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *output, int64_t dim,
-    aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor) {
+aclnnStatus aclnnLogSoftmaxBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* output, int64_t dim,
+                                                    aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnLogSoftmaxBackward, DFX_IN(gradOutput, output, dim), DFX_OUT(out));
 
     // 固定写法，参数检查
@@ -129,8 +140,24 @@ aclnnStatus aclnnLogSoftmaxBackwardGetWorkspaceSize(const aclTensor *gradOutput,
     auto output_contiguous = l0op::Contiguous(output, uniqueExecutor.get());
     CHECK_RET(output_contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // 混合精度场景按promote推断高精度dtype执行，避免低精度中转截断（仅regbase）
+    const aclTensor* gradOutputInput = gradOutput_contiguous;
+    const aclTensor* outputInput = output_contiguous;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        auto promoteType = op::PromoteType(gradOutput->GetDataType(), out->GetDataType());
+        if (promoteType != op::DataType::DT_UNDEFINED && CheckType(promoteType, dtype_support_list) &&
+            promoteType != gradOutput->GetDataType()) {
+            auto gradOutputCasted = l0op::Cast(gradOutput_contiguous, promoteType, uniqueExecutor.get());
+            CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto outputCasted = l0op::Cast(output_contiguous, promoteType, uniqueExecutor.get());
+            CHECK_RET(outputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            gradOutputInput = gradOutputCasted;
+            outputInput = outputCasted;
+        }
+    }
+
     // 调用LogSoftmaxGrad算子kernel
-    auto op_out = l0op::LogSoftmaxGrad(gradOutput_contiguous, output_contiguous, dim, uniqueExecutor.get());
+    auto op_out = l0op::LogSoftmaxGrad(gradOutputInput, outputInput, dim, uniqueExecutor.get());
     CHECK_RET(op_out != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果转换成输出out的数据类型
@@ -147,8 +174,9 @@ aclnnStatus aclnnLogSoftmaxBackwardGetWorkspaceSize(const aclTensor *gradOutput,
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnLogSoftmaxBackward(void *workspace, uint64_t workspaceSize,
-                                    aclOpExecutor *executor, aclrtStream stream) {
+aclnnStatus aclnnLogSoftmaxBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                    aclrtStream stream)
+{
     L2_DFX_PHASE_2(aclnnLogSoftmaxBackward);
     OP_LOGD("Entering aclnnLogSoftmaxBackward");
     // 固定写法，调用框架能力，完成计算

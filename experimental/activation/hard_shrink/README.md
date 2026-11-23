@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | :----------------------------------------- | :------:|
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
 
 ## 功能说明
 
@@ -20,7 +20,7 @@ $$
 
 ## 目录结构
 
-```
+```text
 hard_shrink/
 ├── op_host/                        # Host 侧代码
 │   ├── CMakeLists.txt              # Host 侧构建配置
@@ -44,7 +44,6 @@ hard_shrink/
 ├── CMakeLists.txt                  # 构建配置
 └── README.md                       # 说明文档
 ```
-
 
 ## 参数说明
 

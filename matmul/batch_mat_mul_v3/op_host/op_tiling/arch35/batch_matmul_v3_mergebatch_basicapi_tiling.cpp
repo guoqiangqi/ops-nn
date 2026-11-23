@@ -9,12 +9,13 @@
  */
 
 /* !
- * \file batch_matmul_v3_mergebatch_basicapi_tiling.cc
+ * \file batch_matmul_v3_mergebatch_basicapi_tiling.cpp
  * \brief
  */
 #include <cmath>
 
 #include "batch_matmul_v3_mergebatch_basicapi_tiling.h"
+#include "batch_matmul_v3_common_advanced.h"
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "batch_matmul_v3_tiling_key.h"
@@ -23,9 +24,15 @@ namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3MergeBatchBasicApiTiling, DAV_3510, MERGE_BATCH_BASICAPI);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3MergeBatchBasicApiTiling, DAV_9201, MERGE_BATCH_BASICAPI);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3MergeBatchBasicApiTiling, DAV_9202, MERGE_BATCH_BASICAPI);
 
 bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
 {
+    if (IsInputNonContiguousTranspose(context_, 0UL) || IsInputNonContiguousTranspose(context_, 1UL)) {
+        OP_LOGD(args_.opName, "Non-contiguous transpose does not support MergeBatch.");
+        return false;
+    }
     if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         OP_LOGD(args_.opName, "[mergebatch_basicapi] The NZ format is not supported in this strategy.");
         return false;
@@ -35,7 +42,7 @@ bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
     }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
                            batchInfo_->batchA2 != batchInfo_->batchB2 || batchInfo_->batchA3 != batchInfo_->batchB3;
-    if (isNotEqualBatch)  {
+    if (isNotEqualBatch) {
         return false;
     }
     // each aic should process at least 4 batchs
@@ -84,14 +91,14 @@ ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
     double l0cElemSize = static_cast<double>(compileInfo_.l0CSize) / DB_SIZE / sizeof(float);
     uint64_t mValue = args_.isATrans ? alignMValue_ : args_.mValue;
     runInfo_.mergeBatchL0 = std::min({CalBatchL0WithPolynomial(l0cElemSize, mValue), maxBatchL0, batchNumPerCore});
-    uint64_t baseM = args_.isATrans ? runInfo_.mergeBatchL0 * alignMValue_:
-        ops::CeilAlign(runInfo_.mergeBatchL0 * args_.mValue, BASIC_BLOCK_SIZE_16);
+    uint64_t baseM = args_.isATrans ? runInfo_.mergeBatchL0 * alignMValue_ :
+                                      ops::CeilAlign(runInfo_.mergeBatchL0 * args_.mValue, BASIC_BLOCK_SIZE_16);
     uint64_t baseN = runInfo_.mergeBatchL0 * alignNValue_;
     // 4 buffer for al1_db and bl1_db
     uint64_t stepKaMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
-        compileInfo_.l1Size / NUM_FOUR / (baseM * runInfo_.baseK * args_.aDtypeSize));
+                                  compileInfo_.l1Size / NUM_FOUR / (baseM * runInfo_.baseK * args_.aDtypeSize));
     uint64_t stepKbMax = std::min(ops::CeilDiv(batchNumPerCore, runInfo_.mergeBatchL0),
-        compileInfo_.l1Size / NUM_FOUR / (baseN * runInfo_.baseK * args_.bDtypeSize));
+                                  compileInfo_.l1Size / NUM_FOUR / (baseN * runInfo_.baseK * args_.bDtypeSize));
     runInfo_.stepKa = std::min(std::min(stepKaMax, stepKbMax), ops::CeilDiv(alignKValue_, runInfo_.baseK));
     // calculate batchAL1 & batchBL1
     runInfo_.mergeBatchAL1 = runInfo_.mergeBatchL0;
@@ -101,8 +108,9 @@ ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
     runInfo_.baseN = alignNValue_;
 
     OP_LOGI(args_.opName, "In MergeBatchBasicApi module, temp mergeBatchAL1 is %lu, temp mergeBatchBL1 is %lu, \
-            temp mergeBatchL0 is %lu, kL1 is %lu, baseK is %lu", runInfo_.mergeBatchAL1, runInfo_.mergeBatchBL1,
-            runInfo_.mergeBatchL0, runInfo_.stepKa * runInfo_.baseK, runInfo_.baseK);
+            temp mergeBatchL0 is %lu, kL1 is %lu, baseK is %lu",
+            runInfo_.mergeBatchAL1, runInfo_.mergeBatchBL1, runInfo_.mergeBatchL0, runInfo_.stepKa * runInfo_.baseK,
+            runInfo_.baseK);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -128,10 +136,7 @@ uint64_t BatchMatMulV3MergeBatchBasicApiTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-uint64_t BatchMatMulV3MergeBatchBasicApiTiling::GetNumBlocks() const
-{
-    return compileInfo_.aicNum;
-}
+uint64_t BatchMatMulV3MergeBatchBasicApiTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
 
 ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::GetTilingData(TilingResult& tiling) const
 {

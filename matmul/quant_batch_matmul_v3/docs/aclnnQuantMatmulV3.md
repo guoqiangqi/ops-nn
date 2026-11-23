@@ -1,21 +1,31 @@
 # aclnnQuantMatmulV3
 
-**须知：该接口后续版本会废弃，请使用最新aclnnQuantMatmulV5接口。**
+**须知：该接口后续版本会废弃，请使用[aclnnQuantMatmulV5](../../quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)接口。**
 
 ## 产品支持情况
 
-| 产品                                                         |  是否支持   |
-| :----------------------------------------------------------- |:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    ✓    |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ✓    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ✓    |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品</term>                             |    ✓    |
-| <term>Atlas 训练系列产品</term>                              |    ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度），支持T-C && T-T [量化模式](../../../docs/zh/context/量化介绍.md)。
+- 接口功能：完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度），支持T-C && T-T [量化模式](../../../docs/zh/context/quant_mode_introduction.md)。
 - 计算公式：
   - 无bias：
 
@@ -29,52 +39,58 @@
     out = (x1@x2 + bias) * scale + offset
     $$
 
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+  <!-- npu="950,A3,910b" id7 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
     支持bias BFLOAT16/FLOAT32（此场景无offset）。
 
     $$
     out = x1@x2 * scale + bias
     $$
 
+  <!-- end id7 -->
+
+公式中的`x1`、`x2`表示应用转置属性后的矩阵，尾两维分别为(M,K)、(K,N)，输出尾两维为(M,N)；`@`表示矩阵乘，`*`表示按对应维度广播后的乘法。UINT64/INT64量化参数参与公式时，使用其编码所代表的缩放值。未传入的可选bias和offset按0处理，具体可用组合见[约束说明](#约束说明)。
+
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnQuantMatmulV3GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantMatmulV3”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnQuantMatmulV3GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnQuantMatmulV3”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(
-    const aclTensor *x1,
-    const aclTensor *x2,
-    const aclTensor *scale,
-    const aclTensor *offset,
-    const aclTensor *bias,
-    bool             transposeX1,
-    bool             transposeX2,
-    const aclTensor *out,
-    uint64_t        *workspaceSize,
-    aclOpExecutor   **executor)
+  const aclTensor* x1,
+  const aclTensor* x2,
+  const aclTensor* scale,
+  const aclTensor* offset,
+  const aclTensor* bias,
+  bool             transposeX1,
+  bool             transposeX2,
+  const aclTensor* out,
+  uint64_t*        workspaceSize,
+  aclOpExecutor**  executor)
 ```
 
 ```cpp
 aclnnStatus aclnnQuantMatmulV3(
-    void          *workspace,
-    uint64_t       workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream    stream)
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
+  aclrtStream    stream)
 ```
 
 ## aclnnQuantMatmulV3GetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**
 
-    <table style="table-layout: fixed; width: 1503px"><colgroup>
-    <col style="width: 130px">
-    <col style="width: 97px">
-    <col style="width: 308px">
-    <col style="width: 488px">
-    <col style="width: 197px">
-    <col style="width: 77px">
-    <col style="width: 115px">
-    <col style="width: 95px">
+  <table style="table-layout: fixed; width: 1500px">
+    <colgroup>
+      <col style="width: 210px">
+      <col style="width: 100px">
+      <col style="width: 240px">
+      <col style="width: 390px">
+      <col style="width: 230px">
+      <col style="width: 120px">
+      <col style="width: 110px">
+      <col style="width: 100px">
     </colgroup>
     <thead>
       <tr>
@@ -86,115 +102,93 @@ aclnnStatus aclnnQuantMatmulV3(
         <th>数据格式</th>
         <th>维度(shape)</th>
         <th>非连续Tensor</th>
-      </tr></thead>
+      </tr>
+    </thead>
     <tbody>
       <tr>
-        <td>x1</td>
+        <td>x1（const aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入x1。</td>
-        <td><ul>
-        <li>支持最后两根轴转置情况下的非连续tensor，其他场景的非连续的Tensor不支持。</li>
-        <li>在transposeX1为false时shape形如（batch，m，k），在transposeX1为true时shape形如（batch，k，m），batch可不存在。
-        </li></ul>
-        </td>
+        <td><ul> <li>支持最后两根轴转置情况下的非连续tensor，其他场景的非连续的Tensor不支持。</li> <li>在transposeX1为false时shape形如（batch，m，k），在transposeX1为true时shape形如（batch，k，m），batch可不存在。 </li></ul></td>
         <td>INT8、INT32、INT4</td>
         <td>ND</td>
         <td>2-6</td>
-        <td>✓</td>
+        <td>√</td>
       </tr>
       <tr>
-        <td>x2</td>
+        <td>x2（const aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入x2。</td>
-        <td><ul>
-        <li>ND：
-        <ul><li>支持最后两根轴转置情况下的非连续tensor，其他场景的非连续的Tensor不支持</li>
-        <li>在transposeX1为false时shape形如（batch，n，k），在transposeX1为true时shape形如（batch，k，n），batch可不存在，其中k与x1的shape中的k一致</li></ul> </li>
-        <li>NZ：
-          <ul><li>在transposeX2为true时shape形如（batch，k1，n1，n0，k0），batch可不存在，其中k0=32，n0=16，x1 shape中的k和x2 shape中的k1需要满足ceil（k / 32） = k1</li></ul>
-          <ul><li>在transposeX2为false时shape形如（batch，n1，k1，k0，n0），batch可不存在，其中k0=16，n0=32，x1 shape中的k和x2 shape中的k1需要满足ceil（k / 16） = k1</li></ul>
-        </li></ul></td>
+        <td><ul> <li>ND： <ul><li>支持最后两根轴转置情况下的非连续tensor，其他场景的非连续的Tensor不支持</li> <li>在transposeX2为false时shape形如（batch，k，n），在transposeX2为true时shape形如（batch，n，k），batch可不存在，其中k与x1的shape中的k一致</li></ul> </li> <li>NZ： <ul><li>在transposeX2为true时shape形如（batch，k1，n1，n0，k0），batch可不存在，其中k0=32，n0=16，x1 shape中的k和x2 shape中的k1需要满足ceil（k / 32） = k1</li></ul> <ul><li>在transposeX2为false时shape形如（batch，n1，k1，k0，n0），batch可不存在，其中k0=16，n0=32，x1 shape中的k和x2 shape中的k1需要满足ceil（k / 16） = k1</li></ul> </li></ul></td>
         <td>INT8、INT32、INT4</td>
-        <td>ND、NZ</td>
-        <td>2-8（ND）、4-8（NZ）
-        </td>
-        <td>✓</td>
+        <td>ND、FRACTAL_NZ</td>
+        <td>2-6（ND）、4-8（NZ）</td>
+        <td>√</td>
       </tr>
       <tr>
-        <td>scale</td>
+        <td>scale（const aclTensor*）</td>
         <td>输入</td>
         <td>表示量化参数，公式中的输入scale。</td>
-        <td>（t，），t = 1或n，其中n与x2的n一致<br>当原始输入类型不满足[约束说明](#约束说明)中的类型组合时，需提前调用TransQuantParamV2算子的aclnn接口将scale转换为INT64、UINT64类型。</td>
+        <td>（t，），t = 1或n，其中n与x2的n一致<br/>当原始输入类型不满足<a href="#约束说明">约束说明</a>中的类型组合时，需提前调用TransQuantParamV2算子的aclnn接口将scale转换为INT64、UINT64类型。</td>
         <td>UINT64、INT64、FLOAT32、BFLOAT16</td>
         <td>ND</td>
         <td>1</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
-        <td>offset</td>
-        <td>输入</td>
+        <td>offset（const aclTensor*）</td>
+        <td>可选输入</td>
         <td>公式中的输入offset。</td>
-        <td>（t，），t = 1或n，其中n与x2的n一致<br>当out数据类型为INT8时，offset可以存在，其他输入类型需要传入nullptr。</td>
+        <td>（t，），t = 1或n，其中n与x2的n一致<br/>当out数据类型为INT8时，offset可以存在，其他输入类型需要传入nullptr。<br/>不使用输出偏移时传入nullptr。</td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>1</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
-        <td>bias</td>
+        <td>bias（const aclTensor*）</td>
         <td>可选输入</td>
         <td>公式中的输入bias。</td>
-        <td>shape支持1维（n，）或3维（batch，1，n），n与x2的n一致。<br>当out的shape为2、4、5、6维时，bias的shape只支持1维。</td>
+        <td>shape支持1维（n，）或3维（batch，1，n），n与x2的n一致。<br/>当out的shape为2、4、5、6维时，bias的shape只支持1维。<br/>不使用偏置时传入nullptr。</td>
         <td>INT32、BFLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>1、3</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
-        <td>transposeX1</td>
+        <td>transposeX1（bool）</td>
         <td>输入</td>
         <td>表示x1的输入shape是否包含transpose。</td>
-        <td>在transposeX1为false时shape形如（batch，m，k）<br>在transposeX1为true时shape形如（batch，k，m）<br>batch可不存在。</td>
-        <td>bool</td>
+        <td>在transposeX1为false时shape形如（batch，m，k）<br/>在transposeX1为true时shape形如（batch，k，m）<br/>batch可不存在。<br/>false表示不转置，true表示转置；可用组合见<a href="#约束说明">约束说明</a>。</td>
+        <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>×</td>
       </tr>
       <tr>
-        <td>transposeX2</td>
+        <td>transposeX2（bool）</td>
         <td>输入</td>
         <td>表示x2的输入shape是否包含transpose。</td>
-        <td>
-        <ul>
-        <li>ND：在transposeX2为false时shape形如（batch，k，n）<br>在transposeX2为true时shape形如（batch，n，k）<br>batch可不存在，其中k与x1的shape中的k一致</li>
-        <li>NZ：
-        <ul>
-        <li>在transposeX2为true时shape形如（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32，n0 = 16，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1</li>
-        <li>在transposeX2为false时shape形如（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1</li>
-        </ul>
-        </li>
-        </ul>
-        </td>
-        <td>bool</td>
+        <td><ul> <li>ND：在transposeX2为false时shape形如（batch，k，n）<br/>在transposeX2为true时shape形如（batch，n，k）<br/>batch可不存在，其中k与x1的shape中的k一致</li> <li>NZ： <ul> <li>在transposeX2为true时shape形如（batch，k1，n1，n0，k0），batch可不存在，其中k0 = 32，n0 = 16，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 32） = k1</li> <li>在transposeX2为false时shape形如（batch，n1，k1，k0，n0），batch可不存在，其中k0 = 16，n0 = 32，x1 shape中的k和x2 shape中的k1需要满足以下关系：ceil（k / 16） = k1</li> <li>false表示不转置，true表示转置；可用组合见<a href="#约束说明">约束说明</a>。</li></ul> </li> <li>false表示不转置，true表示转置；可用组合见<a href="#约束说明">约束说明</a>。</li></ul></td>
+        <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>×</td>
       </tr>
       <tr>
-        <td>out</td>
+        <td>out（const aclTensor*）</td>
         <td>输出</td>
         <td>公式中的输出out。</td>
-        <td>
-        （batch，m，n），batch可不存在，支持x1与x2的batch维度broadcast<br>输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n一致。</td>
+        <td>（batch，m，n），batch可不存在，支持x1与x2的batch维度broadcast<br/>输出batch与broadcast之后的batch一致，m与x1的m一致，n与x2的n一致。</td>
         <td>FLOAT16、INT8、BFLOAT16、INT32</td>
         <td>ND</td>
         <td>2-6</td>
-        <td>✓</td>
+        <td>√</td>
       </tr>
       <tr>
-        <td>workspaceSize</td>
+        <td>workspaceSize（uint64_t*）</td>
         <td>输出</td>
-        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>返回需要在Device侧申请的workspace大小，单位为字节。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -202,7 +196,7 @@ aclnnStatus aclnnQuantMatmulV3(
         <td>-</td>
       </tr>
       <tr>
-        <td>executor</td>
+        <td>executor（aclOpExecutor**）</td>
         <td>输出</td>
         <td>返回op执行器，包含了算子计算流程。</td>
         <td>-</td>
@@ -211,165 +205,213 @@ aclnnStatus aclnnQuantMatmulV3(
         <td>-</td>
         <td>-</td>
       </tr>
-    </tbody></table>
+    </tbody>
+  </table>
 
-  - <term>Atlas 推理系列产品</term>：
+  <!-- npu="310p" id8 -->
+  - <term>Atlas推理系列产品</term>：
     - x1、x2支持INT8
     - scale支持UINT64、INT64
     - bias支持INT32
     - out支持FLOAT16、INT8
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  <!-- end id8 -->
+  <!-- npu="A3,910b" id9 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - x1、x2支持INT8、INT32、INT4
     - scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16
     - bias支持INT32、BFLOAT16、FLOAT32。当x1和x2为INT32、INT4时，bias的shape只支持1维（n，）
     - x1和x2为INT32、INT4时，transposeX1仅支持false
     - out支持FLOAT16、INT8、BFLOAT16、INT32
-  - <term>Ascend 950PR/Ascend 950DT</term>：
+  <!-- end id9 -->
+  <!-- npu="950" id10 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
     - x1、x2支持INT8、INT4
     - scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16
-    - scale支持INT32、BFLOAT16、FLOAT32
+    - bias支持INT32、BFLOAT16、FLOAT32
     - out支持FLOAT16、INT8、BFLOAT16、INT32
-    - x2仅支持ND格式，当输入x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor
+    - 全量化场景下，x2为ND格式时，当输入x1的m为0或x2的n为0时，输出为空Tensor；A8W8全量化场景下，x2为NZ格式时，当输入x1的m为0或x2的n为0时，输出为空Tensor。
 
-- **返回值：**
+  <!-- end id10 -->
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+- **返回值**
 
-  第一阶段接口完成入参校验，出现以下场景时报错:
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  <table style="table-layout: fixed; width: 1149px"><colgroup>
-  <col style="width: 291px">
-  <col style="width: 135px">
-  <col style="width: 723px">
+  第一段接口完成入参校验，出现以下场景时报错:
+
+  <table style="table-layout: fixed; width: 1000px">
+    <colgroup>
+      <col style="width: 300px">
+      <col style="width: 150px">
+      <col style="width: 550px">
     </colgroup>
     <thead>
       <tr>
-        <th>返回值</th>
-        <th>错误码</th>
+        <th>返回码/状态码</th>
+        <th>码值</th>
         <th>描述</th>
-      </tr></thead>
+      </tr>
+    </thead>
     <tbody>
       <tr>
         <td>ACLNN_ERR_PARAM_NULLPTR</td>
         <td>161001</td>
-        <td>传入的x1、x2、x2Scale或out是空指针。</td>
+        <td>传入的x1、x2、scale或out是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="3">161002</td>
-        <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的数据类型和数据格式不在支持的范围之内。</td>
+        <td>ACLNN_ERR_PARAM_INVALID</td>
+        <td>161002</td>
+        <td><ul><li>x1、x2、bias、scale、offset或out的数据类型和数据格式不在支持的范围之内。</li><li>x1、x2、bias、scale、offset或out的shape不满足校验条件。</li><li>x1、x2、bias、scale、offset或out是空tensor，且不属于上述支持的空Tensor场景。</li></ul></td>
       </tr>
       <tr>
-        <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的shape不满足校验条件。</td>
+        <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
+        <td>561101</td>
+        <td>创建算子执行器失败。</td>
       </tr>
       <tr>
-        <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out是空tensor。</td>
+        <td>ACLNN_ERR_INNER_NULLPTR</td>
+        <td>561103</td>
+        <td>内部Tensor创建、预处理、算子计算或结果拷贝失败，返回空指针。</td>
+      </tr>
+      <tr>
+        <td>ACLNN_ERR_RUNTIME_ERROR</td>
+        <td>361001</td>
+        <td>当前运行平台不支持所选量化矩阵乘计算路径。</td>
       </tr>
     </tbody>
-    </table>
+  </table>
 
 ## aclnnQuantMatmulV3
 
-- **参数说明：**
+- **参数说明**
 
-  <table style="table-layout: fixed; width: 1151px"><colgroup>
-  <col style="width: 184px">
-  <col style="width: 134px">
-  <col style="width: 833px">
-  </colgroup>
-  <thead>
-    <tr>
-      <th>参数说明</th>
-      <th>输入/输出</th>
-      <th>描述</th>
-    </tr></thead>
-  <tbody>
-    <tr>
-      <td>workspace</td>
-      <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。</td>
-    </tr>
-    <tr>
-      <td>workspaceSize</td>
-      <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnQuantMatmulV3GetWorkspaceSize获取。</td>
-    </tr>
-    <tr>
-      <td>executor</td>
-      <td>输入</td>
-      <td>op执行器，包含了算子计算流程。</td>
-    </tr>
-    <tr>
-      <td>stream</td>
-      <td>输入</td>
-      <td>指定执行任务的Stream。</td>
-    </tr>
-  </tbody>
+  <table style="table-layout: fixed; width: 1000px">
+    <colgroup>
+      <col style="width: 220px">
+      <col style="width: 100px">
+      <col style="width: 680px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>workspace（void*）</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace内存地址。</td>
+      </tr>
+      <tr>
+        <td>workspaceSize（uint64_t）</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace大小，单位为字节，由第一段接口aclnnQuantMatmulV3GetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+        <td>executor（aclOpExecutor*）</td>
+        <td>输入</td>
+        <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+        <td>stream（aclrtStream）</td>
+        <td>输入</td>
+        <td>指定执行任务的Stream。</td>
+      </tr>
+    </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnQuantMatmulV3默认确定性实现。
-  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnQuantMatmulV3默认确定性实现。
 
-- <term>Atlas 推理系列产品</term>：
+  <!-- npu="A3,910b,310p" id11 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>：aclnnQuantMatmulV3默认确定性实现。
+  <!-- end id11 -->
+  <!-- npu="950" id12 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnQuantMatmulV3默认确定性实现。
+
+  <!-- end id12 -->
+
+<!-- npu="310p" id13 -->
+- <term>Atlas推理系列产品</term>：
   - x1的最后一维大小不能超过65535，x1的最后一维指transposeX1为true时的m或transposeX1为false时的k。
   - x2的最后一维大小不能超过65535，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n。
     - 当输入x2为NZ时，不支持transposeX2为false的场景。
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到NZ格式。
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+<!-- end id13 -->
+<!-- npu="A3,910b" id14 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
   - x1的最后一维大小不能超过65535，x1的最后一维指transposeX1为true时的m或transposeX1为false时的k。当x1数据类型为INT32、INT4时，为INT4量化场景，当前仅支持transposeX1为false情况。其中当x1数据类型为INT4时，维度表示：（batch，m，k），要求k为偶数，当x1数据类型为INT32时，每个INT32数据存放8个INT4数据，对应维度表示：（batch，m，k // 8），要求k为8的倍数。
   - x2的最后一维大小不能超过65535，x2的最后一维指transposeX2为true时的k或transposeX2为false时的n。当输入x2为NZ时，不支持transposeX2为false的场景
     - 数据类型为INT4时，在transposeX2为true时shape形如（n，k），要求k为偶数；在transposeX2为false时shape形如（k，n），要求n为偶数。
     - 数据类型为INT32时，每个INT32数据存放8个INT4数据，在transposeX2为true时shape形如（n，k // 8），要求k为8的倍数；在transposeX2为false时shape形如（k，n // 8），要求n为8的倍数。
     - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个int32在0~3bit位存储1个int4）到INT32（1个int32存储8个int4）或INT4（1个int4表示1个int4）的数据格式转换，具体参见aclnnConvertWeightToINT4Pack接口。
   - 支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到NZ格式。
-  
-- <term>Ascend 950PR/Ascend 950DT</term>：
-  - x2仅支持ND格式。
 
-输入和输出支持以下数据类型组合，以下组合支持T-C && T-T[量化模式](../../../docs/zh/context/量化介绍.md)：
+<!-- end id14 -->
+<!-- npu="950" id15 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - A4W4全量化场景下，x2仅支持ND格式。
+  - A8W8全量化场景下，x2支持ND、NZ格式。支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)将ND格式的x2转换为NZ格式，转换时必须使用0填充，避免引入脏数据。
+  - A8W8全量化场景下，当原始ND格式x2的后两维中任一维度为1（即n=1或k=1）时，不支持转换为NZ格式，x2应使用ND格式。
+
+<!-- end id15 -->
+
+输入和输出支持以下数据类型组合，以下组合支持T-C && T-T[量化模式](../../../docs/zh/context/quant_mode_introduction.md)：
 
   > 说明：当原始输入类型不满足下述类型组合时，需提前调用TransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64数据类型。
 
-- <term>Atlas 推理系列产品</term>：
+<!-- npu="310p" id16 -->
+- <term>Atlas推理系列产品</term>：
 
   | x1 | x2 | scale | offset | bias | out |
   | ------- | ------- | ------ | ------ | ------- | ------- |
-  | INT8 | INT8 | UINT64/INT64 | null | null/INT32  |  FLOAT16 |
-  | INT8 | INT8 | UINT64/INT64 | null/FLOAT32 | null/INT32  |  INT8 |
+  | INT8 | INT8 | UINT64/INT64 | null | null/INT32 | FLOAT16 |
+  | INT8 | INT8 | UINT64/INT64 | null/FLOAT32 | null/INT32 | INT8 |
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-
-  | x1 | x2 | scale | offset | bias | out |
-  | ------- | ------- | ------ | ------ | ------- | ------- |
-  | INT8 | INT8 | UINT64/INT64 | null | null/INT32  |  FLOAT16 |
-  | INT8 | INT8 | UINT64/INT64 | null/FLOAT32 | null/INT32  |  INT8 |
-  | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32/BFLOAT16/FLOAT32  |  BFLOAT16 |
-  | INT4/INT32 | INT4/INT32 | UINT64/INT64 | null | null/INT32  |  FLOAT16 |
-  | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32  | INT32 |
-
-- <term>Ascend 950PR/Ascend 950DT</term>：
+<!-- end id16 -->
+<!-- npu="A3,910b" id17 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
   | x1 | x2 | scale | offset | bias | out |
   | ------- | ------- | ------ | ------ | ------- | ------- |
-  | INT8 | INT8 | UINT64/INT64 | null | null/INT32  |  FLOAT16/BFLOAT16 |
-  | INT8 | INT8 | UINT64/INT64 | null/FLOAT32 | null/INT32  |  INT8 |
-  | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32/BFLOAT16/FLOAT32  |  BFLOAT16 |
-  | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32  | INT32 |
-  | INT4 | INT4 | UINT64/INT64 | null | null/INT32  | FLOAT16 |
+  | INT8 | INT8 | UINT64/INT64 | null | null/INT32 | FLOAT16 |
+  | INT8 | INT8 | UINT64/INT64 | null/FLOAT32 | null/INT32 | INT8 |
+  | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16 |
+  | INT4/INT32 | INT4/INT32 | UINT64/INT64 | null | null/INT32 | FLOAT16 |
+  | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32 | INT32 |
+
+<!-- end id17 -->
+<!-- npu="950" id18 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+
+  | x1 | x2 | scale | offset | bias | out |
+  | ------- | ------- | ------ | ------ | ------- | ------- |
+  | INT8 | INT8 | UINT64/INT64 | null | null/INT32 | FLOAT16/BFLOAT16 |
+  | INT8 | INT8 | UINT64/INT64 | null/FLOAT32 | null/INT32 | INT8 |
+  | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16 |
+  | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32 | INT32 |
+  | INT4 | INT4 | UINT64/INT64 | null | null/INT32 | FLOAT16 |
+
+<!-- end id18 -->
 
 ## 调用示例
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
-通用场景示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+<!-- npu="950,A3,910b" id19 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
+<!-- end id19 -->
+
+通用场景示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```cpp
+  #include <cstdint>
+  #include <cstdio>
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -440,6 +482,7 @@ aclnnStatus aclnnQuantMatmulV3(
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 shape.data(), shape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -523,7 +566,7 @@ aclnnStatus aclnnQuantMatmulV3(
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
 
@@ -562,7 +605,7 @@ aclnnStatus aclnnQuantMatmulV3(
       ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV3 failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -582,10 +625,10 @@ aclnnStatus aclnnQuantMatmulV3(
 
   int main()
   {
-      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
-      aclrtStream stream;
+      aclrtStream stream = nullptr;
       auto ret = aclnnQuantMatmulV3Test(deviceId, stream);
       CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV3Test failed. ERROR: %d\n", ret); return ret);
 
@@ -594,9 +637,12 @@ aclnnStatus aclnnQuantMatmulV3(
   }
   ```
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：x2为NZ场景的示例代码如下(transposeX2=false)，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+<!-- npu="A3,910b" id20 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x2为NZ场景的示例代码如下(transposeX2=false)，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```cpp
+  #include <cstdint>
+  #include <cstdio>
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -669,6 +715,7 @@ aclnnStatus aclnnQuantMatmulV3(
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 shape.data(), shape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -710,6 +757,7 @@ aclnnStatus aclnnQuantMatmulV3(
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 storageShape.data(), storageShape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -785,7 +833,7 @@ aclnnStatus aclnnQuantMatmulV3(
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       void *workspaceAddr = nullptr;
@@ -841,7 +889,7 @@ aclnnStatus aclnnQuantMatmulV3(
       ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV3 failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -861,10 +909,10 @@ aclnnStatus aclnnQuantMatmulV3(
 
   int main()
   {
-      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
-      aclrtStream stream;
+      aclrtStream stream = nullptr;
       auto ret = aclnnQuantMatmulV3Test(deviceId, stream);
       CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV3Test failed. ERROR: %d\n", ret); return ret);
 
@@ -872,10 +920,14 @@ aclnnStatus aclnnQuantMatmulV3(
       return 0;
   }
   ```
-  
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：INT4量化场景示例代码如下(x1和x2数据类型为INT4，transposeX2=false)，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+
+<!-- end id20 -->
+<!-- npu="A3,910b" id21 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：INT4量化场景示例代码如下(x1和x2数据类型为INT4，transposeX2=false)，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```cpp
+  #include <cstdint>
+  #include <cstdio>
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -948,6 +1000,7 @@ aclnnStatus aclnnQuantMatmulV3(
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 shape.data(), shape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -1039,7 +1092,7 @@ aclnnStatus aclnnQuantMatmulV3(
       bool transposeX1 = false;
       bool transposeX2 = false;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
 
@@ -1096,7 +1149,7 @@ aclnnStatus aclnnQuantMatmulV3(
       ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV3 failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -1116,10 +1169,10 @@ aclnnStatus aclnnQuantMatmulV3(
 
   int main()
   {
-      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
-      aclrtStream stream;
+      aclrtStream stream = nullptr;
       auto ret = aclnnQuantMatmulV3Test(deviceId, stream);
       CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV3Test failed. ERROR: %d\n", ret); return ret);
 
@@ -1128,9 +1181,13 @@ aclnnStatus aclnnQuantMatmulV3(
   }
   ```
 
-- <term>Atlas 推理系列产品</term>：x2为NZ场景的示例代码如下(transposeX2=true)，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+<!-- end id21 -->
+<!-- npu="310p" id22 -->
+- <term>Atlas推理系列产品</term>：x2为NZ场景的示例代码如下(transposeX2=true)，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```cpp
+  #include <cstdint>
+  #include <cstdio>
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -1203,6 +1260,7 @@ aclnnStatus aclnnQuantMatmulV3(
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 shape.data(), shape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -1244,6 +1302,7 @@ aclnnStatus aclnnQuantMatmulV3(
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 storageShape.data(), storageShape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -1330,7 +1389,7 @@ aclnnStatus aclnnQuantMatmulV3(
       bool transposeX1 = false;
       bool transposeX2 = true;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       void *workspaceAddr = nullptr;
@@ -1351,7 +1410,7 @@ aclnnStatus aclnnQuantMatmulV3(
       }
       // 调用aclnnPermute第二段接口
       ret = aclnnPermute(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnPermuteGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnPermute failed. ERROR: %d\n", ret); return ret);
 
       workspaceSize = 0;
       // 调用aclnnTransMatmulWeight第一段接口
@@ -1406,7 +1465,7 @@ aclnnStatus aclnnQuantMatmulV3(
       ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV3 failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -1426,10 +1485,10 @@ aclnnStatus aclnnQuantMatmulV3(
 
   int main()
   {
-      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
-      aclrtStream stream;
+      aclrtStream stream = nullptr;
       auto ret = aclnnQuantMatmulV3Test(deviceId, stream);
       CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulV3Test failed. ERROR: %d\n", ret); return ret);
 
@@ -1437,3 +1496,5 @@ aclnnStatus aclnnQuantMatmulV3(
       return 0;
   }
   ```
+
+<!-- end id22 -->

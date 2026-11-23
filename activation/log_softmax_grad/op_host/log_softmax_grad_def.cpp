@@ -12,12 +12,11 @@
  * \file log_softmax_grad_def.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
-namespace ops
-{
-class LogSoftmaxGrad : public OpDef
-{
+namespace ops {
+class LogSoftmaxGrad : public OpDef {
 public:
     explicit LogSoftmaxGrad(const char* name) : OpDef(name)
     {
@@ -48,9 +47,11 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "log_softmax_grad_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
     }
 };
 
 OP_ADD(LogSoftmaxGrad);
-}  // namespace ops
+} // namespace ops

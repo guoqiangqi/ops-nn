@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -18,6 +18,7 @@
 // op kernel building at build_out directory, it's not fully aligned with source code structure
 // current op_kernel folder is absent in build_out directory, so the relative path to common has just one layer
 #include "../foreach_utils/foreach_one_scalar_ternary.h"
+#include "foreach_add_list_wrap.h"
 
 using namespace AscendC;
 using namespace Common::OpKernel;
@@ -25,9 +26,8 @@ using namespace Common::OpKernel;
 constexpr uint8_t ADD_LIST_BYTE_PER_BLOCK = 32;
 
 template <typename T>
-__aicore__ void AddListNormalAdapter(
-    const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal1, const LocalTensor<T>& srcLocal2,
-    const T& scalarVal, const int32_t& uValue)
+__aicore__ void AddListNormalAdapter(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal1,
+                                     const LocalTensor<T>& srcLocal2, const T& scalarVal, const int32_t& uValue)
 {
     Muls(srcLocal2, srcLocal2, scalarVal, uValue);
     PipeBarrier<PIPE_V>();
@@ -35,9 +35,8 @@ __aicore__ void AddListNormalAdapter(
 }
 
 template <typename T>
-__aicore__ void AddListFloatAdapter(
-    const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal1, const LocalTensor<T>& srcLocal2,
-    const T& scalarVal, const int32_t& uValue)
+__aicore__ void AddListFloatAdapter(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal1,
+                                    const LocalTensor<T>& srcLocal2, const T& scalarVal, const int32_t& uValue)
 {
     Axpy<T, T>(srcLocal1, srcLocal2, scalarVal, uValue);
     if (dstLocal.GetPhyAddr() != srcLocal1.GetPhyAddr()) {
@@ -51,8 +50,8 @@ __aicore__ void AddListFloatAdapter(
     }
 }
 
-extern "C" __global__ __aicore__ void foreach_add_list(
-    GM_ADDR inputs_1, GM_ADDR inputs_2, GM_ADDR alpha, GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void foreach_add_list(GM_ADDR inputs_1, GM_ADDR inputs_2, GM_ADDR alpha,
+                                                       GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
 
@@ -76,6 +75,18 @@ extern "C" __global__ __aicore__ void foreach_add_list(
 #if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     } else if (TILING_KEY_IS(4)) {
         ForeachOneScalarTernary<bfloat16_t, float, AddListFloatAdapter<float>> op;
+        op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(5)) {
+        ForeachAddListWrap<int16_t> op;
+        op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(7)) {
+        ForeachAddListWrap<int8_t> op;
+        op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(8)) {
+        ForeachAddListWrap<uint8_t> op;
         op.Init(inputs_1, inputs_2, alpha, outputs, userWS, &tilingData);
         op.Process();
 #endif

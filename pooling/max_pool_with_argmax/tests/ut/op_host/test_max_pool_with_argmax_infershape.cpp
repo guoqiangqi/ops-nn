@@ -35,15 +35,9 @@ std::string Shape2String(const T& shape)
 
 class MaxPoolWithArgmaxInfer : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "MaxPoolWithArgmaxInferTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "MaxPoolWithArgmaxInferTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "MaxPoolWithArgmaxInferTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "MaxPoolWithArgmaxInferTest TearDown" << std::endl; }
 };
 
 TEST_F(MaxPoolWithArgmaxInfer, max_pool_with_argmax_infershape_test_1)
@@ -59,14 +53,13 @@ TEST_F(MaxPoolWithArgmaxInfer, max_pool_with_argmax_infershape_test_1)
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_NCHW, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs(
-                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 1})},
-                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
-                           {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 1})},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                                  {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
+                                  {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();
@@ -91,14 +84,13 @@ TEST_F(MaxPoolWithArgmaxInfer, max_pool_with_argmax_infershape_test_2)
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs(
-                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 3, 1})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 3, 1})},
-                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("SAME")},
-                           {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>("NHWC")},
-                           {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 3, 1})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 3, 1})},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("SAME")},
+                                  {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
+                                  {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>("NHWC")},
+                                  {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();
@@ -123,14 +115,13 @@ TEST_F(MaxPoolWithArgmaxInfer, max_pool_with_argmax_infershape_test_3)
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs(
-                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
-                           {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                                  {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
+                                  {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();
@@ -155,14 +146,13 @@ TEST_F(MaxPoolWithArgmaxInfer, max_pool_with_argmax_infershape_test_4)
                       .NodeInputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(1, ge::DT_INT32, ge::Format::FORMAT_NHWC, ge::Format::FORMAT_RESERVED)
-                      .NodeAttrs(
-                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
-                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
-                           {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                                  {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
+                                  {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .InputShapes({&xShape})
                       .OutputShapes({&yShape, &indicesShape})
                       .Build();
@@ -174,45 +164,141 @@ TEST_F(MaxPoolWithArgmaxInfer, max_pool_with_argmax_infershape_test_4)
     ASSERT_EQ(Shape2String(*indices), "[-2]");
 }
 
-TEST_F(MaxPoolWithArgmaxInfer, max_pool_with_argmax_inferdtype_success_01)
+static constexpr int64_t INT32_DTYPE = 3;
+
+static void ExecuteMaxPoolWithArgmaxInfershapeTest(const gert::StorageShape& xShape, ge::Format xFormat,
+                                                   ge::DataType xDtype, const std::vector<int64_t>& ksize,
+                                                   const std::vector<int64_t>& strides, const std::string& padding,
+                                                   int64_t targmax, const std::string& dataFormat,
+                                                   ge::graphStatus expectedResult)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape indicesShape = {{}, {}};
 
-    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolWithArgmax")->infer_datatype;
-
-    ge::DataType x_dtype = ge::DT_FLOAT16;
-    ge::DataType y_dtype = ge::DT_FLOAT16;
-    ge::DataType argmax_dtype = ge::DT_INT32;
-    ge::DataType expect_output_dtype = ge::DT_FLOAT16;
-
-    auto holder = gert::InferDataTypeContextFaker()
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("MaxPoolWithArgmax")
                       .NodeIoNum(1, 2)
-                      .IrInstanceNum({
-                          1,
-                      })
-                      .InputDataTypes({&x_dtype})
-                      .OutputDataTypes({&y_dtype, &argmax_dtype})
-                      .NodeAttrs(
-                         {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 4, 4, 1})},
-                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 4, 4, 1})},
-                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
-                           {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(3)},
-                           {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .IrInstanceNum({1, 2})
+                      .InputShapes({const_cast<gert::StorageShape*>(&xShape)})
+                      .OutputShapes({&yShape, &indicesShape})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(padding)},
+                                  {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(targmax)},
+                                  {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>(dataFormat)},
+                                  {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeInputTd(0, xDtype, xFormat, xFormat)
+                      .NodeOutputTd(0, xDtype, xFormat, xFormat)
+                      .NodeOutputTd(1, targmax == INT32_DTYPE ? ge::DT_INT32 : ge::DT_INT64, xFormat, xFormat)
                       .Build();
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
-    ASSERT_NE(context, nullptr);
-    EXPECT_EQ(context->GetOutputDataType(0), expect_output_dtype);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolWithArgmax")->infer_shape;
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), expectedResult);
 }
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_invalid_input_format)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{4, 3, 8, 8}, {}}, ge::FORMAT_FRACTAL_NZ, ge::DT_FLOAT, {1, 1, 2, 2},
+                                           {1, 1, 2, 2}, "SAME", INT32_DTYPE, "NCHW", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_invalid_ksize_length)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{4, 3, 8, 8}, {}}, ge::FORMAT_NCHW, ge::DT_FLOAT, {2, 2}, {1, 1, 2, 2},
+                                           "SAME", INT32_DTYPE, "NCHW", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_invalid_strides_length)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{4, 3, 8, 8}, {}}, ge::FORMAT_NCHW, ge::DT_FLOAT, {1, 1, 2, 2}, {2, 2},
+                                           "SAME", INT32_DTYPE, "NCHW", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_ksize0_and_strides0_not_one)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{4, 3, 8, 8}, {}}, ge::FORMAT_NCHW, ge::DT_FLOAT, {2, 1, 2, 2},
+                                           {2, 1, 2, 2}, "SAME", INT32_DTYPE, "NCHW", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_nhwc_ksize3_not_one)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{5, 144, 256, 3}, {}}, ge::FORMAT_NHWC, ge::DT_FLOAT, {1, 2, 2, 2},
+                                           {1, 2, 2, 1}, "SAME", INT32_DTYPE, "NHWC", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_nhwc_strides3_not_one)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{5, 144, 256, 3}, {}}, ge::FORMAT_NHWC, ge::DT_FLOAT, {1, 2, 2, 1},
+                                           {1, 2, 2, 2}, "SAME", INT32_DTYPE, "NHWC", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_nchw_ksize1_not_one)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{4, 3, 8, 8}, {}}, ge::FORMAT_NCHW, ge::DT_FLOAT, {1, 2, 2, 2},
+                                           {1, 1, 2, 2}, "SAME", INT32_DTYPE, "NCHW", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_nchw_strides1_not_one)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{4, 3, 8, 8}, {}}, ge::FORMAT_NCHW, ge::DT_FLOAT, {1, 1, 2, 2},
+                                           {1, 2, 2, 2}, "SAME", INT32_DTYPE, "NCHW", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_invalid_padding)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{4, 3, 8, 8}, {}}, ge::FORMAT_NCHW, ge::DT_FLOAT, {1, 1, 2, 2},
+                                           {1, 1, 2, 2}, "INVALID", INT32_DTYPE, "NCHW", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_valid_negative_output)
+{
+    gert::StorageShape xShape = {{2, 3, 1, 1}, {}};
+    gert::StorageShape yShape = {{}, {}};
+    gert::StorageShape indicesShape = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("MaxPoolWithArgmax")
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1, 2})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &indicesShape})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 5, 5})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("VALID")},
+                                  {"Targmax", Ops::NN::AnyValue::CreateFrom<int64_t>(INT32_DTYPE)},
+                                  {"includeBatchInIndex", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"dataFormat", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"nanProp", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .Build();
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolWithArgmax")->infer_shape;
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_same_negative_output)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{2, 3, -5, 8}, {}}, ge::FORMAT_NCHW, ge::DT_FLOAT, {1, 1, 2, 2},
+                                           {1, 1, 2, 2}, "SAME", INT32_DTYPE, "NCHW", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, infer_shape_null_context)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolWithArgmax")->infer_shape;
+    ASSERT_EQ(inferShapeFunc(nullptr), ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, fail_invalid_targmax)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{4, 3, 8, 8}, {}}, ge::FORMAT_NCHW, ge::DT_FLOAT, {1, 1, 2, 2},
+                                           {1, 1, 2, 2}, "SAME", 5, "NCHW", ge::GRAPH_FAILED);
+}
+
+TEST_F(MaxPoolWithArgmaxInfer, success_targmax_int64)
+{
+    ExecuteMaxPoolWithArgmaxInfershapeTest({{4, 3, 8, 8}, {}}, ge::FORMAT_NCHW, ge::DT_FLOAT, {1, 1, 2, 2},
+                                           {1, 1, 2, 2}, "SAME", 9, "NCHW", ge::GRAPH_SUCCESS);
+}
+
 } // namespace

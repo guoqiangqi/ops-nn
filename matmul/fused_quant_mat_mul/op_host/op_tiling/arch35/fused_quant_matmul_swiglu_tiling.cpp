@@ -9,13 +9,13 @@
  */
 
 /*!
-* \file fused_quant_matmul_swiglu_tiling.cpp
-* \brief
-*/
+ * \file fused_quant_matmul_swiglu_tiling.cpp
+ * \brief
+ */
 #include "fused_quant_matmul_swiglu_tiling.h"
 
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "op_api/op_util.h"
 
@@ -28,33 +28,22 @@ constexpr uint64_t WHITE_SHAPE_M = 0;
 constexpr uint64_t WHITE_SHAPE_K = 1;
 constexpr uint64_t WHITE_SHAPE_N = 2;
 
+constexpr uint64_t SWIGLU_X2_SCALE_DIM_NUM = 2;
+constexpr uint64_t SWIGLU_X2_SCALE_FIRST_DIM = 2;
+
 constexpr uint64_t shapeInputWhiteList[][3] = {
     /* m, k, n */
-    {1, 4096, 5504},
-    {3072, 4096, 5504},
-    {1, 4096, 11008},
-    {3072, 4096, 11008},
+    {1, 4096, 5504},  {3072, 4096, 5504}, {1, 4096, 11008}, {3072, 4096, 11008},
 
-    {1, 2560, 6144},
-    {3072, 2560, 6144},
-    {1, 2560, 12288},
-    {3072, 2560, 12288},
+    {1, 2560, 6144},  {3072, 2560, 6144}, {1, 2560, 12288}, {3072, 2560, 12288},
 
-    {1, 2560, 1536},
-    {3072, 2560, 1536},
-    {1, 2560, 3072},
-    {3072, 2560, 3072},
+    {1, 2560, 1536},  {3072, 2560, 1536}, {1, 2560, 3072},  {3072, 2560, 3072},
 
-    {1, 3072, 5632},
-    {3072, 3072, 5632},
-    {1, 3072, 11264},
-    {3072, 3072, 11264},
+    {1, 3072, 5632},  {3072, 3072, 5632}, {1, 3072, 11264}, {3072, 3072, 11264},
 
-    {256, 2560, 1536}
-};
+    {256, 2560, 1536}};
 
-static std::map<ge::DataType, matmul_tiling::DataType> DTYPE_MAP =
-{
+static std::map<ge::DataType, matmul_tiling::DataType> DTYPE_MAP = {
     {ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16},
     {ge::DT_FLOAT, matmul_tiling::DataType::DT_FLOAT},
     {ge::DT_BF16, matmul_tiling::DataType::DT_BF16},
@@ -72,15 +61,9 @@ const std::unordered_map<std::string, FQMMFusedOpType> FUSED_OP_TYPE_STR_TO_ENUM
     {"swiglu", FQMMFusedOpType::SWIGLU},
 };
 
-uint32_t FusedQuantMatMulSwigluTiling::GetX3Idx() const
-{
-    return X3_INDEX_FQMM;
-}
+uint32_t FusedQuantMatMulSwigluTiling::GetX3Idx() const { return X3_INDEX_FQMM; }
 
-uint32_t FusedQuantMatMulSwigluTiling::GetYScaleIdx() const
-{
-    return Y_SCALE_INDEX_FQMM;
-}
+uint32_t FusedQuantMatMulSwigluTiling::GetYScaleIdx() const { return Y_SCALE_INDEX_FQMM; }
 
 bool FusedQuantMatMulSwigluTiling::IsFusedSwigluType() const
 {
@@ -94,19 +77,25 @@ ge::graphStatus FusedQuantMatMulSwigluTiling::GetShapeAttrsInfo()
     OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(inputParams_.opName, "invalid context"),
                     return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(!AnalyzeAttrs(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "fail to analyze context attr info"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!AnalyzeAttrs(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "fail to analyze context attr info"),
+                    return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(!IsFusedSwigluType(), OP_LOGI(inputParams_.opName, "is not swiglu fused"), return ge::GRAPH_PARAM_INVALID);
-
-    OP_TILING_CHECK(!AnalyzeDtype() || !AnalyzeInputs(),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "fail to analyze context dtype/inputs info"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!IsFusedSwigluType(), OP_LOGI(inputParams_.opName, "is not swiglu fused"),
+                    return ge::GRAPH_PARAM_INVALID);
 
     OP_TILING_CHECK(inputParams_.transA == true || inputParams_.transB == true,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "transA and transB should be false"), return ge::GRAPH_FAILED);
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "transA and transB should be false"),
+                    return ge::GRAPH_FAILED);
+
+    OP_TILING_CHECK(!AnalyzeDtype() || !AnalyzeInputs(),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "fail to analyze context dtype/inputs info"),
+                    return ge::GRAPH_FAILED);
 
     OP_LOGD(inputParams_.opName, "input params: MKN[%ld, %ld, %ld], transA[%s], transB[%s], bias[%s]",
             inputParams_.mSize, inputParams_.kSize, inputParams_.nSize, inputParams_.transA ? "true" : "false",
             inputParams_.transB ? "true" : "false", inputParams_.hasBias ? "true" : "false");
+
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
 
     return ge::GRAPH_SUCCESS;
 }
@@ -120,44 +109,56 @@ bool FusedQuantMatMulSwigluTiling::IsCapable()
     return true;
 }
 
-void FusedQuantMatMulSwigluTiling::SetFormat() const
-{
-    inputParams_.aFormat = ge::FORMAT_ND;
-    inputParams_.bFormat = ge::FORMAT_ND;
-    inputParams_.cFormat = ge::FORMAT_ND;
-    auto x2Desc = context_->GetInputDesc(GetX2Idx());
-    if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2Desc->GetStorageFormat())) == ge::FORMAT_FRACTAL_NZ) {
-        inputParams_.bFormat = ge::FORMAT_FRACTAL_NZ;
-    }
-}
-
 bool FusedQuantMatMulSwigluTiling::AnalyzeDtype()
 {
-    auto scaleDesc = context_->GetOptionalInputDesc(GetScaleIdx());
-    auto quantDesc = context_->GetOptionalInputDesc(GetX3Idx());
-    auto quantDtype = quantDesc != nullptr ? quantDesc->GetDataType() : ge::DT_FLOAT;
-    auto biasDesc = context_->GetOptionalInputDesc(GetBiasIdx());
-    auto outDtype = context_->GetOutputDesc(0)->GetDataType();
+    // relu和swiglu场景都不支持的输入
+    // x1Scale yScale x1Offset x2Offset yOffset x2Table
+    OP_TILING_CHECK(
+        !CheckCommonUnsupportedOptionInputs(),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "The optional input of FusedQuantMatMul is not supported."),
+        return false);
+
+    // swiglu场景不支持bias输入
+    auto biasShape = context_->GetOptionalInputShape(GetBiasIdx());
+    OP_TILING_CHECK(biasShape,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The current FusedQuantMatMul not support bias."),
+                    return false);
 
     inputParams_.aDtype = context_->GetInputDesc(GetX1Idx())->GetDataType();
     inputParams_.bDtype = context_->GetInputDesc(GetX2Idx())->GetDataType();
-    inputParams_.scaleDtype = scaleDesc != nullptr ? scaleDesc->GetDataType() : inputParams_.scaleDtype;
-    inputParams_.biasDtype = biasDesc != nullptr ? biasDesc->GetDataType() : inputParams_.biasDtype;
-    inputParams_.cDtype = ge::DT_FLOAT16;
-
-    OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8 && inputParams_.bDtype != ge::DT_INT4,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "a dtype should be int8 and b dtype should be int4, actual is %s and %s",
+    OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT4,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "X1 dtype should be INT8 and X2 dtype should be INT4, actual is %s and %s",
                                           ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
                                           ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
                     return false);
+
+    auto scaleDesc = context_->GetOptionalInputDesc(GetScaleIdx());
+    inputParams_.scaleDtype = scaleDesc != nullptr ? scaleDesc->GetDataType() : inputParams_.scaleDtype;
+    OP_TILING_CHECK(!(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "X2Scale dtype should be UINT64/INT64, actual is %s",
+                                          ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()),
+                    return false);
+
+    auto quantDesc = context_->GetOptionalInputDesc(GetX3Idx());
+    auto quantDtype = quantDesc != nullptr ? quantDesc->GetDataType() : ge::DT_FLOAT;
+    auto outDtype = context_->GetOutputDesc(0)->GetDataType();
+    inputParams_.cDtype = ge::DT_FLOAT16;
     OP_TILING_CHECK(quantDesc != nullptr && quantDtype != ge::DT_FLOAT,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "quant dtype should be float, actual is %s",
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "X3 dtype should be FLOAT, actual is %s",
                                           ge::TypeUtils::DataTypeToSerialString(quantDtype).c_str()),
                     return false);
-    OP_TILING_CHECK(quantDesc != nullptr && outDtype != ge::DT_INT8,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "out dtype should be int8 when dtype is float, actual is %s",
+
+    OP_TILING_CHECK(!(outDtype == ge::DT_INT8 || outDtype == ge::DT_FLOAT16),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Output dtype should be INT8/FLOAT16, actual is %s",
                                           ge::TypeUtils::DataTypeToSerialString(outDtype).c_str()),
                     return false);
+
+    OP_TILING_CHECK(
+        quantDesc != nullptr && outDtype != ge::DT_INT8,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Out dtype should be INT8 when X3 is not null, actual is %s",
+                              ge::TypeUtils::DataTypeToSerialString(outDtype).c_str()),
+        return false);
 
     SetFormat();
     return true;
@@ -167,7 +168,7 @@ bool FusedQuantMatMulSwigluTiling::AnalyzeInputs()
 {
     auto x1Shape = GetX1Shape(GetX1Idx());
     auto x2Shape = GetX2Shape(GetX2Idx());
-    auto biasShape = context_->GetOptionalInputShape(GetBiasIdx());
+
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
     if (!CheckShapeInRangeForMandtoryInputs(x1ShapeLen, x2ShapeLen)) {
@@ -175,23 +176,21 @@ bool FusedQuantMatMulSwigluTiling::AnalyzeInputs()
     }
 
     OP_TILING_CHECK(x2ShapeLen != 3 || x2Shape.GetDim(0) != 2,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "fqmm swiglu x2 ori shape should be like (2, k, n) or (2, n, k)"),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "fqmm swiglu x2 ori shape should be like (2, k, n) "),
                     return false);
-
-    OP_TILING_CHECK(biasShape != nullptr,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "fqmm swiglu bias should not be set"),
-                    return false);
-
-    inputParams_.hasBias = biasShape != nullptr;
 
     auto x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
     auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
     auto x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
     auto x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
-    const std::vector<int64_t> dimValueOfMKN = {x1Inner, x1Outer, x2Inner, x2Outer};
-    inputParams_.mSize = static_cast<uint64_t>(inputParams_.transA ? x1Inner : x1Outer);
-    inputParams_.kSize = static_cast<uint64_t>(inputParams_.transA ? x1Outer : x1Inner);
-    inputParams_.nSize = static_cast<uint64_t>(inputParams_.transB ? x2Outer : x2Inner);
+    inputParams_.mSize = static_cast<uint64_t>(x1Outer);
+    inputParams_.kSize = static_cast<uint64_t>(x1Inner);
+    inputParams_.nSize = static_cast<uint64_t>(x2Inner);
+    OP_TILING_CHECK(inputParams_.kSize != static_cast<uint64_t>(x2Outer),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "The K dimension of x1[%lu] is not equal to the K dimension of x2[%lu].",
+                                          inputParams_.kSize, static_cast<uint64_t>(x2Outer)),
+                    return false);
 
     for (size_t dim_idx = 0; dim_idx < x1ShapeLen - LAST_SECOND_DIM_INDEX; dim_idx++) {
         inputParams_.mSize *= x1Shape.GetDim(dim_idx);
@@ -199,7 +198,7 @@ bool FusedQuantMatMulSwigluTiling::AnalyzeInputs()
 
     bool isInWhiteList = false;
     size_t whiteListNum = sizeof(shapeInputWhiteList) / sizeof(shapeInputWhiteList[0]);
-    for (size_t idx  = 0; idx < whiteListNum; idx++) {
+    for (size_t idx = 0; idx < whiteListNum; idx++) {
         if (inputParams_.mSize == shapeInputWhiteList[idx][WHITE_SHAPE_M] &&
             inputParams_.kSize == shapeInputWhiteList[idx][WHITE_SHAPE_K] &&
             inputParams_.nSize == shapeInputWhiteList[idx][WHITE_SHAPE_N]) {
@@ -209,7 +208,40 @@ bool FusedQuantMatMulSwigluTiling::AnalyzeInputs()
     }
     OP_TILING_CHECK(isInWhiteList != true,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "shape m:%lu k:%lu n:%lu is not in white list",
-                    inputParams_.mSize, inputParams_.kSize, inputParams_.nSize), return false);
+                                          inputParams_.mSize, inputParams_.kSize, inputParams_.nSize),
+                    return false);
+
+    auto scaleShape = context_->GetOptionalInputShape(GetScaleIdx());
+    OP_TILING_CHECK(!scaleShape,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The x2 scale of FusedQuantMatMul can not be null."),
+                    return false);
+
+    // scaleShape必须是2D
+    OP_TILING_CHECK(scaleShape->GetStorageShape().GetDimNum() != SWIGLU_X2_SCALE_DIM_NUM,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The x2Scale dimension value must be 2, but it is %zu.",
+                                          scaleShape->GetStorageShape().GetDimNum()),
+                    return false);
+
+    // scaleShape必须是(2,n)
+    OP_TILING_CHECK(
+        (static_cast<uint64_t>(scaleShape->GetStorageShape().GetDim(0)) != SWIGLU_X2_SCALE_FIRST_DIM ||
+         static_cast<uint64_t>(scaleShape->GetStorageShape().GetDim(1)) != inputParams_.nSize),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "The x2Scale shape must be (2, n[%lu]), but it is(%ld, %ld).",
+                              inputParams_.nSize, scaleShape->GetStorageShape().GetDim(0),
+                              scaleShape->GetStorageShape().GetDim(1)),
+        return false);
+
+    // x1 must use ND format.
+    OP_TILING_CHECK(inputParams_.aFormat != ge::FORMAT_ND,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input x1 format should be ND, actual is %s.",
+                                          ge::TypeUtils::FormatToSerialString(inputParams_.aFormat).c_str()),
+                    return false);
+
+    // x2 must use NZ format.
+    OP_TILING_CHECK(inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input x2 format should be NZ, actual is %s.",
+                                          ge::TypeUtils::FormatToSerialString(inputParams_.bFormat).c_str()),
+                    return false);
 
     return true;
 }
@@ -218,9 +250,12 @@ ge::graphStatus FusedQuantMatMulSwigluTiling::InitTilingData()
 {
     matmul_tiling::MultiCoreMatmulTiling mm_;
     uint64_t halfL1 = compileInfo_.l1Size >> 1;
-    auto aFormat = inputParams_.aFormat == ge::FORMAT_ND ? matmul_tiling::CubeFormat::ND : matmul_tiling::CubeFormat::NZ;
-    auto bFormat = inputParams_.bFormat == ge::FORMAT_ND ? matmul_tiling::CubeFormat::ND : matmul_tiling::CubeFormat::NZ;
-    auto cFormat = inputParams_.cFormat == ge::FORMAT_ND ? matmul_tiling::CubeFormat::ND : matmul_tiling::CubeFormat::NZ;
+    auto aFormat = inputParams_.aFormat == ge::FORMAT_ND ? matmul_tiling::CubeFormat::ND :
+                                                           matmul_tiling::CubeFormat::NZ;
+    auto bFormat = inputParams_.bFormat == ge::FORMAT_ND ? matmul_tiling::CubeFormat::ND :
+                                                           matmul_tiling::CubeFormat::NZ;
+    auto cFormat = inputParams_.cFormat == ge::FORMAT_ND ? matmul_tiling::CubeFormat::ND :
+                                                           matmul_tiling::CubeFormat::NZ;
 
     mm_.SetOrgShape(inputParams_.mSize, inputParams_.nSize, inputParams_.kSize);
     mm_.SetShape(basicTiling_.baseM, basicTiling_.baseN, inputParams_.kSize);
@@ -234,7 +269,8 @@ ge::graphStatus FusedQuantMatMulSwigluTiling::InitTilingData()
         mm_.SetBias(false);
     }
 
-    /* 预留L1给B矩阵和反量化参数，考虑到载入太多A头开销会比较大，按一半的L1支持，非全载预埋，暂不支持(当前典型场景刚好使用512K) */
+    /* 预留L1给B矩阵和反量化参数，考虑到载入太多A头开销会比较大，按一半的L1支持，非全载预埋，暂不支持(当前典型场景刚好使用512K)
+     */
     if (inputParams_.kSize * basicTiling_.baseM * 1 <= halfL1) {
         tilingData.baseParams.set_isFullLoadA(1);
         mm_.SetAType(matmul_tiling::TPosition::A1, aFormat, DTYPE_MAP[inputParams_.aDtype], inputParams_.transA);
@@ -293,6 +329,7 @@ void FusedQuantMatMulSwigluTiling::SetBaseBlockTiling()
     nLoops = basicTiling_.usedCoreNum / mLoops;
     singleCoreN = ops::CeilDiv(inputParams_.nSize, nLoops);
     singleCoreN = ops::CeilAlign(singleCoreN, static_cast<uint64_t>(ALIGN_N));
+    nLoops = ops::CeilDiv(inputParams_.nSize, singleCoreN);
     while (baseN > MIN_SHAPE_N && baseN > singleCoreN) {
         baseN = baseN >> 1;
     }
@@ -323,20 +360,20 @@ ge::graphStatus FusedQuantMatMulSwigluTiling::DoOpTiling()
 
 void FusedQuantMatMulSwigluTiling::PrintBaseParamsTilingData()
 {
-    FusedQuantMatmulSwigluBaseParams &tiling = tilingData.baseParams;
+    FusedQuantMatmulSwigluBaseParams& tiling = tilingData.baseParams;
     std::stringstream ss;
 
-    ss << " isFullLoadA: " << tiling.get_isFullLoadA()
-       << " isDeqQuant: " << tiling.get_isDeqQuant() << " isQuant: " << tiling.get_isQuant()
-       << " singleCoreM: " << tiling.get_singleCoreM() << " singleCoreN: " << tiling.get_singleCoreN()
-       << " mLoops: " << tiling.get_mLoops() << " nLoops: " << tiling.get_nLoops()
-       << " singleMTail: " << tiling.get_singleMTail() << " singleNTail: " << tiling.get_singleNTail();
+    ss << " isFullLoadA: " << tiling.get_isFullLoadA() << " isDeqQuant: " << tiling.get_isDeqQuant()
+       << " isQuant: " << tiling.get_isQuant() << " singleCoreM: " << tiling.get_singleCoreM()
+       << " singleCoreN: " << tiling.get_singleCoreN() << " mLoops: " << tiling.get_mLoops()
+       << " nLoops: " << tiling.get_nLoops() << " singleMTail: " << tiling.get_singleMTail()
+       << " singleNTail: " << tiling.get_singleNTail();
     OPS_LOG_D(inputParams_.opName, "base params tiling: %s", ss.str().c_str());
 }
 
 void FusedQuantMatMulSwigluTiling::PrintMatmulTilingData()
 {
-    optiling::TCubeTiling &tiling = tilingData.mmTilingData;
+    optiling::TCubeTiling& tiling = tilingData.mmTilingData;
     std::stringstream ss;
 
     ss << " usedCoreNum: " << tiling.get_usedCoreNum() << " M: " << tiling.get_M() << " N: " << tiling.get_N()
@@ -370,12 +407,12 @@ ge::graphStatus FusedQuantMatMulSwigluTiling::PostTiling()
 
     OP_TILING_CHECK(tilingData.GetDataSize() % sizeof(uint64_t) != 0,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "tiling data size[%zu] is not aligned to 8",
-                                                tilingData.GetDataSize()),
+                                          tilingData.GetDataSize()),
                     return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(tilingData.GetDataSize() > context_->GetRawTilingData()->GetCapacity(),
                     CUBE_INNER_ERR_REPORT(context_, "actual tiling data size %zu > context tiling data size %zu",
-                                                tilingData.GetDataSize(), context_->GetRawTilingData()->GetCapacity()),
+                                          tilingData.GetDataSize(), context_->GetRawTilingData()->GetCapacity()),
                     return ge::GRAPH_FAILED);
 
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
@@ -383,4 +420,4 @@ ge::graphStatus FusedQuantMatMulSwigluTiling::PostTiling()
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
-}  // namespace optiling
+} // namespace optiling

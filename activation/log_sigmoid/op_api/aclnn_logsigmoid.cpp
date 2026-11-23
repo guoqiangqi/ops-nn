@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -15,31 +15,32 @@
 
 #include "aclnn_logsigmoid.h"
 #include "opdev/op_dfx.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "logsigmoid.h"
 #include "aclnn_kernels/reshape.h"
-#include "op_api/level2_base_caculation.h"
+#include "op_api/level2_base_caculation_nn.h"
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> SELF_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> SELF_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                            op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<op::DataType> ASCENDBF16_INPUT_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                           op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<op::DataType> OUT_BF16_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-inline static aclIntArray* GetTensorShape(const aclTensor* x, aclOpExecutor* executor) {
+inline static aclIntArray* GetTensorShape(const aclTensor* x, aclOpExecutor* executor)
+{
     auto shape = x->GetViewShape();
     size_t dimSize = x->GetViewShape().GetDimNum();
 

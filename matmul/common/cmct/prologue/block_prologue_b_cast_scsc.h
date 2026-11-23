@@ -43,7 +43,7 @@ using Cmct::Gemm::_32;
 using Cmct::Gemm::Get;
 using Cmct::Gemm::GetTile;
 using Cmct::Gemm::Min;
-namespace MicroAPI = AscendC::MicroAPI;
+namespace Reg = AscendC::Reg;
 
 template <class InType, class OutType, class BiasType, class TileShapeL1>
 class BlockPrologue<BCastScsc, InType, OutType, BiasType, TileShapeL1> {
@@ -75,9 +75,8 @@ public:
     };
 
     template <class TensorB, class TensorBias, class ActualBlockShape>
-    __aicore__ inline void operator()(
-        const TensorB& bGlobal, const TensorBias& biasGlobal, const ActualBlockShape& actualBlockShape,
-        const Params& params)
+    __aicore__ inline void operator()(const TensorB& bGlobal, const TensorBias& biasGlobal,
+                                      const ActualBlockShape& actualBlockShape, const Params& params)
     {
         nL1Len_ = Get<1>(actualBlockShape);
         ComputeBiasUbParams();
@@ -91,12 +90,11 @@ public:
                 auto tileShape = MakeShape(
                     MakeShape(_16{}, static_cast<uint64_t>(CeilDiv(static_cast<uint64_t>(nL1Len_), 16UL))),
                     MakeShape(_32{}, static_cast<uint64_t>(CeilDiv(static_cast<uint64_t>(kL1Len_), 32UL))));
-                tensorBlockB =
-                    GetTile(bGlobal, MakeCoord(MakeCoord(_, _), MakeCoord(_, CeilDiv(kGmOffset_, 32UL))), tileShape);
+                tensorBlockB = GetTile(bGlobal, MakeCoord(MakeCoord(_, _), MakeCoord(_, CeilDiv(kGmOffset_, 32UL))),
+                                       tileShape);
             } else {
-                tensorBlockB = GetTile(
-                    bGlobal, MakeCoord(0, kGmOffset_),
-                    MakeShape(static_cast<uint64_t>(nL1Len_), static_cast<uint64_t>(kL1Len_)));
+                tensorBlockB = GetTile(bGlobal, MakeCoord(0, kGmOffset_),
+                                       MakeShape(static_cast<uint64_t>(nL1Len_), static_cast<uint64_t>(kL1Len_)));
             }
             nUbLen_ = nL1Len_;
             kUbLen_ = kL1Len_;
@@ -143,21 +141,25 @@ public:
         if (likely(l1BufNum_ == QUADRUPLE_BUFFER)) {
             if constexpr (weightNz) {
                 vecWeightInLen_ = (l1BufNum_ * nUbSize_ * kUbSize_) >> INT4_DTYPE_PARAM;
-                vecWeightOutLen_ = l1BufNum_ * CeilAlign(nUbSize_, BLOCK_CUBE) * CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
+                vecWeightOutLen_ = l1BufNum_ * CeilAlign(nUbSize_, BLOCK_CUBE) *
+                                   CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
             } else {
                 vecWeightInLen_ = (l1BufNum_ * (nUbSize_ * CeilAlign(kUbSize_, OFFSET_64))) >> INT4_DTYPE_PARAM;
                 vecWeightOutLen_ = l1BufNum_ * (CeilAlign(nUbSize_, BLOCK_CUBE) + 1) *
-                                   CeilAlign(CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE)), static_cast<int32_t>(K_ALIGN_SIZE));
+                                   CeilAlign(CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE)),
+                                             static_cast<int32_t>(K_ALIGN_SIZE));
             }
         } else {
             if constexpr (weightNz) {
                 vecWeightInLen_ = (nUbSize_ * kUbSize_) >> INT4_DTYPE_PARAM;
-                vecWeightOutLen_ = CeilAlign(nUbSize_, BLOCK_CUBE) * CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
+                vecWeightOutLen_ = CeilAlign(nUbSize_, BLOCK_CUBE) *
+                                   CeilAlign(kUbSize_, static_cast<int32_t>(K_ALIGN_SIZE));
             } else {
                 vecBufNum_ = Min(l1BufNum_, DOUBLE_BUFFER);
                 vecWeightInLen_ = (vecBufNum_ * (nUbSize_ * CeilAlign(kUbSize_, OFFSET_64))) >> INT4_DTYPE_PARAM;
                 vecWeightOutLen_ = vecBufNum_ * (CeilAlign(nUbSize_, BLOCK_CUBE) + 1) *
-                                   CeilAlign(CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE)), static_cast<int32_t>(K_ALIGN_SIZE));
+                                   CeilAlign(CeilAlign(kUbSize_, static_cast<int32_t>(ONE_BLK_SIZE)),
+                                             static_cast<int32_t>(K_ALIGN_SIZE));
             }
         }
         weightOutUb_ = AscendC::LocalTensor<ElementOut>(AscendC::TPosition::VECCALC, 0, vecWeightOutLen_);
@@ -245,15 +247,9 @@ private:
         __ubuf__ ElementBias* biasOutUbAddr;
     };
 
-    __aicore__ inline void WaitForCube()
-    {
-        CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
-    }
+    __aicore__ inline void WaitForCube() { CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG); }
 
-    __aicore__ inline void NotifyCube()
-    {
-        CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(1);
-    }
+    __aicore__ inline void NotifyCube() { CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(1); }
 
     template <class TensorB, class TensorBias>
     __aicore__ inline void VectorProcess(const TensorB& tensorBlockB, const TensorBias& tensorBias)
@@ -311,10 +307,9 @@ private:
     template <class TensorB, class TensorBias>
     __aicore__ inline void ProcessL1NK4Buffer(const TensorB& bGlobal, const TensorBias& biasGlobal)
     {
-        int64_t l1Offset =
-            (l1BufIdx_ & 0x1) *
-                Cmct::Gemm::Max(L1_BUFFER_HALF_SIZE / sizeof(ElementOut), DOUBLE_BUFFER * bL1Size_ + aL1Size_) +
-            ((l1BufIdx_ & 0x2) > 1) * bL1Size_;
+        int64_t l1Offset = (l1BufIdx_ & 0x1) * Cmct::Gemm::Max(L1_BUFFER_HALF_SIZE / sizeof(ElementOut),
+                                                               DOUBLE_BUFFER * bL1Size_ + aL1Size_) +
+                           ((l1BufIdx_ & 0x2) > 1) * bL1Size_;
         l1Offset += nL1Offset_ * ONE_BLK_SIZE + kL1Offset_ * CeilAlign(nL1Len_, BLOCK_CUBE);
         ProcessL1(bGlobal, biasGlobal, l1Offset);
     }
@@ -376,7 +371,7 @@ private:
         if constexpr (weightNz) {
             int64_t nAlignSize = CeilAlign(nSize_, static_cast<uint64_t>(BLOCK_CUBE));
             int64_t nUbAlignSize = CeilAlign(nUbLen_, BLOCK_CUBE);
-            intriParams.blockCount = kUbLen_ / C0_SIZE_B8;
+            intriParams.blockCount = CeilDiv(kUbLen_, C0_SIZE_B8);
             intriParams.blockLen = nUbAlignSize * C0_SIZE_B8;
             intriParams.srcStride = (nAlignSize - nUbAlignSize) * C0_SIZE_B8;
         } else {
@@ -385,7 +380,7 @@ private:
             intriParams.srcStride = kSize_ - kUbLen_;
         }
         if constexpr (IsSameType<ElementIn, int4b_t>::value || IsSameType<ElementIn, fp4x2_e2m1_t>::value ||
-            IsSameType<ElementIn, fp4x2_e1m2_t>::value) {
+                      IsSameType<ElementIn, fp4x2_e1m2_t>::value) {
             intriParams.blockLen = intriParams.blockLen >> INT4_DTYPE_PARAM;
             intriParams.srcStride = intriParams.srcStride >> INT4_DTYPE_PARAM;
             intriParams.dstStride = intriParams.dstStride >> INT4_DTYPE_PARAM;
@@ -394,12 +389,11 @@ private:
         AscendC::GlobalTensor<ElementIn> srcTensor;
         srcTensor.SetGlobalBuffer(bGlobal.address_);
         if constexpr (weightNz) {
-            DataCopyPad(
-                weightInUb_[weightInOffset], srcTensor[kL1Offset_ * nSize_ + nL1Offset_ * C0_SIZE_B8], intriParams,
-                padParams);
+            DataCopyPad(weightInUb_[weightInOffset], srcTensor[kL1Offset_ * nSize_ + nL1Offset_ * C0_SIZE_B8],
+                        intriParams, padParams);
         } else {
-            DataCopyPad(
-                weightInUb_[weightInOffset], srcTensor[nL1Offset_ * kSize_ + kL1Offset_], intriParams, padParams);
+            DataCopyPad(weightInUb_[weightInOffset], srcTensor[nL1Offset_ * kSize_ + kL1Offset_], intriParams,
+                        padParams);
         }
     }
 
@@ -422,7 +416,9 @@ private:
         AscendC::DataCopyParams params;
         if constexpr (weightNz) {
             params.blockLen = BLOCK_NUM_REG;
-            params.blockCount = CeilAlign(nUbLen_, BLOCK_CUBE) * kUbLen_ * sizeof(ElementOut) / VECTOR_REG_WIDTH;
+            params.blockCount = CeilAlign(nUbLen_, BLOCK_CUBE) *
+                                CeilAlign(kUbLen_, static_cast<int32_t>(ONE_BLK_SIZE)) * sizeof(ElementOut) /
+                                VECTOR_REG_WIDTH;
             params.srcStride = (l1BufNum_ - 1) * BLOCK_NUM_REG;
             params.dstStride = 0;
             DataCopy(l1Local_[l1Offset], ubLocal, params);
@@ -442,9 +438,9 @@ private:
         }
 
         // l1Local_原始数据类型为B8, biasL1Offset以B计，跳过前面weight所占的L1空间
-        uint64_t biasL1Offset =
-            (l1BufIdx_ & 0x1) * L1_BUFFER_HALF_SIZE + CeilDiv(l1BufNum_, DOUBLE_BUFFER) * bL1Size_ +
-            ((l1BufIdx_ & 0x2) > 1) * CeilAlign(nL1Size_, static_cast<uint64_t>(BLOCK_CUBE)) * sizeof(ElementBias);
+        uint64_t biasL1Offset = (l1BufIdx_ & 0x1) * L1_BUFFER_HALF_SIZE + CeilDiv(l1BufNum_, DOUBLE_BUFFER) * bL1Size_ +
+                                ((l1BufIdx_ & 0x2) > 1) * CeilAlign(nL1Size_, static_cast<uint64_t>(BLOCK_CUBE)) *
+                                    sizeof(ElementBias);
         if (likely(l1BufNum_ == QUADRUPLE_BUFFER) && GetSubBlockIdx() == 1) {
             biasL1Offset += BIAS_SPLIT_N_L1_SIZE * sizeof(ElementBias);
         }
@@ -453,9 +449,8 @@ private:
         params.blockCount = 1;
         params.srcStride = 0;
         params.dstStride = 0;
-        DataCopy(
-            l1Local_[biasL1Offset].template ReinterpretCast<ElementBias>(),
-            biasOutUb_[ubBufIdx_ * vecBiasLen_ / l1BufNum_], params);
+        DataCopy(l1Local_[biasL1Offset].template ReinterpretCast<ElementBias>(),
+                 biasOutUb_[ubBufIdx_ * vecBiasLen_ / l1BufNum_], params);
     }
 
     __aicore__ inline void AntiQuantComputeNormal(const VfParamsBias& biasParams)
@@ -466,11 +461,13 @@ private:
         wParams.dataBlockStride = CeilAlign(nUbLen_, BLOCK_CUBE) + 1;
         wParams.repeatStride = wParams.dataBlockStride * BLOCK_CUBE;
         wParams.outDimOffset = ONE_BLOCK_SIZE - wParams.innerExtend * wParams.repeatStride * ONE_BLOCK_SIZE;
-        wParams.maskB8Tail0 = Min(kUbLen_ % VECTOR_REG_WIDTH_FOR_4BITS, static_cast<int32_t>(VECTOR_REG_WIDTH)) +
-                              kUbLen_ / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
-        wParams.maskB8Tail1 =
-            Cmct::Gemm::Max(kUbLen_ % VECTOR_REG_WIDTH_FOR_4BITS - static_cast<int32_t>(VECTOR_REG_WIDTH), 0) +
-            kUbLen_ / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
+        int32_t kUbLenAlign = CeilAlign(kUbLen_, static_cast<int32_t>(ONE_BLOCK_SIZE));
+        wParams.maskB8Tail0 = Min(kUbLenAlign % VECTOR_REG_WIDTH_FOR_4BITS, static_cast<int32_t>(VECTOR_REG_WIDTH)) +
+                              kUbLenAlign / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
+        wParams.maskB8Tail1 = Cmct::Gemm::Max(
+                                  kUbLenAlign % VECTOR_REG_WIDTH_FOR_4BITS - static_cast<int32_t>(VECTOR_REG_WIDTH),
+                                  0) +
+                              kUbLenAlign / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
         wParams.weightInUbBaseAddr = weightInUbBaseAddr_;
         wParams.weightOutUbAddr = weightOutUbAddr_;
         wParams.weightOutUbAddr1 = weightOutUbAddr1_;
@@ -483,17 +480,16 @@ private:
 
     __simd_callee__ inline void RegBiasCompute(const VfParamsBias biasParams)
     {
-        MicroAPI::RegTensor<ElementBias> biasVreg, factorVreg;
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<ElementBias, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Duplicate<ElementBias, MicroAPI::MaskMergeMode::ZEROING>(factorVreg, BIAS_REDUCE_FACTOR, maskAll);
+        Reg::RegTensor<ElementBias> biasVreg, factorVreg;
+        Reg::MaskReg maskAll = Reg::CreateMask<ElementBias, Reg::MaskPattern::ALL>();
+        Reg::Duplicate<ElementBias, Reg::MaskMergeMode::ZEROING>(factorVreg, BIAS_REDUCE_FACTOR, maskAll);
 
         for (uint16_t nLoopIdx = 0; nLoopIdx < biasParams.biasLoopNum; ++nLoopIdx) {
-            MicroAPI::AddrReg biasAreg = MicroAPI::CreateAddrReg<ElementBias>(nLoopIdx, VEC_MAX_ELEM_B16);
-            MicroAPI::LoadAlign<ElementBias, MicroAPI::LoadDist::DIST_NORM>(
-                biasVreg, biasParams.biasInUbBaseAddr, biasAreg);
-            MicroAPI::Mul(biasVreg, biasVreg, factorVreg, maskAll);
-            MicroAPI::StoreAlign<ElementBias, MicroAPI::StoreDist::DIST_NORM_B16>(
-                biasParams.biasOutUbAddr, biasVreg, biasAreg, maskAll);
+            Reg::AddrReg biasAreg = Reg::CreateAddrReg<ElementBias>(nLoopIdx, VEC_MAX_ELEM_B16);
+            Reg::LoadAlign<ElementBias, Reg::LoadDist::DIST_NORM>(biasVreg, biasParams.biasInUbBaseAddr, biasAreg);
+            Reg::Mul(biasVreg, biasVreg, factorVreg, maskAll);
+            Reg::StoreAlign<ElementBias, Reg::StoreDist::DIST_NORM_B16>(biasParams.biasOutUbAddr, biasVreg, biasAreg,
+                                                                        maskAll);
         }
     }
 
@@ -505,43 +501,41 @@ private:
         }
         __ubuf__ ElementOut* weightOutUbAddr = wParams.weightOutUbAddr;
         __ubuf__ ElementOut* weightOutUbAddr1 = wParams.weightOutUbAddr1;
-        MicroAPI::RegTensor<uint8_t> wDIntlv0, wDIntlv1, wLoad0, sAnd0, sAnd1, wShr, wShl, s1, wOr0, wOr1, wdup1, wdup4;
-        MicroAPI::RegTensor<int8_t> wdup0, wdup2, wdup3;
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Duplicate<int8_t, MicroAPI::MaskMergeMode::ZEROING>(wdup0, DUP_CONFIG_2, preg);
-        MicroAPI::Duplicate<uint8_t, MicroAPI::MaskMergeMode::ZEROING>(wdup1, DUP_CONFIG_MODE_1C, preg);
-        MicroAPI::Duplicate<int8_t, MicroAPI::MaskMergeMode::ZEROING>(wdup2, DUP_CONFIG_2, preg);
-        MicroAPI::Duplicate<int8_t, MicroAPI::MaskMergeMode::ZEROING>(wdup3, DUP_CONFIG_4, preg);
-        MicroAPI::Duplicate<uint8_t, MicroAPI::MaskMergeMode::ZEROING>(wdup4, DUP_FLAG_80, preg);
+        Reg::RegTensor<uint8_t> wDIntlv0, wDIntlv1, wLoad0, sAnd0, sAnd1, wShr, wShl, s1, wOr0, wOr1, wdup1, wdup4;
+        Reg::RegTensor<int8_t> wdup0, wdup2, wdup3;
+        Reg::MaskReg preg = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
+        Reg::Duplicate<int8_t, Reg::MaskMergeMode::ZEROING>(wdup0, DUP_CONFIG_2, preg);
+        Reg::Duplicate<uint8_t, Reg::MaskMergeMode::ZEROING>(wdup1, DUP_CONFIG_MODE_1C, preg);
+        Reg::Duplicate<int8_t, Reg::MaskMergeMode::ZEROING>(wdup2, DUP_CONFIG_2, preg);
+        Reg::Duplicate<int8_t, Reg::MaskMergeMode::ZEROING>(wdup3, DUP_CONFIG_4, preg);
+        Reg::Duplicate<uint8_t, Reg::MaskMergeMode::ZEROING>(wdup4, DUP_FLAG_80, preg);
         // 一次处理一个N轴
         for (uint16_t outIdx = 0; outIdx < wParams.outExtend; ++outIdx) {
             uint32_t maskWeight0Tmp = wParams.maskB8Tail0;
             uint32_t maskWeight1Tmp = wParams.maskB8Tail1;
             for (uint16_t repeatIdx = 0; repeatIdx < wParams.innerExtend; ++repeatIdx) {
-                MicroAPI::MaskReg MaskRegB8Tail0 = MicroAPI::UpdateMask<uint8_t>(maskWeight0Tmp);
-                MicroAPI::MaskReg MaskRegB8Tail1 = MicroAPI::UpdateMask<uint8_t>(maskWeight1Tmp);
-                MicroAPI::AddrReg aregWeightB8 =
-                    MicroAPI::CreateAddrReg<uint8_t>(outIdx, CeilAlign(kUbLen_, static_cast<int32_t>(K_ALIGN_SIZE)) >> 1, repeatIdx, VEC_MAX_ELEM_B8);
-                MicroAPI::LoadAlign(wLoad0, (__ubuf__ uint8_t*&)wParams.weightInUbBaseAddr, aregWeightB8);
+                Reg::MaskReg MaskRegB8Tail0 = Reg::UpdateMask<uint8_t>(maskWeight0Tmp);
+                Reg::MaskReg MaskRegB8Tail1 = Reg::UpdateMask<uint8_t>(maskWeight1Tmp);
+                Reg::AddrReg aregWeightB8 = Reg::CreateAddrReg<uint8_t>(
+                    outIdx, CeilAlign(kUbLen_, static_cast<int32_t>(K_ALIGN_SIZE)) >> 1, repeatIdx, VEC_MAX_ELEM_B8);
+                Reg::LoadAlign(wLoad0, (__ubuf__ uint8_t*&)wParams.weightInUbBaseAddr, aregWeightB8);
                 // 提取E/M
-                MicroAPI::ShiftRight(wShr, wLoad0, wdup0, preg); // vr1
-                MicroAPI::And(wShr, wShr, wdup1, preg);          // vr1
-                MicroAPI::ShiftLeft(wShl, wLoad0, wdup2, preg);  // vr2
-                MicroAPI::And(wShl, wShl, wdup1, preg);          // vr2
+                Reg::ShiftRight(wShr, wLoad0, wdup0, preg); // vr1
+                Reg::And(wShr, wShr, wdup1, preg);          // vr1
+                Reg::ShiftLeft(wShl, wLoad0, wdup2, preg);  // vr2
+                Reg::And(wShl, wShl, wdup1, preg);          // vr2
                 // 提取S
-                MicroAPI::ShiftLeft(s1, wLoad0, wdup3, preg); // vr3
-                MicroAPI::And(sAnd0, s1, wdup4, preg);        // vr3
-                MicroAPI::And(sAnd1, wLoad0, wdup4, preg);    // vr4
+                Reg::ShiftLeft(s1, wLoad0, wdup3, preg); // vr3
+                Reg::And(sAnd0, s1, wdup4, preg);        // vr3
+                Reg::And(sAnd1, wLoad0, wdup4, preg);    // vr4
                 // 合并S/E/M
-                MicroAPI::Or(wOr0, wShr, sAnd1, preg); // odd
-                MicroAPI::Or(wOr1, wShl, sAnd0, preg); // even
-                MicroAPI::Interleave(wDIntlv0, wDIntlv1, wOr1, wOr0);
-                MicroAPI::StoreAlign<
-                    uint8_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                Reg::Or(wOr0, wShr, sAnd1, preg); // odd
+                Reg::Or(wOr1, wShl, sAnd0, preg); // even
+                Reg::Interleave(wDIntlv0, wDIntlv1, wOr1, wOr0);
+                Reg::StoreAlign<uint8_t, Reg::DataCopyMode::DATA_BLOCK_COPY, Reg::PostLiteral::POST_MODE_UPDATE>(
                     (__ubuf__ uint8_t*&)weightOutUbAddr, wDIntlv0, wParams.dataBlockStride, wParams.repeatStride,
                     MaskRegB8Tail0);
-                MicroAPI::StoreAlign<
-                    uint8_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                Reg::StoreAlign<uint8_t, Reg::DataCopyMode::DATA_BLOCK_COPY, Reg::PostLiteral::POST_MODE_UPDATE>(
                     (__ubuf__ uint8_t*&)weightOutUbAddr1, wDIntlv1, wParams.dataBlockStride, wParams.repeatStride,
                     MaskRegB8Tail1);
             }
@@ -582,11 +576,11 @@ private:
 
     __aicore__ inline void AntiQuantComputeNKMxNz(const VfParamsBias& biasParams)
     {
-        static_assert(
-            SupportType<ElementIn, fp4x2_e2m1_t, fp4x2_e1m2_t>(), "only support fp4x2_e2m1_t and fp4x2_e1m2_t");
+        static_assert(SupportType<ElementIn, fp4x2_e2m1_t, fp4x2_e1m2_t>(),
+                      "only support fp4x2_e2m1_t and fp4x2_e1m2_t");
         VfParamsNz wParams;
-        wParams.shiftLeftSize =
-            IsSameType<ElementIn, fp4x2_e2m1_t>::value ? E2M1_SHIFT_LEFT_SIZE : E1M2_SHIFT_LEFT_SIZE;
+        wParams.shiftLeftSize = IsSameType<ElementIn, fp4x2_e2m1_t>::value ? E2M1_SHIFT_LEFT_SIZE :
+                                                                             E1M2_SHIFT_LEFT_SIZE;
         wParams.andMask = IsSameType<ElementIn, fp4x2_e2m1_t>::value ? E2M1_AND_MASK : E1M2_AND_MASK;
         wParams.innerExtend = CeilDiv(kUbLen_ * CeilAlign(nUbLen_, BLOCK_CUBE), static_cast<int32_t>(VECTOR_REG_WIDTH));
         wParams.innerDstExtend = VECTOR_REG_WIDTH * l1BufNum_;
@@ -606,25 +600,24 @@ private:
         if constexpr (calcBias) {
             RegBiasCompute(biasParams);
         }
-        MicroAPI::RegTensor<int8_t> wdup0, wdup1, wdup2, wLoad0, wShl, wShr0, wShr1, wSel0, sAnd0;
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::MaskReg pregVsel = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Duplicate<int8_t, MicroAPI::MaskMergeMode::ZEROING>(wdup0, wParams.shiftLeftSize, preg);
-        MicroAPI::Duplicate<int8_t, MicroAPI::MaskMergeMode::ZEROING>(wdup1, SHIFT_RIGHT_SIZE, preg);
-        MicroAPI::Duplicate<int8_t, MicroAPI::MaskMergeMode::ZEROING>(wdup2, wParams.andMask, preg);
+        Reg::RegTensor<int8_t> wdup0, wdup1, wdup2, wLoad0, wShl, wShr0, wShr1, wSel0, sAnd0;
+        Reg::MaskReg preg = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg pregVsel = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        Reg::Duplicate<int8_t, Reg::MaskMergeMode::ZEROING>(wdup0, wParams.shiftLeftSize, preg);
+        Reg::Duplicate<int8_t, Reg::MaskMergeMode::ZEROING>(wdup1, SHIFT_RIGHT_SIZE, preg);
+        Reg::Duplicate<int8_t, Reg::MaskMergeMode::ZEROING>(wdup2, wParams.andMask, preg);
         for (uint16_t repeatIdx = 0; repeatIdx < wParams.innerExtend; ++repeatIdx) {
-            MicroAPI::AddrReg aregWeightB8In = MicroAPI::CreateAddrReg<uint8_t>(repeatIdx, wParams.innerSrcExtend);
-            MicroAPI::AddrReg aregWeightB8Out = MicroAPI::CreateAddrReg<uint8_t>(repeatIdx, wParams.innerDstExtend);
-            MicroAPI::LoadAlign<uint8_t, MicroAPI::LoadDist::DIST_US_B8>(
-                (MicroAPI::RegTensor<uint8_t>&)wLoad0, (__ubuf__ uint8_t*&)wParams.weightInUbBaseAddr, aregWeightB8In);
-            MicroAPI::ShiftRight(wShr0, wLoad0, wdup0, preg);
-            MicroAPI::ShiftLeft(wShl, wLoad0, wdup1, preg);
-            MicroAPI::ShiftRight(wShr1, wShl, wdup0, preg);
-            MicroAPI::Select(wSel0, wShr1, wShr0, pregVsel);
-            MicroAPI::And(sAnd0, wSel0, wdup2, preg);
-            MicroAPI::StoreAlign<uint8_t, MicroAPI::StoreDist::DIST_NORM_B8>(
-                (__ubuf__ uint8_t*&)wParams.weightOutUbAddr, (MicroAPI::RegTensor<uint8_t>&)sAnd0, aregWeightB8Out,
-                preg);
+            Reg::AddrReg aregWeightB8In = Reg::CreateAddrReg<uint8_t>(repeatIdx, wParams.innerSrcExtend);
+            Reg::AddrReg aregWeightB8Out = Reg::CreateAddrReg<uint8_t>(repeatIdx, wParams.innerDstExtend);
+            Reg::LoadAlign<uint8_t, Reg::LoadDist::DIST_US_B8>(
+                (Reg::RegTensor<uint8_t>&)wLoad0, (__ubuf__ uint8_t*&)wParams.weightInUbBaseAddr, aregWeightB8In);
+            Reg::ShiftRight(wShr0, wLoad0, wdup0, preg);
+            Reg::ShiftLeft(wShl, wLoad0, wdup1, preg);
+            Reg::ShiftRight(wShr1, wShl, wdup0, preg);
+            Reg::Select(wSel0, wShr1, wShr0, pregVsel);
+            Reg::And(sAnd0, wSel0, wdup2, preg);
+            Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_NORM_B8>(
+                (__ubuf__ uint8_t*&)wParams.weightOutUbAddr, (Reg::RegTensor<uint8_t>&)sAnd0, aregWeightB8Out, preg);
         }
     }
 
@@ -696,4 +689,3 @@ private:
     static constexpr bool weightNz = Gemm::is_2d_nz_c0_32<decltype(LayoutIn{}.GetStride())>::value;
 };
 } // namespace Cmct::Prologue
-

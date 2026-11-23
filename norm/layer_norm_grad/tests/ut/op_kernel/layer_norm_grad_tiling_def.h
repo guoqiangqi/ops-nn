@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -58,7 +58,7 @@ struct LayerNormGradTilingDataRecompute {
     int32_t backwardNfactor = 0;
     int32_t backwardCacheBufferCountMain = 0;
     int32_t backwardResultCacheIDMain = 0;
-    
+
     int32_t pdxIsRequire = 1;
     int32_t pdgammaIsRequire = 1;
     int32_t pdbetaIsRequire = 1;
@@ -68,7 +68,7 @@ struct LayerNormGradTilingDataRecompute {
 struct LayerNormGradTilingDataGroupedReduceBigM {
     int64_t row = 0;
     int64_t col = 0;
-    
+
     int64_t gammaBetaUsableBlocks = 0;
     int64_t gammaBetaMPerBlock = 0;
     int64_t gammaBetaMReminder = 0;
@@ -123,7 +123,7 @@ struct LayerNormGradTilingDataGroupedReduceBigN {
     int64_t gammaBetaResultCacheID = 0;
     int64_t gammaBetaNfactor = 0;
     int64_t gammaBetaMfactor = 0;
-    
+
     int64_t backwardBlockDim = 0;
     int64_t backwardNPerBlock = 0;
     int64_t backwardNRem = 0;
@@ -153,6 +153,28 @@ struct LayerNormGradTilingDataGroupedReduceBigN {
     float epsilon = 0;
 };
 #pragma pack()
+
+// 与op_host TilingData框架布局一致(自然对齐), pack(1)会使epsilon后缺padding导致与tiling二进制错位
+struct LayerNormGradTilingDataTransposeRegBase {
+    int64_t row = 0;
+    int64_t col = 0;
+    float epsilon = 0;
+    int64_t backwardNAlign = 0;
+    int64_t backwardMAlign = 0;
+    int64_t backwardMPerCore = 0;
+    int64_t backwardUsedCoreNum = 0;
+    int64_t backwardMTailCore = 0;
+    int64_t gammaBetaNAlign = 0;
+    int64_t gammaBetaMAlign = 0;
+    int64_t gammaBetaMPerCore = 0;
+    int64_t gammaBetaUsedCoreNum = 0;
+    int64_t gammaBetaMTailCore = 0;
+    int64_t gammaBetaCacheBufferCount = 0;
+    int64_t gammaBetaMainResultCacheID = 0;
+    int64_t gammaBetaTailResultCacheID = 0;
+    int64_t gammaBetaMainCoreBasicBlock = 0;
+    int64_t gammaBetaTailCoreBasicBlock = 0;
+};
 
 #ifdef __NPU_TILING__
 inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradTilingDataRecompute* const_data)
@@ -196,6 +218,21 @@ inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradTi
 inline void InitTilingData(uint8_t* tiling, LayerNormGradTilingDataGroupedReduceBigN* const_data)
 {
     memcpy(const_data, tiling, sizeof(LayerNormGradTilingDataGroupedReduceBigN));
+}
+#endif
+
+#ifdef __NPU_TILING__
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradTilingDataTransposeRegBase* const_data)
+{
+    const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
+    uint32_t* dst = (uint32_t*)const_data;
+    for (auto i = 0; i < sizeof(LayerNormGradTilingDataTransposeRegBase) / 4; i++)
+        *(dst + i) = *(src + i);
+}
+#else
+inline void InitTilingData(uint8_t* tiling, LayerNormGradTilingDataTransposeRegBase* const_data)
+{
+    memcpy(const_data, tiling, sizeof(LayerNormGradTilingDataTransposeRegBase));
 }
 #endif
 

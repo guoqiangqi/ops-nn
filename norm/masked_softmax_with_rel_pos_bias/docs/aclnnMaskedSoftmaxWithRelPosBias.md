@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -23,7 +33,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMaskedSoftmaxWithRelPosBiasGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaskedSoftmaxWithRelPosBias”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnMaskedSoftmaxWithRelPosBiasGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaskedSoftmaxWithRelPosBias”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnMaskedSoftmaxWithRelPosBiasGetWorkspaceSize(
@@ -56,6 +66,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
   <col style="width: 300px">
   <col style="width: 328px">
   <col style="width: 101px">
+  <col style="width: 120px">
   <col style="width: 146px">
   </colgroup>
   <thead>
@@ -66,6 +77,7 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <th>使用说明</th>
       <th>数据类型</th>
       <th>数据格式</th>
+      <th>维度(shape)</th>
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
@@ -76,16 +88,18 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>shape为4维(B*W, N, S1, S2)或5维(B, W, N, S1, S2)</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>4-5</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>attenMaskOptional</td>
-      <td>输入</td>
-      <td>待计算入参，对应公式中的attenMaskOptional。</td>
-      <td>shape为3维(W, S1, S2)、4维(W, 1, S1, S2)或5维(1, W, 1, S1, S2)</td>
+      <td>可选输入</td>
+      <td>待计算入参，对应公式中的attenMaskOptional；不需要时为空指针。</td>
+      <td>shape为3维(W, S1, S2)、4维(W, 1, S1, S2)或5维(1, W, 1, S1, S2)；允许传nullptr，传nullptr时按无mask计算</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>3-5</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>relativePosBias</td>
@@ -94,39 +108,44 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>shape为3维(N, S1, S2)、4维(1, N, S1, S2)或5维(1, 1, N, S1, S2)</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>3-5</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>scaleValue</td>
       <td>输入</td>
-      <td>待计算入参，对应公式中的scaleValue。</td>
+      <td>待计算入参，对应公式中的scaleValue。须为float32可表示的有限值；NaN/±Inf报错。</td>
       <td>无</td>
       <td>DOUBLE</td>
-      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
     </tr>
     <tr>
       <td>innerPrecisionMode</td>
       <td>输入</td>
-      <td>精度模式参数。</td>
+      <td>精度模式参数。保留字段，当前仅支持取值0。</td>
       <td>无</td>
       <td>INT64</td>
-      <td>ND</td>
+      <td>-</td>
+      <td>-</td>
       <td>-</td>
     </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
       <td>待计算出参，对应公式中的out。</td>
-      <td>shape与x相同。</td>
+      <td>shape与x相同，仅支持连续tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>-</td>
+      <td>4-5</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -140,14 +159,17 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
       <td>-</td>
       <td>-</td>
       <td>-</td>
+      <td>-</td>
     </tr>
   </tbody>
   </table>
 
-  - <term>Atlas 推理系列产品</term>：不支持BFLOAT16。
+  <!-- npu="310p" id7 -->
+  - <term>Atlas推理系列产品</term>：不支持BFLOAT16。
+  <!-- end id7 -->
 
 - **返回值**
-  <p>aclnnStatus：返回状态码，具体参见<a href="../../../docs/zh/context/aclnn返回码.md">aclnn返回码</a>。</p>
+  <p>aclnnStatus：返回状态码，具体参见<a href="../../../docs/zh/context/aclnn_return_code.md">aclnn返回码</a>。</p>
   <p>第一段接口完成入参校验，出现以下场景报错：</p>
   <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
   <col style="width: 319px">
@@ -165,12 +187,17 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x、attenMaskOptional、relativePosBias或out是空指针。</td>
+      <td>传入的x、relativePosBias或out是空指针（attenMaskOptional为可选输入，允许为空指针）。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>输入或输出的数据类型不支持，或数据格式需要布局转换（如FRACTAL_NZ）。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>入参或者出参的数据类型、数据格式或shape不在支持的范围之内。</td>
+      <td>输入或输出的shape不匹配、维度/尺寸越界，或数据类型与x不一致；attenMaskOptional/relativePosBias为空且输出非空。</td>
     </tr>
   </tbody></table>
 
@@ -214,52 +241,76 @@ aclnnStatus aclnnMaskedSoftmaxWithRelPosBias(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
   - aclnnMaskedSoftmaxWithRelPosBias默认确定性实现。
 
-- <term>Atlas 推理系列产品</term>：不支持入参x的最后一个维度S2非32Byte对齐的场景。
+- 数据类型约束：
+  - attenMaskOptional（非空时）、relativePosBias、out的数据类型必须与x一致，不一致时算子报错。
 
-- 需要保证传递给算子的shape所需要的ub空间小于AI处理器版本总ub的大小，该算子所需要的ub空间的总大小minComputeSize如下，其中s2AlignedSize 表示S2对齐32Byte后的结果。
+- Shape约束：
+  - x为4维 (B*W, N, S1, S2) 且提供attenMaskOptional时，mask的W轴须整除D=B*W（D%W==0）。
+
+- 属性值域约束：
+  - scaleValue须为float32可表示的有限值；NaN或 ±Inf报错。
+  - innerPrecisionMode为保留字段，当前仅支持取值0；传入其他值时报错。
+
+- 非连续Tensor支持：
+  - x、attenMaskOptional、relativePosBias支持非连续Tensor。
+  - out必须为连续Tensor；传入非连续Tensor时不保证结果。
+
+- 空tensor约束：
+  - 空tensor不支持；输出为空时接口返回成功但不保证结果；attenMaskOptional或relativePosBias为空且输出非空时报错。
+
+- 数据格式约束：
+  - ACLNN接口按ND布局解释输入/输出；NCHW、NCDHW等与ND同布局的格式可接受。
+
+<!-- npu="310p" id8 -->
+- <term>Atlas推理系列产品</term>：不支持入参x的最后一个维度S2非32Byte对齐的场景。
+<!-- end id8 -->
+
+- 需要保证传递给算子的shape所需要的ub空间小于AI处理器版本总ub的大小，该算子所需要的ub空间的总大小minComputeSize如下，其中s2AlignedSize表示S2对齐32Byte后的结果。
 
   - 对于attenMaskOptional存在的情况：
-    
+
     ```tex
     对于FLOAT类型，公式如下：
-    dtypeSize = 4；
+    dtypeSize = 4;
     xSize = s2AlignedSize * dtypeSize;
-    softMaskMinTmpSize = 288；
+    softMaskMinTmpSize = 288;
     minComputeSize = xSize * 8 + softMaskMinTmpSize;
     对于FLOAT16类型，公式如下：
-    dtypeSize = 2；
+    dtypeSize = 2;
     xSize = s2AlignedSize * dtypeSize;
-    softMaskMinTmpSize = 288；
+    softMaskMinTmpSize = 288;
     minComputeSize = xSize * 16 + softMaskMinTmpSize;
     ```
 
   - 对于attenMaskOptional不存在的情况：
-    
+
     ```tex
     对于FLOAT类型，公式如下：
-    dtypeSize = 4；
+    dtypeSize = 4;
     xSize = s2AlignedSize * dtypeSize;
-    softMaskMinTmpSize = 288；
-    minComputeSize = xSize * 6 + softMaskMinTmpSize；
+    softMaskMinTmpSize = 288;
+    minComputeSize = xSize * 6 + softMaskMinTmpSize;
     对于FLOAT16类型，公式如下：
-    dtypeSize = 2；
+    dtypeSize = 2;
     xSize = s2AlignedSize * dtypeSize;
-    softMaskMinTmpSize = 288；
+    softMaskMinTmpSize = 288;
     minComputeSize = xSize* 12 + softMaskMinTmpSize;
     ```
 
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：如果为BFLOAT16类型，其与FLOAT16类型的公式保持一致。
+  <!-- npu="A3,910b" id9 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：如果为BFLOAT16类型，其与FLOAT16类型的公式保持一致。
+  <!-- end id9 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -359,7 +410,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
 
@@ -392,7 +443,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(x);
   aclDestroyTensor(attenMaskOptional);
   aclDestroyTensor(relativePosBias);

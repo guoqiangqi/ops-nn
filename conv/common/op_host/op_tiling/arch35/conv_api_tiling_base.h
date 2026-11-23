@@ -30,16 +30,14 @@ const std::vector<std::vector<ConvDtype>> CONV_SUPPORTED_TYPES_WITH_BIAS = {
     {ConvDtype::INT8, ConvDtype::INT8, ConvDtype::FLOAT32, ConvDtype::FLOAT16},
     {ConvDtype::INT8, ConvDtype::INT8, ConvDtype::FLOAT16, ConvDtype::FLOAT16},
     {ConvDtype::INT8, ConvDtype::INT8, ConvDtype::FLOAT32, ConvDtype::BFLOAT16},
-    {ConvDtype::INT8, ConvDtype::INT8, ConvDtype::BFLOAT16, ConvDtype::BFLOAT16}
-};
+    {ConvDtype::INT8, ConvDtype::INT8, ConvDtype::BFLOAT16, ConvDtype::BFLOAT16}};
 
 // [fmap, weight, output]
 const std::vector<std::vector<ConvDtype>> CONV_SUPPORTED_TYPES_WITHOUT_BIAS = {
     {ConvDtype::FLOAT16, ConvDtype::FLOAT16, ConvDtype::FLOAT16},
     {ConvDtype::FLOAT32, ConvDtype::FLOAT32, ConvDtype::FLOAT32},
     {ConvDtype::BFLOAT16, ConvDtype::BFLOAT16, ConvDtype::BFLOAT16},
-    {ConvDtype::HIFLOAT8, ConvDtype::HIFLOAT8, ConvDtype::HIFLOAT8}
-};
+    {ConvDtype::HIFLOAT8, ConvDtype::HIFLOAT8, ConvDtype::HIFLOAT8}};
 
 // [fmap, weight, bias, output]
 const std::vector<std::vector<ConvDtype>> EXTENDCONV_QUANTCONV_SUPPORTED_TYPES_WITH_BIAS = {
@@ -56,8 +54,7 @@ const std::vector<std::vector<ConvDtype>> EXTENDCONV_QUANTCONV_SUPPORTED_TYPES_W
     {ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT32, ConvDtype::BFLOAT16},
     {ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT32, ConvDtype::FLOAT8_E4M3FN},
     {ConvDtype::FLOAT16, ConvDtype::INT8, ConvDtype::INT32, ConvDtype::FLOAT16},
-    {ConvDtype::FLOAT16, ConvDtype::INT8, ConvDtype::INT32, ConvDtype::INT8}
-};
+    {ConvDtype::FLOAT16, ConvDtype::INT8, ConvDtype::INT32, ConvDtype::INT8}};
 
 // [fmap, weight, output]
 const std::vector<std::vector<ConvDtype>> EXTENDCONV_QUANTCONV_SUPPORTED_TYPES_WITHOUT_BIAS = {
@@ -74,8 +71,7 @@ const std::vector<std::vector<ConvDtype>> EXTENDCONV_QUANTCONV_SUPPORTED_TYPES_W
     {ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT8_E4M3FN, ConvDtype::BFLOAT16},
     {ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT8_E4M3FN, ConvDtype::FLOAT8_E4M3FN},
     {ConvDtype::FLOAT16, ConvDtype::INT8, ConvDtype::FLOAT16},
-    {ConvDtype::FLOAT16, ConvDtype::INT8, ConvDtype::INT8}
-};
+    {ConvDtype::FLOAT16, ConvDtype::INT8, ConvDtype::INT8}};
 
 struct L1TilingRes {
     uint64_t kAL1 = 0; // with khkw
@@ -100,11 +96,55 @@ struct L0TilingRes {
     uint64_t kL0 = 0;
     uint64_t nL0 = 0;
     uint64_t mL0 = 0;
+    uint64_t khConv = 0;
 };
 
 struct UbTilingRes {
     uint64_t mUb = 0;
     uint64_t nUb = 0;
+};
+
+struct BasicBlockTilingParams {
+    uint32_t mTile = 0;
+    uint32_t nTile = 0;
+    uint32_t kTile = 0;
+    uint32_t fCut = 0;
+    uint32_t mCut = 0;
+    uint32_t nCut = 0;
+    uint64_t mIn = 0;
+    uint32_t nKernelHKernelW = 0;
+    uint32_t cinL1 = 0;
+    uint32_t batch = 0;
+    BoundType boundType = BoundType::INVALID;
+    uint32_t doCut = 1;
+};
+
+struct BasicBlockNumBlocks {
+    uint32_t fDim = 0;
+    uint32_t nDim = 0;
+    uint32_t batchDim = 0;
+    uint32_t mDim = 0;
+    uint32_t fwDim = 0;
+    uint32_t groupDim = 0;
+    uint32_t aicoreNum = 0;
+    bool optGroupFlag = false;
+    float coreUtilization = 0;
+    uint32_t doDim = 1;
+};
+
+struct BasicBlockMinLoadStrategy {
+    IterateMNOrder iterateMNOrder = IterateMNOrder::INVALID;
+    bool kAl1FullLoad = false;
+    bool kBl1FullLoad = false;
+    bool mAl1FullLoad = false;
+    bool nBl1FullLoad = false;
+    bool biasFullLoad = false;
+    bool fixpFullLoad = false;
+    double l1LoadScore = -1.0;
+};
+
+struct BasicBlockInfo : public BasicBlockTilingParams, public BasicBlockNumBlocks, public BasicBlockMinLoadStrategy {
+    bool useStrictAdjustM = false;
 };
 
 struct DoubleBufferRes {
@@ -159,24 +199,24 @@ struct ShapeInfo {
     uint8_t dualOutput = 0;
 };
 
-#pragma pack(push, 1)  // 确保无填充，严格按位排列
-typedef struct {
-    uint64_t strideW        : 6;       // bits 0-5
-    uint64_t strideH        : 6;       // bits 6-11
-    uint64_t kernelW        : 8;       // bits 12-19
-    uint64_t kernelH        : 8;       // bits 20-27
-    uint64_t dilationW      : 8;       // bits 28-35
-    uint64_t dilationH      : 8;       // bits 36-43
+#pragma pack(push, 1) // 确保无填充，严格按位排列
+struct BitFieldData {
+    uint64_t strideW : 6;             // bits 0-5
+    uint64_t strideH : 6;             // bits 6-11
+    uint64_t kernelW : 8;             // bits 12-19
+    uint64_t kernelH : 8;             // bits 20-27
+    uint64_t dilationW : 8;           // bits 28-35
+    uint64_t dilationH : 8;           // bits 36-43
     uint64_t kernelW_highest_bit : 1; // bit 44
     uint64_t kernelH_highest_bit : 1; // bit 45
-    uint64_t reserve1       : 2;        // bits 46-47
-    uint64_t channelSize    : 16;      // bits 48-63
-} BitFieldData;
+    uint64_t reserve1 : 2;            // bits 46-47
+    uint64_t channelSize : 16;        // bits 48-63
+};
 #pragma pack(pop)
- 
+
 union UnionDataXt {
     uint64_t n;
-    BitFieldData bf;    // n与bf共享同一块内存空间
+    BitFieldData bf; // n与bf共享同一块内存空间
 };
 
 struct AttrInfo {
@@ -240,6 +280,7 @@ public:
     std::string nodeType = "";
     bool hasBias = false;
     bool hasScale = false;
+    bool isKernelSplit = false;
     bool isScaleBiasInUb = false;
     int8_t outputOrder = static_cast<int8_t>(OutputOrder::M);
     int8_t tilingAlgorithmType = static_cast<int8_t>(TilingAlgorithmType::FORMULAS);
@@ -261,6 +302,21 @@ public:
 protected:
     virtual int64_t Compute() = 0;
     void InferCubeInfo();
+    bool CheckTilingAlgorithmType(BasicBlockInfo& basicBlockInfo, int8_t phase);
+    virtual void Infer5hdShape() {}
+    virtual bool CheckParamsBBModePhase1();
+    virtual bool CheckParams();
+    virtual bool CheckAlgorithmLimit() = 0;
+    virtual bool CheckAttr() = 0;
+    virtual bool CheckAttrBBModePhase1() = 0;
+    virtual bool CheckShape() = 0;
+    virtual bool CheckFormat() = 0;
+    virtual bool CheckInstructionLimits() = 0;
+    virtual bool CheckBBmodeLimits(BasicBlockInfo& basicBlockInfo) = 0;
+    virtual bool CheckShapeBBModePhase1() = 0;
+    virtual bool CheckBasicBlockInfoPhase1(BasicBlockInfo& basicBlockInfo) const;
+    virtual bool CheckBasicBlockInfoPhase2(BasicBlockInfo& basicBlockInfo);
+    bool CheckL1SizeLimit();
     int64_t CheckTilingRes();
     bool CheckQuantUniqueAttr();
     bool CheckGroups();
@@ -268,6 +324,29 @@ protected:
     std::vector<std::vector<ConvDtype>> GetSupportedDataTypes() const;
     bool CheckLoad3DLimits();
     uint32_t GetBandWidthCof() const;
+
+private:
+    void LogLoad3DLimitError(const std::string& paramName, const std::string& actualValue,
+                             const std::string& reason) const;
+    bool CheckLoad3DAttrLimits();
+    bool CheckLoad3DWeightLimits();
+    bool CheckLoad3DAllPadLimits();
+
+public:
+    bool EvalCandidateCoreBinding(BasicBlockInfo& basicBlockInfo);
+    void SetSingleOutputShapeCoMBatch(int64_t singleCo, int64_t singleM, int64_t singleBatch)
+    {
+        shapeInfo.singleCo = singleCo;
+        shapeInfo.singleM = singleM;
+        shapeInfo.singleBatch = singleBatch;
+    }
+    void SetSingleOutputShapeCoDoMBatch(int64_t singleCo, int64_t singleDo, int64_t singleM, int64_t singleBatch)
+    {
+        shapeInfo.singleCo = singleCo;
+        shapeInfo.singleDo = singleDo;
+        shapeInfo.singleM = singleM;
+        shapeInfo.singleBatch = singleBatch;
+    }
 };
 } // namespace conv_tiling
 

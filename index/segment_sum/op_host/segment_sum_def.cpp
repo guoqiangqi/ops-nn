@@ -13,25 +13,23 @@
  * \brief segment_sum op host config
  */
 
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
 static const std::vector<ge::Format> format = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-};
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 static const std::vector<ge::DataType> valueDataTypeXY = {
-    ge::DT_FLOAT16, ge::DT_FLOAT16,  ge::DT_FLOAT,  ge::DT_FLOAT,   ge::DT_INT32,   ge::DT_INT32,  ge::DT_INT64,
-    ge::DT_INT64,   ge::DT_UINT32,  ge::DT_UINT32,  ge::DT_UINT64,  ge::DT_UINT64,  ge::DT_BF16,   ge::DT_BF16
-};
+    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT,  ge::DT_FLOAT,  ge::DT_INT32,  ge::DT_INT32, ge::DT_INT64,
+    ge::DT_INT64,   ge::DT_UINT32,  ge::DT_UINT32, ge::DT_UINT64, ge::DT_UINT64, ge::DT_BF16,  ge::DT_BF16};
 static const std::vector<ge::DataType> valueDataTypeIds = {
-    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64,  ge::DT_INT32, ge::DT_INT64, ge::DT_INT32,
-    ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32,  ge::DT_INT64, ge::DT_INT32, ge::DT_INT64
-};
+    ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32,
+    ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, ge::DT_INT32, ge::DT_INT64};
 
 class SegmentSum : public OpDef {
 public:
-    explicit SegmentSum(const char *name) : OpDef(name)
+    explicit SegmentSum(const char* name) : OpDef(name)
     {
         this->Input("x").ParamType(REQUIRED).DataType(valueDataTypeXY).Format(format).UnknownShapeFormat(format);
         this->Input("segment_ids")
@@ -49,7 +47,9 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "segment_sum_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
     }
 };
 

@@ -8,6 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+// op_common semantic error-code macros must be included before opdev/op_log.h so that the
+// errno based OP_LOGE/OP_LOGE_WITHOUT_REPORT definitions of opdev keep precedence.
+#include "log/log.h"
 #include <opdev/platform.h>
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -25,6 +28,7 @@
 #include "runtime/context.h"
 #include "aclnn_embedding_dense_backward.h"
 #include "acl/acl_rt.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -48,8 +52,8 @@ static const int64_t SIZE_OF_HALF = 2;
 static const int64_t FIR_DIM_POS = 0;
 static const int64_t SEC_DIM_POS = 1;
 
-static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST_F32_F16 = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST_F32_F16 = {op::DataType::DT_FLOAT,
+                                                                                op::DataType::DT_FLOAT16};
 static const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST_WITH_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static const std::initializer_list<DataType> INDICES_DTYPE_SUPPORT_LIST = {
@@ -57,27 +61,37 @@ static const std::initializer_list<DataType> INDICES_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT8,    op::DataType::DT_UINT8, op::DataType::DT_INT16,
     op::DataType::DT_INT32,   op::DataType::DT_INT64, op::DataType::DT_BOOL};
 
-static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_F32_F16 = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_F32_F16 = {op::DataType::DT_FLOAT,
+                                                                               op::DataType::DT_FLOAT16};
 static const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST_WITH_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static bool CheckNotNull(const aclTensor* grad, const aclTensor* indices, const aclTensor* out)
 {
-    OP_CHECK_NULL(grad, return false);
-    OP_CHECK_NULL(indices, return false);
-    OP_CHECK_NULL(out, return false);
+    if (grad == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT("aclnnEmbeddingDenseBackward", "grad");
+        return false;
+    }
+    if (indices == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT("aclnnEmbeddingDenseBackward", "indices");
+        return false;
+    }
+    if (out == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT("aclnnEmbeddingDenseBackward", "out");
+        return false;
+    }
     return true;
 }
 
 static bool CheckDtypeValid(const aclTensor* grad, const aclTensor* indices, const aclTensor* out)
 {
-    bool is910BSocVersion =
-        (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase());
-    const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST =
-        is910BSocVersion ? GRAD_DTYPE_SUPPORT_LIST_WITH_BF16 : GRAD_DTYPE_SUPPORT_LIST_F32_F16;
-    const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST =
-        is910BSocVersion ? OUT_DTYPE_SUPPORT_LIST_WITH_BF16 : OUT_DTYPE_SUPPORT_LIST_F32_F16;
+    bool is910BSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201 ||
+                             Ops::NN::AclnnUtil::IsRegbase());
+    const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = is910BSocVersion ?
+                                                                        GRAD_DTYPE_SUPPORT_LIST_WITH_BF16 :
+                                                                        GRAD_DTYPE_SUPPORT_LIST_F32_F16;
+    const std::initializer_list<DataType> OUT_DTYPE_SUPPORT_LIST = is910BSocVersion ? OUT_DTYPE_SUPPORT_LIST_WITH_BF16 :
+                                                                                      OUT_DTYPE_SUPPORT_LIST_F32_F16;
 
     // 检查grad的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(grad, GRAD_DTYPE_SUPPORT_LIST, return false);
@@ -114,9 +128,8 @@ static bool CheckDimension(const aclTensor* grad, const aclTensor* indices)
         indicesShapeSum *= indicesShape.GetDim(i);
     }
     if (indicesShapeSum != gradShapeSum) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "grad shape [%s] is not match with indices shape [%s].",
-            op::ToString(grad->GetViewShape()).GetString(), op::ToString(indices->GetViewShape()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grad shape %s does not match with indices shape %s.",
+                op::ToString(grad->GetViewShape()).GetString(), op::ToString(indices->GetViewShape()).GetString());
         return false;
     }
     return true;
@@ -133,9 +146,8 @@ static bool CheckOutShape(const aclTensor* out, const aclTensor* grad, const uin
     }
     if (static_cast<uint64_t>(outShape.GetDim(0)) != numWeights ||
         outShape.GetDim(1) != gradShape.GetDim(gradShape.GetDimNum() - 1)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "outshape [%s] is not match with infershape {%lu, %ld}.",
-            op::ToString(out->GetViewShape()).GetString(), numWeights, gradShape.GetDim(gradShape.GetDimNum() - 1));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out shape %s does not match infershape {%lu, %ld}.",
+                op::ToString(out->GetViewShape()).GetString(), numWeights, gradShape.GetDim(gradShape.GetDimNum() - 1));
         return false;
     }
     return true;
@@ -152,26 +164,38 @@ static bool CheckFormat(const aclTensor* grad, const aclTensor* indices, const a
     return true;
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* grad, const aclTensor* indices, const aclTensor* out, const uint64_t numWeights)
+static aclnnStatus CheckParams(const aclTensor* grad, const aclTensor* indices, const aclTensor* out,
+                               const uint64_t numWeights)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(grad, indices, out), ACLNN_ERR_PARAM_NULLPTR);
+    if (!CheckNotNull(grad, indices, out)) {
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValid(grad, indices, out), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckDtypeValid(grad, indices, out)) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 3. 检查最大维度是否超过8
-    CHECK_RET(CheckMaxDimension(grad) && CheckMaxDimension(indices) && CheckMaxDimension(out), ACLNN_ERR_PARAM_INVALID);
+    if (!(CheckMaxDimension(grad) && CheckMaxDimension(indices) && CheckMaxDimension(out))) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 4. 检查grad和indices的维度匹配关系
-    CHECK_RET(CheckDimension(grad, indices), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckDimension(grad, indices)) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 5. 检查out的shape是否符合推导规则
-    CHECK_RET(CheckOutShape(out, grad, numWeights), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckOutShape(out, grad, numWeights)) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 6. 检查参数数据格式是否合法
-    CHECK_RET(CheckFormat(grad, indices, out), ACLNN_ERR_PARAM_INVALID);
+    if (!CheckFormat(grad, indices, out)) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     return ACLNN_SUCCESS;
 }
@@ -192,8 +216,7 @@ static bool CheckIsSmallDimMode(const aclTensor* grad, const uint64_t embeddingD
 
 static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights, const bool scaleGradByFreq)
 {
-    bool is910BSocVersion =
-        (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
+    bool is910BSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201);
     if (!is910BSocVersion && !Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
@@ -207,13 +230,13 @@ static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights, cons
         return (gradRow <= static_cast<int64_t>(INT32_MAX_LIMIT)) && (numWeights <= INT32_MAX_LIMIT);
     }
 
-    int64_t gradRowLimit = (grad->GetDataType() == ge::DT_FLOAT) ? \
-                            GRAD_ROW_LIMIT : (GRAD_ROW_LIMIT + GRAD_ROW_LIMIT);
+    int64_t gradRowLimit = (grad->GetDataType() == ge::DT_FLOAT) ? GRAD_ROW_LIMIT : (GRAD_ROW_LIMIT + GRAD_ROW_LIMIT);
 
     return (gradRow <= static_cast<int64_t>(INT32_MAX_LIMIT)) &&
-           ((gradRow > embeddingDim && gradRow > gradRowLimit) ||
+           ((gradRow >= embeddingDim && gradRow >= gradRowLimit) ||
             ((numWeights > embeddingDim * MULTIPLES ||
-            (embeddingDim / numWeights < SCALE_LIMIT_RATIO && scaleGradByFreq)) && embeddingDim > LIMIT_EMBEDDING_DIM_SIZE));
+              (numWeights != 0 && embeddingDim / numWeights < SCALE_LIMIT_RATIO && scaleGradByFreq)) &&
+             embeddingDim > LIMIT_EMBEDDING_DIM_SIZE));
 }
 
 static int64_t ComputeGradRow(const aclTensor* grad)
@@ -238,17 +261,13 @@ static bool IsNeedCast(const aclTensor* grad, const aclTensor* out, bool scaleGr
 
 static void ViewDataType(const aclTensor* input, const op::DataType dtype)
 {
-    if (input == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "view data type error!!");
-        return;
-    }
     auto tmpTensor = const_cast<aclTensor*>(input);
     tmpTensor->SetDataType(dtype);
     input = tmpTensor;
 }
 
-static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(
-    const aclTensor* indicesContiguous, const aclTensor* grad, aclOpExecutor* executor)
+static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(const aclTensor* indicesContiguous,
+                                                                    const aclTensor* grad, aclOpExecutor* executor)
 {
     int64_t gradRow = ComputeGradRow(grad);
     if (gradRow == 1) {
@@ -257,8 +276,8 @@ static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(
         return std::make_pair(indicesContiguous, posIdx);
     }
 
-    const aclTensor* indiceViewFloat =
-        executor->CreateView(indicesContiguous, {gradRow}, indicesContiguous->GetViewOffset());
+    const aclTensor* indiceViewFloat = executor->CreateView(indicesContiguous, {gradRow},
+                                                            indicesContiguous->GetViewOffset());
     if (indiceViewFloat == nullptr) {
         return {nullptr, nullptr};
     }
@@ -267,7 +286,7 @@ static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(
     // 修改读取的数据类型
     if (!is950 && gradRow < static_cast<int64_t>(INT32_INF)) {
         ViewDataType(indiceViewFloat, op::DataType::DT_FLOAT);
-        OP_LOGD("aclnnEmbeddingDenseGradV2: indice sort by aicore");
+        OP_LOGD("aclnnEmbeddingDenseGradV2: indices sort by aicore");
     }
     // 对index进行sort操作
     indiceViewFloat = l0op::Reshape(indiceViewFloat, {gradRow}, executor);
@@ -294,32 +313,46 @@ static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(
     return std::make_pair(sortIndice, posIdx);
 }
 
-aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
-    const aclTensor* grad, const aclTensor* indices, uint64_t numWeights, uint64_t paddingIdx, bool scaleGradByFreq,
-    const aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, const aclTensor* indices,
+                                                        uint64_t numWeights, uint64_t paddingIdx, bool scaleGradByFreq,
+                                                        const aclTensor* out, uint64_t* workspaceSize,
+                                                        aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    L2_DFX_PHASE_1(
-        aclnnEmbeddingDenseBackward, DFX_IN(grad, indices, numWeights, paddingIdx, scaleGradByFreq), DFX_OUT(out));
+    L2_DFX_PHASE_1(aclnnEmbeddingDenseBackward, DFX_IN(grad, indices, numWeights, paddingIdx, scaleGradByFreq),
+                   DFX_OUT(out));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
     auto ret = CheckParams(grad, indices, out, numWeights);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    if (ret != ACLNN_SUCCESS) {
+        return ret;
+    }
 
     // 空Tensor处理
     if (grad->IsEmpty() || indices->IsEmpty()) {
         auto outContiguous = l0op::Contiguous(out, uniqueExecutor.get());
-        CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (outContiguous == nullptr) {
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "Contiguous(out) returned null; propagate lower-layer error.");
+            return ACLNN_ERR_INNER_NULLPTR;
+        }
 
         // 调用ZerosLike算子kernel
         auto zeroOut = l0op::ZerosLike(outContiguous, uniqueExecutor.get());
-        CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (zeroOut == nullptr) {
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "ZerosLike(out) returned null; propagate lower-layer error.");
+            return ACLNN_ERR_INNER_NULLPTR;
+        }
 
         auto viewCopyOut = l0op::ViewCopy(zeroOut, out, uniqueExecutor.get());
-        CHECK_RET(viewCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (viewCopyOut == nullptr) {
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "ViewCopy(out) returned null; propagate lower-layer error.");
+            return ACLNN_ERR_INNER_NULLPTR;
+        }
 
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
@@ -328,23 +361,32 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
 
     // grad如果非连续，需要转连续
     auto gradContiguous = l0op::Contiguous(grad, uniqueExecutor.get());
-    CHECK_RET(gradContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (gradContiguous == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Contiguous(grad) returned null; propagate lower-layer error.");
+        return ACLNN_ERR_INNER_NULLPTR;
+    }
 
     auto gradCasted = gradContiguous;
     bool is950 = Ops::NN::AclnnUtil::IsRegbase();
     bool needCast = IsNeedCast(grad, out, scaleGradByFreq);
-    bool is910BSocVersion =
-        (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
+    bool is910BSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201);
     needCast = (is910BSocVersion && needCast) || !is910BSocVersion;
     if (!is950 && needCast) {
         // grad如果是float16/bfloat16，需要cast为float32
         gradCasted = l0op::Cast(gradContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-        CHECK_RET(gradCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (gradCasted == nullptr) {
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Cast(grad) returned null; propagate lower-layer error.");
+            return ACLNN_ERR_INNER_NULLPTR;
+        }
     }
 
     // indices如果非连续，需要转连续
     auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
-    CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (indicesContiguous == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                               "Contiguous(indices) returned null; propagate lower-layer error.");
+        return ACLNN_ERR_INNER_NULLPTR;
+    }
 
     if (is950) {
         // indices如果非int32,int64类型，需要强转
@@ -354,7 +396,11 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
         } else if (castDtype != op::DataType::DT_INT32 && castDtype != op::DataType::DT_INT64) {
             indicesContiguous = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
         }
-        CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (indicesContiguous == nullptr) {
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "Cast(indices) returned null; propagate lower-layer error.");
+            return ACLNN_ERR_INNER_NULLPTR;
+        }
     }
 
     const aclTensor* embeddingDenseBackwardResult = nullptr;
@@ -365,7 +411,11 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
             // v2只支持int32的数据类型
             indicesContiguous = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
         }
-        CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (indicesContiguous == nullptr) {
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "Cast(indices) returned null; propagate lower-layer error.");
+            return ACLNN_ERR_INNER_NULLPTR;
+        }
         auto gradShape = gradCasted->GetViewShape();
         auto embeddingDim = gradShape.GetDim(gradShape.GetDimNum() - 1);
 
@@ -378,40 +428,68 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
 
         // 创建输出Tensor
         auto outs = uniqueExecutor->AllocTensor(outShape, gradCasted->GetDataType());
-        CHECK_RET(outs != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (outs == nullptr) {
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "AllocTensor(out) returned null; propagate lower-layer error.");
+            return ACLNN_ERR_INNER_NULLPTR;
+        }
 
         if (is950 || !CheckIsSmallDimMode(grad, embeddingDim, numWeights)) {
             auto result = PorcessIndices(indicesContiguous, gradCasted, uniqueExecutor.get());
             auto sortIndice = result.first;
             auto posIdx = result.second;
-            CHECK_RET(sortIndice != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto outZero = l0op::ZerosLike(outs, uniqueExecutor.get());
-            CHECK_RET(outZero != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            if (sortIndice == nullptr) {
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                       "PorcessIndices(sort_indice) returned null; propagate lower-layer error.");
+                return ACLNN_ERR_INNER_NULLPTR;
+            }
+            auto outZero = (is950 && reinterpret_cast<void*>(l0op::InplaceZerosLike) != nullptr) ?
+                               l0op::InplaceZerosLike(outs, uniqueExecutor.get()) :
+                               l0op::ZerosLike(outs, uniqueExecutor.get());
+            if (outZero == nullptr) {
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                       "ZerosLike(out) returned null; propagate lower-layer error.");
+                return ACLNN_ERR_INNER_NULLPTR;
+            }
             embeddingDenseBackwardResult = l0op::EmbeddingDenseGradV2(
                 gradCasted, sortIndice, posIdx, outZero, numWeights, paddingIdx, scaleGradByFreq, uniqueExecutor.get());
         } else {
-            embeddingDenseBackwardResult = l0op::EmbeddingDenseGradV2(
-                gradCasted, indicesContiguous, indicesContiguous, outs, numWeights, paddingIdx, scaleGradByFreq,
-                uniqueExecutor.get());
+            embeddingDenseBackwardResult = l0op::EmbeddingDenseGradV2(gradCasted, indicesContiguous, indicesContiguous,
+                                                                      outs, numWeights, paddingIdx, scaleGradByFreq,
+                                                                      uniqueExecutor.get());
         }
     } else {
         if (castDtype != op::DataType::DT_INT32 && castDtype != op::DataType::DT_INT64) {
             // 非arch3510, indices如果非int32,int64类型，需要强转
             indicesContiguous = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
-            CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            if (indicesContiguous == nullptr) {
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                       "Cast(indices) returned null; propagate lower-layer error.");
+                return ACLNN_ERR_INNER_NULLPTR;
+            }
         }
-        embeddingDenseBackwardResult = l0op::EmbeddingDenseGrad(
-            gradCasted, indicesContiguous, numWeights, paddingIdx, scaleGradByFreq, uniqueExecutor.get());
+        embeddingDenseBackwardResult = l0op::EmbeddingDenseGrad(gradCasted, indicesContiguous, numWeights, paddingIdx,
+                                                                scaleGradByFreq, uniqueExecutor.get());
     }
-    CHECK_RET(embeddingDenseBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (embeddingDenseBackwardResult == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                               "EmbeddingDenseGrad result is null; propagate lower-layer error.");
+        return ACLNN_ERR_INNER_NULLPTR;
+    }
 
     // 固定写法，将计算结果转换成输出out的数据类型
     auto castOut = l0op::Cast(embeddingDenseBackwardResult, out->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (castOut == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Cast(out) returned null; propagate lower-layer error.");
+        return ACLNN_ERR_INNER_NULLPTR;
+    }
 
     // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
     auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (viewCopyResult == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "ViewCopy(out) returned null; propagate lower-layer error.");
+        return ACLNN_ERR_INNER_NULLPTR;
+    }
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -419,8 +497,8 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnEmbeddingDenseBackward(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+aclnnStatus aclnnEmbeddingDenseBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                        const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnEmbeddingDenseBackward);
     // 固定写法，调用框架能力，完成计算

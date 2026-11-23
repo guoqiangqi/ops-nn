@@ -1,11 +1,43 @@
-#
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# ----------------------------------------------------------------------------
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-#/
+# ----------------------------------------------------------------------------
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE fused_linear_online_max_sum ACLNNTYPE aclnn_exclude DEPENDENCIES mat_mul_v3)
+add_all_modules_sources(
+    ACLNNTYPE aclnn_exclude
+    DEPENDENCIES mat_mul_v3
+)
+
+# [COMPUTE_UNITS ascendxx] soc版本，支持配置多个unit，缺省为配置所有的soc
+# [SIMPLIFIED_KEY 0/None] 缺省为0，设置为None则不携带该参数
+# [AUTO_SYNC false] 同步选项，缺省为true
+# [IMPL_MODE high_performance] 高性能模式，缺省为high_performance[,optional]
+# [OPTIONS "option1" "option2"] 其他编译选项
+add_kernel_sources(
+    COMPUTE_UNITS ascend910b ascend910_93
+    SIMPLIFIED_KEY 1
+)
+
+add_kernel_sources(
+    KERNEL_SRC arch35/fused_linear_online_max_sum.cpp
+    COMPUTE_UNITS ascend950
+    SIMPLIFIED_KEY 1
+    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
+)
+
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    AddOpTestCase(
+        "ascend910B1"
+        "-DDTYPE_INPUT=half -DDTYPE_TARGET=int32_t"
+    )
+    AddOpTestCase(
+        "ascend950pr_9599"
+        "-D__NPU_ARCH__=3510 -DDTYPE_INPUT=half -DDTYPE_TARGET=int32_t"
+        MULTI_KERNEL_TARGET
+    )
+endif()

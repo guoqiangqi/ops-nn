@@ -24,21 +24,20 @@ namespace l0op {
 
 OP_TYPE_REGISTER(GeGluGradV2);
 
-const aclTensor* GeGluGradV2(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gelu, int64_t dim, int64_t approximate,
-    bool activateLeft, aclOpExecutor* executor)
+const aclTensor* GeGluGradV2(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gelu, int64_t dim,
+                             int64_t approximate, bool activateLeft, aclOpExecutor* executor)
 {
     L0_DFX(GeGluGradV2, gradOutput, self, gelu, dim, approximate, activateLeft);
 
     // 根据输入shape申请输出tensor
     auto gradInput = executor->AllocTensor(self->GetViewShape(), self->GetDataType(), Format::FORMAT_ND);
     if (gradInput == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc gradIntput tensor failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "alloc gradInput tensor failed.");
         return nullptr;
     }
 
-    ADD_TO_LAUNCHER_LIST_AICORE(
-        GeGluGradV2, OP_INPUT(gradOutput, self, gelu), OP_OUTPUT(gradInput), OP_ATTR(dim, approximate, activateLeft));
+    ADD_TO_LAUNCHER_LIST_AICORE(GeGluGradV2, OP_INPUT(gradOutput, self, gelu), OP_OUTPUT(gradInput),
+                                OP_ATTR(dim, approximate, activateLeft));
 
     return gradInput;
 }

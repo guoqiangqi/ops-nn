@@ -22,12 +22,11 @@ namespace GeGluV2 {
 using namespace AscendC;
 
 template <typename T>
-class GeGluV2Fp32AlignErf : public GeGluV2Base<T>
-{
+class GeGluV2Fp32AlignErf : public GeGluV2Base<T> {
 public:
     __aicore__ inline GeGluV2Fp32AlignErf(){};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR gelu, GM_ADDR workspace, const GeGluV2TilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR gelu, GM_ADDR workspace,
+                                const GeGluV2TilingData* tilingData);
     __aicore__ inline void Process();
 
     constexpr static int32_t bufferNum = 2;
@@ -54,8 +53,8 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void GeGluV2Fp32AlignErf<T>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR gelu, GM_ADDR workspace, const GeGluV2TilingData* tilingData)
+__aicore__ inline void GeGluV2Fp32AlignErf<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR gelu, GM_ADDR workspace,
+                                                    const GeGluV2TilingData* tilingData)
 {
     this->BaseInit(x, y, gelu, tilingData);
     pipe.InitBuffer(inQueueX1, bufferNum, bufferSize * sizeof(T));
@@ -152,18 +151,18 @@ __aicore__ inline void GeGluV2Fp32AlignErf<T>::ComputeMul(const int64_t& ub_num)
 {
     LocalTensor<T> ubX1 = inQueueX1.DeQue<T>();
     LocalTensor<T> gelu_out = outQueueGelu.DeQue<T>();
-    LocalTensor<T> mul_out = outQueueMul.AllocTensor<T>();
+    LocalTensor<T> mul_out_3 = outQueueMul.AllocTensor<T>();
     PipeBarrier<PIPE_V>();
-    Mul(mul_out, gelu_out, ubX1, ub_num);
-    outQueueMul.EnQue(mul_out);
+    Mul(mul_out_3, gelu_out, ubX1, ub_num);
+    outQueueMul.EnQue(mul_out_3);
 
     outQueueGelu.FreeTensor(gelu_out);
     inQueueX1.FreeTensor(ubX1);
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Fp32AlignErf<T>::CopyOutGelu(
-    const int64_t& index, const int64_t& ub_num, const int64_t& group)
+__aicore__ inline void GeGluV2Fp32AlignErf<T>::CopyOutGelu(const int64_t& index, const int64_t& ub_num,
+                                                           const int64_t& group)
 {
     LocalTensor<T> outLocalGelu = outQueueGelu.DeQue<T>();
     this->CopyOutGeluBase(index, ub_num, group, outLocalGelu);
@@ -171,8 +170,8 @@ __aicore__ inline void GeGluV2Fp32AlignErf<T>::CopyOutGelu(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Fp32AlignErf<T>::CopyOutMul(
-    const int64_t& index, const int64_t& ub_num, const int64_t& group)
+__aicore__ inline void GeGluV2Fp32AlignErf<T>::CopyOutMul(const int64_t& index, const int64_t& ub_num,
+                                                          const int64_t& group)
 {
     LocalTensor<T> outLocalMul = outQueueMul.DeQue<T>();
     this->CopyOutMulBase(index, ub_num, group, outLocalMul);

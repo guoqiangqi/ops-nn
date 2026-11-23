@@ -33,13 +33,9 @@ constexpr uint32_t SUM_COUNT = 2;
 template <typename T>
 class KernelAddRmsNormRegBaseSplitD {
 public:
-    __aicore__ inline KernelAddRmsNormRegBaseSplitD(TPipe* pipe)
-    {
-        pPipe = pipe;
-    }
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
-        const AddRMSNormRegbaseTilingData* tiling)
+    __aicore__ inline KernelAddRmsNormRegBaseSplitD(TPipe* pipe) { pPipe = pipe; }
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
+                                const AddRMSNormRegbaseTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
         numRow = tiling->numRow;
@@ -87,19 +83,18 @@ public:
 
     __aicore__ inline void SubProcess(uint32_t rowRepeat, uint32_t calRowNum)
     {
-        uint32_t colRepeats = CeilDiv(numCol, ubFactor);
-
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
         Duplicate(rstdLocal, (float)0.0, rowFactor);
+        uint32_t colRepeats = CeilDiv(numCol, ubFactor);
 
         for (uint32_t row = 0; row < calRowNum; row++) {
             uint32_t split = ubLoop * ubFactor;
             uint32_t colTail = numCol - split;
+            uint64_t offsets = (rowRepeat * rowFactor + row) * numCol;
             uint32_t tail = colTail % ubFactor;
             uint32_t tailLoop = colTail / ubFactor;
             uint32_t masterLoop = tail != 0 ? 1 : 0;
             masterLoop = ubLoop - tailLoop - masterLoop;
-            uint64_t offsets = (rowRepeat * rowFactor + row) * numCol;
             ComputeFormer(offsets, rstdLocal, row, masterLoop, tailLoop, tail);
         }
 
@@ -140,8 +135,8 @@ private:
         inQueueGamma.EnQue(gammaLocal);
     }
 
-    __aicore__ inline void ComputeFormerHandle(
-        LocalTensor<float>& dstLocal, uint64_t srcOffset, uint64_t dstOffset, uint32_t count, uint32_t power)
+    __aicore__ inline void ComputeFormerHandle(LocalTensor<float>& dstLocal, uint64_t srcOffset, uint64_t dstOffset,
+                                               uint32_t count, uint32_t power)
     {
         uint32_t calCount = CeilAlign((uint64_t)(count * sizeof(T)), ALIGN_32_FACTOR) / sizeof(T);
         CopyInX(srcOffset, count, 0, calCount - count);
@@ -158,9 +153,8 @@ private:
         inQueueX2.FreeTensor(xLocal2);
     }
 
-    __aicore__ inline void ComputeFormer(
-        uint32_t curRow, LocalTensor<float> dstLocal, uint32_t position, uint32_t masterLoop, uint32_t tailLoop,
-        uint32_t tail)
+    __aicore__ inline void ComputeFormer(uint32_t curRow, LocalTensor<float> dstLocal, uint32_t position,
+                                         uint32_t masterLoop, uint32_t tailLoop, uint32_t tail)
     {
         uint64_t offset{curRow};
         uint32_t level1{0};
@@ -217,8 +211,8 @@ private:
         ComputeMultiLevelRstd<false>(dstLocal, position, level1Local, level2Local, level3Local, level1, level2, level3);
     }
 
-    __aicore__ inline void ComputeLatter(
-        uint32_t rowRepeat, uint32_t calRowNum, uint32_t colRepeat, LocalTensor<float>& rstdLocal, uint32_t calColNum)
+    __aicore__ inline void ComputeLatter(uint32_t rowRepeat, uint32_t calRowNum, uint32_t colRepeat,
+                                         LocalTensor<float>& rstdLocal, uint32_t calColNum)
     {
         CopyInGamma(colRepeat, calColNum);
         LocalTensor<T> gammaLocal = inQueueGamma.DeQue<T>();

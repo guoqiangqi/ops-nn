@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                                            | 是否支持 |
-| :------------------------------------------------------------------------------ | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                                                |    ×     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>                          |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                                          |    ×     |
-| <term>Atlas 推理系列产品</term>                                                 |    ×     |
-| <term>Atlas 训练系列产品</term>                                                  |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -19,8 +29,8 @@
 **变量定义**
 
 * **输入梯度**：$\delta h_t$ (`gradHy`)， $\delta c_t$ (`gradC`)
-* **前向缓存**：$i，f，g，o$ (各门激活值`storage`)，$c_{t-1}$ (`cx`)，$c_t$ (`cy`)
-* **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入 `gradGatesOut`)，$\delta c_{t-1}$ (`gradCxOut`)
+* **正向缓存**：$i，f，g，o$ (各门激活值`storage`)，$c_{t-1}$ (`cx`)，$c_t$ (`cy`)
+* **输出梯度**：$\delta a_i，\delta a_f，\delta a_g，\delta a_o$ (存入`gradGatesOut`)，$\delta c_{t-1}$ (`gradCxOut`)
 
 **第一阶段：中间梯度与状态回传**
 
@@ -34,7 +44,7 @@ gcx &= \tanh(c_t) \\
 \end{aligned}
 $$
 
-**第二阶段：门控分量梯度 (Pre-activation)**
+**第二阶段：门控分量梯度(Pre-activation)**
 
 根据代码逻辑，各门控在进入激活函数前的梯度 $\delta a$ 计算如下：
 
@@ -47,9 +57,9 @@ $$
 \end{aligned}
 $$
 
-**第三阶段：参数梯度 (db)**
+**第三阶段：参数梯度(db)**
 
-**1. 偏置梯度 (db)：**对 Batch 维度（$N$）进行求和：
+**1. 偏置梯度(db)：**对Batch维度（$N$）进行求和：
 
 $$
 \delta b = \sum_{n=1}^{N} \begin{bmatrix} \delta a_i \\ \delta a_f \\ \delta a_g \\ \delta a_o \end{bmatrix}_n
@@ -57,7 +67,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnThnnFusedLstmCellBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnThnnFusedLstmCellBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnThnnFusedLstmCellBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnThnnFusedLstmCellBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnThnnFusedLstmCellBackwardGetWorkspaceSize(
@@ -112,50 +122,50 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradHyOptional</td>
       <td>可选输入</td>
       <td>表示LSTMCell正向输出隐藏状态的梯度。</td>
-      <td>-</td>
+      <td>可选输入，传入nullptr表示无该梯度，等价于同shape全零梯度。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>[batch，hidden_size]</td>
+      <td>[batch, hidden_size]</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradCOptional</td>
       <td>可选输入</td>
       <td>表示LSTMCell正向输出细胞状态的梯度。</td>
-      <td>数据类型与gradHy一致。</td>
+      <td>可选输入，传入nullptr表示无该梯度，等价于同shape全零梯度；非空时数据类型与其余输入保持一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>[batch，hidden_size]</td>
+      <td>[batch, hidden_size]</td>
       <td>√</td>
     </tr>
     <tr>
       <td>cx</td>
       <td>输入</td>
       <td>表示LSTMCell正向输入细胞状态。</td>
-      <td>数据类型与gradHy一致。</td>
+      <td>数据类型与输入保持一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>[batch，hidden_size]</td>
+      <td>[batch, hidden_size]</td>
       <td>√</td>
     </tr>
     <tr>
       <td>cy</td>
       <td>输入</td>
       <td>表示LSTMCell正向输出细胞状态。</td>
-      <td>数据类型与gradHy一致。</td>
+      <td>数据类型与输入保持一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>[batch，hidden_size]</td>
+      <td>[batch, hidden_size]</td>
       <td>√</td>
     </tr>
     <tr>
       <td>storage</td>
       <td>输入</td>
       <td>表示LSTMCell正向输出四个门的激活值。</td>
-      <td>数据类型与input一致。</td>
+      <td>数据类型与输入保持一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>[batch，4 * hidden_size]</td>
+      <td>[batch, 4 * hidden_size]</td>
       <td>√</td>
     </tr>
     <tr>
@@ -172,7 +182,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradGatesOut</td>
       <td>输出</td>
       <td>表示LSTMCell正向中四个门预激活值的梯度。</td>
-      <td>数据类型与input一致。</td>
+      <td>数据类型与输入保持一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>[batch, 4 * hidden_size]</td>
@@ -182,17 +192,17 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>gradCxOut</td>
       <td>输出</td>
       <td>表示LSTMCell正向中输入细胞状态的梯度。</td>
-      <td>数据类型与input一致。</td>
+      <td>数据类型与输入保持一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>[batch，hidden_size]</td>
+      <td>[batch, hidden_size]</td>
       <td>√</td>
     </tr>
     <tr>
       <td>gradBiasOut</td>
       <td>输出</td>
       <td>表示LSTM正向中输入偏置的梯度。</td>
-      <td>数据类型与input一致。</td>
+      <td>数据类型与输入保持一致。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>[4 * hidden_size]</td>
@@ -221,7 +231,7 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
   </tbody></table>
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
@@ -242,8 +252,8 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
       <td>如果传入参数为aclTensor且非可选输入，是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>如果传入参数为aclTensor，数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -293,20 +303,22 @@ aclnnStatus aclnnThnnFusedLstmCellBackward(
   </tbody>
   </table>
 - **返回值：**
-  
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
   - aclnnThnnFusedLstmCellBackward默认确定性实现。
+- 数据类型：实际传入的输入、输出参数的数据类型需保持一致；未传入（nullptr）的可选输入不参与类型一致性校验。
+- 可选输入：gradHyOptional、gradCOptional可传入nullptr，表示该梯度不存在，按同shape全零梯度参与计算；两者均为nullptr时输出梯度直接置零、不执行反传计算（该情形下不做Inf/NaN传播）。
 - 边界值场景说明：
-  - 当输入是Inf时，输出为NAN。
+  - 当输入是Inf时，输出为NaN。
   - 当输入是NaN时，输出为NaN。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -370,14 +382,14 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考AscendCL对外接口列表
+  // 1.（固定写法）device/stream初始化，参考AscendCL对外接口列表
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-  // 2. 构造输入与输出，需要根据API的接口自定义构造
+  // 2. 构造输入与输出
   // 定义变量
   int64_t n = 1;
   int64_t hiddenSize = 8;
@@ -399,57 +411,63 @@ int main() {
   void* dcPrevDeviceAddr = nullptr;
   void* dbDeviceAddr = nullptr;
 
-  // ACL Tensor 指针
+  // ACL Tensor指针
   aclTensor* dhy = nullptr;
   aclTensor* dc = nullptr;
   aclTensor* cx = nullptr;
   aclTensor* cy = nullptr;
   aclTensor* storage = nullptr;
 
-  // 反向传播输出 ACL Tensor 指针
+  // 反向传播输出ACL Tensor指针
   aclTensor* dgates = nullptr;
   aclTensor* dcPrev = nullptr;
   aclTensor* db = nullptr;
 
-  std::vector<float> dhyHostData(n * hiddenSize, 1.0f); // 1*1*8 = 8个1
-  std::vector<float> dcHostData(n * hiddenSize, 1.0f); // (8+8)*32 = 16*32 = 512个1
-  std::vector<float> cxHostData(n * hiddenSize, 1.0f); // (8+8)*32 = 16*32 = 512个1
-  std::vector<float> cyHostData(n * hiddenSize, 1.0f); // 32个1
-  std::vector<float> storageHostData(n * hiddenSize * 4, 1.0f); // 32个1
+  std::vector<float> dhyHostData(n * hiddenSize, 1.0f); // 1*8 = 8个1
+  std::vector<float> dcHostData(n * hiddenSize, 1.0f); // 1*8 = 8个1
+  std::vector<float> cxHostData(n * hiddenSize, 1.0f); // 1*8 = 8个1
+  std::vector<float> cyHostData(n * hiddenSize, 1.0f); // 1*8 = 8个1
+  std::vector<float> storageHostData(n * hiddenSize * 4, 1.0f); // 1*8*4 = 32个1
 
   // 反向传播输出主机数据（初始化为0）
   std::vector<float> dgatesHostData(n * hiddenSize * 4, 0.0f);
   std::vector<float> dcPrevHostData(n * hiddenSize, 0.0f);
   std::vector<float> dbHostData(hiddenSize * 4, 0.0f);
 
-  // 创建 dhy aclTensor
+  // 创建dhy aclTensor
   ret = CreateAclTensor(dhyHostData, dhShape, &dhyDeviceAddr, aclDataType::ACL_FLOAT, &dhy);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 创建 params aclTensorList
+  // 创建dc aclTensor
   ret = CreateAclTensor(dcHostData, dhShape, &dcDeviceAddr, aclDataType::ACL_FLOAT, &dc);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+  // 创建cx aclTensor
   ret = CreateAclTensor(cxHostData, dhShape, &cxDeviceAddr, aclDataType::ACL_FLOAT, &cx);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+  // 创建cy aclTensor
   ret = CreateAclTensor(cyHostData, dhShape, &cyDeviceAddr, aclDataType::ACL_FLOAT, &cy);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+  // 创建storage aclTensor
   ret = CreateAclTensor(storageHostData, gatesShape, &storageDeviceAddr, aclDataType::ACL_FLOAT, &storage);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 创建反向传播输出张量
-  // 创建 dgates aclTensor
+  // 创建dgates aclTensor
   ret = CreateAclTensor(dgatesHostData, gatesShape, &dgatesDeviceAddr, aclDataType::ACL_FLOAT, &dgates);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 创建 dcPrev aclTensor
+  // 创建dcPrev aclTensor
   ret = CreateAclTensor(dcPrevHostData, dhShape, &dcPrevDeviceAddr, aclDataType::ACL_FLOAT, &dcPrev);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 创建 db aclTensor
+  // 创建db aclTensor
   ret = CreateAclTensor(dbHostData, bShape, &dbDeviceAddr, aclDataType::ACL_FLOAT, &db);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用aclnnThnnFusedLstmCellBackward算子API
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnThnnFusedLstmCellBackward第一段接口
@@ -466,12 +484,12 @@ int main() {
   ret = aclnnThnnFusedLstmCellBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnThnnFusedLstmCellBackward failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-  // 打印 dparams 结果
+  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧
+  // 打印结果
   auto dgatesSize = GetShapeSize(gatesShape);
   std::vector<float> resultDgatesData(dgatesSize, 0);
   ret = aclrtMemcpy(resultDgatesData.data(), resultDgatesData.size() * sizeof(resultDgatesData[0]), dgatesDeviceAddr,
@@ -482,12 +500,12 @@ int main() {
   }
 
   auto dbSize = GetShapeSize(bShape);
-  std::vector<float> resultDwhData(dbSize, 0);
-  ret = aclrtMemcpy(resultDwhData.data(), resultDwhData.size() * sizeof(resultDwhData[0]), dbDeviceAddr,
-                    dbSize * sizeof(resultDwhData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  std::vector<float> resultDbData(dbSize, 0);
+  ret = aclrtMemcpy(resultDbData.data(), resultDbData.size() * sizeof(resultDbData[0]), dbDeviceAddr,
+                    dbSize * sizeof(resultDbData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy db result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < dbSize; i++) {
-    LOG_PRINT("result db[%ld] is: %f\n", i, resultDwhData[i]);
+    LOG_PRINT("result db[%ld] is: %f\n", i, resultDbData[i]);
   }
 
   auto dcPrevSize = GetShapeSize(dhShape);
@@ -498,7 +516,7 @@ int main() {
   for (int64_t i = 0; i < dcPrevSize; i++) {
     LOG_PRINT("result dcPrev[%ld] is: %f\n", i, resultDcPrevData[i]);
   }
-  // 释放 aclTensor
+  // 释放aclTensor
   aclDestroyTensor(dhy);
   aclDestroyTensor(dc);
   aclDestroyTensor(cx);
@@ -508,7 +526,7 @@ int main() {
   aclDestroyTensor(dcPrev);
   aclDestroyTensor(db);
 
-  // 释放 Device 资源
+  // 释放Device资源
   aclrtFree(dhyDeviceAddr);
   aclrtFree(dcDeviceAddr);
   aclrtFree(cxDeviceAddr);

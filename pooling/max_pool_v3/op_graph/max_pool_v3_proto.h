@@ -56,14 +56,14 @@ namespace ge {
 * @li "ksize" is a list that has length 4. The ksize of the H and W dimensions should be greater than 0.
 * The ksize of the N and C dimensions should be 1. e.g. For "data_format" is "NCHW", ksize[0] = 1 and ksize[1] = 1.
 * For "data_format" is "NHWC", ksize[0] = 1 and ksize[3] = 1.  \n
-* For Atlas Training Series Product, Atlas A2 Training Series Product/Atlas 800I A2 Inference Product,
-* Atlas A3 Training Series Product: The produce of the ksize in H and W dimensions
+* For Atlas training products, Atlas A2 products,
+* Atlas A3 training products: The produce of the ksize in H and W dimensions
 * should be less than or equal to 255. e.g. For "data_format" is "NCHW", ksize[2] * ksize[3] <= 255. \n
 * @li "strides" is a list that has length 4. The stride of the N and C dimensions should be 1.  \n
-* For Atlas Training Series Product, Atlas A2 Training Series Product/Atlas 800I A2 Inference Product,
-* Atlas A3 Training Series Product: The stride of the H and W dimensions should be greater than 0 and
+* For Atlas training products, Atlas A2 products,
+* Atlas A3 training products: The stride of the H and W dimensions should be greater than 0 and
 * smaller than 64.  \n
-* For Ascend 950 AI Processor: The stride of the H and W dimensions should be greater than 0.
+* For Ascend 950PR&950DT products: The stride of the H and W dimensions should be greater than 0.
 * @li The ouput "y" shape at the N and C dimensions should be equal with input "x" shape at same dimensions. The output
 * shape at the H and W dimensions is calculated by below formula: \n
 * @code{.c}
@@ -94,14 +94,10 @@ namespace ge {
 * Compatible with the TensorFlow operator MaxPool.
 */
 REG_OP(MaxPoolV3)
-    .INPUT(
-        x, TensorType(
-               {DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_DOUBLE, DT_INT32, DT_INT64, DT_UINT8, DT_INT16, DT_INT8, DT_UINT16,
-                DT_QINT8}))
-    .OUTPUT(
-        y, TensorType(
-               {DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_DOUBLE, DT_INT32, DT_INT64, DT_UINT8, DT_INT16, DT_INT8, DT_UINT16,
-                DT_QINT8}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_DOUBLE, DT_INT32, DT_INT64, DT_UINT8, DT_INT16, DT_INT8,
+                          DT_UINT16, DT_QINT8}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_DOUBLE, DT_INT32, DT_INT64, DT_UINT8, DT_INT16, DT_INT8,
+                           DT_UINT16, DT_QINT8}))
     .REQUIRED_ATTR(ksize, ListInt)
     .REQUIRED_ATTR(strides, ListInt)
     .ATTR(padding_mode, String, "CALCULATED")

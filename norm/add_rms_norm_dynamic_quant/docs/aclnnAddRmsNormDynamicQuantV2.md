@@ -1,21 +1,29 @@
 # aclnnAddRmsNormDynamicQuantV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_rms_norm_dynamic_quant)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √      |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicQuant算子则是为输入张量进行对称动态量化的算子。AddRmsNormDynamicQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的1个或2个DynamicQuant算子融合起来，减少搬入搬出操作。aclnnAddRmsNormDynamicQuantV2相较于aclnnAddRmsNormDynamicQuant在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算公式中的beta，以及新增输出配置项outputMaskOptional参数，用于配置是否输出对应位置的量化结果。
+- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicQuant算子则是为输入张量进行对称动态量化的算子。AddRmsNormDynamicQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的1个或2个DynamicQuant算子融合起来，减少搬入搬出操作。aclnnAddRmsNormDynamicQuantV2相较于aclnnAddRmsNormDynamicQuant在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算公式中的beta，以及新增输出配置项outputMask参数，用于配置是否输出对应位置的量化结果。
 
 - 计算公式：
 
@@ -43,39 +51,37 @@
 
   $$
   scale1Out=\begin{cases}
-    row\_max(abs(input1))/127 & (outputMask[0]=True\ ||\ !outputMask) \& y1Out为INT8 \\
-    row\_max(abs(input1))/7 & (outputMask[0]=True\ ||\ !outputMask) \& y1Out为INT4 \\
+    row\_max(abs(input1))/quantMax & outputMask[0]=True\ ||\ !outputMask \\
     无效输出 & outputMask[0]=False
     \end{cases}
   $$
 
   $$
   y1Out=\begin{cases}
-    round(input1/scale1Out) & outputMask[0]=True\ ||\ !outputMask \\
+    quantize(input1/scale1Out) & outputMask[0]=True\ ||\ !outputMask \\
     无效输出 & outputMask[0]=False
     \end{cases}
   $$
 
   $$
   scale2Out=\begin{cases}
-    row\_max(abs(input2))/127 & (outputMask[1]=True\ ||\ (!outputMask\ \&\ smoothScale1Optional\ \&\ smoothScale2Optional)) \& y2Out为INT8 \\
-    row\_max(abs(input2))/7 & (outputMask[1]=True\ ||\ (!outputMask\ \&\ smoothScale1Optional\ \&\ smoothScale2Optional)) \& y2Out为INT4 \\
+    row\_max(abs(input2))/quantMax & outputMask[1]=True\ ||\ (!outputMask\ \&\ smoothScale1Optional\ \&\ smoothScale2Optional) \\
     无效输出 & outputMask[1]=False\ ||\ (!outputMask\ \&\ (!smoothScale1Optional\ ||\ !smoothScale2Optional))
     \end{cases}
   $$
 
   $$
   y2Out=\begin{cases}
-    round(input2/scale2Out) & outputMask[1]=True\ ||\ (!outputMask\ \&\ smoothScale1Optional\ \&\ smoothScale2Optional)\\
+    quantize(input2/scale2Out) & outputMask[1]=True\ ||\ (!outputMask\ \&\ smoothScale1Optional\ \&\ smoothScale2Optional)\\
     无效输出 & outputMask[1]=False\ ||\ (!outputMask\ \&\ (!smoothScale1Optional\ ||\ !smoothScale2Optional))
     \end{cases}
   $$
 
-  公式中的row\_max代表每行求最大值。
+  公式中的row\_max代表每行求最大值。INT8的quantMax为127；INT4和INT32打包INT4为7；FLOAT8_E4M3FN为448；FLOAT8_E5M2为57344；HIFLOAT8为32768。quantize对整数使用最近偶数舍入和饱和转换，对浮点量化类型使用对应类型转换。beta缺省时为0；全零行的scale和量化值均为0。INT32只改变INT4的存储视图，每个INT32按低位优先打包8个有符号INT4值。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnAddRmsNormDynamicQuantV2接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnAddRmsNormDynamicQuantV2`接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
@@ -86,7 +92,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
   const aclTensor    *smoothScale2Optional,
   const aclTensor    *betaOptional,
   double              epsilon,
-  const aclBoolArray *outputMaskOptional,
+  const aclBoolArray *outputMask,
   aclTensor          *y1Out,
   aclTensor          *y2Out,
   aclTensor          *xOut,
@@ -131,17 +137,17 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x1（aclTensor*）</td>
+      <td>x1（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x1`。</td>
-      <td>支持空Tensor。</td>
+      <td><ul><li>支持空Tensor。</li><li>当输出`y1Out`或`y2Out`的数据类型为INT4时，`x1`的尾轴必须能被2整除。</li><li>当输出`y1Out`或`y2Out`的数据类型为INT32时，`x1`的尾轴必须是输出`y1Out`或`y2Out`尾轴的8倍。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>x2（aclTensor*）</td>
+      <td>x2（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x2`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与`x1`保持一致。</li></ul></td>
@@ -151,7 +157,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma（aclTensor*）</td>
+      <td>gamma（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的`gamma`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型需要与`x1`保持一致。</li><li>shape需要与`x1`最后一维一致。</li></ul></td>
@@ -161,7 +167,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>smoothScale1Optional（aclTensor*）</td>
+      <td>smoothScale1Optional（const aclTensor*）</td>
       <td>输入</td>
       <td>表示量化过程中得到`y1Out`使用的smoothScale张量。对应公式中的`smoothScale1Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
@@ -171,7 +177,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>smoothScale2Optional（aclTensor*）</td>
+      <td>smoothScale2Optional（const aclTensor*）</td>
       <td>输入</td>
       <td>表示量化过程中得到`y2Out`使用的smoothScale张量。对应公式中的`smoothScale2Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
@@ -181,7 +187,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>betaOptional（aclTensor*）</td>
+      <td>betaOptional（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的偏置项。对应公式中的`beta`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
@@ -194,16 +200,16 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示用于防止除0错误，对应公式中的`epsilon`。</td>
-      <td>建议传入较小正数，如1e-6。</td>
+      <td>建议传入较小正数，如1e-6。该参数实际按float32精度承载，绝对值小于约1.18e-38的数值会下溢为±0（此时与传入0.0的行为一致）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>outputMaskOptional（aclBoolArray*）</td>
+      <td>outputMask（const aclBoolArray*）</td>
       <td>输入</td>
-      <td>表示输出的掩码，对应公式中的`outputMask`。</td>
+      <td><ul><li>表示输出的掩码，对应公式中的`outputMask`。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>支持传空指针或长度为2的数组。</td>
       <td>-</td>
       <td>-</td>
@@ -214,8 +220,8 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>y1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y1Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`保持一致。</li></ul></td>
-      <td>INT4、INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
+      <td><ul><li>支持空Tensor。</li><li>如果`y1Out`为有效输出时，量化数据类型满足下述产品约束；INT32打包视图的shape与`x1`一致但尾轴为其1/8，其他量化类型的shape与`x1`一致；如果`y1Out`为无效输出时，shape为[1]。</li><li>具体约束详见约束说明。</li></ul></td>
+      <td>INT4、INT32、INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
@@ -224,8 +230,8 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>如果`y2Out`为有效输出时，shape和数据类型需要与`y1Out`保持一致；如果`y2Out`为无效输出时，shape为[1]。</li></ul></td>
-      <td>INT4、INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
+      <td><ul><li>支持空Tensor。</li><li>如果`y2Out`为有效输出时，量化数据类型满足下述产品约束；INT32打包视图的shape与`x1`一致但尾轴为其1/8，其他量化类型的shape与`x1`一致；如果`y2Out`为无效输出时，shape为[1]。</li><li>仅当`y1Out`和`y2Out`均为有效输出时，两者的数据类型需要一致。</li><li>具体约束详见约束说明。</li></ul></td>
+      <td>INT4、INT32、INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2-8</td>
       <td>√</td>
@@ -244,7 +250,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>scale1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示第一路量化的输出，对应公式中的`scale1Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入`x1`除了最后一维后的shape一致，或者与`x1`除了最后一维的乘积一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>如果此输出为有效输出，shape需要与`x1`除了最后一维后的shape一致，或者与`x1`除了最后一维的乘积一致；否则shape为[1]。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -254,7 +260,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>scale2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示第二路量化的输出，对应公式中的`scale2Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当smoothScale2Optional不存在时，此输出无意义。</li><li>shape需要与`scale1Out`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>如果此输出为有效输出，shape需要与`x1`除了最后一维后的shape一致，或者与`x1`除了最后一维的乘积一致；否则shape为[1]。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -285,8 +291,8 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -308,12 +314,32 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>outputMaskOptional为空指针时，输入smoothScale2Optional，而没有输入smoothScale1Optional。</td>
+      <td>outputMask为空指针时，输入smoothScale2Optional，而没有输入smoothScale1Optional。</td>
+    </tr>
+    <tr>
+      <td>outputMask不为空指针时，outputMask的长度不为2，smoothScale1Optional或smoothScale2Optional不为空，但outputMask对应位置为false。</td>
+    </tr>
+    <tr>
+      <td>y1Out和y2Out都为有效输出时，两者的数据类型不同。</td>
+    </tr>
+    <tr>
+      <td>y1Out或y2Out的数据类型为DT_INT32时，y1Out或y2Out的尾轴不为x1尾轴的1/8。</td>
+    </tr>
+    <tr>
+      <td>y1Out或y2Out的数据类型不为DT_INT32时，y1Out或y2Out的shape和x1的shape不一致。</td>
+    </tr>
+    <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
+      <td>输入或输出的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>输入或输出的shape不满足约束条件</td>
     </tr>
   </tbody></table>
 
@@ -358,28 +384,63 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
 
 - **返回值**
 
-  aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)）
+  aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)）
 
 ## 约束说明
 
-- 数据格式说明：所有输入输出tensor的数据格式推荐使用ND格式，其他数据格式会由框架默认转换成ND格式进行处理。
+- **数据格式说明**
 
-- 当outputMaskOptional不为空时，参数smoothScale1Optional有值时，则outputMaskOptional[0]必须为True。参数smoothScale2Optional有值时，则outputMaskOptional[1]必须为True。
-- 当outputMaskOptional不为空时，outputMaskOptional[0]与outputMaskOptional[1]不能同时为False。
-- 当outputMaskOptional为空时，参数smoothScale2Optional有值时，参数smoothScale1Optional也必须有值。
+  所有输入输出Tensor的数据格式推荐使用ND格式，其他数据格式会由框架默认转换成ND格式进行处理。
 
-- 各产品型号支持数据类型说明：
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
-    - 参数`y1Out`和`y2Out`数据类型仅支持int4和int8。
-  - <term>Ascend 950PR/Ascend 950DT</term>：
-    - 暂不支持可选属性`output_mask`的配置。
-    - 参数`y1Out`和`y2Out`数据类型不支持int4。
+- **输入参数约束**
+
+  - 当outputMask不为空时，参数smoothScale1Optional有值时，则outputMask[0]必须为True。参数smoothScale2Optional有值时，则outputMask[1]必须为True。
+  - 当outputMask不为空时，outputMask[0]与outputMask[1]不能同时为False。
+  - 当outputMask为空时，参数smoothScale2Optional有值时，参数smoothScale1Optional也必须有值。
+
+- **输出约束说明**
+
+  - 当outputMask[0]为True时，y1Out和scale1Out为有效输出；当outputMask[0]为False时，y1Out和scale1Out为无效输出。
+  - 当outputMask[1]为True时，y2Out和scale2Out为有效输出；当outputMask[1]为False时，y2Out和scale2Out为无效输出。
+  - 当outputMask为空时，y1Out和scale1Out始终为有效输出。
+  - 当outputMask为空时，y2Out和scale2Out在smoothScale1Optional和smoothScale2Optional均有效时为有效输出，否则为无效输出。
+
+- **各产品型号支持数据类型说明**
+
+  <!-- npu="950" id7 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+
+    | `x1`/`x2`/`gamma`/`smoothScale1Optional`/`smoothScale2Optional`/`betaOptional`数据类型 | `y1Out`/`y2Out`数据类型 | `xOut`数据类型 | `scale1Out`/`scale2Out`数据类型 |
+    | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
+    |                     FLOAT16                      |           INT8            |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |           INT8            |    BFLOAT16     |              FLOAT32             |
+    |                     FLOAT16                      |       FLOAT8_E4M3FN       |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |       FLOAT8_E4M3FN       |    BFLOAT16     |              FLOAT32             |
+    |                     FLOAT16                      |        FLOAT8_E5M2        |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |        FLOAT8_E5M2        |    BFLOAT16     |              FLOAT32             |
+    |                     FLOAT16                      |          HIFLOAT8         |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |          HIFLOAT8         |    BFLOAT16     |              FLOAT32             |
+    |                     FLOAT16                      |           INT4            |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |           INT4            |    BFLOAT16     |              FLOAT32             |
+    |                     FLOAT16                      |           INT32           |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |           INT32           |    BFLOAT16     |              FLOAT32             |
+  <!-- end id7 -->
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+
+    | `x1`/`x2`/`gamma`/`smoothScale1Optional`/`smoothScale2Optional`/`betaOptional`数据类型 | `y1Out`/`y2Out`数据类型 | `xOut`数据类型 | `scale1Out`/`scale2Out`数据类型 |
+    | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
+    |                     FLOAT16                      |           INT8            |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |           INT8            |    BFLOAT16     |              FLOAT32             |
+    |                     FLOAT16                      |           INT4            |     FLOAT16     |              FLOAT32             |
+    |                     BFLOAT16                     |           INT4            |    BFLOAT16     |              FLOAT32             |
+  <!-- end id8 -->
 - 确定性计算：
   - aclnnAddRmsNormDynamicQuantV2默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -414,9 +475,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+        aclrtResetDevice(deviceId); aclFinalize(); return ret);
 
     return 0;
 }
@@ -461,7 +524,7 @@ int main()
     std::vector<int64_t> xShape = {2, 8};
     std::vector<int64_t> gammaShape = {8};
     std::vector<int64_t> betaShape = {8};
-    std::vector<int64_t> reduceShape = {2, 1};
+    std::vector<int64_t> reduceShape = {2};
 
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
@@ -503,8 +566,8 @@ int main()
     std::vector<short> y1HostData(xShapeSize, 0);
     std::vector<short> y2HostData(xShapeSize, 0);
     std::vector<short> xHostData(xShapeSize, 0);
-    std::vector<short> scale1HostData(reduceShapeSize, 0);
-    std::vector<short> scale2HostData(reduceShapeSize, 0);
+    std::vector<float> scale1HostData(reduceShapeSize, 0);
+    std::vector<float> scale2HostData(reduceShapeSize, 0);
 
     float epsilon = 1e-6;
 
@@ -539,7 +602,7 @@ int main()
     // 创建outScale1 aclTensor
     ret = CreateAclTensor(scale1HostData, reduceShape, &scale1DeviceAddr, aclDataType::ACL_FLOAT, &scale1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建outScale1 aclTensor
+    // 创建outScale2 aclTensor
     ret = CreateAclTensor(scale2HostData, reduceShape, &scale2DeviceAddr, aclDataType::ACL_FLOAT, &scale2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
@@ -554,7 +617,7 @@ int main()
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
     // 调用aclnnAddRmsNormDynamicQuantV2第二段接口
     ret = aclnnAddRmsNormDynamicQuantV2(workspaceAddr, workspaceSize, executor, stream);

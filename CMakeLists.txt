@@ -10,17 +10,26 @@
 
 cmake_minimum_required(VERSION 3.16)
 set(PKG_NAME nn)
-include(cmake/fetch_cann_cmake.cmake)
+set(CANN_3RD_LIB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
+include(cmake/third_party/fetch_cann_cmake.cmake)
+include(cmake/soc_arch_variables.cmake)
+set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ${RULE_LAUNCH})
+set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK ${RULE_LAUNCH})
 
 project(${PKG_NAME} VERSION 1.0.0)
 
 set(CMAKE_C_FLAGS_RELEASE "")
 set(CMAKE_CXX_FLAGS_RELEASE "")
 
-find_program(CCACHE_PROGRAM ccache)
-if(CCACHE_PROGRAM)
-  set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
-  set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+option(ENABLE_CCACHE "Enable ccache" ON)
+message(STATUS "Enable ccache ${ENABLE_CCACHE}")
+if(ENABLE_CCACHE)
+  message(STATUS "Enable ccache")
+  find_program(CCACHE_PROGRAM ccache)
+  if(CCACHE_PROGRAM)
+    set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+    set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+  endif()
 endif()
 
 if(PROJECT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
@@ -46,6 +55,13 @@ option(ENABLE_UT_EXEC "Enable exec ut" OFF)
 option(ENABLE_BINARY "Enable build binary" OFF)
 option(ENABLE_CUSTOM "Enable build custom" OFF)
 option(ENABLE_PACKAGE "Enable build package" OFF)
+option(ENABLE_OP_KERNEL "Enable op kernel only build (skip es package generation)" OFF)
+set(PACKAGE_TYPE "run" CACHE STRING "package type: run/rpm/deb/all")
+set_property(CACHE PACKAGE_TYPE PROPERTY STRINGS run rpm deb all)
+set(SUPPORTED_PACKAGE_TYPES run rpm deb all)
+if(NOT PACKAGE_TYPE IN_LIST SUPPORTED_PACKAGE_TYPES)
+  message(FATAL_ERROR "PACKAGE_TYPE only supports run/rpm/deb/all, got: ${PACKAGE_TYPE}")
+endif()
 option(ENABLE_EXPERIMENTAL "Enable experimental module" OFF)
 option(ENABLE_COVERAGE "Enable coverage" OFF)
 option(ENABLE_MSSANITIZER "Enable mssanitizer mode" OFF)
@@ -59,9 +75,11 @@ option(OP_KERNEL_UT "Enable kernel ut" OFF)
 option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
 option(ENABLE_GEN_ACLNN "Enable gen aclnn" OFF)
+option(ENABLE_UT_SYMBOLIZE "Enable addr2line symbolization on kernel UT failure" ON)
+set(UT_CASE_TIMEOUT 120 CACHE STRING "Per-case timeout in seconds for kernel UT")
+set(UT_DEBUG_FLAG "-g" CACHE STRING "Debug flag for UT: -g/-g0")
 
 set(BISHENG_FLAGS "" CACHE STRING "bisheng compiler flags")
-set(CANN_3RD_LIB_PATH ${PROJECT_SOURCE_DIR}/build/third_party CACHE STRING "cann third party lib path")
 
 if(ENABLE_TEST)
     set(DEFAULT_BUILD_TYPE "Debug")
@@ -79,9 +97,6 @@ set(BUILD_MODE
 set(ASCEND_COMPUTE_UNIT
     "ascend910b"
     CACHE STRING "soc that need to be compiled")
-set(ASCEND_ALL_COMPUTE_UNIT
-    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend031;ascend035;ascend310b;ascend910_55;mc62cm12a;kirinx90;kirin9030"
-    CACHE STRING "all soc list")
 set(VENDOR_NAME
     "custom"
     CACHE STRING "vendor name")
@@ -103,13 +118,15 @@ set(CMAKE_CXX_STANDARD
     CACHE STRING "c++17 is needed for this project")
 include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
 include(cmake/dependencies.cmake)
-include(cmake/third_party/nlohmann_json.cmake)
-include(cmake/third_party/abseil-cpp.cmake)
-include(cmake/third_party/ascend_protobuf.cmake)
+init_cann_project()
+include(cmake/third_party/ops-tensor.cmake)
+add_cann_third_party(json)
+add_cann_third_party(abseil-cpp)
+add_cann_third_party(protobuf)
 include(cmake/variables.cmake)
 include(cmake/func.cmake)
 include(cmake/opbuild.cmake)
-include(cmake/third_party/eigen.cmake)
+add_cann_third_party(eigen)
 include(cmake/intf_pub_linux.cmake)
 include(cmake/modules/Finddlog.cmake)
 include(version.cmake)
@@ -118,7 +135,6 @@ if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
   include(cmake/custom_kernel.cmake)
 endif()
 
-init_cann_project()
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   check_cann_pkg_build_deps("ops-nn")
 endif()
@@ -126,15 +142,18 @@ add_cann_version_info_targets()
 
 if(ENABLE_TEST)
   # ut common dependencies
+  add_cann_third_party(gtest)
   include(cmake/intf_pub_llt_gccnative.cmake)
   include(cmake/ut.cmake)
-  include(cmake/third_party/gtest.cmake)
 
   # op host ut
   if(UT_TEST_ALL OR OP_HOST_UT)
     set(OP_TILING_MODULE_NAME ${PKG_NAME}_op_tiling_ut)
 
     set(OP_INFERSHAPE_MODULE_NAME ${PKG_NAME}_op_infershape_ut)
+
+    # onnx 插件（framework）解析逻辑属 host 侧，随 op_host ut 一起构建
+    set(OP_FRAMEWORK_MODULE_NAME ${PKG_NAME}_op_framework_ut)
   endif()
 
   # op api ut
@@ -156,11 +175,17 @@ endif()
 # ===================================================
 init_tf_plugin_modules()
 
+include(cmake/config/aicpu_builtin_package_manifest.cmake)
+
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(common)
 endif()
 
 add_category_subdirectory()
+
+gen_allow_hf32_ini()
+
+install_allow_hf32_legacy_ini()
 
 if(ENABLE_TEST)
   if(UT_TEST_ALL OR OP_GRAPH_UT)
@@ -202,7 +227,3 @@ if(ENABLE_PACKAGE)
     pack_built_in()
   endif()
 endif()
-
-install(DIRECTORY ${OPS_CMCT}/
-        DESTINATION ${IMPL_INSTALL_DIR}/common/cmct/
-)

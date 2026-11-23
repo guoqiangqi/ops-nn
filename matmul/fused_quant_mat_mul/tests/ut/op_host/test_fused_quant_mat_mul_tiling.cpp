@@ -27,6 +27,7 @@
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "kernel_run_context_facker.h"
 #include "matmul/fused_quant_mat_mul/op_host/op_tiling/arch35/fused_quant_matmul_asw_tiling.h"
+#include "matmul/fused_quant_mat_mul/op_host/op_tiling/arch35/fused_quant_matmul_swiglu_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
 #include "op_host/tiling_templates_registry.h"
@@ -37,13 +38,12 @@ using namespace ge;
 using namespace ut_util;
 using namespace optiling;
 
-
-#define GET_TILING_VALUE(obj, fieldName) *(int32_t *)(obj.data_ptr_ + obj.fieldName##_offset_)
+#define GET_TILING_VALUE(obj, fieldName) *(int32_t*)(obj.data_ptr_ + obj.fieldName##_offset_)
 
 class FusedQuantMatMulTilingTestParam {
 public:
-    void Prepare(FusedQuantMatMulCompileInfo &compileInfo) const;
-    void InvokeTilingFunc(FusedQuantMatMulCompileInfo &compileInfo) const;
+    void Prepare(FusedQuantMatMulCompileInfo& compileInfo) const;
+    void InvokeTilingFunc(FusedQuantMatMulCompileInfo& compileInfo) const;
     void Test() const;
     std::string socVersion;
     std::string caseName;
@@ -83,10 +83,11 @@ protected:
 
 namespace fqmm_tiling_ut {
 
-static string TilingData2Str(const void *tilingData, size_t tilingSize) {
+static string TilingData2Str(const void* tilingData, size_t tilingSize)
+{
     string result;
     for (size_t i = 0; i < tilingSize; i += sizeof(int32_t)) {
-        result += std::to_string((reinterpret_cast<const int32_t *>(tilingData)[i / sizeof(int32_t)]));
+        result += std::to_string((reinterpret_cast<const int32_t*>(tilingData)[i / sizeof(int32_t)]));
         result += " ";
     }
 
@@ -97,7 +98,8 @@ map<ge::DataType, int64_t> dtypeC0SizeMap = {
     {ge::DT_FLOAT16, 16}, {ge::DT_FLOAT, 8}, {ge::DT_INT8, 32}, {ge::DT_INT4, 64}, {ge::DT_INT2, 64},
 };
 
-static gert::Shape TransNd2Nz(const gert::Shape &inShape, const ge::DataType &dtype) {
+static gert::Shape TransNd2Nz(const gert::Shape& inShape, const ge::DataType& dtype)
+{
     gert::Shape outShape;
     for (size_t idx = 0; idx < inShape.GetDimNum() - 2; ++idx) {
         outShape.AppendDim(inShape.GetDim(idx));
@@ -113,7 +115,8 @@ static gert::Shape TransNd2Nz(const gert::Shape &inShape, const ge::DataType &dt
     return outShape;
 }
 
-static void SplitStr2Vec(const string &input, const string &delimiter, vector<string> &output) {
+static void SplitStr2Vec(const string& input, const string& delimiter, vector<string>& output)
+{
     auto delimiterLen = delimiter.size();
     std::string::size_type currPos = 0;
     std::string::size_type nextPos = input.find(delimiter, currPos);
@@ -128,7 +131,8 @@ static void SplitStr2Vec(const string &input, const string &delimiter, vector<st
     }
 }
 
-static void InitPlatformInfo(const std::string &socVersion, string &compileInfoStr) {
+static void InitPlatformInfo(const std::string& socVersion, string& compileInfoStr)
+{
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
@@ -140,7 +144,7 @@ static void InitPlatformInfo(const std::string &socVersion, string &compileInfoS
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 24,
                           "cube_core_cnt": 24, "vector_core_cnt": 48, "core_type_list": "CubeCore,VectorCore"}
                           })";
-    if (socVersion.compare("Ascend950") == 0) {
+    if (socVersion.compare("Dav3510") == 0) {
         compileInfoStr = R"({
         "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
@@ -169,7 +173,8 @@ static void InitPlatformInfo(const std::string &socVersion, string &compileInfoS
     }
 }
 
-static std::vector<FusedQuantMatMulTilingTestParam> GetParams() {
+static std::vector<FusedQuantMatMulTilingTestParam> GetParams()
+{
     std::vector<FusedQuantMatMulTilingTestParam> params;
     std::string rootPath(GetExeDirPath() + "../../../../");
     std::string casePath(rootPath + "matmul/fused_quant_mat_mul/tests/ut/op_host/test_fused_quant_mat_mul.csv");
@@ -227,7 +232,7 @@ static std::vector<FusedQuantMatMulTilingTestParam> GetParams() {
         param.scaleDtype = dtypeMap[testParam[idx++]];
         param.biasDtype = dtypeMap[testParam[idx++]];
         param.yDtype = dtypeMap[testParam[idx++]];
-        param.x2Nz =  testParam[idx++] == "NZ";
+        param.x2Nz = testParam[idx++] == "NZ";
         param.fusedTypeOp = testParam[idx++];
         param.tilingResult = (strcasecmp(testParam[idx++].c_str(), "true") == 0) ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
         param.tilingKey = stol(testParam[idx++]);
@@ -237,7 +242,37 @@ static std::vector<FusedQuantMatMulTilingTestParam> GetParams() {
     return params;
 }
 
-static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
+static void CheckSwigluBaseParams(gert::TilingContext* tilingContext, const FusedQuantMatMulTilingTestParam& param)
+{
+    // 解析 tiling data，校验 singleCoreN 按 ALIGN_N(64) 对齐后 nLoops/usedCoreNum 已回算：
+    // 若 nLoops 未回算，singleNTail = nSize - (nLoops-1)*singleCoreN 会经 uint64 下溢、uint32 截断
+    // 成约为 2^32 的异常值（如 16 核 m=1、n=1536 时 singleNTail 为 -384 截断值）
+    optiling::FusedQuantMatmulSwigluTilingData swigluTilingData;
+    swigluTilingData.SetDataPtr(tilingContext->GetRawTilingData()->GetData());
+    optiling::FusedQuantMatmulSwigluBaseParams baseParams;
+    baseParams.SetDataPtr(swigluTilingData.data_ptr_ + swigluTilingData.baseParams_offset_);
+    optiling::TCubeTiling mmTilingData;
+    mmTilingData.SetDataPtr(swigluTilingData.data_ptr_ + swigluTilingData.mmTilingData_offset_);
+
+    const auto* basePtr = baseParams.data_ptr_;
+    const uint32_t singleCoreN = *(uint32_t*)(basePtr + baseParams.singleCoreN_offset_);
+    const uint32_t mLoops = *(uint32_t*)(basePtr + baseParams.mLoops_offset_);
+    const uint32_t nLoops = *(uint32_t*)(basePtr + baseParams.nLoops_offset_);
+    const uint32_t singleNTail = *(uint32_t*)(basePtr + baseParams.singleNTail_offset_);
+    const uint32_t usedCoreNum = *(uint32_t*)(mmTilingData.data_ptr_ + mmTilingData.usedCoreNum_offset_);
+
+    const uint32_t expectNLoops = (static_cast<uint32_t>(param.n) + singleCoreN - 1U) / singleCoreN;
+    ASSERT_GT(singleCoreN, 0U) << "case " << param.caseName;
+    ASSERT_EQ(nLoops, expectNLoops) << "case " << param.caseName;
+    ASSERT_GT(singleNTail, 0U) << "case " << param.caseName;
+    ASSERT_LE(singleNTail, singleCoreN) << "case " << param.caseName;
+    ASSERT_EQ(usedCoreNum, mLoops * nLoops) << "case " << param.caseName;
+    ASSERT_LE(static_cast<uint64_t>(mLoops) * nLoops, static_cast<uint64_t>(param.coreNum))
+        << "case " << param.caseName;
+}
+
+static void TestOneParamCase(const FusedQuantMatMulTilingTestParam& param)
+{
     std::cout << "run case " << param.caseName << std::endl;
 
     gert::StorageShape x1Shape;
@@ -285,9 +320,15 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
 
     if (param.quantMode == 0) {
         x2ScaleShape.MutableStorageShape() = gert::Shape({1});
+        if (param.fusedTypeOp == "swiglu") {
+            x2ScaleShape.MutableStorageShape() = gert::Shape({2, 1});
+        }
         x3Shape.MutableStorageShape() = gert::Shape({1});
     } else if (param.quantMode == 1) {
         x2ScaleShape.MutableStorageShape() = gert::Shape({n});
+        if (param.fusedTypeOp == "swiglu") {
+            x2ScaleShape.MutableStorageShape() = gert::Shape({2, n});
+        }
         x3Shape.MutableStorageShape() = gert::Shape({n});
     }
 
@@ -315,7 +356,7 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
-                          .Inputs({const_cast<char *>(compileInfoStr.c_str()), reinterpret_cast<void *>(&platformInfo)})
+                          .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
                           .Outputs({&compileInfo})
                           .Build();
 
@@ -324,16 +365,17 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
     auto rawTilingData = gert::TilingData::CreateCap(4096);
     ASSERT_NE(rawTilingData, nullptr);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(11, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&x1Shape, &x2Shape, param.biasFlag ? &biasShape : nullptr, nullptr, &x2ScaleShape,
-                                    nullptr, nullptr, nullptr, nullptr, nullptr, param.yDtype == ge::DT_INT8 ? &x3Shape : nullptr})
+                                    nullptr, nullptr, nullptr, nullptr, nullptr,
+                                    param.yDtype == ge::DT_INT8 ? &x3Shape : nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
-                      .PlatformInfo(reinterpret_cast<char *>(&platformInfo))
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, param.x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, param.x2Dtype, ge::FORMAT_ND, param.x2Nz ? ge::FORMAT_FRACTAL_NZ : ge::FORMAT_ND)
                       .NodeInputTd(2, param.biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -357,7 +399,7 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
                       .SetOpType(opType)
                       .Build();
 
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
@@ -379,13 +421,17 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam &param) {
     ASSERT_EQ(ret, param.tilingResult);
     if (ret == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
+        if (param.fusedTypeOp == "swiglu") {
+            CheckSwigluBaseParams(tilingContext, param);
+        }
     }
 }
 
 } // namespace fqmm_tiling_ut
 
-TEST_P(TestFusedQuantMatMulTiling, generalTest) {
-    for (const auto &param : fqmm_tiling_ut::GetParams()) {
+TEST_P(TestFusedQuantMatMulTiling, generalTest)
+{
+    for (const auto& param : fqmm_tiling_ut::GetParams()) {
         fqmm_tiling_ut::TestOneParamCase(param);
     }
 }

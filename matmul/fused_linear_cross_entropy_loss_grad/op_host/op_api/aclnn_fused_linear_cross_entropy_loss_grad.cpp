@@ -16,7 +16,6 @@
 #include "fused_linear_cross_entropy_loss_grad.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/fill.h"
-#include "op_api/op_api_def.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
@@ -29,17 +28,19 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_errno.h"
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define OP_CHECK_FORMAT_NOT_ND(tensor, retExpr) \
-  if ((tensor)->GetStorageFormat() != Format::FORMAT_ND) { \
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor %s only supports ND format.", #tensor); \
-    retExpr; \
-  }
+#define OP_CHECK_FORMAT_NOT_ND(tensor, retExpr)                                          \
+    if ((tensor)->GetStorageFormat() != Format::FORMAT_ND) {                             \
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor %s only supports ND format.", #tensor); \
+        retExpr;                                                                         \
+    }
 
 static constexpr size_t EXPECTED_DIM_ONE = 1;
 static constexpr size_t EXPECTED_DIM_TWO = 2;
@@ -70,12 +71,12 @@ struct FusedLinearCrossEntropyLossGradOutputs {
     aclTensor* inputGradOut;
     aclTensor* weightGradOut;
 };
-}
+} // namespace
 
 inline static bool CheckNotNull(FusedLinearCrossEntropyLossGradInputs& inputs,
                                 FusedLinearCrossEntropyLossGradOutputs& outputs)
 {
-    if (inputs.softmaxOptional == nullptr and \
+    if (inputs.softmaxOptional == nullptr and
         (inputs.logitsMaxOptional == nullptr or inputs.sumExpLogitsOptional == nullptr)) {
         OP_LOGE(ACLNN_ERR_PARAM_NULLPTR,
                 "softmaxOptional can not be nullptr when logitsMaxOptional or sumExpLogitsOptional is nullptr");
@@ -91,7 +92,6 @@ inline static bool CheckNotNull(FusedLinearCrossEntropyLossGradInputs& inputs,
     OP_CHECK_NULL(outputs.weightGradOut, return false);
     return true;
 }
-
 
 inline static bool CheckDtypeValid(FusedLinearCrossEntropyLossGradInputs& inputs,
                                    FusedLinearCrossEntropyLossGradOutputs& outputs)
@@ -133,7 +133,7 @@ inline static bool CheckFormatValid(FusedLinearCrossEntropyLossGradInputs& input
     return true;
 }
 
-inline static bool CheckAttrValid(FusedLinearCrossEntropyLossGradInputs& inputs)
+inline static bool CheckAttrValid(const FusedLinearCrossEntropyLossGradInputs& inputs)
 {
     if (inputs.labelSmoothing != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -185,12 +185,14 @@ inline static bool CheckShapeValid(FusedLinearCrossEntropyLossGradInputs& inputs
     }
     if (inputs.targetMask->GetDataType() == DataType::DT_BOOL) {
         if (targetMaskShape.GetDim(DIM_NUM_ZERO) != BT) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "targetMask.size(0) should be equal to grad.size(0) when targetMask is in BOOL");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "targetMask.size(0) should be equal to grad.size(0) when targetMask is in BOOL");
             return false;
         }
     } else {
         if (targetMaskShape.GetDim(DIM_NUM_ZERO) * SIZE_8 < BT) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "targetMask.size(0) * 8 should not be less than grad.size(0) when targetMask is in UINT8");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "targetMask.size(0) * 8 should not be less than grad.size(0) when targetMask is in UINT8");
             return false;
         }
     }
@@ -215,17 +217,19 @@ inline static bool CheckShapeValid(FusedLinearCrossEntropyLossGradInputs& inputs
 
 inline static bool CheckPlatformSupported()
 {
-    // 【A5 接入·最小共享层修改（门控类，非计算逻辑）】POC P-2 实测发现：本函数原为 910B/910_93
-    // 硬编码白名单，950 调用被 361001 拦截——DESIGN.md"op_api 零改动自动覆盖 950"的前提对该门控
-    // 不成立。处置：仅追加 ASCEND950 枚举到放行列表（沿用原代码 or-chain 风格，一行最小修改）；
-    // 161001/161002 参数校验等其余逻辑零改动继承。该偏离已记录于 probe/POC_CONCLUSIONS.md（P-2）
-    // 并提请 DESIGN.md §2.1/§6 评审修订。
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B or \
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 or \
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+    // 【A5 接入】POC P-2 实测：本函数原为 910B/910_93 硬编码白名单，950 调用被 361001 拦截，
+    // 故追加 ASCEND950 枚举到放行列表（upstream 950 适配与本方独立同向修改，此处取 upstream
+    // 重构后的 platformInfo/socVersion 局部变量风格，语义不变）。详见 probe/POC_CONCLUSIONS.md（P-2）。
+    const auto& platformInfo = GetCurrentPlatformInfo();
+    auto socVersion = platformInfo.GetSocVersion();
+    if (socVersion == SocVersion::ASCEND910B or socVersion == SocVersion::ASCEND910_93 or
+        socVersion == SocVersion::ASCEND950) {
         return true;
     }
-    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "Current platform is not supported");
+    OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "Current platform is not supported");
+    const std::vector<const char*> msgKey = {"message"};
+    const std::vector<const char*> msgValue = {"Current platform is not supported"};
+    REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
     return false;
 }
 
@@ -248,43 +252,47 @@ inline static aclnnStatus CheckParam(FusedLinearCrossEntropyLossGradInputs& inpu
 
 inline static bool CheckTupleNotNullptr(std::tuple<aclTensor*, aclTensor*>& result)
 {
-    if (std::get<DIM_NUM_ZERO>(result) == nullptr or \
-        std::get<DIM_NUM_ONE>(result) == nullptr) {
+    if (std::get<DIM_NUM_ZERO>(result) == nullptr or std::get<DIM_NUM_ONE>(result) == nullptr) {
         return false;
     }
     return true;
 }
 
-static const aclTensor* ViewCopyTensors(
-    FusedLinearCrossEntropyLossGradOutputs& outputs,
-    std::tuple<aclTensor*, aclTensor*>& result,
-    aclOpExecutor* executor)
+static const aclTensor* ViewCopyTensors(FusedLinearCrossEntropyLossGradOutputs& outputs,
+                                        std::tuple<aclTensor*, aclTensor*>& result, aclOpExecutor* executor)
 {
-    auto viewCopyResult = l0op::ViewCopy(std::get<DIM_NUM_ZERO>(result),
-                                        outputs.inputGradOut, executor);
+    auto viewCopyResult = l0op::ViewCopy(std::get<DIM_NUM_ZERO>(result), outputs.inputGradOut, executor);
     CHECK_RET(viewCopyResult != nullptr, nullptr);
-    viewCopyResult = l0op::ViewCopy(std::get<DIM_NUM_ONE>(result),
-                                    outputs.weightGradOut, executor);
+    viewCopyResult = l0op::ViewCopy(std::get<DIM_NUM_ONE>(result), outputs.weightGradOut, executor);
     CHECK_RET(viewCopyResult != nullptr, nullptr);
     return viewCopyResult;
 }
 
 aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
-    const aclTensor *grad, const aclTensor *input, const aclTensor *weight, const aclTensor *targetMask, const aclTensor *maskedTarget,
-    float labelSmoothing, const aclTensor *logitsMaxOptional, const aclTensor *sumExpLogitsOptional, const aclTensor *softmaxOptional,
-    aclTensor *inputGradOut, aclTensor *weightGradOut, uint64_t *workspaceSize, aclOpExecutor **executor)
+    const aclTensor* grad, const aclTensor* input, const aclTensor* weight, const aclTensor* targetMask,
+    const aclTensor* maskedTarget, float labelSmoothing, const aclTensor* logitsMaxOptional,
+    const aclTensor* sumExpLogitsOptional, const aclTensor* softmaxOptional, aclTensor* inputGradOut,
+    aclTensor* weightGradOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(
-        aclnnFusedLinearCrossEntropyLossGrad,
-        DFX_IN(grad, input, weight, targetMask, maskedTarget, labelSmoothing, logitsMaxOptional, sumExpLogitsOptional, softmaxOptional),
-        DFX_OUT(inputGradOut, weightGradOut)
-    );
+    L2_DFX_PHASE_1(aclnnFusedLinearCrossEntropyLossGrad,
+                   DFX_IN(grad, input, weight, targetMask, maskedTarget, labelSmoothing, logitsMaxOptional,
+                          sumExpLogitsOptional, softmaxOptional),
+                   DFX_OUT(inputGradOut, weightGradOut));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    FusedLinearCrossEntropyLossGradInputs inputs = {
-        grad, input, weight, targetMask, maskedTarget, labelSmoothing, logitsMaxOptional, sumExpLogitsOptional, softmaxOptional};
+    FusedLinearCrossEntropyLossGradInputs inputs = {grad,
+                                                    input,
+                                                    weight,
+                                                    targetMask,
+                                                    maskedTarget,
+                                                    labelSmoothing,
+                                                    logitsMaxOptional,
+                                                    sumExpLogitsOptional,
+                                                    softmaxOptional};
     FusedLinearCrossEntropyLossGradOutputs outputs = {inputGradOut, weightGradOut};
 
     // 入参检查
@@ -297,7 +305,9 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
     // inputGradOut = U·weight 的 K=V=0 → 全零矩阵，对称补齐 Fill 清零（能力保持）；
     // input 为空（BT=0）时 inputGradOut [0,H] Size()==0 自然跳过。host 侧 Fill 方案平台无关
     // （950 经 arch35 tiling/kernel 与 910B 经共享 tiling 的 BT=0 下溢路径均被规避），
-    // 先例：convolution_backward CalculateConvolutionTbcBackwardWithEmpty 同款模式）
+    // 先例：convolution_backward CalculateConvolutionTbcBackwardWithEmpty 同款模式。
+    // 注：upstream b6bf19315 曾以 ZerosLike 循环实现同语义（仅对非空输出置零）；
+    // 本方 Fill 版本已经 A5/A2 三源 1747/1747 NPU 实测，语义与 upstream 修复等价，保留本方实现。
     if (input->IsEmpty() || weight->IsEmpty()) {
         if (weightGradOut->Size() != 0) {
             auto valueScalar = uniqueExecutor->AllocScalar(0);
@@ -343,9 +353,11 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
     auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
     auto targetMaskContiguous = l0op::Contiguous(targetMask, uniqueExecutor.get());
     auto maskedTargetContiguous = l0op::Contiguous(maskedTarget, uniqueExecutor.get());
-    const aclTensor *logitsMaxOptionalContiguous = nullptr;;
-    const aclTensor *sumExpLogitsOptionalContiguous = nullptr;
-    const aclTensor *softmaxOptionalContiguous = nullptr;;
+    const aclTensor* logitsMaxOptionalContiguous = nullptr;
+    ;
+    const aclTensor* sumExpLogitsOptionalContiguous = nullptr;
+    const aclTensor* softmaxOptionalContiguous = nullptr;
+    ;
     if (inputs.softmaxOptional) {
         // 高性能分支
         softmaxOptionalContiguous = l0op::Contiguous(softmaxOptional, uniqueExecutor.get());
@@ -359,12 +371,10 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
     CHECK_RET(CheckPlatformSupported(), ACLNN_ERR_RUNTIME_ERROR);
 
     // 调用l0算子
-    std::tuple<aclTensor *, aclTensor *> result = l0op::FusedLinearCrossEntropyLossGrad(
-        gradContiguous, inputContiguous, weightContiguous,
-        targetMaskContiguous, maskedTargetContiguous, logitsMaxOptionalContiguous, sumExpLogitsOptionalContiguous,
-        softmaxOptionalContiguous, labelSmoothing,
-        uniqueExecutor.get()
-    );
+    std::tuple<aclTensor*, aclTensor*> result = l0op::FusedLinearCrossEntropyLossGrad(
+        gradContiguous, inputContiguous, weightContiguous, targetMaskContiguous, maskedTargetContiguous,
+        logitsMaxOptionalContiguous, sumExpLogitsOptionalContiguous, softmaxOptionalContiguous, labelSmoothing,
+        uniqueExecutor.get());
     CHECK_RET(CheckTupleNotNullptr(result), ACLNN_ERR_INNER_NULLPTR);
 
     // 获取输出视图
@@ -377,7 +387,8 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnFusedLinearCrossEntropyLossGrad(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnFusedLinearCrossEntropyLossGrad(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                                 aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnFusedLinearCrossEntropyLossGrad);
     // 固定写法，调用框架能力，完成计算

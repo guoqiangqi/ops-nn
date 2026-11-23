@@ -18,7 +18,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_utils.h"
-#include "platform.h"
+#include "repeat_interleave_grad_platform.h"
 #include "repeat_interleave_grad_david_tiling_data.h"
 
 namespace RepeatInterleaveGrad {
@@ -34,8 +34,7 @@ constexpr uint64_t BLOCK_SIZE_BYTE = platform::GetUbBlockSize();
 
 namespace __RIGType {
 template <typename DType>
-struct GetPromoteType {
-};
+struct GetPromoteType {};
 
 template <>
 struct GetPromoteType<half> {
@@ -69,15 +68,9 @@ __aicore__ inline T CeilDiv(T x, T y)
     return y == 0 ? x : (x + y - 1) / y;
 }
 
-__aicore__ inline int32_t CalPow2(int32_t index)
-{
-    return 1 << index;
-}
+__aicore__ inline int32_t CalPow2(int32_t index) { return 1 << index; }
 
-__aicore__ inline int32_t min(int32_t a, int32_t b)
-{
-    return a > b ? b : a;
-}
+__aicore__ inline int32_t min(int32_t a, int32_t b) { return a > b ? b : a; }
 
 __aicore__ inline int64_t GetCacheID(const int64_t idx)
 {
@@ -122,4 +115,4 @@ __aicore__ inline void DoUbSplit(int64_t splitLen, int64_t splitFactor, UbParaUn
 
 } // namespace __RIGUtil
 } // namespace RepeatInterleaveGrad
-#endif // CANN_OPS_BUILD_IN_TBE_IMPL_ASCENDC_CUMSUM_CUMSUM_CORE_SS_UB_SS_TWOWAY_SS_H
+#endif // REPEAT_INTERLEAVE_GRAD_BASE_H

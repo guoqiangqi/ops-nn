@@ -1,17 +1,25 @@
 # aclnnDynamicMxQuantWithDualAxisV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/dynamic_mx_quant_with_dual_axis)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理产品</term> |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -49,7 +57,7 @@
       P_j = cast\_to\_dst\_type(V_j/mxscale2, round\_mode), \space j\space from\space 1\space to\space 32
       $$
 
-    - -1轴​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出y1Out，mxscale1按对应的-1轴维度上的分组组成输出mxscale1Out。-2轴​量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出y2Out，mxscale2按对应的-2轴维度上的分组组成输出mxscale2Out。
+    - -1轴量化后的$P_{i}$按对应的$V_{i}$的位置组成输出y1Out，mxscale1按对应的-1轴维度上的分组组成输出mxscale1Out。-2轴量化后的$P_{j}$按对应的$V_{j}$的位置组成输出y2Out，mxscale2按对应的-2轴维度上的分组组成输出mxscale2Out。
 
     - emax: 对应数据类型的最大正则数的指数位。
 
@@ -60,9 +68,9 @@
       | FLOAT8_E4M3FN |  8   |
       |  FLOAT8_E5M2  |  15  |
 
-  - 场景2，当scaleAlg为1时，只涉及FP8类型（CuBALS Scale计算算法）：
+  - 场景2，当scaleAlg为1时，只涉及FP8类型（向上取整算法）：
     - **-1轴量化**：将输入x在-1轴上按照32个数进行分组，每组长度为32，对每组单独计算一个块缩放因子$S_{fp32}^b$，再把组内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一组不足32个元素，把缺失值视为0，按照完整组处理。
-      - 找到该组中数值的最大绝对值:
+      - 找到该组中数值的最大绝对值：
         $$
         Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{32})
         $$
@@ -79,7 +87,7 @@
       - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
       - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
       - 应用到量化的最终步骤，对于每个组内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终-1轴输出的量化结果是$\left(S^b, [d^i]_{i=1}^{32}\right)$，其中$S^b$代表块的缩放因子，即$S_{ue8m0}^b$，$[d^i]_{i=1}^{32}$代表组内量化后的数据。
-    - **-2轴量化**：同时，将输入x在-2轴上按照32个数进行分组，采用与-1轴相同的CuBALS Scale计算算法，对每组独立计算块缩放因子并量化。-2轴输出的量化结果是$\left(S^b, [d^j]_{j=1}^{32}\right)$。
+    - **-2轴量化**：同时，将输入x在-2轴上按照32个数进行分组，采用与-1轴相同的向上取整算法，对每组独立计算块缩放因子并量化。-2轴输出的量化结果是$\left(S^b, [d^j]_{j=1}^{32}\right)$。
     - -1轴量化结果组成输出y1Out，对应的块缩放因子组成输出mxscale1Out。-2轴量化结果组成输出y2Out，对应的块缩放因子组成输出mxscale2Out。
 
   - 场景3，当scaleAlg为2时，只涉及FP4_E2M1类型：
@@ -95,10 +103,10 @@
         P_i = cast\_to\_dst\_type(V_i/mxscale1, round\_mode), \space i\space from\space 1\space to\space 32\\
         $$
       - **-2轴量化**：同时，将输入x在-2轴上按照32个数进行分组，一组32个数 $\{\{V_j\}_{j=1}^{32}\}$ 采用与-1轴相同的进位计算方法量化为 $\{mxscale2, \{P_j\}_{j=1}^{32}\}$。
-      - ​-1轴量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出y1Out，mxscale1按对应的-1轴维度上的分组组成输出mxscale1Out。-2轴量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出y2Out，mxscale2按对应的-2轴维度上的分组组成输出mxscale2Out。
+      - -1轴量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出y1Out，mxscale1按对应的-1轴维度上的分组组成输出mxscale1Out。-2轴量化后的 $P_{j}$ 按对应的 $V_{j}$ 的位置组成输出y2Out，mxscale2按对应的-2轴维度上的分组组成输出mxscale2Out。
     - 当dstTypeMax != 0.0/6.0/7.0时：
       - **-1轴量化**：将输入x在-1轴上按照32个数进行分组，每组长度为32，对每组单独计算一个块缩放因子$S_{fp32}^b$，再把组内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP4_E2M1。如果最后一组不足32个元素，把缺失值视为0，按照完整组处理。
-        - 找到该组中数值的最大绝对值:
+        - 找到该组中数值的最大绝对值：
           $$
           Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{32})
           $$
@@ -120,7 +128,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用"aclnnDynamicMxQuantWithDualAxisV2GetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnDynamicMxQuantWithDualAxisV2"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDynamicMxQuantWithDualAxisV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicMxQuantWithDualAxisV2”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnDynamicMxQuantWithDualAxisV2GetWorkspaceSize(
@@ -229,7 +237,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>2-7</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>mxscale1Out (aclTensor*)</td>
@@ -239,7 +247,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>2-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>y2Out (aclTensor*)</td>
@@ -249,7 +257,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>2-7</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>mxscale2Out (aclTensor*)</td>
@@ -259,7 +267,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>2-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
@@ -286,7 +294,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -366,7 +374,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -383,7 +391,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```Cpp
   #include <iostream>
@@ -488,7 +496,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       aclTensor* mxscale2Out = nullptr;
       std::vector<uint16_t> xHostData = {0, 16640, 17024, 17408};
       std::vector<uint8_t> y1OutHostData = {0, 72, 96, 120};
-      std::vector<uint8_t> y2OutHostData = {0, 0, 0, 0};
+      std::vector<uint8_t> y2OutHostData = {0, 120, 120, 120};
       std::vector<uint8_t> mxscale1OutHostData = {128, 0};
       std::vector<uint8_t> mxscale2OutHostData = {0, 0, 122, 0, 125, 0, 128, 0};
       char* roundModeOptional = const_cast<char*>("rint");
@@ -521,7 +529,7 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       std::unique_ptr<void, aclError (*)(void*)> mxscale2OutDeviceAddrPtr(mxscale2OutDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      // 调用CANN算子库API，需要修改为具体的Api名称
+      // 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
 
@@ -549,14 +557,16 @@ aclnnStatus aclnnDynamicMxQuantWithDualAxisV2(
       auto size1 = GetShapeSize(y1OutShape);
       auto size2 = GetShapeSize(y2OutShape);
       std::vector<uint8_t> y1OutData(
-          size1, 0);  // C语言中无法直接打印fp4的数据，需要用uint8读出来，自行通过二进制转成fp4
+          size1, 0);  // C语言中无法直接打印fp8的数据，需要用uint8读出来，自行通过二进制转成fp8
       std::vector<uint8_t> y2OutData(
-          size2, 0);  // C语言中无法直接打印fp4的数据，需要用uint8读出来，自行通过二进制转成fp4
+          size2, 0);  // C语言中无法直接打印fp8的数据，需要用uint8读出来，自行通过二进制转成fp8
       ret = aclrtMemcpy(y1OutData.data(), y1OutData.size() * sizeof(y1OutData[0]), y1OutDeviceAddr,
-                        size1 * sizeof(y1OutData[0]), ACL_MEMCPY_DEVICE_TO_HOST) &&
-                        aclrtMemcpy(y2OutData.data(), y2OutData.size() * sizeof(y2OutData[0]), y2OutDeviceAddr,
+                        size1 * sizeof(y1OutData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1Out from device to host failed. ERROR: %d\n", ret);
+                return ret);
+      ret = aclrtMemcpy(y2OutData.data(), y2OutData.size() * sizeof(y2OutData[0]), y2OutDeviceAddr,
                         size2 * sizeof(y2OutData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1Out and y2Out from device to host failed. ERROR: %d\n", ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y2Out from device to host failed. ERROR: %d\n", ret);
                 return ret);
       for (int64_t i = 0; i < size1; i++) {
           LOG_PRINT("y1Out[%ld] is: %d\n", i, y1OutData[i]);

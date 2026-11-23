@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "adaptive_avg_pool3d_backward.h"
+#include "pooling/common/op_api/adaptive_avg_pool3d_backward.h"
 #include "opdev/common_types.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
@@ -28,15 +28,16 @@ static constexpr size_t DIM_2 = 2;
 static constexpr size_t DIM_3 = 3;
 static constexpr size_t DIM_4 = 4;
 
-static const aclTensor* AdaptiveAvgPool3dGradAiCore(
-    const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, aclOpExecutor* executor)
+static const aclTensor* AdaptiveAvgPool3dGradAiCore(const aclTensor* gradOutput, const aclTensor* self, aclTensor* out,
+                                                    aclOpExecutor* executor)
 {
     L0_DFX(AdaptiveAvgPool3dGradAiCore, gradOutput, self, out);
     std::string dataFormat = Ops::NN::AclnnUtil::IsRegbase() ? "NCDHW" : "NDHWC";
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveAvgPool3dGrad, OP_INPUT(gradOutput, self), OP_OUTPUT(out), OP_ATTR(dataFormat));
-    OP_CHECK(ret == ACLNN_SUCCESS, 
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AdaptiveAvgPool3dGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
-        return nullptr);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(AdaptiveAvgPool3dGrad, OP_INPUT(gradOutput, self), OP_OUTPUT(out),
+                                           OP_ATTR(dataFormat));
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AdaptiveAvgPool3dGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+             return nullptr);
     return out;
 }
 
@@ -51,7 +52,8 @@ const aclTensor* AdaptiveAvgPool3dGrad(const aclTensor* gradOutput, const aclTen
         outShape.SetDim(DIM_2, selfShape.GetDim(DIM_2));
         outShape.SetDim(DIM_3, selfShape.GetDim(DIM_3));
         outShape.SetDim(DIM_4, selfShape.GetDim(DIM_4));
-        if (dimNum == 5) {
+        constexpr int64_t DIM_3D = 5;
+        if (dimNum == DIM_3D) {
             outShape.SetDim(DIM_0, selfShape.GetDim(DIM_0));
         }
     } else {
@@ -59,10 +61,10 @@ const aclTensor* AdaptiveAvgPool3dGrad(const aclTensor* gradOutput, const aclTen
         outShape.SetDim(DIM_1, selfShape.GetDim(dimNum - DIM_H));
         outShape.SetDim(DIM_2, selfShape.GetDim(dimNum - DIM_W));
     }
-    
+
     auto out = executor->AllocTensor(outShape, gradOutput->GetDataType(), gradOutput->GetStorageFormat());
     if (out == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "out is nullptr.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "out is nullptr.");
         return nullptr;
     }
     return AdaptiveAvgPool3dGradAiCore(gradOutput, self, out, executor);

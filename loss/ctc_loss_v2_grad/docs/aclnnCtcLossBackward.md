@@ -1,25 +1,57 @@
-# aclnnCtcLossBackward 
-
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/ctc_loss_v2_grad)
+# aclnnCtcLossBackward
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                       |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                              |    √     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
-[aclnnCtcLoss](../../ctc_loss_v2/docs/aclnnCtcLoss.md)的反向传播，计算CTC的损失梯度。
+- 算子功能：[aclnnCtcLoss](../../ctc_loss_v2/docs/aclnnCtcLoss.md)的反向传播，计算CTC的损失梯度。
+- 计算公式：
+定义$y_{k}^{t}$表示在时刻$t$时真实字符为$k$的概率。(一般地，$y_{k}^{t}$是经过softmax之后的输出矩阵中的一个元素)。将字符集$L^{'}$可以构成的所有序列的集合称为$L^{'T}$，将$L^{'T}$中的任意一个序列称为路径，并标记为$π$。$π$的分布为公式(1)：
+
+  $$
+  p(π|x)=\prod_{t=1}^{T}y^{t}_{π_{t}} , \forall π \in L'^{T}. \tag{1}
+  $$
+
+  定义多对一(many to one)映射B: $L^{'T} \to L^{\leq T}$，通过映射B计算得到$l \in L^{\leq T}$的条件概率，等于对应于$l$的所有可能路径的概率之和，公式(2):
+
+  $$
+  p(l|x)=\sum_{π \in B^{-1}(l)}p(π|x).\tag{2}
+  $$
+
+  将找到使$p(l|x)$值最大的$l$的路径的任务称为解码，公式(3)：
+
+  $$
+  h(x)=^{arg \  max}_{l \in L^{ \leq T}} \ p(l|x).\tag{3}
+  $$
+
+  当zeroInfinity为True时
+
+  $$
+  h(x)=\begin{cases}0,&h(x) == inf \text{ or } h(x) == -inf \\h(x),&\text { else }\end{cases}
+  $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnCtcLossBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCtcLossBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnCtcLossBackwardGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCtcLossBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnCtcLossBackwardGetWorkspaceSize(
@@ -135,7 +167,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>logAlpha（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入到目标的可能跟踪的概率。</td>
-      <td>数据类型必须和logProbs一致。shape必须为3维的非空Tensor, shape为(N,T,alpha), 满足(alpha−1)/2>=maxTargetLength。</td>
+      <td>数据类型必须和logProbs一致。shape必须为3维的非空Tensor, shape为(N,T,alpha),满足(alpha−1)/2>=maxTargetLength。</td>
       <td>与logProbs一致</td>
       <td>ND</td>
       <td>-</td>
@@ -154,7 +186,7 @@ aclnnStatus aclnnCtcLossBackward(
       <tr>
       <td>zeroInfinity（bool）</td>
       <td>输入</td>
-      <td>表示是否将无限损耗和相关梯度归零。</td>
+      <td>表示是否将无限损失和相关梯度归零。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -195,7 +227,7 @@ aclnnStatus aclnnCtcLossBackward(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -274,7 +306,7 @@ aclnnStatus aclnnCtcLossBackward(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -282,7 +314,7 @@ aclnnStatus aclnnCtcLossBackward(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -346,7 +378,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化, 参考acl API手册
+  // 1.（固定写法）device/stream初始化,参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -601,7 +633,7 @@ int main() {
   // 调用aclnnCtcLossBackward第二段接口
   ret = aclnnCtcLossBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCtcLossBackward failed. ERROR: %d\n", ret); return ret);
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
   // 5. 获取输出的out值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改

@@ -18,6 +18,7 @@
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "base/err_mgr.h"
 
 struct GroupQuantCompileInfo {
     int64_t coreNum = 0;
@@ -26,15 +27,9 @@ struct GroupQuantCompileInfo {
 
 class GroupQuantTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GroupQuantTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GroupQuantTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GroupQuantTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GroupQuantTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tilingData)
@@ -49,9 +44,8 @@ static string TilingData2Str(const gert::TilingData* tilingData)
     return result;
 }
 
-static void InitPlatForm(
-    fe::PlatFormInfos& platformInfo, map<string, string>& socInfos, map<string, string>& aicoreSpec,
-    map<string, string>& intrinsics)
+static void InitPlatForm(fe::PlatFormInfos& platformInfo, map<string, string>& socInfos,
+                         map<string, string>& aicoreSpec, map<string, string>& intrinsics)
 {
     string compileInfoString = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -66,11 +60,12 @@ static void InitPlatForm(
     platformInfo.Init();
 }
 
-void GroupQuantTilingSimpleTest(
-    const int64_t dimS, const int64_t dimE, const int64_t dimH, const ge::DataType xDtype,
-    const ge::DataType scaleDtype, const ge::DataType groupIndexDtype, const ge::DataType offsetDtype,
-    const ge::DataType yDtype, const int64_t attrDstType, const bool hasOffset, const ge::graphStatus expectStatus,
-    const uint64_t expectTilingKey, const int64_t expectBlockDim, const string expectTilingData)
+void GroupQuantTilingSimpleTest(const int64_t dimS, const int64_t dimE, const int64_t dimH, const ge::DataType xDtype,
+                                const ge::DataType scaleDtype, const ge::DataType groupIndexDtype,
+                                const ge::DataType offsetDtype, const ge::DataType yDtype, const int64_t attrDstType,
+                                const bool hasOffset, const ge::graphStatus expectStatus,
+                                const uint64_t expectTilingKey, const int64_t expectBlockDim,
+                                const string expectTilingData)
 {
     fe::PlatFormInfos platformInfo;
     map<string, string> socInfos;
@@ -109,19 +104,19 @@ void GroupQuantTilingSimpleTest(
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernelHolder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
-            .Outputs({&compileInfo})
-            .Build();
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
 
     ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
 
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -166,6 +161,48 @@ void GroupQuantTilingSimpleTest(
     ASSERT_EQ(tilingDataResult, expectTilingData);
 }
 
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
+}
+
 TEST_F(GroupQuantTiling, tiling_demo_case)
 {
     int64_t dimS = 6;
@@ -177,9 +214,8 @@ TEST_F(GroupQuantTiling, tiling_demo_case)
     uint64_t expectTilingKey = 0;
     int64_t expectBlockDim = 6;
     string expectTilingData = "6 4 4 1 6 6 1 1 ";
-    GroupQuantTilingSimpleTest(
-        dimS, dimE, dimH, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT8, attrDstType, hasOffset,
-        expectStatus, expectTilingKey, expectBlockDim, expectTilingData);
+    GroupQuantTilingSimpleTest(dimS, dimE, dimH, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT8,
+                               attrDstType, hasOffset, expectStatus, expectTilingKey, expectBlockDim, expectTilingData);
 }
 
 TEST_F(GroupQuantTiling, tiling_net_case_full_s5120_e32_h1024)
@@ -193,9 +229,8 @@ TEST_F(GroupQuantTiling, tiling_net_case_full_s5120_e32_h1024)
     uint64_t expectTilingKey = 0;
     int64_t expectBlockDim = 48;
     string expectTilingData = "5120 32 1024 1 48 32 107 106 ";
-    GroupQuantTilingSimpleTest(
-        dimS, dimE, dimH, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT8, attrDstType, hasOffset,
-        expectStatus, expectTilingKey, expectBlockDim, expectTilingData);
+    GroupQuantTilingSimpleTest(dimS, dimE, dimH, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT8,
+                               attrDstType, hasOffset, expectStatus, expectTilingKey, expectBlockDim, expectTilingData);
 }
 
 TEST_F(GroupQuantTiling, tiling_net_case_incremental_s80_e32_h1024)
@@ -209,7 +244,40 @@ TEST_F(GroupQuantTiling, tiling_net_case_incremental_s80_e32_h1024)
     uint64_t expectTilingKey = 0;
     int64_t expectBlockDim = 48;
     string expectTilingData = "80 32 1024 1 48 32 2 1 ";
-    GroupQuantTilingSimpleTest(
-        dimS, dimE, dimH, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT8, attrDstType, hasOffset,
-        expectStatus, expectTilingKey, expectBlockDim, expectTilingData);
+    GroupQuantTilingSimpleTest(dimS, dimE, dimH, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, ge::DT_INT8,
+                               attrDstType, hasOffset, expectStatus, expectTilingKey, expectBlockDim, expectTilingData);
 }
+
+// namespace error_message
+
+// Global listener: after each test, verify no EZ9999 was captured
+class GROUP_QUANTNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"GroupQuantTiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_GROUP_QUANT = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new GROUP_QUANTNoEz9999Check());
+    return 0;
+}();

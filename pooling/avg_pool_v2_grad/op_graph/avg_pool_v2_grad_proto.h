@@ -25,12 +25,12 @@ namespace ge {
 * @li input_grad: An NHWC or NCHW tensor of type float16, float32, double or bfloat16. \n
 
 * @par Attributes:
-* @li ksize: A required tuple or list of ints, 
+* @li ksize: A required tuple or list of ints,
 * specifying the size of the window for each dimension of the input tensor.
-* For Ascend 950PR/Ascend 950DT: "ksize" length is 4, must be greater than 0. \n
+* For Ascend 950PR&950DT products: "ksize" length is 4, must be greater than 0. \n
 * @li strides: A required tuple or list of ints,
 * specifying the stride of the sliding window for each dimension of the input tensor.
-* For Ascend 950PR/Ascend 950DT: "strides" length is 4, must be greater than 0. \n
+* For Ascend 950PR&950DT products: "strides" length is 4, must be greater than 0. \n
 * @li padding_mode: An optional string, specifying the type of the padding algorithm to use,
 * either "VALID", "SAME" or "CALCULATED". Default "CALCULATED".
 * With "SAME" means that the outputs will have the same spatial dimensions as its inputs.
@@ -43,7 +43,7 @@ namespace ge {
 * and width. Default False.
 * @li exclusive: An optional bool, whether to exclude padding points. Default is true.
 * @li data_format: An optional string. Defaults to "NCHW". \n
-* For Ascend 950PR/Ascend 950DT: support "NCHW" or "NHWC". \n
+* For Ascend 950PR&950DT products: support "NCHW" or "NHWC". \n
 * @li divisor_override: An optional int, the default value is zero.
 * if specified, it will be used as divisor, otherwise size of the pooling region will be used.
 
@@ -60,6 +60,8 @@ namespace ge {
 * @par Third-party framework compatibility
 * @li Compatible with the TensorFlow operator AvgPoolGrad.
 */
+#ifndef OPS_PROTO_DEF_AVGPOOLV2GRAD
+#define OPS_PROTO_DEF_AVGPOOLV2GRAD
 REG_OP(AvgPoolV2Grad)
     .INPUT(orig_input_shape, TensorType({DT_INT32}))
     .INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE, DT_BF16}))
@@ -67,13 +69,14 @@ REG_OP(AvgPoolV2Grad)
     .REQUIRED_ATTR(ksize, ListInt)
     .REQUIRED_ATTR(strides, ListInt)
     .ATTR(padding_mode, String, "CALCULATED")
-    .ATTR(pads, ListInt, {0,0,0,0})
+    .ATTR(pads, ListInt, {0, 0, 0, 0})
     .ATTR(data_format, String, "NCHW")
     .ATTR(global_pooling, Bool, false)
     .ATTR(ceil_mode, Bool, false)
     .ATTR(exclusive, Bool, true)
     .ATTR(divisor_override, Int, 0)
     .OP_END_FACTORY_REG(AvgPoolV2Grad)
+#endif
 
 } // namespace ge
 #endif // OP_PROTO_AVG_POOL_V2_GRAD_H_

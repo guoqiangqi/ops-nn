@@ -18,7 +18,7 @@
 #ifndef K_MAX_SHAPE_DIM
 #define K_MAX_SHAPE_DIM 0
 #endif
-#if ASC_DEVKIT_MAJOR >=9
+#if ASC_DEVKIT_MAJOR >= 9
 #include "basic_api/kernel_vec_intf.h"
 #else
 #include "kernel_operator.h"
@@ -30,121 +30,135 @@ using namespace AscendC;
 
 template <typename T>
 struct IndexTypeGet {
-    using type = typename std::conditional<sizeof(T) == sizeof(int8_t) || sizeof(T) == sizeof(int16_t), uint16_t, uint32_t>::type;
+    using type = typename std::conditional<sizeof(T) == sizeof(int8_t) || sizeof(T) == sizeof(int16_t), uint16_t,
+                                           uint32_t>::type;
 };
 
 template <typename TARGET_T, typename ORG_T>
-__aicore__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T> &vregIndcie, MicroAPI::MaskReg &gatherMask, __local_mem__ ORG_T *indiceAddr, MicroAPI::MaskReg preg, ORG_T dimsize) 
+__simd_callee__ inline void LoadIndices(Reg::RegTensor<TARGET_T>& vregIndcie, Reg::MaskReg& gatherMask,
+                                        __ubuf__ ORG_T* indiceAddr, Reg::MaskReg preg, ORG_T dimsize)
 {
     if constexpr (sizeof(ORG_T) == sizeof(int64_t)) {
         if constexpr (sizeof(TARGET_T) == sizeof(int32_t)) {
-            MicroAPI::RegTensor<int64_t, MicroAPI::RegTraitNumTwo> tmpReg;
-            MicroAPI::DataCopy(tmpReg, indiceAddr);
-            MicroAPI::MaskReg gtPreg;
-            MicroAPI::MaskReg ltPreg;
-            MicroAPI::CompareScalar<int64_t, CMPMODE::GE>(gtPreg, tmpReg, 0, preg); 
-            MicroAPI::CompareScalar<int64_t, CMPMODE::LT>(ltPreg, tmpReg, dimsize, preg); 
-            MicroAPI::MaskAnd(gatherMask, gtPreg, ltPreg, preg);
-            MicroAPI::Pack((MicroAPI::RegTensor<uint32_t>&)vregIndcie, tmpReg);
+            Reg::RegTensor<int64_t, Reg::RegTraitNumTwo> tmpReg;
+            Reg::LoadAlign(tmpReg, indiceAddr);
+            Reg::MaskReg gtPreg;
+            Reg::MaskReg ltPreg;
+            Reg::Compares<int64_t, CMPMODE::GE>(gtPreg, tmpReg, 0, preg);
+            Reg::Compares<int64_t, CMPMODE::LT>(ltPreg, tmpReg, dimsize, preg);
+            Reg::And(gatherMask, gtPreg, ltPreg, preg);
+            Reg::Pack((Reg::RegTensor<uint32_t>&)vregIndcie, tmpReg);
         } else {
             constexpr int16_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
-            MicroAPI::RegTensor<int64_t, MicroAPI::RegTraitNumTwo> tmpReg0, tmpReg1;
-            MicroAPI::RegTensor<int32_t> tmpB32Reg0, tmpB32Reg1;
-            MicroAPI::MaskReg lowPreg, highPreg;
-            MicroAPI::MaskInterleave<int16_t>(lowPreg, highPreg, preg, preg);
-            MicroAPI::DataCopy(tmpReg0, indiceAddr);
-            MicroAPI::DataCopy(tmpReg1, indiceAddr + vfLen);
-            MicroAPI::Pack((MicroAPI::RegTensor<uint32_t>&)tmpB32Reg0, tmpReg0);
-            MicroAPI::Pack((MicroAPI::RegTensor<uint32_t>&)tmpB32Reg1, tmpReg1);
-            MicroAPI::DeInterleave<int16_t>((MicroAPI::RegTensor<int16_t>&)vregIndcie, (MicroAPI::RegTensor<int16_t>&)tmpB32Reg0, (MicroAPI::RegTensor<int16_t>&)tmpB32Reg0, (MicroAPI::RegTensor<int16_t>&)tmpB32Reg1);
-            MicroAPI::MaskReg gtPreg, ltPreg;
-            MicroAPI::CompareScalar<int64_t, CMPMODE::GE>(gtPreg, tmpReg0, 0, lowPreg); 
-            MicroAPI::CompareScalar<int64_t, CMPMODE::LT>(ltPreg, tmpReg0, dimsize, lowPreg);   
-            MicroAPI::MaskAnd(lowPreg, gtPreg, ltPreg, lowPreg);
-            MicroAPI::CompareScalar<int64_t, CMPMODE::GE>(gtPreg, tmpReg1, 0, highPreg); 
-            MicroAPI::CompareScalar<int64_t, CMPMODE::LT>(ltPreg, tmpReg1, dimsize, highPreg);   
-            MicroAPI::MaskAnd(highPreg, gtPreg, ltPreg, highPreg);
-            MicroAPI::MaskDeInterleave<int16_t>(gatherMask, ltPreg, lowPreg, highPreg);
-        }   
+            Reg::RegTensor<int64_t, Reg::RegTraitNumTwo> tmpReg0, tmpReg1;
+            Reg::RegTensor<int32_t> tmpB32Reg0, tmpB32Reg1;
+            Reg::MaskReg lowPreg, highPreg;
+            Reg::MaskInterleave<int16_t>(lowPreg, highPreg, preg, preg);
+            Reg::LoadAlign(tmpReg0, indiceAddr);
+            Reg::LoadAlign(tmpReg1, indiceAddr + vfLen);
+            Reg::Pack((Reg::RegTensor<uint32_t>&)tmpB32Reg0, tmpReg0);
+            Reg::Pack((Reg::RegTensor<uint32_t>&)tmpB32Reg1, tmpReg1);
+            Reg::DeInterleave<int16_t>((Reg::RegTensor<int16_t>&)vregIndcie, (Reg::RegTensor<int16_t>&)tmpB32Reg0,
+                                       (Reg::RegTensor<int16_t>&)tmpB32Reg0, (Reg::RegTensor<int16_t>&)tmpB32Reg1);
+            Reg::MaskReg gtPreg, ltPreg;
+            Reg::Compares<int64_t, CMPMODE::GE>(gtPreg, tmpReg0, 0, lowPreg);
+            Reg::Compares<int64_t, CMPMODE::LT>(ltPreg, tmpReg0, dimsize, lowPreg);
+            Reg::And(lowPreg, gtPreg, ltPreg, lowPreg);
+            Reg::Compares<int64_t, CMPMODE::GE>(gtPreg, tmpReg1, 0, highPreg);
+            Reg::Compares<int64_t, CMPMODE::LT>(ltPreg, tmpReg1, dimsize, highPreg);
+            Reg::And(highPreg, gtPreg, ltPreg, highPreg);
+            Reg::MaskDeInterleave<int16_t>(gatherMask, ltPreg, lowPreg, highPreg);
+        }
     } else {
         if constexpr (sizeof(TARGET_T) == sizeof(int32_t)) {
-            MicroAPI::DataCopy((MicroAPI::RegTensor<int32_t>&)vregIndcie, indiceAddr);
-            MicroAPI::MaskReg gtPreg;
-            MicroAPI::MaskReg ltPreg;
-            MicroAPI::CompareScalar<int32_t, CMPMODE::GE>(gtPreg, (MicroAPI::RegTensor<int32_t>&)vregIndcie, 0, preg); 
-            MicroAPI::CompareScalar<int32_t, CMPMODE::LT>(ltPreg,(MicroAPI::RegTensor<int32_t>&) vregIndcie, dimsize, preg); 
-            MicroAPI::MaskAnd(gatherMask, gtPreg, ltPreg, preg);
-      } else {
+            Reg::LoadAlign((Reg::RegTensor<int32_t>&)vregIndcie, indiceAddr);
+            Reg::MaskReg gtPreg;
+            Reg::MaskReg ltPreg;
+            Reg::Compares<int32_t, CMPMODE::GE>(gtPreg, (Reg::RegTensor<int32_t>&)vregIndcie, 0, preg);
+            Reg::Compares<int32_t, CMPMODE::LT>(ltPreg, (Reg::RegTensor<int32_t>&)vregIndcie, dimsize, preg);
+            Reg::And(gatherMask, gtPreg, ltPreg, preg);
+        } else {
             constexpr int16_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
-            MicroAPI::RegTensor<int32_t> tmpReg0, tmpReg1;
-            MicroAPI::RegTensor<int32_t> tmpB32;
-            MicroAPI::MaskReg lowPreg, highPreg;
-            MicroAPI::MaskInterleave<int16_t>(lowPreg, highPreg, preg, preg);
-            MicroAPI::DataCopy(tmpReg0, indiceAddr);
-            MicroAPI::DataCopy(tmpReg1, indiceAddr + vfLen);
+            Reg::RegTensor<int32_t> tmpReg0, tmpReg1;
+            Reg::RegTensor<int32_t> tmpB32;
+            Reg::MaskReg lowPreg, highPreg;
+            Reg::MaskInterleave<int16_t>(lowPreg, highPreg, preg, preg);
+            Reg::LoadAlign(tmpReg0, indiceAddr);
+            Reg::LoadAlign(tmpReg1, indiceAddr + vfLen);
 
-            MicroAPI::DeInterleave<int16_t>((MicroAPI::RegTensor<int16_t>&)vregIndcie, (MicroAPI::RegTensor<int16_t>&)tmpB32, (MicroAPI::RegTensor<int16_t>&)tmpReg0, (MicroAPI::RegTensor<int16_t>&)tmpReg1);
-            MicroAPI::MaskReg gtPreg, ltPreg;
-            MicroAPI::CompareScalar<int32_t, CMPMODE::GE>(gtPreg, tmpReg0, 0, lowPreg); 
-            MicroAPI::CompareScalar<int32_t, CMPMODE::LT>(ltPreg, tmpReg0, dimsize, lowPreg);   
-            MicroAPI::MaskAnd(lowPreg, gtPreg, ltPreg, lowPreg);
-            MicroAPI::CompareScalar<int32_t, CMPMODE::GE>(gtPreg, tmpReg1, 0, highPreg); 
-            MicroAPI::CompareScalar<int32_t, CMPMODE::LT>(ltPreg, tmpReg1, dimsize, highPreg);   
-            MicroAPI::MaskAnd(highPreg, gtPreg, ltPreg, highPreg);
-            MicroAPI::MaskDeInterleave<int16_t>(gatherMask, ltPreg, lowPreg, highPreg);
-      }        
+            Reg::DeInterleave<int16_t>((Reg::RegTensor<int16_t>&)vregIndcie, (Reg::RegTensor<int16_t>&)tmpB32,
+                                       (Reg::RegTensor<int16_t>&)tmpReg0, (Reg::RegTensor<int16_t>&)tmpReg1);
+            Reg::MaskReg gtPreg, ltPreg;
+            Reg::Compares<int32_t, CMPMODE::GE>(gtPreg, tmpReg0, 0, lowPreg);
+            Reg::Compares<int32_t, CMPMODE::LT>(ltPreg, tmpReg0, dimsize, lowPreg);
+            Reg::And(lowPreg, gtPreg, ltPreg, lowPreg);
+            Reg::Compares<int32_t, CMPMODE::GE>(gtPreg, tmpReg1, 0, highPreg);
+            Reg::Compares<int32_t, CMPMODE::LT>(ltPreg, tmpReg1, dimsize, highPreg);
+            Reg::And(highPreg, gtPreg, ltPreg, highPreg);
+            Reg::MaskDeInterleave<int16_t>(gatherMask, ltPreg, lowPreg, highPreg);
+        }
     }
 }
 
 template <typename X_T, typename INDICES_T, bool NEG_INDICE_SUPPORT>
 class Gatherv2SimdLastGather {
-  public:
-        __aicore__ inline Gatherv2SimdLastGather(TPipe *pipe): pipe_(pipe){};
-        __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR axis, GM_ADDR y, const GatherV2LastTilingData* tilingData);
-        __aicore__ inline void Process();
-        __aicore__ inline void CopyInIndices(int64_t offset, uint32_t nBurst, uint32_t copyLen);
-        __aicore__ inline void CopyInX(int64_t offset, uint32_t nBurst, uint32_t copyLen);
-        __aicore__ inline void CopyOut(int64_t offset, uint32_t nBurst, uint32_t copyLen);
-        __aicore__ inline void ConvertNegIndices(const LocalTensor<int32_t> &indicesLocal, int32_t num);
-        __aicore__ inline void GatherComputeMultiRows(const LocalTensor<X_T> &xLocal,  const LocalTensor<int32_t> &indicesLocal, int32_t rows, int32_t cols, int64_t yOffset);
-        __aicore__ inline void SplitIndicesProcess();
-        __aicore__ inline void NoSplitIndicesProcess();
-    private:
-        GlobalTensor<X_T> xGm_;
-        GlobalTensor<INDICES_T> indicesGm_;
-        GlobalTensor<X_T> yGm_;
-        TPipe *pipe_;
-        TQue<QuePosition::VECIN, 1> inQueue_;
-        TQue<QuePosition::VECIN, 1> indexQue_;
-        TQue<QuePosition::VECOUT, 1> outQueue_;
-        TBuf<QuePosition::VECCALC> indexBuf_;
-        const GatherV2LastTilingData* tilingData_;
-        int32_t blockIdx_ {0};
-        int32_t pBlock_ {0};
-        int32_t gBlock_ {0};
-        int32_t curGatherFactor_ {0};
+public:
+    __aicore__ inline Gatherv2SimdLastGather(TPipe* pipe) : pipe_(pipe){};
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR axis, GM_ADDR y,
+                                const GatherV2LastTilingData* tilingData);
+    __aicore__ inline void Process();
+    __aicore__ inline void CopyInIndices(int64_t offset, uint32_t nBurst, uint32_t copyLen);
+    __aicore__ inline void CopyInX(int64_t offset, uint32_t nBurst, uint32_t copyLen);
+    __aicore__ inline void CopyOut(int64_t offset, uint32_t nBurst, uint32_t copyLen);
+    __aicore__ inline void ConvertNegIndices(const LocalTensor<int32_t>& indicesLocal, int32_t num);
+    __aicore__ inline void GatherComputeMultiRows(const LocalTensor<X_T>& xLocal,
+                                                  const LocalTensor<int32_t>& indicesLocal, int32_t rows, int32_t cols,
+                                                  int64_t yOffset);
+    __aicore__ inline void SplitIndicesProcess();
+    __aicore__ inline void NoSplitIndicesProcess();
+
+private:
+    GlobalTensor<X_T> xGm_;
+    GlobalTensor<INDICES_T> indicesGm_;
+    GlobalTensor<X_T> yGm_;
+    TPipe* pipe_;
+    TQue<QuePosition::VECIN, 1> inQueue_;
+    TQue<QuePosition::VECIN, 1> indexQue_;
+    TQue<QuePosition::VECOUT, 1> outQueue_;
+    TBuf<QuePosition::VECCALC> indexBuf_;
+    const GatherV2LastTilingData* tilingData_;
+    int32_t blockIdx_{0};
+    int32_t pBlock_{0};
+    int32_t gBlock_{0};
+    int32_t curGatherFactor_{0};
 };
 
 template <typename X_T, typename INDICES_T, bool NEG_INDICE_SUPPORT>
-__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR axis,
-                                                                    GM_ADDR y, const GatherV2LastTilingData* tilingData) {
+__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::Init(
+    GM_ADDR x, GM_ADDR indices, GM_ADDR axis, GM_ADDR y, const GatherV2LastTilingData* tilingData)
+{
     tilingData_ = tilingData;
     blockIdx_ = static_cast<int32_t>(GetBlockIdx());
     pBlock_ = blockIdx_ / tilingData->coreInCols;
     gBlock_ = blockIdx_ % tilingData->coreInCols;
-    xGm_.SetGlobalBuffer((__gm__ X_T*)x + pBlock_*tilingData->blockFactor*tilingData->gatherDimSize);
+    xGm_.SetGlobalBuffer((__gm__ X_T*)x + pBlock_ * tilingData->blockFactor * tilingData->gatherDimSize);
 
-    indicesGm_.SetGlobalBuffer((__gm__ INDICES_T*)indices + gBlock_*tilingData->gFactor);
-    yGm_.SetGlobalBuffer((__gm__ X_T*)y +  pBlock_*tilingData->blockFactor*tilingData->gatherSize + gBlock_*tilingData->gFactor);
-    pipe_->InitBuffer(inQueue_,  tilingData_->inputNum, tilingData_->inputUbSize);
+    indicesGm_.SetGlobalBuffer((__gm__ INDICES_T*)indices + gBlock_ * tilingData->gFactor);
+    yGm_.SetGlobalBuffer((__gm__ X_T*)y + pBlock_ * tilingData->blockFactor * tilingData->gatherSize +
+                         gBlock_ * tilingData->gFactor);
+    pipe_->InitBuffer(inQueue_, tilingData_->inputNum, tilingData_->inputUbSize);
     pipe_->InitBuffer(outQueue_, 2, tilingData_->outUbSize);
     pipe_->InitBuffer(indexQue_, tilingData_->indicesNum, tilingData_->indiceUbSize);
     pipe_->InitBuffer(indexBuf_, tilingData_->indiceCastUbSize);
-    curGatherFactor_ = (gBlock_ == tilingData->coreInCols - 1) ? tilingData->gatherSize - (tilingData->coreInCols - 1) * tilingData->gFactor : tilingData->gFactor;
+    curGatherFactor_ = (gBlock_ == tilingData->coreInCols - 1) ?
+                           tilingData->gatherSize - (tilingData->coreInCols - 1) * tilingData->gFactor :
+                           tilingData->gFactor;
 }
 
 template <typename X_T, typename INDICES_T, bool NEG_INDICE_SUPPORT>
-__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::CopyInIndices(int64_t offset, uint32_t nBurst, uint32_t copyLen)
+__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::CopyInIndices(int64_t offset,
+                                                                                                 uint32_t nBurst,
+                                                                                                 uint32_t copyLen)
 {
     DataCopyPadExtParams<INDICES_T> dataCopyPadExtParams;
     dataCopyPadExtParams.isPad = false;
@@ -162,7 +176,9 @@ __aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT
 }
 
 template <typename X_T, typename INDICES_T, bool NEG_INDICE_SUPPORT>
-__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::CopyInX(int64_t offset, uint32_t nBurst, uint32_t copyLen)
+__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::CopyInX(int64_t offset,
+                                                                                           uint32_t nBurst,
+                                                                                           uint32_t copyLen)
 {
     DataCopyPadExtParams<X_T> dataCopyPadExtParams;
     dataCopyPadExtParams.isPad = false;
@@ -180,10 +196,12 @@ __aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT
 }
 
 template <typename X_T, typename INDICES_T, bool NEG_INDICE_SUPPORT>
-__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::CopyOut(int64_t offset, uint32_t nBurst, uint32_t copyLen)
+__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::CopyOut(int64_t offset,
+                                                                                           uint32_t nBurst,
+                                                                                           uint32_t copyLen)
 {
-    int32_t ubBlockSize= static_cast<int64_t>(Ops::Base::GetUbBlockSize());
-    int32_t srcStride = (tilingData_->ubCols - copyLen)  * sizeof(X_T) / ubBlockSize;
+    int32_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
+    int32_t srcStride = (tilingData_->ubCols - copyLen) * sizeof(X_T) / ubBlockSize;
     int32_t dstStride = (tilingData_->gatherSize - copyLen) * sizeof(X_T);
     DataCopyExtParams dataCoptExtParams;
     dataCoptExtParams.blockCount = nBurst;
@@ -196,9 +214,11 @@ __aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT
 }
 
 template <typename X_T, typename INDICES_T, bool NEG_INDICE_SUPPORT>
-__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::SplitIndicesProcess() {
+__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::SplitIndicesProcess()
+{
     int32_t inputFactor = tilingData_->ubRows;
-    int64_t curBlockFactor = (GetBlockIdx() == tilingData_->needCoreNum - 1) ? tilingData_->tailBlockFactor : tilingData_->blockFactor;
+    int64_t curBlockFactor = (GetBlockIdx() == tilingData_->needCoreNum - 1) ? tilingData_->tailBlockFactor :
+                                                                               tilingData_->blockFactor;
     int64_t inputLoop = (curBlockFactor + inputFactor - 1) / inputFactor;
     int32_t tailInputFactor = curBlockFactor - (inputLoop - 1) * inputFactor;
     int32_t maxOutCols = tilingData_->ubCols;
@@ -217,24 +237,28 @@ __aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT
                 Cast(tmpLocal, indicesLocal, AscendC::RoundMode::CAST_NONE, curOutCols);
                 indexQue_.FreeTensor(indicesLocal);
                 ConvertNegIndices(tmpLocal, curOutCols);
-                GatherComputeMultiRows(xLocal, tmpLocal, curInputFactor, curOutCols, i * inputFactor * tilingData_->gatherSize + j * maxOutCols);
+                GatherComputeMultiRows(xLocal, tmpLocal, curInputFactor, curOutCols,
+                                       i * inputFactor * tilingData_->gatherSize + j * maxOutCols);
             } else {
                 ConvertNegIndices(indicesLocal, curOutCols);
-                GatherComputeMultiRows(xLocal, indicesLocal, curInputFactor, curOutCols, i * inputFactor * tilingData_->gatherSize + j * maxOutCols);
+                GatherComputeMultiRows(xLocal, indicesLocal, curInputFactor, curOutCols,
+                                       i * inputFactor * tilingData_->gatherSize + j * maxOutCols);
                 indexQue_.FreeTensor(indicesLocal);
             }
-      }
-      inQueue_.FreeTensor(xLocal);
+        }
+        inQueue_.FreeTensor(xLocal);
     }
 }
 
 template <typename X_T, typename INDICES_T, bool NEG_INDICE_SUPPORT>
-__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::NoSplitIndicesProcess() {
+__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::NoSplitIndicesProcess()
+{
     int32_t maxIndcieNum = tilingData_->outUbSize / sizeof(X_T);
     int64_t indiceLoopNum = (curGatherFactor_ + maxIndcieNum - 1) / maxIndcieNum;
     int32_t tailIndicesNum = curGatherFactor_ - (indiceLoopNum - 1) * maxIndcieNum;
     int32_t inputFactor = tilingData_->ubRows;
-    int64_t curBlockFactor = (GetBlockIdx() == tilingData_->needCoreNum - 1) ? tilingData_->tailBlockFactor : tilingData_->blockFactor;
+    int64_t curBlockFactor = (GetBlockIdx() == tilingData_->needCoreNum - 1) ? tilingData_->tailBlockFactor :
+                                                                               tilingData_->blockFactor;
     int64_t inputLoop = (curBlockFactor + inputFactor - 1) / inputFactor;
     int32_t tailInputFactor = curBlockFactor - (inputLoop - 1) * inputFactor;
     CopyInIndices(0, 1, curGatherFactor_);
@@ -252,108 +276,123 @@ __aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT
         CopyInX(i * inputFactor * tilingData_->gatherDimSize, 1, curInputFactor * tilingData_->gatherDimSize);
         LocalTensor<X_T> xLocal = inQueue_.DeQue<X_T>();
         if constexpr (sizeof(INDICES_T) == sizeof(int64_t)) {
-            GatherComputeMultiRows(xLocal, tmpLocal, curInputFactor, curGatherFactor_, i * inputFactor * tilingData_->gatherSize);
+            GatherComputeMultiRows(xLocal, tmpLocal, curInputFactor, curGatherFactor_,
+                                   i * inputFactor * tilingData_->gatherSize);
         } else {
-            GatherComputeMultiRows(xLocal, indicesLocal, curInputFactor, curGatherFactor_, i * inputFactor * tilingData_->gatherSize);
+            GatherComputeMultiRows(xLocal, indicesLocal, curInputFactor, curGatherFactor_,
+                                   i * inputFactor * tilingData_->gatherSize);
         }
         inQueue_.FreeTensor(xLocal);
     }
     indexQue_.FreeTensor(indicesLocal);
 }
 
+template <typename X_T, typename indiceType>
+__simd_vf__ inline void GatherComputeMultiRowsVF(__ubuf__ int32_t* indiceAddr, __ubuf__ X_T* xAddr, __ubuf__ X_T* yAddr,
+                                                 int32_t curCols, int32_t indicesOffset, uint16_t vfLoopNum,
+                                                 int32_t dimSize, int16_t vfLen, uint16_t vfRowsLoop, int32_t colInUb)
+{
+    using RegDstT = typename std::conditional<sizeof(X_T) == sizeof(int64_t), Reg::RegTensor<X_T, Reg::RegTraitNumTwo>,
+                                              Reg::RegTensor<X_T>>::type;
+    RegDstT vd0;
+    Reg::RegTensor<indiceType> vregIndcie;
+    Reg::MaskReg gatherMask;
+    uint32_t size = curCols;
+    __ubuf__ int32_t* curIndiceAddr = indiceAddr + indicesOffset;
+    for (uint16_t i = 0; i < vfLoopNum; i++) {
+        Reg::MaskReg preg0 = AscendC::Reg::UpdateMask<indiceType>(size);
+        LoadIndices<indiceType, int32_t>(vregIndcie, gatherMask, curIndiceAddr, preg0, dimSize);
+        curIndiceAddr += vfLen;
+        __ubuf__ X_T* curyAddr = yAddr + i * vfLen;
+        __ubuf__ X_T* curXaddr = xAddr;
+        for (uint16_t j = 0; j < vfRowsLoop; j++) {
+            if constexpr (sizeof(X_T) == 1) {
+                Reg::Gather((Reg::RegTensor<int16_t>&)vd0, curXaddr, vregIndcie, gatherMask);
+                Reg::StoreAlign<X_T, AscendC::Reg::StoreDist::DIST_PACK_B16>(curyAddr, vd0, preg0);
+            } else {
+                Reg::Gather(vd0, curXaddr, vregIndcie, gatherMask);
+                Reg::StoreAlign(curyAddr, vd0, preg0);
+            }
+            curXaddr += dimSize;
+            curyAddr += colInUb;
+        }
+    }
+}
+
 template <typename X_T, typename INDICES_T, bool NEG_INDICE_SUPPORT>
-__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::GatherComputeMultiRows(const LocalTensor<X_T> &xLocal,  const LocalTensor<int32_t> &indicesLocal, int32_t rows, int32_t cols, int64_t yOffset) {
-  
-    __local_mem__ X_T *xAddr = (__local_mem__ X_T *)xLocal.GetPhyAddr();
-    __local_mem__ int32_t *indiceAddr = (__local_mem__ int32_t *)indicesLocal.GetPhyAddr();
+__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::GatherComputeMultiRows(
+    const LocalTensor<X_T>& xLocal, const LocalTensor<int32_t>& indicesLocal, int32_t rows, int32_t cols,
+    int64_t yOffset)
+{
+    __ubuf__ X_T* xAddr = (__ubuf__ X_T*)xLocal.GetPhyAddr();
+    __ubuf__ int32_t* indiceAddr = (__ubuf__ int32_t*)indicesLocal.GetPhyAddr();
     using indiceType = typename IndexTypeGet<X_T>::type;
     int32_t colInUb = tilingData_->ubCols;
     int32_t loopInCols = (cols + colInUb - 1) / colInUb;
     int32_t tailCols = cols - (loopInCols - 1) * colInUb;
 
     for (int32_t colIdx = 0; colIdx < loopInCols; colIdx++) {
-      LocalTensor<X_T> yLocal = outQueue_.AllocTensor<X_T>();
-      __local_mem__ X_T *yAddr = (__local_mem__ X_T *)yLocal.GetPhyAddr();
-      int32_t curCols = (colIdx == loopInCols - 1) ? tailCols : colInUb;
-      constexpr int16_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(indiceType);
-      uint16_t vfLoopNum = (curCols + vfLen - 1) / vfLen;
-      int32_t dimSize = tilingData_->gatherDimSize;
-      uint16_t vfRowsLoop = rows;
-      int32_t indicesOffset = colIdx * colInUb;
-      __VEC_SCOPE__
-      {
-          using RegDstT = typename std::conditional<sizeof(X_T) == sizeof(int64_t), MicroAPI::RegTensor<X_T, MicroAPI::RegTraitNumTwo>,
-                                              MicroAPI::RegTensor<X_T>>::type;
-          RegDstT vd0;
-          MicroAPI::RegTensor<indiceType> vregIndcie;
-          MicroAPI::MaskReg gatherMask;
-          uint32_t size = curCols;
-          __local_mem__ int32_t *curIndiceAddr = indiceAddr + indicesOffset;
-          for (uint16_t i = 0; i < vfLoopNum; i++) {
-              MicroAPI::MaskReg preg0 = AscendC::MicroAPI::UpdateMask<indiceType>(size);
-              LoadIndices<indiceType, int32_t>(vregIndcie, gatherMask, curIndiceAddr, preg0, dimSize);
-              curIndiceAddr += vfLen;
-              __local_mem__ X_T *curyAddr = yAddr + i * vfLen;
-              __local_mem__ X_T * curXaddr = xAddr;
-              for (uint16_t j = 0; j < vfRowsLoop; j++) {                 
-                  if constexpr (sizeof(X_T) == 1) {
-                    MicroAPI::DataCopyGather((MicroAPI::RegTensor<int16_t>&)vd0, curXaddr, vregIndcie, gatherMask);
-                    MicroAPI::DataCopy<X_T, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
-                      curyAddr, vd0, preg0);
-                  } else {
-                      MicroAPI::DataCopyGather(vd0, curXaddr, vregIndcie, gatherMask);
-                      MicroAPI::DataCopy(curyAddr, vd0, preg0);
-                  }
-                curXaddr += dimSize;
-                curyAddr += colInUb;
-              }
-          }
-      }
+        LocalTensor<X_T> yLocal = outQueue_.AllocTensor<X_T>();
+        __ubuf__ X_T* yAddr = (__ubuf__ X_T*)yLocal.GetPhyAddr();
+        int32_t curCols = (colIdx == loopInCols - 1) ? tailCols : colInUb;
+        constexpr int16_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(indiceType);
+        uint16_t vfLoopNum = (curCols + vfLen - 1) / vfLen;
+        int32_t dimSize = tilingData_->gatherDimSize;
+        uint16_t vfRowsLoop = rows;
+        int32_t indicesOffset = colIdx * colInUb;
+        GatherComputeMultiRowsVF<X_T, indiceType>(indiceAddr, xAddr, yAddr, curCols, indicesOffset, vfLoopNum, dimSize,
+                                                  vfLen, vfRowsLoop, colInUb);
 
-      outQueue_.EnQue(yLocal);
-      CopyOut(yOffset + colIdx * colInUb, rows, curCols);
+        outQueue_.EnQue(yLocal);
+        CopyOut(yOffset + colIdx * colInUb, rows, curCols);
+    }
+}
+
+__simd_vf__ inline void ConvertNegIndicesVF(__ubuf__ int32_t* indiceAddr, int16_t vfLen, uint16_t vfLoopNum,
+                                            int32_t dimSize, int32_t num)
+{
+    Reg::RegTensor<int32_t> indice;
+    Reg::RegTensor<int32_t> dst;
+    Reg::MaskReg ltPreg;
+    uint32_t size = num;
+    __ubuf__ int32_t* curIndiceAddr = indiceAddr;
+    for (uint16_t i = 0; i < vfLoopNum; i++) {
+        Reg::MaskReg preg = AscendC::Reg::UpdateMask<int32_t>(size);
+        Reg::LoadAlign(indice, curIndiceAddr);
+        Reg::Compares<int32_t, CMPMODE::LT>(ltPreg, indice, 0, preg);
+        Reg::Adds(dst, indice, dimSize, ltPreg);
+        Reg::Move<int32_t, Reg::MaskMergeMode::MERGING>(indice, dst, ltPreg);
+        Reg::StoreAlign(curIndiceAddr, indice, preg);
+        curIndiceAddr += vfLen;
     }
 }
 
 template <typename X_T, typename INDICES_T, bool NEG_INDICE_SUPPORT>
-__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::ConvertNegIndices(const LocalTensor<int32_t> &indicesLocal, int32_t num) {
+__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::ConvertNegIndices(
+    const LocalTensor<int32_t>& indicesLocal, int32_t num)
+{
     if constexpr (NEG_INDICE_SUPPORT) {
-        __local_mem__ int32_t *indiceAddr = (__local_mem__ int32_t *)indicesLocal.GetPhyAddr();
+        __ubuf__ int32_t* indiceAddr = (__ubuf__ int32_t*)indicesLocal.GetPhyAddr();
         constexpr int16_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
         uint16_t vfLoopNum = (num + vfLen - 1) / vfLen;
         int32_t dimSize = tilingData_->gatherDimSize;
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<int32_t> indice;
-            MicroAPI::RegTensor<int32_t> dst;
-            MicroAPI::MaskReg ltPreg;
-            uint32_t size = num;
-            __local_mem__ int32_t *curIndiceAddr = indiceAddr;
-            for (uint16_t i = 0; i < vfLoopNum; i++) {
-                MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<int32_t>(size);
-                MicroAPI::DataCopy(indice, curIndiceAddr);
-                MicroAPI::CompareScalar<int32_t, CMPMODE::LT>(ltPreg, indice, 0, preg); 
-                MicroAPI::Adds(dst, indice, dimSize, ltPreg);
-                MicroAPI::Copy<int32_t, MicroAPI::MaskMergeMode::MERGING>(indice, dst, ltPreg);
-                MicroAPI::DataCopy(curIndiceAddr, indice, preg);
-                curIndiceAddr += vfLen;
-            }
-      }
+        ConvertNegIndicesVF(indiceAddr, vfLen, vfLoopNum, dimSize, num);
     }
 }
 
 template <typename X_T, typename INDICES_T, bool NEG_INDICE_SUPPORT>
-__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::Process() {
-  if (blockIdx_ >= tilingData_->needCoreNum) {
-     return;
-  }
-  
-  if (tilingData_->splitMode == 0) {
-     NoSplitIndicesProcess();
-  } else if (tilingData_->splitMode == 1) {
-     SplitIndicesProcess();
-  }
+__aicore__ inline void Gatherv2SimdLastGather<X_T, INDICES_T, NEG_INDICE_SUPPORT>::Process()
+{
+    if (blockIdx_ >= tilingData_->needCoreNum) {
+        return;
+    }
+
+    if (tilingData_->splitMode == 0) {
+        NoSplitIndicesProcess();
+    } else if (tilingData_->splitMode == 1) {
+        SplitIndicesProcess();
+    }
 }
 
-}  // namespace gatherv2
-#endif  // GATHER_V2_SIMD_LAST_GATHER
+} // namespace gatherv2
+#endif // GATHER_V2_SIMD_LAST_GATHER

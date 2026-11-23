@@ -12,12 +12,11 @@
  * \file log_softmax_v2.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
-namespace ops
-{
-class LogSoftmaxV2 : public OpDef
-{
+namespace ops {
+class LogSoftmaxV2 : public OpDef {
 public:
     explicit LogSoftmaxV2(const char* name) : OpDef(name)
     {
@@ -42,10 +41,11 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "log_softmax_v2_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("mc62cm12a", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
     }
 };
 
 OP_ADD(LogSoftmaxV2);
-}  // namespace ops
+} // namespace ops

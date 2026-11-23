@@ -18,6 +18,14 @@
 #include "../../quantize/op_kernel/arch35/quantize_tilingdata.h"
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "AscendQuantV2", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 namespace ascendquantv2regbase {
 using namespace AscendQuantV2Op;
 constexpr size_t INPUT_X_INDEX = 0;
@@ -27,7 +35,7 @@ constexpr size_t ATTR_SQRT_MODE_INDEX = 0;
 constexpr size_t ATTR_ROUND_MODE_INDEX = 1;
 constexpr size_t ATTR_DST_TYPE_INDEX = 2;
 constexpr size_t ATTR_AXIS_INDEX = 3;
-constexpr size_t SYNC_WORKSPACE_SIZE = 16777216;
+constexpr size_t SYNC_WORKSPACE_SIZE = 0;
 constexpr int64_t CACHE_SIZE_950 = 128;
 constexpr int64_t g_BaseLen = 128;
 constexpr int64_t g_BlockSize = 32;
@@ -53,19 +61,25 @@ const gert::Shape& AscendQuantV2Regbase::EnsureNotScalar(const gert::Shape& inSh
 
 ge::graphStatus AscendQuantV2Regbase::DoAscendQuantV2Tiling()
 {
-    OP_CHECK_IF(
-        (GetCompileInfo() != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "DoAscendQuantV2Tiling GetCompileInfo Failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (GetOpParam() != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "DoAscendQuantV2Tiling GetOpParam Failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((GetCompileInfo() != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoAscendQuantV2Tiling GetCompileInfo Failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((GetOpParam() != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "DoAscendQuantV2Tiling GetOpParam Failed."),
+                return ge::GRAPH_FAILED);
 
-    CalcTiling();
+    if (CalcTiling() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     CalcTilingKey();
     WriteTilingData();
 
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "PostTiling: GetWorkspaceSizes returned null; required output-slot count is 1. "
+                                       "Check the TilingContext construction, not the user device allocation"),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = SYNC_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
@@ -73,14 +87,18 @@ ge::graphStatus AscendQuantV2Regbase::DoAscendQuantV2Tiling()
 ge::graphStatus AscendQuantV2Regbase::GetCompileInfo()
 {
     auto compileInfo = context_->GetCompileInfo<AscendQuantV2CompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr,
+                ReportTilingStageError(
+                    context_->GetNodeName(),
+                    "GetPlatformInfo: compile info is null; check the SoC-specific OPP package and its loading logs"),
+                return ge::GRAPH_FAILED);
     coreNum_ = compileInfo->vectorCoreNum;
     ubSize_ = compileInfo->ubSize;
     OP_CHECK_IF(
         (coreNum_ <= 0 || ubSize_ <= 0),
-        OP_LOGE(
-            context_->GetNodeName(), "AscendQuantV2 GetCompileInfo Failed, coreNum:%ld, ubSize:%lu.", coreNum_,
-            ubSize_),
+        ReportTilingStageError(context_->GetNodeName(), "GetPlatformInfo: coreNum is " + std::to_string(coreNum_) +
+                                                            " and ubSize is " + std::to_string(ubSize_) +
+                                                            "; check the platform info, SoC and OPP installation"),
         return ge::GRAPH_FAILED);
     cacheLine_ = CACHE_SIZE_950;
     return ge::GRAPH_SUCCESS;
@@ -89,71 +107,88 @@ ge::graphStatus AscendQuantV2Regbase::GetCompileInfo()
 ge::graphStatus AscendQuantV2Regbase::CheckInputDtype()
 {
     auto xInputDesc = context_->GetInputDesc(INPUT_X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xInputDesc);
+    OP_CHECK_IF(xInputDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "x",
+                                                         "the input shape/desc of x is missing in the tiling context; "
+                                                         "check that the graph node provides all required inputs"),
+                return ge::GRAPH_FAILED);
     xDtype_ = xInputDesc->GetDataType();
 
     auto scaleInputDesc = context_->GetInputDesc(INPUT_SCALE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, scaleInputDesc);
+    OP_CHECK_IF(
+        scaleInputDesc == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "scale",
+                                                 "the input shape/desc of scale is missing in the tiling context; "
+                                                 "check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     auto scaleDtype = scaleInputDesc->GetDataType();
 
     auto yInputDesc = context_->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yInputDesc);
+    OP_CHECK_IF(yInputDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "y",
+                                                         "the output desc of y is missing in the tiling context; check "
+                                                         "that the graph node provides all required outputs"),
+                return ge::GRAPH_FAILED);
     yDtype_ = yInputDesc->GetDataType();
 
-    OP_CHECK_IF(
-        xDtype_ != scaleDtype,
-        OP_LOGE(
-            context_->GetNodeName(), "input x dtype %s is not same as input scale dtype %s",
-            Ops::Base::ToString(xDtype_).c_str(), Ops::Base::ToString(scaleDtype).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xDtype_ != scaleDtype,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x, scale",
+                                                       ge::TypeUtils::DataTypeToSerialString(xDtype_) + ", " +
+                                                           ge::TypeUtils::DataTypeToSerialString(scaleDtype),
+                                                       "The dtype of x must be the same as the dtype of scale"),
+                return ge::GRAPH_FAILED);
 
     if (hasOffset_) {
         auto offsetInputDesc = context_->GetInputDesc(INPUT_OFFSET_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, offsetInputDesc);
+        OP_CHECK_IF(
+            offsetInputDesc == nullptr,
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "offset",
+                                                     "the input shape/desc of offset is missing in the tiling context; "
+                                                     "check that the graph node provides all required inputs"),
+            return ge::GRAPH_FAILED);
         auto offsetDtype = offsetInputDesc->GetDataType();
 
-        OP_CHECK_IF(
-            xDtype_ != offsetDtype,
-            OP_LOGE(
-                context_->GetNodeName(), "input x dtype %s is not same as input offset dtype %s",
-                Ops::Base::ToString(xDtype_).c_str(), Ops::Base::ToString(offsetDtype).c_str()),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(xDtype_ != offsetDtype,
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x, offset",
+                                                           ge::TypeUtils::DataTypeToSerialString(xDtype_) + ", " +
+                                                               ge::TypeUtils::DataTypeToSerialString(offsetDtype),
+                                                           "The dtype of x must be the same as the dtype of offset"),
+                    return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AscendQuantV2Regbase::CheckInputValid(
-    const gert::Shape& input1, const gert::Shape& input2, int32_t axis, const std::string& param) const
+ge::graphStatus AscendQuantV2Regbase::CheckInputValid(const gert::Shape& input1, const gert::Shape& input2,
+                                                      int32_t axis, const std::string& param) const
 {
     size_t input1DimNum = input1.GetDimNum();
     size_t input2DimNum = input2.GetDimNum();
     if (static_cast<int32_t>(input1DimNum) != static_cast<int32_t>(input2DimNum) &&
         static_cast<int32_t>(input2DimNum) != 1) {
-        OP_LOGE(
-            context_->GetNodeName(), "the dimension(%zu) of %s is invalid, should be same as x(%zu) or 1", input2DimNum,
-            param.c_str(), input1DimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context_->GetNodeName(), param, std::to_string(input2DimNum),
+            "The shape dim of " + param + " must be within the range [1," + std::to_string(input1DimNum) + "]");
         return ge::GRAPH_FAILED;
     }
-    size_t input1Axis =
-        (axis >= 0 ? static_cast<size_t>(axis) : static_cast<size_t>(static_cast<int64_t>(input1DimNum) + axis));
+    size_t input1Axis = (axis >= 0 ? static_cast<size_t>(axis) :
+                                     static_cast<size_t>(static_cast<int64_t>(input1DimNum) + axis));
     size_t input2Axis = (input2DimNum == static_cast<size_t>(1) ? 0 : static_cast<size_t>(input1Axis));
     int64_t input1Dim = input1.GetDim(input1Axis);
     int64_t input2Dim = input2.GetDim(input2Axis);
     if (input1Dim != input2Dim && input2Dim != 1) {
-        OP_LOGE(
-            context_->GetNodeName(),
-            "%s dim(%zu)'s value(%ld) is invalid, should be same as x dim(%zu)'s value(%ld) or 1", param.c_str(),
-            input2Axis, input2Dim, input1Axis, input1Dim);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), param + ", x", Ops::Base::ToString(input2) + ", " + Ops::Base::ToString(input1),
+            "Shape[" + std::to_string(input2Axis) + "] of " + param + " must be equal to shape[" +
+                std::to_string(input1Axis) + "] of x or 1");
         return ge::GRAPH_FAILED;
     }
 
     auto input2Size = input2.GetShapeSize();
     if (input2Size != input2Dim) {
-        OP_LOGE(
-            context_->GetNodeName(),
-            "%s should be 1-dimensional, otherwise all dimensions except the dimension specified by axis should be 1.",
-            param.c_str());
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context_->GetNodeName(), param, std::to_string(input2Size),
+            "the shape size of " + param + " should be equal to " + std::to_string(input2Dim));
         return ge::GRAPH_FAILED;
     }
 
@@ -197,13 +232,18 @@ ge::graphStatus AscendQuantV2Regbase::CheckShapeEqual(const gert::Shape& shape1,
 {
     size_t x1DimNum = shape1.GetDimNum();
     size_t x2DimNum = shape2.GetDimNum();
-    OP_CHECK_IF(
-        x1DimNum != x2DimNum, OP_LOGE(context_->GetNodeName(), "scale shape and offset shape must be same."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(x1DimNum != x2DimNum,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "scale, offset",
+                                                       Ops::Base::ToString(shape1) + ", " + Ops::Base::ToString(shape2),
+                                                       "The shapes of scale and offset must be the same"),
+                return ge::GRAPH_FAILED);
     for (uint32_t i = 0; i < x1DimNum; i++) {
         OP_CHECK_IF(
             shape1.GetDim(i) != shape2.GetDim(i),
-            OP_LOGE(context_->GetNodeName(), "scale shape and offset shape must be same."), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "scale, offset",
+                                                   Ops::Base::ToString(shape1) + ", " + Ops::Base::ToString(shape2),
+                                                   "The shapes of scale and offset must be the same"),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -211,21 +251,44 @@ ge::graphStatus AscendQuantV2Regbase::CheckShapeEqual(const gert::Shape& shape1,
 ge::graphStatus AscendQuantV2Regbase::CheckAttrs(const gert::Shape& xShape)
 {
     auto* attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    OP_CHECK_IF(
+        attrs == nullptr,
+        ReportTilingStageError(context_->GetNodeName(),
+                               "GetShapeAttrsInfo: GetAttrs() returned null; check the TilingContext construction"),
+        return ge::GRAPH_FAILED);
     // get sqrtMode
     const auto* sqrtMode = attrs->GetAttrPointer<bool>(ATTR_SQRT_MODE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, sqrtMode);
+    OP_CHECK_IF(
+        sqrtMode == nullptr,
+        ReportTilingStageError(
+            context_->GetNodeName(),
+            "the required attr sqrt_mode is missing in the tiling context; set the sqrt_mode attribute on the node"),
+        return ge::GRAPH_FAILED);
     sqrtMode_ = static_cast<int16_t>(*sqrtMode);
     // get roundMode
     const char* roundMode = attrs->GetAttrPointer<char>(ATTR_ROUND_MODE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, roundMode);
+    OP_CHECK_IF(
+        roundMode == nullptr,
+        ReportTilingStageError(
+            context_->GetNodeName(),
+            "the required attr round_mode is missing in the tiling context; set the round_mode attribute on the node"),
+        return ge::GRAPH_FAILED);
     // get dstType
     const int32_t* dstType = attrs->GetAttrPointer<int32_t>(ATTR_DST_TYPE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dstType);
+    OP_CHECK_IF(
+        dstType == nullptr,
+        ReportTilingStageError(
+            context_->GetNodeName(),
+            "the required attr dst_dtype is missing in the tiling context; set the dst_dtype attribute on the node"),
+        return ge::GRAPH_FAILED);
     dstType_ = *dstType;
     // get axis
     const int32_t* axis = attrs->GetAttrPointer<int32_t>(ATTR_AXIS_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, axis);
+    OP_CHECK_IF(axis == nullptr,
+                ReportTilingStageError(
+                    context_->GetNodeName(),
+                    "the required attr axis is missing in the tiling context; set the axis attribute on the node"),
+                return ge::GRAPH_FAILED);
     axis_ = *axis;
     // get x dim num
     int32_t xDimNum = static_cast<int32_t>(xShape.GetDimNum());
@@ -233,31 +296,34 @@ ge::graphStatus AscendQuantV2Regbase::CheckAttrs(const gert::Shape& xShape)
     // check dstType and output dtype, must be same
     if (dstType_ != ge::DT_INT8 && dstType_ != ge::DT_INT4 && dstType_ != ge::DT_FLOAT8_E5M2 &&
         dstType_ != ge::DT_FLOAT8_E4M3FN && dstType_ != ge::DT_HIFLOAT8) {
-        OP_LOGE(
-            context_->GetNodeName(), "dst type:%s is invalid",
-            Ops::Base::ToString(static_cast<ge::DataType>(dstType_)).c_str());
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "dst_type",
+                                  ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(dstType_)),
+                                  "DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8");
         return ge::GRAPH_FAILED;
     }
     if (dstType_ != yDtype_) {
-        OP_LOGE(
-            context_->GetNodeName(), "dst type:%s not equal output y dtype:%s",
-            Ops::Base::ToString(static_cast<ge::DataType>(dstType_)).c_str(), Ops::Base::ToString(yDtype_).c_str());
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context_->GetNodeName(), "dst_type, y",
+            ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(dstType_)) + ", " +
+                ge::TypeUtils::DataTypeToSerialString(yDtype_),
+            "The dtype of dst_type must be the same as the dtype of y");
         return ge::GRAPH_FAILED;
     }
     if (dstType_ == ge::DT_INT4 && (xShape.GetDim(xDimNum - 1) % INT4_NUMS_IN_INT8_SPACE)) {
-        OP_LOGE(
-            context_->GetNodeName(), "if dst_type represents DT_INT4, x last dim:%ld must be divisible by 2",
-            xShape.GetDim(xDimNum - 1));
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape),
+                                              "When dst_type is DT_INT4, the tail axis of x must be an even number");
         return ge::GRAPH_FAILED;
     }
     // check axis and shape, support last two dim
     if (axis_ >= xDimNum || axis_ < -xDimNum) {
-        OP_LOGE(context_->GetNodeName(), "invalid axis:%d, axis can't exceed the dimension of x:%d", axis_, xDimNum);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::to_string(axis_),
+                                              "The value of axis must be within the range [-xDimNum, xDimNum)");
         return ge::GRAPH_FAILED;
     }
     if (xDimNum > g_AxisMax) {
         if (axis_ < -g_AxisMax || (axis_ >= 0 && axis_ < xDimNum - g_AxisMax)) {
-            OP_LOGE(context_->GetNodeName(), "invalid axis:%d, axis must be one of last two dimensions", axis_);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::to_string(axis_),
+                                                  "The value of axis must be one of last two dimensions");
             return ge::GRAPH_FAILED;
         }
     }
@@ -265,10 +331,9 @@ ge::graphStatus AscendQuantV2Regbase::CheckAttrs(const gert::Shape& xShape)
     // get and check round mode
     std::string roundModeStr = roundMode;
     roundMode_ = GetRoundMode(roundModeStr);
-    OP_CHECK_IF(
-        (roundMode_ == RoundMode::MODE_UNDEFINED),
-        OP_LOGE(context_->GetNodeName(), "invalid round mode:%s, %s", roundMode, errorMsg_.c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((roundMode_ == RoundMode::MODE_UNDEFINED),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "round_mode", roundMode, errorMsg_),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -311,9 +376,18 @@ void AscendQuantV2Regbase::MergeInputShape(const gert::Shape& input)
 ge::graphStatus AscendQuantV2Regbase::GetOpParam()
 {
     auto xInput = context_->GetInputShape(INPUT_X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xInput);
+    OP_CHECK_IF(xInput == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "x",
+                                                         "the input shape/desc of x is missing in the tiling context; "
+                                                         "check that the graph node provides all required inputs"),
+                return ge::GRAPH_FAILED);
     auto scaleInput = context_->GetInputShape(INPUT_SCALE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, scaleInput);
+    OP_CHECK_IF(
+        scaleInput == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "scale",
+                                                 "the input shape/desc of scale is missing in the tiling context; "
+                                                 "check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
     auto offsetInput = context_->GetOptionalInputShape(INPUT_OFFSET_INDEX);
     if (offsetInput == nullptr) {
         hasOffset_ = false;
@@ -321,34 +395,31 @@ ge::graphStatus AscendQuantV2Regbase::GetOpParam()
 
     size_t xSizeNum = xInput->GetStorageShape().GetShapeSize();
     if (xSizeNum == 0ULL) {
-        OP_LOGE(context_->GetNodeName(), "ascend_quant_v2 does not support empty tensor.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", "0", "x does not support empty tensor");
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(
-        (CheckInputDtype() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "check input dtype failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckInputDtype() != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check input dtype failed."), return ge::GRAPH_FAILED);
 
     const gert::Shape& xInputShape = EnsureNotScalar(xInput->GetStorageShape());
     const gert::Shape& scaleInputShape = EnsureNotScalar(scaleInput->GetStorageShape());
-    OP_CHECK_IF(
-        (CheckAttrs(xInputShape) != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "op attrs is invalid."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckAttrs(xInputShape) != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "op attrs is invalid."), return ge::GRAPH_FAILED);
     // check the shape of the scale is valid
-    OP_CHECK_IF(
-        (CheckInputValid(xInputShape, scaleInputShape, axis_, "scale") != ge::GRAPH_SUCCESS),
-        OP_LOGE(context_->GetNodeName(), "x and scale is invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckInputValid(xInputShape, scaleInputShape, axis_, "scale") != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "x and scale is invalid."), return ge::GRAPH_FAILED);
     // if offset is not null, check the shape of the offset
     if (hasOffset_) {
         const gert::Shape& offsetInputShape = EnsureNotScalar(offsetInput->GetStorageShape());
         // check scale and offset is same
-        OP_CHECK_IF(
-            (CheckShapeEqual(scaleInputShape, offsetInputShape) != ge::GRAPH_SUCCESS),
-            OP_LOGE(context_->GetNodeName(), "scale and offset is invalid."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF((CheckShapeEqual(scaleInputShape, offsetInputShape) != ge::GRAPH_SUCCESS),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "scale and offset is invalid."),
+                    return ge::GRAPH_FAILED);
         // check the shape of the offset is valid
-        OP_CHECK_IF(
-            (CheckInputValid(xInputShape, offsetInputShape, axis_, "offset") != ge::GRAPH_SUCCESS),
-            OP_LOGE(context_->GetNodeName(), "x and offset is invalid."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF((CheckInputValid(xInputShape, offsetInputShape, axis_, "offset") != ge::GRAPH_SUCCESS),
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "x and offset is invalid."),
+                    return ge::GRAPH_FAILED);
     }
     // check excute mode
     int32_t xDimNum = static_cast<int32_t>(xInputShape.GetDimNum());
@@ -497,18 +568,18 @@ void AscendQuantV2Regbase::CalcPerChannelUBFactor(int64_t numPerCache)
     }
 }
 
-void AscendQuantV2Regbase::CalcTiling()
+ge::graphStatus AscendQuantV2Regbase::CalcTiling()
 {
     if (mode_ == static_cast<int64_t>(TPL_PER_TENSOR)) {
         // per tensor模式，所有轴合一
         int64_t shape = xInputShape_.GetDim(1);
         int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
         if (cacheLine_ == 0 || dtypeSize == 0) {
-            return;
+            return ge::GRAPH_SUCCESS;
         }
         int64_t cacheLineNum = Ops::Base::CeilDiv(shape, cacheLine_ / dtypeSize);
-        int64_t actCoreNum =
-            static_cast<int64_t>(GetCoreNum(static_cast<int64_t>(cacheLineNum), static_cast<int64_t>(coreNum_)));
+        int64_t actCoreNum = static_cast<int64_t>(
+            GetCoreNum(static_cast<int64_t>(cacheLineNum), static_cast<int64_t>(coreNum_)));
 
         blockAxis_ = 1;
         actCoreNum_ = actCoreNum;
@@ -521,10 +592,10 @@ void AscendQuantV2Regbase::CalcTiling()
         int64_t shape1 = xInputShape_.GetDim(1);
         int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
         if (cacheLine_ == 0 || dtypeSize == 0) {
-            return;
+            return ge::GRAPH_SUCCESS;
         }
-        int64_t cacheLineNum =
-            Ops::Base::CeilDiv(static_cast<int64_t>(shape1), static_cast<int64_t>(cacheLine_ / dtypeSize));
+        int64_t cacheLineNum = Ops::Base::CeilDiv(static_cast<int64_t>(shape1),
+                                                  static_cast<int64_t>(cacheLine_ / dtypeSize));
         int64_t actCoreNum0 = static_cast<int64_t>(GetCoreNum(shape0, coreNum_));
         int64_t actCoreNum1 = static_cast<int64_t>(GetCoreNum(cacheLineNum, coreNum_));
 
@@ -534,20 +605,26 @@ void AscendQuantV2Regbase::CalcTiling()
         CalcPerChannelBlockFactor(size);
         CalcPerChannelUBFactor(cacheLine_ / dtypeSize);
     } else if (mode_ == static_cast<int64_t>(TPL_PER_HEAD)) {
-        CalcPerHeadTiling();
+        return CalcPerHeadTiling();
     }
+    return ge::GRAPH_SUCCESS;
 }
 
-void AscendQuantV2Regbase::CalcPerHeadTiling()
+ge::graphStatus AscendQuantV2Regbase::CalcPerHeadTiling()
 {
     int64_t shape0 = xInputShape_.GetDim(g_FirstShapeDim);
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
     int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return);
+    if (dtypeSize == 0) {
+        ReportTilingStageError(
+            context_->GetNodeName(),
+            "DoOpTiling: dtypeSize is 0 after the dtype size lookup; internal tiling strategy error");
+        return ge::GRAPH_FAILED;
+    }
 
     if (cacheLine_ == 0 || dtypeSize == 0) {
-        return;
+        return ge::GRAPH_SUCCESS;
     }
     int64_t cacheLineNum = Ops::Base::CeilDiv(shape2, cacheLine_ / dtypeSize);
     // split core in S, N, D
@@ -569,6 +646,7 @@ void AscendQuantV2Regbase::CalcPerHeadTiling()
 
     CalcPerHeadBlockFactor();
     CalcPerHeadUBFactor(cacheLine_ / dtypeSize);
+    return ge::GRAPH_SUCCESS;
 }
 
 void AscendQuantV2Regbase::CalcPerHeadBlockFactor()
@@ -665,19 +743,17 @@ void AscendQuantV2Regbase::WriteTilingData()
     context_->SetBlockDim(coreNum_);
     context_->SetTilingKey(tilingKey_);
 
-    OP_LOGD(
-        context_->GetNodeName(), "hasOffset:%d, sqrtMode:%d, roundMode:%d, dstType:%d", hasOffset_, sqrtMode_,
-        static_cast<int16_t>(roundMode_), dstType_);
+    OP_LOGD(context_->GetNodeName(), "hasOffset:%d, sqrtMode:%d, roundMode:%d, dstType:%d", hasOffset_, sqrtMode_,
+            static_cast<int16_t>(roundMode_), dstType_);
     QuantizeTilingData* tilingData_ = context_->GetTilingData<QuantizeTilingData>();
     tilingData_->hasZeroPoint = static_cast<int64_t>(hasOffset_);
     tilingData_->sqrtMode = static_cast<int64_t>(sqrtMode_);
     tilingData_->roundMode = static_cast<int64_t>(roundMode_);
 
-    OP_LOGD(
-        context_->GetNodeName(),
-        "actCoreNum:%ld, blockAxis:%d, blockUnion:%ld, blockFactor:%ld, blockTailFactor:%ld,"
-        "ubAxis:%d, baseN:%ld, baseLen:%ld",
-        actCoreNum_, blockAxis_, blockUnion_, blockFactor_, blockTailFactor_, ubAxis_, baseN_, baseLen_);
+    OP_LOGD(context_->GetNodeName(),
+            "actCoreNum:%ld, blockAxis:%d, blockUnion:%ld, blockFactor:%ld, blockTailFactor:%ld,"
+            "ubAxis:%d, baseN:%ld, baseLen:%ld",
+            actCoreNum_, blockAxis_, blockUnion_, blockFactor_, blockTailFactor_, ubAxis_, baseN_, baseLen_);
     tilingData_->numCore = actCoreNum_;
     tilingData_->blockAxis = static_cast<int64_t>(blockAxis_);
     tilingData_->ubAxis = static_cast<int64_t>(ubAxis_);

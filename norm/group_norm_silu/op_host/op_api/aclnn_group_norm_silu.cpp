@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "group_norm_silu.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/ones_like.h"
@@ -16,7 +17,7 @@
 #include "level0/fill.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_group_norm_silu.h"
 #include "aclnn/aclnn_base.h"
@@ -30,6 +31,9 @@
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -37,8 +41,8 @@ extern "C" {
 #endif
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16,
+                                                                                        op::DataType::DT_FLOAT};
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
@@ -51,8 +55,8 @@ static const std::string TENSOR_OUT_NAME = "out";
 static const std::string TENSOR_MEAN_OUT_NAME = "meanOut";
 static const std::string TENSOR_RSTD_OUT_NAME = "rstdOut";
 
-static bool CheckNotNull(
-    const aclTensor* self, const aclTensor* out, const aclTensor* meanOut, const aclTensor* rstdOut)
+static bool CheckNotNull(const aclTensor* self, const aclTensor* out, const aclTensor* meanOut,
+                         const aclTensor* rstdOut)
 {
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(out, return false);
@@ -63,16 +67,15 @@ static bool CheckNotNull(
 
 static const std::initializer_list<DataType>& GetDtypeSupportList(const NpuArch& npuArch)
 {
-    if (npuArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
+    if (npuArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND310P_DTYPE_DTYPE_SUPPORT_LIST;
     }
 }
 
-static bool CheckDtypeValid(
-    const aclTensor* self, const aclTensor* gamma, const aclTensor* beta, const aclTensor* out,
-    const aclTensor* meanOut, const aclTensor* rstdOut, const NpuArch& npuArch)
+static bool CheckDtypeValid(const aclTensor* self, const aclTensor* gamma, const aclTensor* beta, const aclTensor* out,
+                            const aclTensor* meanOut, const aclTensor* rstdOut, const NpuArch& npuArch)
 {
     // 检查self的数据类型是否在支持列表内
     auto supportList = GetDtypeSupportList(npuArch);
@@ -87,7 +90,34 @@ static bool CheckDtypeValid(
     if (gamma != nullptr && beta != nullptr) {
         OP_CHECK_DTYPE_NOT_MATCH(gamma, beta->GetDataType(), return false);
         if (self->GetDataType() != gamma->GetDataType() && gamma->GetDataType() != op::DataType::DT_FLOAT) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtype of gamma must be the same as self or FLOAT");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s",
+                                   "The dtype of gamma must be the same as self or FLOAT");
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0021", (std::vector<const char*>{"param_names", "op_name", "incorrect_dtypes", "reason"}),
+                (std::vector<const char*>{"self,gamma", "aclnnGroupNormSilu",
+                                          (std::string(op::ToString(self->GetDataType()).GetString()) + "," +
+                                           op::ToString(gamma->GetDataType()).GetString())
+                                              .c_str(),
+                                          "The dtype of gamma must be the same as self or FLOAT"}));
+            return false;
+        }
+    } else if (!Ops::NN::AclnnUtil::IsRegbase(npuArch) && (gamma != nullptr || beta != nullptr)) {
+        // 非RegBase平台单侧为空时，空侧会按self的dtype补齐（OnesLike/ZerosLike），
+        // 等效dtype组合仍需保持gamma与beta一致，否则会在kernel匹配阶段以内部错误码失败，此处提前按参数错误返回
+        auto gammaDtype = (gamma != nullptr) ? gamma->GetDataType() : self->GetDataType();
+        auto betaDtype = (beta != nullptr) ? beta->GetDataType() : self->GetDataType();
+        if (gammaDtype != betaDtype) {
+            std::string reason = "The dtype of gamma must be the same as the dtype of beta, because when one of gamma "
+                                 "and beta is "
+                                 "null, it will be filled with the dtype of self";
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0021", (std::vector<const char*>{"param_names", "op_name", "incorrect_dtypes", "reason"}),
+                (std::vector<const char*>{
+                    "gamma,beta", "aclnnGroupNormSilu",
+                    (std::string(op::ToString(gammaDtype).GetString()) + "," + op::ToString(betaDtype).GetString())
+                        .c_str(),
+                    reason.c_str()}));
             return false;
         }
     }
@@ -124,37 +154,63 @@ static bool CheckDtypeValid(
 static bool CheckAttr(const aclTensor* self, int64_t group, double eps, const NpuArch& npuArch)
 {
     // 检查group是否大于0
-    OP_CHECK(
-        group > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected group to be greater than 0, got %ld.", group),
-        return false);
+    if (!(group > 0)) {
+        const std::string reason = (("Expected group to be greater than 0, got " + std::to_string(group) + "."));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0026", (std::vector<const char*>{"param_name", "op_name", "incorrect_value", "reason"}),
+            (std::vector<const char*>{"group", "aclnnGroupNormSilu", (std::to_string(group)).c_str(), reason.c_str()}));
+        return false;
+    };
     if (!Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
-        OP_CHECK(
-            self->GetViewShape()[0] > 0,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected N to be greater than 0, got %ld.", self->GetViewShape()[0]),
-            return false);
-        OP_CHECK(
-            self->GetViewShape()[1] > 0,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected C to be greater than 0, got %ld.", self->GetViewShape()[1]),
-            return false);
+        if (!(self->GetViewShape()[0] > 0)) {
+            const std::string reason = (("Expected N to be greater than 0, got " +
+                                         std::to_string(self->GetViewShape()[0]) + "."));
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0015", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                (std::vector<const char*>{"self", "aclnnGroupNormSilu",
+                                          (std::to_string(self->GetViewShape()[0])).c_str(), reason.c_str()}));
+            return false;
+        };
+        if (!(self->GetViewShape()[1] > 0)) {
+            const std::string reason = (("Expected C to be greater than 0, got " +
+                                         std::to_string(self->GetViewShape()[1]) + "."));
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0015", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                (std::vector<const char*>{"self", "aclnnGroupNormSilu",
+                                          (std::to_string(self->GetViewShape()[1])).c_str(), reason.c_str()}));
+            return false;
+        };
     }
     // 检查eps是否大于0
-    OP_CHECK(
-        eps > 0.0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected eps to be greater than 0, got %lf.", eps), return false);
+    if (!(eps > 0.0)) {
+        const std::string reason = (("Expected eps to be greater than 0, got " + std::to_string(eps) + "."));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0026", (std::vector<const char*>{"param_name", "op_name", "incorrect_value", "reason"}),
+            (std::vector<const char*>{"eps", "aclnnGroupNormSilu", (std::to_string(eps)).c_str(), reason.c_str()}));
+        return false;
+    };
     // 检查C是否能被group整除
-    OP_CHECK(
-        self->GetViewShape()[1] % group == 0,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected number of channels in input to be divisible by group, "
-            "but got input of shape %s and group=%ld.",
-            op::ToString(self->GetViewShape()).GetString(), group),
-        return false);
+    if (!(self->GetViewShape()[1] % group == 0)) {
+        const std::string reason = ((
+            "Expected number of channels in input to be divisible by group, but got input of shape " +
+            std::string(op::ToString(self->GetViewShape()).GetString()) + " and group=" + std::to_string(group) + "."));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0009", (std::vector<const char*>{"param_name", "op_name", "incorrect_shape", "reason"}),
+            (std::vector<const char*>{"self", "aclnnGroupNormSilu",
+                                      (std::string(op::ToString(self->GetViewShape()).GetString())).c_str(),
+                                      reason.c_str()}));
+        return false;
+    };
     return true;
 }
 
-static bool CheckShape(
-    const aclTensor* self, const aclTensor* gamma, const aclTensor* beta, int64_t group, const aclTensor* out,
-    const aclTensor* meanOut, const aclTensor* rstdOut)
+static bool CheckShape(const aclTensor* self, const aclTensor* gamma, const aclTensor* beta, int64_t group,
+                       const aclTensor* out, const aclTensor* meanOut, const aclTensor* rstdOut)
 {
     // 检查x维度是否大于等于2
     OP_CHECK_MIN_DIM(self, BN_MIN_SUPPORT_DIMS_NUMS, return false);
@@ -172,22 +228,37 @@ static bool CheckShape(
     // 检查(gamma是否为空指针)或者(gamma维度是否为1且元素数量是否等于C)
     if (gamma != nullptr &&
         (gamma->GetViewShape().GetDimNum() != 1 || gamma->GetViewShape()[0] != self->GetViewShape()[1])) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected weight to be a vector of size equal to the number of channels in "
-            "input, but got weight of shape %s and input of shape %s.",
-            op::ToString(gamma->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString());
+        const std::string reason = (("Expected weight to be a vector of size equal to the number of channels in input, "
+                                     "but got weight of shape " +
+                                     std::string(op::ToString(gamma->GetViewShape()).GetString()) +
+                                     " and input of shape " +
+                                     std::string(op::ToString(self->GetViewShape()).GetString()) + "."));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0010", (std::vector<const char*>{"param_names", "op_name", "incorrect_shapes", "reason"}),
+            (std::vector<const char*>{"self,gamma", "aclnnGroupNormSilu",
+                                      (std::string(op::ToString(self->GetViewShape()).GetString()) + "," +
+                                       op::ToString(gamma->GetViewShape()).GetString())
+                                          .c_str(),
+                                      reason.c_str()}));
         return false;
     }
 
     // 检查(beta是否为空指针)或者(beta维度是否为1且元素数量是否等于C)
     if (beta != nullptr &&
         (beta->GetViewShape().GetDimNum() != 1 || beta->GetViewShape()[0] != self->GetViewShape()[1])) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected bias to be a vector of size equal to the number of channels in "
-            "input, but got weight of shape %s and input of shape %s.",
-            op::ToString(beta->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString());
+        const std::string reason = ((
+            "Expected bias to be a vector of size equal to the number of channels in input, but got weight of shape " +
+            std::string(op::ToString(beta->GetViewShape()).GetString()) + " and input of shape " +
+            std::string(op::ToString(self->GetViewShape()).GetString()) + "."));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0010", (std::vector<const char*>{"param_names", "op_name", "incorrect_shapes", "reason"}),
+            (std::vector<const char*>{"self,beta", "aclnnGroupNormSilu",
+                                      (std::string(op::ToString(self->GetViewShape()).GetString()) + "," +
+                                       op::ToString(beta->GetViewShape()).GetString())
+                                          .c_str(),
+                                      reason.c_str()}));
         return false;
     }
 
@@ -200,15 +271,15 @@ static void CheckFormat(const aclTensor* tensor, const std::string& tensorName)
         return;
     }
     if (tensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("Format of input tensor [%s] gets FRACTAL_NZ, this format may lead to precision failure", 
+        OP_LOGW("Format of input tensor [%s] gets FRACTAL_NZ, this format may lead to precision failure",
                 tensorName.c_str());
     }
     return;
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* self, const aclTensor* gamma, const aclTensor* beta, int64_t group, double eps, aclTensor* out,
-    aclTensor* meanOut, aclTensor* rstdOut, const NpuArch& npuArch)
+static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* gamma, const aclTensor* beta, int64_t group,
+                               double eps, aclTensor* out, aclTensor* meanOut, aclTensor* rstdOut,
+                               const NpuArch& npuArch)
 {
     CheckFormat(self, TENSOR_SELF_NAME);
     CheckFormat(gamma, TENSOR_GAMMA_NAME);
@@ -255,8 +326,8 @@ static aclnnStatus FillScalar(aclTensor* out, float val, aclOpExecutor* executor
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* GetGamma(
-    const aclTensor* self, const aclTensor* gamma, int64_t size, aclOpExecutor* executor, const NpuArch& npuArch)
+static const aclTensor* GetGamma(const aclTensor* self, const aclTensor* gamma, int64_t size, aclOpExecutor* executor,
+                                 const NpuArch& npuArch)
 {
     const aclTensor* gammaContiguous = nullptr;
     if (gamma) {
@@ -269,8 +340,8 @@ static const aclTensor* GetGamma(
     return gammaContiguous;
 }
 
-static const aclTensor* GetBeta(
-    const aclTensor* self, const aclTensor* beta, int64_t size, aclOpExecutor* executor, const NpuArch& npuArch)
+static const aclTensor* GetBeta(const aclTensor* self, const aclTensor* beta, int64_t size, aclOpExecutor* executor,
+                                const NpuArch& npuArch)
 {
     const aclTensor* betaContiguous = nullptr;
     if (beta) {
@@ -283,9 +354,9 @@ static const aclTensor* GetBeta(
     return betaContiguous;
 }
 
-aclnnStatus aclnnGroupNormSiluGetWorkspaceSize(
-    const aclTensor* self, const aclTensor* gamma, const aclTensor* beta, int64_t group, double eps, aclTensor* out,
-    aclTensor* meanOut, aclTensor* rstdOut, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnGroupNormSiluGetWorkspaceSize(const aclTensor* self, const aclTensor* gamma, const aclTensor* beta,
+                                               int64_t group, double eps, aclTensor* out, aclTensor* meanOut,
+                                               aclTensor* rstdOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnGroupNormSilu, DFX_IN(self, gamma, beta, group, eps), DFX_OUT(out, meanOut, rstdOut));
     // 固定写法，创建OpExecutor
@@ -319,18 +390,18 @@ aclnnStatus aclnnGroupNormSiluGetWorkspaceSize(
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto gammaContiguous =
-        GetGamma(selfContiguous, gamma, selfContiguous->GetViewShape()[1], uniqueExecutor.get(), SOC_VERSION);
-    auto betaContiguous =
-        GetBeta(selfContiguous, beta, selfContiguous->GetViewShape()[1], uniqueExecutor.get(), SOC_VERSION);
+    auto gammaContiguous = GetGamma(selfContiguous, gamma, selfContiguous->GetViewShape()[1], uniqueExecutor.get(),
+                                    SOC_VERSION);
+    auto betaContiguous = GetBeta(selfContiguous, beta, selfContiguous->GetViewShape()[1], uniqueExecutor.get(),
+                                  SOC_VERSION);
     if (!Ops::NN::AclnnUtil::IsRegbase(SOC_VERSION)) {
         CHECK_RET(gammaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(betaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     // 调用GroupNormSilu计算
-    auto result = l0op::GroupNormSilu(
-        selfContiguous, gammaContiguous, betaContiguous, group, static_cast<float>(eps), true, uniqueExecutor.get());
+    auto result = l0op::GroupNormSilu(selfContiguous, gammaContiguous, betaContiguous, group, static_cast<float>(eps),
+                                      true, uniqueExecutor.get());
     auto y = std::get<0>(result);
     CHECK_RET(y != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto mean = std::get<1>(result);
@@ -362,12 +433,13 @@ aclnnStatus aclnnGroupNormSilu(void* workspace, uint64_t workspaceSize, aclOpExe
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnGroupNormSiluV2GetWorkspaceSize(
-    const aclTensor* self, const aclTensor* gamma, const aclTensor* beta, int64_t group, double eps, bool activateSilu,
-    aclTensor* out, aclTensor* meanOut, aclTensor* rstdOut, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnGroupNormSiluV2GetWorkspaceSize(const aclTensor* self, const aclTensor* gamma, const aclTensor* beta,
+                                                 int64_t group, double eps, bool activateSilu, aclTensor* out,
+                                                 aclTensor* meanOut, aclTensor* rstdOut, uint64_t* workspaceSize,
+                                                 aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(
-        aclnnGroupNormSiluV2, DFX_IN(self, gamma, beta, group, eps, activateSilu), DFX_OUT(out, meanOut, rstdOut));
+    L2_DFX_PHASE_1(aclnnGroupNormSiluV2, DFX_IN(self, gamma, beta, group, eps, activateSilu),
+                   DFX_OUT(out, meanOut, rstdOut));
     // 固定写法，创建OpExecutor
     auto uniqueExecutorV2 = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutorV2.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -399,18 +471,17 @@ aclnnStatus aclnnGroupNormSiluV2GetWorkspaceSize(
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutorV2.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto gammaContiguous =
-        GetGamma(selfContiguous, gamma, selfContiguous->GetViewShape()[1], uniqueExecutorV2.get(), SOC_VERSION);
-    auto betaContiguous =
-        GetBeta(selfContiguous, beta, selfContiguous->GetViewShape()[1], uniqueExecutorV2.get(), SOC_VERSION);
+    auto gammaContiguous = GetGamma(selfContiguous, gamma, selfContiguous->GetViewShape()[1], uniqueExecutorV2.get(),
+                                    SOC_VERSION);
+    auto betaContiguous = GetBeta(selfContiguous, beta, selfContiguous->GetViewShape()[1], uniqueExecutorV2.get(),
+                                  SOC_VERSION);
     if (!Ops::NN::AclnnUtil::IsRegbase(SOC_VERSION)) {
         CHECK_RET(gammaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(betaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     // 调用GroupNormSilu计算
-    auto result = l0op::GroupNormSilu(
-        selfContiguous, gammaContiguous, betaContiguous, group, static_cast<float>(eps), activateSilu,
-        uniqueExecutorV2.get());
+    auto result = l0op::GroupNormSilu(selfContiguous, gammaContiguous, betaContiguous, group, static_cast<float>(eps),
+                                      activateSilu, uniqueExecutorV2.get());
     auto y = std::get<0>(result);
     CHECK_RET(y != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto mean = std::get<1>(result);

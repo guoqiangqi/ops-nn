@@ -1,17 +1,25 @@
 # aclnnDynamicQuantV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/dynamic_quant_v2)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -22,7 +30,7 @@
     - 若不输入smoothScalesOptional，则
 
       $$
-        scaleOut=row\_max(abs(x))/127
+        scaleOut=row\_max(abs(x))/dtypeMax
       $$
 
       $$
@@ -36,7 +44,7 @@
       $$
 
       $$
-        scaleOut=row\_max(abs(input))/127
+        scaleOut=row\_max(abs(input))/dtypeMax
       $$
 
       $$
@@ -47,11 +55,11 @@
     - 若不输入smoothScalesOptional，则
 
       $$
-        scaleOut=(row\_max(x) - row\_min(x))/scale\_opt
+        scaleOut=(row\_max(x) - row\_min(x))/(dtypeMax - dtypeMin)
       $$
 
       $$
-        offset=offset\_opt-row\_max(x)/scaleOut
+        offset=dtypeMax-row\_max(x)/scaleOut
       $$
 
       $$
@@ -65,22 +73,22 @@
       $$
 
       $$
-        scaleOut=(row\_max(input) - row\_min(input))/scale\_opt
+        scaleOut=(row\_max(input) - row\_min(input))/(dtypeMax - dtypeMin)
       $$
 
       $$
-        offset=offset\_opt-row\_max(input)/scaleOut
+        offset=dtypeMax-row\_max(input)/scaleOut
       $$
 
       $$
         yOut=round(input/scaleOut+offset)
       $$
 
-  其中row\_max代表每行求最大值，row_min代表每行求最小值。当输出yOut类型为INT8时，scale_opt为255.0，offset_opt为127.0；yOut类型为INT4或INT32时，scale_opt为15.0，offset_opt为7.0。
+  其中row\_max代表每行求最大值，row_min代表每行求最小值，dtypeMax为输出数据类型的最大值，dtypeMin为输出数据类型的最小值。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDynamicQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicQuantV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDynamicQuantV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicQuantV2”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnDynamicQuantV2GetWorkspaceSize(
@@ -143,10 +151,10 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>smoothScalesOptional（aclTensor*）</td>
       <td>输入</td>
       <td>算子输入的smoothScales。对应公式描述中的`smoothScalesOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>当没有groupIndexOptional时，shape维度与x的最后一维相同。当有groupIndexOptional时，shape是两维，第一维大小是专家数，不超过1024，第二维大小是x的最后一维。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型要和x保持一致。</li><li>当没有groupIndexOptional时，shape维度与x的最后一维相同。当有groupIndexOptional时，shape是两维，第一维大小是专家数，不超过1024，x非空时专家数不小于1，第二维大小是x的最后一维。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2</td>
+      <td>1-2</td>
       <td>√</td>
     </tr>
     <tr>
@@ -154,7 +162,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>输入</td>
       <td>算子输入的groupIndex。</td>
       <td><ul><li>支持空Tensor。</li><li>shape只支持一维，且维度大小等于smoothScalesOptional的第一维。</li><li>groupIndexOptional非nullptr时，smoothScalesOptional必须非nullptr。</li></ul></td>
-      <td>FLOAT16、BFLOAT16</td>
+      <td>INT32</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -163,7 +171,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>dstType（int64_t）</td>
       <td>输入</td>
       <td>输出y的类型对应的枚举值。</td>
-      <td><ul><li>如果输出y类型为INT8，则为2；y类型为INT4时，则为29；y类型为INT32时，则为3。</li></ul></td>
+      <td><ul><li>输入范围为{2, 3, 29, 34, 35, 36}，分别对应输出yOut的数据类型为{2:INT8, 3:INT32, 29:INT4, 34:HIFLOAT8, 35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN}。</li><li>INT32实际为8个INT4拼接。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -177,7 +185,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>INT4、INT8、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
       <td>大于1维</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>scaleOut（aclTensor*）</td>
@@ -187,7 +195,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>大于0维</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>offsetOut（aclTensor*）</td>
@@ -197,7 +205,7 @@ aclnnStatus aclnnDynamicQuantV2(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>大于0维</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -222,19 +230,21 @@ aclnnStatus aclnnDynamicQuantV2(
   </tbody>
   </table>
 
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-  
-    出参`yOut`的数据类型仅支持INT4、INT8、INT32。
-  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：出参`yOut`的数据类型仅支持INT4、INT8、INT32。
+  <!-- end id7 -->
+  <!-- npu="910,310p" id8 -->
+  - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：
     - 入参`x`仅支持FLOAT16。
     - 入参`smoothScalesOptional`、`groupIndexOptional`为预留参数，当前版本不参与计算。
     - 入参`dstType`只支持配置为2。
     - 出参`yOut`只支持INT8。
-  
+  <!-- end id8 -->
+
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -314,20 +324,25 @@ aclnnStatus aclnnDynamicQuantV2(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+<!-- npu="950,A3,910b" id9 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
   - `yOut`的数据类型为INT4时，需满足`x`和`yOut`的最后一维能被2整除。
   - `yOut`的数据类型为INT32时，需满足`x`的最后一维能被8整除。
-- <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：输入x的最后一维需满足被32整除，暂时只支持对称量化，不支持BFLOAT16数据类型。
+  - 当有groupIndexOptional时，专家数不超过x剔除最后一维的各个维度乘积。groupIndexOptional的值需要是一组不小于零且非递减的数组，且最后一个值和x剔除最后一维的各个维度乘积相等。若不满足该条件，结果无实际意义。
+<!-- end id9 -->
+<!-- npu="910,310p" id10 -->
+- <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：输入x的最后一维需满足被32整除，暂时只支持对称量化，不支持BFLOAT16数据类型。
+<!-- end id10 -->
 - 确定性计算：
   - aclnnDynamicQuantV2默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -336,18 +351,19 @@ aclnnStatus aclnnDynamicQuantV2(
 #include "aclnnop/aclnn_dynamic_quant_v2.h"
 
 #define CHECK_RET(cond, return_expr) \
-  do {                               \
-    if (!(cond)) {                   \
-      return_expr;                   \
-    }                                \
-  } while (0)
+    do {                             \
+        if (!(cond)) {               \
+            return_expr;             \
+        }                            \
+    } while (0)
 
-#define LOG_PRINT(message, ...)     \
-  do {                              \
-    printf(message, ##__VA_ARGS__); \
-  } while (0)
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
 
-int64_t GetShapeSize(const std::vector<int64_t>& shape) {
+int64_t GetShapeSize(const std::vector<int64_t>& shape)
+{
     int64_t shapeSize = 1;
     for (auto i : shape) {
         shapeSize *= i;
@@ -355,18 +371,20 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
     return shapeSize;
 }
 
-void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
+void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
+{
     auto size = GetShapeSize(shape);
-    std::vector<float> resultData(size, 0);
-    auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]),
-                           *deviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    std::vector<int8_t> resultData(size, 0);
+    auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
+                           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]);
+        LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
     }
 }
 
-int Init(int32_t deviceId, aclrtStream* stream) {
+int Init(int32_t deviceId, aclrtStream* stream)
+{
     // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
@@ -379,8 +397,9 @@ int Init(int32_t deviceId, aclrtStream* stream) {
 
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor) {
-    auto size = GetShapeSize(shape) * sizeof(float);
+                    aclDataType dataType, aclTensor** tensor)
+{
+    auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
@@ -400,7 +419,8 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     return 0;
 }
 
-int main() {
+int main()
+{
     // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
@@ -435,7 +455,8 @@ int main() {
 
     std::vector<float> xHostData;
     std::vector<float> smoothHostData;
-    std::vector<int32_t> groupHostData = {2, rowNum};
+    // groupIndex中保存的是每个专家负责的累计行数，最后一个元素需等于x的总行数
+    std::vector<int32_t> groupHostData = {1, 2, 3, rowNum};
     std::vector<int8_t> yHostData;
     std::vector<float> scaleHostData;
     std::vector<float> offsetHostData;
@@ -480,8 +501,9 @@ int main() {
     aclOpExecutor* executor;
 
     // 调用aclnnDynamicQuantV2第一段接口
-    ret = aclnnDynamicQuantV2GetWorkspaceSize(x, smooth, group, 2,  y, scale, offset, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    ret = aclnnDynamicQuantV2GetWorkspaceSize(x, smooth, group, 2, y, scale, offset, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
@@ -504,6 +526,7 @@ int main() {
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(x);
     aclDestroyTensor(smooth);
+    aclDestroyTensor(group);
     aclDestroyTensor(y);
     aclDestroyTensor(scale);
     aclDestroyTensor(offset);
@@ -511,6 +534,7 @@ int main() {
     // 7. 释放device资源
     aclrtFree(xDeviceAddr);
     aclrtFree(smoothDeviceAddr);
+    aclrtFree(groupDeviceAddr);
     aclrtFree(yDeviceAddr);
     aclrtFree(scaleDeviceAddr);
     aclrtFree(offsetDeviceAddr);

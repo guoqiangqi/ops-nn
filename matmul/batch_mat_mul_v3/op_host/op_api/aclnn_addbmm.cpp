@@ -45,14 +45,13 @@ static const int32_t SELF_MAX = 2;
 static const int32_t SELF_MIN = 0;
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> dtypeSupportList = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> dtypeSupportList = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
+                                                                     op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {op::DataType::DT_FLOAT,
+                                                                                op::DataType::DT_FLOAT16};
 
-static inline bool CheckInputNotNull(
-    const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclScalar* beta,
-    const aclScalar* alpha)
+static inline bool CheckInputNotNull(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
+                                     const aclScalar* beta, const aclScalar* alpha)
 {
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(batch1, return false);
@@ -72,11 +71,11 @@ static inline bool CheckAddbmmOutputNotNull(const aclTensor* out)
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
-static inline bool CheckDtypeValid(
-    const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclTensor* out)
+static inline bool CheckDtypeValid(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
+                                   const aclTensor* out)
 {
     bool bf16flag = CheckNpuArchIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -110,17 +109,16 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* batch1Tenso
     const op::Shape batch2 = batch2Tensor->GetViewShape();
     // check batch1 last dim and batch2 penultimate dim is equal or not
     if (batch1[THIRD_DIM] != batch2[SECOND_DIM]) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "batch1's last dim and batch2's penultimate dim shoule be same, batch1 [%ld], batch2 [%ld].",
-            batch1[THIRD_DIM], batch2[SECOND_DIM]);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "batch1's last dim and batch2's penultimate dim should be same, batch1 [%ld], batch2 [%ld].",
+                batch1[THIRD_DIM], batch2[SECOND_DIM]);
         return false;
     }
 
     auto batch1DimNum = batch1Tensor->GetViewShape().GetDimNum();
     auto batch2DimNum = batch2Tensor->GetViewShape().GetDimNum();
     if (!CheckBatchDimBroadcast(batch1DimNum, batch2DimNum, batch1, batch2)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self's batch dim and mat2's batch dim can not broadcast");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self's batch dim and mat2's batch dim cannot broadcast");
         return false;
     }
 
@@ -140,8 +138,8 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* batch1Tenso
     return true;
 }
 
-static bool CheckBroadCast(
-    const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclTensor* out)
+static bool CheckBroadCast(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
+                           const aclTensor* out)
 {
     // self's dim should be in [1, 2]
     OP_CHECK_MAX_DIM(self, SELF_MAX, return false);
@@ -155,16 +153,14 @@ static bool CheckBroadCast(
     }
 
     if (broadcastShape != out->GetViewShape()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Shape of out should be %s, but current is %s.",
-            op::ToString(broadcastShape).GetString(), op::ToString(out->GetViewShape()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of out should be %s, but current is %s.",
+                op::ToString(broadcastShape).GetString(), op::ToString(out->GetViewShape()).GetString());
         return false;
     }
 
     if (broadcastShape != bmmLastTwoShape) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Shape of out should be %s, but current is %s.",
-            op::ToString(bmmLastTwoShape).GetString(), op::ToString(broadcastShape).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of out should be %s, but current is %s.",
+                op::ToString(bmmLastTwoShape).GetString(), op::ToString(broadcastShape).GetString());
         return false;
     }
 
@@ -174,25 +170,16 @@ static bool CheckBroadCast(
 static inline bool CheckAddbmmFormat(const aclTensor* batch1, const aclTensor* batch2)
 {
     if (batch1->GetViewFormat() != batch2->GetViewFormat()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Format of batch1 and batch2 should be equal, batch1 [%s], batch2 [%s].",
-            op::ToString(batch1->GetViewFormat()).GetString(), op::ToString(batch2->GetViewFormat()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of batch1 and batch2 should be equal, batch1 [%s], batch2 [%s].",
+                op::ToString(batch1->GetViewFormat()).GetString(), op::ToString(batch2->GetViewFormat()).GetString());
         return false;
     }
     return true;
 }
 
-static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
-{
-    bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
-    bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
-    auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
-    return CheckCubeMathTypeForMm(promoteType, cubeMathType);
-}
-
-static aclnnStatus CheckInputParams(
-    const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclScalar* beta,
-    const aclScalar* alpha, const aclTensor* out, int8_t cubeMathType)
+static aclnnStatus CheckInputParams(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
+                                    const aclScalar* beta, const aclScalar* alpha, const aclTensor* out,
+                                    int8_t cubeMathType)
 {
     // 1. 检查输入、输出参数是否为空指针
     CHECK_RET(CheckInputNotNull(self, batch1, batch2, beta, alpha), ACLNN_ERR_PARAM_NULLPTR);
@@ -221,50 +208,55 @@ static inline bool isAddBmmProcessEmptyTensor(const aclTensor* batch1, const acl
     return (batch1->GetViewShape())[SECOND_DIM] == 0 || (batch2->GetViewShape())[THIRD_DIM] == 0;
 }
 
-static const aclTensor* addBmmProcessEmptyTensor(const aclTensor* self, const aclTensor* mat2, aclOpExecutor* executor)
+static const aclTensor* addBmmProcessEmptyTensor(const aclTensor* self, const aclTensor* batch1,
+                                                 const aclTensor* batch2, aclOpExecutor* executor)
 {
     // 获取shape信息
-    op::Shape selfShape = self->GetViewShape();
-    op::Shape mat2Shape = mat2->GetViewShape();
-    // 获取self的第2维度和mat2的最后1维度作为输出shape
-    op::Shape outShape = {selfShape.GetDim(1), mat2Shape.GetDim(2)};
+    op::Shape batch1Shape = batch1->GetViewShape();
+    op::Shape batch2Shape = batch2->GetViewShape();
+    // 获取batch1的第2维度和batch2的最后1维度作为输出shape
+    op::Shape outShape = {batch1Shape.GetDim(1), batch2Shape.GetDim(2)};
     auto out = executor->AllocTensor(outShape, self->GetDataType());
+    OP_CHECK_NULL(out, return nullptr);
     OP_LOGI("Returning an empty tensor without actually doing calculation");
     return out;
 }
 
-const aclTensor* addBmmProcessBroadcastSelf(
-    const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, aclOpExecutor* executor)
+const aclTensor* addBmmProcessBroadcastSelf(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
+                                            aclOpExecutor* executor)
 {
     std::vector<int64_t> tensorShape{(batch1->GetViewShape())[SECOND_DIM], (batch2->GetViewShape())[THIRD_DIM]};
     int64_t tensorSize = tensorShape.size();
     auto outShape = executor->AllocIntArray(tensorShape.data(), tensorSize);
+    OP_CHECK_NULL(outShape, return nullptr);
     auto out = l0op::BroadcastTo(self, outShape, executor);
+    OP_CHECK_NULL(out, return nullptr);
     return out;
 }
 
-static const aclTensor* SelfMulsBetaProcess(const aclTensor* self, const aclScalar* beta, aclOpExecutor* executor){
+static const aclTensor* SelfMulsBetaProcess(const aclTensor* self, const aclScalar* beta, aclOpExecutor* executor)
+{
     // self * beta
     const aclTensor* selfContiguous = l0op::Contiguous(self, executor);
     // self为bf16时cast为fp32保证精度
     if (self != nullptr && self->GetDataType() == op::DataType::DT_BF16) {
+        OP_CHECK_NULL(selfContiguous, return nullptr);
         selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
     }
-    CHECK_RET(selfContiguous != nullptr, nullptr);
+    OP_CHECK_NULL(selfContiguous, return nullptr);
     const aclTensor* mulOut = l0op::Muls(selfContiguous, beta->ToFloat(), executor);
-    CHECK_RET(mulOut != nullptr, nullptr);
+    OP_CHECK_NULL(mulOut, return nullptr);
     return mulOut;
 }
 
-class AddbmmAlpha0Beta0Graph : public Ops::NN::MatmulGraphImpl{
+class AddbmmAlpha0Beta0Graph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus PreProcess() override{
-        return ACLNN_SUCCESS;
-    };
+    aclnnStatus PreProcess() override { return ACLNN_SUCCESS; };
 
-    aclnnStatus Impl() override{
+    aclnnStatus Impl() override
+    {
         FVector<int64_t> fillShape = {(matA->GetViewShape())[SECOND_DIM], (matB->GetViewShape())[THIRD_DIM]};
         const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
         CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -280,7 +272,8 @@ public:
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess() override{
+    aclnnStatus PostProcess() override
+    {
         auto viewCopyResult = l0op::ViewCopy(convOut, output, executor);
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
@@ -289,15 +282,14 @@ public:
     ~AddbmmAlpha0Beta0Graph() override = default;
 };
 
-class AddbmmAlpha0Graph : public Ops::NN::MatmulGraphImpl{
+class AddbmmAlpha0Graph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus PreProcess() override{
-        return ACLNN_SUCCESS;
-    };
+    aclnnStatus PreProcess() override { return ACLNN_SUCCESS; };
 
-    aclnnStatus Impl() override{
+    aclnnStatus Impl() override
+    {
         // self(bias) * beta
         const aclTensor* mulOut = SelfMulsBetaProcess(bias, beta, executor);
         CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -308,7 +300,8 @@ public:
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess() override{
+    aclnnStatus PostProcess() override
+    {
         // 固定写法，将计算结果转换成输出output的数据类型
         convOut = l0op::Cast(convOut, output->GetDataType(), executor);
         CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -321,15 +314,14 @@ public:
     ~AddbmmAlpha0Graph() override = default;
 };
 
-class AddbmmBeta0Graph : public Ops::NN::MatmulGraphImpl{
+class AddbmmBeta0Graph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus PreProcess() override{
-        return ACLNN_SUCCESS;
-    };
+    aclnnStatus PreProcess() override { return ACLNN_SUCCESS; };
 
-    aclnnStatus Impl() override{
+    aclnnStatus Impl() override
+    {
         // bmmOut = batch1(matA) @ batch2(matB)
         bool isBaddbmm = false;
         const aclTensor* bmmOut = ExecBmmOpV2(matA, matB, output, cubeMathType, executor, isBaddbmm);
@@ -346,7 +338,8 @@ public:
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess() override{
+    aclnnStatus PostProcess() override
+    {
         // 固定写法，将计算结果转换成输出output的数据类型
         convOut = l0op::Cast(convOut, output->GetDataType(), executor);
         CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -359,15 +352,14 @@ public:
     ~AddbmmBeta0Graph() override = default;
 };
 
-class AddbmmMmOpWithBiasGraph : public Ops::NN::MatmulGraphImpl{
+class AddbmmMmOpWithBiasGraph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus PreProcess() override{
-        return ACLNN_SUCCESS;
-    };
+    aclnnStatus PreProcess() override { return ACLNN_SUCCESS; };
 
-    aclnnStatus Impl() override{
+    aclnnStatus Impl() override
+    {
         // biasBmmOut = batch1(matA) @ batch2(matB) + self(bias)
         const aclTensor* biasBmmOut = ExecBmmOpWithBiasV2(matA, matB, bias, output, cubeMathType, executor);
         CHECK_RET(biasBmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -378,7 +370,8 @@ public:
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess() override{
+    aclnnStatus PostProcess() override
+    {
         // 固定写法，将计算结果转换成输出output的数据类型
         convOut = l0op::Cast(convOut, output->GetDataType(), executor);
         CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -391,15 +384,14 @@ public:
     ~AddbmmMmOpWithBiasGraph() override = default;
 };
 
-class AddbmmMatmulGraph : public Ops::NN::MatmulGraphImpl{
+class AddbmmMatmulGraph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
-    aclnnStatus PreProcess() override{
-        return ACLNN_SUCCESS;
-    };
+    aclnnStatus PreProcess() override { return ACLNN_SUCCESS; };
 
-    aclnnStatus Impl() override{
+    aclnnStatus Impl() override
+    {
         // self(bias) * beta
         const aclTensor* mulOut = SelfMulsBetaProcess(bias, beta, executor);
         CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -425,10 +417,10 @@ public:
         // 进行Add或Axpy计算
         const aclTensor* addOut = nullptr;
         if (std::abs(alpha->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon()) {
-            // alpha == 0    addOut = mulOutCasted + bmmOutCasted
+            // alpha == 1, addOut = mulOutCasted + reduceSumOutCasted
             addOut = l0op::Add(mulOutCasted, reduceSumOutCasted, executor);
         } else {
-            // alpha != 0    addOut = mulOutCasted + bmmOutCasted * alpha
+            // alpha != 1, addOut = mulOutCasted + reduceSumOutCasted * alpha
             addOut = l0op::Axpy(mulOutCasted, reduceSumOutCasted, alpha->ToFloat(), executor);
         }
         CHECK_RET(addOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -436,7 +428,8 @@ public:
         return ACLNN_SUCCESS;
     };
 
-    aclnnStatus PostProcess() override{
+    aclnnStatus PostProcess() override
+    {
         // 固定写法，将计算结果转换成输出output的数据类型
         convOut = l0op::Cast(convOut, output->GetDataType(), executor);
         CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -450,27 +443,31 @@ public:
 };
 
 // 创建计算图
-std::shared_ptr<MatmulGraphImpl> CreateAddbmmGraphImpl(
-    const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclScalar* beta, const aclScalar* alpha,
-    aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor)
+std::shared_ptr<MatmulGraphImpl> CreateAddbmmGraphImpl(const aclTensor* self, const aclTensor* batch1,
+                                                       const aclTensor* batch2, const aclScalar* beta,
+                                                       const aclScalar* alpha, aclTensor* out, int8_t cubeMathType,
+                                                       aclOpExecutor* executor)
 {
     std::shared_ptr<MatmulGraphImpl> matmulGraph = nullptr;
 
     // alpha == 0    batch1和batch2不参与计算
-    if (std::abs(alpha->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
+    if (std::abs(alpha->ToFloat()) == 0.0f) {
         // beta == 0    self不参与计算
-        if (std::abs(beta->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
-            matmulGraph = std::make_shared<AddbmmAlpha0Beta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
+        if (std::abs(beta->ToFloat()) == 0.0f) {
+            matmulGraph = std::make_shared<AddbmmAlpha0Beta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType,
+                                                                   executor);
             return matmulGraph;
         }
         // beta != 0
-        matmulGraph = std::make_shared<AddbmmAlpha0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
+        matmulGraph = std::make_shared<AddbmmAlpha0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType,
+                                                          executor);
         return matmulGraph;
     }
 
     // alpha != 0 && beta == 0    self不参与计算，走计算图3，即不调用add算子
-    if (std::abs(beta->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
-        matmulGraph = std::make_shared<AddbmmBeta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
+    if (std::abs(beta->ToFloat()) == 0.0f) {
+        matmulGraph = std::make_shared<AddbmmBeta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType,
+                                                         executor);
         return matmulGraph;
     }
 
@@ -478,7 +475,8 @@ std::shared_ptr<MatmulGraphImpl> CreateAddbmmGraphImpl(
     // beta == 1 && alpha == 1 && self.shape[0] == mat2.shape[1] && 不属于切k，直接走matmul的bias模式
     if (NeedToConvertBias(self, batch1, batch2, beta, alpha)) {
         OP_LOGI("addbmm run in NeedToConvertBias branch");
-        matmulGraph = std::make_shared<AddbmmMmOpWithBiasGraph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
+        matmulGraph = std::make_shared<AddbmmMmOpWithBiasGraph>(batch1, batch2, self, out, alpha, beta, cubeMathType,
+                                                                executor);
         return matmulGraph;
     }
     // 多数场景  beta != 0，则self参与计算，走计算图1和2，即调用add或axpy算子
@@ -489,11 +487,14 @@ std::shared_ptr<MatmulGraphImpl> CreateAddbmmGraphImpl(
 
 } // namespace
 
-aclnnStatus aclnnAddbmmGetWorkspaceSize(
-    const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2, const aclScalar* beta,
-    const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnAddbmmGetWorkspaceSize(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
+                                        const aclScalar* beta, const aclScalar* alpha, aclTensor* out,
+                                        int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnAddbmm, DFX_IN(self, batch1, batch2, beta, alpha, cubeMathType), DFX_OUT(out));
+
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     // 参数检查
     auto ret = CheckInputParams(self, batch1, batch2, beta, alpha, out, cubeMathType);
@@ -501,12 +502,14 @@ aclnnStatus aclnnAddbmmGetWorkspaceSize(
 
     // 创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 输入空Tensor处理方法，这种情况下addbmm算子的最终结果就是空Tensor，因此直接返回
     // 若batch1、batch2的第一维是空Tensor，在bmm接口内部会生成一个符合shape的空Tensor，继续参与计算
     if (isAddBmmProcessEmptyTensor(batch1, batch2)) {
-        auto emptyOut = addBmmProcessEmptyTensor(batch1, batch2, uniqueExecutor.get());
+        auto emptyOut = addBmmProcessEmptyTensor(self, batch1, batch2, uniqueExecutor.get());
         CHECK_RET(emptyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         auto viewCopyResult = l0op::ViewCopy(emptyOut, out, uniqueExecutor.get());
@@ -519,7 +522,8 @@ aclnnStatus aclnnAddbmmGetWorkspaceSize(
     }
 
     // 根据不同的输入选择不同的计算图
-    std::shared_ptr<MatmulGraphImpl> matmulGraph = CreateAddbmmGraphImpl(self, batch1, batch2, beta, alpha, out, cubeMathType, uniqueExecutor.get());
+    std::shared_ptr<MatmulGraphImpl> matmulGraph = CreateAddbmmGraphImpl(self, batch1, batch2, beta, alpha, out,
+                                                                         cubeMathType, uniqueExecutor.get());
     CHECK_RET(matmulGraph != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 执行计算图
@@ -540,13 +544,13 @@ aclnnStatus aclnnAddbmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* 
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
-aclnnStatus aclnnInplaceAddbmmGetWorkspaceSize(
-    aclTensor* selfRef, const aclTensor* batch1, const aclTensor* batch2, const aclScalar* beta, const aclScalar* alpha,
-    int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnInplaceAddbmmGetWorkspaceSize(aclTensor* selfRef, const aclTensor* batch1, const aclTensor* batch2,
+                                               const aclScalar* beta, const aclScalar* alpha, int8_t cubeMathType,
+                                               uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     auto out = selfRef;
-    return aclnnAddbmmGetWorkspaceSize(
-        selfRef, batch1, batch2, beta, alpha, out, cubeMathType, workspaceSize, executor);
+    return aclnnAddbmmGetWorkspaceSize(selfRef, batch1, batch2, beta, alpha, out, cubeMathType, workspaceSize,
+                                       executor);
 }
 
 aclnnStatus aclnnInplaceAddbmm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)

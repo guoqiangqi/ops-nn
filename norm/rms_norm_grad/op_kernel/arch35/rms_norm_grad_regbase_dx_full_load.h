@@ -25,25 +25,24 @@ using namespace AscendC;
 template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DGAMMA>
 class RegbaseDxFullLoad {
 public:
-     __aicore__ inline RegbaseDxFullLoad(TPipe* pipe, const RmsNormGradRegbaseDxTilingData* tilingData)
+    __aicore__ inline RegbaseDxFullLoad(TPipe* pipe, const RmsNormGradRegbaseDxTilingData* tilingData)
         : Ppipe_(pipe), tiling_(tilingData)
     {}
 
-    __aicore__ inline void Init(
-        __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma, __gm__ uint8_t* dx,
-        __gm__ uint8_t* dgamma)
+    __aicore__ inline void Init(__gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma,
+                                __gm__ uint8_t* dx, __gm__ uint8_t* dgamma)
     {
-        usedCoreNum_ = tiling_->usedCoreNumDx;
         uint32_t coreIdx = GetBlockIdx();
+        usedCoreNum_ = tiling_->usedCoreNumDx;
         if (coreIdx >= usedCoreNum_) {
             return;
         }
-        rows_ = tiling_->rows;
         cols_ = tiling_->cols;
+        rows_ = tiling_->rows;
         blockFactor_ = tiling_->blockFactorDx;
 
-        colsAlignBlock_ =
-            IsSameType<T_X, float>::value ? AlignUp(cols_, FLOAT_NUM_BLOCK) : AlignUp(cols_, HALF_NUM_BLOCK);
+        colsAlignBlock_ = IsSameType<T_X, float>::value ? AlignUp(cols_, FLOAT_NUM_BLOCK) :
+                                                          AlignUp(cols_, HALF_NUM_BLOCK);
         colsAlign2VL_ = AlignUp(cols_, FLOAT_NUM_2VL);
 
         ubFactor_ = UB_FACTOR_DX_FULL_LOAD;
@@ -90,7 +89,7 @@ public:
         LocalTensor<float> dyLocal = inQueueDy_.DeQue<float>();
         CopyInX(rowIdx, calcRowNumSub);
         LocalTensor<float> xLocal = inQueueX_.DeQue<float>();
-        CopyInRstd(rowIdx, calcRowNumSub);
+        CopyInRstdCommon(inQueueRstd_, rstdGm_, rowIdx, calcRowNumSub);
         LocalTensor<float> rstdLocal = inQueueRstd_.DeQue<float>();
         LocalTensor<T_GAMMA> gammaLocal = gammaBuf_.Get<T_GAMMA>();
         LocalTensor<float> tmpSumLocal = tmpSumBuf_.Get<float>();
@@ -101,17 +100,17 @@ public:
         constexpr uint32_t oneRepeat = V_LENGTH;
         int64_t cols = colsAlignBlock_;
         uint16_t repeatCount = DivCeil(cols_, oneRepeat);
-        __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
-        __local_mem__ T_DY* dyAddr = (__ubuf__ T_DY*)dyLocal.GetPhyAddr();
-        __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ float* reduceAddr = (__ubuf__ float*)reduceLocal.GetPhyAddr();
+        __ubuf__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
+        __ubuf__ T_DY* dyAddr = (__ubuf__ T_DY*)dyLocal.GetPhyAddr();
+        __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ float* reduceAddr = (__ubuf__ float*)reduceLocal.GetPhyAddr();
         __VEC_SCOPE__
         {
             RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
             for (uint16_t r = 0; r < loopRow; r++) {
                 MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
                 for (uint16_t i = 0; i < repeatCount; i++) {
                     LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
                     LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
@@ -119,7 +118,7 @@ public:
                     LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
                     Mul(mulReg0, xReg, rstdReg, maskReg);
                     Mul(mulReg3, mulReg2, mulReg0, maskReg);
-                    DataCopy(reduceAddr + static_cast<uint32_t>(r * colsAlign2VL_ + i * oneRepeat), mulReg3, maskReg);
+                    StoreAlign(reduceAddr + static_cast<uint32_t>(r * colsAlign2VL_ + i * oneRepeat), mulReg3, maskReg);
                 }
             }
         }
@@ -127,18 +126,18 @@ public:
         MultiReduceSum(tmpSumLocal, reduceLocal, calcRowNumSub);
 
         LocalTensor<float> dxLocal = outQueueDx_.AllocTensor<float>();
-        __local_mem__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
-        __local_mem__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
+        __ubuf__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
+        __ubuf__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
         __VEC_SCOPE__
         {
-            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, meanReg, dxReg, mulReg0, mulReg2, mulReg4, subReg;
+            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, negMeanReg, dxReg, mulReg0, mulReg2;
             for (uint16_t r = 0; r < loopRow; r++) {
                 uint32_t sreg = cols_;
                 int64_t cols = colsAlignBlock_;
-                MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-                DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + static_cast<uint32_t>(r));
-                Muls(meanReg, meanReg, avgFactor1_, maskReg);
+                MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(negMeanReg, meanAddr + static_cast<uint32_t>(r));
+                Muls(negMeanReg, negMeanReg, -avgFactor1_, maskReg);
                 for (uint16_t i = 0; i < repeatCount; i++) {
                     maskReg = UpdateMask<float>(sreg);
                     LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
@@ -148,15 +147,16 @@ public:
 
                     LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
                     Mul(mulReg0, xReg, rstdReg, maskReg);
-                    Mul(mulReg4, mulReg0, meanReg, maskReg);
-                    Sub(subReg, mulReg2, mulReg4, maskReg);
-                    Mul(dxReg, subReg, rstdReg, maskReg);
+                    // FMA: dy * gamma + (x * rstd) * (-mean).
+                    AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
+                    Mul(dxReg, mulReg2, rstdReg, maskReg);
                     if constexpr (IsSameType<T_X, float>::value) {
-                        DataCopy(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
+                        StoreAlign(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
                     } else {
                         RegTensor<T_X> dxRegB16;
                         Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-                        DataCopy<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegB16, maskReg);
+                        StoreAlign<T_X, StoreDist::DIST_PACK_B32>(
+                            dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegB16, maskReg);
                     }
                 }
             }
@@ -166,20 +166,6 @@ public:
         inQueueRstd_.FreeTensor(rstdLocal);
         outQueueDx_.EnQue(dxLocal);
         CopyOutDx(rowIdx, calcRowNumSub);
-    }
-
-    __aicore__ inline void CopyInRstd(int64_t rowIdx, int64_t count)
-    {
-        LocalTensor<float> rstdLocal = inQueueRstd_.AllocTensor<float>();
-        DataCopyExtParams copyParams{
-            1,                                            // blockCount
-            static_cast<uint32_t>(count * sizeof(float)), // blockLen
-            0,                                            // srcStride
-            0,                                            // dstStride
-            0                                             // rsv
-        };
-        DataCopyPad(rstdLocal, rstdGm_[rowIdx], copyParams, {true, 0, 0, 0}); // dummy值为0，待确认
-        inQueueRstd_.EnQue(rstdLocal);
     }
 
     __aicore__ inline void CopyInGamma()
@@ -228,7 +214,7 @@ public:
 
     __aicore__ inline void MultiReduceSum(LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, int64_t rows)
     {
-        __local_mem__ float* srcAddr = (__ubuf__ float*)srcLocal.GetPhyAddr();
+        __ubuf__ float* srcAddr = (__ubuf__ float*)srcLocal.GetPhyAddr();
         uint32_t colsTail = colsAlign2VL_ - colsAlignBlock_;
         constexpr uint32_t oneRepeat = V_LENGTH;
         uint16_t repeatCount = DivCeil(colsTail, oneRepeat);
@@ -238,12 +224,13 @@ public:
             {
                 RegTensor<float> srcReg;
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                    MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                     Duplicate(srcReg, 0.0f, maskReg);
                     uint32_t sreg = colsTail;
                     for (uint16_t i = 0; i < repeatCount; i++) {
                         maskReg = UpdateMask<float>(sreg);
-                        DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + cols + i * oneRepeat), srcReg, maskReg);
+                        StoreAlign(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + cols + i * oneRepeat), srcReg,
+                                   maskReg);
                     }
                 }
             }

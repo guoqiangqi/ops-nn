@@ -24,11 +24,9 @@ using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
 
 template <typename yType>
-class FakeQuantAffineCachemaskBase
-{
+class FakeQuantAffineCachemaskBase {
 public:
-    __aicore__ inline FakeQuantAffineCachemaskBase()
-    {}
+    __aicore__ inline FakeQuantAffineCachemaskBase() {}
     __aicore__ inline void BaseMemberDataInit(const FakeQuantAffineCachemaskTilingData* tilingData)
     {
         loopNum = tilingData->loopNum;
@@ -62,17 +60,25 @@ public:
                 scaleOffset = remainNum + GetBlockIdx() * loopNum;
             }
         }
-        tileNum = totalLengthAligned / tileLength;
-        lastTileLength = totalLengthAligned % tileLength;
-        lastActulTileLength = calcLength % tileLength;
+        // calcLength==0 的空张量：tileNum 为 0，lastActulTileLength 会下溢为
+        // 无符号最大值——直接早退（A2/A3 老路径空输入防护）
+        if (calcLength == 0) {
+            tileNum = 0;
+            lastActulTileLength = 0;
+            return;
+        }
+        tileNum = (totalLengthAligned + tileLength - 1) / tileLength;
+        lastActulTileLength = calcLength - (tileNum - 1) * tileLength;
     }
 
     template <typename T>
-    __aicore__ inline void CommonBufferGet(
-        TBuf<QuePosition::VECCALC>& infBuf, TBuf<QuePosition::VECCALC>& zeroBuf, TBuf<QuePosition::VECCALC>& oneBuf,
-        TBuf<QuePosition::VECCALC>& quantMinQueueBuf, TBuf<QuePosition::VECCALC>& quantMaxQueueBuf,
-        LocalTensor<T>& infTensor, LocalTensor<T>& zeroTensor, LocalTensor<T>& oneTensor,
-        LocalTensor<T>& quantMinTensor, LocalTensor<T>& quantMaxTensor, uint32_t coreLength)
+    __aicore__ inline void CommonBufferGet(TBuf<QuePosition::VECCALC>& infBuf, TBuf<QuePosition::VECCALC>& zeroBuf,
+                                           TBuf<QuePosition::VECCALC>& oneBuf,
+                                           TBuf<QuePosition::VECCALC>& quantMinQueueBuf,
+                                           TBuf<QuePosition::VECCALC>& quantMaxQueueBuf, LocalTensor<T>& infTensor,
+                                           LocalTensor<T>& zeroTensor, LocalTensor<T>& oneTensor,
+                                           LocalTensor<T>& quantMinTensor, LocalTensor<T>& quantMaxTensor,
+                                           uint32_t coreLength)
     {
         quantMinTensor = quantMinQueueBuf.Get<T>();
         quantMaxTensor = quantMaxQueueBuf.Get<T>();
@@ -80,17 +86,16 @@ public:
         oneTensor = oneBuf.Get<T>();
         infTensor = infBuf.Get<T>();
 
-        Duplicate(quantMinTensor, static_cast<T>(quantMin), coreLength);
-        Duplicate(quantMaxTensor, static_cast<T>(quantMax), coreLength);
+        Duplicate(quantMinTensor, static_cast<T>(static_cast<float>(quantMin)), coreLength);
+        Duplicate(quantMaxTensor, static_cast<T>(static_cast<float>(quantMax)), coreLength);
         Duplicate(oneTensor, static_cast<T>(1.0f), coreLength);
         Duplicate(zeroTensor, static_cast<T>(0.0f), coreLength);
         Duplicate(infTensor, static_cast<T>(0x80000000), coreLength);
     }
 
     template <typename T>
-    __aicore__ inline void CommonCopyIn(
-        TQue<QuePosition::VECIN, BUFFER_NUM>& inQueueData, GlobalTensor<T>& xGm, int64_t calcOffset,
-        uint32_t coreLength)
+    __aicore__ inline void CommonCopyIn(TQue<QuePosition::VECIN, BUFFER_NUM>& inQueueData, GlobalTensor<T>& xGm,
+                                        int64_t calcOffset, uint32_t coreLength)
     {
         // alloc tensor from queue memory
         LocalTensor<T> xLocal = inQueueData.AllocTensor<T>();
@@ -105,9 +110,9 @@ public:
     }
 
     template <typename T>
-    __aicore__ inline void CommonCopyOut(
-        TQue<QuePosition::VECOUT, BUFFER_NUM>& outQueueOut, TQue<QuePosition::VECOUT, BUFFER_NUM>& outQueueMask,
-        GlobalTensor<T>& yGm, GlobalTensor<uint8_t>& maskGm, int64_t calcOffset, uint32_t coreLength)
+    __aicore__ inline void CommonCopyOut(TQue<QuePosition::VECOUT, BUFFER_NUM>& outQueueOut,
+                                         TQue<QuePosition::VECOUT, BUFFER_NUM>& outQueueMask, GlobalTensor<T>& yGm,
+                                         GlobalTensor<uint8_t>& maskGm, int64_t calcOffset, uint32_t coreLength)
     {
         // deque output tensor from VECOUT queue
         LocalTensor<T> yLocal = outQueueOut.DeQue<T>();
@@ -134,9 +139,9 @@ public:
     }
 
 protected:
-    uint32_t headNum, calcLength, loopNum, remainNum, circleNum, tileNum, totalLengthAligned, tileLength, blockLength,
-        offset, scaleOffset, lastTileLength, lastActulTileLength;
-    int32_t quantMin, quantMax;
+    uint64_t loopNum, headNum, calcLength, totalLengthAligned, circleNum, blockLength, offset, scaleOffset;
+    uint32_t remainNum, tileNum, tileLength, lastActulTileLength;
+    int64_t quantMin, quantMax;
     uint64_t mask;
 };
 } // namespace FakeQuantAffineCachemaskN

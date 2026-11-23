@@ -4,14 +4,14 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×   |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+| <term>Ascend 950PR&950DT系列产品</term>                          |    √  |
+| <term>Atlas A3系列产品</term>    |    √    |
+| <term>Atlas A2系列产品</term>     |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×   |
+|  <term>Kirin X90处理器系列产品</term> | √ |
+|  <term>Kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -21,15 +21,15 @@
   对于一个3D tensor,self会按照如下的规则进行更新：
 
   ```cpp
-  self[index[i][j][k]][j][k] += src[i][j][k] # 如果 dim == 0 && reduction == 1
-  self[i][index[i][j][k]][k] *= src[i][j][k] # 如果 dim == 1 && reduction == 2
-  self[i][j][index[i][j][k]] = src[i][j][k]  # 如果 dim == 2 && reduction == 0
+  self[index[i][j][k]][j][k] += src[i][j][k] # 如果dim == 0 && reduction == 1
+  self[i][index[i][j][k]][k] *= src[i][j][k] # 如果dim == 1 && reduction == 2
+  self[i][j][index[i][j][k]] = src[i][j][k]  # 如果dim == 2 && reduction == 0
   ```
 
   在计算时需要满足以下要求：
   - self、index和src的维度数量必须相同。
   - 对于每一个维度d，有index.size(d) <= src.size(d)的限制。
-  - 对于每一个维度d，如果d != dim, 有index.size(d) <= self.size(d)的限制。
+  - 对于每一个维度d，如果d != dim,有index.size(d) <= self.size(d)的限制。
   - dim的值的大小必须在 [-self的维度数量, self的维度数量-1] 之间。
   - self的维度数应该小于等于8。
   - index中对应维度dim的值大小必须在[0, self.size(dim)-1]之间。

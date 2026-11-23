@@ -15,20 +15,8 @@ endif()
 
 include(FindPackageHandleStandardArgs)
 
-set(MMPA_HEAD_SEARCH_PATHS
-  ${ASCEND_DIR}/${SYSTEM_PREFIX}/include
-  ${TOP_DIR}/metadef/inc/external            # compile with ci
-)
-
 set(MMPA_LIB_SEARCH_PATHS
   ${ASCEND_DIR}/${SYSTEM_PREFIX}
-)
-
-find_path(MMPA_INC_DIR
-  NAMES mmpa/mmpa_api.h
-  PATHS ${MMPA_HEAD_SEARCH_PATHS}
-  NO_CMAKE_SYSTEM_PATH
-  NO_CMAKE_FIND_ROOT_PATH
 )
 
 find_library(MMPA_LIB_DIR
@@ -43,7 +31,6 @@ if(MMPA_LIB_DIR)
   get_filename_component(MMPA_LIB_DIR ${MMPA_LIB_DIR} REALPATH)
   add_library(mmpa SHARED IMPORTED)
   set_target_properties(mmpa PROPERTIES
-    INTERFACE_INCLUDE_DIRECTORIES ${MMPA_INC_DIR}
     IMPORTED_LOCATION ${MMPA_LIB_DIR}
   )
   message(STATUS "Found mmpa library:${MMPA_LIB_DIR}")
@@ -51,15 +38,4 @@ else()
   if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
     message(STATUS "Cannot find library mmpa")
   endif()
-endif()
-
-find_package_handle_standard_args(mmpa
-      REQUIRED_VARS MMPA_INC_DIR)
-
-get_filename_component(MMPA_INC_DIR ${MMPA_INC_DIR} REALPATH)
-if(mmpa_FOUND)
-  if(NOT mmpa_FIND_QUIETLY)
-    message(STATUS "Found mmpa include:${MMPA_INC_DIR}")
-  endif()
-  set(MMPA_INCLUDE_DIRS ${MMPA_INC_DIR})
 endif()

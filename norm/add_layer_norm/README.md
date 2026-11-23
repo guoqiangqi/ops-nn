@@ -4,14 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     √    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Kirin X90处理器系列产品</term> | √ |
+|  <term>Kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -32,14 +32,14 @@
 
   其中：
 
-  - ${\bar{x}}$：
+  - $\bar{x}$：
 
     $$
     \operatorname{\bar{x}}=\frac{1}{D}\sum_{1}^{D}{x_i}
     $$
 
     D为x中参加均值计算的数量。
-    
+
   - $Var(x)$：
     $$
     Var(x) = E(x-{\bar{x}})^2
@@ -101,7 +101,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，对应公式中的`epsilon`。</li><li>默认值为1e-5f。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，对应公式中的`epsilon`。</li><li>默认值为1e-5。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -122,7 +122,7 @@
     <tr>
       <td>mean</td>
       <td>输出</td>
-      <td>输出LayerNorm算过程中（x1 + x2 + bias）的结果的均值，对应公式中的`x`的平均值。shape需要与`x1`满足broadcast关系（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度）。</td>
+      <td>输出LayerNorm计算过程中（x1 + x2 + bias）的结果的均值，对应公式中的`x`的平均值。shape需要与`x1`满足broadcast关系（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去`gamma`的维度，表示不需要norm的维度）。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -142,17 +142,17 @@
     </tr>
   </tbody></table>
 
-- <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term> ：
+- <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：
   - 所有的输入参数和输出参数`y`、`x`的数据类型不支持BFLOAT16。
   - 在当前产品下的使用场景下，输出参数`mean`、`rstd`为无效参数，输出的值不生效。
-  - x1、x2、beta、gamma、bias五个输入的尾轴长度必须大于等于32Bytes。
+  - x1、x2、beta、gamma、bias五个输入的尾轴长度必须大于等于32 Bytes。
 
-- Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
+- <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：不支持BFLOAT16。
 
 ## 约束说明
 
-- 是否支持空tensor：不支持空进空出。
-- 是否支持非连续tensor：输入输出不支持非连续。
+- 是否支持空Tensor：<term>Ascend 950PR&950DT系列产品</term>支持空Tensor。
+- 是否支持非连续tensor：输入支持非连续Tensor，输出不支持非连续Tensor。
 
 ## 调用说明
 

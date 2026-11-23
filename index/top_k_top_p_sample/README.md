@@ -4,18 +4,18 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    ×  |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×   |
+| <term>Ascend 950PR&950DT系列产品</term>                          |    ×  |
+| <term>Atlas A3系列产品</term>    |    √    |
+| <term>Atlas A2系列产品</term>     |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×   |
 
 ## 功能说明
 
 - 算子功能：根据输入词频logits、topK/topP采样参数、随机采样权重分布q，进行topK-topP-sample采样计算，输出每个batch的最大词频logitsSelectIdx，以及topK-topP采样后的词频分布logitsTopKPSelect。
 
-  算子包含三个可单独使能，但上下游处理关系保持不变的采样算法（从原始输入到最终输出）：TopK采样、TopP采样、指数采样（本文档中Sample所指）。它们可以构成八种计算场景。如下表所示：
+  算子包含三个可单独开启，但上下游处理关系保持不变的采样算法（从原始输入到最终输出）：TopK采样、TopP采样、指数采样（本文档中Sample所指）。它们可以构成八种计算场景。如下表所示：
 
   | 计算场景 | TopK采样 | TopP采样 | 指数分布采样 |备注|
   | :-------:| :------:|:-------:|:-------:|:-------:|
@@ -27,7 +27,7 @@
   |topK-Sample采样|√|×|√|对输入logits按每个batch，先进行topK采样，再进行Sample采样后取最大结果|
   |topP-Sample采样|×|√|√|对输入logits按每个batch，先进行topP采样，再进行Sample采样后取最大结果|
   |topK-topP-Sample采样|√|√|√|对输入logits按每个batch，先进行topK采样，再进行topP采样，最后进行Sample采样后取最大结果|
-  
+
 - 计算公式：
 
   输入logits为大小为[batch, voc_size]的词频表，其中每个batch对应一条输入序列，而voc_size则是约定每个batch的统一长度。<br>
@@ -78,10 +78,10 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   \end{cases}
   $$
 
-  * 通过softmax将经过topK过滤后的logits按最后一轴转换为概率分布
+  * 通过safe\_softmax将经过topK过滤后的logits按最后一轴转换为概率分布
 
   $$
-  probsValue[b]=sortedValue[b].softmax (dim=-1)
+  probsValue[b]=sortedValue[b].safe\_softmax (dim=-1)
   $$
 
   * 按最后一轴计算累积概率（从最小的概率开始累加）
@@ -98,10 +98,10 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
     topPMask[b] = probsSum[b][*] < topP[b]
     $$
 
-  * 如果topK采样被跳过，则先对输入logits[b]进行softmax处理：
+  * 如果topK采样被跳过，则先对输入logits[b]进行safe_softmax处理：
 
   $$
-  logitsValue[b] = logits[b].softmax(dim=-1)
+  logitsValue[b] = logits[b].safe\_softmax(dim=-1)
   $$
 
   * 尝试使用topKGuess，对logits进行滚动排序，获取计算topP的mask：
@@ -148,7 +148,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   * 对`logitsSort`进行指数分布采样：
 
     $$
-    probs = softmax(logitsSort)
+    probs = safe\_softmax(logitsSort)
     $$
 
     $$
@@ -249,6 +249,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 ## 约束说明
 
   * 输入值域限制：
+    * 对于logits，它的元素应确保通过$exp(*)$运算后，对应结果不小于FLOAT32的最小有效值，否则对应的Safe_softmax结果将为0，可能继而导致算子的非预期输出。
     * 对于所有参数，它们的尺寸必须满足，batch>0，0<vocSize<=2^20。
   * 输入shape限制：
     * logits、q、logitsTopKPselect的尺寸和维度必须完全一致，目前仅支持两维。

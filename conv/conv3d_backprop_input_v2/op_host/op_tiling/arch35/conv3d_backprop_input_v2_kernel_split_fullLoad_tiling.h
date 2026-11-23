@@ -18,7 +18,6 @@
 #include <tiling/tiling_api.h>
 #include <register/tilingdata_base.h>
 #include "op_host/tiling_base.h"
-#include "conv3d_backprop_input_v2_base_tiling.h"
 #include "conv3d_backprop_input_v2_kernel_split_tiling.h"
 #include "conv3d_backprop_input_v2_common.h"
 
@@ -42,6 +41,10 @@ protected:
     void InitBaseMNK(L0TilingParams& tilingParams) override;
     void AdjustBaseMNK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo) override;
     void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
+
+private:
+    void ApplyL0CapacityLimit(uint32_t& baseM, uint32_t& baseN, uint32_t& baseK, uint32_t l0abMaxNum,
+                              uint32_t l0cMaxNum);
 };
 
 } // namespace Conv

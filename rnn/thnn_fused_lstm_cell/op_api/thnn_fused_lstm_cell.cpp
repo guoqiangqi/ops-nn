@@ -24,33 +24,19 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(ThnnFusedLstmCell);
 
-const aclnnStatus ThnnFusedLstmCell(
-    const aclTensor *inputGates,
-    const aclTensor *hiddenGates,
-    const aclTensor *cx,
-    const aclTensor *inputBias,
-    const aclTensor *hiddenBias,
-    aclTensor *hy,
-    aclTensor *cy,
-    aclTensor *storage,
-    aclOpExecutor *executor)
+aclnnStatus ThnnFusedLstmCell(const aclTensor* inputGates, const aclTensor* hiddenGates, const aclTensor* cx,
+                              const aclTensor* inputBias, const aclTensor* hiddenBias, aclTensor* hy, aclTensor* cy,
+                              aclTensor* storage, aclOpExecutor* executor)
 {
-    L0_DFX(
-        ThnnFusedLstmCell,
-        inputGates, hiddenGates, cx, inputBias, hiddenBias, hy, cy, storage
-    );
+    L0_DFX(ThnnFusedLstmCell, inputGates, hiddenGates, cx, inputBias, hiddenBias, hy, cy, storage);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        ThnnFusedLstmCell,
-        OP_INPUT(inputGates, hiddenGates, cx, inputBias, hiddenBias),
-        OP_OUTPUT(hy, cy, storage)
-    );
-
+        ThnnFusedLstmCell, OP_INPUT(inputGates, hiddenGates, cx, inputBias, hiddenBias), OP_OUTPUT(hy, cy, storage));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ThnnFusedLstmCell ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "ThnnFusedLstmCell ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return ACLNN_ERR_INNER_NULLPTR;
     }
     return ACLNN_SUCCESS;
 }
 
-}  // namespace l0op
+} // namespace l0op

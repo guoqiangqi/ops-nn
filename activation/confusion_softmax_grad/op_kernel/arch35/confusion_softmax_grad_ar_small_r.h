@@ -18,34 +18,29 @@
 
 #include "confusion_softmax_grad_base.h"
 
-namespace ConfusionSoftmaxGradOps
-{
+namespace ConfusionSoftmaxGradOps {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskMergeMode;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
 
 template <typename T>
-class ConfusionSoftmaxGradARSmallR
-{
+class ConfusionSoftmaxGradARSmallR {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
     static constexpr int64_t DATA_BLOCK_COUNT = 16;
     static constexpr int64_t DATA_BLOCK_COUNT_HALF = 8;
-    static constexpr uint16_t VECTOR_LENGTH = platform::GetVRegSize();
+    static constexpr uint16_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
     static constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
 
 public:
     __aicore__ inline ConfusionSoftmaxGradARSmallR(){};
 
-    __aicore__ inline ConfusionSoftmaxGradARSmallR(TPipe* pipeIn)
-    {
-        pipe_ = pipeIn;
-    }
+    __aicore__ inline ConfusionSoftmaxGradARSmallR(TPipe* pipeIn) { pipe_ = pipeIn; }
 
     __aicore__ inline void Init(GM_ADDR x0, GM_ADDR x1, GM_ADDR y, const SoftmaxGradARSmallRTilingData* tilingDataIn)
     {
@@ -95,8 +90,8 @@ public:
             LocalTensor<T> x0Tensor = x0Queue_.DeQue<T>();
             LocalTensor<T> x1Tensor = x1Queue_.DeQue<T>();
 
-            __local_mem__ T* x0Local = (__local_mem__ T*)x0Tensor.GetPhyAddr();
-            __local_mem__ T* x1Local = (__local_mem__ T*)x1Tensor.GetPhyAddr();
+            __ubuf__ T* x0Local = (__ubuf__ T*)x0Tensor.GetPhyAddr();
+            __ubuf__ T* x1Local = (__ubuf__ T*)x1Tensor.GetPhyAddr();
 
             CalcReduceSum(x0Local, x1Local, curTileA0Len);
             x1Queue_.FreeTensor(x1Tensor);
@@ -121,8 +116,8 @@ public:
             LocalTensor<T> x0Tensor = x0Queue_.DeQue<T>();
             LocalTensor<T> x1Tensor = x1Queue_.DeQue<T>();
 
-            __local_mem__ T* x0Local = (__local_mem__ T*)x0Tensor.GetPhyAddr();
-            __local_mem__ T* x1Local = (__local_mem__ T*)x1Tensor.GetPhyAddr();
+            __ubuf__ T* x0Local = (__ubuf__ T*)x0Tensor.GetPhyAddr();
+            __ubuf__ T* x1Local = (__ubuf__ T*)x1Tensor.GetPhyAddr();
             CalcReduceSum(x0Local, x1Local, curTileA0Len);
             CopyInAndTransPose(xOffsetPreLoad, curTileA0Len, tilingData_->totalRLen);
             x1Queue_.FreeTensor(x1Tensor);
@@ -138,9 +133,9 @@ public:
         xOffset = curIdx * tilingData_->tileA0Len * tilingData_->totalRLen;
         LocalTensor<T> x0Tensor = x0Queue_.DeQue<T>();
         LocalTensor<T> x1Tensor = x1Queue_.DeQue<T>();
-        __local_mem__ T* x0Local = (__local_mem__ T*)x0Tensor.GetPhyAddr();
-        __local_mem__ T* x1Local = (__local_mem__ T*)x1Tensor.GetPhyAddr();
-        CalcReduceSum(x0Local , x1Local, curTileA0Len);
+        __ubuf__ T* x0Local = (__ubuf__ T*)x0Tensor.GetPhyAddr();
+        __ubuf__ T* x1Local = (__ubuf__ T*)x1Tensor.GetPhyAddr();
+        CalcReduceSum(x0Local, x1Local, curTileA0Len);
         x1Queue_.FreeTensor(x1Tensor);
         CalcOutput(x0Local, curTileA0Len, false);
         CalcTranspose(curTileA0Len, tilingData_->rAligned);
@@ -149,10 +144,9 @@ public:
     }
 
 private:
-    __aicore__ inline void CalcReduceSum(const __local_mem__ T* x0Local, const __local_mem__ T* x1Local,
-                                         uint32_t curTileA0Len)
+    __aicore__ inline void CalcReduceSum(const __ubuf__ T* x0Local, const __ubuf__ T* x1Local, uint32_t curTileA0Len)
     {
-        __local_mem__ float* tmpAddr = (__local_mem__ float*)tmpLocal_.GetPhyAddr();
+        __ubuf__ float* tmpAddr = (__ubuf__ float*)tmpLocal_.GetPhyAddr();
         uint32_t tileA0Len = tilingData_->tileA0Len;
         uint16_t curTileRLenVl = static_cast<uint16_t>(tilingData_->totalRLen);
         uint16_t loopA0Num = ops::CeilDiv(curTileA0Len, VL_FP32);
@@ -172,7 +166,7 @@ private:
                     LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
 
                     Mul(x0Reg, x0Reg, x1Reg, pregMask);
-                    DataCopy(tmpAddr + xOffset, x0Reg, pregMask);
+                    StoreAlign(tmpAddr + xOffset, x0Reg, pregMask);
                 }
             }
         }
@@ -182,17 +176,17 @@ private:
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(xSumTensor_, tmpLocal_, srcShape, false);
     }
 
-    __aicore__ inline void CalcOutput(const __local_mem__ T* x0Local, uint32_t curTileA0Len, bool isNormal = false)
+    __aicore__ inline void CalcOutput(const __ubuf__ T* x0Local, uint32_t curTileA0Len, bool isNormal = false)
     {
-        __local_mem__ float* xSumLocal = (__local_mem__ float*)xSumTensor_.GetPhyAddr();
-        __local_mem__ T* tmpAddrTy;
+        __ubuf__ float* xSumLocal = (__ubuf__ float*)xSumTensor_.GetPhyAddr();
+        __ubuf__ T* tmpAddrTy;
         LocalTensor<T> yLocal_;
-        if (isNormal) {   // Normal
+        if (isNormal) { // Normal
             yLocal_ = yQueue_.AllocTensor<T>();
-            tmpAddrTy = (__local_mem__ T*)yLocal_.GetPhyAddr();
-        } else {   // Transpose
+            tmpAddrTy = (__ubuf__ T*)yLocal_.GetPhyAddr();
+        } else { // Transpose
             tmpLocalTy_ = tmpLocal_.template ReinterpretCast<T>();
-            tmpAddrTy = (__local_mem__ T*)tmpLocalTy_.GetPhyAddr();
+            tmpAddrTy = (__ubuf__ T*)tmpLocalTy_.GetPhyAddr();
         }
 
         uint16_t curTileRLenVl = static_cast<uint16_t>(tilingData_->totalRLen);
@@ -208,7 +202,7 @@ private:
             uint32_t tileA0LenLocal = tilingData_->tileA0Len;
             for (uint16_t k = 0; k < loopA0Num; k++) {
                 pregMask = UpdateMask<float>(sreg);
-                DataCopy<float, LoadDist::DIST_NORM>(sumReg, (__local_mem__ float*)xSumLocal + k * VL_FP32);
+                LoadAlign<float, LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)xSumLocal + k * VL_FP32);
                 for (uint16_t i = 0; i < curTileRLenVl; i++) {
                     uint32_t xOffset = i * tileA0LenLocal + k * VL_FP32;
                     LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
@@ -216,11 +210,11 @@ private:
                     Sub(x0Reg, x0Reg, sumReg, pregMask);
 
                     if constexpr (xToFp32_) {
-                        MicroAPI::DataCopy(tmpAddrTy + xOffset, x0Reg, pregMask);
-                    } else {  // fp16、bf16
+                        Reg::StoreAlign(tmpAddrTy + xOffset, x0Reg, pregMask);
+                    } else { // fp16、bf16
                         RegTensor<T> xFp16;
-                        MicroAPI::Cast<T, float, castTraitFp32ToFp16>(xFp16, x0Reg, pregMask);
-                        MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(tmpAddrTy + xOffset, xFp16, pregMask);
+                        Reg::Cast<T, float, castTraitFp32ToFp16>(xFp16, x0Reg, pregMask);
+                        Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(tmpAddrTy + xOffset, xFp16, pregMask);
                     }
                 }
             }
@@ -230,7 +224,7 @@ private:
             yQueue_.EnQue(yLocal_);
         }
     }
-    
+
     __aicore__ inline void CalcTransposeFp32(const LocalTensor<T>& yLocal, uint32_t curTileA0Len, uint32_t rAligned)
     {
         int rRepeartTimes = ops::CeilDiv(static_cast<int64_t>(rAligned), DATA_BLOCK_COUNT_HALF);
@@ -251,7 +245,8 @@ private:
             for (int j = 0; j < DATA_BLOCK_COUNT_HALF; j++) {
                 uint32_t offset = DATA_BLOCK_COUNT_HALF * i + DATA_BLOCK_COUNT_HALF * rRepeartTimes * j;
                 dstLocalList[j * CONST_TWO] = yLocal[offset];
-                dstLocalList[j * CONST_TWO + 1] = yLocal[offset + DATA_BLOCK_COUNT_HALF * DATA_BLOCK_COUNT_HALF * rRepeartTimes];
+                dstLocalList[j * CONST_TWO + 1] = yLocal[offset +
+                                                         DATA_BLOCK_COUNT_HALF * DATA_BLOCK_COUNT_HALF * rRepeartTimes];
             }
 
             AscendC::TransDataTo5HD(dstLocalList, srcLocalList, params);
@@ -274,7 +269,7 @@ private:
                 srcLocalList[j] = tmpLocalTy_[offset];
             }
             for (int j = 0; j < DATA_BLOCK_COUNT; j++) {
-                uint32_t offset = tilingData_->rTileBase * i + rAligned * j; 
+                uint32_t offset = tilingData_->rTileBase * i + rAligned * j;
                 dstLocalList[j] = yLocal[offset];
             }
 
@@ -295,29 +290,29 @@ private:
         yQueue_.EnQue(yLocal_);
     }
 
-    __aicore__ inline void LoadTensorForDtypeT(const __local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
+    __aicore__ inline void LoadTensorForDtypeT(const __ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
                                                uint32_t offset)
     {
         if constexpr (xToFp32_) {
-            DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
-        } else {  // fp16、bf16
+            LoadAlign<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
+        } else { // fp16、bf16
             RegTensor<T> xFp16;
-            DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
+            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
             Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
         }
     }
 
     __aicore__ inline void CopyInAndTransPose(int64_t xGmOffset, uint32_t curTileA0Len, uint32_t totalRLen)
     {
-        static constexpr MultiCopyConfig config = {false};
-        MultiCopyLoopInfo<CONST_TWO> copyLoopInfo;
+        static constexpr NdDmaConfig config = {false};
+        NdDmaLoopInfo<CONST_TWO> copyLoopInfo;
         copyLoopInfo.loopSrcStride[0] = 1;
         copyLoopInfo.loopSrcStride[1] = totalRLen;
         copyLoopInfo.loopDstStride[0] = tilingData_->tileA0Len;
         copyLoopInfo.loopDstStride[1] = 1;
         copyLoopInfo.loopSize[0] = totalRLen;
         copyLoopInfo.loopSize[1] = curTileA0Len;
-        MultiCopyParams<T, CONST_TWO> params = {copyLoopInfo, 0};
+        NdDmaParams<T, CONST_TWO> params = {copyLoopInfo, 0};
 
         LocalTensor<T> x0Local_ = x0Queue_.AllocTensor<T>();
         DataCopy<T, CONST_TWO, config>(x0Local_, x0Gm_[xGmOffset], params);
@@ -330,12 +325,12 @@ private:
 
     __aicore__ inline void CopyInXNormal(int64_t xGmOffset, uint32_t curTileA0Len)
     {
-        DataCopyParams copyInParams;
+        DataCopyExtParams copyInParams;
         copyInParams.blockCount = tilingData_->totalRLen;
         copyInParams.blockLen = curTileA0Len * sizeof(T);
         copyInParams.srcStride = 0;
         copyInParams.dstStride = 0;
-        DataCopyPadParams padParams = {false, 0, 0, 0};
+        DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
 
         LocalTensor<T> x0Local_ = x0Queue_.AllocTensor<T>();
         DataCopyPad(x0Local_, x0Gm_[xGmOffset], copyInParams, padParams);
@@ -350,7 +345,7 @@ private:
     {
         LocalTensor<T> yLocal = yQueue_.DeQue<T>();
 
-        DataCopyParams copyOutParams;
+        DataCopyExtParams copyOutParams;
         copyOutParams.blockCount = tilingData_->totalRLen;
         copyOutParams.blockLen = curTileA0Len * sizeof(T);
         copyOutParams.srcStride = 0;
@@ -364,7 +359,7 @@ private:
     {
         LocalTensor<T> yLocal = yQueue_.DeQue<T>();
 
-        DataCopyParams copyOutParams;
+        DataCopyExtParams copyOutParams;
         copyOutParams.blockCount = curTileA0Len;
         copyOutParams.blockLen = tilingData_->totalRLen * sizeof(T);
         copyOutParams.srcStride = 0;
@@ -398,6 +393,6 @@ private:
 
     static constexpr bool xToFp32_ = IsSameType<T, float>::value;
 };
-}  // namespace ConfusionSoftmaxGradOps
+} // namespace ConfusionSoftmaxGradOps
 
-#endif  // NORM_CONFUSION_SOFTMAX_GRAD_AR_SMALL_R_H
+#endif // NORM_CONFUSION_SOFTMAX_GRAD_AR_SMALL_R_H

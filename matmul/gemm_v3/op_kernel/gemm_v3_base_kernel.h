@@ -23,29 +23,24 @@
 #define __aicore__ [aicore]
 #endif
 
-#include "../transpose_batch_mat_mul/utils/common.h"
+#include "../transpose_batch_mat_mul/utils/tbmm_common.h"
 #include "../transpose_batch_mat_mul/utils/iterator.h"
 #include "../transpose_batch_mat_mul/utils/mem.h"
 #include "../transpose_batch_mat_mul/utils/utils.h"
 #include "../transpose_batch_mat_mul/pp_matmul_common.h"
 #include "gemm_v3_tiling_data.h"
 #include "kernel_tensor.h"
+#include <type_traits>
 
 namespace PpMatMulNS {
 
+using AscendC::HardEvent;
+using AscendC::PipeBarrier;
 using AscendC::SetFlag;
 using AscendC::WaitFlag;
-using AscendC::PipeBarrier;
-using AscendC::HardEvent;
 
-template <uint32_t swizzleDirect,
-          bool transA,
-          bool transB,
-          typename InDtype,
-          typename OutDtype,
-          typename AccumDtype,
-          DataFormat formatA = DataFormat::ND,
-          DataFormat formatB = DataFormat::ND>
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA = DataFormat::ND, DataFormat formatB = DataFormat::ND>
 class GemmV3BaseKernel {
     static constexpr uint8_t UNIT_FLAG_MODE_2 = 2;
     static constexpr uint8_t UNIT_FLAG_MODE_3 = 3;
@@ -59,7 +54,12 @@ class GemmV3BaseKernel {
     static constexpr uint32_t CONST_32 = 32;
     static constexpr uint32_t CONST_256 = 256;
     static constexpr uint32_t VEC_ITER_REPEAT = 128;
-    static constexpr uint32_t VEC_ITER_NUMEL = VEC_ITER_REPEAT * 64;
+    static constexpr uint32_t FP32_PER_REPEAT = CONST_256 / sizeof(AccumDtype);
+    static constexpr uint32_t FP32_PER_BLOCK = CONST_32 / sizeof(AccumDtype);
+    static constexpr uint32_t VEC_ITER_NUMEL = VEC_ITER_REPEAT * FP32_PER_REPEAT;
+    static constexpr uint64_t SIZE_UB_PROD = 65536;
+    static constexpr uint64_t SIZE_UB_SUM = 65536;
+    static constexpr uint64_t SIZE_UB_C = 32768;
 
     using OcBuffer = OnChipBuffer<ArchType::ASCEND_V220>;
     template <typename Dtype>
@@ -74,12 +74,9 @@ class GemmV3BaseKernel {
 
 public:
     __aicore__ explicit GemmV3BaseKernel(){};
-    __aicore__ FORCE_INLINE void Init(__gm__ uint8_t* __restrict__ a,
-                                      __gm__ uint8_t* __restrict__ b,
-                                      __gm__ uint8_t* __restrict__ c,
-                                      __gm__ uint8_t* __restrict__ y,
-                                      __gm__ uint8_t* __restrict__ workspace,
-                                      const GemmV3TilingData& tilingData);
+    __aicore__ FORCE_INLINE void Init(__gm__ uint8_t* __restrict__ a, __gm__ uint8_t* __restrict__ b,
+                                      __gm__ uint8_t* __restrict__ c, __gm__ uint8_t* __restrict__ y,
+                                      __gm__ uint8_t* __restrict__ workspace, const GemmV3TilingData& tilingData);
     __aicore__ FORCE_INLINE void GetBlockIdx(const uint64_t index, MatCoord& tidx);
     __aicore__ FORCE_INLINE void RunCube();
     __aicore__ FORCE_INLINE void RunVector();
@@ -87,9 +84,15 @@ public:
 private:
     __aicore__ FORCE_INLINE void InitBufferCube(const OcBuffer& buf);
     __aicore__ FORCE_INLINE void InitBufferVector(const OcBuffer& buf);
+    __aicore__ FORCE_INLINE void PrepareBias(uint64_t offsetC, uint32_t mRows, uint32_t nTileActual, uint64_t count);
+    __aicore__ FORCE_INLINE void PrepareBroadcastBias(uint64_t offsetC, uint32_t biasCount, bool needBrcb);
+    __aicore__ FORCE_INLINE void AddBiasN(uint32_t mRows, uint32_t nTileActual, uint32_t nRound);
+    __aicore__ FORCE_INLINE void AddBiasM(uint32_t mRows, uint32_t nTileActual, uint32_t nRound);
+    __aicore__ FORCE_INLINE void AddBiasScalar(uint32_t mRows, uint32_t nTileActual, uint32_t nRound);
+    __aicore__ FORCE_INLINE void AddMatmulResultAndBias(uint32_t mRows, uint32_t nTileActual, uint32_t nRound,
+                                                        uint64_t numel, uint64_t count);
 
-    __aicore__ FORCE_INLINE uint64_t GetOffsetA(const uint64_t batchIdx,
-                                                const uint64_t mTileIdx,
+    __aicore__ FORCE_INLINE uint64_t GetOffsetA(const uint64_t batchIdx, const uint64_t mTileIdx,
                                                 const uint64_t kTileIdx)
     {
         if constexpr (formatA == DataFormat::ND) {
@@ -107,8 +110,7 @@ private:
         }
     }
 
-    __aicore__ FORCE_INLINE uint64_t GetOffsetB(const uint64_t batchIdx,
-                                                const uint64_t kTileIdx,
+    __aicore__ FORCE_INLINE uint64_t GetOffsetB(const uint64_t batchIdx, const uint64_t kTileIdx,
                                                 const uint64_t nTileIdx)
     {
         if constexpr (formatB == DataFormat::ND) {
@@ -127,58 +129,54 @@ private:
     }
 
     __aicore__ FORCE_INLINE void CopyTileA(const AscendC::LocalTensor<InDtype>& dst,
-                                           const AscendC::GlobalTensor<InDtype>& src,
-                                           const uint64_t mTileActual,
-                                           const uint64_t mTileAlign,
-                                           const uint64_t kTileActual,
+                                           const AscendC::GlobalTensor<InDtype>& src, const uint64_t mTileActual,
+                                           const uint64_t mTileAlign, const uint64_t kTileActual,
                                            const uint64_t kTileAlign)
     {
         if constexpr (formatA == DataFormat::ND) {
             if ((m_ == 1) || (mTileActual == 1 && !transA)) {
-                CopyGmToCbuf<formatA, DataFormat::ND>(
-                    dst, src, mTileActual, mTileAlign, m_, kTileActual, kTileAlign, k_);
+                CopyGmToCbuf<formatA, DataFormat::ND>(dst, src, mTileActual, mTileAlign, m_, kTileActual, kTileAlign,
+                                                      k_);
             } else {
                 if constexpr (transA) {
-                    CopyGmToCbuf<formatA, DataFormat::NZ>(
-                        dst, src, kTileActual, kTileAlign, k_, mTileActual, mTileAlign, m_);
+                    CopyGmToCbuf<formatA, DataFormat::NZ>(dst, src, kTileActual, kTileAlign, k_, mTileActual,
+                                                          mTileAlign, m_);
                 } else {
-                    CopyGmToCbuf<formatA, DataFormat::NZ>(
-                        dst, src, mTileActual, mTileAlign, m_, kTileActual, kTileAlign, k_);
+                    CopyGmToCbuf<formatA, DataFormat::NZ>(dst, src, mTileActual, mTileAlign, m_, kTileActual,
+                                                          kTileAlign, k_);
                 }
             }
         } else {
             if constexpr (transA) {
-                CopyGmToCbuf<formatA, DataFormat::NZ>(
-                    dst, src, kTileActual, kTileAlign, kAlign_, mTileActual, mTileAlign, mAlign_);
+                CopyGmToCbuf<formatA, DataFormat::NZ>(dst, src, kTileActual, kTileAlign, kAlign_, mTileActual,
+                                                      mTileAlign, mAlign_);
             } else {
-                CopyGmToCbuf<formatA, DataFormat::NZ>(
-                    dst, src, mTileActual, mTileAlign, mAlign_, kTileActual, kTileAlign, kAlign_);
+                CopyGmToCbuf<formatA, DataFormat::NZ>(dst, src, mTileActual, mTileAlign, mAlign_, kTileActual,
+                                                      kTileAlign, kAlign_);
             }
         }
     }
 
     __aicore__ FORCE_INLINE void CopyTileB(const AscendC::LocalTensor<InDtype>& dst,
-                                           const AscendC::GlobalTensor<InDtype>& src,
-                                           const uint64_t kTileActual,
-                                           const uint64_t kTileAlign,
-                                           const uint64_t nTileActual,
+                                           const AscendC::GlobalTensor<InDtype>& src, const uint64_t kTileActual,
+                                           const uint64_t kTileAlign, const uint64_t nTileActual,
                                            const uint64_t nTileAlign)
     {
         if constexpr (formatB == DataFormat::ND) {
             if constexpr (transB) {
-                CopyGmToCbuf<formatB, DataFormat::NZ>(
-                    dst, src, nTileActual, nTileAlign, n_, kTileActual, kTileAlign, k_);
+                CopyGmToCbuf<formatB, DataFormat::NZ>(dst, src, nTileActual, nTileAlign, n_, kTileActual, kTileAlign,
+                                                      k_);
             } else {
-                CopyGmToCbuf<formatB, DataFormat::NZ>(
-                    dst, src, kTileActual, kTileAlign, k_, nTileActual, nTileAlign, n_);
+                CopyGmToCbuf<formatB, DataFormat::NZ>(dst, src, kTileActual, kTileAlign, k_, nTileActual, nTileAlign,
+                                                      n_);
             }
         } else {
             if constexpr (transB) {
-                CopyGmToCbuf<formatB, DataFormat::NZ>(
-                    dst, src, nTileActual, nTileAlign, nAlign_, kTileActual, kTileAlign, kAlign_);
+                CopyGmToCbuf<formatB, DataFormat::NZ>(dst, src, nTileActual, nTileAlign, nAlign_, kTileActual,
+                                                      kTileAlign, kAlign_);
             } else {
-                CopyGmToCbuf<formatB, DataFormat::NZ>(
-                    dst, src, kTileActual, kTileAlign, kAlign_, nTileActual, nTileAlign, nAlign_);
+                CopyGmToCbuf<formatB, DataFormat::NZ>(dst, src, kTileActual, kTileAlign, kAlign_, nTileActual,
+                                                      nTileAlign, nAlign_);
             }
         }
     }
@@ -186,7 +184,7 @@ private:
 private:
     AscendC::GlobalTensor<InDtype> gmA_;
     AscendC::GlobalTensor<InDtype> gmB_;
-    AscendC::GlobalTensor<OutDtype> gmC_;
+    AscendC::GlobalTensor<BiasDtype> gmC_;
     AscendC::GlobalTensor<OutDtype> gmY_;
     AscendC::GlobalTensor<AccumDtype> gmWorkspace_;
     AscendC::LocalTensor<InDtype> l1BaseA_;
@@ -195,9 +193,12 @@ private:
     AscendC::LocalTensor<InDtype> l0BaseB_;
     AscendC::LocalTensor<AccumDtype> l0BaseC_;
     AscendC::LocalTensor<AccumDtype> ubSum_;
-    AscendC::LocalTensor<OutDtype> ubC_;
+    AscendC::LocalTensor<BiasDtype> ubC_;
     AscendC::LocalTensor<OutDtype> ubY_;
     AscendC::LocalTensor<AccumDtype> ubProd_;
+    AscendC::LocalTensor<BiasDtype> ubBiasRaw_;
+    AscendC::LocalTensor<AccumDtype> ubBiasFp32_;
+    AscendC::LocalTensor<AccumDtype> ubBiasBrcb_;
 
     uint32_t numCore_{0};
     uint32_t numBatchA_{0};
@@ -219,25 +220,20 @@ private:
     uint32_t pingPongFlag_{0};
     float alpha_{0.0f};
     float beta_{0.0f};
+    uint32_t biasBroadcastType_{BIAS_BCAST_NONE};
+    uint64_t cBatchStride_{0};
+    uint64_t cMStride_{0};
+    uint64_t cNStride_{0};
+    bool skipC_{false};
     bool enShuffleK_{false};
 };
 
-template <uint32_t swizzleDirect,
-          bool transA,
-          bool transB,
-          typename InDtype,
-          typename OutDtype,
-          typename AccumDtype,
-          DataFormat formatA,
-          DataFormat formatB>
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
 __aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::Init(
-    __gm__ uint8_t* __restrict__ a,
-    __gm__ uint8_t* __restrict__ b,
-    __gm__ uint8_t* __restrict__ c,
-    __gm__ uint8_t* __restrict__ y,
-    __gm__ uint8_t* __restrict__ workspace,
-    const GemmV3TilingData& tilingData)
+GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype, formatA, formatB>::Init(
+    __gm__ uint8_t* __restrict__ a, __gm__ uint8_t* __restrict__ b, __gm__ uint8_t* __restrict__ c,
+    __gm__ uint8_t* __restrict__ y, __gm__ uint8_t* __restrict__ workspace, const GemmV3TilingData& tilingData)
 {
     numBatchA_ = tilingData.numBatchA;
     numBatchB_ = tilingData.numBatchB;
@@ -258,6 +254,12 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
     nAlign_ = RoundUp<CONST_16>(n_);
     alpha_ = tilingData.alpha;
     beta_ = tilingData.beta;
+    // if beta is 0, C is ignored and nan/inf in it must not propagate.
+    skipC_ = (beta_ == 0.0f);
+    biasBroadcastType_ = tilingData.biasBroadcastType;
+    cBatchStride_ = tilingData.cBatchStride;
+    cMStride_ = tilingData.cMStride;
+    cNStride_ = tilingData.cNStride;
 #ifdef __DAV_C220_CUBE__
     coreIdx_ = AscendC::GetBlockIdx();
 #endif
@@ -269,7 +271,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
 
     gmA_.SetGlobalBuffer(reinterpret_cast<__gm__ InDtype*>(a));
     gmB_.SetGlobalBuffer(reinterpret_cast<__gm__ InDtype*>(b));
-    gmC_.SetGlobalBuffer(reinterpret_cast<__gm__ OutDtype*>(c));
+    gmC_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasDtype*>(c));
     gmY_.SetGlobalBuffer(reinterpret_cast<__gm__ OutDtype*>(y));
     gmWorkspace_.SetGlobalBuffer(reinterpret_cast<__gm__ AccumDtype*>(workspace) +
                                  coreIdx_ * mTile_ * nTile_ * NUM_BUFFER);
@@ -279,17 +281,10 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
     InitBufferVector(buf);
 }
 
-template <uint32_t swizzleDirect,
-          bool transA,
-          bool transB,
-          typename InDtype,
-          typename OutDtype,
-          typename AccumDtype,
-          DataFormat formatA,
-          DataFormat formatB>
-__aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::GetBlockIdx(
-    const uint64_t index, MatCoord& tidx)
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
+__aicore__ FORCE_INLINE void GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype,
+                                              formatA, formatB>::GetBlockIdx(const uint64_t index, MatCoord& tidx)
 {
     uint64_t in_batch_idx = index % (tileDim_.m * tileDim_.n);
     if constexpr (swizzleDirect == 0) { // Zn
@@ -323,16 +318,10 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
     }
 }
 
-template <uint32_t swizzleDirect,
-          bool transA,
-          bool transB,
-          typename InDtype,
-          typename OutDtype,
-          typename AccumDtype,
-          DataFormat formatA,
-          DataFormat formatB>
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
 __aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::RunCube()
+GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype, formatA, formatB>::RunCube()
 {
 #ifdef __DAV_C220_CUBE__
     using LocalTensor = AscendC::LocalTensor<InDtype>;
@@ -452,8 +441,7 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
                 }
                 WaitFlag<HardEvent::M_MTE1>(eventFrag);
                 if ((m_ == 1) || (mTileActual == 1 && !transA)) {
-                    LoadCbufToCaVec(l0BufA,
-                                    l1BufA[fragIdx.k * kFrag],
+                    LoadCbufToCaVec(l0BufA, l1BufA[fragIdx.k * kFrag],
                                     0,                              // mTileCeil
                                     CeilDiv<CONST_256>(kFragRound), // kPartCeil
                                     0,                              // mSrcStride
@@ -516,8 +504,8 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
                 WaitFlag<HardEvent::MTE1_M>(eventFrag);
 
                 bool initC = (tileIdx.k == 0 && fragIdx.k == 0);
-                uint8_t unitFlag = (fragIdx.k == (fragDim_.k - 1) && tileIdx.k == (tileDim_.k - 1)) ? UNIT_FLAG_MODE_3
-                                                                                                    : UNIT_FLAG_MODE_2;
+                uint8_t unitFlag = (fragIdx.k == (fragDim_.k - 1) && tileIdx.k == (tileDim_.k - 1)) ? UNIT_FLAG_MODE_3 :
+                                                                                                      UNIT_FLAG_MODE_2;
 
                 if (m_ != 1 && mTileActual == 1 && transA) {
                     AscendC::Mmad(l0BaseC_,                        // C
@@ -571,16 +559,204 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
 #endif
 }
 
-template <uint32_t swizzleDirect,
-          bool transA,
-          bool transB,
-          typename InDtype,
-          typename OutDtype,
-          typename AccumDtype,
-          DataFormat formatA,
-          DataFormat formatB>
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
+__aicore__ FORCE_INLINE void GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype,
+                                              formatA, formatB>::PrepareBroadcastBias(uint64_t offsetC,
+                                                                                      uint32_t biasCount, bool needBrcb)
+{
+#ifdef __DAV_C220_VEC__
+    constexpr uint32_t biasPerBlock = CONST_32 / sizeof(BiasDtype);
+    uint32_t biasCountAlign = RoundUp<biasPerBlock>(biasCount);
+    uint8_t rightPadding = static_cast<uint8_t>(biasCountAlign - biasCount);
+    AscendC::DataCopyExtParams copyParams(1, static_cast<uint32_t>(biasCount * sizeof(BiasDtype)), 0, 0, 0);
+    AscendC::DataCopyPadExtParams<BiasDtype> padParams(true, 0, rightPadding, static_cast<BiasDtype>(0));
+    AscendC::DataCopyPad(ubBiasRaw_, gmC_[offsetC], copyParams, padParams);
+    SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+
+    if constexpr (std::is_same_v<BiasDtype, AccumDtype>) {
+        AscendC::Muls(ubBiasFp32_, ubBiasRaw_, static_cast<AccumDtype>(beta_), biasCountAlign);
+    } else {
+        AscendC::Cast(ubBiasFp32_, ubBiasRaw_, AscendC::RoundMode::CAST_NONE, biasCountAlign);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Muls(ubBiasFp32_, ubBiasFp32_, static_cast<AccumDtype>(beta_), biasCountAlign);
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+    if (needBrcb) {
+        uint8_t brcbRepeat = static_cast<uint8_t>(CeilDiv<FP32_PER_BLOCK>(biasCount));
+        AscendC::Brcb(ubBiasBrcb_, ubBiasFp32_, brcbRepeat, AscendC::BrcbRepeatParams(1, FP32_PER_BLOCK));
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+#endif
+}
+
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
+__aicore__ FORCE_INLINE void GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype,
+                                              formatA, formatB>::PrepareBias(uint64_t offsetC, uint32_t mRows,
+                                                                             uint32_t nTileActual, uint64_t count)
+{
+#ifdef __DAV_C220_VEC__
+    if (biasBroadcastType_ != BIAS_BCAST_NONE) {
+        uint32_t biasCount = biasBroadcastType_ == BIAS_BCAST_N ? nTileActual :
+                             biasBroadcastType_ == BIAS_BCAST_M ? mRows :
+                                                                  1;
+        PrepareBroadcastBias(offsetC, biasCount, biasBroadcastType_ != BIAS_BCAST_N);
+        return;
+    }
+
+    AscendC::LocalTensor<BiasDtype> dstUbC = ubC_;
+    if constexpr (std::is_same_v<BiasDtype, AccumDtype>) {
+        dstUbC = ubSum_;
+    }
+    CopyGmToUbufAlign<BiasDtype>(dstUbC,                                 // dst
+                                 gmC_[offsetC],                          // src
+                                 0,                                      // sid
+                                 mRows,                                  // nBurst
+                                 nTileActual * sizeof(BiasDtype),        // lenBurst
+                                 0,                                      // leftPaddingNum
+                                 0,                                      // rightPaddingNum
+                                 (n_ - nTileActual) * sizeof(BiasDtype), // srcGap
+                                 0);                                     // dstGap
+    SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+    for (uint32_t i = 0; i < count; ++i) {
+        if constexpr (!std::is_same_v<BiasDtype, AccumDtype>) {
+            AscendC::Cast<AccumDtype, BiasDtype, false>(ubSum_[i * VEC_ITER_NUMEL],    // dst
+                                                        ubC_[i * VEC_ITER_NUMEL],      // src
+                                                        AscendC::RoundMode::CAST_NONE, // mode
+                                                        (uint64_t)0,                   // mask
+                                                        VEC_ITER_REPEAT,               // repeat
+                                                        AscendC::UnaryRepeatParams(1, 1, 8, 4));
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+        AscendC::Muls<AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL], // dst
+                                         ubSum_[i * VEC_ITER_NUMEL], // src
+                                         beta_,                      // scalar
+                                         (uint64_t)0,                // mask (disabled)
+                                         (uint8_t)VEC_ITER_REPEAT,   // repeat
+                                         AscendC::UnaryRepeatParams(1, 1, 8, 8));
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+#endif
+}
+
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
+__aicore__ FORCE_INLINE void GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype,
+                                              formatA, formatB>::AddBiasN(uint32_t mRows, uint32_t nTileActual,
+                                                                          uint32_t nRound)
+{
+#ifdef __DAV_C220_VEC__
+    uint8_t rowStride = static_cast<uint8_t>(nRound * sizeof(AccumDtype) / CONST_32);
+    for (uint32_t col = 0; col < nTileActual; col += FP32_PER_REPEAT) {
+        uint32_t width = nTileActual - col < FP32_PER_REPEAT ? nTileActual - col : FP32_PER_REPEAT;
+        for (uint32_t processedRows = 0; processedRows < mRows; processedRows += VEC_ITER_REPEAT) {
+            uint32_t batchRows = mRows - processedRows < VEC_ITER_REPEAT ? mRows - processedRows : VEC_ITER_REPEAT;
+            uint32_t rowOffset = processedRows * nRound;
+            AscendC::Add(ubSum_[rowOffset + col], ubProd_[rowOffset + col], ubBiasFp32_[col],
+                         static_cast<uint64_t>(width), static_cast<uint8_t>(batchRows),
+                         AscendC::BinaryRepeatParams(1, 1, 1, rowStride, rowStride, 0));
+        }
+    }
+#endif
+}
+
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
+__aicore__ FORCE_INLINE void GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype,
+                                              formatA, formatB>::AddBiasM(uint32_t mRows, uint32_t nTileActual,
+                                                                          uint32_t nRound)
+{
+#ifdef __DAV_C220_VEC__
+    uint8_t rowStride = static_cast<uint8_t>(nRound * sizeof(AccumDtype) / CONST_32);
+    for (uint32_t col = 0; col < nTileActual; col += FP32_PER_REPEAT) {
+        uint32_t width = nTileActual - col < FP32_PER_REPEAT ? nTileActual - col : FP32_PER_REPEAT;
+        for (uint32_t processedRows = 0; processedRows < mRows; processedRows += VEC_ITER_REPEAT) {
+            uint32_t batchRows = mRows - processedRows < VEC_ITER_REPEAT ? mRows - processedRows : VEC_ITER_REPEAT;
+            uint32_t rowOffset = processedRows * nRound;
+            uint32_t biasOffset = processedRows * FP32_PER_BLOCK;
+            AscendC::Add(ubSum_[rowOffset + col], ubProd_[rowOffset + col], ubBiasBrcb_[biasOffset],
+                         static_cast<uint64_t>(width), static_cast<uint8_t>(batchRows),
+                         AscendC::BinaryRepeatParams(1, 1, 0, rowStride, rowStride, 1));
+        }
+    }
+#endif
+}
+
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
+__aicore__ FORCE_INLINE void GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype,
+                                              formatA, formatB>::AddBiasScalar(uint32_t mRows, uint32_t nTileActual,
+                                                                               uint32_t nRound)
+{
+#ifdef __DAV_C220_VEC__
+    uint8_t rowStride = static_cast<uint8_t>(nRound * sizeof(AccumDtype) / CONST_32);
+    for (uint32_t col = 0; col < nTileActual; col += FP32_PER_REPEAT) {
+        uint32_t width = nTileActual - col < FP32_PER_REPEAT ? nTileActual - col : FP32_PER_REPEAT;
+        for (uint32_t processedRows = 0; processedRows < mRows; processedRows += VEC_ITER_REPEAT) {
+            uint32_t batchRows = mRows - processedRows < VEC_ITER_REPEAT ? mRows - processedRows : VEC_ITER_REPEAT;
+            uint32_t rowOffset = processedRows * nRound;
+            AscendC::Add(ubSum_[rowOffset + col], ubProd_[rowOffset + col], ubBiasBrcb_, static_cast<uint64_t>(width),
+                         static_cast<uint8_t>(batchRows),
+                         AscendC::BinaryRepeatParams(1, 1, 0, rowStride, rowStride, 0));
+        }
+    }
+#endif
+}
+
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
+__aicore__ FORCE_INLINE void GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype,
+                                              formatA, formatB>::AddMatmulResultAndBias(uint32_t mRows,
+                                                                                        uint32_t nTileActual,
+                                                                                        uint32_t nRound, uint64_t numel,
+                                                                                        uint64_t count)
+{
+#ifdef __DAV_C220_VEC__
+    if (skipC_ || biasBroadcastType_ == BIAS_BCAST_NONE) {
+        for (uint32_t i = 0; i < count; ++i) {
+            if (skipC_) {
+                AscendC::Muls<AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL],  // dst
+                                                 ubProd_[i * VEC_ITER_NUMEL], // src
+                                                 alpha_,                      // scalar
+                                                 (uint64_t)0,                 // mask (disabled)
+                                                 (uint8_t)VEC_ITER_REPEAT,    // repeat
+                                                 AscendC::UnaryRepeatParams(1, 1, 8, 8));
+            } else {
+                AscendC::Axpy<AccumDtype, AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL],  // dst
+                                                             ubProd_[i * VEC_ITER_NUMEL], // src0
+                                                             alpha_,                      // src1
+                                                             (uint64_t)0,                 // mask (disabled)
+                                                             VEC_ITER_REPEAT,             // repeat
+                                                             AscendC::UnaryRepeatParams(1, 1, 8, 8));
+            }
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+        return;
+    }
+
+    AscendC::Muls(ubProd_, ubProd_, static_cast<AccumDtype>(alpha_), static_cast<int32_t>(numel));
+    AscendC::PipeBarrier<PIPE_V>();
+    if (biasBroadcastType_ == BIAS_BCAST_N) {
+        AddBiasN(mRows, nTileActual, nRound);
+    } else if (biasBroadcastType_ == BIAS_BCAST_M) {
+        AddBiasM(mRows, nTileActual, nRound);
+    } else {
+        AddBiasScalar(mRows, nTileActual, nRound);
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+    // Restore the full vector mask because the following Cast<..., false> could reuse the current hardware mask.
+    AscendC::SetVectorMask<uint8_t>((uint64_t)-1, (uint64_t)-1);
+#endif
+}
+
+// vector 数据搬运
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
 __aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::RunVector()
+GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype, formatA, formatB>::RunVector()
 {
 #ifdef __DAV_C220_VEC__
     using namespace AscendC;
@@ -592,42 +768,22 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
         GetBlockIdx(loopIdx, tileIdx);
         uint64_t mTileActual = (tileIdx.m == (tileDim_.m - 1)) ? (m_ - tileIdx.m * mTile_) : mTile_;
         uint64_t nTileActual = (tileIdx.n == (tileDim_.n - 1)) ? (n_ - tileIdx.n * nTile_) : nTile_;
-        uint64_t nRound = RoundUp<CONST_16>(nTileActual);
+        constexpr uint32_t roundNum = CONST_32 / sizeof(BiasDtype);
+        uint64_t nRound = RoundUp<roundNum>(nTileActual);
         uint32_t prodDstGap = (nRound - nTileActual) * sizeof(AccumDtype) >= CONST_32 ? 1 : 0;
+        uint32_t sumSrcGap = std::is_same_v<OutDtype, BiasDtype> ? 0 : prodDstGap;
         uint64_t mTileHalf = (mTileActual + 1) / 2;
         uint64_t mTileHalfActual = (AscendC::GetSubBlockIdx() == 0) ? mTileHalf : (mTileActual - mTileHalf);
-        uint64_t offsetCy = batchIdx * m_ * n_ + tileIdx.m * mTile_ * n_ + tileIdx.n * nTile_ +
-                            AscendC::GetSubBlockIdx() * mTileHalf * n_;
+        uint64_t mOffset = tileIdx.m * mTile_ + AscendC::GetSubBlockIdx() * mTileHalf;
+        uint64_t nOffset = tileIdx.n * nTile_;
+        uint64_t offsetC = batchIdx * cBatchStride_ + mOffset * cMStride_ + nOffset * cNStride_;
+        uint64_t offsetY = batchIdx * m_ * n_ + mOffset * n_ + nOffset;
         uint64_t numel = mTileHalfActual * nRound;
         uint64_t count = CeilDiv<VEC_ITER_NUMEL>(numel);
         if (mTileHalfActual != 0) {
             WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-            CopyGmToUbufAlign<OutDtype>(ubC_,                                  // dst
-                                        gmC_[offsetCy],                        // src
-                                        0,                                     // sid
-                                        mTileHalfActual,                       // nBurst
-                                        nTileActual * sizeof(OutDtype),        // lenBurst
-                                        0,                                     // leftPaddingNum
-                                        0,                                     // rightPaddingNum
-                                        (n_ - nTileActual) * sizeof(OutDtype), // srcGap
-                                        0);                                    // dstGap
-            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
-            for (uint32_t i = 0; i < count; ++i) {
-                AscendC::Cast<AccumDtype, OutDtype, false>(ubSum_[i * VEC_ITER_NUMEL],
-                                                           ubC_[i * VEC_ITER_NUMEL],
-                                                           AscendC::RoundMode::CAST_NONE,
-                                                           (uint64_t)0,
-                                                           VEC_ITER_REPEAT,
-                                                           AscendC::UnaryRepeatParams(1, 1, 8, 4));
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Muls<AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL], // dst
-                                                 ubSum_[i * VEC_ITER_NUMEL], // src
-                                                 beta_,                      // scalar
-                                                 (uint64_t)0,                // mask (disabled)
-                                                 (uint8_t)VEC_ITER_REPEAT,   // repeat
-                                                 AscendC::UnaryRepeatParams(1, 1, 8, 8));
-                AscendC::PipeBarrier<PIPE_V>();
+            if (!skipC_) {
+                PrepareBias(offsetC, static_cast<uint32_t>(mTileHalfActual), static_cast<uint32_t>(nTileActual), count);
             }
         }
         AscendC::CrossCoreWaitFlag(C_NOTIFY_V + cvPingPongFlag);
@@ -646,32 +802,33 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
             AscendC::CrossCoreSetFlag<INTRA_BLOCK_SYNC, PIPE_MTE2>(V_NOTIFY_C + cvPingPongFlag);
             SetFlag<HardEvent::MTE2_V>(EVENT_ID1);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID1);
+            AddMatmulResultAndBias(static_cast<uint32_t>(mTileHalfActual), static_cast<uint32_t>(nTileActual),
+                                   static_cast<uint32_t>(nRound), numel, count);
             for (uint32_t i = 0; i < count; ++i) {
-                AscendC::Axpy<AccumDtype, AccumDtype, false>(ubSum_[i * VEC_ITER_NUMEL],  // dst
-                                                             ubProd_[i * VEC_ITER_NUMEL], // src0
-                                                             alpha_,                      // src1
-                                                             (uint64_t)0,                 // mask (disabled)
-                                                             VEC_ITER_REPEAT,             // repeat
-                                                             AscendC::UnaryRepeatParams(1, 1, 8, 8));
-                AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Cast<OutDtype, AccumDtype, false>(ubY_[i * VEC_ITER_NUMEL],      // dst
-                                                           ubSum_[i * VEC_ITER_NUMEL],    // src
-                                                           AscendC::RoundMode::CAST_RINT, // mode
-                                                           (uint64_t)0,                   // mask (disabled)
-                                                           VEC_ITER_REPEAT,               // repeat
-                                                           AscendC::UnaryRepeatParams(1, 1, 4, 8));
-                AscendC::PipeBarrier<PIPE_V>();
+                if constexpr (!std::is_same_v<OutDtype, AccumDtype>) {
+                    AscendC::Cast<OutDtype, AccumDtype, false>(ubY_[i * VEC_ITER_NUMEL],      // dst
+                                                               ubSum_[i * VEC_ITER_NUMEL],    // src
+                                                               AscendC::RoundMode::CAST_RINT, // mode
+                                                               (uint64_t)0,                   // mask (disabled)
+                                                               VEC_ITER_REPEAT,               // repeat
+                                                               AscendC::UnaryRepeatParams(1, 1, 4, 8));
+                    AscendC::PipeBarrier<PIPE_V>();
+                }
             }
             SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
-            CopyUbufToGmAlign(gmY_[offsetCy],                         // dst
-                              ubY_,                                   // src
+            AscendC::LocalTensor<OutDtype> SrcUbY = ubY_;
+            if constexpr (std::is_same_v<OutDtype, AccumDtype>) {
+                SrcUbY = ubSum_;
+            }
+            CopyUbufToGmAlign(gmY_[offsetY],                          // dst
+                              SrcUbY,                                 // src
                               0,                                      // sid
                               mTileHalfActual,                        // nBurst
                               nTileActual * sizeof(OutDtype),         // lenBurst
                               0,                                      // leftPaddingNum
                               0,                                      // rightPaddingNum
-                              0,                                      // srcGap
+                              sumSrcGap,                              // srcGap
                               (n_ - nTileActual) * sizeof(OutDtype)); // dstGap
             SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
         } else {
@@ -683,17 +840,10 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
 #endif
 }
 
-template <uint32_t swizzleDirect,
-          bool transA,
-          bool transB,
-          typename InDtype,
-          typename OutDtype,
-          typename AccumDtype,
-          DataFormat formatA,
-          DataFormat formatB>
-__aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::InitBufferCube(
-    const OcBuffer& buf)
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
+__aicore__ FORCE_INLINE void GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype,
+                                              formatA, formatB>::InitBufferCube(const OcBuffer& buf)
 {
 #ifdef __DAV_C220_CUBE__
     l1BaseA_ = buf.template GetBuffer<BufferType::ASCEND_CB, InDtype>(0);
@@ -703,26 +853,26 @@ GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, f
 #endif
 }
 
-template <uint32_t swizzleDirect,
-          bool transA,
-          bool transB,
-          typename InDtype,
-          typename OutDtype,
-          typename AccumDtype,
-          DataFormat formatA,
-          DataFormat formatB>
-__aicore__ FORCE_INLINE void
-GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, OutDtype, AccumDtype, formatA, formatB>::InitBufferVector(
-    const OcBuffer& buf)
+template <uint32_t swizzleDirect, bool transA, bool transB, typename InDtype, typename BiasDtype, typename OutDtype,
+          typename AccumDtype, DataFormat formatA, DataFormat formatB>
+__aicore__ FORCE_INLINE void GemmV3BaseKernel<swizzleDirect, transA, transB, InDtype, BiasDtype, OutDtype, AccumDtype,
+                                              formatA, formatB>::InitBufferVector(const OcBuffer& buf)
 {
 #ifdef __DAV_C220_VEC__
-    uint64_t sizeUbProd = 65536;
-    uint64_t sizeUbSum = 65536;
-    uint64_t sizeUbC = 32768;
+    constexpr uint32_t biasPerBlock = CONST_32 / sizeof(BiasDtype);
+    uint64_t maxMRows = (mTile_ + 1) / 2;
+    uint64_t maxBiasCount = nTile_ > maxMRows ? nTile_ : maxMRows;
+    uint64_t maxBiasCountAlign = RoundUp<biasPerBlock>(maxBiasCount);
+    uint64_t rawBytes = RoundUp<CONST_32>(maxBiasCountAlign * sizeof(BiasDtype));
+    uint64_t fp32Bytes = RoundUp<CONST_32>(maxBiasCountAlign * sizeof(AccumDtype));
+    uint64_t biasBaseOffset = SIZE_UB_PROD + SIZE_UB_SUM;
     ubProd_ = buf.template GetBuffer<BufferType::ASCEND_UB, AccumDtype>(0);
-    ubSum_ = buf.template GetBuffer<BufferType::ASCEND_UB, AccumDtype>(sizeUbProd);
-    ubC_ = buf.template GetBuffer<BufferType::ASCEND_UB, OutDtype>(sizeUbProd + sizeUbSum);
-    ubY_ = buf.template GetBuffer<BufferType::ASCEND_UB, OutDtype>(sizeUbProd + sizeUbSum + sizeUbC);
+    ubSum_ = buf.template GetBuffer<BufferType::ASCEND_UB, AccumDtype>(SIZE_UB_PROD);
+    ubC_ = buf.template GetBuffer<BufferType::ASCEND_UB, BiasDtype>(biasBaseOffset);
+    ubBiasRaw_ = ubC_;
+    ubBiasFp32_ = buf.template GetBuffer<BufferType::ASCEND_UB, AccumDtype>(biasBaseOffset + rawBytes);
+    ubBiasBrcb_ = buf.template GetBuffer<BufferType::ASCEND_UB, AccumDtype>(biasBaseOffset + rawBytes + fp32Bytes);
+    ubY_ = buf.template GetBuffer<BufferType::ASCEND_UB, OutDtype>(biasBaseOffset + SIZE_UB_C);
 #endif
 }
 } // namespace PpMatMulNS

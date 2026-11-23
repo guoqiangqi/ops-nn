@@ -19,23 +19,24 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "add_layer_norm_regbase_common.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
 namespace AddLayerNorm {
-template <
-    typename X1_TYPE, typename X2_TYPE, typename GAMMA_TYPE, typename BETA_TYPE, typename BIAS_TYPE, int TILING_KEY,
-    int BUFFER_NUM = 1>
+using NormCommon::NormCommonRegbase::LoadRegForDtype;
+using NormCommon::NormCommonRegbase::StoreRegForDtype;
+
+template <typename X1_TYPE, typename X2_TYPE, typename GAMMA_TYPE, typename BETA_TYPE, typename BIAS_TYPE,
+          int TILING_KEY, int BUFFER_NUM = DOUBLE_BUFFER_NUM>
 class RegbaseFullLoad {
 public:
-    static constexpr bool isMix =
-        !(IsSameType<X1_TYPE, X2_TYPE>::value && IsSameType<X1_TYPE, GAMMA_TYPE>::value &&
-          IsSameType<X1_TYPE, BETA_TYPE>::value && IsSameType<X1_TYPE, BIAS_TYPE>::value);
+    static constexpr bool isMix = !(IsSameType<X1_TYPE, X2_TYPE>::value && IsSameType<X1_TYPE, GAMMA_TYPE>::value &&
+                                    IsSameType<X1_TYPE, BETA_TYPE>::value && IsSameType<X1_TYPE, BIAS_TYPE>::value);
 
-    __aicore__ inline RegbaseFullLoad(const AddLayerNormRegbaseTilingData* tilingData) : tiling_(tilingData)
-    {}
+    __aicore__ inline RegbaseFullLoad(const AddLayerNormRegbaseTilingData* tilingData) : tiling_(tilingData) {}
 
-    __aicore__ inline void Init(
-        __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
-        __gm__ uint8_t* y, __gm__ uint8_t* mean, __gm__ uint8_t* rstd, __gm__ uint8_t* x)
+    __aicore__ inline void Init(__gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta,
+                                __gm__ uint8_t* bias, __gm__ uint8_t* y, __gm__ uint8_t* mean, __gm__ uint8_t* rstd,
+                                __gm__ uint8_t* x)
     {
         uint32_t coreIdx = GetBlockIdx();
         if (coreIdx >= tiling_->usedCoreNum) {
@@ -53,7 +54,7 @@ public:
 
         powerOfTwo_ = 1;
         while (powerOfTwo_ < colsPerLoop_) {
-            powerOfTwo_ *= TWO;
+            powerOfTwo_ *= NUM_TWO;
         }
 
         uint64_t gmOffset;
@@ -125,7 +126,12 @@ public:
 
         pipe_.InitBuffer(meanQueue_, BUFFER_NUM, BLOCK_ALIGN(rowsPerLoop_ * sizeof(float), blockSize_));
         pipe_.InitBuffer(rstdQueue_, BUFFER_NUM, BLOCK_ALIGN(rowsPerLoop_ * sizeof(float), blockSize_));
-        int64_t binaryAddBufSize = BLOCK_ALIGN((binaryAddNum_ / vlFp32_) * sizeof(float), blockSize_);
+
+        int64_t binaryAddBufSize = 0;
+        if (colsPerLoop_ > NUM_TWO * static_cast<int64_t>(vlFp32_)) {
+            int64_t perRowScratch = BLOCK_ALIGN((binaryAddNum_ / vlFp32_) * sizeof(float), blockSize_);
+            binaryAddBufSize = perRowScratch * rowsPerLoop_;
+        }
         if (binaryAddBufSize > 0) {
             pipe_.InitBuffer(binaryAddBuf_, binaryAddBufSize);
         }
@@ -133,45 +139,26 @@ public:
 
     __aicore__ inline void CopyBiasToUB(LocalTensor<BIAS_TYPE> biasLocal, int32_t copyLen)
     {
-        if constexpr (isMix) {
-            const int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(BIAS_TYPE), blockSize_) / sizeof(BIAS_TYPE);
-            const int32_t copyLenAlignB16 = BLOCK_ALIGN(copyLen * sizeof(half), blockSize_) / sizeof(half);
+        const int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(BIAS_TYPE), blockSize_) / sizeof(BIAS_TYPE);
 
-            DataCopyPadExtParams<BIAS_TYPE> padParams;
-            padParams.isPad = true;
-            padParams.paddingValue = static_cast<BIAS_TYPE>(0.0);
-            padParams.rightPadding = copyLenAlign - copyLen;
+        DataCopyPadExtParams<BIAS_TYPE> padParams{};
+        padParams.isPad = true;
+        padParams.paddingValue = static_cast<BIAS_TYPE>(0.0);
+        padParams.rightPadding = copyLenAlign - copyLen;
 
-            DataCopyExtParams dataCopyParams;
-            dataCopyParams.blockCount = 1;
-            dataCopyParams.blockLen = copyLen * sizeof(BIAS_TYPE);
-            dataCopyParams.srcStride = 0;
-            dataCopyParams.dstStride = (copyLenAlignB16 != copyLenAlign) ? 1 : 0;
+        DataCopyExtParams dataCopyParams{};
+        dataCopyParams.blockCount = 1;
+        dataCopyParams.blockLen = copyLen * sizeof(BIAS_TYPE);
+        dataCopyParams.srcStride = 0;
+        dataCopyParams.dstStride = 0;
 
-            DataCopyPad(biasLocal, biasGm_[0], dataCopyParams, padParams);
-            biasQueue_.EnQue(biasLocal);
-        } else {
-            int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(BIAS_TYPE), blockSize_) / sizeof(BIAS_TYPE);
-
-            DataCopyPadExtParams<BIAS_TYPE> padParams;
-            padParams.isPad = true;
-            padParams.paddingValue = static_cast<BIAS_TYPE>(0.0);
-            padParams.rightPadding = copyLenAlign - copyLen;
-
-            DataCopyExtParams dataCopyParams;
-            dataCopyParams.blockCount = 1;
-            dataCopyParams.blockLen = copyLen * sizeof(BIAS_TYPE);
-            dataCopyParams.srcStride = 0;
-            dataCopyParams.dstStride = 0;
-
-            DataCopyPad(biasLocal, biasGm_[0], dataCopyParams, padParams);
-            biasQueue_.EnQue(biasLocal);
-        }
+        DataCopyPad(biasLocal, biasGm_[0], dataCopyParams, padParams);
+        biasQueue_.EnQue(biasLocal);
     }
 
-    __aicore__ inline void CopyInputsToUB(
-        LocalTensor<X1_TYPE> x1Local, LocalTensor<X2_TYPE> x2Local, LocalTensor<BIAS_TYPE> biasLocal,
-        int64_t inputOffset, int32_t copyLen, int32_t rowsCount)
+    __aicore__ inline void CopyInputsToUB(LocalTensor<X1_TYPE> x1Local, LocalTensor<X2_TYPE> x2Local,
+                                          LocalTensor<BIAS_TYPE> biasLocal, int64_t inputOffset, int32_t copyLen,
+                                          int32_t rowsCount)
     {
         if constexpr (isMix) {
             {
@@ -254,28 +241,6 @@ public:
         DataCopyPad(xGm_[xOffset], xLocal, dataCopyParams);
     }
 
-    __aicore__ inline void CopyMeanToGm(LocalTensor<float> meanLocal, int64_t meanOffset, int32_t rowsCount)
-    {
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = rowsCount * sizeof(float);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-
-        DataCopyPad(meanGm_[meanOffset], meanLocal, dataCopyParams);
-    }
-
-    __aicore__ inline void CopyRstdToGm(LocalTensor<float> rstdLocal, int64_t rstdOffset, int32_t rowsCount)
-    {
-        DataCopyExtParams dataCopyParams;
-        dataCopyParams.blockCount = 1;
-        dataCopyParams.blockLen = rowsCount * sizeof(float);
-        dataCopyParams.srcStride = 0;
-        dataCopyParams.dstStride = 0;
-
-        DataCopyPad(rstdGm_[rstdOffset], rstdLocal, dataCopyParams);
-    }
-
     __aicore__ inline void CopyYToGm(LocalTensor<BIAS_TYPE> yLocal, int64_t yOffset, int32_t copyLen, int32_t rowsCount)
     {
         DataCopyExtParams dataCopyParams;
@@ -287,53 +252,13 @@ public:
         DataCopyPad(yGm_[yOffset], yLocal, dataCopyParams);
     }
 
-    __aicore__ inline void CopyGammaAndBetaToUB(
-        LocalTensor<GAMMA_TYPE> gammaLocal, LocalTensor<BETA_TYPE> betaLocal, int64_t offset, int32_t copyLen)
+    __aicore__ inline void VFAddFrontend(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
+                                         __ubuf__ BIAS_TYPE* biasAddr, __ubuf__ BIAS_TYPE* xOutAddr,
+                                         __ubuf__ float* x32Addr, uint16_t rowsCount)
     {
-        if constexpr (isMix) {
-            int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(float), blockSize_) / sizeof(float);
-            DataCopyPadExtParams<float> padParams;
-            padParams.isPad = true;
-            padParams.paddingValue = static_cast<float>(0.0);
-            padParams.rightPadding = copyLenAlign - copyLen;
-            DataCopyExtParams dataCopyParams;
-            dataCopyParams.blockCount = 1;
-            dataCopyParams.blockLen = copyLen * sizeof(float);
-            dataCopyParams.srcStride = 0;
-            dataCopyParams.dstStride = 0;
-            DataCopyPad(betaLocal, betaGm_[offset], dataCopyParams, padParams);
-            betaQueue_.EnQue(betaLocal);
-            DataCopyPad(gammaLocal, gammaGm_[offset], dataCopyParams, padParams);
-            gammaQueue_.EnQue(gammaLocal);
-        } else {
-            int32_t copyLenAlign = BLOCK_ALIGN(copyLen * sizeof(GAMMA_TYPE), blockSize_) / sizeof(GAMMA_TYPE);
-            DataCopyPadExtParams<GAMMA_TYPE> padParams;
-            padParams.isPad = true;
-            padParams.paddingValue = static_cast<GAMMA_TYPE>(0.0);
-            padParams.rightPadding = copyLenAlign - copyLen;
-            DataCopyExtParams dataCopyParams;
-            dataCopyParams.blockCount = 1;
-            dataCopyParams.blockLen = copyLen * sizeof(GAMMA_TYPE);
-            dataCopyParams.srcStride = 0;
-            dataCopyParams.dstStride = 0;
-            DataCopyPad(betaLocal, betaGm_[offset], dataCopyParams, padParams);
-            betaQueue_.EnQue(betaLocal);
-            DataCopyPad(gammaLocal, gammaGm_[offset], dataCopyParams, padParams);
-            gammaQueue_.EnQue(gammaLocal);
-        }
-    }
-
-    __aicore__ inline void VFCalcMeanVarFast(
-        __local_mem__ X1_TYPE* x1Addr, __local_mem__ X2_TYPE* x2Addr, __local_mem__ BIAS_TYPE* biasAddr,
-        __local_mem__ BIAS_TYPE* xOutAddr, __local_mem__ float* x32Addr, __local_mem__ float* meanAddr,
-        __local_mem__ float* varAddr, uint16_t rowsCount)
-    {
-        float n = static_cast<float>(1) / static_cast<float>(powerOfTwo_);
-        float nCorrectionFactor = static_cast<float>(powerOfTwo_) / static_cast<float>(colsPerLoop_);
-        float eps = eps_;
         uint32_t vlFp32 = vlFp32_;
-        uint16_t rowsLoopCount = CEIL_DIV(rowsCount, vlFp32);
         uint32_t colsPerLoop = colsPerLoop_;
+        uint16_t colsLoopCount = CEIL_DIV(colsPerLoop, vlFp32);
         uint32_t colsPerLoopAlign = colsPerLoopAlign_;
         uint32_t colsPerLoopAlignB16 = colsPerLoopAlignB16_;
         uint32_t colsPerLoopAlignB32 = colsPerLoopAlignB32_;
@@ -342,511 +267,347 @@ public:
         __VEC_SCOPE__
         {
             RegTensor<float> x;
-            RegTensor<float> xFactor;
-            RegTensor<float> mean;
-
-            RegTensor<float> y;
-            RegTensor<float> yFactor;
-            RegTensor<float> var;
-
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-            uint32_t sreg0 = colsPerLoop;
-            MaskReg pregLoop = UpdateMask<float>(sreg0);
-            for (uint16_t i = 0; i < rowsCount; i++) {
-                if constexpr (isMix) {
-                    if constexpr (IS_BIAS_BROADCAST) {
-                        LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                            x1Addr, x2Addr, biasAddr, x, pregLoop, i * colsPerLoopAlignB16, i * colsPerLoopAlignB16, 0);
-                    } else {
-                        LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                            x1Addr, x2Addr, biasAddr, x, pregLoop, i * colsPerLoopAlignB16, i * colsPerLoopAlignB16,
-                            i * colsPerLoopAlignB16);
-                    }
-                } else {
-                    if constexpr (IS_BIAS_BROADCAST) {
-                        LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                            x1Addr, x2Addr, biasAddr, x, pregLoop, i * colsPerLoopAlign, i * colsPerLoopAlign, 0);
-                    } else {
-                        LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                            x1Addr, x2Addr, biasAddr, x, pregLoop, i * colsPerLoopAlign, i * colsPerLoopAlign,
-                            i * colsPerLoopAlign);
-                    }
-                }
-                // save xOut
-                if constexpr (isMix) {
-                    StoreRegToOutput(xOutAddr, x, pregLoop, i * colsPerLoopAlignBias);
-                } else {
-                    StoreRegToOutput(xOutAddr, x, pregLoop, i * colsPerLoopAlign);
-                }
-                // save x32
-                if constexpr (isMix) {
-                    DataCopy((__local_mem__ float*)x32Addr + i * colsPerLoopAlignB32, x, pregLoop);
-                } else {
-                    DataCopy((__local_mem__ float*)x32Addr + i * colsPerLoopAlign, x, pregLoop);
-                }
-                Muls(xFactor, x, n, pregLoop);
-                ReduceSum(mean, xFactor, pregLoop);
-                Muls(mean, mean, nCorrectionFactor, pregMerge);
-
-                // save mean
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__local_mem__ float*)meanAddr + i, mean, pregMerge);
-
-                Duplicate(mean, mean, pregMain);
-                Muls(mean, mean, (float)-1.0, pregMain);
-                // xDelta = x - mean
-                Add(x, x, mean, pregLoop);
-                Mul(y, x, x, pregLoop);
-                Muls(yFactor, y, n, pregLoop);
-                ReduceSum(var, yFactor, pregLoop);
-                Muls(var, var, nCorrectionFactor, pregMerge);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__local_mem__ float*)varAddr + i, var, pregMerge);
-            }
-        }
-    }
-
-    __aicore__ inline void VFCalcMeanVar(
-        __local_mem__ X1_TYPE* x1Addr, __local_mem__ X2_TYPE* x2Addr, __local_mem__ BIAS_TYPE* biasAddr,
-        __local_mem__ BIAS_TYPE* xOutAddr, __local_mem__ float* x32Addr, __local_mem__ float* meanAddr,
-        __local_mem__ float* varAddr, uint16_t rowsCount)
-    {
-        float n = static_cast<float>(1) / static_cast<float>(powerOfTwo_);
-        float nCorrectionFactor = static_cast<float>(powerOfTwo_) / static_cast<float>(colsPerLoop_);
-        float eps = eps_;
-        uint32_t vlFp32 = vlFp32_;
-        uint32_t colsPerLoopAlign = colsPerLoopAlign_;
-        uint32_t colsPerLoopAlignB16 = colsPerLoopAlignB16_;
-        uint32_t colsPerLoopAlignBias = colsPerLoopAlignBias_;
-        uint32_t colsPerLoopAlignB32 = colsPerLoopAlignB32_;
-        uint16_t rowsLoopCount = CEIL_DIV(rowsCount, vlFp32);
-
-        uint64_t binaryAddLastNum = binaryAddLastNum_;
-        uint32_t binaryAddOffset = binaryAddNum_;
-        int64_t binaryAddRemainder = colsPerLoop_ - binaryAddNum_;
-        uint16_t binaryAddRemainderLoop = CEIL_DIV(binaryAddRemainder, vlFp32);
-        uint16_t binaryAddQuotientLoop = CEIL_DIV(binaryAddNum_, vlFp32);
-        uint16_t binaryAddKLoop = binaryAddK_;
-        uint16_t binaryAddLoopMean = ((binaryAddNum_ / vlFp32_) / vlFp32);
-        uint16_t binaryAddLoopVar = binaryAddLoopMean;
-
-        LocalTensor<float> binaryAddLocal = binaryAddBuf_.Get<float>();
-        __local_mem__ float* binaryAddAddr = (__local_mem__ float*)binaryAddLocal.GetPhyAddr();
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> meanTemp;
-            RegTensor<float> mean;
-
-            RegTensor<float> x1;
-            RegTensor<float> y1;
-            RegTensor<float> y1Pow;
-            RegTensor<float> varTemp;
-            RegTensor<float> var;
-
-            RegTensor<float> binaryAddQ;
-            RegTensor<float> binaryAddR;
-            RegTensor<float> vlMean;
-
-            RegTensor<float> binaryAddQPow;
-            RegTensor<float> binaryAddRPow;
-            RegTensor<float> vlVar;
-
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
             MaskReg pregLoop;
-
             for (uint16_t k = 0; k < rowsCount; k++) {
-                uint32_t sreg0 = binaryAddRemainder;
-                for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddRemainderLoop - 1); i++) {
+                uint32_t sreg0 = colsPerLoop;
+                for (uint16_t i = 0; i < colsLoopCount; i++) {
                     pregLoop = UpdateMask<float>(sreg0);
                     if constexpr (isMix) {
                         if constexpr (IS_BIAS_BROADCAST) {
                             LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlignB16,
+                                x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlignB16,
                                 i * vlFp32 + k * colsPerLoopAlignB16, i * vlFp32);
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
-                                i * vlFp32 + k * colsPerLoopAlignB16 + binaryAddOffset,
-                                i * vlFp32 + k * colsPerLoopAlignB16 + binaryAddOffset, i * vlFp32 + binaryAddOffset);
                         } else {
                             LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlignB16,
+                                x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlignB16,
                                 i * vlFp32 + k * colsPerLoopAlignB16, i * vlFp32 + k * colsPerLoopAlignB16);
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
-                                i * vlFp32 + k * colsPerLoopAlignB16 + binaryAddOffset,
-                                i * vlFp32 + k * colsPerLoopAlignB16 + binaryAddOffset,
-                                i * vlFp32 + k * colsPerLoopAlignB16 + binaryAddOffset);
                         }
-                        StoreRegToOutput(xOutAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlignBias);
-                        StoreRegToOutput(
-                            xOutAddr, binaryAddR, pregLoop, i * vlFp32 + k * colsPerLoopAlignBias + binaryAddOffset);
-                        DataCopy(
-                            (__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlignB32, binaryAddQ, pregLoop);
-                        DataCopy(
-                            (__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlignB32 + binaryAddOffset,
-                            binaryAddR, pregLoop);
+                        StoreRegToOutput(xOutAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlignBias);
+                        StoreAlign((__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlignB32, x, pregLoop);
                     } else {
                         if constexpr (IS_BIAS_BROADCAST) {
                             LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlign,
+                                x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlign,
                                 i * vlFp32 + k * colsPerLoopAlign, i * vlFp32);
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
-                                i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                                i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset, i * vlFp32 + binaryAddOffset);
                         } else {
                             LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlign,
+                                x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlign,
                                 i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign);
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
-                                i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                                i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                                i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
                         }
-                        StoreRegToOutput(xOutAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
-                        StoreRegToOutput(
-                            xOutAddr, binaryAddR, pregLoop, i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-                        DataCopy(
-                            (__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign, binaryAddQ, pregLoop);
-                        DataCopy(
-                            (__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                            binaryAddR, pregLoop);
+                        StoreRegToOutput(xOutAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
+                        StoreAlign((__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign, x, pregLoop);
                     }
-                    Muls(binaryAddQ, binaryAddQ, n, pregLoop);
-                    Muls(binaryAddR, binaryAddR, n, pregLoop);
-                    Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
-                    ReduceSum(vlMean, binaryAddQ, pregLoop);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)binaryAddAddr + i), vlMean, pregMerge);
                 }
-                {
-                    pregLoop = UpdateMask<float>(sreg0);
-                    if constexpr (isMix) {
-                        if constexpr (IS_BIAS_BROADCAST) {
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddQ, pregMain,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignB16,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignB16,
-                                (binaryAddRemainderLoop - 1) * vlFp32);
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignB16 + binaryAddOffset,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignB16 + binaryAddOffset,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + binaryAddOffset);
-                        } else {
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddQ, pregMain,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignB16,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignB16,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignB16);
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignB16 + binaryAddOffset,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignB16 + binaryAddOffset,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignB16 + binaryAddOffset);
-                        }
-                        StoreRegToOutput(
-                            xOutAddr, binaryAddQ, pregMain,
-                            (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignBias);
-                        StoreRegToOutput(
-                            xOutAddr, binaryAddR, pregLoop,
-                            (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlignBias + binaryAddOffset);
-                        DataCopy(
-                            (__local_mem__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                                k * colsPerLoopAlignB32,
-                            binaryAddQ, pregMain);
-                        DataCopy(
-                            (__local_mem__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                                k * colsPerLoopAlignB32 + binaryAddOffset,
-                            binaryAddR, pregLoop);
-                    } else {
-                        if constexpr (IS_BIAS_BROADCAST) {
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddQ, pregMain,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
-                                (binaryAddRemainderLoop - 1) * vlFp32);
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + binaryAddOffset);
-                        } else {
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddQ, pregMain,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign);
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                                (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-                        }
-                        StoreRegToOutput(
-                            xOutAddr, binaryAddQ, pregMain,
-                            (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign);
-                        StoreRegToOutput(
-                            xOutAddr, binaryAddR, pregLoop,
-                            (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-                        DataCopy(
-                            (__local_mem__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                                k * colsPerLoopAlign,
-                            binaryAddQ, pregMain);
-                        DataCopy(
-                            (__local_mem__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                                k * colsPerLoopAlign + binaryAddOffset,
-                            binaryAddR, pregLoop);
-                    }
-                    Muls(binaryAddQ, binaryAddQ, n, pregMain);
-                    Muls(binaryAddR, binaryAddR, n, pregLoop);
-                    Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                    ReduceSum(vlMean, binaryAddQ, pregMain);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)binaryAddAddr + binaryAddRemainderLoop - 1), vlMean, pregMerge);
-                }
-                for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-                    if constexpr (isMix) {
-                        if constexpr (IS_BIAS_BROADCAST) {
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, x, pregMain,
-                                (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlignB16,
-                                (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlignB16,
-                                (i + binaryAddRemainderLoop) * vlFp32);
-                        } else {
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, x, pregMain,
-                                (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlignB16,
-                                (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlignB16,
-                                (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlignB16);
-                        }
-                        StoreRegToOutput(
-                            xOutAddr, x, pregMain, (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlignBias);
-                        DataCopy(
-                            (__local_mem__ float*)x32Addr + (i + binaryAddRemainderLoop) * vlFp32 +
-                                k * colsPerLoopAlignB32,
-                            x, pregMain);
-                    } else {
-                        if constexpr (IS_BIAS_BROADCAST) {
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, x, pregMain,
-                                (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                                (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                                (i + binaryAddRemainderLoop) * vlFp32);
-                        } else {
-                            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                                x1Addr, x2Addr, biasAddr, x, pregMain,
-                                (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                                (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                                (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
-                        }
-                        StoreRegToOutput(
-                            xOutAddr, x, pregMain, (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
-                        DataCopy(
-                            (__local_mem__ float*)x32Addr + (i + binaryAddRemainderLoop) * vlFp32 +
-                                k * colsPerLoopAlign,
-                            x, pregMain);
-                    }
-                    Muls(x, x, n, pregMain);
-                    ReduceSum(vlMean, x, pregMain);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)binaryAddAddr + binaryAddRemainderLoop + i), vlMean, pregMerge);
-                }
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                uint16_t curBinaryAddLoopMean = binaryAddLoopMean;
-                for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-                    curBinaryAddLoopMean = curBinaryAddLoopMean / 2;
-                    for (uint16_t j = 0; j < curBinaryAddLoopMean; j++) {
-                        DataCopy(binaryAddQ, ((__local_mem__ float*)binaryAddAddr + j * vlFp32));
-                        DataCopy(
-                            binaryAddR, ((__local_mem__ float*)binaryAddAddr + (j + curBinaryAddLoopMean) * vlFp32));
-                        Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                        DataCopy(((__local_mem__ float*)binaryAddAddr + j * vlFp32), binaryAddQ, pregMain);
-                    }
-                    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                }
-                {
-                    uint32_t sreg2 = binaryAddLastNum;
-                    pregLoop = UpdateMask<float>(sreg2);
-                    DataCopy(meanTemp, ((__local_mem__ float*)binaryAddAddr));
-                    ReduceSum(mean, meanTemp, pregLoop);
-                    Muls(mean, mean, nCorrectionFactor, pregMerge);
-                }
-
-                // batch mean
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    ((__local_mem__ float*)meanAddr + k), mean, pregMerge);
-                Duplicate(mean, mean, pregMain);
-                LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
-
-                uint32_t sreg1 = binaryAddRemainder;
-                for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddRemainderLoop - 1); i++) {
-                    pregLoop = UpdateMask<float>(sreg1);
-                    if constexpr (isMix) {
-                        DataCopy(binaryAddQ, (__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlignB32);
-                        DataCopy(
-                            binaryAddR,
-                            (__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlignB32 + binaryAddOffset);
-                    } else {
-                        DataCopy(binaryAddQ, (__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign);
-                        DataCopy(
-                            binaryAddR,
-                            (__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-                    }
-                    Sub(binaryAddQ, binaryAddQ, mean, pregLoop);
-                    Sub(binaryAddR, binaryAddR, mean, pregLoop);
-                    Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregLoop);
-                    Mul(binaryAddRPow, binaryAddR, binaryAddR, pregLoop);
-                    Muls(binaryAddQPow, binaryAddQPow, n, pregLoop);
-                    Muls(binaryAddRPow, binaryAddRPow, n, pregLoop);
-                    Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregLoop);
-                    ReduceSum(vlVar, binaryAddQPow, pregLoop);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)binaryAddAddr + i), vlVar, pregMerge);
-                }
-                {
-                    pregLoop = UpdateMask<float>(sreg1);
-                    if constexpr (isMix) {
-                        DataCopy(
-                            binaryAddQ, (__local_mem__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                                            k * colsPerLoopAlignB32);
-                        DataCopy(
-                            binaryAddR, (__local_mem__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                                            k * colsPerLoopAlignB32 + binaryAddOffset);
-                    } else {
-                        DataCopy(
-                            binaryAddQ, (__local_mem__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                                            k * colsPerLoopAlign);
-                        DataCopy(
-                            binaryAddR, (__local_mem__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                                            k * colsPerLoopAlign + binaryAddOffset);
-                    }
-                    Sub(binaryAddQ, binaryAddQ, mean, pregMain);
-                    Sub(binaryAddR, binaryAddR, mean, pregLoop);
-                    Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregMain);
-                    Mul(binaryAddRPow, binaryAddR, binaryAddR, pregLoop);
-                    Muls(binaryAddQPow, binaryAddQPow, n, pregMain);
-                    Muls(binaryAddRPow, binaryAddRPow, n, pregLoop);
-                    Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregMain);
-                    ReduceSum(vlVar, binaryAddQPow, pregMain);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)binaryAddAddr + binaryAddRemainderLoop - 1), vlVar, pregMerge);
-                }
-                for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-                    if constexpr (isMix) {
-                        DataCopy(
-                            x1, (__local_mem__ float*)x32Addr + (i + binaryAddRemainderLoop) * vlFp32 +
-                                    k * colsPerLoopAlignB32);
-                    } else {
-                        DataCopy(
-                            x1, (__local_mem__ float*)x32Addr + (i + binaryAddRemainderLoop) * vlFp32 +
-                                    k * colsPerLoopAlign);
-                    }
-                    Sub(y1, x1, mean, pregMain);
-                    Mul(y1Pow, y1, y1, pregMain);
-                    Muls(y1Pow, y1Pow, n, pregMain);
-                    ReduceSum(vlVar, y1Pow, pregMain);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)binaryAddAddr + binaryAddRemainderLoop + i), vlVar, pregMerge);
-                }
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                uint16_t curBinaryAddLoopVar = binaryAddLoopVar;
-                for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-                    curBinaryAddLoopVar = curBinaryAddLoopVar / 2;
-                    for (uint16_t j = 0; j < curBinaryAddLoopVar; j++) {
-                        DataCopy(binaryAddQ, ((__local_mem__ float*)binaryAddAddr + j * vlFp32));
-                        DataCopy(
-                            binaryAddR, ((__local_mem__ float*)binaryAddAddr + (j + curBinaryAddLoopVar) * vlFp32));
-                        Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                        DataCopy(((__local_mem__ float*)binaryAddAddr + j * vlFp32), binaryAddQ, pregMain);
-                    }
-                    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                }
-                {
-                    uint32_t sreg2 = binaryAddLastNum;
-                    pregLoop = UpdateMask<float>(sreg2);
-                    DataCopy(varTemp, ((__local_mem__ float*)binaryAddAddr));
-                    ReduceSum(var, varTemp, pregLoop);
-                    Muls(var, var, nCorrectionFactor, pregMerge);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)varAddr + k), var, pregMerge);
-                }
-                LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
             }
         }
     }
 
-    __aicore__ inline void VFCalcRstd(__local_mem__ float* varAddr, uint32_t rowsCount)
+    __aicore__ inline void CalculateMeanVarRLessThanVL(__ubuf__ float* xInUb, __ubuf__ float* meanInUb,
+                                                       __ubuf__ float* rstdInUb, __ubuf__ float* xSubMeanUb,
+                                                       uint16_t currentANum)
     {
-        uint32_t vlFp32 = vlFp32_;
-        uint16_t rowsLoopCount = CEIL_DIV(rowsCount, vlFp32);
-        float eps = eps_;
+        uint32_t reduceNum = static_cast<uint32_t>(colsPerLoop_);
+        float n = static_cast<float>(1.0) / static_cast<float>(powerOfTwo_);
+        float nCorrectionFactor = static_cast<float>(powerOfTwo_) / static_cast<float>(reduceNum);
+        uint32_t aStride = isMix ? static_cast<uint32_t>(colsPerLoopAlignB32_) :
+                                   static_cast<uint32_t>(colsPerLoopAlign_);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> x;
+            RegTensor<float> meanSum;
+            RegTensor<float> mean;
+            RegTensor<float> meanBrc;
+            RegTensor<float> xMeanSub;
+            RegTensor<float> square;
+            RegTensor<float> varSum;
+            RegTensor<float> var;
+
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            uint32_t sreg0 = reduceNum;
+            MaskReg pregLoop = UpdateMask<float>(sreg0);
+            for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
+                LoadRegForDtype(xInUb, x, pregLoop, (aIdx * aStride));
+                Muls(meanSum, x, n, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregLoop);
+                Muls(mean, mean, nCorrectionFactor, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + aIdx, mean, pregOne);
+
+                Duplicate(meanBrc, mean, pregFull);
+                Sub(xMeanSub, x, meanBrc, pregLoop);
+                Mul(square, xMeanSub, xMeanSub, pregLoop);
+                Muls(varSum, square, n, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregLoop);
+                Muls(var, var, nCorrectionFactor, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + aIdx, var, pregOne);
+            }
+        }
+    }
+
+    __aicore__ inline void CalculateMeanVarRLessThanTwoVL(__ubuf__ float* xInUb, __ubuf__ float* meanInUb,
+                                                          __ubuf__ float* rstdInUb, __ubuf__ float* xSubMeanUb,
+                                                          uint16_t currentANum)
+    {
+        uint32_t VL_B32 = vlFp32_;
+        uint32_t reduceNum = static_cast<uint32_t>(colsPerLoop_);
+        float n = static_cast<float>(1.0) / static_cast<float>(powerOfTwo_);
+        float nCorrectionFactor = static_cast<float>(powerOfTwo_) / static_cast<float>(reduceNum);
+        uint32_t aStride = isMix ? static_cast<uint32_t>(colsPerLoopAlignB32_) :
+                                   static_cast<uint32_t>(colsPerLoopAlign_);
+        uint32_t aTail = reduceNum - VL_B32;
 
         __VEC_SCOPE__
         {
-            RegTensor<float> r;
-            RegTensor<float> y;
-            RegTensor<float> s;
-            RegTensor<float> t;
-            RegTensor<float> e;
-            RegTensor<float> scalar1;
-            RegTensor<float> scalarInf;
-            RegTensor<float> scalarZero;
-            RegTensor<float> t1;
-            RegTensor<float> t2;
-            RegTensor<float> t3;
-            RegTensor<float> t4;
+            RegTensor<float> x1;
+            RegTensor<float> x2;
+            RegTensor<float> meanSum1;
+            RegTensor<float> meanSum2;
+            RegTensor<float> meanSum;
+            RegTensor<float> mean;
+            RegTensor<float> meanBrc;
+            RegTensor<float> xMeanSub1;
+            RegTensor<float> xSubMeanHi;
+            RegTensor<float> square1;
+            RegTensor<float> square2;
+            RegTensor<float> varSum1;
+            RegTensor<float> varSum2;
+            RegTensor<float> varSum;
             RegTensor<float> var;
-            RegTensor<float> rstd;
 
-            RegTensor<float> one;
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            Duplicate(one, (float)1.0, pregMain);
+            MaskReg pregTail = UpdateMask<float>(aTail);
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
-            MaskReg cmpRegZero;
-            MaskReg cmpRegInf;
-            MaskReg pregLoop;
-            uint32_t sreg0 = rowsCount;
-            for (uint16_t j = 0; j < rowsLoopCount; j++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                DataCopy(var, ((__local_mem__ float*)varAddr + j * vlFp32));
-                Duplicate(scalar1, float(SCALAR3), pregLoop);
-                Duplicate(scalarInf, POS_INF, pregLoop);
-                Duplicate(scalarZero, float(0.0), pregLoop);
-                Duplicate(t1, float(SCALAR2), pregLoop);
-                Duplicate(s, float(1.0), pregLoop);
+            for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
+                LoadRegForDtype(xInUb, x1, pregFull, (aIdx * aStride));
+                LoadRegForDtype(xInUb + VL_B32, x2, pregTail, (aIdx * aStride));
+                Muls(meanSum1, x1, n, pregFull);
+                Muls(meanSum2, x2, n, pregTail);
+                Add(meanSum, meanSum1, meanSum2, pregFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
+                Muls(mean, mean, nCorrectionFactor, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + aIdx, mean, pregOne);
 
-                // rstd
-                Adds(var, var, eps, pregLoop);
-                Div(r, one, var, pregLoop);
-                Sqrt(y, r, pregLoop);
-                Muls(t, var, float(SCALAR1), pregLoop);
-                Mul(t, t, y, pregLoop);                // -0.5 * x * y
-                Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
-                Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
-                Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
-                Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
-                Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
-                Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
-                Mula(s, var, r, pregLoop);             // s + x * t
-                Mul(s, s, rstd, pregLoop);             // e * y
-                Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
-                CompareScalar(cmpRegZero, var, POS_INF, pregLoop);
-                Select(rstd, scalarZero, rstd, cmpRegZero);
-                CompareScalar(cmpRegInf, var, float(0.0), pregLoop);
-                Select(rstd, scalarInf, rstd, cmpRegInf);
-                DataCopy(((__local_mem__ float*)varAddr + j * vlFp32), rstd, pregLoop);
+                Duplicate(meanBrc, mean, pregFull);
+                Sub(xMeanSub1, x1, meanBrc, pregFull);
+                Sub(xSubMeanHi, x2, meanBrc, pregTail);
+                Mul(square1, xMeanSub1, xMeanSub1, pregFull);
+                Mul(square2, xSubMeanHi, xSubMeanHi, pregTail);
+                Muls(varSum1, square1, n, pregFull);
+                Muls(varSum2, square2, n, pregTail);
+                Add(varSum, varSum1, varSum2, pregFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
+                Muls(var, var, nCorrectionFactor, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + aIdx, var, pregOne);
             }
         }
     }
 
-    __aicore__ inline void VFCalcY(
-        __local_mem__ float* x32Addr, __local_mem__ BETA_TYPE* betaAddr, __local_mem__ GAMMA_TYPE* gammaAddr,
-        __local_mem__ float* meanAddr, __local_mem__ float* rstdAddr, __local_mem__ BIAS_TYPE* yOutAddr,
-        uint32_t rowsCount, uint32_t colsCount)
+    template <int32_t LAST_LOOP_NUMS>
+    __aicore__ inline void CalculateMeanVarRCommon(__ubuf__ float* xInUb, __ubuf__ float* meanInUb,
+                                                   __ubuf__ float* rstdInUb, __ubuf__ float* xSubMeanUb,
+                                                   uint16_t currentANum)
+    {
+        __ubuf__ float* tmpUb = (__ubuf__ float*)binaryAddBuf_.Get<float>().GetPhyAddr();
+        uint32_t VL_B32 = vlFp32_;
+        uint32_t BLK_B32 = static_cast<uint32_t>(blockSize_) / static_cast<uint32_t>(sizeof(float));
+        uint32_t reduceNum = static_cast<uint32_t>(colsPerLoop_);
+        float n = static_cast<float>(1.0) / static_cast<float>(powerOfTwo_);
+        float nCorrectionFactor = static_cast<float>(powerOfTwo_) / static_cast<float>(reduceNum);
+        uint32_t aStride = isMix ? static_cast<uint32_t>(colsPerLoopAlignB32_) :
+                                   static_cast<uint32_t>(colsPerLoopAlign_);
+
+        uint32_t binaryAddQuotient = powerOfTwo_ >= colsPerLoop_ ? powerOfTwo_ / NUM_TWO : powerOfTwo_;
+        uint16_t binaryAddQuotientLoop = (binaryAddQuotient + VL_B32 - 1) / VL_B32;
+
+        uint32_t lastBinaryAddNum = binaryAddQuotient / VL_B32;
+        uint32_t lastBinaryAddNumTmp = lastBinaryAddNum;
+        uint32_t lastBinaryAddNumAlign = (binaryAddQuotient / VL_B32 + BLK_B32 - 1) / BLK_B32 * BLK_B32;
+
+        uint32_t binaryAddTailNum = reduceNum - binaryAddQuotient;
+        uint16_t binaryAddRemainderCeilLoop = (binaryAddTailNum + VL_B32 - 1) / VL_B32;
+        uint16_t binaryAddRemainderFloorLoop = binaryAddTailNum / VL_B32;
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> x1;
+            RegTensor<float> x2;
+            RegTensor<float> meanSum;
+            RegTensor<float> mean;
+
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregLoop;
+
+            for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
+                uint32_t sregRemainder = binaryAddTailNum;
+                for (uint16_t r = 0; r < binaryAddRemainderFloorLoop; r++) {
+                    pregLoop = UpdateMask<float>(sregRemainder);
+                    LoadRegForDtype(xInUb, x1, pregFull, (r * VL_B32 + aIdx * aStride));
+                    LoadRegForDtype(xInUb + binaryAddQuotient, x2, pregFull, (r * VL_B32 + aIdx * aStride));
+                    Muls(x1, x1, n, pregFull);
+                    Muls(x2, x2, n, pregFull);
+                    Add(meanSum, x1, x2, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + r), mean, pregOne);
+                }
+                for (uint16_t r = 0;
+                     r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
+                    pregLoop = UpdateMask<float>(sregRemainder);
+                    LoadRegForDtype(xInUb + binaryAddRemainderFloorLoop * VL_B32, x1, pregFull,
+                                    (r * VL_B32 + aIdx * aStride));
+                    LoadRegForDtype(xInUb + binaryAddRemainderFloorLoop * VL_B32 + binaryAddQuotient, x2, pregLoop,
+                                    (r * VL_B32 + aIdx * aStride));
+                    Muls(x1, x1, n, pregFull);
+                    Muls(x2, x2, n, pregLoop);
+                    Add(meanSum, x1, x2, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), mean,
+                        pregOne);
+                }
+                for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop);
+                     r++) {
+                    LoadRegForDtype(xInUb + binaryAddRemainderCeilLoop * VL_B32, x1, pregFull,
+                                    (r * VL_B32 + aIdx * aStride));
+                    Muls(x1, x1, n, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r),
+                        mean, pregOne);
+                }
+            }
+
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            if constexpr (LAST_LOOP_NUMS == 1) {
+                MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
+                for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
+                    LoadAlign(x1, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign));
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregLast);
+                    Muls(mean, mean, nCorrectionFactor, pregOne);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + aIdx, mean, pregOne);
+                }
+            } else if constexpr (LAST_LOOP_NUMS == 2) {
+                for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
+                    uint32_t lastTailNum = lastBinaryAddNum - VL_B32;
+                    MaskReg pregLast = UpdateMask<float>(lastTailNum);
+                    RegTensor<float> shlReg;
+                    LoadAlign(x1, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign));
+                    LoadAlign(x2, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + VL_B32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    Add<float, AscendC::Reg::MaskMergeMode::MERGING>(x1, x1, x2, pregLast);
+#else
+                    ShiftLefts((RegTensor<uint32_t>&)shlReg, (RegTensor<uint32_t>&)x2, static_cast<int16_t>(0),
+                               pregLast);
+                    Add(x1, x1, shlReg, pregFull);
+#endif
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
+                    Muls(mean, mean, nCorrectionFactor, pregOne);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + aIdx, mean, pregOne);
+                }
+            }
+        }
+        __VEC_SCOPE__
+        {
+            RegTensor<float> x1;
+            RegTensor<float> x2;
+            RegTensor<float> mean;
+            RegTensor<float> xMeanSub1;
+            RegTensor<float> xSubMeanHi;
+            RegTensor<float> square1;
+            RegTensor<float> square2;
+            RegTensor<float> varSum;
+            RegTensor<float> var;
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg pregLoop;
+
+            for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, meanInUb + aIdx);
+                uint32_t sregRemainder = binaryAddTailNum;
+                for (uint16_t r = 0; r < binaryAddRemainderFloorLoop; r++) {
+                    pregLoop = UpdateMask<float>(sregRemainder);
+                    LoadRegForDtype(xInUb, x1, pregFull, (r * VL_B32 + aIdx * aStride));
+                    LoadRegForDtype(xInUb + binaryAddQuotient, x2, pregFull, (r * VL_B32 + aIdx * aStride));
+                    Sub(xMeanSub1, x1, mean, pregFull);
+                    Sub(xSubMeanHi, x2, mean, pregFull);
+                    Mul(square1, xMeanSub1, xMeanSub1, pregFull);
+                    Mul(square2, xSubMeanHi, xSubMeanHi, pregFull);
+                    Muls(square1, square1, n, pregFull);
+                    Muls(square2, square2, n, pregFull);
+                    Add(varSum, square1, square2, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + r), var, pregOne);
+                }
+                for (uint16_t r = 0;
+                     r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
+                    pregLoop = UpdateMask<float>(sregRemainder);
+                    LoadRegForDtype(xInUb + binaryAddRemainderFloorLoop * VL_B32, x1, pregFull,
+                                    (r * VL_B32 + aIdx * aStride));
+                    LoadRegForDtype(xInUb + binaryAddRemainderFloorLoop * VL_B32 + binaryAddQuotient, x2, pregLoop,
+                                    (r * VL_B32 + aIdx * aStride));
+                    Sub(xMeanSub1, x1, mean, pregFull);
+                    Sub(xSubMeanHi, x2, mean, pregLoop);
+                    Mul(square1, xMeanSub1, xMeanSub1, pregFull);
+                    Mul(square2, xSubMeanHi, xSubMeanHi, pregLoop);
+                    Muls(square1, square1, n, pregFull);
+                    Muls(square2, square2, n, pregLoop);
+                    Add(varSum, square1, square2, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), var,
+                        pregOne);
+                }
+                for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop);
+                     r++) {
+                    LoadRegForDtype(xInUb + binaryAddRemainderCeilLoop * VL_B32, x1, pregFull,
+                                    (r * VL_B32 + aIdx * aStride));
+                    Sub(xMeanSub1, x1, mean, pregFull);
+                    Mul(square1, xMeanSub1, xMeanSub1, pregFull);
+                    Muls(square1, square1, n, pregFull);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, square1, pregFull);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r),
+                        var, pregOne);
+                }
+            }
+
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            if constexpr (LAST_LOOP_NUMS == 1) {
+                MaskReg pregLast = UpdateMask<float>(lastBinaryAddNumTmp);
+                for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
+                    LoadAlign(x1, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign));
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregLast);
+                    Muls(var, var, nCorrectionFactor, pregOne);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + aIdx, var, pregOne);
+                }
+            } else if constexpr (LAST_LOOP_NUMS == 2) {
+                uint32_t lastTailNum = lastBinaryAddNum - VL_B32;
+                MaskReg pregLast = UpdateMask<float>(lastTailNum);
+                RegTensor<float> shlReg;
+                for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
+                    LoadAlign(x1, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign));
+                    LoadAlign(x2, tmpUb + static_cast<uint32_t>(aIdx * lastBinaryAddNumAlign + VL_B32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    Add<float, AscendC::Reg::MaskMergeMode::MERGING>(x1, x1, x2, pregLast);
+#else
+                    ShiftLefts((RegTensor<uint32_t>&)shlReg, (RegTensor<uint32_t>&)x2, static_cast<int16_t>(0),
+                               pregLast);
+                    Add(x1, x1, shlReg, pregFull);
+#endif
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregFull);
+                    Muls(var, var, nCorrectionFactor, pregOne);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + aIdx, var, pregOne);
+                }
+            }
+        }
+    }
+
+    __aicore__ inline void VFCalcY(__ubuf__ float* x32Addr, __ubuf__ BETA_TYPE* betaAddr,
+                                   __ubuf__ GAMMA_TYPE* gammaAddr, __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                   __ubuf__ BIAS_TYPE* yOutAddr, uint32_t rowsCount, uint32_t colsCount)
     {
         uint32_t vlFp32 = vlFp32_;
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
@@ -870,12 +631,12 @@ public:
                     pregLoop = UpdateMask<float>(sreg0);
                     LoadGammaBeta(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
                     if constexpr (isMix) {
-                        DataCopy(x, ((__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlignB32));
+                        LoadAlign(x, ((__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlignB32));
                     } else {
-                        DataCopy(x, ((__local_mem__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign));
+                        LoadAlign(x, ((__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign));
                     }
-                    DataCopy<float, LoadDist::DIST_BRC_B32>(mean, ((__local_mem__ float*)meanAddr + k));
-                    DataCopy<float, LoadDist::DIST_BRC_B32>(rstd, ((__local_mem__ float*)rstdAddr + k));
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)meanAddr + k));
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, ((__ubuf__ float*)rstdAddr + k));
                     Sub(x, x, mean, pregLoop);
                     Mul(y, x, rstd, pregLoop);
                     Mul(y, y, gamma, pregLoop);
@@ -923,13 +684,13 @@ public:
 
             x1Local = x1Queue_.template DeQue<X1_TYPE>();
             x2Local = x2Queue_.template DeQue<X2_TYPE>();
-            __local_mem__ X1_TYPE* x1Addr = (__local_mem__ X1_TYPE*)x1Local[0].GetPhyAddr();
-            __local_mem__ X2_TYPE* x2Addr = (__local_mem__ X2_TYPE*)x2Local[0].GetPhyAddr();
+            __ubuf__ X1_TYPE* x1Addr = (__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr();
+            __ubuf__ X2_TYPE* x2Addr = (__ubuf__ X2_TYPE*)x2Local[0].GetPhyAddr();
 
-            __local_mem__ BIAS_TYPE* biasAddr;
+            __ubuf__ BIAS_TYPE* biasAddr;
             if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
                 biasLocal = biasQueue_.template DeQue<BIAS_TYPE>();
-                biasAddr = (__local_mem__ BIAS_TYPE*)biasLocal[0].GetPhyAddr();
+                biasAddr = (__ubuf__ BIAS_TYPE*)biasLocal[0].GetPhyAddr();
             }
 
             LocalTensor<BIAS_TYPE> xOutLocal = xQueue_.template AllocTensor<BIAS_TYPE>();
@@ -937,15 +698,24 @@ public:
             LocalTensor<float> meanLocal = meanQueue_.template AllocTensor<float>();
             LocalTensor<float> rstdLocal = rstdQueue_.template AllocTensor<float>();
 
-            __local_mem__ BIAS_TYPE* xOutAddr = (__local_mem__ BIAS_TYPE*)xOutLocal[0].GetPhyAddr();
-            __local_mem__ float* x32Addr = (__local_mem__ float*)x32Local[0].GetPhyAddr();
-            __local_mem__ float* meanAddr = (__local_mem__ float*)meanLocal[0].GetPhyAddr();
-            __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal[0].GetPhyAddr();
+            __ubuf__ BIAS_TYPE* xOutAddr = (__ubuf__ BIAS_TYPE*)xOutLocal[0].GetPhyAddr();
+            __ubuf__ float* x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
+            __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
+            __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal[0].GetPhyAddr();
 
-            if (colsPerLoop_ <= vlFp32_) {
-                VFCalcMeanVarFast(x1Addr, x2Addr, biasAddr, xOutAddr, x32Addr, meanAddr, rstdAddr, rowsCount);
+            VFAddFrontend(x1Addr, x2Addr, biasAddr, xOutAddr, x32Addr, rowsCount);
+
+            uint32_t rAlign = isMix ? static_cast<uint32_t>(colsPerLoopAlignB32_) :
+                                      static_cast<uint32_t>(colsPerLoopAlign_);
+            uint32_t vlB32 = vlFp32_;
+            if (rAlign <= vlB32) {
+                CalculateMeanVarRLessThanVL(x32Addr, meanAddr, rstdAddr, x32Addr, rowsCount);
+            } else if (rAlign <= vlB32 + vlB32) {
+                CalculateMeanVarRLessThanTwoVL(x32Addr, meanAddr, rstdAddr, x32Addr, rowsCount);
+            } else if (rAlign <= vlB32 * vlB32 * NUM_TWO) {
+                CalculateMeanVarRCommon<1>(x32Addr, meanAddr, rstdAddr, x32Addr, rowsCount);
             } else {
-                VFCalcMeanVar(x1Addr, x2Addr, biasAddr, xOutAddr, x32Addr, meanAddr, rstdAddr, rowsCount);
+                CalculateMeanVarRCommon<NUM_TWO>(x32Addr, meanAddr, rstdAddr, x32Addr, rowsCount);
             }
 
             x1Queue_.FreeTensor(x1Local);
@@ -962,33 +732,33 @@ public:
             xQueue_.FreeTensor(xOutLocal);
 
             // calc rstd
-            VFCalcRstd(rstdAddr, rowsCount);
+            NormCommon::ComputeRstdNewtonRaphson<false>(rstdAddr, rstdAddr, rowsCount, eps_, 1.0f, vlFp32_);
 
             // copy out mean
             meanQueue_.EnQue(meanLocal);
             meanLocal = meanQueue_.template DeQue<float>();
-            CopyMeanToGm(meanLocal, meanOffset, rowsCount);
+            CopyLocalToGm(meanGm_, meanLocal, meanOffset, rowsCount);
 
             // copy out rstd
             rstdQueue_.EnQue(rstdLocal);
             rstdLocal = rstdQueue_.template DeQue<float>();
-            CopyRstdToGm(rstdLocal, meanOffset, rowsCount);
+            CopyLocalToGm(rstdGm_, rstdLocal, meanOffset, rowsCount);
 
             // copy in gamma, beta
             if (i == 0) {
-                CopyGammaAndBetaToUB(gammaLocal, betaLocal, 0, colsPerLoop_);
+                CopyGammaAndBetaToUBCommon<isMix>(gammaLocal, betaLocal, gammaGm_, betaGm_, gammaQueue_, betaQueue_, 0,
+                                                  colsPerLoop_, blockSize_);
                 gammaLocal = gammaQueue_.template DeQue<GAMMA_TYPE>();
                 betaLocal = betaQueue_.template DeQue<BETA_TYPE>();
             }
             LocalTensor<BIAS_TYPE> yLocal = yQueue_.template AllocTensor<BIAS_TYPE>();
 
-            // calc y with VF
-            x32Addr = (__local_mem__ float*)x32Local[0].GetPhyAddr();
-            meanAddr = (__local_mem__ float*)meanLocal[0].GetPhyAddr();
-            rstdAddr = (__local_mem__ float*)rstdLocal[0].GetPhyAddr();
-            __local_mem__ BETA_TYPE* betaAddr = (__local_mem__ BETA_TYPE*)betaLocal[0].GetPhyAddr();
-            __local_mem__ GAMMA_TYPE* gammaAddr = (__local_mem__ GAMMA_TYPE*)gammaLocal[0].GetPhyAddr();
-            __local_mem__ BIAS_TYPE* yOutAddr = (__local_mem__ BIAS_TYPE*)yLocal[0].GetPhyAddr();
+            x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
+            meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
+            rstdAddr = (__ubuf__ float*)rstdLocal[0].GetPhyAddr();
+            __ubuf__ BETA_TYPE* betaAddr = (__ubuf__ BETA_TYPE*)betaLocal[0].GetPhyAddr();
+            __ubuf__ GAMMA_TYPE* gammaAddr = (__ubuf__ GAMMA_TYPE*)gammaLocal[0].GetPhyAddr();
+            __ubuf__ BIAS_TYPE* yOutAddr = (__ubuf__ BIAS_TYPE*)yLocal[0].GetPhyAddr();
 
             VFCalcY(x32Addr, betaAddr, gammaAddr, meanAddr, rstdAddr, yOutAddr, rowsCount, colsPerLoop_);
 
@@ -1015,7 +785,8 @@ public:
 private:
     TQue<QuePosition::VECIN, BUFFER_NUM> x1Queue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> x2Queue_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> biasQueue_;
+    static constexpr int BIAS_BUFFER_NUM = IS_BIAS_BROADCAST ? SINGLE_BUFFER_NUM : BUFFER_NUM;
+    TQue<QuePosition::VECIN, BIAS_BUFFER_NUM> biasQueue_;
     TQue<QuePosition::VECIN, 1> gammaQueue_;
     TQue<QuePosition::VECIN, 1> betaQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> meanQueue_;
@@ -1047,11 +818,11 @@ private:
     int64_t rowsPerLoop_;
     int64_t rowsTail_;
     int64_t rowsLoopCount_;
+    float eps_;
     int64_t binaryAddNum_;
     int64_t binaryAddK_;
     int64_t binaryAddLastNum_;
     int64_t powerOfTwo_;
-    float eps_;
 
     TPipe pipe_;
     const AddLayerNormRegbaseTilingData* tiling_;

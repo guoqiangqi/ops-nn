@@ -30,12 +30,10 @@ using namespace OPS::NN;
 // 辅助函数：构建包含指定 op_type 节点的测试图
 // TensorScatterAdd / ScatterNonAliasingAdd 无 ES API，使用 CompliantNodeBuilder
 // ---------------------------------------------------------------------------
-static std::shared_ptr<Graph> BuildTestGraph(
-    const std::string& op_type,
-    DataType x_dtype,
-    const std::vector<int64_t>& x_dims,
-    const std::vector<int64_t>& indices_dims,
-    const std::vector<int64_t>& updates_dims)
+static std::shared_ptr<Graph> BuildTestGraph(const std::string& op_type, DataType x_dtype,
+                                             const std::vector<int64_t>& x_dims,
+                                             const std::vector<int64_t>& indices_dims,
+                                             const std::vector<int64_t>& updates_dims)
 {
     auto graph_builder = es::EsGraphBuilder("test_graph");
     auto x = graph_builder.CreateInput(0, "x", x_dtype, FORMAT_ND, x_dims);
@@ -45,12 +43,12 @@ static std::shared_ptr<Graph> BuildTestGraph(
     ge::Graph* graph_ptr = graph_builder.GetCGraphBuilder()->GetGraph();
 
     GNode op_node = es::CompliantNodeBuilder(graph_ptr)
-        .OpType(op_type.c_str())
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                       {"indices", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                       {"updates", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                        .OpType(op_type.c_str())
+                        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"indices", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"updates", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
 
     GNode x_node = *x.GetProducer();
     GNode indices_node = *indices.GetProducer();
@@ -164,6 +162,21 @@ TEST_F(TensorScatterAddFusionPassTest, pattern_test)
 {
     OPS::NN::TensorScatterAddFusionPass pass;
     std::vector<PatternUniqPtr> patterns = pass.Patterns();
+    EXPECT_EQ(patterns.size(), 1);
+}
+
+TEST_F(TensorScatterAddFusionPassTest, pattern_test_mc62)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "MC62";
+    optiCompilationInfo.soc_version = "MC62";
+    fe::PlatformInfoManager::Instance().platform_info_map_["MC62"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    OPS::NN::TensorScatterAddFusionPass pass;
+    std::vector<PatternUniqPtr> patterns = pass.Patterns();
     EXPECT_EQ(patterns.size(), 2);
 }
 
@@ -191,8 +204,28 @@ TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_float16_success)
     EXPECT_FALSE(FindNodeByType(graph, "TensorScatterAdd"));
 }
 
-TEST_F(TensorScatterAddFusionPassTest, scatter_non_aliasing_add_success)
+TEST_F(TensorScatterAddFusionPassTest, scatter_non_aliasing_add_ascend950_skip)
 {
+    auto graph = BuildTestGraph("ScatterNonAliasingAdd", DT_FLOAT, {4, 4, 4}, {2, 1}, {2, 4, 4});
+    CustomPassContext pass_context;
+    OPS::NN::TensorScatterAddFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_TRUE(FindNodeByType(graph, "ScatterNonAliasingAdd"));
+    EXPECT_FALSE(FindNodeByType(graph, "TensorMove"));
+    EXPECT_FALSE(FindNodeByType(graph, "ScatterNdAdd"));
+}
+
+TEST_F(TensorScatterAddFusionPassTest, scatter_non_aliasing_add_mc62_success)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "MC62";
+    optiCompilationInfo.soc_version = "MC62";
+    fe::PlatformInfoManager::Instance().platform_info_map_["MC62"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
     auto graph = BuildTestGraph("ScatterNonAliasingAdd", DT_FLOAT, {4, 4, 4}, {2, 1}, {2, 4, 4});
     CustomPassContext pass_context;
     OPS::NN::TensorScatterAddFusionPass pass;
@@ -222,7 +255,8 @@ TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_ascend950_success)
     EXPECT_TRUE(FindNodeByType(graph, "ScatterNdAdd"));
 }
 
-TEST_F(TensorScatterAddFusionPassTest, unsupported_platform_fail)
+// 全平台融合：Ascend910B 也能融合（无平台限制，由算子注册信息兜底）
+TEST_F(TensorScatterAddFusionPassTest, all_platform_fusion_success)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -236,7 +270,9 @@ TEST_F(TensorScatterAddFusionPassTest, unsupported_platform_fail)
     CustomPassContext pass_context;
     OPS::NN::TensorScatterAddFusionPass pass;
     Status status = pass.Run(graph, pass_context);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_TRUE(FindNodeByType(graph, "TensorMove"));
+    EXPECT_TRUE(FindNodeByType(graph, "ScatterNdAdd"));
 }
 
 TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_1d_success)

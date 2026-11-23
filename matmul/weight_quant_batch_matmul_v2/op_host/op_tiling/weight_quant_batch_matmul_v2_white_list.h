@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -15,18 +15,14 @@
 #ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_WHITE_LIST_H
 #define WEIGHT_QUANT_BATCH_MATMUL_V2_WHITE_LIST_H
 
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "op_cache_def_tiling.h"
 
 namespace optiling {
 
-class WhiteListShape
-{
+class WhiteListShape {
 public:
-    bool operator<(const WhiteListShape& right) const
-    {
-        return memcmp(this, &right, sizeof(WhiteListShape)) < 0;
-    }
+    bool operator<(const WhiteListShape& right) const { return memcmp(this, &right, sizeof(WhiteListShape)) < 0; }
 
     uint64_t mSize_;
     uint64_t kSize_;
@@ -37,9 +33,9 @@ public:
     uint64_t aicNum_ : 40;
 };
 
-inline void SetMatmulTilingFromCacheData(
-    WeightQuantBatchMatmulCacheTilingData& cacheTilingData, AscendC::tiling::TCubeTiling& matmulTiling, uint64_t m, uint64_t n,
-    int32_t isBias)
+inline void SetMatmulTilingFromCacheData(WeightQuantBatchMatmulCacheTilingData& cacheTilingData,
+                                         AscendC::tiling::TCubeTiling& matmulTiling, uint64_t m, uint64_t n,
+                                         int32_t isBias)
 {
     matmulTiling.M = m;
     matmulTiling.N = n;

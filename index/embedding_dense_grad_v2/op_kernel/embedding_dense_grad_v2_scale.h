@@ -32,13 +32,13 @@ struct ComputeParam {
     uint64_t formerComputeTailNum;
 };
 
-
 namespace AscendC {
-template<typename T>
+template <typename T>
 class EmbeddingDenseGradV2ScaleKernel {
 public:
     __aicore__ inline EmbeddingDenseGradV2ScaleKernel() = delete;
-    __aicore__ inline EmbeddingDenseGradV2ScaleKernel(GM_ADDR backProps, GM_ADDR workSpace, const EmbeddingDenseGradV2TilingData &tiling, TPipe &pipe)
+    __aicore__ inline EmbeddingDenseGradV2ScaleKernel(GM_ADDR backProps, GM_ADDR workSpace,
+                                                      const EmbeddingDenseGradV2TilingData& tiling, TPipe& pipe)
     {
         InitParams(tiling);
         InitBuffers(pipe);
@@ -79,11 +79,12 @@ private:
         LocalTensor<float> scaleLocal = scaleQue_.AllocTensor<float>();
         uint64_t gradAddrOffset = progress * embeddingDim_ + formerEmbeddingDim_ * dimJ;
         uint64_t scaleAddrOffset = progress;
-        DataCopyParams gradCopyParams{1, static_cast<uint16_t>(curEmbeddingDim_ * sizeof(T)), 0, 0};
-        DataCopyParams scaleCopyParams{1, static_cast<uint16_t>(sizeof(uint32_t)), 0, 0};
-        DataCopyPadParams padParams{true, 0, 0, 0};
-        DataCopyPad(gradLocal, backPropGm_[gradAddrOffset], gradCopyParams, padParams);
-        DataCopyPad(scaleLocal, indexCountGm_[scaleAddrOffset], scaleCopyParams, padParams);
+        DataCopyExtParams gradCopyParams{1, static_cast<uint32_t>(curEmbeddingDim_ * sizeof(T)), 0, 0, 0};
+        DataCopyExtParams scaleCopyParams{1, static_cast<uint32_t>(sizeof(uint32_t)), 0, 0, 0};
+        DataCopyPadExtParams<T> gradPadParams{true, 0, 0, 0};
+        DataCopyPadExtParams<float> scalePadParams{true, 0, 0, 0};
+        DataCopyPad(gradLocal, backPropGm_[gradAddrOffset], gradCopyParams, gradPadParams);
+        DataCopyPad(scaleLocal, indexCountGm_[scaleAddrOffset], scaleCopyParams, scalePadParams);
         gradInQue_.EnQue<T>(gradLocal);
         scaleQue_.EnQue<float>(scaleLocal);
     }
@@ -102,8 +103,8 @@ private:
             Muls(gradOutLocal, gradInLocal, reciScale, computeParam_.mask, computeParam_.repeatTime, {1, 1, 8, 8});
         }
         if (computeParam_.computeTailNum > 0) {
-            Muls(gradOutLocal[computeParam_.computeFormerNum], gradInLocal[computeParam_.computeFormerNum],
-                    reciScale, computeParam_.computeTailNum, 1, {1, 1, 0, 0});
+            Muls(gradOutLocal[computeParam_.computeFormerNum], gradInLocal[computeParam_.computeFormerNum], reciScale,
+                 computeParam_.computeTailNum, 1, {1, 1, 0, 0});
         }
         gradInQue_.FreeTensor<T>(gradInLocal);
         scaleQue_.FreeTensor<float>(scaleLocal);
@@ -114,12 +115,12 @@ private:
     {
         LocalTensor<T> gradOutLocal = gradOutQue_.DeQue<T>();
         uint64_t gradAddrOffset = progress * embeddingDim_ + formerEmbeddingDim_ * dimJ;
-        DataCopyParams copyParams{1, static_cast<uint16_t>(curEmbeddingDim_ * sizeof(T)), 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(curEmbeddingDim_ * sizeof(T)), 0, 0, 0};
         DataCopyPad(backPropGm_[gradAddrOffset], gradOutLocal, copyParams);
         gradOutQue_.FreeTensor<T>(gradOutLocal);
     }
 
-    __aicore__ inline void InitParams(const EmbeddingDenseGradV2TilingData &tiling)
+    __aicore__ inline void InitParams(const EmbeddingDenseGradV2TilingData& tiling)
     {
         blockIdx_ = GetBlockIdx();
         if (blockIdx_ >= tiling.scaleTiling.formerCoreRowRepTime) {
@@ -142,7 +143,7 @@ private:
         curEmbeddingDim_ = formerEmbeddingDim_;
     }
 
-    __aicore__ inline void InitBuffers(TPipe &pipe)
+    __aicore__ inline void InitBuffers(TPipe& pipe)
     {
         uint64_t alignNum = BLOCK_SIZE / sizeof(T);
         uint64_t scaleAlign = BLOCK_SIZE / sizeof(float);
@@ -152,11 +153,17 @@ private:
         pipe.InitBuffer(gradOutQue_, DOUBLE_BUFFER, gradAlign * sizeof(T));
     }
 
-    __aicore__ inline void SetGmAddr(GM_ADDR backProps, GM_ADDR indiceCountGm, const EmbeddingDenseGradV2TilingData &tiling)
+    __aicore__ inline void SetGmAddr(GM_ADDR backProps, GM_ADDR indiceCountGm,
+                                     const EmbeddingDenseGradV2TilingData& tiling)
     {
-        uint64_t formerCoreRowNumLoops = blockIdx_ < tiling.scaleTiling.formerCoreRowRepTime ? blockIdx_ : tiling.scaleTiling.formerCoreRowRepTime;
-        uint64_t tailCoreRowNumLoops = blockIdx_ < tiling.scaleTiling.formerCoreRowRepTime ? 0 : blockIdx_ - tiling.scaleTiling.formerCoreRowRepTime;
-        uint64_t addrOffset = tiling.scaleTiling.formerCoreRowNum * formerCoreRowNumLoops + tiling.scaleTiling.tailCoreRowNum * tailCoreRowNumLoops;
+        uint64_t formerCoreRowNumLoops = blockIdx_ < tiling.scaleTiling.formerCoreRowRepTime ?
+                                             blockIdx_ :
+                                             tiling.scaleTiling.formerCoreRowRepTime;
+        uint64_t tailCoreRowNumLoops = blockIdx_ < tiling.scaleTiling.formerCoreRowRepTime ?
+                                           0 :
+                                           blockIdx_ - tiling.scaleTiling.formerCoreRowRepTime;
+        uint64_t addrOffset = tiling.scaleTiling.formerCoreRowNum * formerCoreRowNumLoops +
+                              tiling.scaleTiling.tailCoreRowNum * tailCoreRowNumLoops;
         backPropGm_.SetGlobalBuffer((__gm__ T*)backProps + addrOffset * embeddingDim_);
         indexCountGm_.SetGlobalBuffer((__gm__ float*)indiceCountGm + addrOffset);
     }
@@ -182,6 +189,6 @@ private:
     uint64_t tailEmbeddingDim_;
     uint64_t curEmbeddingDim_;
 };
-}
+} // namespace AscendC
 
 #endif // EMBEDDING_DENSE_GRAD_V2_H_SCALE_H

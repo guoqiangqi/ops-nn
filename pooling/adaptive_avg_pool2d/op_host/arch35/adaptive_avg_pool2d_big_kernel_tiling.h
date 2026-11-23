@@ -24,19 +24,17 @@
 #include "../op_kernel/arch35/adaptive_avg_pool2d_struct.h"
 #include "adaptive_avg_pool2d_base_tiling.h"
 
+namespace optiling {
 using namespace std;
 using namespace AdaptiveAvgPool2dOp;
-
-namespace optiling {
-
 struct AdaptiveAvgPool2dBigKernelInfo {
-    int64_t blockFactor {0};
-    int64_t blockTail {0};
-    int64_t totalIdx {0};
-    int64_t coreNums {0};
-    int64_t maxCount {0};
-    int64_t kernelMaxHW {0};
-    int64_t batchCount {1};
+    int64_t blockFactor{0};
+    int64_t blockTail{0};
+    int64_t totalIdx{0};
+    int64_t coreNums{0};
+    int64_t maxCount{0};
+    int64_t kernelMinHW{0};
+    int64_t batchCount{1};
 };
 
 class AdaptiveAvgPool2dBigKernelTiling : public AdaptivePool2dBaseTiling {
@@ -53,8 +51,11 @@ private:
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
-    
+    uint64_t CalKernelSizeOneDimMin(uint64_t inSize, uint64_t outSize);
+
     AdaptiveAvgPool2dBigKernelInfo avgBigKernelInfo;
+    uint64_t kernelHMin_{0};
+    uint64_t kernelWMin_{0};
 };
 } // namespace optiling
 #endif

@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -42,7 +42,7 @@ struct LayerNormGradV3TilingDataSingleRead {
 struct LayerNormGradV3TilingDataTranspose {
     uint64_t row = 0;                         // 输入tensor的行
     uint64_t col = 0;                         // 输入tensor的列，即reduce的轴
-    uint64_t numBlocks = 0;                    // 实际使用的core数量
+    uint64_t numBlocks = 0;                   // 实际使用的core数量
     uint64_t blockFormer = 0;                 // 整核处理的row大小
     uint64_t blockTail = 0;                   // 尾核处理的row大小
     uint64_t ubFormer = 0;                    // ub整循环处理的row大小
@@ -123,6 +123,30 @@ struct LayerNormGradV3TilingDataRecompute {
 };
 #pragma pack()
 
+// 与op_host TilingData框架布局一致(自然对齐), pack(1)会使pdbetaIsRequire后缺padding导致与tiling二进制错位
+struct LayerNormGradV3TilingDataTransposeRegBase {
+    int64_t row = 0;
+    int64_t col = 0;
+    int32_t pdxIsRequire = 0;
+    int32_t pdgammaIsRequire = 0;
+    int32_t pdbetaIsRequire = 0;
+    int64_t backwardNAlign = 0;
+    int64_t backwardMAlign = 0;
+    int64_t backwardMPerCore = 0;
+    int64_t backwardUsedCoreNum = 0;
+    int64_t backwardMTailCore = 0;
+    int64_t gammaBetaNAlign = 0;
+    int64_t gammaBetaMAlign = 0;
+    int64_t gammaBetaMPerCore = 0;
+    int64_t gammaBetaUsedCoreNum = 0;
+    int64_t gammaBetaMTailCore = 0;
+    int64_t gammaBetaCacheBufferCount = 0;
+    int64_t gammaBetaMainResultCacheID = 0;
+    int64_t gammaBetaTailResultCacheID = 0;
+    int64_t gammaBetaMainCoreBasicBlock = 0;
+    int64_t gammaBetaTailCoreBasicBlock = 0;
+};
+
 #ifdef __NPU_TILING__
 inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataSingleRead* const_data)
 {
@@ -195,6 +219,21 @@ inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3
 inline void InitTilingData(uint8_t* tiling, LayerNormGradV3TilingDataRecompute* const_data)
 {
     memcpy(const_data, tiling, sizeof(LayerNormGradV3TilingDataRecompute));
+}
+#endif
+
+#ifdef __NPU_TILING__
+inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataTransposeRegBase* const_data)
+{
+    const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
+    uint32_t* dst = (uint32_t*)const_data;
+    for (auto i = 0; i < sizeof(LayerNormGradV3TilingDataTransposeRegBase) / 4; i++)
+        *(dst + i) = *(src + i);
+}
+#else
+inline void InitTilingData(uint8_t* tiling, LayerNormGradV3TilingDataTransposeRegBase* const_data)
+{
+    memcpy(const_data, tiling, sizeof(LayerNormGradV3TilingDataTransposeRegBase));
 }
 #endif
 

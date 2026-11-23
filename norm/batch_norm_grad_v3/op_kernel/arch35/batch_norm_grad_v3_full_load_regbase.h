@@ -26,16 +26,19 @@ using namespace AscendC;
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARFullLoad {
 public:
-    __aicore__ inline BatchNormGradV3RARFullLoad(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    }
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
 
-    __aicore__ inline void Init(
-        __gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* mean, __gm__ uint8_t* rstd, __gm__ uint8_t* gamma,
-        __gm__ uint8_t* dx, __gm__ uint8_t* dgamma, __gm__ uint8_t* dbeta, __gm__ uint8_t* workspace,
-        const BatchNormGradV3RARFullLoadTilingData* tilingData)
+    __aicore__ inline BatchNormGradV3RARFullLoad(TPipe* pipe) { pipe_ = pipe; }
+
+    __aicore__ inline void Init(__gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* mean, __gm__ uint8_t* rstd,
+                                __gm__ uint8_t* gamma, __gm__ uint8_t* dx, __gm__ uint8_t* dgamma,
+                                __gm__ uint8_t* dbeta, __gm__ uint8_t* workspace,
+                                const BatchNormGradV3RARFullLoadTilingData* tilingData)
     {
+        outputMask_ = tilingData->outputMask;
+        if (outputMask_ == OUTPUT_MASK_NONE) {
+            return;
+        }
         const BatchNormGradV3BaseTilingData& baseTilingData = tilingData->baseTilingData;
         const BatchNormGradV3BinaryAddTilingData& binaryAddTilingData = tilingData->binaryAddTilingData;
         r1Dim_ = baseTilingData.r1Dim;
@@ -46,8 +49,8 @@ public:
         binaryAddK_ = binaryAddTilingData.binaryAddk;
         binaryAddLastNum_ = binaryAddTilingData.binaryAddLastNum;
         aTailCoreNum_ = baseTilingData.tailBlockNum;
-        aDimPerCore_ =
-            GetBlockIdx() < baseTilingData.tailBlockNum ? baseTilingData.tailBlockDim : baseTilingData.formerBlockDim;
+        aDimPerCore_ = GetBlockIdx() < baseTilingData.tailBlockNum ? baseTilingData.tailBlockDim :
+                                                                     baseTilingData.formerBlockDim;
         gmOffset_ = GetBlockIdx() < baseTilingData.tailBlockNum ?
                         GetBlockIdx() * baseTilingData.tailBlockDim :
                         baseTilingData.tailBlockNum * baseTilingData.tailBlockDim +
@@ -92,11 +95,14 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
+            return;
+        }
         LocalTensor<float> binaryAddTensor = binaryAddBuf_.Get<float>();
         for (uint32_t i = 0; i < aDimLoopNum_; i++) {
             uint32_t a = i == aDimLoopNum_ - 1 ? aDimLoopTail_ : aDimPerLoop_;
-            uint64_t offset = i * aDimPerLoop_ * r0Dim_;
-            uint64_t meanOffset = i * aDimPerLoop_;
+            const int64_t meanOffset = static_cast<int64_t>(i) * aDimPerLoop_;
+            const int64_t offset = meanOffset * r0Dim_;
             uint32_t bufferIdx = i % BUFFER_NUM;
 
             LocalTensor<DY_TYPE> dy = dyInQue_.template AllocTensor<DY_TYPE>();
@@ -108,15 +114,15 @@ public:
             dbetaOutQue_.EnQue(dbeta);
 
             LocalTensor<float> mean = meanInQue_.template AllocTensor<float>();
-            PrepareMean(mean, meanOffset, a);
+            CopyInNormParam(mean, meanGm_, meanOffset, a);
             meanInQue_.EnQue(mean);
 
             LocalTensor<float> rstd = rstdInQue_.template AllocTensor<float>();
-            PrepareRstd(rstd, meanOffset, a);
+            CopyInNormParam(rstd, rstdGm_, meanOffset, a);
             rstdInQue_.EnQue(rstd);
 
             LocalTensor<WEIGHT_TYPE> gamma = gammaInQue_.template AllocTensor<WEIGHT_TYPE>();
-            PrepareInGamma(gamma, meanOffset, a);
+            CopyInNormParam(gamma, gammaGm_, meanOffset, a);
             gammaInQue_.EnQue(gamma);
 
             if (i >= BUFFER_NUM) {
@@ -147,11 +153,15 @@ public:
             gammaInQue_.FreeTensor(gamma);
 
             LocalTensor<WEIGHT_TYPE> dbetaOut = dbetaOutQue_.template DeQue<WEIGHT_TYPE>();
-            CopyOutDbeta(dbetaOut, meanOffset, a);
+            if ((outputMask_ & OUTPUT_MASK_DBETA) != OUTPUT_MASK_NONE) {
+                CopyOutNormParam(dbetaOut, dbetaGm_, meanOffset, a);
+            }
             dbetaOutQue_.FreeTensor(dbetaOut);
 
             LocalTensor<WEIGHT_TYPE> dgammaOut = dgammaOutQue_.template DeQue<WEIGHT_TYPE>();
-            CopyOutDgamma(dgammaOut, meanOffset, a);
+            if ((outputMask_ & OUTPUT_MASK_DGAMMA) != OUTPUT_MASK_NONE) {
+                CopyOutNormParam(dgammaOut, dgammaGm_, meanOffset, a);
+            }
             dgammaOutQue_.FreeTensor(dgammaOut);
 
             CopyOutDx(x, offset, a);
@@ -159,7 +169,7 @@ public:
         }
     }
 
-    __aicore__ inline void PrepareInDy(LocalTensor<DY_TYPE>& dy, uint64_t offset, uint64_t a)
+    __aicore__ inline void PrepareInDy(LocalTensor<DY_TYPE>& dy, int64_t offset, uint64_t a)
     {
         CopyInRAR(dy, dyGm_, 0, offset, a);
     }
@@ -173,24 +183,8 @@ public:
         }
     }
 
-    __aicore__ inline void PrepareMean(LocalTensor<float>& mean, uint64_t offset, uint64_t a)
-    {
-        CopyInA(mean, meanGm_, offset, a);
-    }
-
-    __aicore__ inline void PrepareRstd(LocalTensor<float>& rstd, uint64_t offset, uint64_t a)
-    {
-        CopyInA(rstd, rstdGm_, offset, a);
-    }
-
-    __aicore__ inline void PrepareInGamma(LocalTensor<WEIGHT_TYPE>& gamma, uint64_t offset, uint64_t a)
-    {
-        CopyInA(gamma, gammaGm_, offset, a);
-    }
-
-    __aicore__ inline void CalcDbetaVF(
-        const __local_mem__ DY_TYPE* data, const __local_mem__ float* out, const __local_mem__ float* binaryAdd,
-        uint32_t a, uint32_t r, uint32_t rAlign)
+    __aicore__ inline void CalcDbetaVF(const __ubuf__ DY_TYPE* data, const __ubuf__ float* out,
+                                       const __ubuf__ float* binaryAdd, uint32_t a, uint32_t r, uint32_t rAlign)
     {
         uint32_t binaryAddQuotientOffset = binaryAddQuotient_;
         int64_t binaryAddRemainder = r - binaryAddQuotient_;
@@ -203,141 +197,140 @@ public:
 
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<float> x;
-            MicroAPI::RegTensor<float> sum;
-            MicroAPI::RegTensor<float> dbeta;
+            Reg::RegTensor<float> x;
+            Reg::RegTensor<float> sum;
+            Reg::RegTensor<float> dbeta;
 
-            MicroAPI::RegTensor<float> binaryAddQ;
-            MicroAPI::RegTensor<float> binaryAddR;
-            MicroAPI::RegTensor<float> binaryAddRes;
-            MicroAPI::RegTensor<float> vlSum;
+            Reg::RegTensor<float> binaryAddQ;
+            Reg::RegTensor<float> binaryAddR;
+            Reg::RegTensor<float> binaryAddRes;
+            Reg::RegTensor<float> vlSum;
 
-            MicroAPI::MaskReg pregMain = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg pregMerge = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
+            Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+            Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             for (uint16_t k = 0; k < static_cast<uint16_t>(a); k++) {
                 uint32_t aOffset = k * rAlign;
                 uint32_t sreg0 = binaryAddRemainder;
                 for (uint16_t i = 0; i < remainderGeneral; i++) {
-                    MicroAPI::MaskReg pregLoop = MicroAPI::UpdateMask<float>(sreg0);
+                    Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
                     LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, aOffset + i * VL_FP32);
                     LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, aOffset + i * VL_FP32 + binaryAddQuotientOffset);
                     Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
-                    ReduceSum(vlSum, binaryAddQ, pregMain);
-                    DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        (__local_mem__ float*)binaryAdd + i, vlSum, pregMerge);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+                    StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
+                                                                              pregMerge);
                 }
 
-                MicroAPI::MaskReg pregLoop = MicroAPI::UpdateMask<float>(sreg0);
+                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
                 LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, aOffset + remainderGeneral * VL_FP32);
-                LoadOneTensor<DY_TYPE>(
-                    data, binaryAddR, pregLoop, aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
+                LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop,
+                                       aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+#else
                 Add(binaryAddRes, binaryAddQ, binaryAddR, pregLoop);
                 Select(binaryAddRes, binaryAddRes, binaryAddQ, pregLoop);
-                ReduceSum(vlSum, binaryAddRes, pregMain);
-                DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    (__local_mem__ float*)binaryAdd + remainderGeneral, vlSum, pregMerge);
+                Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddRes, pregMain);
+#endif
+                StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + remainderGeneral,
+                                                                          vlSum, pregMerge);
 
                 for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
                     LoadOneTensor<DY_TYPE>(data, x, pregMain, aOffset + (i + binaryAddRemainderLoop) * VL_FP32);
-                    ReduceSum(vlSum, x, pregMain);
-                    DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        (__local_mem__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
+                    StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
                 }
-                MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+                Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                 uint16_t curBinaryAddLoop = binaryAddLoop;
                 for (uint16_t i = 0; i < binaryAddKLoop; i++) {
                     curBinaryAddLoop = curBinaryAddLoop / TWO;
                     for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-                        DataCopy(binaryAddQ, ((__local_mem__ float*)binaryAdd) + j * VL_FP32);
-                        DataCopy(binaryAddR, ((__local_mem__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+                        LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
+                        LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
                         Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                        DataCopy(((__local_mem__ float*)binaryAdd) + j * VL_FP32, binaryAddQ, pregMain);
+                        StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ, pregMain);
                     }
-                    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+                    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                 }
                 uint32_t sreg2 = binaryAddLastNum_;
-                MicroAPI::MaskReg pregLast = MicroAPI::UpdateMask<float>(sreg2);
-                DataCopy(sum, ((__local_mem__ float*)binaryAdd));
-                ReduceSum(dbeta, sum, pregLast);
-                DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    ((__local_mem__ float*)out) + k, dbeta, pregMerge);
-                MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
+                Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
+                LoadAlign(sum, ((__ubuf__ float*)binaryAdd));
+                Reduce<AscendC::Reg::ReduceType::SUM>(dbeta, sum, pregLast);
+                StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + k, dbeta, pregMerge);
+                Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
             }
         }
     }
 
-    __aicore__ inline void CalcDbetaLessThanVL64VF(
-        const __local_mem__ DY_TYPE* data, const __local_mem__ float* out, uint32_t a, uint32_t r, uint32_t rAlign)
+    __aicore__ inline void CalcDbetaLessThanVL64VF(const __ubuf__ DY_TYPE* data, const __ubuf__ float* out, uint32_t a,
+                                                   uint32_t r, uint32_t rAlign)
     {
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<float> x;
-            MicroAPI::RegTensor<float> sum;
+            Reg::RegTensor<float> x;
+            Reg::RegTensor<float> sum;
 
-            MicroAPI::MaskReg pregMain = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg pregMerge = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
+            Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             for (uint16_t k = 0; k < static_cast<uint16_t>(a); k++) {
                 uint32_t aOffset = k * rAlign;
                 uint32_t sreg0 = r;
-                MicroAPI::MaskReg pregLoop = MicroAPI::UpdateMask<float>(sreg0);
+                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
                 LoadOneTensor<DY_TYPE>(data, x, pregLoop, aOffset);
-                ReduceSum(sum, x, pregLoop);
-                DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    ((__local_mem__ float*)out) + k, sum, pregMerge);
+                Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
+                StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + k, sum, pregMerge);
             }
         }
     }
 
-    __aicore__ inline void CalcDbeta(
-        LocalTensor<DY_TYPE>& dy, LocalTensor<float>& dbeta, LocalTensor<float>& binaryAdd, uint32_t a, uint32_t r,
-        uint32_t rAlign)
+    __aicore__ inline void CalcDbeta(LocalTensor<DY_TYPE>& dy, LocalTensor<float>& dbeta, LocalTensor<float>& binaryAdd,
+                                     uint32_t a, uint32_t r, uint32_t rAlign)
     {
         if (r <= VL_FP32) {
-            CalcDbetaLessThanVL64VF(
-                (__local_mem__ DY_TYPE*)dy.GetPhyAddr(), (__local_mem__ float*)dbeta.GetPhyAddr(), a, r, rAlign);
+            CalcDbetaLessThanVL64VF((__ubuf__ DY_TYPE*)dy.GetPhyAddr(), (__ubuf__ float*)dbeta.GetPhyAddr(), a, r,
+                                    rAlign);
         } else {
-            CalcDbetaVF(
-                (__local_mem__ DY_TYPE*)dy.GetPhyAddr(), (__local_mem__ float*)dbeta.GetPhyAddr(),
-                (__local_mem__ float*)binaryAdd.GetPhyAddr(), a, r, rAlign);
+            CalcDbetaVF((__ubuf__ DY_TYPE*)dy.GetPhyAddr(), (__ubuf__ float*)dbeta.GetPhyAddr(),
+                        (__ubuf__ float*)binaryAdd.GetPhyAddr(), a, r, rAlign);
         }
     }
 
-    __aicore__ inline void CalcXhat(
-        LocalTensor<DY_TYPE>& x, LocalTensor<float>& mean, uint32_t a, uint32_t r, uint32_t rAlign)
+    __aicore__ inline void CalcXhat(LocalTensor<DY_TYPE>& x, LocalTensor<float>& mean, uint32_t a, uint32_t r,
+                                    uint32_t rAlign)
     {
         uint16_t VL = VECTOR_LENGTH / sizeof(float);
         uint16_t loopTimes = (r + VL - 1) / VL;
-        const __local_mem__ DY_TYPE* xSrcAddr = (__local_mem__ DY_TYPE*)x.GetPhyAddr();
-        const __local_mem__ float* xDstAddr = (const __local_mem__ float*)x.GetPhyAddr();
+        const __ubuf__ DY_TYPE* xSrcAddr = (__ubuf__ DY_TYPE*)x.GetPhyAddr();
+        const __ubuf__ float* xDstAddr = (const __ubuf__ float*)x.GetPhyAddr();
         if constexpr (IsSameType<DY_TYPE, half>::value || IsSameType<DY_TYPE, bfloat16_t>::value) {
             xSrcAddr += xBufElemNum_ / TWO;
         }
-        const __local_mem__ float* meanAddr = (__local_mem__ float*)mean.GetPhyAddr();
+        const __ubuf__ float* meanAddr = (__ubuf__ float*)mean.GetPhyAddr();
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<float> meanValue;
-            MicroAPI::MaskReg pregR;
-            MicroAPI::RegTensor<float> xValue;
-            MicroAPI::RegTensor<float> xHat;
+            Reg::RegTensor<float> meanValue;
+            Reg::MaskReg pregR;
+            Reg::RegTensor<float> xValue;
+            Reg::RegTensor<float> xHat;
             uint32_t sregMask;
 
             for (uint16_t i = 0; i < (uint16_t)a; i++) {
-                DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(meanValue, (__local_mem__ float*)(meanAddr) + i);
+                LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr) + i);
                 sregMask = (uint32_t)r;
                 for (uint16_t j = 0; j < loopTimes; j++) {
-                    pregR = MicroAPI::UpdateMask<float>(sregMask);
+                    pregR = Reg::UpdateMask<float>(sregMask);
                     LoadOneTensor<DY_TYPE>(xSrcAddr, xValue, pregR, i * rAlign + VL * j);
                     Sub(xHat, xValue, meanValue, pregR);
-                    DataCopy(((__local_mem__ float*)xDstAddr) + i * rAlign + VL * j, xHat, pregR);
+                    StoreAlign(((__ubuf__ float*)xDstAddr) + i * rAlign + VL * j, xHat, pregR);
                 }
             }
         }
     }
 
-    __aicore__ inline void CalcDgammaVF(
-        const __local_mem__ DY_TYPE* dyAddr, const __local_mem__ float* xhatAddr, const __local_mem__ float* rstdAddr,
-        const __local_mem__ float* dgammaAddr, const __local_mem__ float* binaryAdd, uint32_t a, uint32_t r,
-        uint32_t rAlign)
+    __aicore__ inline void CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ float* xhatAddr,
+                                        const __ubuf__ float* rstdAddr, const __ubuf__ float* dgammaAddr,
+                                        const __ubuf__ float* binaryAdd, uint32_t a, uint32_t r, uint32_t rAlign)
     {
         uint32_t binaryAddQuotientOffset = binaryAddQuotient_;
         int64_t binaryAddRemainder = r - binaryAddQuotient_;
@@ -350,183 +343,180 @@ public:
 
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<float> sum;
-            MicroAPI::RegTensor<float> dgamma;
-            MicroAPI::RegTensor<float> rstdValue;
+            Reg::RegTensor<float> sum;
+            Reg::RegTensor<float> dgamma;
+            Reg::RegTensor<float> rstdValue;
 
-            MicroAPI::RegTensor<float> binaryAddQ1;
-            MicroAPI::RegTensor<float> binaryAddR1;
-            MicroAPI::RegTensor<float> binaryAddQ2;
-            MicroAPI::RegTensor<float> binaryAddR2;
-            MicroAPI::RegTensor<float> binaryAddRes;
-            MicroAPI::RegTensor<float> vlSum;
+            Reg::RegTensor<float> binaryAddQ1;
+            Reg::RegTensor<float> binaryAddR1;
+            Reg::RegTensor<float> binaryAddQ2;
+            Reg::RegTensor<float> binaryAddR2;
+            Reg::RegTensor<float> binaryAddRes;
+            Reg::RegTensor<float> vlSum;
 
-            MicroAPI::MaskReg pregMain = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg pregMerge = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
+            Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+            Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             for (uint16_t k = 0; k < static_cast<uint16_t>(a); k++) {
                 uint32_t aOffset = k * rAlign;
                 uint32_t sreg0 = binaryAddRemainder;
-                DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float *)(rstdAddr) + k);
+                LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr) + k);
                 for (uint16_t i = 0; i < remainderGeneral; i++) {
-                    MicroAPI::MaskReg pregLoop = MicroAPI::UpdateMask<float>(sreg0);
+                    Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
                     LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, aOffset + i * VL_FP32);
-                    LoadOneTensor<DY_TYPE>(
-                        dyAddr, binaryAddR1, pregLoop, aOffset + i * VL_FP32 + binaryAddQuotientOffset);
+                    LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop,
+                                           aOffset + i * VL_FP32 + binaryAddQuotientOffset);
 
-                    DataCopy(binaryAddQ2, (__local_mem__ float*)(xhatAddr) + aOffset + i * VL_FP32);
-                    DataCopy(
-                        binaryAddR2,
-                        (__local_mem__ float*)(xhatAddr) + aOffset + i * VL_FP32 + binaryAddQuotientOffset);
+                    LoadAlign(binaryAddQ2, (__ubuf__ float*)(xhatAddr) + aOffset + i * VL_FP32);
+                    LoadAlign(binaryAddR2,
+                              (__ubuf__ float*)(xhatAddr) + aOffset + i * VL_FP32 + binaryAddQuotientOffset);
                     Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
-                    Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
-                    Mul(binaryAddR1, binaryAddR1, binaryAddR2, pregLoop);
-                    Mul(binaryAddR1, binaryAddR1, rstdValue, pregLoop);
-                    Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregLoop);
-                    ReduceSum(vlSum, binaryAddQ1, pregMain);
-                    DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        (__local_mem__ float*)binaryAdd + i, vlSum, pregMerge);
+                    // MulAddDst 单次舍入（本循环掩码恒满，ZEROING 无损）
+                    MulAddDst(binaryAddQ1, binaryAddR1, binaryAddR2, pregLoop);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                    StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
+                                                                              pregMerge);
                 }
 
-                MicroAPI::MaskReg pregLoop = MicroAPI::UpdateMask<float>(sreg0);
+                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
                 LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, aOffset + remainderGeneral * VL_FP32);
-                LoadOneTensor<DY_TYPE>(
-                    dyAddr, binaryAddR1, pregLoop, aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
+                LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop,
+                                       aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
 
-                DataCopy(binaryAddQ2, (__local_mem__ float*)(xhatAddr) + aOffset + remainderGeneral * VL_FP32);
-                DataCopy(
-                    binaryAddR2,
-                    (__local_mem__ float*)(xhatAddr) + aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
+                LoadAlign(binaryAddQ2, (__ubuf__ float*)(xhatAddr) + aOffset + remainderGeneral * VL_FP32);
+                LoadAlign(binaryAddR2,
+                          (__ubuf__ float*)(xhatAddr) + aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
                 Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
-                Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
-                Mul(binaryAddR1, binaryAddR1, binaryAddR2, pregLoop);
-                Mul(binaryAddR1, binaryAddR1, rstdValue, pregLoop);
-                Add(binaryAddRes, binaryAddQ1, binaryAddR1, pregLoop);
+                // 余段元素乘加 MulAddDst 单次舍入。末向量掩码可能部分有效而
+                // MulAddDst 仅支持 ZEROING, 先 Move 将商段积带入 dst, 掩码外由 Select 从 Q1 恢复
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddRes, binaryAddQ1, pregLoop);
+                MulAddDst(binaryAddRes, binaryAddR1, binaryAddR2, pregLoop);
                 Select(binaryAddRes, binaryAddRes, binaryAddQ1, pregLoop);
-                ReduceSum(vlSum, binaryAddRes, pregMain);
-                DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    (__local_mem__ float*)binaryAdd + remainderGeneral, vlSum, pregMerge);
+                Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddRes, pregMain);
+                StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + remainderGeneral,
+                                                                          vlSum, pregMerge);
 
                 for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-                    LoadOneTensor<DY_TYPE>(
-                        dyAddr, binaryAddQ1, pregMain, aOffset + (i + binaryAddRemainderLoop) * VL_FP32);
-                    DataCopy(
-                        binaryAddQ2,
-                        (__local_mem__ float*)(xhatAddr) + aOffset + (i + binaryAddRemainderLoop) * VL_FP32);
+                    LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain,
+                                           aOffset + (i + binaryAddRemainderLoop) * VL_FP32);
+                    LoadAlign(binaryAddQ2,
+                              (__ubuf__ float*)(xhatAddr) + aOffset + (i + binaryAddRemainderLoop) * VL_FP32);
+                    // dgamma 先归约后乘 rstd（段内不乘，归约完成后统一乘一次）
                     Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
-                    Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
-                    ReduceSum(vlSum, binaryAddQ1, pregMain);
-                    DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        (__local_mem__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                    StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
                 }
-                MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+                Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                 uint16_t curBinaryAddLoop = binaryAddLoop;
                 for (uint16_t i = 0; i < binaryAddKLoop; i++) {
                     curBinaryAddLoop = curBinaryAddLoop / TWO;
                     for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-                        DataCopy(binaryAddQ1, (__local_mem__ float*)(binaryAdd) + j * VL_FP32);
-                        DataCopy(binaryAddR1, (__local_mem__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+                        LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
+                        LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
                         Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-                        DataCopy(((__local_mem__ float*)binaryAdd) + j * VL_FP32, binaryAddQ1, pregMain);
+                        StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ1, pregMain);
                     }
-                    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+                    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                 }
                 uint32_t sreg2 = binaryAddLastNum_;
-                MicroAPI::MaskReg pregLast = MicroAPI::UpdateMask<float>(sreg2);
-                DataCopy(sum, (__local_mem__ float*)(binaryAdd));
-                ReduceSum(dgamma, sum, pregLast);
-                DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    ((__local_mem__ float*)dgammaAddr) + k, dgamma, pregMerge);
-                MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
+                Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
+                LoadAlign(sum, (__ubuf__ float*)(binaryAdd));
+                Reduce<AscendC::Reg::ReduceType::SUM>(dgamma, sum, pregLast);
+                Mul(dgamma, dgamma, rstdValue,
+                    pregMerge); // dgamma 先归约后乘 rstd（段内不乘，归约完成后统一乘一次）
+                StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + k, dgamma,
+                                                                          pregMerge);
+                Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
             }
         }
     }
 
-    __aicore__ inline void CalcDgammaLessThanVL64VF(
-        const __local_mem__ DY_TYPE* dyAddr, const __local_mem__ float* xhatAddr, const __local_mem__ float* rstdAddr,
-        const __local_mem__ float* dgammaAddr, uint32_t a, uint32_t r, uint32_t rAlign)
+    __aicore__ inline void CalcDgammaLessThanVL64VF(const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ float* xhatAddr,
+                                                    const __ubuf__ float* rstdAddr, const __ubuf__ float* dgammaAddr,
+                                                    uint32_t a, uint32_t r, uint32_t rAlign)
     {
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<float> x;
-            MicroAPI::RegTensor<float> y;
-            MicroAPI::RegTensor<float> sum;
-            MicroAPI::RegTensor<float> rstdValue;
+            Reg::RegTensor<float> x;
+            Reg::RegTensor<float> y;
+            Reg::RegTensor<float> sum;
+            Reg::RegTensor<float> rstdValue;
 
-            MicroAPI::MaskReg pregMain = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg pregMerge = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
+            Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             for (uint16_t k = 0; k < static_cast<uint16_t>(a); k++) {
                 uint32_t aOffset = k * rAlign;
                 uint32_t sreg0 = r;
-                MicroAPI::MaskReg pregLoop = MicroAPI::UpdateMask<float>(sreg0);
+                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
                 LoadOneTensor<DY_TYPE>(dyAddr, y, pregLoop, aOffset);
-                DataCopy(x, (__local_mem__ float*)(xhatAddr) + aOffset);
-                DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float *)(rstdAddr) + k);
+                LoadAlign(x, (__ubuf__ float*)(xhatAddr) + aOffset);
+                LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr) + k);
                 Mul(x, y, x, pregLoop);
-                Mul(x, x, rstdValue, pregLoop);
-                ReduceSum(sum, x, pregLoop);
-                DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    ((__local_mem__ float*)dgammaAddr) + k, sum, pregMerge);
+                // dgamma 先归约后乘 rstd（段内不乘，归约完成后统一乘一次）
+                Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
+                Mul(sum, sum, rstdValue, pregMerge);
+                StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + k, sum,
+                                                                          pregMerge);
             }
         }
     }
 
-    __aicore__ inline void CalcDgamma(
-        LocalTensor<DY_TYPE>& dy, LocalTensor<DY_TYPE>& xhat, LocalTensor<float>& rstd, LocalTensor<float>& dgamma,
-        LocalTensor<float>& binaryAdd, uint32_t a, uint32_t r, uint32_t rAlign)
+    __aicore__ inline void CalcDgamma(LocalTensor<DY_TYPE>& dy, LocalTensor<DY_TYPE>& xhat, LocalTensor<float>& rstd,
+                                      LocalTensor<float>& dgamma, LocalTensor<float>& binaryAdd, uint32_t a, uint32_t r,
+                                      uint32_t rAlign)
     {
         if (r <= VL_FP32) {
-            CalcDgammaLessThanVL64VF(
-                (__local_mem__ DY_TYPE*)dy.GetPhyAddr(), (__local_mem__ float*)xhat.GetPhyAddr(),
-                (__local_mem__ float*)rstd.GetPhyAddr(), (__local_mem__ float*)dgamma.GetPhyAddr(), a, r, rAlign);
+            CalcDgammaLessThanVL64VF((__ubuf__ DY_TYPE*)dy.GetPhyAddr(), (__ubuf__ float*)xhat.GetPhyAddr(),
+                                     (__ubuf__ float*)rstd.GetPhyAddr(), (__ubuf__ float*)dgamma.GetPhyAddr(), a, r,
+                                     rAlign);
         } else {
-            CalcDgammaVF(
-                (__local_mem__ DY_TYPE*)dy.GetPhyAddr(), (__local_mem__ float*)xhat.GetPhyAddr(),
-                (__local_mem__ float*)rstd.GetPhyAddr(), (__local_mem__ float*)dgamma.GetPhyAddr(),
-                (__local_mem__ float*)binaryAdd.GetPhyAddr(), a, r, rAlign);
+            CalcDgammaVF((__ubuf__ DY_TYPE*)dy.GetPhyAddr(), (__ubuf__ float*)xhat.GetPhyAddr(),
+                         (__ubuf__ float*)rstd.GetPhyAddr(), (__ubuf__ float*)dgamma.GetPhyAddr(),
+                         (__ubuf__ float*)binaryAdd.GetPhyAddr(), a, r, rAlign);
         }
     }
 
-    __aicore__ inline void CalcDx(
-        LocalTensor<DY_TYPE>& xhat, LocalTensor<DY_TYPE>& dy, LocalTensor<float> rstd, LocalTensor<WEIGHT_TYPE>& gamma,
-        LocalTensor<float>& dgamma, LocalTensor<float>& dbeta, uint32_t a, uint32_t r, uint32_t rAlign)
+    __aicore__ inline void CalcDx(LocalTensor<DY_TYPE>& xhat, LocalTensor<DY_TYPE>& dy, LocalTensor<float> rstd,
+                                  LocalTensor<WEIGHT_TYPE>& gamma, LocalTensor<float>& dgamma,
+                                  LocalTensor<float>& dbeta, uint32_t a, uint32_t r, uint32_t rAlign)
     {
-        __local_mem__ DY_TYPE* xhatAddr = (__local_mem__ DY_TYPE*)xhat.GetPhyAddr();
-        __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dy.GetPhyAddr();
-        __local_mem__ float* rstdAddr = (__local_mem__ float*)rstd.GetPhyAddr();
-        __local_mem__ WEIGHT_TYPE* gammaAddr = (__local_mem__ WEIGHT_TYPE*)gamma.GetPhyAddr();
-        __local_mem__ float* dgammaAddr = (__local_mem__ float*)dgamma.GetPhyAddr();
-        __local_mem__ float* dbetaAddr = (__local_mem__ float*)dbeta.GetPhyAddr();
+        __ubuf__ DY_TYPE* xhatAddr = (__ubuf__ DY_TYPE*)xhat.GetPhyAddr();
+        __ubuf__ DY_TYPE* dyAddr = (__ubuf__ DY_TYPE*)dy.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstd.GetPhyAddr();
+        __ubuf__ WEIGHT_TYPE* gammaAddr = (__ubuf__ WEIGHT_TYPE*)gamma.GetPhyAddr();
+        __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgamma.GetPhyAddr();
+        __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbeta.GetPhyAddr();
 
         uint16_t VL = VECTOR_LENGTH / sizeof(float);
         uint16_t loopTimes = (r + VL - 1) / VL;
         float hRecipValue = 1.0f / (float)r;
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<float> rstdValue, gammaValue;
-            MicroAPI::RegTensor<float> dx, dgammaValue, dbetaValue;
-            MicroAPI::RegTensor<float> gammaMulSubDy, divH, subDy;
-            MicroAPI::MaskReg pregR;
-            MicroAPI::RegTensor<float> dy, xhat;
-            MicroAPI::RegTensor<float> mulRstd, mulDgamma, addDbeta;
-            MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg pregMerge = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
+            Reg::RegTensor<float> rstdValue, gammaValue;
+            Reg::RegTensor<float> dx, dgammaValue, dbetaValue;
+            Reg::RegTensor<float> mulRstd, mulDgamma, addDbeta, divH, subDy, gradScale;
+            Reg::MaskReg pregR;
+            Reg::RegTensor<float> dy, xhat;
+            Reg::MaskReg preg = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+            Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             for (uint16_t i = 0; i < (uint16_t)a; i++) {
-                DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float*)(rstdAddr) + i);
-                DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(dgammaValue, (__local_mem__ float*)(dgammaAddr) + i);
-                DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(dbetaValue, (__local_mem__ float*)(dbetaAddr) + i);
+                LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr) + i);
+                LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)(dgammaAddr) + i);
+                LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue, (__ubuf__ float*)(dbetaAddr) + i);
                 LoadOneElement<WEIGHT_TYPE>(gammaAddr, gammaValue, preg, i);
+                // 预合并 grad_scale = rstd * gamma（j 循环外每通道一次）
+                Mul(gradScale, rstdValue, gammaValue, preg);
                 uint32_t sregMask = (uint32_t)r;
                 for (uint16_t j = 0; j < loopTimes; j++) {
-                    pregR = MicroAPI::UpdateMask<float>(sregMask);
-                    DataCopy(xhat, (__local_mem__ float*)(xhatAddr) + i * rAlign + VL * j);
+                    pregR = Reg::UpdateMask<float>(sregMask);
+                    LoadAlign(xhat, (__ubuf__ float*)(xhatAddr) + i * rAlign + VL * j);
                     LoadOneTensor<DY_TYPE>(dyAddr, dy, pregR, i * rAlign + VL * j);
+                    // dx = (dy − ((x̂·dgamma + dbeta)·(1/N))) · grad_scale
                     Mul(mulRstd, xhat, rstdValue, pregR);
                     Mul(mulDgamma, mulRstd, dgammaValue, pregR);
                     Add(addDbeta, mulDgamma, dbetaValue, preg);
                     Muls(divH, addDbeta, hRecipValue, pregR);
                     Sub(subDy, dy, divH, pregR);
-                    Mul(gammaMulSubDy, gammaValue, subDy, pregR);
-                    Mul(dx, rstdValue, gammaMulSubDy, pregR);
+                    Mul(dx, subDy, gradScale, pregR);
                     StoreOneTensor<DY_TYPE>(xhatAddr, dx, pregR, i * rAlign + VL * j);
                 }
                 if constexpr (IsSameType<WEIGHT_TYPE, half>::value || IsSameType<WEIGHT_TYPE, bfloat16_t>::value) {
@@ -537,24 +527,15 @@ public:
         }
     }
 
-    __aicore__ inline void CopyOutDx(LocalTensor<DY_TYPE>& dx, uint64_t offset, uint32_t a)
+    __aicore__ inline void CopyOutDx(LocalTensor<DY_TYPE>& dx, int64_t offset, uint32_t a)
     {
-        CopyOutRAR(dx, dxGm_, offset, a);
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
+            CopyOutRAR(dx, dxGm_, offset, a);
+        }
     }
 
-    __aicore__ inline void CopyOutDgamma(LocalTensor<WEIGHT_TYPE>& dgamma, uint64_t meanOffset, uint32_t a)
-    {
-        CopyOutA(dgamma, dgammaGm_, meanOffset, a);
-    }
-
-    __aicore__ inline void CopyOutDbeta(LocalTensor<WEIGHT_TYPE>& dbeta, uint64_t meanOffset, uint32_t a)
-    {
-        CopyOutA(dbeta, dbetaGm_, meanOffset, a);
-    }
-
-    __aicore__ inline void CopyInRAR(
-        LocalTensor<DY_TYPE>& localTensor, GlobalTensor<DY_TYPE>& globalTensor, uint64_t localOffset,
-        uint64_t globalOffset, uint64_t a)
+    __aicore__ inline void CopyInRAR(LocalTensor<DY_TYPE>& localTensor, GlobalTensor<DY_TYPE>& globalTensor,
+                                     uint64_t localOffset, int64_t globalOffset, uint64_t a)
     {
         // RAR -> AR，R轴通过Compact Mode补pad到block对齐。
         LoopModeParams loopParams;
@@ -574,32 +555,16 @@ public:
         DataCopyExtParams copyInParams;
         copyInParams.blockCount = r1Dim_;
         copyInParams.blockLen = r0Dim_ * sizeof(DY_TYPE);
-        copyInParams.srcStride = (aDim_ - 1) * r0Dim_ * sizeof(DY_TYPE);
+        copyInParams.srcStride = (static_cast<int64_t>(aDim_) - 1) * r0Dim_ * static_cast<int64_t>(sizeof(DY_TYPE));
         copyInParams.dstStride = 0;
-        DataCopyPad<DY_TYPE, PaddingMode::Compact>(
-            localTensor[localOffset], globalTensor[globalOffset], copyInParams, dataCopyPadExtParams);
+        DataCopyPad<DY_TYPE, PaddingMode::Compact>(localTensor[localOffset],
+                                                   globalTensor[static_cast<uint64_t>(globalOffset)], copyInParams,
+                                                   dataCopyPadExtParams);
         ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     }
 
-    template <typename U>
-    __aicore__ inline void CopyInA(
-        LocalTensor<U>& localTensor, GlobalTensor<U>& globalTensor, uint64_t offset, uint64_t a)
-    {
-        DataCopyPadExtParams<U> dataCopyPadExtParams;
-        dataCopyPadExtParams.isPad = false;
-        dataCopyPadExtParams.leftPadding = 0;
-        dataCopyPadExtParams.rightPadding = 0;
-        dataCopyPadExtParams.paddingValue = 0;
-        DataCopyExtParams copyInParams;
-        copyInParams.blockCount = 1;
-        copyInParams.blockLen = a * sizeof(U);
-        copyInParams.srcStride = 0;
-        copyInParams.dstStride = 0;
-        DataCopyPad<U, PaddingMode::Compact>(localTensor, globalTensor[offset], copyInParams, dataCopyPadExtParams);
-    }
-
-    __aicore__ inline void CopyOutRAR(
-        LocalTensor<DY_TYPE>& localTensor, GlobalTensor<DY_TYPE>& globalTensor, uint64_t offset, uint64_t a)
+    __aicore__ inline void CopyOutRAR(LocalTensor<DY_TYPE>& localTensor, GlobalTensor<DY_TYPE>& globalTensor,
+                                      int64_t offset, uint64_t a)
     {
         // AR -> RAR
         LoopModeParams loopParams;
@@ -615,20 +580,10 @@ public:
         copyOutParams.blockCount = r1Dim_;
         copyOutParams.blockLen = r0Dim_ * sizeof(DY_TYPE);
         copyOutParams.srcStride = 0;
-        copyOutParams.dstStride = (aDim_ - 1) * r0Dim_ * sizeof(DY_TYPE);
-        DataCopyPad<DY_TYPE, PaddingMode::Compact>(globalTensor[offset], localTensor, copyOutParams);
+        copyOutParams.dstStride = (static_cast<int64_t>(aDim_) - 1) * r0Dim_ * static_cast<int64_t>(sizeof(DY_TYPE));
+        DataCopyPad<DY_TYPE, PaddingMode::Compact>(globalTensor[static_cast<uint64_t>(offset)], localTensor,
+                                                   copyOutParams);
         ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
-    }
-
-    __aicore__ inline void CopyOutA(
-        LocalTensor<WEIGHT_TYPE>& localTensor, GlobalTensor<WEIGHT_TYPE>& globalTensor, uint64_t offset, uint64_t a)
-    {
-        DataCopyExtParams copyOutParams;
-        copyOutParams.blockCount = 1;
-        copyOutParams.blockLen = a * sizeof(WEIGHT_TYPE);
-        copyOutParams.srcStride = 0;
-        copyOutParams.dstStride = 0;
-        DataCopyPad<WEIGHT_TYPE, PaddingMode::Compact>(globalTensor[offset], localTensor, copyOutParams);
     }
 
 private:
@@ -660,7 +615,7 @@ private:
     uint32_t aDimPerCore_;
     uint32_t aTailCoreNum_;
     uint32_t aDimTail_;
-    uint32_t gmOffset_;
+    int64_t gmOffset_;
     uint32_t aDimPerLoop_;
     uint32_t aDimLoopNum_;
     uint32_t aDimLoopTail_;

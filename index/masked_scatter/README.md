@@ -4,12 +4,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×   |
+| <term>Ascend 950PR&950DT系列产品</term>                          |    √  |
+| <term>Atlas A3系列产品</term>    |    √     |
+| <term>Atlas A2系列产品</term>     |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×   |
 
 ## 功能说明
 
@@ -17,7 +17,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../docs/zh/context/两段式接口.md)，必须先调用“aclnnInplaceMaskedScatterGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnInplaceMaskedScatter”接口执行计算。
+每个算子分为[两段式接口](../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnInplaceMaskedScatterGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnInplaceMaskedScatter”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
@@ -75,8 +75,8 @@ aclnnStatus aclnnInplaceMaskedScatter(
         <td>mask</td>
         <td>输入</td>
         <td>输入Tensor。</td>
-        <td>shape不能大于selfRef，且需要和selfRef满足<a href="../../docs/zh/context/broadcast关系.md">broadcast关系</a>。</td>
-        <td>BOOL、UINT8</td>
+        <td>shape不能大于selfRef，且需要和selfRef满足<a href="../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</td>
+        <td>BOOL</td>
         <td>ND</td>
         <td>-</td>
         <td>-</td>
@@ -85,7 +85,7 @@ aclnnStatus aclnnInplaceMaskedScatter(
         <td>source</td>
         <td>输入</td>
         <td>输入Tensor。</td>
-        <td>元素数量需要大于等于mask中元素为true的数量。</td>
+        <td>source元素数量需要由调用方保证大于等于mask广播到selfRef的shape后值为true的元素数量，接口不校验该约束；不满足时不保证计算结果的正确性，也不保证返回错误码。</td>
         <td>与selfRef相同</td>
         <td>ND</td>
         <td>-</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnInplaceMaskedScatter(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
@@ -192,7 +192,7 @@ aclnnStatus aclnnInplaceMaskedScatter(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 

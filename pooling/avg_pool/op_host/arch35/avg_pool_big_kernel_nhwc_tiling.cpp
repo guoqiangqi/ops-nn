@@ -17,6 +17,7 @@
 #include "util/math_util.h"
 #include "platform_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 #include "avg_pool_big_kernel_nhwc_tiling.h"
 #include "pooling/avg_pool_v2/op_host/arch35/avg_pool_v2_common_tiling.h"
 
@@ -42,41 +43,34 @@ bool AvgPoolCommonNHWCBigKernelTiling::IsCapable()
     if (inputData_.inputFormat != ge::Format::FORMAT_NHWC) {
         return false;
     }
-    if (inputData_.batches * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] 
-            < static_cast<int64_t>(totalCoreNum_ * DIGIT_TWO)) {
+    if (inputData_.batches * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] <
+        static_cast<int64_t>(totalCoreNum_ * DIGIT_TWO)) {
         return true;
     }
-    if (inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] *
-        inputData_.channels * inputData_.dtypeSize < MIN_KERNEL) {
+    if (Ops::NN::OpTiling::IsSimtSupported(context_) &&
+        inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] * inputData_.channels * inputData_.dtypeSize <
+            MIN_KERNEL) {
         return false;
     }
     return true;
 }
 
-ge::graphStatus AvgPoolCommonNHWCBigKernelTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus AvgPoolCommonNHWCBigKernelTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus AvgPoolCommonNHWCBigKernelTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
+    currentWorkspace[0] = 0; // 模板均不读写 workspace，显式置 0
 
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AvgPoolCommonNHWCBigKernelTiling::GetTilingKey() const
-{
-    return AVG_POOL_TILING_KEY_BIG_KERNEL_NHWC;
-}
- 
+uint64_t AvgPoolCommonNHWCBigKernelTiling::GetTilingKey() const { return AVG_POOL_TILING_KEY_BIG_KERNEL_NHWC; }
+
 void AvgPoolCommonNHWCBigKernelTiling::DoUBTiling()
 {
-    totalIdx_ = inputData_.batches * inputData_.outShape[H_DIM] *
-        inputData_.outShape[W_DIM];
+    totalIdx_ = inputData_.batches * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM];
     // coreNum已在tiling_base中校验过非0
     blockFactor_ = totalIdx_ / static_cast<int64_t>(totalCoreNum_);
     blockTail_ = totalIdx_ % static_cast<int64_t>(totalCoreNum_);
@@ -92,10 +86,9 @@ void AvgPoolCommonNHWCBigKernelTiling::DoUBTiling()
     if (channelAlign > oneOutChannelAlign) {
         oneOutChannelAlign = Ops::Base::CeilAlign(channelAlign, vRegSize);
     }
-    const int64_t sumBufferSize = (inputData_.dtypeSize == BYTE_NUM_TWO) ?
-        oneOutChannelAlign * DIGIT_TWO : 0;
-    if ((inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] * channelAlign +
-        oneOutChannelAlign + sumBufferSize) <= ubAvailable) {
+    const int64_t sumBufferSize = (inputData_.dtypeSize == BYTE_NUM_TWO) ? oneOutChannelAlign * DIGIT_TWO : 0;
+    if ((inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] * channelAlign + oneOutChannelAlign +
+         sumBufferSize) <= ubAvailable) {
         inUbSize_ = inputData_.kernelSize[H_DIM] * inputData_.kernelSize[W_DIM] * channelAlign;
         outUbSize_ = oneOutChannelAlign;
         tilingMode_ = NO_SPLIT_KERNEL;
@@ -119,8 +112,8 @@ void AvgPoolCommonNHWCBigKernelTiling::DoUBTiling()
 
 void AvgPoolCommonNHWCBigKernelTiling::SetTilingData()
 {
-    AvgPool::AvgPoolBigKernelNhwcTilingData* tilingData =
-        context_->GetTilingData<AvgPool::AvgPoolBigKernelNhwcTilingData>();
+    AvgPool::AvgPoolBigKernelNhwcTilingData*
+        tilingData = context_->GetTilingData<AvgPool::AvgPoolBigKernelNhwcTilingData>();
     tilingData->hInDim = inputData_.inputShape[H_DIM];
     tilingData->wInDim = inputData_.inputShape[W_DIM];
     tilingData->hOutDim = inputData_.outShape[H_DIM];
@@ -162,8 +155,8 @@ ge::graphStatus AvgPoolCommonNHWCBigKernelTiling::PostTiling()
 
 void AvgPoolCommonNHWCBigKernelTiling::DumpTilingInfo()
 {
-    AvgPool::AvgPoolBigKernelNhwcTilingData* tilingData =
-        context_->GetTilingData<AvgPool::AvgPoolBigKernelNhwcTilingData>();
+    AvgPool::AvgPoolBigKernelNhwcTilingData*
+        tilingData = context_->GetTilingData<AvgPool::AvgPoolBigKernelNhwcTilingData>();
     std::ostringstream str;
     str << " hInDim:" << tilingData->hInDim;
     str << " wInDim:" << tilingData->wInDim;
@@ -217,4 +210,4 @@ ge::graphStatus AvgPoolV2NHWCBigKernelTiling::GetShapeAttrsInfo()
 REGISTER_TILING_TEMPLATE("AvgPool", AvgPoolNHWCBigKernelTiling, 4);
 REGISTER_TILING_TEMPLATE("AvgPoolV2", AvgPoolV2NHWCBigKernelTiling, 4);
 
-}  // namespace optiling
+} // namespace optiling

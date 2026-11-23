@@ -60,10 +60,13 @@ static ge::graphStatus InferShape4AddRmsNormCast(gert::InferShapeContext* contex
         OP_LOGD(context, "End to do InferShape4AddRmsNormCast with unknown rank.");
         return GRAPH_SUCCESS;
     }
- 
-    OP_CHECK_IF(
-        xDimNum < gammaDimNum, OP_LOGE(context, "x dim num should not be smaller than gamma dim num."),
-        return GRAPH_FAILED);
+
+    OP_CHECK_IF(xDimNum < gammaDimNum,
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context->GetNodeName(), "x1,gamma",
+                    std::to_string(xDimNum) + "D" + ", " + std::to_string(gammaDimNum) + "D",
+                    "The rank of x1 must be at least the rank of gamma"),
+                return GRAPH_FAILED);
 
     rstdShape->SetDimNum(xDimNum);
     for (size_t i = 0; i < xDimNum; i++) {

@@ -14,7 +14,8 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
+#include "util/shape_util.h"
 
 using namespace Ops::Base;
 using namespace ge;
@@ -25,7 +26,8 @@ constexpr size_t output_mean_index = 1;
 constexpr size_t output_var_index = 2;
 constexpr size_t attr_begin_norm_axis_index = 0;
 
-static graphStatus InferShape4LayerNorm(gert::InferShapeContext* context) {
+static graphStatus InferShape4LayerNorm(gert::InferShapeContext* context)
+{
     OP_LOGD(context->GetNodeName(), "Begin to do InferShape4LayerNorm.");
 
     const gert::Shape* x_shape = context->GetInputShape(input_x_index);
@@ -37,6 +39,17 @@ static graphStatus InferShape4LayerNorm(gert::InferShapeContext* context) {
     gert::Shape* var_shape = context->GetOutputShape(output_var_index);
     OP_CHECK_NULL_WITH_CONTEXT(context, var_shape);
 
+    // 动态 rank（-2 / UNKNOWN_RANK）：x 的秩未知时 GetDimNum() 只会取到 1（{-2} 标记的存储形态），
+    // 后续按 x 秩推导 mean/var 会得到与 y 矛盾的 [1]。def 已声明 DynamicRankSupportFlag(true)，
+    // 此处显式把三个输出都置为未知秩。
+    if (Ops::Base::IsUnknownRank(*x_shape)) {
+        Ops::Base::SetUnknownRank(*y_shape);
+        Ops::Base::SetUnknownRank(*mean_shape);
+        Ops::Base::SetUnknownRank(*var_shape);
+        OP_LOGD(context->GetNodeName(), "x is unknown rank, set all outputs to unknown rank");
+        return GRAPH_SUCCESS;
+    }
+
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* begin_norm_axis_ptr = attrs->GetAttrPointer<int64_t>(attr_begin_norm_axis_index);
@@ -44,14 +57,13 @@ static graphStatus InferShape4LayerNorm(gert::InferShapeContext* context) {
 
     OP_CHECK_IF(
         !Ops::Nn::IsDimValid(x_shape->GetDimNum(), *begin_norm_axis_ptr),
-        OP_LOGE(
-            context->GetNodeName(), "%s",
-            Ops::Nn::GenInvalidDimMsg("begin_norm_axis", x_shape->GetDimNum(), *begin_norm_axis_ptr).c_str()),
+        OP_LOGE(context->GetNodeName(), "%s",
+                Ops::Nn::GenInvalidDimMsg("begin_norm_axis", x_shape->GetDimNum(), *begin_norm_axis_ptr).c_str()),
         return GRAPH_FAILED);
 
-    int64_t begin_norm_axis_val =
-        *begin_norm_axis_ptr < 0 ? *begin_norm_axis_ptr + static_cast<int64_t>(x_shape->GetDimNum())
-                                 : *begin_norm_axis_ptr;
+    int64_t begin_norm_axis_val = *begin_norm_axis_ptr < 0 ?
+                                      *begin_norm_axis_ptr + static_cast<int64_t>(x_shape->GetDimNum()) :
+                                      *begin_norm_axis_ptr;
 
     *y_shape = *x_shape;
     mean_shape->SetDimNum(x_shape->GetDimNum());
@@ -72,4 +84,4 @@ static graphStatus InferShape4LayerNorm(gert::InferShapeContext* context) {
 }
 
 IMPL_OP_INFERSHAPE(LayerNorm).InferShape(InferShape4LayerNorm);
-}  // namespace ops
+} // namespace ops

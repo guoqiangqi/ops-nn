@@ -2,18 +2,28 @@
 
 ## 产品支持情况
 
-| 产品                                                         |  是否支持   |
-| :----------------------------------------------------------- |:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×    |
-| <term>Atlas 推理系列产品</term>                             |    ×    |
-| <term>Atlas 训练系列产品</term>                              |    ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：完成张量x1与张量x2的矩阵乘计算。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的数列进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
+- 接口功能：完成张量x1与张量x2的矩阵乘计算。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的数组进行变更。permX1、permX2 分别给出逻辑 [B,M,K]、[B,K,N] 各轴在输入视图中的位置，其取值是轴索引，不是维度大小。
 
 - 示例：
   - x1的shape是(B, M, K)，x2的shape是(B, K, N)，scale为None，batchSplitFactor等于1时，计算输出out的shape是(M, B, N)。
@@ -22,7 +32,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnTransposeBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeBatchMatMul”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnTransposeBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeBatchMatMul”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(
@@ -81,7 +91,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>表示矩阵乘的第一个矩阵。</td>
         <td>
           <ul>
-            <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+            <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>数据类型支持BFLOAT16、FLOAT16、FLOAT32。</li>
             <li>不支持输入x1,x2分别为BFLOAT16和FLOAT16的数据类型推导。</li>
             <li>不支持输入x1,x2分别为BFLOAT16和FLOAT32的数据类型推导。</li>
@@ -98,7 +108,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>表示矩阵乘的第二个矩阵。</td>
         <td>
         <ul>
-            <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+            <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>x2的Reduce维度需要与x1的Reduce维度大小相等。</li>
             <li>数据类型支持BFLOAT16、FLOAT16、FLOAT32。</li>
             <li>不支持输入x1,x2分别为BFLOAT16和FLOAT16的数据类型推导。</li>
@@ -112,25 +122,25 @@ aclnnStatus aclnnTransposeBatchMatMul(
       </tr>
       <tr>
         <td>bias</td>
-        <td>输入</td>
+        <td>可选输入</td>
         <td>表示矩阵乘的偏置矩阵。</td>
         <td>
         <ul>
-            <li>预留参数，当前暂不支持。</li>
+            <li>不使用时传入空指针，具体支持情况参见<a href="#约束说明">约束说明</a>。</li>
         </ul>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
-        <td>-</td>
-        <td>-</td>
+        <td>ND</td>
+        <td>1 / 2</td>
         <td>-</td>
       </tr>
       <tr>
       <td>scale</td>
         <td>可选输入</td>
-        <td>表示输出矩阵的量化系数，可在输入为FLOAT16且输出为INT8时使能。</td>
+        <td>表示输出矩阵的量化系数，可在输入为FLOAT16且输出为INT8时开启，需要配合aclnnTransQuantParamV2接口完成FLOAT32到UINT64/INT64的转换。</td>
         <td>
         <ul>
-            <li>shape仅支持一维且需要满足等于[b*n]。</li>
+            <li>shape仅支持一维且需要等于[b*n]。</li>
         </ul>
         </td>
         <td>INT64、UINT64</td>
@@ -144,7 +154,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>表示矩阵乘的第一个矩阵的转置序列，host侧的aclIntArray。</td>
         <td>
         <ul>
-          <li> 支持[0, 1, 2]、[1, 0, 2]。</li>
+          <li>支持[0, 1, 2]、[1, 0, 2]、[0, 2, 1]，具体支持情况参见<a href="#约束说明">约束说明</a>。</li>
         </ul>
         </td>
         <td>INT64</td>
@@ -158,7 +168,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>表示矩阵乘的第二个矩阵的转置序列，host侧的aclIntArray。</td>
         <td>
         <ul>
-          <li> 支持[0, 1, 2]、[0, 2, 1]。</li>
+          <li>支持[0, 1, 2]、[0, 2, 1]、[1, 0, 2]、[1, 2, 0]，具体支持情况参见<a href="#约束说明">约束说明</a>。</li>
         </ul>
         </td>
         <td>INT64</td>
@@ -172,7 +182,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>表示矩阵乘输出矩阵的转置序列，host侧的aclIntArray。</td>
         <td>
         <ul>
-            <li>支持[1, 0, 2]。</li>
+            <li>支持[1, 0, 2]、[0, 1, 2]，具体支持情况参见<a href="#约束说明">约束说明</a>。</li>
         </ul>
         </td>
         <td>INT64</td>
@@ -201,7 +211,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>用于指定矩阵乘输出矩阵中B维的切分大小，Host侧的整型。</td>
         <td>
         <ul>
-          <li>取值范围为[1, B]且能被B整除。</li>
+          <li>取值范围为[1, B]且B能被batchSplitFactor整除。</li>
           <li>当scale不为空时，batchSplitFactor只能等于1。</li>
         </ul>
         </td>
@@ -216,14 +226,14 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>表示矩阵乘的输出矩阵，公式中的out。</td>
         <td>
         <ul>
-          <li> 数据类型需要与x1与x2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+          <li> 数据类型需要与x1与x2推导之后的数据类型保持一致（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
           <li> 当scale有值时，输出shape为(M, 1, B * N)。</li>
         </ul>
         <ul>
           <li>当batchSplitFactor大于1时，out的输出shape为(batchSplitFactor, M, B * N / batchSplitFactor)。</li>
           <ul>
-            <li> 示例一: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为(2, 32, 1024)。</li>
-            <li> 示例二: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为(4, 32, 512)。</li>
+            <li> 示例一：M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为(2, 32, 1024)。</li>
+            <li> 示例二：M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为(4, 32, 512)。</li>
           </ul>
         </ul>
         </td>
@@ -237,7 +247,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -260,12 +270,12 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <td>传入的x1、x2或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x1、x2或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>x1的第二维和x2的第一维度不相等。</td>
+      <td>x1的第二维和x2的第一维不相等。</td>
     </tr>
     <tr>
       <td>x1或x2的维度大小不等于3。</td>
@@ -320,24 +330,33 @@ aclnnStatus aclnnTransposeBatchMatMul(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：aclnnTransposeBatchMatMul默认确定性实现。
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+<!-- npu="A3,910b" id7 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - B的取值范围为[1, 65536)，N的取值范围为[1, 65536)。
-    - 当x1的输入shape为(B, M, K)时，需要K <= 65535; 当x1的输入shape为(M, B, K)且B * K > 65535时，不支持传入scale，并且batchSplitFactor只能等于1, permX1必须为[1, 0, 2]。
-    - 当permX2输入为[0, 2, 1]时，不支持传入scale，并且batchSplitFactor只能等于1, permX1必须为[1, 0, 2]。
-    - 当scale不为空时，batchSplitFactor只能等于1，B与N的乘积小于65536, 且仅支持输入为FLOAT16和输出为INT8的类型推导。
-- <term>Ascend 950PR/Ascend 950DT</term>：
-    - permX2支持输入[0, 1, 2]、[0, 2, 1]。
+    - 当x1的输入shape为(B, M, K)时，需要K <= 65535；当x1的输入shape为(M, B, K)且B * K > 65535时，不支持传入scale，并且batchSplitFactor只能等于1，permX1必须为[1, 0, 2]。
+    - 当permX2输入为[0, 2, 1]时，不支持传入scale，并且batchSplitFactor只能等于1，permX1必须为[1, 0, 2]。
+    - 当scale不为空时，batchSplitFactor只能等于1，B与N的乘积小于65536，且仅支持输入为FLOAT16和输出为INT8的类型推导。
+<!-- end id7 -->
+<!-- npu="950" id8 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+    - permX1支持输入[0, 1, 2]、[1, 0, 2]、[0, 2, 1]。
+    - permX2支持输入[0, 1, 2]、[0, 2, 1]、[1, 0, 2]、[1, 2, 0]。
+    - permY支持输入[1, 0, 2]、[0, 1, 2]；[0, 1, 2]表示输出为(B, M, N)批次前置布局，仅支持scale为空且batchSplitFactor为1的场景。
     - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
+    - 支持传入bias，shape为(N,)或(1,N)，数据类型与x1相同或为FLOAT32；bias在各batch和行间共享，仅支持scale为空且batchSplitFactor为1的场景。
+    - permX1=[0, 2, 1]或permX2=[1, 0, 2]/[1, 2, 0]要求permY=[0, 1, 2]、scale为空且batchSplitFactor=1。
+    - ND NBK B使用连续(N, B, K)张量及permX2=[1, 2, 0]。
+<!-- end id8 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -425,7 +444,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -491,7 +510,7 @@ int main() {
   ret = aclnnTransposeBatchMatMul(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeBatchMatMul failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

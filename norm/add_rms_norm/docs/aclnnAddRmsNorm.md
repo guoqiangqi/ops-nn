@@ -1,17 +1,25 @@
 # aclnnAddRmsNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_rms_norm)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -28,7 +36,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnAddRmsNormGetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnAddRmsNorm`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnAddRmsNormGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnAddRmsNorm`接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAddRmsNormGetWorkspaceSize(
@@ -131,7 +139,7 @@ aclnnStatus aclnnAddRmsNorm(
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中`Rms(x)`的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与`x1`前几维保持一致，前几维表示不需要norm的维度。rstdOut shape与x1 shape，gamma shape关系举例：若x1 shape:(2，3，4，8)，gamma shape:(8)，rstdOut shape(2，3，4，1)；若x1 shape:(2，3，4，8)，gamma shape:(4，8)，rstdOut shape(2，3，1，1)。</li><li>当传入nullptr时，该参数的最终输出无效。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>维度数与`x1`保持一致，其中不需要norm的维度与`x1`对应维度保持一致，需要norm的维度（与`gamma`维度数相同的后几维）均为1。rstdOut shape与x1 shape，gamma shape关系举例：若x1 shape:(2，3，4，8)，gamma shape:(8)，rstdOut shape(2，3，4，1)；若x1 shape:(2，3，4，8)，gamma shape:(4，8)，rstdOut shape(2，3，1，1)。</li><li>当传入nullptr时，该参数的最终输出无效。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -170,14 +178,16 @@ aclnnStatus aclnnAddRmsNorm(
   </tbody>
   </table>
 
-  - <term>Atlas 推理系列产品</term>：
+  <!-- npu="310p" id7 -->
+  - <term>Atlas推理系列产品</term>：
     - 参数`x1`、`x2`、`gamma`、`yOut`、`xOut`的数据类型不支持BFLOAT16。
     - 参数`rstdOut`在当前产品使用场景下无效。
+  <!-- end id7 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -252,7 +262,7 @@ aclnnStatus aclnnAddRmsNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)）
+  aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)）
 
 ## 约束说明
 
@@ -262,7 +272,8 @@ aclnnStatus aclnnAddRmsNorm(
 
 - 输入x1、x2、gamma、yOut、rstdOut、xOut支持的组合如下所示：
 
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
     | x1 | x2 | gamma | yOut | rstdOut | xOut |
     | --------| --------| --------| --------| --------| :------ |
@@ -273,8 +284,20 @@ aclnnStatus aclnnAddRmsNorm(
     | BFLOAT16 | BFLOAT16 | shape为[1, x1的最后一维]；BFLOAT16 | BFLOAT16 | 空指针 | 空指针，BFLOAT16 |
     | FLOAT16 | FLOAT16 | shape为[1, x1的最后一维]；FLOAT16 | FLOAT16 | 空指针 | 必选，FLOAT16 |
     | BFLOAT16 | BFLOAT16 | shape为[1, x1的最后一维]；BFLOAT16 | BFLOAT16 | 空指针 | 必选，BFLOAT16 |
+  <!-- end id8 -->
 
-  - <term>Atlas 推理系列产品</term>：
+  <!-- npu="950" id10 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+
+    | x1 | x2 | gamma | yOut | rstdOut | xOut |
+    | --------| --------| --------| --------| --------| :------ |
+    | FLOAT32 | FLOAT32 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；FLOAT32 | FLOAT32 | 必选 | 必选，FLOAT32 |
+    | FLOAT16 | FLOAT16 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；FLOAT16 | FLOAT16 | 必选 | 必选，FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；BFLOAT16 | BFLOAT16 | 必选 | 必选，BFLOAT16 |
+  <!-- end id10 -->
+
+  <!-- npu="310p" id9 -->
+  - <term>Atlas推理系列产品</term>：
 
     | x1 | x2 | gamma | yOut | rstdOut | xOut |
     | --------| --------| --------| --------| --------| :------ |
@@ -282,13 +305,17 @@ aclnnStatus aclnnAddRmsNorm(
     | FLOAT16 | FLOAT16 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；FLOAT16 | FLOAT16 | 必选 | 必选，FLOAT16 |
     | FLOAT16 | FLOAT16 | shape为[1, x1的最后一维]；FLOAT16 | FLOAT16 | 空指针 | 空指针，FLOAT16 |
     | FLOAT16 | FLOAT16 | shape为[1, x1的最后一维]；FLOAT16 | FLOAT16 | 空指针 | 必选，FLOAT16 |
+  <!-- end id9 -->
 
 - 确定性计算：
   - aclnnAddRmsNorm默认确定性实现。
+- Batch一致性说明：
+
+  默认非Batch一致性实现，支持通过aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, 3)开启Batch一致性。开启后，非归约轴的计算结果与所在批次大小、位置无关；归约轴不支持Batch一致性。开启Batch一致性后，性能可能存在劣化。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -323,9 +350,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+        aclrtResetDevice(deviceId); aclFinalize(); return ret);
 
     return 0;
 }
@@ -366,7 +395,7 @@ int main()
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-    // 2. 构造输入与输出，需要根据API的接口自定义构造
+    // 2. 构造输入与输出，需要根据API的接口自定义
     std::vector<int64_t> xShape = {2, 16};
     std::vector<int64_t> gammaShape = {16};
     std::vector<int64_t> yShape = {2, 16};
@@ -423,7 +452,7 @@ int main()
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
     // 调用aclnnAddRmsNorm第二段接口
     ret = aclnnAddRmsNorm(workspaceAddr, workspaceSize, executor, stream);

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -18,6 +18,9 @@
 #include "kernel_operator.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "../../inc/hashtable_common.h"
+#include "simt_api/asc_simt.h"
+#include "simt_api/device_atomic_functions.h"
+#include "simt_api/vector_functions.h"
 
 namespace EmbeddingHashTable {
 using namespace AscendC;
@@ -48,15 +51,36 @@ constexpr int64_t VALUE_OFFSET = 3;
 constexpr uint8_t FILTER_FLAG_MASK = 0b00000101;
 constexpr uint8_t EXPORT_FLAG_MASK = 0b00000100;
 
-template <typename T>
-class EmbeddingHashTableImport
+// SIMT 访存合并（b64/b128 短向量，见 simt_api/vector_functions.h）：读侧按 MERGE 个连续
+// float 为一组读，MERGE 由调用方按对齐给出（dim%4==0 且行基址 16B 对齐→4 / dim%2==0→2 /
+// 否则→1，MERGE 必整除 dim 无尾部）。桶 values 区偏移 24B、仅 8B 对齐 → 写侧封顶
+// float2(B64)（24B 桶头为跨算子契约，与 lookup 相同约束，本算子是"读外部写桶"镜像）。
+template <int MERGE>
+__simt_callee__ __aicore__ inline void CopyImportValuesMerged(__gm__ uint8_t* pBucketValues,
+                                                              const __gm__ float* pSrcRow, int64_t embeddingDim)
 {
+    for (int64_t j0 = 0; j0 < embeddingDim; j0 += MERGE) {
+        if constexpr (MERGE == 4) {
+            float4 v = *reinterpret_cast<const __gm__ float4*>(pSrcRow + j0);
+            __gm__ float2* pDst = reinterpret_cast<__gm__ float2*>(pBucketValues + j0 * sizeof(float));
+            pDst[0] = make_float2(v.x, v.y);
+            pDst[1] = make_float2(v.z, v.w);
+        } else if constexpr (MERGE == 2) {
+            *reinterpret_cast<__gm__ float2*>(
+                pBucketValues + j0 * sizeof(float)) = *reinterpret_cast<const __gm__ float2*>(pSrcRow + j0);
+        } else {
+            *reinterpret_cast<__gm__ float*>(pBucketValues + j0 * sizeof(float)) = pSrcRow[j0];
+        }
+    }
+}
+
+template <typename T>
+class EmbeddingHashTableImport {
 public:
     __aicore__ inline EmbeddingHashTableImport(){};
-    __aicore__ inline void Init(
-        GM_ADDR tableHandles, GM_ADDR embeddingDims, GM_ADDR bucketSizes, GM_ADDR keys, GM_ADDR counters,
-        GM_ADDR filterFlags, GM_ADDR values, GM_ADDR workspace,
-        const EmbeddingHashTableImportTilingData* __restrict tilingData);
+    __aicore__ inline void Init(GM_ADDR tableHandles, GM_ADDR embeddingDims, GM_ADDR bucketSizes, GM_ADDR keys,
+                                GM_ADDR counters, GM_ADDR filterFlags, GM_ADDR values,
+                                const EmbeddingHashTableImportTilingData* __restrict tilingData);
     __aicore__ inline void ParseTilingData(const EmbeddingHashTableImportTilingData* __restrict tilingData);
     __aicore__ inline int64_t AlignUpByte8(const int64_t x) const;
     __aicore__ inline void Process();
@@ -114,8 +138,7 @@ __aicore__ inline void EmbeddingHashTableImport<T>::ParseTilingData(
 template <typename T>
 __aicore__ inline void EmbeddingHashTableImport<T>::Init(
     GM_ADDR tableHandles, GM_ADDR embeddingDims, GM_ADDR bucketSizes, GM_ADDR keys, GM_ADDR counters,
-    GM_ADDR filterFlags, GM_ADDR values, GM_ADDR workspace,
-    const EmbeddingHashTableImportTilingData* __restrict tilingData)
+    GM_ADDR filterFlags, GM_ADDR values, const EmbeddingHashTableImportTilingData* __restrict tilingData)
 {
     // parse tiling
     ParseTilingData(tilingData);
@@ -130,9 +153,8 @@ __aicore__ inline void EmbeddingHashTableImport<T>::Init(
         reinterpret_cast<__gm__ void*>(reinterpret_cast<__gm__ int64_t*>(reinterpret_cast<__gm__ uint8_t*>(keys))));
     countersListGm_ = ListTensorDesc(
         reinterpret_cast<__gm__ void*>(reinterpret_cast<__gm__ int64_t*>(reinterpret_cast<__gm__ uint8_t*>(counters))));
-    filterFlagsListGm_ = ListTensorDesc(
-        reinterpret_cast<__gm__ void*>(
-            reinterpret_cast<__gm__ int64_t*>(reinterpret_cast<__gm__ uint8_t*>(filterFlags))));
+    filterFlagsListGm_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(
+        reinterpret_cast<__gm__ int64_t*>(reinterpret_cast<__gm__ uint8_t*>(filterFlags))));
     valuesListGm_ = ListTensorDesc(
         reinterpret_cast<__gm__ void*>(reinterpret_cast<__gm__ int64_t*>(reinterpret_cast<__gm__ uint8_t*>(values))));
 
@@ -152,11 +174,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SingleT
     int64_t tableIdx, int64_t keyNum, int64_t embeddingDim, int64_t blockSize, int64_t bucketSize, int64_t bitWidth,
     int64_t unusedKey, int64_t blockIdx, int64_t blockNum, __gm__ int64_t* tableHandlesGm, __gm__ int64_t* keyGm,
     __gm__ uint64_t* counterGm, __gm__ uint8_t* filterFlagGm, __gm__ T* valueGm, __gm__ uint8_t* tableGm)
-{   
-    __gm__ int64_t* tableHandle =
-            reinterpret_cast<__gm__ int64_t*>(reinterpret_cast<__gm__ uint8_t*>(tableHandlesGm[tableIdx]));
-    for (int64_t i = blockIdx * Simt::GetThreadNum() + Simt::GetThreadIdx(); i < keyNum;
-         i = i + blockNum * Simt::GetThreadNum()) {
+{
+    __gm__ int64_t* tableHandle = reinterpret_cast<__gm__ int64_t*>(
+        reinterpret_cast<__gm__ uint8_t*>(tableHandlesGm[tableIdx]));
+    for (int64_t i = blockIdx * blockDim.x + threadIdx.x; i < keyNum; i = i + blockNum * blockDim.x) {
         int64_t insertKey = keyGm[i];
         uint32_t hashValue = Hashtbl::MurmurHash3(keyGm + i, INT64_TYPE_BYTES, 0);
         int64_t hashTabIdx = hashValue % bucketSize;
@@ -170,14 +191,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SingleT
                 break;
             }
             // 插入key值序列
-            const int32_t originalFlag = Simt::AtomicCas(
+            const int32_t originalFlag = asc_atomic_cas(
                 reinterpret_cast<__gm__ int32_t*>(tableGm + blockOffset + TABLE_FLAG_OFFSET), static_cast<int32_t>(0),
                 BIG_ENDIAN_ONE);
 
             int64_t keyOffset = blockOffset + (KEY_OFFSET * INT64_TYPE_BYTES);
             if (0 == originalFlag) {
                 *reinterpret_cast<__gm__ int64_t*>(tableGm + keyOffset) = insertKey;
-                Simt::ThreadFence();
+                __threadfence();
                 *reinterpret_cast<__gm__ int32_t*>(tableGm + keyOffset + TABLE_STATE_OFFSET) = 1;
                 isInsertSucc = true;
                 isNewKey = true;
@@ -203,13 +224,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SingleT
             // 更新tableHandle struct
             if (isNewKey) {
                 // 刷新total_hash_addr地址 --> (key不存在， tablesize++, noexportsize不变)
-                AscendC::Simt::AtomicAdd(tableHandle + HANDLE_SIZE_ALL_OFFSET, INT64_ONE);
+                asc_atomic_add(tableHandle + HANDLE_SIZE_ALL_OFFSET, INT64_ONE);
             } else {
                 // 刷新no_export_hash_addr地址 --> (key存在， tablesize不变, noexportsize--)
                 int64_t flagOffset = blockOffset + ((FLAG_OFFSET + 1) * INT64_TYPE_BYTES - 1);
                 __gm__ uint8_t* filterFlagValue = reinterpret_cast<__gm__ uint8_t*>(tableGm + flagOffset);
-                if (!(*filterFlagValue & EXPORT_FLAG_MASK)) { // means change flag from 0 to 1(1 means cannot be exported)
-                    AscendC::Simt::AtomicSub(tableHandle + HANDLE_SIZE_ALL_NOEXPORT_OFFSET, INT64_ONE); 
+                if (!(*filterFlagValue &
+                      EXPORT_FLAG_MASK)) { // means change flag from 0 to 1(1 means cannot be exported)
+                    asc_atomic_sub(tableHandle + HANDLE_SIZE_ALL_NOEXPORT_OFFSET, INT64_ONE);
                 }
             }
             // 插入counter值
@@ -223,14 +245,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SingleT
             if (isInsertSucc) {
                 *filterFlagValue |= FILTER_FLAG_MASK;
             } else {
-                *filterFlagValue = filterFlagGm[i];   // actually not exist
+                *filterFlagValue = filterFlagGm[i]; // actually not exist
             }
 
-            // 插入value值
-            for (int64_t j = 0; j < embeddingDim; ++j) {
-                int64_t valueOffset = blockOffset + (VALUE_OFFSET * INT64_TYPE_BYTES) + (j * bitWidth);
-                __gm__ T* tableValue = reinterpret_cast<__gm__ T*>(tableGm + valueOffset);
-                *tableValue = valueGm[i * embeddingDim + j];
+            // 插入value值（访存合并；merge 档位逐 key 相同、warp 内无分化。
+            // binary 仅 fp32 单 bin，T 恒为 float，按 4B 元素处理。
+            // dim<=4 走原始标量路径：该区间每桶写数太少，宽写收益抵不过开销——
+            // 实测 dim=4 float4 路径较旧标量版回退 16%（与 init 算子 d3/d4 同因））
+            __gm__ uint8_t* pBucketValues = tableGm + blockOffset + (VALUE_OFFSET * INT64_TYPE_BYTES);
+            const __gm__ float* pSrcRow = reinterpret_cast<const __gm__ float*>(valueGm) + i * embeddingDim;
+            const bool srcAligned16 = (reinterpret_cast<uintptr_t>(pSrcRow) & 15) == 0;
+            if (embeddingDim % 4 == 0 && srcAligned16 && embeddingDim > 4) {
+                CopyImportValuesMerged<4>(pBucketValues, pSrcRow, embeddingDim);
+            } else if (embeddingDim % 2 == 0 && embeddingDim > 4) {
+                CopyImportValuesMerged<2>(pBucketValues, pSrcRow, embeddingDim);
+            } else {
+                CopyImportValuesMerged<1>(pBucketValues, pSrcRow, embeddingDim);
             }
         } // need consider else, which means table is full
     }
@@ -240,14 +270,18 @@ template <typename T>
 __aicore__ inline void EmbeddingHashTableImport<T>::Process()
 {
     for (int64_t idx = 0; idx < tablesCount_; idx++) {
-        __gm__ int64_t* tableHandle =
-            reinterpret_cast<__gm__ int64_t*>(reinterpret_cast<__gm__ uint8_t*>(tableHandlesGm_.GetValue(idx)));
+        embeddingDim_ = embeddingDimsGm_.GetValue(idx);
+        bucketSize_ = bucketSizesGm_.GetValue(idx);
+        if (embeddingDim_ <= 0 || bucketSize_ <= 0) {
+            // 非法表参数：跳过该表，防除零与负偏移越界写
+            continue;
+        }
+
+        __gm__ int64_t* tableHandle = reinterpret_cast<__gm__ int64_t*>(
+            reinterpret_cast<__gm__ uint8_t*>(tableHandlesGm_.GetValue(idx)));
         tableHandleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(tableHandle));
         __gm__ int64_t* table = reinterpret_cast<__gm__ int64_t*>(reinterpret_cast<__gm__ uint8_t*>(tableHandleGm_(0)));
         tableGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(table));
-
-        embeddingDim_ = embeddingDimsGm_.GetValue(idx);
-        bucketSize_ = bucketSizesGm_.GetValue(idx);
 
         // 单表中block大小
         blockSize_ = AlignUpByte8(VALUE_OFFSET * INT64_TYPE_BYTES + embeddingDim_ * bitWidth_);
@@ -262,9 +296,9 @@ __aicore__ inline void EmbeddingHashTableImport<T>::Process()
         filterFlagGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(filterFlagsListGm_.GetDataPtr<uint8_t>(idx)));
         valueGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(valuesListGm_.GetDataPtr<T>(idx)));
 
-        Simt::VF_CALL<SingleTableImportCompute<T>>(
-            Simt::Dim3{static_cast<uint32_t>(THREAD_NUM)}, idx, keyNum, embeddingDim_, blockSize_, bucketSize_,
-            bitWidth_, unusedKey_, blockIdx_, blockNum_, tableHandlesGm_.GetPhyAddr(0), keyGm_.GetPhyAddr(0),
+        asc_vf_call<SingleTableImportCompute<T>>(
+            dim3{static_cast<uint32_t>(THREAD_NUM)}, idx, keyNum, embeddingDim_, blockSize_, bucketSize_, bitWidth_,
+            unusedKey_, blockIdx_, blockNum_, tableHandlesGm_.GetPhyAddr(0), keyGm_.GetPhyAddr(0),
             counterGm_.GetPhyAddr(0), filterFlagGm_.GetPhyAddr(0), valueGm_.GetPhyAddr(0), tableGm_.GetPhyAddr(0));
     }
 }

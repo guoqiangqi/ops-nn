@@ -16,15 +16,15 @@
 #include "unsorted_segment_simd_spilt_col_tiling.h"
 
 namespace optiling {
-static constexpr uint64_t TEMPLATE_SIMD_SPLIT_COL = 5000;
-static constexpr uint64_t LAST_DIM_SIMD_COND = 256;
+using namespace UnsortedSegmentMax;
+static constexpr uint64_t LAST_DIM_SIMD_COND_SPLIT_COL = 256;
 static constexpr uint64_t BUFFER_NUM = 2;
 static constexpr uint64_t BASE_A_SIZE = 1024;
 static constexpr uint64_t RATIO_BY_SORT = 5;
 
 bool UnsortedSegmentSimdSplitColTiling::IsCapable()
 {
-    if (innerDim_ * dataTypeBytes_ > totalCoreNum_ * LAST_DIM_SIMD_COND && ratio_ < RATIO_BY_SORT) {
+    if (innerDim_ * dataTypeBytes_ > totalCoreNum_ * LAST_DIM_SIMD_COND_SPLIT_COL && ratio_ < RATIO_BY_SORT) {
         return IsFullLoad();
     }
     return false;
@@ -32,14 +32,14 @@ bool UnsortedSegmentSimdSplitColTiling::IsCapable()
 
 uint64_t UnsortedSegmentSimdSplitColTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = TEMPLATE_SIMD_SPLIT_COL;
+    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_SIMD_SPLIT_COL, USS_CAST_NONE);
     return tilingKey;
 }
 
 void UnsortedSegmentSimdSplitColTiling::SetTilingData()
 {
-    UnsortedSegment::UnsortedSegmentSimdSplitColTilingData *tilingData = 
-        context_->GetTilingData<UnsortedSegment::UnsortedSegmentSimdSplitColTilingData>();
+    UnsortedSegment::UnsortedSegmentSimdSplitColTilingData*
+        tilingData = context_->GetTilingData<UnsortedSegment::UnsortedSegmentSimdSplitColTilingData>();
     tilingData->inputOuterDim = inputOuterDim_;
     tilingData->outputOuterDim = outputOuterDim_;
     tilingData->innerDim = innerDim_;
@@ -53,7 +53,7 @@ bool UnsortedSegmentSimdSplitColTiling::IsFullLoad()
 {
     normBlockData_ = Ops::Base::CeilDiv(innerDim_, totalCoreNum_);
     normBlockData_ = Ops::Base::CeilAlign(normBlockData_, ubBlockSize_ / dataTypeBytes_);
-    normBlockData_ = std::max(normBlockData_, LAST_DIM_SIMD_COND / dataTypeBytes_);
+    normBlockData_ = std::max(normBlockData_, LAST_DIM_SIMD_COND_SPLIT_COL / dataTypeBytes_);
     usedCoreNum_ = Ops::Base::CeilDiv(innerDim_, normBlockData_);
     tailBlockData_ = innerDim_ - (usedCoreNum_ - 1UL) * normBlockData_;
 
@@ -70,8 +70,7 @@ bool UnsortedSegmentSimdSplitColTiling::IsFullLoad()
 
 ge::graphStatus UnsortedSegmentSimdSplitColTiling::DoOpTiling()
 {
-    baseS_ =
-        (ubSize_ - outUbsize_ - BUFFER_NUM * ubBlockSize_) / BUFFER_NUM / (baseA_ * dataTypeBytes_ + idTypeBytes_);
+    baseS_ = (ubSize_ - outUbsize_ - BUFFER_NUM * ubBlockSize_) / BUFFER_NUM / (baseA_ * dataTypeBytes_ + idTypeBytes_);
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -84,8 +83,8 @@ ge::graphStatus UnsortedSegmentSimdSplitColTiling::PostTiling()
 
 void UnsortedSegmentSimdSplitColTiling::DumpTilingInfo()
 {
-    UnsortedSegment::UnsortedSegmentSimdSplitColTilingData *tilingData = 
-        context_->GetTilingData<UnsortedSegment::UnsortedSegmentSimdSplitColTilingData>();
+    UnsortedSegment::UnsortedSegmentSimdSplitColTilingData*
+        tilingData = context_->GetTilingData<UnsortedSegment::UnsortedSegmentSimdSplitColTilingData>();
     std::ostringstream info;
     info << "tilingKey: " << GetTilingKey();
     info << ", usedCoreNum: " << usedCoreNum_;

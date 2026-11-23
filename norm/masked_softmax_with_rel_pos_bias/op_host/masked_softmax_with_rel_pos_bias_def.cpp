@@ -16,8 +16,9 @@
 
 namespace ops {
 class MaskedSoftmaxWithRelPosBias : public OpDef {
-   public:
-    explicit MaskedSoftmaxWithRelPosBias(const char* name) : OpDef(name) {
+public:
+    explicit MaskedSoftmaxWithRelPosBias(const char* name) : OpDef(name)
+    {
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
@@ -42,12 +43,8 @@ class MaskedSoftmaxWithRelPosBias : public OpDef {
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Attr("scale_value")
-            .AttrType(OPTIONAL)
-            .Float(1.0);
-        this->Attr("inner_precision_mode")
-            .AttrType(OPTIONAL)
-            .Int(0);
+        this->Attr("scale_value").AttrType(OPTIONAL).Float(1.0);
+        this->Attr("inner_precision_mode").AttrType(OPTIONAL).Int(0);
         OpAICoreConfig config_910b;
         config_910b.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
@@ -59,6 +56,7 @@ class MaskedSoftmaxWithRelPosBias : public OpDef {
         this->AICore().AddConfig("ascend910b", config_910b);
         this->AICore().AddConfig("ascend910_93", config_910b);
         this->AICore().AddConfig("ascend950", config_910b);
+        this->AICore().AddConfig("ascend350", config_910b);
 
         OpAICoreConfig config;
         config.Input("x")
@@ -102,40 +100,40 @@ class MaskedSoftmaxWithRelPosBias : public OpDef {
 private:
     OpAICoreConfig GetKirinCoreConfig() const
     {
-        OpAICoreConfig config_kirin;
-        config_kirin.DynamicCompileStaticFlag(true)
+        OpAICoreConfig maskedKirinConfig;
+        maskedKirinConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
-        config_kirin.Input("x")
+        maskedKirinConfig.Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Input("atten_mask")
+        maskedKirinConfig.Input("atten_mask")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Input("relative_pos_bias")
+        maskedKirinConfig.Input("relative_pos_bias")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Output("y")
+        maskedKirinConfig.Output("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        return config_kirin;
+        return maskedKirinConfig;
     }
 };
 
 OP_ADD(MaskedSoftmaxWithRelPosBias);
-}  // namespace ops
+} // namespace ops

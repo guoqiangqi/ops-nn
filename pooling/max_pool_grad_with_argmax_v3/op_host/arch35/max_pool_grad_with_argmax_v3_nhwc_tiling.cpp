@@ -19,11 +19,8 @@
 namespace optiling {
 static constexpr int64_t THRESHOLD = 2;
 static constexpr int64_t NO_CHECK_RANGE_TILING_KEY_NHWC = 500;
-static constexpr int64_t CHECK_RANGE_TILING_KEY_NHWC = 501;
 static constexpr int64_t NO_CHECK_RANGE_TILING_KEY_NHWC_MERGE_WC = 600;
-static constexpr int64_t CHECK_RANGE_TILING_KEY_NHWC_MERGE_WC = 601;
 static constexpr int64_t NO_CHECK_RANGE_TILING_KEY_NHWC_BIGC = 700;
-static constexpr int64_t CHECK_RANGE_TILING_KEY_NHWC_BIGC = 701;
 
 bool MaxPoolGradWithArgmaxV3NHWCTiling::IsCapable()
 {
@@ -39,10 +36,10 @@ uint64_t MaxPoolGradWithArgmaxV3NHWCTiling::GetTilingKey() const
 {
     uint16_t computeSizeArgmax = NHWCBase->GetBaseData().vRegSize / NHWCBase->GetBaseData().indexBytes;
 
-    uint64_t tilingKey = CHECK_RANGE_TILING_KEY_NHWC;
-    if(computeSizeArgmax / inputData.cGrad < THRESHOLD) {
+    uint64_t tilingKey = NO_CHECK_RANGE_TILING_KEY_NHWC;
+    if (computeSizeArgmax / inputData.cGrad < THRESHOLD) {
         tilingKey = NO_CHECK_RANGE_TILING_KEY_NHWC_BIGC;
-    } else if(computeSizeArgmax / (inputData.cGrad * inputData.wGrad) < THRESHOLD) {
+    } else if (computeSizeArgmax / (inputData.cGrad * inputData.wGrad) < THRESHOLD) {
         tilingKey = NO_CHECK_RANGE_TILING_KEY_NHWC_MERGE_WC;
     }
 
@@ -62,10 +59,7 @@ ge::graphStatus MaxPoolGradWithArgmaxV3NHWCTiling::DoOpTiling()
     return NHWCBase->DoOpTiling(context_, GetTilingKey());
 }
 
-ge::graphStatus MaxPoolGradWithArgmaxV3NHWCTiling::PostTiling()
-{
-    return NHWCBase->PostTiling(context_);
-}
+ge::graphStatus MaxPoolGradWithArgmaxV3NHWCTiling::PostTiling() { return NHWCBase->PostTiling(context_); }
 
 REGISTER_OPS_TILING_TEMPLATE(MaxPoolGradWithArgmaxV3, MaxPoolGradWithArgmaxV3NHWCTiling, 3);
 

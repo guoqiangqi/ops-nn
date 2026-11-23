@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,7 +20,7 @@
 #include <vector>
 
 #include "op_host/tiling_templates_registry.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "tiling/tiling_api.h"
 
 #include "quant_batch_matmul_v4_compile_info.h"
@@ -36,8 +36,7 @@ constexpr int32_t GROUP_N_OFFSET = 16;
 constexpr uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 constexpr int32_t CV_PARALL_NUM = 2;
 
-class QuantBatchMatmulV4PerblockTiling : public QuantBatchMatmulV3BasicTiling
-{
+class QuantBatchMatmulV4PerblockTiling : public QuantBatchMatmulV3BasicTiling {
 public:
     explicit QuantBatchMatmulV4PerblockTiling(gert::TilingContext* contextIn)
         : QuantBatchMatmulV3BasicTiling(contextIn), context(contextIn)
@@ -62,7 +61,9 @@ protected:
     ge::graphStatus CheckContext() override;
     ge::graphStatus InstantiateTilingData();
     void PrintTilingData();
+    int64_t PrintTilingDataImpl();
     void PrintMatmulTilingData();
+    int64_t PrintMatmulTilingDataImpl();
     bool AnalyzeAttrs() override;
     bool AnalyzeDtype() override;
     bool AnalyzeInputs() override;

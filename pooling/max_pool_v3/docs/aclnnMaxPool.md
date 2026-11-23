@@ -1,33 +1,41 @@
 # aclnnMaxPool
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/max_pool_v3)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：
-对于dim=3 或4维的输入张量，进行最大池化（max pooling）操作。
+对于dim=3或4维的输入张量，进行最大池化（max pooling）操作。
 - 计算公式：
   - 当ceilMode=False时，out tensor的shape中H和W维度推导公式：
 
     $$
-    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - {dilation\_size \times(k_h - 1) - 1}}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - {dilation\_size \times(k_w - 1) - 1}}{s_w}}\rfloor + 1]
+    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - dilation\_size \times(k_h - 1) - 1}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - dilation\_size \times(k_w - 1) - 1}{s_w}}\rfloor + 1]
     $$
 
   - 当ceilMode=True时，out tensor的shape中H和W维度推导公式：
 
     $$
-    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - {dilation\_size \times(k_h - 1) - 1}}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - {dilation\_size \times(k_w - 1) - 1}}{s_w}}\rceil + 1]
+    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - dilation\_size \times(k_h - 1) - 1}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - dilation\_size \times(k_w - 1) - 1}{s_w}}\rceil + 1]
     $$
 
     - 滑窗左上角起始位处在下或右侧pad填充位上或者界外（无法取到有效值）时，舍弃该滑窗结果，在上述推导公式基础上对应空间轴shape需减去1：
@@ -41,7 +49,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMaxPoolGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnMaxPoolGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnMaxPoolGetWorkspaceSize(
@@ -91,7 +99,7 @@ aclnnStatus aclnnMaxPool(
     </tr></thead>
   <tbody>
     <tr>
-      <td>self</td>
+      <td>self（const aclTensor*）</td>
       <td>输入</td>
       <td>待计算张量。</td>
       <td>-</td>
@@ -101,7 +109,7 @@ aclnnStatus aclnnMaxPool(
       <td>√</td>
     </tr>
     <tr>
-      <td>kernelShape</td>
+      <td>kernelShape（const aclIntArray*）</td>
       <td>输入</td>
       <td>最大池化的窗口大小。</td>
       <td>长度为1或2，且数组元素必须都大于0。</td>
@@ -111,7 +119,7 @@ aclnnStatus aclnnMaxPool(
       <td>-</td>
     </tr>
     <tr>
-      <td>strides</td>
+      <td>strides（const aclIntArray*）</td>
       <td>输入</td>
       <td>窗口移动的步长。</td>
       <td>数组长度为0、1或2，且数组元素必须都大于0。当数组长度为0时，strides取默认值为1。</td>
@@ -121,7 +129,7 @@ aclnnStatus aclnnMaxPool(
       <td>-</td>
     </tr>
     <tr>
-      <td>autoPad</td>
+      <td>autoPad（const int64_t）</td>
       <td>输入</td>
       <td>指定padding的方式。</td>
       <td>其中0代表"NOTSET"，并且只支持数值0。</td>
@@ -131,17 +139,17 @@ aclnnStatus aclnnMaxPool(
       <td>-</td>
     </tr>
     <tr>
-      <td>pads</td>
+      <td>pads（const aclIntArray*）</td>
       <td>输入</td>
       <td>沿着空间轴方向开始和结束的位置填充，对应公式中的padding_size。</td>
-      <td>长度为0、1、2或4。</td>
+      <td>长度为0、1、2或4。当长度为2时， padding = {上(下),左(右)}，长度为4时，padding = {上,左,下，右}</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>dilations</td>
+      <td>dilations（const aclIntArray*）</td>
       <td>输入</td>
       <td>沿着核空间轴方向的膨胀值，对应公式中的dilation_size。</td>
       <td>只支持数值为1的输入场景，长度为0、1、2或4。</td>
@@ -151,7 +159,7 @@ aclnnStatus aclnnMaxPool(
       <td>-</td>
     </tr>
     <tr>
-      <td>ceilMode</td>
+      <td>ceilMode（const int64_t）</td>
       <td>输入</td>
       <td>计算输出形状的取整模式。</td>
       <td>为0时，代表False，向下取整；非0值时，代表True，向上取整。</td>
@@ -161,7 +169,7 @@ aclnnStatus aclnnMaxPool(
       <td>-</td>
     </tr>
     <tr>
-      <td>out</td>
+      <td>out（const aclTensor*）</td>
       <td>输出</td>
       <td>输出的tensor。</td>
       <td>数据类型和self一致。shape由上述公式推导出。数据格式和维度与输入self一致。</td>
@@ -171,7 +179,7 @@ aclnnStatus aclnnMaxPool(
       <td>√</td>
     </tr>
     <tr>
-      <td>workspaceSize</td>
+      <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
@@ -181,7 +189,7 @@ aclnnStatus aclnnMaxPool(
       <td>-</td>
     </tr>
     <tr>
-      <td>executor</td>
+      <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
@@ -192,13 +200,18 @@ aclnnStatus aclnnMaxPool(
     </tr>
   </tbody></table>
 
-  - <term>Atlas 训练系列产品</term>：参数self、out的数据类型不支持FLOAT、BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。
+  <!-- npu="910" id7 -->
+  - <term>Atlas训练系列产品</term>：参数self、out的数据类型不支持FLOAT、BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。
 
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：参数self、out的数据类型不支持BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。
+  <!-- end id7 -->
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：参数self、out的数据类型不支持BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。4维入参需使用NCHW描述符，暂不支持4维ND格式。
+
+  <!-- end id8 -->
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
@@ -219,8 +232,8 @@ aclnnStatus aclnnMaxPool(
       <td>传入的self或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>self的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -293,7 +306,7 @@ aclnnStatus aclnnMaxPool(
 
 - **返回值：**
 
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -303,7 +316,7 @@ aclnnStatus aclnnMaxPool(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <cstdio>
@@ -367,7 +380,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -379,7 +392,7 @@ int main() {
   std::vector<int64_t> outShape = {2, 2, 2, 2};
   std::vector<int64_t> kernel_size = {2, 2};
   std::vector<int64_t> strides_size = {2, 2};
-  std::int64_t autoPads = 0;
+  std::int64_t autoPad = 0;
   std::vector<int64_t> padding_size = {0, 0, 0, 0};
   std::vector<int64_t> dilation_size = {1, 1};
   std::int64_t ceilMode = 1;
@@ -406,11 +419,11 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnMaxPool第一段接口
-  ret = aclnnMaxPoolGetWorkspaceSize(self, kernel_shape, strides, autoPads, padding, dilations, ceilMode, out, &workspaceSize, &executor);
+  ret = aclnnMaxPoolGetWorkspaceSize(self, kernel_shape, strides, autoPad, padding, dilations, ceilMode, out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxPoolGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
@@ -422,7 +435,7 @@ int main() {
   ret = aclnnMaxPool(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxPool failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -440,7 +453,7 @@ int main() {
   aclDestroyTensor(self);
   aclDestroyTensor(out);
 
-  // 7. 释放device 资源
+  // 7. 释放device资源
   aclrtFree(selfDeviceAddr);
   aclrtFree(outDeviceAddr);
   if (workspaceSize > 0) {

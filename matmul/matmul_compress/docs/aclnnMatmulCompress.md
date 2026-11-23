@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    ×     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -25,24 +35,24 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMatmulCompressGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMatmulCompress”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnMatmulCompressGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMatmulCompress”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnMatmulCompressGetWorkspaceSize(
-  const aclTensor* x, 
-  const aclTensor* weight, 
-  const aclTensor* bias, 
-  const aclTensor* compressIndex, 
-  aclTensor*       out, 
-  uint64_t*        workspaceSize, 
+  const aclTensor* x,
+  const aclTensor* weight,
+  const aclTensor* bias,
+  const aclTensor* compressIndex,
+  aclTensor*       out,
+  uint64_t*        workspaceSize,
   aclOpExecutor**  executor)
 ```
 
 ```cpp
 aclnnStatus aclnnMatmulCompress(
-  void*          workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor* executor, 
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
   aclrtStream    stream)
 ```
 
@@ -95,7 +105,7 @@ aclnnStatus aclnnMatmulCompress(
     <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>表示偏置的输入，公式中的矩阵bias，数据类型仅支持FLOAT，支持空指针传入，shape仅支持(1, n)或者(n), 其中n为输出shape(m, n)的n。</td>
+      <td>表示偏置的输入，公式中的矩阵bias，数据类型仅支持FLOAT，支持空指针传入，shape仅支持(1, n)或者(n),其中n为输出shape(m, n)的n。</td>
       <td>-</td>
       <td>FLOAT</td>
       <td>ND</td>
@@ -106,7 +116,7 @@ aclnnStatus aclnnMatmulCompress(
       <td>compressIndex</td>
       <td>输入</td>
       <td>表示矩阵乘右输入的压缩索引表。</td>
-      <td>通过示例中的msModelSlim工具中获取</td>
+      <td>通过示例中的msModelSlim工具获取</td>
       <td>INT8</td>
       <td>ND</td>
       <td>1</td>
@@ -116,7 +126,7 @@ aclnnStatus aclnnMatmulCompress(
       <td>out</td>
       <td>输出</td>
       <td>输出Tensor。</td>
-      <td>通过示例中的msModelSlim工具中获取</td>
+      <td>-</td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -146,7 +156,7 @@ aclnnStatus aclnnMatmulCompress(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -216,12 +226,16 @@ aclnnStatus aclnnMatmulCompress(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)
 
 ## 约束说明
 
 - 确定性说明：
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnMatmulCompress默认确定性实现。
+
+  <!-- npu="310p" id7 -->
+  - <term>Atlas推理系列产品</term>：aclnnMatmulCompress默认确定性实现。
+
+  <!-- end id7 -->
 
 ## 调用示例
 
@@ -284,12 +298,13 @@ aclnnStatus aclnnMatmulCompress(
 2. 对数据进行预处理
 
     **原始权重通过msModelSlim压缩工具生成压缩后的x2、compressIndex以及compressInfo:**
-    使用以下接口时，需对CANN包中msModelSlim压缩工具进行编译，具体操作参考[Gitee msit仓](https://gitee.com/ascend/msit/tree/master/msmodelslim)中msmodelslim/pytorch/weight_compression目录下的README.md。
+    使用以下接口时，需对CANN包中msModelSlim压缩工具进行编译，具体操作参考[Gitcode msmodelslim仓](https://gitcode.com/Ascend/msmodelslim)中docs/zh/user_guide/traditional_quantization_v0目录下的foundation_model_compression.md中第5条,权重压缩基本使用流程。
 
     ```python
     from msmodelslim.pytorch.weight_compression import CompressConfig, Compressor
 
     compress_config = CompressConfig(do_pseudo_sparse=False, sparse_ratio=1)
+    weight_path = "./data/weight.npy"  # gen_data.py生成的权重文件路径
     compressor = Compressor(compress_config, weight_path=weight_path)
 
     compress_weight, compress_index, compress_info = compressor.run()
@@ -301,7 +316,7 @@ aclnnStatus aclnnMatmulCompress(
 
 3. 调用aclnn接口运算
 
-    示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+    示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
     ```Cpp
     #include <iostream>
@@ -402,7 +417,7 @@ aclnnStatus aclnnMatmulCompress(
     }
 
     int main(int argc, char* argv[]) {
-      // 1. （固定写法）device/stream初始化，参考acl API手册
+      // 1.（固定写法）device/stream初始化，参考acl API手册
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;
@@ -472,7 +487,7 @@ aclnnStatus aclnnMatmulCompress(
 
       int32_t offsetX = 0;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       // 调用aclnnMatmulCompress第一段接口
@@ -488,7 +503,7 @@ aclnnStatus aclnnMatmulCompress(
       ret = aclnnMatmulCompress(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMatmulCompress failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

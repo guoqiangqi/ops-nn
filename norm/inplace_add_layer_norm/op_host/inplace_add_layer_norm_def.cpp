@@ -15,6 +15,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
+static const std::vector<ge::Format> FORMAT_ND_950 = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                      ge::FORMAT_ND};
+
 class InplaceAddLayerNorm : public OpDef {
 public:
     explicit InplaceAddLayerNorm(const char* name) : OpDef(name)
@@ -74,64 +77,121 @@ public:
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
 
-        OpAICoreConfig config_310p;
-        config_310p.Input("x1")
+        OpAICoreConfig inplaceConfig310p;
+        inplaceConfig310p.Input("x1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        config_310p.Input("x2")
+        inplaceConfig310p.Input("x2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        config_310p.Input("gamma")
+        inplaceConfig310p.Input("gamma")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        config_310p.Input("beta")
+        inplaceConfig310p.Input("beta")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        config_310p.Input("bias")
+        inplaceConfig310p.Input("bias")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        config_310p.Output("x1")
+        inplaceConfig310p.Output("x1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        config_310p.Output("mean")
+        inplaceConfig310p.Output("mean")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        config_310p.Output("rstd")
+        inplaceConfig310p.Output("rstd")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        config_310p.Output("x2")
+        inplaceConfig310p.Output("x2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
-        config_310p.DynamicCompileStaticFlag(true)
+        inplaceConfig310p.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false);
-        this->AICore().AddConfig("ascend310p", config_310p);
-        this->AICore().AddConfig("kirinx90", config_310p);
-        this->AICore().AddConfig("kirin9030", config_310p);
+        this->AICore().AddConfig("ascend310p", inplaceConfig310p);
+        this->AICore().AddConfig("kirinx90", inplaceConfig310p);
+        this->AICore().AddConfig("kirin9030", inplaceConfig310p);
+
+        OpAICoreConfig config_950;
+        config_950.Input("x1")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format(FORMAT_ND_950)
+            .UnknownShapeFormat(FORMAT_ND_950)
+            .AutoContiguous();
+        config_950.Input("x2")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format(FORMAT_ND_950)
+            .UnknownShapeFormat(FORMAT_ND_950)
+            .AutoContiguous();
+        config_950.Input("gamma")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format(FORMAT_ND_950)
+            .UnknownShapeFormat(FORMAT_ND_950)
+            .AutoContiguous();
+        config_950.Input("beta")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format(FORMAT_ND_950)
+            .UnknownShapeFormat(FORMAT_ND_950)
+            .AutoContiguous();
+        config_950.Input("bias")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format(FORMAT_ND_950)
+            .UnknownShapeFormat(FORMAT_ND_950)
+            .AutoContiguous();
+        config_950.Output("x1")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format(FORMAT_ND_950)
+            .UnknownShapeFormat(FORMAT_ND_950);
+        config_950.Output("mean")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format(FORMAT_ND_950)
+            .UnknownShapeFormat(FORMAT_ND_950);
+        config_950.Output("rstd")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format(FORMAT_ND_950)
+            .UnknownShapeFormat(FORMAT_ND_950);
+        config_950.Output("x2")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format(FORMAT_ND_950)
+            .UnknownShapeFormat(FORMAT_ND_950);
+        config_950.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        this->AICore().AddConfig("ascend950", config_950);
+        this->AICore().AddConfig("ascend350", config_950);
+        this->AICore().AddConfig("ascend960dt", config_950);
+        this->AICore().AddConfig("ascend960pr", config_950);
     }
 };
 

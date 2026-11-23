@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -13,11 +13,11 @@
  */
 
 #include "util/platform_util.h"
+#include "log/log.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_tiling_arch35.h"
 #include "index/index_put_with_sort_v2/op_kernel/arch35/index_put_with_sort_v2_struct.h"
-namespace optiling
-{
+namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 constexpr int64_t INPUT_NUM = 4;
@@ -30,7 +30,7 @@ constexpr int64_t INPUT_INDEX_2 = 2;
 constexpr int64_t INPUT_INDEX_3 = 3;
 constexpr int64_t INPUT_INDEX_4 = 4;
 constexpr uint32_t DCACHE_SIZE = 32768;
-constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16777216;
+constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 0;
 constexpr int32_t THREAD_NUM_FULL = 512;
 constexpr int32_t THREAD_NUM_HALF = 512;
 constexpr int64_t TILING_KEY_ACCUMULATE_TRUE = 1;
@@ -48,31 +48,53 @@ ge::graphStatus IndexPutWithSortV2Tiling::GetPlatformInfo()
 ge::graphStatus IndexPutWithSortV2Tiling::CheckShapeAllPositive(gert::Shape& shape)
 {
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
-        OP_CHECK_IF(
-            shape.GetDim(i) <= 0,
-            OP_LOGE(context_->GetNodeName(),
-                                            "Dim %lu of input should be positive, but actual %ld.", i, shape.GetDim(i)),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(shape.GetDim(i) <= 0,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "input",
+                                                              std::to_string(shape.GetDim(i)).c_str(),
+                                                              "dimension value must be greater than 0"),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IndexPutWithSortV2Tiling::CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1)
 {
-    OP_CHECK_IF(
-        shape0.GetDimNum() != shape1.GetDimNum(),
-        OP_LOGE(context_->GetNodeName(), "DimNum of shapes are not equal: %lu vs %lu",
-                                        shape0.GetDimNum(), shape1.GetDimNum()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(shape0.GetDimNum() != shape1.GetDimNum(),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "shape0, shape1",
+                                                          std::to_string(shape0.GetDimNum()).c_str(),
+                                                          "dimNum of both parameters must be equal"),
+                return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < shape0.GetDimNum(); i++) {
-        OP_CHECK_IF(
-            shape0.GetDim(i) != shape1.GetDim(i),
-            OP_LOGE(context_->GetNodeName(), "Dim %lu of shapes are not equal: %ld vs %ld", i,
-                                            shape0.GetDim(i), shape1.GetDim(i)),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(shape0.GetDim(i) != shape1.GetDim(i),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "shape0, shape1",
+                                                           std::to_string(shape0.GetDim(i)).c_str(),
+                                                           "dimension values must be equal"),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
+}
+
+static std::string ShapeToString(const gert::Shape& shape)
+{
+    std::string str = "[";
+    for (size_t i = 0; i < shape.GetDimNum(); i++) {
+        if (i > 0) {
+            str += ", ";
+        }
+        str += std::to_string(shape.GetDim(i));
+    }
+    return str + "]";
+}
+
+static std::string GetFirstNonPositiveDim(const gert::Shape& shape)
+{
+    for (size_t i = 0; i < shape.GetDimNum(); i++) {
+        if (shape.GetDim(i) <= 0) {
+            return "dim[" + std::to_string(i) + "]=" + std::to_string(shape.GetDim(i));
+        }
+    }
+    return "dim not found";
 }
 
 ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
@@ -82,40 +104,49 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape0 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape0) != ge::GRAPH_SUCCESS) {
-       OP_LOGE(context_->GetNodeName(), "self shape contains zero.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "self",
+                                                  GetFirstNonPositiveDim(storageShape0).c_str(),
+                                                  "all dimension values of shape must be greater than 0");
         return ge::GRAPH_FAILED;
     }
     auto inputXDesc = context_->GetInputDesc(INPUT_INDEX_0);
- 	OP_CHECK_NULL_WITH_CONTEXT(context_, inputXDesc);
- 	auto inputXDtype = inputXDesc->GetDataType();
- 	xDataType_ = inputXDtype;
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputXDesc);
+    auto inputXDtype = inputXDesc->GetDataType();
+    xDataType_ = inputXDtype;
 
     // check linear_index
     inputShape = context_->GetInputShape(INPUT_INDEX_1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape1 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape1) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "linear_index shape contains zero.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "linear_index",
+                                                  GetFirstNonPositiveDim(storageShape1).c_str(),
+                                                  "all dimension values of shape must be greater than 0");
         return ge::GRAPH_FAILED;
     }
     indexedDimSize_ = storageShape1.GetShapeSize();
     auto indexed = context_->GetInputDesc(INPUT_INDEX_1);
- 	OP_CHECK_NULL_WITH_CONTEXT(context_, indexed);
- 	auto indexedDtype = indexed->GetDataType();
- 	indicesTypeSize_ = (indexedDtype == ge::DT_INT64) ? B8_SIZE : B4_SIZE;
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indexed);
+    auto indexedDtype = indexed->GetDataType();
+    indicesTypeSize_ = (indexedDtype == ge::DT_INT64) ? B8_SIZE : B4_SIZE;
 
     // check pos_idx
     inputShape = context_->GetInputShape(INPUT_INDEX_2);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape2 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape2) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "pos_idx shape contains zero.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "pos_idx",
+                                                  GetFirstNonPositiveDim(storageShape2).c_str(),
+                                                  "all dimension values of shape must be greater than 0");
         return ge::GRAPH_FAILED;
     }
 
     // check shapes of input1 and input2 are equal
     if (CheckShapesEqual(storageShape1, storageShape2) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Shapes of linear_index and pos_idx are not equal.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context_->GetNodeName(), "linear_index, pos_idx",
+            (ShapeToString(storageShape1) + ", " + ShapeToString(storageShape2)).c_str(),
+            "shapes of both parameters must be equal");
         return ge::GRAPH_FAILED;
     }
 
@@ -124,7 +155,9 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
     auto storageShape3 = inputShape->GetStorageShape();
     if (CheckShapeAllPositive(storageShape3) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "values shape contains zero.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "values",
+                                                  GetFirstNonPositiveDim(storageShape3).c_str(),
+                                                  "all dimension values of shape must be greater than 0");
         return ge::GRAPH_FAILED;
     }
 
@@ -135,8 +168,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::CheckInputsShape()
     return ge::GRAPH_SUCCESS;
 }
 
-
-bool IndexPutWithSortV2Tiling::IsIndexedContinous(const int64_t* arr, int64_t size)
+bool IndexPutWithSortV2Tiling::IsIndexedContinuous(const int64_t* arr, int64_t size)
 {
     int64_t prevIndex = static_cast<int64_t>(-1);
     for (int64_t i = 0; i < size; i++) {
@@ -147,8 +179,8 @@ bool IndexPutWithSortV2Tiling::IsIndexedContinous(const int64_t* arr, int64_t si
                     return false;
                 }
             }
+            prevIndex = i; // 更新前一个1的位置
         }
-        prevIndex = i;  // 更新前一个1的位置
     }
     return true;
 }
@@ -162,17 +194,18 @@ ge::graphStatus IndexPutWithSortV2Tiling::GetShapeAttrsInfo()
 
     // check inputs shape
     if (CheckInputsShape() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Inputs shape invalid.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "inputs", "self/linear_index/pos_idx/values",
+                                              "input shape is invalid, details in previous logs");
         return ge::GRAPH_FAILED;
     }
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    auto indexedSizesPtr = attrs->GetListInt(0);  // CheckNull
-    int64_t indexedSizesDimNum = indexedSizesPtr->GetSize();  // check和selfDimNum_是否一致
+    auto indexedSizesPtr = attrs->GetListInt(0);             // CheckNull
+    int64_t indexedSizesDimNum = indexedSizesPtr->GetSize(); // check和selfDimNum_是否一致
     for (int64_t i = 0; i < indexedSizesDimNum; i++) {
         indexedSizes_[i] = indexedSizesPtr->GetData()[i];
     }
-    isContinous_ = IsIndexedContinous(indexedSizes_, indexedSizesDimNum);
+    isContinuous_ = IsIndexedContinuous(indexedSizes_, indexedSizesDimNum);
     indexed0_ = indexedSizes_[0];
     accumulate_ = *attrs->GetBool(1);
 
@@ -188,14 +221,11 @@ ge::graphStatus IndexPutWithSortV2Tiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool IndexPutWithSortV2Tiling::IsCapable()
-{
-    return true;
-}
+bool IndexPutWithSortV2Tiling::IsCapable() { return true; }
 
 uint64_t IndexPutWithSortV2Tiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_ == 1, indexedBlockMode_ , false, 0);
+    return GET_TPL_TILING_KEY(accumulate_, nonIndexedDimSize_ == 1, indexedBlockMode_, false, 0);
 }
 
 ge::graphStatus IndexPutWithSortV2Tiling::PostTiling()
@@ -208,10 +238,7 @@ ge::graphStatus IndexPutWithSortV2Tiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus IndexPutWithSortV2Tiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus IndexPutWithSortV2Tiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus IndexPutWithSortV2Tiling::GetWorkspaceSize()
 {
@@ -219,14 +246,14 @@ ge::graphStatus IndexPutWithSortV2Tiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-
 void IndexPutWithSortV2Tiling::LogTilingResult()
 {
-    OP_LOGI(context_->GetNodeName(), "indexedDimSize_: %ld, nonIndexedDimSize_: %ld", indexedDimSize_, nonIndexedDimSize_);
+    OP_LOGI(context_->GetNodeName(), "indexedDimSize_: %ld, nonIndexedDimSize_: %ld", indexedDimSize_,
+            nonIndexedDimSize_);
 }
- 	 
-template<typename T>
-void CopyArray(T &arrSrc, T &arrDst, uint8_t count)
+
+template <typename T>
+void CopyArray(T& arrSrc, T& arrDst, uint8_t count)
 {
     for (uint8_t i = 0; i < count; i++) {
         arrDst[i] = arrSrc[i];
@@ -235,8 +262,7 @@ void CopyArray(T &arrSrc, T &arrDst, uint8_t count)
 
 void IndexPutWithSortV2Tiling::SetTilingData()
 {
-    IndexPutWithSortV2TilingData* tilingData =
-    context_->GetTilingData<IndexPutWithSortV2TilingData>();
+    IndexPutWithSortV2TilingData* tilingData = context_->GetTilingData<IndexPutWithSortV2TilingData>();
     tilingData->nonIndexedDimNum = static_cast<int64_t>(nonIndexedDimNum_);
     tilingData->indexedDimSize = indexedDimSize_;
     tilingData->nonIndexedDimSize = nonIndexedDimSize_;
@@ -251,12 +277,12 @@ void IndexPutWithSortV2Tiling::SetTilingData()
 void IndexPutWithSortV2Tiling::CalcSelfAndValueStride(int64_t* selfStride, int64_t* valueStride)
 {
     int64_t valueReshapeDims[nonIndexedDimNum_ + 1U];
-    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++){
+    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++) {
         valueReshapeDims[k] = 0L;
     }
 
-    if (isContinous_) {
-        size_t j = 0;  // value
+    if (isContinuous_) {
+        size_t j = 0; // value
         bool noWriteIndexd = true;
         for (size_t i = 0; i < selfDimNum_; i++) {
             if (indexedSizes_[i] == 0) {
@@ -271,7 +297,7 @@ void IndexPutWithSortV2Tiling::CalcSelfAndValueStride(int64_t* selfStride, int64
             }
         }
     } else {
-        valueReshapeDims[0] = indexedDimSize_;  // 索引始终在前；
+        valueReshapeDims[0] = indexedDimSize_; // 索引始终在前；
         size_t j = 1;
         for (size_t i = 0; i < selfDimNum_; i++) {
             if (indexedSizes_[i] == 0) {
@@ -282,8 +308,8 @@ void IndexPutWithSortV2Tiling::CalcSelfAndValueStride(int64_t* selfStride, int64
     }
 
     // 计算selfStride和valueStride
-    selfStride[selfDimNum_ - 1U] = 1;  // 最后一维设为1
-    valueStride[nonIndexedDimNum_] = 1;  // 最后一维设为1
+    selfStride[selfDimNum_ - 1U] = 1;   // 最后一维设为1
+    valueStride[nonIndexedDimNum_] = 1; // 最后一维设为1
     for (int32_t i = static_cast<int32_t>(selfDimNum_) - 2; i >= 0; i--) {
         selfStride[i] = selfDims_[i + 1] * selfStride[i + 1];
     }
@@ -301,11 +327,11 @@ void IndexPutWithSortV2Tiling::CalcNonIndexedStride(int64_t* selfStride, int64_t
 
     // 计算value的indexedSizes
     int64_t indexedValueSizes[nonIndexedDimNum_ + 1U];
-    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++){
+    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++) {
         indexedValueSizes[k] = 0L;
     }
 
-    if (isContinous_) {
+    if (isContinuous_) {
         for (size_t i = 0; i < selfDimNum_; i++) {
             if (indexedSizes_[i] == 1) {
                 indexedValueSizes[i] = 1;
@@ -326,26 +352,28 @@ void IndexPutWithSortV2Tiling::CalcNonIndexedStride(int64_t* selfStride, int64_t
     }
 
     j = 0UL;
-    for (size_t i = 0; i < static_cast<size_t>(nonIndexedDimNum_ + 1U); i++) { // 注意之前要校验selfDimNum_和 indexedSizesDimNum一致
+    for (size_t i = 0; i < static_cast<size_t>(nonIndexedDimNum_ + 1U);
+         i++) { // 注意之前要校验selfDimNum_和 indexedSizesDimNum一致
         if (indexedValueSizes[i] == 0) {
             nonIdxedValueStride_[j] = valueStride[i];
             j++;
         }
     }
     // 计算idxedValueStride_，非连续场景就是nonIndexedDimSize，连续场景是索引轴后所有非索引轴的乘积
-    if (isContinous_) {
+    if (isContinuous_) {
         for (size_t i = 0; i < static_cast<size_t>(nonIndexedDimNum_ + 1U); i++) {
             if (indexedValueSizes[i] == 1) {
-                idxedValueStride_ = valueStride[i];  // 相当于索引轴的stride
+                idxedValueStride_ = valueStride[i]; // 相当于索引轴的stride
                 break;
             }
         }
     } else {
-        idxedValueStride_ = nonIndexedDimSize_;  // 可能不用区分是否continous？
+        idxedValueStride_ = nonIndexedDimSize_; // 可能不用区分是否continous？
     }
 }
 
-void IndexPutWithSortV2Tiling::CalcThreadNum() {
+void IndexPutWithSortV2Tiling::CalcThreadNum()
+{
     if (indexedDimSize_ < aivCoreNum_ && nonIndexedDimSize_ > aivCoreNum_) {
         indexedBlockMode_ = false;
     } else {
@@ -386,19 +414,21 @@ ge::graphStatus IndexPutWithSortV2Tiling::DoOpTiling()
     OP_LOGI(context_->GetNodeName(), "IndexPutWithSortV2Tiling DoOpTiling");
     ge::graphStatus result = ge::GRAPH_SUCCESS;
     int64_t selfStride[selfDimNum_];
-    for (size_t k = 0; k < selfDimNum_; k++){
+    for (size_t k = 0; k < selfDimNum_; k++) {
         selfStride[k] = 0L;
     }
 
     int64_t valueStride[nonIndexedDimNum_ + 1U];
-    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++){
+    for (int64_t k = 0; k < nonIndexedDimNum_ + 1U; k++) {
         valueStride[k] = 0L;
     }
     CalcSelfAndValueStride(selfStride, valueStride);
     CalcNonIndexedStride(selfStride, valueStride);
     CalcThreadNum();
     if (indexedThreadNum_ <= 0 || nonIndexedThreadNum_ <= 0) {
-        OP_LOGE(context_->GetNodeName(), "ThreadNum result less than zero.");
+        OP_LOGE_FOR_INVALID_VALUE(
+            context_->GetNodeName(), "ThreadNum",
+            (std::to_string(indexedThreadNum_) + ", " + std::to_string(nonIndexedThreadNum_)).c_str(), "> 0");
         return ge::GRAPH_FAILED;
     }
     SetTilingData();
@@ -414,12 +444,14 @@ ge::graphStatus Tiling4IndexPutWithSortV2(gert::TilingContext* context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus TilingPrepare4IndexPutWithSortV2([[maybe_unused]] gert::TilingParseContext* context) 
+static ge::graphStatus TilingPrepare4IndexPutWithSortV2([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
 struct IndexPutWithSortV2CompileInfo {};
-IMPL_OP_OPTILING(IndexPutWithSortV2).Tiling(Tiling4IndexPutWithSortV2).TilingParse<IndexPutWithSortV2CompileInfo>(TilingPrepare4IndexPutWithSortV2);
+IMPL_OP_OPTILING(IndexPutWithSortV2)
+    .Tiling(Tiling4IndexPutWithSortV2)
+    .TilingParse<IndexPutWithSortV2CompileInfo>(TilingPrepare4IndexPutWithSortV2);
 
-}  // namespace optiling
+} // namespace optiling

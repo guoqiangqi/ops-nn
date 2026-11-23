@@ -28,6 +28,7 @@ constexpr int64_t DOUBLE_BUFFER_NUM = 2;
 constexpr int64_t GAMMA_BETA_NODE_NUM = 2;
 constexpr int64_t RUNNING_MEAN_VAR_NODE_NUM = 4;
 constexpr int64_t BATCH_MEAN_VAR_NODE_NUM = 2;
+constexpr int64_t ALL_MEAN_VAR_NODE_NUM = 4;
 constexpr int64_t X_IN_OUT_NODE_NUM = 2;
 constexpr int64_t TBUF_NODE_NUM = 3;
 constexpr int64_t MEAN_AND_VAR_NODE_NUM = 2;
@@ -37,9 +38,10 @@ constexpr int64_t RUNNING_MEAN_INPUT_IDX = 3;
 constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t RA_BINARY_ADD_THRESHOLD = 4;
-constexpr int64_t WSP_RESERVED_SIZE = 16L * 1024L * 1024L;
 constexpr int64_t CACHE_LINE_SIZE = 256;
 constexpr int64_t SPLIT_R_TEMPLATE_A_THRESHOLD = 256;
+constexpr int64_t SPLIT_R_TEMPLATE_R_THRESHOLD = 256 * 16;
+constexpr int64_t SPLIT_R_TEMPLATE_BIG_A_THRESHOLD = 512;
 
 } // namespace
 static int64_t FindBinaryQuotient(int64_t len)
@@ -52,11 +54,59 @@ static int64_t FindBinaryQuotient(int64_t len)
     return binaryQuotient;
 }
 
+struct RCoreSplitParam {
+    int64_t coreNums = 0;
+    int64_t rUbFactor = 0;
+    int64_t tailR = 0;
+    int64_t formerCoreBlockFactor = 0;
+    int64_t tailCoreBlockFactor = 0;
+    int64_t tailCoreNums = 0;
+    int64_t formerCoreNums = 0;
+};
+
+static RCoreSplitParam FindRCoreSplit(int64_t patternR, int64_t blockDim, int64_t rUbFactorMax, int64_t aAlignSize,
+                                      int64_t inOutNodeNum, int64_t ubSizeCanUse)
+{
+    RCoreSplitParam split;
+    int64_t bestBlockFactor = patternR;
+    int64_t bestCost = patternR + 1;
+    for (int64_t rUbFactor = RA_BINARY_ADD_THRESHOLD; rUbFactor <= rUbFactorMax; rUbFactor += RA_BINARY_ADD_THRESHOLD) {
+        int64_t groups = Ops::Base::FloorDiv(patternR, rUbFactor);
+        int64_t coreNums = std::min(groups, blockDim);
+        int64_t tailR = patternR - groups * rUbFactor;
+        int64_t blockFactor = Ops::Base::CeilDiv(groups, coreNums);
+        int64_t tailCoreNums = blockFactor * coreNums - groups;
+
+        int64_t cost = blockFactor * rUbFactor + (tailCoreNums == 0 ? tailR : 0);
+        bool better = (blockFactor < bestBlockFactor) ||
+                      ((blockFactor == bestBlockFactor) &&
+                       ((cost < bestCost) || (cost == bestCost && coreNums > split.coreNums)));
+
+        if (!better) {
+            continue;
+        }
+
+        int64_t tBufUbFactor = std::max(rUbFactor, coreNums);
+        if ((rUbFactor * inOutNodeNum + tBufUbFactor * TBUF_NODE_NUM) * aAlignSize > ubSizeCanUse) {
+            continue;
+        }
+        bestBlockFactor = blockFactor;
+        bestCost = cost;
+        split.coreNums = coreNums;
+        split.rUbFactor = rUbFactor;
+        split.tailR = tailR;
+        split.formerCoreBlockFactor = blockFactor;
+        split.tailCoreBlockFactor = blockFactor - 1;
+        split.tailCoreNums = tailCoreNums;
+        split.formerCoreNums = coreNums - tailCoreNums;
+    }
+    return split;
+}
+
 namespace optiling {
 class BatchNormV3BlockSplitRTiling : public BatchNormV3RegbaseTilingBase {
 public:
-    explicit BatchNormV3BlockSplitRTiling(gert::TilingContext* context) : BatchNormV3RegbaseTilingBase(context)
-    {}
+    explicit BatchNormV3BlockSplitRTiling(gert::TilingContext* context) : BatchNormV3RegbaseTilingBase(context) {}
     ~BatchNormV3BlockSplitRTiling() override = default;
 
     void Reset(gert::TilingContext* context) override
@@ -68,14 +118,22 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (format != FORMAT_NHWC && format != FORMAT_NDHWC) {
-            // NCHW和NCDHW场景中，如果r0是1，也放在RA模版处理
-            if (r0 != 1) {
+        // 只支持 RA pattern。NHWC / NDHWC 折算后 r0 也是 1，不需要按 format 特判。
+        if (r0 != 1) {
+            return false;
+        }
+        if (arch == NpuArch::DAV_5102) {
+            // DAV_5102只过滤A轴大于256的场景
+            if (a > SPLIT_R_TEMPLATE_A_THRESHOLD) {
                 return false;
             }
-        }
-        if (a > SPLIT_R_TEMPLATE_A_THRESHOLD) {
-            return false;
+        } else {
+            if (a > SPLIT_R_TEMPLATE_A_THRESHOLD && r1 <= SPLIT_R_TEMPLATE_R_THRESHOLD) {
+                return false;
+            }
+            if (a > SPLIT_R_TEMPLATE_BIG_A_THRESHOLD) {
+                return false;
+            }
         }
         return true;
     }
@@ -105,21 +163,10 @@ void BatchNormV3BlockSplitRTiling::SetInputInfo()
     batchNormV3TilingData.set_momentumReverse(1 - momentum);
 }
 
-bool BatchNormV3BlockSplitRTiling::BinaryAddTiling(
-    const int64_t binaryAddNum, int64_t& binaryAddK, int64_t& binaryAddLast)
+bool BatchNormV3BlockSplitRTiling::BinaryAddTiling(const int64_t binaryAddNum, int64_t& binaryAddK,
+                                                   int64_t& binaryAddLast)
 {
-    binaryAddK = 0;
-    int64_t curBinaryAddNum = 1;
-    while (curBinaryAddNum < binaryAddNum) {
-        binaryAddK++;
-        curBinaryAddNum *= BINARY_ADD_COEF_FOUR;
-    }
-    if (curBinaryAddNum == binaryAddNum) {
-        binaryAddLast = 0;
-    } else if (curBinaryAddNum == binaryAddNum * BINARY_ADD_COEF) {
-        binaryAddK = binaryAddK - 1;
-        binaryAddLast = 1;
-    } else {
+    if (!GetBatchNormV3BinaryAddParam(binaryAddNum, binaryAddK, binaryAddLast)) {
         OP_LOGI(context_->GetNodeName(), "BinaryAddTiling binaryAddNum %ld case not supported", binaryAddNum);
         return false;
     }
@@ -158,41 +205,82 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
     batchNormV3TilingData.set_aUbTail(aUbTail);
     int64_t aAlignSize = aUbFactor * FP32_BYTE;
     int64_t fp32EleNumPerBlock = blockSize / FP32_BYTE;
-    int64_t rFactorMaxAlignSize =
-        Ops::Base::CeilAlign(
-            static_cast<int64_t>(aicoreParams_.ubSize) / (aAlignSize * (inOutNodeNum + TBUF_NODE_NUM)),
-            fp32EleNumPerBlock) *
-        FP32_BYTE;
-    int64_t blockDimAlignSize =
-        Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.numBlocks), fp32EleNumPerBlock) * FP32_BYTE;
-    int64_t ubSizeCanUse = aicoreParams_.ubSize - blockDimAlignSize - rFactorMaxAlignSize -
+    int64_t rFactorMaxAlignSize = Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.ubSize) /
+                                                           (aAlignSize * (inOutNodeNum + TBUF_NODE_NUM)),
+                                                       fp32EleNumPerBlock) *
+                                  FP32_BYTE;
+    int64_t blockDimAlignSize = Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.numBlocks),
+                                                     fp32EleNumPerBlock) *
+                                FP32_BYTE;
+    // 跨核 partial mean/var 改走独立 VECIN 队列(各 usedCoreNum×aUbFactor float),从可用 UB 中扣除,rUbFactor 相应下调。
+    // 此处刻意用 numBlocks(核数上界)而非实际 usedCoreNum:usedCoreNum 由下面的 rGroups 推出,而 rGroups 依赖
+    // rUbFactor←ubSizeCanUse←本预留,存在顺序依赖无法提前取值。numBlocks>=实际 usedCoreNum,按上界预留恒安全
+    // (kernel 侧 allMeanVarQueue 按运行时 usedCoreNum 分配,不会超过这里的预留);代价仅是极端情况下略微下调 rUbFactor。
+    int64_t allMeanVarSize = ALL_MEAN_VAR_NODE_NUM *
+                             Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.numBlocks), fp32EleNumPerBlock) *
+                             aUbFactor * FP32_BYTE;
+    int64_t ubSizeCanUse = aicoreParams_.ubSize - blockDimAlignSize - rFactorMaxAlignSize - allMeanVarSize -
                            aAlignSize * (runningMeanVarNodeNum + gammaBetaNodeNum + BATCH_MEAN_VAR_NODE_NUM);
-    int64_t rUbFactor = Ops::Base::FloorDiv(ubSizeCanUse, aAlignSize * (inOutNodeNum + TBUF_NODE_NUM));
-    rUbFactor = std::min(rUbFactor, batchNormV3TilingData.get_patternR());
-    rUbFactor = Ops::Base::FloorAlign(rUbFactor, RA_BINARY_ADD_THRESHOLD);
-    OP_CHECK_IF(
-        rUbFactor == 0, OP_LOGI(context_->GetNodeName(), "BatchNormV3BlockSplitRTiling rUbFactor == 0"),
-        return ge::GRAPH_PARAM_INVALID);
-    int64_t rGroups = Ops::Base::FloorDiv(batchNormV3TilingData.get_patternR(), rUbFactor);
-    usedCoreNum = std::min(rGroups, static_cast<int64_t>(aicoreParams_.numBlocks));
-    int64_t tBufUbFactor = std::max(rUbFactor, usedCoreNum);
-    // LastFinalize tbuf无法复用，重新计算rFactor
-    while (((rUbFactor * inOutNodeNum + tBufUbFactor * TBUF_NODE_NUM) * aAlignSize > ubSizeCanUse)) {
-        rUbFactor -= RA_BINARY_ADD_THRESHOLD;
-        rUbFactor = std::min(rUbFactor, batchNormV3TilingData.get_patternR());
-        rUbFactor = Ops::Base::FloorAlign(rUbFactor, RA_BINARY_ADD_THRESHOLD);
-        rGroups = Ops::Base::FloorDiv(batchNormV3TilingData.get_patternR(), rUbFactor);
-        usedCoreNum = std::min(rGroups, static_cast<int64_t>(aicoreParams_.numBlocks));
+
+    int64_t rUbFactor = 0;
+    int64_t tBufUbFactor = 0;
+    int64_t formerCoreBlockFactor = 0;
+    int64_t tailCoreBlockFactor = 0;
+    int64_t tailCoreNums = 0;
+    int64_t formerCoreNums = 0;
+    int64_t tailR = 0;
+    const int64_t patternR = batchNormV3TilingData.get_patternR();
+    const int64_t blockDim = static_cast<int64_t>(aicoreParams_.numBlocks);
+
+    if (arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202) {
+        int64_t rUbFactorMax = Ops::Base::FloorAlign(
+            std::min(Ops::Base::FloorDiv(ubSizeCanUse, aAlignSize * (inOutNodeNum + TBUF_NODE_NUM)), patternR),
+            RA_BINARY_ADD_THRESHOLD);
+
+        OP_CHECK_IF(rUbFactorMax == 0,
+                    OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling rUbFactor %ld == 0", rUbFactorMax),
+                    return ge::GRAPH_PARAM_INVALID);
+
+        RCoreSplitParam split = FindRCoreSplit(patternR, blockDim, rUbFactorMax, aAlignSize, inOutNodeNum,
+                                               ubSizeCanUse);
+        OP_CHECK_IF(split.coreNums == 0,
+                    OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling coreNums == 0", rUbFactorMax),
+                    return ge::GRAPH_PARAM_INVALID);
+
+        rUbFactor = split.rUbFactor;
+        usedCoreNum = split.coreNums;
         tBufUbFactor = std::max(rUbFactor, usedCoreNum);
+        formerCoreBlockFactor = split.formerCoreBlockFactor;
+        tailCoreBlockFactor = split.tailCoreBlockFactor;
+        tailCoreNums = split.tailCoreNums;
+        formerCoreNums = split.formerCoreNums;
+        tailR = split.tailR;
+    } else {
+        rUbFactor = Ops::Base::FloorDiv(ubSizeCanUse, aAlignSize * (inOutNodeNum + TBUF_NODE_NUM));
+        rUbFactor = std::min(rUbFactor, patternR);
+        rUbFactor = Ops::Base::FloorAlign(rUbFactor, RA_BINARY_ADD_THRESHOLD);
+        OP_CHECK_IF(rUbFactor == 0, OP_LOGI(context_->GetNodeName(), "BatchNormV3BlockSplitRTiling rUbFactor == 0"),
+                    return ge::GRAPH_PARAM_INVALID);
+        int64_t rGroups = Ops::Base::FloorDiv(patternR, rUbFactor);
+        usedCoreNum = std::min(rGroups, blockDim);
+        tBufUbFactor = std::max(rUbFactor, usedCoreNum);
+        // LastFinalize tbuf无法复用，重新计算rFactor
+        while (((rUbFactor * inOutNodeNum + tBufUbFactor * TBUF_NODE_NUM) * aAlignSize > ubSizeCanUse)) {
+            rUbFactor -= RA_BINARY_ADD_THRESHOLD;
+            rUbFactor = std::min(rUbFactor, patternR);
+            rUbFactor = Ops::Base::FloorAlign(rUbFactor, RA_BINARY_ADD_THRESHOLD);
+            rGroups = Ops::Base::FloorDiv(patternR, rUbFactor);
+            usedCoreNum = std::min(rGroups, blockDim);
+            tBufUbFactor = std::max(rUbFactor, usedCoreNum);
+        }
+        OP_CHECK_IF(rUbFactor <= 0, OP_LOGI(context_->GetNodeName(), "BatchNormV3BlockSplitRTiling rUbFactor == 0"),
+                    return ge::GRAPH_PARAM_INVALID);
+        formerCoreBlockFactor = Ops::Base::CeilDiv(rGroups, usedCoreNum);
+        tailCoreBlockFactor = formerCoreBlockFactor - 1;
+        tailCoreNums = formerCoreBlockFactor * usedCoreNum - rGroups;
+        formerCoreNums = usedCoreNum - tailCoreNums;
+        tailR = patternR - rGroups * rUbFactor;
     }
-    OP_CHECK_IF(
-        rUbFactor <= 0, OP_LOGI(context_->GetNodeName(), "BatchNormV3BlockSplitRTiling rUbFactor == 0"),
-        return ge::GRAPH_PARAM_INVALID);
-    int64_t formerCoreBlockFactor = Ops::Base::CeilDiv(rGroups, usedCoreNum);
-    int64_t tailCoreBlockFactor = formerCoreBlockFactor - 1;
-    int64_t tailCoreNums = formerCoreBlockFactor * usedCoreNum - rGroups;
-    int64_t formerCoreNums = usedCoreNum - tailCoreNums;
-    int64_t tailR = batchNormV3TilingData.get_patternR() - rGroups * rUbFactor;
     int64_t binaryAddQuotient = FindBinaryQuotient(rUbFactor);
     int64_t binaryAddNum = binaryAddQuotient / RA_BINARY_ADD_THRESHOLD;
     int64_t binaryAddK = 0;
@@ -202,10 +290,9 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
     int64_t lastBinaryAddK = 0;
     int64_t lastBinaryAddLast = 0;
     auto res1 = BinaryAddTiling(lastBinaryAddQuotient, lastBinaryAddK, lastBinaryAddLast);
-    OP_CHECK_IF(
-        res0 == false || res1 == false,
-        OP_LOGI(context_->GetNodeName(), "BatchNormV3BlockSplitRTiling BinaryAddTiling param invalid"),
-        return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(res0 == false || res1 == false,
+                OP_LOGI(context_->GetNodeName(), "BatchNormV3BlockSplitRTiling BinaryAddTiling param invalid"),
+                return ge::GRAPH_PARAM_INVALID);
     batchNormV3TilingData.set_tBufUbFactor(tBufUbFactor);
     batchNormV3TilingData.set_rUbFactor(rUbFactor);
     batchNormV3TilingData.set_formerCoreBlockFactor(formerCoreBlockFactor);
@@ -223,28 +310,27 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormV3BlockSplitRTiling::GetTilingKey() const
-{
-    return TILINGKEY_BLOCK_SPLIT_R;
-}
+uint64_t BatchNormV3BlockSplitRTiling::GetTilingKey() const { return TILINGKEY_BLOCK_SPLIT_R; }
 
 ge::graphStatus BatchNormV3BlockSplitRTiling::PostTiling()
 {
     context_->SetBlockDim(usedCoreNum);
+    auto rawTilingData = context_->GetRawTilingData();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] =
-        WSP_RESERVED_SIZE + usedCoreNum * MEAN_AND_VAR_NODE_NUM * batchNormV3TilingData.get_patternAAlign() * FP32_BYTE;
-    auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(
-        batchNormV3TilingData.GetDataSize() > rawTilingData->GetCapacity(),
-        OP_LOGE(
-            context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-            batchNormV3TilingData.GetDataSize(), rawTilingData->GetCapacity()),
-        return ge::GRAPH_FAILED);
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    size_t workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    currentWorkspace[0] = workspaceSize +
+                          usedCoreNum * MEAN_AND_VAR_NODE_NUM * batchNormV3TilingData.get_patternAAlign() * FP32_BYTE;
+    OP_CHECK_IF(batchNormV3TilingData.GetDataSize() > rawTilingData->GetCapacity(),
+                OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
+                        batchNormV3TilingData.GetDataSize(), rawTilingData->GetCapacity()),
+                return ge::GRAPH_FAILED);
+    uint32_t batch_mode = 1U;
     batchNormV3TilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(batchNormV3TilingData.GetDataSize());
-    uint32_t batch_mode = 1U;
     auto ret = context_->SetScheduleMode(batch_mode);
 
     return ret;

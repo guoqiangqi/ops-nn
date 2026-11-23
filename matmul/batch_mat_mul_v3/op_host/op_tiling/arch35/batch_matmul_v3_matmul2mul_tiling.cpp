@@ -9,11 +9,12 @@
  */
 
 /* !
- * \file batch_matmul_v3_matmul2mul_tiling.cc
+ * \file batch_matmul_v3_matmul2mul_tiling.cpp
  * \brief
  */
 
 #include "batch_matmul_v3_matmul2mul_tiling.h"
+#include "batch_matmul_v3_common_advanced.h"
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_key.h"
@@ -24,6 +25,8 @@ namespace batch_matmul_v3_advanced {
 
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3ToMulTiling, DAV_3510, BATCH_MATMUL_TO_MUL);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3ToMulTiling, DAV_9201, BATCH_MATMUL_TO_MUL);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3ToMulTiling, DAV_9202, BATCH_MATMUL_TO_MUL);
 
 ge::graphStatus BatchMatMulV3ToMulTiling::DoOpTiling()
 {
@@ -65,6 +68,10 @@ ge::graphStatus BatchMatMulV3ToMulTiling::DoOpTiling()
 
 bool BatchMatMulV3ToMulTiling::IsCapable()
 {
+    if (IsInputNonContiguousTranspose(context_, 0UL) || IsInputNonContiguousTranspose(context_, 1UL)) {
+        OP_LOGD(args_.opName, "Non-contiguous transpose does not support Matmul2Mul.");
+        return false;
+    }
     if (args_.aType != args_.bType || args_.aType != args_.cType) {
         OP_LOGD(args_.opName, "[matmul2mul] Inconsistent a/b/c data types are not supported in this strategy.");
         return false;
@@ -89,8 +96,7 @@ bool BatchMatMulV3ToMulTiling::IsCapable()
         return false;
     }
     // N>256/DtypeSize才能用满Vector的计算能力，小N走特殊优化
-    if (args_.nValue > BLOCK_BYTE_SIZE / args_.aDtypeSize &&
-        args_.nValue <= BASIC_BLOCK_SIZE_256 / args_.aDtypeSize) {
+    if (args_.nValue > BLOCK_BYTE_SIZE / args_.aDtypeSize && args_.nValue <= BASIC_BLOCK_SIZE_256 / args_.aDtypeSize) {
         return false;
     }
     // N=1时部分case劣化
@@ -119,10 +125,7 @@ uint64_t BatchMatMulV3ToMulTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-uint64_t BatchMatMulV3ToMulTiling::GetNumBlocks() const
-{
-    return runInfo_.bmmToMulInfo.usedCoreNum;
-}
+uint64_t BatchMatMulV3ToMulTiling::GetNumBlocks() const { return runInfo_.bmmToMulInfo.usedCoreNum; }
 
 ge::graphStatus BatchMatMulV3ToMulTiling::GetTilingData(TilingResult& tiling) const
 {

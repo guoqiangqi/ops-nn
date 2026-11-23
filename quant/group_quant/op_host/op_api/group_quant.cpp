@@ -20,6 +20,7 @@
 #include "opdev/shape_utils.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -28,44 +29,43 @@ namespace l0op {
 OP_TYPE_REGISTER(GroupQuant);
 
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
-              op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_BF16};
+    op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 
-static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion() {
-  const std::map<NpuArch, const std::initializer_list<op::DataType>*> socSupportDtypes = {
-    {NpuArch::DAV_2201, &AICORE_DTYPE_SUPPORT_LIST},
-    {NpuArch::DAV_3510, &AICORE_DTYPE_SUPPORT_LIST}
-  };
-  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-  auto found = socSupportDtypes.find(curArch);
-  if (found != socSupportDtypes.end()) {
-    return *(found->second);
-  }
-  return AICORE_DTYPE_SUPPORT_LIST;
+static inline const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion()
+{
+    const std::map<NpuArch, const std::initializer_list<op::DataType>*> socSupportDtypes = {
+        {Ops::Base::DAV_2201, &AICORE_DTYPE_SUPPORT_LIST}, {Ops::Base::DAV_3510, &AICORE_DTYPE_SUPPORT_LIST}};
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    auto found = socSupportDtypes.find(curArch);
+    if (found != socSupportDtypes.end()) {
+        return *(found->second);
+    }
+    return AICORE_DTYPE_SUPPORT_LIST;
 }
 
-const aclTensor *GroupQuantAiCore(const aclTensor *x, const aclTensor *scale, const aclTensor *groupIndex,
-                                  const aclTensor *offsetOptional, int32_t dstType, aclTensor *out,
-                                  aclOpExecutor *executor) {
-  L0_DFX(GroupQuantAiCore, x, scale, groupIndex, offsetOptional, dstType, out);
-  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(GroupQuant,
-                                         OP_INPUT(x, scale, groupIndex, offsetOptional),
-                                         OP_OUTPUT(out),
-                                         OP_ATTR(dstType));
-  OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr,
-                                       "GroupQuant ADD_TO_LAUNCHER_LIST_AICORE failed.");
-  return out;
+const aclTensor* GroupQuantAiCore(const aclTensor* x, const aclTensor* scale, const aclTensor* groupIndex,
+                                  const aclTensor* offsetOptional, int32_t dstType, aclTensor* out,
+                                  aclOpExecutor* executor)
+{
+    L0_DFX(GroupQuantAiCore, x, scale, groupIndex, offsetOptional, dstType, out);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(GroupQuant, OP_INPUT(x, scale, groupIndex, offsetOptional), OP_OUTPUT(out),
+                                           OP_ATTR(dstType));
+    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return nullptr,
+                                         "GroupQuant ADD_TO_LAUNCHER_LIST_AICORE failed.");
+    return out;
 }
 
-const aclTensor *GroupQuant(const aclTensor *x, const aclTensor *scale, const aclTensor *groupIndex,
-                            const aclTensor *offsetOptional, int32_t dstType, aclOpExecutor *executor) {
-  op::Shape outShape = x->GetViewShape();
-  auto out = executor->AllocTensor(outShape, op::DataType(dstType));
+const aclTensor* GroupQuant(const aclTensor* x, const aclTensor* scale, const aclTensor* groupIndex,
+                            const aclTensor* offsetOptional, int32_t dstType, aclOpExecutor* executor)
+{
+    op::Shape outShape = x->GetViewShape();
+    auto out = executor->AllocTensor(outShape, op::DataType(dstType));
 
-  if (!CheckType(x->GetDataType(), GetDtypeSupportListBySocVersion())) {
-    OP_LOGE(ACL_ERROR_INVALID_PARAM, "dtype of input x is not supported");
-    return nullptr;
-  }
+    if (!CheckType(x->GetDataType(), GetDtypeSupportListBySocVersion())) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER, "dtype of input x is not supported");
+        return nullptr;
+    }
 
-  return GroupQuantAiCore(x, scale, groupIndex, offsetOptional, dstType, out, executor);
+    return GroupQuantAiCore(x, scale, groupIndex, offsetOptional, dstType, out, executor);
 }
 } // namespace l0op

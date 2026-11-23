@@ -19,18 +19,11 @@
 #include "log/log.h"
 #include "../../../op_graph/foreach_round_off_number_proto.h"
 
-class ForeachRoundOffNumberTest : public testing::Test
-{
+class ForeachRoundOffNumberTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ForeachRoundOffNumber SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ForeachRoundOffNumber SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ForeachRoundOffNumber TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ForeachRoundOffNumber TearDown" << std::endl; }
 };
 
 TEST_F(ForeachRoundOffNumberTest, infer_shape_known_success)
@@ -77,7 +70,7 @@ TEST_F(ForeachRoundOffNumberTest, infer_shape_known_success)
     EXPECT_EQ(Ops::Base::ToString(*output_shape_2), "[3]");
 }
 
-TEST_F(ForeachRoundOffNumberTest, infer_dtype_test_1)
+TEST_F(ForeachRoundOffNumberTest, infer_dtype_known_success)
 {
     auto infer_datatype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachRoundOffNumber")->infer_datatype;
     ASSERT_NE(infer_datatype_func, nullptr);

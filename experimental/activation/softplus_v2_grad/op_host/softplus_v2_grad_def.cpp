@@ -17,8 +17,9 @@
 
 namespace ops {
 class SoftplusV2Grad : public OpDef {
-   public:
-    explicit SoftplusV2Grad(const char* name) : OpDef(name) {
+public:
+    explicit SoftplusV2Grad(const char* name) : OpDef(name)
+    {
         // 输入定义：gradOutput（梯度输入）、self（原输入）
         this->Input("gradOutput")
             .ParamType(REQUIRED)
@@ -43,9 +44,10 @@ class SoftplusV2Grad : public OpDef {
         this->Attr("beta").AttrType(OPTIONAL).Float(1.0f);
         this->Attr("threshold").AttrType(OPTIONAL).Float(20.0f);
         this->AICore().AddConfig("ascend910b");
+        this->AICore().AddConfig("ascend910_93");
     }
 };
 
 // 注册算子
 OP_ADD(SoftplusV2Grad);
-}  // namespace ops
+} // namespace ops

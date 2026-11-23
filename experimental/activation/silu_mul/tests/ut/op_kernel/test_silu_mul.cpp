@@ -17,6 +17,7 @@
 #include <vector>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <cstdint>
 #include <type_traits>
 #include "gtest/gtest.h"
@@ -34,14 +35,8 @@ extern "C" __global__ __aicore__ void silu_mul(GM_ADDR x, GM_ADDR y, GM_ADDR z, 
 
 class silu_mul_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "silu_mul SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "silu_mul TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "silu_mul SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "silu_mul TearDown\n" << endl; }
 };
 
 template <typename T>
@@ -65,12 +60,20 @@ struct DataTypeName<bfloat16_t> {
 
 TEST_F(silu_mul_test, test_silu_mul_dynamic)
 {
+#if defined(UT_SOC_VERSION)
+    // opFile=silu_mul makes the framework glob "test_silu_mul*.cpp" into every
+    // soc's UT target. This 910b test only understands SiluMulTilingData, so
+    // skip it when compiled into a non-910b build (e.g. the ascend950 UT target
+    // would otherwise feed the arch35 kernel an old-layout tiling buffer).
+    if (std::string_view(UT_SOC_VERSION) != "Ascend910B1") {
+        GTEST_SKIP() << "910b tiling-layout UT compiled into a non-910b build";
+    }
+#endif
     const char* dtypeStr = DataTypeName<DTYPE_X>::val;
     std::cout << ">>> Current Test Type: " << dtypeStr << std::endl;
 
-    system(
-        "cp -rf "
-        "../../../../activation/silu_mul/tests/ut/op_kernel/silu_mul_data ./");
+    system("cp -rf "
+           "../../../../activation/silu_mul/tests/ut/op_kernel/silu_mul_data ./");
     system("chmod -R 755 ./silu_mul_data/");
 
     std::string genCmd = std::string("cd ./silu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' '") + dtypeStr + "'";

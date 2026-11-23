@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-| <term>Ascend 950PR/Ascend 950DT</term> |√|
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ✗     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ✗     |
-| <term>Atlas 200I/500 A2 推理产品</term> |      ✗     |
-| <term>Atlas 推理系列产品</term> |      ✗     |
-| <term>Atlas 训练系列产品</term> |      ✗     |
+| <term>Ascend 950PR&950DT系列产品</term> |√|
+| <term>Atlas A3系列产品</term>    |    ✗     |
+| <term>Atlas A2系列产品</term> |    ✗     |
+| <term>Atlas 200I/500 A2推理产品</term> |      ✗     |
+| <term>Atlas推理系列产品</term> |      ✗     |
+| <term>Atlas训练系列产品</term> |      ✗     |
 
 ## 功能说明
 
@@ -71,7 +71,7 @@
     <tr>
       <td>counters</td>
       <td>输出</td>
-      <td>导出key数量。</td>
+      <td>各导出key对应的计数器值，与keys按位置一一对应。</td>
       <td>UINT64</td>
       <td>ND</td>
     </tr>
@@ -89,11 +89,26 @@
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
+    <tr>
+      <td>export_mode</td>
+      <td>输入属性</td>
+      <td>导出模式，默认all（全量导出）。</td>
+      <td>STRING</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>filtered_export_flag</td>
+      <td>输入属性</td>
+      <td>是否按准入标志过滤导出，默认false。</td>
+      <td>BOOL</td>
+      <td>-</td>
+    </tr>
   </tbody></table>
 
 ## 约束说明
 
-无
+- embedding_dims、bucket_sizes 各元素值必须大于 0。
+- table_sizes 各元素值不得小于对应表的实际有效条目数。
 
 ## 调用说明
 

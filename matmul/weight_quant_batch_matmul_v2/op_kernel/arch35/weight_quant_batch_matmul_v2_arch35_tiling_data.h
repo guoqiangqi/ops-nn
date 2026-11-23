@@ -21,6 +21,14 @@
 #endif
 
 namespace wqbmmv2_tiling {
+
+enum class L2CacheMode : uint32_t {
+    L2_CACHE_DEFAULT = 0x00,
+    A_L2_CACHE_DISABLE = 0x01,
+    B_L2_CACHE_DISABLE = 0x02,
+    ALL_L2_CACHE_DISABLE = 0x03,
+};
+
 #pragma pack(push, 8)
 struct WeightQuantBatchMatmulV2RegBaseTilingDataParams {
     uint8_t cubeNumBlocksN = 0;
@@ -88,6 +96,8 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
     uint32_t hasBias = 0; // 预留参数，当前不支持有Bias的场景
     uint32_t mTailTile = 0;
     uint32_t nTailTile = 0;
+    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
+    uint32_t shiftValue = 0;
     uint32_t reserved1 = 0;
     AscendC::tiling::TCubeTiling matmulTiling;
     WeightQuantBatchMatmulV2BatchParams params;
@@ -95,9 +105,44 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
+// ASW kernel 专用平铺 tiling 结构：基础块/尾块参数 + wqbmmv2 量化与多 batch 参数
+struct WeightQuantBatchMatmulV2ASWCustomTilingDataParams {
+    uint32_t usedCoreNum = 0;
+    uint32_t m = 0;
+    uint32_t n = 0;
+    uint32_t k = 0;
+    uint32_t baseM = 0;
+    uint32_t baseN = 0;
+    uint32_t baseK = 0;
+    uint32_t mTailCnt = 0;
+    uint32_t nTailCnt = 0;
+    uint8_t mmadParam = 0;
+    uint8_t l1BufferNum = 0;
+    uint8_t l0cDB = 1;                                          // 默认不开db为1
+    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT; // L2Cache默认使能
+    uint32_t batchDimAll = 1;
+    uint32_t stepKa = 1;
+    uint32_t stepKb = 1;
+    uint32_t isBias = 0;
+    uint64_t batchA1 = 0;
+    uint64_t batchA2 = 0;
+    uint64_t batchA3 = 0;
+    uint64_t batchA4 = 0;
+    uint64_t batchB1 = 0;
+    uint64_t batchB2 = 0;
+    uint64_t batchB3 = 0;
+    uint64_t batchB4 = 0;
+    uint64_t batchC1 = 0;
+    uint64_t batchC2 = 0;
+    uint64_t batchC3 = 0;
+    uint64_t batchC4 = 0;
+    uint64_t biasWithBatch = 0;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
 // 8 means 8 bytes aligned
-struct alignas(8) WeightQuantBatchMatmulV2TilingData
-{
+struct alignas(8) WeightQuantBatchMatmulV2TilingData {
     uint8_t vecBlockDimN;
     uint8_t vecBlockDimK;
     uint8_t cubeBlockDimN;
@@ -159,5 +204,21 @@ struct alignas(8) WeightQuantBatchMatmulV2TilingData
     TCubeTiling matmulTiling;
 };
 #pragma pack(pop)
-} // namespace wqbmmv2_tiling
 
+#pragma pack(push, 8)
+struct alignas(8) WeightQuantBatchMatmulV2ASWTilingData {
+    uint32_t hasBias = 0;
+    uint32_t mTailTile = 0;
+    uint32_t nTailTile = 0;
+    uint32_t lastRoundBaseN = 0;
+    uint64_t mainTileNum = 0;
+    uint32_t lastRoundBaseNTail = 0;
+    uint16_t evadeDuplicateBlock = 0;
+    uint16_t enablePreAlloc = 0;
+    uint64_t groupSize = 0;
+
+    AscendC::tiling::TCubeTiling matmulTiling;
+};
+#pragma pack(pop)
+
+} // namespace wqbmmv2_tiling

@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    ×     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -19,7 +29,7 @@
 - 计算公式：在fake_quant_enabled >= 1的情况下，根据算子功能先计算临时变量qval，再计算得出out和mask。
 
   $$
-  qval = Round(std::nearby\_int(self / scale) + zero\_point)
+  qval = Round(self / scale) + zero\_point
   $$
 
   $$
@@ -30,9 +40,14 @@
   mask = (qval >= quant\_min)   \&  (qval <= quant\_max)
   $$
 
+- 特殊值语义（与 PyTorch `fake_quantize_per_tensor_affine_cachemask` 对齐）：
+  - NaN：out = (quant\_min - zero\_point) * scale，mask = False
+  - +Inf：out = (quant\_max - zero\_point) * scale，mask = False
+  - -Inf：out = (quant\_min - zero\_point) * scale，mask = False
+
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnFakeQuantPerTensorAffineCachemask”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnFakeQuantPerTensorAffineCachemask”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(
@@ -72,121 +87,121 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemask(
     </colgroup>
     <thead>
       <tr>
-        <th>参数名</th>
-        <th>输入/输出</th>
-        <th>描述</th>
-        <th>使用说明</th>
-        <th>数据类型</th>
-        <th>数据格式</th>
-        <th>维度(shape)</th>
-        <th>非连续Tensor</th>
+       <th>参数名</th>
+       <th>输入/输出</th>
+       <th>描述</th>
+       <th>使用说明</th>
+       <th>数据类型</th>
+       <th>数据格式</th>
+       <th>维度(shape)</th>
+       <th>非连续Tensor</th>
       </tr></thead>
     <tbody>
       <tr>
-        <td>self</td>
-        <td>输入</td>
-        <td>公式中的self。</td>
-        <td>-</td>
-        <td>FLOAT16、FLOAT32</td>
-        <td>ND</td>
-        <td>0-8</td>
-        <td>√</td>
+       <td>self</td>
+       <td>输入</td>
+       <td>公式中的self。</td>
+       <td>-</td>
+       <td>FLOAT16、FLOAT32</td>
+       <td>ND</td>
+       <td>0-8</td>
+       <td>√</td>
       </tr>
       <tr>
-        <td>scale</td>
-        <td>输入</td>
-        <td>公式中的scale，表示输入伪量化的缩放系数。</td>
-        <td>size大小为1。</td>
-        <td>FLOAT16、FLOAT32</td>
-        <td>ND</td>
-        <td>1</td>
-        <td>√</td>
+       <td>scale</td>
+       <td>输入</td>
+       <td>公式中的scale，表示输入伪量化的缩放系数。</td>
+       <td>size大小为1。</td>
+       <td>FLOAT16、FLOAT32</td>
+       <td>ND</td>
+       <td>1</td>
+       <td>√</td>
       </tr>
       <tr>
-        <td>zeroPoint</td>
-        <td>输入</td>
-        <td>公式中的zero_point，表示输入伪量化的零基准参数。</td>
-        <td>size大小为1。</td>
-        <td>INT32</td>
-        <td>ND</td>
-        <td>1</td>
-        <td>√</td>
+       <td>zeroPoint</td>
+       <td>输入</td>
+       <td>公式中的zero_point，表示输入伪量化的零基准参数。</td>
+       <td>size大小为1。</td>
+       <td>INT32</td>
+       <td>ND</td>
+       <td>1</td>
+       <td>√</td>
       </tr>
       <tr>
-        <td>fakeQuantEnabled</td>
-        <td>输入</td>
-        <td>表示是否进行伪量化计算。</td>
-        <td>-</td>
-        <td>FLOAT32</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+       <td>fakeQuantEnabled</td>
+       <td>输入</td>
+       <td>表示是否进行伪量化计算。</td>
+       <td>-</td>
+       <td>FLOAT32</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       <tr>
-        <td>quantMin</td>
-        <td>输入</td>
-        <td>表示输入数据伪量化后的最小值。</td>
-        <td>需要小于等于quantMax。</td>
-        <td>INT64</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+       <td>quantMin</td>
+       <td>输入</td>
+       <td>表示输入数据伪量化后的最小值。</td>
+       <td>需要小于等于quantMax。</td>
+       <td>INT64</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       <tr>
-        <td>quantMax</td>
-        <td>输入</td>
-        <td>表示输入数据伪量化后的最大值。</td>
-        <td>需要大于等于quantMin。</td>
-        <td>INT64</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+       <td>quantMax</td>
+       <td>输入</td>
+       <td>表示输入数据伪量化后的最大值。</td>
+       <td>需要大于等于quantMin。</td>
+       <td>INT64</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       <tr>
-        <td>out</td>
-        <td>输出</td>
-        <td>公式中的out。</td>
-        <td>shape需要和`self`一致。</td>
-        <td>FLOAT16、FLOAT32</td>
-        <td>ND</td>
-        <td>0-8</td>
-        <td>√</td>
+       <td>out</td>
+       <td>输出</td>
+       <td>公式中的out。</td>
+       <td>shape需要和`self`一致。</td>
+       <td>FLOAT16、FLOAT32</td>
+       <td>ND</td>
+       <td>0-8</td>
+       <td>√</td>
       </tr>
       <tr>
-        <td>mask</td>
-        <td>输出</td>
-        <td>公式中的mask。</td>
-        <td>shape需要和`self`一致。</td>
-        <td>BOOL</td>
-        <td>ND</td>
-        <td>0-8</td>
-        <td>√</td>
+       <td>mask</td>
+       <td>输出</td>
+       <td>公式中的mask。</td>
+       <td>shape需要和`self`一致。</td>
+       <td>BOOL</td>
+       <td>ND</td>
+       <td>0-8</td>
+       <td>√</td>
       </tr>
       <tr>
-        <td>workspaceSize</td>
-        <td>输出</td>
-        <td>返回需要在Device侧申请的workspace大小。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+       <td>workspaceSize</td>
+       <td>输出</td>
+       <td>返回需要在Device侧申请的workspace大小。</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
       <tr>
-        <td>executor</td>
-        <td>输出</td>
-        <td>返回op执行器，包含了算子计算流程。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+       <td>executor</td>
+       <td>输出</td>
+       <td>返回op执行器，包含了算子计算流程。</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
+       <td>-</td>
       </tr>
     </tbody></table>
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -219,7 +234,7 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemask(
       <td>out和mask的shape与self不一致</td>
     </tr>
     <tr>
-      <td>quantMin大于quantMax。</td>
+      <td>quantMin大于quantMax，或quant_min/quant_max绝对值不小于2^24（超出fp32可精确表示的整数域）。</td>
     </tr>
   </tbody>
   </table>
@@ -227,7 +242,7 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemask(
 ## aclnnFakeQuantPerTensorAffineCachemask
 
 - **参数说明：**
-  
+
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
     <col style="width: 173px">
     <col style="width: 133px">
@@ -265,7 +280,7 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemask(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -274,7 +289,7 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemask(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -343,7 +358,7 @@ int main() {
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-  
+
   // 2. 构造输入与输出，需要根据API的接口自定义构造
   std::vector<int64_t> selfShape = {1};
   std::vector<int64_t> scaleShape = {1};
@@ -380,10 +395,10 @@ int main() {
   ret = CreateAclTensor(maskHostData, maskShape, &maskDeviceAddr, aclDataType::ACL_BOOL, &mask);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  // 调用aclnnEye第一段接口
+  // 调用aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize第一段接口
   ret = aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(self, scale, zeroPoint, fakeQuantEnabled, quantMin, quantMax, out, mask, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
@@ -395,11 +410,11 @@ int main() {
   // 调用aclnnFakeQuantPerTensorAffineCachemask第二段接口
   ret = aclnnFakeQuantPerTensorAffineCachemask(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFakeQuantPerTensorAffineCachemask failed. ERROR: %d\n", ret); return ret);
-  
+
   // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-  
+
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
   auto size = GetShapeSize(outShape);
   std::vector<float> resultData(size, 0);

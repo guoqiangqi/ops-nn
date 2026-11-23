@@ -55,11 +55,63 @@ constexpr int64_t BLK_N = 16;
 constexpr int64_t POSK_LIMIT = 65535;
 constexpr int64_t BLK_LEN = 32;
 constexpr int64_t CONST_DOUBLE = 2;
-std::map<op::DataType, uint32_t> gDataTypeSizeTab = {{op::DataType::DT_FLOAT16, 2}, {op::DataType::DT_FLOAT, 4},
-                                                        {op::DataType::DT_BF16, 2}, {op::DataType::DT_INT8, 1},
-                                                        {op::DataType::DT_UINT8, 1}, {op::DataType::DT_INT64, 8},
-                                                        {op::DataType::DT_UINT64, 8}, {op::DataType::DT_INT32, 4}};
-}  // namespace SplitWInfo
+constexpr int64_t CONV_ATTR_DIM_4 = 4;
+constexpr int64_t CONV_ATTR_DIM_2 = 2;
+std::map<op::DataType, uint32_t> gDataTypeSizeTab = {
+    {op::DataType::DT_FLOAT16, 2}, {op::DataType::DT_FLOAT, 4}, {op::DataType::DT_BF16, 2},
+    {op::DataType::DT_INT8, 1},    {op::DataType::DT_UINT8, 1}, {op::DataType::DT_INT64, 8},
+    {op::DataType::DT_UINT64, 8},  {op::DataType::DT_INT32, 4}, {op::DataType::DT_HIFLOAT8, 1}};
+} // namespace SplitWInfo
+
+namespace op {
+op::FVector<int64_t> ToFVector(const op::Shape& shapeT)
+{
+    op::FVector<int64_t> vShape;
+    if (shapeT.GetDimNum() != 0) {
+        size_t dimNum = shapeT.GetDimNum();
+        for (size_t idx = 0; idx < dimNum; idx++) {
+            int64_t tmpVal = shapeT.GetDim(idx);
+            vShape.push_back(tmpVal);
+        }
+    }
+    return vShape;
+}
+
+std::string FVectorToString(const op::FVector<int64_t>& vec)
+{
+    std::string result = "[";
+    for (size_t i = 0; i < vec.size(); ++i) {
+        result += std::to_string(vec[i]);
+        if (i < vec.size() - 1) {
+            result += ", ";
+        }
+    }
+    result += "]";
+    return result;
+}
+
+const char* NpuArchToString(NpuArch npuArch)
+{
+    switch (npuArch) {
+        case Ops::Base::DAV_2201:
+            return "DAV_2201";
+        case Ops::Base::DAV_3510:
+            return "DAV_3510";
+        case Ops::Base::DAV_9201:
+            return "DAV_9201";
+        case Ops::Base::DAV_9202:
+            return "DAV_9202";
+        case Ops::Base::DAV_1001:
+            return "DAV_1001";
+        case Ops::Base::DAV_2002:
+            return "DAV_2002";
+        case Ops::Base::DAV_3002:
+            return "DAV_3002";
+        default:
+            return "UNKNOWN";
+    }
+}
+} // namespace op
 
 namespace ConvolutionUtil {
 
@@ -70,6 +122,7 @@ void Conv2DSplitWInfo::InitConv2DSplitWInfo(const aclTensor* input, const aclTen
     wi = input->GetViewShape().GetDim(SplitWInfo::WI_INDEX);
     kh = weight->GetViewShape().GetDim(SplitWInfo::HI_INDEX);
     kw = weight->GetViewShape().GetDim(SplitWInfo::WI_INDEX);
+    // the dim sizes of stride/padding/dilation are checked before in DimChecker function
     strideH = (*stride)[0];
     strideW = (*stride)[1];
     dilationH = (*dilation)[0];
@@ -81,7 +134,7 @@ void Conv2DSplitWInfo::InitConv2DSplitWInfo(const aclTensor* input, const aclTen
 }
 
 bool Conv2DSplitWInfo::CanSwitchSplitW(const aclTensor* bias, aclTensor* output, int64_t groups,
-                                        const ConvolutionOpInfo& opInfo)
+                                       const ConvolutionOpInfo& opInfo)
 {
     if (!CheckBasicInfoInSplitW(groups, opInfo)) {
         OP_LOGD("Conv2d splitw only support groups is 1, dtypes are [FP16/BF16/FP32] and soc is A2 or A3.\n");
@@ -131,9 +184,9 @@ bool Conv2DSplitWInfo::CheckConv2DInput() const
 // padding = [pad_up, pad_down, pad_left, pad_right]
 bool Conv2DSplitWInfo::CheckConv2DTbeOptFlag(const ConvolutionOpInfo& opInfo)
 {
-// 校验Load2D规格，当满足Load2D优化规格时，conv2d走原始的TBE
+    // 校验Load2D规格，当满足Load2D优化规格时，conv2d走原始的TBE
     bool load2dFeature = (kh == 1 && kw == 1) && (strideH == 1 && strideW == 1) && hi != 1 &&
-                        (padU == 0 && padD == 0 && padL == 0 && padR == 0);
+                         (padU == 0 && padD == 0 && padL == 0 && padR == 0);
     bool supportDtype = (opInfo.inputDtype == op::DataType::DT_BF16 && opInfo.weightDtype == op::DataType::DT_BF16);
     bool canUseLoad2D = (load2dFeature && supportDtype);
     if (canUseLoad2D) {
@@ -148,7 +201,7 @@ bool Conv2DSplitWInfo::CheckConv2DTbeOptFlag(const ConvolutionOpInfo& opInfo)
 
     // 校验DMA,条件与非Load3D指令约束相同
     bool padDMAFlag = (padU > SplitWInfo::PAD_MAX || padD > SplitWInfo::PAD_MAX || padL > SplitWInfo::PAD_MAX ||
-                        padR > SplitWInfo::PAD_MAX);
+                       padR > SplitWInfo::PAD_MAX);
     bool strideDMAFlag = (strideH > SplitWInfo::STRIDEH_MAX || strideW > SplitWInfo::STRIDEH_MAX);
     bool dilationDMAFlag = (dilationH > SplitWInfo::DILATION_MAX || dilationW > SplitWInfo::DILATION_MAX);
     bool kernelDMAFlag = (kh > SplitWInfo::WEIGHT_MAX || kw > SplitWInfo::WEIGHT_MAX);
@@ -172,7 +225,7 @@ bool Conv2DSplitWInfo::CheckBasicInfoInSplitW(int64_t groups, const ConvolutionO
     const std::unordered_set<op::DataType> supportedDtypes{op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
                                                            op::DataType::DT_BF16};
     bool supportDtypeFlag = (supportedDtypes.count(opInfo.inputDtype) > 0) &&
-        (supportedDtypes.count(opInfo.weightDtype) > 0);
+                            (supportedDtypes.count(opInfo.weightDtype) > 0);
     if (!supportDtypeFlag) {
         return false;
     }
@@ -224,7 +277,7 @@ bool Conv2DSplitWInfo::CheckLoadL1InSplitW(const aclTensor* bias, aclTensor* out
     return true;
 }
 
-aclIntArray* View2dAs3dForAttr(const aclIntArray* intArray, int64_t expendValue, aclOpExecutor* executor, bool isPad)
+aclIntArray* View2dAs3dForAttr(const aclIntArray* intArray, int64_t expandValue, aclOpExecutor* executor, bool isPad)
 {
     int64_t data[SplitWInfo::CONV3D_ATTR_NUM];
     uint64_t size = intArray->Size();
@@ -232,7 +285,7 @@ aclIntArray* View2dAs3dForAttr(const aclIntArray* intArray, int64_t expendValue,
     if (!isPad && (size != static_cast<uint64_t>(SplitWInfo::CONV3D_ATTR_NUM - 1))) {
         return nullptr;
     }
-    data[0] = expendValue;
+    data[0] = expandValue;
     data[1] = (*intArray)[0];
     if (isPad) {
         data[SplitWInfo::W_INDEX_ATTR_CONV3D] = (*intArray)[SplitWInfo::LEFT_INDEX_ATTR];
@@ -272,12 +325,12 @@ const aclTensor* View4DSwapHWForTensor(const aclTensor* input, aclOpExecutor* ex
 
 const aclTensor* View4dAs5dForInput(const aclTensor* input, aclOpExecutor* executor)
 {
-    // input NCHW->contigious->unsqueeze(2)->reformat NCDHW
-    // 非连续转连续contigious
+    // input NCHW->contiguous->unsqueeze(2)->reformat NCDHW
+    // 非连续转连续contiguous
     auto contiguousInput = l0op::Contiguous(input, executor);
     CHECK_RET(contiguousInput != nullptr, nullptr);
 
-    // unsqeeze(2)
+    // unsqueeze(2)
     const int64_t appendDim[] = {SplitWInfo::HI_INDEX};
     aclIntArray* dim = executor->AllocIntArray(appendDim, 1);
     CHECK_RET(dim != nullptr, nullptr);
@@ -291,8 +344,8 @@ const aclTensor* View4dAs5dForInput(const aclTensor* input, aclOpExecutor* execu
     return reformatInput;
 }
 
-aclnnStatus ChangeConv2dAttrToConv3d(const aclIntArray* &stride, const aclIntArray* &padding,
-                                    const aclIntArray* &dilation, aclOpExecutor* executor)
+aclnnStatus ChangeConv2dAttrToConv3d(const aclIntArray*& stride, const aclIntArray*& padding,
+                                     const aclIntArray*& dilation, aclOpExecutor* executor)
 {
     stride = View2dAs3dForAttr(stride, 1, executor, false);
     CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -303,7 +356,7 @@ aclnnStatus ChangeConv2dAttrToConv3d(const aclIntArray* &stride, const aclIntArr
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus ChangeConv2dInputToConv3d(const aclTensor* &input, const aclTensor* &weight, aclOpExecutor* executor)
+aclnnStatus ChangeConv2dInputToConv3d(const aclTensor*& input, const aclTensor*& weight, aclOpExecutor* executor)
 {
     input = View4dAs5dForInput(input, executor);
     CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -314,11 +367,11 @@ aclnnStatus ChangeConv2dInputToConv3d(const aclTensor* &input, const aclTensor* 
 
 const aclTensor* View5dAs4dForOutput(const aclTensor* input, aclOpExecutor* executor)
 {
-    // input NCDHW->contigious->squeeze(2)->reformat NCHW
-    // 非连续转连续contigious
+    // input NCDHW->contiguous->squeeze(2)->reformat NCHW
+    // 非连续转连续contiguous
     auto contiguousInput = l0op::Contiguous(input, executor);
     CHECK_RET(contiguousInput != nullptr, nullptr);
-    // sqeeze(2)
+    // squeeze(2)
     const int64_t appendDim[] = {SplitWInfo::HI_INDEX};
     aclIntArray* dim = executor->AllocIntArray(appendDim, 1);
     CHECK_RET(dim != nullptr, nullptr);
@@ -337,7 +390,8 @@ bool CheckDisContinuousStride(const aclTensor* input, const std::vector<int64_t>
     auto viewStrides = input->GetViewStrides();
     uint32_t totalDims = std::min(viewStrides.size(), newStrides.size());
     if (dims > totalDims) {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "Invalid dims");
+        OP_LOGD("Skip discontinuous-stride optimization: tensor rank is not 4 or 5");
+        return false;
     }
     for (size_t i = 0; i < dims; i++) {
         if (viewStrides[i] != newStrides[i]) {
@@ -360,6 +414,10 @@ void GetUbSize()
     }
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, ubSize);
     OP_LOGD("GetUbSize returned: %lu", ubSize);
+    if (ubSize <= RESERVED_SIZE_8K) {
+        OP_LOGW("ubSize %lu is not greater than reserved size %ld, ubSize fallback to 0.", ubSize, RESERVED_SIZE_8K);
+        return;
+    }
     g_ubSize = ubSize - RESERVED_SIZE_8K;
 }
 
@@ -377,25 +435,30 @@ void GetL1Size()
     OP_LOGD("GetL1Size returned: %lu", g_l1Size);
 }
 
-bool CheckDmaLimits(const struct ConvolutionOpInfo* opInfo, const aclTensor* input, const aclTensor* weight,
-    const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, const aclTensor* bias)
+bool CheckDmaLimits(const aclTensor* input, const aclTensor* weight, const aclIntArray* stride,
+                    const aclIntArray* padding, const aclIntArray* dilation, const aclTensor* bias)
 {
     int64_t orgKh = static_cast<int64_t>(weight->GetViewShape().GetDim(SplitWInfo::HI_INDEX));
     int64_t orgKw = static_cast<int64_t>(weight->GetViewShape().GetDim(SplitWInfo::WI_INDEX));
     int64_t hin = static_cast<int64_t>(input->GetViewShape().GetDim(SplitWInfo::HI_INDEX));
     int64_t win = static_cast<int64_t>(input->GetViewShape().GetDim(SplitWInfo::WI_INDEX));
+    // the dim sizes of stride/padding/dilation are checked before in DimChecker function
     int64_t strideH = (*stride)[0];
     int64_t strideW = (*stride)[1];
     int64_t dilationH = (*dilation)[0];
     int64_t dilationW = (*dilation)[1];
     int64_t padLeft = (*padding)[SplitWInfo::LEFT_INDEX_ATTR];
     int64_t padRight = (*padding)[SplitWInfo::RIGHT_INDEX_ATTR];
-    int64_t m0 = SplitWInfo::BLK_M;
-    int64_t n0 = SplitWInfo::BLK_N;
-    int64_t k0 = SplitWInfo::BLK_LEN / SplitWInfo::gDataTypeSizeTab[opInfo->weightDtype];
-    uint32_t inputDtypeSize = SplitWInfo::gDataTypeSizeTab[opInfo->inputDtype];
-    uint32_t weightDtypeSize = SplitWInfo::gDataTypeSizeTab[opInfo->weightDtype];
-    uint32_t biasDtypeSize = SplitWInfo::gDataTypeSizeTab[opInfo->biasDtype];
+    uint64_t m0 = SplitWInfo::BLK_M;
+    uint64_t n0 = SplitWInfo::BLK_N;
+    auto weightDtypeIt = SplitWInfo::gDataTypeSizeTab.find(weight->GetDataType());
+    auto inputDtypeIt = SplitWInfo::gDataTypeSizeTab.find(input->GetDataType());
+    if (weightDtypeIt == SplitWInfo::gDataTypeSizeTab.end() || inputDtypeIt == SplitWInfo::gDataTypeSizeTab.end()) {
+        return true;
+    }
+    uint32_t weightDtypeSize = weightDtypeIt->second;
+    uint32_t inputDtypeSize = inputDtypeIt->second;
+    uint64_t k0 = SplitWInfo::BLK_LEN / weightDtypeIt->second;
     uint64_t nBL1min = n0;
 
     if (orgKh * orgKw * k0 > SplitWInfo::POSK_LIMIT) {
@@ -404,7 +467,11 @@ bool CheckDmaLimits(const struct ConvolutionOpInfo* opInfo, const aclTensor* inp
 
     uint64_t biasL1Size = 0;
     if (bias != nullptr) {
-        biasL1Size = ConvAlignB(nBL1min * biasDtypeSize, SplitWInfo::BLK_LEN);
+        auto biasDtypeIt = SplitWInfo::gDataTypeSizeTab.find(bias->GetDataType());
+        if (biasDtypeIt == SplitWInfo::gDataTypeSizeTab.end()) {
+            return true;
+        }
+        biasL1Size = ConvAlignB(nBL1min * biasDtypeIt->second, SplitWInfo::BLK_LEN);
     }
 
     uint64_t kBL1min = k0 * orgKh * orgKw;
@@ -412,7 +479,7 @@ bool CheckDmaLimits(const struct ConvolutionOpInfo* opInfo, const aclTensor* inp
     uint64_t inputL1Size = 0;
     uint64_t orgWo = (win + padLeft + padRight - (dilationW * (orgKw - 1) + 1)) / strideW + 1;
     uint64_t hoAL1min = orgWo < m0 ? (m0 + orgWo - 1) / orgWo : 1;
-    uint64_t khDilated = (orgKh - 1) * dilationH + 1; 
+    uint64_t khDilated = (orgKh - 1) * dilationH + 1;
     uint64_t hiAL1min = Conv2DInferHiL1(hoAL1min, khDilated, hin, strideH);
     uint64_t kAL1min = k0;
     uint64_t woAL1min = m0;
@@ -469,5 +536,9 @@ uint64_t ConvAlignB(uint64_t a, uint64_t b)
     }
     return ((a + b - 1) / b) * b;
 }
+
+std::string GeFormatToString(const ge::Format& geFormat) { return op::ToString(geFormat).GetString(); }
+
+std::string GeDtypeToString(const ge::DataType& geDtype) { return op::ToString(geDtype).GetString(); }
 
 } // namespace ConvolutionUtil

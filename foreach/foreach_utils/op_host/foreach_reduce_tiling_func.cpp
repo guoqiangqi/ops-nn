@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -26,6 +26,9 @@
 #include "platform/platform_info_def.h"
 #include "common_dtype.h"
 #include "foreach_reduce_tiling_def.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 namespace optiling {
 constexpr uint32_t DEFAULT_SYNCALL_NEED_SIZE = 8;
@@ -36,8 +39,7 @@ constexpr uint8_t UB_DIVIDER_FOR_TEMP_CASTING = 10;
 
 constexpr int32_t MAX_SUPPORT_DIMS_NUMS = 8;
 
-class ForeachReduceTiling
-{
+class ForeachReduceTiling {
 public:
     explicit ForeachReduceTiling(gert::TilingContext* context) : tilingContext(context) {};
     /**
@@ -182,8 +184,8 @@ private:
             tensorEndList[coreIndex] = i;
             cursorPos = cursorPos + curCmpCount - dataCount;
             // ReduceOp need more currect value
-            tensorEndOffsetList[coreIndex] =
-                dataCount + tempRealCount < curCmpCount ? tensorDataCountList[i] - 1 : cursorPos - 1;
+            tensorEndOffsetList[coreIndex] = dataCount + tempRealCount < curCmpCount ? tensorDataCountList[i] - 1 :
+                                                                                       cursorPos - 1;
             dataCount = 0;
             coreIndex++;
             if (cursorPos < tensorDataCountList[i]) {
@@ -247,30 +249,41 @@ private:
     ge::graphStatus CheckShapeInfo()
     {
         auto computeNodeInfo = tilingContext->GetComputeNodeInfo();
-        OP_CHECK_IF(
-            computeNodeInfo == nullptr, OP_LOGE(tilingContext->GetNodeName(), "GetComputeNodeInfo failed."),
-            return ge::GRAPH_FAILED);
+        if (computeNodeInfo == nullptr) {
+            const std::string msgOpName = (tilingContext == nullptr || tilingContext->GetNodeName() == nullptr ?
+                                               "Foreach" :
+                                               tilingContext->GetNodeName());
+            OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "GetComputeNodeInfo failed.");
+            REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                      (std::vector<const char*>{msgOpName.c_str(), "GetComputeNodeInfo failed."}));
+            return ge::GRAPH_FAILED;
+        };
         auto inputTensorsNum = computeNodeInfo->GetIrInputsNum() - 1;
         auto anchorInstanceInfo = computeNodeInfo->GetInputInstanceInfo(0);
-        OP_CHECK_IF(
-            anchorInstanceInfo == nullptr, OP_LOGE(tilingContext->GetNodeName(), "GetInputInstanceInfo failed."),
-            return ge::GRAPH_FAILED);
+        if (anchorInstanceInfo == nullptr) {
+            const std::string msgOpName = (tilingContext == nullptr || tilingContext->GetNodeName() == nullptr ?
+                                               "Foreach" :
+                                               tilingContext->GetNodeName());
+            OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "GetInputInstanceInfo failed.");
+            REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                      (std::vector<const char*>{msgOpName.c_str(), "GetInputInstanceInfo failed."}));
+            return ge::GRAPH_FAILED;
+        };
 
         // check tensorlist size
         size_t xSize = anchorInstanceInfo->GetInstanceNum();
         OP_CHECK_IF(
             xSize > MAX_TENSOR_CONT,
-            OP_LOGE_FOR_INVALID_TENSORNUM(
-                tilingContext->GetNodeName(), "x", static_cast<int64_t>(xSize),
-                ("within the range [0," + std::to_string(MAX_TENSOR_CONT) + "]").c_str()),
+            OP_LOGE_FOR_INVALID_TENSORNUM(tilingContext->GetNodeName(), "x", static_cast<int64_t>(xSize),
+                                          ("within the range [0," + std::to_string(MAX_TENSOR_CONT) + "]").c_str()),
             return ge::GRAPH_FAILED);
 
-        OP_CHECK_IF(
-            CheckInputTensorlistShape(static_cast<size_t>(inputTensorsNum)) != ge::GRAPH_SUCCESS,
-            OP_LOGE(tilingContext->GetNodeName(), "CheckInputTensorlistShape failed."), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(
-            CheckOutputShapeAndDtype() != ge::GRAPH_SUCCESS,
-            OP_LOGE(tilingContext->GetNodeName(), "CheckOutputShapeAndDtype failed."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(CheckInputTensorlistShape(static_cast<size_t>(inputTensorsNum)) != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(tilingContext->GetNodeName(), "CheckInputTensorlistShape failed."),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(CheckOutputShapeAndDtype() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(tilingContext->GetNodeName(), "CheckOutputShapeAndDtype failed."),
+                    return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -283,28 +296,37 @@ private:
 
         for (size_t tensorId = 0; tensorId < totalTensorCount; tensorId++) {
             auto x1Shape = tilingContext->GetDynamicInputShape(startListIndex, tensorId);
-            OP_CHECK_IF(
-                x1Shape == nullptr,
-                OP_LOGE(tilingContext->GetNodeName(), "The input %lu shape is null.", startListIndex),
-                return ge::GRAPH_FAILED);
+            if (x1Shape == nullptr) {
+                const std::string msgOpName = (tilingContext == nullptr || tilingContext->GetNodeName() == nullptr ?
+                                                   "Foreach" :
+                                                   tilingContext->GetNodeName());
+                const std::string msgReason = std::string(
+                    ("The input " + std::to_string(startListIndex) + " shape is null."));
+                OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+                return ge::GRAPH_FAILED;
+            };
 
             // check max dim
-            if(x1Shape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIMS_NUMS){
-                OP_LOGE_FOR_INVALID_SHAPEDIM(
-                    tilingContext->GetNodeName(), "x",
-                    std::to_string(x1Shape->GetStorageShape().GetDimNum()).c_str(),
-                    "less than or equal to 8");
+            if (x1Shape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIMS_NUMS) {
+                OP_LOGE_FOR_INVALID_SHAPEDIM(tilingContext->GetNodeName(), "x",
+                                             std::to_string(x1Shape->GetStorageShape().GetDimNum()).c_str(),
+                                             "less than or equal to 8");
                 return ge::GRAPH_FAILED;
-            }                
+            }
 
             // check tensorlist input consistent
             for (size_t listId = startListIndex + 1; listId < static_cast<size_t>(inputTensorsNum); listId++) {
                 if (x1Shape->GetStorageShape() !=
                     tilingContext->GetDynamicInputShape(listId, tensorId)->GetStorageShape()) {
                     std::string paramName = "x " + std::to_string(listId + 1);
-                    std::string errMsg = Ops::Base::ToString(tilingContext->GetDynamicInputShape(listId, tensorId)->GetStorageShape());
-                    std::string reasonMsg = "The shape of x" + std::to_string(listId + 1) + " should be the same as x" + std::to_string(startListIndex + 1);
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), paramName.c_str(),errMsg.c_str(),reasonMsg.c_str());
+                    std::string errMsg = Ops::Base::ToString(
+                        tilingContext->GetDynamicInputShape(listId, tensorId)->GetStorageShape());
+                    std::string reasonMsg = "The shape of x" + std::to_string(listId + 1) + " should be the same as x" +
+                                            std::to_string(startListIndex + 1);
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), paramName.c_str(),
+                                                          errMsg.c_str(), reasonMsg.c_str());
                     return ge::GRAPH_FAILED;
                 }
             }
@@ -318,7 +340,7 @@ private:
     ge::graphStatus CheckOutputShapeAndDtype()
     {
         size_t outputCount = tilingContext->GetComputeNodeOutputNum();
-        if(static_cast<size_t>(totalTensorCount) != outputCount){
+        if (static_cast<size_t>(totalTensorCount) != outputCount) {
             OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
                 tilingContext->GetNodeName(), "x and y",
                 (std::to_string(totalTensorCount) + " and " + std::to_string(outputCount)).c_str(),
@@ -327,28 +349,39 @@ private:
         }
         for (uint32_t i = 0; i < totalTensorCount; i++) {
             auto tempDesc = tilingContext->GetOutputDesc(i);
-            OP_CHECK_IF(
-                tempDesc == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u desc is null.", i),
-                return ge::GRAPH_FAILED);
+            if (tempDesc == nullptr) {
+                const std::string msgOpName = (tilingContext == nullptr || tilingContext->GetNodeName() == nullptr ?
+                                                   "Foreach" :
+                                                   tilingContext->GetNodeName());
+                const std::string msgReason = std::string(("The output " + std::to_string(i) + " desc is null."));
+                OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+                return ge::GRAPH_FAILED;
+            };
             auto dstDtype = tempDesc->GetDataType();
-            OP_CHECK_IF(
-                dstDtype != dataType,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    tilingContext->GetNodeName(), "y",
-                    ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
-                    "The dtype of y must be the same as x"),
-                return ge::GRAPH_FAILED);
+            OP_CHECK_IF(dstDtype != dataType,
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y",
+                                                              ge::TypeUtils::DataTypeToSerialString(dstDtype).c_str(),
+                                                              "The dtype of y must be the same as x"),
+                        return ge::GRAPH_FAILED);
             auto dstShape = tilingContext->GetOutputShape(i);
-            OP_CHECK_IF(
-                dstShape == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u shape is null.", i),
-                return ge::GRAPH_FAILED);
-            OP_CHECK_IF(
-                dstShape->GetStorageShape().GetShapeSize() != 1,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    tilingContext->GetNodeName(), "y",
-                    std::to_string(dstShape->GetStorageShape().GetShapeSize()).c_str(),
-                    ("The shape size of " + std::to_string(i) + "th tensor in tensorlist y must be 1").c_str()),
-                return ge::GRAPH_FAILED);
+            if (dstShape == nullptr) {
+                const std::string msgOpName = (tilingContext == nullptr || tilingContext->GetNodeName() == nullptr ?
+                                                   "Foreach" :
+                                                   tilingContext->GetNodeName());
+                const std::string msgReason = std::string(("The output " + std::to_string(i) + " shape is null."));
+                OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+                return ge::GRAPH_FAILED;
+            };
+            OP_CHECK_IF(dstShape->GetStorageShape().GetShapeSize() != 1,
+                        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                            tilingContext->GetNodeName(), "y",
+                            std::to_string(dstShape->GetStorageShape().GetShapeSize()).c_str(),
+                            ("The shape size of " + std::to_string(i) + "th tensor in tensorlist y must be 1").c_str()),
+                        return ge::GRAPH_FAILED);
         }
         return ge::GRAPH_SUCCESS;
     }
@@ -369,8 +402,8 @@ private:
         tilingData.set_tensorMiddleStartList(tensorMiddleStartList);
         tilingData.set_coreMiddleOffsetList(coreMiddleOffsetList);
 
-        tilingData.SaveToBuffer(
-            tilingContext->GetRawTilingData()->GetData(), tilingContext->GetRawTilingData()->GetCapacity());
+        tilingData.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(),
+                                tilingContext->GetRawTilingData()->GetCapacity());
         tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     }
 
@@ -409,10 +442,22 @@ static ge::graphStatus Tiling4ForeachNormTiling(gert::TilingContext* context)
 static ge::graphStatus TilingPrepare4ForeachTiling(gert::TilingParseContext* context)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
+    if (platformInfoPtr == nullptr) {
+        const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "platformInfoPtr is null");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), "platformInfoPtr is null"}));
+        return ge::GRAPH_FAILED;
+    };
 
     auto compileInfoPtr = context->GetCompiledInfo<ForeachCompileInfo>();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
+    if (compileInfoPtr == nullptr) {
+        const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "compileInfoPtr is null");
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), "compileInfoPtr is null"}));
+        return ge::GRAPH_FAILED;
+    };
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->coreNum = ascendcPlatform.GetCoreNum();

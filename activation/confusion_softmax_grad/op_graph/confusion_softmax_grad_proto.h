@@ -24,20 +24,20 @@ namespace ge {
 
 *@par Inputs
 *Two inputs, including:
-* @li grad: A ND tensor. Must be one of the following data types: bfloat16, float16, float32.
-* @li x: A ND tensor. Has the same shape and data type as "grad". \n
+* @li grad: An ND tensor. Must be one of the following data types: bfloat16, float16, float32.
+* @li x: An ND tensor. Has the same shape and data type as "grad". \n
 
 *@par Outputs
-* y: A ND tensor.  Has the same shape and data type as "grad". \n
+* y: An ND tensor.  Has the same shape and data type as "grad". \n
 
 *@par Restrictions
 *Warning: THIS FUNCTION IS EXPERIMENTAL.  Please do not use.
 */
 REG_OP(ConfusionSoftmaxGrad)
-  .INPUT(grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-  .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-  .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-  .OP_END_FACTORY_REG(ConfusionSoftmaxGrad)
+    .INPUT(grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OP_END_FACTORY_REG(ConfusionSoftmaxGrad)
 } // namespace ge
 
 #endif // OPS_NORM_CONFUSION_SOFTMAX_GRAD_PROTO_H_

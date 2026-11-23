@@ -29,7 +29,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
     const TYPE_T xOffSet, const TYPE_T sliceSize, const uint32_t rankSize, const TYPE_T indiceOffSet, int64_t varInAxis,
     const TYPE_T magic, const TYPE_T shift)
 {
-    for (uint32_t index = Simt::GetThreadIdx(); index < currUbTilingSize; index += Simt::GetThreadNum()) {
+    for (uint32_t index = threadIdx.x; index < currUbTilingSize; index += blockDim.x) {
         TYPE_T globalIdx = xOffSet + index;
         TYPE_T quotient = Simt::UintDiv(globalIdx, magic, shift);
         TYPE_T currIndiceIdx = quotient * rankSize;
@@ -42,7 +42,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
             idx += indiceVal * strideListAddr[dim];
         }
         if (!outOfBound) {
-            if (idx >= 0 && idx < varInAxis) {//索引越界
+            if (idx >= 0 && idx < varInAxis) { //索引越界
                 uint64_t dstIndex = static_cast<uint64_t>(idx * sliceSize + scatterAxisIdx);
                 if constexpr (IsSameType<PARAMS_T, bool>::value) {
                     PARAMS_T value = xLocalAddr[index];
@@ -50,7 +50,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
                         outputGmAddr[dstIndex] = value;
                     }
                 } else {
-                    Simt::AtomicAdd(outputGmAddr + dstIndex, xLocalAddr[index]);
+                    asc_atomic_add(outputGmAddr + dstIndex, xLocalAddr[index]);
                 }
             }
         }
@@ -63,7 +63,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
     uint32_t currUbTilingSize, TYPE_T xOffSet, TYPE_T sliceSize, uint32_t rankSize, TYPE_T indiceOffSet,
     int64_t varInAxis, TYPE_T magic, TYPE_T shift)
 {
-    for (uint32_t index = Simt::GetThreadIdx(); index < currUbTilingSize; index += Simt::GetThreadNum()) {
+    for (uint32_t index = threadIdx.x; index < currUbTilingSize; index += blockDim.x) {
         TYPE_T globalIdx = xOffSet + index;
         TYPE_T quotient = Simt::UintDiv(globalIdx, magic, shift);
         TYPE_T currIndiceIdx = quotient * rankSize;
@@ -78,15 +78,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtCom
                     outputGmAddr[dstOffet] = value;
                 }
             } else {
-                Simt::AtomicAdd(outputGmAddr + dstOffet, xLocalAddr[index]);
+                asc_atomic_add(outputGmAddr + dstOffet, xLocalAddr[index]);
             }
         }
     }
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
-class ScatterNdAddSimt
-{
+class ScatterNdAddSimt {
 public:
     __aicore__ inline ScatterNdAddSimt(const ScatterNdAddRegBaseTilingData& tilingData, TPipe& pipe)
         : pipe_(pipe), tiling_(tilingData){};
@@ -112,7 +111,7 @@ private:
     TBuf<TPosition::VECCALC> strideListBuf;
     TBuf<TPosition::VECCALC> outputShapeBuf;
 
-    uint32_t blockIdx;
+    uint32_t blockIdxVar;
     TYPE_T blockTilingSize = 0;
     TYPE_T currBlockTilingSize = 0;
 
@@ -128,20 +127,20 @@ private:
 };
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
-__aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::Init(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace)
+__aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
+                                                                           GM_ADDR y, GM_ADDR workspace)
 {
     if (tiling_.sliceSize == 0) {
         return;
     }
 
-    blockIdx = GetBlockIdx();
+    blockIdxVar = GetBlockIdx();
 
-    this->xBlockOffSet = tiling_.blockTilingSize * blockIdx;
+    this->xBlockOffSet = tiling_.blockTilingSize * blockIdxVar;
     // calculate indice offset size by x offset size
     this->indiceBlockOffSet = this->xBlockOffSet / tiling_.sliceSize * tiling_.rankSize;
 
-    if (blockIdx == tiling_.blockNum - 1) {
+    if (blockIdxVar == tiling_.blockNum - 1) {
         this->currBlockTilingSize = tiling_.tailBlockTilingSize;
     } else {
         this->currBlockTilingSize = tiling_.blockTilingSize;
@@ -170,7 +169,7 @@ __aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::Init(
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::Process()
 {
-    if (blockIdx < tiling_.blockNum) {
+    if (blockIdxVar < tiling_.blockNum) {
         this->ubLoopCnt = (this->currBlockTilingSize + this->ubTilingSize - 1) / this->ubTilingSize;
         for (TYPE_T idx = 0; idx < this->ubLoopCnt - 1; idx++) {
             this->currUbTilingSize = this->ubTilingSize;
@@ -223,8 +222,8 @@ __aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::ComputeDim
     TYPE_T magic = 0;
     TYPE_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, sliceSize);
-    AscendC::Simt::VF_CALL<SimtCompute<INDICES_T, PARAMS_T, TYPE_T>>(
-        Simt::Dim3(THREAD_NUM), (__ubuf__ INDICES_T*)idxLocal.GetPhyAddr(), (__ubuf__ PARAMS_T*)xLocal.GetPhyAddr(),
+    asc_vf_call<SimtCompute<INDICES_T, PARAMS_T, TYPE_T>>(
+        dim3(THREAD_NUM), (__ubuf__ INDICES_T*)idxLocal.GetPhyAddr(), (__ubuf__ PARAMS_T*)xLocal.GetPhyAddr(),
         (__gm__ PARAMS_T*)(outputGm.GetPhyAddr()), (__ubuf__ TYPE_T*)strideList.GetPhyAddr(),
         (__ubuf__ TYPE_T*)outputShape.GetPhyAddr(), currUbTilingSize, xOffSetCur, sliceSize, rankSize, indiceOffSetCur,
         varInAxis, magic, shift);
@@ -242,20 +241,20 @@ __aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::ComputeDim
     uint32_t rankSize = tiling_.rankSize;
     TYPE_T indiceOffSetCur = this->indiceOffSet;
     int64_t varInAxis = tiling_.varInAxis;
-    
+
     TYPE_T magic = 0;
     TYPE_T shift = 0;
     GetUintDivMagicAndShift(magic, shift, sliceSize);
-    AscendC::Simt::VF_CALL<SimtComputeDimensionOne<INDICES_T, PARAMS_T, TYPE_T>>(
-        Simt::Dim3(THREAD_NUM), (__gm__ INDICES_T*)(idxGm.GetPhyAddr()), (__ubuf__ PARAMS_T*)xLocal.GetPhyAddr(),
+    asc_vf_call<SimtComputeDimensionOne<INDICES_T, PARAMS_T, TYPE_T>>(
+        dim3(THREAD_NUM), (__gm__ INDICES_T*)(idxGm.GetPhyAddr()), (__ubuf__ PARAMS_T*)xLocal.GetPhyAddr(),
         (__gm__ PARAMS_T*)(outputGm.GetPhyAddr()), currUbTilingSize, xOffSetCur, sliceSize, rankSize, indiceOffSetCur,
         varInAxis, magic, shift);
     inQueX.FreeTensor(xLocal);
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
-__aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::CopyIn(
-    LocalTensor<INDICES_T>& idxLocal, LocalTensor<PARAMS_T>& xLocal)
+__aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::CopyIn(LocalTensor<INDICES_T>& idxLocal,
+                                                                             LocalTensor<PARAMS_T>& xLocal)
 {
     DataCopyExtParams idxCopyParams{1, static_cast<uint32_t>(this->currIdxTilingSize * sizeof(INDICES_T)), 0, 0, 0};
     DataCopyPadExtParams<INDICES_T> idxPadParams{false, 0, 0, 0};
@@ -272,8 +271,8 @@ __aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::CopyIn(
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
-__aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::SimdFree(
-    LocalTensor<INDICES_T>& idxLocal, LocalTensor<PARAMS_T>& xLocal)
+__aicore__ inline void ScatterNdAddSimt<PARAMS_T, INDICES_T, TYPE_T>::SimdFree(LocalTensor<INDICES_T>& idxLocal,
+                                                                               LocalTensor<PARAMS_T>& xLocal)
 {
     inQueIdx.FreeTensor(idxLocal);
     inQueX.FreeTensor(xLocal);

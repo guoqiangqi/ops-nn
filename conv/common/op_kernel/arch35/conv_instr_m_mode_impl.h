@@ -26,41 +26,43 @@ using namespace conv;
 template <class Intf>
 class LoadAL0ToolsMMode {
 public:
-    __aicore__ inline LoadAL0ToolsMMode()
-    {}
+    __aicore__ inline LoadAL0ToolsMMode() {}
 
-    __aicore__ inline void SetParams(Intf *self)
+    __aicore__ inline void SetParams(Intf* self)
     {
         self_ = self;
-        alignCinATailInCore_ = AlignB(self_->ctx.convTilingData->convApiTiling.cinATailInCore, Intf::k0FmapTail);
+        alignCinATailInCore_ = AlignB(self_->ctx.convTilingData->cinATailInCore, Intf::k0FmapTail);
 
         if constexpr (Intf::c04Flag) {
             channelSize_ = conv::C04_CIN_SIZE;
-            c04KStepTail = (conv::C04_CIN_SIZE * self_->ctx.convTilingData->convApiTiling.kernelHxkernelW) % self_->ctx.convTilingData->convApiTiling.kL0;
-            c04KStepTail = c04KStepTail == 0 ? self_->ctx.convTilingData->convApiTiling.kL0 : c04KStepTail;
+            c04KStepTail = (conv::C04_CIN_SIZE * self_->ctx.convTilingData->kernelHxkernelW) %
+                           self_->ctx.convTilingData->kL0;
+            c04KStepTail = c04KStepTail == 0 ? self_->ctx.convTilingData->kL0 : c04KStepTail;
         } else {
             if constexpr (Intf::kPreLoadFlag) {
                 if constexpr (Intf::isKL1NL0FullLoad) {
                     channelSize_ = alignCinATailInCore_;
                 } else {
                     channelSize_ = (self_->ctx.kAL1Iter - 1 != self_->ctx.maxKAL1Iter ?
-                                    self_->ctx.convTilingData->convApiTiling.cinAInCore : alignCinATailInCore_);
+                                        self_->ctx.convTilingData->cinAInCore :
+                                        alignCinATailInCore_);
                 }
             } else {
                 if constexpr (Intf::isKL1NL0FullLoad) {
                     channelSize_ = alignCinATailInCore_;
                 } else {
                     channelSize_ = (self_->ctx.kAL1Iter != self_->ctx.maxKAL1Iter ?
-                                    self_->ctx.convTilingData->convApiTiling.cinAInCore : alignCinATailInCore_);
+                                        self_->ctx.convTilingData->cinAInCore :
+                                        alignCinATailInCore_);
                 }
             }
         }
 
         if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::MULTI_BATCH)) {
-            uint64_t hiLoadL1 = (self_->ctx.convTilingData->convApiTiling.orgHo - 1) * self_->ctx.convTilingData->convApiTiling.strideH +
+            uint64_t hiLoadL1 = (self_->ctx.convTilingData->orgHo - 1) * self_->ctx.convTilingData->strideH +
                                 self_->ctx.dilatedKernelH;
-            hiLoadL1 = hiLoadL1 > self_->ctx.convTilingData->convApiTiling.orgHi ? self_->ctx.convTilingData->convApiTiling.orgHi : hiLoadL1;
-            realHixWi = hiLoadL1 * self_->ctx.convTilingData->convApiTiling.orgWi;
+            hiLoadL1 = hiLoadL1 > self_->ctx.convTilingData->orgHi ? self_->ctx.convTilingData->orgHi : hiLoadL1;
+            realHixWi = hiLoadL1 * self_->ctx.convTilingData->orgWi;
         }
     }
 
@@ -90,21 +92,38 @@ public:
     __aicore__ inline void SetFirst()
     {
         uint64_t posM = self_->ctx.mL0Iter * self_->ctx.mL0 +
-                            (self_->ctx.mStartPos + self_->ctx.mAL1Iter * self_->ctx.mAL1) % self_->ctx.convTilingData->convApiTiling.orgWo;
+                        (self_->ctx.mStartPos + self_->ctx.mAL1Iter * self_->ctx.mAL1) %
+                            self_->ctx.convTilingData->orgWo;
         xm_.bf.mExtension_ = currentML0_ & MASK_16;
-        xm_.bf.mStartPt_ = posM & MASK_16;
+        if constexpr (!Intf::isNoPad && !Intf::isInnerBatchFlag) {
+            uint64_t currentM = self_->ctx.mStartPos + self_->ctx.mAL1Iter * self_->ctx.mAL1;
+            uint64_t currentML1 = (self_->ctx.mAL1Iter == self_->ctx.maxMAL1Iter) ? self_->ctx.mAL1Tail :
+                                                                                    self_->ctx.mAL1;
+            uint64_t hoStartIdx = currentM / self_->ctx.convTilingData->orgWo;
+            uint64_t hoEndIdx = CeilDiv(currentM + currentML1, self_->ctx.convTilingData->orgWo);
+            uint64_t hiLoadL1 = ((hoEndIdx - hoStartIdx) - 1) * self_->ctx.convTilingData->strideH +
+                                self_->ctx.dilatedKernelH;
+            uint64_t hiStartIdxWithPad = hoStartIdx * self_->ctx.convTilingData->strideH;
+            uint64_t hiEndIdxWithPad = hiStartIdxWithPad + hiLoadL1;
+            if (hiEndIdxWithPad <= self_->ctx.convTilingData->padTop ||
+                hiStartIdxWithPad >= self_->ctx.convTilingData->orgHi + self_->ctx.convTilingData->padTop) {
+                xm_.bf.mStartPt_ = 0;
+            } else {
+                xm_.bf.mStartPt_ = posM & MASK_16;
+            }
+        } else {
+            xm_.bf.mStartPt_ = posM & MASK_16;
+        }
 
-        xt_.n = static_cast<uint64_t>(self_->ctx.convTilingData->convApiTiling.unionDataXt);
+        xt_.n = static_cast<uint64_t>(self_->ctx.convTilingData->unionDataXt);
         xt_.bf.channelSize = channelSize_;
         param_.SetConfig1(xt_.n);
     }
 
-    __aicore__ inline uint64_t GetC04KStepTail()
-    {
-        return c04KStepTail;
-    }
+    __aicore__ inline uint64_t GetC04KStepTail() { return c04KStepTail; }
 
-    __aicore__ inline void LoadAL0(const uint64_t &currentKL0, const uint64_t &posK, const uint64_t &kIter, const LocalTensor<typename Intf::FmapT> &al0)
+    __aicore__ inline void LoadAL0(const uint64_t& currentKL0, const uint64_t& posK, const uint64_t& kIter,
+                                   const LocalTensor<typename Intf::FmapT>& al0)
     {
         if ASCEND_IS_AIV {
             return;
@@ -115,25 +134,27 @@ public:
 
         if constexpr (Intf::preFusionFlag) {
             uint64_t aL1Offset = 0;
-            if ((self_->ctx.convTilingData->convApiTiling.pBufferFlag & AL1_DB_IDX) >> AL1_DB_OFFSET) {
-                aL1Offset = (self_->ctx.al1PingPongFlag^1) * self_->ctx.convTilingData->convApiTiling.aL1SpaceSize / Intf::sizeOfFmap;
+            if ((self_->ctx.convTilingData->pBufferFlag & AL1_DB_IDX) >> AL1_DB_OFFSET) {
+                aL1Offset = (self_->ctx.al1PingPongFlag ^ 1) * self_->ctx.convTilingData->aL1SpaceSize /
+                            Intf::sizeOfFmap;
             }
-            LoadData<TPosition::A2, TPosition::A1, typename Intf::FmapT>(al0,
-                self_->ctx.al1[aL1Offset], param_);
+            LoadData<TPosition::A2, TPosition::A1, typename Intf::FmapT>(al0, self_->ctx.al1[aL1Offset], param_);
         } else if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::MULTI_BATCH)) {
             uint32_t srcOffset = 0;
             uint32_t dstOffset = 0;
             uint32_t srcBatchStride = 0;
             if constexpr (Intf::c04Flag) {
-                srcBatchStride = AlignB(C04_CIN_SIZE * self_->ctx.convTilingData->convApiTiling.orgHixWi, Intf::k0);
+                srcBatchStride = AlignB(C04_CIN_SIZE * self_->ctx.convTilingData->orgHixWi, Intf::k0);
             } else {
                 srcBatchStride = ((kIter / self_->ctx.multiKAL1) != self_->ctx.maxKAL1Iter ?
-                    self_->ctx.convTilingData->convApiTiling.cinAInCore : alignCinATailInCore_) * realHixWi;
+                                      self_->ctx.convTilingData->cinAInCore :
+                                      alignCinATailInCore_) *
+                                 realHixWi;
             }
-            uint32_t dstBatchStride = currentML0Align_ * self_->ctx.convTilingData->convApiTiling.kL0;
+            uint32_t dstBatchStride = currentML0Align_ * self_->ctx.convTilingData->kL0;
             for (uint16_t batchIter = 0; batchIter < self_->ctx.innerBatch; batchIter++) {
-                LoadData<TPosition::A2, TPosition::A1, typename Intf::FmapT>(al0[dstOffset],
-                                                                            self_->ctx.al1[srcOffset], param_);
+                LoadData<TPosition::A2, TPosition::A1, typename Intf::FmapT>(al0[dstOffset], self_->ctx.al1[srcOffset],
+                                                                             param_);
                 srcOffset += srcBatchStride;
                 dstOffset += dstBatchStride;
             }
@@ -142,9 +163,8 @@ public:
         }
     };
 
-
 private:
-    Intf *self_ = nullptr;
+    Intf* self_ = nullptr;
     uint64_t currentML0_ = 0;
     uint64_t currentML0Align_ = 0;
     uint64_t alignCinATailInCore_ = 0;
@@ -159,13 +179,12 @@ private:
 template <class Intf, typename OutputT, uint64_t FixpipeIdx = 0>
 class CopyOutToolsMMode {
 public:
-    __aicore__ inline CopyOutToolsMMode()
-    {}
+    __aicore__ inline CopyOutToolsMMode() {}
 
-    __aicore__ inline void SetParams(Intf *self)
+    __aicore__ inline void SetParams(Intf* self)
     {
         self_ = self;
-        valueHoWo_ = self_->ctx.convTilingData->convApiTiling.orgHo * self_->ctx.convTilingData->convApiTiling.orgWo;
+        valueHoWo_ = self_->ctx.convTilingData->orgHo * self_->ctx.convTilingData->orgWo;
     }
 
     __aicore__ inline void SetMN(uint64_t m, uint64_t n)
@@ -174,8 +193,8 @@ public:
         currentNL0_ = n;
     }
 
-    template <template <typename> class TensorTypeT, const FixpipeConfig &config>
-    __aicore__ inline void CopyOut(const TensorTypeT<OutputT> &output, CopyUbInfo* ubInfo = nullptr)
+    template <template <typename> class TensorTypeT, const FixpipeConfig& config>
+    __aicore__ inline void CopyOut(const TensorTypeT<OutputT>& output, CopyUbInfo* ubInfo = nullptr)
     {
         uint64_t offset = 0;
         if constexpr (Intf::posOutput == TPosition::GM) {
@@ -185,10 +204,15 @@ public:
         if constexpr (Intf::isInnerBatchFlag) {
             CopyOutInnerBatch<TensorTypeT, config.format, config>(output, offset, ubInfo);
         } else {
-            FixpipeParamsC310<config.format> intriParams;
+            FixpipeParamsArch3510<config.format> intriParams;
+#if defined(__DAV_35_FAMILY__)
+            if constexpr (Intf::isFixedPoint) {
+                intriParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - self_->ctx.convTilingData->fixedShiftValue;
+            }
+#endif
             if constexpr (Intf::posOutput == TPosition::VECCALC) {
                 SetFixpipeIntriParamsUb<config.format>(intriParams, ubInfo);
-                if (ubInfo->realWUb == 0 || ubInfo->realNUb == 0) {
+                if (ubInfo == nullptr || ubInfo->realWUb == 0 || ubInfo->realNUb == 0) {
                     return;
                 }
             } else if constexpr (Intf::formatOutput == ConvFormat::NHWC || Intf::formatOutput == ConvFormat::NDHWC) {
@@ -200,11 +224,11 @@ public:
             if constexpr (Intf::isExtendConv2d) {
                 ExtendConv2DFixpipe<TensorTypeT, config>(output, intriParams, offset);
             } else if constexpr (Intf::isQuantScene) {
-                if (self_->ctx.convTilingData->convApiTiling.hasScale == 0) {
+                if (self_->ctx.convTilingData->hasScale == 0) {
                     Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
                 } else {
-                    Fixpipe<OutputT, typename Intf::L0cT, config>(
-                        output[offset], self_->ctx.cl0, self_->ctx.scaleL1[GetScaleL1Addr()], intriParams);
+                    Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0,
+                                                                  self_->ctx.scaleL1[GetScaleL1Addr()], intriParams);
                 }
             } else {
                 Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
@@ -213,13 +237,19 @@ public:
     }
 
 private:
-    template <template <typename> class TensorTypeT, CO2Layout format, const FixpipeConfig &config>
-    __aicore__ inline void CopyOutInnerBatch(const TensorTypeT<OutputT> &output, uint64_t offset, CopyUbInfo* ubInfo = nullptr)
+    template <template <typename> class TensorTypeT, CO2Layout format, const FixpipeConfig& config>
+    __aicore__ inline void CopyOutInnerBatch(const TensorTypeT<OutputT>& output, uint64_t offset,
+                                             CopyUbInfo* ubInfo = nullptr)
     {
-        FixpipeParamsC310<format> intriParams;
+        FixpipeParamsArch3510<format> intriParams;
+#if defined(__DAV_35_FAMILY__)
+        if constexpr (Intf::isFixedPoint) {
+            intriParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - self_->ctx.convTilingData->fixedShiftValue;
+        }
+#endif
         if constexpr (Intf::posOutput == TPosition::VECCALC) {
             SetFixpipeIntriParamsUb<format>(intriParams, ubInfo);
-            if (ubInfo->realBatchUb == 0 || ubInfo->realNUb == 0 || ubInfo->realWUb == 0) {
+            if (ubInfo == nullptr || ubInfo->realBatchUb == 0 || ubInfo->realNUb == 0 || ubInfo->realWUb == 0) {
                 return;
             }
         } else if constexpr (Intf::formatOutput == ConvFormat::NHWC) {
@@ -232,42 +262,46 @@ private:
         if constexpr (Intf::isExtendConv2d) {
             ExtendConv2DFixpipe<TensorTypeT, config>(output, intriParams, offset);
         } else if constexpr (Intf::isQuantScene) {
-            if (self_->ctx.convTilingData->convApiTiling.hasScale != 0) {
-                Fixpipe<OutputT, typename Intf::L0cT, config>(
-                    output[offset], self_->ctx.cl0, self_->ctx.scaleL1[GetScaleL1Addr()], intriParams);
+            if (self_->ctx.convTilingData->hasScale != 0) {
+                Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0,
+                                                              self_->ctx.scaleL1[GetScaleL1Addr()], intriParams);
             } else {
-                Fixpipe<OutputT, typename Intf::L0cT, config>(
-                    output[offset], self_->ctx.cl0, intriParams);
+                Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
             }
         } else {
             Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
         }
     }
 
-    __aicore__ inline void InnerBatchParamsCHW(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &intriParams)
+    __aicore__ inline void InnerBatchParamsCHW(FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& intriParams)
     {
+        uint64_t effectiveCout = ConvGetEffectiveCout<Intf::formatOutput, ConvCoutFallback::ORG_CO>(
+            self_->ctx.convTilingData);
         intriParams.mSize = currentML0_;
         intriParams.nSize = currentNL0_;
         intriParams.params.dnNum = self_->ctx.innerBatch;
         if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
             if constexpr (Intf::formatOutput == ConvFormat::NCHW && Intf::c04Flag) {
-                intriParams.srcStride = AlignB(self_->ctx.innerBatch * AlignB(C04_CIN_SIZE * currentML0_, Intf::k0) / C04_CIN_SIZE, BLOCK_L0_M);
+                intriParams.srcStride = AlignB(
+                    self_->ctx.innerBatch * AlignB(C04_CIN_SIZE * currentML0_, Intf::k0) / C04_CIN_SIZE, BLOCK_L0_M);
                 intriParams.params.srcNzMatrixStride = AlignB(C04_CIN_SIZE * currentML0_, Intf::k0) / C04_CIN_SIZE;
             } else {
                 intriParams.srcStride = AlignB(self_->ctx.innerBatch * currentML0_, BLOCK_L0_M);
                 intriParams.params.srcNzMatrixStride = currentML0_;
-            }       
+            }
         } else {
             intriParams.srcStride = self_->ctx.currentML0Align;
-            intriParams.params.srcNzMatrixStride = self_->ctx.currentML0Align * CeilDiv(currentNL0_ , BLOCK_L0_N);
+            intriParams.params.srcNzMatrixStride = self_->ctx.currentML0Align * CeilDiv(currentNL0_, BLOCK_L0_N);
         }
         intriParams.params.srcNzC0Stride = 1;
-        intriParams.params.dstDnMatrixStride = self_->ctx.convTilingData->convApiTiling.orgCo * valueHoWo_;
+        intriParams.params.dstDnMatrixStride = effectiveCout * valueHoWo_;
         intriParams.dstStride = valueHoWo_;
     }
 
-    __aicore__ inline void InnerBatchParamsHWC(FixpipeParamsC310<CO2Layout::ROW_MAJOR> &intriParams)
+    __aicore__ inline void InnerBatchParamsHWC(FixpipeParamsArch3510<CO2Layout::ROW_MAJOR>& intriParams)
     {
+        uint64_t effectiveCout = ConvGetEffectiveCout<Intf::formatOutput, ConvCoutFallback::ORG_CO>(
+            self_->ctx.convTilingData);
         intriParams.mSize = currentML0_;
         intriParams.nSize = currentNL0_;
         intriParams.params.ndNum = self_->ctx.innerBatch;
@@ -276,31 +310,33 @@ private:
             intriParams.params.srcNdStride = currentML0_;
         } else {
             intriParams.srcStride = self_->ctx.currentML0Align;
-            intriParams.params.srcNdStride = self_->ctx.currentML0Align * CeilDiv(currentNL0_ , BLOCK_L0_N);
+            intriParams.params.srcNdStride = self_->ctx.currentML0Align * CeilDiv(currentNL0_, BLOCK_L0_N);
         }
-        intriParams.params.dstNdStride = self_->ctx.convTilingData->convApiTiling.orgCo * valueHoWo_;
-        intriParams.dstStride = self_->ctx.convTilingData->convApiTiling.orgCo;
+        intriParams.params.dstNdStride = effectiveCout * valueHoWo_;
+        intriParams.dstStride = effectiveCout;
     }
 
-    __aicore__ inline void SetFixpipeIntriParamsHWC(FixpipeParamsC310<CO2Layout::ROW_MAJOR> &intriParams)
+    __aicore__ inline void SetFixpipeIntriParamsHWC(FixpipeParamsArch3510<CO2Layout::ROW_MAJOR>& intriParams)
     {
+        uint64_t effectiveCout = ConvGetEffectiveCout<Intf::formatOutput, ConvCoutFallback::ORG_CO>(
+            self_->ctx.convTilingData);
         intriParams.nSize = currentNL0_;
         intriParams.mSize = currentML0_;
         intriParams.srcStride = AlignB(currentML0_, BLOCK_L0_M);
-        intriParams.dstStride = self_->ctx.convTilingData->convApiTiling.orgCo;
+        intriParams.dstStride = effectiveCout;
         intriParams.params.ndNum = 1;
-        intriParams.params.dstNdStride = 0;
-        intriParams.params.srcNdStride = 0;
+        intriParams.params.dstNdStride = currentML0_ * effectiveCout;
+        intriParams.params.srcNdStride = currentML0_ * currentNL0_ / BLOCK_L0_N;
         SetBaseParams<CO2Layout::ROW_MAJOR>(intriParams);
     }
 
-    __aicore__ inline void SetFixpipeIntriParams(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> &intriParams)
+    __aicore__ inline void SetFixpipeIntriParams(FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& intriParams)
     {
         intriParams.nSize = currentNL0_;
         intriParams.mSize = currentML0_;
         intriParams.srcStride = AlignB(currentML0_, BLOCK_L0_M);
         if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
-            intriParams.dstStride = self_->ctx.convTilingData->convApiTiling.orgDo * valueHoWo_;
+            intriParams.dstStride = self_->ctx.convTilingData->orgDo * valueHoWo_;
         } else {
             intriParams.dstStride = valueHoWo_;
         }
@@ -313,13 +349,19 @@ private:
 
     __aicore__ inline void SetUbInfo(CopyUbInfo* ubInfo)
     {
-        uint64_t unUsedNL0 = currentNL0_ >= ubInfo->nLoopIdx * ubInfo->nUb ? currentNL0_ - ubInfo->nLoopIdx * ubInfo->nUb : 0;
-        uint64_t unUsedML0 = currentML0_ >= ubInfo->mLoopIdx * ubInfo->mUb ? currentML0_ - ubInfo->mLoopIdx * ubInfo->mUb : 0;
+        uint64_t unUsedNL0 = currentNL0_ >= ubInfo->nLoopIdx * ubInfo->nUb ?
+                                 currentNL0_ - ubInfo->nLoopIdx * ubInfo->nUb :
+                                 0;
+        uint64_t unUsedML0 = currentML0_ >= ubInfo->mLoopIdx * ubInfo->mUb ?
+                                 currentML0_ - ubInfo->mLoopIdx * ubInfo->mUb :
+                                 0;
         ubInfo->realNUb = unUsedNL0 < ubInfo->nUb ? unUsedNL0 : ubInfo->nUb;
         ubInfo->realHUb = 0;
         ubInfo->realWUb = unUsedML0 < ubInfo->mUb ? unUsedML0 : ubInfo->mUb;
         if constexpr (Intf::isInnerBatchFlag) {
-            uint64_t unUsedInnerbatch = self_->innerBatch >= ubInfo->batchLoopIdx * ubInfo->batchUb ? self_->innerBatch - ubInfo->batchLoopIdx * ubInfo->batchUb : 0;
+            uint64_t unUsedInnerbatch = self_->ctx.innerBatch >= ubInfo->batchLoopIdx * ubInfo->batchUb ?
+                                            self_->ctx.innerBatch - ubInfo->batchLoopIdx * ubInfo->batchUb :
+                                            0;
             ubInfo->realBatchUb = unUsedInnerbatch < ubInfo->batchUb ? unUsedInnerbatch : ubInfo->batchUb;
         } else {
             ubInfo->realBatchUb = 1;
@@ -328,43 +370,44 @@ private:
         if constexpr (Intf::isKL1NL0FullLoad) {
             ubInfo->outCIdx = ubInfo->nLoopIdx * ubInfo->nUb;
         } else {
-            ubInfo->outCIdx = self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
-                            self_->ctx.nL0Iter * self_->ctx.convTilingData->convApiTiling.nL0 + ubInfo->nLoopIdx * ubInfo->nUb;
+            ubInfo->outCIdx = self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
+                              self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0 + ubInfo->nLoopIdx * ubInfo->nUb;
         }
         ubInfo->outHIdx = 0;
-        ubInfo->outWIdx = self_->ctx.mAL1Iter * self_->ctx.mAL1 +
-                         self_->ctx.mL0Iter * self_->ctx.mL0 + ubInfo->mLoopIdx * ubInfo->mUb;
+        ubInfo->outWIdx = self_->ctx.mAL1Iter * self_->ctx.mAL1 + self_->ctx.mL0Iter * self_->ctx.mL0 +
+                          ubInfo->mLoopIdx * ubInfo->mUb;
     }
 
     template <CO2Layout format>
-    __aicore__ inline void SetBaseParams(FixpipeParamsC310<format> &intriParams)
+    __aicore__ inline void SetBaseParams(FixpipeParamsArch3510<format>& intriParams)
     {
         intriParams.quantPre = GetQuantPre<Intf, OutputT, FixpipeIdx>(self_);
-        if (self_->ctx.convTilingData->convApiTiling.hasScale == 0) {
+        if (self_->ctx.convTilingData->hasScale == 0) {
             intriParams.deqScalar = DEQ_SCALAR_ONE;
         }
         if constexpr (Intf::isExtendConv2d) {
             if constexpr (FixpipeIdx == 0) {
-                intriParams.reluEn = self_->ctx.convTilingData->convApiTiling.reluMode0 != 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-                intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTilingData->convApiTiling.reluMode0);
-                if (self_->ctx.convTilingData->convApiTiling.reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                intriParams.reluEn = self_->ctx.convTilingData->reluMode0 != 0;
+#if defined(__DAV_35_FAMILY__)
+                intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTilingData->reluMode0);
+                if (self_->ctx.convTilingData->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                     intriParams.reluScalar = self_->ctx.preReluScalar0;
-                } else if (self_->ctx.convTilingData->convApiTiling.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
-                    intriParams.vectorRelu =
-                        self_->ctx.reluWeightL1[GetExtendConv2dScaleL1Addr()].GetPhyAddr();
+                } else if (self_->ctx.convTilingData->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                    intriParams.vectorRelu = self_->ctx.reluWeightL1[GetExtendConv2dScaleL1Addr()].GetPhyAddr();
                 }
 #endif
                 intriParams.deqScalar = self_->ctx.deqScalar0;
             } else {
-                intriParams.reluEn = self_->ctx.convTilingData->convApiTiling.reluMode1 != 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-                intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTilingData->convApiTiling.reluMode1);
-                if (self_->ctx.convTilingData->convApiTiling.reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                intriParams.reluEn = self_->ctx.convTilingData->reluMode1 != 0;
+#if defined(__DAV_35_FAMILY__)
+                intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTilingData->reluMode1);
+                if (self_->ctx.convTilingData->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                     intriParams.reluScalar = self_->ctx.preReluScalar1;
-                } else if(self_->ctx.convTilingData->convApiTiling.reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
-                    intriParams.vectorRelu =
-                        self_->ctx.reluWeightL1[GetExtendConv2dScaleL1Addr() + self_->ctx.reluWeight1L1offset].GetPhyAddr();
+                } else if (self_->ctx.convTilingData->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                    intriParams
+                        .vectorRelu = self_->ctx
+                                          .reluWeightL1[GetExtendConv2dScaleL1Addr() + self_->ctx.reluWeight1L1offset]
+                                          .GetPhyAddr();
                 }
 #endif
                 intriParams.deqScalar = self_->ctx.deqScalar1;
@@ -376,7 +419,7 @@ private:
                 intriParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
             } else {
                 if constexpr (Intf::isExtendConv2d) {
-                    if (self_->ctx.convTilingData->convApiTiling.dualOutput) {
+                    if (self_->ctx.convTilingData->dualOutput) {
                         intriParams.unitFlag = UNIT_FLAG_ENABLE_ONLY;
                     } else {
                         intriParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
@@ -389,7 +432,8 @@ private:
     }
 
     template <CO2Layout format>
-    __aicore__ inline void SetFixpipeIntriParamsUb(FixpipeParamsC310<format> &intriParams, CopyUbInfo* ubInfo = nullptr)
+    __aicore__ inline void SetFixpipeIntriParamsUb(FixpipeParamsArch3510<format>& intriParams,
+                                                   CopyUbInfo* ubInfo = nullptr)
     {
         if (ubInfo == nullptr) {
             return;
@@ -404,7 +448,8 @@ private:
             intriParams.params.dstNdStride = 0;
             if constexpr (Intf::isInnerBatchFlag) {
                 intriParams.params.ndNum = ubInfo->realBatchUb;
-                if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
+                if constexpr (Intf::ConvParam::innerBatch ==
+                              static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
                     intriParams.srcStride = AlignB(self_->ctx.innerBatch * currentML0_, BLOCK_L0_M);
                     intriParams.params.srcNdStride = currentML0_;
                 } else {
@@ -421,20 +466,23 @@ private:
             intriParams.params.srcNzC0Stride = 1;
             if constexpr (Intf::isInnerBatchFlag) {
                 intriParams.params.dnNum = ubInfo->realBatchUb;
-                intriParams.params.dstDnMatrixStride = AlignB(ubInfo->realWUb, BLOCK_L0_M) * AlignB(ubInfo->realNUb, BLOCK_L0_N);
-                if constexpr (Intf::ConvParam::innerBatch == static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
+                intriParams.params.dstDnMatrixStride = AlignB(ubInfo->realWUb, BLOCK_L0_M) *
+                                                       AlignB(ubInfo->realNUb, BLOCK_L0_N);
+                if constexpr (Intf::ConvParam::innerBatch ==
+                              static_cast<int8_t>(ConvInnerBatch::KERNEL_1X1_MULTI_BATCH)) {
                     intriParams.srcStride = AlignB(self_->ctx.innerBatch * currentML0_, BLOCK_L0_N);
                     intriParams.params.srcNzMatrixStride = currentML0_;
                 } else {
                     intriParams.srcStride = self_->ctx.currentML0Align;
-                    intriParams.params.srcNzMatrixStride = self_->ctx.currentML0Align * CeilDiv(currentNL0_, BLOCK_L0_N);
+                    intriParams.params.srcNzMatrixStride = self_->ctx.currentML0Align *
+                                                           CeilDiv(currentNL0_, BLOCK_L0_N);
                 }
             } else {
                 intriParams.srcStride = self_->ctx.currentML0Align;
                 intriParams.params.dnNum = 1;
                 intriParams.params.dstDnMatrixStride = 0;
                 intriParams.params.srcNzMatrixStride = 0;
-            }     
+            }
         }
         SetBaseParams<format>(intriParams);
     }
@@ -446,37 +494,40 @@ private:
             offset = self_->ctx.batchIter * self_->ctx.outputOneBatchSize;
         }
         if constexpr (Intf::isInnerBatchFlag) {
-            offset *= self_->ctx.convTilingData->convApiTiling.innerBatch;
+            offset *= self_->ctx.convTilingData->innerBatch;
         }
 
         uint64_t offsetCout = 0;
         if constexpr (Intf::groupOptPreloadFlag) {
-            offsetCout += self_->ctx.groupOptIter * self_->ctx.convTilingData->convApiTiling.orgCo / self_->ctx.convTilingData->convApiTiling.groups *
-                          self_->ctx.convTilingData->convApiTiling.enlarge;
+            offsetCout += self_->ctx.groupOptIter * self_->ctx.convTilingData->orgCo /
+                          self_->ctx.convTilingData->groups * self_->ctx.convTilingData->enlarge;
         }
         if constexpr (!Intf::isKL1NL0FullLoad) {
-            offsetCout += self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
-                          self_->ctx.nL0Iter * self_->ctx.convTilingData->convApiTiling.nL0;
+            offsetCout += self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
+                          self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
         }
-        uint64_t offsetMAL1 = self_->ctx.mAL1Iter * self_->ctx.mAL1 +
-                              self_->ctx.mL0Iter * self_->ctx.mL0;
-                          
+        uint64_t offsetMAL1 = self_->ctx.mAL1Iter * self_->ctx.mAL1 + self_->ctx.mL0Iter * self_->ctx.mL0;
+
+        uint64_t effectiveCout = ConvGetEffectiveCout<Intf::formatOutput, ConvCoutFallback::ORG_CO>(
+            self_->ctx.convTilingData);
+
         if constexpr (Intf::formatOutput == ConvFormat::NCDHW) {
-            offset += offsetCout * self_->ctx.convTilingData->convApiTiling.orgDo * valueHoWo_ + self_->ctx.dOutIter * valueHoWo_ + offsetMAL1;
+            offset += offsetCout * self_->ctx.convTilingData->orgDo * valueHoWo_ + self_->ctx.dOutIter * valueHoWo_ +
+                      offsetMAL1;
         } else if constexpr (Intf::formatOutput == ConvFormat::NDHWC) {
-            offset += self_->ctx.dOutIter * valueHoWo_ * self_->ctx.convTilingData->convApiTiling.orgCo + offsetMAL1 * self_->ctx.convTilingData->convApiTiling.orgCo + offsetCout;
+            offset += self_->ctx.dOutIter * valueHoWo_ * effectiveCout + offsetMAL1 * effectiveCout + offsetCout;
         } else if constexpr (Intf::formatOutput == ConvFormat::NCHW) {
             offset += offsetCout * valueHoWo_ + offsetMAL1;
         } else {
-            offset += offsetMAL1 * self_->ctx.convTilingData->convApiTiling.orgCo + offsetCout;
+            offset += offsetMAL1 * effectiveCout + offsetCout;
         }
 
         return offset;
     }
 
-    template <template <typename> class TensorTypeT, const FixpipeConfig &config>
-    __aicore__ inline void ExtendConv2DFixpipe(const TensorTypeT<OutputT> &output, 
-        FixpipeParamsC310<config.format> &intriParams, uint64_t offset)
+    template <template <typename> class TensorTypeT, const FixpipeConfig& config>
+    __aicore__ inline void ExtendConv2DFixpipe(const TensorTypeT<OutputT>& output,
+                                               FixpipeParamsArch3510<config.format>& intriParams, uint64_t offset)
     {
         if (!self_->ctx.enableVectorQuant) {
             Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);
@@ -498,9 +549,9 @@ private:
             return 0;
         }
         if constexpr (Intf::isQuantScene) {
-            if (self_->ctx.convTilingData->convApiTiling.hasScale != 0 && self_->ctx.convTilingData->convApiTiling.fixpParamsFullLoadFlag) {
-                return self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
-                       self_->ctx.nL0Iter * self_->ctx.convTilingData->convApiTiling.nL0;
+            if (self_->ctx.convTilingData->hasScale != 0 && self_->ctx.convTilingData->fixpParamsFullLoadFlag) {
+                return self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
+                       self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
             }
         }
 
@@ -512,20 +563,20 @@ private:
         if constexpr (Intf::isKL1NL0FullLoad) {
             return 0;
         }
-        if (self_->ctx.convTilingData->convApiTiling.fixpParamsFullLoadFlag) {
-            return self_->ctx.nBL1Iter * self_->ctx.convTilingData->convApiTiling.nBL1 +
-                self_->ctx.nL0Iter * self_->ctx.convTilingData->convApiTiling.nL0;
+        if (self_->ctx.convTilingData->fixpParamsFullLoadFlag) {
+            return self_->ctx.nBL1Iter * self_->ctx.convTilingData->nBL1 +
+                   self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
         }
         return 0;
     }
 
 private:
-    Intf *self_ = nullptr;
+    Intf* self_ = nullptr;
     uint64_t valueHoWo_ = 0;
     uint64_t currentML0_ = 0;
     uint64_t currentNL0_ = 0;
 };
 
-};
+}; // namespace ConvFunc
 
 #endif // CONV_INSTR_M_MODE_IMPL_H

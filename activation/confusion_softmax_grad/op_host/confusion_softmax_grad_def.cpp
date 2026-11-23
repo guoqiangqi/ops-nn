@@ -13,12 +13,13 @@
  * \brief
  */
 
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
 class ConfusionSoftmaxGrad : public OpDef {
 public:
-    explicit ConfusionSoftmaxGrad(const char *name) : OpDef(name)
+    explicit ConfusionSoftmaxGrad(const char* name) : OpDef(name)
     {
         this->Input("grad")
             .ParamType(REQUIRED)
@@ -45,9 +46,11 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "confusion_softmax_grad_apt");
 
-        this->AICore().AddConfig("ascend950", aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicore_config);
     }
 };
 
 OP_ADD(ConfusionSoftmaxGrad);
-}  // namespace ops
+} // namespace ops

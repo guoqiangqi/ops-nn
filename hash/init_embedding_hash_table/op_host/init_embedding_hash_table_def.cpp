@@ -12,12 +12,13 @@
  * \file init_embedding_hash_table_def.cpp
  * \brief InitEmbeddingHashTable ophost
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
 class InitEmbeddingHashTable : public OpDef {
 public:
-    explicit InitEmbeddingHashTable(const char *name) : OpDef(name)
+    explicit InitEmbeddingHashTable(const char* name) : OpDef(name)
     {
         this->Input("table_handle")
             .ParamType(REQUIRED)
@@ -37,11 +38,12 @@ public:
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "init_embedding_hash_table_apt");
-        this->AICore().AddConfig("ascend950", aicore_config);
+            .NeedCheckSupportFlag(false);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicore_config);
     }
 };
 
 OP_ADD(InitEmbeddingHashTable);
-}  // namespace ops
+} // namespace ops

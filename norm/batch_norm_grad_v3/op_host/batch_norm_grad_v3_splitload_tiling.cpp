@@ -22,6 +22,14 @@
 using namespace ge;
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成E89999/EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "BatchNormGradV3", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 using namespace Ops::NN::OpTiling;
 
 class BatchNormGradV3SplitLoadTiling : public BatchNormGradV3Base {
@@ -30,8 +38,7 @@ class BatchNormGradV3SplitLoadTiling : public BatchNormGradV3Base {
     static constexpr int64_t TWO = 2;
 
 public:
-    explicit BatchNormGradV3SplitLoadTiling(gert::TilingContext* context) : BatchNormGradV3Base(context)
-    {}
+    explicit BatchNormGradV3SplitLoadTiling(gert::TilingContext* context) : BatchNormGradV3Base(context) {}
     ~BatchNormGradV3SplitLoadTiling() override = default;
 
 protected:
@@ -43,10 +50,9 @@ protected:
 
         CalcBasicInfo();
 
-        OP_LOGD(
-            context_->GetNodeName(),
-            "BatchNormGradV3SplitLoadTiling BAB template is capable, , fused shape: (%ld, %ld, %ld)", fusedB0Len_,
-            fusedALen_, fusedB1Len_);
+        OP_LOGD(context_->GetNodeName(),
+                "BatchNormGradV3SplitLoadTiling BAB template is capable, fused shape: (%ld, %ld, %ld)", fusedB0Len_,
+                fusedALen_, fusedB1Len_);
         return true;
     }
 
@@ -81,11 +87,12 @@ int64_t BatchNormGradV3SplitLoadTiling::CalcBubBlock(int64_t tmpChannelNum)
 
 ge::graphStatus BatchNormGradV3SplitLoadTiling::DoOpTiling()
 {
-    int64_t eachCoreChannel = std::ceil(static_cast<float>(fusedALen_) / aicoreParams_.numBlocks); // 每个核处理的channel个数
+    int64_t eachCoreChannel = std::ceil(static_cast<float>(fusedALen_) /
+                                        aicoreParams_.numBlocks); // 每个核处理的channel个数
     if (eachCoreChannel == 0) {
         return ge::GRAPH_FAILED;
     }
-    needCoreNum = std::ceil(static_cast<float>(fusedALen_) / eachCoreChannel);                   // 需要总核数
+    needCoreNum = std::ceil(static_cast<float>(fusedALen_) / eachCoreChannel);      // 需要总核数
     int64_t eachCoreChannelTail = fusedALen_ - (needCoreNum - 1) * eachCoreChannel; // 尾块
 
     int64_t tmpChannelNum = eachCoreChannel > MAX_CHANNEL_SIZE ? MAX_CHANNEL_SIZE : eachCoreChannel;
@@ -144,7 +151,11 @@ ge::graphStatus BatchNormGradV3SplitLoadTiling::PostTiling()
 {
     context_->SetBlockDim(needCoreNum);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "PostTiling: GetWorkspaceSizes(1) returned null; required output-slot count is "
+                                       "1. Check the TilingContext construction, not the user device allocation"),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = workspaceSize_;
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());

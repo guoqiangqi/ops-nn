@@ -1,32 +1,40 @@
 # aclnnSwiGlu
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/swi_glu)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：Swish门控线性单元激活函数，实现x的SwiGlu计算。  
+- 接口功能：Swish门控线性单元激活函数，实现x的SwiGlu计算。
 
-- 计算公式：  
+- 计算公式：
 
   <p style="text-align: center">
   out<sub>i</sub> = SwiGlu(x<sub>i</sub>)=Swish(A<sub>i</sub>)*B<sub>i</sub>
   </p>
-  其中，A<sub>i</sub>表示x<sub>i</sub>按指定dim维度一分为二的前半部分张量，B<sub>i</sub>表示x<sub>i</sub>按指定dim维度一分为二的后半部分张量。
+  其中，A<sub>i</sub>表示x<sub>i</sub>从dim维度起展平后按对半切分的前半部分张量，B<sub>i</sub>表示对半切分的后半部分张量。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnSwiGluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGlu”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnSwiGluGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSwiGlu”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnSwiGluGetWorkspaceSize(
@@ -75,16 +83,16 @@ aclnnStatus aclnnSwiGlu(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示待计算的数据，公式中的x<sub>i</sub>。</td>
-      <td><ul><li>支持空Tensor。</li><li>维度必须大于0且shape必须在入参dim对应维度上是偶数。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>维度必须大于0。</li><li>dim维度及其后所有维度的乘积需为偶数。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>-</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
       <tr>
       <td>dim（int64_t）</td>
       <td>输入</td>
-      <td>需要进行切分的维度序号，对x相应轴进行对半切分。</td>
+      <td>需要进行切分的维度序号，将x从该维度起的部分展平为一维后按对半切分。</td>
       <td>取值范围为[-x.dim(), x.dim()-1]。</td>
       <td>-</td>
       <td>-</td>
@@ -123,12 +131,14 @@ aclnnStatus aclnnSwiGlu(
     </tr>
   </tbody>
   </table>
-  
-    - <term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。shape不支持非64字节对齐。不支持空Tensor。
-  
+
+    <!-- npu="310p" id7 -->
+    - <term>Atlas推理系列产品</term>：数据类型支持FLOAT16、FLOAT32。shape不支持非64字节对齐。不支持空Tensor。
+    <!-- end id7 -->
+
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -151,12 +161,17 @@ aclnnStatus aclnnSwiGlu(
       <td>传入的x或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
       <td>dim不在取值范围内。</td>
+    </tr>
+    <tr>
+      <td>dim维度及其后所有维度的乘积不是偶数，或out的元素总数不是x的元素总数的一半。</td>
     </tr>
   </tbody></table>
 
@@ -201,7 +216,7 @@ aclnnStatus aclnnSwiGlu(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -210,7 +225,7 @@ aclnnStatus aclnnSwiGlu(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -299,7 +314,7 @@ int main() {
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnSwiGlu第一段接口

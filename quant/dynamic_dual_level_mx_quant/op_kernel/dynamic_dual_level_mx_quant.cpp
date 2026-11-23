@@ -14,6 +14,7 @@
  */
 
 #include "arch35/dynamic_dual_level_mx_quant_base.h"
+#include "arch35/dynamic_dual_level_mx_quant_tiling_data.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
@@ -38,15 +39,15 @@ struct RoundModeMapper {
 } // namespace
 
 template <uint64_t roundMode>
-__global__ __aicore__ void dynamic_dual_level_mx_quant(
-    GM_ADDR x, GM_ADDR smooth_scale, GM_ADDR y, GM_ADDR level0_scale, GM_ADDR level1_scale, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void dynamic_dual_level_mx_quant(GM_ADDR x, GM_ADDR smooth_scale, GM_ADDR y, GM_ADDR level0_scale,
+                                                       GM_ADDR level1_scale, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
 #if (__NPU_ARCH__ == 3510)
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
-
+    REGISTER_TILING_DEFAULT(DynamicDualLevelMxQuantTilingData);
     GET_TILING_DATA_WITH_STRUCT(DynamicDualLevelMxQuantTilingData, tilingData, tiling);
     TPipe pipe;
     if (tilingData.needSmoothScale == 0) {

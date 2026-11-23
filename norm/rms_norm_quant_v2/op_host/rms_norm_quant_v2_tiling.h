@@ -24,53 +24,34 @@
 #include "op_host/tiling_base.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "../op_kernel/arch35/rms_norm_quant_v2_tiling_data.h"
+#include "../op_kernel/arch35/rms_norm_quant_v2_tiling_key.h"
 
 using namespace Ops::NN::Optiling;
 namespace optiling {
-BEGIN_TILING_DATA_DEF(RmsNormQuantV2TilingData)
-TILING_DATA_FIELD_DEF(uint32_t, reverse);
-END_TILING_DATA_DEF;
 
-BEGIN_TILING_DATA_DEF(RmsNormQuantV2RegbaseFullLoadTilingData)
-TILING_DATA_FIELD_DEF(int64_t, a);           // a
-TILING_DATA_FIELD_DEF(int64_t, r);           // r
-TILING_DATA_FIELD_DEF(int64_t, q);           // q 传入的scales值，1或者R
-TILING_DATA_FIELD_DEF(int64_t, blockFactor); //单核处理a行数
-TILING_DATA_FIELD_DEF(int64_t, blockTail);   //尾核处理a行数
-TILING_DATA_FIELD_DEF(int64_t, ubFactor);    // ub处理a行数
-TILING_DATA_FIELD_DEF(int64_t, binaryAdd);   // r轴二分累加折叠点
-TILING_DATA_FIELD_DEF(uint64_t, optionMask); // scales2  zero_points1  zero_points2 beta是否存在
-TILING_DATA_FIELD_DEF(int64_t, divMode);     //量化参数
-TILING_DATA_FIELD_DEF(int64_t, dstDtype);    //输出类型
-TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(float, avgFactor); // avg_value  1/R
-END_TILING_DATA_DEF;
+namespace rms_norm_quant_v2 {
 
-BEGIN_TILING_DATA_DEF(RmsNormQuantV2RegbaseRecomputeTilingData)
-TILING_DATA_FIELD_DEF(int64_t, numM);
-TILING_DATA_FIELD_DEF(int64_t, numN);
-TILING_DATA_FIELD_DEF(int64_t, baseM);
-TILING_DATA_FIELD_DEF(int64_t, baseN);
-TILING_DATA_FIELD_DEF(int64_t, mPerCore);       // 单核处理 A 行数
-TILING_DATA_FIELD_DEF(int64_t, mLastCore);      // 尾核处理 A 行数
-TILING_DATA_FIELD_DEF(int64_t, nUbLoops);       // ub 处理 r 轴循环次数
-TILING_DATA_FIELD_DEF(int64_t, binAddQuotient); // ub整块二分累加折叠点
-TILING_DATA_FIELD_DEF(int64_t, powerSplit);     // R 轴 二分点
-TILING_DATA_FIELD_DEF(int64_t, mainFoldCount);  // 折叠部分的主块长度
-TILING_DATA_FIELD_DEF(int64_t, foldTail);       // 折叠部分的尾块
-TILING_DATA_FIELD_DEF(uint64_t, optionMask); // 5个可选参数. needBrc | scales2 | zero_points1 | zero_points2 | beta
-TILING_DATA_FIELD_DEF(uint64_t, divMode);  // 量化模式
-TILING_DATA_FIELD_DEF(uint64_t, dstDtype); // 输出类型
-TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(float, avgFactor);   // 1 / R
-END_TILING_DATA_DEF;
+enum class ComputeMode : uint64_t {
+    FULL_LOAD = 0,
+    RECOMPUTE = 1,
+};
 
-constexpr uint32_t RMSNORMQUANTV2_REGBASE_NORMAL = 5000;
-constexpr uint32_t RMSNORMQUANTV2_REGBASE_RECOMPUTE = 6000;
+class RmsNormQuantV2TilingKey {
+public:
+    RmsNormQuantV2TilingKey& SetComputeMode(ComputeMode mode)
+    {
+        computeMode_ = mode;
+        return *this;
+    }
 
-REGISTER_TILING_DATA_CLASS(RmsNormQuantV2, RmsNormQuantV2TilingData)
-REGISTER_TILING_DATA_CLASS(RmsNormQuantV2_5000, RmsNormQuantV2RegbaseFullLoadTilingData)
-REGISTER_TILING_DATA_CLASS(RmsNormQuantV2_6000, RmsNormQuantV2RegbaseRecomputeTilingData)
+    uint64_t GetTilingKey() const { return GET_TPL_TILING_KEY(static_cast<uint64_t>(computeMode_)); }
+
+private:
+    ComputeMode computeMode_ = ComputeMode::FULL_LOAD;
+};
+
+} // namespace rms_norm_quant_v2
 
 constexpr int64_t X_INDEX = 0;
 constexpr int64_t GAMMA_INDEX = 1;
@@ -81,12 +62,15 @@ constexpr int64_t ZERO_POINTS2_INDEX = 5;
 constexpr int64_t BETA_INDEX = 6;
 constexpr int64_t Y1_INDEX = 0;
 constexpr int64_t Y2_INDEX = 1;
+constexpr int64_t RSTD_INDEX = 2;
 
 constexpr int64_t EPS_ATTR_INDEX = 0;
 constexpr int64_t DIV_MODE_ATTR_INDEX = 1;
+constexpr int64_t DST_TYPE_ATTR_INDEX = 2;
+constexpr int64_t OUTPUT_RSTD_ATTR_INDEX = 3;
 
 struct RmsNormQuantV2CompileInfo {
-    NpuArch curSocVersion = NpuArch::DAV_3510;
+    NpuArch curSocVersion = Ops::Base::DAV_3510;
     int64_t totalCoreNum = 0;
     uint64_t maxUbSize = 0;
 };
@@ -116,7 +100,7 @@ struct RmsNormQuantV2RegbaseTilingParams {
     int64_t rXDtypeAlign{0};
     int64_t rScaleAlign{0};
     int64_t rZeroPointAlign{0};
-    int64_t powerLoop{0};    
+    int64_t powerLoop{0};
     int64_t blockFactor{0};
     int64_t blockTail{0};
     int64_t ubFactor{0};
@@ -137,27 +121,30 @@ struct RmsNormQuantV2RegbaseTilingParams {
     bool hasBeta{false};
     bool hasY2{false};
     bool needGetCompileInfo{false};
+    uint32_t rstdFlag{0};
 };
 
 class RmsNormQuantV2RegbaseTilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit RmsNormQuantV2RegbaseTilingBase(gert::TilingContext* tilingContext) : Ops::NN::Optiling::TilingBaseClass(tilingContext)
+    explicit RmsNormQuantV2RegbaseTilingBase(gert::TilingContext* tilingContext)
+        : Ops::NN::Optiling::TilingBaseClass(tilingContext)
     {}
-    ~RmsNormQuantV2RegbaseTilingBase() override
-    {}
+    ~RmsNormQuantV2RegbaseTilingBase() override {}
 
-    ge::graphStatus CheckDtypeVaild(
-        ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList, string srcName);
+    ge::graphStatus CheckDtypeVaild(ge::DataType& srcDtype, std::vector<ge::DataType>& supportDtypeList,
+                                    string srcName);
     bool CheckShapeNull();
     bool CheckOptionalInput();
+    bool CheckInputOutputShapeSize();
     bool CheckInputShapeDim();
     bool CheckInputShapeValue();
     bool CheckInputDtype();
     bool CheckOutputDtype();
-    bool CheckShapeSame(const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape,
-        string inNodeName, string inSrc1Name, string inSrc2Name);
-    bool CheckShapeBC(const gert::StorageShape* srcBcShape, const gert::StorageShape* srcShape,
-        string inNodeName, string inSrcBcName, string inSrcName);
+    bool CheckOutputShape();
+    bool CheckShapeSame(const gert::StorageShape* src1Shape, const gert::StorageShape* src2Shape, string inNodeName,
+                        string inSrc1Name, string inSrc2Name);
+    bool CheckShapeBC(const gert::StorageShape* srcBcShape, const gert::StorageShape* srcShape, string inNodeName,
+                      string inSrcBcName, string inSrcName);
     bool CheckAllDimsAreOne(const gert::StorageShape* storegeShape);
     ge::graphStatus SetInputParams();
     int64_t CalUBTotalSize(int64_t baseM, int64_t baseN, const uint32_t tilingType);
@@ -169,22 +156,21 @@ protected:
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus GetWorkspaceSize() override; 
+    ge::graphStatus GetWorkspaceSize() override;
     RmsNormQuantV2RegbaseTilingParams tilingParams;
     const std::string nodeName = "RmsNormQuantV2RegbaseTiling";
 };
 
 class RmsNormQuantV2RegbaseTilingFullLoad : public RmsNormQuantV2RegbaseTilingBase {
 public:
-    explicit RmsNormQuantV2RegbaseTilingFullLoad(gert::TilingContext* tilingContext) : RmsNormQuantV2RegbaseTilingBase(tilingContext)
+    explicit RmsNormQuantV2RegbaseTilingFullLoad(gert::TilingContext* tilingContext)
+        : RmsNormQuantV2RegbaseTilingBase(tilingContext)
     {}
     ~RmsNormQuantV2RegbaseTilingFullLoad() override = default;
-    void Reset(gert::TilingContext* context) override
-    {
-        RmsNormQuantV2RegbaseTilingBase::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { RmsNormQuantV2RegbaseTilingBase::Reset(context); }
     void SetTilingData();
     void PrintTilingData();
+
 protected:
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
@@ -197,14 +183,13 @@ private:
 
 class RmsNormQuantV2RegbaseTilingRecompute : public RmsNormQuantV2RegbaseTilingBase {
 public:
-    explicit RmsNormQuantV2RegbaseTilingRecompute(gert::TilingContext* tilingContext) : RmsNormQuantV2RegbaseTilingBase(tilingContext)
+    explicit RmsNormQuantV2RegbaseTilingRecompute(gert::TilingContext* tilingContext)
+        : RmsNormQuantV2RegbaseTilingBase(tilingContext)
     {}
     ~RmsNormQuantV2RegbaseTilingRecompute() override = default;
-    void Reset(gert::TilingContext* context) override
-    {
-        RmsNormQuantV2RegbaseTilingBase::Reset(context);
-    }
+    void Reset(gert::TilingContext* context) override { RmsNormQuantV2RegbaseTilingBase::Reset(context); }
     void PrintTilingData();
+
 protected:
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
@@ -214,8 +199,8 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    int64_t baseN{64};  // 确保 baseN_  是 2次幂
-    int64_t baseM{128};  // 确保 baseM 32B对齐，rstd一个vf
+    int64_t baseN{0};   // IsCapable 中初始化为一个 VL(fp32)，保证是 2 次幂
+    int64_t baseM{128}; // 确保 baseM 32B对齐，rstd一个vf
     RmsNormQuantV2RegbaseRecomputeTilingData tilingData;
 };
 

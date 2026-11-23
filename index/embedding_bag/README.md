@@ -4,14 +4,14 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Ascend 950PR/Ascend 950DT|√|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
-|Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
+|Ascend 950PR&950DT系列产品|√|
+|Atlas A3系列产品|√|
+|Atlas A2系列产品|√|
 |Atlas 200I/500 A2推理产品|×|
-|Atlas 推理系列产品|√|
-|Atlas 训练系列产品|√|
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+|Atlas推理系列产品|√|
+|Atlas训练系列产品|√|
+|  <term>Kirin X90处理器系列产品</term> | √ |
+|  <term>Kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -28,28 +28,28 @@
     - 当mode为sum模式：
 
       ```cpp
-      y的shape 为 include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
-      offset2bag的shape 为 (indices,)
-      bag_size的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
-      max_indices的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
+      y的shape为include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
+      offset2bag的shape为(indices,)
+      bag_size的shape为include_last_offset ? (offsets - 1) : (offsets,)
+      max_indices的shape为include_last_offset ? (offsets - 1) : (offsets,)
       ```
 
     - 当mode为mean模式：
 
       ```cpp
-      y的shape 为 include_last_offset? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
-      offset2bag的shape 为 (indices,)
-      bag_size的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
-      max_indices的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
+      y的shape为include_last_offset? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
+      offset2bag的shape为(indices,)
+      bag_size的shape为include_last_offset ? (offsets - 1) : (offsets,)
+      max_indices的shape为include_last_offset ? (offsets - 1) : (offsets,)
       ```
 
     - 当mode为max模式：
 
       ```cpp
-      y的shape 为 include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
-      offset2bag的shape 为 (indices,)
-      bag_size的shape 为 include_last_offset ? (offsets - 1) : (offsets,)
-      max_indices的shape 为 include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
+      y的shape为include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
+      offset2bag的shape为(indices,)
+      bag_size的shape为include_last_offset ? (offsets - 1) : (offsets,)
+      max_indices的shape为include_last_offset ? (offsets - 1, embeddingDim) : (offsets, embeddingDim)
       ```
 
 ## 参数说明
@@ -163,7 +163,7 @@
     </tr>
   </tbody></table>
 
-- Atlas 训练系列产品：不支持BFLOAT16。
+- Atlas训练系列产品：不支持BFLOAT16。
 - Kirin X90/Kirin 9030处理器系列产品：不支持BFLOAT16。
 
 ## 约束说明

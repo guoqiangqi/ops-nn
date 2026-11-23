@@ -25,16 +25,13 @@ class KernelQuantizeAddLayerNormNormalPerTensorKernel {
 #define IS_ADDITIONAL_OUTPUT_ENABLE ((TILING_KEY % 1000) / 100 == 1)
 
 public:
-    __aicore__ inline KernelQuantizeAddLayerNormNormalPerTensorKernel(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelQuantizeAddLayerNormNormalPerTensorKernel(TPipe* pipe) { Ppipe = pipe; }
 
-    __aicore__ inline void Init(
-        __gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta, __gm__ uint8_t* bias,
-        __gm__ uint8_t* scales, __gm__ uint8_t* offsets, __gm__ uint8_t* y, __gm__ uint8_t* x, uint32_t numCore_,
-        uint32_t numLastDim_, uint32_t numFirstDim_, uint32_t nlFirstDimPerCore_, uint32_t lFirstDimPerCore_,
-        float eps_, float aveNum_)
+    __aicore__ inline void Init(__gm__ uint8_t* x1, __gm__ uint8_t* x2, __gm__ uint8_t* gamma, __gm__ uint8_t* beta,
+                                __gm__ uint8_t* bias, __gm__ uint8_t* scales, __gm__ uint8_t* offsets,
+                                __gm__ uint8_t* y, __gm__ uint8_t* x, uint32_t numCore_, uint32_t numLastDim_,
+                                uint32_t numFirstDim_, uint32_t nlFirstDimPerCore_, uint32_t lFirstDimPerCore_,
+                                float eps_, float aveNum_)
     {
         numCore = numCore_;
         numLastDim = numLastDim_;
@@ -53,9 +50,10 @@ public:
             rowStep = THE_SMALLEST_NUMBER_BETWEEN_TWO_NUMBERS(firstDimPerTime, rowWork);
         }
         rowTail_ = (rowWork % rowStep == 0) ? rowStep : (rowWork % rowStep);
-        gmOffset_ = nlFirstDimPerCore * numLastDim;
-        x1Gm.SetGlobalBuffer((__gm__ T*)(x1) + block_idx * gmOffset_);
-        x2Gm.SetGlobalBuffer((__gm__ T*)(x2) + block_idx * gmOffset_);
+        gmOffset_ = static_cast<uint64_t>(nlFirstDimPerCore) * numLastDim;
+        uint64_t coreOffset = static_cast<uint64_t>(block_idx) * gmOffset_;
+        x1Gm.SetGlobalBuffer((__gm__ T*)(x1) + coreOffset);
+        x2Gm.SetGlobalBuffer((__gm__ T*)(x2) + coreOffset);
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma);
         betaGm.SetGlobalBuffer((__gm__ T*)beta);
         biasGm.SetGlobalBuffer((__gm__ T*)bias);
@@ -66,8 +64,8 @@ public:
             hasOffset = true;
         }
 
-        yGm.SetGlobalBuffer((__gm__ int8_t*)(y) + block_idx * gmOffset_);
-        xGm.SetGlobalBuffer((__gm__ T*)(x) + block_idx * gmOffset_);
+        yGm.SetGlobalBuffer((__gm__ int8_t*)(y) + coreOffset);
+        xGm.SetGlobalBuffer((__gm__ T*)(x) + coreOffset);
 
         numLastDimAligned = numLastDim;
         if (ROUND_UP32(numLastDim * sizeof(T)) != numLastDim * sizeof(T)) {
@@ -119,10 +117,10 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyInAndAdd(
-        LocalTensor<float> biasLocal, int32_t proc_id, int32_t row_count, DataCopyPadParams& padParams)
+    __aicore__ inline void CopyInAndAdd(LocalTensor<float> biasLocal, int32_t proc_id, int32_t row_count,
+                                        DataCopyPadParams& padParams)
     {
-        uint32_t gm_offset = proc_id * rowStep * numLastDim;
+        uint64_t gm_offset = static_cast<uint64_t>(proc_id) * rowStep * numLastDim;
         auto elementCount = numLastDimAligned * row_count;
 
         LocalTensor<T> x1x2CopyIn = inRowsQue.template AllocTensor<T>();
@@ -162,7 +160,7 @@ private:
     {
         LocalTensor<float> addBufLocal = zBufFp32.Get<float>();
 
-        uint32_t gm_offset = proc_id * rowStep * numLastDim;
+        uint64_t gm_offset = static_cast<uint64_t>(proc_id) * rowStep * numLastDim;
         auto elementCount = numLastDimAligned * row_count;
 
         auto xLocal = xQue.template AllocTensor<T>();
@@ -180,8 +178,8 @@ private:
         xQue.FreeTensor(x);
     }
 
-    __aicore__ inline void precision_compute(
-        int32_t nums, LocalTensor<float>& gammaLocal, LocalTensor<float>& betaLocal)
+    __aicore__ inline void precision_compute(int32_t nums, LocalTensor<float>& gammaLocal,
+                                             LocalTensor<float>& betaLocal)
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
@@ -236,7 +234,7 @@ private:
     __aicore__ inline void CopyOut(int32_t row_idx, int32_t row_count)
     {
         LocalTensor<int8_t> res = yQue.template DeQue<int8_t>();
-        uint32_t gm_offset = row_idx * rowStep * numLastDim;
+        uint64_t gm_offset = static_cast<uint64_t>(row_idx) * rowStep * numLastDim;
         DataCopyEx(yGm[gm_offset], res, numLastDim, row_count);
         yQue.FreeTensor(res);
     }
@@ -321,7 +319,7 @@ private:
     uint32_t numLastDim;
     uint32_t rowStep;
     uint32_t rowWork;
-    uint32_t gmOffset_;
+    uint64_t gmOffset_;
     uint32_t rowTail_;
     uint32_t firstDimPerTime;
     uint32_t lastDimPerTime;

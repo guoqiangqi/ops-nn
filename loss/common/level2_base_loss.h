@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -11,19 +11,18 @@
 #ifndef LEVEL2_BASE_LOSS_H_
 #define LEVEL2_BASE_LOSS_H_
 
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/shape_utils.h"
 #include "level0/fill.h"
 #include "aclnn_kernels/reshape.h"
-#include "op_api/level2_base.h"
+#include "op_api/level2_base_nn.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-namespace op
-{
+namespace op {
 // 针对reduction!='none'且self为空tensor场景，对out按照给定值进行填充
 static aclnnStatus CheckFillScalarLoss(aclTensor* out, float val, aclOpExecutor* executor)
 {
@@ -81,8 +80,8 @@ inline static bool CheckReductionMseLoss(int64_t reduction, int64_t REDUCTION_SU
     return true;
 }
 
-}  // namespace op
+} // namespace op
 #ifdef __cplusplus
 }
 #endif
-#endif  // LEVEL2_BASE_LOSS_H_
+#endif // LEVEL2_BASE_LOSS_H_

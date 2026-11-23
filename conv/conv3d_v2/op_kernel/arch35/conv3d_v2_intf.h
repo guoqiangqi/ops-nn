@@ -16,8 +16,8 @@
 #ifndef CONV3D_V2_INTF_H
 #define CONV3D_V2_INTF_H
 
-#include "../../common/arch35/conv_common_func.h"
-#include "../../common/arch35/conv_framework_util.h"
+#include "../../common/arch35/conv_common_func_arch35.h"
+#include "../../common/arch35/conv_framework_util_arch35.h"
 #include "conv3d_v2_common_func.h"
 #include "conv3d_v2_config.h"
 #include "conv3d_v2_util.h"
@@ -43,6 +43,7 @@ struct Conv3dIntf {
     constexpr static bool isExtendConv2d = false;
     constexpr static int8_t outputOrder = ConvParam::outputOrder;
     constexpr static int8_t groupType = ConvParam::groupType;
+    constexpr static bool bigKernelFlag = ConvParam::bigKernel == 1;
     constexpr static int8_t l0PingPong = ConvParam::l0PingPong;
     constexpr static int8_t l1PingPong = ConvParam::l1PingPong;
     constexpr static bool bL1DBFlag = ConvParam::l1PingPong == static_cast<int8_t>(ConvL1PingPong::BL1_OPEN) ||
@@ -62,37 +63,52 @@ struct Conv3dIntf {
     constexpr static bool kPreLoadAFlag = false;
     constexpr static bool kPreLoadBFlag = false;
     constexpr static bool kPreLoadABFlag = false;
-    constexpr static bool kPreLoadFlag =
-        kPreLoadAFlag || kPreLoadBFlag || kPreLoadABFlag;
-    constexpr static bool iterateMFirstFlag = ConvParam::iterOrder == 0;
-    constexpr static bool iterateNFirstFlag = ConvParam::iterOrder == 1;
+    constexpr static bool kPreLoadFlag = kPreLoadAFlag || kPreLoadBFlag || kPreLoadABFlag;
+    // IterOrder removed from tilingkey: read from tilingData->iterateMNOrder at runtime
+    bool iterateMFirstRT = true;
 
     constexpr static auto formatFmap = Config::formatFmap;
     constexpr static auto formatWeight = Config::formatWeight;
     constexpr static auto formatOutput = Config::formatOutput;
     constexpr static auto posOutput = Config::posOutput;
-    constexpr static bool WEIGHT_NZ_FLAG = false;
+    constexpr static bool WEIGHT_NZ_FLAG = Config::WEIGHT_NZ_FLAG;
     constexpr static bool isFixedPoint = false;
     constexpr static uint64_t k0 = C0_SIZE / sizeof(WeightT);
     constexpr static uint64_t k0FmapTail = C0_SIZE / sizeof(FmapT);
     constexpr static bool isDeQuantFlag = AscendC::IsSameType<FmapT, int8_t>::value &&
-        (AscendC::IsSameType<BiasT, half>::value || AscendC::IsSameType<BiasT, bfloat16_t>::value ||
-         AscendC::IsSameType<BiasT, float>::value);
-    constexpr static bool isQuantScene = !isDeQuantFlag &&
-        (AscendC::IsSameType<L0cT, int32_t>::value && AscendC::IsSameType<OutputT, half>::value) ||
-        AscendC::IsSameType<FmapT, hifloat8_t>::value || AscendC::IsSameType<FmapT, fp8_e4m3fn_t>::value;
+                                          (AscendC::IsSameType<BiasT, half>::value ||
+                                           AscendC::IsSameType<BiasT, bfloat16_t>::value ||
+                                           AscendC::IsSameType<BiasT, float>::value);
+    constexpr static bool isQuantScene = !isDeQuantFlag && (AscendC::IsSameType<L0cT, int32_t>::value &&
+                                                            AscendC::IsSameType<OutputT, half>::value) ||
+                                         AscendC::IsSameType<FmapT, hifloat8_t>::value ||
+                                         AscendC::IsSameType<FmapT, fp8_e4m3fn_t>::value;
     constexpr static bool c04Flag = false;
     constexpr static bool c04NDFlag = false;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     constexpr static bool weightUbTrans = false;
+    constexpr static bool weight5HDFlag = ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) &&
+                                          formatWeight == ConvFormat::NCDHW;
+#else
+    constexpr static bool weightUbTrans = false;
+    constexpr static bool weight5HDFlag = false;
+#endif
     constexpr static bool isDmaFlag = false;
     constexpr static bool isInnerBatchFlag = false;
-    constexpr static bool groupOptFlag =
-        ConvParam::groupType == static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV);
+    constexpr static bool groupOptFlag = ConvParam::groupType == static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV);
     constexpr static bool groupOptNDFlag = ConvParam::groupType == static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV) &&
                                            formatWeight != ConvFormat::FRACTAL_Z;
     constexpr static bool groupOptNZFlag = false;
     constexpr static bool isConv3D = true;
     constexpr static bool groupOptPreloadFlag = false;
+    constexpr static int8_t convToL1Mode = static_cast<int8_t>(ConvToL1::CLOSE);
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    constexpr static bool preAllocateFlag = !(ConvParam::groupType ==
+                                              static_cast<int8_t>(ConvGroupType::OPT_GROUP_CONV));
+#else
+    constexpr static bool preAllocateFlag = false;
+#endif
 
     constexpr static uint8_t sizeOfFmap = sizeof(FmapT);
     constexpr static uint8_t sizeOfWeight = sizeof(WeightT);
@@ -114,7 +130,7 @@ public:
 
     __aicore__ inline Conv3dIntf() {}
 
-    __aicore__ inline void Init(const void *__restrict cubeTiling)
+    __aicore__ inline void Init(const void* __restrict cubeTiling)
     {
         using local = typename Ext::Init;
         if constexpr (CONV_CHECK_FUN(local, Conv3dFunc, this, cubeTiling)) {
@@ -122,7 +138,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetFmap(const GlobalTensor<FmapT> &fmap)
+    __aicore__ inline void SetFmap(const GlobalTensor<FmapT>& fmap)
     {
         using local = typename Ext::SetFmap;
         if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, fmap)) {
@@ -130,7 +146,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetWeight(const GlobalTensor<WeightT> &weight)
+    __aicore__ inline void SetWeight(const GlobalTensor<WeightT>& weight)
     {
         using local = typename Ext::SetWeight;
         if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, weight)) {
@@ -138,7 +154,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetBias(const GlobalTensor<BiasT> &bias)
+    __aicore__ inline void SetBias(const GlobalTensor<BiasT>& bias)
     {
         using local = typename Ext::SetBias;
         if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, bias)) {
@@ -149,50 +165,17 @@ public:
     __aicore__ inline void SetScale(const GlobalTensor<ScaleT>& scale)
     {
         using local = typename Ext::SetScale;
-        if constexpr(CONV_CHECK_FUN(local, ConvFunc, this, scale)) {
+        if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, scale)) {
             local::call(this, scale);
         }
     }
 
-    __aicore__ inline void SetOrgFmapShape(uint64_t orgCi, uint64_t orgDi, uint64_t orgHi, uint64_t orgWi)
-    {
-        using local = typename Ext::SetOrgFmapShape;
-        if constexpr (CONV_CHECK_FUN(local, Conv3dFunc, this, orgCi, orgDi, orgHi, orgWi)) {
-            local::call(this, orgCi, orgDi, orgHi, orgWi);
-        }
-    }
-
-    __aicore__ inline void SetOrgWeightShape(
-        uint64_t orgCo, uint64_t orgCi, uint64_t orgKd, uint64_t orgKh, uint64_t orgKw)
-    {
-        using local = typename Ext::SetOrgWeightShape;
-        if constexpr (CONV_CHECK_FUN(local, Conv3dFunc, this, orgCo, orgCi, orgKd, orgKh, orgKw)) {
-            local::call(this, orgCo, orgCi, orgKd, orgKh, orgKw);
-        }
-    }
-
-    __aicore__ inline void SetOrgOutputShape(uint64_t orgCo, uint64_t orgDo, uint64_t orgHo, uint64_t orgWo)
-    {
-        using local = typename Ext::SetOrgOutputShape;
-        if constexpr (CONV_CHECK_FUN(local, Conv3dFunc, this, orgCo, orgDo, orgHo, orgWo)) {
-            local::call(this, orgCo, orgDo, orgHo, orgWo);
-        }
-    }
-
-    __aicore__ inline void SetSingleFmapShape(
-        uint64_t singleCi, uint64_t singleDi, uint64_t singleHi, uint64_t singleWi)
-    {
-        using local = typename Ext::SetSingleFmapShape;
-        if constexpr (CONV_CHECK_FUN(local, Conv3dFunc, this, singleCi, singleDi, singleHi, singleWi)) {
-            local::call(this, singleCi, singleDi, singleHi, singleWi);
-        }
-    }
-
-    __aicore__ inline void SetSingleOutputShape(
-        uint64_t singleCo, uint64_t singleDo, uint64_t singleHo, uint64_t singleWo, uint64_t singleCoreBatch)
+    __aicore__ inline void SetSingleOutputShape(uint64_t singleCo, uint64_t singleDo, uint64_t singleHo,
+                                                uint64_t singleWo, uint64_t singleCoreBatch)
     {
         using local = typename Ext::SetSingleOutputShape;
-        if constexpr (CONV_CHECK_FUN(local, Conv3dFunc, this, singleCo, singleDo, singleHo, singleWo, singleCoreBatch)) {
+        if constexpr (CONV_CHECK_FUN(local, Conv3dFunc, this, singleCo, singleDo, singleHo, singleWo,
+                                     singleCoreBatch)) {
             local::call(this, singleCo, singleDo, singleHo, singleWo, singleCoreBatch);
         }
     }
@@ -213,8 +196,8 @@ public:
         }
     }
 
-    __aicore__ inline void SetFmapStartPosition(
-        int64_t diStartPos, int64_t hiStartPos, int64_t wiStartPos, int64_t ciStartPos)
+    __aicore__ inline void SetFmapStartPosition(int64_t diStartPos, int64_t hiStartPos, int64_t wiStartPos,
+                                                int64_t ciStartPos)
     {
         using local = typename Ext::SetFmapStartPosition;
         if constexpr (CONV_CHECK_FUN(local, Conv3dFunc, this, diStartPos, hiStartPos, wiStartPos, ciStartPos)) {
@@ -238,6 +221,16 @@ public:
         }
     }
 
+    __aicore__ inline void SetWeight5HD(const GlobalTensor<WeightT>& weight5HD)
+    {
+        if constexpr (weight5HDFlag) {
+            using local = typename Ext::SetWeight5HD;
+            if constexpr (CONV_CHECK_FUN(local, ConvFunc, this, weight5HD)) {
+                local::call(this, weight5HD);
+            }
+        }
+    }
+
     __aicore__ inline void SetIterIndex(uint64_t groupOptIter)
     {
         using local = typename Ext::SetIterIndex;
@@ -253,7 +246,7 @@ public:
             local::call(this);
         }
     }
-    
+
     __aicore__ inline void ConvPostProcess()
     {
         using local = typename Ext::ConvPostProcess;
@@ -263,7 +256,7 @@ public:
     }
 
     template <bool sync = true>
-    __aicore__ inline void IterateAll(const GlobalTensor<OutputT> &output, bool enPartialSum = false)
+    __aicore__ inline void IterateAll(const GlobalTensor<OutputT>& output, bool enPartialSum = false)
     {
         using local = typename Ext::IterateAll;
         if constexpr (CONV_CHECK_FUN_TEMPLATE(local, ConvFunc, sync, this, output, enPartialSum)) {
@@ -291,7 +284,7 @@ private:
     }
 
     template <bool sync = true>
-    __aicore__ inline void GetTensorC(const GlobalTensor<OutputT> &output, bool enSequentialWrite = false)
+    __aicore__ inline void GetTensorC(const GlobalTensor<OutputT>& output, bool enSequentialWrite = false)
     {
         using local = typename Ext::GetTensorC;
         if constexpr (CONV_CHECK_FUN_TEMPLATE(local, ConvFunc, sync, this, output, enSequentialWrite)) {
@@ -300,6 +293,6 @@ private:
     }
 };
 
-}  // namespace conv3d
+} // namespace conv3d
 
 #endif // CONV3D_V2_INTF_H

@@ -23,11 +23,10 @@
 #include "util/math_util.h"
 #include "max_pool3d_grad_with_argmax_tiling.h"
 #include "../op_kernel/arch35/max_pool3d_grad_with_argmax_struct.h"
-#include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_constants.h"
+#include "../../pool_3d_common/op_host/arch22/max_pool3d_grad_tiling_constants.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_common/op_host/util/platform_util.h"
-
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -84,6 +83,8 @@ struct MaxPool3DGradWithArgmaxNCDHWBaseInfo {
 struct MaxPool3DGradWithArgmaxNCDHWSplitInfo {
     // DoUBTiling
     uint32_t isCheckRange{0};
+    uint32_t isFull{0};
+    uint32_t isStrideAligned{0};
 
     int64_t highAxisInner{0};
     int64_t highAxisTail{0};
@@ -116,10 +117,8 @@ struct MaxPool3DGradWithArgmaxNCDHWSplitInfo {
 
 class MaxPool3DGradWithArgmaxTilingBaseV35 : public TilingBaseClass {
 public:
-    explicit MaxPool3DGradWithArgmaxTilingBaseV35(gert::TilingContext* context) : TilingBaseClass(context)
-    {}
-    ~MaxPool3DGradWithArgmaxTilingBaseV35() override
-    {}
+    explicit MaxPool3DGradWithArgmaxTilingBaseV35(gert::TilingContext* context) : TilingBaseClass(context) {}
+    ~MaxPool3DGradWithArgmaxTilingBaseV35() override {}
 
     const std::string nodeName = "MaxPool3DGradWithArgmax";
     MaxPool3DGradWithArgmaxTilingDataV35* tilingData_ = context_->GetTilingData<MaxPool3DGradWithArgmaxTilingDataV35>();
@@ -152,8 +151,7 @@ public:
     explicit MaxPool3DGradWithArgmaxTilingSimt(gert::TilingContext* context)
         : MaxPool3DGradWithArgmaxTilingBaseV35(context)
     {}
-    ~MaxPool3DGradWithArgmaxTilingSimt() override
-    {}
+    ~MaxPool3DGradWithArgmaxTilingSimt() override {}
 
 protected:
     bool IsCapable() override;
@@ -168,10 +166,9 @@ public:
         : MaxPool3DGradWithArgmaxTilingBaseV35(context)
     {}
 
-    ~MaxPool3DGradWithArgmaxNCDHWTiling() override
-    {}
-    MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData* tilingData =
-        context_->GetTilingData<MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData>();
+    ~MaxPool3DGradWithArgmaxNCDHWTiling() override {}
+    MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData*
+        tilingData = context_->GetTilingData<MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData>();
 
 private:
     void DoUBTiling();
@@ -183,6 +180,7 @@ private:
     void SplitUnalignDHW();
     bool IsMeetTargetCoreNum() const;
     bool IsMeetUBSize();
+    bool IsMeetUBSizeNC();
     void SearchBestTiling();
     void DynamicAdjustmentDWH();
     void SetTilingData();
@@ -191,6 +189,8 @@ private:
     void PrintSplitData() const;
     void DoBlockTiling();
     void DoBufferCalculate();
+    void DoBufferCalculateNC();
+    void AdjustInnerSplitForMultiCore();
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
@@ -199,7 +199,6 @@ private:
     MaxPool3DGradWithArgmaxNCDHWSplitInfo splitData;
 };
 
-
-}  // namespace optiling
+} // namespace optiling
 
 #endif

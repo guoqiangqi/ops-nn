@@ -26,8 +26,7 @@
 
 namespace AscendC {
 
-class QuantBatchMatmulV4Common
-{
+class QuantBatchMatmulV4Common {
 protected:
     QuantBatchMatmulV3BaseBlock block_;
     QuantBatchMatmulV3Update update_;
@@ -68,18 +67,22 @@ protected:
         subBlockIdx_ = GetSubBlockIdx();
         blockIdx_ = GetBlockIdx();
         if ASCEND_IS_AIV {
-            if (GetTaskRation() != 0) { blockIdx_ /= GetTaskRation(); }
+            if (GetTaskRation() != 0) {
+                blockIdx_ /= GetTaskRation();
+            }
         }
         usedCoreNum_ = matmulTiling->usedCoreNum;
         pipe_ = tPipe;
 
-        if (blockIdx_ >= usedCoreNum_) { return; }
+        if (blockIdx_ >= usedCoreNum_) {
+            return;
+        }
         baseM_ = matmulTiling->baseM;
         baseN_ = matmulTiling->baseN;
         stepka_ = matmulTiling->stepKa;
         stepkb_ = matmulTiling->stepKb;
-        offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;
-        offsetWorkspacePong_ = offsetWorkspaceC_ + baseM_ * baseN_;
+        offsetWorkspaceC_ = static_cast<uint64_t>(BUFFER_NUM) * blockIdx_ * baseM_ * baseN_;
+        offsetWorkspacePong_ = offsetWorkspaceC_ + static_cast<uint64_t>(baseM_) * baseN_;
     }
 
     __aicore__ inline void releaseEventID()

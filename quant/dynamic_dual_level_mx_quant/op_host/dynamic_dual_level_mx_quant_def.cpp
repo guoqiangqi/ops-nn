@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 static constexpr int32_t DEFAULT_LEVEL0_BLOCK_SIZE = 512;
@@ -45,11 +46,7 @@ public:
             .DataType(INPUT_DATA_TYPE)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT);
-        this->Output("y")
-            .ParamType(REQUIRED)
-            .DataType(OUTPUT_Y_DATA_TYPE)
-            .Format(FORMAT)
-            .UnknownShapeFormat(FORMAT);
+        this->Output("y").ParamType(REQUIRED).DataType(OUTPUT_Y_DATA_TYPE).Format(FORMAT).UnknownShapeFormat(FORMAT);
         this->Output("level0_scale")
             .ParamType(REQUIRED)
             .DataType(OUTPUT_LEVEL0_DATA_TYPE)
@@ -71,7 +68,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
     }
 };
 

@@ -11,35 +11,54 @@
 #ifndef NN_CONV_FUSION_BASE_PASS_H
 #define NN_CONV_FUSION_BASE_PASS_H
 
-#include <map>
 #include <memory>
-#include <set>
+#include <vector>
 
 #include "conv_fusion_utils_pass.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "ge/fusion/subgraph_boundary.h"
+#include "ge/ge_api_error_codes.h"
+#include "graph_fuse_inspector_utils.h"
 #include "platform/soc_spec.h"
 
 namespace Ops {
 namespace NN {
 namespace Conv {
 
-// Conv fusion base pass is used for single node matching, multi nodes replacing
 class __attribute__((visibility("default"))) ConvFusionBasePass : public ge::fusion::FusionBasePass {
 public:
-    ge::Status Run(ge::GraphPtr &graph, ge::CustomPassContext &pass_context) override;
+    ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& pass_context) override;
 
 protected:
-    virtual std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode &convNode) = 0;
-    // Required in quantization scene for creating PostCube node.
-    virtual bool PostCubeFusionImpl(
-        ge::GraphPtr &graph, ge::GNode &convNode, const ge::CustomPassContext &pass_context) = 0;
     virtual void InitMember() = 0;
-    virtual bool MeetRequirements(const ge::GNode &convNode) = 0;
-    virtual ge::AscendString GetNodeType() const = 0;
-    virtual std::map<std::string, NpuArch> GetSocSupportList() const = 0;
+    virtual bool CheckMatchStructure(const ge::GNode& matchNode) { return true; }
+    virtual void OrderMatchedNodes(std::vector<ge::GNode>& matchedNodes) {}
+    virtual bool MeetRequirements(const ge::GNode& convNode) = 0;
+    virtual std::set<ge::AscendString> GetNodeTypes() const = 0;
     virtual void PrintGraphStructure() const = 0;
-    virtual ge::fusion::GraphUniqPtr Replacement(const ge::GNode &convNode) = 0;
+    virtual ge::Status ConvFusionPreImpl(ge::GraphPtr& graph, ge::GNode& convNode, ge::CustomPassContext& passContext)
+    {
+        return ge::SUCCESS;
+    }
+
+    virtual bool ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode, ge::CustomPassContext& passContext)
+    {
+        return true;
+    }
+
+    virtual std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode& convNode)
+    {
+        return nullptr;
+    }
+
+    virtual ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convNode) { return nullptr; }
+    bool DefaultConvFusionReplaceImpl(const ge::GNode& convNode, ge::CustomPassContext& passContext);
+    bool ReplaceSubgraphWithFallback(const std::unique_ptr<ge::fusion::SubgraphBoundary>& boundary,
+                                     const ge::fusion::GraphUniqPtr& replacement, ge::CustomPassContext& passContext);
+    bool CanFuseNodes(const std::vector<ge::GNode>& nodesBeforeFuse);
+    bool ReportFuseNodes(const std::vector<ge::GNode>& nodesBeforeFuse, const std::vector<ge::GNode>& nodesAfterFuse,
+                         ge::CustomPassContext& passContext);
+    bool ReportMatchNodes(const std::vector<ge::GNode>& matchedNodes, ge::CustomPassContext& passContext);
 
 protected:
     NpuArch npuArch = NpuArch::DAV_RESV;

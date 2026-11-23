@@ -19,22 +19,77 @@
 #include <unordered_map>
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_HWmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_Mmode.h"
+#include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_BBmode.h"
 #include "conv3d_v2_tiling.h"
 #include "conv3d_v2_api_tiling.h"
 #include "conv3d_v2/op_kernel/conv3d_v2_tiling_data.h"
 #include "../conv3d_api_tiling_utils.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace conv_tiling_algo_m;
 using namespace conv_tiling_algo_hw;
+using namespace conv_tiling_algo_bb;
 using namespace std;
 
-using optiling::conv_ops_tiling::ConvCeilDiv;
 using optiling::conv_ops_tiling::ConvAlignB;
+using optiling::conv_ops_tiling::ConvCeilDiv;
 
 namespace conv_tiling {
 namespace {
 constexpr int64_t RET_FAIL = -1;
+
+constexpr uint64_t WEIGHT_5HD_TRANS_CHN = 16;
+constexpr uint64_t WEIGHT_5HD_DB_BYTES = 32;
+constexpr uint64_t WEIGHT_5HD_REPEAT_TIMES_MAX = 255;
+constexpr uint64_t WEIGHT_5HD_MIN_HW = 2;
+constexpr uint64_t WEIGHT_5HD_MIN_CHANNEL = 64;
+} // namespace
+
+bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat, ConvFormat outputFormat,
+                       ConvDtype weightDtype, uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t orgCo, uint64_t ubSize)
+{
+    const uint64_t dtypeSize = DTYPE_SIZE_TAB.at(weightDtype);
+    const uint64_t k0 = static_cast<uint64_t>(CUBE_MKN_MAP.GetMKN(weightDtype, optiling::conv_ops_tiling::MKN_K_IDX));
+    const uint64_t c0 = k0 > WEIGHT_5HD_TRANS_CHN ? k0 : WEIGHT_5HD_TRANS_CHN;
+    const uint64_t alignHwByte = AlignB(kernelHxkernelW, k0) * dtypeSize;
+    return (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202) && groups == 1 &&
+           weightFormat == ConvFormat::NCDHW && outputFormat == ConvFormat::NCDHW &&
+           weightDtype != ConvDtype::FLOAT8_E4M3FN && kernelHxkernelW >= WEIGHT_5HD_MIN_HW &&
+           orgCo > WEIGHT_5HD_MIN_CHANNEL && orgCi > WEIGHT_5HD_MIN_CHANNEL &&
+           c0 * alignHwByte <= ubSize / DOUBLE_BUFFER_NUM &&
+           alignHwByte / WEIGHT_5HD_DB_BYTES <= WEIGHT_5HD_REPEAT_TIMES_MAX;
+}
+
+void CalcWeight5HDUbTiling(uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t orgCo, uint64_t k0, uint64_t kBL1,
+                           ConvDtype weightDtype, uint64_t ubSize, uint64_t aicoreNum, uint32_t& bUbKStep,
+                           uint32_t& bUbNStep)
+{
+    uint64_t alignHwByte = AlignB(kernelHxkernelW, k0) * DTYPE_SIZE_TAB.at(weightDtype);
+    uint64_t halfUb = ubSize / DOUBLE_BUFFER_NUM;
+
+    const uint64_t transdata5hdAlign = k0 > WEIGHT_5HD_TRANS_CHN ? k0 : WEIGHT_5HD_TRANS_CHN;
+    uint64_t cinSplit = AlignB(orgCi, transdata5hdAlign);
+    uint64_t kdSplit = kBL1 / (AlignB(orgCi, k0) * kernelHxkernelW);
+    if (kdSplit == 0) {
+        kdSplit = 1;
+    }
+    while (cinSplit > transdata5hdAlign &&
+           (cinSplit * kdSplit * alignHwByte > halfUb ||
+            cinSplit * kdSplit * kernelHxkernelW > AlignB(kBL1, WEIGHT_5HD_TRANS_CHN))) {
+        if (kdSplit > 1) {
+            kdSplit--;
+        } else {
+            cinSplit -= transdata5hdAlign;
+        }
+    }
+
+    uint64_t nStep = std::max(static_cast<uint64_t>(1), CeilDiv(orgCo, aicoreNum));
+    while (nStep > 1 && nStep * (cinSplit * kdSplit * alignHwByte) > halfUb) {
+        nStep--;
+    }
+    bUbKStep = static_cast<uint32_t>(cinSplit * kdSplit);
+    bUbNStep = static_cast<uint32_t>(nStep);
 }
 
 void Conv3dTiling::InitFlag()
@@ -49,7 +104,7 @@ void Conv3dTiling::InitFlag()
     }
 }
 
-int64_t Conv3dTiling::GetTiling(Ops::NN::Conv3dV2::TConv3DTiling &tiling)
+int64_t Conv3dTiling::GetTiling(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling)
 {
     if (!CheckInputParam()) {
         OP_LOGE(nodeType, "conv3d api tiling check params failed.");
@@ -74,10 +129,9 @@ int64_t Conv3dTiling::GetTiling(Ops::NN::Conv3dV2::TConv3DTiling &tiling)
     return ret;
 }
 
-void Conv3dTiling::SetOutputOrder(int8_t outOrder)
-{
-    this->outputOrder = outOrder;
-}
+void Conv3dTiling::SetOutputOrder(int8_t outOrder) { this->outputOrder = outOrder; }
+
+void Conv3dTiling::SetKernelSplit(bool isKernelSplitIn) { this->isKernelSplit = isKernelSplitIn; }
 
 int64_t Conv3dTiling::Compute()
 {
@@ -89,8 +143,8 @@ int64_t Conv3dTiling::Compute()
             algoPtr = std::make_shared<ConvTilingAlgorithmHWmode>(this);
             break;
         default:
-            OP_LOGE(nodeType, "Unsupported output order %d, only support Mmode(%d) and HWmode(%d).",
-                outputOrder, static_cast<int>(OutputOrder::M), static_cast<int>(OutputOrder::HW));
+            OP_LOGE(nodeType, "Unsupported output order %d, only support Mmode(%d) and HWmode(%d).", outputOrder,
+                    static_cast<int>(OutputOrder::M), static_cast<int>(OutputOrder::HW));
             return RET_FAIL;
     }
     int64_t ret = algoPtr->Process();
@@ -108,27 +162,45 @@ void Conv3dTiling::Infer5hdShape()
 
 bool Conv3dTiling::CheckInputFormat()
 {
-    std::set<std::pair<ConvFormat, ConvFormat>> conv3dSupportFormatSet = {
-        {ConvFormat::NCDHW, ConvFormat::NCDHW}, {ConvFormat::NDHWC, ConvFormat::DHWCN}
-    };
+    std::set<std::pair<ConvFormat, ConvFormat>> conv3dSupportFormatSet;
+    if (platformInfo.npuArch == Ops::Base::DAV_9201 || platformInfo.npuArch == Ops::Base::DAV_9202) {
+        conv3dSupportFormatSet = {{ConvFormat::NCDHW, ConvFormat::NCDHW},
+                                  {ConvFormat::NCDHW, ConvFormat::NDHWC},
+                                  {ConvFormat::NDHWC, ConvFormat::DHWCN},
+                                  {ConvFormat::NCDHW, ConvFormat::FRACTAL_Z_3D}};
+    } else {
+        conv3dSupportFormatSet = {{ConvFormat::NCDHW, ConvFormat::NCDHW},
+                                  {ConvFormat::NDHWC, ConvFormat::DHWCN},
+                                  {ConvFormat::NCDHW, ConvFormat::FRACTAL_Z_3D},
+                                  {ConvFormat::NCDHW, ConvFormat::DHWCN}};
+    }
+
+    // (NCDHW, DHWCN) 组合的 group conv(OptGroup 搬运路径)尚未支持, 先明确拒绝
+    if (attrInfo.groups != 1 && descInfo.fMapType.format == ConvFormat::NCDHW &&
+        descInfo.weightType.format == ConvFormat::DHWCN) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeType, "groups", std::to_string(attrInfo.groups),
+                                              "fmap NCDHW + weight DHWCN does not support group conv yet");
+        return false;
+    }
 
     if (conv3dSupportFormatSet.find({descInfo.fMapType.format, descInfo.weightType.format}) ==
         conv3dSupportFormatSet.end()) {
         OP_LOGE(nodeType, "unSupported format combo: fmap format: %s, weight format: %s.",
-                         FORMAT_TO_STR.at(descInfo.fMapType.format).c_str(),
-                         FORMAT_TO_STR.at(descInfo.weightType.format).c_str());
+                FORMAT_TO_STR.at(descInfo.fMapType.format).c_str(),
+                FORMAT_TO_STR.at(descInfo.weightType.format).c_str());
         return false;
     }
 
     return true;
 }
 
-uint32_t Conv3dTiling::CalcAL1SpaceSize(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
+uint32_t Conv3dTiling::CalcAL1SpaceSize(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling)
 {
     uint64_t aL1SpaceSize = 0;
     uint64_t fmapSize = DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype);
-
-    uint64_t dilatedKernelH = (tiling.kernelH - 1) * tiling.dilationH + 1;
+    uint64_t tmpKh = isKernelSplit ? tiling.khL1 : tiling.kernelH;
+    uint64_t tmpKw = isKernelSplit ? tiling.kwL1 : tiling.kernelW;
+    uint64_t dilatedKernelH = (tmpKh - 1) * tiling.dilationH + 1;
     if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
         uint64_t mL1Max = tiling.hoL1 < tiling.singleCoreHo ? tiling.hoL1 : tiling.singleCoreHo;
         uint64_t hoL1Max = std::min(mL1Max / tiling.orgWo + CONST_VALUE_2, tiling.orgHo);
@@ -146,7 +218,7 @@ uint32_t Conv3dTiling::CalcAL1SpaceSize(Ops::NN::Conv3dV2::TConv3DTiling& tiling
 
             aL1SpaceSize = AlignB(hiAL1Max * wiAL1Max, C0_SIZE / (fmapSize * C04_CIN_SIZE)) * C04_CIN_SIZE;
         } else {
-            uint64_t dilatedKernelW = (tiling.kernelW - 1) * tiling.dilationW + 1;
+            uint64_t dilatedKernelW = (tmpKw - 1) * tiling.dilationW + 1;
             wiAL1Max = (tiling.woL1 - 1) * tiling.strideW + dilatedKernelW;
             wiAL1Max = wiAL1Max > tiling.orgWi ? tiling.orgWi : wiAL1Max;
 
@@ -158,20 +230,22 @@ uint32_t Conv3dTiling::CalcAL1SpaceSize(Ops::NN::Conv3dV2::TConv3DTiling& tiling
     return static_cast<uint32_t>(aL1SpaceSize);
 }
 
-void Conv3dTiling::SetScalarParams(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
+void Conv3dTiling::SetScalarParams(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling)
 {
     // calculate the follow params in tiling process, for scalar optimization in kernel
     uint32_t kernelHxkernelW = tiling.kernelH * tiling.kernelW;
-    uint32_t cinAInCore = tiling.kAL1 / kernelHxkernelW;
-    uint32_t kAL1Tail = (AlignB(tiling.singleCoreCi, cubeInfo.k0) * tiling.kernelD * kernelHxkernelW) %
+    uint32_t kernelValueInKSize = isKernelSplit ? tiling.khL1 * tiling.kwL1 : kernelHxkernelW;
+    uint32_t cinAInCore = tiling.kAL1 / kernelValueInKSize;
+    uint64_t kAL1Tail = (static_cast<uint64_t>(AlignB(tiling.singleCoreCi, cubeInfo.k0)) * tiling.kernelD *
+                         kernelValueInKSize) %
                         tiling.kAL1;
     kAL1Tail = kAL1Tail == 0 ? tiling.kAL1 : kAL1Tail;
-    uint32_t kBL1Tail = (tiling.singleCoreCi * kernelHxkernelW) % tiling.kBL1;
+    uint64_t kBL1Tail = (static_cast<uint64_t>(tiling.singleCoreCi) * kernelValueInKSize) % tiling.kBL1;
     kBL1Tail = kBL1Tail == 0 ? tiling.kBL1 : kBL1Tail;
-    uint32_t cinATailInCore = kAL1Tail / kernelHxkernelW;
-    uint32_t cinBTailInCore = kBL1Tail / kernelHxkernelW;
+    uint32_t cinATailInCore = kAL1Tail / kernelValueInKSize;
+    uint32_t cinBTailInCore = kBL1Tail / kernelValueInKSize;
     uint64_t orgHixWi = tiling.orgHi * tiling.orgWi;
-    uint32_t cinOffsetBlockInGM = tiling.kAL1 / kernelHxkernelW * orgHixWi;
+    uint32_t cinOffsetBlockInGM = tiling.kAL1 / kernelValueInKSize * orgHixWi;
     uint32_t mStep = 0;
     if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
         mStep = AlignB(tiling.hoL0, cubeInfo.m0);
@@ -183,11 +257,14 @@ void Conv3dTiling::SetScalarParams(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
     uint32_t kStep = tiling.kL0 / cubeInfo.k0;
     uint32_t weightKStride = CeilDiv(tiling.nBL1, cubeInfo.n0);
     uint32_t coutOffsetBlock = (tiling.orgCi / tiling.groups) * kernelHxkernelW;
-    uint32_t cinBInCore = tiling.kBL1 / kernelHxkernelW;
+    uint32_t cinBInCore = tiling.kBL1 / kernelValueInKSize;
     uint32_t nL1DivBlockSize = tiling.nBL1 / cubeInfo.n0;
 
-    tiling.kernelHxkernelW  = kernelHxkernelW;
-    tiling.kernelHxkernelWxkernelD = tiling.kernelD * tiling.kernelHxkernelW;
+    tiling.kernelHxkernelW = kernelHxkernelW;
+    // kh*kw*kd has been guaranteed <= UINT32_MAX by the guard in CheckWeightShape, the uint32
+    // tiling field below does not overflow.
+    tiling.kernelHxkernelWxkernelD = static_cast<uint32_t>(static_cast<uint64_t>(tiling.kernelD) *
+                                                           tiling.kernelHxkernelW);
     // l0TilingInfo.nL0 != 0 is checked before
     tiling.multiNBL1 = static_cast<uint32_t>(CeilDiv(tiling.nBL1, tiling.nL0));
     tiling.cinAInCore = cinAInCore;
@@ -206,7 +283,7 @@ void Conv3dTiling::SetScalarParams(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
     tiling.aL1SpaceSize = CalcAL1SpaceSize(tiling);
 }
 
-void Conv3dTiling::SetAttrsTilingData(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
+void Conv3dTiling::SetAttrsTilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling)
 {
     tiling.strideH = static_cast<uint32_t>(this->attrInfo.strideH);
     tiling.strideW = static_cast<uint32_t>(this->attrInfo.strideW);
@@ -233,20 +310,22 @@ void Conv3dTiling::SetAttrsTilingData(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
     tiling.roundMode = this->attrInfo.roundMode;
     if (this->isScaleBiasInUb) {
         tiling.hasBias = 1;
-        tiling.hasScale = 1;  
+        tiling.hasScale = 1;
     } else {
         tiling.hasBias = static_cast<uint8_t>(this->hasBias);
         tiling.hasScale = static_cast<uint8_t>(this->hasScale);
     }
 }
 
-void Conv3dTiling::SetUnionDataXt(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
+void Conv3dTiling::SetUnionDataXt(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling)
 {
     conv_tiling::UnionDataXt unionDataXt;
-    unionDataXt.bf.kernelW = static_cast<uint64_t>(this->shapeInfo.orgkW);
-    unionDataXt.bf.kernelW_highest_bit = (static_cast<uint64_t>(this->shapeInfo.orgkW) & 0x100) >> 8;
-    unionDataXt.bf.kernelH = static_cast<uint64_t>(this->shapeInfo.orgkH);
-    unionDataXt.bf.kernelH_highest_bit = (static_cast<uint64_t>(this->shapeInfo.orgkH) & 0x100) >> 8;
+    uint64_t tmpKh = isKernelSplit ? static_cast<uint64_t>(l1TilingInfo.khL1) : static_cast<uint64_t>(shapeInfo.orgkH);
+    uint64_t tmpKw = isKernelSplit ? static_cast<uint64_t>(l1TilingInfo.kwL1) : static_cast<uint64_t>(shapeInfo.orgkW);
+    unionDataXt.bf.kernelW = tmpKw;
+    unionDataXt.bf.kernelW_highest_bit = (tmpKw & 0x100) >> 8; // 8 kernelW lower 8 bit
+    unionDataXt.bf.kernelH = tmpKh;
+    unionDataXt.bf.kernelH_highest_bit = (tmpKh & 0x100) >> 8; // 8 kernelH lower 8 bit
     unionDataXt.bf.dilationH = static_cast<uint32_t>(this->attrInfo.dilationH);
     unionDataXt.bf.dilationW = static_cast<uint32_t>(this->attrInfo.dilationW);
     unionDataXt.bf.strideH = static_cast<uint32_t>(this->attrInfo.strideH);
@@ -254,7 +333,7 @@ void Conv3dTiling::SetUnionDataXt(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
     tiling.unionDataXt = unionDataXt.n;
 }
 
-void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
+void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling)
 {
     if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
         tiling.singleCoreHo = static_cast<uint64_t>(shapeInfo.singleM);
@@ -294,6 +373,8 @@ void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
     tiling.nBL1 = static_cast<uint32_t>(this->l1TilingInfo.nBL1);
     tiling.kL0 = static_cast<uint32_t>(this->l0TilingInfo.kL0);
     tiling.nL0 = static_cast<uint32_t>(this->l0TilingInfo.nL0);
+    tiling.khL1 = static_cast<uint32_t>(this->l1TilingInfo.khL1);
+    tiling.kwL1 = static_cast<uint32_t>(this->l1TilingInfo.kwL1);
     tiling.pBufferFlag = static_cast<uint32_t>(this->dbValue.pBufferFlag);
 
     tiling.iterateMNOrder = static_cast<uint8_t>(this->l1TilingInfo.iterateMNOrder);
@@ -301,54 +382,80 @@ void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::TConv3DTiling& tiling)
     tiling.fixpParamsFullLoadFlag = static_cast<uint8_t>(this->l1TilingInfo.fixpParamsFullLoadFlag);
     tiling.hf32Enable = static_cast<uint8_t>(this->hf32Enable);
     tiling.hf32TransMode = static_cast<uint8_t>(this->hf32TransMode);
+    tiling.outputOrder = static_cast<uint8_t>(this->outputOrder);
+
+    const uint64_t kernelHxkernelW = static_cast<uint64_t>(shapeInfo.orgkH) * shapeInfo.orgkW;
+    const bool isWeight5HD = conv_tiling::IsWeight5HDMode3D(
+        platformInfo.npuArch, static_cast<uint64_t>(attrInfo.groups), descInfo.weightType.format,
+        descInfo.outputType.format, descInfo.weightType.dtype, kernelHxkernelW, shapeInfo.orgCi, shapeInfo.orgCo,
+        platformInfo.ubSize);
+    if (isWeight5HD) {
+        conv_tiling::CalcWeight5HDUbTiling(kernelHxkernelW, shapeInfo.orgCi, shapeInfo.orgCo, cubeInfo.k0,
+                                           l1TilingInfo.kBL1, descInfo.weightType.dtype, platformInfo.ubSize,
+                                           platformInfo.aicoreNum, tiling.bUbKStep, tiling.bUbNStep);
+    }
+
     SetScalarParams(tiling);
 }
 
 bool Conv3dTiling::CheckFeaMapShape()
 {
-    if (shapeInfo.orgHi <= 0 || shapeInfo.orgWi <= 0 || shapeInfo.orgDi <= 0) {
-        OP_LOGE(nodeType, "Input illegal orgHi: %ld, orgWi: %ld, orgDi: %ld, which must > 0.",
-            shapeInfo.orgHi, shapeInfo.orgWi, shapeInfo.orgDi);
+    if (outputOrder == static_cast<int8_t>(OutputOrder::HW) && (shapeInfo.singleHo <= 0 || shapeInfo.singleWo <= 0)) {
+        OP_LOGE(nodeType, "Input illegal singleHo: %ld, singleWo: %ld, which must > 0.", shapeInfo.singleHo,
+                shapeInfo.singleWo);
         return false;
     }
-    if (attrInfo.strideH == 0 || attrInfo.strideW == 0 || attrInfo.strideD == 0) {
-        OP_LOGE(nodeType, "div zero when calculating output shape, strideH: %d, strideW: %d, strideD: %d",
-            attrInfo.strideH, attrInfo.strideW, attrInfo.strideD);
-        return false;
-    }
-
-    shapeInfo.orgHo = (shapeInfo.orgHi + attrInfo.padTop + attrInfo.padBottom -
-                       attrInfo.dilationH * (shapeInfo.orgkH - 1) - 1) / attrInfo.strideH + 1;
-    shapeInfo.orgWo = (shapeInfo.orgWi + attrInfo.padLeft + attrInfo.padRight -
-                       attrInfo.dilationW * (shapeInfo.orgkW - 1) - 1) / attrInfo.strideW + 1;
-    shapeInfo.orgDo = (shapeInfo.orgDi + attrInfo.padHead + attrInfo.padTail -
-                       attrInfo.dilationD * (shapeInfo.orgkD - 1) - 1) / attrInfo.strideD + 1;
-    if (shapeInfo.orgHo <= 0 || shapeInfo.orgWo <= 0 || shapeInfo.orgDo <= 0) {
-        OP_LOGE(nodeType, "Calculated output orgHo: %ld, orgWo: %ld, orgDo: %ld, which must > 0",
-            shapeInfo.orgHo, shapeInfo.orgWo, shapeInfo.orgDo);
-        return false;
-    }
-
-    if ((outputOrder == static_cast<int8_t>(OutputOrder::M)) && (shapeInfo.singleM <= 0)) {
+    if (outputOrder == static_cast<int8_t>(OutputOrder::M) && shapeInfo.singleM <= 0) {
         OP_LOGE(nodeType, "Input illegal singleM: %ld, which must > 0.", shapeInfo.singleM);
-        return false;
-    }
-
-    int64_t ciPerg = this->optGroupFlag ? shapeInfo.singleCi / shapeInfo.enlarge : shapeInfo.singleCi;
-    if (ciPerg * attrInfo.groups != shapeInfo.orgCi) {
-        OP_LOGE(nodeType, "only support groups * singleCi = orgCi, current groups: %d, singleCi: %ld, orgCi: %ld",
-                         attrInfo.groups, ciPerg, shapeInfo.orgCi);
         return false;
     }
     if (shapeInfo.singleDo <= 0) {
         OP_LOGE(nodeType, "Input illegal singleDo: %ld, which must > 0.", shapeInfo.singleDo);
         return false;
     }
+    return CheckFmapShapeBeforeCoreBind();
+}
+
+bool Conv3dTiling::CheckFmapShapeBeforeCoreBind()
+{
+    if (shapeInfo.orgHi <= 0 || shapeInfo.orgWi <= 0 || shapeInfo.orgDi <= 0) {
+        OP_LOGE(nodeType, "Input illegal orgHi: %ld, orgWi: %ld, orgDi: %ld, which must > 0.", shapeInfo.orgHi,
+                shapeInfo.orgWi, shapeInfo.orgDi);
+        return false;
+    }
     if (shapeInfo.orgCi <= 0 || static_cast<uint64_t>(shapeInfo.orgCi) > MAX_31_BIT_NUM) {
         OP_LOGE(nodeType, "Input illegal orgCi: %ld, which must in range [1, %lu].", shapeInfo.orgCi, MAX_31_BIT_NUM);
         return false;
     }
+    int64_t ciPerg = this->optGroupFlag ? shapeInfo.singleCi / shapeInfo.enlarge : shapeInfo.singleCi;
+    if (ciPerg * attrInfo.groups != shapeInfo.orgCi) {
+        OP_LOGE(nodeType, "only support groups * singleCi = orgCi, current groups: %d, singleCi: %ld, orgCi: %ld",
+                attrInfo.groups, ciPerg, shapeInfo.orgCi);
+        return false;
+    }
+    if (attrInfo.strideH == 0 || attrInfo.strideW == 0 || attrInfo.strideD == 0) {
+        OP_LOGE(nodeType, "div zero when calculating output shape, strideH: %d, strideW: %d, strideD: %d",
+                attrInfo.strideH, attrInfo.strideW, attrInfo.strideD);
+        return false;
+    }
 
+    shapeInfo.orgHo = (shapeInfo.orgHi + attrInfo.padTop + attrInfo.padBottom -
+                       attrInfo.dilationH * (shapeInfo.orgkH - 1) - 1) /
+                          attrInfo.strideH +
+                      1;
+    shapeInfo.orgWo = (shapeInfo.orgWi + attrInfo.padLeft + attrInfo.padRight -
+                       attrInfo.dilationW * (shapeInfo.orgkW - 1) - 1) /
+                          attrInfo.strideW +
+                      1;
+    shapeInfo.orgDo = (shapeInfo.orgDi + attrInfo.padHead + attrInfo.padTail -
+                       attrInfo.dilationD * (shapeInfo.orgkD - 1) - 1) /
+                          attrInfo.strideD +
+                      1;
+    if (shapeInfo.orgHo <= 0 || shapeInfo.orgWo <= 0 || shapeInfo.orgDo <= 0) {
+        OP_LOGE(nodeType, "Calculated output orgHo: %ld, orgWo: %ld, orgDo: %ld, which must > 0", shapeInfo.orgHo,
+                shapeInfo.orgWo, shapeInfo.orgDo);
+        return false;
+    }
     return true;
 }
 
@@ -371,24 +478,68 @@ bool Conv3dTiling::CheckWeightShape()
         return false;
     }
     if (shapeInfo.singleCo <= 0 || static_cast<uint64_t>(shapeInfo.singleCo) > MAX_31_BIT_NUM) {
-        OP_LOGE(nodeType, "Input illegal SingleCo: %ld, which must in range [1, %lu].",
-            shapeInfo.singleCo, MAX_31_BIT_NUM);
+        OP_LOGE(nodeType, "Input illegal SingleCo: %ld, which must in range [1, %lu].", shapeInfo.singleCo,
+                MAX_31_BIT_NUM);
         return false;
     }
 
     if (shapeInfo.singlekH != shapeInfo.orgkH) {
-        OP_LOGE(nodeType, "Only support singlekH = orgkH, current singlekH: %ld, orgkH: %ld,",
-            shapeInfo.singlekH, shapeInfo.orgkH);
+        OP_LOGE(nodeType, "Only support singlekH = orgkH, current singlekH: %ld, orgkH: %ld,", shapeInfo.singlekH,
+                shapeInfo.orgkH);
         return false;
     }
     if (shapeInfo.singlekW != shapeInfo.orgkW) {
-        OP_LOGE(nodeType, "Only support singlekW = orgkW, current singlekW: %ld, orgkW: %ld",
-            shapeInfo.singlekW, shapeInfo.orgkW);
+        OP_LOGE(nodeType, "Only support singlekW = orgkW, current singlekW: %ld, orgkW: %ld", shapeInfo.singlekW,
+                shapeInfo.orgkW);
         return false;
     }
     if (shapeInfo.singlekD != shapeInfo.orgkD) {
-        OP_LOGE(nodeType, "Only support singlekD = orgkD, current singlekD: %ld, orgkD: %ld",
-            shapeInfo.singlekD, shapeInfo.orgkD);
+        OP_LOGE(nodeType, "Only support singlekD = orgkD, current singlekD: %ld, orgkD: %ld", shapeInfo.singlekD,
+                shapeInfo.orgkD);
+        return false;
+    }
+
+    return true;
+}
+
+bool Conv3dTiling::CheckWeightShapeBeforeCoreBind()
+{
+    if (shapeInfo.orgkW <= 0 || static_cast<uint64_t>(shapeInfo.orgkW) > MAX_31_BIT_NUM) {
+        OP_LOGE(nodeType, "Input illegal kW: %ld, which must in range [1, %lu].", shapeInfo.orgkW, MAX_31_BIT_NUM);
+        return false;
+    }
+    if (shapeInfo.orgkH <= 0 || static_cast<uint64_t>(shapeInfo.orgkH) > MAX_31_BIT_NUM) {
+        OP_LOGE(nodeType, "Input illegal kH: %ld, which must in range [1, %lu].", shapeInfo.orgkH, MAX_31_BIT_NUM);
+        return false;
+    }
+    if (shapeInfo.orgkD <= 0 || static_cast<uint64_t>(shapeInfo.orgkD) > MAX_31_BIT_NUM) {
+        OP_LOGE(nodeType, "Input illegal kD: %ld, which must in range [1, %lu].", shapeInfo.orgkD, MAX_31_BIT_NUM);
+        return false;
+    }
+    if (shapeInfo.orgCo <= 0 || static_cast<uint64_t>(shapeInfo.orgCo) > MAX_31_BIT_NUM) {
+        OP_LOGE(nodeType, "Input illegal orgCo: %ld, which must in range [1, %lu].", shapeInfo.orgCo, MAX_31_BIT_NUM);
+        return false;
+    }
+    return true;
+}
+
+bool Conv3dTiling::CheckShape() { return CheckInputShape(); }
+
+bool Conv3dTiling::CheckFormat()
+{
+    std::set<std::pair<ConvFormat, ConvFormat>> conv3dSupportFormatSet;
+    if (platformInfo.npuArch == Ops::Base::DAV_9201) {
+        conv3dSupportFormatSet = {{ConvFormat::NCDHW, ConvFormat::NCDHW},
+                                  {ConvFormat::NCDHW, ConvFormat::NDHWC},
+                                  {ConvFormat::NDHWC, ConvFormat::DHWCN},
+                                  {ConvFormat::NCDHW, ConvFormat::FRACTAL_Z_3D}};
+    }
+
+    if (conv3dSupportFormatSet.find({descInfo.fMapType.format, descInfo.weightType.format}) ==
+        conv3dSupportFormatSet.end()) {
+        OP_LOGE(nodeType, "unSupported format combo: fmap format: %s, weight format: %s.",
+                FORMAT_TO_STR.at(descInfo.fMapType.format).c_str(),
+                FORMAT_TO_STR.at(descInfo.weightType.format).c_str());
         return false;
     }
 
@@ -407,10 +558,22 @@ bool Conv3dTiling::CheckInputShape()
     return true;
 }
 
+bool Conv3dTiling::CheckShapeBBModePhase1()
+{
+    if (!CheckFmapShapeBeforeCoreBind()) {
+        return false;
+    }
+    if (!CheckWeightShapeBeforeCoreBind()) {
+        return false;
+    }
+    return true;
+}
+
 bool Conv3dTiling::CheckSoc()
 {
-    if (this->platformInfo.npuArch != NpuArch::DAV_3510) {
-        OP_LOGE(nodeType, "current Soc Version is not support");
+    if (this->platformInfo.npuArch != Ops::Base::DAV_3510 && this->platformInfo.npuArch != Ops::Base::DAV_9201 &&
+        this->platformInfo.npuArch != Ops::Base::DAV_9202) {
+        OP_LOGE(nodeType, "current Soc Version does not support");
         return false;
     }
     return true;
@@ -442,7 +605,7 @@ bool Conv3dTiling::CheckInputParam()
     return true;
 }
 
-bool Conv3dTiling::CheckAlgorithmLimit() const
+bool Conv3dTiling::CheckAlgorithmLimit()
 {
     if (isC04Flag) {
         OP_LOGE(nodeType, "conv3d temporarily unSupport C04 format.");
@@ -453,7 +616,7 @@ bool Conv3dTiling::CheckAlgorithmLimit() const
 
 bool Conv3dTiling::CheckAttr()
 {
-    if (!CheckPadStrideDilation()) {
+    if (!CheckAttrBeforeCoreBind()) {
         return false;
     }
     if (!CheckQuantUniqueAttr()) {
@@ -465,49 +628,55 @@ bool Conv3dTiling::CheckAttr()
     return true;
 }
 
-bool Conv3dTiling::CheckPadStrideDilation()
+bool Conv3dTiling::CheckAttrBBModePhase1()
 {
-    bool padInvalidFlag = (this->attrInfo.padLeft < 0 || this->attrInfo.padRight < 0 ||
-        this->attrInfo.padTop < 0 || this->attrInfo.padBottom < 0 ||
-        this->attrInfo.padHead < 0 || this->attrInfo.padTail < 0);
+    if (!CheckAttrBeforeCoreBind()) {
+        return false;
+    }
+    if (!CheckGroupsBBModePhase1()) {
+        return false;
+    }
+    return true;
+}
+
+bool Conv3dTiling::CheckAttrBeforeCoreBind()
+{
+    bool padInvalidFlag = (this->attrInfo.padLeft < 0 || this->attrInfo.padRight < 0 || this->attrInfo.padTop < 0 ||
+                           this->attrInfo.padBottom < 0 || this->attrInfo.padHead < 0 || this->attrInfo.padTail < 0);
     if (padInvalidFlag) {
         OP_LOGE(nodeType,
-            "Illegal attrs have set: padTop=%d, padBottom=%d, padLeft=%d, padRight=%d, padHead=%d, padTail=%d,\
-            which must >= 0.", this->attrInfo.padTop, this->attrInfo.padBottom, this->attrInfo.padLeft,
-            this->attrInfo.padRight, this->attrInfo.padHead, this->attrInfo.padTail);
+                "Illegal attrs have set: padTop=%d, padBottom=%d, padLeft=%d, padRight=%d, padHead=%d, padTail=%d,\
+            which must >= 0.",
+                this->attrInfo.padTop, this->attrInfo.padBottom, this->attrInfo.padLeft, this->attrInfo.padRight,
+                this->attrInfo.padHead, this->attrInfo.padTail);
         return false;
     }
 
     if (this->attrInfo.strideH <= 0 || this->attrInfo.strideW <= 0 || this->attrInfo.strideD <= 0) {
         OP_LOGE(nodeType, "Illegal attrs have set: strideH=%d, strideW=%d, strideD=%d, which must > 0.",
-                         this->attrInfo.strideH, this->attrInfo.strideW, this->attrInfo.strideD);
+                this->attrInfo.strideH, this->attrInfo.strideW, this->attrInfo.strideD);
         return false;
     }
 
     if (this->attrInfo.dilationH <= 0 || this->attrInfo.dilationW <= 0 || this->attrInfo.dilationD <= 0) {
         OP_LOGE(nodeType, "Illegal attrs have set: dilationH=%d, dilationW=%d, dilationD=%d, which must > 0.",
-                         this->attrInfo.dilationH, this->attrInfo.dilationW, this->attrInfo.dilationD);
+                this->attrInfo.dilationH, this->attrInfo.dilationW, this->attrInfo.dilationD);
         return false;
     }
 
+    return true;
+}
+
+bool Conv3dTiling::CheckGroupsBBModePhase1()
+{
     if (attrInfo.groups <= 0) {
         OP_LOGE(nodeType, "Illegal attrs have set: groups=%d which must > 0.", attrInfo.groups);
         return false;
     }
 
     if (this->optGroupFlag) {
-        if (shapeInfo.singleGroups <= 0) {
-            OP_LOGE(nodeType, "Illegal attrs have set: singleGroups=%ld which must > 0.", shapeInfo.singleGroups);
-            return false;
-        }
-
         if (shapeInfo.enlarge <= 0) {
             OP_LOGE(nodeType, "Illegal attrs have set: enlarge=%d which must > 0.", shapeInfo.enlarge);
-            return false;
-        }
-
-        if (shapeInfo.singleGroupOpt <= 0) {
-            OP_LOGE(nodeType, "Input illegal singleGroupOpt: %ld, which must > 0.", shapeInfo.singleGroupOpt);
             return false;
         }
     }
@@ -521,13 +690,13 @@ bool Conv3dTiling::CheckDataCopyLimits()
         uint64_t loadAL1loop1SrcStrideLimits = MAX_40_BIT_NUM;
         int64_t tmpOrgDi = (shapeInfo.orgDi <= 0) ? 1 : shapeInfo.orgDi;
         uint64_t loadAL1loop1SrcStride = shapeInfo.orgHi * shapeInfo.orgWi * tmpOrgDi *
-                                        DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype);
+                                         DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype);
         if (loadAL1loop1SrcStride > loadAL1loop1SrcStrideLimits) {
-            OP_LOGE(nodeType, 
-                "Fmap shape does not satisfy DataCopy's limits: din(%ld)*hin(%ld)*win(%ld)*datatype size(%u)=%lu, must <= %lu",
-                tmpOrgDi, shapeInfo.orgHi, shapeInfo.orgWi,
-                DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype),
-                loadAL1loop1SrcStride, loadAL1loop1SrcStrideLimits);
+            OP_LOGE(nodeType,
+                    "Fmap shape does not satisfy DataCopy's limits: din(%ld)*hin(%ld)*win(%ld)*datatype size(%u)=%lu, "
+                    "must <= %lu",
+                    tmpOrgDi, shapeInfo.orgHi, shapeInfo.orgWi, DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype),
+                    loadAL1loop1SrcStride, loadAL1loop1SrcStrideLimits);
             return false;
         }
     }
@@ -535,10 +704,10 @@ bool Conv3dTiling::CheckDataCopyLimits()
         uint64_t loadAL1SrcNdMatixStride = shapeInfo.orgHi * shapeInfo.orgWi * shapeInfo.orgCi * attrInfo.dilationD;
         if (loadAL1SrcNdMatixStride > MAX_40_BIT_NUM) {
             OP_LOGE(nodeType,
-                "Fmap shape not satisfy DataCopy's limits: cin(%ld)*hin(%ld)*win(%ld)*dilationD(%d)=%lu, must <= %lu",
-                shapeInfo.orgCi, shapeInfo.orgHi, shapeInfo.orgWi,
-                attrInfo.dilationD,
-                loadAL1SrcNdMatixStride, MAX_40_BIT_NUM);
+                    "Fmap shape does not satisfy DataCopy's limits: cin(%ld)*hin(%ld)*win(%ld)*dilationD(%d)=%lu, must "
+                    "<= %lu",
+                    shapeInfo.orgCi, shapeInfo.orgHi, shapeInfo.orgWi, attrInfo.dilationD, loadAL1SrcNdMatixStride,
+                    MAX_40_BIT_NUM);
             return false;
         }
     }
@@ -553,19 +722,16 @@ bool Conv3dTiling::CheckFixpipeLimits()
         uint64_t fixpipeLoop2DstStride = static_cast<uint64_t>(shapeInfo.orgHo) * shapeInfo.orgWo * tmpOrgDo;
         if (fixpipeLoop2DstStride > fixpipeLoop2DstStrideLimit) {
             OP_LOGE(nodeType,
-                "Output shape not satisfy Fixpipe's limits: dout(%ld)*hout(%ld)*wout(%ld)=%lu, must <= %lu",
-                tmpOrgDo, shapeInfo.orgHo, shapeInfo.orgWo,
-                fixpipeLoop2DstStride, fixpipeLoop2DstStrideLimit);
+                    "Output shape does not satisfy Fixpipe's limits: dout(%ld)*hout(%ld)*wout(%ld)=%lu, must <= %lu",
+                    tmpOrgDo, shapeInfo.orgHo, shapeInfo.orgWo, fixpipeLoop2DstStride, fixpipeLoop2DstStrideLimit);
             return false;
         }
     }
     if (descInfo.fMapType.format == ConvFormat::NDHWC && outputOrder == static_cast<int8_t>(OutputOrder::HW)) {
         uint64_t fixpipeLoop3DstStride = shapeInfo.orgCo * shapeInfo.orgWo;
         if (fixpipeLoop3DstStride > MAX_32_BIT_NUM) {
-            OP_LOGE(nodeType,
-                "Output shape not satisfy Fixpipe's limits: cout(%ld)*wout(%ld)=%lu, must <= %lu",
-                shapeInfo.orgCo, shapeInfo.orgWo,
-                fixpipeLoop3DstStride, MAX_32_BIT_NUM);
+            OP_LOGE(nodeType, "Output shape does not satisfy Fixpipe's limits: cout(%ld)*wout(%ld)=%lu, must <= %lu",
+                    shapeInfo.orgCo, shapeInfo.orgWo, fixpipeLoop3DstStride, MAX_32_BIT_NUM);
             return false;
         }
     }
@@ -595,8 +761,7 @@ void Conv3dTiling::SetOrgWeightShape(int64_t orgCo, int64_t orgKd, int64_t orgKh
     this->shapeInfo.orgCo = orgCo;
 }
 
-void Conv3dTiling::SetSingleWeightShape(int64_t singleCi, int64_t singleKd,
-    int64_t singleKh, int64_t singleKw)
+void Conv3dTiling::SetSingleWeightShape(int64_t singleCi, int64_t singleKd, int64_t singleKh, int64_t singleKw)
 {
     this->shapeInfo.singlekH = singleKh;
     this->shapeInfo.singlekW = singleKw;
@@ -620,8 +785,8 @@ void Conv3dTiling::SetSingleOutputShape(int64_t singleCo, int64_t singleDo, int6
     this->shapeInfo.singleBatch = singleBatch;
 }
 
-void Conv3dTiling::SetSingleOutputShape(
-    int64_t singleCo, int64_t singleDo, int64_t singleHo, int64_t singleWo, int64_t singleBatch)
+void Conv3dTiling::SetSingleOutputShape(int64_t singleCo, int64_t singleDo, int64_t singleHo, int64_t singleWo,
+                                        int64_t singleBatch)
 {
     this->shapeInfo.singleCo = singleCo;
     this->shapeInfo.singleDo = singleDo;
@@ -644,8 +809,8 @@ void Conv3dTiling::SetFmapType(TPosition pos, ConvFormat format, ConvDtype dtype
     this->descInfo.fMapType.dtype = dtype;
 }
 
-void Conv3dTiling::SetPadding(int64_t padHead, int64_t padTail, int64_t padTop, int64_t padBottom,
-    int64_t padLeft, int64_t padRight)
+void Conv3dTiling::SetPadding(int64_t padHead, int64_t padTail, int64_t padTop, int64_t padBottom, int64_t padLeft,
+                              int64_t padRight)
 {
     this->attrInfo.padHead = padHead;
     this->attrInfo.padTail = padTail;
@@ -684,10 +849,7 @@ void Conv3dTiling::SetOutputType(TPosition pos, ConvFormat format, ConvDtype dty
     this->descInfo.outputType.dtype = dtype;
 }
 
-void Conv3dTiling::SetGroups(int32_t groups)
-{
-    attrInfo.groups = groups;
-}
+void Conv3dTiling::SetGroups(int32_t groups) { attrInfo.groups = groups; }
 
 void Conv3dTiling::SetOptGroupParams(int32_t enlarge, int64_t singleGroups, int64_t singleGroupOpt)
 {
@@ -719,7 +881,8 @@ void Conv3dTiling::CalcOptGroupParams(const optiling::conv_ops_tiling::ConvOriGr
     uint32_t n0 = CUBE_MKN_TAB.GetMKN(oriGroupInfo.weightDtype, MKN_N_INDEX);
 
     optGroupInfo.enlarge = std::min(Lcm(Lcm(oriGroupInfo.ciPerGroup, k0) / oriGroupInfo.ciPerGroup,
-        Lcm(oriGroupInfo.coPerGroup, n0) / oriGroupInfo.coPerGroup), static_cast<uint64_t>(oriGroupInfo.groups));
+                                        Lcm(oriGroupInfo.coPerGroup, n0) / oriGroupInfo.coPerGroup),
+                                    static_cast<uint64_t>(oriGroupInfo.groups));
     optGroupInfo.groupOpt = CeilDiv(oriGroupInfo.groups, optGroupInfo.enlarge);
     optGroupInfo.cinOpt = oriGroupInfo.ciPerGroup * optGroupInfo.enlarge;
     optGroupInfo.coutOpt = oriGroupInfo.coPerGroup * optGroupInfo.enlarge;
@@ -731,10 +894,7 @@ void Conv3dTiling::SetHF32(bool hf32EnableFlag, bool hf32TransModeFlag = false)
     this->hf32TransMode = hf32TransModeFlag;
 }
 
-void Conv3dTiling::SetQuantConvFlag(bool quantConvEnable)
-{
-    this->quantConvFlag = quantConvEnable;
-}
+void Conv3dTiling::SetQuantConvFlag(bool quantConvEnable) { this->quantConvFlag = quantConvEnable; }
 
 void Conv3dTiling::SetScaleType(TPosition pos, ConvFormat format, ConvDtype dtype)
 {
@@ -756,15 +916,9 @@ void Conv3dTiling::SetFixpipeParams(const optiling::conv_ops_tiling::FixpipeInfo
     shapeInfo.channelWiseCoeff = fixpipeInfo.channelWiseCoeff;
 }
 
-void Conv3dTiling::SetOffsetx(int8_t offsetx)
-{
-    attrInfo.offsetx = offsetx;
-}
+void Conv3dTiling::SetOffsetx(int8_t offsetx) { attrInfo.offsetx = offsetx; }
 
-void Conv3dTiling::SetRoundMode(int8_t roundMode)
-{
-    attrInfo.roundMode = roundMode;
-}
+void Conv3dTiling::SetRoundMode(int8_t roundMode) { attrInfo.roundMode = roundMode; }
 
 void Conv3dTiling::SetShape(optiling::conv_ops_tiling::ConvAscendcTilingFlag flagInfo,
                             optiling::conv_ops_tiling::ConvAscendcShapesInfo convShapeInfo,
@@ -787,13 +941,13 @@ void Conv3dTiling::SetShape(optiling::conv_ops_tiling::ConvAscendcTilingFlag fla
     int64_t singleCoreHo = 0;
     int64_t singleCoreMo = 0;
     if (flagInfo.mSplitModeFlag) {
-        singleCoreMo =
-            ConvCeilDiv(ConvAlignB(convShapeInfo.ho * convShapeInfo.wo, convOpsConstParams.m0), numBlocksRes.mDim);
+        singleCoreMo = ConvCeilDiv(ConvAlignB(convShapeInfo.ho * convShapeInfo.wo, convOpsConstParams.m0),
+                                   numBlocksRes.mDim);
         SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreMo, singleCoreBatch);
     } else {
         singleCoreHo = ConvCeilDiv(convShapeInfo.ho, numBlocksRes.hoDim);
-        SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreHo,
-            static_cast<int64_t>(convShapeInfo.wo), singleCoreBatch);
+        SetSingleOutputShape(singleCoreCo, singleCoreDo, singleCoreHo, static_cast<int64_t>(convShapeInfo.wo),
+                             singleCoreBatch);
     }
 }
 
@@ -803,7 +957,7 @@ int64_t Conv3dTiling::GetTilingData(optiling::conv_ops_tiling::ConvAscendcAttrIn
                                     optiling::conv_ops_tiling::ConvAscendcShapesInfo convShapeInfo,
                                     optiling::conv_ops_tiling::ConvOpsConstParams convOpsConstParams,
                                     optiling::conv_ops_tiling::NumBlocksRes numBlocksRes,
-                                    Ops::NN::Conv3dV2::Conv3DV2TilingData& tilingData)
+                                    Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tilingData)
 {
     SetShape(flagInfo, convShapeInfo, convOpsConstParams, numBlocksRes);
     bool hf32TransModeEnable = false;
@@ -838,11 +992,76 @@ int64_t Conv3dTiling::GetTilingData(optiling::conv_ops_tiling::ConvAscendcAttrIn
                     optiling::conv_ops_tiling::dtypeMap[convDescInfo.biasDtype]);
     }
 
-    if (GetTiling(tilingData.convApiTiling) == -1) {
+    if (GetTiling(tilingData) == -1) {
         return -1;
     }
 
     return 0;
+}
+
+bool Conv3dTiling::GetTiling(conv_tiling::BasicBlockInfo& basicBlockInfo,
+                             Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling,
+                             std::shared_ptr<conv_tiling::ConvAPIStrategy> apiStrategy)
+{
+    if (!CheckTilingAlgorithmType(basicBlockInfo, BB_PHASE_2)) {
+        OP_LOGE(nodeType, "conv3d api tiling check params failed.");
+        return false;
+    }
+    InitFlag();
+    Infer5hdShape();
+
+    platformInfo.abL1mte2BandWidthCof = GetBandWidthCof();
+
+    conv_tiling_algo_bb::ConvTilingAlgorithmBBmode bbAlgo(this, basicBlockInfo, apiStrategy);
+    int64_t ret = bbAlgo.Process();
+    if (ret == -1) {
+        OP_LOGE(nodeType, "conv3d BBmode api tiling compute failed.");
+        return false;
+    }
+    ret = CheckTilingRes();
+    if (ret == -1) {
+        OP_LOGE(nodeType, "conv3d BBmode api tiling check tiling result failed.");
+        return false;
+    }
+    SetTilingData(tiling);
+    return true;
+}
+
+bool Conv3dTiling::CheckBBmodeLimits(BasicBlockInfo& basicBlockInfo)
+{
+    int64_t groups = attrInfo.groups;
+    if (optGroupFlag) {
+        groups = shapeInfo.singleGroupOpt;
+    }
+    if (shapeInfo.orgDo * CeilDiv(shapeInfo.orgWo * shapeInfo.orgHo, basicBlockInfo.mTile) *
+            CeilDiv(shapeInfo.orgCo, basicBlockInfo.nTile) * basicBlockInfo.batch * groups <=
+        basicBlockInfo.aicoreNum) {
+        return false;
+    }
+    int64_t biasSize = 0;
+    int64_t scaleSize = 0;
+    if (hasBias) {
+        biasSize = DTYPE_SIZE_TAB.at(descInfo.biasType.dtype) * basicBlockInfo.nTile;
+    }
+    if (hasScale) {
+        scaleSize = static_cast<int64_t>(shapeInfo.channelWiseCoeff * DTYPE_SIZE_TAB.at(descInfo.scaleType.dtype) *
+                                         basicBlockInfo.nTile);
+    }
+    int64_t availableL1Size = platformInfo.l1Size - biasSize - scaleSize;
+    int64_t fMapDtypeSize = static_cast<int64_t>(DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype));
+    int64_t maxHiWiL1 = availableL1Size / fMapDtypeSize / static_cast<int64_t>(CONST_VALUE_2) /
+                        static_cast<int64_t>(cubeInfo.k0);
+    if (maxHiWiL1 <= 0) {
+        return false;
+    }
+    int64_t maxhiL1 = maxHiWiL1 / shapeInfo.orgWi;
+    if (maxhiL1 <= static_cast<int64_t>(CONST_VALUE_2)) {
+        return false;
+    }
+    if (basicBlockInfo.mTile < cubeInfo.m0 || basicBlockInfo.nTile < cubeInfo.n0) {
+        return false;
+    }
+    return true;
 }
 
 } // namespace conv_tiling

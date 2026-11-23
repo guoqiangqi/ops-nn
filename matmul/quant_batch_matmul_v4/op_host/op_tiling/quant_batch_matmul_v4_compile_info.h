@@ -31,7 +31,8 @@ struct QuantBatchMatmulV4CompileInfo {
     bool supportL12BtBf16;
     bool supportMmadS8S4;
     platform_ascendc::SocVersion socVersion;
+    NpuArch npuArch;
 };
 
-}
+} // namespace optiling
 #endif // __OP_HOST_QUANT_BATCH_MATMUL_V4_COMPILE_INFO_H__

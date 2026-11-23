@@ -49,8 +49,6 @@ const static uint64_t DTYPE_B64_KEY = 3;
 const static uint64_t DTYPE_B32_KEY = 2;
 const static uint64_t DTYPE_B16_KEY = 1;
 const static uint64_t DTYPE_B8_KEY = 0;
-const static uint64_t SIMD_TILING_KEY = 1000000099UL;
-const static uint64_t SIMD_TWO_DIM_TILING_KEY = 1000000299UL;
 const static uint64_t SIMT_TWO_DIM_BASE_KEY = 2000000000UL;
 const static uint64_t EMPTY_TILING_KEY = 3000000000UL;
 const static int64_t MIN_OUTPUT_FULL_LOAD_SIZE = 2048;
@@ -67,8 +65,6 @@ const static int32_t TILING_SIMD = 1;
 const static int32_t TILING_LAST_GATHER = 2;
 const static int32_t TILING_GA_ALL_LOAD = 3;
 const static int32_t TILING_AFTER_GDIM = 4;
-const static int32_t TILING_SIMD_TWO_DIM = 5;
-const static int32_t TILING_SIMT_TWO_DIM = 6;
 const static int32_t TILING_EMPTY = 7;
 const static int32_t B8_AND_B16_GATHER_UPPER = 65536;
 const static int64_t SPLIT_OUT_THRES = 2048;
@@ -94,31 +90,26 @@ inline static bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, co
     return (supportDtype.count(dtype) != 0);
 }
 
-void EmbeddingTilingBase::Reset()
-{
-    opName_ = nullptr;
-}
+void EmbeddingTilingBase::Reset() { opName_ = nullptr; }
 
 ge::graphStatus EmbeddingTilingBase::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         auto compileInfoPtr = reinterpret_cast<const EmbeddingCompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_IF(
-            compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
         aivNum_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSize;
-        OP_LOGD(opName_, "Get ubSize form compileInfo is: %ld", ubSize_);
-        OP_LOGD(opName_, "Get aivNum form compileInfo is: %ld", aivNum_);
+        OP_LOGD(opName_, "Get ubSize from compileInfo is: %ld", ubSize_);
+        OP_LOGD(opName_, "Get aivNum from compileInfo is: %ld", aivNum_);
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
         aivNum_ = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize_ = static_cast<int64_t>(ubSizePlatform);
-        OP_LOGD(opName_, "Get ubSize form ascendcPlatform is: %ld", ubSize_);
-        OP_LOGD(opName_, "Get aivNum form ascendcPlatform is: %ld", aivNum_);
+        OP_LOGD(opName_, "Get ubSize from ascendcPlatform is: %ld", ubSize_);
+        OP_LOGD(opName_, "Get aivNum from ascendcPlatform is: %ld", aivNum_);
     }
     aicoreParams_.blockDim = aivNum_;
     return ge::GRAPH_SUCCESS;
@@ -128,14 +119,12 @@ inline ge::graphStatus EmbeddingTilingBase::GetXInfoAndCheck()
 {
     // x
     xDtype_ = context_->GetInputDesc(INPUT_X_INDEX)->GetDataType();
-    OP_CHECK_IF(
-        !IsSupportDtype(X_SUPPORT_DTYPE, xDtype_),
-        OP_LOGE(
-            context_->GetNodeName(),
-            "The dtype only support float32, float16, bfloat16, int64, uint64, int32, uint32, int16, uint16, int8, uint8, \
-bool currently, please check."),
-        return ge::GRAPH_FAILED);
-
+    if (!IsSupportDtype(X_SUPPORT_DTYPE, xDtype_)) {
+        OP_LOGE_FOR_INVALID_DTYPE(
+            context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str(),
+            "float32, float16, bfloat16, int64, uint64, int32, uint32, int16, uint16, int8, uint8 and bool");
+        return ge::GRAPH_FAILED;
+    }
     xShape_ = context_->GetInputShape(INPUT_X_INDEX)->GetStorageShape();
     return ge::GRAPH_SUCCESS;
 }
@@ -145,11 +134,11 @@ inline ge::graphStatus EmbeddingTilingBase::GetIndicesInfoAndCheck()
     // check dtype
     indicesDtype_ = context_->GetInputDesc(INPUT_INDICES_INDEX)->GetDataType();
     indicesDtypeSize_ = ge::GetSizeByDataType(indicesDtype_);
-    OP_CHECK_IF(
-        !IsSupportDtype(INDICES_SUPPORT_DTYPE, indicesDtype_),
-        OP_LOGE(
-            context_->GetNodeName(), "The dtype only support int32, int64 currently, please check."),
-        return ge::GRAPH_FAILED);
+    if (!IsSupportDtype(INDICES_SUPPORT_DTYPE, indicesDtype_)) {
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "indices",
+                                  ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str(), "int32 and int64");
+        return ge::GRAPH_FAILED;
+    }
 
     indicesShape_ = context_->GetInputShape(INPUT_INDICES_INDEX)->GetStorageShape();
     return ge::GRAPH_SUCCESS;
@@ -158,12 +147,10 @@ inline ge::graphStatus EmbeddingTilingBase::GetIndicesInfoAndCheck()
 ge::graphStatus EmbeddingTilingBase::GetShapeAttrsInfo()
 {
     opName_ = context_->GetNodeName();
-    OP_CHECK_IF(
-        GetXInfoAndCheck() != ge::GRAPH_SUCCESS, OP_LOGE(opName_, "input x check failed."),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        GetIndicesInfoAndCheck() != ge::GRAPH_SUCCESS,
-        OP_LOGE(opName_, "input indices check failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetXInfoAndCheck() != ge::GRAPH_SUCCESS, OP_LOGE(opName_, "input x check failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetIndicesInfoAndCheck() != ge::GRAPH_SUCCESS, OP_LOGE(opName_, "input indices check failed."),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -250,19 +237,19 @@ ge::graphStatus EmbeddingTilingBase::SimtTwoDimTiling()
 
 void EmbeddingTilingBase::ShowBaseTilingData()
 {
-    OP_LOGI(
-        opName_,
-        "simtTwoDimTilingData is needCoreNum: %d, threadNum is: %d, gatherDimSize: %d,"
-        "innerSize: %d, perCoreElements: %d, lastCoreElements: %d",
-        simtTwoDimTilingData_.get_needCoreNum(), simtTwoDimTilingData_.get_threadNum(),
-        simtTwoDimTilingData_.get_gatherDimSize(), simtTwoDimTilingData_.get_innerSize(),
-        simtTwoDimTilingData_.get_perCoreElements(), simtTwoDimTilingData_.get_lastCoreElements());
+    OP_LOGI(opName_,
+            "simtTwoDimTilingData is needCoreNum: %d, threadNum is: %d, gatherDimSize: %d,"
+            "innerSize: %d, perCoreElements: %d, lastCoreElements: %d",
+            simtTwoDimTilingData_.get_needCoreNum(), simtTwoDimTilingData_.get_threadNum(),
+            simtTwoDimTilingData_.get_gatherDimSize(), simtTwoDimTilingData_.get_innerSize(),
+            simtTwoDimTilingData_.get_perCoreElements(), simtTwoDimTilingData_.get_lastCoreElements());
 }
 
 bool EmbeddingTilingBase::IsSimtTwoDim()
 {
     bool isTwoDim = batchSize_ == 1 && outerSize_ == 1;
-    bool isSimd = innerSize_ * improveDtypeSize_ >= SIMD_TWO_DIM_THRES && batchSize_ * outerSize_ * gatherSize_ >= RATIO_THRES;
+    bool isSimd = innerSize_ * improveDtypeSize_ >= SIMD_TWO_DIM_THRES &&
+                  batchSize_ * outerSize_ * gatherSize_ >= RATIO_THRES;
     return isTwoDim && (!isSimd);
 }
 
@@ -273,33 +260,27 @@ ge::graphStatus EmbeddingTilingBase::DoOpTiling()
     if (MargeAxis() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    if (IsPcieThrough()) {
+        return DoOpTilingForSimd();
+    }
     if (IsSimtTwoDim()) {
         tilingMode_ = TILING_SIMT_TWO_DIM;
         return SimtTwoDimTiling();
     } else {
-        OP_LOGE(opName_, "Embedding only support 2D and SIMT scenario.");
+        OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "x", (std::to_string(xShape_.GetDimNum()) + "D").c_str(), "2D");
         return ge::GRAPH_FAILED;
     }
 }
 
-ge::graphStatus EmbeddingTilingBase::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
-
-uint64_t EmbeddingTilingBase::GetTilingKey() const
-{
-    uint64_t tilingKey = 0UL;
-    if (tilingMode_ == TILING_SIMT_TWO_DIM) {
-        tilingKey = SIMT_TWO_DIM_BASE_KEY + static_cast<uint64_t>(improveDtypeSize_);
-    }
-    OP_LOGD(opName_, "tilingKey is %lu", tilingKey);
-    return tilingKey;
-}
+ge::graphStatus EmbeddingTilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 void EmbeddingTilingBase::DumpTilingInfo()
 {
-    ShowBaseTilingData();
+    if (tilingMode_ == TILING_SIMD_TWO_DIM) {
+        ShowSimdTilingData();
+    } else if (tilingMode_ == TILING_SIMT_TWO_DIM) {
+        ShowBaseTilingData();
+    }
 }
 ge::graphStatus EmbeddingTilingBase::GetWorkspaceSize()
 {
@@ -313,13 +294,14 @@ ge::graphStatus EmbeddingTilingBase::PostTiling()
     context_->SetBlockDim(needCoreNum_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize_;
-    if (tilingMode_ == TILING_SIMT_TWO_DIM) {
-        simtTwoDimTilingData_.SaveToBuffer(
-            context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    if (tilingMode_ == TILING_SIMD_TWO_DIM) {
+        simdTwoDimTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
+                                           context_->GetRawTilingData()->GetCapacity());
+        context_->GetRawTilingData()->SetDataSize(simdTwoDimTilingData_.GetDataSize());
+    } else if (tilingMode_ == TILING_SIMT_TWO_DIM) {
+        simtTwoDimTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
+                                           context_->GetRawTilingData()->GetCapacity());
         context_->GetRawTilingData()->SetDataSize(simtTwoDimTilingData_.GetDataSize());
-    }
-
-    if (tilingMode_ == TILING_SIMT_TWO_DIM) {
         context_->SetLocalMemorySize(static_cast<uint32_t>(ubSize_ - DCACHE_SIZE));
     }
     return ge::GRAPH_SUCCESS;

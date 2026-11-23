@@ -42,6 +42,86 @@ version_ge() {
     return 0
 }
 
+debian_gcc_pkg_available() {
+    local ver="$1"
+    apt-cache show "gcc-${ver}" &>/dev/null || return 1
+    local candidate
+    candidate=$(apt-cache policy "gcc-${ver}" 2>/dev/null | awk '/Candidate:/ {print $2}')
+    [[ -n "$candidate" && "$candidate" != "(none)" ]]
+}
+
+debian_gcc_max_alternative_priority() {
+    local max_pri=0
+    local query_out
+    if ! query_out=$(update-alternatives --query gcc 2>/dev/null); then
+        echo 0
+        return 0
+    fi
+    max_pri=$(echo "$query_out" | awk '
+        /[Pp]riority:/ {
+            line = $0
+            sub(/.*[Pp]riority:[[:space:]]*/, "", line)
+            if ((line + 0) > m) m = line + 0
+        }
+        END { print m + 0 }
+    ')
+    echo "${max_pri:-0}"
+}
+
+debian_set_gcc_alternative() {
+    local ver="$1"
+    local gcc_path="/usr/bin/gcc-${ver}"
+    local gpp_path="/usr/bin/g++-${ver}"
+    local max_pri new_pri
+
+    max_pri=$(debian_gcc_max_alternative_priority)
+    new_pri=$((max_pri + 1))
+    echo "Registering ${gcc_path} with priority ${new_pri} (current max: ${max_pri})"
+
+    run_command sudo update-alternatives --install /usr/bin/gcc gcc "$gcc_path" "$new_pri" \
+        --slave /usr/bin/g++ g++ "$gpp_path"
+    run_command sudo update-alternatives --set gcc "$gcc_path"
+}
+
+install_gcc_debian() {
+    local req_ver="$1"
+    run_command sudo $PKG_MANAGER update
+    run_command sudo $PKG_MANAGER install -y gcc g++ build-essential
+
+    if command -v gcc &> /dev/null; then
+        local curr_ver
+        curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
+        if version_ge "$curr_ver" "$req_ver"; then
+            echo "GCC installed via gcc/g++ packages ($curr_ver)"
+            return 0
+        fi
+    fi
+
+    echo "Trying versioned GCC packages (gcc >= ${req_ver})..."
+    local ver gcc_path installed_ver
+    for ver in 14 13 12 11 10 9 8 7; do
+        if ! debian_gcc_pkg_available "$ver"; then
+            continue
+        fi
+        run_command sudo $PKG_MANAGER install -y "gcc-${ver}" "g++-${ver}"
+        gcc_path="/usr/bin/gcc-${ver}"
+        if [[ ! -x "$gcc_path" ]]; then
+            continue
+        fi
+        installed_ver=$("$gcc_path" --version | awk '/^gcc/ {print $NF}')
+        if ! version_ge "$installed_ver" "$req_ver"; then
+            echo "gcc-${ver} is ${installed_ver} (< ${req_ver}), trying next..."
+            continue
+        fi
+        debian_set_gcc_alternative "$ver"
+        echo "GCC set to ${installed_ver} via ${gcc_path}"
+        return 0
+    done
+
+    echo "No GCC package found that meets version >= ${req_ver}. Please install manually."
+    exit 1
+}
+
 detect_os() {
     # OS detection, supports debian (uses apt), rhel (uses dnf or yum), macos
     if [[ "$(uname -s)" == "Linux" ]]; then
@@ -151,10 +231,7 @@ install_gcc() {
     echo "Installing GCC..."
     case "$OS" in
         debian)
-            run_command sudo $PKG_MANAGER update
-            run_command sudo $PKG_MANAGER install -y gcc-9 g++-9
-            run_command sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-9 90 \
-                --slave /usr/bin/g++ g++ /usr/bin/g++-9
+            install_gcc_debian "$req_ver"
             ;;
         rhel)
             if grep -q "release 7" /etc/redhat-release; then
@@ -387,16 +464,16 @@ check_dependencies_silent() {
                     curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
                     ;;
                 gcc|g++)
-                    curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}') 
+                    curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
                     ;;
                 cmake)
-                    curr_ver=$(cmake --version | awk '/^cmake/ {print $3}') 
+                    curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
                     ;;
                 pigz)
-                    curr_ver=$(pigz --version 2>&1 | awk '{print $2}') 
+                    curr_ver=$(pigz --version 2>&1 | awk '{print $2}')
                     ;;
             esac
-        
+
             if [[ -z "$curr_ver" ]] || ! version_ge "$curr_ver" "$req_ver"; then
                 missing_deps+=("$name")
             fi
@@ -433,6 +510,103 @@ check_dependencies_silent() {
     fi
 }
 
+install_pkg_config() {
+    echo -e "\n==== Checking pkg-config ===="
+
+    if command -v pkg-config &> /dev/null; then
+        echo "pkg-config has been installed"
+        return
+    fi
+
+    echo "pkg-config is not installed, installing..."
+    case "$OS" in
+        debian)
+            run_command sudo $PKG_MANAGER update
+            run_command sudo $PKG_MANAGER install -y pkg-config
+            ;;
+        rhel)
+            run_command sudo $PKG_MANAGER install -y pkgconfig
+            ;;
+        macos)
+            echo "pkg-config should be available via Xcode command line tools or brew"
+            run_command brew install pkg-config
+            ;;
+    esac
+
+    if command -v pkg-config &> /dev/null; then
+        echo "pkg-config installed successfully"
+    else
+        echo "pkg-config installation failed, cannot verify googletest. Please install pkg-config manually."
+        exit 1
+    fi
+}
+
+install_googletest() {
+    # Recommended googletest version: release-1.11.0
+    echo -e "\n==== Checking googletest ===="
+    local req_ver="1.11.0"
+    local curr_ver=""
+    local gtest_src_dir="/usr/src/gtest"
+
+    if pkg-config --exists gtest 2>/dev/null; then
+        curr_ver=$(pkg-config --modversion gtest)
+        echo "Current googletest version: $curr_ver"
+        if version_ge "$curr_ver" "$req_ver"; then
+            echo "googletest meets requirements"
+            return
+        fi
+    fi
+    read -p "Install googletest? [Y/n] " -n 1 -r
+    echo
+    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+        echo "Skipping googletest installation"
+        return
+    fi
+
+    echo "Installing googletest..."
+    case "$OS" in
+        debian)
+            # Install libgtest-dev
+            run_command sudo $PKG_MANAGER install -y libgtest-dev
+            # Check if gtest source directory exists
+            if [ ! -d "$gtest_src_dir" ]; then
+                echo "googletest source directory not found: $gtest_src_dir"
+                echo "Attempting to reinstall libgtest-dev..."
+                run_command sudo $PKG_MANAGER purge -y libgtest-dev
+                run_command sudo $PKG_MANAGER install -y libgtest-dev
+                # Check directory again
+                if [ ! -d "$gtest_src_dir" ]; then
+                    echo "Still cannot find $gtest_src_dir, please install manually:"
+                    echo "1. Download source: wget https://github.com/google/googletest/archive/refs/tags/release-1.11.0.tar.gz"
+                    echo "2. Extract and compile: tar -zxf release-1.11.0.tar.gz && cd googletest-release-1.11.0 && cmake . && make && sudo make install"
+                    exit 1
+                fi
+            fi
+            # Force cmake execution in gtest source directory (even if cd fails)
+            echo "Entering $gtest_src_dir to compile..."
+            run_command sudo cmake -S "$gtest_src_dir" -B "$gtest_src_dir/build"
+            run_command sudo make -C "$gtest_src_dir/build"
+            run_command sudo cp "$gtest_src_dir/build/lib/"*.a /usr/lib
+            ;;
+        rhel)
+            run_command sudo $PKG_MANAGER install -y gtest gtest-devel
+            ;;
+        macos)
+            run_command brew install googletest
+            echo 'export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:$PKG_CONFIG_PATH"' >> ~/.zshrc
+            ;;
+    esac
+
+    if pkg-config --exists gtest 2>/dev/null; then
+        curr_ver=$(pkg-config --modversion gtest)
+        echo "googletest installed successfully ($curr_ver)"
+    else
+        echo "Warning: Unable to verify googletest installation via pkg-config."
+        echo "Please verify googletest is correctly installed manually."
+        exit 1
+    fi
+}
+
 main() {
     echo "===================================================="
     echo "Starting project dependency installation"
@@ -445,6 +619,8 @@ main() {
     install_pigz
     install_dos2unix
     install_patch
+    install_pkg_config
+    install_googletest
 
     echo -e "===================================================="
     echo "All dependencies installed successfully!"

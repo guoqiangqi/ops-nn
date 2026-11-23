@@ -23,41 +23,36 @@
 #include "../inc/kernel_utils.h"
 #include "../../softmax_v2/arch35/softmax_v2_base.h"
 
-namespace LogSoftmaxV2Ops
-{
+namespace LogSoftmaxV2Ops {
 using namespace AscendC;
 using namespace SoftmaxV2Ops;
 
-constexpr int64_t AR_RECOMPUTE_MAX_BUFFER_BTYES = 32;
-constexpr int64_t AR_RECOMPUTE_SUM_BUFFER_BTYES = 32;
-constexpr int64_t AR_RECOMPUTE_BINARY_CACHE_BTYES = 2048;
+constexpr int64_t AR_RECOMPUTE_MAX_BUFFER_BTYES = Ops::Base::GetUbBlockSize();
+constexpr int64_t AR_RECOMPUTE_SUM_BUFFER_BTYES = Ops::Base::GetUbBlockSize();
 constexpr int64_t AR_RECOMPUTE_SUM_LEN = AR_RECOMPUTE_SUM_BUFFER_BTYES / sizeof(float);
+constexpr int64_t AR_RECOMPUTE_CACHE_SLOT_NUM = 64; // UB间二分累加Cache最大数量
+constexpr int64_t AR_RECOMPUTE_BINARY_CACHE_BTYES = AR_RECOMPUTE_CACHE_SLOT_NUM * Ops::Base::GetUbBlockSize();
 constexpr uint32_t TRIPLE_BUFFER = 3;
 constexpr float CONST_FP32_MIN = -(__builtin_inff());
 constexpr int64_t A_IN_IN = 1;
 
 template <typename Tx, typename Ty>
-class LogSoftmaxV2ArRecompute : public SoftmaxV2OpsBase
-{
+class LogSoftmaxV2ArRecompute : public SoftmaxV2OpsBase {
 public:
-    __aicore__ inline LogSoftmaxV2ArRecompute(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    };
+    __aicore__ inline LogSoftmaxV2ArRecompute(TPipe* pipe) { pipe_ = pipe; };
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const SoftmaxV2ArRecomputeTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CalculateMaxVF(__local_mem__ float*& xMaxPtr, __local_mem__ Tx*& xPtr, uint32_t aSize,
+    __aicore__ inline void CalculateMaxVF(__ubuf__ float*& xMaxPtr, __ubuf__ Tx*& xPtr, uint32_t aSize,
                                           uint32_t ubFactor);
-    __aicore__ inline void CalculateOutVF(__local_mem__ Ty*& yPtr, __local_mem__ Tx*& xPtr,
-                                          __local_mem__ float*& xMaxPtr, __local_mem__ float*& xSumPtr, uint32_t a,
-                                          uint32_t ubFactor);
-    __aicore__ inline void MainBlockCastSubExpVF(__local_mem__ float*& xFp32Ptr, __local_mem__ Tx*& xPtr,
-                                        __local_mem__ float*& xMaxPtr, uint32_t a, uint32_t ubFactor);
-    __aicore__ inline void FoldBlockCastSubExpVF(__local_mem__ float*& dstPtr, __local_mem__ Tx*& xPtr,
-                                        __local_mem__ float*& xMaxPtr, uint32_t a, uint32_t ubFactor);
+    __aicore__ inline void CalculateOutVF(__ubuf__ Ty*& yPtr, __ubuf__ Tx*& xPtr, __ubuf__ float*& xMaxPtr,
+                                          __ubuf__ float*& xSumPtr, uint32_t a, uint32_t ubFactor);
+    __aicore__ inline void MainBlockCastSubExpVF(__ubuf__ float*& xFp32Ptr, __ubuf__ Tx*& xPtr,
+                                                 __ubuf__ float*& xMaxPtr, uint32_t a, uint32_t ubFactor);
+    __aicore__ inline void FoldBlockCastSubExpVF(__ubuf__ float*& dstPtr, __ubuf__ Tx*& xPtr, __ubuf__ float*& xMaxPtr,
+                                                 uint32_t a, uint32_t ubFactor);
     __aicore__ inline int64_t GetCacheId(const int64_t idx);
     __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
                                        const int64_t cacheId, const int64_t stride, const int64_t count);
@@ -124,13 +119,13 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::Process()
 {
     DataCopyPadExtParams<Tx> padExtParams{false, 0, 0, 0};
 
-    int64_t xDimOffsetPerCore = tl_->aBlockFactor * blockIdx_;  // 每个核按行的偏移
+    int64_t xDimOffsetPerCore = tl_->aBlockFactor * blockIdx_; // 每个核按行的偏移
     LocalTensor<float> xMaxLocal = xMaxBuffer.Get<float>();
     LocalTensor<float> xSumLocal = xSumBuffer.Get<float>();
 
     // 每个核：对每行循环
     for (uint64_t rowIdx = 0; rowIdx < currentRowBlock_; rowIdx++) {
-        int64_t xDimOffset = (xDimOffsetPerCore + rowIdx) * tl_->r;  // 每行的偏移量
+        int64_t xDimOffset = (xDimOffsetPerCore + rowIdx) * tl_->r; // 每行的偏移量
 
         AscendC::Duplicate(xMaxLocal, CONST_FP32_MIN, AR_RECOMPUTE_MAX_BUFFER_BTYES / sizeof(float));
 
@@ -141,10 +136,10 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::Process()
         x1DataCopyExtParams.srcStride = 0;
         x1DataCopyExtParams.dstStride = 0;
 
-        __local_mem__ float* xMaxPtr = (__local_mem__ float*)xMaxLocal.GetPhyAddr();
+        __ubuf__ float* xMaxPtr = (__ubuf__ float*)xMaxLocal.GetPhyAddr();
         // 每行：对R循环，求整行R的最大值
         for (uint64_t ubIdx = 0; ubIdx < tl_->aLoopCountCeil; ubIdx++) {
-            int64_t xUbOffset = xDimOffset + tl_->ubFactor * ubIdx;  // 每个UB循环的偏移量
+            int64_t xUbOffset = xDimOffset + tl_->ubFactor * ubIdx; // 每个UB循环的偏移量
             int64_t ubFactor = tl_->ubFactor;
             if (ubIdx == tl_->aLoopCountCeil - 1 && tl_->ubFactorTail > 0) {
                 ubFactor = tl_->ubFactorTail;
@@ -156,14 +151,14 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::Process()
             xQueue_.EnQue<Tx>(xLocal);
             xLocal = xQueue_.DeQue<Tx>();
 
-            __local_mem__ Tx* xPtr = (__local_mem__ Tx*)xLocal.GetPhyAddr();
+            __ubuf__ Tx* xPtr = (__ubuf__ Tx*)xLocal.GetPhyAddr();
             CalculateMaxVF(xMaxPtr, xPtr, A_IN_IN, ubFactor);
             xQueue_.FreeTensor(xLocal);
         }
 
         // UB间二分累加：计算每行的Σe^(x - max)
         LocalTensor<float> xTmpLocal = xTmpBuffer.Get<float>();
-        __local_mem__ float* xTmpFp32Ptr = (__local_mem__ float*)xTmpLocal.GetPhyAddr();
+        __ubuf__ float* xTmpFp32Ptr = (__ubuf__ float*)xTmpLocal.GetPhyAddr();
 
         x1DataCopyExtParams.blockLen = tl_->ubFactor * sizeof(Tx);
 
@@ -174,8 +169,8 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::Process()
         x2DataCopyExtParams.dstStride = 0;
 
         for (uint64_t basicBlockIdx = 0; basicBlockIdx < tl_->basicBlockLoop; basicBlockIdx++) {
-            int64_t xUbOffset1 = xDimOffset + tl_->ubFactor * basicBlockIdx;                          // 主块
-            int64_t xUbOffset2 = xDimOffset + tl_->ubFactor * (tl_->basicBlockLoop + basicBlockIdx);  // 被折叠块
+            int64_t xUbOffset1 = xDimOffset + tl_->ubFactor * basicBlockIdx;                         // 主块
+            int64_t xUbOffset2 = xDimOffset + tl_->ubFactor * (tl_->basicBlockLoop + basicBlockIdx); // 被折叠块
             int64_t ubFactor = tl_->ubFactor;
 
             LocalTensor<Tx> x1Local = xQueue_.AllocTensor<Tx>();
@@ -184,14 +179,14 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::Process()
             xQueue_.EnQue<Tx>(x1Local);
             x1Local = xQueue_.DeQue<Tx>();
 
-            __local_mem__ Tx* x1Ptr = (__local_mem__ Tx*)x1Local.GetPhyAddr();
+            __ubuf__ Tx* x1Ptr = (__ubuf__ Tx*)x1Local.GetPhyAddr();
             MainBlockCastSubExpVF(xTmpFp32Ptr, x1Ptr, xMaxPtr, A_IN_IN, tl_->ubFactor);
             xQueue_.FreeTensor(x1Local);
 
             // 折叠部分：X2折叠到X1上
             if (basicBlockIdx < tl_->mainFoldCount) {
                 LocalTensor<Tx> x2Local = xQueue_.AllocTensor<Tx>();
-                __local_mem__ Tx* x2Ptr = (__local_mem__ Tx*)x2Local.GetPhyAddr();
+                __ubuf__ Tx* x2Ptr = (__ubuf__ Tx*)x2Local.GetPhyAddr();
                 DataCopyPad(x2Local[0], xGm_[xUbOffset2], x2DataCopyExtParams, padExtParams);
                 xQueue_.EnQue<Tx>(x2Local);
                 x2Local = xQueue_.DeQue<Tx>();
@@ -200,8 +195,8 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::Process()
                 xQueue_.FreeTensor(x2Local);
             } else if ((basicBlockIdx == tl_->mainFoldCount) && (tl_->ubFactorTail > 0)) {
                 LocalTensor<Tx> x2Local = xQueue_.AllocTensor<Tx>();
-                __local_mem__ Tx* x2Ptr = (__local_mem__ Tx*)x2Local.GetPhyAddr();
-                x2DataCopyExtParams.blockLen = tl_->ubFactorTail * sizeof(Tx);  // 这里的x2为尾块
+                __ubuf__ Tx* x2Ptr = (__ubuf__ Tx*)x2Local.GetPhyAddr();
+                x2DataCopyExtParams.blockLen = tl_->ubFactorTail * sizeof(Tx); // 这里的x2为尾块
                 DataCopyPad(x2Local[0], xGm_[xUbOffset2], x2DataCopyExtParams, padExtParams);
                 xQueue_.EnQue<Tx>(x2Local);
                 x2Local = xQueue_.DeQue<Tx>();
@@ -221,7 +216,7 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::Process()
         // R很小，不需要做UB间二分累加
         if (tl_->basicBlockLoop == 0) {
             LocalTensor<Tx> x1Local = xQueue_.AllocTensor<Tx>();
-            __local_mem__ Tx* x1Ptr = (__local_mem__ Tx*)x1Local.GetPhyAddr();
+            __ubuf__ Tx* x1Ptr = (__ubuf__ Tx*)x1Local.GetPhyAddr();
             DataCopyPad(x1Local[0], xGm_[xDimOffset], x1DataCopyExtParams, padExtParams);
             xQueue_.EnQue<Tx>(x1Local);
             x1Local = xQueue_.DeQue<Tx>();
@@ -239,7 +234,7 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::Process()
         yDataCopyExtParams.srcStride = 0;
         yDataCopyExtParams.dstStride = 0;
 
-        __local_mem__ float* xSumPtr = (__local_mem__ float*)totalSumLocal_.GetPhyAddr();
+        __ubuf__ float* xSumPtr = (__ubuf__ float*)totalSumLocal_.GetPhyAddr();
         // 每行：遍历UB块，计算除法
         for (uint64_t ubIdx = 0; ubIdx < tl_->aLoopCountCeil; ubIdx++) {
             int64_t xUbOffset = xDimOffset + tl_->ubFactor * ubIdx;
@@ -250,8 +245,8 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::Process()
 
             LocalTensor<Tx> xLocal = xQueue_.AllocTensor<Tx>();
             LocalTensor<Ty> yLocal = yQueue_.AllocTensor<Ty>();
-            __local_mem__ Tx* xPtr = (__local_mem__ Tx*)xLocal.GetPhyAddr();
-            __local_mem__ Ty* yPtr = (__local_mem__ Ty*)yLocal.GetPhyAddr();
+            __ubuf__ Tx* xPtr = (__ubuf__ Tx*)xLocal.GetPhyAddr();
+            __ubuf__ Ty* yPtr = (__ubuf__ Ty*)yLocal.GetPhyAddr();
 
             x1DataCopyExtParams.blockLen = ubFactor * sizeof(Tx);
             DataCopyPad(xLocal[0], xGm_[xUbOffset], x1DataCopyExtParams, padExtParams);
@@ -271,176 +266,175 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::Process()
 }
 
 template <typename Tx, typename Ty>
-__aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::CalculateMaxVF(__local_mem__ float*& xMaxPtr,
-                                                                       __local_mem__ Tx*& xPtr, uint32_t aSize,
-                                                                       uint32_t ubFactor)
+__aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::CalculateMaxVF(__ubuf__ float*& xMaxPtr, __ubuf__ Tx*& xPtr,
+                                                                       uint32_t aSize, uint32_t ubFactor)
 {
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<float> vreg1, vreg2, maxReg;
-        AscendC::MicroAPI::RegTensor<Tx> vreg3;
-        AscendC::MicroAPI::MaskReg maskTail, maskOne, maskFull;
+        AscendC::Reg::RegTensor<float> vreg1, vreg2, maxReg;
+        AscendC::Reg::RegTensor<Tx> vreg3;
+        AscendC::Reg::MaskReg maskTail, maskOne, maskFull;
 
         uint32_t constOne = 1;
-        maskFull = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-        maskOne = AscendC::MicroAPI::UpdateMask<float>(constOne);  // 用于读写1个元素
+        maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        maskOne = AscendC::Reg::UpdateMask<float>(constOne); // 用于读写1个元素
 
         uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
         uint16_t repeatTimesTmp = repeatTimes - 1;
 
         // 尾块处理
         uint32_t tail = static_cast<uint32_t>(ubFactor - VL_FP32 * (repeatTimes - 1));
-        maskTail = AscendC::MicroAPI::UpdateMask<float>(tail);
+        maskTail = AscendC::Reg::UpdateMask<float>(tail);
         uint16_t j = repeatTimes - 1;
         auto xAddr = xPtr + j * VL_FP32;
 
-        AscendC::MicroAPI::Duplicate(maxReg, CONST_FP32_MIN);
+        AscendC::Reg::Duplicate(maxReg, CONST_FP32_MIN);
 
         if constexpr (xToFp32_) {
-            AscendC::MicroAPI::DataCopy<Tx, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg3, xAddr);
-            AscendC::MicroAPI::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg3, maskTail);
+            AscendC::Reg::LoadAlign<Tx, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg3, xAddr);
+            AscendC::Reg::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg3, maskTail);
         } else {
-            AscendC::MicroAPI::DataCopy(vreg1, xAddr);
+            AscendC::Reg::LoadAlign(vreg1, xAddr);
         }
-        AscendC::MicroAPI::Max(vreg1, maxReg, vreg1, maskTail);
-        AscendC::MicroAPI::Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(maxReg, vreg1, maskTail);
+        AscendC::Reg::Max(vreg1, maxReg, vreg1, maskTail);
+        AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(maxReg, vreg1, maskTail);
 
         // 整块处理
         for (uint16_t j = 0; j < repeatTimesTmp; j++) {
             auto xAddr = xPtr + j * VL_FP32;
             if constexpr (xToFp32_) {
-                AscendC::MicroAPI::DataCopy<Tx, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg3, xAddr);
-                AscendC::MicroAPI::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg3, maskFull);
+                AscendC::Reg::LoadAlign<Tx, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg3, xAddr);
+                AscendC::Reg::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg3, maskFull);
             } else {
-                AscendC::MicroAPI::DataCopy(vreg1, xAddr);
+                AscendC::Reg::LoadAlign(vreg1, xAddr);
             }
-            AscendC::MicroAPI::Max(maxReg, maxReg, vreg1, maskFull);
+            AscendC::Reg::Max(maxReg, maxReg, vreg1, maskFull);
         }
-        AscendC::MicroAPI::DataCopy(vreg2, xMaxPtr);
+        AscendC::Reg::LoadAlign(vreg2, xMaxPtr);
 
-        AscendC::MicroAPI::ReduceMax(maxReg, maxReg, maskFull);
-        AscendC::MicroAPI::Max(maxReg, maxReg, vreg2, maskOne);
-        AscendC::MicroAPI::DataCopy(xMaxPtr, maxReg, maskOne);
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, maxReg, maskFull);
+        AscendC::Reg::Max(maxReg, maxReg, vreg2, maskOne);
+        AscendC::Reg::StoreAlign(xMaxPtr, maxReg, maskOne);
     }
 }
 
 template <typename Tx, typename Ty>
-__aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::CalculateOutVF(__local_mem__ Ty*& yPtr, __local_mem__ Tx*& xPtr,
-                                                                       __local_mem__ float*& xMaxPtr,
-                                                                       __local_mem__ float*& xSumPtr, uint32_t a,
+__aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::CalculateOutVF(__ubuf__ Ty*& yPtr, __ubuf__ Tx*& xPtr,
+                                                                       __ubuf__ float*& xMaxPtr,
+                                                                       __ubuf__ float*& xSumPtr, uint32_t a,
                                                                        uint32_t ubFactor)
 {
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<Tx> vreg0;
-        AscendC::MicroAPI::RegTensor<float> sumReg, lnReg, maxReg, vreg1, vreg2, vreg3;
-        AscendC::MicroAPI::RegTensor<Ty> vreg4;
-        AscendC::MicroAPI::MaskReg mask;
-        AscendC::MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::Reg::RegTensor<Tx> vreg0;
+        AscendC::Reg::RegTensor<float> sumReg, lnReg, maxReg, vreg1, vreg2, vreg3;
+        AscendC::Reg::RegTensor<Ty> vreg4;
+        AscendC::Reg::MaskReg mask;
+        AscendC::Reg::MaskReg maskAll = Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
         uint32_t width = ubFactor;
         uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sumReg, xSumPtr);
-        AscendC::MicroAPI::Ln(lnReg, sumReg, maskAll);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sumReg, xSumPtr);
+        AscendC::Reg::Ln(lnReg, sumReg, maskAll);
 
         for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = AscendC::MicroAPI::UpdateMask<float>(width);
+            mask = AscendC::Reg::UpdateMask<float>(width);
             auto xAddr = xPtr + j * VL_FP32;
             auto yAddr = yPtr + j * VL_FP32;
 
             if constexpr (xToFp32_) {
-                AscendC::MicroAPI::DataCopy<Tx, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
-                AscendC::MicroAPI::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg0, mask);
+                AscendC::Reg::LoadAlign<Tx, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
+                AscendC::Reg::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg0, mask);
             } else {
-                AscendC::MicroAPI::DataCopy(vreg1, xAddr);
+                AscendC::Reg::LoadAlign(vreg1, xAddr);
             }
 
-            AscendC::MicroAPI::Sub(vreg2, vreg1, maxReg, mask);
-            AscendC::MicroAPI::Sub(vreg3, vreg2, lnReg, mask);
+            AscendC::Reg::Sub(vreg2, vreg1, maxReg, mask);
+            AscendC::Reg::Sub(vreg3, vreg2, lnReg, mask);
 
             if constexpr (yToFp32_) {
-                AscendC::MicroAPI::DataCopy(yAddr, vreg3, mask);
+                AscendC::Reg::StoreAlign(yAddr, vreg3, mask);
             } else {
-                AscendC::MicroAPI::Cast<Ty, float, castTraitFp32ToFp16>(vreg4, vreg3, mask);
-                AscendC::MicroAPI::DataCopy<Ty, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(yAddr, vreg4, mask);
+                AscendC::Reg::Cast<Ty, float, castTraitFp32ToFp16>(vreg4, vreg3, mask);
+                AscendC::Reg::StoreAlign<Ty, AscendC::Reg::StoreDist::DIST_PACK_B32>(yAddr, vreg4, mask);
             }
         }
     }
 }
 
 template <typename Tx, typename Ty>
-__aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::MainBlockCastSubExpVF(__local_mem__ float*& xFp32Ptr,
-                                                                     __local_mem__ Tx*& xPtr,
-                                                                     __local_mem__ float*& xMaxPtr, uint32_t a,
-                                                                     uint32_t ubFactor)
+__aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::MainBlockCastSubExpVF(__ubuf__ float*& xFp32Ptr,
+                                                                              __ubuf__ Tx*& xPtr,
+                                                                              __ubuf__ float*& xMaxPtr, uint32_t a,
+                                                                              uint32_t ubFactor)
 {
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<Tx> vreg0;
-        AscendC::MicroAPI::RegTensor<float> vreg1, vreg2, vreg3, maxReg;
-        AscendC::MicroAPI::MaskReg mask;
+        AscendC::Reg::RegTensor<Tx> vreg0;
+        AscendC::Reg::RegTensor<float> vreg1, vreg2, vreg3, maxReg;
+        AscendC::Reg::MaskReg mask;
 
         uint32_t width = ubFactor;
         uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
         for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = AscendC::MicroAPI::UpdateMask<float>(width);
+            mask = AscendC::Reg::UpdateMask<float>(width);
             auto xAddr = xPtr + j * VL_FP32;
             auto xFp32Addr = xFp32Ptr + j * VL_FP32;
 
             if constexpr (xToFp32_) {
-                AscendC::MicroAPI::DataCopy<Tx, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
-                AscendC::MicroAPI::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg0, mask);
+                AscendC::Reg::LoadAlign<Tx, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
+                AscendC::Reg::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg0, mask);
             } else {
-                AscendC::MicroAPI::DataCopy(vreg1, xAddr);
+                AscendC::Reg::LoadAlign(vreg1, xAddr);
             }
 
-            AscendC::MicroAPI::Sub(vreg2, vreg1, maxReg, mask);
-            AscendC::MicroAPI::Exp(vreg3, vreg2, mask);
+            AscendC::Reg::Sub(vreg2, vreg1, maxReg, mask);
+            AscendC::Reg::Exp(vreg3, vreg2, mask);
 
-            AscendC::MicroAPI::DataCopy(xFp32Addr, vreg3, mask);
+            AscendC::Reg::StoreAlign(xFp32Addr, vreg3, mask);
         }
     }
 }
 
 template <typename Tx, typename Ty>
-__aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::FoldBlockCastSubExpVF(__local_mem__ float*& dstPtr,
-                                                                  __local_mem__ Tx*& xPtr,
-                                                                  __local_mem__ float*& xMaxPtr, uint32_t a,
-                                                                  uint32_t ubFactor)
+__aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::FoldBlockCastSubExpVF(__ubuf__ float*& dstPtr,
+                                                                              __ubuf__ Tx*& xPtr,
+                                                                              __ubuf__ float*& xMaxPtr, uint32_t a,
+                                                                              uint32_t ubFactor)
 {
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<Tx> vreg0;
-        AscendC::MicroAPI::RegTensor<float> vreg1, vreg2, vreg3, maxReg, dstReg;
-        AscendC::MicroAPI::MaskReg mask;
+        AscendC::Reg::RegTensor<Tx> vreg0;
+        AscendC::Reg::RegTensor<float> vreg1, vreg2, vreg3, maxReg, dstReg;
+        AscendC::Reg::MaskReg mask;
 
         uint32_t width = ubFactor;
         uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
         for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = AscendC::MicroAPI::UpdateMask<float>(width);
+            mask = AscendC::Reg::UpdateMask<float>(width);
             auto xAddr = xPtr + j * VL_FP32;
             auto dstAddr = dstPtr + j * VL_FP32;
 
             if constexpr (xToFp32_) {
-                AscendC::MicroAPI::DataCopy<Tx, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
-                AscendC::MicroAPI::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg0, mask);
+                AscendC::Reg::LoadAlign<Tx, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
+                AscendC::Reg::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg0, mask);
             } else {
-                AscendC::MicroAPI::DataCopy(vreg1, xAddr);
+                AscendC::Reg::LoadAlign(vreg1, xAddr);
             }
 
-            AscendC::MicroAPI::Sub(vreg2, vreg1, maxReg, mask);
-            AscendC::MicroAPI::Exp(vreg3, vreg2, mask);
+            AscendC::Reg::Sub(vreg2, vreg1, maxReg, mask);
+            AscendC::Reg::Exp(vreg3, vreg2, mask);
 
-            AscendC::MicroAPI::DataCopy(dstReg, dstAddr);
-            AscendC::MicroAPI::Add(dstReg, dstReg, vreg3, mask);
+            AscendC::Reg::LoadAlign(dstReg, dstAddr);
+            AscendC::Reg::Add(dstReg, dstReg, vreg3, mask);
 
-            AscendC::MicroAPI::DataCopy(dstAddr, dstReg, mask);
+            AscendC::Reg::StoreAlign(dstAddr, dstReg, mask);
         }
     }
 }
@@ -457,31 +451,30 @@ __aicore__ inline void LogSoftmaxV2ArRecompute<Tx, Ty>::UpdateCache(const LocalT
                                                                     const int64_t cacheId, const int64_t stride,
                                                                     const int64_t count)
 {
-    uint16_t outerLoopTimes =
-        Ops::Base::CeilDiv(static_cast<int64_t>(count * sizeof(float)), static_cast<int64_t>(Ops::Base::GetVRegSize()));
+    uint16_t outerLoopTimes = Ops::Base::CeilDiv(static_cast<int64_t>(count * sizeof(float)),
+                                                 static_cast<int64_t>(Ops::Base::GetVRegSize()));
     uint16_t innerLoopTimes = cacheId;
     uint32_t outerLoopStride = VL_FP32;
     uint32_t innerLoopStride = stride;
-    __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-    __local_mem__ float* cache = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
-    __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
+    __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+    __ubuf__ float* cache = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
+    __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
 
     __VEC_SCOPE__
     {
         uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::MicroAPI::RegTensor<float> aReg, bReg;
-        AscendC::MicroAPI::MaskReg pMask;
+        AscendC::Reg::RegTensor<float> aReg, bReg;
+        AscendC::Reg::MaskReg pMask;
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
-            AscendC::MicroAPI::DataCopy(aReg, (__local_mem__ float*)src + i * outerLoopStride);
+            pMask = AscendC::Reg::UpdateMask<float>(sreg);
+            AscendC::Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                AscendC::MicroAPI::DataCopy(bReg,
-                                            (__local_mem__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                AscendC::Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
+                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
-            AscendC::MicroAPI::DataCopy((__local_mem__ float*)cache + i * outerLoopStride, aReg, pMask);
+            AscendC::Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
         }
     }
 }
-}  // namespace LogSoftmaxV2Ops
-#endif  // SOFTMAX_V2_AR_RECOMPUTE_H
+} // namespace LogSoftmaxV2Ops
+#endif // SOFTMAX_V2_AR_RECOMPUTE_H

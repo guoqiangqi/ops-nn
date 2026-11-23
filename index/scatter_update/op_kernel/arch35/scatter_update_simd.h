@@ -25,32 +25,35 @@ using namespace AscendC;
 
 constexpr uint64_t INDICES_ONE = 1;
 
-template<typename T, typename U, bool updatesIsScalar>
+template <typename T, typename U, bool updatesIsScalar>
 class ScatterUpdateSIMDImpl : public ScatterUpdateSimdCommon<T, U, updatesIsScalar> {
 public:
-    __aicore__ inline ScatterUpdateSIMDImpl(const ScatterUpdateTilingData& tilingData, TPipe& pipe) :
-        ScatterUpdateSimdCommon<T, U, updatesIsScalar> (tilingData, pipe) {};
+    __aicore__ inline ScatterUpdateSIMDImpl(const ScatterUpdateTilingData& tilingData, TPipe& pipe)
+        : ScatterUpdateSimdCommon<T, U, updatesIsScalar>(tilingData, pipe){};
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR workspace);
     __aicore__ inline void Process();
     __aicore__ inline void ProcessNotSplitCol();
     __aicore__ inline void ProcessSplitCol();
-    __aicore__ inline void ProcessUpdates(LocalTensor<U> indicesLocal, uint32_t rowLen, uint32_t outLen, uint64_t oneRowOffSet);
+    __aicore__ inline void ProcessUpdates(LocalTensor<U> indicesLocal, uint32_t rowLen, uint32_t outLen,
+                                          uint64_t oneRowOffSet);
     __aicore__ inline void ProcessUpdatesSplit(uint32_t outLen, uint64_t oneRowOffSet, U indicesValue);
 
-    __aicore__ inline void SyncMte2toS() {
+    __aicore__ inline void SyncMte2toS()
+    {
         auto sWaitMTEEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
         SetFlag<HardEvent::MTE2_S>(sWaitMTEEventID);
         WaitFlag<HardEvent::MTE2_S>(sWaitMTEEventID);
     }
 };
 
-template<typename T, typename U, bool updatesIsScalar>
-__aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::Init(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR workspace)
+template <typename T, typename U, bool updatesIsScalar>
+__aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::Init(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                                          GM_ADDR workspace)
 {
     this->InitBase(var, indices, updates);
 }
 
-template<typename T, typename U, bool updatesIsScalar>
+template <typename T, typename U, bool updatesIsScalar>
 __aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::Process()
 {
     if (GetBlockIdx() >= this->tilingData_.usedCoreNum) {
@@ -63,65 +66,70 @@ __aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::Process()
     }
 }
 
-template<typename T, typename U, bool updatesIsScalar>
+template <typename T, typename U, bool updatesIsScalar>
 __aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::ProcessNotSplitCol()
 {
     int64_t indicesOffset = 0;
     int64_t updatesOffset = 0;
-    int64_t indicesStride = this->tilingData_.processRowPerUb;
-    int64_t updatesStride = this->tilingData_.processRowPerUb * this->tilingData_.colTotal;
+    int64_t indicesStride = this->processRowPerUb_;
+    int64_t updatesStride = this->processRowPerUb_ * this->tilingData_.colTotal;
     uint32_t rowByUb = 0;
-    for (int64_t i = 0; i < this->tilingData_.rowLoopByUb; i++) {
-        rowByUb = i == this->tilingData_.rowLoopByUb - 1 ? this->tilingData_.processRowTail : this->tilingData_.processRowPerUb;
+    for (int64_t i = 0; i < this->rowLoopByUb_; i++) {
+        rowByUb = i == this->rowLoopByUb_ - 1 ? this->processRowTail_ : this->processRowPerUb_;
         this->CopyInIndices(indicesOffset, rowByUb);
         LocalTensor<U> indicesLocal = this->indicesInQueue_.template DeQue<U>();
-        this->CopyInUpdates(updatesOffset, rowByUb, this->tilingData_.processColNum);
-        ProcessUpdates(indicesLocal, rowByUb, this->tilingData_.processColNum, 0);
+        this->CopyInUpdates(updatesOffset, rowByUb, this->processColNum_);
+        ProcessUpdates(indicesLocal, rowByUb, this->processColNum_, 0);
         indicesOffset = indicesOffset + indicesStride;
         updatesOffset = updatesOffset + updatesStride;
         this->indicesInQueue_.FreeTensor(indicesLocal);
     }
 }
 
-template<typename T, typename U, bool updatesIsScalar>
-__aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::ProcessUpdates(LocalTensor<U> indicesLocal, uint32_t rowLen, uint32_t outLen, uint64_t oneRowOffSet)
+template <typename T, typename U, bool updatesIsScalar>
+__aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::ProcessUpdates(LocalTensor<U> indicesLocal,
+                                                                                    uint32_t rowLen, uint32_t outLen,
+                                                                                    uint64_t oneRowOffSet)
 {
     LocalTensor<T> updatesLocal = this->updateInQueue_.template DeQue<T>();
     uint32_t updatesOffset = (outLen + this->BLOCK_NUM - 1) / this->BLOCK_NUM * this->BLOCK_NUM;
     SyncMte2toS();
     for (int64_t i = 0; i < rowLen; ++i) {
         U indicesValue = indicesLocal.GetValue(i);
-        if (static_cast<int64_t>(indicesValue) < 0 || static_cast<int64_t>(indicesValue) >= this->tilingData_.varShape[0]) {
+        if (static_cast<int64_t>(indicesValue) < 0 ||
+            static_cast<int64_t>(indicesValue) >= this->tilingData_.varShape[0]) {
             continue;
         }
-        int64_t indicesOffset = static_cast<int64_t>(indicesValue * this->tilingData_.varStride + this->tilingData_.colBase * this->colOffset_ + oneRowOffSet);
+        int64_t indicesOffset = static_cast<int64_t>(indicesValue * this->tilingData_.varStride +
+                                                     this->colTotalOffset_ + oneRowOffSet);
         this->CopyOutUpdates(indicesOffset, outLen, updatesLocal[i * updatesOffset]);
     }
     this->updateInQueue_.FreeTensor(updatesLocal);
 }
 
-template<typename T, typename U, bool updatesIsScalar>
+template <typename T, typename U, bool updatesIsScalar>
 __aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::ProcessSplitCol()
 {
     int64_t indicesOffset = 0;
     int64_t updatesOffset = 0;
-    int64_t indicesStride = this->tilingData_.processRowPerUb;
+    int64_t indicesStride = this->processRowPerUb_;
     uint32_t colByUb = 0;
     uint32_t rowByUb = 0;
-    for (int64_t i = 0; i < this->tilingData_.rowLoopByUb; i++) {
-        rowByUb = i == this->tilingData_.rowLoopByUb - 1 ? this->tilingData_.processRowTail : this->tilingData_.processRowPerUb;
+    for (int64_t i = 0; i < this->rowLoopByUb_; i++) {
+        rowByUb = i == this->rowLoopByUb_ - 1 ? this->processRowTail_ : this->processRowPerUb_;
         this->CopyInIndices(indicesOffset, rowByUb);
         LocalTensor<U> indicesLocal = this->indicesInQueue_.template DeQue<U>();
         SyncMte2toS();
         for (int64_t k = 0; k < rowByUb; k++) {
             U indicesValue = indicesLocal.GetValue(k);
-            if (static_cast<int64_t>(indicesValue) < 0 || static_cast<int64_t>(indicesValue) >= this->tilingData_.varShape[0]) {
+            if (static_cast<int64_t>(indicesValue) < 0 ||
+                static_cast<int64_t>(indicesValue) >= this->tilingData_.varShape[0]) {
                 continue;
             }
-            for (int64_t j = 0; j < this->tilingData_.colLoopByUb; j++) {
-                colByUb = j == this->tilingData_.colLoopByUb - 1 ? this->tilingData_.processColTail : this->tilingData_.processColPerUb;
+            for (int64_t j = 0; j < this->colLoopByUb_; j++) {
+                colByUb = j == this->colLoopByUb_ - 1 ? this->processColTail_ : this->processColPerUb_;
                 this->CopyInUpdates(updatesOffset, INDICES_ONE, colByUb);
-                ProcessUpdatesSplit(colByUb, j * this->tilingData_.processColPerUb, indicesValue);
+                ProcessUpdatesSplit(colByUb, j * this->processColPerUb_, indicesValue);
                 updatesOffset = updatesOffset + colByUb;
             }
             updatesOffset = INDICES_ONE * this->tilingData_.colTotal * (k + 1);
@@ -131,15 +139,18 @@ __aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::ProcessSpli
     }
 }
 
-template<typename T, typename U, bool updatesIsScalar>
-__aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::ProcessUpdatesSplit(uint32_t outLen, uint64_t oneRowOffSet, U indicesValue)
+template <typename T, typename U, bool updatesIsScalar>
+__aicore__ inline void ScatterUpdateSIMDImpl<T, U, updatesIsScalar>::ProcessUpdatesSplit(uint32_t outLen,
+                                                                                         uint64_t oneRowOffSet,
+                                                                                         U indicesValue)
 {
     LocalTensor<T> updatesLocal = this->updateInQueue_.template DeQue<T>();
     SyncMte2toS();
 
-    int64_t indicesOffset = static_cast<int64_t>(indicesValue * this->tilingData_.varStride + this->tilingData_.colBase * this->colOffset_ + oneRowOffSet);
+    int64_t indicesOffset = static_cast<int64_t>(indicesValue * this->tilingData_.varStride + this->colTotalOffset_ +
+                                                 oneRowOffSet);
     this->CopyOutUpdates(indicesOffset, outLen, updatesLocal);
     this->updateInQueue_.FreeTensor(updatesLocal);
 }
-}
-#endif  // SCATTER_UPDATE_SIMD_IMPL_H
+} // namespace ScatterUpdate
+#endif // SCATTER_UPDATE_SIMD_IMPL_H

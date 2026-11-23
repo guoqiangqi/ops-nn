@@ -44,7 +44,7 @@ extern "C" {
  * device侧的aclTensor，数据类型支持FLOAT32、FLOAT16、BFLOAT16（910B支持），支持
  * [非连续的Tensor](#)，数据格式支持ND([参考](#))。
  * @param [in] dim：可选入参，设定的slice轴，数据类型支持INT64。
- * @param [in] approximate：可选入参，GeGlu计算使用的激活函数索引，0表示使用`tanh`，1表示使用`none`，数据类型支持INT64。
+ * @param [in] approximate：可选入参，GeGlu计算使用的激活函数索引，0表示使用`none`，1表示使用`tanh`，数据类型支持INT64。
  * @param [in] out: GeGlu计算的出参，npu
  * device侧的aclTensor，数据类型需要与self一致，支持[非连续的Tensor](#)，数据格式支持ND([参考](#))。
  * @param [in] outGelu: Gelu(B)计算的出参，npu
@@ -53,9 +53,9 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnGeGluGetWorkspaceSize(
-    const aclTensor* self, int64_t dim, int64_t approximate, aclTensor* out, aclTensor* outGelu,
-    uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnGeGluGetWorkspaceSize(const aclTensor* self, int64_t dim, int64_t approximate,
+                                                 aclTensor* out, aclTensor* outGelu, uint64_t* workspaceSize,
+                                                 aclOpExecutor** executor);
 
 /**
  * @param [in] self: 待进行GeGlu计算的入参，npu
@@ -63,7 +63,7 @@ ACLNN_API aclnnStatus aclnnGeGluGetWorkspaceSize(
  * device侧的aclTensor，数据类型支持FLOAT32、FLOAT16、BFLOAT16（910B支持），支持
  * [非连续的Tensor](#)，数据格式支持ND([参考](#))。
  * @param [in] dim：可选入参，设定的slice轴，数据类型支持INT64。
- * @param [in] approximate：可选入参，GeGlu计算使用的激活函数索引，0表示使用`tanh`，1表示使用`none`，数据类型支持INT64。
+ * @param [in] approximate：可选入参，GeGlu计算使用的激活函数索引，0表示使用`none`，1表示使用`tanh`，数据类型支持INT64。
  * @param [in] out: GeGlu计算的出参，npu
  * device侧的aclTensor，数据类型需要与self一致，支持[非连续的Tensor](#)，数据格式支持ND([参考](#))。
  * @param [in] activateLeft:
@@ -74,9 +74,9 @@ ACLNN_API aclnnStatus aclnnGeGluGetWorkspaceSize(
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnGeGluV3GetWorkspaceSize(
-    const aclTensor* self, int64_t dim, int64_t approximate, bool activateLeft, aclTensor* out, aclTensor* outGelu,
-    uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnGeGluV3GetWorkspaceSize(const aclTensor* self, int64_t dim, int64_t approximate,
+                                                   bool activateLeft, aclTensor* out, aclTensor* outGelu,
+                                                   uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnGeGlu的第二段接口，用于执行计算。
@@ -96,8 +96,8 @@ ACLNN_API aclnnStatus aclnnGeGlu(void* workspace, uint64_t workspaceSize, aclOpE
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus
-aclnnGeGluV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus aclnnGeGluV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                   aclrtStream stream);
 
 #ifdef __cplusplus
 }

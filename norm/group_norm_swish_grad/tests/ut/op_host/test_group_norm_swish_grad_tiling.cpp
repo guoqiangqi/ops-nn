@@ -26,18 +26,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class GroupNormSwishGradTiling : public testing::Test
-{
+class GroupNormSwishGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GroupNormSwishGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GroupNormSwishGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GroupNormSwishGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GroupNormSwishGradTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -50,6 +43,308 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     }
 
     return result;
+}
+
+namespace {
+constexpr uint64_t FP32_TILING_KEY = 0;
+constexpr uint64_t FP32_DETERMINISTIC_TILING_KEY = 10;
+constexpr uint64_t FP16_DETERMINISTIC_TILING_KEY = 11;
+constexpr uint64_t A2_A3_UB_SIZE = 196608;
+constexpr uint64_t A2_A3_CORE_NUM = 48;
+constexpr uint64_t ASCEND_950_UB_SIZE = 245760;
+constexpr uint64_t ASCEND_950_CORE_NUM = 64;
+constexpr uint64_t TILING_DATA_TASK_NUM_PER_CORE_INDEX = 7;
+constexpr uint64_t TILING_DATA_TASK_NUM_PER_TAIL_CORE_INDEX = 8;
+constexpr uint64_t TILING_DATA_TAIL_CORE_INDEX = 9;
+constexpr uint64_t TILING_DATA_MODE2_CAPACITY_INDEX = 13;
+constexpr uint64_t TILING_DATA_MODE2_ITERATION_INDEX = 14;
+constexpr uint64_t TILING_DATA_STAGE2_CORE_USED_INDEX = 17;
+constexpr uint64_t TILING_DATA_CAST_ELE_NUM_INDEX = 18;
+constexpr uint64_t TILING_DATA_TAIL_CAST_NUM_INDEX = 19;
+constexpr uint64_t TILING_DATA_CORE_BATCH_PARTS_INDEX = 20;
+constexpr uint64_t TILING_DATA_CORE_BATCH_PARTS_TAIL_REPEAT_INDEX = 21;
+constexpr uint64_t TILING_DATA_REPEAT_TIME4_STAGE2_INDEX = 22;
+constexpr uint64_t STAGE_ISOLATION_C = 256000;
+constexpr uint64_t STAGE_ISOLATION_G = 64;
+constexpr uint64_t STAGE_ISOLATION_A2_A3_CAST_ELE_NUM = 10688;
+constexpr uint64_t STAGE_ISOLATION_ASCEND_950_CAST_ELE_NUM = 7616;
+
+struct TilingRunResult {
+    ge::graphStatus status = ge::GRAPH_FAILED;
+    uint64_t tilingKey = 0;
+    uint64_t taskNumPerCore = 0;
+    uint64_t taskNumPerTailCore = 0;
+    uint64_t tailCore = 0;
+    uint64_t stage2CoreUsed = 0;
+    uint64_t castEleNum = 0;
+    uint64_t tailCastNum = 0;
+    uint64_t coreBatchParts = 0;
+    uint64_t coreBatchPartsTailRepeat = 0;
+    uint64_t repeatTime4Stage2 = 0;
+    uint64_t mode2UbCapacityEle = 0;
+    uint64_t mode2UbIterationNum = 0;
+    uint32_t scheduleMode = 0;
+    size_t workspaceSize = 0;
+    string tilingData;
+};
+
+static string BuildCompileInfoString(const string& socVersion)
+{
+    const uint64_t ubSize = (socVersion == "Ascend950") ? ASCEND_950_UB_SIZE : A2_A3_UB_SIZE;
+    const uint64_t coreNum = (socVersion == "Ascend950") ? ASCEND_950_CORE_NUM : A2_A3_CORE_NUM;
+    return R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": )" +
+           std::to_string(ubSize) +
+           R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": )" +
+           std::to_string(coreNum) + R"(, "socVersion": ")" + socVersion + R"("}
+                          })";
+}
+
+static void SetPlatformResource(const string& compileInfoString, fe::PlatFormInfos& platformInfo)
+{
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> version;
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics, version);
+
+    platformInfo.SetPlatformRes("SoCInfo", socInfos);
+    platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platformInfo.SetCoreNumByCoreType("AICore");
+    platformInfo.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    platformInfo.SetPlatformRes("version", version);
+}
+
+static TilingRunResult RunIsolatedSocTilingCase(const string& socVersion, bool setDeterministic, int32_t deterministic,
+                                                uint32_t c = 64, uint32_t g = 32, uint32_t h = 128, uint32_t w = 128,
+                                                uint32_t n = 12, ge::DataType dtype = ge::DT_FLOAT)
+{
+    std::string opType("GroupNormSwishGrad");
+    string compileInfoString = BuildCompileInfoString(socVersion);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    optiling::GroupNormSwishGradCompileInfo compileInfo;
+
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    if (opImpl == nullptr) {
+        return {};
+    }
+    auto tilingFunc = opImpl->tiling;
+    auto tilingParseFunc = opImpl->tiling_parse;
+
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+    auto parseContext = kernelHolder.GetContext<gert::TilingParseContext>();
+    if (parseContext == nullptr || !parseContext->GetPlatformInfo()->Init()) {
+        return {};
+    }
+    SetPlatformResource(compileInfoString, *parseContext->GetPlatformInfo());
+    if (tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()) != ge::GRAPH_SUCCESS) {
+        return {};
+    }
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspaceSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    if (param == nullptr || workspaceSize == nullptr) {
+        return {};
+    }
+
+    gert::StorageShape dyShape = {{n, c, h, w}, {n, c, h, w}};
+    gert::StorageShape meanShape = {{n, g}, {n, g}};
+    gert::StorageShape rstdShape = {{n, g}, {n, g}};
+    gert::StorageShape xShape = {{n, c, h, w}, {n, c, h, w}};
+    gert::StorageShape gammaShape = {{c}, {c}};
+    gert::StorageShape betaShape = {{c}, {c}};
+    gert::StorageShape dxShape = {{n, c, h, w}, {n, c, h, w}};
+    gert::StorageShape dgammaShape = {{c}, {c}};
+    gert::StorageShape dbetaShape = {{c}, {c}};
+
+    gert::TilingContextFaker contextFaker;
+    contextFaker.NodeIoNum(6, 3)
+        .IrInstanceNum({1, 1, 1, 1, 1, 1})
+        .InputShapes({&dyShape, &meanShape, &rstdShape, &xShape, &gammaShape, &betaShape})
+        .OutputShapes({&dxShape, &dgammaShape, &dbetaShape})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(5, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(2, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(g)},
+                    {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                    {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                    {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                    {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}});
+    if (setDeterministic) {
+        contextFaker.DeterministicInfo(deterministic);
+    }
+
+    auto holder = contextFaker.TilingData(param.get()).Workspace(workspaceSize).Build();
+    auto tilingContext = holder.GetContext<gert::TilingContext>();
+    if (tilingContext == nullptr || tilingContext->GetPlatformInfo() == nullptr) {
+        return {};
+    }
+    SetPlatformResource(compileInfoString, *tilingContext->GetPlatformInfo());
+
+    TilingRunResult result;
+    result.status = tilingFunc(tilingContext);
+    result.scheduleMode = tilingContext->GetScheduleMode();
+    result.tilingKey = tilingContext->GetTilingKey();
+    result.tilingData = TilingData2Str(tilingContext->GetRawTilingData());
+    auto rawTilingData = tilingContext->GetRawTilingData();
+    if (rawTilingData != nullptr &&
+        rawTilingData->GetDataSize() > TILING_DATA_REPEAT_TIME4_STAGE2_INDEX * sizeof(uint64_t)) {
+        auto tilingData = reinterpret_cast<const uint64_t*>(rawTilingData->GetData());
+        result.mode2UbCapacityEle = tilingData[TILING_DATA_MODE2_CAPACITY_INDEX];
+        result.mode2UbIterationNum = tilingData[TILING_DATA_MODE2_ITERATION_INDEX];
+        result.taskNumPerCore = tilingData[TILING_DATA_TASK_NUM_PER_CORE_INDEX];
+        result.taskNumPerTailCore = tilingData[TILING_DATA_TASK_NUM_PER_TAIL_CORE_INDEX];
+        result.tailCore = tilingData[TILING_DATA_TAIL_CORE_INDEX];
+        result.stage2CoreUsed = tilingData[TILING_DATA_STAGE2_CORE_USED_INDEX];
+        result.castEleNum = tilingData[TILING_DATA_CAST_ELE_NUM_INDEX];
+        result.tailCastNum = tilingData[TILING_DATA_TAIL_CAST_NUM_INDEX];
+        result.coreBatchParts = tilingData[TILING_DATA_CORE_BATCH_PARTS_INDEX];
+        result.coreBatchPartsTailRepeat = tilingData[TILING_DATA_CORE_BATCH_PARTS_TAIL_REPEAT_INDEX];
+        result.repeatTime4Stage2 = tilingData[TILING_DATA_REPEAT_TIME4_STAGE2_INDEX];
+    }
+    auto workspaceSizes = tilingContext->GetWorkspaceSizes(1);
+    result.workspaceSize = (workspaceSizes == nullptr) ? 0 : workspaceSizes[0];
+    return result;
+}
+} // namespace
+
+TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_low_precision_channel_limit)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (uint32_t channelsPerGroup : {3936U, 3937U, 4000U}) {
+            for (uint32_t groups : {1U, 64U}) {
+                for (int32_t deterministic : {0, 1}) {
+                    auto result = RunIsolatedSocTilingCase("Ascend910B", true, deterministic, channelsPerGroup * groups,
+                                                           groups, 1, 1, 3, dtype);
+                    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+                    EXPECT_GT(result.mode2UbCapacityEle, 0U);
+                    EXPECT_EQ(result.mode2UbIterationNum, 1U);
+                    EXPECT_GT(result.stage2CoreUsed, 0U);
+                    EXPECT_GT(result.castEleNum, 0U);
+                    EXPECT_EQ(result.scheduleMode, 1U);
+                }
+            }
+        }
+    }
+}
+
+TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_rejects_failed_init)
+{
+    // C/G exceeds the supported limit, so Init must fail without serializing tiling data.
+    auto result = RunIsolatedSocTilingCase("Ascend910B", false, 0, 4001, 1, 1, 1, 3, ge::DT_FLOAT16);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(result.tilingData.empty());
+}
+
+TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_fp32_channel_limit_preserves_mode)
+{
+    for (int32_t deterministic : {0, 1}) {
+        auto result = RunIsolatedSocTilingCase("Ascend910B", true, deterministic, 4000, 1, 1, 1, 3);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        // FP32 retains mode 3 at the channel limit.
+        EXPECT_EQ(result.tilingData.substr(0, 2), "3 ");
+        EXPECT_GT(result.mode2UbCapacityEle, 0U);
+        EXPECT_EQ(result.mode2UbIterationNum, 1U);
+        EXPECT_EQ(result.scheduleMode, 1U);
+    }
+}
+
+TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_A2_A3_default_fast_path)
+{
+    const vector<string> socVersions = {"Ascend910B", "ASCEND910_93"};
+    for (const auto& socVersion : socVersions) {
+        auto result = RunIsolatedSocTilingCase(socVersion, false, 0);
+        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << socVersion;
+        EXPECT_EQ(result.tilingKey, FP32_TILING_KEY) << socVersion;
+        EXPECT_EQ(result.scheduleMode, 1U) << socVersion;
+    }
+}
+
+TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_A2_A3_explicit_deterministic)
+{
+    const vector<string> socVersions = {"Ascend910B", "ASCEND910_93"};
+    for (const auto& socVersion : socVersions) {
+        auto result = RunIsolatedSocTilingCase(socVersion, true, 1, STAGE_ISOLATION_C, STAGE_ISOLATION_G, 1, 1);
+        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << socVersion;
+        EXPECT_EQ(result.tilingKey, FP32_DETERMINISTIC_TILING_KEY) << socVersion;
+        EXPECT_EQ(result.castEleNum, STAGE_ISOLATION_A2_A3_CAST_ELE_NUM) << socVersion;
+        EXPECT_GT(result.coreBatchParts, 0) << socVersion;
+        EXPECT_GT(result.workspaceSize, 0) << socVersion;
+    }
+}
+
+TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_Ascend950_default_deterministic)
+{
+    auto result = RunIsolatedSocTilingCase("Ascend950", false, 0, STAGE_ISOLATION_C, STAGE_ISOLATION_G, 1, 1);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, FP32_DETERMINISTIC_TILING_KEY);
+    EXPECT_EQ(result.castEleNum, STAGE_ISOLATION_ASCEND_950_CAST_ELE_NUM);
+    EXPECT_GT(result.coreBatchParts, 0);
+    EXPECT_GT(result.workspaceSize, 0);
+}
+
+TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_Ascend950_fp16_default_deterministic)
+{
+    auto result = RunIsolatedSocTilingCase("Ascend950", false, 0, STAGE_ISOLATION_C, STAGE_ISOLATION_G, 1, 1, 12,
+                                           ge::DT_FLOAT16);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, FP16_DETERMINISTIC_TILING_KEY);
+    EXPECT_GT(result.stage2CoreUsed, 0);
+    EXPECT_GT(result.castEleNum, 0);
+    EXPECT_GT(result.tailCastNum, 0);
+    EXPECT_GT(result.coreBatchParts, 0);
+    EXPECT_GT(result.repeatTime4Stage2, 0);
+    EXPECT_GT(result.workspaceSize, 0);
+}
+
+TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_Ascend950_stage2_tail_repeat)
+{
+    constexpr uint32_t tailRepeatC = 128000;
+    constexpr uint32_t tailRepeatN = 41;
+    auto result = RunIsolatedSocTilingCase("Ascend950", true, 1, tailRepeatC, STAGE_ISOLATION_G, 1, 1, tailRepeatN);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, FP32_DETERMINISTIC_TILING_KEY);
+    EXPECT_EQ(result.castEleNum, 4032);
+    EXPECT_EQ(result.coreBatchParts, 4);
+    EXPECT_EQ(result.coreBatchPartsTailRepeat, 3);
+    EXPECT_EQ(result.repeatTime4Stage2, 3);
+    EXPECT_GT(result.workspaceSize, 0);
+}
+
+TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_A2_A3_tail_core_distribution)
+{
+    const vector<string> socVersions = {"Ascend910B", "ASCEND910_93"};
+    for (const auto& socVersion : socVersions) {
+        auto result = RunIsolatedSocTilingCase(socVersion, false, 0, 100, 10, 1, 1, 10);
+        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << socVersion;
+        EXPECT_EQ(result.tilingKey, FP32_TILING_KEY) << socVersion;
+        EXPECT_EQ(result.taskNumPerCore, 3) << socVersion;
+        EXPECT_EQ(result.taskNumPerTailCore, 2) << socVersion;
+        EXPECT_GT(result.tailCore, 0) << socVersion;
+    }
 }
 
 TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_0)
@@ -80,18 +375,18 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_0)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -131,12 +426,11 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_0)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
-                           {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -183,18 +477,18 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_1)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -234,12 +528,11 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_1)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
-                           {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -287,18 +580,18 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_2)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -338,12 +631,11 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_2)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
-                           {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -391,18 +683,18 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_3)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -443,12 +735,11 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_3)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
-                           {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .DeterministicInfo(reinterpret_cast<int32_t*>(deterministic))
                       .TilingData(param.get())
                       .Workspace(ws_size)
@@ -460,13 +751,9 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_3)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
-    auto tiling_key = tiling_context->GetTilingKey();
-    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_key << std::endl;
-    std::cout << tiling_data_result << std::endl;
+    // num_groups differs from mean.shape[1]; failed Init must reach the caller.
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    EXPECT_EQ(tiling_context->GetRawTilingData()->GetDataSize(), 0U);
 }
 
 TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_4)
@@ -496,18 +783,18 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_4)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -548,12 +835,11 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_4)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
-                           {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .DeterministicInfo(reinterpret_cast<int32_t*>(deterministic))
                       .TilingData(param.get())
                       .Workspace(ws_size)
@@ -565,13 +851,9 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_4)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
-    auto tiling_key = tiling_context->GetTilingKey();
-    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_key << std::endl;
-    std::cout << tiling_data_result << std::endl;
+    // num_groups differs from mean.shape[1]; failed Init must reach the caller.
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    EXPECT_EQ(tiling_context->GetRawTilingData()->GetDataSize(), 0U);
 }
 
 TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_5)
@@ -601,18 +883,18 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_5)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -653,12 +935,11 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_5)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
-                           {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
-                           {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .NodeAttrs({{"num_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"swish_scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"dgamma_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"dbeta_is_require", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .DeterministicInfo(reinterpret_cast<int32_t*>(deterministic))
                       .TilingData(param.get())
                       .Workspace(ws_size)
@@ -670,11 +951,7 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_5)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
-    auto tiling_key = tiling_context->GetTilingKey();
-    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
-    std::cout << tiling_key << std::endl;
-    std::cout << tiling_data_result << std::endl;
+    // num_groups differs from mean.shape[1]; failed Init must reach the caller.
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    EXPECT_EQ(tiling_context->GetRawTilingData()->GetDataSize(), 0U);
 }

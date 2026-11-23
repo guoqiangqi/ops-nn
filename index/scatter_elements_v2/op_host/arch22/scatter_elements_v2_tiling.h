@@ -45,8 +45,10 @@ TILING_DATA_FIELD_DEF(uint64_t, lastIndicesLast);
 TILING_DATA_FIELD_DEF(uint64_t, oneTime);
 TILING_DATA_FIELD_DEF(uint64_t, lastOneTime);
 TILING_DATA_FIELD_DEF(uint64_t, modeFlag);
+TILING_DATA_FIELD_DEF(uint64_t, includeSelf);
+TILING_DATA_FIELD_DEF(uint64_t, mode);
 // 310P tiling parameter
-TILING_DATA_FIELD_DEF(uint64_t, M); //indices行数
+TILING_DATA_FIELD_DEF(uint64_t, M); // indices行数
 TILING_DATA_FIELD_DEF(uint64_t, varN);
 TILING_DATA_FIELD_DEF(uint64_t, indicesN);
 TILING_DATA_FIELD_DEF(uint64_t, updatesN);
@@ -66,6 +68,12 @@ TILING_DATA_FIELD_DEF(uint64_t, updatesDim0);
 TILING_DATA_FIELD_DEF(uint64_t, updatesDim1);
 TILING_DATA_FIELD_DEF(uint64_t, batchSize);
 TILING_DATA_FIELD_DEF(uint64_t, realDim);
+TILING_DATA_FIELD_DEF(uint32_t, amaxInputRows);
+TILING_DATA_FIELD_DEF(uint32_t, amaxOutputRows);
+TILING_DATA_FIELD_DEF(uint32_t, amaxColumns);
+TILING_DATA_FIELD_DEF(uint32_t, amaxChunkLength);
+TILING_DATA_FIELD_DEF(uint32_t, amaxTileLength);
+TILING_DATA_FIELD_DEF(uint32_t, amaxCompactRows);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2TilingData)
@@ -73,6 +81,7 @@ struct ScatterElementsV2CompileInfo {
     int32_t totalCoreNum = 30;
     uint64_t ubSizePlatForm = 0;
     uint64_t workspaceSize = 0;
+    bool is_regbase = false;
 };
 } // namespace optiling
 

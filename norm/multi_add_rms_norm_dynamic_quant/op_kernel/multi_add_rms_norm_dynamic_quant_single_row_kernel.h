@@ -20,18 +20,13 @@
 
 template <typename T, int TILING_KEY, int BUFFER_NUM = 1>
 class KernelMultiAddRmsNormDynamicQuantSingleRow
-    : public KernelMultiAddRmsNormDynamicQuantBase<T, TILING_KEY, BUFFER_NUM>
-{
+    : public KernelMultiAddRmsNormDynamicQuantBase<T, TILING_KEY, BUFFER_NUM> {
 public:
-    __aicore__ inline KernelMultiAddRmsNormDynamicQuantSingleRow(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
+    __aicore__ inline KernelMultiAddRmsNormDynamicQuantSingleRow(TPipe* pipe) { Ppipe = pipe; }
 
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
-        GM_ADDR y, GM_ADDR outScale1, GM_ADDR outScale2, GM_ADDR workspace,
-        const MultiAddRmsNormDynamicQuantTilingData* tiling)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR y1,
+                                GM_ADDR y2, GM_ADDR x, GM_ADDR y, GM_ADDR outScale1, GM_ADDR outScale2,
+                                GM_ADDR workspace, const MultiAddRmsNormDynamicQuantTilingData* tiling)
     {
         this->InitBaseParams(tiling);
         this->InitInGlobalTensors(x1, x2, gamma, smooth1, smooth2);
@@ -63,8 +58,8 @@ public:
 
         int32_t outLoopCount = this->rowWork / ROW_FACTOR;
         int32_t outLoopTail = this->rowWork % ROW_FACTOR;
-        uint32_t gmOffset = 0;
-        uint32_t gmOffsetReduce = 0;
+        uint64_t gmOffset = 0;
+        uint64_t gmOffsetReduce = 0;
 
         LocalTensor<float> scalesLocalOut;
 
@@ -102,7 +97,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CopyInX1X2AndAddX1X2AndCopyOutX(int32_t gmOffset)
+    __aicore__ inline void CopyInX1X2AndAddX1X2AndCopyOutX(uint64_t gmOffset)
     {
         auto xBufLocal = xBufFp32.Get<float>();
         auto yBufLocal = yBufFp32.Get<float>();
@@ -140,7 +135,7 @@ private:
         yQue.FreeTensor(x);
     }
 
-    __aicore__ inline void CopyOutY(int32_t gmOffset)
+    __aicore__ inline void CopyOutY(uint64_t gmOffset)
     {
         LocalTensor<float> yLocal = xBufFp32.Get<float>();
         LocalTensor<T> yOut = yQue.template AllocTensor<T>();
@@ -155,7 +150,7 @@ private:
         yQue.FreeTensor(y);
     }
 
-    __aicore__ inline void AddSingleRow(int32_t gmOffset)
+    __aicore__ inline void AddSingleRow(uint64_t gmOffset)
     {
         auto x1x2Local = inRowsQue.template DeQue<T>();
         auto x1Local = x1x2Local[0];
@@ -181,7 +176,7 @@ private:
         yQue.FreeTensor(x);
     }
 
-    __aicore__ inline void ComputeRmsNorm(int32_t gmOffset)
+    __aicore__ inline void ComputeRmsNorm(uint64_t gmOffset)
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
@@ -205,7 +200,7 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void ComputeDynamicQuant(int32_t idx, LocalTensor<float>& scalesLocalOut, int32_t gmOffset)
+    __aicore__ inline void ComputeDynamicQuant(int32_t idx, LocalTensor<float>& scalesLocalOut, uint64_t gmOffset)
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
@@ -236,9 +231,8 @@ private:
             PipeBarrier<PIPE_V>();
             Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * yLocalFp32
             PipeBarrier<PIPE_V>();
-            ScaleTensor(
-                yLocalFp32, tmpTensor, scalesLocalOut,
-                idx + ROW_FACTOR); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
+            ScaleTensor(yLocalFp32, tmpTensor, scalesLocalOut,
+                        idx + ROW_FACTOR); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
             PipeBarrier<PIPE_V>();
             inRowsQue.FreeTensor(tmpTensor);
             RoundFloat2Int8(y2Local, yLocalFp32, this->numLastDim);
@@ -247,8 +241,8 @@ private:
             PipeBarrier<PIPE_V>();
             Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth1
             PipeBarrier<PIPE_V>();
-            ScaleTensor(
-                yLocalFp32, xLocalFp32, scalesLocalOut, idx); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
+            ScaleTensor(yLocalFp32, xLocalFp32, scalesLocalOut,
+                        idx); // yLocalFp32 <-- yLocalFp32 / max(abs(yLocalFp32))
             PipeBarrier<PIPE_V>();
             RoundFloat2Int8(y1Local, yLocalFp32, this->numLastDim);
         }
@@ -257,8 +251,8 @@ private:
     }
 
     // srcTensor <- srcTensor / max(abs(srcTensor))
-    __aicore__ inline void ScaleTensor(
-        LocalTensor<float>& srcTensor, LocalTensor<float>& tmpTensor, LocalTensor<float>& scaleTensor, int32_t idx)
+    __aicore__ inline void ScaleTensor(LocalTensor<float>& srcTensor, LocalTensor<float>& tmpTensor,
+                                       LocalTensor<float>& scaleTensor, int32_t idx)
     {
         Abs(tmpTensor, srcTensor, this->numLastDim); // tmpLocal <-- |y * smooth|
         PipeBarrier<PIPE_V>();
@@ -276,7 +270,7 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void CopyOut(int32_t gmOffset)
+    __aicore__ inline void CopyOut(uint64_t gmOffset)
     {
         LocalTensor<int8_t> res12 = yQue.template DeQue<int8_t>();
         auto res1 = res12[0];
@@ -288,7 +282,7 @@ private:
         yQue.FreeTensor(res12);
     }
 
-    __aicore__ inline void CopyOutScale(int32_t gmOffset, int32_t copyInNums)
+    __aicore__ inline void CopyOutScale(uint64_t gmOffset, int32_t copyInNums)
     {
         LocalTensor<float> outScalesLocal = scalesQue.template DeQue<float>();
         LocalTensor<float> outScales1Local = outScalesLocal[0];

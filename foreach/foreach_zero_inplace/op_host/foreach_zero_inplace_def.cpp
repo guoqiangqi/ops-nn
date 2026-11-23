@@ -20,10 +20,16 @@ class ForeachZeroInplace : public OpDef {
 public:
     explicit ForeachZeroInplace(const char* name) : OpDef(name)
     {
-        std::vector<ge::DataType> tensor_dtype_list = {
-            ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT16, ge::DT_BF16};
+        std::vector<ge::DataType> tensor_dtype_list = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT16,
+                                                       ge::DT_BF16};
         std::vector<ge::Format> format_list(tensor_dtype_list.size(), ge::FORMAT_ND);
         this->Input("x")
+            .ParamType(DYNAMIC)
+            .DataType(tensor_dtype_list)
+            .Format(format_list)
+            .UnknownShapeFormat(format_list)
+            .AutoContiguous();
+        this->Output("x")
             .ParamType(DYNAMIC)
             .DataType(tensor_dtype_list)
             .Format(format_list)
@@ -51,6 +57,12 @@ private:
         std::vector<ge::DataType> tensor_dtype_list_kirin = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT16};
         std::vector<ge::Format> format_list_kirin(tensor_dtype_list_kirin.size(), ge::FORMAT_ND);
         config_kirin.Input("x")
+            .ParamType(DYNAMIC)
+            .DataType(tensor_dtype_list_kirin)
+            .Format(format_list_kirin)
+            .UnknownShapeFormat(format_list_kirin)
+            .AutoContiguous();
+        config_kirin.Output("x")
             .ParamType(DYNAMIC)
             .DataType(tensor_dtype_list_kirin)
             .Format(format_list_kirin)

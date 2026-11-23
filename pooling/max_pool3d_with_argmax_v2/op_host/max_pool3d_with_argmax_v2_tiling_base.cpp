@@ -14,6 +14,7 @@
  */
 
 #include "max_pool3d_with_argmax_v2_tiling_base.h"
+#include "op_host/tiling_util.h"
 
 using namespace ge;
 
@@ -29,11 +30,12 @@ const int CEIL_POS = 4;
 const int WS_SYS_SIZE = 16 * 1024 * 1024;
 static const gert::Shape g_vec_1_shape = {1};
 
-static const gert::Shape &EnsureNotScalar(const gert::Shape &inShape) {
-  if (inShape.IsScalar()) {
-    return g_vec_1_shape;
-  }
-  return inShape;
+static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    if (inShape.IsScalar()) {
+        return g_vec_1_shape;
+    }
+    return inShape;
 }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetPlatformInfo()
@@ -42,7 +44,9 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetPlatformInfo()
     if (platformPtr == nullptr) {
         auto compileInfoPtr = reinterpret_cast<const MaxPool3DWithArgmaxV2CompileInfo*>(context_->GetCompileInfo());
         OP_CHECK_IF(
-            compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
+            compileInfoPtr == nullptr,
+            REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                      (std::vector<const char*>{context_->GetNodeName(), "compile info is null"})),
             return ge::GRAPH_FAILED);
         coreNum = compileInfoPtr->coreNum;
 
@@ -55,9 +59,10 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetPlatformInfo()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize = ubSizePlatform;
     }
-    OP_CHECK_IF(
-        coreNum == 0, OP_LOGE(context_->GetNodeName(), "coreNum is 0"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0,
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{context_->GetNodeName(), "coreNum is 0"})),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -65,33 +70,50 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetPlatformInfo()
 ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetShapeAttrsInfo()
 {
     auto inputX = context_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputX);
+    OP_CHECK_IF(
+        inputX == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "x", "required input x shape is missing"),
+        return ge::GRAPH_FAILED);
     auto inputShape = EnsureNotScalar(inputX->GetStorageShape());
     if (inputShape.GetDimNum() != NCDHW_DIMS) {
-        OP_LOGE(
-            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: input shape dim = %zu, should be equal 5",
-            inputShape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(inputShape.GetDimNum()).c_str(),
+                                     std::to_string(NCDHW_DIMS).c_str());
         return ge::GRAPH_FAILED;
     }
 
     auto inputDesc = context_->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
+    OP_CHECK_IF(inputDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "x",
+                                                         "required input x descriptor is missing"),
+                return ge::GRAPH_FAILED);
     dtype = inputDesc->GetDataType();
     if (dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_FLOAT) {
-        OP_LOGE(context_->GetNodeName(), "MaxPool3DWithArgmaxV2: invalid dtype");
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dtype).c_str(),
+                                  "BFLOAT16, FLOAT16 or FLOAT32");
         return ge::GRAPH_FAILED;
     }
 
     auto outX = context_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outX);
+    OP_CHECK_IF(outX == nullptr,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context_->GetNodeName(),
+                                              "outX is null; tiling preparation or calculation cannot continue"})),
+                return ge::GRAPH_FAILED);
     auto outShape = EnsureNotScalar(outX->GetStorageShape());
 
     auto indicesX = context_->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
+    OP_CHECK_IF(indicesX == nullptr,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context_->GetNodeName(),
+                                              "indicesX is null; tiling preparation or calculation cannot continue"})),
+                return ge::GRAPH_FAILED);
     auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
     if (indicesShape != outShape) {
-        OP_LOGE(
-            context_->GetNodeName(), "MaxPool3DWithArgmaxV2: indices shape and values shape are different");
+        std::string shapeMsg = Ops::Base::ToString(indicesShape) + " and " + Ops::Base::ToString(outShape);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "indicesShape and outShape", shapeMsg.c_str(),
+                                               "The shape of indices must be the same as the shape of out");
         return ge::GRAPH_FAILED;
     }
 
@@ -104,74 +126,82 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetShapeAttrsInfo()
         h_dim++;
         w_dim++;
     }
-    inputData.inputShape = {
-        uint64_t(inputShape.GetDim(d_dim)), uint64_t(inputShape.GetDim(h_dim)), uint64_t(inputShape.GetDim(w_dim))};
-    inputData.outShape = {
-        uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)), uint64_t(outShape.GetDim(w_dim))};
+    inputData.inputShape = {uint64_t(inputShape.GetDim(d_dim)), uint64_t(inputShape.GetDim(h_dim)),
+                            uint64_t(inputShape.GetDim(w_dim))};
+    inputData.outShape = {uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)),
+                          uint64_t(outShape.GetDim(w_dim))};
 
     auto runtimeAttrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, runtimeAttrs);
+    OP_CHECK_IF(
+        runtimeAttrs == nullptr,
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{context_->GetNodeName(),
+                                      "runtimeAttrs is null; tiling preparation or calculation cannot continue"})),
+        return ge::GRAPH_FAILED);
 
     const gert::TypedContinuousVector<int64_t>* kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, kernelSize);
-    inputData.kernelSize = {
-        static_cast<uint64_t>(kernelSize->GetData()[D_DIM]), static_cast<uint64_t>(kernelSize->GetData()[H_DIM]),
-        static_cast<uint64_t>(kernelSize->GetData()[W_DIM])};
+    OP_CHECK_IF(kernelSize == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "ksize",
+                                                         "required parameter ksize is missing"),
+                return ge::GRAPH_FAILED);
+    inputData.kernelSize = {static_cast<uint64_t>(kernelSize->GetData()[D_DIM]),
+                            static_cast<uint64_t>(kernelSize->GetData()[H_DIM]),
+                            static_cast<uint64_t>(kernelSize->GetData()[W_DIM])};
 
     const gert::TypedContinuousVector<int64_t>* stride = runtimeAttrs->GetListInt(STRIDE_POS);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, stride);
-    inputData.stride = {
-        static_cast<uint64_t>(stride->GetData()[D_DIM]), static_cast<uint64_t>(stride->GetData()[H_DIM]),
-        static_cast<uint64_t>(stride->GetData()[W_DIM])};
+    OP_CHECK_IF(stride == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "strides",
+                                                         "required parameter strides is missing"),
+                return ge::GRAPH_FAILED);
+    inputData.stride = {static_cast<uint64_t>(stride->GetData()[D_DIM]),
+                        static_cast<uint64_t>(stride->GetData()[H_DIM]),
+                        static_cast<uint64_t>(stride->GetData()[W_DIM])};
 
     const gert::TypedContinuousVector<int64_t>* padding = runtimeAttrs->GetListInt(PADDING_POS);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, padding);
-    inputData.pad = {
-        static_cast<uint64_t>(padding->GetData()[D_DIM]), static_cast<uint64_t>(padding->GetData()[H_DIM]),
-        static_cast<uint64_t>(padding->GetData()[W_DIM])};
+    OP_CHECK_IF(
+        padding == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "pads", "required parameter pads is missing"),
+        return ge::GRAPH_FAILED);
+    inputData.pad = {static_cast<uint64_t>(padding->GetData()[D_DIM]), static_cast<uint64_t>(padding->GetData()[H_DIM]),
+                     static_cast<uint64_t>(padding->GetData()[W_DIM])};
 
     const gert::TypedContinuousVector<int64_t>* dilation = runtimeAttrs->GetListInt(DILATION_POS);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dilation);
-    inputData.dilation = {
-        static_cast<uint64_t>(dilation->GetData()[D_DIM]), static_cast<uint64_t>(dilation->GetData()[H_DIM]),
-        static_cast<uint64_t>(dilation->GetData()[W_DIM])};
+    OP_CHECK_IF(dilation == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dilation",
+                                                         "required parameter dilation is missing"),
+                return ge::GRAPH_FAILED);
+    inputData.dilation = {static_cast<uint64_t>(dilation->GetData()[D_DIM]),
+                          static_cast<uint64_t>(dilation->GetData()[H_DIM]),
+                          static_cast<uint64_t>(dilation->GetData()[W_DIM])};
 
     inputData.ceilMode = *runtimeAttrs->GetAttrPointer<bool>(CEIL_POS);
     return ge::GRAPH_SUCCESS;
 }
 
-bool MaxPool3DWithArgmaxV2BaseTiling::IsCapable()
-{
-    return true;
-}
+bool MaxPool3DWithArgmaxV2BaseTiling::IsCapable() { return true; }
 
-ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::DoOpTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t MaxPool3DWithArgmaxV2BaseTiling::GetTilingKey() const
-{
-    return 0;
-}
+uint64_t MaxPool3DWithArgmaxV2BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
+    OP_CHECK_IF(
+        currentWorkspace == nullptr,
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{context_->GetNodeName(),
+                                      "currentWorkspace is null; tiling preparation or calculation cannot continue"})),
+        return ge::GRAPH_FAILED);
+    const bool isRegbase = context_->GetPlatformInfo() != nullptr && Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
+    currentWorkspace[0] = isRegbase ? 0U : static_cast<size_t>(WS_SYS_SIZE);
 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::PostTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 } // namespace optiling

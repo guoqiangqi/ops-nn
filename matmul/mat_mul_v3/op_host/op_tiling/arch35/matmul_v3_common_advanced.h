@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /* !
  * \file matmul_v3_common_advanced.h
  * \brief
@@ -26,7 +25,10 @@ constexpr uint64_t DB_SIZE = 2UL;
 constexpr uint64_t DB_OFF_SIZE = 1UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
+constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
+constexpr uint64_t BASIC_BLOCK_SIZE_8 = 8UL;
+constexpr uint64_t FP32_MN_SHAPE_THRESHOLD = 65536UL; // 256 * 256
 constexpr uint64_t BASIC_BLOCK_SIZE_64 = 64UL;
 constexpr uint64_t BASIC_BLOCK_K_512_BYTE = 512UL;
 constexpr uint64_t BASIC_BLOCK_K_256_BYTE = 256UL;
@@ -51,13 +53,24 @@ constexpr uint64_t INIT_SPLIT_CNT = 1UL;
 constexpr uint64_t INIT_SPLIT_VALUE = 0UL;
 constexpr uint64_t ALIGN_128 = 128UL;
 constexpr uint64_t L1_SINGLE_SIZE_LIMIT = 48 * 1024UL;
-constexpr uint64_t THOUSAND_NUM = 1000;
-constexpr uint64_t KB_SIZE = 1024;
-constexpr uint64_t MIN_TATL_BLOCK_SIZE = 1024;
+constexpr uint64_t THOUSAND_NUM = 1000UL;
+constexpr uint64_t KB_SIZE = 1024UL;
+constexpr uint64_t MIN_TATL_BLOCK_SIZE = 4096UL;
+constexpr double CUBE_BOUND_RATIO_DAV_3510 = 0.85;
+constexpr double CUBE_BOUND_RATIO_DAV_9201 = 0.95;
+constexpr double EPSILON = 1e-9;
+constexpr uint64_t FP32_SPLIT_K_BASE_FACTOR = 3UL;
+constexpr double TIME_CONVERT_UNIT = 1000;
+constexpr int64_t FP32_K_SWITCH_BASE = 268435456; // 1024 * 32 * 8192
+constexpr uint64_t FP32_SPLIT_K_BASE1 = 1024UL;
+constexpr uint64_t FP32_SPLIT_K_BASE2 = 8192UL;
+constexpr uint64_t FP32_MIN_BASE_BLOCK = 64UL;
 
 struct BatchMatMulV3RunInfo {
     uint64_t iterBatch = 0UL;
     uint64_t batchOutNum = 1UL;
+    uint32_t broadcastAxisA = 4UL;
+    uint32_t broadcastAxisB = 4UL;
 };
 
 struct MatMulV3BatchInfo {
@@ -77,10 +90,11 @@ struct MatMulV3BatchInfo {
     uint64_t batchC2 = 1UL;
     uint64_t batchC3 = 1UL;
     uint64_t batchBias = 1UL;
+    bool biasWithBatch = false; // bias has batch-axis, should not merge batch into M axis
 };
 
 struct MatMulV3Args {
-    const char *opName = nullptr;
+    const char* opName = nullptr;
     bool isATrans = false;
     bool isBTrans = false;
     bool isHf32 = false;
@@ -105,7 +119,8 @@ struct MatMulV3Args {
     uint64_t batchX3 = 1UL;
     bool hasX3Input = false;
     bool isForceGrpAccForFp32 = false;
-    MatMulV3BatchInfo *batchInfo = nullptr;
+    bool isAvoidTensorApi = false;
+    MatMulV3BatchInfo* batchInfo = nullptr;
 };
 
 struct MatMulV3TailInfo {
@@ -140,7 +155,6 @@ struct MatMulV3ToMulInfo {
     uint64_t baseK = 1UL;
     uint64_t tailK = 1UL;
     uint64_t loopK = 1UL;
-    uint64_t loopM = 1UL;
     bool dataCopyMode = false;
 };
 
@@ -149,9 +163,13 @@ struct MatMulV3RunInfo {
     uint64_t singleCoreM = 1UL;
     uint64_t singleCoreN = 1UL;
     uint64_t singleCoreK = 1UL;
+    uint64_t splitKBase = 1UL;
     uint64_t baseM = 1UL;
     uint64_t baseN = 1UL;
     uint64_t baseK = 1UL;
+    // basic模板L1内M/N轴切分值，baseM/baseN计算完成后同步；0表示模板未使能，tiling下发时按baseM/baseN推算
+    uint64_t mL1 = 0UL;
+    uint64_t nL1 = 0UL;
     uint64_t stepKa = 1UL;
     uint64_t stepKb = 1UL;
     uint64_t depthA1 = 1UL;
@@ -166,13 +184,14 @@ struct MatMulV3RunInfo {
     uint64_t l1BufferNum = 2UL;
     uint64_t mBaseTailSplitCnt = 1UL;
     uint64_t nBaseTailSplitCnt = 1UL;
-    double defaultBalance = 0.0;    // 默认负载均衡率
-    double redundantData = 0.0;    // 默认重复搬运量
+    double defaultBalance = 0.0; // 默认负载均衡率
+    double redundantData = 0.0;  // 默认重复搬运量
     uint64_t totalDataAmount = 1UL;
-    uint64_t mergeBatchAL1 = 1UL; 
-    uint64_t mergeBatchBL1 = 1UL; 
+    uint64_t mergeBatchAL1 = 1UL;
+    uint64_t mergeBatchBL1 = 1UL;
     uint64_t mergeBatchL0 = 1UL;
     bool needNdDma = false;
+    bool splitM = false;
     double cubeBoundParam = 0.0;
     double cubeBoundEdge = 0.0;
     MatMulV3TailInfo tailInfo;
@@ -181,6 +200,5 @@ struct MatMulV3RunInfo {
     BatchMatMulV3ToMulInfo bmmToMulInfo;
     MatMulV3ToMulInfo mmToMulInfo;
 };
-}
-}
-
+} // namespace matmul_v3_advanced
+} // namespace optiling

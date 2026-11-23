@@ -1,25 +1,33 @@
 # aclnnThresholdBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/threshold_grad_v2_d)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：完成[aclnnThreshold](../../threshold/docs/aclnnThreshold&aclnnInplaceThreshold.md)的反向。
+- 接口功能：完成[aclnnThreshold](../../threshold_v2/docs/aclnnThreshold&aclnnInplaceThreshold.md)的反向。
 - 计算公式：
 
   $$
-  output = 
+  output =
   \begin{cases}
   gradOutput(i) & \text{if } self(i) > threshold \\
   0 & \text{otherwise}
@@ -28,7 +36,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnThresholdBackwardGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnThresholdBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnThresholdBackwardGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnThresholdBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(
@@ -78,7 +86,7 @@ aclnnStatus aclnnThresholdBackward(
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的gradOutput。</td>
-      <td><ul><li>支持空Tensor。</li><li>dtype需要与self保持一致。</li><li>shape需要与self满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系</a>。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>dtype需要与self保持一致。</li><li>shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li></ul></td>
       <td>FLOAT、BFLOAT16、FLOAT16、INT32、INT8、UINT8、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -88,7 +96,7 @@ aclnnStatus aclnnThresholdBackward(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的self。</td>
-      <td>数据类型与gradOutput的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md" target="_blank">互推导关系</a>）。</td>
+      <td>数据类型与gradOutput的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
       <td>FLOAT、BFLOAT16、FLOAT16、INT32、INT8、UINT8、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -98,13 +106,13 @@ aclnnStatus aclnnThresholdBackward(
       <td>threshold（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的threshold。</td>
-      <td><ul><li>支持空Tensor。</li><li>dtype需要与gradOutput保持一致。</li><li>shape需要与gradOutput满足<a href="../../../docs/zh/context/broadcast关系.md" target="_blank">broadcast关系。</a></li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>dtype需要与gradOutput保持一致。</li><li>shape需要与gradOutput满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li></ul></td>
       <td>FLOAT、BFLOAT16、FLOAT16、INT32、INT8、UINT8、INT64</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
-    
+
     <tr>
       <td>out（aclTensor*）</td>
       <td>输出</td>
@@ -137,14 +145,17 @@ aclnnStatus aclnnThresholdBackward(
     </tr>
   </tbody>
   </table>
-  
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持INT64数据类型。
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：不支持BFLOAT16、INT64数据类型。
-    - <term>Ascend 950PR/Ascend 950DT</term>：仅取值为0.0时，支持本产品。
+
+    <!-- npu="A3,910b" id7 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：不支持INT64数据类型。
+    <!-- end id7 -->
+    <!-- npu="910,310p" id8 -->
+    - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：不支持BFLOAT16、INT64数据类型。
+    <!-- end id8 -->
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -167,8 +178,8 @@ aclnnStatus aclnnThresholdBackward(
       <td>传入的gradOutput或self是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>gradOutput或self的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -220,7 +231,7 @@ aclnnStatus aclnnThresholdBackward(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -229,7 +240,7 @@ aclnnStatus aclnnThresholdBackward(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>

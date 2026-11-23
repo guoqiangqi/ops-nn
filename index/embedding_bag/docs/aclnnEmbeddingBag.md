@@ -2,27 +2,39 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：根据indices从weight中获得一组被聚合的数，然后根据offsets的偏移和mode指定的聚合模式对获取的数进行max、sum、mean聚合。其余参数则更细化了计算过程的控制。
 - shape推导公式：
   假设输入weight的shape为(numWeight, embeddingDim)，indices的shape为(bagIndices)，offsets的shape为(bagOffsets)。
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：
-    
+
+  <!-- npu="A3,910b,910,310p" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：
+
     - 当mode为sum模式：
 
     ```bash
     output的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
-    offset2bag的shape 为 (bagIndices,)
+    offset2bag的shape为(bagIndices,)
     bagSize的shape为includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
     maxIndices的shape为includeLastOffset ? (bagOffsets - 1) : (bagOffsets,)
     ```
@@ -45,8 +57,10 @@
     maxIndices的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
     ```
 
-  - <term>Ascend 950PR/Ascend 950DT</term>：
-    
+  <!-- end id7 -->
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+
     - 当mode为sum模式：
 
     ```bash
@@ -61,22 +75,24 @@
     ```bash
     output的shape为includeLastOffset? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
     offset2bag的shape为(bagIndices,)
-    bagSize的shape为bagOffsets
+    bagSize的shape为(bagOffsets,)
     maxIndices的shape为(0,)
     ```
 
     - 当mode为max模式：
-    
+
     ```bash
     output的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
     offset2bag的shape为(bagIndices,)
     bagSize的shape为(bagOffsets,)
     maxIndices的shape为includeLastOffset ? (bagOffsets - 1, embeddingDim) : (bagOffsets, embeddingDim)
     ```
+
+  <!-- end id8 -->
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnEmbeddingBagGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEmbeddingBag”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnEmbeddingBagGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEmbeddingBag”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(
@@ -146,7 +162,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>输入</td>
         <td>包含索引的张量，指定要从weight中提取哪些词的嵌入向量。</td>
         <td>-</td>
-        <td>INT32、INT64</td>
+        <td>INT32、INT64、INT16、INT8、UINT8</td>
         <td>ND</td>
         <td>0-2</td>
         <td>√</td>
@@ -155,8 +171,8 @@ aclnnStatus aclnnEmbeddingBag(
         <td>offsets</td>
         <td>输入</td>
         <td>用于将indices分割成多个bag的偏移量张量。</td>
-        <td>-</td>
-        <td>INT32、INT64</td>
+        <td>元素需按升序排列。</td>
+        <td>INT32、INT64、INT16、INT8、UINT8</td>
         <td>-</td>
         <td>0-1</td>
         <td>-</td>
@@ -282,12 +298,16 @@ aclnnStatus aclnnEmbeddingBag(
         <td>-</td>
       </tr>
     </tbody></table>
-  
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>： indices仅支持0-1维，perSampleWeights仅支持1维且在除sum模式外的其他模式必须为nullptr 。
+
+  <!-- npu="A3,910b,910,310p" id9 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>： indices仅支持0-1维，perSampleWeights仅支持1维且在除sum模式外的其他模式必须为nullptr 。
+  - indices和offsets的数据类型至少一个为INT32或INT64；当数据类型为INT16、INT8、UINT8时，接口内部会转换为INT32进行计算。
+
+  <!-- end id9 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -306,7 +326,7 @@ aclnnStatus aclnnEmbeddingBag(
       <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的 weight、indices、offsets、output、offset2bag、bagSize、maxIndices是空指针。</td>
+      <td>传入的weight、indices、offsets、output、offset2bag、bagSize、maxIndices是空指针。</td>
       </tr>
       <tr>
       <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
@@ -323,7 +343,7 @@ aclnnStatus aclnnEmbeddingBag(
       <td>indices和offsets的数据类型都不是INT32或INT64。</td>
       </tr>
       <tr>
-      <td>perSampleWeights在传入非nullptr的情况下，数据类型与weight不一致, perSampleWeights不是1维，perSampleWeights元素数量与indices不相等, 在非sum模式下，perSampleWeights不是nullptr。</td>
+      <td>perSampleWeights在传入非nullptr的情况下，数据类型与weight不一致, perSampleWeights不是1维，perSampleWeights元素数量与indices不相等,在非sum模式下，perSampleWeights不是nullptr。</td>
       </tr>
       <tr>
       <td>output数据类型与weight不一致,shape与定义不符。</td>
@@ -375,7 +395,7 @@ aclnnStatus aclnnEmbeddingBag(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -386,7 +406,7 @@ aclnnStatus aclnnEmbeddingBag(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -449,7 +469,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -532,7 +552,7 @@ int main() {
   bool includeLastOffset = false;
   int64_t paddingIdx = 1;
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnEmbeddingBag第一段接口
@@ -549,7 +569,7 @@ int main() {
   ret = aclnnEmbeddingBag(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnEmbeddingBag failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -600,7 +620,7 @@ int main() {
   aclDestroyTensor(bagSize);
   aclDestroyTensor(maxIndices);
 
-  // 7. 释放device资源, 需要根据具体API的接口定义修改
+  // 7. 释放device资源,需要根据具体API的接口定义修改
   aclrtFree(weightDeviceAddr);
   aclrtFree(indicesDeviceAddr);
   aclrtFree(offsetsDeviceAddr);

@@ -25,6 +25,7 @@
 #include "../op_graph/clipped_swiglu_proto.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -45,16 +46,14 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(ClippedSwiglu, ClippedSwigluTilingData)
 
 struct ClippedSwigluCompileInfo {
-  uint64_t coreNum = 0;
-  uint64_t ubSize = 0;
+    uint64_t coreNum = 0;
+    uint64_t ubSize = 0;
 };
 
 class ClippedSwigluTiling : public TilingBaseClass {
 public:
-    explicit ClippedSwigluTiling(gert::TilingContext* tilingContext) : TilingBaseClass(tilingContext)
-    {}
-    ~ClippedSwigluTiling() override
-    {}
+    explicit ClippedSwigluTiling(gert::TilingContext* tilingContext) : TilingBaseClass(tilingContext) {}
+    ~ClippedSwigluTiling() override {}
 
 protected:
     bool IsCapable() override;
@@ -68,6 +67,8 @@ protected:
     void DumpTilingInfo() override;
     ge::graphStatus GetShapeAttrsInfoInner();
     ge::graphStatus CheckAndGetXAndAttrs();
+    void ParseAttrs(const gert::RuntimeAttrs* attrs);
+    void MergeXToTwoDims(const gert::Shape& inputShapeX);
     ge::graphStatus CheckAndGetGroupIndex();
     ge::graphStatus CheckAndGetAttrs();
     ge::graphStatus CheckY();
@@ -91,9 +92,11 @@ private:
     float gluLimit_ = 0.0;
     float gluAlpha_ = 0.0;
     float gluBias_ = 0.0;
-    int64_t ubMaxPair_ = 0;// UB最多可以处理的元素pair数
+    int64_t ubMaxPair_ = 0; // UB最多可以处理的元素pair数
     int64_t groupNum_ = 0;
 };
+
+ge::graphStatus Tiling4ClippedSwigluArch35(gert::TilingContext* context);
 
 } // namespace optiling
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_CLIPPED_SWIGLU_H_

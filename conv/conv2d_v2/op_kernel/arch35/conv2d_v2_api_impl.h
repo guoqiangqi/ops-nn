@@ -16,7 +16,7 @@
 #ifndef CONV2D_V2_API_IMPL_H
 #define CONV2D_V2_API_IMPL_H
 
-#include "../../common/arch35/conv_framework_util.h"
+#include "../../common/arch35/conv_framework_util_arch35.h"
 #include "conv2d_v2_common_func.h"
 #include "conv2d_v2_config.h"
 #include "conv2d_v2_util.h"
@@ -25,7 +25,7 @@ namespace conv2d {
 using namespace AscendC;
 using namespace conv;
 
-template<typename Intf, class Config>
+template <typename Intf, class Config>
 struct Conv2dApiImpl {
 public:
     using ConvParam = typename Config::ConvParam;
@@ -37,14 +37,10 @@ public:
     CONV_REG_IMPL(Config, Conv2dFunc, Init);
     CONV_REG_IMPL(Config, ConvFunc, SetFmap);
     CONV_REG_IMPL(Config, ConvFunc, SetWeight);
+    CONV_REG_IMPL(Config, ConvFunc, SetWeight5HD);
     CONV_REG_IMPL(Config, ConvFunc, SetBias);
     CONV_REG_IMPL(Config, ConvFunc, SetScale);
     CONV_REG_IMPL(Config, ConvFunc, SetFixpipeParams);
-    CONV_REG_IMPL(Config, Conv2dFunc, SetOrgBatch);
-    CONV_REG_IMPL(Config, Conv2dFunc, SetOrgFmapShape);
-    CONV_REG_IMPL(Config, Conv2dFunc, SetOrgWeightShape);
-    CONV_REG_IMPL(Config, Conv2dFunc, SetOrgOutputShape);
-    CONV_REG_IMPL(Config, Conv2dFunc, SetSingleFmapShape);
     CONV_REG_IMPL(Config, Conv2dFunc, SetSingleOutputShape);
     CONV_REG_IMPL(Config, Conv2dFunc, SetOptGroupParams);
     CONV_REG_IMPL(Config, Conv2dFunc, SetFmapStartPosition);
@@ -57,37 +53,41 @@ public:
     CONV_REG_IMPL(Config, ConvFunc, GetTensorC);
     CONV_REG_IMPL(Config, ConvFunc, End);
 
-    struct ContextData: public Config::ContextData {
+    struct ContextData : public Config::ContextData {
         __aicore__ inline ContextData(){};
 
         const Conv2DTilingData* convTilingData;
 
         // Using Conditional<flag, type1, type2>::type to select M or HW, if flag=true, type=type1, else type=type2
-        using LoadAL1MModeTools = typename Conditional<Intf::isInnerBatchFlag,
-            Conv2dFunc::LoadAL1ToolsInnerBatch<Intf>, Conv2dFunc::LoadAL1ToolsMMode<Intf>>::type;
-        using LoadAL1Tools = typename Conditional<
-            ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE),
-            LoadAL1MModeTools, Conv2dFunc::LoadAL1ToolsHWMode<Intf>>::type;
+        using LoadAL1MModeTools = typename Conditional<Intf::isInnerBatchFlag, Conv2dFunc::LoadAL1ToolsInnerBatch<Intf>,
+                                                       Conv2dFunc::LoadAL1ToolsMMode<Intf>>::type;
+        using LoadAL1Tools = typename Conditional<ConvParam::outputOrder ==
+                                                      static_cast<int8_t>(ConvOutputOrder::M_MODE),
+                                                  LoadAL1MModeTools, Conv2dFunc::LoadAL1ToolsHWMode<Intf>>::type;
         using LoadAL0Tools = typename Conditional<
-            ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE),
-            ConvFunc::LoadAL0ToolsMMode<Intf>, ConvFunc::LoadAL0ToolsHWMode<Intf>>::type;
-        using CopyOutTools = typename Conditional<
-            ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE),
-            ConvFunc::CopyOutToolsMMode<Intf, typename Intf::OutputT>,
-            ConvFunc::CopyOutToolsHWMode<Intf, typename Intf::OutputT>>::type;
-        // extend conv2d exist dual ouputs
+            ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE), ConvFunc::LoadAL0ToolsMMode<Intf>,
+            ConvFunc::LoadAL0ToolsHWMode<Intf>>::type;
+        using CopyOutTools = typename Conditional<ConvParam::outputOrder ==
+                                                      static_cast<int8_t>(ConvOutputOrder::M_MODE),
+                                                  ConvFunc::CopyOutToolsMMode<Intf, typename Intf::OutputT>,
+                                                  ConvFunc::CopyOutToolsHWMode<Intf, typename Intf::OutputT>>::type;
+        // extend conv2d exist dual outputs
         using CopyOutTools1 = typename Conditional<
             ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE),
             ConvFunc::CopyOutToolsMMode<Intf, typename Intf::Output1T, 1>,
             ConvFunc::CopyOutToolsHWMode<Intf, typename Intf::Output1T, 1>>::type;
-        using LoadBL1Tools = typename Conditional<
-            Config::WEIGHT_NZ_FLAG, Conv2dFunc::LoadBL1FZTools<Intf>, Conv2dFunc::LoadBL1Tools<Intf>>::type;
+        using LoadBL1Tools = typename Conditional<Config::WEIGHT_NZ_FLAG, ConvFunc::LoadBL1FZTools<Intf>,
+                                                  Conv2dFunc::LoadBL1Tools<Intf>>::type;
 
         LoadAL1Tools loadAl1Ins;
         LoadBL1Tools loadBL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::BiasT> loadBiasL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::ScaleT> loadScaleL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::ReluWeightT> loadReluWeightL1Ins;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        ConvFunc::LoadChannelWiseFBTools<Intf, typename Config::ScaleT> loadScaleFBIns;
+        ConvFunc::LoadChannelWiseFBTools<Intf, typename Config::ReluWeightT> loadReluWeightFBIns;
+#endif
         LoadAL0Tools loadAL0Ins;
         ConvFunc::LoadBL0Tools<Intf> loadBL0Ins;
         ConvFunc::LoadBiasBtTools<Intf, typename Config::BiasT, typename Config::L0cT> loadBiasBTIns;
@@ -96,8 +96,9 @@ public:
         CopyOutTools1 copyOutIns1;
 
         // normal: <A1, 1>, <B1, 1>; preload: <A1, 2>, <B1, 2>
-        TQue<QuePosition::A1, static_cast<int8_t>(Intf::kPreLoadAFlag ||
-            Intf::kPreLoadABFlag || Intf::groupOptPreloadFlag) + 1> queueAL1; // AL1
+        TQue<QuePosition::A1,
+             static_cast<int8_t>(Intf::kPreLoadAFlag || Intf::kPreLoadABFlag || Intf::groupOptPreloadFlag) + 1>
+            queueAL1;                                                                                         // AL1
         TQue<QuePosition::B1, static_cast<int8_t>(Intf::kPreLoadBFlag || Intf::kPreLoadABFlag) + 1> queueBL1; // BL1
 
         // Used in opt group mode(groups > 1)
@@ -112,7 +113,7 @@ public:
         Conv2dFunc::C04LoadUB2L1Tools<Intf> c04LoadUB2L1Tools;
         Conv2dFunc::C04ProcessTools<Intf> c04ProcessTools;
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5102)
+#if !defined(__DAV_35_FAMILY__)
         // Used in weight ub trans mode
         Conv2dFunc::WeightLoadGM2UBTools<Intf> weightUbLoadGM2UBTools;
         Conv2dFunc::WeightND2NZTools<Intf> weightUbTransND2NZTools;
@@ -127,6 +128,10 @@ public:
         TBuf<TPosition::A1> aL1TBuf;
         TBuf<TPosition::VECIN> ubBuf;
         LocalTensor<typename Intf::FmapT> img2ColTensor;
+#endif
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        Conv2dFunc::Weight5HDProcessTools<Intf> weight5HDProcessTools;
 #endif
 
         uint16_t aL1LoadTimes = 0;
@@ -190,9 +195,9 @@ public:
     };
 
     struct ImplDataType {
-        __aicore__ inline ImplDataType() {};
+        __aicore__ inline ImplDataType(){};
     };
 };
-}  // namespace conv2d
+} // namespace conv2d
 
 #endif // CONV2D_V2_API_IMPL_H

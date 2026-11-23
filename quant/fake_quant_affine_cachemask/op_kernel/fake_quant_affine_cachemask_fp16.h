@@ -21,21 +21,18 @@ using namespace AscendC;
 using namespace std;
 
 template <typename yType>
-class FakeQuantAffineCachemaskFp16 : public FakeQuantAffineCachemaskBase<yType>
-{
+class FakeQuantAffineCachemaskFp16 : public FakeQuantAffineCachemaskBase<yType> {
 public:
-    __aicore__ inline FakeQuantAffineCachemaskFp16()
-    {}
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR scale, GM_ADDR zero_point, GM_ADDR y, GM_ADDR mask,
-        const FakeQuantAffineCachemaskTilingData* tilingData)
+    __aicore__ inline FakeQuantAffineCachemaskFp16() {}
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR zero_point, GM_ADDR y, GM_ADDR mask,
+                                const FakeQuantAffineCachemaskTilingData* tilingData)
     {
         this->BaseMemberDataInit(tilingData);
 
         xGm.SetGlobalBuffer(reinterpret_cast<__gm__ yType*>(x) + this->offset, this->blockLength);
         scaleGm.SetGlobalBuffer(reinterpret_cast<__gm__ yType*>(scale) + this->scaleOffset, this->circleNum);
-        zeroGm.SetGlobalBuffer(
-            reinterpret_cast<__gm__ DTYPE_ZERO_POINT*>(zero_point) + this->scaleOffset, this->circleNum);
+        zeroGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_ZERO_POINT*>(zero_point) + this->scaleOffset,
+                               this->circleNum);
         yGm.SetGlobalBuffer(reinterpret_cast<__gm__ yType*>(y) + this->offset, this->blockLength);
         maskGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(mask) + this->offset, this->blockLength);
 
@@ -58,15 +55,14 @@ public:
 
     __aicore__ inline void Process()
     {
-        this->CommonBufferGet(
-            infBuf, zeroBuf, oneBuf, quantMinQueueBuf, quantMaxQueueBuf, infTensor, zeroTensor, oneTensor,
-            quantMinTensor, quantMaxTensor, this->tileLength);
+        this->CommonBufferGet(infBuf, zeroBuf, oneBuf, quantMinQueueBuf, quantMaxQueueBuf, infTensor, zeroTensor,
+                              oneTensor, quantMinTensor, quantMaxTensor, this->tileLength);
         for (uint32_t i = 0; i < this->circleNum; i++) {
             scaleValue = static_cast<float>(scaleGm.GetValue(i));
             zeroPointValue = zeroGm.GetValue(i);
 
             uint32_t dataOffset = this->calcLength * i;
-            for (uint32_t j = 0; j < this->tileNum; j++) {
+            for (uint32_t j = 0; j < this->tileNum - 1; j++) {
                 uint32_t calcOffset = dataOffset + j * this->tileLength;
                 repeatTimes = (this->tileLength + this->mask - 1) / this->mask;
                 this->CommonCopyIn(inQueueData, xGm, calcOffset, this->tileLength);
@@ -77,15 +73,13 @@ public:
                 PipeBarrier<PIPE_ALL>();
             }
 
-            if (this->lastTileLength > 0) {
-                uint32_t calcOffset = dataOffset + this->tileNum * this->tileLength;
-                repeatTimes = (this->lastTileLength + this->mask - 1) / this->mask;
-                this->CommonCopyIn(inQueueData, xGm, calcOffset, this->lastActulTileLength);
-                PipeBarrier<PIPE_ALL>();
-                Compute(this->tileLength);
-                PipeBarrier<PIPE_ALL>();
-                this->CommonCopyOut(outQueueOut, outQueueMask, yGm, maskGm, calcOffset, this->lastActulTileLength);
-            }
+            uint32_t calcOffset = dataOffset + (this->tileNum - 1) * this->tileLength;
+            repeatTimes = (this->lastActulTileLength + this->mask - 1) / this->mask;
+            this->CommonCopyIn(inQueueData, xGm, calcOffset, this->lastActulTileLength);
+            PipeBarrier<PIPE_ALL>();
+            Compute(this->tileLength);
+            PipeBarrier<PIPE_ALL>();
+            this->CommonCopyOut(outQueueOut, outQueueMask, yGm, maskGm, calcOffset, this->lastActulTileLength);
         }
     }
 
@@ -109,38 +103,37 @@ private:
             Cast(curInt32Temp, curTemp, RoundMode::CAST_RINT, calCount);
             Cast(curTemp, curInt32Temp, RoundMode::CAST_NONE, calCount);
             Adds(curTemp, curTemp, static_cast<float>(zeroPointValue), calCount);
-            Cast(curHf16Temp, curTemp, RoundMode::CAST_RINT, calCount);
         } else {
             // tmp = lrintf(x / scale + zero_point)
             Adds(curTemp, curTemp, static_cast<float>(zeroPointValue), calCount);
             Cast(curInt32Temp, curTemp, RoundMode::CAST_RINT, calCount);
             Cast(curTemp, curInt32Temp, RoundMode::CAST_NONE, calCount);
-            Cast(curHf16Temp, curTemp, RoundMode::CAST_RINT, calCount);
         }
         PipeBarrier<PIPE_ALL>();
 
         // maskTemp = (round(tmp) >= quant_min) & (round(tmp) <= quant_max)
-        Compare(maskTemp, curHf16Temp, quantMinTensor, CMPMODE::GE, calCount);
+        CompareScalar(maskTemp, curTemp, static_cast<float>(this->quantMin), CMPMODE::GE, calCount);
         BinaryRepeatParams repeatParams = {1, 1, 1, 8, 8, 8};
-        Select(
-            selectTemp, maskTemp, oneTensor, zeroTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->mask, repeatTimes,
-            repeatParams);
-        Compare(maskTemp, curHf16Temp, quantMaxTensor, CMPMODE::LE, calCount);
-        Select(
-            curHf16Temp, maskTemp, oneTensor, zeroTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->mask, repeatTimes,
-            repeatParams);
+        Select(selectTemp, maskTemp, oneTensor, zeroTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->mask, repeatTimes,
+               repeatParams);
+        CompareScalar(maskTemp, curTemp, static_cast<float>(this->quantMax), CMPMODE::LE, calCount);
+        Select(curHf16Temp, maskTemp, oneTensor, zeroTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->mask, repeatTimes,
+               repeatParams);
         Mul(curHf16Temp, selectTemp, curHf16Temp, calCount);
-        Cast(maskLocal, curHf16Temp, RoundMode::CAST_RINT, calCount);
+        // NaN is not in range, even though its qval may have been rounded to 0 above.
+        Compare(maskTemp, xLocal, xLocal, CMPMODE::EQ, calCount);
+        Select(selectTemp, maskTemp, curHf16Temp, static_cast<yType>(0.0f), SELMODE::VSEL_TENSOR_SCALAR_MODE,
+               this->mask, repeatTimes, repeatParams);
+        Cast(maskLocal, selectTemp, RoundMode::CAST_RINT, calCount);
 
         // output = (Mins(Maxs(tmp, quant_min), quant_max) - zero_point) * scale
         Cast(curInt32Temp, curTemp, RoundMode::CAST_RINT, calCount);
         Maxs(curInt32Temp, curInt32Temp, static_cast<int32_t>(this->quantMin), calCount);
         Mins(curInt32Temp, curInt32Temp, static_cast<int32_t>(this->quantMax), calCount);
         Cast(curTemp, curInt32Temp, RoundMode::CAST_ROUND, calCount);
-        Compare(maskTemp, xLocal, xLocal, CMPMODE::EQ, calCount);
-        Select(
-            curTemp, maskTemp, curTemp, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE,
-            this->mask, repeatTimes, repeatParams);
+        // PyTorch semantics: NaN is clamped to quant_min instead of being propagated.
+        Select(curTemp, maskTemp, curTemp, static_cast<float>(this->quantMin), SELMODE::VSEL_TENSOR_SCALAR_MODE,
+               this->mask, repeatTimes, repeatParams);
         Adds(curTemp, curTemp, static_cast<float>(-1 * static_cast<float>(zeroPointValue)), calCount);
         Muls(curTemp, curTemp, static_cast<float>(scaleValue), calCount);
         Cast(yLocal, curTemp, RoundMode::CAST_RINT, calCount);

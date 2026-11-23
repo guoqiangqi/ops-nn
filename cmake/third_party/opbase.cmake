@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPBASE_TAG_ID 4eef729541e1b7c12584ca1f5eeec81a0468f844)
+set(OPBASE_TAG_ID 67c9a43c06d630547ce6ab8e239858a120284e4d)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../../ops-base")
   get_filename_component(OPBASE_SOURCE_PATH
@@ -44,10 +44,16 @@ else()
 
   set(OPBASE_SOURCE_PATH ${CANN_3RD_LIB_PATH}/opbase)
 
-  if(EXISTS ${OPBASE_SOURCE_PATH}/include)
-    file(REMOVE_RECURSE ${OPBASE_SOURCE_PATH}/include)
-  endif()
   if(EXISTS ${OPBASE_SOURCE_PATH}/aicpu_common)
     file(REMOVE_RECURSE ${OPBASE_SOURCE_PATH}/aicpu_common)
+  endif()
+  if(EXISTS ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/log)
+    file(REMOVE_RECURSE ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/log)
+  endif()
+  if(EXISTS ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_host)
+    file(REMOVE_RECURSE ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_host)
+  endif()
+  if(EXISTS ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel)
+    file(REMOVE_RECURSE ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel)
   endif()
 endif()

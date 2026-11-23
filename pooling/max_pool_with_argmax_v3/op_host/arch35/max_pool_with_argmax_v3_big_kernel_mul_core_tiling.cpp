@@ -38,8 +38,7 @@ static constexpr uint32_t WS_SYS_SIZE = 16 * 1024 * 1024;
 static constexpr uint32_t BATCH_MODE = 1;
 using namespace AscendC;
 
-namespace optiling
-{
+namespace optiling {
 
 bool MaxPoolWithArgmaxV3BigKernelMulCoreTiling::IsCapable()
 {
@@ -90,8 +89,8 @@ uint64_t MaxPoolWithArgmaxV3BigKernelMulCoreTiling::GetTilingKey() const
 
 void MaxPoolWithArgmaxV3BigKernelMulCoreTiling::DoUBTiling()
 {
-    maxCountLength =
-        (ubSize - TRIPPLE * MAX_VALUE_BUFFER_LENGTH - DOUBLE * MAX_INDEX_BUFFER_LENGTH) * MASK_RATIO / UB_CONST;
+    maxCountLength = (ubSize - TRIPPLE * MAX_VALUE_BUFFER_LENGTH - DOUBLE * MAX_INDEX_BUFFER_LENGTH) * MASK_RATIO /
+                     UB_CONST;
     maxCountLength = maxCountLength / ALIGN_VALUE * ALIGN_VALUE;
     coreNums = totalIdx;
     uint64_t coreNumRatio = coreNum / coreNums;
@@ -147,6 +146,7 @@ ge::graphStatus MaxPoolWithArgmaxV3BigKernelMulCoreTiling::DoOpTiling()
 }
 ge::graphStatus MaxPoolWithArgmaxV3BigKernelMulCoreTiling::GetWorkspaceSize()
 {
+    // Process() 调用无参 SyncAll() 需要系统区，业务区也从 workspace 原始地址绑定，二者均保留。
     auto sysWorkspace = WS_SYS_SIZE + VALUE_WORKSPACE_SIZE + INDEX_WORKSPACE_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
@@ -191,4 +191,4 @@ void MaxPoolWithArgmaxV3BigKernelMulCoreTiling::DumpTilingInfo()
 
 REGISTER_OPS_TILING_TEMPLATE(MaxPoolWithArgmaxV3, MaxPoolWithArgmaxV3BigKernelMulCoreTiling, 4);
 
-}  // namespace optiling
+} // namespace optiling

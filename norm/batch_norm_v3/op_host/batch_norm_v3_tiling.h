@@ -26,10 +26,43 @@
 #include "op_host/tiling_base.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace Ops::NN::Optiling;
 
 namespace optiling {
+constexpr int64_t BATCH_NORM_V3_BINARY_ADD_COEF = 2;
+constexpr int64_t BATCH_NORM_V3_BINARY_ADD_COEF_FOUR = 4;
+
+inline int64_t GetBatchNormV3BinaryQuotient(int64_t factor, int64_t threshold)
+{
+    int64_t binaryQuotient = threshold;
+    while (binaryQuotient < factor) {
+        binaryQuotient *= BATCH_NORM_V3_BINARY_ADD_COEF;
+    }
+    return binaryQuotient / BATCH_NORM_V3_BINARY_ADD_COEF;
+}
+
+inline bool GetBatchNormV3BinaryAddParam(const int64_t binaryAddNum, int64_t& binaryAddK, int64_t& binaryAddLast)
+{
+    binaryAddK = 0;
+    int64_t curBinaryAddNum = 1;
+    while (curBinaryAddNum < binaryAddNum) {
+        binaryAddK++;
+        curBinaryAddNum *= BATCH_NORM_V3_BINARY_ADD_COEF_FOUR;
+    }
+    if (curBinaryAddNum == binaryAddNum) {
+        binaryAddLast = 0;
+        return true;
+    }
+    if (curBinaryAddNum == binaryAddNum * BATCH_NORM_V3_BINARY_ADD_COEF) {
+        binaryAddK--;
+        binaryAddLast = 1;
+        return true;
+    }
+    return false;
+}
+
 BEGIN_TILING_DATA_DEF(BatchNormV3BaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, patternR1);
 TILING_DATA_FIELD_DEF(int64_t, patternR0);
@@ -139,7 +172,9 @@ TILING_DATA_FIELD_DEF(int64_t, patternA);
 TILING_DATA_FIELD_DEF(int64_t, patternR0);
 TILING_DATA_FIELD_DEF(int64_t, patternAAlign);
 TILING_DATA_FIELD_DEF(int64_t, blockSplitAxis); // 多核切分轴（多核只切分R轴，从R1到R0）
-TILING_DATA_FIELD_DEF(int64_t, formerBlockOuter); // 多核切分外轴，用于绑多核，绑多核分为formerCore和tailCore，formerBlockOuter表示formerCore的外轴数
+TILING_DATA_FIELD_DEF(
+    int64_t,
+    formerBlockOuter); // 多核切分外轴，用于绑多核，绑多核分为formerCore和tailCore，formerBlockOuter表示formerCore的外轴数
 TILING_DATA_FIELD_DEF(int64_t, tailBlockOuter); // 多核切分外轴，用于绑多核，表示tailCore的外轴数
 TILING_DATA_FIELD_DEF(int64_t, blockInner); // 多核切分内轴，在ub切分不够情况下参与ub切分，ub切分足够时，抛for循环
 TILING_DATA_FIELD_DEF(int64_t, ubFactor); // ubFactor
@@ -149,8 +184,10 @@ TILING_DATA_FIELD_DEF(int64_t, formerCoreUbInner);
 TILING_DATA_FIELD_DEF(int64_t, tailCoreUbSplitAxis);
 TILING_DATA_FIELD_DEF(int64_t, tailCoreUbOuter);
 TILING_DATA_FIELD_DEF(int64_t, tailCoreUbInner);
-TILING_DATA_FIELD_DEF(int64_t, formerCoreBinaryAddQuotient); // 对于formerCore，R轴做二分时，前半部分的大小，例如R=100,该值为64
-TILING_DATA_FIELD_DEF(int64_t, tailCoreBinaryAddQuotient); // 对于tailCore，R轴做二分时，前半部分的大小，例如R=100,该值为64
+TILING_DATA_FIELD_DEF(int64_t,
+                      formerCoreBinaryAddQuotient); // 对于formerCore，R轴做二分时，前半部分的大小，例如R=100,该值为64
+TILING_DATA_FIELD_DEF(int64_t,
+                      tailCoreBinaryAddQuotient); // 对于tailCore，R轴做二分时，前半部分的大小，例如R=100,该值为64
 TILING_DATA_FIELD_DEF(int64_t, lastBinaryAddQuotient);
 TILING_DATA_FIELD_DEF(int64_t, lastBinaryAddK);
 TILING_DATA_FIELD_DEF(int64_t, lastBinaryAddLast);
@@ -269,6 +306,7 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormV3_910000, BatchNormV3InferTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_911000, BatchNormV3InferTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormV3InferLastChannelTilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTiles);
@@ -286,6 +324,8 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormV3_900000, BatchNormV3InferLastChannelTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_902000, BatchNormV3InferLastChannelTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormV3_901000, BatchNormV3InferLastChannelTilingData);
 
 struct ParamsBatchNormV3 {
     uint64_t coreNum = 0;
@@ -310,35 +350,19 @@ struct BatchNormV3CompileInfo {
 
 class BatchNormV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit BatchNormV3TilingBase(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context)
-    {}
+    explicit BatchNormV3TilingBase(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {}
     ~BatchNormV3TilingBase() override = default;
     ParamsBatchNormV3 commonParams;
 
 protected:
-    bool IsCapable() override
-    {
-        return true;
-    };
+    bool IsCapable() override { return true; };
     ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus DoOpTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    };
-    ge::graphStatus DoLibApiTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    };
-    uint64_t GetTilingKey() const override
-    {
-        return 0;
-    };
+    ge::graphStatus DoOpTiling() override { return ge::GRAPH_SUCCESS; };
+    ge::graphStatus DoLibApiTiling() override { return ge::GRAPH_SUCCESS; };
+    uint64_t GetTilingKey() const override { return 0; };
     ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus PostTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    };
+    ge::graphStatus PostTiling() override { return ge::GRAPH_SUCCESS; };
     bool CheckInputDtype();
     bool CheckInputShape();
     bool CheckInputParam();
@@ -348,8 +372,7 @@ protected:
 
 class BatchNormV3WelfordTiling : public BatchNormV3TilingBase {
 public:
-    explicit BatchNormV3WelfordTiling(gert::TilingContext* context) : BatchNormV3TilingBase(context)
-    {}
+    explicit BatchNormV3WelfordTiling(gert::TilingContext* context) : BatchNormV3TilingBase(context) {}
     ~BatchNormV3WelfordTiling() override = default;
     BatchNormV3WelfordTilingData td_;
 
@@ -368,8 +391,7 @@ private:
 
 class BatchNormV3FullReduceTiling : public BatchNormV3TilingBase {
 public:
-    explicit BatchNormV3FullReduceTiling(gert::TilingContext* tilingContext) : BatchNormV3TilingBase(tilingContext)
-    {}
+    explicit BatchNormV3FullReduceTiling(gert::TilingContext* tilingContext) : BatchNormV3TilingBase(tilingContext) {}
     ~BatchNormV3FullReduceTiling() override = default;
     BatchNormV3FullReduceTilingData td_;
 
@@ -387,8 +409,7 @@ private:
 
 class BatchNormV3RegbaseTilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit BatchNormV3RegbaseTilingBase(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context)
-    {}
+    explicit BatchNormV3RegbaseTilingBase(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {}
 
     void Reset(gert::TilingContext* context) override
     {
@@ -426,6 +447,7 @@ protected:
     ge::DataType dataType;
     ge::DataType weightDataType;
     ge::Format format;
+    NpuArch arch = Ops::Base::DAV_3510;
 };
 } // namespace optiling
 #endif // BATCH_NORM_V3_TILING_H

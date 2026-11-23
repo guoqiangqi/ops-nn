@@ -17,6 +17,7 @@
 #include <vector>
 #include "op_host/tiling_util.h"
 #include "add_layer_norm_tiling.h"
+#include "norm/norm_common/op_host/norm_error_report.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -85,16 +86,8 @@ enum class TILING_TYPE : uint32_t {
     NORMAL_BIG_N_SPECIAL_REDUCE,
     SINGLE_ROW_LESS_TENSOR
 };
-enum class BIAS_TYPE : uint32_t {
-    NO_BIAS,
-    BROADCAST_BIAS,
-    PRESENT_BIAS
-};
-enum class DATA_TYPE : uint32_t {
-    FP16 = 1,
-    FP32 = 2,
-    BF16 = 3
-};
+enum class BIAS_TYPE : uint32_t { NO_BIAS, BROADCAST_BIAS, PRESENT_BIAS };
+enum class DATA_TYPE : uint32_t { FP16 = 1, FP32 = 2, BF16 = 3 };
 
 /**
  * TILING TRY WITH OPTIONS BUFFER_NUMBER AND ENABLE_X_OUT BY FOLLOW SEQUENCE:
@@ -105,49 +98,51 @@ enum class DATA_TYPE : uint32_t {
  *
  * UB occupancy composition
  *  1. NORMAL CASE (COL=LAST_DIM, ROW=?)
- *   UB = DT*COUNT(X1,X2,Y,(ENABLE_X_OUT?X:NULL))*ROW*COL*BN + GAMMADT*COUNT(Gamma,Beta)*COL*BN +
- * DT*COUNT(BIAS_BROADCAST?BIAS:NULL)*COL*BN + DT_FLOAT*ROW*COUNT(Mean,Rstd)*BN +
+ *   UB = DT*COUNT(X1,X2,Y,(ENABLE_X_OUT?X:NULL))*ROW*COL*BN + GAMMADT*COUNT(Gamma,Beta)*COL +
+ * DT*COUNT(BIAS_BROADCAST?BIAS:NULL)*COL + DT_FLOAT*ROW*COUNT(Mean,Rstd)*BN +
  * DT_FLOAT*COUNT(x_buf,y_buf,z_buf)*ROW*COL + DT_FLOAT*64 + UB_RESERVED UB = DT*(3+(ENABLE_X_OUT?1:0))*ROW*LAST_DIM*BN
- * + GAMMADT*2*LAST_DIM*BN + 4*ROW*2*BN + 4*3*ROW*LAST_DIM + 4*64 + UB_RESERVED UB =
- * ROW*DT*(3+(ENABLE_X_OUT?1:0))*LAST_DIM*BN + GAMMADT*2*LAST_DIM*BN + ROW*4*2*BN + ROW*4*3*LAST_DIM + 4*64 +
- * UB_RESERVED UB = ROW*(DT*(3+(ENABLE_X_OUT?1:0))*LAST_DIM*BN + 4*2*BN + 4*3*LAST_DIM) + GAMMADT*2*LAST_DIM*BN + 4*64 +
- * UB_RESERVED ROW = (UB - (GAMMADT*2*LAST_DIM*BN + 4*64 + UB_RESERVED)) / (DT*(3+(ENABLE_X_OUT?1:0))*LAST_DIM*BN +
+ * + GAMMADT*2*LAST_DIM + 4*ROW*2*BN + 4*3*ROW*LAST_DIM + 4*64 + UB_RESERVED UB =
+ * ROW*DT*(3+(ENABLE_X_OUT?1:0))*LAST_DIM*BN + GAMMADT*2*LAST_DIM + ROW*4*2*BN + ROW*4*3*LAST_DIM + 4*64 +
+ * UB_RESERVED UB = ROW*(DT*(3+(ENABLE_X_OUT?1:0))*LAST_DIM*BN + 4*2*BN + 4*3*LAST_DIM) + GAMMADT*2*LAST_DIM + 4*64 +
+ * UB_RESERVED ROW = (UB - (GAMMADT*2*LAST_DIM + 4*64 + UB_RESERVED)) / (DT*(3+(ENABLE_X_OUT?1:0))*LAST_DIM*BN +
  * 4*2*BN + 4*3*LAST_DIM)
  *  2. NORMAL CASE WITH SINGLE ROW (ROW=1, COL=LAST_DIM)
- *   UB = DT*COUNT(X1,X2,Y,(ENABLE_X_OUT?X:NULL))*ROW*COL*BN + GAMMADT*COUNT(Gamma,Beta)*COL*BN +
+ *   UB = DT*COUNT(X1,X2,Y,(ENABLE_X_OUT?X:NULL))*ROW*COL*BN + GAMMADT*COUNT(Gamma,Beta)*COL +
  * DT_FLOAT*ROW*COUNT(Mean,Rstd)*BN + DT_FLOAT*COUNT(x_buf,y_buf)*COL + DT_FLOAT*64 + UB_RESERVED UB =
- * DT*(3+(ENABLE_X_OUT?1:0))*1*LAST_DIM*BN + GAMMADT*2*LAST_DIM*BN + DT_FLOAT*1*2*BN + DT_FLOAT*2*LAST_DIM + DT_FLOAT*64
- * + UB_RESERVED UB >? DT*(3+(ENABLE_X_OUT?1:0))*1*LAST_DIM*BN + GAMMADT*2*LAST_DIM*BN + DT_FLOAT*1*2*BN +
+ * DT*(3+(ENABLE_X_OUT?1:0))*1*LAST_DIM*BN + GAMMADT*2*LAST_DIM + DT_FLOAT*1*2*BN + DT_FLOAT*2*LAST_DIM + DT_FLOAT*64
+ * + UB_RESERVED UB >? DT*(3+(ENABLE_X_OUT?1:0))*1*LAST_DIM*BN + GAMMADT*2*LAST_DIM + DT_FLOAT*1*2*BN +
  * DT_FLOAT*2*LAST_DIM + DT_FLOAT*64 + UB_RESERVED
  *  3. NORMAL CASE WITH SINGLE ROW EXT SHARE X/Y VECIN/OUT QUEUE (ROW=1, COL=LAST_DIM)
- *   UB = DT*COUNT(X1,Y)*ROW*COL*BN + GAMMADT*COUNT(Gamma,Beta)*COL*BN + DT_FLOAT*ROW*COUNT(Mean,Rstd)*BN +
- * DT_FLOAT*COUNT(x_buf,y_buf)*COL + DT_FLOAT*64 + UB_RESERVED UB = DT*(2)*1*LAST_DIM*BN + GAMMADT*2*LAST_DIM*BN +
- * DT_FLOAT*1*2*BN + DT_FLOAT*2*LAST_DIM + DT_FLOAT*64 + UB_RESERVED UB >? DT*(2)*1*LAST_DIM*BN + GAMMADT*2*LAST_DIM*BN
+ *   UB = DT*COUNT(X1,Y)*ROW*COL*BN + GAMMADT*COUNT(Gamma,Beta)*COL + DT_FLOAT*ROW*COUNT(Mean,Rstd)*BN +
+ * DT_FLOAT*COUNT(x_buf,y_buf)*COL + DT_FLOAT*64 + UB_RESERVED UB = DT*(2)*1*LAST_DIM*BN + GAMMADT*2*LAST_DIM +
+ * DT_FLOAT*1*2*BN + DT_FLOAT*2*LAST_DIM + DT_FLOAT*64 + UB_RESERVED UB >? DT*(2)*1*LAST_DIM*BN + GAMMADT*2*LAST_DIM
  * + DT_FLOAT*1*2*BN + DT_FLOAT*2*LAST_DIM + DT_FLOAT*64 + UB_RESERVED
  *  4. SLICE REDUCE AXIS WITH FULL LOAD GAMMA/BETA/X (ROW=1, COL=?)
- *   UB = DT*COUNT(X1,X2,Y,(ENABLE_X_OUT?X:NULL))*ROW*COL*BN + GAMMADT*COUNT(Gamma,Beta)*LAST_DIM*BN +
- * DT*COUNT(BIAS_BROADCAST?BIAS:NULL)*LAST_DIM*BN + DT_FLOAT*ROW*COUNT(Mean,Rstd)*BN + DT_FLOAT*COUNT(x_buf)*LAST_DIM +
+ *   UB = DT*COUNT(X1,X2,Y,(ENABLE_X_OUT?X:NULL))*ROW*COL*BN + GAMMADT*COUNT(Gamma,Beta)*LAST_DIM +
+ * DT*COUNT(BIAS_BROADCAST?BIAS:NULL)*LAST_DIM + DT_FLOAT*ROW*COUNT(Mean,Rstd)*BN + DT_FLOAT*COUNT(x_buf)*LAST_DIM +
  * DT_FLOAT*COUNT(y_buf,z_buf)*COL + DT_FLOAT*64 + DT_FLOAT*COUNT(mean_buf,rstd_buf) + UB_RESERVED UB =
- * DT*(3+(ENABLE_X_OUT?1:0))*1*COL*BN + GAMMADT*2*LAST_DIM*BN + DT_FLOAT*1*2*BN + DT_FLOAT*1*LAST_DIM + DT_FLOAT*2*COL +
- * DT_FLOAT*64 + DT_FLOAT*2 + UB_RESERVED UB = COL*DT*(3+(ENABLE_X_OUT?1:0))*1*BN + GAMMADT*2*LAST_DIM*BN +
+ * DT*(3+(ENABLE_X_OUT?1:0))*1*COL*BN + GAMMADT*2*LAST_DIM + DT_FLOAT*1*2*BN + DT_FLOAT*1*LAST_DIM + DT_FLOAT*2*COL +
+ * DT_FLOAT*64 + DT_FLOAT*2 + UB_RESERVED UB = COL*DT*(3+(ENABLE_X_OUT?1:0))*1*BN + GAMMADT*2*LAST_DIM +
  * DT_FLOAT*1*2*BN + DT_FLOAT*1*LAST_DIM + COL*DT_FLOAT*2 + DT_FLOAT*64 + DT_FLOAT*2 + UB_RESERVED UB =
- * COL*(DT*(3+(ENABLE_X_OUT?1:0))*1*BN + DT_FLOAT*2) + GAMMADT*2*LAST_DIM*BN + DT_FLOAT*1*2*BN + DT_FLOAT*1*LAST_DIM +
- * DT_FLOAT*64 + DT_FLOAT*2 + UB_RESERVED COL = (UB - (GAMMADT*2*LAST_DIM*BN + DT_FLOAT*1*2*BN + DT_FLOAT*1*LAST_DIM +
+ * COL*(DT*(3+(ENABLE_X_OUT?1:0))*1*BN + DT_FLOAT*2) + GAMMADT*2*LAST_DIM + DT_FLOAT*1*2*BN + DT_FLOAT*1*LAST_DIM +
+ * DT_FLOAT*64 + DT_FLOAT*2 + UB_RESERVED COL = (UB - (GAMMADT*2*LAST_DIM + DT_FLOAT*1*2*BN + DT_FLOAT*1*LAST_DIM +
  * DT_FLOAT*64 + DT_FLOAT*2 + DT_FLOAT*64 + UB_RESERVED)) / (DT*(3+(ENABLE_X_OUT?1:0))*1*BN + DT_FLOAT*2)
  *  5. SLICE EXT (ROW=1, COL=?)
- *   UB = DT*COUNT(X1,X2,Y,(ENABLE_X_OUT?X:NULL))*ROW*COL*BN + GAMMADT*COUNT(Gamma,Beta)*COL*BN +
- * DT*COUNT(BIAS_BROADCAST?BIAS:NULL)*COL*BN + DT_FLOAT*ROW*COUNT(Mean,Rstd)*BN + DT_FLOAT*COUNT(x_buf,y_buf,z_buf)*COL
- * + DT_FLOAT*64 + UB_RESERVED UB = DT*(3+(ENABLE_X_OUT?1:0))*1*COL*BN + GAMMADT*2*COL*BN +
- * DT*(BIAS_BROADCAST?1:0)*COL*BN + DT_FLOAT*1*2*BN + DT_FLOAT*3*COL + DT_FLOAT*64 + UB_RESERVED UB =
- * COL*DT*(3+(ENABLE_X_OUT?1:0))*1*BN + COL*(GAMMADT*2*BN + DT*(BIAS_BROADCAST?1:0)*BN) + DT_FLOAT*1*2*BN +
- * COL*DT_FLOAT*3 + DT_FLOAT*64 + UB_RESERVED UB = COL*(DT*(3+(ENABLE_X_OUT?1:0))*1*BN + GAMMADT*(2*BN) +
- * DT*(BIAS_BROADCAST?1:0)*BN + DT_FLOAT*3) + DT_FLOAT*1*2*BN + DT_FLOAT*64 + UB_RESERVED COL = (UB - (DT_FLOAT*1*2*BN +
- * DT_FLOAT*64 + UB_RESERVED)) / (DT*(3+(ENABLE_X_OUT?1:0))*1*BN + GAMMADT*2*BN + DT*(BIAS_BROADCAST?1:0)*BN +
+ *   UB = DT*COUNT(X1,X2,Y,(ENABLE_X_OUT?X:NULL))*ROW*COL*BN + GAMMADT*COUNT(Gamma,Beta)*COL +
+ * DT*COUNT(BIAS_BROADCAST?BIAS:NULL)*COL + DT_FLOAT*ROW*COUNT(Mean,Rstd)*BN + DT_FLOAT*COUNT(x_buf,y_buf,z_buf)*COL
+ * + DT_FLOAT*64 + UB_RESERVED UB = DT*(3+(ENABLE_X_OUT?1:0))*1*COL*BN + GAMMADT*2*COL +
+ * DT*(BIAS_BROADCAST?1:0)*COL + DT_FLOAT*1*2*BN + DT_FLOAT*3*COL + DT_FLOAT*64 + UB_RESERVED UB =
+ * COL*DT*(3+(ENABLE_X_OUT?1:0))*1*BN + COL*(GAMMADT*2 + DT*(BIAS_BROADCAST?1:0)) + DT_FLOAT*1*2*BN +
+ * COL*DT_FLOAT*3 + DT_FLOAT*64 + UB_RESERVED UB = COL*(DT*(3+(ENABLE_X_OUT?1:0))*1*BN + GAMMADT*2 +
+ * DT*(BIAS_BROADCAST?1:0) + DT_FLOAT*3) + DT_FLOAT*1*2*BN + DT_FLOAT*64 + UB_RESERVED COL = (UB - (DT_FLOAT*1*2*BN +
+ * DT_FLOAT*64 + UB_RESERVED)) / (DT*(3+(ENABLE_X_OUT?1:0))*1*BN + GAMMADT*2 + DT*(BIAS_BROADCAST?1:0) +
  * DT_FLOAT*3)
+ *  注：gamma/beta/bias 为常驻参数，在 Process() 起始处加载一次并全核复用，不参与
+ *  CopyIn->Compute->CopyOut 轮转，UB 预算中其大小不乘 bufferNum（双缓冲对它们无意义）。
  */
-inline TILING_TYPE AddLayerNormTilingImpl(
-    uint64_t maxUbSize, ge::DataType dataType, ge::DataType betagammaDataType, int32_t bufferNum, int64_t numCol,
-    bool enableXOut, enum BIAS_TYPE biasType, int64_t& rowPerTime, int64_t& colPerTime, bool is310P)
+inline TILING_TYPE AddLayerNormTilingImpl(uint64_t maxUbSize, ge::DataType dataType, ge::DataType betagammaDataType,
+                                          int32_t bufferNum, int64_t numCol, bool enableXOut, enum BIAS_TYPE biasType,
+                                          int64_t& rowPerTime, int64_t& colPerTime, bool is310P)
 {
     int dtSize = GetSizeByDataType(dataType);
     int betagammaDtSize = GetSizeByDataType(betagammaDataType);
@@ -155,8 +150,8 @@ inline TILING_TYPE AddLayerNormTilingImpl(
 
     bool isAllInputFP16 = (dataType == ge::DT_FLOAT16) && (betagammaDataType == ge::DT_FLOAT16);
     bool isAllInputFP32 = (dataType == ge::DT_FLOAT) && (betagammaDataType == ge::DT_FLOAT);
-    bool isXB16GammaB32 =
-        ((dataType == ge::DT_FLOAT16) || (dataType == ge::DT_BF16)) && (betagammaDataType == ge::DT_FLOAT);
+    bool isXB16GammaB32 = ((dataType == ge::DT_FLOAT16) || (dataType == ge::DT_BF16)) &&
+                          (betagammaDataType == ge::DT_FLOAT);
     bool isNoBias = (biasType == BIAS_TYPE::NO_BIAS);
     bool isBroadcastBias = (biasType == BIAS_TYPE::BROADCAST_BIAS);
     int biasNum = isBroadcastBias ? 1 : 0;
@@ -174,18 +169,17 @@ inline TILING_TYPE AddLayerNormTilingImpl(
         // Tensor(n_dim != 1): x1(dtype)/x2(dtype)/y(dtype)/x_que(dtype)/x(fp32)/z(fp32)/y(fp32)
         // Tensor(n_dim == 1): beta(float32)/gamma(float32)/bias(dtype)
         // other Tensor: transposeSrcBuf(int16)/transposeDstBuf(int16)/orBuf(int16)
-        auto betaGammaBufSize = sizeof(float) * 2 * numColAligned * bufferNum;
+        auto betaGammaBufSize = sizeof(float) * 2 * numColAligned;
         auto preRowInputOutputBufSize = dtSize * 3 * numColAligned * bufferNum; // x1/x2/y
         auto preRowTmpBufSize = sizeof(float) * 2 * numColAligned;              // x_buf/z_buf
         auto preRowReduceBufSize = sizeof(float) * 64;                          // y_buf
         auto transposeBufSize = sizeof(int16_t) * 2 * 16 * 16 * 8; // transposeSrcBuf/transposeDstBuf shape=16*16*8 fp16
         auto orBufSize = sizeof(int16_t) * 16;                     // orBufINT16 size is one block
-        auto tmpRow =
-            static_cast<double>(
-                static_cast<unsigned long>(maxUbSize) -
-                (betaGammaBufSize + static_cast<unsigned long>(UB_RESERVED_BYTE) + transposeBufSize + orBufSize)) /
-            static_cast<double>(
-                static_cast<unsigned long>(preRowInputOutputBufSize) + preRowTmpBufSize + preRowReduceBufSize);
+        auto tmpRow = static_cast<double>(static_cast<unsigned long>(maxUbSize) -
+                                          (betaGammaBufSize + static_cast<unsigned long>(UB_RESERVED_BYTE) +
+                                           transposeBufSize + orBufSize)) /
+                      static_cast<double>(static_cast<unsigned long>(preRowInputOutputBufSize) + preRowTmpBufSize +
+                                          preRowReduceBufSize);
         bool enouthForSpecialReduce = tmpRow > 1 && tmpRow <= CUBE_MAX_ELEM_FP32;
         if (enouthForSpecialReduce) {
             rowPerTime = floor(tmpRow);
@@ -199,8 +193,8 @@ inline TILING_TYPE AddLayerNormTilingImpl(
     if (isSpecialReduceTiling) {
         // Tensor(n_dim != 1): x1(dtype)/x2(dtype)/y(dtype)/mean(fp32)/rstd(fp32)/x_que(dtype)/x(fp32)/z(fp32)/y(fp32)
         // Tensor(n_dim == 1): beta(float32)/gamma(float32)/bias(dtype)
-        auto betaGammaBufSize = sizeof(float) * 2 * numColAligned * bufferNum;
-        auto biasBufSize = dtSize * biasNum * numColAligned * bufferNum;
+        auto betaGammaBufSize = sizeof(float) * 2 * numColAligned;
+        auto biasBufSize = dtSize * biasNum * numColAligned;
         auto preRowInputOutputBufSize = static_cast<unsigned long>(dtSize) * 3U *
                                             static_cast<unsigned long>(numColAligned) *
                                             static_cast<unsigned long>(bufferNum) +
@@ -208,11 +202,10 @@ inline TILING_TYPE AddLayerNormTilingImpl(
         auto preRowTmpBufSize = sizeof(float) * 2 * numColAligned;                                  // x_buf/z_buf
         auto preRowReduceBufSize = sizeof(float) * 64;                                              // y_buf
         auto brcbBufSize = sizeof(float) * 64 * 8; // brcb need 8 elem align
-        auto tmpRow =
-            static_cast<double>(
-                static_cast<unsigned long>(maxUbSize) - (betaGammaBufSize + static_cast<unsigned long>(biasBufSize) +
-                                                         static_cast<unsigned long>(UB_RESERVED_BYTE) + brcbBufSize)) /
-            static_cast<double>(preRowInputOutputBufSize + preRowTmpBufSize + preRowReduceBufSize);
+        auto tmpRow = static_cast<double>(static_cast<unsigned long>(maxUbSize) -
+                                          (betaGammaBufSize + static_cast<unsigned long>(biasBufSize) +
+                                           static_cast<unsigned long>(UB_RESERVED_BYTE) + brcbBufSize)) /
+                      static_cast<double>(preRowInputOutputBufSize + preRowTmpBufSize + preRowReduceBufSize);
         if (tmpRow > 1) {
             rowPerTime = floor(tmpRow);
             colPerTime = numCol;
@@ -220,26 +213,23 @@ inline TILING_TYPE AddLayerNormTilingImpl(
         }
     }
     // try 910 normal tiling case:
-    auto tmpRow =
-        static_cast<double>(
-            static_cast<long>(maxUbSize) -
-            (static_cast<long>(betagammaDtSize) * 2L * static_cast<long>(numColAligned) * static_cast<long>(bufferNum) +
-             static_cast<long>(dtSize) * static_cast<long>(biasNum) * static_cast<long>(numColAligned) *
-                 static_cast<long>(bufferNum) +
-             4L * 64L + static_cast<long>(UB_RESERVED_BYTE))) /
-        static_cast<double>(
-            dtSize * (3 + additionalOutputNum) * numColAligned * bufferNum + 4 * 2 * bufferNum + 4 * 3 * numColAligned);
+    auto tmpRow = static_cast<double>(
+                      static_cast<long>(maxUbSize) -
+                      (static_cast<long>(betagammaDtSize) * 2L * static_cast<long>(numColAligned) +
+                       static_cast<long>(dtSize) * static_cast<long>(biasNum) * static_cast<long>(numColAligned) +
+                       4L * 64L + static_cast<long>(UB_RESERVED_BYTE))) /
+                  static_cast<double>(dtSize * (3 + additionalOutputNum) * numColAligned * bufferNum +
+                                      4 * 2 * bufferNum + 4 * 3 * numColAligned);
     // try normal tiling special case, 2 is fp16 or bf16 dtype size
     bool isSpecialTiling = (!is310P) && (isBroadcastBias) && isAllInputFP16;
     // beta, gamma, bias on ub, count(beta, gamma) = 2, mul(4, 64) required by mean and rstd
-    int64_t ubCacheSize = sizeof(float) * 2 * numColAligned * bufferNum +
-                          dtSize * numColAligned * bufferNum + 4 * 64 + UB_RESERVED_BYTE;
+    int64_t ubCacheSize = sizeof(float) * 2 * numColAligned + dtSize * numColAligned + 4 * 64 + UB_RESERVED_BYTE;
     // ubsize for one row compute, we have 3 TQue and 2 fp32 TBuf, and count(mean, rstd) = 2 TQues, which size is 4
     // Bytes
     int64_t preRowSize = dtSize * 3 * numColAligned * bufferNum + sizeof(float) * 2 * bufferNum +
                          sizeof(float) * 2 * numColAligned;
-    double tmpRowSpecial =
-        (static_cast<double>(maxUbSize) - static_cast<double>(ubCacheSize)) / (static_cast<double>(preRowSize));
+    double tmpRowSpecial = (static_cast<double>(maxUbSize) - static_cast<double>(ubCacheSize)) /
+                           (static_cast<double>(preRowSize));
     // apply BetterUB opt when Normal tiling process 1.x rows per loop and Normal Special process 2.0 rows per loop.
     bool normalSpecialTiling = isSpecialTiling && tmpRow < 2.0 && tmpRow > 0.0 && tmpRowSpecial > 2.0;
     if (normalSpecialTiling) {
@@ -256,9 +246,7 @@ inline TILING_TYPE AddLayerNormTilingImpl(
     int64_t singleRowQueSize = static_cast<int64_t>(dtSize) * (3L + static_cast<int64_t>(additionalOutputNum)) * 1L *
                                static_cast<int64_t>(numCol) * static_cast<int64_t>(bufferNum);
     // 2 tmp TBuf + 2 weight TBuf, fp32 dtsize is 4.
-    int64_t singleRowBufSize =
-        (4L * 2L + static_cast<int64_t>(betagammaDtSize) * 2L * static_cast<int64_t>(bufferNum)) *
-        static_cast<int64_t>(numCol);
+    int64_t singleRowBufSize = (4L * 2L + static_cast<int64_t>(betagammaDtSize) * 2L) * static_cast<int64_t>(numCol);
     // 64 for rep elements, fp32 dtsize is 4.
     int64_t singleRowConstSize = static_cast<int64_t>(4 * 1 * 2 * bufferNum + 4 * 64 + UB_RESERVED_BYTE);
     uint64_t tmpUbSize = static_cast<uint64_t>(singleRowQueSize + singleRowBufSize + singleRowConstSize);
@@ -272,7 +260,7 @@ inline TILING_TYPE AddLayerNormTilingImpl(
     singleRowQueSize = static_cast<int64_t>(dtSize) * OUTPUT_RSTD_INDEX * 1 * static_cast<int64_t>(numCol) *
                        static_cast<int64_t>(bufferNum);
     // 2 tmp TBuf + 2 weight TBuf, fp32 dtsize is 4.
-    singleRowBufSize = static_cast<int64_t>(4 * 2 + betagammaDtSize * 2 * bufferNum) * static_cast<int64_t>(numCol);
+    singleRowBufSize = static_cast<int64_t>(4 * 2 + betagammaDtSize * 2) * static_cast<int64_t>(numCol);
     // 2 tmp TBuf + 2 weight TBuf, fp32 dtsize is 4， 64 is tmpBuffer size for compute.
     singleRowConstSize = static_cast<int64_t>(4 * 1 * 2 * bufferNum + 4 * 64 + UB_RESERVED_BYTE);
     tmpUbSize = static_cast<uint64_t>(singleRowQueSize + singleRowBufSize + singleRowConstSize);
@@ -290,8 +278,8 @@ inline TILING_TYPE AddLayerNormTilingImpl(
         auto oneRowMeanRstdBufSize = 4 * 1 * 2 * bufferNum;
         auto oneRowTmpBufSize = 4 * 2 * numCol;
         auto oneRowReduceBufSize = 4 * 64;
-        tmpUbSize = static_cast<uint32_t>(
-            oneRowX1X2YBufSize + oneRowMeanRstdBufSize + oneRowTmpBufSize + oneRowReduceBufSize + UB_RESERVED_BYTE);
+        tmpUbSize = static_cast<uint32_t>(oneRowX1X2YBufSize + oneRowMeanRstdBufSize + oneRowTmpBufSize +
+                                          oneRowReduceBufSize + UB_RESERVED_BYTE);
         if (tmpUbSize < maxUbSize) {
             rowPerTime = 1U;
             colPerTime = numCol;
@@ -306,8 +294,8 @@ inline TILING_TYPE AddLayerNormTilingImpl(
         auto oneRowMeanRstdBufSize2 = 4 * 1 * 2;
         auto oneRowTmpBufSize2 = 4 * 2 * numCol;
         auto oneRowReduceBufSize2 = 4 * 64;
-        tmpUbSize = static_cast<uint32_t>(
-            oneRowX1X2YBufSize2 + oneRowMeanRstdBufSize2 + oneRowTmpBufSize2 + oneRowReduceBufSize2 + UB_RESERVED_BYTE);
+        tmpUbSize = static_cast<uint32_t>(oneRowX1X2YBufSize2 + oneRowMeanRstdBufSize2 + oneRowTmpBufSize2 +
+                                          oneRowReduceBufSize2 + UB_RESERVED_BYTE);
         if (tmpUbSize < maxUbSize) {
             rowPerTime = 1U;
             colPerTime = numCol;
@@ -326,11 +314,11 @@ inline TILING_TYPE AddLayerNormTilingImpl(
     int64_t ubColNumSlice = static_cast<int64_t>(dtSize * (3 + additionalOutputNum) * bufferNum + 4 * 2);
     // 2 weight Buf, 1 bias Buf, fp32 dtsize is 4, rep element for fp 32 is 64.
     int64_t ubConstSlice = static_cast<int64_t>(betagammaDtSize) * 2 * static_cast<int64_t>(numCol) +
-                           static_cast<int64_t>(dtSize * biasNum * bufferNum) * static_cast<int64_t>(numCol) +
+                           static_cast<int64_t>(dtSize * biasNum) * static_cast<int64_t>(numCol) +
                            static_cast<int64_t>(dtSize * 2 * bufferNum) + 4 * static_cast<int64_t>(numCol) +
                            static_cast<int64_t>(4 * 64 + UB_RESERVED_BYTE);
-    double tmpCol =
-        static_cast<double>(static_cast<int64_t>(maxUbSize) - ubConstSlice) / static_cast<double>(ubColNumSlice);
+    double tmpCol = static_cast<double>(static_cast<int64_t>(maxUbSize) - ubConstSlice) /
+                    static_cast<double>(ubColNumSlice);
     if (tmpCol > MINIMUM_COLUMN_SLICE) {
         colPerTime = floor(tmpCol);
         if (colPerTime % numPerBlock != 0U) { // colPerTime should be 32 align
@@ -346,8 +334,7 @@ inline TILING_TYPE AddLayerNormTilingImpl(
     ubColNumSlice = static_cast<int64_t>(dtSize) *
                         (static_cast<int64_t>(OUTPUT_X_INDEX) + static_cast<int64_t>(additionalOutputNum)) *
                         static_cast<int64_t>(bufferNum) +
-                    static_cast<int64_t>(betagammaDtSize) * 2L * static_cast<int64_t>(bufferNum) +
-                    static_cast<int64_t>(dtSize) * biasNum * static_cast<int64_t>(bufferNum) +
+                    static_cast<int64_t>(betagammaDtSize) * 2L + static_cast<int64_t>(dtSize) * biasNum +
                     static_cast<int64_t>(FOUR_NUM) * static_cast<int64_t>(OUTPUT_X_INDEX);
     tmpCol = static_cast<double>(static_cast<int64_t>(maxUbSize) - ubConstSlice) / static_cast<double>(ubColNumSlice);
     colPerTime = floor(tmpCol);
@@ -359,14 +346,14 @@ inline TILING_TYPE AddLayerNormTilingImpl(
 
 static bool CheckDimLimit(size_t x1DimNum, size_t gammaDimNum)
 {
-    OP_CHECK_IF(
-        x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
-        OP_LOGE_FOR_INVALID_SHAPEDIM("CheckDimLimit", "x1",
-            std::to_string(x1DimNum).c_str(), "within the range [1, 8]"), return false);
-    OP_CHECK_IF(
-        gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-        OP_LOGE_FOR_INVALID_SHAPEDIM("CheckDimLimit", "gamma",
-            std::to_string(gammaDimNum).c_str(), "within the range [1, 8]"), return false);
+    OP_CHECK_IF(x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
+                OP_LOGE_FOR_INVALID_SHAPEDIM("CheckDimLimit", "x1", std::to_string(x1DimNum).c_str(),
+                                             "within the range [1, 8]"),
+                return false);
+    OP_CHECK_IF(gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
+                OP_LOGE_FOR_INVALID_SHAPEDIM("CheckDimLimit", "gamma", std::to_string(gammaDimNum).c_str(),
+                                             "within the range [1, 8]"),
+                return false);
     return true;
 }
 
@@ -398,16 +385,15 @@ static inline bool CheckEqualsAll(std::initializer_list<T> eleList)
 static inline bool HasNoZero(const gert::StorageShape* shapePtr, size_t shapeDim)
 {
     for (uint32_t i = 0; i < shapeDim; i++) {
-        if(shapePtr->GetStorageShape().GetDim(i) == 0) {
+        if (shapePtr->GetStorageShape().GetDim(i) == 0) {
             return false;
         }
     }
     return true;
 }
 
-static inline bool CheckX1GammaMean(
-    const gert::StorageShape* x1Shape, const gert::StorageShape* gammaShape, const gert::StorageShape* meanShape,
-    size_t x1DimNum, size_t gammaDimNum)
+static inline bool CheckX1GammaMean(const gert::StorageShape* x1Shape, const gert::StorageShape* gammaShape,
+                                    const gert::StorageShape* meanShape, size_t x1DimNum, size_t gammaDimNum)
 {
     for (uint32_t i = 0; i < gammaDimNum; i++) {
         OP_CHECK_IF(
@@ -415,7 +401,8 @@ static inline bool CheckX1GammaMean(
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 "AddLayerNorm", "gamma and x1",
                 (Ops::Base::ToString(gammaShape->GetStorageShape()) + " and " +
-                 Ops::Base::ToString(x1Shape->GetStorageShape())).c_str(),
+                 Ops::Base::ToString(x1Shape->GetStorageShape()))
+                    .c_str(),
                 ("The " + std::to_string(i) + " dim of gamma should be equal to the " +
                  std::to_string(x1DimNum - gammaDimNum + i) + " dim of x1")
                     .c_str()),
@@ -423,23 +410,22 @@ static inline bool CheckX1GammaMean(
     }
     for (uint32_t i = 0; i < x1DimNum; i++) {
         if (i < x1DimNum - gammaDimNum) {
-            OP_CHECK_IF(
-                meanShape->GetStorageShape().GetDim(i) != x1Shape->GetStorageShape().GetDim(i),
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    "AddLayerNorm", "mean and x1",
-                    (Ops::Base::ToString(meanShape->GetStorageShape()) + " and " +
-                     Ops::Base::ToString(x1Shape->GetStorageShape())).c_str(),
-                    ("The " + std::to_string(i) + " dim of mean should be equal to the " + std::to_string(i) +
-                     " dim of x1")
-                        .c_str()),
-                return false);
+            OP_CHECK_IF(meanShape->GetStorageShape().GetDim(i) != x1Shape->GetStorageShape().GetDim(i),
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                            "AddLayerNorm", "mean and x1",
+                            (Ops::Base::ToString(meanShape->GetStorageShape()) + " and " +
+                             Ops::Base::ToString(x1Shape->GetStorageShape()))
+                                .c_str(),
+                            ("The " + std::to_string(i) + " dim of mean should be equal to the " + std::to_string(i) +
+                             " dim of x1")
+                                .c_str()),
+                        return false);
         } else {
-            OP_CHECK_IF(
-                meanShape->GetStorageShape().GetDim(i) != 1,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    "AddLayerNorm", "mean", Ops::Base::ToString(meanShape->GetStorageShape()).c_str(),
-                    ("The " + std::to_string(i) + " dim of mean should be equal to 1").c_str()),
-                return false);
+            OP_CHECK_IF(meanShape->GetStorageShape().GetDim(i) != 1,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            "AddLayerNorm", "mean", Ops::Base::ToString(meanShape->GetStorageShape()).c_str(),
+                            ("The " + std::to_string(i) + " dim of mean should be equal to 1").c_str()),
+                        return false);
         }
     }
     return true;
@@ -455,7 +441,9 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
     const gert::StorageShape* meanShape = context->GetOutputShape(OUTPUT_MEAN_INDEX);
     const gert::StorageShape* rstdShape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
     const gert::StorageShape* xShape = context->GetOutputShape(OUTPUT_X_INDEX);
-    OP_CHECK_IF(!CheckNotNullAll({x1Shape, x2Shape, gammaShape, betaShape, yShape, meanShape, rstdShape, xShape}), OP_LOGE("CheckAddLn", "In/Out have Null."), return false);
+    OP_CHECK_IF(!CheckNotNullAll({x1Shape, x2Shape, gammaShape, betaShape, yShape, meanShape, rstdShape, xShape}),
+                Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Missing input or output shape metadata"),
+                return false);
     size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
     size_t x2DimNum = x2Shape->GetStorageShape().GetDimNum();
     size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
@@ -464,9 +452,12 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
     size_t meanDimNum = meanShape->GetStorageShape().GetDimNum();
     size_t rstdDimNum = rstdShape->GetStorageShape().GetDimNum();
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
-    OP_LOGI("CheckAddLn", "x1 DimNum = %zu, x2 DimNum = %zu, gamma DimNum = %zu, beta DimNum = %zu.", x1DimNum, x2DimNum, gammaDimNum, betaDimNum);
-    OP_LOGI("CheckAddLn", "y DimNum = %zu, mean DimNum = %zu, rstd DimNum = %zu, x DimNum = %zu.", yDimNum, meanDimNum, rstdDimNum, xDimNum);
-    OP_CHECK_IF(!CheckDimLimit(x1DimNum, gammaDimNum), OP_LOGE("CheckAddLn", "Bad Input DimNum."), return false);
+    OP_LOGI("CheckAddLn", "x1 DimNum = %zu, x2 DimNum = %zu, gamma DimNum = %zu, beta DimNum = %zu.", x1DimNum,
+            x2DimNum, gammaDimNum, betaDimNum);
+    OP_LOGI("CheckAddLn", "y DimNum = %zu, mean DimNum = %zu, rstd DimNum = %zu, x DimNum = %zu.", yDimNum, meanDimNum,
+            rstdDimNum, xDimNum);
+    OP_CHECK_IF(!CheckDimLimit(x1DimNum, gammaDimNum), OP_LOGE_WITHOUT_REPORT("CheckAddLn", "Bad Input DimNum."),
+                return false);
     OP_CHECK_IF(
         !CheckEqualsAll<size_t>({x1DimNum, x2DimNum, yDimNum, xDimNum, meanDimNum, rstdDimNum}),
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
@@ -484,79 +475,95 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
                 .c_str(),
             "The shape dims of x1, gamma and beta should be greater than 0"),
         return false);
-    OP_CHECK_IF(
-        x1DimNum < gammaDimNum,
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            context->GetNodeName(), "x1 and gamma",
-            (std::to_string(x1DimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
-            "The shape dim of x1 should not be less than the shape dim of gamma"),
-        return false);
+    OP_CHECK_IF(x1DimNum < gammaDimNum,
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context->GetNodeName(), "x1 and gamma",
+                    (std::to_string(x1DimNum) + " and " + std::to_string(gammaDimNum)).c_str(),
+                    "The shape dim of x1 should not be less than the shape dim of gamma"),
+                return false);
     bool equalX1Shape = CheckEqualsAll<const gert::StorageShape>({*(x1Shape), *(x2Shape), *(yShape), *(xShape)});
     bool equalGammaShape = CheckEqualsAll<const gert::StorageShape>({*(gammaShape), *(betaShape)});
     bool equalReduceShape = CheckEqualsAll<const gert::StorageShape>({*(meanShape), *(rstdShape)});
-    OP_CHECK_IF(
-        !equalX1Shape,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context->GetNodeName(), "x1, x2, y and x",
-            (Ops::Base::ToString(x1Shape->GetStorageShape()) + ", " + Ops::Base::ToString(x2Shape->GetStorageShape()) +
-             ", " + Ops::Base::ToString(yShape->GetStorageShape()) + " and " +
-             Ops::Base::ToString(xShape->GetStorageShape())).c_str(),
-            "The shapes of x1, x2, y and x should be the same"),
-        return false);
-    OP_CHECK_IF(
-        !equalGammaShape,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context->GetNodeName(), "gamma and beta",
-            (Ops::Base::ToString(gammaShape->GetStorageShape()) + " and " +
-             Ops::Base::ToString(betaShape->GetStorageShape())).c_str(),
-            "The shapes of gamma and beta should be the same"),
-        return false);
-    OP_CHECK_IF(
-        !equalReduceShape,
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context->GetNodeName(), "mean and rstd",
-            (Ops::Base::ToString(meanShape->GetStorageShape()) + " and " +
-             Ops::Base::ToString(rstdShape->GetStorageShape())).c_str(),
-            "The shapes of mean and rstd should be the same"),
-        return false);
-    OP_CHECK_IF(
-        !CheckX1GammaMean(x1Shape, gammaShape, meanShape, x1DimNum, gammaDimNum),
-        OP_LOGE("CheckAddLn", "Shape x1/gamma/mean check failed."), return false);
+    OP_CHECK_IF(!equalX1Shape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1, x2, y and x",
+                                                       (Ops::Base::ToString(x1Shape->GetStorageShape()) + ", " +
+                                                        Ops::Base::ToString(x2Shape->GetStorageShape()) + ", " +
+                                                        Ops::Base::ToString(yShape->GetStorageShape()) + " and " +
+                                                        Ops::Base::ToString(xShape->GetStorageShape()))
+                                                           .c_str(),
+                                                       "The shapes of x1, x2, y and x should be the same"),
+                return false);
+    OP_CHECK_IF(!equalGammaShape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "gamma and beta",
+                                                       (Ops::Base::ToString(gammaShape->GetStorageShape()) + " and " +
+                                                        Ops::Base::ToString(betaShape->GetStorageShape()))
+                                                           .c_str(),
+                                                       "The shapes of gamma and beta should be the same"),
+                return false);
+    OP_CHECK_IF(!equalReduceShape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "mean and rstd",
+                                                       (Ops::Base::ToString(meanShape->GetStorageShape()) + " and " +
+                                                        Ops::Base::ToString(rstdShape->GetStorageShape()))
+                                                           .c_str(),
+                                                       "The shapes of mean and rstd should be the same"),
+                return false);
+    OP_CHECK_IF(!CheckX1GammaMean(x1Shape, gammaShape, meanShape, x1DimNum, gammaDimNum),
+                OP_LOGE_WITHOUT_REPORT("CheckAddLn", "Shape x1/gamma/mean check failed."), return false);
     bool x1ShapeEmpty = !HasNoZero(x1Shape, x1DimNum);
     bool gammaShapeEmpty = !HasNoZero(gammaShape, gammaDimNum);
     bool meanShapeEmpty = !HasNoZero(meanShape, meanDimNum);
     if (x1ShapeEmpty && !meanShapeEmpty) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context->GetNodeName(), "x1 and mean",
-            (Ops::Base::ToString(x1Shape->GetStorageShape()) + " and " +
-             Ops::Base::ToString(meanShape->GetStorageShape())).c_str(),
-            "When x1 is an empty tensor, mean should also be an empty tensor");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1 and mean",
+                                               (Ops::Base::ToString(x1Shape->GetStorageShape()) + " and " +
+                                                Ops::Base::ToString(meanShape->GetStorageShape()))
+                                                   .c_str(),
+                                               "When x1 is an empty tensor, mean should also be an empty tensor");
         return false;
     }
     OP_CHECK_IF(x1ShapeEmpty,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
-            Ops::Base::ToString(x1Shape->GetStorageShape()).c_str(), "x1 cannot be an empty tensor"), return false);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
+                                                      Ops::Base::ToString(x1Shape->GetStorageShape()).c_str(),
+                                                      "x1 cannot be an empty tensor"),
+                return false);
     OP_CHECK_IF(gammaShapeEmpty,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "gamma",
-            Ops::Base::ToString(gammaShape->GetStorageShape()).c_str(), "gamma cannot be an empty tensor"), return false);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "gamma",
+                                                      Ops::Base::ToString(gammaShape->GetStorageShape()).c_str(),
+                                                      "gamma cannot be an empty tensor"),
+                return false);
     OP_CHECK_IF(meanShapeEmpty,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "mean",
-            Ops::Base::ToString(meanShape->GetStorageShape()).c_str(), "mean cannot be an empty tensor"), return false);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "mean",
+                                                      Ops::Base::ToString(meanShape->GetStorageShape()).c_str(),
+                                                      "mean cannot be an empty tensor"),
+                return false);
     return true;
 }
 
 static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
 {
-    OP_CHECK_IF(
-        !CheckInputShape4AddLayerNorm(context), OP_LOGE(context, "Input shape invalid."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputShape4AddLayerNorm(context), OP_LOGE_WITHOUT_REPORT(context, "Input shape invalid."),
+                return ge::GRAPH_FAILED);
     AddLayerNormTilingData tiling;
-    float eps = *context->GetAttrs()->GetFloat(0);
-    auto enableAdditionalOutput = *context->GetAttrs()->GetBool(1);
+    auto attrs = context->GetAttrs();
+    OP_CHECK_IF(attrs == nullptr,
+                Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Missing attributes metadata"),
+                return ge::GRAPH_FAILED);
+
+    const float* epsPtr = attrs->GetFloat(0);
+    OP_CHECK_IF(nullptr == epsPtr,
+                Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Missing required epsilon attribute"),
+                return ge::GRAPH_FAILED);
+    float eps = *epsPtr;
+
+    const bool* enableAdditionalOutputPtr = attrs->GetBool(1);
+    OP_CHECK_IF(
+        nullptr == enableAdditionalOutputPtr,
+        Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Missing required additional_output attribute"),
+        return ge::GRAPH_FAILED);
+    auto enableAdditionalOutput = *enableAdditionalOutputPtr;
     tiling.set_eps(eps);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    bool is310P = npuArch == NpuArch::DAV_2002 ? true : false;
+    bool is310P = npuArch == Ops::Base::DAV_2002 ? true : false;
     uint64_t maxUbSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, maxUbSize);
     auto maxCoreNum = ascendcPlatform.GetCoreNumAiv();
@@ -622,17 +629,18 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
     }
     OP_LOGI("AddLayerNorm", "Bias Type is %u", static_cast<uint32_t>(biasType));
 
-    auto tilingType = AddLayerNormTilingImpl(
-        maxUbSize, dataType, betagammaDataType, bufferNum, numCol, enableAdditionalOutput, biasType, rowPerTime,
-        colPerTime, is310P);
+    auto tilingType = AddLayerNormTilingImpl(maxUbSize, dataType, betagammaDataType, bufferNum, numCol,
+                                             enableAdditionalOutput, biasType, rowPerTime, colPerTime, is310P);
     if (rowPerTime > firstdimPerCore) {
         rowPerTime = firstdimPerCore;
     }
     tiling.set_firstDimPerTime(rowPerTime);
     int64_t colMoveCnt = CEIL_DIV(numCol, colPerTime);
-    int64_t colTail =
-        (numCol % colPerTime == 0U) ? colPerTime : (numCol % colPerTime);
-    OP_CHECK_IF(dataTypeSize == 0, OP_LOGE(context, "dataTypeSize is zero."), return ge::GRAPH_FAILED);
+    int64_t colTail = (numCol % colPerTime == 0U) ? colPerTime : (numCol % colPerTime);
+    OP_CHECK_IF(dataTypeSize == 0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(dataType),
+                                                      "The dtype size of x1 must be greater than 0."),
+                return ge::GRAPH_FAILED);
     auto blockElementNum = BLOCK_SIZE / dataTypeSize;
     if (is310P) {
         if (((numCol % blockElementNum) != 0) &&
@@ -645,9 +653,7 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
         if (colTail < blockElementNum) {
             auto colSliceNum = CEIL_DIV(numCol, colPerTime);
             colPerTime = CEIL_DIV(numCol, (colSliceNum * blockElementNum)) * blockElementNum;
-            colTail = (numCol % colPerTime == 0U) ?
-                                 colPerTime :
-                                 (numCol % colPerTime);
+            colTail = (numCol % colPerTime == 0U) ? colPerTime : (numCol % colPerTime);
         }
     }
     tiling.set_lastDimPerTime(colPerTime);
@@ -707,12 +713,8 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
     OP_LOGD("AddLayerNorm", "numRow = %ld", numRow);
     OP_LOGD("AddLayerNorm", "numCol = %ld", numCol);
     OP_LOGD("AddLayerNorm", "workspaceSize = %ld, numCore = %ld", workspaceSize, numCore);
-    OP_LOGD(
-        "AddLayerNorm", "firstDimPerCore = %ld",
-        CEIL_DIV(numRow, numCore));
-    OP_LOGD(
-        "AddLayerNorm", "firstDimPerCoreTail = %ld",
-        (numRow - nlFirstdimPerCoreNum * numCore - 1U));
+    OP_LOGD("AddLayerNorm", "firstDimPerCore = %ld", CEIL_DIV(numRow, numCore));
+    OP_LOGD("AddLayerNorm", "firstDimPerCoreTail = %ld", (numRow - nlFirstdimPerCoreNum * numCore - 1U));
     OP_LOGD("AddLayerNorm", "tempAve = %f", tempAve);
     OP_LOGD("AddLayerNorm", "rowPerTime = %ld", rowPerTime);
     OP_LOGD("AddLayerNorm", "colPerTime = %ld", colPerTime);
@@ -722,7 +724,7 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
     rawTilingData->SetDataSize(tiling.GetDataSize());
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     size_t sysWorkspaceSize = RESERVED_WORKSPACE_SIZE_910B;
-    if (npuArch == NpuArch::DAV_2002) {
+    if (npuArch == Ops::Base::DAV_2002) {
         sysWorkspaceSize = static_cast<size_t>(RESERVED_WORKSPACE_SIZE_310P);
     }
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
@@ -735,8 +737,7 @@ static ge::graphStatus TilingAddLayerNorm(gert::TilingContext* context)
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto curArch = ascendcPlatform.GetCurNpuArch();
-    bool isAscendRegbase = (IsRegbaseSocVersion(context) ||
-                         curArch == NpuArch::DAV_5102) ? true : false;
+    bool isAscendRegbase = (IsRegbaseSocVersion(context) || curArch == Ops::Base::DAV_5102) ? true : false;
     if (isAscendRegbase) {
         OP_LOGD(context, "AddLayerNorm Regbase tiling start");
         AddLayerNormRegbaseTiling addLayerNormTiling(context);
@@ -756,19 +757,15 @@ static ge::graphStatus TilingPrepare4AddLayerNorm(gert::TilingParseContext* cont
     compileInfo->aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
     compileInfo->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    compileInfo->isAscend950_ =
-        (IsRegbaseSocVersion(context) ||
-         npuArch == NpuArch::DAV_5102) ? true : false;
+    compileInfo->isAscend950_ = (IsRegbaseSocVersion(context) || npuArch == Ops::Base::DAV_5102) ? true : false;
     uint64_t ubSizePlatform;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
     compileInfo->ubSize_ = ubSizePlatform;
     compileInfo->vecRegSize_ = Ops::Base::GetVRegSize(context);
     compileInfo->blockSize_ = Ops::Base::GetUbBlockSize(context);
-    OP_LOGD(
-        context,
-        "aivCoreNum %ld, ubSize %lu, blockSize %ld, vecRegSize %ld, sysWorkspaceSize %ld, isAscend950 %d",
-        compileInfo->aivCoreNum_, compileInfo->ubSize_, compileInfo->blockSize_, compileInfo->vecRegSize_,
-        compileInfo->sysWorkspaceSize_, compileInfo->isAscend950_);
+    OP_LOGD(context, "aivCoreNum %ld, ubSize %lu, blockSize %ld, vecRegSize %ld, sysWorkspaceSize %ld, isAscend950 %d",
+            compileInfo->aivCoreNum_, compileInfo->ubSize_, compileInfo->blockSize_, compileInfo->vecRegSize_,
+            compileInfo->sysWorkspaceSize_, compileInfo->isAscend950_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -776,6 +773,6 @@ IMPL_OP_OPTILING(AddLayerNorm)
     .Tiling(TilingAddLayerNorm)
     .TilingParse<AddLayerNormCompileInfo>(TilingPrepare4AddLayerNorm);
 IMPL_OP_OPTILING(InplaceAddLayerNorm)
-    .Tiling(Tiling4AddLayerNorm)
+    .Tiling(TilingAddLayerNorm)
     .TilingParse<AddLayerNormCompileInfo>(TilingPrepare4AddLayerNorm);
 } // namespace optiling

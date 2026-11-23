@@ -27,8 +27,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 
-namespace optiling
-{
+namespace optiling {
 constexpr uint64_t LNG_TEMPLATE_KEY_WEIGHT = 100;
 constexpr uint64_t LNG_DETERMINISTIC_KEY_WEIGHT = 10;
 constexpr uint64_t B32_BLOCK_ALIGN_NUM = 8;
@@ -65,7 +64,7 @@ TILING_DATA_FIELD_DEF(int64_t, wholeBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, lastRBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, nlastRBufferBytes);
 TILING_DATA_FIELD_DEF(int64_t, lastBrcbBufferBytes);
-TILING_DATA_FIELD_DEF(int64_t, blockFormerScaleBufferBytes);//每个block计算batch数的scale行
+TILING_DATA_FIELD_DEF(int64_t, blockFormerScaleBufferBytes); // 每个block计算batch数的scale行
 TILING_DATA_FIELD_DEF(int64_t, wholeBufferElemNums);
 TILING_DATA_FIELD_DEF(int64_t, blockFormerScaleBufferElemNums);
 END_TILING_DATA_DEF;
@@ -171,6 +170,53 @@ REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_413, AdaLayerNormGradTilingDataMerge
 REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_414, AdaLayerNormGradTilingDataMergeBSWorkspace)
 REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_415, AdaLayerNormGradTilingDataMergeBSWorkspace)
 
+// A5 (ascend950) single TilingData structure: unified across the four scheduling tiers.
+BEGIN_TILING_DATA_DEF(AdaLayerNormGradTilingDataArch35)
+TILING_DATA_FIELD_DEF(int64_t, batch);
+TILING_DATA_FIELD_DEF(int64_t, seq);
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(int64_t, colAlignV);
+TILING_DATA_FIELD_DEF(int64_t, colAlignM);
+TILING_DATA_FIELD_DEF(int64_t, blockNum);
+TILING_DATA_FIELD_DEF(int64_t, blockFormer);
+TILING_DATA_FIELD_DEF(int64_t, blockTail);
+TILING_DATA_FIELD_DEF(int64_t, colRegime);
+TILING_DATA_FIELD_DEF(int64_t, nAvailInUb);
+TILING_DATA_FIELD_DEF(int64_t, ubLoopOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubLoopOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubTailOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubTailOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, dOuterLength);
+TILING_DATA_FIELD_DEF(int64_t, dInnerLength);
+TILING_DATA_FIELD_DEF(int64_t, dInnerLengthTail);
+TILING_DATA_FIELD_DEF(int64_t, dtypeKey);
+TILING_DATA_FIELD_DEF(int64_t, isDeterministicKey);
+TILING_DATA_FIELD_DEF(int64_t, rstdElemNum);
+TILING_DATA_FIELD_DEF(uint64_t, usrWorkspaceSize);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_110, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_120, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_130, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_140, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_150, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_210, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_220, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_230, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_240, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_250, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_310, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_320, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_330, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_340, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_350, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_410, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_420, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_430, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_440, AdaLayerNormGradTilingDataArch35)
+REGISTER_TILING_DATA_CLASS(AdaLayerNormGrad_450, AdaLayerNormGradTilingDataArch35)
+
 // TilingKey生成方式：LNGTemplateKey * 100 + isDeterministicKey * 10 + dtypeKey
 enum class LNGDtypeKey : int {
     FLOAT_FLOAT = 1,
@@ -180,12 +226,7 @@ enum class LNGDtypeKey : int {
     BFLOAT16_FLOAT = 5
 };
 
-enum class LNGTemplateKey : int {
-    COMMON = 1,
-    MERGE_BS_COMMON = 2,
-    WORKSPACE = 3,
-    MERGE_BS_WORKSPACE = 4
-};
+enum class LNGTemplateKey : int { COMMON = 1, MERGE_BS_COMMON = 2, WORKSPACE = 3, MERGE_BS_WORKSPACE = 4 };
 
 struct ParamsAdaLayerNormGrad {
     uint32_t coreNum = 0;
@@ -228,12 +269,9 @@ struct AdaLayerNormGradCompileInfo {
     bool isRegBase = false;
 };
 
-class AdaLayerNormGradTilingBase : public Ops::NN::Optiling::TilingBaseClass
-{
+class AdaLayerNormGradTilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit AdaLayerNormGradTilingBase(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context)
-    {
-    }
+    explicit AdaLayerNormGradTilingBase(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {}
     ~AdaLayerNormGradTilingBase() override = default;
     ParamsAdaLayerNormGrad commonParams;
 
@@ -250,12 +288,10 @@ protected:
     int64_t GetCacheID(const int64_t idx);
 };
 
-class AdaLayerNormGradMergeBSWorkspaceTiling : public AdaLayerNormGradTilingBase
-{
+class AdaLayerNormGradMergeBSWorkspaceTiling : public AdaLayerNormGradTilingBase {
 public:
     explicit AdaLayerNormGradMergeBSWorkspaceTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-    {
-    }
+    {}
     ~AdaLayerNormGradMergeBSWorkspaceTiling() override = default;
     AdaLayerNormGradTilingDataMergeBSWorkspace td_;
 
@@ -267,12 +303,9 @@ protected:
     uint64_t GetTilingKey() const override;
 };
 
-class AdaLayerNormGradWorkspaceTiling : public AdaLayerNormGradTilingBase
-{
+class AdaLayerNormGradWorkspaceTiling : public AdaLayerNormGradTilingBase {
 public:
-    explicit AdaLayerNormGradWorkspaceTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-    {
-    }
+    explicit AdaLayerNormGradWorkspaceTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context) {}
     ~AdaLayerNormGradWorkspaceTiling() override = default;
     AdaLayerNormGradTilingDataWorkspace td_;
 
@@ -284,12 +317,9 @@ protected:
     uint64_t GetTilingKey() const override;
 };
 
-class AdaLayerNormGradMergeBSCommonTiling : public AdaLayerNormGradTilingBase
-{
+class AdaLayerNormGradMergeBSCommonTiling : public AdaLayerNormGradTilingBase {
 public:
-    explicit AdaLayerNormGradMergeBSCommonTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-    {
-    }
+    explicit AdaLayerNormGradMergeBSCommonTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context) {}
     ~AdaLayerNormGradMergeBSCommonTiling() override = default;
     AdaLayerNormGradTilingDataMergeBSCommon td_;
 
@@ -314,12 +344,9 @@ private:
     int64_t colAlignM_{-1};
 };
 
-class AdaLayerNormGradCommonTiling : public AdaLayerNormGradTilingBase
-{
+class AdaLayerNormGradCommonTiling : public AdaLayerNormGradTilingBase {
 public:
-    explicit AdaLayerNormGradCommonTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context)
-    {
-    }
+    explicit AdaLayerNormGradCommonTiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context) {}
     ~AdaLayerNormGradCommonTiling() override = default;
     AdaLayerNormGradTilingDataCommon td_;
 
@@ -343,10 +370,27 @@ private:
     int64_t colAlignM_{-1};
 };
 
-}  // namespace optiling
+// A5 (ascend950) arch35 tiling: single unified scheduling tier, registered with highest priority.
+class AdaLayerNormGradArch35Tiling : public AdaLayerNormGradTilingBase {
+public:
+    explicit AdaLayerNormGradArch35Tiling(gert::TilingContext* context) : AdaLayerNormGradTilingBase(context) {}
+    ~AdaLayerNormGradArch35Tiling() override = default;
+    AdaLayerNormGradTilingDataArch35 td_;
 
-namespace ops
-{
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+
+private:
+    uint64_t tilingKey_{0};
+};
+
+} // namespace optiling
+
+namespace ops {
 template <typename T>
 inline auto CeilAlign(T num1, T num2) -> T
 {
@@ -370,5 +414,5 @@ inline auto CeilDiv(T num1, T num2) -> T
 {
     return Ops::Base::CeilDiv(num1, num2);
 }
-}  // namespace ops
-#endif  // ADA_LAYER_NORM_GRAD_TILING_H
+} // namespace ops
+#endif // ADA_LAYER_NORM_GRAD_TILING_H

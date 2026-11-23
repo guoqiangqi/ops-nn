@@ -1,0 +1,11 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges,precision_tolerances,absolute_precision
+ttk_tk0_0_float16_000,lp_norm_update,"((512),)","('float16',)","('ND',)","((512),)","('float16',)","('ND',)","{'p': 0, 'epsilon': 0.0}","((0, 100),)","((0.001, 0.001),)",0
+ttk_tk2_0_float16_001,lp_norm_update,"((16,32),)","('float16',)","('ND',)","((16,32),)","('float16',)","('ND',)","{'p': 2, 'epsilon': 1e-12}","((1, 100),)","((0.001, 0.001),)",0
+ttk_tk2_1_float16_002,lp_norm_update,"((8),)","('float16',)","('ND',)","((8),)","('float16',)","('ND',)","{'p': 2, 'epsilon': 1e-08}","((0, 0),)","((0.001, 0.001),)",0
+ttk_tk3_float16_003,lp_norm_update,"((4,8),)","('float16',)","('ND',)","((4,8),)","('float16',)","('ND',)","{'p': -1, 'epsilon': 1e-12}","((1, 10),)","((0.001, 0.001),)",0
+ttk_tk0_0_float32_004,lp_norm_update,"((1000),)","('float32',)","('ND',)","((1000),)","('float32',)","('ND',)","{'p': 0, 'epsilon': 1e-12}","((0, 100),)","((0.0001, 0.0001),)",0
+ttk_tk2_float32_005,lp_norm_update,"((1,1,1,1,1,1,1,0),)","('float32',)","('ND',)","((1,1,1,1,1,1,1,0),)","('float32',)","('ND',)","{'p': 2, 'epsilon': 1e-12}","((0, 10),)","((0.0001, 0.0001),)",0
+ttk_tk3_float32_006,lp_norm_update,"((200,300),)","('float32',)","('ND',)","((200,300),)","('float32',)","('ND',)","{'p': 3, 'epsilon': 1e-12}","((1, 100),)","((0.0001, 0.0001),)",0
+ttk_tk_neg_float32_007,lp_norm_update,"((4,8),)","('float32',)","('ND',)","((4,8),)","('float32',)","('ND',)","{'p': -2, 'epsilon': 1e-12}","((1, 10),)","((0.0001, 0.0001),)",0
+ttk_tk_pos_inf_float32_008,lp_norm_update,"((4,8),)","('float32',)","('ND',)","((4,8),)","('float32',)","('ND',)","{'p': 2147483647, 'epsilon': 1e-12}","((1, 10),)","((0.0001, 0.0001),)",0
+ttk_tk_neg_inf_float32_009,lp_norm_update,"((4,8),)","('float32',)","('ND',)","((4,8),)","('float32',)","('ND',)","{'p': -2147483648, 'epsilon': 1e-12}","((1, 10),)","((0.0001, 0.0001),)",0

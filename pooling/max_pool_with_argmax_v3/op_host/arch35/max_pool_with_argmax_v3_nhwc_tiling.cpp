@@ -34,6 +34,7 @@ static constexpr int64_t DOUBLE = 2;
 
 static constexpr int64_t TEMPLATE_MODE_SMALL_C = 1;
 static constexpr int64_t TEMPLATE_MODE_LARGE_C = 2;
+static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 
 void MaxPoolWithArgmaxV3NhwcTiling::InitializationVars()
 {
@@ -74,8 +75,8 @@ void MaxPoolWithArgmaxV3NhwcTiling::InitializationVars()
 
     // 并发度按照索引类型计算  索引类型位宽 >= 输入类型位宽
     baseData_.concurrentCount = Ops::Base::GetVRegSize(context_) / baseData_.indexBytes;
-    baseData_.templateMode =
-        DOUBLE * baseData_.cInput > baseData_.concurrentCount ? TEMPLATE_MODE_LARGE_C : TEMPLATE_MODE_SMALL_C;
+    baseData_.templateMode = DOUBLE * baseData_.cInput > baseData_.concurrentCount ? TEMPLATE_MODE_LARGE_C :
+                                                                                     TEMPLATE_MODE_SMALL_C;
 }
 
 bool MaxPoolWithArgmaxV3NhwcTiling::IsCapable()
@@ -136,8 +137,8 @@ void MaxPoolWithArgmaxV3NhwcTiling::DoBufferCalculate()
     splitData_.argmaxBufferSize = splitData_.nOutputInner * splitData_.hOutputInner * splitData_.wOutputInner *
                                   cOutputInnerAligned * baseData_.indexBytes;
 
-    int64_t tmpTotalBufferSize =
-        splitData_.inputBufferSize + splitData_.maxValueBufferSize + splitData_.argmaxBufferSize + HELPER_BUFFER_SIZE;
+    int64_t tmpTotalBufferSize = splitData_.inputBufferSize + splitData_.maxValueBufferSize +
+                                 splitData_.argmaxBufferSize + HELPER_BUFFER_SIZE;
     splitData_.totalBufferSize = tmpTotalBufferSize * DOUBLE;
 }
 
@@ -154,6 +155,10 @@ bool MaxPoolWithArgmaxV3NhwcTiling::IsMeetTargetCoreNum() const
 bool MaxPoolWithArgmaxV3NhwcTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
+    if (baseData_.templateMode == TEMPLATE_MODE_SMALL_C && baseData_.inputBytes == FLOAT16_SIZE) {
+        return splitData_.totalBufferSize <= baseData_.availableUb &&
+               splitData_.inputBufferSize <= MAX_INPUT_ELEMENTS * baseData_.inputBytes;
+    }
     return splitData_.totalBufferSize <= baseData_.availableUb;
 }
 
@@ -239,9 +244,8 @@ void MaxPoolWithArgmaxV3NhwcTiling::SplitC()
     int64_t tmpC = baseData_.cInput < baseData_.concurrentCount ? baseData_.cInput : baseData_.concurrentCount;
     splitData_.cOutputInner = tmpC;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
-        BinarySearch(
-            1, Ops::Base::CeilDiv(baseData_.cInput / DOUBLE, baseData_.concurrentCount), &splitData_.cOutputInner,
-            baseData_.concurrentCount);
+        BinarySearch(1, Ops::Base::CeilDiv(baseData_.cInput / DOUBLE, baseData_.concurrentCount),
+                     &splitData_.cOutputInner, baseData_.concurrentCount);
     }
 }
 
@@ -306,6 +310,10 @@ void MaxPoolWithArgmaxV3NhwcTiling::DoUBTiling()
     // 切输出,反算输入
     SearchBestTiling();
     DoBufferCalculate();
+}
+
+void MaxPoolWithArgmaxV3NhwcTiling::DoBlockTiling()
+{
     splitData_.wOutputOuter = Ops::Base::CeilDiv(baseData_.wOutput, splitData_.wOutputInner);
     int64_t tempWOutputTail = baseData_.wOutput % splitData_.wOutputInner;
     splitData_.wOutputTail = tempWOutputTail == 0 ? splitData_.wOutputInner : tempWOutputTail;
@@ -321,16 +329,59 @@ void MaxPoolWithArgmaxV3NhwcTiling::DoUBTiling()
     splitData_.cOutputOuter = Ops::Base::CeilDiv(baseData_.cInput, splitData_.cOutputInner);
     int64_t tempCOutputTail = baseData_.cInput % splitData_.cOutputInner;
     splitData_.cOutputTail = tempCOutputTail == 0 ? splitData_.cOutputInner : tempCOutputTail;
-}
 
-void MaxPoolWithArgmaxV3NhwcTiling::DoBlockTiling()
-{
-    splitData_.totalBaseBlockNum =
-        splitData_.nOutputOuter * splitData_.cOutputOuter * splitData_.hOutputOuter * splitData_.wOutputOuter;
+    splitData_.totalBaseBlockNum = splitData_.nOutputOuter * splitData_.cOutputOuter * splitData_.hOutputOuter *
+                                   splitData_.wOutputOuter;
     splitData_.normalCoreProcessNum = Ops::Base::CeilDiv(splitData_.totalBaseBlockNum, baseData_.totalCoreNum);
     splitData_.usedCoreNum = Ops::Base::CeilDiv(splitData_.totalBaseBlockNum, splitData_.normalCoreProcessNum);
-    splitData_.tailCoreProcessNum =
-        splitData_.totalBaseBlockNum - splitData_.normalCoreProcessNum * (splitData_.usedCoreNum - 1);
+    splitData_.tailCoreProcessNum = splitData_.totalBaseBlockNum -
+                                    splitData_.normalCoreProcessNum * (splitData_.usedCoreNum - 1);
+}
+
+void MaxPoolWithArgmaxV3NhwcTiling::SearchOuterSingle(int64_t& inner)
+{
+    int64_t lastNormal = splitData_.normalCoreProcessNum;
+    while (inner > 1) {
+        inner -= 1;
+        DoBlockTiling();
+        int64_t newNormal = splitData_.normalCoreProcessNum;
+        if (newNormal > lastNormal) {
+            inner += 1;
+            DoBlockTiling();
+            break;
+        }
+        lastNormal = newNormal;
+    }
+}
+
+void MaxPoolWithArgmaxV3NhwcTiling::AdjustInnerSplitForMultiCore()
+{
+    DoBlockTiling();
+
+    if (splitData_.usedCoreNum >= baseData_.totalCoreNum) {
+        return;
+    }
+
+    SearchOuterSingle(splitData_.nOutputInner);
+    if (splitData_.usedCoreNum >= baseData_.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData_.hOutputInner);
+    if (splitData_.usedCoreNum >= baseData_.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData_.wOutputInner);
+    if (splitData_.usedCoreNum >= baseData_.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData_.cOutputInner);
+    DoBufferCalculate();
 }
 
 void MaxPoolWithArgmaxV3NhwcTiling::RerouteTemplateBySplit()
@@ -389,6 +440,7 @@ void MaxPoolWithArgmaxV3NhwcTiling::SetTilingData()
 ge::graphStatus MaxPoolWithArgmaxV3NhwcTiling::DoOpTiling()
 {
     DoUBTiling();
+    AdjustInnerSplitForMultiCore();
     RerouteTemplateBySplit();
     DoBlockTiling();
     SetTilingData();

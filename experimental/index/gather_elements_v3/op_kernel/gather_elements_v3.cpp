@@ -6,16 +6,20 @@
  * All Rights Reserved.
  *
  * Authors (accounts):
- * - Cao Xiaojuan <@c15503545287>
+ * - Cao Xiaojuan
  * - Su Tonghua <@sutonghua>
  *
- * This program is free software: you can redistribute it and/or modify it.
- * Licensed under the CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * See the LICENSE file at the root of the repository for the full text of the License.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN
+ * Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not
+ * use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT
+ * WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY,
+ * OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the
+ * License.
  */
 /*!
  * \file gather_elements_v3.cpp
@@ -30,7 +34,7 @@ __global__ __aicore__ void gather_elements_v3(GM_ADDR x, GM_ADDR index, GM_ADDR 
     REGISTER_TILING_DEFAULT(GatherElementsV3TilingData);
     GET_TILING_DATA_WITH_STRUCT(GatherElementsV3TilingData, tilingData, tiling);
 
-        NsGatherElementsV3::GatherElementsV3<DTYPE_X> op; 
-        op.Init(x, index, y, &tilingData);      
-        op.Process();                       
+    NsGatherElementsV3::GatherElementsV3<DTYPE_X> op;
+    op.Init(x, index, y, &tilingData);
+    op.Process();
 }

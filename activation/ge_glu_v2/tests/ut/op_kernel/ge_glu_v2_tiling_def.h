@@ -27,18 +27,19 @@ struct GeGluV2TilingData {
     int64_t splitSize;
     int64_t realCoreNum;
     int64_t numPerCore;
-    int64_t tilingKey;
     int64_t blockSize;
+    int64_t tilingKey;
     int64_t activateLeft;
     int64_t ny;
     int64_t approximate;
+    int64_t bufSize;
 };
 
 #pragma pack()
 
-#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
-    __ubuf__ tilingStruct* tilingDataPointer =                              \
-        reinterpret_cast<__ubuf__ tilingStruct*>((__ubuf__ uint8_t*)(tilingPointer));
+#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer)              \
+    __ubuf__ tilingStruct* tilingDataPointer = reinterpret_cast<__ubuf__ tilingStruct*>( \
+        (__ubuf__ uint8_t*)(tilingPointer));
 
 #define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);

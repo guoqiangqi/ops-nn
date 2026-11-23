@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file pool_3d_tiling_common.h
  * \brief
@@ -24,9 +24,9 @@
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
+#include <algorithm>
 
-namespace optiling
-{
+namespace optiling {
 const int32_t DHW_DIMS = 3;
 const int32_t PAD_DIMS = 6;
 
@@ -43,7 +43,6 @@ const uint32_t TOP_PAD_INDEX = 2;
 const uint32_t BOTTOM_PAD_INDEX = 3;
 const uint32_t LEFT_PAD_INDEX = 4;
 const uint32_t RIGHT_PAD_INDEX = 5;
-const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 const int64_t OP_TYPE_MAX_POOL_3D = 0;
 const int64_t OP_TYPE_AVG_POOL_3D = 1;
 struct Pool3DInputInfo {
@@ -65,6 +64,6 @@ struct Pool3DInputInfo {
 
 int64_t DivRtn(const int64_t x, const int64_t y);
 
-}  // namespace optiling
+} // namespace optiling
 
 #endif

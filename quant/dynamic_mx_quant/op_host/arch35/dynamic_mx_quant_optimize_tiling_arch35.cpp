@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,11 +20,13 @@
 using namespace std;
 using namespace ge;
 using namespace AscendC;
+using namespace DynamicMxQuant;
 
 namespace optiling {
 constexpr int64_t NUM_ZERO = 0;
 constexpr int64_t NUM_ONE = 1;
 constexpr int64_t NUM_TWO = 2;
+constexpr float DST_TYPE_DEFAULT = 0.0;
 constexpr float NUM_SIX_FLOAT = 6.0;
 constexpr float NUM_SEVEN_FLOAT = 7.0;
 constexpr int64_t NUM_TEN = 10;
@@ -33,23 +35,23 @@ constexpr int64_t MODE_ONE = 1;
 constexpr int64_t MODE_TWO = 2;
 constexpr int64_t MODE_THREE = 3;
 constexpr int64_t DIGIT_TEN_THOUSAND = 10000;
-constexpr int64_t N_ALIGN128 = 128;
 constexpr int64_t BLOCK_PER_GROUP = 2;
 constexpr int64_t BYTES_OF_INPUT_TYPE = 2;
+constexpr int64_t BYTES_OF_INPUT_TYPE_FP32 = 4;
 
 ge::graphStatus DynamicMxQuantOptimzieTiling::DoTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DynamicMxQuantOptimzieTiling DoTiling.");
 
-    OP_CHECK_IF(
-        SetTilingParam() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "DynamicMxQuantOptimzieTiling SetTilingParam Failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetTilingParam() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "DynamicMxQuantOptimzieTiling SetTilingParam Failed"),
+                return ge::GRAPH_FAILED);
     // 设置计算模式，以此区分tilingkey与scale计算方式
-    OP_CHECK_IF(
-        SetCalcMode() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Set calculation mode Failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetCalcMode() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Set calculation mode Failed"),
+                return ge::GRAPH_FAILED);
     SetTilingKey();
+    tilingData_ = context_->GetTilingData<DynamicMxQuant4OptimizeTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
     SetTilingData();
     PrintTilingData();
 
@@ -67,9 +69,9 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingParam()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DynamicMxQuantOptimzieTiling SetTilingParam.");
 
-    OP_CHECK_IF(
-        tilingParam_.groupPerUb == 0, OP_LOGE(context_->GetNodeName(), "Shape too large to fit the optimal template."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingParam_.groupPerUb == 0,
+                OP_LOGE(context_->GetNodeName(), "Shape too large to fit the optimal template."),
+                return ge::GRAPH_FAILED);
     SplitCore();
 
     return ge::GRAPH_SUCCESS;
@@ -90,12 +92,13 @@ void DynamicMxQuantOptimzieTiling::SplitCore()
        小尾轴：以group为单位分核，group指竖直方向相邻两个block块
        大尾轴：以groupPerUb个块的block的大小为单位分核
     */
-    if (tilingParam_.postAxisSize <= N_ALIGN128) { // 小尾轴
-        tilingParam_.totalGroupNum =
-            tilingParam_.preAxisSize * tilingParam_.mAlignGroupCount * tilingParam_.nAlignBlockCount;
+    if (tilingParam_.postAxisSize <= tilingParam_.nAlignNum) { // 小尾轴
+        tilingParam_.totalGroupNum = tilingParam_.preAxisSize * tilingParam_.mAlignGroupCount *
+                                     tilingParam_.nAlignBlockCount;
         tilingParam_.groupPerCore = Ops::Base::CeilDiv(tilingParam_.totalGroupNum, tilingParam_.totalCoreNum);
-        tilingParam_.groupPerTail =
-            (tilingParam_.groupPerCore == 0) ? 0 : tilingParam_.totalGroupNum % tilingParam_.groupPerCore;
+        tilingParam_.groupPerTail = (tilingParam_.groupPerCore == 0) ?
+                                        0 :
+                                        tilingParam_.totalGroupNum % tilingParam_.groupPerCore;
         tilingParam_.usedCoreNum = Ops::Base::CeilDiv(tilingParam_.totalGroupNum, tilingParam_.groupPerCore);
         tilingParam_.totalBlockNum = tilingParam_.totalGroupNum * BLOCK_PER_GROUP;
 
@@ -109,7 +112,9 @@ void DynamicMxQuantOptimzieTiling::SplitCore()
         // 尾轴是否需要补
         tilingParam_.needPadPostAxis = tilingParam_.postAxisSize % tilingParam_.nAlignNum != 0;
     } else { // 大尾轴
-        tilingParam_.ubRowLen = tilingParam_.vfLen / BYTES_OF_INPUT_TYPE;
+        // fp32 输入按 4 字节计算 ubRowLen，bf16/fp16 按 2 字节
+        int64_t inBytes = tilingParam_.isFp32Input ? BYTES_OF_INPUT_TYPE_FP32 : BYTES_OF_INPUT_TYPE;
+        tilingParam_.ubRowLen = tilingParam_.vfLen / inBytes;
         tilingParam_.ubRowLenTail = tilingParam_.postAxisSize % tilingParam_.ubRowLen == 0 ?
                                         tilingParam_.ubRowLen :
                                         tilingParam_.postAxisSize % tilingParam_.ubRowLen;
@@ -120,8 +125,9 @@ void DynamicMxQuantOptimzieTiling::SplitCore()
         tilingParam_.nAlignBlockCount = Ops::Base::CeilDiv(tilingParam_.postAxisSize, tilingParam_.ubRowLen);
         tilingParam_.mAlignBlockCount = Ops::Base::CeilDiv(tilingParam_.quantAxisSize, tilingParam_.ubRowCount);
         tilingParam_.blockCountPerBatch = tilingParam_.nAlignBlockCount * tilingParam_.mAlignBlockCount;
-        tilingParam_.scaleRowCountPerBatch =
-            Ops::Base::CeilDiv(tilingParam_.quantAxisSize, NUM_TWO * tilingParam_.blockSize) * NUM_TWO;
+        tilingParam_.scaleRowCountPerBatch = Ops::Base::CeilDiv(tilingParam_.quantAxisSize,
+                                                                NUM_TWO * tilingParam_.blockSize) *
+                                             NUM_TWO;
         tilingParam_.totalTaskNum = tilingParam_.preAxisSize * tilingParam_.blockCountPerBatch;
         tilingParam_.usedCoreNum = std::min(tilingParam_.totalCoreNum, tilingParam_.totalTaskNum);
         tilingParam_.loopNumPerHeadCore = Ops::Base::CeilDiv(tilingParam_.totalTaskNum, tilingParam_.totalCoreNum);
@@ -138,19 +144,26 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetCalcMode()
     } else if (tilingParam_.scaleAlg == NUM_ONE) {
         tilingParam_.calcMode = MODE_ONE;
     } else if (tilingParam_.scaleAlg == NUM_TWO) {
-        if (tilingParam_.dstTypeMax == NUM_ZERO || tilingParam_.dstTypeMax == NUM_SIX_FLOAT ||
-            tilingParam_.dstTypeMax == NUM_SEVEN_FLOAT) {
-            tilingParam_.calcMode = MODE_TWO;
+        if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, DST_TYPE_DEFAULT) ||
+            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SIX_FLOAT) ||
+            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SEVEN_FLOAT)) {
+            // The optimized scale-2 implementation reduces FP16/FP32 maxima to
+            // BF16 precision before selecting the UE8M0 exponent. Keep it only
+            // for BF16 input, whose source precision already matches that path.
+            tilingParam_.calcMode = tilingParam_.isBf16Input ? MODE_TWO : MODE_THREE;
         } else {
             tilingParam_.calcMode = MODE_THREE;
         }
     } else {
-        OP_LOGE(context_->GetNodeName(), "Invalid scaleAlg value: %ld", tilingParam_.scaleAlg);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg",
+                                              std::to_string(tilingParam_.scaleAlg),
+                                              "The value of scale_alg must be [0, 1, 2]");
         return ge::GRAPH_FAILED;
     }
 
     if (tilingParam_.calcMode == MODE_TWO) {
-        if (tilingParam_.dstTypeMax == NUM_ZERO || tilingParam_.dstTypeMax == NUM_SIX_FLOAT) {
+        if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, DST_TYPE_DEFAULT) ||
+            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SIX_FLOAT)) {
             tilingParam_.subNumForScale = 0x000000c1;
         } else {
             tilingParam_.subNumForScale = 0x000000e1;
@@ -161,81 +174,71 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetCalcMode()
 
 void DynamicMxQuantOptimzieTiling::SetTilingKey()
 {
-    // 万位数为1、2，分别代表融合尾轴大于128和融合尾轴小于等于128
-    int64_t tenThousandDigit = tilingParam_.postAxisSize <= N_ALIGN128 ? NUM_ONE : NUM_TWO;
-    // 十位数表示舍入模式，0,1,4分别代表round，floor，rint
-    int64_t tenDigit = tilingParam_.roundMode;
-    // 个位数表示计算模式，可取0,1,2,3
-    int64_t digit = tilingParam_.calcMode;
-    tilingParam_.tilingKey = tenThousandDigit * DIGIT_TEN_THOUSAND + tenDigit * NUM_TEN + digit;
+    uint64_t optiMode = tilingParam_.postAxisSize <= tilingParam_.nAlignNum ? TPL_NOT_TAIL_AXIS_QUANT_SMALL_OPTI :
+                                                                              TPL_NOT_TAIL_AXIS_QUANT_LARGE_OPTI;
+    // 0,1,4分别代表round，floor，rint
+    uint64_t roundMode = tilingParam_.roundMode;
+    // 对应scaleAlg，可取0,1,2dst_value_max特殊值的情况下是2）,3（dst_value_max非特殊值的情况下是3）
+    uint64_t scaleAlg = tilingParam_.calcMode;
+    tilingParam_.tilingKey = GET_TPL_TILING_KEY(optiMode, scaleAlg, roundMode, TPL_NOT_CARE_SCALE);
 }
 
-ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingData()
+ge::graphStatus DynamicMxQuantOptimzieTiling::SetTilingData() const
 {
-    tilingData.totalCoreNum = tilingParam_.totalCoreNum;
-    tilingData.usedCoreNum = tilingParam_.usedCoreNum;
-    tilingData.blockSize = tilingParam_.blockSize;
-    tilingData.isPad = tilingParam_.isPad ? 1 : 0;
-    tilingData.tailBlockSize = tilingParam_.tailBlockSize;
-    tilingData.tilingKey = tilingParam_.tilingKey;
-    tilingData.quantAxisSize = tilingParam_.quantAxisSize;
-    tilingData.postAxisSize = tilingParam_.postAxisSize;
-    tilingData.nAlignSize = tilingParam_.nAlignSize;
-    tilingData.mAlignBlockCount = tilingParam_.mAlignBlockCount;
-    tilingData.nAlignBlockCount = tilingParam_.nAlignBlockCount;
-    tilingData.mAlignGroupCount = tilingParam_.mAlignGroupCount;
-    tilingData.quantAxisIsOdd = tilingParam_.quantAxisIsOdd;
-    tilingData.totalGroupNum = tilingParam_.totalGroupNum;
-    tilingData.groupPerUb = tilingParam_.groupPerUb;
-    tilingData.totalBlockNum = tilingParam_.totalBlockNum;
-    tilingData.blockNumPerTask = tilingParam_.blockNumPerTask;
-    tilingData.totalTaskNum = tilingParam_.totalTaskNum;
-    tilingData.loopNumPerHeadCore = tilingParam_.loopNumPerHeadCore;
-    tilingData.loopNumPerTailCore = tilingParam_.loopNumPerTailCore;
-    tilingData.ubRowLen = tilingParam_.ubRowLen;
-    tilingData.ubRowLenTail = tilingParam_.ubRowLenTail;
-    tilingData.ubRowCount = tilingParam_.ubRowCount;
-    tilingData.ubRowCountTail = tilingParam_.ubRowCountTail;
-    tilingData.subNumForScale = tilingParam_.subNumForScale;
-    tilingData.blockCountPerBatch = tilingParam_.blockCountPerBatch;
-    tilingData.scaleRowCountPerBatch = tilingParam_.scaleRowCountPerBatch;
-    tilingData.needPadPostAxis = tilingParam_.needPadPostAxis ? 1 : 0;
-    tilingData.invDstTypeMax = tilingParam_.invDstTypeMax;
-
-    uint64_t tilingDataSize = sizeof(tilingData);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    auto rawTilingData = context_->GetRawTilingData();
-    errno_t ret = memcpy_s(
-        rawTilingData->GetData(), rawTilingData->GetCapacity(), reinterpret_cast<void*>(&tilingData), tilingDataSize);
-    if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
-        return ge::GRAPH_FAILED;
-    }
-    context_->GetRawTilingData()->SetDataSize(tilingDataSize);
+    tilingData_->totalCoreNum = tilingParam_.totalCoreNum;
+    tilingData_->usedCoreNum = tilingParam_.usedCoreNum;
+    tilingData_->blockSize = tilingParam_.blockSize;
+    tilingData_->isPad = tilingParam_.isPad ? 1 : 0;
+    tilingData_->tailBlockSize = tilingParam_.tailBlockSize;
+    tilingData_->tilingKey = tilingParam_.tilingKey;
+    tilingData_->quantAxisSize = tilingParam_.quantAxisSize;
+    tilingData_->postAxisSize = tilingParam_.postAxisSize;
+    tilingData_->nAlignSize = tilingParam_.nAlignSize;
+    tilingData_->mAlignBlockCount = tilingParam_.mAlignBlockCount;
+    tilingData_->nAlignBlockCount = tilingParam_.nAlignBlockCount;
+    tilingData_->mAlignGroupCount = tilingParam_.mAlignGroupCount;
+    tilingData_->quantAxisIsOdd = tilingParam_.quantAxisIsOdd;
+    tilingData_->totalGroupNum = tilingParam_.totalGroupNum;
+    tilingData_->groupPerUb = tilingParam_.groupPerUb;
+    tilingData_->totalBlockNum = tilingParam_.totalBlockNum;
+    tilingData_->blockNumPerTask = tilingParam_.blockNumPerTask;
+    tilingData_->totalTaskNum = tilingParam_.totalTaskNum;
+    tilingData_->loopNumPerHeadCore = tilingParam_.loopNumPerHeadCore;
+    tilingData_->loopNumPerTailCore = tilingParam_.loopNumPerTailCore;
+    tilingData_->ubRowLen = tilingParam_.ubRowLen;
+    tilingData_->ubRowLenTail = tilingParam_.ubRowLenTail;
+    tilingData_->ubRowCount = tilingParam_.ubRowCount;
+    tilingData_->ubRowCountTail = tilingParam_.ubRowCountTail;
+    tilingData_->subNumForScale = tilingParam_.subNumForScale;
+    tilingData_->blockCountPerBatch = tilingParam_.blockCountPerBatch;
+    tilingData_->scaleRowCountPerBatch = tilingParam_.scaleRowCountPerBatch;
+    tilingData_->needPadPostAxis = tilingParam_.needPadPostAxis ? 1 : 0;
+    tilingData_->invDstTypeMax = tilingParam_.invDstTypeMax;
+    tilingData_->maxLowBound = tilingParam_.maxLowBound;
 
     return ge::GRAPH_SUCCESS;
 }
 
-void DynamicMxQuantOptimzieTiling::PrintTilingData()
+void DynamicMxQuantOptimzieTiling::PrintTilingData() const
 {
-    OP_LOGI(
-        context_->GetNodeName(),
-        "TilingData totalCoreNum: %ld, usedCoreNum: %ld, blockSize: %ld, isPad: %ld, "
-        "tailBlockSize: %ld, tilingKey: %ld, quantAxisSize: %ld, postAxisSize: %ld, nAlignSize: %ld "
-        "mAlignBlockCount: %ld, nAlignBlockCount: %ld, mAlignGroupCount: %ld, "
-        "quantAxisIsOdd: %ld, totalGroupNum: %ld, groupPerUb: %ld, "
-        "totalBlockNum: %ld, blockNumPerTask: %ld, totalTaskNum: %ld, loopNumPerHeadCore: %ld, "
-        "loopNumPerTailCore: %ld, ubRowLen: %ld, ubRowLenTail: %ld, ubRowCount: %ld, "
-        "ubRowCountTail: %ld, subNumForScale: %ld, blockCountPerBatch: %ld,scaleRowCountPerBatch: %ld, "
-        "needPadPostAxis: %ld, invDstTypeMax:%f.",
-        tilingData.totalCoreNum, tilingData.usedCoreNum, tilingData.blockSize, tilingData.isPad,
-        tilingData.tailBlockSize, tilingData.tilingKey, tilingData.quantAxisSize, tilingData.postAxisSize,
-        tilingData.nAlignSize, tilingData.mAlignBlockCount, tilingData.nAlignBlockCount, tilingData.mAlignGroupCount,
-        tilingData.quantAxisIsOdd, tilingData.totalGroupNum, tilingData.groupPerUb, tilingData.totalBlockNum,
-        tilingData.blockNumPerTask, tilingData.totalTaskNum, tilingData.loopNumPerHeadCore,
-        tilingData.loopNumPerTailCore, tilingData.ubRowLen, tilingData.ubRowLenTail, tilingData.ubRowCount,
-        tilingData.ubRowCountTail, tilingData.subNumForScale, tilingData.blockCountPerBatch,
-        tilingData.scaleRowCountPerBatch, tilingData.needPadPostAxis, tilingData.invDstTypeMax);
+    OP_LOGI(context_->GetNodeName(),
+            "TilingData totalCoreNum: %ld, usedCoreNum: %ld, blockSize: %ld, isPad: %ld, "
+            "tailBlockSize: %ld, tilingKey: %lu, quantAxisSize: %ld, postAxisSize: %ld, nAlignSize: %ld "
+            "mAlignBlockCount: %ld, nAlignBlockCount: %ld, mAlignGroupCount: %ld, "
+            "quantAxisIsOdd: %ld, totalGroupNum: %ld, groupPerUb: %ld, "
+            "totalBlockNum: %ld, blockNumPerTask: %ld, totalTaskNum: %ld, loopNumPerHeadCore: %ld, "
+            "loopNumPerTailCore: %ld, ubRowLen: %ld, ubRowLenTail: %ld, ubRowCount: %ld, "
+            "ubRowCountTail: %ld, subNumForScale: %ld, blockCountPerBatch: %ld,scaleRowCountPerBatch: %ld, "
+            "needPadPostAxis: %ld, invDstTypeMax:%f, maxLowBound:%f.",
+            tilingData_->totalCoreNum, tilingData_->usedCoreNum, tilingData_->blockSize, tilingData_->isPad,
+            tilingData_->tailBlockSize, tilingData_->tilingKey, tilingData_->quantAxisSize, tilingData_->postAxisSize,
+            tilingData_->nAlignSize, tilingData_->mAlignBlockCount, tilingData_->nAlignBlockCount,
+            tilingData_->mAlignGroupCount, tilingData_->quantAxisIsOdd, tilingData_->totalGroupNum,
+            tilingData_->groupPerUb, tilingData_->totalBlockNum, tilingData_->blockNumPerTask,
+            tilingData_->totalTaskNum, tilingData_->loopNumPerHeadCore, tilingData_->loopNumPerTailCore,
+            tilingData_->ubRowLen, tilingData_->ubRowLenTail, tilingData_->ubRowCount, tilingData_->ubRowCountTail,
+            tilingData_->subNumForScale, tilingData_->blockCountPerBatch, tilingData_->scaleRowCountPerBatch,
+            tilingData_->needPadPostAxis, tilingData_->invDstTypeMax, tilingData_->maxLowBound);
 }
 
 } // namespace optiling

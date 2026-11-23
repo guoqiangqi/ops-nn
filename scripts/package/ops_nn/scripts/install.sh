@@ -53,7 +53,7 @@ ARCH_INFO=$(grep -e "arch" "$RUN_PKG_INFO_FILE" | cut --only-delimited -d"=" -f2
 # 包内路径
 GRAPH_SO_PATH="${CURR_PATH}/../../../../opp/built-in/op_graph/lib/linux/${ARCH_INFO}/libopgraph_nn.so"
 HOST_SO_PATH="${CURR_PATH}/../../../../opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${ARCH_INFO}/libophost_nn.so"
-# defaluts info determinated by user's inputs
+# defaluts info determined by user's inputs
 ASCEND_INSTALL_INFO="ascend_install.info"
 TARGET_INSTALL_PATH="${DEFAULT_INSTALL_PATH}" #--input-path
 TARGET_USERNAME="${CURR_OPERATE_USER}"
@@ -94,11 +94,11 @@ IN_FEATURE="All"
 # log functions
 # start info before shell executing
 startlog() {
-  echo "[OpsNn] [$(getdate)] [INFO]: Start Time: $(getdate)"
+  echo "[OpsNN] [$(getdate)] [INFO]: Start Time: $(getdate)"
 }
 
 exitlog() {
-  echo "[OpsNn] [$(getdate)] [INFO]: End Time: $(getdate)"
+  echo "[OpsNN] [$(getdate)] [INFO]: End Time: $(getdate)"
 }
 
 #check ascend_install.info for the change in code warning
@@ -106,7 +106,6 @@ get_installed_info() {
   local key="$1"
   local res=""
   if [ -f "${INSTALL_INFO_FILE}" ]; then
-    chmod 644 "${INSTALL_INFO_FILE}" >/dev/null 2>&1
     res=$(cat ${INSTALL_INFO_FILE} | grep "${key}" | awk -F = '{print $2}')
   fi
   echo "${res}"
@@ -179,13 +178,13 @@ check_opp_version_file() {
 check_docker_path() {
   docker_path="$1"
   if [ "${docker_path}" != "/"* ]; then
-    echo "[OpsNn] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Parameter --docker-root\
+    echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Parameter --docker-root\
  must with absolute path that which is start with root directory /. Such as --docker-root=/${docker_path}"
     exitlog
     exit 1
   fi
   if [ ! -d "${docker_path}" ]; then
-    echo "[OpsNn] [ERROR]: ERR_NO:${FILE_NOT_EXIST}; The directory:${docker_path} not exist, please create this directory."
+    echo "[OpsNN] [ERROR]: ERR_NO:${FILE_NOT_EXIST}; The directory:${docker_path} not exist, please create this directory."
     exitlog
     exit 1
   fi
@@ -195,7 +194,7 @@ judgment_path() {
   . "${COMMON_INC_FILE}"
   check_install_path_valid "${1}"
   if [ $? -ne 0 ]; then
-    echo "[OpsNn][ERROR]: The opp install path ${1} is invalid, only characters in [a-z,A-Z,0-9,-,_] are supported!"
+    echo "[OpsNN][ERROR]: The opp install path ${1} is invalid, only characters in [a-z,A-Z,0-9,-,_] are supported!"
     exitlog
     exit 1
   fi
@@ -205,14 +204,14 @@ check_install_path() {
   TARGET_INSTALL_PATH="$1"
   # empty patch check
   if [ "x${TARGET_INSTALL_PATH}" = "x" ]; then
-    echo "[OpsNn] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Parameter --install-path\
+    echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Parameter --install-path\
  not support that the install path is empty."
     exitlog
     exit 1
   fi
   # space check
   if echo "x${TARGET_INSTALL_PATH}" | grep -q " "; then
-    echo "[OpsNn] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Parameter --install-path\
+    echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Parameter --install-path\
  not support that the install path contains space character."
     exitlog
     exit 1
@@ -223,7 +222,7 @@ check_install_path() {
   if [ x"${temp_path}" = "x" ]; then
     temp_path="/"
   fi
-  # covert relative path to absolute path
+  # convert relative path to absolute path
   local prefix=$(echo "${temp_path}" | cut -d"/" -f1 | cut -d"~" -f1)
   if [ "x${prefix}" = "x" ]; then
     TARGET_INSTALL_PATH="${temp_path}"
@@ -232,12 +231,12 @@ check_install_path() {
     if [ x"${prefix}" = "x" ]; then
       TARGET_INSTALL_PATH="${RUN_PATH}/${temp_path}"
     else
-      echo "[OpsNn] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES: Run package path is invalid: $RUN_PATH"
+      echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES: Run package path is invalid: $RUN_PATH"
       exitlog
       exit 1
     fi
   fi
-  # covert '~' to home path
+  # convert '~' to home path
   local home=$(echo "${TARGET_INSTALL_PATH}" | cut -d"~" -f1)
   if [ "x${home}" = "x" ]; then
     local temp_path_value=$(echo "${TARGET_INSTALL_PATH}" | cut -d"~" -f2)
@@ -324,8 +323,8 @@ get_opts() {
   done
 
   if [ "$*" = "" ]; then
-    echo "[OpsNn] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
- only support one type: full/upgrade/uninstall, operation execute failed!\
+    echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
+ only support one type: full/upgrade/uninstall/check, operation execute failed!\
  Please use [--help] to see the usage."
     exitlog
     exit 1
@@ -350,6 +349,11 @@ get_opts() {
         CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
         shift
         ;;
+      --check)
+        IS_CHECK="y"
+        CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
+        shift
+        ;;
       --install-path=*)
         IS_INPUT_PATH="y"
         IN_INSTALL_PATH=$(echo ${1} | cut -d"=" -f2-)
@@ -367,7 +371,7 @@ get_opts() {
         shift
         ;;
       -*)
-        echo "[OpsNn] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Unsupported parameters [$1],\
+        echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Unsupported parameters [$1],\
  operation execute failed. Please use [--help] to see the usage."
         exitlog
         exit 1
@@ -388,8 +392,8 @@ check_opts() {
   fi
 
   if [ "${CONFLICT_CMD_NUMS}" != 1 ]; then
-    echo "[OpsNn] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
- only support one type: full/upgrade/uninstall, operation execute failed!\
+    echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
+ only support one type: full/upgrade/uninstall/check, operation execute failed!\
  Please use [--help] to see the usage."
     exitlog
     exit 1
@@ -453,7 +457,7 @@ do not support overwriting installation!"
 
   if [ "${IS_UPGRADE}" = "y" ]; then
     if [ ! -e "${INSTALL_INFO_FILE}" ]; then
-      logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The directory:${TARGET_INSTALL_PATH} not install OpsNn, upgrade failed."
+      logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The directory:${TARGET_INSTALL_PATH} not install OpsNN, upgrade failed."
       exitlog
       exit 1
     fi
@@ -542,24 +546,19 @@ install_package() {
   # use uninstall to clean the install folder
   clean_before_reinstall
   if [ "$?" != 0 ]; then
-    comm_log_operation "Install" "${IN_INSTALL_TYPE}" "OpsNn" "$?" "${CMD_LIST}"
+    comm_log_operation "Install" "${IN_INSTALL_TYPE}" "OpsNN" "$?" "${CMD_LIST}"
   fi
 
   bash "${INSTALL_SHELL_FILE}" "${TARGET_INSTALL_PATH}" "${TARGET_USERNAME}" "${TARGET_USERGROUP}" "${IN_FEATURE}" \
     "${IN_INSTALL_TYPE}" "${IS_FOR_ALL}" "${IS_SETENV}" "${IS_DOCKER_INSTALL}" "${DOCKER_ROOT}" "$PKG_VERSION_DIR"
   if [ "$?" != 0 ]; then
-    comm_log_operation "Install" "${IN_INSTALL_TYPE}" "OpsNn" "$?" "${CMD_LIST}"
+    comm_log_operation "Install" "${IN_INSTALL_TYPE}" "OpsNN" "$?" "${CMD_LIST}"
   fi
   if [ $(id -u) -eq 0 ]; then
     chown -R "root":"root" "${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}/script" 2>/dev/null
     chown "root":"root" "${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}" 2>/dev/null
-    chmod -R 555 "${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}/script" 2>/dev/null
-    chmod 444 "${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}/script/filelist.csv" 2>/dev/null
-  else
-    chmod -R 550 "${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}/script" 2>/dev/null
-    chmod 440 "${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}/script/filelist.csv" 2>/dev/null
   fi
-  comm_log_operation "Install" "${IN_INSTALL_TYPE}" "OpsNn" "$?" "${CMD_LIST}"
+  comm_log_operation "Install" "${IN_INSTALL_TYPE}" "OpsNN" "$?" "${CMD_LIST}"
 }
 
 # 通用函数：删除so文件和空目录（带权限检查）
@@ -609,7 +608,7 @@ uninstall_package() {
     if [ "${uninstall_path}" = "" ]; then
       rm -rf "${TARGET_INSTALL_PATH}"
     fi
-    comm_log_operation "Uninstall" "${IN_INSTALL_TYPE}" "OpsNn" "$?" "${CMD_LIST}"
+    comm_log_operation "Uninstall" "${IN_INSTALL_TYPE}" "OpsNN" "$?" "${CMD_LIST}"
     exit 0
   fi
 
@@ -641,7 +640,7 @@ uninstall_package() {
   # remove precheck info in ${TARGET_VERSION_DIR}/bin/prereq_check.bash
   logandprint "[INFO]: Remove precheck info."
 
-  comm_log_operation "Uninstall" "${IN_INSTALL_TYPE}" "OpsNn" "$?" "${CMD_LIST}"
+  comm_log_operation "Uninstall" "${IN_INSTALL_TYPE}" "OpsNN" "$?" "${CMD_LIST}"
 }
 
 pre_check_only() {
@@ -649,6 +648,76 @@ pre_check_only() {
     exec_pre_check
     exit $?
   fi
+}
+
+check_dependencies() {
+  local version_info_file="$1"
+  local failed=0
+
+  logandprint "[INFO]: Start checking dependencies from ${version_info_file}"
+
+  if [ ! -f "${version_info_file}" ]; then
+    logandprint "[ERROR]: version.info not found at ${version_info_file}"
+    return 1
+  fi
+
+  local dep_lines
+  dep_lines=$(grep "^required_package_" "${version_info_file}")
+
+  if [ -z "${dep_lines}" ]; then
+    logandprint "[INFO]: All dependency checks passed."
+    return 0
+  fi
+
+  while IFS= read -r line; do
+    local component=$(echo "${line}" | sed -n 's/^required_package_\(.*\)_version=.*/\1/p')
+    local req_version=$(echo "${line}" | cut -d= -f2- | tr -d '"')
+
+    if [ -z "${component}" ] || [ -z "${req_version}" ]; then
+      continue
+    fi
+
+    local ascend_home="${ASCEND_HOME_PATH:-${TARGET_VERSION_DIR}}"
+    local info_file="${ascend_home}/share/info/${component}/version.info"
+    if [ ! -f "${info_file}" ]; then
+      logandprint "[ERROR]: ${component} version.info not found at ${info_file}"
+      failed=1
+      continue
+    fi
+
+    local actual_version=$(grep "^Version=" "${info_file}" | cut -d= -f2-)
+
+    if [ -z "${actual_version}" ]; then
+      logandprint "[ERROR]: Failed to get version of ${component} from ${info_file}"
+      failed=1
+      continue
+    fi
+
+    local op=$(echo "${req_version}" | sed 's/[0-9].*//')
+    local ver=$(echo "${req_version}" | sed 's/^[^0-9]*//')
+
+    if [ "${op}" = ">=" ]; then
+      local first=$(printf '%s\n%s\n' "${actual_version}" "${ver}" | sort -V | head -n 1)
+
+      if [ "$first" = "${ver}" ]; then
+        logandprint "[INFO]: ${component} version ${actual_version} satisfies requirement ${req_version}"
+      else
+        logandprint "[ERROR]: ${component} version ${actual_version} does not satisfy requirement ${req_version}"
+        failed=1
+      fi
+    else
+      logandprint "[ERROR]: Unsupported version operator '${op}' for ${component}, skipping"
+    fi
+  done <<EOF
+${dep_lines}
+EOF
+
+  if [ "${failed}" -eq 0 ]; then
+    logandprint "[INFO]: All dependency checks passed."
+  else
+    logandprint "[ERROR]: Some dependency checks failed."
+  fi
+  return ${failed}
 }
 
 main() {
@@ -662,6 +731,13 @@ main() {
   check_opts
 
   init_env
+
+  if [ "${IS_CHECK}" = "y" ]; then
+    check_dependencies "${VERSION_INFO_FILE}"
+    local check_ret=$?
+    exitlog
+    exit ${check_ret}
+  fi
 
   check_pre_install
 

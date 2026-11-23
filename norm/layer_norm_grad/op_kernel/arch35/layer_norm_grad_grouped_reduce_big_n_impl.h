@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -18,9 +18,10 @@
 
 #include "layer_norm_grad_grouped_reduce.h"
 
-namespace LayerNormGrad
-{
+namespace LayerNormGrad {
 using namespace AscendC;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::StoreAlign;
 
 template <typename T, typename PD_GAMMA_TYPE>
 __aicore__ inline void LayerNormGradGroupedReduceBigNGammaBeta<T, PD_GAMMA_TYPE>::Init(
@@ -73,9 +74,9 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNGammaBeta<T, PD_GAMMA_TYPE>
     cacheTensor0 = cacheBuffer0.Get<float>();
     cacheTensor1 = cacheBuffer1.Get<float>();
 
-    int64_t mfactorMain = td_->gammaBetaBasicBlockLoop
-                              ? td_->gammaBetaMfactor
-                              : (td_->row == td_->gammaBetaMfactor ? td_->gammaBetaMfactor : td_->gammaBetaMtail);
+    int64_t mfactorMain = td_->gammaBetaBasicBlockLoop ?
+                              td_->gammaBetaMfactor :
+                              (td_->row == td_->gammaBetaMfactor ? td_->gammaBetaMfactor : td_->gammaBetaMtail);
     int64_t loopCount = td_->gammaBetaBasicBlockLoop ? td_->gammaBetaBasicBlockLoop : 1;
     for (int64_t ni = 0; ni < NTotalloop; ++ni) {
         Prologue();
@@ -88,8 +89,8 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNGammaBeta<T, PD_GAMMA_TYPE>
             if (td_->gammaBetaBasicBlockLoop > 0 &&
                 ((basicBlockIdx < td_->gammaBetaMainFoldCount) ||
                  (basicBlockIdx == td_->gammaBetaMainFoldCount && td_->gammaBetaMtail > 0))) {
-                const int64_t mfactorFold =
-                    (basicBlockIdx < td_->gammaBetaMainFoldCount) ? td_->gammaBetaMfactor : td_->gammaBetaMtail;
+                const int64_t mfactorFold = (basicBlockIdx < td_->gammaBetaMainFoldCount) ? td_->gammaBetaMfactor :
+                                                                                            td_->gammaBetaMtail;
                 ProcessFoldBlock(ni, basicBlockIdx, mfactorFold, nfactor);
             }
 
@@ -115,7 +116,7 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNGammaBeta<T, PD_GAMMA_TYPE>
 
 template <typename T, typename PD_GAMMA_TYPE>
 __aicore__ inline void LayerNormGradGroupedReduceBigNGammaBeta<T, PD_GAMMA_TYPE>::Epilogue(const int64_t offset,
-                                                                                             const int64_t extent)
+                                                                                           const int64_t extent)
 {
     // Epilogue
     if (td_->pdbetaIsRequire) {
@@ -195,8 +196,8 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNGammaBeta<T, PD_GAMMA_TYPE>
     const int64_t ni, const int64_t basicBlockIdx, const int64_t mfactor, const int64_t nfactor)
 {
     // ProcessFoldBlock
-    int64_t offset =
-        ni * td_->gammaBetaNfactor + (basicBlockIdx + td_->gammaBetaBasicBlockLoop) * td_->gammaBetaMfactor * td_->col;
+    int64_t offset = ni * td_->gammaBetaNfactor +
+                     (basicBlockIdx + td_->gammaBetaBasicBlockLoop) * td_->gammaBetaMfactor * td_->col;
     LocalTensor<float> dyFold_ = inQueueDy.template AllocTensor<float>();
     if constexpr (IsSameType<T, float>::value) {
         CopyIn(dyFold_, dyInTensorGM[offset], mfactor, nfactor, td_->gammaBetaNfactor, td_->col);
@@ -286,58 +287,60 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNGammaBeta<T, PD_GAMMA_TYPE>
     if (innerLoopTimes == 1) {
         __VEC_SCOPE__
         {
-            __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
-            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
-            __local_mem__ float* mean = (__local_mem__ float*)meanTensor.GetPhyAddr();
-            __local_mem__ float* var = (__local_mem__ float*)varTensor.GetPhyAddr();
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* x = (__ubuf__ float*)xTensor.GetPhyAddr();
+            __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
+            __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
+            __ubuf__ float* var = (__ubuf__ float*)varTensor.GetPhyAddr();
             uint32_t count = static_cast<uint32_t>(colSize);
-            AscendC::MicroAPI::MaskReg pMask;
-            pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+            AscendC::Reg::MaskReg pMask;
+            pMask = AscendC::Reg::UpdateMask<float>(count);
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                AscendC::MicroAPI::RegTensor<float> meanReg;
-                AscendC::MicroAPI::RegTensor<float> varReg, rstdReg;
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(meanReg, (__local_mem__ float*)mean + i);
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(varReg, (__local_mem__ float*)var + i);
-                CalRstdByHighPrecision(varReg, rstdReg, epsilonTmp);
+                AscendC::Reg::RegTensor<float> meanReg;
+                AscendC::Reg::RegTensor<float> varReg, rstdReg;
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, (__ubuf__ float*)mean + i);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(varReg, (__ubuf__ float*)var + i);
+                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll1, epsilonTmp);
 
-                AscendC::MicroAPI::RegTensor<float> xReg;
-                AscendC::MicroAPI::RegTensor<float> dyReg;
-                DataCopy(xReg, (__local_mem__ float*)x + i * outerStride + 0 * innerStride);
-                Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                DataCopy(dyReg, (__local_mem__ float*)dy + i * outerStride + 0 * innerStride);
-                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                DataCopy((__local_mem__ float*)dst + i * outerStride + 0 * innerStride, xReg, pMask);
+                AscendC::Reg::RegTensor<float> xReg;
+                AscendC::Reg::RegTensor<float> dyReg;
+                LoadAlign(xReg, (__ubuf__ float*)x + i * outerStride + 0 * innerStride);
+                Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                LoadAlign(dyReg, (__ubuf__ float*)dy + i * outerStride + 0 * innerStride);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                StoreAlign((__ubuf__ float*)dst + i * outerStride + 0 * innerStride, xReg, pMask);
             }
         }
     } else {
         __VEC_SCOPE__
         {
-            __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
-            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
-            __local_mem__ float* mean = (__local_mem__ float*)meanTensor.GetPhyAddr();
-            __local_mem__ float* var = (__local_mem__ float*)varTensor.GetPhyAddr();
+            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+            __ubuf__ float* x = (__ubuf__ float*)xTensor.GetPhyAddr();
+            __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
+            __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
+            __ubuf__ float* var = (__ubuf__ float*)varTensor.GetPhyAddr();
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 uint32_t count = static_cast<uint32_t>(colSize);
-                AscendC::MicroAPI::RegTensor<float> meanReg;
-                AscendC::MicroAPI::RegTensor<float> varReg, rstdReg;
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(meanReg, (__local_mem__ float*)mean + i);
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(varReg, (__local_mem__ float*)var + i);
-                CalRstdByHighPrecision(varReg, rstdReg, epsilonTmp);
+                AscendC::Reg::RegTensor<float> meanReg;
+                AscendC::Reg::RegTensor<float> varReg, rstdReg;
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, (__ubuf__ float*)mean + i);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(varReg, (__ubuf__ float*)var + i);
+                AscendC::Reg::MaskReg pregRstdAll2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll2, epsilonTmp);
 
-                AscendC::MicroAPI::RegTensor<float> xReg;
-                AscendC::MicroAPI::RegTensor<float> dyReg;
-                AscendC::MicroAPI::MaskReg pMask;
+                AscendC::Reg::RegTensor<float> xReg;
+                AscendC::Reg::RegTensor<float> dyReg;
+                AscendC::Reg::MaskReg pMask;
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-                    DataCopy(xReg, (__local_mem__ float*)x + i * outerStride + j * innerStride);
-                    Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    DataCopy(dyReg, (__local_mem__ float*)dy + i * outerStride + j * innerStride);
-                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                    DataCopy((__local_mem__ float*)dst + i * outerStride + j * innerStride, xReg, pMask);
+                    pMask = AscendC::Reg::UpdateMask<float>(count);
+                    LoadAlign(xReg, (__ubuf__ float*)x + i * outerStride + j * innerStride);
+                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    LoadAlign(dyReg, (__ubuf__ float*)dy + i * outerStride + j * innerStride);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+                    StoreAlign((__ubuf__ float*)dst + i * outerStride + j * innerStride, xReg, pMask);
                 }
             }
         }
@@ -364,7 +367,6 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::Init(
         MainFoldCount = td_->backwardMainFoldCountMain;
         CacheBufferCount = td_->backwardCacheBufferCountMain;
         ResultCacheID = td_->backwardResultCacheIDMain;
-
     } else {
         nToProcess_ = td_->nToProcessTail;
         Nloop = td_->backwardNloopTail;
@@ -403,7 +405,8 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::Init(
     pipe_->InitBuffer(cacheBuffer1, cacheBufSize);
 
     pipe_->InitBuffer(inQueueGamma, 2, td_->backwardNfactorBlockAligned * sizeof(float));
-    pipe_->InitBuffer(reduceSumTempBuffer, td_->backwardMfactorBlockAligned * td_->backwardNfactorBlockAligned * sizeof(float));
+    pipe_->InitBuffer(reduceSumTempBuffer,
+                      td_->backwardMfactorBlockAligned * td_->backwardNfactorBlockAligned * sizeof(float));
 }
 
 template <typename T, typename U>
@@ -417,9 +420,10 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::Process()
         sum1Tensor = cacheTensor0[ResultCacheID * td_->backwardMfactorBlockAligned];
         sum2Tensor = cacheTensor1[ResultCacheID * td_->backwardMfactorBlockAligned];
 
-        int64_t mainNfactor =
-            BasicBlockLoop ? td_->backwardNfactorBlockAligned
-                           : (nToProcess_ == td_->backwardNfactorBlockAligned ? td_->backwardNfactorBlockAligned : Ntail);
+        int64_t mainNfactor = BasicBlockLoop ?
+                                  td_->backwardNfactorBlockAligned :
+                                  (nToProcess_ == td_->backwardNfactorBlockAligned ? td_->backwardNfactorBlockAligned :
+                                                                                     Ntail);
         int64_t loopCount = BasicBlockLoop ? BasicBlockLoop : 1;
 
         for (int64_t mi = 0; mi < td_->backwardMTotalLoop; ++mi) {
@@ -429,12 +433,13 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::Process()
 
             for (int64_t basicBlockIdx = 0; basicBlockIdx < loopCount; ++basicBlockIdx) {
                 ProcessMainBlock(mi, basicBlockIdx, mFactor, mainNfactor);
-                PRELOAD(2);  // 2*2K
-                if (BasicBlockLoop && (basicBlockIdx < MainFoldCount || (basicBlockIdx == MainFoldCount && Ntail > 0))) {
+                PRELOAD(2); // 2*2K
+                if (BasicBlockLoop &&
+                    (basicBlockIdx < MainFoldCount || (basicBlockIdx == MainFoldCount && Ntail > 0))) {
                     int64_t foldNFactor = basicBlockIdx < MainFoldCount ? td_->backwardNfactorBlockAligned : Ntail;
                     ProcessFoldBlock(mi, basicBlockIdx, mFactor, foldNFactor);
                 }
-                PRELOAD(2);  // 2*2K
+                PRELOAD(2); // 2*2K
                 ProcessSummation(mi, basicBlockIdx, mFactor, mainNfactor);
             }
 
@@ -464,12 +469,12 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::Process()
         return;
     }
 
-    PRELOAD(4);  // 4*2K
+    PRELOAD(4); // 4*2K
     for (int64_t mi = 0; mi < td_->backwardMTotalLoop; ++mi) {
         int64_t mfactor = mi == (td_->backwardMTotalLoop - 1) ? td_->backwardMtail : td_->backwardMfactor;
         PostPrologue(mi, mfactor);
 
-        PRELOAD(2);  // 2*2K
+        PRELOAD(2); // 2*2K
         int64_t totalN = Nloop + (Ntail > 0 ? 1 : 0);
         for (int64_t ni = 0; ni < totalN; ++ni) {
             const int64_t nfactor = (ni < Nloop) ? td_->backwardNfactorBlockAligned : Ntail;
@@ -498,9 +503,9 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::Prologue(co
 
 template <typename T, typename U>
 __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::ProcessMainBlock(const int64_t mi,
-                                                                                        const int64_t basicBlockIdx,
-                                                                                        const int64_t mfactor,
-                                                                                        const int64_t nfactor)
+                                                                                      const int64_t basicBlockIdx,
+                                                                                      const int64_t mfactor,
+                                                                                      const int64_t nfactor)
 {
     // Process Main Block
     int64_t offset = mi * td_->backwardMfactor * td_->col + basicBlockIdx * td_->backwardNfactorBlockAligned + startN_;
@@ -554,9 +559,9 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::ProcessMain
 
 template <typename T, typename U>
 __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::ProcessFoldBlock(const int64_t mi,
-                                                                                        const int64_t basicBlockIdx,
-                                                                                        const int64_t mfactor,
-                                                                                        const int64_t nfactor)
+                                                                                      const int64_t basicBlockIdx,
+                                                                                      const int64_t mfactor,
+                                                                                      const int64_t nfactor)
 {
     // Process Fold Block
     int64_t offset = mi * td_->backwardMfactor * td_->col +
@@ -618,9 +623,9 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::ProcessFold
 
 template <typename T, typename U>
 __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::ProcessSummation(const int64_t mi,
-                                                                                        const int64_t basicBlockIdx,
-                                                                                        const int64_t mfactor,
-                                                                                        const int64_t nfactor)
+                                                                                      const int64_t basicBlockIdx,
+                                                                                      const int64_t mfactor,
+                                                                                      const int64_t nfactor)
 {
     // Process Summation
     int64_t cacheID = GetCacheID(basicBlockIdx);
@@ -634,8 +639,8 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::ProcessSumm
 
 template <typename T, typename U>
 __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::ProcessX(const int64_t mi, const int64_t ni,
-                                                                                const int64_t mfactor,
-                                                                                const int64_t nfactor)
+                                                                              const int64_t mfactor,
+                                                                              const int64_t nfactor)
 {
     // Process X
     int64_t offset = mi * td_->backwardMfactor * td_->col + ni * td_->backwardNfactorBlockAligned + startN_;
@@ -702,8 +707,8 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::ComputeDx(
     // Compute Dx
     constexpr static uint32_t VL = GetVRegSize() / sizeof(float);
     uint16_t outerLoopTimes = rowSize;
-    uint16_t innerLoopTimes =
-        CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(GetVRegSize()));
+    uint16_t innerLoopTimes = CeilDiv(static_cast<int64_t>(colSize * sizeof(float)),
+                                      static_cast<int64_t>(GetVRegSize()));
     uint32_t outerLoopStride = stride;
     uint32_t innerLoopStride = VL;
     float floatN = static_cast<float>(td_->col);
@@ -713,75 +718,77 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::ComputeDx(
     if (innerLoopTimes == 1) {
         __VEC_SCOPE__
         {
-            __local_mem__ T* dst = (__local_mem__ T*)dstTensor.GetPhyAddr();
-            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
-            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
-            __local_mem__ float* gamma = (__local_mem__ float*)gammaTensor.GetPhyAddr();
-            __local_mem__ float* sum1 = (__local_mem__ float*)sum1Tensor.GetPhyAddr();
-            __local_mem__ float* sum2 = (__local_mem__ float*)sum2Tensor.GetPhyAddr();
-            __local_mem__ float* var = (__local_mem__ float*)varTensor.GetPhyAddr();
+            __ubuf__ T* dst = (__ubuf__ T*)dstTensor.GetPhyAddr();
+            __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
+            __ubuf__ float* x = (__ubuf__ float*)xTensor.GetPhyAddr();
+            __ubuf__ float* gamma = (__ubuf__ float*)gammaTensor.GetPhyAddr();
+            __ubuf__ float* sum1 = (__ubuf__ float*)sum1Tensor.GetPhyAddr();
+            __ubuf__ float* sum2 = (__ubuf__ float*)sum2Tensor.GetPhyAddr();
+            __ubuf__ float* var = (__ubuf__ float*)varTensor.GetPhyAddr();
             uint32_t count;
 
-            AscendC::MicroAPI::RegTensor<float> xReg, dyReg, dxReg;
-            AscendC::MicroAPI::RegTensor<float> sum1Reg, sum2Reg, varReg, rstdReg;
-            AscendC::MicroAPI::RegTensor<float> gammaReg;
-            AscendC::MicroAPI::RegTensor<float> Reg0, Reg1, Reg2, Reg3, Reg4, Reg5;
-            AscendC::MicroAPI::MaskReg pMask;
+            AscendC::Reg::RegTensor<float> xReg, dyReg, dxReg;
+            AscendC::Reg::RegTensor<float> sum1Reg, sum2Reg, varReg, rstdReg;
+            AscendC::Reg::RegTensor<float> gammaReg;
+            AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg2, Reg3, Reg4, Reg5;
+            AscendC::Reg::MaskReg pMask;
             count = static_cast<uint32_t>(colSize);
-            pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+            pMask = AscendC::Reg::UpdateMask<float>(count);
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sum1Reg, (__local_mem__ float*)sum1 + i);
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sum2Reg, (__local_mem__ float*)sum2 + i);
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(varReg, (__local_mem__ float*)var + i);
-                CalRstdByHighPrecision(varReg, rstdReg, epsilonTmp);
-                DataCopy(dyReg, (__local_mem__ float*)dy + i * outerLoopStride + 0 * innerLoopStride);
-                DataCopy(xReg, (__local_mem__ float*)x + i * outerLoopStride + 0 * innerLoopStride);
-                DataCopy(gammaReg, (__local_mem__ float*)gamma + 0 * innerLoopStride);
-                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
-                Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
-                Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
-                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
-                Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
-                Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
-                Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
-                 StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum1Reg, (__ubuf__ float*)sum1 + i);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum2Reg, (__ubuf__ float*)sum2 + i);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(varReg, (__ubuf__ float*)var + i);
+                AscendC::Reg::MaskReg pregRstdAll3 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll3, epsilonTmp);
+                LoadAlign(dyReg, (__ubuf__ float*)dy + i * outerLoopStride + 0 * innerLoopStride);
+                LoadAlign(xReg, (__ubuf__ float*)x + i * outerLoopStride + 0 * innerLoopStride);
+                LoadAlign(gammaReg, (__ubuf__ float*)gamma + 0 * innerLoopStride);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
+                Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
+                Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
+                Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
+                Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
+                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
+                StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride);
             }
         }
     } else {
         __VEC_SCOPE__
         {
-            __local_mem__ T* dst = (__local_mem__ T*)dstTensor.GetPhyAddr();
-            __local_mem__ float* dy = (__local_mem__ float*)dyTensor.GetPhyAddr();
-            __local_mem__ float* x = (__local_mem__ float*)xTensor.GetPhyAddr();
-            __local_mem__ float* gamma = (__local_mem__ float*)gammaTensor.GetPhyAddr();
-            __local_mem__ float* sum1 = (__local_mem__ float*)sum1Tensor.GetPhyAddr();
-            __local_mem__ float* sum2 = (__local_mem__ float*)sum2Tensor.GetPhyAddr();
-            __local_mem__ float* var = (__local_mem__ float*)varTensor.GetPhyAddr();
+            __ubuf__ T* dst = (__ubuf__ T*)dstTensor.GetPhyAddr();
+            __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
+            __ubuf__ float* x = (__ubuf__ float*)xTensor.GetPhyAddr();
+            __ubuf__ float* gamma = (__ubuf__ float*)gammaTensor.GetPhyAddr();
+            __ubuf__ float* sum1 = (__ubuf__ float*)sum1Tensor.GetPhyAddr();
+            __ubuf__ float* sum2 = (__ubuf__ float*)sum2Tensor.GetPhyAddr();
+            __ubuf__ float* var = (__ubuf__ float*)varTensor.GetPhyAddr();
             uint32_t count;
 
-            AscendC::MicroAPI::RegTensor<float> xReg, dyReg, dxReg;
-            AscendC::MicroAPI::RegTensor<float> sum1Reg, sum2Reg, varReg, rstdReg;
-            AscendC::MicroAPI::RegTensor<float> gammaReg;
-            AscendC::MicroAPI::RegTensor<float> Reg0, Reg1, Reg2, Reg3, Reg4, Reg5;
-            AscendC::MicroAPI::MaskReg pMask;
+            AscendC::Reg::RegTensor<float> xReg, dyReg, dxReg;
+            AscendC::Reg::RegTensor<float> sum1Reg, sum2Reg, varReg, rstdReg;
+            AscendC::Reg::RegTensor<float> gammaReg;
+            AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg2, Reg3, Reg4, Reg5;
+            AscendC::Reg::MaskReg pMask;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 count = static_cast<uint32_t>(colSize);
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sum1Reg, (__local_mem__ float*)sum1 + i);
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sum2Reg, (__local_mem__ float*)sum2 + i);
-                DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(varReg, (__local_mem__ float*)var + i);
-                CalRstdByHighPrecision(varReg, rstdReg, epsilonTmp);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum1Reg, (__ubuf__ float*)sum1 + i);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum2Reg, (__ubuf__ float*)sum2 + i);
+                LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(varReg, (__ubuf__ float*)var + i);
+                AscendC::Reg::MaskReg pregRstdAll4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll4, epsilonTmp);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-                    DataCopy(dyReg, (__local_mem__ float*)dy + i * outerLoopStride + j * innerLoopStride);
-                    DataCopy(xReg, (__local_mem__ float*)x + i * outerLoopStride + j * innerLoopStride);
-                    DataCopy(gammaReg, (__local_mem__ float*)gamma + j * innerLoopStride);
-                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
-                    Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
-                    Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
-                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
-                    Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
-                    Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
-                    Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
+                    pMask = AscendC::Reg::UpdateMask<float>(count);
+                    LoadAlign(dyReg, (__ubuf__ float*)dy + i * outerLoopStride + j * innerLoopStride);
+                    LoadAlign(xReg, (__ubuf__ float*)x + i * outerLoopStride + j * innerLoopStride);
+                    LoadAlign(gammaReg, (__ubuf__ float*)gamma + j * innerLoopStride);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
+                    Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
+                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
+                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
+                    Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
                     StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride + j * innerLoopStride);
                 }
             }
@@ -799,7 +806,7 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::Epilogue()
 
 template <typename T, typename U>
 __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::PostPrologue(const int64_t mi,
-                                                                                    const int64_t mfactor)
+                                                                                  const int64_t mfactor)
 {
     // Prologue
     int64_t offset = mi * td_->backwardMfactor;
@@ -835,6 +842,6 @@ __aicore__ inline void LayerNormGradGroupedReduceBigNBackward<T, U>::PostPrologu
     inQueueX.FreeTensor(tempSum2);
 }
 
-}  // namespace LayerNormGrad
+} // namespace LayerNormGrad
 
-#endif  // LAYER_NORM_GRAD_GROUPED_REDUCE_BIG_N_IMPL_
+#endif // LAYER_NORM_GRAD_GROUPED_REDUCE_BIG_N_IMPL_

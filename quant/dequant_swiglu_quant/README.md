@@ -4,19 +4,19 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>kirin X90处理器系列产品</term> | √ |
+|  <term>kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
 - 算子功能：在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。
-- swiglu_mode为0时的计算公式：  
+- swiglu_mode为0时的计算公式：
 
   $$
   dequantOut_i = Dequant(x_i)
@@ -32,7 +32,7 @@
 
   其中，A<sub>i</sub>表示dequantOut<sub>i</sub>的前半部分，B<sub>i</sub>表示dequantOut<sub>i</sub>的后半部分。
 
-- swiglu_mode为1时的计算公式：  
+- swiglu_mode为1时的计算公式：
 
   $$
   dequantOut_i = Dequant(x_i)
@@ -41,7 +41,7 @@
   $$
   x\_glu = x\_glu.clamp(min=None, max=clamp\_limit)
   $$
-  
+
   $$
   x\_linear = x\_linear.clamp(min=-clamp\_limit, max=clamp\_limit)
   $$
@@ -59,6 +59,72 @@
   $$
 
   其中，x\_glu表示dequantOut<sub>i</sub>的偶数索引部分，x\_linear表示dequantOut<sub>i</sub>的奇数索引部分。
+
+- swiglu_mode为2时的计算公式：
+
+  计算逻辑与swiglu_mode为1时相同（同为GPT-OSS变体SwiGLU，使用clamp_limit、glu_alpha和glu_bias）：
+
+  $$
+  dequantOut_i = Dequant(x_i)
+  $$
+
+  $$
+  x\_glu = x\_glu.clamp(min=None, max=clamp\_limit)
+  $$
+
+  $$
+  x\_linear = x\_linear.clamp(min=-clamp\_limit, max=clamp\_limit)
+  $$
+
+  $$
+  out\_glu = x\_glu * sigmoid(glu\_alpha * x\_glu)
+  $$
+
+  $$
+  swigluOut_i = out\_glu * (x\_linear + glu\_bias)
+  $$
+
+  $$
+  out_i = Quant(swigluOut_i)
+  $$
+
+  与swiglu_mode为1的区别在于x\_glu与x\_linear的切分方式：swiglu_mode为2时，x\_glu表示dequantOut<sub>i</sub>的前半部分，x\_linear表示dequantOut<sub>i</sub>的后半部分（与swiglu_mode为0的切分方式一致）；swiglu_mode为1时为奇偶索引交错切分。
+
+- swiglu_mode为3时的计算公式：
+
+  $$
+  dequantOut_i = Dequant(x_i)
+  $$
+
+  $$
+  gate = dequantOut_i[:, :H/2]
+  $$
+
+  $$
+  up = dequantOut_i[:, H/2:]
+  $$
+
+  $$
+  gate = SiLU(gate) = gate * sigmoid(gate)
+  $$
+
+  $$
+  gate = gate.clamp(max=clamp\_limit)
+  $$
+
+  $$
+  up = up.clamp(min=-clamp\_limit, max=clamp\_limit)
+  $$
+
+  $$
+  swigluOut_i = gate * up
+  $$
+
+  $$
+  out_i = Quant(swigluOut_i)
+  $$
+
+  其中，gate表示dequantOut<sub>i</sub>的前半部分，up表示dequantOut<sub>i</sub>的后半部分（与swiglu_mode为0的切分方式一致）。swiglu_mode为3使用SiLU激活函数（与swiglu_mode为0一致）和clamp限幅机制（使用clamp_limit），但不使用glu_alpha和glu_bias参数。
 
 ## 参数说明
 
@@ -81,49 +147,49 @@
        <tr>
       <td>x</td>
       <td>输入</td>
-      <td>输入待处理的数据，公式中的x。</td>
+      <td>输入待处理的数据，公式中的x。输入不支持包含±inf或nan。</td>
       <td>FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
     </tr>
      <tr>
       <td>weight_scale</td>
       <td>输入</td>
-      <td>-</td>
+      <td>输入不支持包含±inf或nan。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
       <tr>
       <td>activation_scale</td>
       <td>输入</td>
-      <td>激活函数的反量化scale。</td>
+      <td>激活函数的反量化scale。输入不支持包含±inf或nan。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
       <tr>
       <td>bias</td>
       <td>输入</td>
-      <td>Matmul的bias，公式中的bias。</td>
+      <td>Matmul的bias，公式中的bias。输入不支持包含±inf或nan。</td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>quant_scale</td>
       <td>输入</td>
-      <td>量化的scale，公式中的quant_scale。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>量化的scale，公式中的quant_scale。输入不支持包含±inf或nan。</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
      <tr>
       <td>quant_offset</td>
       <td>输入</td>
-      <td>量化的offset。</td>
+      <td>量化的offset。输入不支持包含±inf或nan。</td>
       <td>FLOAT</td>
       <td>ND</td>
      </tr>
       <tr>
       <td>group_index</td>
       <td>输入</td>
-      <td>MoE分组需要的group_index。</td>
+      <td>MoE分组需要的group_index。输入不支持包含±inf或nan。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -165,7 +231,7 @@
        <tr>
       <td>swiglu_mode</td>
       <td>属性</td>
-      <td>表示swiglu的计算模式。</td>
+      <td>表示swiglu的计算模式，取值0/1/2/3：0为传统swiglu；1为变体swiglu（奇偶分块）；2为变体swiglu（连续前后半分块）；3为变体swiglu（连续前后半分块，clamp在silu后面）</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -206,7 +272,7 @@
     </tr>
   </tbody></table>
 
-- Kirin X90/Kirin 9030 处理器系列产品:
+- Kirin X90/kirin 9030处理器系列产品:
   - 输入`x`：数据类型不支持BFLOAT16。
   - 输入`bias`：数据类型不支持BFLOAT16。
   - 输入`quant_scale`：数据类型不支持FLOAT16。
@@ -214,7 +280,7 @@
 
 ## 约束说明
 
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
   - 输入x对应activate_dim的维度需要是2的倍数，且x的维数必须大于1维。
   - 当输入x的数据类型为INT32时，weight_scale不能为空；当输入x的数据类型不为INT32时，weight_scale不允许输入，传入空指针。
   - 当输入x的数据类型不为INT32时，activation_scale不允许输入，参数置为空指针。
@@ -222,7 +288,7 @@
   - 当输出y的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，y的最后一维需要是2的倍数。
   - 输出y的尾轴不超过5120.
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
   - swiglu_mode、clamp_limit、glu_alpha和glu_bias四个参数用于GPT-OSS变体SwiGLU的使用。
   - x的最后一维需要是2的倍数，且x的维数必须大于1维。
   - 当quant_mode为static时，quant_scale和quant_offset为1维，值为1；quant_mode为dynamic时，quant_scale和quant_offset

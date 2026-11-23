@@ -14,7 +14,7 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
 
 using namespace ge;
 namespace ops {
@@ -54,7 +54,11 @@ static ge::graphStatus BatchNormInferShape(gert::InferShapeContext* context)
     *reserveSpace1Shape = *scaleShape;
     *reserveSpace2Shape = *scaleShape;
 
-    *reserveSpace3Shape = gert::Shape({1});
+    if (xShape->GetShapeSize() == 0) {
+        *reserveSpace3Shape = gert::Shape({0});
+    } else {
+        *reserveSpace3Shape = gert::Shape({1});
+    }
 
     return GRAPH_SUCCESS;
 }

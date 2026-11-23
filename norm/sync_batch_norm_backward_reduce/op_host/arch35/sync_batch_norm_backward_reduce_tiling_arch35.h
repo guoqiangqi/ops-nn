@@ -23,12 +23,13 @@
 #include "op_host/tiling_base.h"
 
 namespace optiling {
-class SyncBatchNormBackwardReduceTiling
-{
+using SyncBatchNormBackwardReduceNs::SyncBatchNormBackwardReduceTilingData;
+
+class SyncBatchNormBackwardReduceTiling {
 public:
-    explicit SyncBatchNormBackwardReduceTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit SyncBatchNormBackwardReduceTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
-    SyncBatchNormBackwardReduceTilingData *tiling;
+    SyncBatchNormBackwardReduceTilingData* tiling;
 
 protected:
     ge::graphStatus CalcOutputDtype();

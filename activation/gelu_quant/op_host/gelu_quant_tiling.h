@@ -67,8 +67,7 @@ struct GeluQuantSplitCoreParams {
 
 class GeluQuantTiling {
 public:
-    explicit GeluQuantTiling(gert::TilingContext* context) : context_(context), nodeName_(context->GetNodeName())
-    {}
+    explicit GeluQuantTiling(gert::TilingContext* context) : context_(context), nodeName_(context->GetNodeName()) {}
     ~GeluQuantTiling() = default;
 
     GeluQuantTilingData tilingData;
@@ -78,6 +77,8 @@ public:
     ge::graphStatus ProcessRequiredInfo();
     ge::graphStatus ProcessOptionalScaleInfo();
     ge::graphStatus ProcessOptionalOffsetInfo();
+    ge::graphStatus CheckScaleTensorShape(const gert::StorageShape* scaleInputShapePtr);
+    ge::graphStatus CheckOffsetTensorShape(const gert::StorageShape* offsetInputShapePtr);
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus DoTiling();
     ge::graphStatus DoStaticQuantTiling();

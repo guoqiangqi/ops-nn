@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -17,7 +27,7 @@
 
 - 计算公式：
 
-1. 先计算gelu计算得到geluOut
+1. 先计算gelu得到geluOut
 
     - approximate = tanh
 
@@ -51,13 +61,13 @@
     $$
     outScaleOptional = Max/maxValue
     $$
-    
+
     $$
     y = round\_to\_dst\_type(geluOut / outScaleOptional, round\_mode)
     $$
-  
+
   - maxValue: 对应数据类型的最大值。
-  
+
     |   DataType    | maxValue |
     | :-----------: | :------: |
     |     INT8      |  127    |
@@ -67,7 +77,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGeluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeluQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGeluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeluQuant”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnGeluQuantGetWorkspaceSize(
@@ -138,6 +148,7 @@ aclnnStatus aclnnGeluQuant(
       <td>1</td>
       <td>√</td>
     </tr>
+    <tr>
       <td>inputOffsetOptional（aclTensor*）</td>
       <td>输入</td>
       <td>算子的可选输入，公式中的inputOffsetOptional。</td>
@@ -146,7 +157,6 @@ aclnnStatus aclnnGeluQuant(
       <td>ND</td>
       <td>1</td>
       <td>√</td>
-     <tr>
     </tr>
       <tr>
       <td>approximate（char*）</td>
@@ -162,7 +172,7 @@ aclnnStatus aclnnGeluQuant(
       <td>quantMode（char*）</td>
       <td>输入</td>
       <td>公式中的quantMode，量化的模式。</td>
-      <td>quantMode仅支持{"static", "dynamic"}, 分别对应量化模式为静态量化和动态量化。</td>
+      <td>quantMode仅支持{"static", "dynamic"}，分别对应量化模式为静态量化和动态量化。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -171,7 +181,7 @@ aclnnStatus aclnnGeluQuant(
        <tr>
       <td>roundMode（char*）</td>
       <td>输入</td>
-      <td>公式中的approximate，gelu激活函数的模式。</td>
+      <td>公式中的round_mode，量化舍入模式。</td>
       <td><ul><li>支持{"rint", "round", "hybrid"}模式。</li><li>dstType为2/35/36，对应的数据类型为INT8/FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持{"rint"}。</li><li>dstType为34，对应的数据类型为HIFLOAT8，支持{"round", "hybrid"}。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -233,7 +243,7 @@ aclnnStatus aclnnGeluQuant(
 
 - **返回值：**
 
-aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -257,11 +267,11 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
   <tr>
     <td>ACLNN_ERR_PARAM_INVALID</td>
     <td>161002</td>
-      <td><ul><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional 为空tensor。</li><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional 的数据类型不在支持的范围之内。</li><li>approximate、quantMode、roundMode、dstType不在支持的范围之内。</li><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional的shape不满足校验条件。</li></ul></td>
+      <td><ul><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional为空tensor。</li><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional的数据类型不在支持的范围之内。</li><li>approximate、quantMode、roundMode、dstType不在支持的范围之内。</li><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional的shape不满足校验条件。</li></ul></td>
   </tr>
   <tr>
-    <td rowspan="3">ACLNN_ERR_RUNTIME_ERROR</td>
-    <td rowspan="3">361001</td>
+    <td rowspan="1">ACLNN_ERR_RUNTIME_ERROR</td>
+    <td rowspan="1">361001</td>
     <td>当前平台不在支持的平台范围内。</td>
   </tr>
 </tbody>
@@ -307,7 +317,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -318,8 +328,8 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
-  
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+
 ```Cpp
 #include <iostream>
 #include <memory>
@@ -442,8 +452,8 @@ int aclnnGeluQuantTest(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yOutTensorPtr(yOut, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> yOutDeviceAddrPtr(yOutDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    
-    // 调用CANN算子库API，需要修改为具体的Api名称
+
+    // 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
@@ -470,7 +480,7 @@ int aclnnGeluQuantTest(int32_t deviceId, aclrtStream& stream)
     // 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(yOutShape);
     std::vector<int8_t> yOutData(
-        size, 0); 
+        size, 0);
     ret = aclrtMemcpy(yOutData.data(), yOutData.size() * sizeof(yOutData[0]), yOutDeviceAddr,
                     size * sizeof(yOutData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy yOut from device to host failed. ERROR: %d\n", ret);

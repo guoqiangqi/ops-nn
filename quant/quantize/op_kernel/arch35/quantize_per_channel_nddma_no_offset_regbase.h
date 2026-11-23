@@ -24,8 +24,8 @@ template <typename T, typename T1, typename T2, typename U, uint64_t DivMode, ui
 class QuantizePerChannelNddmaNoOffsetRegbase : public QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode> {
 public:
     __aicore__ inline QuantizePerChannelNddmaNoOffsetRegbase(){};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR y, const QuantizeTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR y,
+                                const QuantizeTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -69,14 +69,13 @@ __aicore__ inline void QuantizePerChannelNddmaNoOffsetRegbase<T, T1, T2, U, DivM
     this->ParseCoreBlocks(tilingData_, blockIdx_, blockN_, blockLen_);
 
     // calc n size to alloc queue
-    pipe_.InitBuffer(
-        inQueueX_, bufferNum_, this->CeilAlign(tilingData_.baseN * tilingData_.baseLen * sizeof(T), this->BLOCK_SIZE));
-    pipe_.InitBuffer(
-        inQueueScale_, bufferNum_,
-        this->CeilAlign(tilingData_.baseN * tilingData_.baseLen * sizeof(T1), this->BLOCK_SIZE));
+    pipe_.InitBuffer(inQueueX_, bufferNum_,
+                     this->CeilAlign(tilingData_.baseN * tilingData_.baseLen * sizeof(T), this->BLOCK_SIZE));
+    pipe_.InitBuffer(inQueueScale_, bufferNum_,
+                     this->CeilAlign(tilingData_.baseN * tilingData_.baseLen * sizeof(T1), this->BLOCK_SIZE));
 
-    pipe_.InitBuffer(
-        outQueueY_, bufferNum_, this->CeilAlign(tilingData_.baseN * tilingData_.baseLen * sizeof(U), this->BLOCK_SIZE));
+    pipe_.InitBuffer(outQueueY_, bufferNum_,
+                     this->CeilAlign(tilingData_.baseN * tilingData_.baseLen * sizeof(U), this->BLOCK_SIZE));
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t DivMode, uint64_t RoundMode, uint64_t SqrtMode>
@@ -115,8 +114,8 @@ __aicore__ inline void QuantizePerChannelNddmaNoOffsetRegbase<T, T1, T2, U, DivM
     int64_t sLen, int64_t sInOffset)
 {
     LocalTensor<T1> sLocal = inQueueScale_.AllocTensor<T1>();
-    static constexpr AscendC::MultiCopyConfig copyConfig = {false, 0, 0, false};
-    MultiCopyLoopInfo<QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM> copyLoopInfo;
+    static constexpr AscendC::NdDmaConfig copyConfig = {false, 0, 0, false};
+    NdDmaLoopInfo<QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM> copyLoopInfo;
     copyLoopInfo.loopSrcStride[0] = 1;
     copyLoopInfo.loopSrcStride[1] = 0;
     copyLoopInfo.loopDstStride[0] = 1;
@@ -125,17 +124,18 @@ __aicore__ inline void QuantizePerChannelNddmaNoOffsetRegbase<T, T1, T2, U, DivM
     copyLoopInfo.loopSize[1] = tilingData_.baseN;
 
     T1 constValue = 0;
-    AscendC::MultiCopyParams<T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM> copyParams =
-        {copyLoopInfo, constValue};
+    AscendC::NdDmaParams<T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM> copyParams = {
+        copyLoopInfo, constValue};
     AscendC::DataCopy<T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::MULTI_COPY_DIM, copyConfig>(
         sLocal, scaleGm_[sInOffset], copyParams);
     inQueueScale_.EnQue(sLocal);
 }
 
 template <typename T, typename T1, typename T2, typename U, uint64_t DivMode, uint64_t RoundMode, uint64_t SqrtMode>
-__aicore__ inline void
-QuantizePerChannelNddmaNoOffsetRegbase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CopyXAndCompute(
-    int64_t dataCount, int64_t offset, LocalTensor<T1>& sLocal)
+__aicore__ inline void QuantizePerChannelNddmaNoOffsetRegbase<T, T1, T2, U, DivMode, RoundMode,
+                                                              SqrtMode>::CopyXAndCompute(int64_t dataCount,
+                                                                                         int64_t offset,
+                                                                                         LocalTensor<T1>& sLocal)
 {
     int64_t nLoopNum = blockN_ / tilingData_.baseN;
     int64_t nLoopTail = blockN_ % tilingData_.baseN;
@@ -176,9 +176,9 @@ __aicore__ inline void QuantizePerChannelNddmaNoOffsetRegbase<T, T1, T2, U, DivM
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
     LocalTensor<yCopyDtype> outLocal = outQueueY_.AllocTensor<yCopyDtype>();
 
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ T1* scaleLocalAddr = (__local_mem__ T1*)sLocal.GetPhyAddr();
-    __local_mem__ yCopyDtype* outLocalAddr = (__local_mem__ yCopyDtype*)outLocal.GetPhyAddr();
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ T1* scaleLocalAddr = (__ubuf__ T1*)sLocal.GetPhyAddr();
+    __ubuf__ yCopyDtype* outLocalAddr = (__ubuf__ yCopyDtype*)outLocal.GetPhyAddr();
 
     uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
 
@@ -186,148 +186,138 @@ __aicore__ inline void QuantizePerChannelNddmaNoOffsetRegbase<T, T1, T2, U, DivM
     __VEC_SCOPE__
     {
         // x: fp32, fp16, bf16
-        AscendC::MicroAPI::RegTensor<T> vregX;
-        AscendC::MicroAPI::RegTensor<float> vregFloatX;
+        AscendC::Reg::RegTensor<T> vregX;
+        AscendC::Reg::RegTensor<float> vregFloatX;
         // scales: fp32, bp16
-        AscendC::MicroAPI::RegTensor<T1> vregS;
-        AscendC::MicroAPI::RegTensor<float> vregFloatS;
+        AscendC::Reg::RegTensor<T1> vregS;
+        AscendC::Reg::RegTensor<float> vregFloatS;
         // y: int8, uint8, int32, hifp8
-        AscendC::MicroAPI::RegTensor<float> vregFloatY;
-        AscendC::MicroAPI::RegTensor<int16_t> vregInt16Y;
-        AscendC::MicroAPI::RegTensor<half> vregHalfY;
-        AscendC::MicroAPI::RegTensor<yCopyDtype> vregY;
+        AscendC::Reg::RegTensor<float> vregFloatY;
+        AscendC::Reg::RegTensor<int16_t> vregInt16Y;
+        AscendC::Reg::RegTensor<half> vregHalfY;
+        AscendC::Reg::RegTensor<yCopyDtype> vregY;
 
-        AscendC::MicroAPI::MaskReg mask;
-        AscendC::MicroAPI::MaskReg mask4Int4 =
-            AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::H>();
+        AscendC::Reg::MaskReg mask;
+        AscendC::Reg::MaskReg mask4Int4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::H>();
         uint32_t count = dataCount * nRow;
         uint16_t vfLoopNum = (count + VL - 1) / VL;
         for (uint16_t i = 0; i < vfLoopNum; i++) {
-            mask = AscendC::MicroAPI::UpdateMask<float>(count);
+            mask = AscendC::Reg::UpdateMask<float>(count);
             // ld for x
             if constexpr (IsSameType<T, float>::value) {
                 // fp32
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
-                    vregFloatX, xLocalAddr + i * VL);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xLocalAddr + i * VL);
             } else if constexpr (IsSameType<T, half>::value) {
                 // fp16
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                    vregX, xLocalAddr + i * VL);
-                AscendC::MicroAPI::Cast<
-                    float, half, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xLocalAddr + i * VL);
+                AscendC::Reg::Cast<float, half,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
                     vregFloatX, vregX, mask);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 // bf16
-                AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                    vregX, xLocalAddr + i * VL);
-                AscendC::MicroAPI::Cast<
-                    float, T, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xLocalAddr + i * VL);
+                AscendC::Reg::Cast<float, T,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, mask);
             }
 
             // ld for scale
             if constexpr (IsSameType<T1, float>::value) {
                 // fp32
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
-                    vregFloatS, scaleLocalAddr + i * VL);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatS, scaleLocalAddr + i * VL);
             } else if (IsSameType<T1, half>::value) {
                 // fp16
-                AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                    vregS, scaleLocalAddr + i * VL);
-                AscendC::MicroAPI::Cast<
-                    float, T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
+                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregS, scaleLocalAddr + i * VL);
+                AscendC::Reg::Cast<float, T1,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
                     vregFloatS, vregS, mask);
             } else if (IsSameType<T1, bfloat16_t>::value) {
                 // bf16
-                AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                    vregS, scaleLocalAddr + i * VL);
-                AscendC::MicroAPI::Cast<
-                    float, T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
+                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregS, scaleLocalAddr + i * VL);
+                AscendC::Reg::Cast<float, T1,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatS, vregS, mask);
             }
             if constexpr (SqrtMode == TPL_SQRT_MODE) {
-                AscendC::MicroAPI::Mul(vregFloatS, vregFloatS, vregFloatS, mask);
+                AscendC::Reg::Mul(vregFloatS, vregFloatS, vregFloatS, mask);
             }
             if constexpr (DivMode == TPL_DIV_MODE_DIV) {
-                static constexpr AscendC::MicroAPI::DivSpecificMode divMode = {
-                    AscendC::MicroAPI::MaskMergeMode::ZEROING, false};
-                AscendC::MicroAPI::Div<float, &divMode>(vregFloatY, vregFloatX, vregFloatS, mask);
+                static constexpr AscendC::Reg::DivSpecificMode divMode = {AscendC::Reg::MaskMergeMode::ZEROING, false};
+                AscendC::Reg::Div<float, &divMode>(vregFloatY, vregFloatX, vregFloatS, mask);
             } else {
-                AscendC::MicroAPI::Mul(vregFloatY, vregFloatX, vregFloatS, mask);
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregFloatS, mask);
             }
 
             // cast and sd for y
             if constexpr (IsSameType<U, hifloat8_t>::value) {
                 // hifp8
-                AscendC::MicroAPI::Cast<
-                    U, float, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_HIFP8>(
+                AscendC::Reg::Cast<U, float,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                     vregY, vregFloatY, mask);
-                AscendC::MicroAPI::DataCopy<U, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                    outLocalAddr + i * VL, vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY,
+                                                                                     mask);
             } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
                 // fp8_e5m2
-                AscendC::MicroAPI::Cast<
+                AscendC::Reg::Cast<
                     U, float, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
                     vregY, vregFloatY, mask);
-                AscendC::MicroAPI::DataCopy<U, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                    outLocalAddr + i * VL, vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY,
+                                                                                     mask);
             } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
                 // fp8_e4m3
-                AscendC::MicroAPI::Cast<
+                AscendC::Reg::Cast<
                     U, float, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
                     vregY, vregFloatY, mask);
-                AscendC::MicroAPI::DataCopy<U, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                    outLocalAddr + i * VL, vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY,
+                                                                                     mask);
             } else if constexpr (IsSameType<U, int8_t>::value) {
                 // int8, float->int16->half->int8
-                AscendC::MicroAPI::Cast<
-                    int16_t, float, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_INT16>(
+                AscendC::Reg::Cast<int16_t, float,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_INT16>(
                     vregInt16Y, vregFloatY, mask);
-                AscendC::MicroAPI::Cast<
-                    half, int16_t, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_INT16_TO_HALF>(
+                AscendC::Reg::Cast<half, int16_t,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_INT16_TO_HALF>(
                     vregHalfY, vregInt16Y, mask);
-                AscendC::MicroAPI::Cast<
-                    int8_t, half, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_INT8>(
+                AscendC::Reg::Cast<int8_t, half,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_INT8>(
                     vregY, vregHalfY, mask);
-                AscendC::MicroAPI::DataCopy<U, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                    outLocalAddr + i * VL, vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY,
+                                                                                     mask);
             } else if constexpr (IsSameType<U, uint8_t>::value) {
                 // uint8, float->int16->half->int8
-                AscendC::MicroAPI::Cast<
-                    int16_t, float, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_INT16>(
+                AscendC::Reg::Cast<int16_t, float,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_INT16>(
                     vregInt16Y, vregFloatY, mask);
-                AscendC::MicroAPI::Cast<
-                    half, int16_t, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_INT16_TO_HALF>(
+                AscendC::Reg::Cast<half, int16_t,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_INT16_TO_HALF>(
                     vregHalfY, vregInt16Y, mask);
-                AscendC::MicroAPI::Cast<
-                    uint8_t, half, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_UINT8>(
+                AscendC::Reg::Cast<uint8_t, half,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_UINT8>(
                     vregY, vregHalfY, mask);
-                AscendC::MicroAPI::DataCopy<U, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                    outLocalAddr + i * VL, vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL, vregY,
+                                                                                     mask);
             } else if constexpr (IsSameType<U, int32_t>::value) {
                 // int32
-                AscendC::MicroAPI::Cast<
-                    U, float, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_INT32>(
+                AscendC::Reg::Cast<U, float,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_INT32>(
                     vregY, vregFloatY, mask);
-                AscendC::MicroAPI::DataCopy<U, AscendC::MicroAPI::StoreDist::DIST_NORM>(
-                    outLocalAddr + i * VL, vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_NORM>(outLocalAddr + i * VL, vregY, mask);
             } else if constexpr (IsSameType<U, int4b_t>::value) {
-                AscendC::MicroAPI::RegTensor<int16_t> vregInt16Y;
-                AscendC::MicroAPI::RegTensor<uint16_t> vregTmp1Y;
-                AscendC::MicroAPI::RegTensor<yCopyDtype> vregTmp2Y;
-                AscendC::MicroAPI::Cast<
-                    int16_t, float, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_INT16>(
+                AscendC::Reg::RegTensor<int16_t> vregInt16Y;
+                AscendC::Reg::RegTensor<uint16_t> vregTmp1Y;
+                AscendC::Reg::RegTensor<yCopyDtype> vregTmp2Y;
+                AscendC::Reg::Cast<int16_t, float,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_FP32_TO_INT16>(
                     vregInt16Y, vregFloatY, mask);
-                AscendC::MicroAPI::Cast<
-                    half, int16_t, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_INT16_TO_HALF>(
+                AscendC::Reg::Cast<half, int16_t,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_INT16_TO_HALF>(
                     vregHalfY, vregInt16Y, mask);
 
-                AscendC::MicroAPI::Pack(vregTmp1Y, (AscendC::MicroAPI::RegTensor<uint32_t>&)vregHalfY);
-                AscendC::MicroAPI::Cast<
-                    int4x2_t, half, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_F16_TO_I8>(
-                    (AscendC::MicroAPI::RegTensor<int4x2_t>&)vregTmp2Y, (AscendC::MicroAPI::RegTensor<half>&)vregTmp1Y,
-                    mask);
-                AscendC::MicroAPI::DataCopy<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                AscendC::Reg::Pack(vregTmp1Y, (AscendC::Reg::RegTensor<uint32_t>&)vregHalfY);
+                AscendC::Reg::Cast<int4x2_t, half,
+                                   QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_F16_TO_I8>(
+                    (AscendC::Reg::RegTensor<int4x2_t>&)vregTmp2Y, (AscendC::Reg::RegTensor<half>&)vregTmp1Y, mask);
+                AscendC::Reg::StoreAlign<yCopyDtype, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
                     outLocalAddr + (i * VL / 2), vregTmp2Y, mask4Int4);
             }
         }

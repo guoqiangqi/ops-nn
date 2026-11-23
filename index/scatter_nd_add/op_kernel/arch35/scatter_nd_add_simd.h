@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
  * \file scatter_nd_add_deterministic.h
  * \brief deterministic kernel of scatter_nd_add
@@ -25,8 +25,7 @@ namespace ScatterNdAdd {
 using namespace AscendC;
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
-class ScatterNdAddSimd : public ScatterNdAddBase<T, U, CAST_T, castType>
-{
+class ScatterNdAddSimd : public ScatterNdAddBase<T, U, CAST_T, castType> {
 public:
     __aicore__ inline ScatterNdAddSimd(const ScatterNdAddRegBaseTilingData& tilingData, TPipe& pipe)
         : tilingData_(tilingData), pipe_(pipe){};
@@ -50,8 +49,8 @@ private:
 };
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
-__aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::Init(
-    GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace)
+__aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::Init(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                                      GM_ADDR y, GM_ADDR workspace)
 {
     varGm_.SetGlobalBuffer((__gm__ T*)(var));
     indicesGm_.SetGlobalBuffer((__gm__ U*)(indices));
@@ -66,9 +65,8 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::Init(
     this->afterAxisFactor_ = tilingData_.afterAxisFactor;
     this->InitBaseBuffer(pipe_, tilingData_.indicesFactor, indices, updates, y, tilingData_.singleCol);
 
-    curCoreIndexCount_ =
-        (GetBlockIdx() != (tilingData_.usedCoreNumBefore - 1) ? tilingData_.eachCoreIndexCount :
-                                                                tilingData_.tailCoreIndexCount);
+    curCoreIndexCount_ = (GetBlockIdx() != (tilingData_.usedCoreNumBefore - 1) ? tilingData_.eachCoreIndexCount :
+                                                                                 tilingData_.tailCoreIndexCount);
 }
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
@@ -80,16 +78,16 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitAft
     int64_t rowMainDataLen = tilingData_.indicesFactor;
     int64_t rowTailDataLen = tilingData_.indiceTailNum;
     int64_t rowLoopNum = tilingData_.indicesLoopSize;
-    int64_t colLoopNum = (GetBlockIdx() == tilingData_.usedCoreNumBefore - 1) ? tilingData_.tailUpdateLoopSize
-                                                                              : tilingData_.updateLoopSize;
+    int64_t colLoopNum = (GetBlockIdx() == tilingData_.usedCoreNumBefore - 1) ? tilingData_.tailUpdateLoopSize :
+                                                                                tilingData_.updateLoopSize;
     int64_t colMainDataLen = tilingData_.afterAxisFactor;
-    int64_t colTailDataLen = (GetBlockIdx() == tilingData_.usedCoreNumBefore - 1) ? tilingData_.tailUpdateAxisNum
-                                                                                  : tilingData_.updateTailNum;
+    int64_t colTailDataLen = (GetBlockIdx() == tilingData_.usedCoreNumBefore - 1) ? tilingData_.tailUpdateAxisNum :
+                                                                                    tilingData_.updateTailNum;
     for (int64_t rowIdx = 0; rowIdx < rowLoopNum; rowIdx++) {
         int64_t rowDataLen = (rowIdx == rowLoopNum - 1) ? rowTailDataLen : rowMainDataLen;
         this->CopyIndiceInSplitAfter(rowIdx, rowDataLen);
         LocalTensor<U> outOfstLocal = this->outOfstBuf_.template Get<U>();
-        if (this->maxScore_ > SORT_HIST_THRESHOLD) {
+        if (this->maxScore_ > SORT_HIST_THRESHOLD && tilingData_.isSort == 1) {
             this->SortIndices(outOfstLocal, rowDataLen);
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
@@ -114,7 +112,7 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitAft
                 event_t eventIdMte2ToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
                 SetFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
                 WaitFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
-                this->CopyOutSplitAfter(outOfstLocal, updatesLocal, rowIdx, rowDataLen, colDataLen);
+                this->CopyOutSplitAfter(outOfstLocal, updatesLocal, rowDataLen, colDataLen, colIdx);
                 this->dataQueue_.template FreeTensor(updatesLocal);
             }
         }
@@ -152,7 +150,7 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitInd
                 this->ComputeOutSplitIndices(colIdx, rowDataLen, colDataLen);
             }
 
-            //本次行数处理完成,释放资源
+            // 本次行数处理完成,释放资源
             LocalTensor<int32_t> uniqueIdCountLocal = this->uniqueIdCountQue_.template DeQue<int32_t>();
             LocalTensor<uint32_t> updatesOriginIdexLocal = this->updatesOriginIdexQue_.template DeQue<uint32_t>();
             LocalTensor<U> updateSumIdxLocal = this->updateSumIdxQue_.template DeQue<U>();
@@ -168,12 +166,11 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitInd
                 SetFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
                 WaitFlag<HardEvent::MTE2_MTE3>(eventIdMte2ToMte3);
                 this->CopyOutSplitIndices(outOfstLocal, updatesLocal, rowDataLen, colDataLen, colIdx);
-                this->dataQueue_.template FreeTensor(updatesLocal); 
+                this->dataQueue_.template FreeTensor(updatesLocal);
             }
         }
     }
 }
-
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
 __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitIndicesSingleCol()

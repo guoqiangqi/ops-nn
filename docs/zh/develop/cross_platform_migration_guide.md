@@ -4,16 +4,16 @@
 
 ## 一、硬件架构及规格参数对比
 
-### Atlas A2 系列硬件架构
+### Atlas A2系列硬件架构
 
 <div align="center">
-  <img src="../figures/Atlas A2硬件架构.png" width="900" alt="Atlas A2硬件架构" />
+  <img src="../figures/atlas_a2_hardware_arch.png" width="900" alt="Atlas A2硬件架构" />
 </div>
 
-### Ascend 950 系列硬件架构
+### Ascend 950系列硬件架构
 
 <div align="center">
-  <img src="../figures/Ascend 950硬件架构.png" width="900" alt="Ascend 950硬件架构" />
+  <img src="../figures/ascend950_hardware_arch.png" width="900" alt="Ascend 950硬件架构" />
 </div>
 
 ### 代际规格参数对比
@@ -23,42 +23,55 @@
 <table>
   <tr>
     <th colspan="2" style="width: 25%;">规格项</th>
-    <th style="width:37.5%;">Atlas A2</th>
-    <th style="width:37.5%;">Ascend 950</th>
+    <th style="width:37.5%;">Atlas A2（以 Ascend910B2 为例）</th>
+    <th style="width:37.5%;">Ascend 950（以 Ascend950PR Server 档为例）</th>
   </tr>
   <tr>
     <td rowspan="4">AICore</td>
-    <td>核数</td>
+    <td>Cube核数</td>
     <td>24</td>
     <td>32</td>
   </tr>
   <tr>
-    <td>频率</td>
+    <td>Vector核数</td>
+    <td>48</td>
+    <td>64</td>
+  </tr>
+  <tr>
+    <td>频率(GHz)</td>
     <td>1.8</td>
     <td>1.65</td>
   </tr>
   <tr>
     <td>Cube算力规格</td>
-    <td>353T/376T @BF16,FP16</td>
-    <td>426T@BF16,FP16 757T@FP8,HIFP8,MXFP8,INT8 1514T@MXFP4</td>
+    <td>353T @BF16,FP16</td>
+    <td>432T @BF16,FP16；865T @FP8,HiF8,MXFP8；1730T @MXFP4</td>
   </tr>
   <tr>
+    <td>Vector</td>
     <td>Vector算力规格(FP16)</td>
-    <td>23.5T</td>
+    <td>22T</td>
     <td>54T</td>
   </tr>
   <tr>
     <td rowspan="2">Memory</td>
-    <td>Memory 容量(GB)</td>
+    <td>Memory容量(GB)</td>
     <td>64</td>
     <td>128</td>
   </tr>
   <tr>
-    <td>Memory 带宽</td>
+    <td>Memory带宽</td>
     <td>1.6TB/s</td>
     <td>1.6TB/s</td>
   </tr>
 </table>
+
+> 注：
+>
+> - 总算力 = Cube + Vector：910B2 BF16/FP16 约376T（353T+22T）；Ascend950PR Server档 486T（432T+54T），详见《昇腾950 NPU架构白皮书》表3-1。
+> - Ascend950PR PCIE档：Cube 28核/Vector 56核、Memory 112GB @ 1.4TB/s、Cube BF16 378T、FP8族 756T、MXFP4 1513T、Vector 47T；Ascend950DT：Cube 36/32/28核三档、Memory 144/96GB @ 4TB/s，详见白皮书表3-1。
+> - INT8/TF32算力在白皮书表3-1中单独列出，此处未展开；本表算力均为纯Cube口径。
+> - 上表为典型SKU示例；算子代码中核数与Buffer容量应通过 `PlatformAscendC` 接口（`GetCoreNumAic`/`GetCoreNumAiv`/`GetCoreMemSize`）运行时获取，避免硬编码。
 
 ## 二、硬件能力变更引入适配点
 
@@ -82,7 +95,7 @@
     <td>可用ND2NZ/DN2NZ在MTE2阶段完成格式转换，减少中间buffer和格式转换开销；需关注步长、对齐与NZ形状映射</td>
   </tr>
   <tr>
-    <td>支持Cube-&gt;Vector高效内部 数据通路:L1&lt;-&gt;UB、L0C-&gt;UB、FIXP-&gt;UB</td>
+    <td>支持Cube-&gt;Vector高效内部数据通路：L1&lt;-&gt;UB、L0C-&gt;UB、FIXP-&gt;UB</td>
     <td>可在UB侧做中间累加/激活/融合（如切K累加、后处理），减少GM往返；对应同步与管线切分需调整</td>
   </tr>
   <tr>
@@ -95,8 +108,8 @@
     <td>原依赖Membase的访存pattern、对齐方式、寄存器数量假设等需要重新审查；模板/tiling可能需要更新到Regbase版本</td>
   </tr>
   <tr>
-    <td>Cube不再支持int4_t</td>
-    <td>所有使用int4_t的算子需要切换到支持的数据类型（如int8），并更新量化解算逻辑</td>
+    <td>Cube MMAD不再支持INT4矩阵计算（int4b_t及打包类型int4x2_t仍为合法内置类型，可用于Vector计算与权重存储）</td>
+    <td>依赖Cube MMAD计算INT4的算子需要切换到支持的数据类型（如int8），并更新量化解算逻辑</td>
   </tr>
   <tr>
     <td>不支持4：2稀疏矩阵计算</td>
@@ -104,8 +117,8 @@
   </tr>
   <tr>
     <td rowspan="1">存储单元</td>
-    <td>Local Buffer内存改进：Cube L0C 256KB、Vector UB 256KB</td>
-    <td>更大L0C/UB允许增大基本块与双缓冲容量，减少切K/切块轮次；需重新评估L1/L0/UB配比与tile尺寸</td>
+    <td>Local Buffer内存改进：Cube L0C扩至256KB（A2为128KB）；UB每AIV物理256KB、用户可用248KB（A2为192KB）</td>
+    <td>更大L0C/UB允许增大基本块与双缓冲容量，减少切K/切块轮次；需重新评估L1/L0/UB配比与tile尺寸，UB等Buffer容量tiling一律以 <code>GetCoreMemSize</code> 返回值为准</td>
   </tr>
   <tr>
     <td rowspan="2">其他</td>
@@ -123,7 +136,7 @@
 1. 确认算子涉及的计算单元（Cube/Vector）和对应单元支持的数据类型是否在平台间存在差异。
 2. 确认涉及的数据搬运单元（ND-&gt;NZ、GM&lt;-&gt;Lx、集合通信等）是否在平台间存在差异。
 3. 按硬件能力变更点逐项对照修改（Vector架构、Cube支持数据类型、L1/L0/UB大小、CCU通信等）。
-4. 参考算子迁移样例调整/补齐 Atlas A2/Ascend 950 分支逻辑。
+4. 参考算子迁移样例调整/补齐Atlas A2/Ascend 950分支逻辑。
 
 ## 四、算子迁移样例
 
@@ -134,7 +147,7 @@
 Ascend 950硬件新增同地址请求并行处理特性，不需要在各种分核场景额外规避同地址访问冲突。迁移时可将Atlas A2上为“错位规避冲突”设计的分核策略简化为更规则的滑动窗口模板（如行组窗口+列向往返扫描），减少无效偏移与冗余地址变换。实践中建议先以功能等价为目标保留原tile尺寸，再逐步放开分核约束，结合profiling数据观察MAC利用率、MTE2利用率、L2命中率等关键指标，确认模板调整是否带来稳定收益。
 
 <div align="center">
-  <img src="../figures/SWAT滑动窗口模板.png" width="900" alt="SWAT滑动窗口模板" />
+  <img src="../figures/swat_sliding_window_template.png" width="900" alt="SWAT滑动窗口模板" />
 </div>
 
 #### Tile尺寸大小调整
@@ -178,9 +191,9 @@ SIMT采用线程级并行模型，每个线程独立处理元素：
 ```cpp
 // SIMT: 使用线程级并行，无需显式buffer管理
 __simt_vf__ LAUNCH_BOUND(2048) void GatherSimt(...) {
-    for (INDEX_SIZE_T index = Simt::GetThreadIdx(); 
+    for (INDEX_SIZE_T index = threadIdx.x;
          index < currentCoreElements;
-         index += Simt::GetThreadNum()) {  // 线程跳跃式并行
+         index += blockDim.x) {  // 线程跳跃式并行
         // 每个线程独立计算单点索引并访问
         INDEX_SIZE_T gatherI = Simt::UintDiv(yIndex, m0, shift0);
         INDICES_T indicesValue = indices[gatherI];  // 根据单点索引gatherI直接访问GM
@@ -231,11 +244,11 @@ __simd_vf__ __aicore__ void GenIndexBuf(ubuf int32_t* helpAddr, int32_t colFacto
     AscendC::MicroAPI::RegTensor<int32_t> v0;
     AscendC::MicroAPI::RegTensor<int32_t> v1;
     AscendC::MicroAPI::RegTensor<int32_t> vd1;
-    
+
     // 创建全量掩码
-    AscendC::MicroAPI::MaskReg preg = 
+    AscendC::MicroAPI::MaskReg preg =
         AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-    
+
     // 标量复制到寄存器
     AscendC::MicroAPI::Duplicate(v1, colFactor, preg);
     // 生成序列 [0, 1, 2, ...]
@@ -251,11 +264,11 @@ __simd_vf__ __aicore__ void GenIndexBuf(ubuf int32_t* helpAddr, int32_t colFacto
 
 ```cpp
 // 动态掩码：处理尾部不完整数据
-__simd_vf__ __aicore__ void GatherProcess(ubuf int8_t* curYAddr, uint16_t repeatimes, uint16_t computeSize)
+__simd_vf__ __aicore__ void GatherProcess(ubuf int8_t* curYAddr, uint16_t repeatTimes, uint16_t computeSize)
 {
     MicroAPI::RegTensor<int8_t> vregTemp;
     MicroAPI::MaskReg preg;
-    
+
     for (uint16_t r = 0; r < repeatTimes; r++) {
         // 根据剩余元素数更新掩码
         preg = MicroAPI::UpdateMask<int8_t>(sreg);
@@ -274,7 +287,7 @@ __VEC_SCOPE__
 {
     MicroAPI::RegTensor<uint32_t> indicesReg;
     MicroAPI::RegTensor<int32_t> vd0;
-    
+
     for (uint16_t indices = 0; indices < indicesLoopNum; indices++) {
         // 加载索引（E2B分发模式：将标量广播到向量）
         MicroAPI::DataCopy<uint32_t, MicroAPI::LoadDist::DIST_E2B_B32>(indicesReg, indicesAddr);
@@ -327,7 +340,7 @@ __VEC_SCOPE__
 
 Ascend 950新架构引入UB2L1 & L0C2UB间的直连通路，实现矩阵计算数据的快速搬移，旨在简化CV融合算子开发并提升性能。
 <div align="center">
-  <img src="../figures/Ascend950新增CV直连通路.png" width="700" alt="Ascend950新增CV直连通路" />
+  <img src="../figures/ascend950_cv_direct_channel.png" width="700" alt="Ascend950新增CV直连通路" />
 </div>
 
 **矩阵搬入**
@@ -336,21 +349,21 @@ Ascend 950新架构引入UB2L1 & L0C2UB间的直连通路，实现矩阵计算�
 
 **矩阵搬出**
 
-启用L0C至UB（L0C2UB）直连通路，通过DataCopy接口，支持融合算子的矩阵计算结果直接搬入UB进行后续向量计算。 
+启用L0C至UB（L0C2UB）直连通路，通过DataCopy接口，支持融合算子的矩阵计算结果直接搬入UB进行后续向量计算。
 
-对于切K或多阶段融合场景，可将“L0C搬回GM再读回UB”改为“L0C直达UB累加/后处理”，降低GM往返带宽压力和时延。迁移时建议把中间结果归并、激活/量化前处理放到UB侧完成，并显式梳理MTE1/MTE2/MTE3与计算单元的事件同步顺序，确保跨单元流水连续，避免由于新增通路引入数据可见性或同步时序问题。关键使能接口定义可参考：
+对于切K或多阶段融合场景，可将“L0C搬回GM再读回UB”改为“L0C直达UB累加/后处理”，降低GM往返带宽压力和时延。迁移时建议把中间结果归并、激活/量化前处理放到UB侧完成，并显式梳理MTE1/MTE2/MTE3与计算单元的事件同步顺序，确保跨单元流水连续，避免由于新增通路引入数据可见性或同步时序问题。关键开启接口定义可参考：
 
 ```cpp
 // 1. 新增: 搬入接口增加UB2L1的Nd2Nz搬入，支持Src&Dst都是LocalTensor的形式
-template <typename T>   
-__aicore__ inline void DataCopy(const LocalTensor<T>& dst, const LocalTensor<T>& src, const Nd2NzParams& intriParams)；
+template <typename T>  
+__aicore__ inline void DataCopy(const LocalTensor<T>& dst, const LocalTensor<T>& src, const Nd2NzParams& intriParams);
 
-// 2. 新增: 搬出接口增加L0C2UB的搬出, 支持直接从L0C搬出到UB, 支持Src&Dst都是LocalTensor的形式
+// 2. 新增: 搬出接口增加L0C2UB的搬出,支持直接从L0C搬出到UB,支持Src&Dst都是LocalTensor的形式
 template <typename T, typename U, const FixpipeConfig& config = CFG_ROW_MAJOR>
 __aicore__ inline void Fixpipe(const LocalTensor<T>& dst, const LocalTensor<U>& src, const FixpipeParamsC310<config.format>& intriParams);
 template <CO2Layout format = CO2Layout::ROW_MAJOR>
 struct FixpipeParamsC310 {
-    // ... 
+    // ...
     uint8_t dualDstCtl = 0;
 };
 
@@ -364,12 +377,12 @@ __aicore__ inline void CrossCoreWaitFlag(uint16_t flagId)
 
 #### 核间同步信号量匹配
 
-`CrossCoreSetFlag` 和 `CrossCoreWaitFlag` 是核间同步信号量接口，广泛用于多核间的数据依赖与协同控制。本质上以“信号量”的方式实现不同AICore之间的数据处理阶段解耦与有序推进，常用于流水线控制、双缓冲切换、跨核协作等场景。
+`CrossCoreSetFlag`和`CrossCoreWaitFlag`是核间同步信号量接口，广泛用于多核间的数据依赖与协同控制。本质上以“信号量”的方式实现不同AICore之间的数据处理阶段解耦与有序推进，常用于流水线控制、双缓冲切换、跨核协作等场景。
 
 - `CrossCoreSetFlag`：当前核（或线程）在完成某个阶段的数据处理后，主动设置指定的flag信号，告知依赖方（一般是其它核或下游流水线阶段）本阶段已完成，可以继续执行后续流程。
 - `CrossCoreWaitFlag`：当前核（或线程）需等待某个flag信号被设置（即依赖的数据或事件完成），检测flag后才会继续向下执行。
 
-这套信号量的本质是保证多线程/多流水阶段间一致的同步序列，防止因资源未就绪或依赖没完成而发生数据竞争或死锁等硬件异常。详细的接口说明可参考官方文档：[CrossCoreSetFlag与CrossCoreWaitFlag核间同步接口详解](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/900beta1/API/ascendcopapi/atlasascendc_api_07_0273.html)。
+这套信号量的本质是保证多线程/多流水阶段间一致的同步序列，防止因资源未就绪或依赖没完成而发生数据竞争或死锁等硬件异常。CrossCoreSetFlag与CrossCoreWaitFlag接口详细介绍参见[《Ascend C API》](https://www.hiascend.com/document/redirect/CannCommunityAscendCApi)。
 
 在Ascend 950上`CrossCoreWaitFlag`和`CrossCoreSetFlag`数量必须严格匹配，且建议在同一同步语义域内按“先生产后消费”的顺序成对设计。Atlas A2上算子与算子间若存在多余`CrossCoreSetFlag`信号量，HWTS会进行特殊处理清零计数器，Ascend 950系列为减少硬件开销，不再依赖该类兜底机制，要求单算子内核间同步信号量一一匹配，否则会出现必现卡死。
 
@@ -386,7 +399,7 @@ Ascend 950引入集合通信加速器CCU1.0，降低了访存需求，减少了�
 以[MatmulAllReduce](https://gitcode.com/cann/ops-transformer/tree/master/mc2/matmul_all_reduce)算子迁移适配为例：
 设置NnopbaseSetHcclServerType枚举值，A2为NNOPBASE_HCCL_SERVER_AICPU，950为NNOPBASE_HCCL_SERVER_TYPE_CCU。
 
-```CPP
+```cpp
 // ...
 aclnnStatus aclnnMatmulAllReduce(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)

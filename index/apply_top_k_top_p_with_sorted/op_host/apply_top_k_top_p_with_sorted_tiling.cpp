@@ -15,6 +15,8 @@
 
 #include <iostream>
 #include <map>
+#include <string>
+#include <vector>
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
@@ -25,37 +27,50 @@
 #include "platform/soc_spec.h"
 
 namespace {
-    constexpr uint32_t SYS_RESERVED_UB = uint32_t(16 * 1024);
-    constexpr uint32_t SELECT_RESERVED_UB = uint32_t(8 * 1024);
-    constexpr uint32_t DIM_ONE = 1;
-    constexpr uint32_t DIM_TWO = 2;
-    constexpr int32_t SORTED_VALUE_INPUT_INDEX = 0;
-    constexpr int32_t SORTED_INDICES_INPUT_INDEX = 1;
-    constexpr int32_t P_INPUT_INDEX = 2;
-    constexpr int32_t K_INPUT_INDEX = 3;
-    constexpr uint32_t DIM_INDEX0 = 0;
-    constexpr uint32_t FLOAT_BYTES = 4;
-    static std::map<ge::DataType, uint32_t> DTYPE_MAP = {{ge::DT_BF16, 2}, {ge::DT_FLOAT16, 1}, {ge::DT_FLOAT, 0}};
-    static std::map<ge::DataType, uint32_t> DATATYPE_LEN_MAP = {
-        {ge::DT_FLOAT16, 2}, {ge::DT_BF16, 2}, {ge::DT_FLOAT, 4}};
-    const static uint32_t SYS_WORKSPACESIZE = uint32_t(16 * 1024 * 1024);
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {
+        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
 
-    constexpr uint32_t DATA_PER_BLOCK_B32 = 8;
-    constexpr uint32_t BYTES_B32 = 4;
-    constexpr uint32_t BLOCK_BYTES = 32;
-    constexpr uint32_t K_VALUE_MAX = 1024;
-    constexpr uint32_t ONLY_TOP_P_KEY = 2;
-    constexpr uint32_t ONLY_TOP_K_KEY = 1;
-    constexpr uint32_t BATCH_MODE = 1;
-    constexpr uint32_t ONLY_TOP_950_MAX_CORENUM = 48;
+constexpr uint32_t SYS_RESERVED_UB = uint32_t(16 * 1024);
+constexpr uint32_t SELECT_RESERVED_UB = uint32_t(8 * 1024);
+constexpr uint32_t DIM_ONE = 1;
+constexpr uint32_t DIM_TWO = 2;
+constexpr int32_t SORTED_VALUE_INPUT_INDEX = 0;
+constexpr int32_t SORTED_INDICES_INPUT_INDEX = 1;
+constexpr int32_t P_INPUT_INDEX = 2;
+constexpr int32_t K_INPUT_INDEX = 3;
+constexpr int32_t LOGITS_INPUT_INDEX = 4;
+constexpr uint32_t DIM_INDEX0 = 0;
+constexpr uint32_t FLOAT_BYTES = 4;
+static std::map<ge::DataType, uint32_t> DATATYPE_LEN_MAP = {{ge::DT_FLOAT16, 2}, {ge::DT_BF16, 2}, {ge::DT_FLOAT, 4}};
+const static uint32_t SYS_WORKSPACESIZE = uint32_t(16 * 1024 * 1024);
+
+constexpr uint32_t DATA_PER_BLOCK_B32 = 8;
+constexpr uint32_t BYTES_B32 = 4;
+constexpr uint32_t BLOCK_BYTES = 32;
+constexpr uint32_t K_VALUE_MAX = 1024;
+constexpr uint32_t ONLY_TOP_K_KEY = 1;
+constexpr uint32_t ONLY_TOP_P_KEY = 2;
+constexpr uint32_t OPT_TOP_K_TOP_P_KEY = 3;
+constexpr uint32_t OPT_TOP_K_KEY = 4;
+constexpr uint32_t OPT_TOP_P_KEY = 5;
+constexpr uint32_t BATCH_MODE = 1;
+constexpr uint32_t ONLY_TOP_950_MAX_CORENUM = 48;
 } // namespace
 
 namespace optiling {
 class ApplyTopKTopPWithSortedTiling {
 public:
-    explicit ApplyTopKTopPWithSortedTiling(gert::TilingContext* context) : tilingcontext(context){};
+    explicit ApplyTopKTopPWithSortedTiling(gert::TilingContext* context) : tilingcontext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
+
 private:
     ApplyTopKTopPWithSortedTilingData tilingData;
     gert::TilingContext* tilingcontext = nullptr;
@@ -76,7 +91,7 @@ private:
         return b == 0 ? a : a / b * b;
     }
 
-    const char *opName_ = nullptr;
+    const char* opName_ = nullptr;
     uint32_t coreNum_ = 0;
     uint32_t calUbSize_ = 0;
     uint32_t batchSize_ = 0;
@@ -94,67 +109,100 @@ private:
     uint32_t iterateTimes_ = 0;
     uint32_t onlyTopK_ = 0;
     uint32_t onlyTopP_ = 0;
+    uint32_t optKey_ = 0;
     uint64_t platformUbSize_ = 0;
     NpuArch socVersion_;
 };
 
-ge::graphStatus ApplyTopKTopPWithSortedTiling::CheckShape() {
+ge::graphStatus ApplyTopKTopPWithSortedTiling::CheckShape()
+{
     auto sortedValueShapePtr = tilingcontext->GetInputShape(SORTED_VALUE_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingcontext, sortedValueShapePtr);
+    OP_CHECK_IF(sortedValueShapePtr == nullptr,
+                OP_LOGE_WITH_INVALID_INPUT(tilingcontext->GetNodeName(), "sorted_value"), return ge::GRAPH_FAILED);
     auto sortedValueShape = sortedValueShapePtr->GetStorageShape();
     if (sortedValueShape.GetDimNum() != DIM_TWO) {
-        OP_LOGE(opName_, "the dimNum of sorted_value should be 2, but got %u.", sortedValueShape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(tilingcontext->GetNodeName(), "sorted_value",
+                                     (std::to_string(sortedValueShape.GetDimNum()) + "D").c_str(), "2D");
         return ge::GRAPH_FAILED;
     }
     auto sortedIndicesShapePtr = tilingcontext->GetInputShape(SORTED_INDICES_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingcontext, sortedIndicesShapePtr);
+    OP_CHECK_IF(sortedIndicesShapePtr == nullptr,
+                OP_LOGE_WITH_INVALID_INPUT(tilingcontext->GetNodeName(), "sorted_indices"), return ge::GRAPH_FAILED);
     auto sortedIndicesShape = sortedIndicesShapePtr->GetStorageShape();
     if (sortedIndicesShape.GetDimNum() != DIM_TWO) {
-        OP_LOGE(opName_, "the dimNum of sorted_indices should be 2, but got %u.", sortedIndicesShape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(tilingcontext->GetNodeName(), "sorted_indices",
+                                     (std::to_string(sortedIndicesShape.GetDimNum()) + "D").c_str(), "2D");
         return ge::GRAPH_FAILED;
     }
     batchSize_ = sortedValueShape.GetDim(DIM_INDEX0);
     vocabSize_ = sortedValueShape.GetDim(DIM_ONE);
     if (sortedIndicesShape.GetDim(DIM_INDEX0) != batchSize_ || sortedIndicesShape.GetDim(DIM_ONE) != vocabSize_) {
-        OP_LOGE(opName_, "the shape of sorted_indices should be equal to sorted_value.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            tilingcontext->GetNodeName(), "sorted_indices, sorted_value",
+            (Ops::Base::ToString(sortedIndicesShape) + ", " + Ops::Base::ToString(sortedValueShape)).c_str(),
+            "the shape of sorted_indices must be equal to sorted_value");
         return ge::GRAPH_FAILED;
     }
 
     auto pShapePtr = tilingcontext->GetOptionalInputShape(P_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingcontext, pShapePtr);
+    if (pShapePtr == nullptr) {
+        return ReportTilingFailure(tilingcontext->GetNodeName(), "p shape is null");
+    }
     auto pShape = pShapePtr->GetStorageShape();
     auto pDimNum = pShape.GetDimNum();
     if (pDimNum != DIM_ONE && pDimNum != 0) {
-        OP_LOGE(opName_, "the dimNum of p should be 1 or 0, but got %u.", pDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(tilingcontext->GetNodeName(), "p",
+                                                 (std::to_string(pDimNum) + "D").c_str(),
+                                                 "the dimension of p must be 1 or 0");
         return ge::GRAPH_FAILED;
     }
     if (pDimNum != 0 && batchSize_ != pShape.GetDim(DIM_INDEX0)) {
-        OP_LOGE(opName_, "p.shape[0] should be equal to logits.shape[0].");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingcontext->GetNodeName(), "p", Ops::Base::ToString(pShape).c_str(),
+                                              "p.shape[0] must be equal to logits.shape[0]");
         return ge::GRAPH_FAILED;
     }
 
     auto kShapePtr = tilingcontext->GetOptionalInputShape(K_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingcontext, kShapePtr);
+    if (kShapePtr == nullptr) {
+        return ReportTilingFailure(tilingcontext->GetNodeName(), "k shape is null");
+    }
     auto kShape = kShapePtr->GetStorageShape();
     auto kDimNum = kShape.GetDimNum();
     if (kDimNum != DIM_ONE && kDimNum != 0) {
-        OP_LOGE(opName_, "the dimNum of k should be 1 or 0, but got %u.", kShape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(tilingcontext->GetNodeName(), "k",
+                                                 (std::to_string(kDimNum) + "D").c_str(),
+                                                 "the dimension of k must be 1 or 0");
         return ge::GRAPH_FAILED;
     }
     if (kDimNum != 0 && batchSize_ != kShape.GetDim(DIM_INDEX0)) {
-        OP_LOGE(opName_, "k.shape[0] should be equal to logits.shape[0].");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingcontext->GetNodeName(), "k", Ops::Base::ToString(kShape).c_str(),
+                                              "k.shape[0] must be equal to logits.shape[0]");
         return ge::GRAPH_FAILED;
     }
     if (kDimNum == 0 && pDimNum == 0) {
-        OP_LOGE(opName_, "the dimNum of q and k should be 0 at the same time.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            tilingcontext->GetNodeName(), "p, k",
+            (Ops::Base::ToString(pShape) + ", " + Ops::Base::ToString(kShape)).c_str(),
+            "p and k cannot be empty at the same time");
         return ge::GRAPH_FAILED;
     }
     onlyTopK_ = (kDimNum != 0 && pDimNum == 0) ? ONLY_TOP_K_KEY : 0;
     onlyTopP_ = (pDimNum != 0 && kDimNum == 0) ? ONLY_TOP_P_KEY : 0;
+
+    auto logitsShapePtr = tilingcontext->GetOptionalInputShape(LOGITS_INPUT_INDEX);
+    bool logitsAvailable = (logitsShapePtr != nullptr && logitsShapePtr->GetStorageShape().GetDimNum() > 0 &&
+                            batchSize_ > 0 && vocabSize_ > 0);
+    // The opt kernel writes through DataCopy, which needs 32B-aligned GM addresses. Rows of a
+    // vocabSize that is not a multiple of the 32B block would start mid-block and the write would
+    // spill into the neighbouring row, so such shapes stay on the scalar scatter path.
+    uint32_t inputElemBytes = DATATYPE_LEN_MAP[tilingcontext->GetInputDesc(SORTED_VALUE_INPUT_INDEX)->GetDataType()];
+    bool vocabBlockAligned = (vocabSize_ % (BLOCK_BYTES / inputElemBytes)) == 0;
+    optKey_ = (logitsAvailable && vocabBlockAligned) ? OPT_TOP_K_TOP_P_KEY : 0;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ApplyTopKTopPWithSortedTiling::Init() {
+ge::graphStatus ApplyTopKTopPWithSortedTiling::Init()
+{
     opName_ = tilingcontext->GetNodeName();
     OP_LOGD(opName_, "TilingForApplyTopKTopPWithSorted init.");
     auto platformInfo = platform_ascendc::PlatformAscendC(tilingcontext->GetPlatformInfo());
@@ -165,7 +213,7 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::Init() {
     uint32_t avaliableUb = static_cast<uint32_t>(platformUbSize_) - SYS_RESERVED_UB - SELECT_RESERVED_UB;
     calUbSize_ = FloorAlign(avaliableUb, BLOCK_BYTES);
     if (CheckShape() == ge::GRAPH_FAILED) {
-        OP_LOGE(opName_, "check shape failed.");
+        OP_LOGE_WITHOUT_REPORT(opName_, "check shape failed");
         return ge::GRAPH_FAILED;
     }
     uint32_t tempValue = 1;
@@ -176,23 +224,28 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::Init() {
     return ge::GRAPH_SUCCESS;
 }
 
-void ApplyTopKTopPWithSortedTiling::SetTilingKey() {
+void ApplyTopKTopPWithSortedTiling::SetTilingKey()
+{
     tilingKey_ += onlyTopK_;
     tilingKey_ += onlyTopP_;
+    tilingKey_ += optKey_;
     tilingcontext->SetTilingKey(tilingKey_);
     tilingcontext->SetScheduleMode(BATCH_MODE);
-
 }
 
 void ApplyTopKTopPWithSortedTiling::GetUsedCore()
 {
-    if (socVersion_ == NpuArch::DAV_3510 && tilingKey_ == ONLY_TOP_P_KEY){
+    if (socVersion_ == NpuArch::DAV_3510 && tilingKey_ == ONLY_TOP_P_KEY) {
         coreNum_ = coreNum_ > ONLY_TOP_950_MAX_CORENUM ? ONLY_TOP_950_MAX_CORENUM : coreNum_;
     }
     if (coreNum_ > 0) {
-        batchPerCore_ = coreNum_ == uint32_t(0) ? batchSize_ : batchSize_ / coreNum_;
-        tailBatch_ = batchSize_ % coreNum_;
-        usedCoreNum_ = coreNum_;
+        if (tilingKey_ == OPT_TOP_P_KEY || tilingKey_ == OPT_TOP_K_KEY || tilingKey_ == OPT_TOP_K_TOP_P_KEY) {
+            usedCoreNum_ = (coreNum_ < batchSize_) ? coreNum_ : batchSize_;
+        } else {
+            usedCoreNum_ = coreNum_;
+        }
+        batchPerCore_ = batchSize_ / usedCoreNum_;
+        tailBatch_ = batchSize_ % usedCoreNum_;
     }
 }
 
@@ -208,15 +261,18 @@ void ApplyTopKTopPWithSortedTiling::CalDataPerCore()
     tailUbFactorElement_ = tailUbFactorElement_ == uint32_t(0) ? ubFactorElement_ : tailUbFactorElement_;
     tailUbFactorElementAligned_ = CeilAlign(tailUbFactorElement_, dataPerBlock);
 
-    uint32_t sortedValueBytes = ubFactorElementAligned_ * inputDataTypeByte + K_VALUE_MAX  * inputDataTypeByte;
-    uint32_t sortedIndicesBytes = ubFactorElementAligned_ * BYTES_B32 + K_VALUE_MAX  * BYTES_B32;
+    uint32_t sortedValueBytes = ubFactorElementAligned_ * inputDataTypeByte + K_VALUE_MAX * inputDataTypeByte;
+    uint32_t sortedIndicesBytes = ubFactorElementAligned_ * BYTES_B32 + K_VALUE_MAX * BYTES_B32;
     uint32_t pBytes = dataPerBlock * inputDataTypeByte;
     uint32_t kBytes = DATA_PER_BLOCK_B32 * BYTES_B32;
     uint32_t outTensorBytes = ubFactorElementAligned_ * inputDataTypeByte;
+    if (socVersion_ == NpuArch::DAV_2002) {
+        outTensorBytes = BLOCK_BYTES * dataNumInit_;
+    }
 
     calUbSize_ = calUbSize_ - sortedValueBytes - sortedIndicesBytes - pBytes - kBytes - outTensorBytes;
-    if (onlyTopP_ > 0) {
-        calUbSize_ =  static_cast<uint32_t>(platformUbSize_);
+    if (onlyTopP_ > 0 || optKey_ > 0) {
+        calUbSize_ = static_cast<uint32_t>(platformUbSize_);
     }
 }
 
@@ -261,19 +317,28 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
     SetTilingKey();
     GetUsedCore();
     CalDataPerCore();
+
     FillTilingData();
     PrintTilingData();
 
-    OP_LOGD(opName_, "tilingKey: %u.", tilingKey_);
     uint32_t syncWorkspaceSize = SYS_WORKSPACESIZE;
     size_t* currentWorkspace = tilingcontext->GetWorkspaceSizes(1);
-    currentWorkspace[0] = onlyTopP_ > 0 ? syncWorkspaceSize + batchSize_ * vocabSize_ * FLOAT_BYTES : syncWorkspaceSize + batchSize_ * FLOAT_BYTES;
+    if (socVersion_ == NpuArch::DAV_2002) {
+        currentWorkspace[0] = syncWorkspaceSize + batchSize_ * BLOCK_BYTES * 2;
+    } else if (tilingKey_ == OPT_TOP_P_KEY || tilingKey_ == OPT_TOP_K_TOP_P_KEY || tilingKey_ == OPT_TOP_K_KEY) {
+        currentWorkspace[0] = 0;
+    } else if (tilingKey_ == ONLY_TOP_P_KEY) {
+        currentWorkspace[0] = syncWorkspaceSize + batchSize_ * vocabSize_ * FLOAT_BYTES;
+    } else {
+        currentWorkspace[0] = syncWorkspaceSize + batchSize_ * FLOAT_BYTES;
+    }
 
     tilingData.SaveToBuffer(tilingcontext->GetRawTilingData()->GetData(),
                             tilingcontext->GetRawTilingData()->GetCapacity());
     tilingcontext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     tilingcontext->SetBlockDim(usedCoreNum_);
 
+    OP_LOGD(opName_, "tilingKey: %u.", tilingKey_);
     OP_LOGD(opName_, "TilingForApplyTopKTopPWithSorted end.");
     return ge::GRAPH_SUCCESS;
 }
@@ -283,7 +348,7 @@ static ge::graphStatus TilingForApplyTopKTopPWithSorted(gert::TilingContext* con
     ApplyTopKTopPWithSortedTiling tilingObject(context);
     auto ret = tilingObject.Init();
     if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "tiling Init failed.");
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "tiling Init failed.");
         return ge::GRAPH_FAILED;
     }
     ret = tilingObject.RunKernelTiling();
@@ -295,17 +360,21 @@ static ge::graphStatus TilingPrepareForApplyTopKTopPWithSorted(gert::TilingParse
 {
     OP_LOGD(context->GetNodeName(), "TilingPrepareForApplyTopKTopPWithSorted start");
     auto compileInfo = context->GetCompiledInfo<TilingForApplyTopKTopPWithSortedCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    if (compileInfo == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "compile info is null");
+    }
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    if (platformInfo == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "platform info is null");
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF(compileInfo->ubSizePlatForm <= 0,
-                OP_LOGE(context->GetNodeName(), "Failed to get ub size"),
-                return ge::GRAPH_FAILED);
+    if (compileInfo->ubSizePlatForm <= 0) {
+        return ReportTilingFailure(context->GetNodeName(), "failed to get ub size");
+    }
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu", compileInfo->ubSizePlatForm);
     uint64_t totalUbSize = 0;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);

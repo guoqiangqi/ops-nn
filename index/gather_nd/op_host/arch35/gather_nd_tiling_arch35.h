@@ -74,6 +74,26 @@ REGISTER_TILING_DATA_CLASS(GatherNd_3100, GatherNdGaAllLoadTilingData)
 REGISTER_TILING_DATA_CLASS(GatherNd_4000, GatherNdGaAllLoadTilingData)
 REGISTER_TILING_DATA_CLASS(GatherNd_4100, GatherNdGaAllLoadTilingData)
 
+BEGIN_TILING_DATA_DEF(GatherNdGatherDmaTilingData)
+TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, xShape);
+TILING_DATA_FIELD_DEF_ARR(uint64_t, 8, strideShape);
+TILING_DATA_FIELD_DEF(int64_t, rank);
+TILING_DATA_FIELD_DEF(int64_t, gatherSize);
+TILING_DATA_FIELD_DEF(int64_t, aSize);
+TILING_DATA_FIELD_DEF(int64_t, aSizeAligned);
+TILING_DATA_FIELD_DEF(int64_t, needCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, ubFactor);
+TILING_DATA_FIELD_DEF(int64_t, blockFactor);
+TILING_DATA_FIELD_DEF(int64_t, preBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, isCastIndices);
+TILING_DATA_FIELD_DEF(int64_t, indicesNum);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(GatherNd_50000000, GatherNdGatherDmaTilingData)
+REGISTER_TILING_DATA_CLASS(GatherNd_50000010, GatherNdGatherDmaTilingData) // cast
+REGISTER_TILING_DATA_CLASS(GatherNd_50000001, GatherNdGatherDmaTilingData) // neg
+REGISTER_TILING_DATA_CLASS(GatherNd_50000011, GatherNdGatherDmaTilingData) // neg + cast
+
 struct GatherNdSimtCompileInfo {};
 
 constexpr std::size_t GATHER_ND_X_DIM_LEN = 8;
@@ -81,62 +101,69 @@ constexpr std::size_t GATHER_ND_ORG_INDICES_DIM_LEN = 8;
 constexpr std::size_t GATHER_ND_INDICES_DIM_LEN = 2;
 
 class GatherNdSimtTiling : public Ops::NN::Optiling::TilingBaseClass {
- public:
-  explicit GatherNdSimtTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {}
-  ~GatherNdSimtTiling() override {}
- protected:
-  bool IsCapable() override;
-  ge::graphStatus GetPlatformInfo() override;
-  ge::graphStatus GetShapeAttrsInfo() override;
-  ge::graphStatus DoOpTiling() override;
-  ge::graphStatus DoLibApiTiling() override;
-  uint64_t GetTilingKey() const override;
-  ge::graphStatus GetWorkspaceSize() override;
-  ge::graphStatus PostTiling() override;
+public:
+    explicit GatherNdSimtTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {}
+    ~GatherNdSimtTiling() override {}
 
-  ge::graphStatus GetIndicesShapeInfo();
-  ge::graphStatus GetXShapeInfo();
-  bool XDtypeImprove();
-  ge::graphStatus DoZeroShapeOpTiling();
-  ge::graphStatus DoBroadCastOpTiling();
-  ge::graphStatus DoNormOpTiling();
-  ge::graphStatus DoMixKernelOpTiling();
-  void CalcSimdTiling();
-  bool IsGaAllLoad() const;
-  ge::graphStatus GaAllLoadTiling();
+protected:
+    bool IsCapable() override;
+    ge::graphStatus GetPlatformInfo() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
 
- private:
-  uint64_t coreNum_ = 0;
-  uint64_t ubSize_ = 0;
-  uint64_t rank_ = 1;
+    ge::graphStatus GetIndicesShapeInfo();
+    ge::graphStatus GetXShapeInfo();
+    bool XDtypeImprove();
+    ge::graphStatus DoZeroShapeOpTiling();
+    ge::graphStatus DoBroadCastOpTiling();
+    ge::graphStatus DoNormOpTiling();
+    ge::graphStatus DoMixKernelOpTiling();
+    void CalcSimdTiling();
+    void CalcSimdDmaTiling();
+    void XDtypeImproveB128();
+    bool IsGaAllLoad() const;
+    ge::graphStatus GaAllLoadTiling();
 
-  uint64_t indicesNum_ = 1;
-  uint64_t gatherSize_ = 1;
-  uint64_t outputSize_ = 1;
+private:
+    uint64_t coreNum_ = 0;
+    uint64_t ubSize_ = 0;
+    uint64_t rank_ = 1;
 
-  uint64_t xShape_[GATHER_ND_X_DIM_LEN] = {1, 1, 1, 1, 1, 1, 1, 1};
-  uint64_t strideShape_[GATHER_ND_X_DIM_LEN] = {1, 1, 1, 1, 1, 1, 1, 1};
-  uint64_t indicesShape_[GATHER_ND_INDICES_DIM_LEN] = {1, 1};
+    uint64_t indicesNum_ = 1;
+    uint64_t gatherSize_ = 1;
+    uint64_t outputSize_ = 1;
 
-  uint64_t xDtypeSize_ = 0;
-  uint64_t improveDtypeSize_ = 0;
-  uint64_t indicesDtypeSize_ = 0;
-  uint64_t xUbSize_ = 0;
-  uint64_t indicesUbSize_ = 0;
-  uint64_t blockFactor_ = 0;
-  uint64_t ubFactor_ = 0;
-  uint64_t blockNum_ = 0;
-  uint64_t gaAllLoadBaseTilingKey_ = 3000;
-  uint64_t gatherDimSize_ = 1;
-  bool isZeroShape_ = false;
-  bool negativeIndexSupport_ = false;
-  bool supportOutOfBoundIndex_ = false;
-  bool isSimd_ = false;
-  bool isGaAllLoad_ = false;
-  bool isMixKernel_ = false;
+    uint64_t xShape_[GATHER_ND_X_DIM_LEN] = {1, 1, 1, 1, 1, 1, 1, 1};
+    uint64_t strideShape_[GATHER_ND_X_DIM_LEN] = {1, 1, 1, 1, 1, 1, 1, 1};
+    uint64_t indicesShape_[GATHER_ND_INDICES_DIM_LEN] = {1, 1};
 
-  GatherNdTilingData tilingData_;
-  GatherNdGaAllLoadTilingData gaAllLoadTilingdata_;
+    uint64_t xDtypeSize_ = 0;
+    uint64_t improveDtypeSize_ = 0;
+    uint64_t indicesDtypeSize_ = 0;
+    uint64_t xUbSize_ = 0;
+    uint64_t indicesUbSize_ = 0;
+    uint64_t blockFactor_ = 0;
+    uint64_t ubFactor_ = 0;
+    uint64_t blockNum_ = 0;
+    uint64_t gaAllLoadBaseTilingKey_ = 3000;
+    uint64_t gatherDimSize_ = 1;
+    bool isZeroShape_ = false;
+    bool negativeIndexSupport_ = false;
+    bool supportOutOfBoundIndex_ = false;
+    bool isSimd_ = false;
+    bool isGaAllLoad_ = false;
+    bool isMixKernel_ = false;
+    bool isAscend960DT_ = false;
+    bool isDma_ = false;
+    bool isCastIndices_ = false;
+
+    GatherNdTilingData tilingData_;
+    GatherNdGaAllLoadTilingData gaAllLoadTilingdata_;
+    GatherNdGatherDmaTilingData gatherDmaTilingdata_;
 };
-}
-#endif  // AIR_CXX_RUNTIME_V2_OP_IMPL_GATHER_ND_SIMT_ARCH35_H_
+} // namespace optiling
+#endif // AIR_CXX_RUNTIME_V2_OP_IMPL_GATHER_ND_SIMT_ARCH35_H_

@@ -20,92 +20,152 @@
 #include "../../../op_graph/foreach_erf_proto.h"
 
 class ForeachErfTest : public testing::Test {
- protected:
-  static void SetUpTestCase() {
-    std::cout << "ForeachErf SetUp" << std::endl;
-  }
+protected:
+    static void SetUpTestCase() { std::cout << "ForeachErf SetUp" << std::endl; }
 
-  static void TearDownTestCase() {
-    std::cout << "ForeachErf TearDown" << std::endl;
-  }
+    static void TearDownTestCase() { std::cout << "ForeachErf TearDown" << std::endl; }
 };
 
-TEST_F(ForeachErfTest, infer_shape_known_success) {
-  auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachErf")->infer_shape;
-  ASSERT_NE(infer_shape_func, nullptr);
+TEST_F(ForeachErfTest, infer_shape_known_success)
+{
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachErf")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
 
-  //x
-  gert::StorageShape x_shape_0 = {{1}, {}};
-  gert::StorageShape x_shape_1 = {{2}, {}};
-  gert::StorageShape x_shape_2 = {{3}, {}};
+    // x
+    gert::StorageShape x_shape_0 = {{1}, {}};
+    gert::StorageShape x_shape_1 = {{2}, {}};
+    gert::StorageShape x_shape_2 = {{3}, {}};
 
-  gert::StorageShape y_shape_0 = {{}, {}};
-  gert::StorageShape y_shape_1 = {{}, {}};
-  gert::StorageShape y_shape_2 = {{}, {}};
+    gert::StorageShape y_shape_0 = {{}, {}};
+    gert::StorageShape y_shape_1 = {{}, {}};
+    gert::StorageShape y_shape_2 = {{}, {}};
 
-  std::vector<void*> input_shape_ref(3);
-  input_shape_ref[0] = &x_shape_0;
-  input_shape_ref[1] = &x_shape_1;
-  input_shape_ref[2] = &x_shape_2;
+    std::vector<void*> input_shape_ref(3);
+    input_shape_ref[0] = &x_shape_0;
+    input_shape_ref[1] = &x_shape_1;
+    input_shape_ref[2] = &x_shape_2;
 
-  std::vector<void*> output_shape_ref(3);
-  output_shape_ref[0] = &y_shape_0;
-  output_shape_ref[1] = &y_shape_1;
-  output_shape_ref[2] = &y_shape_2;
+    std::vector<void*> output_shape_ref(3);
+    output_shape_ref[0] = &y_shape_0;
+    output_shape_ref[1] = &y_shape_1;
+    output_shape_ref[2] = &y_shape_2;
 
-  auto holder = gert::InferShapeContextFaker()
-                    .IrInstanceNum({3}, {3})
-                    .InputShapes(input_shape_ref)
-                    .OutputShapes(output_shape_ref)
-                    .Build();
+    auto holder = gert::InferShapeContextFaker()
+                      .IrInstanceNum({3}, {3})
+                      .InputShapes(input_shape_ref)
+                      .OutputShapes(output_shape_ref)
+                      .Build();
 
-  auto context = holder.GetContext<gert::InferShapeContext>();
-  ASSERT_NE(context, nullptr);
-  ASSERT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
 
-  auto output_shape_0 = context->GetOutputShape(0);
-  EXPECT_EQ(Ops::Base::ToString(*output_shape_0), "[1]");
+    auto output_shape_0 = context->GetOutputShape(0);
+    EXPECT_EQ(Ops::Base::ToString(*output_shape_0), "[1]");
 
-  auto output_shape_1 = context->GetOutputShape(1);
-  EXPECT_EQ(Ops::Base::ToString(*output_shape_1), "[2]");
+    auto output_shape_1 = context->GetOutputShape(1);
+    EXPECT_EQ(Ops::Base::ToString(*output_shape_1), "[2]");
 
-  auto output_shape_2 = context->GetOutputShape(2);
-  EXPECT_EQ(Ops::Base::ToString(*output_shape_2), "[3]");
+    auto output_shape_2 = context->GetOutputShape(2);
+    EXPECT_EQ(Ops::Base::ToString(*output_shape_2), "[3]");
 }
 
-TEST_F(ForeachErfTest, infer_dtype_test_1) {
-  auto infer_datatype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachErf")->infer_datatype;
-  ASSERT_NE(infer_datatype_func, nullptr);
+TEST_F(ForeachErfTest, infer_dtype_test_1)
+{
+    auto infer_datatype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachErf")->infer_datatype;
+    ASSERT_NE(infer_datatype_func, nullptr);
 
-  //x
-  ge::DataType x_dtype_0 = ge::DT_FLOAT16;
-  ge::DataType x_dtype_1 = ge::DT_FLOAT16;
-  ge::DataType x_dtype_2 = ge::DT_FLOAT16;
+    // x
+    ge::DataType x_dtype_0 = ge::DT_FLOAT16;
+    ge::DataType x_dtype_1 = ge::DT_FLOAT16;
+    ge::DataType x_dtype_2 = ge::DT_FLOAT16;
 
-  std::vector<void*> input_dtype_ref(3);
-  input_dtype_ref[0] = &x_dtype_0;
-  input_dtype_ref[1] = &x_dtype_1;
-  input_dtype_ref[2] = &x_dtype_2;
+    std::vector<void*> input_dtype_ref(3);
+    input_dtype_ref[0] = &x_dtype_0;
+    input_dtype_ref[1] = &x_dtype_1;
+    input_dtype_ref[2] = &x_dtype_2;
 
-  std::vector<void*> output_dtype_ref(3);
+    std::vector<void*> output_dtype_ref(3);
 
-  auto holder = gert::InferDataTypeContextFaker()
-                    .IrInstanceNum({3}, {3})
-                    .InputDataTypes(input_dtype_ref)
-                    .OutputDataTypes(output_dtype_ref)
-                    .Build();
+    auto holder = gert::InferDataTypeContextFaker()
+                      .IrInstanceNum({3}, {3})
+                      .InputDataTypes(input_dtype_ref)
+                      .OutputDataTypes(output_dtype_ref)
+                      .Build();
 
-  auto context = holder.GetContext<gert::InferDataTypeContext>();
-  ASSERT_NE(context, nullptr);
-  ASSERT_EQ(infer_datatype_func(context), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(infer_datatype_func(context), ge::GRAPH_SUCCESS);
 
-  ge::DataType expected_datatype = ge::DT_FLOAT16;
-  auto output_dtype_0 = context->GetOutputDataType(0);
-  EXPECT_EQ(output_dtype_0, expected_datatype);
+    ge::DataType expected_datatype = ge::DT_FLOAT16;
+    auto output_dtype_0 = context->GetOutputDataType(0);
+    EXPECT_EQ(output_dtype_0, expected_datatype);
 
-  auto output_dtype_1 = context->GetOutputDataType(1);
-  EXPECT_EQ(output_dtype_1, expected_datatype);
+    auto output_dtype_1 = context->GetOutputDataType(1);
+    EXPECT_EQ(output_dtype_1, expected_datatype);
 
-  auto output_dtype_2 = context->GetOutputDataType(2);
-  EXPECT_EQ(output_dtype_2, expected_datatype);
+    auto output_dtype_2 = context->GetOutputDataType(2);
+    EXPECT_EQ(output_dtype_2, expected_datatype);
+}
+
+// ===== 输入/输出列表实例数失配拒绝路径(EZ0038) =====
+
+// infer_shape: 输入列表 3 实例 vs 输出列表 2 实例 → GRAPH_FAILED
+TEST_F(ForeachErfTest, infer_shape_instance_mismatch_failed)
+{
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachErf")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    gert::StorageShape x_shape_0 = {{1}, {}};
+    gert::StorageShape x_shape_1 = {{2}, {}};
+    gert::StorageShape x_shape_2 = {{3}, {}};
+    gert::StorageShape y_shape_0 = {{}, {}};
+    gert::StorageShape y_shape_1 = {{}, {}};
+
+    std::vector<void*> input_shape_ref(3);
+    input_shape_ref[0] = &x_shape_0;
+    input_shape_ref[1] = &x_shape_1;
+    input_shape_ref[2] = &x_shape_2;
+
+    std::vector<void*> output_shape_ref(2);
+    output_shape_ref[0] = &y_shape_0;
+    output_shape_ref[1] = &y_shape_1;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .IrInstanceNum({3}, {2})
+                      .InputShapes(input_shape_ref)
+                      .OutputShapes(output_shape_ref)
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(infer_shape_func(context), ge::GRAPH_FAILED);
+}
+
+// infer_datatype: 输入列表 3 实例 vs 输出列表 2 实例 → GRAPH_FAILED
+TEST_F(ForeachErfTest, infer_datatype_instance_mismatch_failed)
+{
+    auto infer_datatype_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachErf")->infer_datatype;
+    ASSERT_NE(infer_datatype_func, nullptr);
+
+    ge::DataType x_dtype_0 = ge::DT_FLOAT16;
+    ge::DataType x_dtype_1 = ge::DT_FLOAT16;
+    ge::DataType x_dtype_2 = ge::DT_FLOAT16;
+
+    std::vector<void*> input_dtype_ref(3);
+    input_dtype_ref[0] = &x_dtype_0;
+    input_dtype_ref[1] = &x_dtype_1;
+    input_dtype_ref[2] = &x_dtype_2;
+
+    std::vector<void*> output_dtype_ref(2);
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .IrInstanceNum({3}, {2})
+                      .InputDataTypes(input_dtype_ref)
+                      .OutputDataTypes(output_dtype_ref)
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(infer_datatype_func(context), ge::GRAPH_FAILED);
 }

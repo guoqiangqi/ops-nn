@@ -18,9 +18,8 @@
 
 #include "adaptive_max_pool2d_tiling_base.h"
 
-namespace optiling
-{
-const int64_t NCHW_DIMS = 4;   
+namespace optiling {
+const int64_t NCHW_DIMS = 4;
 const int64_t N_DIM_ = 0;
 const int64_t C_DIM_ = 1;
 const int64_t H_DIM_ = 2;
@@ -33,23 +32,18 @@ const int64_t SECPOS = 1;
 constexpr int64_t MAX_INT32 = 2147483647;
 constexpr int64_t MAX_THREAD_NUM = 256;
 
-struct InputSIMTInfo {
+struct AdaptiveMaxPool2dInputSIMTInfo {
     array<uint64_t, NCHW_DIMS> inputShape;
     array<uint64_t, NCHW_DIMS> outShape;
     int64_t kernelHMax;
     int64_t kernelWMax;
 };
 
-class AdaMaxPool2dTilingSIMT : public AdaMaxPool2dBaseTiling
-{
+class AdaMaxPool2dTilingSIMT : public AdaMaxPool2dBaseTiling {
 public:
-    explicit AdaMaxPool2dTilingSIMT(gert::TilingContext* context) : AdaMaxPool2dBaseTiling(context)
-    {
-    }
+    explicit AdaMaxPool2dTilingSIMT(gert::TilingContext* context) : AdaMaxPool2dBaseTiling(context) {}
 
-    ~AdaMaxPool2dTilingSIMT() override
-    {
-    }
+    ~AdaMaxPool2dTilingSIMT() override {}
 
 protected:
     bool IsCapable() override;
@@ -72,10 +66,10 @@ private:
     ge::graphStatus CheckPlatformAndGetShapes();
     ge::graphStatus CheckDataTypeAndAttrs();
     AdaptiveMaxPool2dTilingData tiling;
-    InputSIMTInfo inputData;
+    AdaptiveMaxPool2dInputSIMTInfo inputData;
     uint64_t coreNum_ = 1;
     uint64_t ubSize_ = 0;
 };
 
-}  // namespace optiling
-#endif  // AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_MAX_POOL2D_SIMT_TILING_H
+} // namespace optiling
+#endif // AIR_CXX_RUNTIME_V2_OP_IMPL_ADAPTIVE_MAX_POOL2D_SIMT_TILING_H

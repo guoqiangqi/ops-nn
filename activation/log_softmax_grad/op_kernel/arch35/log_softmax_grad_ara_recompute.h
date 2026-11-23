@@ -26,26 +26,24 @@
 #endif
 #include "log_softmax_grad_base.h"
 
-namespace LogSoftmaxGradOps
-{
+namespace LogSoftmaxGradOps {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskMergeMode;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
 
 template <typename T>
-class LogSoftmaxGradARARecompute : public LogSoftmaxGradOpsBase
-{
+class LogSoftmaxGradARARecompute : public LogSoftmaxGradOpsBase {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 
-    static constexpr uint16_t VECTOR_LENGTH = platform::GetVRegSize();
+    static constexpr uint16_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
     static constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
-    static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
+    static constexpr int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
 
 public:
     __aicore__ inline LogSoftmaxGradARARecompute(){};
@@ -84,8 +82,8 @@ public:
             int64_t curA0Idx = curIdx % tilingData_->tileA0Outer;
             int64_t curA1Idx = curIdx / tilingData_->tileA0Outer;
 
-            uint32_t curTileA0Len =
-                curA0Idx == (tilingData_->tileA0Outer - 1) ? tilingData_->tileA0Tail : tilingData_->tileA0Len;
+            uint32_t curTileA0Len = curA0Idx == (tilingData_->tileA0Outer - 1) ? tilingData_->tileA0Tail :
+                                                                                 tilingData_->tileA0Len;
 
             int64_t xOffset =
                 // a1 offset
@@ -98,8 +96,8 @@ public:
             CalcReduceSum(curTileA0Len, xOffset, loopA0Num);
 
             for (int64_t idx = 0; idx < tilingData_->binAddRTotalLoop; idx++) {
-                int64_t curTileRLen =
-                    idx == (tilingData_->binAddRTotalLoop - 1) ? tilingData_->binAddRTail : tilingData_->binAddRFactor;
+                int64_t curTileRLen = idx == (tilingData_->binAddRTotalLoop - 1) ? tilingData_->binAddRTail :
+                                                                                   tilingData_->binAddRFactor;
 
                 int64_t offset = xOffset + idx * tilingData_->binAddRFactor * tilingData_->totalA0Len;
                 CopyInGradAndX(offset, curTileRLen, curTileA0Len);
@@ -153,8 +151,8 @@ private:
         uint16_t outerLoopTimes = static_cast<uint16_t>(curTileRLen);
         uint32_t outerLoopSrcStride = tilingData_->tileA0Len;
 
-        __local_mem__ float* dst = (__local_mem__ float*)yMain_.GetPhyAddr();
-        __local_mem__ T* grad = (__local_mem__ T*)gradMain_.GetPhyAddr();
+        __ubuf__ float* dst = (__ubuf__ float*)yMain_.GetPhyAddr();
+        __ubuf__ T* grad = (__ubuf__ T*)gradMain_.GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -169,7 +167,7 @@ private:
                 for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                     uint32_t xOffset = i * outerLoopSrcStride + j * VL_FP32;
                     LoadTensorForDtypeT(grad, gradReg, pregMask, xOffset);
-                    DataCopy((__local_mem__ float*)dst + xOffset, gradReg, pregMask);
+                    StoreAlign((__ubuf__ float*)dst + xOffset, gradReg, pregMask);
                 }
             }
         }
@@ -188,8 +186,8 @@ private:
         uint16_t outerLoopTimes = static_cast<uint16_t>(curTileRLen);
         uint32_t outerLoopSrcStride = tilingData_->tileA0Len;
 
-        __local_mem__ float* dst = (__local_mem__ float*)yMain_.GetPhyAddr();
-        __local_mem__ T* grad = (__local_mem__ T*)gradFold.GetPhyAddr();
+        __ubuf__ float* dst = (__ubuf__ float*)yMain_.GetPhyAddr();
+        __ubuf__ T* grad = (__ubuf__ T*)gradFold.GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -204,9 +202,9 @@ private:
                 for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                     uint32_t xOffset = i * outerLoopSrcStride + j * VL_FP32;
                     LoadTensorForDtypeT(grad, grad0Reg, pregMask, i * outerLoopSrcStride + j * VL_FP32);
-                    DataCopy(grad1Reg, (__local_mem__ float*)dst + xOffset);
+                    LoadAlign(grad1Reg, (__ubuf__ float*)dst + xOffset);
                     Add(grad0Reg, grad1Reg, grad0Reg, pregMask);
-                    DataCopy((__local_mem__ float*)dst + xOffset, grad0Reg, pregMask);
+                    StoreAlign((__ubuf__ float*)dst + xOffset, grad0Reg, pregMask);
                 }
             }
         }
@@ -260,14 +258,14 @@ private:
     __aicore__ inline void CalcOutput(int64_t curTileRLen, uint32_t curTileA0Len, uint16_t loopA0Num)
     {
         LocalTensor<T> grad = gradQueue_.DeQue<T>();
-        __local_mem__ T* gradLocal = (__local_mem__ T*)grad.GetPhyAddr();
+        __ubuf__ T* gradLocal = (__ubuf__ T*)grad.GetPhyAddr();
         LocalTensor<T> x = xQueue_.DeQue<T>();
-        __local_mem__ T* xLocal = (__local_mem__ T*)x.GetPhyAddr();
+        __ubuf__ T* xLocal = (__ubuf__ T*)x.GetPhyAddr();
 
         LocalTensor<T> y = yQueue_.template AllocTensor<T>();
-        __local_mem__ T* yLocal = (__local_mem__ T*)y.GetPhyAddr();
+        __ubuf__ T* yLocal = (__ubuf__ T*)y.GetPhyAddr();
 
-        __local_mem__ float* xSumLocal = (__local_mem__ float*)xSumTensor_.GetPhyAddr();
+        __ubuf__ float* xSumLocal = (__ubuf__ float*)xSumTensor_.GetPhyAddr();
 
         uint32_t tileA0Len = tilingData_->tileA0Len;
         uint16_t curTileRLenVl = static_cast<uint16_t>(curTileRLen);
@@ -282,7 +280,7 @@ private:
 
             for (uint16_t k = 0; k < loopA0Num; k++) {
                 pregMask = UpdateMask<float>(sreg);
-                DataCopy<float, LoadDist::DIST_NORM>(sumReg, (__local_mem__ float*)xSumLocal + k * VL_FP32);
+                LoadAlign<float, LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)xSumLocal + k * VL_FP32);
                 for (uint16_t i = 0; i < curTileRLenVl; i++) {
                     uint32_t xOffset = i * tileA0Len + k * VL_FP32;
                     LoadTensorForDtypeT(gradLocal, gradReg, pregMask, xOffset);
@@ -294,11 +292,11 @@ private:
 
                     // copy out
                     if constexpr (IsSameType<T, float>::value) {
-                        DataCopy(((__local_mem__ float*)yLocal) + xOffset, gradReg, pregMask);
-                    } else {  // fp16、bf16
+                        StoreAlign(((__ubuf__ float*)yLocal) + xOffset, gradReg, pregMask);
+                    } else { // fp16、bf16
                         RegTensor<T> xFp16;
                         Cast<T, float, castTraitFp32ToFp16>(xFp16, gradReg, pregMask);
-                        DataCopy<T, StoreDist::DIST_PACK_B32>(((__local_mem__ T*)yLocal) + xOffset, xFp16, pregMask);
+                        StoreAlign<T, StoreDist::DIST_PACK_B32>(((__ubuf__ T*)yLocal) + xOffset, xFp16, pregMask);
                     }
                 }
             }
@@ -310,14 +308,13 @@ private:
         xQueue_.FreeTensor<T>(x);
     }
 
-    __aicore__ inline void LoadTensorForDtypeT(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
-                                               uint32_t offset)
+    __aicore__ inline void LoadTensorForDtypeT(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
     {
         if constexpr (IsSameType<T, float>::value) {
-            DataCopy<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
-        } else {  // fp16、bf16
+            LoadAlign<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
+        } else { // fp16、bf16
             RegTensor<T> xFp16;
-            DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__local_mem__ T*)src + offset));
+            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
             Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
         }
     }
@@ -358,6 +355,6 @@ private:
 
     LocalTensor<float> yMain_;
 };
-}  // namespace LogSoftmaxGradOps
+} // namespace LogSoftmaxGradOps
 
 #endif // LOG_SOFTMAX_GRAD_ARA_RECOMPUTE_H

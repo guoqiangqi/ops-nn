@@ -4,21 +4,23 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |   √   |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×   |
+| <term>Ascend 950PR&950DT系列产品</term>                          |   √   |
+| <term>Atlas A3系列产品</term>    |    √    |
+| <term>Atlas A2系列产品</term>     |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×   |
+| <term>KirinX90 处理器系列产品</term>                             |    √     |
+| <term>Kirin9030 处理器系列产品</term>                              |    √   |
 
 ## 功能说明
 
 - 算子功能：根据indices在给定变量内，将updates应用于变量的单个值或切片。
 - 计算公式：ref[indices[k]]=updates[k]
-    - ref是一个维度为 P的张量Tensor；
-    - indices是一个维度为 Q的整型张量Tensor；
+    - ref是一个维度为P的张量Tensor；
+    - indices是一个维度为Q的整型张量Tensor；
     - indices的shape一定是[d0,..., d_Q-2, K]，此处0<K<=P；
-    - updates 是一个维度为Q−1+P−K 的张量：[d_0, ..., d_{Q-2}, ref.shape[K], ..., ref.shape[P-1]]
+    - updates是一个维度为Q−1+P−K的张量：[d_0, ..., d_{Q-2}, ref.shape[K], ..., ref.shape[P-1]]
 
 ## 参数说明
 
@@ -41,7 +43,7 @@
     <tr>
       <td>var</td>
       <td>输入</td>
-      <td>表示一个待被更新的张量, 等同于公式中的`ref`</td>
+      <td>表示一个待被更新的张量,等同于公式中的`ref`</td>
       <td>DT_INT8、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
     </tr>
@@ -69,12 +71,13 @@
     <tr>
       <td>use_locking</td>
       <td>可选属性</td>
-      <td>可选属性，默认值为`false`, 如果为`true`, 这次操作将会被一个lock保护</td>
+      <td>可选属性，默认值为`false`,如果为`true`,这次操作将会被一个lock保护</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
   </tbody></table>
-  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8数据类型在该型号中不支持。
+  <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8数据类型在该型号中不支持。
+  <term>KirinX90 处理器系列产品</term>、<term>Kirin9030 处理器系列产品</term>：DT_INT64、DT_BF16、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8数据类型在该型号中不支持。indices不支持INT64。
 
 ## 约束说明
 

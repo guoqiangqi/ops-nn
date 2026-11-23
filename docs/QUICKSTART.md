@@ -2,11 +2,11 @@
 
 ## 使用须知
 
-本指南旨在帮助您快速上手CANN和`ops-nn`算子仓的使用。为方便您快速了解算子开发全流程，以**AddExample**算子为实践对象，算子源码位于`ops-nn/examples/add_example`，操作流程如下：
+本指南旨在帮助用户快速上手CANN和`ops-nn`算子仓。为方便用户快速了解算子开发全流程，以**AddExample**算子为实践对象，算子源码位于`ops-nn/examples/add_example`，操作流程如下：
 
-1. **[前提条件](../README.md)**：参考项目README完成环境准备和源码下载，此处不再赘述。快速入门场景**推荐WebIDE或Docker部署**，操作简单。
+1. **[前提条件](../README.md)**：参考项目README完成环境准备和源码下载，此处不再赘述。快速入门场景**推荐CANNLab或Docker部署**，操作简单。
 
-   > **说明**：WebIDE或Docker环境默认提供最新商发版CANN包；如需体验master分支最新能力，可手动搭建环境。
+   > **说明**：CANNLab或Docker环境默认提供最新版本CANN包；如需体验master分支最新能力，可手动搭建环境。
 
 2. **[编译运行](#一编译运行)**：编译自定义算子包并安装，实现快速调用算子。
 
@@ -20,32 +20,36 @@
 
 本阶段目的是**快速体验项目标准流程**，验证环境能否成功进行算子源码编译、打包、安装和运行。
 
-### 1. 进入项目源码
-    
-- WebIDE环境：
-   
-   默认提供最新商发版CANN包配套的项目源码，进入源码目录，\$\{gitCode\_id\}替换为开发者个人gitCode账号。
-   
-   ```bash
-   cd /mnt/workspace/gitCode/${gitCode_id}/ops-nn
-   ```
+> 本指南以单算子编译过程为例，也支持编译整个算子库算子、离线编译等多种场景，编译过程中的常见问题均可参考[《源码构建指南》](zh/install/compile.md)。
 
-- 非WebIDE环境：
-  
-  根据[release仓库](https://gitcode.com/cann/release-management)源码与CANN版本配套关系，执行如下命令下载源码，\$\{tag\_version\}替换为目标分支标签，例如9.0.0。
-    
+### 1. 进入项目源码
+
+- CANNLab云开发环境：
+
+  默认提供最新版本CANN包配套的项目源码，资源一般在`/mnt/workspace/gitCode`目录下，请进入目标分支源码目录。
+
+- 非CANNLab云开发环境：
+
+  从[release仓库](https://gitcode.com/cann/release-management)各文件夹下的release-notes文件获取源码与CANN版本配套关系（CANN ops组合包内可独立升级子包配套关系），执行如下命令下载源码，\$\{tag\_version\}替换为目标分支标签，例如9.0.0。
+
   ```bash
   git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git && cd ops-nn
   ```
 
-> 说明：如需切换源码分支版本，请参考如下指导。
+> 说明：如需切换源码分支版本，请参见如下指导：
 >
-> 1. 在源码目录执行`git branch`，查询当前源码版本。
-> 2. 在源码目录执行`git checkout ${tag_version}`，切换到目标分支源码，注意满足源码与CANN版本配套关系。若源码已存在，执行`git pull`拉取最新源码。
+> 1. 在源码目录执行`git status --short --branch`，查询当前检出状态。检出版本标签时会处于分离头指针（detached HEAD）状态，这是正常现象；可执行`git describe --tags --exact-match`确认当前标签。
+> 2. 先执行`git fetch origin --tags`更新远端分支和标签信息，再执行`git checkout ${tag_version}`检出目标版本，注意满足源码与CANN版本配套关系。检出版本标签后不要执行`git pull`；如需更新开发分支，应先切换到相应分支，再执行`git pull --ff-only`。
 
 ### 2. 编译AddExample算子
 
-编译指定的算子，通用编译命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。
+通用命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。
+
+> **说明**：编译前请确保已配置CANN环境变量，否则可能因找不到`ASCEND_HOME_PATH`等导致编译失败。默认路径安装时执行：
+>
+> ```bash
+> source /usr/local/Ascend/cann/set_env.sh
+> ```
 
 以AddExample算子为例，编译命令如下：
 
@@ -53,19 +57,15 @@
 bash build.sh --pkg --soc=${soc_version} --ops=add_example -j16
 ```
 
-\$\{soc\_version\}设置方法如下：
+产品名对应的\$\{soc\_version\}取值如下，请按实际场景传参：
 
-访问[CANN下载中心](https://www.hiascend.com/cann/download)，根据页面提示复制硬件查询命令，在当前环境中执行，返回芯片ID信息，再回填到官网按Enter键获取产品名，产品名对应的${soc_version}取值如下，请按实际场景传参。
+- Atlas A2系列产品：取值为ascend910b
+- Atlas A3系列产品：取值为ascend910_93
+- 950系列产品：取值为ascend950
 
-- Atlas A2 训练系列产品/Atlas A2 推理系列产品：取值为ascend910b
-- Atlas A3 训练系列产品/Atlas A3 推理系列产品：取值为ascend910_93
-- Atlas 350 加速卡：取值为ascend950
+若提示如下信息，说明编译成功：
 
-<img src="./zh/figures/socInfo.png" alt="芯片版本" width="800px" height="160px">
-
-若提示如下信息，说明编译成功。
-
-```bash
+```output
 Self-extractable archive "cann-ops-nn-custom_linux-${arch}.run" successfully created.
 ```
 
@@ -77,11 +77,19 @@ Self-extractable archive "cann-ops-nn-custom_linux-${arch}.run" successfully cre
 ./build_out/cann-ops-nn-*linux*.run
 ```
 
-`AddExample`安装在```${ASCEND_HOME_PATH}/opp/vendors```路径中，```${ASCEND_HOME_PATH}```表示CANN软件安装目录。
+> **说明**：安装自定义算子包时会进行共享库依赖检查。若依赖库不在默认搜索路径，可能提示`shared library validation failed`并中止安装。请先确认当前CANN版本与构建环境兼容；确认兼容后，可执行以下命令跳过共享库依赖检查：
+>
+> ```bash
+> ./build_out/cann-ops-nn-*linux*.run --force
+> ```
+>
+> 错误使用`--force`可能导致算子在运行时加载失败，因此不建议默认使用。
+
+`AddExample`安装在`${ASCEND_HOME_PATH}/opp/vendors`路径中，`${ASCEND_HOME_PATH}`表示CANN软件安装目录。
 
 ### 4. 配置环境变量
 
-将自定义算子包的路径加入环境变量，确保运行时能够找到。
+将自定义算子包的路径加入环境变量，确保运行时能够找到对应库文件。
 
 ```bash
 export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/opp/vendors/custom_nn/op_api/lib:${LD_LIBRARY_PATH}
@@ -89,13 +97,20 @@ export LD_LIBRARY_PATH=${ASCEND_HOME_PATH}/opp/vendors/custom_nn/op_api/lib:${LD
 
 ### 5. 快速验证：运行算子样例
 
-通用的运行命令格式：`bash build.sh --run_example <算子名> <运行模式> <包模式>`。
+通用的运行命令格式：`bash build.sh --run_example <算子名> <运行模式> <包模式> --vendor_name=<自定义算子包名>`。
 
 以AddExample为例，其提供了简单算子样例`add_example/examples/test_aclnn_add_example.cpp`，运行该样例验证算子功能是否正常。
 
 ```bash
-bash build.sh --run_example add_example eager cust --vendor_name=custom
+bash build.sh --run_example add_example eager cust --vendor_name=custom --soc=${soc_version}
 ```
+
+- <算子名>：add_example
+- <运行模式>：eager
+- <包模式>：cust
+- --vendor_name（可选）：vendor_name表示构建的自定义算子包名，默认名为custom
+
+> **注意**：运行样例时需确保`--soc`参数与编译算子包时使用的`--soc`取值一致，否则可能报`error 161001`（如`aclnnXxxGetWorkspaceSize failed`）。如遇此错误，请回到[第2节](#2-编译addexample算子)核对`--soc`取值后重新编译安装。
 
 预期输出：打印算子`AddExample`的加法计算结果，表明算子已成功部署并正确执行。
 
@@ -117,17 +132,17 @@ add_example first input[7] is: 1.000000, second input[7] is: 1.000000, result[7]
 
 ### 1. 修改Kernel实现
 
-找到AddExample算子的核心kernel实现文件`ops-nn/examples/add_example/op_kernel/add_example.h`，尝试将算子中的Add操作改为Mul操作：
+找到AddExample算子的核心Kernel实现文件`examples/add_example/op_kernel/add_example.h`，尝试将算子中的Add操作改为Mul操作：
 
 ```cpp
-__aicore__ inline void AddExample<T>::Compute(int32_t progress)
+__aicore__ inline void AddExample<T>::Compute(int64_t currentNum)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
     AscendC::LocalTensor<T> yLocal = inputQueueY.DeQue<T>();
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
     // === 在此处将Add替换为Mul ===
-    // AscendC::Add(zLocal, xLocal, yLocal, tileLength_);
-    AscendC::Mul(zLocal, xLocal, yLocal, tileLength_);
+    // AscendC::Add(zLocal, xLocal, yLocal, currentNum);
+    AscendC::Mul(zLocal, xLocal, yLocal, currentNum);
     outputQueueZ.EnQue<T>(zLocal);
     inputQueueX.FreeTensor(xLocal);
     inputQueueY.FreeTensor(yLocal);
@@ -143,8 +158,14 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
     先回到项目根目录，编译命令如下：
 
     ```bash
-    bash build.sh --pkg --soc=ascend910b --ops=add_example -j16
+    bash build.sh --pkg --soc=${soc_version} --ops=add_example -j16
     ```
+
+    产品名对应的\$\{soc\_version\}取值如下，请按实际场景传参：
+
+    - Atlas A2系列产品：取值为ascend910b
+    - Atlas A3系列产品：取值为ascend910_93
+    - 950系列产品：取值为ascend950
 
 2. **重新安装**：
 
@@ -155,7 +176,7 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
 3. **重新验证**：
 
     ```bash
-    bash build.sh --run_example add_example eager cust --vendor_name=custom
+    bash build.sh --run_example add_example eager cust --vendor_name=custom --soc=${soc_version}
     ```
 
 4. **成功标志**：输出结果变成乘法结果。
@@ -176,45 +197,42 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
 
 本阶段以AddExample为例，在算子中添加打印并采集算子性能数据，以便后续问题分析定位。
 
-### 1. 打印
+### 1. 算子打印
 
 算子如果出现执行失败、精度异常等问题，添加打印进行问题分析和定位。
 
 请在`examples/add_example/op_kernel/add_example.h`中进行代码修改。
 
-* **printf**
+- **printf**
 
   该接口支持打印Scalar类型数据，如整数、字符型、布尔型等，详细介绍请参见[《Ascend C API》](https://hiascend.com/document/redirect/CannCommunityAscendCApi)中“算子调测API > printf”。
 
-  ```c++
-  blockLength_ = (tilingData->totalLength + AscendC::GetBlockNum() - 1) / AscendC::GetBlockNum();
-  tileNum_ = tilingData->tileNum;
-  tileLength_ = ((blockLength_ + tileNum_ - 1) / tileNum_ / BUFFER_NUM) ?
-        ((blockLength_ + tileNum_ - 1) / tileNum_ / BUFFER_NUM) : 1;
-  // 打印当前核计算Block长度
-  AscendC::PRINTF("Tiling blockLength is %llu\n", blockLength_);
+  在`AddExample<T>::Init`函数中，紧接`ubLength_ = tilingData->ubFactor;`语句之后添加打印：
+
+  ```cpp
+  // 打印当前核计算的Block长度
+  AscendC::printf("Tiling blockLength is %lld\n", blockLength_);
   ```
 
-* **DumpTensor**
+- **DumpTensor**
 
   该接口支持Dump指定Tensor的内容，同时支持打印自定义附加信息，比如当前行号等，详细介绍请参见[《Ascend C API》](https://hiascend.com/document/redirect/CannCommunityAscendCApi)中“算子调测API > DumpTensor”。
 
-  ```c++
-  AscendC::LocalTensor<T> zLocal = outputQueueZ.DeQue<T>();
-  // 打印zLocal Tensor信息
+  ```cpp
+  // 在Compute中，对已有的zLocal打印Tensor信息
   DumpTensor(zLocal, 0, 128);
   ```
 
 ### 2. 性能采集
 
-当算子功能验证正确后，可通过`msprof`工具采集算子性能数据。
+当算子功能验证正确后，可通过`msprof op`命令采集算子级性能数据。
 
 - **生成可执行文件**
 
     调用AddExample算子的example样例，生成可执行文件（test_aclnn_add_example），该文件位于项目`ops-nn/build`目录。
 
     ```bash
-    bash build.sh --run_example add_example eager cust --vendor_name=custom
+    bash build.sh --run_example add_example eager cust --vendor_name=custom --soc=${soc_version}
     ```
 
 - **采集性能数据**
@@ -222,10 +240,12 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
     进入AddExample算子可执行文件目录`ops-nn/build/`，执行如下命令：
 
     ```bash
-    msprof --application="./test_aclnn_add_example"
+    msprof op --application="./test_aclnn_add_example"
     ```
 
-采集结果在项目`ops-nn/build/`目录，msprof命令执行完后会自动解析并导出性能数据结果文件，详细内容请参见[msprof](https://www.hiascend.com/document/detail/zh/mindstudio/82RC1/T&ITools/Profiling/atlasprofiling_16_0110.html#ZH-CN_TOPIC_0000002504160251)。
+    执行后会直接打印算子基础信息（如Op Name、Op Type、Task Duration、Block Dim等）和性能瓶颈提示。
+
+采集结果保存在项目`ops-nn/build/`目录下的`OPPROF_*`文件夹中，命令执行完后会自动解析并导出性能数据文件。如需进一步解读各项性能指标（如流水占比、带宽利用率等），请参见[《msProf工具使用指南》](https://www.hiascend.com/document/redirect/CannCommunityToolMsprof)。
 
 ## 四、算子验证
 
@@ -233,28 +253,30 @@ __aicore__ inline void AddExample<T>::Compute(int32_t progress)
 
 ### 1. 修改测试输入
 
-找到并编辑`AddExample`的`ops-nn/examples/add_example/examples/test_aclnn_add_example.cpp`，修改输入张量的形状和数值。
+找到并编辑`AddExample`的`examples/add_example/examples/test_aclnn_add_example.cpp`，修改输入张量的形状和数值。
 
-**修改输入/输出数据**：修改输入、输出的shape信息，以及初始化数据，构造相应的输入、输出tensor。
+**修改输入/输出数据**：修改输入、输出的shape信息，以及初始化数据，构造相应的输入、输出Tensor。
 
-```c++
-int main() {
+```cpp
+int aclnnAddExampleTest(int32_t deviceId, aclrtStream& stream) {
     // ... 初始化代码 ...
 
     // === ① 修改selfX的输入 ===
-    // 修改前：shape = {32, 4, 4, 4}, 数值全为1
+    // 修改前：shape = {32, 4, 4, 4}，数值全为1
     // 修改后：将输入shape改为 {8, 8, 8, 8}，并填充不同的测试数据
     std::vector<int64_t> selfXShape = {8, 8, 8, 8};
-    std::vector<float> selfXHostData(4096); // 4096 = 8 * 8 * 8 *8
+    std::vector<float> selfXHostData(4096); // 4096 = 8 * 8 * 8 * 8
     // 可使用循环填充更有区分度的数据，例如递增序列
     for (int i = 0; i < 4096; ++i) {
         selfXHostData[i] = static_cast<float>(i % 10); // 填充0-9的循环值
     }
-    // === ② 参考selfX，同理修改selfY、selfZ的输入 ===
+    // === ② 参考selfX，同理修改selfY（第二个输入）与out（输出）的shape及数据 ===
 
     // ... 后续执行代码 ...
 }
 ```
+
+> **注意**：修改shape时需同步修改对应Host侧数据Vector的长度（本例`selfX`、`selfY`、`out`三者的vector长度都要从默认的2048改为4096 = 8×8×8×8），并保证三者shape一致，否则会出现数据越界或结果不匹配。
 
 ### 2. 重新编译并验证
 
@@ -263,7 +285,7 @@ int main() {
 2. 重新执行验证命令：
 
     ```bash
-    bash build.sh --run_example add_example eager cust --vendor_name=custom
+    bash build.sh --run_example add_example eager cust --vendor_name=custom --soc=${soc_version}
     ```
 
 3. 观察算子输出结果是否符合预期。

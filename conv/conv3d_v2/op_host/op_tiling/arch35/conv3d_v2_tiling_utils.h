@@ -16,7 +16,6 @@
 #ifndef OPS_CONV_OP_TILING_CONV3D_V2_TILING_UTILS_H
 #define OPS_CONV_OP_TILING_CONV3D_V2_TILING_UTILS_H
 
-#include <vector>
 #include "conv/common/op_host/op_tiling/arch35/conv_base.h"
 
 namespace optiling {
@@ -39,14 +38,14 @@ constexpr uint32_t FORMAT_FRACTAL_3D_N1_INDEX = 1;
 constexpr uint32_t FORMAT_FRACTAL_3D_N0_INDEX = 2;
 constexpr uint32_t FORMAT_FRACTAL_3D_C0_INDEX = 3;
 constexpr uint32_t FORMAT_FRACTAL_3D_DIM = 4;
- 
+
 constexpr uint32_t ATTR_STRIDE_INDEX = 0;
 constexpr uint32_t ATTR_PAD_INDEX = 1;
 constexpr uint32_t ATTR_DILATION_INDEX = 2;
 constexpr uint32_t ATTR_GROUP_INDEX = 3;
 constexpr uint32_t ATTR_PAD_MODE_INDEX = 6;
 constexpr uint32_t ATTR_ENABLE_HF32_INDEX = 7;
- 
+
 constexpr uint32_t ATTR_QUANT_DTYPE_INDEX = 0;
 constexpr uint32_t ATTR_QUANT_STRIDE_INDEX = 1;
 constexpr uint32_t ATTR_QUANT_PAD_INDEX = 2;
@@ -56,7 +55,7 @@ constexpr uint32_t ATTR_QUANT_DATAFORMAT_INDEX = 5;
 constexpr uint32_t ATTR_QUANT_OFFSETX_INDEX = 6;
 constexpr uint32_t ATTR_QUANT_ROUNDMODE_INDEX = 7;
 constexpr uint32_t ATTR_QUANT_PADMODE_INDEX = 8;
- 
+
 constexpr uint32_t PAD_HEAD_INDEX = 0;
 constexpr uint32_t PAD_TAIL_INDEX = 1;
 constexpr uint32_t PAD_TOP_INDEX = 2;
@@ -66,15 +65,15 @@ constexpr uint32_t PAD_RIGHT_INDEX = 5;
 constexpr uint32_t FORMAT_PAD_DIM = 6;
 
 constexpr int64_t MAX_N_BF16_SHAPE = 1000000;
-constexpr int64_t MAX_FM_D_BF16_SHAPE = 1000000;
+constexpr int64_t MAX_FM_D_BF16_SHAPE = 10000000;
 constexpr int64_t MAX_FM_H_BF16_SHAPE = 1000000;
 constexpr int64_t MAX_FM_W_BF16_SHAPE = 1000000;
-constexpr int64_t MAX_KD_BF16_SHAPE = 1000000;
+constexpr int64_t MAX_KD_BF16_SHAPE = 10000000;
 constexpr int64_t MAX_KH_BF16_SHAPE = 1000000;
 constexpr int64_t MAX_KW_BF16_SHAPE = 1000000;
 constexpr int64_t MAX_CIN_BF16_SHAPE = 1000000;
 constexpr int64_t MAX_COUT_BF16_SHAPE = 1000000;
-constexpr int64_t MAX_DOUT_SHAPE = 1000000;
+constexpr int64_t MAX_DOUT_SHAPE = 10000000;
 constexpr int64_t MAX_HOUT_SHAPE = 1000000;
 constexpr int64_t MAX_WOUT_SHAPE = 1000000;
 constexpr int64_t MAX_STRIDE_D_SHAPE = 1000000;
@@ -102,12 +101,13 @@ constexpr uint32_t NUMBLOCKS_GROUP_IDX = 4;
 constexpr uint32_t PB_AL0_IDX = 0x01;
 constexpr uint32_t PB_BL0_IDX = 0x02;
 constexpr uint32_t PB_CL0_IDX = 0x04;
+constexpr uint32_t PB_AL1_IDX = 0x08;
 constexpr uint32_t PB_BL1_IDX = 0x10;
 constexpr uint32_t PB_BL0_OFFSET = 1;
 constexpr uint32_t PB_CL0_OFFSET = 2;
 constexpr uint32_t PB_BL1_OFFSET = 4;
 
-constexpr int COUNT_PARAMS_WITH_BIAS = 4; // [fmap, weight, bias, output]
+constexpr int COUNT_PARAMS_WITH_BIAS = 4;    // [fmap, weight, bias, output]
 constexpr int COUNT_PARAMS_WITHOUT_BIAS = 3; // [fmap, weight, output]
 
 constexpr int QUANT_CONV_SCALE_IDX = 2;
@@ -122,10 +122,7 @@ struct Conv3dOriginFormatAixsPosInfo {
 };
 
 // the function used by judgeing operation type
-inline bool isQuantConv3D(const string nodeType)
-{
-    return nodeType == "QuantConv3D";
-}
-}
-}
+inline bool isQuantConv3D(const string nodeType) { return nodeType == "QuantConv3D"; }
+} // namespace conv_ops_tiling
+} // namespace optiling
 #endif

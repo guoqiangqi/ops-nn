@@ -14,6 +14,9 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace ge;
 namespace ops {
@@ -44,7 +47,18 @@ static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
 {
     if (InferShapeCheck(context) == GRAPH_FAILED) {
-        OP_LOGE("GeluQuant", "[GeluQuant] InferShapeCheck failed.");
+        do {
+            if (context != nullptr && context->GetInputShape(0) == nullptr) {
+                OP_LOGE_WITH_INVALID_INPUT("GeluQuant", "x");
+            } else {
+                const std::string msgReason = (std::string(__func__) + ": " +
+                                               "InferShape context or output shape metadata is unavailable; check "
+                                               "operator registration and context construction.");
+                OP_LOGE_WITHOUT_REPORT("GeluQuant", "%s", msgReason.c_str());
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{"GeluQuant", msgReason.c_str()}));
+            }
+        } while (0);
         return GRAPH_FAILED;
     }
 
@@ -62,7 +76,10 @@ static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
 static ge::graphStatus GeluQuantInferDataType(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("GeluQuant", "[GeluQuant] GeluQuantInferDataType got context is nullptr.");
+        OP_LOGE_WITHOUT_REPORT("GeluQuant", "%s", "[GeluQuant] GeluQuantInferDataType got context is nullptr.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{"GeluQuant", "[GeluQuant] GeluQuantInferDataType got context is nullptr."}));
         return GRAPH_FAILED;
     }
     OP_LOGD(context, "GeluQuantInferDataType begin");
@@ -72,13 +89,11 @@ static ge::graphStatus GeluQuantInferDataType(gert::InferDataTypeContext* contex
         const int32_t* pDstDtype = attrs->GetAttrPointer<int32_t>(DST_TYPE_ATTR_INDEX);
         if (pDstDtype != nullptr) {
             int32_t dstDtype = *pDstDtype;
-            OP_CHECK_IF(
-                dstDtype != DTYPE_INT8 && dstDtype != DTYPE_HIFLOAT8 && dstDtype != DTYPE_FLOAT8_E5M2 &&
-                    dstDtype != DTYPE_FLOAT8_E4M3,
-                OP_LOGE(
-                    "GeluQuant",
-                    "attr dst_type only support 2(int8), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)"),
-                return ge::GRAPH_FAILED);
+            OP_CHECK_IF(dstDtype != DTYPE_INT8 && dstDtype != DTYPE_HIFLOAT8 && dstDtype != DTYPE_FLOAT8_E5M2 &&
+                            dstDtype != DTYPE_FLOAT8_E4M3,
+                        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "dst_type", std::to_string(dstDtype),
+                                                  "DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3"),
+                        return ge::GRAPH_FAILED);
             inferDstType = static_cast<ge::DataType>(dstDtype);
         }
     }

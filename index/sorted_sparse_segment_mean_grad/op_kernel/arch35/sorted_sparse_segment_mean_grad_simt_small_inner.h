@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /*!
+/*!
  * \file sorted_sparse_segment_mean_grad_simt_small_inner.h
  * \brief
  */
@@ -24,19 +24,22 @@
 #include "sorted_sparse_segment_mean_grad_simt_base.h"
 #include "kernel_operator.h"
 
-constexpr uint32_t TBUF_SIZE = 512;
+#include "simt_api/asc_simt.h"
+constexpr uint32_t TBUF_SIZE = 4096;
+constexpr uint32_t SEGMENTNUM_INDEX_RATIO = 5;
 
 namespace SparseSegmentMeanGradNameSpace {
 using namespace AscendC;
 
-template <typename X_T, typename INDICES_T, typename LOCATION_T, typename SEGMENTIDS_T, typename OUTTER_T, typename INNER_T>
+template <typename X_T, typename INDICES_T, typename LOCATION_T, typename SEGMENTIDS_T, typename OUTTER_T,
+          typename INNER_T>
 class SortedSparseSegmentMeanGradSimtSmallInner {
 public:
-  __aicore__ inline SortedSparseSegmentMeanGradSimtSmallInner(){};
-  __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR segment_ids, GM_ADDR output_dim0,
-                              GM_ADDR location, GM_ADDR y, GM_ADDR workspace,
-                              const SortedSparseSegmentMeanGradSimtTilingData* tilingData);
-  __aicore__ inline void Process();
+    __aicore__ inline SortedSparseSegmentMeanGradSimtSmallInner(){};
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR indices, GM_ADDR segment_ids, GM_ADDR output_dim0, GM_ADDR location,
+                                GM_ADDR y, GM_ADDR workspace,
+                                const SortedSparseSegmentMeanGradSimtTilingData* tilingData);
+    __aicore__ inline void Process();
 
 private:
     GlobalTensor<X_T> xGm_;
@@ -59,11 +62,12 @@ private:
     uint32_t blockNums_ = 0;
 };
 
-
-template <typename X_T, typename INDICES_T, typename LOCATION_T, typename SEGMENTIDS_T, typename OUTTER_T, typename INNER_T>
-__aicore__ inline void SortedSparseSegmentMeanGradSimtSmallInner<X_T, INDICES_T, LOCATION_T, SEGMENTIDS_T, OUTTER_T, INNER_T>::Init(GM_ADDR x, GM_ADDR indices, GM_ADDR segment_ids, GM_ADDR output_dim0,
-                                                                                                 GM_ADDR location, GM_ADDR y, GM_ADDR workspace,
-                                                                                                 const SortedSparseSegmentMeanGradSimtTilingData* tilingData) 
+template <typename X_T, typename INDICES_T, typename LOCATION_T, typename SEGMENTIDS_T, typename OUTTER_T,
+          typename INNER_T>
+__aicore__ inline void
+SortedSparseSegmentMeanGradSimtSmallInner<X_T, INDICES_T, LOCATION_T, SEGMENTIDS_T, OUTTER_T, INNER_T>::Init(
+    GM_ADDR x, GM_ADDR indices, GM_ADDR segment_ids, GM_ADDR output_dim0, GM_ADDR location, GM_ADDR y,
+    GM_ADDR workspace, const SortedSparseSegmentMeanGradSimtTilingData* tilingData)
 {
     tilingData_ = tilingData;
     pipe_.InitBuffer(tmpBuf_, TBUF_SIZE);
@@ -85,14 +89,16 @@ __aicore__ inline void SortedSparseSegmentMeanGradSimtSmallInner<X_T, INDICES_T,
         indicesOffsetBase_ = (static_cast<uint32_t>(tilingData_->perCoreIndicesNum) + 1) * blockIdx_;
         curCoreIndices_ = static_cast<uint32_t>(tilingData_->perCoreIndicesNum) + 1;
     } else {
-        indicesOffsetBase_ = static_cast<uint32_t>(tilingData_->perCoreIndicesNum) * blockIdx_ + static_cast<uint32_t>(tilingData_->resIndicesNum);
+        indicesOffsetBase_ = static_cast<uint32_t>(tilingData_->perCoreIndicesNum) * blockIdx_ +
+                             static_cast<uint32_t>(tilingData_->resIndicesNum);
         curCoreIndices_ = static_cast<uint32_t>(tilingData_->perCoreIndicesNum);
     }
 }
 
-
-template <typename X_T, typename INDICES_T, typename LOCATION_T, typename SEGMENTIDS_T, typename OUTTER_T, typename INNER_T>
-__aicore__ inline void SortedSparseSegmentMeanGradSimtSmallInner<X_T, INDICES_T, LOCATION_T, SEGMENTIDS_T, OUTTER_T, INNER_T>::Process()
+template <typename X_T, typename INDICES_T, typename LOCATION_T, typename SEGMENTIDS_T, typename OUTTER_T,
+          typename INNER_T>
+__aicore__ inline void
+SortedSparseSegmentMeanGradSimtSmallInner<X_T, INDICES_T, LOCATION_T, SEGMENTIDS_T, OUTTER_T, INNER_T>::Process()
 {
     if (blockIdx_ >= blockNums_) {
         return;
@@ -104,28 +110,37 @@ __aicore__ inline void SortedSparseSegmentMeanGradSimtSmallInner<X_T, INDICES_T,
     OUTTER_T outterSize = static_cast<OUTTER_T>(tilingData_->outterSize);
     uint32_t threadNumX = static_cast<uint32_t>(tilingData_->threadNumX);
     uint32_t threadNumY = static_cast<uint32_t>(tilingData_->threadNumY);
+    if (outterSize / tilingData_->outputDim0 > SEGMENTNUM_INDEX_RATIO) {
+        threadNumY = THREAD_NUM_LAUNCH_BOUND / threadNumX;
+    }
     uint32_t segThreadNumX = static_cast<uint32_t>(tilingData_->segThreadNumX);
     uint32_t segThreadNumY = static_cast<uint32_t>(tilingData_->segThreadNumY);
     uint32_t indexThreadNumX = static_cast<uint32_t>(tilingData_->indexThreadNumX);
     uint32_t indexThreadNumY = static_cast<uint32_t>(tilingData_->indexThreadNumY);
     INNER_T innerSize = static_cast<INNER_T>(tilingData_->innerSize);
 
-    AscendC::Simt::VF_CALL<SimtGetSegmentOffset<SEGMENTIDS_T, OUTTER_T>>(Simt::Dim3(segThreadNumY, segThreadNumX), blockIdx_, outterSize, blockNums_, segmentNum_, 
-                                                               (__gm__ OUTTER_T*) (workspaceSegmentOffset_.GetPhyAddr()), (__gm__ SEGMENTIDS_T*) (segmentIdsGm_.GetPhyAddr()));
+    asc_vf_call<SimtGetSegmentOffset<SEGMENTIDS_T, OUTTER_T>>(
+        dim3(segThreadNumY, segThreadNumX), blockIdx_, outterSize, blockNums_, segmentNum_,
+        (__gm__ OUTTER_T*)(workspaceSegmentOffset_.GetPhyAddr()), (__gm__ SEGMENTIDS_T*)(segmentIdsGm_.GetPhyAddr()));
     SyncAll();
-    AscendC::Simt::VF_CALL<SimtCalcWeight<SEGMENTIDS_T, OUTTER_T>>(Simt::Dim3(MAX_SIMPLE_THREAD_NUM), blockIdx_, blockNums_, segmentNum_,
-                                                               (__gm__ OUTTER_T*) (workspaceSegmentOffset_.GetPhyAddr()), (__gm__ float*) (workspaceWeight_.GetPhyAddr(segmentNum_ + 1)));
-    AscendC::Simt::VF_CALL<SimtGetSegmentOffset<INDICES_T, OUTTER_T>>(Simt::Dim3(indexThreadNumY, indexThreadNumX), blockIdx_, outterSize, blockNums_, static_cast<INDICES_T>(tilingData_->outputDim0),
-                                                               (__gm__ OUTTER_T*) (workspaceIndicesOffset_.GetPhyAddr(2 * (segmentNum_ + 1))), (__gm__ INDICES_T*) (indicesGm_.GetPhyAddr()));
+    asc_vf_call<SimtCalcWeight<SEGMENTIDS_T, OUTTER_T>>(dim3(MAX_SIMPLE_THREAD_NUM), blockIdx_, blockNums_, segmentNum_,
+                                                        (__gm__ OUTTER_T*)(workspaceSegmentOffset_.GetPhyAddr()),
+                                                        (__gm__ float*)(workspaceWeight_.GetPhyAddr(segmentNum_ + 1)));
+    asc_vf_call<SimtGetSegmentOffset<INDICES_T, OUTTER_T>>(
+        dim3(indexThreadNumY, indexThreadNumX), blockIdx_, outterSize, blockNums_,
+        static_cast<INDICES_T>(tilingData_->outputDim0),
+        (__gm__ OUTTER_T*)(workspaceIndicesOffset_.GetPhyAddr(2 * (segmentNum_ + 1))),
+        (__gm__ INDICES_T*)(indicesGm_.GetPhyAddr()));
     SyncAll();
 
-    AscendC::Simt::VF_CALL<SimtSmallInnerComputer<X_T, LOCATION_T, SEGMENTIDS_T, OUTTER_T, INNER_T>>(Simt::Dim3{threadNumX, threadNumY}, indicesOffsetBase_, curCoreIndices_, threadNumY, innerSize, segmentNum_, threadNumX,
-                                                                   (__local_mem__ float*) (tmpLocal.GetPhyAddr()), (__gm__ X_T*) (xGm_.GetPhyAddr()), (__gm__ volatile X_T*) (yGm_.GetPhyAddr()),
-                                                                   (__gm__ OUTTER_T*) (workspaceIndicesOffset_.GetPhyAddr(2 * (segmentNum_ + 1))), (__gm__ SEGMENTIDS_T*) (segmentIdsGm_.GetPhyAddr()),
-                                                                   (__gm__ LOCATION_T*) (locationGm_.GetPhyAddr()), (__gm__ float*) (workspaceWeight_.GetPhyAddr(segmentNum_ + 1)),
-                                                                   static_cast<uint32_t>(tilingData_->outputDim0));
+    asc_vf_call<SimtSmallInnerComputer<X_T, LOCATION_T, SEGMENTIDS_T, OUTTER_T, INNER_T>>(
+        dim3{threadNumX, threadNumY}, indicesOffsetBase_, curCoreIndices_, innerSize, segmentNum_,
+        (__ubuf__ float*)(tmpLocal.GetPhyAddr()), (__gm__ X_T*)(xGm_.GetPhyAddr()),
+        (__gm__ volatile X_T*)(yGm_.GetPhyAddr()),
+        (__gm__ OUTTER_T*)(workspaceIndicesOffset_.GetPhyAddr(2 * (segmentNum_ + 1))),
+        (__gm__ SEGMENTIDS_T*)(segmentIdsGm_.GetPhyAddr()), (__gm__ LOCATION_T*)(locationGm_.GetPhyAddr()),
+        (__gm__ float*)(workspaceWeight_.GetPhyAddr(segmentNum_ + 1)), static_cast<uint32_t>(tilingData_->outputDim0));
 }
 
-
-}  // namespace SparseSegmentMeanGradNameSpace
-#endif  // SORTED_SPARSE_SEGMENT_MEAN_GRAD_SIMT_SMALL_INNER_H
+} // namespace SparseSegmentMeanGradNameSpace
+#endif // SORTED_SPARSE_SEGMENT_MEAN_GRAD_SIMT_SMALL_INNER_H

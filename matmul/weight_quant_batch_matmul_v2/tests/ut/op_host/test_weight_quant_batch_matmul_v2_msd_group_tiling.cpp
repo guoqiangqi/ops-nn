@@ -36,9 +36,7 @@ struct WeightQuantBatchMatmulV2TilingMsdGroupTestParam {
 };
 
 class TestWeightQuantBatchMatmulV2TilingMsdGroup
-    : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingMsdGroupTestParam>
-{
-};
+    : public testing::TestWithParam<WeightQuantBatchMatmulV2TilingMsdGroupTestParam> {};
 
 using namespace ge;
 using namespace optiling;
@@ -222,11 +220,11 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingMsdGroupTestPar
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(7, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&xShape, &weigthShape, &antiQuantScaleShape,
-                           antiQuantOffsetExistFlag ? &antiQuantOffsetShape : nullptr,
-                           quantScaleExistFlag ? &quantScaleShape : nullptr,
-                           quantOffsetExistFlag ? &quantOffsetShape : nullptr, biasFlag ? &biasShape : nullptr})
+                      .InputShapes({&xShape, &weigthShape, &antiQuantScaleShape,
+                                    antiQuantOffsetExistFlag ? &antiQuantOffsetShape : nullptr,
+                                    quantScaleExistFlag ? &quantScaleShape : nullptr,
+                                    quantOffsetExistFlag ? &quantOffsetShape : nullptr,
+                                    biasFlag ? &biasShape : nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(hasTilingCompileInfo ? &compileInfo : nullptr)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -238,10 +236,9 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingMsdGroupTestPar
                       .NodeInputTd(5, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(6, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
-                           {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
-                           {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .NodeAttrs({{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                                  {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)
@@ -281,7 +278,7 @@ TEST_P(TestWeightQuantBatchMatmulV2TilingMsdGroup, generalTest)
 //       -1: per channel, 1: per tensor, > 1: per group
 
 static WeightQuantBatchMatmulV2TilingMsdGroupTestParam casesParams2448[] = {
-    {"Key11_1_11008_4096_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 22, 365333139882753}, //711300UL
+    {"Key11_1_11008_4096_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 22, 365333139882753}, // 711300UL
     {"Key12_1_4096_12288_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 24, 365333139882753},
     {"Key13_1_4096_22016_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 22, 365333139882753},
     {"Key14_1_4096_4096_1_0_0_0_0_0_128_FLOAT16_INT4_UINT64_FLOAT16", 22, 365333139882753},
@@ -295,31 +292,59 @@ static WeightQuantBatchMatmulV2TilingMsdGroupTestParam casesParams2448[] = {
 
 INSTANTIATE_TEST_CASE_P(MM2448, TestWeightQuantBatchMatmulV2TilingMsdGroup, testing::ValuesIn(casesParams2448));
 
-static void ThreadFunc(
-    const WeightQuantBatchMatmulV2TilingMsdGroupTestParam* params, size_t testcase_num, size_t thread_idx,
-    size_t thread_num)
+static std::string GetPlatformConfigKey(const WeightQuantBatchMatmulV2TilingMsdGroupTestParam& param)
 {
-    for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
-        TestOneParamCase(params[idx]);
+    std::vector<string> testParam;
+    SplitStr2Vec(param.caseName.substr(param.caseName.find_first_of('_') + 1), "_", testParam);
+    uint32_t aicNum = 24;
+    uint32_t aivNum = 48;
+    if (testParam.size() >= 16) {
+        try {
+            aicNum = stoul(testParam[14]);
+            aivNum = stoul(testParam[15]);
+        } catch (const std::exception&) {
+            aicNum = 24;
+            aivNum = 48;
+        }
     }
+    std::string key = std::to_string(aicNum) + "_" + std::to_string(aivNum);
+    if (testParam.size() >= 17) {
+        key += "_" + testParam[16];
+    }
+    return key;
 }
 
-static void TestMultiThread(
-    const WeightQuantBatchMatmulV2TilingMsdGroupTestParam* params, size_t testcase_num, size_t thread_num)
+static void TestMultiThread(const WeightQuantBatchMatmulV2TilingMsdGroupTestParam* params, size_t testcase_num,
+                            size_t thread_num)
 {
-    std::thread threads[thread_num];
-    for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num);
+    if (thread_num == 0) {
+        return;
+    }
+    std::map<std::string, std::vector<size_t>> config_groups;
+    for (size_t i = 0; i < testcase_num; ++i) {
+        config_groups[GetPlatformConfigKey(params[i])].push_back(i);
     }
 
-    for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx].join();
+    for (const auto& kv : config_groups) {
+        const auto& indices = kv.second;
+        std::vector<std::thread> threads;
+        threads.reserve(thread_num);
+        for (size_t t = 0; t < thread_num; ++t) {
+            threads.emplace_back([&indices, params, t, thread_num]() {
+                for (size_t i = t; i < indices.size(); i += thread_num) {
+                    TestOneParamCase(params[indices[i]]);
+                }
+            });
+        }
+        for (auto& thread : threads) {
+            thread.join();
+        }
     }
 }
 
 TEST_F(TestWeightQuantBatchMatmulV2TilingMsdGroup, multi_thread_2448)
 {
     // 用3个线程测试
-    TestMultiThread(
-        casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingMsdGroupTestParam), 3);
+    TestMultiThread(casesParams2448, sizeof(casesParams2448) / sizeof(WeightQuantBatchMatmulV2TilingMsdGroupTestParam),
+                    3);
 }

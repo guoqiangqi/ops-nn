@@ -14,18 +14,16 @@
 #include <cstdint>
 
 struct GroupedDynamicMxQuantTilingData {
-    int64_t totalCoreNum;
-    int64_t usedCoreNum;           // 实际使用核数
-    int64_t blockFactor;           // 头核处理数据量
-    int64_t tailBlockFactor;       // 尾核处理数据量
-    int64_t uo;                    // 切分轴上的循环次数
-    int64_t maxUbCol;              // 单次循环要处理的数据大小
-    int64_t ubFactor;              // 单次循环要处理的数据大小
-    int64_t tailUbFactor;          // 尾循环要处理的数据大小
-    int64_t blockSize;             // 量化数据块大小
-    int64_t scaleAlg;              // OCP Microscaling Formats(Mx) Specification实现/cuBLAS实现，默认OCP实现
-    int64_t preAxisSize;           // 输入row长度
-    int64_t postAxisSize;          // 输入col长度
-    float dstTypeMax;              // 目前仅支持0.0
+    int64_t totalCoreNum{0};
+    int64_t usedCoreNum{0};
+    int64_t rowSize{0};
+    int64_t colSize{0};
+    int64_t blockRowSize{0};
+    int64_t blockColSize{0};
+    int64_t blockRowTailSize{0};
+    int64_t blockRowCount{0};
+    int64_t groupNum{0};
+    int64_t tilingKey{0};
+    float invDstTypeMax{0.0f};
 };
-#endif  // GROUPED_DYNAMIC_MX_QUANT_TILINGDATA_H
+#endif // GROUPED_DYNAMIC_MX_QUANT_TILINGDATA_H

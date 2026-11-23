@@ -16,17 +16,19 @@
 #ifndef LAYER_NORM_V4_WELFORD_H
 #define LAYER_NORM_V4_WELFORD_H
 
+#include "layer_norm_v4_regbase_common.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "../../inc/platform.h"
 
 namespace LayerNormV4 {
 using namespace AscendC;
+using AscendC::Reg::StoreAlign;
 
 namespace LayerNormV4Regbase {
 __aicore__ inline constexpr uint32_t GetVRegSize()
 {
-#if __CCE_AICORE__ == 310 || __NPU_ARCH == 5102
+#if __CCE_AICORE__ == 310 || __CCE_AICORE__ == 920 || __NPU_ARCH == 5102
     return AscendC::VECTOR_REG_WIDTH;
 #else
     return 256U;
@@ -141,9 +143,7 @@ public:
             para.tailCountLength = td_->tileLength - td_->welfordUpdateTail;
             para.abRec = 1.0f / static_cast<float>(td_->tileLength);
             para.rRec = 1.0f / static_cast<float>(td_->N);
-            WelfordFinalize<true>(
-                meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], mean_, variance_, shared_,
-                para);
+            WelfordFinalize<true>(meanTensor[cacheCount], varianceTensor[cacheCount], mean_, variance_, shared_, para);
 
             // Normalize
             for (int64_t welfordUpdateCount = 0; welfordUpdateCount < td_->welfordUpdateTimes; welfordUpdateCount++) {
@@ -157,12 +157,11 @@ public:
                 ProcessNormalize(fmOffset, paramOffset, td_->welfordUpdateTail);
             }
 
+            cacheCount++;
             // check cache buffer
             if (cacheCount >= AGGREGATION_COUNT) {
                 RefreshCache();
                 ResetCache();
-            } else {
-                cacheCount++;
             }
         }
 
@@ -181,41 +180,13 @@ private:
         rstdTensor = outQueueRstd.template AllocTensor<float>();
     }
 
-    __aicore__ inline void CastBatchMeanRstd(uint64_t currentANum)
-    {
-        __local_mem__ float* batchMeanInAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
-        __local_mem__ float* batchRstdInAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
-        __local_mem__ M* batchMeanOutAddr = (__local_mem__ M*)meanTensor.GetPhyAddr();
-        __local_mem__ M* batchRstdOutAddr = (__local_mem__ M*)rstdTensor.GetPhyAddr();
-
-        uint32_t castCount = static_cast<uint32_t>(currentANum);
-        uint16_t castLoops = static_cast<uint32_t>((castCount + VL_F32 - 1) / VL_F32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> input_mean;
-            RegTensor<float> input_rstd;
-            RegTensor<M> output_mean;
-            RegTensor<M> output_rstd;
-            MicroAPI::MaskReg pregLoop;
-            for (uint16_t i = 0; i < castLoops; i++) {
-                pregLoop = MicroAPI::UpdateMask<float>(castCount);
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_rstd, batchRstdInAddr + VL_F32 * i);
-                Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
-                Cast<M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
-                DataCopy<M, StoreDist::DIST_PACK_B32>(
-                    ((__local_mem__ M*)batchMeanOutAddr + i * VL_MEAN), output_mean, pregLoop);
-                DataCopy<M, StoreDist::DIST_PACK_B32>(
-                    ((__local_mem__ M*)batchRstdOutAddr + i * VL_MEAN), output_rstd, pregLoop);
-            }
-        }
-    }
-
     __aicore__ inline void RefreshCache()
     {
         if constexpr (!IsSameType<M, float>::value) {
             // float to bfloat16 or float16, input continue and output each repeat have only half value
-            CastBatchMeanRstd(cacheCount);
+            CastBatchMeanRstdToDtype<M>((__ubuf__ float*)meanTensor.GetPhyAddr(),
+                                        (__ubuf__ float*)rstdTensor.GetPhyAddr(), (__ubuf__ M*)meanTensor.GetPhyAddr(),
+                                        (__ubuf__ M*)rstdTensor.GetPhyAddr(), cacheCount);
             outQueueMean.EnQue(meanTensor);
             outQueueRstd.EnQue(rstdTensor);
             meanTensor = outQueueMean.template DeQue<float>();
@@ -242,12 +213,10 @@ private:
                 copyInParamsTail.blockLen = tailSize * sizeof(M);
                 copyInParamsTail.srcStride = 0;
                 copyInParamsTail.dstStride = 0;
-                DataCopyPad(
-                    meanGm[paramAddr + castDmaLoops * VL_F32], meanTensor[castDmaLoops * VL_MEAN].ReinterpretCast<M>(),
-                    copyInParamsTail);
-                DataCopyPad(
-                    rstdGm[paramAddr + castDmaLoops * VL_F32], rstdTensor[castDmaLoops * VL_MEAN].ReinterpretCast<M>(),
-                    copyInParamsTail);
+                DataCopyPad(meanGm[paramAddr + castDmaLoops * VL_F32],
+                            meanTensor[castDmaLoops * VL_MEAN].ReinterpretCast<M>(), copyInParamsTail);
+                DataCopyPad(rstdGm[paramAddr + castDmaLoops * VL_F32],
+                            rstdTensor[castDmaLoops * VL_MEAN].ReinterpretCast<M>(), copyInParamsTail);
             }
             outQueueMean.FreeTensor(meanTensor);
             outQueueRstd.FreeTensor(rstdTensor);
@@ -266,8 +235,8 @@ private:
         paramAddr += cacheCount;
     }
 
-    __aicore__ inline void WelfordInitialize(
-        const LocalTensor<float>& mean, const LocalTensor<float>& variance, const int64_t elemCnt)
+    __aicore__ inline void WelfordInitialize(const LocalTensor<float>& mean, const LocalTensor<float>& variance,
+                                             const int64_t elemCnt)
     {
         // WelfordInitialize
         welfordCount = 0;
@@ -275,16 +244,16 @@ private:
         uint16_t loopTimes = (elemCnt + VL_B32 - 1) / VL_B32;
         __VEC_SCOPE__
         {
-            __local_mem__ float* meamPtr = (__local_mem__ float*)mean.GetPhyAddr();
-            __local_mem__ float* variancePtr = (__local_mem__ float*)variance.GetPhyAddr();
+            __ubuf__ float* meamPtr = (__ubuf__ float*)mean.GetPhyAddr();
+            __ubuf__ float* variancePtr = (__ubuf__ float*)variance.GetPhyAddr();
             uint32_t count = static_cast<uint32_t>(elemCnt);
-            AscendC::MicroAPI::RegTensor<float> xReg;
-            AscendC::MicroAPI::MaskReg pMask;
+            AscendC::Reg::RegTensor<float> xReg;
+            AscendC::Reg::MaskReg pMask;
             Duplicate(xReg, 0.0f);
             for (uint16_t i = 0; i < loopTimes; ++i) {
-                pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-                DataCopy((__local_mem__ float*)meamPtr + i * VL_B32, xReg, pMask);
-                DataCopy((__local_mem__ float*)variancePtr + i * VL_B32, xReg, pMask);
+                pMask = AscendC::Reg::UpdateMask<float>(count);
+                StoreAlign((__ubuf__ float*)meamPtr + i * VL_B32, xReg, pMask);
+                StoreAlign((__ubuf__ float*)variancePtr + i * VL_B32, xReg, pMask);
             }
         }
     }
@@ -337,33 +306,27 @@ private:
         para.rLengthWithPadding = elemCnt;
 
         if (td_->nullptrGamma == 0 && td_->nullptrBeta == 0) {
-            constexpr static NormalizeConfig hasGammaBetaNormalizeConfig = {
-                ReducePattern::AR,-1,false,false,false
-            };
-            Normalize<U, T, false, hasGammaBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+            constexpr static NormalizeConfig hasGammaBetaNormalizeConfig = {ReducePattern::AR, -1, false, false, false};
+            Normalize<U, T, false, hasGammaBetaNormalizeConfig>(yTensor, rstdTensor[cacheCount], meanTensor[cacheCount],
+                                                                varianceTensor[cacheCount], xTensor, gammaTensor,
+                                                                betaTensor, shared_, td_->epsilon, para);
         } else if (td_->nullptrGamma == 0 && !td_->nullptrBeta == 0) {
-            constexpr static NormalizeConfig hasGammaNoBetaNormalizeConfig = {
-                ReducePattern::AR,-1,true,false,false
-            };
+            constexpr static NormalizeConfig hasGammaNoBetaNormalizeConfig = {ReducePattern::AR, -1, true, false,
+                                                                              false};
             Normalize<U, T, false, hasGammaNoBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+                yTensor, rstdTensor[cacheCount], meanTensor[cacheCount], varianceTensor[cacheCount], xTensor,
+                gammaTensor, betaTensor, shared_, td_->epsilon, para);
         } else if (!td_->nullptrGamma == 0 && td_->nullptrBeta == 0) {
-            constexpr static NormalizeConfig noGammaHasBetaNormalizeConfig = {
-                ReducePattern::AR,-1,false,true,false
-            };
+            constexpr static NormalizeConfig noGammaHasBetaNormalizeConfig = {ReducePattern::AR, -1, false, true,
+                                                                              false};
             Normalize<U, T, false, noGammaHasBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+                yTensor, rstdTensor[cacheCount], meanTensor[cacheCount], varianceTensor[cacheCount], xTensor,
+                gammaTensor, betaTensor, shared_, td_->epsilon, para);
         } else if (!td_->nullptrGamma == 0 && !td_->nullptrBeta == 0) {
-            constexpr static NormalizeConfig noGammaNoBetaNormalizeConfig = {
-                ReducePattern::AR,-1,true,true,false
-            };
+            constexpr static NormalizeConfig noGammaNoBetaNormalizeConfig = {ReducePattern::AR, -1, true, true, false};
             Normalize<U, T, false, noGammaNoBetaNormalizeConfig>(
-                yTensor,rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], 
-                xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+                yTensor, rstdTensor[cacheCount], meanTensor[cacheCount], varianceTensor[cacheCount], xTensor,
+                gammaTensor, betaTensor, shared_, td_->epsilon, para);
         }
 
         inQueueX.FreeTensor(xTensor);
@@ -389,7 +352,7 @@ private:
     constexpr static int64_t AGGREGATION_COUNT = 256;
     constexpr static uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
     constexpr static uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(M);
-    constexpr static int64_t BLOCK_SIZE = 32;
+    constexpr static int64_t BLOCK_SIZE = platform::GetUbBlockSize();
 
     // TQue
     TQue<QuePosition::VECIN, 1> inQueueX;

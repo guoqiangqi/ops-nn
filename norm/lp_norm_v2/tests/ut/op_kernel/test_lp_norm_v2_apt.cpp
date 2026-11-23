@@ -37,14 +37,8 @@ using namespace LpNormV2;
 
 class lp_norm_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "lp_norm_v2_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "lp_norm_v2_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "lp_norm_v2_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "lp_norm_v2_test TearDown\n" << endl; }
 };
 
 std::string Shape2Str(const std::vector<int64_t>& shape)
@@ -127,7 +121,7 @@ TEST_F(lp_norm_v2_test, test_p2_float32)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(67114025);
-    ICPU_RUN_KF((::lp_norm_v2<true, 20, 10, 0, TEMPLATE_P2>), blockNum, x, y, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF((::lp_norm_v2<true, true, 20, 10, 0, TEMPLATE_P2>), blockNum, x, y, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -192,7 +186,7 @@ TEST_F(lp_norm_v2_test, test_p1_float32)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(33559593);
-    ICPU_RUN_KF((::lp_norm_v2<true, 20, 10, 0, TEMPLATE_P1>), blockNum, x, y, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF((::lp_norm_v2<true, true, 20, 10, 0, TEMPLATE_P1>), blockNum, x, y, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -257,11 +251,10 @@ TEST_F(lp_norm_v2_test, test_p_inf_float32)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(167777321);
-    ICPU_RUN_KF((::lp_norm_v2<true, 20, 10, 0, TEMPLATE_P_INF>), blockNum, x, y, workspace, (uint8_t*)tilingData);
+    ICPU_RUN_KF((::lp_norm_v2<true, true, 20, 10, 0, TEMPLATE_P_INF>), blockNum, x, y, workspace, (uint8_t*)tilingData);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 }
-

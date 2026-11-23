@@ -2,78 +2,88 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：实现长短期记忆网络单元（LSTM Cell）的单步前向计算中，矩阵乘法后的后续计算。输出当前时刻的隐状态和细胞状态，同时输出当前遗忘门、输入门、输出门和候选状态用于反向计算。
+- 接口功能：实现长短期记忆网络单元（LSTM Cell）的单步前向计算中，矩阵乘法后的后续计算。输出当前时刻的隐状态和细胞状态，同时输出当前输入门、遗忘门、候选状态和输出门的激活值用于反向计算。
 - 计算公式：
 
   计算门控激活值：
-  
+
   $$
   \begin{aligned}
   b &= b_{ih} + b_{hh} \\
   gates &= inputGates + hiddenGates + b \\
   i_{out} &= \sigma(gates_{i}) \\
-  g_{out} &= \tanh(gates_{g}) \\
   f_{out} &= \sigma(gates_{f}) \\
+  g_{out} &= \tanh(gates_{g}) \\
   o_{out} &= \sigma(gates_{o})
   \end{aligned}
   $$
-  
+
   更新细胞状态：
-  
+
   $$
   cy_{out} = f_{out} \odot cx + i_{out} \odot g_{out}
   $$
-  
+
   更新隐状态：
-  
+
   $$
   \begin{aligned}
   tanhc &= \tanh(cy_{out}) \\
   hy_{out} &= o_{out} \odot tanhc
   \end{aligned}
   $$
-  
+
   相关符号说明：
-  
+
   * 偏置 $b_{ih} = \text{inputBiasOptional}$, $b_{hh} = \text{hiddenBiasOptional}$ ，如未输入偏置则为零
-  * 将 $gates$ 沿最后一维平均切分为 4 个分量，即 $gates \xrightarrow{\text{split}} [gates_i, gates_g, gates_f, gates_o]$
-  * 将得到的4个门控激活值沿最后一维拼接成$\text{storageOut}$，即 $[i_{out}, g_{out}, f_{out}, o_{out}] \xrightarrow{\text{concat}} \text{storageOut}$
-  * $\sigma$ 为 Sigmoid 激活函数，$\odot$ 为逐元素乘积
+  * 将 $gates$ 沿最后一维平均切分为4个分量，即 $gates \xrightarrow{\text{split}} [gates_i, gates_f, gates_g, gates_o]$
+  * 将得到的4个门控激活值沿最后一维拼接成$\text{storageOut}$，即 $[i_{out}, f_{out}, g_{out}, o_{out}] \xrightarrow{\text{concat}} \text{storageOut}$
+  * $\sigma$ 为Sigmoid激活函数，$\odot$ 为逐元素乘积
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnThnnFusedLstmCellGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnThnnFusedLstmCell”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnThnnFusedLstmCellGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnThnnFusedLstmCell”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnThnnFusedLstmCellGetWorkspaceSize(
-  const aclTensor    *inputGates, 
-  const aclTensor    *hiddenGates, 
-  const aclTensor    *cx, 
-  const aclTensor    *inputBiasOptional, 
-  const aclTensor    *hiddenBiasOptional, 
-  aclTensor          *hyOut, 
-  aclTensor          *cyOut, 
+  const aclTensor    *inputGates,
+  const aclTensor    *hiddenGates,
+  const aclTensor    *cx,
+  const aclTensor    *inputBiasOptional,
+  const aclTensor    *hiddenBiasOptional,
+  aclTensor          *hyOut,
+  aclTensor          *cyOut,
   aclTensor          *storageOut,
-  uint64_t           *workspaceSize, 
+  uint64_t           *workspaceSize,
   aclOpExecutor      **executor);
 ```
 
 ```Cpp
 aclnnStatus aclnnThnnFusedLstmCell(
-  void              *workspace, 
-  uint64_t           workspaceSize, 
-  aclOpExecutor     *executor, 
+  void              *workspace,
+  uint64_t           workspaceSize,
+  aclOpExecutor     *executor,
   const aclrtStream  stream)
 ```
 
@@ -106,9 +116,11 @@ aclnnStatus aclnnThnnFusedLstmCell(
       <tr>
         <td>inputGates（aclTensor*）</td>
         <td>输入</td>
-        <td>输入层的4个门，即输入门（Input Gate）、候选细胞状态（Cell Candidate）、遗忘门（Forget Gate）、输出门（Output Gate）的值。</td>
-        <td>无。</td>
-        <td>FLOAT、FLOAT16</td>
+        <td>输入层的4个门，即输入门（Input Gate）、遗忘门（Forget Gate）、候选细胞状态（Cell Candidate）、输出门（Output Gate）的值。</td>
+        <td><ul>
+          <li>不能传入空指针，支持空Tensor：inputGates为numel为0的空Tensor（如batch_size=0或hidden_size=0）时，接口完成入参校验后直接返回成功，不执行计算，输出Tensor内容保持不变。</li>
+        </ul></td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(batch_size, 4*hidden_size)</td>
         <td>√</td>
@@ -117,8 +129,10 @@ aclnnStatus aclnnThnnFusedLstmCell(
         <td>hiddenGates（aclTensor*）</td>
         <td>输入</td>
         <td>隐藏层的4个门的值。</td>
-        <td>无。</td>
-        <td>FLOAT、FLOAT16</td>
+        <td><ul>
+          <li>不能传入空指针，支持空Tensor。</li>
+        </ul></td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(batch_size, 4*hidden_size)</td>
         <td>√</td>
@@ -126,9 +140,11 @@ aclnnStatus aclnnThnnFusedLstmCell(
       <tr>
         <td>cx（aclTensor*）</td>
         <td>输入</td>
-        <td>上一时的刻细胞状态。</td>
-        <td>无。</td>
-        <td>FLOAT、FLOAT16</td>
+        <td>上一时刻的细胞状态。</td>
+        <td><ul>
+          <li>不能传入空指针，支持空Tensor。</li>
+        </ul></td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(batch_size, hidden_size)</td>
         <td>√</td>
@@ -137,8 +153,10 @@ aclnnStatus aclnnThnnFusedLstmCell(
         <td>inputBiasOptional（aclTensor*）</td>
         <td>可选输入</td>
         <td>可选的输入偏置。传入nullptr时，代表没有偏置。</td>
-        <td>无。</td>
-        <td>FLOAT、FLOAT16</td>
+        <td><ul>
+          <li>可选输入，传入空指针表示无偏置，等价于全零偏置。</li>
+        </ul></td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(4*hidden_size,)</td>
         <td>√</td>
@@ -147,8 +165,11 @@ aclnnStatus aclnnThnnFusedLstmCell(
         <td>hiddenBiasOptional（aclTensor*）</td>
         <td>可选输入</td>
         <td>可选的隐藏层偏置。传入nullptr时，代表没有偏置。</td>
-        <td>当inputBiasOptional输入有效时，hiddenBiasOptional须有效，否则须为nullptr。</td>
-        <td>FLOAT、FLOAT16</td>
+        <td><ul>
+          <li>可选输入，传入空指针表示无偏置，等价于全零偏置。</li>
+          <li>当inputBiasOptional输入有效时，hiddenBiasOptional须有效，否则须为nullptr。</li>
+        </ul></td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(4*hidden_size,)</td>
         <td>√</td>
@@ -157,8 +178,10 @@ aclnnStatus aclnnThnnFusedLstmCell(
         <td>hyOut（aclTensor*）</td>
         <td>输出</td>
         <td>当前时刻的隐状态，即当前时刻的输出。</td>
-        <td>无。</td>
-        <td>FLOAT、FLOAT16</td>
+        <td><ul>
+          <li>不能传入空指针，支持空Tensor（inputGates为空Tensor时，接口不执行计算，输出内容保持不变）。</li>
+        </ul></td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(batch_size, hidden_size)</td>
         <td>√</td>
@@ -167,8 +190,10 @@ aclnnStatus aclnnThnnFusedLstmCell(
         <td>cyOut（aclTensor*）</td>
         <td>输出</td>
         <td>当前时刻的细胞状态。</td>
-        <td>无。</td>
-        <td>FLOAT、FLOAT16</td>
+        <td><ul>
+          <li>不能传入空指针，支持空Tensor（inputGates为空Tensor时，接口不执行计算，输出内容保持不变）。</li>
+        </ul></td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(batch_size, hidden_size)</td>
         <td>√</td>
@@ -177,8 +202,10 @@ aclnnStatus aclnnThnnFusedLstmCell(
         <td>storageOut（aclTensor*）</td>
         <td>输出</td>
         <td>4个门的激活值，提供给反向计算。</td>
-        <td>无。</td>
-        <td>FLOAT、FLOAT16</td>
+        <td><ul>
+          <li>不能传入空指针，支持空Tensor（inputGates为空Tensor时，接口不执行计算，输出内容保持不变）。</li>
+        </ul></td>
+        <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(batch_size, 4 * hidden_size)</td>
         <td>√</td>
@@ -205,9 +232,16 @@ aclnnStatus aclnnThnnFusedLstmCell(
       </tr>
     </tbody> </table>
 
+  <!-- npu="A3" id7 -->
+  - <term>Atlas A3系列产品</term>：数据类型不支持BFLOAT16。
+  <!-- end id7 -->
+  <!-- npu="910b" id8 -->
+  - <term>Atlas A2系列产品</term>：数据类型不支持BFLOAT16。
+  <!-- end id8 -->
+
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -232,7 +266,7 @@ aclnnStatus aclnnThnnFusedLstmCell(
       <tr>
         <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="2">161002</td>
-        <td>参数的数据类型或数据格式不在支持的范围之内。</td>
+        <td>参数的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
         <td>参数的维度不在支持的范围内，或shape不满足参数之间的数量关系。</td>
@@ -242,7 +276,7 @@ aclnnStatus aclnnThnnFusedLstmCell(
 ## aclnnThnnFusedLstmCell
 
   - **参数说明：**
-    
+
     <table style="undefined;table-layout: fixed; width: 953px"><colgroup>
     <col style="width: 173px">
     <col style="width: 112px">
@@ -279,17 +313,19 @@ aclnnStatus aclnnThnnFusedLstmCell(
     </table>
 
   - **返回值：**
-  
-      aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+      aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明：aclnnThnnFusedLstmCell默认确定性实现。
 - 所有输入、输出参数的数据类型需保持一致。
+- 支持动态shape与动态rank：图模式下shape中的-1表示未知维、[-2]表示未知rank，实际shape与rank在执行期推导，推导结果仍须满足参数说明中的shape约束；本接口直调时传入的Tensor须为具体的非负维度，shape中含字面负值（如-1、-2）时接口报错，不执行计算。
+- BFLOAT16数据类型仅<term>Ascend 950PR&950DT系列产品</term>支持，<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>不支持。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -353,7 +389,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考AscendCL对外接口列表
+  // 1.（固定写法）device/stream初始化，参考AscendCL对外接口列表
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -368,7 +404,7 @@ int main() {
   // 形状定义
   std::vector<int64_t> biasShape = {hiddenSize * 4};
   std::vector<int64_t> commonShape = {batchSize, hiddenSize};
-  std::vector<int64_t> gatesShape = {batchSize, 4 * hiddenSize};;
+  std::vector<int64_t> gatesShape = {batchSize, 4 * hiddenSize};
 
   // 输入设备地址指针
   void* inputGatesDeviceAddr = nullptr;
@@ -380,14 +416,14 @@ int main() {
   void* cyDeviceAddr = nullptr;
   void* storageDeviceAddr = nullptr;
 
-  // 输入ACL Tensor 指针
+  // 输入ACL Tensor指针
   aclTensor* inputGates = nullptr;
   aclTensor* hiddenGates = nullptr;
   aclTensor* cx = nullptr;
   aclTensor* inputBias = nullptr;
   aclTensor* hiddenBias = nullptr;
 
-  // 输出 ACL Tensor 指针
+  // 输出ACL Tensor指针
   aclTensor* hy = nullptr;
   aclTensor* cy = nullptr;
   aclTensor* storage = nullptr;
@@ -400,7 +436,7 @@ int main() {
   std::vector<float> cyHostData(batchSize * hiddenSize, 0.0f);
   std::vector<float> storageHostData(batchSize * hiddenSize * 4, 0.0f);
 
-  // 创建 input aclTensor
+  // 创建input aclTensor
   ret = CreateAclTensor(inputGatesHostData, gatesShape, &inputGatesDeviceAddr, aclDataType::ACL_FLOAT, &inputGates);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(hiddenGatesHostData, gatesShape, &hiddenGatesDeviceAddr, aclDataType::ACL_FLOAT, &hiddenGates);
@@ -408,7 +444,7 @@ int main() {
   ret = CreateAclTensor(cxHostData, commonShape, &cxDeviceAddr, aclDataType::ACL_FLOAT, &cx);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 创建输出 aclTensor
+  // 创建输出aclTensor
   ret = CreateAclTensor(hyHostData, commonShape, &hyDeviceAddr, aclDataType::ACL_FLOAT, &hy);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(cyHostData, commonShape, &cyDeviceAddr, aclDataType::ACL_FLOAT, &cy);
@@ -416,7 +452,7 @@ int main() {
   ret = CreateAclTensor(storageHostData, gatesShape, &storageDeviceAddr, aclDataType::ACL_FLOAT, &storage);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用aclnn API，需要修改为具体的Api名称
+  // 3. 调用aclnn API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnThnnFusedLstmCell第一段接口
@@ -433,12 +469,12 @@ int main() {
   ret = aclnnThnnFusedLstmCell(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnThnnFusedLstmCell failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-  // 打印 hy 结果
+  // 打印hy结果
   auto commonSize = GetShapeSize(commonShape);
   std::vector<float> resultData(commonSize, 0);
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), hyDeviceAddr,
@@ -448,7 +484,7 @@ int main() {
     LOG_PRINT("result hy[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 释放 aclTensor
+  // 释放aclTensor
   aclDestroyTensor(inputGates);
   aclDestroyTensor(hiddenGates);
   aclDestroyTensor(cx);
@@ -456,7 +492,7 @@ int main() {
   aclDestroyTensor(cy);
   aclDestroyTensor(storage);
 
-  // 释放 Device 资源
+  // 释放Device资源
   aclrtFree(inputGatesDeviceAddr);
   aclrtFree(hiddenGatesDeviceAddr);
   aclrtFree(cxDeviceAddr);

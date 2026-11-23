@@ -28,15 +28,9 @@ using namespace ut_util;
 
 class LogSigmoidGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "LogSigmoidGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "LogSigmoidGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "LogSigmoidGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "LogSigmoidGradTiling TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -51,9 +45,9 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return result;
 }
 
-static void InitPlatForm(
-    fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos, map<string, string>& aicoreSpec,
-    map<string, string>& intrinsics, map<string, string>& socVersion)
+static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos,
+                         map<string, string>& aicoreSpec, map<string, string>& intrinsics,
+                         map<string, string>& socVersion)
 {
     string hardwareInfo = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -69,9 +63,10 @@ static void InitPlatForm(
     platFormInfo.Init();
 }
 
-static void DoLogSigmoidGradTilingCase(
-    std::initializer_list<int64_t>& inputShape1, std::initializer_list<int64_t>& inputShape2,
-    std::initializer_list<int64_t>& outputShape, ge::DataType inputDtype, std::string& expectStr)
+static void DoLogSigmoidGradTilingCase(std::initializer_list<int64_t>& inputShape1,
+                                       std::initializer_list<int64_t>& inputShape2,
+                                       std::initializer_list<int64_t>& outputShape, ge::DataType inputDtype,
+                                       std::string& expectStr)
 {
     // init platform
     fe::PlatFormInfos platFormInfo;
@@ -98,8 +93,8 @@ static void DoLogSigmoidGradTilingCase(
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -315,4 +310,91 @@ TEST_F(LogSigmoidGradTiling, test_tiling_fp32_003)
     std::initializer_list<int64_t> outputShape = {2, 128};
     std::string expectStr = "256 4294967424 ";
     DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT, expectStr);
+}
+
+TEST_F(LogSigmoidGradTiling, test_tiling_fp16_3d_004)
+{
+    std::initializer_list<int64_t> inputShape1 = {32, 64, 128};
+    std::initializer_list<int64_t> inputShape2 = {32, 64, 128};
+    std::initializer_list<int64_t> outputShape = {32, 64, 128};
+    std::string expectStr = "262144 137438957568 ";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT16, expectStr);
+}
+
+TEST_F(LogSigmoidGradTiling, test_tiling_bf16_4d_005)
+{
+    std::initializer_list<int64_t> inputShape1 = {2, 64, 112, 112};
+    std::initializer_list<int64_t> inputShape2 = {2, 64, 112, 112};
+    std::initializer_list<int64_t> outputShape = {2, 64, 112, 112};
+    std::string expectStr = "1605632 171798712320 ";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_BF16, expectStr);
+}
+
+TEST_F(LogSigmoidGradTiling, test_tiling_fp32_5d_006)
+{
+    std::initializer_list<int64_t> inputShape1 = {2, 4, 8, 16, 32};
+    std::initializer_list<int64_t> inputShape2 = {2, 4, 8, 16, 32};
+    std::initializer_list<int64_t> outputShape = {2, 4, 8, 16, 32};
+    std::string expectStr = "32768 137438953984 ";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT, expectStr);
+}
+
+TEST_F(LogSigmoidGradTiling, test_tiling_fp16_large_007)
+{
+    std::initializer_list<int64_t> inputShape1 = {1024, 1024};
+    std::initializer_list<int64_t> inputShape2 = {1024, 1024};
+    std::initializer_list<int64_t> outputShape = {1024, 1024};
+    std::string expectStr = "1048576 137438969856 ";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT16, expectStr);
+}
+
+TEST_F(LogSigmoidGradTiling, test_tiling_fp32_8d_008)
+{
+    std::initializer_list<int64_t> inputShape1 = {1, 2, 3, 4, 5, 6, 7, 8};
+    std::initializer_list<int64_t> inputShape2 = {1, 2, 3, 4, 5, 6, 7, 8};
+    std::initializer_list<int64_t> outputShape = {1, 2, 3, 4, 5, 6, 7, 8};
+    std::string expectStr = "40320 171798692352 ";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT, expectStr);
+}
+
+TEST_F(LogSigmoidGradTiling, test_tiling_fp16_1d_009)
+{
+    std::initializer_list<int64_t> inputShape1 = {256};
+    std::initializer_list<int64_t> inputShape2 = {256};
+    std::initializer_list<int64_t> outputShape = {256};
+    std::string expectStr = "256 4294967552 ";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT16, expectStr);
+}
+
+TEST_F(LogSigmoidGradTiling, test_tiling_fp32_6d_010)
+{
+    std::initializer_list<int64_t> inputShape1 = {2, 4, 6, 8, 10, 12};
+    std::initializer_list<int64_t> inputShape2 = {2, 4, 6, 8, 10, 12};
+    std::initializer_list<int64_t> outputShape = {2, 4, 6, 8, 10, 12};
+    std::string expectStr = "46080 154618823296 ";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT, expectStr);
+}
+
+// 广播: grads {128} × features {32,128} -> {32,128}, tiling 正常出 tiling data
+TEST_F(LogSigmoidGradTiling, test_tiling_broadcast_lowrank_010)
+{
+    std::initializer_list<int64_t> inputShape1 = {128};
+    std::initializer_list<int64_t> inputShape2 = {32, 128};
+    std::initializer_list<int64_t> outputShape = {32, 128};
+    std::string
+        expectStr = "8589934592 515396075520 32 1 1 1 1 15360 1 32 128 0 0 0 0 0 0 128 1 0 0 0 0 0 0 0 0 0 0 1 128 0 0 "
+                    "0 0 0 0 32 128 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 128 1 0 0 0 0 0 0 0 0 ";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT16, expectStr);
+}
+
+// 广播: grads {32,1} × features {32,128} -> {32,128}
+TEST_F(LogSigmoidGradTiling, test_tiling_broadcast_dim1_011)
+{
+    std::initializer_list<int64_t> inputShape1 = {32, 1};
+    std::initializer_list<int64_t> inputShape2 = {32, 128};
+    std::initializer_list<int64_t> outputShape = {32, 128};
+    std::string
+        expectStr = "8589934592 515396075520 32 1 1 1 1 15360 1 32 128 0 0 0 0 0 0 128 1 0 0 0 0 0 0 0 0 0 0 32 1 0 0 "
+                    "0 0 0 0 32 128 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 128 1 0 0 0 0 0 0 0 0 ";
+    DoLogSigmoidGradTilingCase(inputShape1, inputShape2, outputShape, ge::DT_FLOAT16, expectStr);
 }

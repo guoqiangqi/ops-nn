@@ -25,9 +25,9 @@
 namespace BatchNormGradV3 {
 using namespace AscendC;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
 
 template <typename T1, typename T2, typename T3>
 class BatchNormGradV3Infer {
@@ -39,6 +39,8 @@ class BatchNormGradV3Infer {
     static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
 
 public:
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
+
     __aicore__ inline BatchNormGradV3Infer(){};
 
     __aicore__ inline BatchNormGradV3Infer(const BatchNormGradV3InferTilingData* tilingDataIn)
@@ -48,6 +50,10 @@ public:
 
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR gamma, GM_ADDR runningVar, GM_ADDR dx, TPipe* pipeIn)
     {
+        outputMask_ = tilingData_->outputMask;
+        if (outputMask_ == OUTPUT_MASK_NONE) {
+            return;
+        }
         pipe_ = pipeIn;
 
         dyGm_.SetGlobalBuffer((__gm__ T1*)dy);
@@ -65,6 +71,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
+            return;
+        }
         int64_t blockIdx = GetBlockIdx();
         int64_t beginIdx = blockIdx * tilingData_->tilesPerCore;
         int64_t endIdx = beginIdx + tilingData_->tilesPerCore;
@@ -83,12 +92,12 @@ public:
             bool needCopy = (curIdx <= beginIdx + 1) || (curIdx % (tilingData_->b0Outer * tilingData_->b1Outer) <= 1);
 
             // Tile整尾块
-            int64_t curTileB0Len =
-                curB0Idx == (tilingData_->b0Outer - 1) ? tilingData_->tileBlockB0Tail : tilingData_->tileBlockB0Len;
-            int64_t curTileALen =
-                curAIdx == (tilingData_->aOuter - 1) ? tilingData_->tileBlockATail : tilingData_->tileBlockALen;
-            int64_t curTileB1Len =
-                curB1Idx == (tilingData_->b1Outer - 1) ? tilingData_->tileBlockB1Tail : tilingData_->tileBlockB1Len;
+            int64_t curTileB0Len = curB0Idx == (tilingData_->b0Outer - 1) ? tilingData_->tileBlockB0Tail :
+                                                                            tilingData_->tileBlockB0Len;
+            int64_t curTileALen = curAIdx == (tilingData_->aOuter - 1) ? tilingData_->tileBlockATail :
+                                                                         tilingData_->tileBlockALen;
+            int64_t curTileB1Len = curB1Idx == (tilingData_->b1Outer - 1) ? tilingData_->tileBlockB1Tail :
+                                                                            tilingData_->tileBlockB1Len;
 
             int64_t ubStrideT1 = curAIdx == (tilingData_->aOuter - 1) ? paddingANumSizeT1 : 0;
 
@@ -103,15 +112,16 @@ public:
                 curB1Idx * tilingData_->tileBlockB1Len;
 
             CopyInDy(dyOffset, curTileB0Len, curTileALen, curTileB1Len, ubStrideT1);
-            CopyInGammaVar(needCopy, weightOffset, curTileALen);
+            CopyInGammaVarCommon(gammaQueue_, runningVarQueue_, gammaGm_, runningVarGm_, needCopy, weightOffset,
+                                 curTileALen);
             Compute(curTileB0Len, curTileALen, curTileB1Len);
             CopyOutDx(dyOffset, curTileB0Len, curTileALen, curTileB1Len, ubStrideT1);
         }
     }
 
 private:
-    __aicore__ inline void CopyInDy(
-        int64_t dyGmOffset, int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len, int64_t ubStrideT1)
+    __aicore__ inline void CopyInDy(int64_t dyGmOffset, int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len,
+                                    int64_t ubStrideT1)
     {
         LocalTensor<T1> dyLocal = dyQueue_.AllocTensor<T1>();
         LoopModeParams loopParams;
@@ -134,32 +144,6 @@ private:
         dyQueue_.EnQue(dyLocal);
     }
 
-    __aicore__ inline void CopyInGammaVar(bool needCopy, int64_t offset, int64_t curTileALen)
-    {
-        LocalTensor<T2> gammaLocal = gammaQueue_.AllocTensor<T2>();
-        LocalTensor<T3> varLocal = runningVarQueue_.AllocTensor<T3>();
-
-        if (needCopy) {
-            DataCopyExtParams extParam;
-            extParam.blockCount = 1;
-
-            // gamma
-            extParam.blockLen = curTileALen * sizeof(T2);
-            DataCopyPadExtParams<T2> padExtParam;
-            padExtParam.isPad = false;
-            DataCopyPad(gammaLocal, gammaGm_[offset], extParam, padExtParam);
-
-            // runningVar
-            extParam.blockLen = curTileALen * sizeof(T3);
-            DataCopyPadExtParams<T3> padExtParams1;
-            padExtParams1.isPad = false;
-            DataCopyPad(varLocal, runningVarGm_[offset], extParam, padExtParams1);
-        }
-
-        gammaQueue_.EnQue(gammaLocal);
-        runningVarQueue_.EnQue(varLocal);
-    }
-
     __aicore__ inline void Compute(int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len)
     {
         LocalTensor<T1> dy = dyQueue_.DeQue<T1>();
@@ -167,10 +151,10 @@ private:
         LocalTensor<T3> runningVar = runningVarQueue_.DeQue<T3>();
         LocalTensor<T1> dx = dxQueue_.AllocTensor<T1>();
 
-        __local_mem__ T1* dyLocal = (__local_mem__ T1*)dy.GetPhyAddr();
-        __local_mem__ T2* gammaLocal = (__local_mem__ T2*)gamma.GetPhyAddr();
-        __local_mem__ T3* varLocal = (__local_mem__ T3*)runningVar.GetPhyAddr();
-        __local_mem__ T1* dxLocal = (__local_mem__ T1*)dx.GetPhyAddr();
+        __ubuf__ T1* dyLocal = (__ubuf__ T1*)dy.GetPhyAddr();
+        __ubuf__ T2* gammaLocal = (__ubuf__ T2*)gamma.GetPhyAddr();
+        __ubuf__ T3* varLocal = (__ubuf__ T3*)runningVar.GetPhyAddr();
+        __ubuf__ T1* dxLocal = (__ubuf__ T1*)dx.GetPhyAddr();
 
         VFNormalize(dyLocal, gammaLocal, varLocal, dxLocal, curTileB0Len, curTileALen, curTileB1Len);
 
@@ -181,9 +165,9 @@ private:
         runningVarQueue_.FreeTensor<T3>(runningVar);
     }
 
-    __aicore__ inline void VFNormalize(
-        __local_mem__ T1* dyLocal, __local_mem__ T2* gammaLocal, __local_mem__ T3* varLocal, __local_mem__ T1* dxLocal,
-        uint16_t curTileB0Len, uint16_t curTileALen, uint16_t curTileB1Len)
+    __aicore__ inline void VFNormalize(__ubuf__ T1* dyLocal, __ubuf__ T2* gammaLocal, __ubuf__ T3* varLocal,
+                                       __ubuf__ T1* dxLocal, uint16_t curTileB0Len, uint16_t curTileALen,
+                                       uint16_t curTileB1Len)
     {
         __VEC_SCOPE__
         {
@@ -193,7 +177,7 @@ private:
             RegTensor<float> dx;
             RegTensor<float> invstd;
 
-            MaskReg pregMask = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            MaskReg pregMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
             uint16_t loopNum = ops::CeilDiv(curTileB1Len, VL_FP32);
             uint32_t tileBlockALenTmp = static_cast<uint32_t>(tilingData_->tileBlockALen);
@@ -202,7 +186,8 @@ private:
             for (uint16_t i = 0; i < curTileALen; i++) {
                 // loads runningVar  1->64
                 LoadsTensorForDtypeT<T3>(varLocal, runningVar, pregMask, i);
-                CalRstdByHighPrecision(runningVar, invstd, epsilonTmp);
+                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+                NormCommon::ComputeRstdNewtonRaphsonReg(runningVar, invstd, pregRstdAll1, epsilonTmp);
 
                 // load gamma 1->64
                 LoadsTensorForDtypeT<T2>(gammaLocal, gamma, pregMask, i);
@@ -225,8 +210,8 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOutDx(
-        int64_t dxGmOffset, int64_t curTileB0Len, int64_t curTileALen, int64_t curTileB1Len, int64_t ubStrideT1)
+    __aicore__ inline void CopyOutDx(int64_t dxGmOffset, int64_t curTileB0Len, int64_t curTileALen,
+                                     int64_t curTileB1Len, int64_t ubStrideT1)
     {
         LocalTensor<T1> dx = dxQueue_.DeQue<T1>();
         LoopModeParams loopParams;
@@ -242,7 +227,9 @@ private:
         copyInParams.blockLen = curTileB1Len * sizeof(T1);
         copyInParams.srcStride = (tilingData_->tileBlockB1Len - curTileB1Len) * sizeof(T1) / BLOCK_SIZE;
         copyInParams.dstStride = (tilingData_->totalB1Len - curTileB1Len) * sizeof(T1);
-        DataCopyPad<T1, PaddingMode::Normal>(dxGm_[dxGmOffset], dx, copyInParams);
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
+            DataCopyPad<T1, PaddingMode::Normal>(dxGm_[dxGmOffset], dx, copyInParams);
+        }
         ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
         dxQueue_.FreeTensor(dx);
     }

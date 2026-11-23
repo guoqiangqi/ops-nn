@@ -14,44 +14,43 @@ namespace domi {
 using NodeProto = ge::onnx::NodeProto;
 static const int32_t DTYPE_INT8 = 2;
 
-static Status ParseParamsNpuGroupQuant(const Message* op_src, ge::Operator& op_dest) {
-  const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-  if (node == nullptr) {
-    OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-    return FAILED;
-  }
-
-  ge::DataType attrDstType = ge::DT_INT8;
-  for (const auto& attr : node->attribute()) {
-    if (attr.name() == "dst_type") {
-      int32_t iDstType = attr.i();
-      if (iDstType != DTYPE_INT8) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "attr dst_type only support 2(int8)");
+static Status ParseParamsNpuGroupQuant(const Message* op_src, ge::Operator& op_dest)
+{
+    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
+    if (node == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(GetOpName(op_dest).c_str(), "op_src",
+                                                 "the parser received a message that is not a NodeProto; check the "
+                                                 "model format and the parser registration for this node");
         return FAILED;
-      }
-      attrDstType = static_cast<ge::DataType>(iDstType);
     }
-  }
-  op_dest.SetAttr("dst_type", attrDstType);
 
-  return SUCCESS;
+    ge::DataType attrDstType = ge::DT_INT8;
+    for (const auto& attr : node->attribute()) {
+        if (attr.name() == "dst_type") {
+            int32_t iDstType = attr.i();
+            if (iDstType != DTYPE_INT8) {
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    GetOpName(op_dest).c_str(), "dst_type", std::to_string(iDstType).c_str(),
+                    "the value of attr dst_type only supports 2 (DT_INT8) in this parser");
+                return FAILED;
+            }
+            attrDstType = static_cast<ge::DataType>(iDstType);
+        }
+    }
+    op_dest.SetAttr("dst_type", attrDstType);
+
+    return SUCCESS;
 }
 
 // register GroupQuant op info to GE
 REGISTER_CUSTOM_OP("GroupQuant")
     .FrameworkType(ONNX)
-    .OriginOpType({ge::AscendString("npu::1::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::8::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::9::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::10::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::11::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::12::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::13::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::14::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::15::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::16::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::17::NPUGroupQuant"),
-                   ge::AscendString("ai.onnx::18::NPUGroupQuant")})
+    .OriginOpType({ge::AscendString("npu::1::NPUGroupQuant"), ge::AscendString("ai.onnx::8::NPUGroupQuant"),
+                   ge::AscendString("ai.onnx::9::NPUGroupQuant"), ge::AscendString("ai.onnx::10::NPUGroupQuant"),
+                   ge::AscendString("ai.onnx::11::NPUGroupQuant"), ge::AscendString("ai.onnx::12::NPUGroupQuant"),
+                   ge::AscendString("ai.onnx::13::NPUGroupQuant"), ge::AscendString("ai.onnx::14::NPUGroupQuant"),
+                   ge::AscendString("ai.onnx::15::NPUGroupQuant"), ge::AscendString("ai.onnx::16::NPUGroupQuant"),
+                   ge::AscendString("ai.onnx::17::NPUGroupQuant"), ge::AscendString("ai.onnx::18::NPUGroupQuant")})
     .ParseParamsFn(ParseParamsNpuGroupQuant)
     .ImplyType(ImplyType::TVM);
-}  // namespace domi
+} // namespace domi

@@ -12,30 +12,58 @@
  * \file quant_batch_matmul_v3.cpp
  * \brief
  */
+
+#include "../../inc/macro.h"
+
 #include "quant_batch_matmul_v3_tiling_data.h"
 #include "qbmm_cube_on_the_fly.h"
 #include "qbmm_cube_on_the_fly_al1_full_load.h"
 #include "quant_batch_matmul_v3_apt_tiling_key.h"
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
 #include "qbmm_cube_on_the_fly_bl1_full_load.h"
 #include "qbmm_cube_on_the_fly_abl1_full_load.h"
 #include "qbmm_cube_on_the_fly_iterbatch.h"
+#include "quant_batch_matmul_v3_pergroup.h"
 #endif
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
 #include "qbmm_mix_online_dynamic.h"
 #include "qbmm_mix_online_dynamic_al1_full_load.h"
 #include "qbmm_mix_pertile_cmct.h"
 #endif
-#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
-#include "qbmm_mx_basic_api_cmct.h"
-#else
-#include "qbmm_cube_basic_api_cmct.h"
-#endif
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
 #else
 #include "kernel_operator.h"
+#endif
+
+#ifndef FORMAT_FRACTAL_NZ
+#define FORMAT_FRACTAL_NZ
+#endif
+
+#if defined(DT_HIFLOAT4) && defined(DT_HIFLOAT4_SCALE)
+#define QBMMV3_IS_HIF4_DTYPE_TPL \
+    (ORIG_DTYPE_X1 == DT_HIFLOAT4 && ORIG_DTYPE_X2 == DT_HIFLOAT4 && ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
+#else
+#define QBMMV3_IS_HIF4_DTYPE_TPL false
+#endif
+
+#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0 || QBMMV3_IS_HIF4_DTYPE_TPL)
+#include "qbmm_mx_basic_api_cmct.h"
+#else
+#include "qbmm_cube_basic_api_cmct.h"
+#endif
+
+#if IS_BLAZE
+#include "tensor_api/tensor.h"
+#include "qbmm_cube_tensor_api_blaze.h"
+#include "qbmm_mix_tensor_api_blaze.h"
+#include "qbmm_pertensor_streamk_tensor_api_blaze.h"
+#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_IS_HIF4_DTYPE_TPL
+#include "qbmm_mx_tensor_api_blaze.h"
+#include "qbmm_mx_l0c_pingpong.h"
+#include "qbmm_mx_streamk_tensor_api_blaze.h"
+#endif
 #endif
 
 #ifdef IS_A4W4I
@@ -59,7 +87,7 @@
 #endif
 
 // supportMmad平台ORIG_DTYPE_X1可以int8/int4, DTYPE_BIAS都是int32_t
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
 #undef DTYPE_BIAS
 #define DTYPE_BIAS int32_t
 #endif
@@ -80,24 +108,24 @@
 using namespace AscendC;
 using namespace matmul;
 
-#ifndef FORMAT_FRACTAL_NZ
-#define FORMAT_FRACTAL_NZ
-#endif
-
 #if (defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && defined(FORMAT_X2))
-#define IS_MX                                                                                                     \
-    ((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X1 == DT_FLOAT4_E2M1) && \
-     (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X2 == DT_FLOAT4_E2M1) && \
-     ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
+#define IS_MX                                                                                                      \
+    (((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X1 == DT_FLOAT4_E2M1) && \
+      (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X2 == DT_FLOAT4_E2M1) && \
+      ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) ||                                                                       \
+     QBMMV3_IS_HIF4_DTYPE_TPL)
 #else
 #define IS_MX false
 #endif
 
+// Match host tiling SetFormat(): valid non-FRACTAL_NZ inputs use the ND path.
+// Dense graph inputs may retain NCHW; checking FORMAT_ND alone can exclude
+// valid tiling keys or skip kernel execution.
 #if defined(ORIG_DTYPE_SCALE)
 #define CUBE_TEMPLATE_ND                                                                              \
     (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64 || ORIG_DTYPE_SCALE == DT_FLOAT || \
      ORIG_DTYPE_SCALE == DT_BF16) &&                                                                  \
-        FORMAT_X2 == FORMAT_ND
+        FORMAT_X2 != FORMAT_FRACTAL_NZ
 #else
 #define CUBE_TEMPLATE_ND false
 #endif
@@ -133,17 +161,64 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 #define DTYPE_X2 AscendC::int4b_t
 #endif
 
-#define QUANT_BMMV3_IMPL_CLASS(formatX1, formatX2, formatY, transposeX1, transposeX2, templateClass, ...)            \
-    do {                                                                                                             \
-        templateClass<                                                                                               \
-            DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_PERTOKEN_SCALE, DTYPE_Y, formatX1, formatX2, formatY, \
-            transposeX1, transposeX2, DTYPE_LOC_LOCAL, __VA_ARGS__>                                                  \
-            op;                                                                                                      \
-        op.Init(x1, x2, scale, offset, bias, pertokenScale, y, user1, &tilingData, &tPipe);                          \
-        op.Process();                                                                                                \
+#define QUANT_BMMV3_IMPL_CLASS(formatX1, formatX2, formatY, transposeX1, transposeX2, templateClass, ...)             \
+    do {                                                                                                              \
+        templateClass<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_PERTOKEN_SCALE, DTYPE_Y, formatX1, formatX2, \
+                      formatY, transposeX1, transposeX2, DTYPE_LOC_LOCAL, __VA_ARGS__>                                \
+            op;                                                                                                       \
+        op.Init(x1, x2, scale, offset, bias, pertokenScale, y, user1, &tilingData, &tPipe);                           \
+        op.Process();                                                                                                 \
     } while (0)
 
-#if defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0
+#if defined(ORIG_DTYPE_SCALE) && IS_BLAZE && ((ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_IS_HIF4_DTYPE_TPL)
+#define QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                               \
+    do {                                                                                                       \
+        if ASCEND_IS_AIC {                                                                                     \
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling); \
+            QbmmMxTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>(       \
+                x1, x2, scale, bias, pertokenScale, y, &tilingData);                                           \
+        }                                                                                                      \
+    } while (0)
+
+#define QUANT_BMMV3_MX_WITHOUT_BATCH_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                       \
+    do {                                                                                                             \
+        if ASCEND_IS_AIC {                                                                                           \
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData,   \
+                                        tiling);                                                                     \
+            QbmmMxWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>( \
+                x1, x2, scale, bias, pertokenScale, y, &tilingData);                                                 \
+        }                                                                                                            \
+    } while (0)
+
+#define QUANT_BMMV3_MX_L0C_PINGPONG_WITHOUT_BATCH_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)              \
+    do {                                                                                                           \
+        if ASCEND_IS_AIC {                                                                                         \
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData, \
+                                        tiling);                                                                   \
+            QbmmMxL0CPingpongWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout,   \
+                                                         fullLoadMode>(x1, x2, scale, bias, pertokenScale, y,      \
+                                                                       &tilingData);                               \
+        }                                                                                                          \
+    } while (0)
+
+#define QUANT_BMMV3_MX_L0C_PINGPONG_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                             \
+    do {                                                                                                            \
+        if ASCEND_IS_AIC {                                                                                          \
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);      \
+            QbmmMxL0CPingpongTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>( \
+                x1, x2, scale, bias, pertokenScale, y, &tilingData);                                                \
+        }                                                                                                           \
+    } while (0)
+
+#define QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                          \
+    do {                                                                                                          \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling); \
+        QbmmMxStreamKBasicApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>(        \
+            x1, x2, scale, bias, pertokenScale, y, user1, &tilingData);                                           \
+    } while (0)
+#endif
+
+#if defined(ORIG_DTYPE_SCALE) && ((ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_IS_HIF4_DTYPE_TPL)
 #define QUANT_BMMV3_MX_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                                \
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
@@ -154,22 +229,134 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if CUBE_TEMPLATE_ND
-#define QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                               \
+#if IS_BLAZE
+#define QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                              \
+    do {                                                                                                             \
+        if ASCEND_IS_AIC {                                                                                           \
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);       \
+            QbmmCubeTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, \
+                                    fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, &tilingData);               \
+        }                                                                                                            \
+    } while (0)
+#define QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                  \
+    do {                                                                                                               \
+        if ASCEND_IS_AIC {                                                                                             \
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData,     \
+                                        tiling);                                                                       \
+            QbmmCubeWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout,         \
+                                                bLayout, cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, \
+                                                                                &tilingData);                          \
+        }                                                                                                              \
+    } while (0)
+#define QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                          \
     do {                                                                                                        \
-        if ASCEND_IS_AIC {                                                                                      \
-            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);  \
-            QbmmCubeBasicApiKernel<                                                                             \
-                DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>( \
-                x1, x2, scale, bias, pertokenScale, y, &tilingData);                                            \
-        }                                                                                                       \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);      \
+        QbmmMixTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, \
+                               fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, &tilingData);               \
+    } while (0)
+#define QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                   \
+    do {                                                                                                               \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData,         \
+                                    tiling);                                                                           \
+        QbmmMixWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout,     \
+                                           cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, &tilingData); \
+    } while (0)
+
+// Non-MX per-tensor StreamK template dtype combinations are selected by
+// SUPPORT_NON_MX_STREAMK_TILING_KEY in quant_batch_matmul_v3_apt_tiling_key.h.
+#define QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                     \
+    do {                                                                                                            \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling);   \
+        QbmmPertensorStreamKTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, \
+                                            cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, user1,    \
+                                                                   &tilingData);                                    \
     } while (0)
 #endif
 
-template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BIASMODE, int TPL_KERNELTYPE>
-UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR offset, GM_ADDR bias, GM_ADDR pertokenScale, GM_ADDR y,
-    GM_ADDR workSpace, GM_ADDR tiling)
+// ASCEND_IS_NOT_AIV 等价于 (分离架构ASCEND_IS_AIC OR 耦合架构)
+#if CUBE_TEMPLATE_ND
+#define QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                                   \
+    do {                                                                                                            \
+        if ASCEND_IS_NOT_AIV {                                                                                      \
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);      \
+            QbmmCubeBasicApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, \
+                                   fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, &tilingData);               \
+        }                                                                                                           \
+    } while (0)
+#endif
+
+#if IS_BLAZE
+template <int TPL_TRANS>
+struct QbmmV3TeALayout;
+template <>
+struct QbmmV3TeALayout<0> {
+    using Type = asc::te::nd_ext_layout_ptn;
+};
+template <>
+struct QbmmV3TeALayout<1> {
+    using Type = asc::te::dn_ext_layout_ptn;
+};
+
+template <int TPL_TRANS>
+struct QbmmV3TeBLayoutNd;
+template <>
+struct QbmmV3TeBLayoutNd<0> {
+    using Type = asc::te::nd_ext_layout_ptn;
+};
+template <>
+struct QbmmV3TeBLayoutNd<1> {
+    using Type = asc::te::dn_ext_layout_ptn;
+};
+
+template <int TPL_TRANS>
+struct QbmmV3TeBLayoutNz;
+template <>
+struct QbmmV3TeBLayoutNz<0> {
+    using Type = asc::te::nz_layout_ptn;
+};
+template <>
+struct QbmmV3TeBLayoutNz<1> {
+    using Type = asc::te::zn_layout_ptn;
+};
+#endif
+
+template <int TPL_TRANS>
+struct QbmmV3CmctALayout;
+template <>
+struct QbmmV3CmctALayout<0> {
+    using Type = Cmct::Gemm::layout::RowMajor;
+};
+template <>
+struct QbmmV3CmctALayout<1> {
+    using Type = Cmct::Gemm::layout::ColumnMajor;
+};
+
+template <int TPL_TRANS>
+struct QbmmV3CmctBLayoutNd;
+template <>
+struct QbmmV3CmctBLayoutNd<0> {
+    using Type = Cmct::Gemm::layout::RowMajor;
+};
+template <>
+struct QbmmV3CmctBLayoutNd<1> {
+    using Type = Cmct::Gemm::layout::ColumnMajor;
+};
+
+template <int TPL_TRANS>
+struct QbmmV3CmctBLayoutNz;
+template <>
+struct QbmmV3CmctBLayoutNz<0> {
+    using Type = Cmct::Gemm::layout::Nz;
+};
+template <>
+struct QbmmV3CmctBLayoutNz<1> {
+    using Type = Cmct::Gemm::layout::Zn;
+};
+
+template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BATCHMODE, int TPL_KERNELTYPE, int TPL_APILEVEL>
+UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR offset,
+                                                           GM_ADDR bias, GM_ADDR pertokenScale, GM_ADDR y,
+                                                           GM_ADDR workSpace, GM_ADDR tiling)
 {
     if (workSpace == nullptr) {
         return;
@@ -181,6 +368,16 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
     }
 
     REGISTER_NONE_TILING;
+    constexpr bool transA = static_cast<bool>(TPL_ATRANS);
+    constexpr bool transB = static_cast<bool>(TPL_BTRANS);
+#if IS_BLAZE
+    using TeALayout = typename QbmmV3TeALayout<TPL_ATRANS>::Type;
+    using TeBLayoutNd = typename QbmmV3TeBLayoutNd<TPL_BTRANS>::Type;
+    using TeBLayoutNz = typename QbmmV3TeBLayoutNz<TPL_BTRANS>::Type;
+#endif
+    using CmctALayout = typename QbmmV3CmctALayout<TPL_ATRANS>::Type;
+    using CmctBLayoutNd = typename QbmmV3CmctBLayoutNd<TPL_BTRANS>::Type;
+    using CmctBLayoutNz = typename QbmmV3CmctBLayoutNz<TPL_BTRANS>::Type;
 
 #ifdef IS_A4W4I
 #if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
@@ -208,232 +405,349 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 #endif
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
-    if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {         // Bias Mode = 0;
-        if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 2;
+#if SUPPORT_MIX_TILING_KEY
+#if FORMAT_X2 != FORMAT_FRACTAL_NZ
+    using TeBLayout = TeBLayoutNd;
+#else
+    using TeBLayout = TeBLayoutNz;
+#endif
+    if constexpr (TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+        if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI) {
+            if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH) {
+                QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn,
+                                                                    0);
+            } else if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {
+                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn, 0);
+            }
+        } else if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
+            if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH) {
+                QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn,
+                                                                    Blaze::Gemm::A_FULL_LOAD_MODE);
+            } else if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {
+                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn,
+                                                      Blaze::Gemm::A_FULL_LOAD_MODE);
+            }
+        }
+    }
+#endif
+    if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH && TPL_APILEVEL == TPL_API_LEVEL_HIGH) { // Batch Mode = WITH_BATCH;
+        if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI) {                     // Kernel Type = 2;
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-            QUANT_BMMV3_IMPL_CLASS(
-                format_x1, format_x2, format_y, static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS),
-                QuantBatchMatmulV3::QuantBmmPertokenRegbaseKernel, QuantBatchMatmulV3::QuantBmmAswBlock,
-                MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
+            QUANT_BMMV3_IMPL_CLASS(format_x1, format_x2, format_y, transA, transB,
+                                   QuantBatchMatmulV3::QuantBmmPertokenRegbaseKernel,
+                                   QuantBatchMatmulV3::QuantBmmAswBlock, MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
         }
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 3;
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-            QUANT_BMMV3_IMPL_CLASS(
-                format_x1, format_x2, format_y, static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS),
-                QuantBatchMatmulV3::QuantBmmPertokenAL1FullLoad, QuantBatchMatmulV3::QuantBmmAswBlock,
-                MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
+            QUANT_BMMV3_IMPL_CLASS(format_x1, format_x2, format_y, transA, transB,
+                                   QuantBatchMatmulV3::QuantBmmPertokenAL1FullLoad,
+                                   QuantBatchMatmulV3::QuantBmmAswBlock, MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
         }
     }
 #endif
 
-    if constexpr (DequantBmm::IsMxType<DTYPE_SCALE>()) {
-#if IS_MX
-#if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
-            if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::Nz, Cmct::Gemm::layout::RowMajorAlign, 0);
-            } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::Zn, Cmct::Gemm::layout::RowMajorAlign, 0);
-            } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::Nz, Cmct::Gemm::layout::RowMajorAlign, 0);
-            } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::Zn, Cmct::Gemm::layout::RowMajorAlign, 0);
-            }
-        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
-            if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::Nz, Cmct::Gemm::layout::RowMajorAlign,
-                    Cmct::Gemm::A_FULL_LOAD_MODE);
-            } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::Zn, Cmct::Gemm::layout::RowMajorAlign,
-                    Cmct::Gemm::A_FULL_LOAD_MODE);
-            } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::Nz, Cmct::Gemm::layout::RowMajorAlign,
-                    Cmct::Gemm::A_FULL_LOAD_MODE);
-            } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::Zn, Cmct::Gemm::layout::RowMajorAlign,
-                    Cmct::Gemm::A_FULL_LOAD_MODE);
-            }
-        }
-#else
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
-            if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign, 0);
-            } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign,
-                    0);
-            } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
-                    0);
-            } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign,
-                    0);
-            }
-        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
-            if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
-                    Cmct::Gemm::A_FULL_LOAD_MODE);
-            } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign,
-                    Cmct::Gemm::A_FULL_LOAD_MODE);
-            } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
-                    Cmct::Gemm::A_FULL_LOAD_MODE);
-            } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
-                QUANT_BMMV3_MX_CMCT_IMPL_CLASS(
-                    Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign,
-                    Cmct::Gemm::A_FULL_LOAD_MODE);
-            }
+#if QBMMV3_IS_HIF4_DTYPE_TPL && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    if constexpr (DequantBmm::IsHif4Type<DTYPE_X1, DTYPE_SCALE>()) {
+        // hif4: 9201 ASW/StreamK 均走 Blaze（BASIC 仅兜底 tensorapi 不可用）；
+        //       9202 仅 StreamK 走 Blaze，其余 ASW 走 CMCT
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201) && IS_BLAZE
+        if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_WITHOUT_BATCH_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
+        } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH &&
+                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_WITHOUT_BATCH_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn,
+                                                          Blaze::Gemm::A_FULL_LOAD_MODE);
+        } else if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
         }
 #endif
+        // 9202 ASW / 9201 tensorapi fallback
+        if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+            QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign, 0);
+        } else if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH &&
+                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+            QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign,
+                                           Cmct::Gemm::A_FULL_LOAD_MODE);
+        }
+#if IS_BLAZE
+        if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            // hif4 streamk: 9201/9202 均走 Blaze
+            QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
+        }
+#endif
+    } else
+#endif
+
+        if constexpr (DequantBmm::IsMxType<DTYPE_SCALE>()) {
+#if IS_MX
+#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) && IS_BLAZE
+#if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+        using MxTeBLayout = TeBLayoutNz;
+#else
+        using MxTeBLayout = TeBLayoutNd;
+#endif
+        if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_WITHOUT_BATCH_BLAZE_IMPL_CLASS(TeALayout, MxTeBLayout, asc::te::nd_ext_layout_ptn, 0);
+        } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH &&
+                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_WITHOUT_BATCH_BLAZE_IMPL_CLASS(TeALayout, MxTeBLayout, asc::te::nd_ext_layout_ptn,
+                                                          Blaze::Gemm::A_FULL_LOAD_MODE);
+        } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH &&
+                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_L0C_PINGPONG_WITHOUT_BATCH_IMPL_CLASS(TeALayout, MxTeBLayout, asc::te::nd_ext_layout_ptn, 0);
+        } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH &&
+                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_L0C_PINGPONG_WITHOUT_BATCH_IMPL_CLASS(TeALayout, MxTeBLayout, asc::te::nd_ext_layout_ptn,
+                                                                 Blaze::Gemm::A_FULL_LOAD_MODE);
+        } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH &&
+                             TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS(TeALayout, MxTeBLayout, asc::te::nd_ext_layout_ptn, 0);
+        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(TeALayout, MxTeBLayout, asc::te::nd_ext_layout_ptn, 0);
+        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_L0C_PINGPONG_IMPL_CLASS(TeALayout, MxTeBLayout, asc::te::nd_ext_layout_ptn, 0);
+        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_L0C_PINGPONG_IMPL_CLASS(TeALayout, MxTeBLayout, asc::te::nd_ext_layout_ptn,
+                                                   Blaze::Gemm::A_FULL_LOAD_MODE);
+        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(TeALayout, MxTeBLayout, asc::te::nd_ext_layout_ptn,
+                                            Blaze::Gemm::A_FULL_LOAD_MODE);
+        }
+#endif
+#if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+        using MxCmctBLayout = CmctBLayoutNz;
+#else
+        using MxCmctBLayout = CmctBLayoutNd;
+#endif
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+            QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, MxCmctBLayout, Cmct::Gemm::layout::RowMajorAlign, 0);
+        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+            QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, MxCmctBLayout, Cmct::Gemm::layout::RowMajorAlign,
+                                           Cmct::Gemm::A_FULL_LOAD_MODE);
+        }
 #endif
     } else {
-        if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) { // Bias Mode = 0
-#if CUBE_TEMPLATE_ND && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
-                if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
-                        0);
-                } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
-                        Cmct::Gemm::layout::RowMajorAlign, 0);
-                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor,
-                        Cmct::Gemm::layout::RowMajorAlign, 0);
-                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor,
-                        Cmct::Gemm::layout::RowMajorAlign, 0);
-                }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && IS_BLAZE && \
+    SUPPORT_NON_MX_STREAMK_TILING_KEY
+        // Non-MX per-tensor StreamK uses the no-batch tiling key; keep it outside the legacy with-batch dispatch.
+        if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+#if CUBE_TEMPLATE_ND
+            QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
+#elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+            QUANT_BMMV3_PERTENSOR_STREAMK_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
+#endif
+        }
+#endif
+#if IS_BLAZE
+        if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+#if CUBE_TEMPLATE_ND
+            QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
+#elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+            QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
+#endif
+        } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH &&
+                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+#if CUBE_TEMPLATE_ND
+            QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn,
+                                                                 Blaze::Gemm::A_FULL_LOAD_MODE);
+#elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+            QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn,
+                                                                 Blaze::Gemm::A_FULL_LOAD_MODE);
+#endif
+        }
+#endif
+        if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) { // Batch Mode = WITH_BATCH
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#if CUBE_TEMPLATE_ND
+#if IS_BLAZE
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
+                          TPL_APILEVEL == TPL_API_LEVEL_BLAZE) { // Kernel Type = 0;
+                QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
             }
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 1;
-                if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign,
-                        Cmct::Gemm::A_FULL_LOAD_MODE);
-                } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor,
-                        Cmct::Gemm::layout::RowMajorAlign, Cmct::Gemm::A_FULL_LOAD_MODE);
-                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor,
-                        Cmct::Gemm::layout::RowMajorAlign, Cmct::Gemm::A_FULL_LOAD_MODE);
-                } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
-                    QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(
-                        Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor,
-                        Cmct::Gemm::layout::RowMajorAlign, Cmct::Gemm::A_FULL_LOAD_MODE);
-                }
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                          TPL_APILEVEL == TPL_API_LEVEL_BLAZE) { // Kernel Type = 1;
+                QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn,
+                                                       Blaze::Gemm::A_FULL_LOAD_MODE);
             }
-#else
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
+#endif
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
+                          TPL_APILEVEL == TPL_API_LEVEL_BASIC) { // Kernel Type = 0;
+                QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign, 0);
+            }
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                          TPL_APILEVEL == TPL_API_LEVEL_BASIC) { // Kernel Type = 1;
+                QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign,
+                                                 Cmct::Gemm::A_FULL_LOAD_MODE);
+            }
+#elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+#if IS_BLAZE
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+                QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
+            }
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                          TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+                QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn,
+                                                       Blaze::Gemm::A_FULL_LOAD_MODE);
+            }
+#endif
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
                 GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-                MatMulASWKernel<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                    static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS)>
+                MatMulASWKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
+                                transA, transB>
                     op;
                 op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
                 op.Process();
             }
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 1;
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                          TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
                 GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-                QuantBatchMatmulV3::MatmulAswKernelAL1FullLoad<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                    static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS)>
+                QuantBatchMatmulV3::MatmulAswKernelAL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y,
+                                                               format_x1, format_x2, format_y, transA, transB>
                     op;
                 op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
                 op.Process();
             }
+#endif
 #endif
         }
     }
 #define QBMM_QUANT_GB_IMPL_CLASS(xLayout, wLayout, yLayout)                                                           \
     do {                                                                                                              \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);            \
-        QbmmCmctPertileKernel<                                                                                        \
-            DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_SCALE, float, DTYPE_Y, xLayout, wLayout, yLayout, DTYPE_LOC_LOCAL>( \
-            x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);                                       \
+        QbmmCmctPertileKernel<DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_SCALE, float, DTYPE_Y, xLayout, wLayout, yLayout, \
+                              DTYPE_LOC_LOCAL>(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData);            \
     } while (0)
 
 #if SUPPORT_PERTILE
-    if constexpr (
-        TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE &&
-        TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_CUSTOM_MM) { // Bias Mode = 0; Kernel Type = 4;
-        if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-            QBMM_QUANT_GB_IMPL_CLASS(
-                Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign);
-        }
-        if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-            QBMM_QUANT_GB_IMPL_CLASS(
-                Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign);
-        }
-        if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-            QBMM_QUANT_GB_IMPL_CLASS(
-                Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign);
-        }
-        if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
-            QBMM_QUANT_GB_IMPL_CLASS(
-                Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign);
-        }
+    if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_CUSTOM_MM &&
+                  TPL_APILEVEL == TPL_API_LEVEL_BASIC) { // Batch Mode = WITH_BATCH; Kernel Type = 4;
+#if defined(FORMAT_X2) && (FORMAT_X2 == FORMAT_FRACTAL_NZ)
+        // WeightNz: B in Fractal NZ format. B layout is Nz(non-transB)/Zn(transB).
+        // Note: only transA=False is supported (guarded by host tiling IsCapable !transA check);
+        // A/B layouts are selected by TPL_ATRANS/TPL_BTRANS aliases for TilingKey compile-time enum completeness.
+        QBMM_QUANT_GB_IMPL_CLASS(CmctALayout, CmctBLayoutNz, Cmct::Gemm::layout::RowMajorAlign);
+#else
+        QBMM_QUANT_GB_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign);
+#endif
     }
 #endif
 
-// supportMmadS8S4平台独有模板
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI) {
+/*
+ * 纯cube场景
+ * IS_BLAZE && WEIGHT_ND  -> 3510(blaze asw/al1)       FIXED_POINT_ONLY_CUBE_TO_L0C(none)
+ * IS_BLAZE && WEIGHT_NZ  -> 3510(blaze asw/al1)       FIXED_POINT_ONLY_CUBE_TO_L0C(none)
+ * !IS_BLAZE && WEIGHT_ND -> 3510(cmct asw/al1)        FIXED_POINT_ONLY_CUBE_TO_L0C(cmct asw/al1/bl1; highapi iterbatch)
+ * !IS_BLAZE && WEIGHT_NZ -> 3510(highapi asw/al1)     FIXED_POINT_ONLY_CUBE_TO_L0C(highapi asw/al1/bl1/abl1/iterbatch)
+ */
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+    // high api iterbatch
+    if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_BMMAPI && TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
+                                                format_x2, format_y, transA, transB, MM_CFG_MULTI_BATCH>
+            op;
+        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
+        op.Process();
+    }
+    if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT &&
+                  TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1,
+                                                format_x2, format_y, transA, transB, MM_CFG_MULTI_BATCH_NO_BATCH_OUT>
+            op;
+        op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
+        op.Process();
+    }
+
+    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<DTYPE_X2, transB, Cmct::Gemm::NONE_FULL_LOAD_MODE>(
+            x1, x2, scale, bias, y, tilingData, &tPipe);
+    }
+    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<DTYPE_X2, transB, Cmct::Gemm::A_FULL_LOAD_MODE>(
+            x1, x2, scale, bias, y, tilingData, &tPipe);
+    }
+    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_BFULL && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<DTYPE_X2, transB, Cmct::Gemm::B_FULL_LOAD_MODE>(
+            x1, x2, scale, bias, y, tilingData, &tPipe);
+    }
+
+    if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {
+#if CUBE_TEMPLATE_ND && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT8) && \
+    ORIG_DTYPE_X1 == DT_INT8 && ORIG_DTYPE_X2 == DT_INT8
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BASIC) { // Kernel Type = 0;
+            QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign, 0);
+        }
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BASIC) { // Kernel Type = 1;
+            QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign,
+                                             Cmct::Gemm::A_FULL_LOAD_MODE);
+        }
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+            QUANT_BMMV3_CUBE_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign,
+                                             Cmct::Gemm::B_FULL_LOAD_MODE);
+        }
+#else
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_HIGH) { // Kernel Type = 0;
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-            QuantBatchMatmulV3::MatmulAswKernelABL1FullLoad<
-                DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS)>
+            MatMulASWKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
+                            transA, transB>
                 op;
             op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
             op.Process();
         }
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_BMMAPI) {
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_HIGH) { // Kernel Type = 1;
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-            QuantBatchMatmulV3::QbmmIterBatchKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS), MM_CFG_MULTI_BATCH>
+            QuantBatchMatmulV3::MatmulAswKernelAL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y,
+                                                           format_x1, format_x2, format_y, transA, transB>
                 op;
             op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
             op.Process();
         }
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT) {
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-            QuantBatchMatmulV3::QbmmIterBatchKernel<
-                DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS), MM_CFG_MULTI_BATCH_NO_BATCH_OUT>
+            QuantBatchMatmulV3::MatmulAswKernelABL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y,
+                                                            format_x1, format_x2, format_y, transA, transB>
                 op;
             op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
             op.Process();
         }
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI) {
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-            QuantBatchMatmulV3::MatmulAswKernelBL1FullLoad<
-                DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS)>
+            QuantBatchMatmulV3::MatmulAswKernelBL1FullLoad<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y,
+                                                           format_x1, format_x2, format_y, transA, transB>
                 op;
             op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
             op.Process();
         }
+#endif
     }
 #endif
 }

@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>     |     ×    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -21,7 +21,7 @@
   out_{i} = gradOutput_{i} \times gradSelf_{i}
   $$
 
-  其中 gradSelf 的计算公式为
+  其中gradSelf的计算公式为
 
   $$
   gradSelf_{i} = \begin{cases}
@@ -30,6 +30,9 @@
   1, & self_{i} \ge 3
   \end{cases}
   $$
+
+  对于非有限值，算子按比较、选择和乘法运算执行：`self`为NaN时，两次比较结果均为false，`gradSelf`取1；
+  当`gradOutput`为正负Inf且`gradSelf`为0时，输出遵循IEEE 754乘法语义，结果为NaN。
 
 ## 参数说明
 
@@ -51,33 +54,34 @@
   <tbody>
     <tr>
       <td>gradOutput</td>
-      <td>表示输入张量，公式中的输入gradOutput。</td>
-      <td>-</td>
+      <td>输入</td>
+      <td>支持空Tensor。表示输入张量，公式中的输入gradOutput。shape需要与self、out相同，数据类型需要与self、out相同。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC</td>
     </tr>
     <tr>
       <td>self</td>
       <td>输入</td>
-      <td><ul><li>输入数据。公式中的self。</li><li>支持空Tensor。</li><li>shape需要与gradOutput、out相同。</li></ul></td>
+      <td>支持空Tensor。输入数据。公式中的self。shape需要与gradOutput、out相同，数据类型需要与gradOutput、out相同。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC</td>
     </tr>
     <tr>
       <td>out</td>
       <td>输出</td>
-      <td>表示输出张量，公式中的out。</td>
+      <td>支持空Tensor。表示输出张量，公式中的out。shape需要与gradOutput、self相同，数据类型需要与gradOutput、self相同。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC</td>
     </tr>
     </tbody>
   </table>
-  
-   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
+
+   - <term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
 
 ## 约束说明
 
-无
+- `gradOutput`、`self`、`out`的shape维度不超过8维。
+- `gradOutput`、`self`、`out`的数据格式需保持一致，支持ND、NCHW、NHWC。
 
 ## 调用说明
 

@@ -19,16 +19,13 @@
 using namespace AscendC;
 using namespace DynamicQuantUpdateScatterV2NDOpt;
 
-extern "C" __global__ __aicore__ void dynamic_quant_update_scatter_v2(
-    GM_ADDR x, GM_ADDR indices, GM_ADDR var, GM_ADDR varScale, GM_ADDR varOffset, GM_ADDR varOut, GM_ADDR varScaleOut,
-    GM_ADDR varOffsetOut, GM_ADDR workSpace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void dynamic_quant_update_scatter_v2(GM_ADDR x, GM_ADDR indices, GM_ADDR var,
+                                                                      GM_ADDR varScale, GM_ADDR varOffset,
+                                                                      GM_ADDR varOut, GM_ADDR varScaleOut,
+                                                                      GM_ADDR varOffsetOut, GM_ADDR workSpace,
+                                                                      GM_ADDR tiling)
 {
     if (x == nullptr || indices == nullptr || var == nullptr || varScale == nullptr || varOffset == nullptr) {
-        return;
-    }
-
-    GM_ADDR user1 = GetUserWorkspace(workSpace);
-    if (user1 == nullptr) {
         return;
     }
 
@@ -39,11 +36,11 @@ extern "C" __global__ __aicore__ void dynamic_quant_update_scatter_v2(
     TPipe pipe;
     if (TILING_KEY_IS(0) || TILING_KEY_IS(1)) {
         DynamicQuantUpdateScatterV2<DTYPE_X, DTYPE_VAR> op(&pipe);
-        op.Init(x, indices, var, varScale, varOffset, workSpace, &tilingData);
+        op.Init(x, indices, var, varScale, varOffset, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2) || TILING_KEY_IS(3)) {
         DynamicQuantUpdateScatterV2DbOpt<DTYPE_X, DTYPE_VAR> op(&pipe);
-        op.Init(x, indices, var, varScale, varOffset, workSpace, &tilingData);
+        op.Init(x, indices, var, varScale, varOffset, &tilingData);
         op.Process();
     } else {
     }

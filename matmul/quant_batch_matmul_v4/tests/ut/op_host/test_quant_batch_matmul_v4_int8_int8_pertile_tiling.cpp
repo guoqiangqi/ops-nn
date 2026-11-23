@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <gtest/gtest.h>
@@ -20,7 +19,7 @@
 #include "log/log.h"
 
 #include "op_host/tiling_templates_registry.h"
-#include "../../../../common/op_host/op_tiling/tiling_type.h"
+#include "../../../../common/op_host/op_tiling/tiling_type_mm.h"
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -29,7 +28,7 @@
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v4_tiling.h"
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
-#include "../../../../common/op_host/math_util.h"
+#include "../../../../common/op_host/math_util_nn.h"
 #include "ut_string_utils.h"
 
 using namespace ut_str;
@@ -56,7 +55,8 @@ static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
     std::vector<QuantBatchMatmulV4TilingTestParam> params;
     const std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     const std::string casePath(
-        rootPath + "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_int8_int8_pertile_tiling.csv");
+        rootPath +
+        "matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_int8_int8_pertile_tiling.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
         std::cout << "cannot open case file " << casePath << ", maybe not exist" << std::endl;
@@ -234,8 +234,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
                                 "cube_core_cnt": aicNum,
                                 "vector_core_cnt": aivNum,
                                 "core_type_list": "CubeCore,VectorCore",
-                                "socVersion" : "Ascend950",
-                                "NpuArch" : "3510"
+                                "npuArch" : "dav3510"
                             }})";
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -248,6 +247,8 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
     // 6为替换原aivNum字符串的长度，配置vector_core_cnt
     compileInfoStr = compileInfoStr.replace(compileInfoStr.find("aivNum"), 6, to_string(aivNum));
     GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
+    socVersion.clear();
+    socVersion["NpuArch"] = "3510";
     aicoreSpec["cube_freq"] = "1650";
 
     // platform info
@@ -271,9 +272,8 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(10, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes(
-                          {&x1Shape, &x2Shape, hasBias ? &biasShape : nullptr, &x1ScaleShape, &x2ScaleShape, nullptr,
-                           nullptr, nullptr, nullptr, nullptr})
+                      .InputShapes({&x1Shape, &x2Shape, hasBias ? &biasShape : nullptr, &x1ScaleShape, &x2ScaleShape,
+                                    nullptr, nullptr, nullptr, nullptr, nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -288,12 +288,11 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
                       .NodeInputTd(8, yOffsetDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(9, x2TableDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
-                           {"compute_type", Ops::NN::AnyValue::CreateFrom<bool>(groupSize)},
-                           {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
-                           {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
-                           {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
+                                  {"compute_type", Ops::NN::AnyValue::CreateFrom<bool>(groupSize)},
+                                  {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)

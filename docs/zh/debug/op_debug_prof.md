@@ -8,13 +8,13 @@
 
 * **plog获取**
 
-   程序执行结束后，默认可在"$HOME/ascendc/log"下查看，host日志文件存储路径如下：
+   程序执行结束后，默认可在"$HOME/ascend/log/debug/plog"下查看，host日志文件存储路径如下：
 
    ```bash
    $HOME/ascend/log/debug/plog/plog-pid_*.log
    ```
 
-   开启环境变量ASCEND_SLOG_PRINT_TO_STDOUT可以将log日志直接打屏显示(1:开启打屏，0：关闭打屏)，配置示例如下：
+   开启环境变量ASCEND_SLOG_PRINT_TO_STDOUT可以将log日志直接打屏显示(1：开启打屏，0：关闭打屏)，配置示例如下：
 
    ```bash
    export ASCEND_SLOG_PRINT_TO_STDOUT=1
@@ -23,17 +23,17 @@
    日志相关介绍参见[《日志参考》](https://hiascend.com/document/redirect/CannCommunitylogref)，环境变量介绍参见[《环境变量参考》](https://hiascend.com/document/redirect/CannCommunityEnvRef)。
 
 * **aclnn异常错误信息获取**
-   
-   通过aclGetRecentErrMsg接口（参见[《acl API（C）》](https://hiascend.com/document/redirect/CannCommunityCppApi)）获取aclnn接口调用过程中的异常信息，使用方法如下：
 
-   ```bash
-   printf(aclGetRecentErrMsg());
+   通过aclGetRecentErrMsg接口（参见[《Runtime运行时API》](https://hiascend.com/document/redirect/CannCommunityRuntimeApi)）获取aclnn接口调用过程中的异常信息，使用方法如下：
+
+   ```cpp
+   printf("%s",aclGetRecentErrMsg());
    ```
 
    打印错误信息样例如下：
 
    ```bash
-   [PID:646612] 2026-01-24-11:53:44.671.727 AclNN_Parameter_Error(EZ1001): Expected a proper Tensor but got null for argument addmmTennsor.self.
+   [PID:646612] 2026-01-24-11:53:44.671.727 AclNN_Parameter_Error(EZ1001): Expected a proper Tensor but got null for argument addmmTensor.self.
    ```
 
 ### 2、Kernel调试
@@ -43,19 +43,18 @@
 * **printf**
 
   该接口支持打印Scalar类型数据，如整数、字符、布尔型等，详细介绍请参见[《Ascend C API》](https://hiascend.com/document/redirect/CannCommunityAscendCApi)中“算子调测API > printf”。
-  
-  ```c++
-  blockLength_ = tilingData->totalLength / AscendC::GetBlockNum();
-  tileNum_ = tilingData->tileNum;
-  tileLength_ = blockLength_ / tileNum_ / BUFFER_NUM;
-  // 打印当前核计算Block长度
-  AscendC::PRINTF("Tiling blockLength is %llu\n", blockLength_);
+
+  在`AddExample<T>::Init`函数中，紧接`ubLength_ = tilingData->ubFactor;`语句之后添加打印：
+
+  ```cpp
+  // 打印当前核计算的Block长度
+  AscendC::printf("Tiling blockLength is %lld\n", blockLength_);
   ```
 
 * **DumpTensor**
 
   该接口支持Dump指定Tensor的内容，同时支持打印自定义附加信息，比如当前行号等，详细介绍请参见[《Ascend C API》](https://hiascend.com/document/redirect/CannCommunityAscendCApi)中“算子调测API > DumpTensor”。
-  
+
   ```c++
   AscendC::LocalTensor<T> zLocal = outputQueueZ.DeQue<T>();
   // 打印zLocal Tensor信息
@@ -81,7 +80,7 @@
 
   可通过如下宏打印算子执行过程中的日志信息，包括DEBUG、INFO、WARN、ERROR级别日志。
 
-  ```Cpp
+  ```c++
   KERNEL_LOG_DEBUG(fmt, …)      // fmt参数表示格式控制字符串
   KERNEL_LOG_INFO(fmt, …)
   KERNEL_LOG_WARN(fmt, …)
@@ -134,11 +133,11 @@
       ```
 
       采集结果在本项目`examples/add_example/examples/build/bin/OPPROF_*`目录，采集完成后打印如下信息：
-      
+
       ``` text
       Op Name: AddExample_a1532827238e1555db7b997c7bce2928_high_performance_1
-      Op Type: vector             
-      Task Duration(us): 97.861954 
+      Op Type: vector
+      Task Duration(us): 97.861954
       Block Dim: 8
       Mix Block Dim:
       Device Id: 0
@@ -152,37 +151,37 @@
       算子各项流水详细指标可关注`OPPROF_*`下`ArithmeticUtilization`文件，包含了当前各项流水的占比，具体介绍参见[msProf](https://www.hiascend.com/document/redirect/CannCommunityToolMsprof)中“性能数据文件 > msprof op > ArithmeticUtilization（cube及vector类型指令耗时和占比）”章节。
 
 ### 方式二仿真流水图采集
-  
+
    * **前提条件**
 
       完成算子开发和编译后，假设采用aclnn接口方式调用，生成的算子可执行文件（test_aclnn_add_example）所在目录为本项目`examples/add_example/examples/build/bin/`。
 
-   * **针对Ascend 950PR，可使用[CANN Simulator](./cann_sim.md)仿真工具，执行仿真命令，生成仿真数据**
+   * **针对Ascend 950PR，可使用[NPU Simulator](./npu_sim.md)仿真工具，执行仿真命令，生成仿真数据**
 
       执行仿真命令，生成仿真数据
 
       ```bash
-      cannsim record ./test_aclnn_add_example -s Ascend950 --gen-report
+      npusim record ./test_aclnn_add_example -s Ascend950 --gen-report
       ```
 
-      仿真结果在本项目`examples/add_example/examples/build/bin/cannsim_*`目录，流水相关文件为：
+      仿真结果在本项目`examples/add_example/examples/build/bin/npusim_*/report/results/kernel_*/core_*`目录，流水相关文件为：
 
       ```bash
       trace_core0.json
        ```
 
-      在Chrome浏览器中输入“chrome://tracing”地址，并将生成的指令流水图文件（trace_core0.json）拖到空白处打开，具体参数介绍参考CANN Simulator中[“仿真结果解析”](./cann_sim.md#仿真结果解析)章节。
+      在Chrome浏览器中输入“chrome://tracing”地址，并将生成的指令流水图文件（trace_core0.json）拖到空白处打开，具体参数介绍参考NPU Simulator中[“仿真结果解析”](./npu_sim.md#仿真结果解析说明)章节。
 
    * **针对Atlas A2/A3系列产品，可使用[msProf](https://www.hiascend.com/document/redirect/CannCommunityToolMsprof)工具，执行仿真命令，生成仿真数据**
 
       msProf工具进行算子仿真调优之前，需执行如下命令配置环境变量。
 
       ```bash
-      export LD_LIBRARY_PATH=${INSTALL_DIR}/tools/simulator/Ascendxxxyy/lib:$LD_LIBRARY_PATH 
+      export LD_LIBRARY_PATH=${INSTALL_DIR}/tools/simulator/Ascendxxxyy/lib:$LD_LIBRARY_PATH
       ```
 
       请根据CANN软件包实际安装路径和AI处理器型号对以上环境变量进行修改。
-      
+
       之后进入算子可执行文件所在目录，执行如下命令：
 
       ```bash

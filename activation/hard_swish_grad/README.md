@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-| <term>Ascend 950PR/Ascend 950DT</term> |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-| <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-| <term>Atlas 推理系列产品</term>    |     ×    |
-| <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
+|  <term>Atlas推理系列产品</term>     |     ×    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -20,13 +20,13 @@
   out_{i} = gradOutput_{i} \times gradSelf_{i}
   $$
 
-  其中 gradSelf 的计算公式为：
+  其中gradSelf的计算公式为：
 
   $$
   gradSelf_{i} = \begin{cases}
-  0, & self_{i} \le -3, \\
-  self_{i} / 3 + 0.5, & -3 < self_{i} < 3, \\
-  1, & self_{i} \ge 3
+  0, & self_{i} \lt -3, \\
+  self_{i} / 3 + 0.5, & -3 \le self_{i} \le 3, \\
+  1, & self_{i} \gt 3
   \end{cases}
   $$
 
@@ -73,7 +73,7 @@
 
 ## 约束说明
 
-- 确定性计算：aclnnHardswishBackward默认确定性实现。
+无
 
 ## 调用说明
 

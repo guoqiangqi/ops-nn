@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -10,13 +10,18 @@
 
 #include "aclnn_foreach_pow_scalar_v2.h"
 #include "foreach_pow_scalar_v2.h"
+#include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
 #include "aclnn_kernels/contiguous.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "opdev/platform.h"
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
-#include "opdev/platform.h"
+#include "../../foreach_utils/op_host/foreach_null_check_helper.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace op;
 
@@ -24,77 +29,100 @@ using namespace op;
 extern "C" {
 #endif
 
-static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT,
-                                                                                    DataType::DT_FLOAT16,
-                                                                                    DataType::DT_BF16,
-                                                                                    DataType::DT_INT32};
+static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {
+    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_INT32};
 
 static const std::initializer_list<DataType> FOREACH_SCALAR_FLOAT_SUPPORT_LIST = {DataType::DT_FLOAT,
-                                                                            DataType::DT_DOUBLE};
+                                                                                  DataType::DT_DOUBLE};
 
 static const std::initializer_list<DataType> FOREACH_SCALAR_FLOAT16_SUPPORT_LIST = {DataType::DT_FLOAT16,
-                                                                            DataType::DT_DOUBLE};
+                                                                                    DataType::DT_DOUBLE};
 
-static const std::initializer_list<DataType> FOREACH_SCALAR_INT_SUPPORT_LIST = {DataType::DT_INT32,
-                                                                            DataType::DT_INT64};
+static const std::initializer_list<DataType> FOREACH_SCALAR_INT_SUPPORT_LIST = {DataType::DT_INT32, DataType::DT_INT64};
 
-static const std::initializer_list<DataType> EMPTY_LIST  = {};
+static const std::initializer_list<DataType> EMPTY_LIST = {};
 
-static inline bool CheckNotNull(const aclTensorList* self, const aclScalar* scalar, const aclTensorList* out) {
-    OP_CHECK_NULL(self, return false);
+static inline bool CheckNotNull(const aclTensorList* powScalarV2Self, const aclScalar* scalar, const aclTensorList* out)
+{
+    OP_CHECK_NULL(powScalarV2Self, return false);
     OP_CHECK_NULL(scalar, return false);
     OP_CHECK_NULL(out, return false);
     return true;
 }
 
-static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* out) {
-    for (uint64_t i = 0; i < self->Size(); i++) {
+static inline bool CheckFormat(const aclTensorList* powScalarV2Self, const aclTensorList* out)
+{
+    if (powScalarV2Self->Size() != out->Size()) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "x list size %lu must equal out list size %lu",
+                               powScalarV2Self->Size(), out->Size());
+        return false;
+    }
+    for (uint64_t i = 0; i < powScalarV2Self->Size(); i++) {
         // self格式不能是私有格式
-        if (IsPrivateFormat((*self)[i]->GetStorageFormat()) || IsPrivateFormat((*out)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND、NCHW、NHWC、HWCN、NDHWC、NCDHW.");
+        if (IsPrivateFormat((*powScalarV2Self)[i]->GetStorageFormat()) ||
+            IsPrivateFormat((*out)[i]->GetStorageFormat())) {
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s",
+                                   "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0035", (std::vector<const char*>{"param_name", "op_name", "incorrect_format", "reason"}),
+                (std::vector<const char*>{
+                    std::string((IsPrivateFormat((*powScalarV2Self)[i]->GetStorageFormat()) ? "x" : "out")).c_str(),
+                    "aclnnForeachPowScalarV2",
+                    (std::to_string(static_cast<int>((IsPrivateFormat((*powScalarV2Self)[i]->GetStorageFormat()) ?
+                                                          (*powScalarV2Self)[i]->GetStorageFormat() :
+                                                          (*out)[i]->GetStorageFormat()))))
+                        .c_str(),
+                    "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW."}));
             return false;
         }
     }
     return true;
 }
 
-static const std::initializer_list<DataType>& GetDtypeSupportList() {
-  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-  if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-    return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
-  } else {
-    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
-            op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
-    return EMPTY_LIST;
-  }
+static const std::initializer_list<DataType>& GetDtypeSupportList()
+{
+    auto powScalarV2Arch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (powScalarV2Arch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(powScalarV2Arch)) {
+        return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
+    } else {
+        const std::string reason = (("support for " +
+                                     std::string(op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString()) +
+                                     " is not implemented"));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
+                                  (std::vector<const char*>{"ForeachPowScalar", "AiCore", reason.c_str()}));
+        return EMPTY_LIST;
+    }
 }
 
-static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* scalar, const aclTensorList* out) {
-    const auto& dtypeSupportList = GetDtypeSupportList();
-    if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-            op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
-        return false;
-    }
-    if (self->Size() == 0) {
+static inline bool CheckDtypePowScalar(const aclTensorList* powScalarV2Self, const aclScalar* scalar,
+                                       const aclTensorList* out)
+{
+    if (powScalarV2Self->Size() == 0) {
         return true;
     }
+    const auto& dtypeSupportList = GetDtypeSupportList();
+    if (dtypeSupportList.size() == 0) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
+                               op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        return false;
+    }
+    auto selfDtyte_1 = (*powScalarV2Self)[0]->GetDataType();
 
     // checkself input dtype, and check the releation of input and out
-    auto selfDtyte = (*self)[0]->GetDataType();
-    OP_CHECK_DTYPE_NOT_SUPPORT((*self)[0], dtypeSupportList, return false);
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_MATCH((*self)[i], selfDtyte, return false);
-	}
+    OP_CHECK_DTYPE_NOT_SUPPORT((*powScalarV2Self)[0], dtypeSupportList, return false);
+    for (uint64_t i = 0; i < powScalarV2Self->Size(); i++) {
+        OP_CHECK_DTYPE_NOT_MATCH((*powScalarV2Self)[i], selfDtyte_1, return false);
+    }
 
-    for (uint64_t i = 0; i < out->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_MATCH((*out)[i], selfDtyte, return false);
-	}
+    for (uint64_t j = 0; j < out->Size(); j++) {
+        OP_CHECK_DTYPE_NOT_MATCH((*out)[j], selfDtyte_1, return false);
+    }
 
     // check the releation of self and scalar
-    if (selfDtyte == DataType::DT_BF16 || selfDtyte == DataType::DT_FLOAT) {
+    if (selfDtyte_1 == DataType::DT_BF16 || selfDtyte_1 == DataType::DT_FLOAT) {
         OP_CHECK_DTYPE_NOT_SUPPORT(scalar, FOREACH_SCALAR_FLOAT_SUPPORT_LIST, return false);
-    } else if (selfDtyte == DataType::DT_FLOAT16) {
+    } else if (selfDtyte_1 == DataType::DT_FLOAT16) {
         OP_CHECK_DTYPE_NOT_SUPPORT(scalar, FOREACH_SCALAR_FLOAT16_SUPPORT_LIST, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(scalar, FOREACH_SCALAR_INT_SUPPORT_LIST, return false);
@@ -102,36 +130,52 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* s
     return true;
 }
 
-static inline bool CheckShape(const aclTensorList* self, const aclTensorList* out) {
+static inline bool CheckShape(const aclTensorList* powScalarV2Self, const aclTensorList* out)
+{
+    if (powScalarV2Self->Size() != out->Size()) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "x list size %lu must equal out list size %lu",
+                               powScalarV2Self->Size(), out->Size());
+        return false;
+    }
     // tensor 维度检查
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        OP_CHECK_MAX_DIM((*self)[i], MAX_SUPPORT_DIMS_NUMS, return false);
+    for (uint64_t m = 0; m < powScalarV2Self->Size(); m++) {
+        OP_CHECK_MAX_DIM((*powScalarV2Self)[m], MAX_SUPPORT_DIMS_NUMS, return false);
     }
 
     // self和out的shape必须一致
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        OP_CHECK_SHAPE_NOT_EQUAL((*self)[i], (*out)[i], return false);
+    for (uint64_t j = 0; j < powScalarV2Self->Size(); j++) {
+        OP_CHECK_SHAPE_NOT_EQUAL((*powScalarV2Self)[j], (*out)[j], return false);
     }
     return true;
 }
 
-static inline aclnnStatus CheckParams(const aclTensorList* self, const aclScalar* scalar, const aclTensorList* out) {
+static inline aclnnStatus CheckParams(const aclTensorList* powScalarV2Self, const aclScalar* scalar,
+                                      const aclTensorList* out)
+{
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(self, scalar, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(powScalarV2Self, scalar, out), ACLNN_ERR_PARAM_NULLPTR);
+
+    // Check every entry in tensor lists is not null, to avoid null pointer
+    // dereference in CheckDtypePowScalar/CheckShape/CheckFormat.
+    CHECK_RET(CheckTensorListNotNull(powScalarV2Self, "self"), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
+
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValid(self, scalar, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypePowScalar(powScalarV2Self, scalar, out), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查shape是否满足约束
-    CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(powScalarV2Self, out), ACLNN_ERR_PARAM_INVALID);
     // 4. 检查Format是否满足约束
-    CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckFormat(powScalarV2Self, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ExecForeachPowScalarV2GetWorkspaceSize(const aclTensorList *x,  const aclScalar *scalar, const aclTensorList *out, uint64_t *workspaceSize,
-                                             aclOpExecutor **executor) {
-     // 固定写法，创建OpExecutor
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+static aclnnStatus ExecForeachPowScalarV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* scalar,
+                                                          const aclTensorList* out, uint64_t* workspaceSize,
+                                                          aclOpExecutor** executor)
+{
+    // 固定写法，创建OpExecutor
+    auto powScalarV2Executor = CREATE_EXECUTOR();
+    CHECK_RET(powScalarV2Executor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
     auto ret = CheckParams(x, scalar, out);
@@ -140,50 +184,50 @@ static aclnnStatus ExecForeachPowScalarV2GetWorkspaceSize(const aclTensorList *x
     // 空Tensorlist处理
     if (x->Size() == 0) {
         *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
+        powScalarV2Executor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
-    // self如果非连续，需要转连续
-    std::vector<const aclTensor *> tensorsVec;
-    for (size_t i = 0; i < x->Size(); ++i) {
-        auto secondContiguous = l0op::Contiguous((*x)[i], uniqueExecutor.get());
-        CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensorsVec.push_back(secondContiguous);
-    }
-    auto contiguousTensors = uniqueExecutor.get()->AllocTensorList(tensorsVec.data(), tensorsVec.size());
+    // 输入如果非连续，需要转连续（空tensor直接用，保持索引一致）
+    auto contiguousTensors = ForeachMakeContiguousTensorList(x, powScalarV2Executor.get());
     CHECK_RET(contiguousTensors != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 输出如果非连续，需要转连续作为kernel输出buffer；连续/空则直接使用
+    auto contiguousOut = ForeachMakeContiguousTensorList(out, powScalarV2Executor.get());
+    CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // sclar to tensor
     const aclTensor* otherTensor;
-    if ((*x)[0]->GetDataType() ==  DataType::DT_BF16) {
-        otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, DataType::DT_FLOAT);
+    if ((*x)[0]->GetDataType() == DataType::DT_BF16) {
+        otherTensor = powScalarV2Executor.get()->ConvertToTensor(scalar, DataType::DT_FLOAT);
     } else {
-        otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar, (*x)[0]->GetDataType());
+        otherTensor = powScalarV2Executor.get()->ConvertToTensor(scalar, (*x)[0]->GetDataType());
     }
 
-    // 调用l0算子ForeachPowScalarV2进行计算
-    auto result = l0op::ForeachPowScalarV2(contiguousTensors, otherTensor, out, uniqueExecutor.get());
+    // 调用l0算子ForeachPowScalarV2进行计算，输出到连续buffer
+    auto result = l0op::ForeachPowScalarV2(contiguousTensors, otherTensor, contiguousOut, powScalarV2Executor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）
+    CHECK_RET(ForeachViewCopyToOutputTensorList(contiguousOut, out, powScalarV2Executor.get()),
+              ACLNN_ERR_INNER_NULLPTR);
+
     // 固定写法，获取计算过程中需要使用的workspace大小
-    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor.ReleaseTo(executor);
+    *workspaceSize = powScalarV2Executor->GetWorkspaceSize();
+    powScalarV2Executor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnForeachPowScalarV2GetWorkspaceSize(
-    const aclTensorList *x,
-    const aclScalar *scalar,
-    aclTensorList *out,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+aclnnStatus aclnnForeachPowScalarV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* scalar, aclTensorList* out,
+                                                    uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnForeachPowScalarV2, DFX_IN(x, scalar), DFX_OUT(out));
     return ExecForeachPowScalarV2GetWorkspaceSize(x, scalar, out, workspaceSize, executor);
 }
 
-aclnnStatus aclnnForeachPowScalarV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream) {
+aclnnStatus aclnnForeachPowScalarV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                    aclrtStream stream)
+{
     L2_DFX_PHASE_2(aclnnForeachPowScalarV2);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
@@ -191,4 +235,3 @@ aclnnStatus aclnnForeachPowScalarV2(void* workspace, uint64_t workspaceSize, acl
 #ifdef __cplusplus
 }
 #endif
-

@@ -16,6 +16,10 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "error_util.h"
+#include "util/shape_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace ge;
 
@@ -24,47 +28,96 @@ constexpr size_t GLU_IN_X = 0;
 constexpr size_t GLU_OUT_Y = 0;
 constexpr size_t GLU_ATTR_DIM = 0;
 const size_t SPLIT_NUM = 2;
-}  // namespace
+
+const char* GetInferShapeNodeName(const gert::InferShapeContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "clipped_swiglu" : context->GetNodeName();
+}
+
+void ReportInferShapeError(gert::InferShapeContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetInferShapeNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+ge::graphStatus GetInferShapeInputs(gert::InferShapeContext* context, const gert::Shape*& xShape, gert::Shape*& yShape,
+                                    const int64_t*& splitDimPtr)
+{
+    xShape = context->GetInputShape(GLU_IN_X);
+    OP_CHECK_IF(xShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetInferShapeNodeName(context), "x"),
+                return ge::GRAPH_FAILED);
+    yShape = context->GetOutputShape(GLU_OUT_Y);
+    if (yShape == nullptr) {
+        ReportInferShapeError(context,
+                              "InferShape framework object yShape is unavailable; check the operator registration and "
+                              "context construction.");
+        return ge::GRAPH_FAILED;
+    };
+    auto attrs = context->GetAttrs();
+    if (attrs == nullptr) {
+        ReportInferShapeError(context,
+                              "InferShape framework object attrs is unavailable; check the operator registration and "
+                              "context construction.");
+        return ge::GRAPH_FAILED;
+    };
+
+    splitDimPtr = attrs->GetAttrPointer<int64_t>(GLU_ATTR_DIM);
+    if (splitDimPtr == nullptr) {
+        ReportInferShapeError(context, "InferShape framework object splitDimPtr is unavailable; check the operator "
+                                       "registration and context construction.");
+        return ge::GRAPH_FAILED;
+    };
+    return ge::GRAPH_SUCCESS;
+}
+} // namespace
 
 namespace ops {
-static ge::graphStatus InferShapeForClippedSwiglu(gert::InferShapeContext* context) {
+static ge::graphStatus InferShapeForClippedSwiglu(gert::InferShapeContext* context)
+{
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForClippedSwiglu");
-    auto x_shape = context->GetInputShape(GLU_IN_X);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, x_shape);
-    auto y_shape = context->GetOutputShape(GLU_OUT_Y);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, y_shape);
-    auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
-
-    auto split_dim_ptr = attrs->GetAttrPointer<int64_t>(GLU_ATTR_DIM);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, split_dim_ptr);
-
-    auto split_dim = *split_dim_ptr;
-    if (split_dim < 0) {
-      split_dim += x_shape->GetDimNum();
+    const gert::Shape* xShape = nullptr;
+    gert::Shape* yShape = nullptr;
+    const int64_t* splitDimPtr = nullptr;
+    if (GetInferShapeInputs(context, xShape, yShape, splitDimPtr) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
-    if (split_dim < 0 || split_dim >= static_cast<int64_t>(x_shape->GetDimNum())) {
-      OP_LOGE("ClippedSwiglu", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].",
-                  x_shape->GetDimNum(), x_shape->GetDimNum() - 1, split_dim);
-      return GRAPH_FAILED;
-    }
-    OP_LOGD(context->GetNodeName(), "Begin to generate y_shape");
-    *y_shape = *x_shape;
-    // dynamic shape
-    if (x_shape->GetDim(split_dim) == -1) {
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
         return ge::GRAPH_SUCCESS;
     }
-    if (x_shape->GetDim(split_dim) < 0 || x_shape->GetDim(split_dim) % SPLIT_NUM != 0) {
-        OP_LOGE("ClippedSwiglu", "The shape [%s] is not divisible by 2.", Ops::Base::ToString(*x_shape).c_str());
+    auto splitDim = *splitDimPtr;
+    if (splitDim < 0) {
+        splitDim += xShape->GetDimNum();
+    }
+    if (splitDim < 0 || splitDim >= static_cast<int64_t>(xShape->GetDimNum())) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            "ClippedSwiglu", "dim", std::to_string(*splitDimPtr),
+            ("The value of attr [dim] must be in the range [-" + std::to_string(xShape->GetDimNum()) + ", " +
+             std::to_string(xShape->GetDimNum() - 1) + "], but got [" + std::to_string(splitDim) + "]."));
+        return GRAPH_FAILED;
+    }
+    OP_LOGD(context->GetNodeName(), "Begin to generate yShape");
+    *yShape = *xShape;
+    // dynamic shape
+    if (xShape->GetDim(splitDim) == -1) {
+        return ge::GRAPH_SUCCESS;
+    }
+    if (xShape->GetDim(splitDim) < 0 || xShape->GetDim(splitDim) % SPLIT_NUM != 0) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            "ClippedSwiglu", "x", Ops::Base::ToString(*xShape),
+            ("The shape [" + std::string(Ops::Base::ToString(*xShape).c_str()) + "] is not divisible by 2."));
         return ge::GRAPH_FAILED;
     }
 
-    y_shape->SetDim(split_dim, x_shape->GetDim(split_dim) / SPLIT_NUM);
+    yShape->SetDim(splitDim, xShape->GetDim(splitDim) / SPLIT_NUM);
     OP_LOGD(context->GetNodeName(), "End to do InferShapeForClippedSwiglu");
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForClippedSwiglu(gert::InferDataTypeContext *context) {
+static ge::graphStatus InferDataTypeForClippedSwiglu(gert::InferDataTypeContext* context)
+{
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForClippedSwiglu");
     const ge::DataType dtype = context->GetInputDataType(0);
     ge::graphStatus ret = context->SetOutputDataType(0, dtype);
@@ -73,4 +126,4 @@ static ge::graphStatus InferDataTypeForClippedSwiglu(gert::InferDataTypeContext 
 }
 
 IMPL_OP_INFERSHAPE(ClippedSwiglu).InferShape(InferShapeForClippedSwiglu).InferDataType(InferDataTypeForClippedSwiglu);
-}  // namespace ops
+} // namespace ops

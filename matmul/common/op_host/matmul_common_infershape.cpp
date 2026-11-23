@@ -14,6 +14,10 @@
  */
 #include "matmul_common_infershape.h"
 #include "log/log.h"
+#include "matmul/common/op_host/matmul_error_report.h"
+#include <string>
+#include <vector>
+
 using namespace gert;
 namespace {
 constexpr size_t BATCH_MATMUL_MIN_SHAPE_SIZE = 2;
@@ -39,9 +43,8 @@ struct InferShapeBatchTensor {
 
 class InferShapeBatchMatMul {
 public:
-    InferShapeBatchMatMul(
-        gert::InferShapeContext* context, const InferShapeBatchTensor& inferShapeTensor,
-        size_t batch_matmul_bias_index = BATCH_MATMUL_BIAS_IDX)
+    InferShapeBatchMatMul(gert::InferShapeContext* context, const InferShapeBatchTensor& inferShapeTensor,
+                          size_t batch_matmul_bias_index = BATCH_MATMUL_BIAS_IDX)
         : op_name(context->GetNodeName()),
           shape_a(inferShapeTensor.input_shape_a),
           shape_b(inferShapeTensor.input_shape_b),
@@ -82,7 +85,7 @@ public:
         shape_out.SetDimNum(num_dim);
     };
 
-    ~InferShapeBatchMatMul(){};
+    ~InferShapeBatchMatMul() {};
     bool InferShape();
 
 protected:
@@ -117,48 +120,18 @@ bool InferShapeBatchMatMul::InferBatch() const
     const Shape& shape_short = num_dima < num_dimb ? shape_a : shape_b;
     int64_t shape_value_long;
     int64_t shape_value_short;
+    int64_t shape_value_out;
 
     CopyOutShapeFromInputShape(shape_long, shape_out, valid_offset);
     // use index - 2 to get index of m
     for (auto i = valid_offset; i < num_dim - 2; ++i) {
         shape_value_short = shape_short.GetDim(i - valid_offset);
         shape_value_long = shape_long.GetDim(i);
-        if (shape_value_short > 1 && shape_value_long > 1 && shape_value_short != shape_value_long) {
+        if (!Ops::NN::BroadcastBatchDim(op_name, shape_value_short, shape_value_long, shape_value_out)) {
             return false;
         }
-        // 适配一根轴为1，一根轴为-1的情况
-        if (shape_value_short == 1) {
-            shape_out.SetDim(i, shape_value_long);
-        } else if (shape_value_long == 1) {
-            shape_out.SetDim(i, shape_value_short);
-        } else {
-            shape_out.SetDim(i, std::max(shape_value_short, shape_value_long));
-        }
+        shape_out.SetDim(i, shape_value_out);
     }
-    return true;
-}
-
-static bool BroadcastBatchDim(const char* op_name, const int64_t dim_a, const int64_t dim_b, int64_t& dim)
-{
-    if (dim_a > 1 && dim_b > 1) {
-        OP_CHECK_IF(
-            dim_a != dim_b,
-            CUBE_INNER_ERR_REPORT(op_name, "[InferShape] dimensions a(%ld) and b(%ld) must be equal", dim_a, dim_b),
-            return false);
-
-        dim = dim_a;
-        return true;
-    }
-    // 适配一根轴为1，一根轴为-1的情况
-    if (dim_a == 1) {
-        dim = dim_b;
-        return true;
-    }
-    if (dim_b == 1) {
-        dim = dim_a;
-        return true;
-    }
-    dim = std::max(dim_a, dim_b);
     return true;
 }
 
@@ -169,11 +142,11 @@ static bool InferNWithBias(const char* op_name, const int64_t bias_n, const int6
         return true;
     }
     if (bias_n > 0 && out_n > 0) {
-        OP_CHECK_IF(
-            bias_n != out_n,
-            CUBE_INNER_ERR_REPORT(
-                op_name, "[InferShape] dimensions bias_n(%ld) and out_n(%ld) must be equal", bias_n, out_n),
-            return false);
+        OP_CHECK_IF(bias_n != out_n,
+                    Ops::NN::ReportMatmulParamError(op_name, std::string("[InferShape] dimensions bias_n(") +
+                                                                 std::to_string(bias_n) + ") and out_n(" +
+                                                                 std::to_string(out_n) + ") must be equal"),
+                    return false);
         n = bias_n;
         return true;
     }
@@ -189,14 +162,13 @@ bool InferShapeBatchMatMul::InferBias()
 {
     int64_t shape_value_out = shape_out.GetDim(num_dim - 1);
     // 1) shape_bias = {}
-    OP_CHECK_IF(
-        num_dim_bias == 0, CUBE_INNER_ERR_REPORT(op_name, "[InferShape] bias dims number is zero"), return true);
+    OP_CHECK_IF(num_dim_bias == 0, OP_LOGI(op_name, "[InferShape] bias dims number is zero"), return true);
     OP_CHECK_IF(shape_bias->GetShapeSize() == 0, OP_LOGI(op_name, "[InferShape] bias shape size is zero"), return true);
 
     // 2) infer n with bias
     OP_CHECK_IF(
         !InferNWithBias(op_name, shape_bias->GetDim(num_dim_bias - 1), shape_out.GetDim(num_dim - 1), shape_value_out),
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] failed. infer N dim with bias"), return false);
+        OP_LOGE_WITHOUT_REPORT(op_name, "[InferShape] failed. infer N dim with bias"), return false);
 
     shape_out.SetDim(num_dim - 1, shape_value_out);
 
@@ -205,9 +177,9 @@ bool InferShapeBatchMatMul::InferBias()
     if (num_dim_bias < num_dim) {
         // stop before num_dim - 2 so as to avoid traversing axis m, n
         for (auto i = valid_offset; i < num_dim - 2; ++i) {
-            OP_CHECK_IF(
-                !BroadcastBatchDim(op_name, shape_bias->GetDim(i - valid_offset), shape_out.GetDim(i), shape_value_out),
-                CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Failed to broadcast batch dim"), return false);
+            OP_CHECK_IF(!Ops::NN::BroadcastBatchDim(op_name, shape_bias->GetDim(i - valid_offset), shape_out.GetDim(i),
+                                                    shape_value_out),
+                        OP_LOGE_WITHOUT_REPORT(op_name, "[InferShape] Failed to broadcast batch dim"), return false);
 
             shape_out.SetDim(i, shape_value_out);
         }
@@ -216,9 +188,9 @@ bool InferShapeBatchMatMul::InferBias()
     CopyOutShapeFromInputShape(*shape_bias, shape_out, valid_offset);
     // stop before num_dim - 2 so as to avoid traversing axis m, n
     for (auto i = valid_offset; i < num_dim - 2; ++i) {
-        OP_CHECK_IF(
-            !BroadcastBatchDim(op_name, shape_bias->GetDim(i), shape_out.GetDim(i - valid_offset), shape_value_out),
-            CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Failed to broadcast batch dim"), return false);
+        OP_CHECK_IF(!Ops::NN::BroadcastBatchDim(op_name, shape_bias->GetDim(i), shape_out.GetDim(i - valid_offset),
+                                                shape_value_out),
+                    OP_LOGE_WITHOUT_REPORT(op_name, "[InferShape] Failed to broadcast batch dim"), return false);
 
         shape_out.SetDim(i, shape_value_out);
     }
@@ -228,28 +200,26 @@ bool InferShapeBatchMatMul::InferBias()
 bool InferShapeBatchMatMul::InferShape()
 {
     if (shape_a.GetDimNum() < BATCH_MATMUL_MIN_SHAPE_SIZE || shape_b.GetDimNum() < BATCH_MATMUL_MIN_SHAPE_SIZE) {
-        CUBE_INNER_ERR_REPORT(
+        Ops::NN::ReportMatmulParamError(
             op_name,
             "[InferShape] Invalid input: The rank (number of dimensions) of tensors x1 and x2 must be at least 2.");
         return false;
     }
     for (size_t i = 0; i < shape_a.GetDimNum(); ++i) {
-        OP_CHECK_IF(
-            shape_a.GetDim(i) < UNKNOWN_DIM_NUM,
-            CUBE_INNER_ERR_REPORT(
-                op_name,
-                "[InferShape] Invalid x1 [%zu] dimension: value %ld is less than the minimum allowed value (-2)", i,
-                static_cast<int64_t>(shape_a.GetDim(i))),
-            return false);
+        OP_CHECK_IF(shape_a.GetDim(i) < UNKNOWN_DIM_NUM,
+                    Ops::NN::ReportMatmulParamError(
+                        op_name, std::string("[InferShape] Invalid x1 [") + std::to_string(i) + "] dimension: value " +
+                                     std::to_string(static_cast<int64_t>(shape_a.GetDim(i))) +
+                                     " is less than the minimum allowed value (-2)"),
+                    return false);
     }
     for (size_t i = 0; i < shape_b.GetDimNum(); ++i) {
-        OP_CHECK_IF(
-            shape_b.GetDim(i) < UNKNOWN_DIM_NUM,
-            CUBE_INNER_ERR_REPORT(
-                op_name,
-                "[InferShape] Invalid x2 [%zu] dimension: value %ld is less than the minimum allowed value (-2)", i,
-                static_cast<int64_t>(shape_b.GetDim(i))),
-            return false);
+        OP_CHECK_IF(shape_b.GetDim(i) < UNKNOWN_DIM_NUM,
+                    Ops::NN::ReportMatmulParamError(
+                        op_name, std::string("[InferShape] Invalid x2 [") + std::to_string(i) + "] dimension: value " +
+                                     std::to_string(static_cast<int64_t>(shape_b.GetDim(i))) +
+                                     " is less than the minimum allowed value (-2)"),
+                    return false);
     }
     // using index - 2 to get m_dim
     size_t idx_m = num_dima - 2;
@@ -271,18 +241,18 @@ bool InferShapeBatchMatMul::InferShape()
     // Check k dim in static shape
     if ((shape_a.GetDim(idx_k_a) != UNKNOWN_DIM && shape_b.GetDim(idx_k_b) != UNKNOWN_DIM) &&
         (shape_a.GetDim(idx_k_a) != shape_b.GetDim(idx_k_b))) {
-        CUBE_INNER_ERR_REPORT(
-            op_name, "[InferShape] The k-axis of a(%ld) and b(%ld) tensors must be the same", shape_a.GetDim(idx_k_a),
-            shape_b.GetDim(idx_k_b));
+        Ops::NN::ReportMatmulParamError(
+            op_name, std::string("[InferShape] The k-axis of a(") + std::to_string(shape_a.GetDim(idx_k_a)) +
+                         ") and b(" + std::to_string(shape_b.GetDim(idx_k_b)) + ") tensors must be the same");
         return false;
     }
-    OP_CHECK_IF(!InferBatch(), CUBE_INNER_ERR_REPORT(op_name, "[InferShape] failed. infer Batch."), return false);
+    OP_CHECK_IF(!InferBatch(), OP_LOGE_WITHOUT_REPORT(op_name, "[InferShape] failed. infer Batch."), return false);
 
     // using index - 2 to get m_dim in shape_out
     shape_out.SetDim((num_dim - 2), shape_a.GetDim(idx_m));
     shape_out.SetDim((num_dim - 1), shape_b.GetDim(idx_n));
     if (shape_bias != nullptr) {
-        OP_CHECK_IF(!InferBias(), CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Infer bias failed."), return false);
+        OP_CHECK_IF(!InferBias(), OP_LOGE_WITHOUT_REPORT(op_name, "[InferShape] Infer bias failed."), return false);
     }
     return true;
 }
@@ -305,13 +275,38 @@ static void InferComplementedOutput(bool shape_x1_reshape_flag, bool shape_x2_re
 
 namespace Ops {
 namespace NN {
+bool BroadcastBatchDim(const char* op_name, int64_t dim_a, int64_t dim_b, int64_t& dim_out)
+{
+    if (dim_a > 1 && dim_b > 1) {
+        OP_CHECK_IF(
+            dim_a != dim_b,
+            Ops::NN::ReportMatmulParamError(op_name, std::string("[InferShape] dimensions a(") + std::to_string(dim_a) +
+                                                         ") and b(" + std::to_string(dim_b) + ") must be equal"),
+            return false);
+
+        dim_out = dim_a;
+        return true;
+    }
+    // 处理其中一根batch轴为1的广播场景
+    if (dim_a == 1) {
+        dim_out = dim_b;
+        return true;
+    }
+    if (dim_b == 1) {
+        dim_out = dim_a;
+        return true;
+    }
+    dim_out = std::max(dim_a, dim_b);
+    return true;
+}
+
 bool CheckIsUnknownDimNum(const gert::Shape& shape)
 {
     return shape.GetDimNum() == 1 && shape.GetDim(0) == UNKNOWN_DIM_NUM;
 }
 
-static bool CalculateTransX2Float(
-    const gert::InferShapeContext* context, const Shape& shape_x2, bool trans_x1, bool trans_x2)
+static bool CalculateTransX2Float(const gert::InferShapeContext* context, const Shape& shape_x2, bool trans_x1,
+                                  bool trans_x2)
 {
     auto shape_x1 = context->GetInputShape(0);
     auto x1_dim_num = shape_x1->GetDimNum();
@@ -324,9 +319,8 @@ static bool CalculateTransX2Float(
     return false;
 }
 
-static ge::graphStatus UpdateX2NewShape(
-    const gert::InferShapeContext* context, Shape& new_shape, bool& reshape_flag, bool trans_x1, bool trans_x2,
-    const bool is_packed, const char* fused_op_type)
+static ge::graphStatus UpdateX2NewShape(const gert::InferShapeContext* context, Shape& new_shape, bool& reshape_flag,
+                                        bool trans_x1, bool trans_x2, const bool is_packed, const char* fused_op_type)
 {
     auto op_name = context->GetNodeName();
     if (new_shape.GetDimNum() == 1 && new_shape.GetDim(0) > UNKNOWN_DIM_NUM) {
@@ -339,8 +333,7 @@ static ge::graphStatus UpdateX2NewShape(
 
     if (is_packed) {
         auto* desc = context->GetInputDesc(1);
-        OP_CHECK_IF(
-            desc == nullptr, CUBE_INNER_ERR_REPORT(op_name, "[InferShape] x2 is null"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(desc == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "x2"), return ge::GRAPH_FAILED);
         size_t dim_num = new_shape.GetDimNum();
         size_t x2_dim_num = new_shape.GetDimNum();
         size_t k_x2_dim = trans_x2 ? (x2_dim_num - 1UL) : (x2_dim_num - 2UL);
@@ -349,7 +342,8 @@ static ge::graphStatus UpdateX2NewShape(
         int64_t n_dim = new_shape.GetDim(n_x2_dim);
         if (desc->GetDataType() == ge::DT_FLOAT && k_dim > 0 && n_dim > 0) {
             OP_CHECK_IF(
-                dim_num < 1UL, CUBE_INNER_ERR_REPORT(op_name, "[InferShape] The shape of x2 should not smaller than 1"),
+                dim_num < 1UL,
+                Ops::NN::ReportMatmulParamError(op_name, "[InferShape] The shape of x2 should not smaller than 1"),
                 return ge::GRAPH_FAILED);
             bool trans_x2_float = CalculateTransX2Float(context, new_shape, trans_x1, trans_x2);
             if (trans_x2 || trans_x2_float) {
@@ -362,17 +356,20 @@ static ge::graphStatus UpdateX2NewShape(
 
     if (strcmp(fused_op_type, FUSED_OP_TYPE_SWIGLU) == 0) {
         if (new_shape.GetDimNum() != SWIGLU_CONCAT_WEIGHT_DIM_NUM) {
-            CUBE_INNER_ERR_REPORT(op_name,
-                "[InferShape] For swiglu fused operation, x2 shape must be 3-dimensional, \
-                but got %zu dimensions (shape: %s)", new_shape.GetDimNum(), Ops::Base::ToString(new_shape).c_str());
+            Ops::NN::ReportMatmulParamError(
+                op_name, std::string("[InferShape] For swiglu fused operation, x2 shape must be 3-dimensional, ") +
+                             "                but got " + std::to_string(new_shape.GetDimNum()) +
+                             " dimensions (shape: " + Ops::Base::ToString(new_shape) + ")");
             return ge::GRAPH_FAILED;
         }
 
         int64_t highest_dim = new_shape.GetDim(0);
         // the highest dimension (dimension 0) equals 2 (indicating concatenation of two weights)
         if (highest_dim != SWIGLU_CONCAT_DIM_VALUE) {
-            CUBE_INNER_ERR_REPORT(op_name,
-                "[InferShape] For swiglu fused operation, the highest dimension must be 2, but got %ld", highest_dim);
+            Ops::NN::ReportMatmulParamError(
+                op_name,
+                std::string("[InferShape] For swiglu fused operation, the highest dimension must be 2, but got ") +
+                    std::to_string(highest_dim));
             return ge::GRAPH_FAILED;
         }
 
@@ -385,9 +382,9 @@ static ge::graphStatus UpdateX2NewShape(
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InferShapeForBatchMatMul(
-    gert::InferShapeContext* context, const int32_t attr_adj_idx, const size_t input_bias_index,
-    const bool is_x2_packed, const char* fused_op_type)
+ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, const int32_t attr_adj_idx,
+                                         const size_t input_bias_index, const bool is_x2_packed,
+                                         const char* fused_op_type)
 {
     auto shape_x1 = context->GetInputShape(0);
     auto shape_x2 = context->GetInputShape(1);
@@ -395,27 +392,25 @@ ge::graphStatus InferShapeForBatchMatMul(
     auto attrs = context->GetAttrs();
     auto op_name = context->GetNodeName();
     OP_CHECK_IF(shape_x1 == nullptr || shape_x2 == nullptr || shape_out == nullptr,
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] shape is null"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITH_INVALID_INPUT(op_name, "shape"), return ge::GRAPH_FAILED);
     if (CheckIsUnknownDimNum(*shape_x1) || CheckIsUnknownDimNum(*shape_x2)) {
         shape_out->SetDimNum(1);
         shape_out->SetDim(0, UNKNOWN_DIM_NUM);
         return ge::GRAPH_SUCCESS;
     }
-    OP_CHECK_IF(attrs == nullptr,
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] attrs is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "attrs"), return ge::GRAPH_FAILED);
     const bool* adj_x1 = attrs->GetAttrPointer<bool>(attr_adj_idx);
     const bool* adj_x2 = attrs->GetAttrPointer<bool>(attr_adj_idx + 1);
 
-    OP_CHECK_IF(adj_x1 == nullptr || adj_x2 == nullptr,
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] attribute is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(adj_x1 == nullptr || adj_x2 == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "attribute"),
+                return ge::GRAPH_FAILED);
 
-    OP_LOGD(
-        context->GetNodeName(), "x1_shape: %s, x2_shape: %s, adj_x1: %d, adj_x2: %d",
-        Ops::Base::ToString(*shape_x1).c_str(), Ops::Base::ToString(*shape_x2).c_str(), *adj_x1, *adj_x2);
+    OP_LOGD(context->GetNodeName(), "x1_shape: %s, x2_shape: %s, adj_x1: %d, adj_x2: %d",
+            Ops::Base::ToString(*shape_x1).c_str(), Ops::Base::ToString(*shape_x2).c_str(), *adj_x1, *adj_x2);
 
     auto dim_num = std::max(shape_x1->GetDimNum(), shape_x2->GetDimNum());
     if (dim_num < 1 || dim_num > BATCH_MATMUL_MAX_SHAPE_SIZE) {
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] The shape can only be in the range of 1 to 8.");
+        Ops::NN::ReportMatmulParamError(op_name, "[InferShape] The shape can only be in the range of 1 to 8.");
         return ge::GRAPH_FAILED;
     }
 
@@ -437,11 +432,11 @@ ge::graphStatus InferShapeForBatchMatMul(
         shape_x1_new.SetDim(1, ori_dim);
     }
 
-    InferShapeBatchTensor InferShapeBatchTensor = {
-        shape_x1_new, shape_x2_new, *adj_x1 && !shape_x1_reshape_flag, *adj_x2 && !shape_x2_reshape_flag};
+    InferShapeBatchTensor InferShapeBatchTensor = {shape_x1_new, shape_x2_new, *adj_x1 && !shape_x1_reshape_flag,
+                                                   *adj_x2 && !shape_x2_reshape_flag};
     InferShapeBatchMatMul batchMatMulInfer(context, InferShapeBatchTensor, input_bias_index);
     OP_CHECK_IF(!batchMatMulInfer.InferShape(),
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShape] Failed to infer output shape"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShape] Failed to infer output shape"), return ge::GRAPH_FAILED);
 
     InferComplementedOutput(shape_x1_reshape_flag, shape_x2_reshape_flag, *shape_out);
     OP_LOGD(context->GetNodeName(), "output shape: %s", Ops::Base::ToString(*(context->GetOutputShape(0))).c_str());
@@ -453,9 +448,8 @@ ge::graphStatus InferShapeForBatchMatMul(
 constexpr int64_t INFINITE_RANGE = -1;
 constexpr int64_t NORMALIZE_INFINITE_RANGE = std::numeric_limits<int64_t>::max();
 static const std::pair<int64_t, int64_t> NORMALIZE_FULL_RANGE = {0, NORMALIZE_INFINITE_RANGE};
-static bool InitializeRange(
-    size_t num, const std::vector<std::pair<int64_t, int64_t>>& range,
-    std::vector<std::pair<int64_t, int64_t>>& new_range)
+static bool InitializeRange(size_t num, const std::vector<std::pair<int64_t, int64_t>>& range,
+                            std::vector<std::pair<int64_t, int64_t>>& new_range)
 {
     // 扩充batch轴为1
     for (size_t i = 0; i < num - range.size(); ++i) {
@@ -464,9 +458,9 @@ static bool InitializeRange(
     }
     for (size_t i = 0; i < range.size(); ++i) {
         if (range.at(i).first < 0) {
-            OP_LOGE(
-                "MatMulCommon", "[InferShapeRange] range[%ld, %ld] is incorrect.", range.at(i).first,
-                range.at(i).second);
+            Ops::NN::ReportMatmulParamError("MatMulCommon", std::string("[InferShapeRange] range[") +
+                                                                std::to_string(range.at(i).first) + ", " +
+                                                                std::to_string(range.at(i).second) + "] is incorrect.");
             return false;
         }
         if (range.at(i).second == INFINITE_RANGE) {
@@ -481,9 +475,8 @@ static bool InitializeRange(
     return true;
 }
 
-static bool GetBatchIntersection(
-    const char* op_name, std::pair<int64_t, int64_t>& a, std::pair<int64_t, int64_t>& b,
-    std::pair<int64_t, int64_t>& out)
+static bool GetBatchIntersection(const char* op_name, std::pair<int64_t, int64_t>& a, std::pair<int64_t, int64_t>& b,
+                                 std::pair<int64_t, int64_t>& out)
 {
     // 存在1的情况，按范围比较大的情况broadcast
     if (a.first == 1 && b.first == 1) {
@@ -506,34 +499,35 @@ static bool GetBatchIntersection(
     out.second = std::min(a.second, b.second);
     // 交集不存在
     if (out.first > out.second || out.first == NORMALIZE_INFINITE_RANGE) {
-        OP_LOGE(
-            op_name, "[GetBatchIntersection] range[%ld, %ld] and range[%ld, %ld] don't have intersection.", a.first,
-            a.second, b.first, b.second);
+        Ops::NN::ReportMatmulParamError(op_name, std::string("[GetBatchIntersection] range[") +
+                                                     std::to_string(a.first) + ", " + std::to_string(a.second) +
+                                                     "] and range[" + std::to_string(b.first) + ", " +
+                                                     std::to_string(b.second) + "] don't have intersection.");
         return false;
     }
     return true;
 }
 
-static bool GetKNIntersection(
-    const char* op_name, const std::pair<int64_t, int64_t>& a, const std::pair<int64_t, int64_t>& b,
-    std::pair<int64_t, int64_t>& out)
+static bool GetKNIntersection(const char* op_name, const std::pair<int64_t, int64_t>& a,
+                              const std::pair<int64_t, int64_t>& b, std::pair<int64_t, int64_t>& out)
 {
     // 取交集
     out.first = std::max(a.first, b.first);
     out.second = std::min(a.second, b.second);
     // 交集不存在
     if (out.first > out.second || out.first == NORMALIZE_INFINITE_RANGE) {
-        OP_LOGE(
-            op_name, "[GetKNIntersection] range[%ld, %ld] and range[%ld, %ld] don't have intersection.", a.first,
-            a.second, b.first, b.second);
+        Ops::NN::ReportMatmulParamError(op_name, std::string("[GetKNIntersection] range[") + std::to_string(a.first) +
+                                                     ", " + std::to_string(a.second) + "] and range[" +
+                                                     std::to_string(b.first) + ", " + std::to_string(b.second) +
+                                                     "] don't have intersection.");
         return false;
     }
     return true;
 }
 
-static void ExpendOneDimRange(
-    size_t num_dim_x1, size_t num_dim_x2, std::vector<std::pair<int64_t, int64_t>>& shape_range_x1,
-    std::vector<std::pair<int64_t, int64_t>>& shape_range_x2)
+static void ExpendOneDimRange(size_t num_dim_x1, size_t num_dim_x2,
+                              std::vector<std::pair<int64_t, int64_t>>& shape_range_x1,
+                              std::vector<std::pair<int64_t, int64_t>>& shape_range_x2)
 {
     // bmmv3支持x1为1维
     if (num_dim_x1 == 1) {
@@ -547,9 +541,8 @@ static void ExpendOneDimRange(
     }
 }
 
-static void ReduceOneDimRange(
-    size_t num_dim_x1, size_t num_dim_x2, size_t& num_dim_out,
-    std::vector<std::pair<int64_t, int64_t>>& shape_range_out)
+static void ReduceOneDimRange(size_t num_dim_x1, size_t num_dim_x2, size_t& num_dim_out,
+                              std::vector<std::pair<int64_t, int64_t>>& shape_range_out)
 {
     // bmmv3支持x1为1维的还原
     if (num_dim_x1 == 1 && num_dim_x2 > 1) {
@@ -563,10 +556,9 @@ static void ReduceOneDimRange(
     }
 }
 
-static bool InferRangeBias(
-    const char* op_name, std::vector<std::pair<int64_t, int64_t>>& new_shape_range_out, size_t idx_n,
-    const gert::Range<gert::Shape>* bias_shape_range,
-    const std::vector<std::pair<int64_t, int64_t>>& new_shape_range_x2)
+static bool InferRangeBias(const char* op_name, std::vector<std::pair<int64_t, int64_t>>& new_shape_range_out,
+                           size_t idx_n, const gert::Range<gert::Shape>* bias_shape_range,
+                           const std::vector<std::pair<int64_t, int64_t>>& new_shape_range_x2)
 {
     size_t num_dim_out = new_shape_range_out.size();
     if (bias_shape_range == nullptr) {
@@ -574,9 +566,8 @@ static bool InferRangeBias(
     } else {
         auto bias_min_shape = bias_shape_range->GetMin();
         auto bias_max_shape = bias_shape_range->GetMax();
-        OP_CHECK_IF(
-            bias_min_shape == nullptr || bias_max_shape == nullptr,
-            CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] bias min/max shape is null"), return false);
+        OP_CHECK_IF(bias_min_shape == nullptr || bias_max_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "bias"),
+                    return false);
         size_t num_dim_bias = bias_min_shape->GetDimNum();
         // 数组长度为0，也是bias不存在，直接返回true不进行校验
         if (num_dim_bias == 0) {
@@ -597,13 +588,12 @@ static bool InferRangeBias(
         }
         std::vector<std::pair<int64_t, int64_t>> new_shape_range_bias;
         OP_CHECK_IF(!InitializeRange(num_dim_out, tmp_shape_range_bias, new_shape_range_bias),
-            CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] InitializeRange bias failed."),
-            return false);
+                    OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] InitializeRange bias failed."), return false);
         // 按bias的batch轴校验并扩充，除去最后的2维，继承原有rt1.0逻辑
         for (size_t i = 0; i < num_dim_out - 2; ++i) {
             OP_CHECK_IF(
                 !GetBatchIntersection(op_name, new_shape_range_out[i], new_shape_range_bias[i], new_shape_range_out[i]),
-                CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Infer bias batch range incorrect at dim[%zu].", i),
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] Infer bias batch range incorrect at dim[%zu].", i),
                 return false);
         }
         if (!GetKNIntersection(op_name, new_shape_range_bias[num_dim_out - 1], new_shape_range_x2[idx_n],
@@ -616,15 +606,15 @@ static bool InferRangeBias(
 
 class InferShapeRangeBatchMatMul {
 public:
-    InferShapeRangeBatchMatMul(
-        gert::InferShapeRangeContext* in_context, int32_t in_attr_adj_idx, size_t input_bias_index)
+    InferShapeRangeBatchMatMul(gert::InferShapeRangeContext* in_context, int32_t in_attr_adj_idx,
+                               size_t input_bias_index)
         : context(in_context),
           op_name(in_context->GetNodeName()),
           attr_adj_idx(in_attr_adj_idx),
           x1_shape_range(in_context->GetInputShapeRange(0)),
           x2_shape_range(in_context->GetInputShapeRange(1)),
           bias_shape_range(in_context->GetOptionalInputShapeRange(input_bias_index)),
-          out_shape_range(in_context->GetOutputShapeRange(0)){};
+          out_shape_range(in_context->GetOutputShapeRange(0)) {};
     bool Init();
     bool InferShapeRange();
 
@@ -655,19 +645,16 @@ protected:
 };
 bool InferShapeRangeBatchMatMul::Init()
 {
-    OP_CHECK_IF(
-        x1_shape_range == nullptr || x2_shape_range == nullptr || out_shape_range == nullptr,
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] shape range is null"), return false);
+    OP_CHECK_IF(x1_shape_range == nullptr || x2_shape_range == nullptr || out_shape_range == nullptr,
+                OP_LOGE_WITH_INVALID_INPUT(op_name, "shape_range"), return false);
 
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] attrs is null"), return false);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "attrs"), return false);
 
     adj_x1 = attrs->GetAttrPointer<bool>(attr_adj_idx);
     adj_x2 = attrs->GetAttrPointer<bool>(attr_adj_idx + 1);
 
-    OP_CHECK_IF(
-        adj_x1 == nullptr || adj_x2 == nullptr, CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] attribute is null"),
-        return false);
+    OP_CHECK_IF(adj_x1 == nullptr || adj_x2 == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "attribute"), return false);
 
     x1_min_shape = x1_shape_range->GetMin();
     x1_max_shape = x1_shape_range->GetMax();
@@ -675,7 +662,7 @@ bool InferShapeRangeBatchMatMul::Init()
     x2_max_shape = x2_shape_range->GetMax();
     OP_CHECK_IF(
         x1_min_shape == nullptr || x1_max_shape == nullptr || x2_min_shape == nullptr || x2_max_shape == nullptr,
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] min/max shape is null"), return false);
+        OP_LOGE_WITH_INVALID_INPUT(op_name, "shape"), return false);
     num_dim_x1 = x1_min_shape->GetDimNum();
     num_dim_x2 = x2_min_shape->GetDimNum();
     // 初始化x1和x2，转为vector的形式
@@ -702,13 +689,11 @@ bool InferShapeRangeBatchMatMul::InferShapeRange()
     }
     // 扩充x1和x2到一样的维度，用1在前面补充
     std::vector<std::pair<int64_t, int64_t>> new_shape_range_x1;
-    OP_CHECK_IF(
-        !InitializeRange(num_dim_out, src_shape_range_x1, new_shape_range_x1),
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] InitializeRange x1 failed."), return false);
+    OP_CHECK_IF(!InitializeRange(num_dim_out, src_shape_range_x1, new_shape_range_x1),
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] InitializeRange x1 failed."), return false);
     std::vector<std::pair<int64_t, int64_t>> new_shape_range_x2;
-    OP_CHECK_IF(
-        !InitializeRange(num_dim_out, src_shape_range_x2, new_shape_range_x2),
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] InitializeRange x2 failed."), return false);
+    OP_CHECK_IF(!InitializeRange(num_dim_out, src_shape_range_x2, new_shape_range_x2),
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] InitializeRange x2 failed."), return false);
     for (size_t i = 0; i < num_dim_out; ++i) {
         new_shape_range_out.emplace_back(NORMALIZE_FULL_RANGE);
     }
@@ -734,20 +719,18 @@ bool InferShapeRangeBatchMatMul::InferShapeRange()
     for (size_t i = 0; i < num_dim_out - 2; ++i) {
         OP_CHECK_IF(
             !GetBatchIntersection(op_name, new_shape_range_x1[i], new_shape_range_x2[i], new_shape_range_out[i]),
-            CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Infer batch range incorrect at dim[%zu].", i),
+            OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] Infer batch range incorrect at dim[%zu].", i),
             return false);
     }
     // 推理m，输出的倒数第2维度
     new_shape_range_out[num_dim_out - 2] = new_shape_range_x1[idx_m];
     // 推理k，不输出，只校验
     std::pair<int64_t, int64_t> k_range;
-    OP_CHECK_IF(
-        !GetKNIntersection(op_name, new_shape_range_x1[idx_k_x1], new_shape_range_x2[idx_k_x2], k_range),
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Infer k range incorrect."), return false);
+    OP_CHECK_IF(!GetKNIntersection(op_name, new_shape_range_x1[idx_k_x1], new_shape_range_x2[idx_k_x2], k_range),
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] Infer k range incorrect."), return false);
     // 从bias推理N和推理bias的batch
-    OP_CHECK_IF(
-        !InferRangeBias(op_name, new_shape_range_out, idx_n, bias_shape_range, new_shape_range_x2),
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Infer n range incorrect."), return false);
+    OP_CHECK_IF(!InferRangeBias(op_name, new_shape_range_out, idx_n, bias_shape_range, new_shape_range_x2),
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] Infer n range incorrect."), return false);
 
     // 设置输出range
     SetOutput();
@@ -770,18 +753,17 @@ void InferShapeRangeBatchMatMul::SetOutput()
     }
 }
 
-ge::graphStatus InferShapeRangeForBatchMatMul(
-    gert::InferShapeRangeContext* context, const int32_t attr_adj_idx, const size_t input_bias_index)
+ge::graphStatus InferShapeRangeForBatchMatMul(gert::InferShapeRangeContext* context, const int32_t attr_adj_idx,
+                                              const size_t input_bias_index)
 {
     InferShapeRangeBatchMatMul batchMatMulInferRange(context, attr_adj_idx, input_bias_index);
     auto op_name = context->GetNodeName();
-    OP_CHECK_IF(
-        !batchMatMulInferRange.Init(), CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Failed to init shape range"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        !batchMatMulInferRange.InferShapeRange(),
-        CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Failed to infer output shape range"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!batchMatMulInferRange.Init(),
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] Failed to init shape range"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!batchMatMulInferRange.InferShapeRange(),
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] Failed to infer output shape range"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace NN

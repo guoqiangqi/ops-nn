@@ -4,10 +4,11 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|×|
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
-|Kirin X90 处理器系列产品|√|
-|Kirin 9030 处理器系列产品|√|
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term> | × |
+| <term>Atlas A2系列产品</term> | √ |
+| <term>kirin X90处理器系列产品</term> | √ |
+| <term>kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -35,47 +36,49 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>量化输入，对应过程描述中的"x"</td>
+      <td>量化输入，对应过程描述中的"x"。不支持空Tensor。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>indices</td>
       <td>输入</td>
-      <td>量化数据更新索引，对应过程描述中的"indices"</td>
+      <td>量化数据更新索引，对应过程描述中的"indices"。不支持空Tensor。</td>
       <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>var</td>
       <td>输入/输出</td>
-      <td>需要更新的量化结果，对应过程描述中的"var"</td>
+      <td>需要更新的量化结果，对应过程描述中的"var"。不支持空Tensor。</td>
       <td>INT4</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>var_scale</td>
       <td>输入/输出</td>
-      <td>需要更新的量化scale因子，对应过程描述中的"var_scale"</td>
+      <td>需要更新的量化scale因子，对应过程描述中的"var_scale"。不支持空Tensor。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>var_offset</td>
       <td>输入/输出</td>
-      <td>需要更新的量化offset因子，对应过程描述中的"var_offset"</td>
+      <td>需要更新的量化offset因子，对应过程描述中的"var_offset"。不支持空Tensor。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
-- Kirin X90/Kirin 9030 处理器系列产品:不支持BFLOAT16。
+- Kirin X90/kirin 9030处理器系列产品:不支持BFLOAT16。
 
 ## 约束说明
 
 - 量化方式支持非对称量化，量化数据类型支持INT4。
 - 量化不支持smooth_scale输入。
 - INT4量化情况下，输入x的尾轴要能被2整除。
+- 输入x的shape为(B, 1, H)，var的shape为(B, S, 1, H)，var_scale和var_offset的shape为(B, S)。
+- 自动融合场景要求H能被8整除且H不超过14960。
 - DynamicQuantV2的output0为INT4类型，output1为FLOAT类型，output2为FLOAT类型。
 - DynamicQuantV2的输入dtype必须为FLOAT16或者BFLOAT16。input1如果存在，且input2如果不存在，input1的shape必须是1维，且等于input0的最后一维；若input2存在，input1是两维，第一维大小是专家数，不超过1024，第二维大小等于input0的最后一维。
 

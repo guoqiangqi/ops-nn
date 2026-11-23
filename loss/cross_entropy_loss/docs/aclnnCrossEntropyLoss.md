@@ -1,23 +1,31 @@
 # aclnnCrossEntropyLoss
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/cross_entropy_loss)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>     |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：计算输入的交叉熵损失。
 - 计算公式：
-  
+
   reductionOptional = mean时，交叉熵损失loss的计算公式为：
 
   $$
@@ -25,7 +33,7 @@
   $$
 
   $$
-  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = ‘mean’} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = ‘sum’ }\\\{l_0,l_1,...,l_n\},&\text{if reductionOptional = ‘None’ }\end{cases}
+  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = ‘mean’} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = ‘sum’}\\\{l_0,l_1,...,l_n\},&\text{if reductionOptional = ‘None’}\end{cases}
   $$
 
   log\_prob计算公式为：
@@ -41,14 +49,14 @@
   zloss计算公式为：
 
   $$
-  zloss_n = lseSquareScaleForZloss * (lse_n)^2 
+  zloss_n = lseSquareScaleForZloss * (lse_n)^2
   $$
 
   其中，N为batch数，C为标签数。
-  
+
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnCrossEntropyLossGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCrossEntropyLoss”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnCrossEntropyLossGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnCrossEntropyLoss”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnCrossEntropyLossGetWorkspaceSize(
@@ -104,7 +112,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <tr>
     <td>input（aclTensor*）</td>
     <td>输入</td>
-    <td>公式中的input。</td>
+    <td>公式中的x。</td>
     <td>-</td>
     <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
@@ -116,7 +124,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>输入</td>
     <td>表示标签，公式中的y。</td>
     <td>-</td>
-    <td>INT32、INT64</td>
+    <td>INT32<span><sup>2</sup></span>、INT64</td>
     <td>ND</td>
     <td>(N)<br>N与input第零维相等。数值范围为[0, C)，当指定了ignoreIndex时，target的值也可以等于ignoreIndex。</td>
     <td>√</td>
@@ -244,9 +252,15 @@ aclnnStatus aclnnCrossEntropyLoss(
     </tbody>
     </table>
 
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    - 上表数据类型列中的角标 <span title="Atlas A3/A2 不支持"><sup>2</sup></span> 代表该系列不支持的数据类型
+    - target不支持INT32
+  <!-- end id7 -->
+
 - **返回值**
 
-  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
     <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
@@ -274,7 +288,7 @@ aclnnStatus aclnnCrossEntropyLoss(
       <tr>
         <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
         <td rowspan="2">561002</td>
-        <td>传入的input、target、weightOptional的shape不在支持范围内。</td>
+        <td>传入的input、target、weightOptional的shape不在支持范围内，或lossOut/zlossOut的shape与reductionOptional不自洽（reductionOptional为"none"时应与input第0维一致，否则应为[1]）。</td>
       </tr>
       <tr>
         <td>传入的reductionOptional、labelSmoothing的值不在支持范围内。</td>
@@ -322,19 +336,19 @@ aclnnStatus aclnnCrossEntropyLoss(
 
 - **返回值**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
   - target仅支持类标签索引，不支持概率输入。
   - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
 
-  - 确定性计算： 
+  - 确定性计算：
     - aclnnCrossEntropyLoss默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```c++
 #include <iostream>
@@ -398,7 +412,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-    // 1. （固定写法）device/stream初始化, 参考acl API对外接口列表
+    // 1.（固定写法）device/stream初始化,参考acl API对外接口列表
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -429,7 +443,7 @@ int main() {
     aclTensor* logProbOut = nullptr;
     aclTensor* zloss = nullptr;
     aclTensor* lseForZloss = nullptr;
-    
+
     // data
     std::vector<float> inputHostData = {5, 0, 3, 3, 7,
                                             9, 3, 5, 2, 4};
@@ -471,7 +485,7 @@ int main() {
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     // 调用aclnnCrossEntropyLoss第一段接口
     ret = aclnnCrossEntropyLossGetWorkspaceSize(input, target, weight, reduction, ignoreIndex, labelSmoothing, lseSquareScaleForZloss, returnZloss, lossOut, logProbOut, zloss, lseForZloss, &workspaceSize, &executor);
 
@@ -496,13 +510,13 @@ int main() {
                 LOG_PRINT("aclnnCrossEntropyLoss failed. ERROR: %d\n", ret);
                 return ret);
 
-    // 4. （固定写法）同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS,
                 LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
                 return ret);
 
-    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改]
+    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
 
     auto size1 = GetShapeSize(lossOutShape);
     auto size2 = GetShapeSize(logProbOutShape);
@@ -522,7 +536,7 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy logProb result from device to host failed. ERROR: %d\n", ret); return ret);
     LOG_PRINT("logprob is: \n [");
     for (int64_t i = 0; i < size2; i++) {
-        LOG_PRINT("%f,", i, resultData2[i]);
+        LOG_PRINT("%f,", resultData2[i]);
     }
     LOG_PRINT("]\n");
 

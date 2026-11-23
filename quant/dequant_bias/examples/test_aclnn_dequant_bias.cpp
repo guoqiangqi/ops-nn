@@ -37,13 +37,12 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
 {
     auto size = GetShapeSize(shape);
-    std::vector<int8_t> resultData(size, 0);
-    auto ret = aclrtMemcpy(
-        resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr, size * sizeof(resultData[0]),
-        ACL_MEMCPY_DEVICE_TO_HOST);
+    std::vector<int16_t> resultData(size, 0);
+    auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
+                           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("mean result[%ld] is: %d\n", i, resultData[i]);
+        LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
     }
 }
 
@@ -60,9 +59,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -79,9 +77,8 @@ int CreateAclTensor(
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
@@ -100,10 +97,10 @@ int main()
     std::vector<int64_t> activationShape = {40};
     std::vector<int64_t> biasShape = {256};
 
-    std::vector<int16_t> inputHostData(40 * 256, 1);
-    std::vector<int32_t> weightHostData(256, 2);
-    std::vector<int32_t> activationHostData(40, 2);
-    std::vector<int32_t> biasHostData(256, 2);
+    std::vector<int32_t> inputHostData(40 * 256, 1);
+    std::vector<float> weightHostData(256, 2.0f);
+    std::vector<float> activationHostData(40, 2.0f);
+    std::vector<float> biasHostData(256, 2.0f);
 
     void* inputDeviceAddr = nullptr;
     void* weightDeviceAddr = nullptr;
@@ -118,12 +115,14 @@ int main()
     ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_INT32, &input);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(
-        activationHostData, activationShape, &activationDeviceAddr, aclDataType::ACL_FLOAT, &activation);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, aclDestroyTensor(input); aclrtFree(inputDeviceAddr); return ret);
+    ret = CreateAclTensor(activationHostData, activationShape, &activationDeviceAddr, aclDataType::ACL_FLOAT,
+                          &activation);
+    CHECK_RET(ret == ACL_SUCCESS, aclDestroyTensor(input); aclDestroyTensor(weight); aclrtFree(inputDeviceAddr);
+              aclrtFree(weightDeviceAddr); return ret);
     ret = CreateAclTensor(biasHostData, biasShape, &biasDeviceAddr, aclDataType::ACL_FLOAT, &bias);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, aclDestroyTensor(input); aclDestroyTensor(weight); aclDestroyTensor(activation);
+              aclrtFree(inputDeviceAddr); aclrtFree(weightDeviceAddr); aclrtFree(activationDeviceAddr); return ret);
 
     std::vector<int64_t> yShape = {40, 256};
     std::vector<int16_t> yHostData(40 * 256, 9);
@@ -131,14 +130,16 @@ int main()
     void* yDeviceAddr = nullptr;
 
     ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT16, &y);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, aclDestroyTensor(input); aclDestroyTensor(weight); aclDestroyTensor(activation);
+              aclDestroyTensor(bias); aclrtFree(inputDeviceAddr); aclrtFree(weightDeviceAddr);
+              aclrtFree(activationDeviceAddr); aclrtFree(biasDeviceAddr); return ret);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
     // 调用aclnnDequantBias第一段接口
-    ret = aclnnDequantBiasGetWorkspaceSize(input, weight, activation, bias, true, y, &workspaceSize, &executor);
+    ret = aclnnDequantBiasGetWorkspaceSize(input, weight, activation, bias, 1, y, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDequantBiasGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
@@ -161,10 +162,16 @@ int main()
 
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(input);
+    aclDestroyTensor(weight);
+    aclDestroyTensor(activation);
+    aclDestroyTensor(bias);
     aclDestroyTensor(y);
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(inputDeviceAddr);
+    aclrtFree(weightDeviceAddr);
+    aclrtFree(activationDeviceAddr);
+    aclrtFree(biasDeviceAddr);
     aclrtFree(yDeviceAddr);
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);

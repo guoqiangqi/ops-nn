@@ -9,10 +9,9 @@
  */
 
 /* !
- * \file batch_matmul_v3_iterbatch_tiling.h
+ * \file batch_matmul_v3_iterbatch_basicapi_tiling.h
  * \brief
  */
-
 
 #pragma once
 
@@ -21,10 +20,9 @@
 namespace optiling {
 namespace batch_matmul_v3_advanced {
 using namespace matmul_v3_advanced;
-using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 class BatchMatMulV3IterBatchBasicApiTiling : public MatMulV3BaseTiling {
 public:
-    BatchMatMulV3IterBatchBasicApiTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
+    BatchMatMulV3IterBatchBasicApiTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
         : MatMulV3BaseTiling(context, cfg) {};
 
     ~BatchMatMulV3IterBatchBasicApiTiling() override {};
@@ -40,16 +38,15 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
-    bool IsMat2TransposeNonContiguous(const gert::Shape& viewShape) const;
-
-    bool IsContiguousStride(StrideIndexPairs& strideIndexPairs) const;
-    
     MatMulV3L0C2Out GetL0C2OutFlag() const;
-    
+
+    void CheckTensorApiSupport();
+
     MatMulV3L0C2Out l0C2Out_{MatMulV3L0C2Out::ON_THE_FLY};
 
+    MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
+
 private:
-    uint64_t c0Size_{16};
     uint64_t alignMValue_{0};
     uint64_t alignNValue_{0};
     uint64_t alignKValue_{0};
@@ -59,6 +56,5 @@ private:
     uint64_t iterBatchL1_{0};
     bool l0CanLoadBatch_{false};
 };
-}
-}
-
+} // namespace batch_matmul_v3_advanced
+} // namespace optiling

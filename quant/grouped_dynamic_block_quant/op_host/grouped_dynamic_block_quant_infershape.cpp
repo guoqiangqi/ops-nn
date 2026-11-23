@@ -37,8 +37,8 @@ void SetShapeDimTwo(gert::InferShapeContext* context, int64_t groupNum, int64_t 
     int64_t dim0 = inputXShape->GetDim(0);
     int64_t dim1 = inputXShape->GetDim(1);
 
-    OP_LOGD(
-        context, "GroupedDynamicBlockQuant input shape is [%s], rowBlockSize is %ld, colBlockSize is %ld", Ops::Base::ToString(*inputXShape).c_str(), rowBlockSize, colBlockSize);
+    OP_LOGD(context, "GroupedDynamicBlockQuant input shape is [%s], rowBlockSize is %ld, colBlockSize is %ld",
+            Ops::Base::ToString(*inputXShape).c_str(), rowBlockSize, colBlockSize);
 
     scaleShape->SetDimNum(INPUT_DIM_TWO);
     if (dim0 == UNKNOWN_DIM_VALUE || groupNum == UNKNOWN_DIM_VALUE || Ops::Base::IsUnknownRank(*inputGroupListShape)) {
@@ -68,9 +68,8 @@ void SetShapeDimThree(gert::InferShapeContext* context, int64_t groupNum, int64_
     int64_t dim1 = inputXShape->GetDim(1);
     int64_t dim2 = inputXShape->GetDim(SHAPE_INDEX_TWO);
 
-    OP_LOGD(
-        context, "GroupedDynamicBlockQuant input shape is [%s], rowBlockSize is %ld, colBlockSize is %ld",
-        Ops::Base::ToString(*inputXShape).c_str(), rowBlockSize, colBlockSize);
+    OP_LOGD(context, "GroupedDynamicBlockQuant input shape is [%s], rowBlockSize is %ld, colBlockSize is %ld",
+            Ops::Base::ToString(*inputXShape).c_str(), rowBlockSize, colBlockSize);
 
     scaleShape->SetDimNum(INPUT_DIM_THREE);
     if (dim0 == UNKNOWN_DIM_VALUE) {
@@ -99,10 +98,26 @@ ge::graphStatus InferShapeForGroupedDynamicBlockQuant(gert::InferShapeContext* c
 {
     OP_LOGD(context, "Begin to do InferShapeForGroupedDynamicBlockQuant");
     const gert::Shape* inputXShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputXShape);
+    if (inputXShape == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
+                                                 "x is a required input and cannot be omitted; the input shape of "
+                                                 "x must be provided");
+        return ge::GRAPH_FAILED;
+    }
 
     const gert::Shape* inputGroupListShape = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputGroupListShape);
+    if (inputGroupListShape == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "group_list",
+                                                 "group_list is a required input and cannot be omitted; the input "
+                                                 "shape of group_list must be provided");
+        return ge::GRAPH_FAILED;
+    }
+    if (inputGroupListShape->GetDimNum() != INPUT_DIM_ONE) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "group_list",
+                                                 std::to_string(inputGroupListShape->GetDimNum()),
+                                                 "The shape dim of group_list must be 1");
+        return ge::GRAPH_FAILED;
+    }
     int64_t groupNum = inputGroupListShape->GetDim(0);
 
     auto attrs = context->GetAttrs();
@@ -139,7 +154,8 @@ ge::graphStatus InferShapeForGroupedDynamicBlockQuant(gert::InferShapeContext* c
     } else if (inputXShape->GetDimNum() == INPUT_DIM_THREE) {
         SetShapeDimThree(context, groupNum, *rowBlockSize, *colBlockSize);
     } else {
-        OP_LOGE(context, "only support input dim num is 2 or 3, infershape failed");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(inputXShape->GetDimNum()),
+                                                 "The shape dim of x must be within the range [2, 3]");
         return ge::GRAPH_FAILED;
     }
 

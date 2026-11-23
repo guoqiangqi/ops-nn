@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -17,6 +17,7 @@ from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.configs.results_config import TaskResult
 from atk.tasks.dataset.base_dataset import OpsDataset
+
 
 
 @register("ascend_scatter_update")
@@ -52,7 +53,6 @@ class FunctionIndexAddApi(BaseApi):
                         data_value[i][j][indices_key + k][l] = updates_value[i][j][k][l]
 
         return torch.from_numpy(data_value)
-
 
 @register("pyaclnn_scatter_update")
 class AddAclnnApi(AclnnBaseApi):

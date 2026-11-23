@@ -12,45 +12,53 @@
  * \file rms_norm_quant_v2_def.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
 
 static const std::vector<ge::DataType> xDataTypeRegbase = {
-ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT16,  ge::DT_BF16,   ge::DT_FLOAT16,  ge::DT_BF16,
-ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT16,  ge::DT_BF16,   ge::DT_FLOAT16,  ge::DT_BF16,
-ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT16,  ge::DT_BF16,   ge::DT_FLOAT16,  ge::DT_BF16,
-ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT16,  ge::DT_BF16,   ge::DT_FLOAT16,  ge::DT_BF16,
-ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT16,  ge::DT_BF16,   ge::DT_FLOAT16,  ge::DT_BF16
-};
+    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,
+    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,
+    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,
+    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16,
+    ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16,
+    ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16,
+    ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16};
 static const std::vector<ge::DataType> scalesDataTypeRegbase = {
-ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,  ge::DT_FLOAT16,  ge::DT_BF16,
-ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,  ge::DT_FLOAT16,  ge::DT_BF16,
-ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,  ge::DT_FLOAT16,  ge::DT_BF16,
-ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,  ge::DT_FLOAT16,  ge::DT_BF16,
-ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,  ge::DT_FLOAT16,  ge::DT_BF16
-};
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,
+    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16,
+    ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,
+    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16};
 static const std::vector<ge::DataType> zeroPointsDataTypeRegbase = {
-ge::DT_INT32,    ge::DT_INT32,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,  ge::DT_INT8,     ge::DT_INT8,
-ge::DT_INT32,    ge::DT_INT32,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,  ge::DT_INT8,     ge::DT_INT8,
-ge::DT_INT32,    ge::DT_INT32,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,  ge::DT_INT8,     ge::DT_INT8,
-ge::DT_INT32,    ge::DT_INT32,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,  ge::DT_INT8,     ge::DT_INT8,
-ge::DT_INT32,    ge::DT_INT32,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,  ge::DT_INT8,     ge::DT_INT8
-};
+    ge::DT_INT32,   ge::DT_INT32, ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT,
+    ge::DT_INT8,    ge::DT_INT8,  ge::DT_INT32,   ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,
+    ge::DT_FLOAT,   ge::DT_FLOAT, ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT32,   ge::DT_INT32,   ge::DT_FLOAT,
+    ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_INT8,    ge::DT_INT8,    ge::DT_INT32,
+    ge::DT_INT32,   ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_INT8,
+    ge::DT_INT8,    ge::DT_INT32, ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,
+    ge::DT_FLOAT,   ge::DT_INT8,  ge::DT_INT8};
 static const std::vector<ge::DataType> yDataTypeRegbase = {
-ge::DT_INT8,     ge::DT_INT8,     ge::DT_INT8,     ge::DT_INT8,     ge::DT_INT8,     ge::DT_INT8,     ge::DT_INT8,   ge::DT_INT8,     ge::DT_INT8,
-ge::DT_INT4,     ge::DT_INT4,     ge::DT_INT4,     ge::DT_INT4,     ge::DT_INT4,     ge::DT_INT4,     ge::DT_INT4,   ge::DT_INT4,     ge::DT_INT4,
-ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
-ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,
-ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8
-};
+    ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8,
+    ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT8,          ge::DT_INT4,
+    ge::DT_INT4,          ge::DT_INT4,          ge::DT_INT4,          ge::DT_INT4,          ge::DT_INT4,
+    ge::DT_INT4,          ge::DT_INT4,          ge::DT_INT4,          ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
+    ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
+    ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,
+    ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,
+    ge::DT_FLOAT8_E5M2,   ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,
+    ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8};
 static const std::vector<ge::Format> formatRegbase = {
-ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND, ge::FORMAT_ND,   ge::FORMAT_ND,
-ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND, ge::FORMAT_ND,   ge::FORMAT_ND,
-ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND, ge::FORMAT_ND,   ge::FORMAT_ND,
-ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND, ge::FORMAT_ND,   ge::FORMAT_ND,
-ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND,   ge::FORMAT_ND, ge::FORMAT_ND,   ge::FORMAT_ND
-};
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
 class RmsNormQuantV2 : public OpDef {
 public:
@@ -120,7 +128,9 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "rms_norm_quant_v2_apt");
-        this->AICore().AddConfig("ascend950", configRegbase);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, configRegbase);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, configRegbase);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, configRegbase);
     }
 };
 OP_ADD(RmsNormQuantV2);

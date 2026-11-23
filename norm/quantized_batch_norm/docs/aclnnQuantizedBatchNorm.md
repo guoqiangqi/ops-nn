@@ -1,46 +1,56 @@
 # aclnnQuantizedBatchNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/quantized_batch_norm)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：
-  
-  将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输出的outputScale以及outputZeroPoint执行量化。
+
+  将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输入的outputScale以及outputZeroPoint执行量化。
 - 计算公式：
-  
-  1.反量化计算：
-  
-  $$
-  x' = (x - inputZeroPoint) * inputScale
-  $$
-  
-  2.归一化计算：
-  
-  $$
-  y =\frac{x' - mean}{\sqrt{var + epsilon}} * weight + bias
-  $$
-  
-  3.量化计算：
-  
-  $$
-  output = round(\frac{y}{outputScale} + outputZeroPoint)
-  $$
+
+  1. 反量化计算：
+
+     $$
+     x' = (x - inputZeroPoint) * inputScale
+     $$
+
+  2. 归一化计算：
+
+     $$
+     y =\frac{x' - mean}{\sqrt{var + epsilon}} * weight + bias
+     $$
+
+  3. 量化计算：
+
+     $$
+     output = round(\frac{y}{outputScale} + outputZeroPoint)
+     $$
+
+     `round`表示舍入到最近整数，恰好处于两个整数中间时向远离0的方向舍入。例如，`round(0.5) = 1`，`round(-0.5) = -1`。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnQuantizedBatchNormGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnQuantizedBatchNorm”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnQuantizedBatchNormGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnQuantizedBatchNorm”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnQuantizedBatchNormGetWorkspaceSize(
@@ -127,7 +137,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>inputScale（aclScalar*）</td>
       <td>输入</td>
       <td>表示模型输入数据的缩放系数，对应公式中的`inputScale`。</td>
-      <td>-</td>
+      <td>支持0和负值，按上述反量化公式计算。</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>-</td>
@@ -147,7 +157,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>outputScale（aclScalar*）</td>
       <td>输入</td>
       <td>表示模型输出数据的缩放系数，对应公式中的`outputScale`。</td>
-      <td>-</td>
+      <td>量化时作为除数，计算公式要求其不为0。支持负值。</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>-</td>
@@ -187,7 +197,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>epsilon（float）</td>
       <td>输入</td>
       <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`epsilon`。</td>
-      <td>-</td>
+      <td>计算公式要求每个通道的var + epsilon &gt; 0。满足该条件时，epsilon可以为0或负数。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -228,8 +238,8 @@ aclnnStatus aclnnQuantizedBatchNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -251,8 +261,8 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>传入的input或output是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>数据类型不在支持的范围之内，或者参数不满足上述约束。</td>
     </tr>
   </tbody></table>
@@ -297,17 +307,23 @@ aclnnStatus aclnnQuantizedBatchNorm(
   </table>
 
 - **返回值**
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
+  ACLNN_ERR_INNER_NULLPTR（561103）表示执行过程中发生内部空指针异常，可能由不支持的数据格式等原因触发，需结合错误日志定位。
 
 ## 约束说明
+
+- input和output仅支持NCHW格式。传入ND或NHWC等不支持的格式时，错误码可能在第二段接口返回，调用方需检查两段接口的返回值。
 
 - 确定性计算：
   - aclnnQuantizedBatchNorm默认确定性实现。
 
+- outputScale为0或var + epsilon <= 0时，公式涉及除零或实数定义域问题。当前接口仍可能返回成功，数值结果需结合上述公式条件判断。
+
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>

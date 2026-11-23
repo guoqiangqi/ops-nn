@@ -1,21 +1,29 @@
 # aclnnGroupedDynamicBlockQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/grouped_dynamic_block_quant)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：根据传入的分组索引的起始值（groupList）对各个group以基本块的粒度进行量化，量化为（FP8/HiFP8），并输出量化参数scale（FP32）。
+- 接口功能：根据传入的分组索引的起始值（groupList）对各个group以基本块的粒度进行量化，量化为（FP8/HiF8），并输出量化参数scale（FP32）。
 
 - 计算公式：
 
@@ -33,29 +41,29 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGroupedDynamicBlockQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupedDynamicBlockQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGroupedDynamicBlockQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupedDynamicBlockQuant”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnGroupedDynamicBlockQuantGetWorkspaceSize(
-  const aclTensor *x, 
-  const aclTensor *groupList, 
-  double           minScale, 
-  char            *roundModeOptional, 
-  int64_t          dstType, 
-  int64_t          rowBlockSize, 
-  int64_t          colBlockSize, 
-  int64_t          groupListType, 
-  const aclTensor *yOut, 
-  const aclTensor *scaleOut, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *x,
+  const aclTensor *groupList,
+  double           minScale,
+  char            *roundModeOptional,
+  int64_t          dstType,
+  int64_t          rowBlockSize,
+  int64_t          colBlockSize,
+  int64_t          groupListType,
+  const aclTensor *yOut,
+  const aclTensor *scaleOut,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnGroupedDynamicBlockQuant(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
 ```
 
@@ -88,7 +96,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
       <td>x (aclTensor*)</td>
       <td>输入</td>
       <td>表示算子输入的Tensor。对应公式中的input。</td>
-      <td>不支持空Tensor。</td>
+      <td>-</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-3，形如[M, N]和[B, M, N]</td>
@@ -98,7 +106,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
       <td>groupList (aclTensor*)</td>
       <td>输入</td>
       <td>表示在M轴上每个group的偏移（cumsum模式）。</td>
-      <td>表示量化分组的起始索引，要求大于等于0，且非递减，并且最后一个数需要与x的-2轴大小相等。<br>不支持空Tensor。</td>
+      <td>表示量化分组的起始索引，要求大于等于0，且非递减，并且最后一个数需要与x的-2轴大小相等。</td>
       <td>INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -118,7 +126,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
       <td>roundModeOptional (char*)</td>
       <td>输入</td>
       <td>表示最后由高bit数据cast到目标数据类型的近似模式。</td>
-      <td><ul><li>当dstType为35/36时，对应输出yOut数据类型为FLOAT8_E5M2/FLOAT8_E4M3FN时，仅支持{"rint"}；</li><li>当dstType为34时，对应输出yOut数据类型为HIFLOAT8时，支持{"round"、"hybrid"}；</li><li>传入空指针时，采用"rint"模式。</li></ul></td>
+      <td><ul><li>当dstType为35/36时，对应输出yOut数据类型为FLOAT8_E5M2/FLOAT8_E4M3FN，仅支持{"rint"}；</li><li>当dstType为34时，对应输出yOut数据类型为HIFLOAT8时，支持{"round"、"hybrid"}；</li><li>传入空指针时，采用"rint"模式。</li></ul></td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -137,7 +145,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>rowBlockSize (int64_t)</td>
       <td>输入</td>
-      <td>表示指定M轴上的量化粒度。</td>
+      <td>表示M轴上的量化粒度。</td>
       <td>当前支持取值为1/128/256/512。</td>
       <td>INT64</td>
       <td>-</td>
@@ -147,7 +155,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>colBlockSize (int64_t)</td>
       <td>输入</td>
-      <td>表示指定N轴上的量化粒度。</td>
+      <td>表示N轴上的量化粒度。</td>
       <td>当前支持取值64/128/192/256。</td>
       <td>INT64</td>
       <td>-</td>
@@ -157,7 +165,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>groupListType (int64_t)</td>
       <td>输入</td>
-      <td>表示group_list的功能类型。</td>
+      <td>表示groupList的功能类型。</td>
       <td>当前支持取值为0，对应cumsum模式。</td>
       <td>INT64</td>
       <td>-</td>
@@ -172,17 +180,17 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
       <td>HIFLOAT8、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>2-3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>scaleOut (aclTensor*)</td>
       <td>输出</td>
       <td>表示每个分组对应的量化尺度，对应公式中的scale。</td>
-      <td><ul><li>支持空Tensor。</li><li>如果输入x的shape为[M, N]，groupList的shape为[g]，则输出scaleOut的shape维度为[(M//rowBlockSize+g), (N/colBlockSize)]。</li><li>如果输入x的shape为[B, M, N]，groupList的shape为[g]，则输出scaleOut的shape维度为[B, (M//rowBlockSize+g), (N/colBlockSize)]。</li></ul></td>
+      <td><ul><li>如果输入x的shape为[M, N]，groupList的shape为[g]，则输出scaleOut的shape维度为[(M//rowBlockSize+g), ceil(N/colBlockSize)]。</li><li>如果输入x的shape为[B, M, N]，groupList的shape为[g]，则输出scaleOut的shape维度为[B, (M//rowBlockSize+g), ceil(N/colBlockSize)]。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -205,10 +213,10 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
       <td>-</td>
     </tr>
   </tbody></table>
-   
+
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -227,10 +235,10 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x、groupList、yOut或scaleOut的参数是空指针。</td>
+      <td>传入的x、groupList、yOut或scaleOut为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="2">161002</td>
       <td>输入或输出数据格式或数据类型不在支持的范围之内。</td>
     </tr>
@@ -280,15 +288,16 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
  - 确定性说明：aclnnGroupedDynamicBlockQuant默认确定性实现。
+ - 支持场景说明：仅支持yOut和scaleOut同时为空Tensor的场景，其他空Tensor场景不支持。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
   #include <iostream>
@@ -401,7 +410,7 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
     ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
@@ -413,25 +422,25 @@ aclnnStatus aclnnGroupedDynamicBlockQuant(
 
     // 调用aclnnGroupedDynamicBlockQuant第一段接口
     ret = aclnnGroupedDynamicBlockQuantGetWorkspaceSize(x, groupList, minScale, (char *)roundMode, aclDataType::ACL_FLOAT8_E5M2, rowBlockSize, colBlockSize, groupListType, y, scale, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGroupedDynamicBlockQuantGetWorkspaceSize failed. ERROR: %d\n", ret); 
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGroupedDynamicBlockQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
       ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); 
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret);
                 return ret);
     }
 
     // 调用aclnnGroupedDynamicBlockQuant第二段接口
     ret = aclnnGroupedDynamicBlockQuant(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGroupedDynamicBlockQuant failed. ERROR: %d\n", ret); 
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGroupedDynamicBlockQuant failed. ERROR: %d\n", ret);
               return ret);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); 
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
               return ret);
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改

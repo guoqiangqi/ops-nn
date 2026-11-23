@@ -17,12 +17,11 @@ namespace GeGluV2 {
 using namespace AscendC;
 
 template <typename T>
-class GeGluV2Fp16VReduceErf : public GeGluV2Base<T>
-{
+class GeGluV2Fp16VReduceErf : public GeGluV2Base<T> {
 public:
     __aicore__ inline GeGluV2Fp16VReduceErf(){};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR y, GM_ADDR gelu, GM_ADDR workspace, const GeGluV2TilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR gelu, GM_ADDR workspace,
+                                const GeGluV2TilingData* tilingData);
     __aicore__ inline void Process();
 
     constexpr static int32_t bufferNum = 2;
@@ -51,8 +50,8 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void GeGluV2Fp16VReduceErf<T>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR gelu, GM_ADDR workspace, const GeGluV2TilingData* tilingData)
+__aicore__ inline void GeGluV2Fp16VReduceErf<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR gelu, GM_ADDR workspace,
+                                                      const GeGluV2TilingData* tilingData)
 {
     this->BaseInit(x, y, gelu, tilingData, false, true);
     pipe.InitBuffer(inQueueX, bufferNum, 2 * bufferSize * sizeof(T));
@@ -85,11 +84,11 @@ template <typename T>
 __aicore__ inline void GeGluV2Fp16VReduceErf<T>::ProcessPerCore()
 {
     // process core
-    for (int64_t idx = 0; idx < this->m_tilingData.loopNum; idx++) {
-        CopyInX(idx, this->m_tilingData.group);
+    for (int64_t idx_2 = 0; idx_2 < this->m_tilingData.loopNum; idx_2++) {
+        CopyInX(idx_2, this->m_tilingData.group);
         ComputeGeluAndMul(this->group_ub_num);
-        CopyOutGelu(idx, this->group_ub_num, this->m_tilingData.group);
-        CopyOutMul(idx, this->group_ub_num, this->m_tilingData.group);
+        CopyOutGelu(idx_2, this->group_ub_num, this->m_tilingData.group);
+        CopyOutMul(idx_2, this->group_ub_num, this->m_tilingData.group);
     }
 
     if (this->m_tilingData.nLastTailGroup > 0) {
@@ -103,11 +102,11 @@ __aicore__ inline void GeGluV2Fp16VReduceErf<T>::ProcessPerCore()
 template <typename T>
 __aicore__ inline void GeGluV2Fp16VReduceErf<T>::ProcessLastCore()
 {
-    for (int64_t idx = 0; idx < this->m_tilingData.tailLoopNum; idx++) {
-        CopyInX(idx, this->m_tilingData.group);
+    for (int64_t idx_2 = 0; idx_2 < this->m_tilingData.tailLoopNum; idx_2++) {
+        CopyInX(idx_2, this->m_tilingData.group);
         ComputeGeluAndMul(this->group_ub_num);
-        CopyOutGelu(idx, this->group_ub_num, this->m_tilingData.group);
-        CopyOutMul(idx, this->group_ub_num, this->m_tilingData.group);
+        CopyOutGelu(idx_2, this->group_ub_num, this->m_tilingData.group);
+        CopyOutMul(idx_2, this->group_ub_num, this->m_tilingData.group);
     }
     if (this->m_tilingData.lastTailGroup > 0) {
         CopyInX(this->m_tilingData.tailLoopNum, this->m_tilingData.lastTailGroup);
@@ -154,8 +153,8 @@ __aicore__ inline void GeGluV2Fp16VReduceErf<T>::ComputeGeluAndMul(const int64_t
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Fp16VReduceErf<T>::CopyOutGelu(
-    const int64_t& index, const int64_t& ub_num, const int64_t& group)
+__aicore__ inline void GeGluV2Fp16VReduceErf<T>::CopyOutGelu(const int64_t& index, const int64_t& ub_num,
+                                                             const int64_t& group)
 {
     LocalTensor<T> outLocalGelu = outQueueGelu.DeQue<T>();
     this->CopyOutGeluVreduce(index, ub_num, outLocalGelu);
@@ -163,8 +162,8 @@ __aicore__ inline void GeGluV2Fp16VReduceErf<T>::CopyOutGelu(
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Fp16VReduceErf<T>::CopyOutMul(
-    const int64_t& index, const int64_t& ub_num, const int64_t& group)
+__aicore__ inline void GeGluV2Fp16VReduceErf<T>::CopyOutMul(const int64_t& index, const int64_t& ub_num,
+                                                            const int64_t& group)
 {
     LocalTensor<T> outLocalMul = outQueueMul.DeQue<T>();
     this->CopyOutMulVreduce(index, ub_num, outLocalMul);

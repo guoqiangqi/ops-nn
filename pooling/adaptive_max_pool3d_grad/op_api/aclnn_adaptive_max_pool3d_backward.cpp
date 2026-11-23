@@ -10,9 +10,11 @@
 
 #include "aclnn_adaptive_max_pool3d_backward.h"
 #include "adaptive_max_pool3d_backward.h"
-#include "level0/max_pool3d_grad_with_argmax.h"
+#include "pooling/common/op_api/max_pool3d_grad_with_argmax.h"
 #include "level0/unsqueeze.h"
 #include "level0/squeeze.h"
+#include "level0/fill.h"
+#include "opdev/fast_vector.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/transdata.h"
@@ -33,57 +35,54 @@ static const int H_DIM = -2;
 static const int D_DIM = -3;
 
 static const int64_t MAX_INT32 = 2147483647;
-static const std::initializer_list<op::DataType> POOL3D_INDICES_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT32};
+static const std::initializer_list<op::DataType> POOL3D_INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
+static const std::initializer_list<op::DataType> POOL3D_INDICES_DAV_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
+                                                                                          op::DataType::DT_INT64};
 
-static bool CheckFormat(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclTensor* gradInput)
+static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices,
+                        const aclTensor* gradInput)
 {
     if ((self->GetStorageFormat() != gradOutput->GetStorageFormat()) ||
         (self->GetStorageFormat() != gradInput->GetStorageFormat()) ||
         (self->GetStorageFormat() != indices->GetStorageFormat())) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Format of self and gradOutput and gradInput and indices should be same, self[%s], gradOutput[%s], "
-            "gradInput[%s], indices[%s].",
-            op::ToString(self->GetStorageFormat()).GetString(),
-            op::ToString(gradOutput->GetStorageFormat()).GetString(),
-            op::ToString(gradInput->GetStorageFormat()).GetString(),
-            op::ToString(indices->GetStorageFormat()).GetString());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Format of self and gradOutput and gradInput and indices should be same, self[%s], gradOutput[%s], "
+                "gradInput[%s], indices[%s].",
+                op::ToString(self->GetStorageFormat()).GetString(),
+                op::ToString(gradOutput->GetStorageFormat()).GetString(),
+                op::ToString(gradInput->GetStorageFormat()).GetString(),
+                op::ToString(indices->GetStorageFormat()).GetString());
         return false;
     }
 
     if (op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(gradInput->GetStorageFormat()) ||
         op::IsPrivateFormat(gradOutput->GetStorageFormat()) || op::IsPrivateFormat(indices->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support NCDHW or CDHW");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support NCDHW or CDHW, actual format is [%s].",
+                op::ToString(self->GetStorageFormat()).GetString());
         return false;
     }
 
     if (self->GetViewShape().GetDimNum() != CDHW_DIMS && self->GetViewShape().GetDimNum() != NCDHW_DIMS) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for self but got dim num:%zu",
-            self->GetViewShape().GetDimNum());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for self but got dim num:%zu",
+                self->GetViewShape().GetDimNum());
         return false;
     }
 
     if (gradInput->GetViewShape().GetDimNum() != CDHW_DIMS && gradInput->GetViewShape().GetDimNum() != NCDHW_DIMS) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for gradInput but got dim num:%zu",
-            gradInput->GetViewShape().GetDimNum());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for gradInput but got dim num:%zu",
+                gradInput->GetViewShape().GetDimNum());
         return false;
     }
 
     if (gradOutput->GetViewShape().GetDimNum() != CDHW_DIMS && gradOutput->GetViewShape().GetDimNum() != NCDHW_DIMS) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for gradOutput but got dim num:%zu",
-            gradOutput->GetViewShape().GetDimNum());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for gradOutput but got dim num:%zu",
+                gradOutput->GetViewShape().GetDimNum());
         return false;
     }
 
     if (indices->GetViewShape().GetDimNum() != CDHW_DIMS && indices->GetViewShape().GetDimNum() != NCDHW_DIMS) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for indices but got dim num:%zu",
-            indices->GetViewShape().GetDimNum());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "4D or 5D tensor expected for indices but got dim num:%zu",
+                indices->GetViewShape().GetDimNum());
         return false;
     }
 
@@ -91,30 +90,29 @@ static bool CheckFormat(
 }
 
 static bool CheckSelfShapeSupport(const aclTensor* self)
-{   
+{
     const auto& selfShape = self->GetViewShape();
     const auto& selfDimNum = selfShape.GetDimNum();
     const auto& selfDimD = selfShape.GetDim(selfDimNum + D_DIM);
     const auto& selfDimW = selfShape.GetDim(selfDimNum + W_DIM);
     const auto& selfDimH = selfShape.GetDim(selfDimNum + H_DIM);
-    
 
     const int64_t selfSize = selfDimW * selfDimH * selfDimD;
-    OP_CHECK(
-        (selfSize <= MAX_INT32),
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "The size of self should be less than or equal to 2^32 - 1, but got selfSize:%ld",
-            selfSize),
-        return false);
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_CHECK((selfSize <= MAX_INT32),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "The size of self should be less than or equal to 2^31 - 1, but got selfSize:%ld", selfSize),
+                 return false);
+    }
+
     return true;
 }
 
-aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(
-    const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self,
+                                                           const aclTensor* indices, aclTensor* gradInput,
+                                                           uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnAdaptiveMaxPool3dBackward, DFX_IN(gradOutput, self, indices), DFX_OUT(gradInput));
-    OP_LOGD("AdaptiveMaxPool3DGrad: getWorkspaceSize");
 
     // Create an OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -125,17 +123,38 @@ aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     CHECK_RET(CheckSelfShapeSupport(self), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(gradOutput, self, indices, gradInput), ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_SUPPORT(indices, POOL3D_INDICES_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
 
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(indices, POOL3D_INDICES_DAV_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    } else {
+        OP_CHECK_DTYPE_NOT_SUPPORT(indices, POOL3D_INDICES_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    }
     // Check whether the tensor is empty (the operator does not support empty tensors)
     if (gradOutput->IsEmpty() || self->IsEmpty() || indices->IsEmpty()) {
+        // 输入为空但gradInput非空时，需要显式将gradInput写0，保证输出确定性
+        if (!gradInput->IsEmpty()) {
+            auto gradInputContiguous = l0op::Contiguous(gradInput, uniqueExecutor.get());
+            CHECK_RET(gradInputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto zeroScalar = uniqueExecutor->AllocScalar(0);
+            auto zeroTensor = uniqueExecutor->ConvertToTensor(zeroScalar, gradInputContiguous->GetDataType());
+            CHECK_RET(zeroTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto fillShape = op::ToShapeVector(gradInputContiguous->GetViewShape());
+            aclIntArray* shapeArray = uniqueExecutor->AllocIntArray(fillShape.data(), fillShape.size());
+            CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            const aclTensor* dims = uniqueExecutor->ConvertToTensor(fillShape.data(), fillShape.size(),
+                                                                    op::DataType::DT_INT64);
+            CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto fillResult = l0op::Fill(dims, zeroTensor, shapeArray, uniqueExecutor.get());
+            CHECK_RET(fillResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto viewCopyResult = l0op::ViewCopy(fillResult, gradInput, uniqueExecutor.get());
+            CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
     // Convert the self, gradOutput, indices into consecutive tensor
-
     auto gradOutputContiguous = l0op::Contiguous(gradOutput, uniqueExecutor.get());
     CHECK_RET(gradOutputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -148,9 +167,9 @@ aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(
     // If it's 4D, it needs to be expanded to 5D before calling the AdaptiveMaxPool3DGrad interface.
     const bool isSelf4D = self->GetViewShape().GetDimNum() == CDHW_DIMS;
 
-    auto gradOutputUnsqueezed =
-        isSelf4D ? ViewCDHWas5D(gradOutputContiguous, uniqueExecutor.get()) :
-                   l0op::ReFormat(gradOutputContiguous, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
+    auto gradOutputUnsqueezed = isSelf4D ? ViewCDHWas5D(gradOutputContiguous, uniqueExecutor.get()) :
+                                           l0op::ReFormat(gradOutputContiguous, op::Format::FORMAT_NCDHW,
+                                                          uniqueExecutor.get());
     CHECK_RET(gradOutputUnsqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto selfUnsqueezed = isSelf4D ? ViewCDHWas5D(selfContiguous, uniqueExecutor.get()) :
@@ -162,8 +181,8 @@ aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(
                                  l0op::ReFormat(indicesContiguous, op::Format::FORMAT_NCDHW, uniqueExecutor.get());
     CHECK_RET(indicesUnsqueezed != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto gradInputResult = selectLevelZeroOperation(
-        gradOutputUnsqueezed, selfUnsqueezed, indicesUnsqueezed, gradInput, uniqueExecutor.get());
+    auto gradInputResult = selectLevelZeroOperation(gradOutputUnsqueezed, selfUnsqueezed, indicesUnsqueezed, gradInput,
+                                                    uniqueExecutor.get());
     CHECK_RET(gradInputResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const op::Format& dstFormat = gradInput->GetStorageFormat();
@@ -181,8 +200,8 @@ aclnnStatus aclnnAdaptiveMaxPool3dBackwardGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnAdaptiveMaxPool3dBackward(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnAdaptiveMaxPool3dBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                           aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnAdaptiveMaxPool3dBackward);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

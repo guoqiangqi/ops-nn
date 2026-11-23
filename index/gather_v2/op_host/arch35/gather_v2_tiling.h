@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file gather_v2_tiling.h
  * \brief
@@ -20,6 +19,7 @@
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
 #include "gather_v2_tiling_arch35.h"
+#include "op_host/pcie_through_util.h"
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(GatherV2TilingData)
@@ -108,6 +108,25 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(GatherV2_1000000299, GatherV2TilingDataSimdTwoDim)
 
+BEGIN_TILING_DATA_DEF(GatherV2TilingDataSimdTwoDimDma)
+TILING_DATA_FIELD_DEF(int16_t, colCoreNum);
+TILING_DATA_FIELD_DEF(int16_t, needCoreNum);
+TILING_DATA_FIELD_DEF(int16_t, indicesUbFactor);
+TILING_DATA_FIELD_DEF(int16_t, indiceFactor);
+TILING_DATA_FIELD_DEF(int32_t, colUbFactor);
+TILING_DATA_FIELD_DEF(int32_t, tailBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, blockFactor);
+TILING_DATA_FIELD_DEF(int64_t, gatherDimSize);
+TILING_DATA_FIELD_DEF(int64_t, innerByte);
+TILING_DATA_FIELD_DEF(int64_t, normalColCoreInners);
+TILING_DATA_FIELD_DEF(int64_t, tailColCoreInners);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(GatherV2_4000000099, GatherV2TilingDataSimdTwoDimDma)
+REGISTER_TILING_DATA_CLASS(GatherV2_4100000099, GatherV2TilingDataSimdTwoDimDma) // cast
+REGISTER_TILING_DATA_CLASS(GatherV2_4000000199, GatherV2TilingDataSimdTwoDimDma) // neg
+REGISTER_TILING_DATA_CLASS(GatherV2_4100000199, GatherV2TilingDataSimdTwoDimDma) // neg + cast
+
 BEGIN_TILING_DATA_DEF(GatherV2TilingDataSimtTwoDim)
 TILING_DATA_FIELD_DEF(int16_t, needCoreNum);
 TILING_DATA_FIELD_DEF(int16_t, negativeIndexSupport);
@@ -122,10 +141,12 @@ REGISTER_TILING_DATA_CLASS(GatherV2_2000000001, GatherV2TilingDataSimtTwoDim)
 REGISTER_TILING_DATA_CLASS(GatherV2_2000000002, GatherV2TilingDataSimtTwoDim)
 REGISTER_TILING_DATA_CLASS(GatherV2_2000000004, GatherV2TilingDataSimtTwoDim)
 REGISTER_TILING_DATA_CLASS(GatherV2_2000000008, GatherV2TilingDataSimtTwoDim)
+REGISTER_TILING_DATA_CLASS(GatherV2_2000000016, GatherV2TilingDataSimtTwoDim)
 REGISTER_TILING_DATA_CLASS(GatherV2_2000000101, GatherV2TilingDataSimtTwoDim)
 REGISTER_TILING_DATA_CLASS(GatherV2_2000000102, GatherV2TilingDataSimtTwoDim)
 REGISTER_TILING_DATA_CLASS(GatherV2_2000000104, GatherV2TilingDataSimtTwoDim)
 REGISTER_TILING_DATA_CLASS(GatherV2_2000000108, GatherV2TilingDataSimtTwoDim)
+REGISTER_TILING_DATA_CLASS(GatherV2_2000000116, GatherV2TilingDataSimtTwoDim)
 
 BEGIN_TILING_DATA_DEF(GatherV2TilingDataEmptyInput)
 TILING_DATA_FIELD_DEF(int64_t, needCoreNum);
@@ -136,23 +157,17 @@ REGISTER_TILING_DATA_CLASS(GatherV2_3000000000, GatherV2TilingDataEmptyInput)
 
 class Gatherv2TilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit Gatherv2TilingBase(gert::TilingContext *context) : TilingBaseClass(context)
-    {
-        Reset();
-    }
+    explicit Gatherv2TilingBase(gert::TilingContext* context) : TilingBaseClass(context) { Reset(); }
     ~Gatherv2TilingBase() override = default;
 
-    void Reset(gert::TilingContext *context) override
+    void Reset(gert::TilingContext* context) override
     {
         TilingBaseClass::Reset(context);
         Reset();
     }
 
 protected:
-    bool IsCapable() override
-    {
-        return true;
-    }
+    bool IsCapable() override { return true; }
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
     ge::graphStatus GetPlatformInfo() override;
     // 2、获取INPUT/OUTPUT/ATTR信息
@@ -181,6 +196,7 @@ private:
     void CalcCoreElement();
     void CalcSimdTiling();
     ge::graphStatus SimdTwoDimTiling();
+    ge::graphStatus SimdTwoDimDmaTiling();
     ge::graphStatus SimtTwoDimTiling();
     ge::graphStatus CalFullLoadTiling();
     bool IsAfterGdimFullLoad();
@@ -191,16 +207,21 @@ private:
     bool IsLastGatherAndFullLoad();
     bool IsGaAllLoad();
     bool IsSimdTwoDim();
+    bool IsSimdTwoDimDma();
     bool IsSimtTwoDim();
-    void LastGatherUbTiling(int32_t &inputUbSize, int32_t &indiceUbSize, int32_t &outUbSize, int32_t &indiceCastUbSize, int32_t &inputNum, int32_t &indicesNum, int32_t &ubCols, int32_t &ubRows, int64_t blockFactor, int64_t gFactor);
-    void CalcMaxUbcolAndIndiceFactor(int32_t &ubCols, int32_t ubRows, int32_t ubSize, int32_t minCols, int32_t inputNum, int32_t outputNum, int32_t indiceNUm, int32_t castUbRatio);
+    void LastGatherUbTiling(int32_t& inputUbSize, int32_t& indiceUbSize, int32_t& outUbSize, int32_t& indiceCastUbSize,
+                            int32_t& inputNum, int32_t& indicesNum, int32_t& ubCols, int32_t& ubRows,
+                            int64_t blockFactor, int64_t gFactor);
+    void CalcMaxUbcolAndIndiceFactor(int32_t& ubCols, int32_t ubRows, int32_t ubSize, int32_t minCols, int32_t inputNum,
+                                     int32_t outputNum, int32_t indiceNUm, int32_t castUbRatio);
     int64_t aivNum_ = 0;
 
-    const char *opName_ = "";
+    const char* opName_ = "";
     GatherV2TilingData gatherV2TilingData_;
     GatherV2LastTilingData lastTilingdata_;
     GatherV2GaAllLoadTilingData gaAllLoadTilingdata_;
     GatherV2TilingDataSimdTwoDim simdTwoDimTilingData_;
+    GatherV2TilingDataSimdTwoDimDma simdTwoDimDmaTilingData_;
     GatherV2TilingDataSimtTwoDim simtTwoDimTilingData_;
     GatherV2TilingDataEmptyInput emptyTilingData_;
 #ifdef DAVID_FPGA
@@ -222,14 +243,18 @@ private:
     int64_t outerSize_ = 1;
     int64_t gatherSize_ = 0;
     int64_t innerSize_ = 1;
+    int64_t innerSizeB16_ = 1;
+    int64_t improveDtypeSizeB16_ = 1;
     int64_t ubSize_ = 0;
     int64_t needCoreNum_ = 0;
     int64_t inputBatchDims_ = 0;
     bool negativeIndexSupport_ = false;
     bool supportOutOfBoundIndex_ = false;
+    bool isAscend96_ = false;
     int32_t tilingMode_ = 0;
     int32_t ubBlockSize_ = 32;
     int32_t vRegSize_ = 256;
+    uint32_t isCastIndices_ = 0;
 };
-}  // namespace optiling
-#endif  // AIR_CXX_RUNTIME_V2_OP_IMPL_GATHERV2_H
+} // namespace optiling
+#endif // AIR_CXX_RUNTIME_V2_OP_IMPL_GATHERV2_H

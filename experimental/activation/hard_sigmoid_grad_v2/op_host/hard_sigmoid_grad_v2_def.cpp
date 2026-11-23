@@ -23,7 +23,7 @@
  * Output:
  *   - grad_input: computed input gradient (same dtype as input)
  *
- * Target: Ascend910B (arch32, DAV_2201)
+ * Target: Ascend910B (arch22, DAV_2201)
  */
 #include "register/op_def_registry.h"
 
@@ -60,6 +60,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "hard_sigmoid_grad_v2");
         this->AICore().AddConfig("ascend910b", aicoreConfig910B);
+        this->AICore().AddConfig("ascend910_93", aicoreConfig910B);
     }
 };
 OP_ADD(HardSigmoidGradV2);

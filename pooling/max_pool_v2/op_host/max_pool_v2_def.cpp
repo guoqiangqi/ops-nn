@@ -13,17 +13,15 @@
  */
 
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class MaxPoolV2 : public OpDef {
 public:
-    const std::vector<ge::DataType> maxPoolV2XDataType = {
-        ge::DT_FLOAT16};
-    const std::vector<ge::DataType> maxPoolV2KsizeDataType = {
-        ge::DT_INT32};
-    const std::vector<ge::Format> maxPoolV2XFormat = {
-        ge::FORMAT_ND};
-    explicit MaxPoolV2(const char *name) : OpDef(name)
+    const std::vector<ge::DataType> maxPoolV2XDataType = {ge::DT_FLOAT16};
+    const std::vector<ge::DataType> maxPoolV2KsizeDataType = {ge::DT_INT32};
+    const std::vector<ge::Format> maxPoolV2XFormat = {ge::FORMAT_ND};
+    explicit MaxPoolV2(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -61,7 +59,9 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "max_pool_v2_apt");
-        this->AICore().AddConfig("ascend950", aiCoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aiCoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aiCoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aiCoreConfig);
     }
 };
 

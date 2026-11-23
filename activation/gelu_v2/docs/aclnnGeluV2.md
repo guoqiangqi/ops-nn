@@ -1,17 +1,25 @@
 # aclnnGeluV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/gelu_v2)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -23,9 +31,15 @@
   y_{i}=GeluV2(x_{i})=x_{i}×Φ(x_{i})
   $$
 
+  当approximate取值为1时，采用tanh近似计算：
+
+  $$
+  y_{i}=GeluV2(x_{i})=0.5x_{i}(1+tanh(\sqrt{2/\pi}(x_{i}+0.044715x_{i}^{3})))
+  $$
+
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGeluV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeluV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGeluV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGeluV2”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnGeluV2GetWorkspaceSize(
@@ -85,7 +99,7 @@ aclnnStatus aclnnGeluV2(
       <td>属性</td>
       <td>表示GELU近似计算的算法。</td>
       <td>可选参数，取值0或1，默认0（0表示：none，1表示：tanh）。</td>
-      <td>INT</td>
+      <td>INT64</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -121,15 +135,17 @@ aclnnStatus aclnnGeluV2(
       <td>-</td>
     </tr>
   </tbody>
-  </table>  
-   - <term>Atlas 训练系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
+  </table>
+   <!-- npu="910,310p,310b" id7 -->
+   - <term>Atlas训练系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>：数据类型支持FLOAT32、FLOAT16。
+   <!-- end id7 -->
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
   <col style="width: 103px">
@@ -149,8 +165,8 @@ aclnnStatus aclnnGeluV2(
       <td>传入的x或y是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>x和y的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -158,6 +174,9 @@ aclnnStatus aclnnGeluV2(
     </tr>
     <tr>
       <td>x和y的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>approximate的数值不在支持的范围之内。</td>
     </tr>
   </tbody></table>
 
@@ -202,7 +221,7 @@ aclnnStatus aclnnGeluV2(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -211,7 +230,7 @@ aclnnStatus aclnnGeluV2(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -309,7 +328,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnGeluV2第二段接口
   ret = aclnnGeluV2(workspaceAddr, workspaceSize, executor, stream);

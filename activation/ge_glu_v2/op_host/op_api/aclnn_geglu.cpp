@@ -12,7 +12,7 @@
 #include "geglu_v2.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
@@ -23,22 +23,24 @@
 #include "opdev/platform.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-static const std::initializer_list<DataType> dtype_support_list = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
+static const std::initializer_list<DataType> dtype_support_list = {op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 
 static const std::initializer_list<DataType> dtype_support_list_with_bf16 = {
     op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
-        Ops::NN::AclnnUtil::IsRegbase()) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
         return dtype_support_list_with_bf16;
     }
     return dtype_support_list;
@@ -64,10 +66,8 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out, const a
     // 检查outGelu的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(outGelu, supportList, return false);
 
-    // 检查输入和输出的数据类型是否一致
-    if (self->IsEmpty() || self->GetViewShape().GetDimNum() == 0) {
-        return true;
-    }
+    // 检查输入和输出的数据类型是否一致（空Tensor与rank-0不豁免dtype一致性校验，
+    // 形状类约束仍由CheckShape与执行侧空Tensor早退处理）
     OP_CHECK_DTYPE_NOT_MATCH(out, self->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(outGelu, self->GetDataType(), return false);
 
@@ -86,9 +86,9 @@ static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* out,
     }
 
     if ((-dimNum > dim) || ((dimNum - 1) < dim)) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_NULLPTR, "Expected aclnnGeGlu dim value %ld to be in range [%ld, %ld] but check failed.",
-            dim, -dimNum, dimNum - 1);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Expected aclnnGeGlu dim value %ld to be in range [%ld, %ld] but check failed.", dim, -dimNum,
+                dimNum - 1);
         return false;
     }
 
@@ -97,49 +97,72 @@ static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* out,
     auto outSliceDimSize = out->GetViewShape().GetDim(sliceDim);
     auto outGeluSliceDimSize = outGelu->GetViewShape().GetDim(sliceDim);
     const int64_t SLICE_NUM = 2;
-    OP_CHECK(
-        selfSliceDimSize % SLICE_NUM == 0,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "selfSliceDimSize[%ld] must be even number.", selfSliceDimSize), return false);
+    if (!(selfSliceDimSize % SLICE_NUM == 0)) {
+        const std::string reason = (("selfSliceDimSize[" + std::to_string(selfSliceDimSize) +
+                                     "] must be even number."));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0015", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+            (std::vector<const char*>{"self", "aclnnGeGlu", (std::to_string(selfSliceDimSize)).c_str(),
+                                      reason.c_str()}));
+        return false;
+    };
 
     if (outSliceDimSize != selfSliceDimSize / SLICE_NUM) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Expected aclnnGeGlu out slice dim size %ld to be equal to %ld but check failed.",
-            outSliceDimSize, selfSliceDimSize / SLICE_NUM);
+        const std::string reason = (("Expected aclnnGeGlu out slice dim size " + std::to_string(outSliceDimSize) +
+                                     " to be equal to " + std::to_string(selfSliceDimSize / SLICE_NUM) +
+                                     " but check failed."));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0015", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+            (std::vector<const char*>{"out", "aclnnGeGlu", (std::to_string(outSliceDimSize)).c_str(), reason.c_str()}));
         return false;
     }
 
     if (outGeluSliceDimSize != selfSliceDimSize / SLICE_NUM) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Expected aclnnGeGlu outGelu slice dim size %ld to be equal to %ld but check failed.", outGeluSliceDimSize,
-            selfSliceDimSize / SLICE_NUM);
+        const std::string reason = (("Expected aclnnGeGlu outGelu slice dim size " +
+                                     std::to_string(outGeluSliceDimSize) + " to be equal to " +
+                                     std::to_string(selfSliceDimSize / SLICE_NUM) + " but check failed."));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0015", (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+            (std::vector<const char*>{"outGelu", "aclnnGeGlu", (std::to_string(outGeluSliceDimSize)).c_str(),
+                                      reason.c_str()}));
         return false;
     }
 
     int64_t outDimNum = out->GetViewShape().GetDimNum();
     int64_t outGeluDimNum = outGelu->GetViewShape().GetDimNum();
 
-    OP_CHECK(
-        outDimNum == outGeluDimNum && outDimNum == dimNum,
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "outDimNum[%ld] and outGeluDimNum[%ld] must be the same with inputDimNum[%ld].",
-            outDimNum, outGeluDimNum, dimNum),
-        return false);
+    OP_CHECK(outDimNum == outGeluDimNum && outDimNum == dimNum,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "outDimNum[%ld] and outGeluDimNum[%ld] must be the same with inputDimNum[%ld].", outDimNum,
+                     outGeluDimNum, dimNum),
+             return false);
 
     for (int64_t idx = 0; idx < dimNum; idx++) {
         if (idx == sliceDim) {
             continue;
         }
-        OP_CHECK(
-            self->GetViewShape().GetDim(idx) == out->GetViewShape().GetDim(idx) &&
-                out->GetViewShape().GetDim(idx) == outGelu->GetViewShape().GetDim(idx),
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "Except the slice dim[%ld], all other shape dim must be the same, but got input shape: %s, "
-                "out shape: %s, out gelu shape: %s",
-                dim, op::ToString(self->GetViewShape()).GetString(), op::ToString(out->GetViewShape()).GetString(),
-                op::ToString(outGelu->GetViewShape()).GetString()),
-            return false);
+        if (!(self->GetViewShape().GetDim(idx) == out->GetViewShape().GetDim(idx) &&
+              out->GetViewShape().GetDim(idx) == outGelu->GetViewShape().GetDim(idx))) {
+            const std::string reason = ((
+                "Except the slice dim[" + std::to_string(dim) +
+                "], all other shape dim must be the same, but got input shape: " +
+                std::string(op::ToString(self->GetViewShape()).GetString()) +
+                ", out shape: " + std::string(op::ToString(out->GetViewShape()).GetString()) +
+                ", out gelu shape: " + std::string(op::ToString(outGelu->GetViewShape()).GetString())));
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0010", (std::vector<const char*>{"param_names", "op_name", "incorrect_shapes", "reason"}),
+                (std::vector<const char*>{"self,out,outGelu", "aclnnGeGlu",
+                                          (std::string(op::ToString(self->GetViewShape()).GetString()) + "," +
+                                           op::ToString(out->GetViewShape()).GetString() + "," +
+                                           op::ToString(outGelu->GetViewShape()).GetString())
+                                              .c_str(),
+                                          reason.c_str()}));
+            return false;
+        };
     }
     return true;
 }
@@ -148,14 +171,19 @@ static bool checkApproximate(int64_t approximate)
 {
     const int64_t APPROXIMATE_NUM = 1;
     if (approximate < 0 || approximate > APPROXIMATE_NUM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Approximate should be 0 or 1, but current is %ld", approximate);
+        const std::string reason = (("Approximate should be 0 or 1, but current is " + std::to_string(approximate)));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ0026",
+                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_value", "reason"}),
+                                  (std::vector<const char*>{"approximate", "aclnnGeGlu",
+                                                            (std::to_string(approximate)).c_str(), reason.c_str()}));
         return false;
     }
     return true;
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* self, int64_t dim, int64_t approximate, const aclTensor* out, const aclTensor* outGelu)
+static aclnnStatus CheckParams(const aclTensor* self, int64_t dim, int64_t approximate, const aclTensor* out,
+                               const aclTensor* outGelu)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, out, outGelu), ACLNN_ERR_PARAM_NULLPTR);
@@ -170,9 +198,9 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus ExecGeGluGetWorkspaceSize(
-    const aclTensor* self, int64_t dim, int64_t approximate, bool activateLeft, aclTensor* out, aclTensor* outGelu,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus ExecGeGluGetWorkspaceSize(const aclTensor* self, int64_t dim, int64_t approximate, bool activateLeft,
+                                      aclTensor* out, aclTensor* outGelu, uint64_t* workspaceSize,
+                                      aclOpExecutor** executor)
 {
     // 固定写法，参数检查
     auto ret = CheckParams(self, dim, approximate, out, outGelu);
@@ -211,17 +239,16 @@ aclnnStatus ExecGeGluGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnGeGluGetWorkspaceSize(
-    const aclTensor* self, int64_t dim, int64_t approximate, aclTensor* out, aclTensor* outGelu,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnGeGluGetWorkspaceSize(const aclTensor* self, int64_t dim, int64_t approximate, aclTensor* out,
+                                       aclTensor* outGelu, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnGeGlu, DFX_IN(self, dim, approximate), DFX_OUT(out, outGelu));
     return ExecGeGluGetWorkspaceSize(self, dim, approximate, false, out, outGelu, workspaceSize, executor);
 }
 
-aclnnStatus aclnnGeGluV3GetWorkspaceSize(
-    const aclTensor* self, int64_t dim, int64_t approximate, bool activateLeft, aclTensor* out, aclTensor* outGelu,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnGeGluV3GetWorkspaceSize(const aclTensor* self, int64_t dim, int64_t approximate, bool activateLeft,
+                                         aclTensor* out, aclTensor* outGelu, uint64_t* workspaceSize,
+                                         aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnGeGluV3, DFX_IN(self, dim, approximate, activateLeft), DFX_OUT(out, outGelu));
     return ExecGeGluGetWorkspaceSize(self, dim, approximate, activateLeft, out, outGelu, workspaceSize, executor);

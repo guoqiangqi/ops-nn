@@ -22,14 +22,11 @@ using namespace RmsNorm;
 template <typename T>
 class KernelAddRmsNormCastSingleN {
     static constexpr int32_t MAXBUF = 195584;
+
 public:
-    __aicore__ inline KernelAddRmsNormCastSingleN(TPipe* pipe)
-    {
-        Ppipe = pipe;
-    }
-    __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y1, GM_ADDR y2, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace,
-        const AddRMSNormCastTilingData* tiling)
+    __aicore__ inline KernelAddRmsNormCastSingleN(TPipe* pipe) { Ppipe = pipe; }
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y1, GM_ADDR y2, GM_ADDR rstd, GM_ADDR x,
+                                GM_ADDR workspace, const AddRMSNormCastTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
 
@@ -42,13 +39,14 @@ public:
         this->rowWork = 1;
         blockIdx_ = GetBlockIdx();
         // get start index for current core, core parallel
-        x1Gm.SetGlobalBuffer((__gm__ T*)x1 + blockIdx_ * numCol, numCol);
-        x2Gm.SetGlobalBuffer((__gm__ T*)x2 + blockIdx_ * numCol, numCol);
+        uint64_t calcOffset = static_cast<uint64_t>(blockIdx_) * numCol;
+        x1Gm.SetGlobalBuffer((__gm__ T*)x1 + calcOffset, numCol);
+        x2Gm.SetGlobalBuffer((__gm__ T*)x2 + calcOffset, numCol);
         gammaGm.SetGlobalBuffer((__gm__ T*)gamma, numCol);
-        y1Gm.SetGlobalBuffer((__gm__ float*)y1 + blockIdx_ * numCol, numCol);
-        y2Gm.SetGlobalBuffer((__gm__ T*)y2 + blockIdx_ * numCol, numCol);
+        y1Gm.SetGlobalBuffer((__gm__ float*)y1 + calcOffset, numCol);
+        y2Gm.SetGlobalBuffer((__gm__ T*)y2 + calcOffset, numCol);
         rstdGm.SetGlobalBuffer((__gm__ float*)rstd + blockIdx_, 1);
-        xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * numCol, numCol);
+        xGm.SetGlobalBuffer((__gm__ T*)x + calcOffset, numCol);
 
         Ppipe->InitBuffer(unitBuf, MAXBUF); // (192 - 1) * 1024 byte
     }
@@ -120,7 +118,8 @@ private:
         PipeBarrier<PIPE_V>();
 
         // copyout rstd
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         SetFlag<HardEvent::V_MTE3>(eventVMTE3V1);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3V1);
         DataCopyCustom<float>(rstdGm, sqxLocal, 1);
@@ -216,21 +215,23 @@ private:
         SetFlag<HardEvent::S_V>(eventSVBf16);
         WaitFlag<HardEvent::S_V>(eventSVBf16);
         // copyout rstd
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         SetFlag<HardEvent::V_MTE3>(eventVMTE3Bf16);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3Bf16);
         DataCopyCustom<float>(rstdGm, sqxLocalBf16, 1);
         event_t eventMTE3V2Bf16 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
         SetFlag<HardEvent::MTE3_V>(eventMTE3V2Bf16);
 #endif
-        
+
         Muls(xFp32LocalBf16, xFp32LocalBf16, rstdValueBf16, numCol);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(eventMTE3VBf16);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eventMTE3VBf16);
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V3Bf16);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(eventMTE2V3Bf16);
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V2Bf16);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eventMTE3V2Bf16);
 #endif

@@ -14,11 +14,13 @@
  */
 
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class ConcatOffset : public OpDef {
 public:
-    explicit ConcatOffset(const char *name) : OpDef(name) {
+    explicit ConcatOffset(const char* name) : OpDef(name)
+    {
         this->Input("concat_dim")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT32})
@@ -35,9 +37,7 @@ public:
             .DataType({ge::DT_INT32})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
-        this->Attr("N")
-            .AttrType(REQUIRED)
-            .Int();
+        this->Attr("N").AttrType(REQUIRED).Int();
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -46,7 +46,9 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "concat_offset_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
     }
 };
 

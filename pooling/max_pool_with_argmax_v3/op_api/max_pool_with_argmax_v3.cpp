@@ -6,9 +6,9 @@
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
-*/
+ */
 
-#include "max_pool_with_argmax_v3.h"
+#include "pooling/common/op_api/max_pool_with_argmax_v3.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/format_utils.h"
@@ -19,11 +19,11 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
-namespace l0op
-{
+namespace l0op {
 OP_TYPE_REGISTER(MaxPoolWithArgmaxV3);
 
 // 输入为ND场景下，1980不支持任何数据类型
@@ -37,7 +37,9 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySoc
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
-        case NpuArch::DAV_3510:
+        case Ops::Base::DAV_3510:
+        case Ops::Base::DAV_9202:
+        case Ops::Base::DAV_9201:
             return DTYPE_SUPPORT_REGBASE_LIST;
         default:
             return DTYPE_SUPPORT_DEFAULT_LIST;
@@ -122,7 +124,7 @@ const std::tuple<const aclTensor*, const aclTensor*> MaxPoolWithArgmaxV3(
     }
 
     // 当前没有匹配的aicpu算子
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "no dtype not supported on ai cpu");
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dtype not supported on AICPU");
     return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
 }
-}  // namespace l0op
+} // namespace l0op

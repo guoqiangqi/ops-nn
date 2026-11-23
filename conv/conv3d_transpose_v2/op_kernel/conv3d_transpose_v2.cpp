@@ -12,43 +12,45 @@
  * \file conv3d_transpose_v2.cpp
  * \brief
  */
-#if __CCE_AICORE__ == 310
+#if __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 #include "conv3d_transpose_v2_arch35_tiling_key.h"
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && \
+    (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #include "arch35/conv3d_transpose_v2_arch35.h"
 #endif
 #else
 #ifdef __CCE_KT_TEST__
-#include "../op_kernel/arch32/conv3d_backprop_input_v2.h"
-#include "../op_kernel/arch32/conv3d_backprop_input_v2_init_output.h"
-#include "../op_kernel/arch32/conv3d_backprop_input_v2_tiling_data.h"
+#include "../op_kernel/arch22/conv3d_dx_v2_basic_block.h"
+#include "../op_kernel/arch22/conv3d_backprop_input_v2.h"
+#include "../op_kernel/arch22/conv3d_backprop_input_v2_init_output.h"
+#include "../op_kernel/arch22/conv3d_backprop_input_v2_tiling_data.h"
 #else
-#include "../conv3d_backprop_input_v2/arch32/conv3d_backprop_input_v2.h"
-#include "../conv3d_backprop_input_v2/arch32/conv3d_backprop_input_v2_init_output.h"
-#include "../conv3d_backprop_input_v2/arch32/conv3d_backprop_input_v2_tiling_data.h"
+#include "../conv3d_backprop_input_v2/arch22/conv3d_dx_v2_basic_block.h"
+#include "../conv3d_backprop_input_v2/arch22/conv3d_backprop_input_v2.h"
+#include "../conv3d_backprop_input_v2/arch22/conv3d_backprop_input_v2_init_output.h"
+#include "../conv3d_backprop_input_v2/arch22/conv3d_backprop_input_v2_tiling_data.h"
 #endif
 #include "conv3d_transpose_v2_tiling_key.h"
 #endif
 
 using namespace AscendC;
 
-#if __CCE_AICORE__ == 310
-template <uint8_t loadB2Condition, uint8_t kernelSplitMode, uint8_t groupConvMode, bool isBasicBlockTiling, uint8_t loadB1Condition>
-__global__ __aicore__ void conv3d_transpose_v2(
-    GM_ADDR input_size, GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
-    GM_ADDR offset_w, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
+#if __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
+template <uint8_t loadB2Condition, uint8_t kernelSplitMode, uint8_t loadB1Condition>
+__global__ __aicore__ void conv3d_transpose_v2(GM_ADDR input_size, GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
+                                               GM_ADDR offset_w, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
 {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-    conv3d_transpose_v2_arch35<loadB2Condition, kernelSplitMode, groupConvMode, isBasicBlockTiling,
-                               loadB1Condition>(input_size, x, filter, bias, offset_w, y, workSpace, tiling);
+#if defined(__NPU_ARCH__) && \
+    (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    conv3d_transpose_v2_arch35<loadB2Condition, kernelSplitMode, loadB1Condition>(input_size, x, filter, bias, offset_w,
+                                                                                  y, workSpace, tiling);
     return;
 #endif
 }
 #else
 template <uint8_t loadB2Condition, bool enableKernelSplit, bool useBasicBlock>
-__global__ __aicore__ void conv3d_transpose_v2(
-    GM_ADDR input_size, GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
-    GM_ADDR offset_w, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
+__global__ __aicore__ void conv3d_transpose_v2(GM_ADDR input_size, GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
+                                               GM_ADDR offset_w, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
 {
     if (workSpace == nullptr) {
         return;
@@ -76,7 +78,14 @@ __global__ __aicore__ void conv3d_transpose_v2(
         opInitOutput.Destroy();
     }
     if (useBasicBlock == false) {
-        Conv3dDx<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, loadB2Condition, enableKernelSplit> op;
+        Conv3dDx<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, loadB2Condition, enableKernelSplit>
+            op;
+        op.Init(filter, x, y, usrWsp, &tilingData);
+        op.Process();
+    } else {
+        Conv3dDxBasicBlockSplitMN<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, loadB2Condition,
+                                  enableKernelSplit>
+            op;
         op.Init(filter, x, y, usrWsp, &tilingData);
         op.Process();
     }

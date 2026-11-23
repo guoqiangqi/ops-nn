@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file foreach_lerp_scalar_regbase.h
  * \brief
@@ -23,23 +22,21 @@
 
 namespace ForeachLerpScalar {
 using namespace AscendC;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::UpdateMask;
 constexpr int32_t VL_SIZE = platform::GetVRegSize();
 constexpr float FLOAT_NUM_NEG = -0.5f;
 constexpr float FLOAT_NUM_POS = 0.5f;
 constexpr float FLOAT_NUM_ONE = 1.0f;
 template <typename T, typename Tiling>
-class ForeachLerpScalarRegbase : public ForeachRegbaseBinary<T, Tiling, ForeachLerpScalarRegbase<T, Tiling>>
-{
+class ForeachLerpScalarRegbase : public ForeachRegbaseBinary<T, Tiling, ForeachLerpScalarRegbase<T, Tiling>> {
 public:
     using Base = ForeachRegbaseBinary<T, Tiling, ForeachLerpScalarRegbase<T, Tiling>>;
     using Base::Process;
     __aicore__ inline ForeachLerpScalarRegbase() : Base(*this){};
-    __aicore__ inline void Init(
-        GM_ADDR tensor1, GM_ADDR tensor2, GM_ADDR weight, GM_ADDR outputs, GM_ADDR workspace, const Tiling* tilingData,
-        TPipe* tPipe)
+    __aicore__ inline void Init(GM_ADDR tensor1, GM_ADDR tensor2, GM_ADDR weight, GM_ADDR outputs, GM_ADDR workspace,
+                                const Tiling* tilingData, TPipe* tPipe)
     {
         Base::Init(tensor1, tensor2, outputs, workspace, tilingData, tPipe);
         inScalarGM_.SetGlobalBuffer((__gm__ float*)weight, 1);
@@ -47,14 +44,14 @@ public:
     }
 
     template <bool needExchange>
-    __aicore__ inline void DoCompute(
-        LocalTensor<T> tensorOneLocal, LocalTensor<T> tensorTwoLocal, LocalTensor<T> outLocal, int64_t dataCount)
+    __aicore__ inline void DoCompute(LocalTensor<T> tensorOneLocal, LocalTensor<T> tensorTwoLocal,
+                                     LocalTensor<T> outLocal, int64_t dataCount)
     {
         // tensor1 + weight * (tensor2 - tensor1)
         // tensor2 + (tensor2 - tensor1) * (weight - 1)
-        __local_mem__ T* tensorOneUbAddr = (__ubuf__ T*)tensorOneLocal.GetPhyAddr();
-        __local_mem__ T* tensorTwoUbAddr = (__ubuf__ T*)tensorTwoLocal.GetPhyAddr();
-        __local_mem__ T* outUbAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
+        __ubuf__ T* tensorOneUbAddr = (__ubuf__ T*)tensorOneLocal.GetPhyAddr();
+        __ubuf__ T* tensorTwoUbAddr = (__ubuf__ T*)tensorTwoLocal.GetPhyAddr();
+        __ubuf__ T* outUbAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
 
         uint32_t dataCountPerLoop = VL_SIZE / sizeof(float);
         uint16_t repeatTimes = CeilDivision(dataCount, dataCountPerLoop);
@@ -84,8 +81,8 @@ public:
         }
     }
 
-    __aicore__ inline void Compute(
-        LocalTensor<T> tensorOneLocal, LocalTensor<T> tensorTwoLocal, LocalTensor<T> outLocal, int64_t dataCount)
+    __aicore__ inline void Compute(LocalTensor<T> tensorOneLocal, LocalTensor<T> tensorTwoLocal,
+                                   LocalTensor<T> outLocal, int64_t dataCount)
     {
         if (weightVal_ < FLOAT_NUM_POS && weightVal_ > FLOAT_NUM_NEG) {
             DoCompute<true>(tensorOneLocal, tensorTwoLocal, outLocal, dataCount);

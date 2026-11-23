@@ -1,24 +1,32 @@
 # aclnnLayerNormQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/layer_norm_quant)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能 ：LayerNorm算子是大模型常用的归一化操作。LayerNormQuant算子将LayerNorm归一化输出和下游的量化算子融合起来，减少搬入搬出操作。
+- 接口功能：LayerNorm算子是大模型常用的归一化操作。LayerNormQuant算子将LayerNorm归一化输出和下游的量化算子融合起来，减少搬入搬出操作。
 - 计算公式：
   - LayerNorm操作：
-  
+
     $$
     y = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * gamma + beta
     $$
@@ -30,15 +38,15 @@
     $$
     Var(x) = {\frac{1}{n} \sum_{i=1}^{n} (x_i-E(x))^2 }
     $$
-  
+
   - quantMode为0时，量化模式为静态量化，输出scaleOut无实际意义：
 
     $$
     res = y / scale + zeroPointsOptional
     $$
 
-  - quantMode为1时，量化模式为动态量化：
-  
+  - quantMode为1时，量化模式为动态量化（当前版本暂未支持）：
+
     $$
     tmp = y * scale
     $$
@@ -53,7 +61,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnLayerNormQuantGetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnLayerNormQuant`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnLayerNormQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnLayerNormQuant`接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnLayerNormQuantGetWorkspaceSize(
@@ -147,7 +155,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>zeroPointsOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入。表示被融合的量化计算中的zeroPointsOptional输入。仅在quantMode为0时有效，对应公式中的`zeroPointsOptional`。</td>
+      <td>表示被融合的量化计算中的zeroPointsOptional输入。在当前支持的静态量化模式（quantMode为0）下为必选输入，调用时需传入非空指针。对应公式中的`zeroPointsOptional`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与`scale`保持一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
@@ -157,7 +165,7 @@ aclnnStatus aclnnLayerNormQuant(
     <tr>
       <td>quantMode（int）</td>
       <td>输入</td>
-      <td>量化模式，用于确定融合算子融合的时静态还是动态量化算子。对应公式中的`quantMode`。取值为0（静态量化）或1（动态量化）。</td>
+      <td>量化模式，用于确定融合算子融合的是静态还是动态量化算子。对应公式中的`quantMode`。取值为0（静态量化）或1（动态量化）。</td>
       <td>当前仅支持取值为0。</td>
       <td>-</td>
       <td>-</td>
@@ -168,7 +176,7 @@ aclnnStatus aclnnLayerNormQuant(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示对应LayerNorm中的epsilon，添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>-</td>
+      <td>默认值为1e-5。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -217,17 +225,21 @@ aclnnStatus aclnnLayerNormQuant(
   </tbody>
   </table>
 
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
-  
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+
     入参`x`、`gamma`、`beta`、`scale`的数据类型不支持FLOAT32。
-  - <term>Atlas 推理系列产品</term>：
+  <!-- end id7 -->
+  <!-- npu="310p" id8 -->
+  - <term>Atlas推理系列产品</term>：
     - 入参`x`、`gamma`、`beta`、`scale`的数据类型仅支持FLOAT16。
-    - 入参`x`、`gamma`、`beta`的尾轴长度必须大于等于32Bytes。
-  
+    - 入参`x`、`gamma`、`beta`的尾轴长度必须大于等于32 Byte。
+  <!-- end id8 -->
+
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -314,7 +326,7 @@ aclnnStatus aclnnLayerNormQuant(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -323,7 +335,7 @@ aclnnStatus aclnnLayerNormQuant(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>

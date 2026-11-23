@@ -14,8 +14,16 @@
  */
 
 #include "add_layer_norm_grad_tiling.h"
+#include "op_host/tiling_util.h"
+
+using Ops::NN::OpTiling::IsRegbaseSocVersion;
 
 namespace optiling {
+namespace add_layer_norm_grad_arch35 {
+ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context);
+ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* context);
+} // namespace add_layer_norm_grad_arch35
+
 static constexpr uint32_t FLOAT_DTYPE_KEY = 1;
 static constexpr uint32_t FLOAT16_DTYPE_KEY = 2;
 static constexpr uint32_t BFLOAT16_DTYPE_KEY = 3;
@@ -84,9 +92,9 @@ static uint32_t ROUND_DOWN(uint32_t x, uint32_t factor)
     return 0;
 }
 
-static inline void ComputeCoexistFactor(
-    const bool hasDxInput, uint32_t& coexistTensorInput32WithN, uint32_t& coexistFp32TensorInput16WithN,
-    uint32_t& coexistFp16TensorInput16WithN)
+static inline void ComputeCoexistFactor(const bool hasDxInput, uint32_t& coexistTensorInput32WithN,
+                                        uint32_t& coexistFp32TensorInput16WithN,
+                                        uint32_t& coexistFp16TensorInput16WithN)
 {
     if (!hasDxInput) {
         coexistTensorInput32WithN = COEXIST_TENSOR_INPUT32_WITH_N - 1;
@@ -99,9 +107,56 @@ static inline void ComputeCoexistFactor(
     }
 }
 
-void AddLayerNormGradTilingImpl(
-    const uint32_t dtypeKey, const uint32_t actualAvailUb, int32_t& ndAvailUb, bool& cutDPath,
-    TilingStruct& tilingStruct, const bool hasDxInput)
+static void CalcFloatDtypeTiling(const uint32_t actualAvailUb, int32_t& ndAvailUb, bool& cutDPath,
+                                 TilingStruct& tilingStruct, const uint32_t coexistTensorInput32WithN)
+{
+    tilingStruct.dInnerLength = tilingStruct.numLastDim;
+    ndAvailUb = actualAvailUb / sizeof(float) -
+                ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_ONLY_D;
+    tilingStruct.nAvailInUb = ndAvailUb / (ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * coexistTensorInput32WithN +
+                                           ROUND_UP(1, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_D_1);
+    if (tilingStruct.nAvailInUb < 1 || ndAvailUb < 0) {
+        cutDPath = true;
+        tilingStruct.nAvailInUb = 1;
+        ndAvailUb = actualAvailUb / sizeof(float) - ROUND_UP(1, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_D_1;
+        tilingStruct.dInnerLength = ndAvailUb / (COEXIST_TENSOR_INPUT32_ONLY_D + coexistTensorInput32WithN);
+        tilingStruct.dInnerLength = ROUND_DOWN(tilingStruct.dInnerLength, BLOCK_NUMBER); // 6120
+    }
+}
+
+static void CalcFp16Bf16DtypeTiling(const uint32_t actualAvailUb, int32_t& ndAvailUb, bool& cutDPath,
+                                    TilingStruct& tilingStruct, const uint32_t coexistFp32TensorInput16WithN,
+                                    const uint32_t coexistFp16TensorInput16WithN)
+{
+    tilingStruct.dInnerLength = tilingStruct.numLastDim;
+    ndAvailUb = actualAvailUb -
+                (ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * COEXIST_FP32_TENSOR_INPUT16_ONLY_D * sizeof(float) +
+                 ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER_FP16) * COEXIST_FP16_TENSOR_INPUT16_ONLY_D *
+                     SIZE_OF_BF16_FP16);
+    tilingStruct.nAvailInUb = ndAvailUb /
+                              (ROUND_UP(1, BLOCK_NUMBER) * COEXIST_FP32_TENSOR_INPUT16_D_1 * sizeof(float) +
+                               ROUND_UP(1, BLOCK_NUMBER_FP16) * COEXIST_FP16_TENSOR_INPUT16_D_1 * SIZE_OF_BF16_FP16 +
+                               ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * coexistFp32TensorInput16WithN *
+                                   sizeof(float) +
+                               ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER_FP16) * coexistFp16TensorInput16WithN *
+                                   SIZE_OF_BF16_FP16);
+    if (tilingStruct.nAvailInUb < 1 || ndAvailUb < 0) {
+        cutDPath = true;
+        tilingStruct.nAvailInUb = 1;
+        ndAvailUb = actualAvailUb -
+                    (ROUND_UP(1, BLOCK_NUMBER) * COEXIST_FP32_TENSOR_INPUT16_D_1 * sizeof(float) +
+                     ROUND_UP(1, BLOCK_NUMBER_FP16) * COEXIST_FP16_TENSOR_INPUT16_D_1 * SIZE_OF_BF16_FP16);
+        tilingStruct.dInnerLength = actualAvailUb /
+                                    ((coexistFp16TensorInput16WithN + COEXIST_FP16_TENSOR_INPUT16_ONLY_D) *
+                                         SIZE_OF_BF16_FP16 +
+                                     (coexistFp32TensorInput16WithN + COEXIST_FP32_TENSOR_INPUT16_ONLY_D) *
+                                         sizeof(float));
+        tilingStruct.dInnerLength = ROUND_DOWN(tilingStruct.dInnerLength, BLOCK_NUMBER_FP16); // 4656
+    }
+}
+
+void AddLayerNormGradTilingImpl(const uint32_t dtypeKey, const uint32_t actualAvailUb, int32_t& ndAvailUb,
+                                bool& cutDPath, TilingStruct& tilingStruct, const bool hasDxInput)
 {
     // ==== float: cut N ====
     // (ROUND_UP(numLastDim, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_ONLY_D +
@@ -136,55 +191,21 @@ void AddLayerNormGradTilingImpl(
     uint32_t coexistTensorInput32WithN;
     uint32_t coexistFp32TensorInput16WithN;
     uint32_t coexistFp16TensorInput16WithN;
-    ComputeCoexistFactor(
-        hasDxInput, coexistTensorInput32WithN, coexistFp32TensorInput16WithN, coexistFp16TensorInput16WithN);
+    ComputeCoexistFactor(hasDxInput, coexistTensorInput32WithN, coexistFp32TensorInput16WithN,
+                         coexistFp16TensorInput16WithN);
     if (dtypeKey == FLOAT_DTYPE_KEY) {
-        tilingStruct.dInnerLength = tilingStruct.numLastDim;
-        ndAvailUb = actualAvailUb / sizeof(float) -
-                    ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_ONLY_D;
-        tilingStruct.nAvailInUb =
-            ndAvailUb / (ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * coexistTensorInput32WithN +
-                         ROUND_UP(1, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_D_1);
-        if (tilingStruct.nAvailInUb < 1 || ndAvailUb < 0) {
-            cutDPath = true;
-            tilingStruct.nAvailInUb = 1;
-            ndAvailUb = actualAvailUb / sizeof(float) - ROUND_UP(1, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_D_1;
-            tilingStruct.dInnerLength = ndAvailUb / (COEXIST_TENSOR_INPUT32_ONLY_D + coexistTensorInput32WithN);
-            tilingStruct.dInnerLength = ROUND_DOWN(tilingStruct.dInnerLength, BLOCK_NUMBER); // 6120
-        }
+        CalcFloatDtypeTiling(actualAvailUb, ndAvailUb, cutDPath, tilingStruct, coexistTensorInput32WithN);
     } else if (dtypeKey == FLOAT16_DTYPE_KEY || dtypeKey == BFLOAT16_DTYPE_KEY) {
-        tilingStruct.dInnerLength = tilingStruct.numLastDim;
-        ndAvailUb = actualAvailUb - (ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) *
-                                         COEXIST_FP32_TENSOR_INPUT16_ONLY_D * sizeof(float) +
-                                     ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER_FP16) *
-                                         COEXIST_FP16_TENSOR_INPUT16_ONLY_D * SIZE_OF_BF16_FP16);
-        tilingStruct.nAvailInUb =
-            ndAvailUb /
-            (ROUND_UP(1, BLOCK_NUMBER) * COEXIST_FP32_TENSOR_INPUT16_D_1 * sizeof(float) +
-             ROUND_UP(1, BLOCK_NUMBER_FP16) * COEXIST_FP16_TENSOR_INPUT16_D_1 * SIZE_OF_BF16_FP16 +
-             ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * coexistFp32TensorInput16WithN * sizeof(float) +
-             ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER_FP16) * coexistFp16TensorInput16WithN * SIZE_OF_BF16_FP16);
-        if (tilingStruct.nAvailInUb < 1 || ndAvailUb < 0) {
-            cutDPath = true;
-            tilingStruct.nAvailInUb = 1;
-            ndAvailUb =
-                actualAvailUb - (ROUND_UP(1, BLOCK_NUMBER) * COEXIST_FP32_TENSOR_INPUT16_D_1 * sizeof(float) +
-                                 ROUND_UP(1, BLOCK_NUMBER_FP16) * COEXIST_FP16_TENSOR_INPUT16_D_1 * SIZE_OF_BF16_FP16);
-            tilingStruct.dInnerLength =
-                actualAvailUb /
-                ((coexistFp16TensorInput16WithN + COEXIST_FP16_TENSOR_INPUT16_ONLY_D) * SIZE_OF_BF16_FP16 +
-                 (coexistFp32TensorInput16WithN + COEXIST_FP32_TENSOR_INPUT16_ONLY_D) * sizeof(float));
-            tilingStruct.dInnerLength = ROUND_DOWN(tilingStruct.dInnerLength, BLOCK_NUMBER_FP16); // 4656
-        }
+        CalcFp16Bf16DtypeTiling(actualAvailUb, ndAvailUb, cutDPath, tilingStruct, coexistFp32TensorInput16WithN,
+                                coexistFp16TensorInput16WithN);
     } else {
         cutDPath = true;
         tilingStruct.nAvailInUb = 1;
         tilingStruct.dInnerLength = REDUCE_AXIS_IN_UB_MAX;
     }
 }
-
-void AddLayerNormGradGetTilingKey(
-    GetTilingKeyParam& tilingKeyParam, const TilingStruct& tilingStruct, const bool hasDxInput)
+void AddLayerNormGradGetTilingKey(GetTilingKeyParam& tilingKeyParam, const TilingStruct& tilingStruct,
+                                  const bool hasDxInput)
 {
     uint32_t dtypeKey = tilingKeyParam.dtypeKey;
     bool cutDPath = tilingKeyParam.cutDPath;
@@ -217,11 +238,14 @@ static bool CheckDimNumLimit(size_t x1DimNum, size_t gammaDimNum)
 {
     OP_CHECK_IF(
         x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
-        OP_LOGE("CheckDimNumLimit", "Input x1's dim num should not greater than 8 or smaller than 1."), return false);
-    OP_CHECK_IF(
-        gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-        OP_LOGE("CheckDimNumLimit", "Input gamma's dim num should not greater than 8 or smaller than 1."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("AddLayerNormGrad", "x1", (std::to_string(x1DimNum) + "D").c_str(),
+                                                 "the number of dims of x1 should be between 1 and 8"),
         return false);
+    OP_CHECK_IF(gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("AddLayerNormGrad", "gamma",
+                                                         (std::to_string(gammaDimNum) + "D").c_str(),
+                                                         "the number of dims of gamma should be between 1 and 8"),
+                return false);
     return true;
 }
 
@@ -237,47 +261,63 @@ static bool CheckAllNotNull(std::initializer_list<T> ptrList)
 }
 
 template <typename T>
-static inline bool CheckEqualsAll(std::initializer_list<T> eleList)
+static inline bool CheckEqualsAll(std::initializer_list<T> gradElements)
 {
-    bool ret = true;
-    if (eleList.size() > 0) {
-        const T* fontPtr = eleList.begin();
-        for (const T* curtPtr = eleList.begin(); curtPtr != eleList.end(); curtPtr++) {
-            ret = ret && (*(curtPtr) == *(fontPtr));
-            fontPtr = curtPtr;
+    bool gradEqual = true;
+    if (gradElements.size() > 0) {
+        const T* gradFirstPtr = gradElements.begin();
+        for (const T* gradCurrentPtr = gradElements.begin(); gradCurrentPtr != gradElements.end(); gradCurrentPtr++) {
+            gradEqual = gradEqual && (*(gradCurrentPtr) == *(gradFirstPtr));
+            gradFirstPtr = gradCurrentPtr;
         }
     }
-    return ret;
+    return gradEqual;
 }
 
 static inline bool HasNoZero(const gert::StorageShape* shapePtr, size_t shapeDim)
 {
     for (uint32_t i = 0; i < shapeDim; i++) {
-        OP_CHECK_IF(
-            shapePtr->GetStorageShape().GetDim(i) == 0, OP_LOGE("HasNoZero", "Invaild shape which have zero dim."),
-            return false);
+        if (shapePtr->GetStorageShape().GetDim(i) == 0) {
+            return false;
+        }
     }
     return true;
 }
 
-static inline bool CheckDyGammaMean(
-    const gert::StorageShape* dyShape, const gert::StorageShape* gammaShape, const gert::StorageShape* meanShape,
-    size_t dyDimNum, size_t gammaDimNum)
+static inline bool CheckDyGammaMean(const gert::StorageShape* dyShape, const gert::StorageShape* gammaShape,
+                                    const gert::StorageShape* meanShape, size_t dyDimNum, size_t gammaDimNum)
 {
     for (uint32_t i = 0; i < gammaDimNum; i++) {
         OP_CHECK_IF(
             gammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i),
-            OP_LOGE("CheckAddLn", "Gamma shape invaild, gamma shape is not equal dy last few dim."), return false);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                "AddLayerNormGrad", "gamma and dy",
+                (Ops::Base::ToString(gammaShape->GetStorageShape()) + " and " +
+                 Ops::Base::ToString(dyShape->GetStorageShape()))
+                    .c_str(),
+                ("The " + std::to_string(i) + " dim of gamma should be equal to the " +
+                 std::to_string(dyDimNum - gammaDimNum + i) + " dim of dy")
+                    .c_str()),
+            return false);
     }
     for (uint32_t i = 0; i < dyDimNum; i++) {
         if (i < dyDimNum - gammaDimNum) {
-            OP_CHECK_IF(
-                meanShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(i),
-                OP_LOGE("CheckAddLn", "Output mean/rstd reduce dim is not equal dy first few dim."), return false);
+            OP_CHECK_IF(meanShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(i),
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                            "AddLayerNormGrad", "mean and dy",
+                            (Ops::Base::ToString(meanShape->GetStorageShape()) + " and " +
+                             Ops::Base::ToString(dyShape->GetStorageShape()))
+                                .c_str(),
+                            ("The " + std::to_string(i) + " dim of mean should be equal to the " + std::to_string(i) +
+                             " dim of dy")
+                                .c_str()),
+                        return false);
         } else {
-            OP_CHECK_IF(
-                meanShape->GetStorageShape().GetDim(i) != 1,
-                OP_LOGE("CheckAddLn", "Output mean/rstd reduce dim is not equal 1."), return false);
+            OP_CHECK_IF(meanShape->GetStorageShape().GetDim(i) != 1,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            "AddLayerNormGrad", "mean", Ops::Base::ToString(meanShape->GetStorageShape()).c_str(),
+                            ("The " + std::to_string(i) + " dim of mean should be equal to 1").c_str()),
+                        return false);
         }
     }
     return true;
@@ -294,8 +334,8 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     const gert::StorageShape* dyShape = context->GetInputShape(INPUT_DY_INDEX);
     const gert::StorageShape* x1Shape = context->GetInputShape(INPUT_X1_INDEX);
     const gert::StorageShape* x2Shape = context->GetInputShape(INPUT_X2_INDEX);
-    bool noNullShape =
-        CheckAllNotNull({dyShape, x1Shape, x2Shape, meanShape, rstdShape, gammaShape, dgammaShape, dbetaShape});
+    bool noNullShape = CheckAllNotNull(
+        {dyShape, x1Shape, x2Shape, meanShape, rstdShape, gammaShape, dgammaShape, dbetaShape});
     OP_CHECK_IF(!noNullShape, OP_LOGE("CheckShape", "Tensor's shape have nullptr"), return false);
     size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
     size_t dgammaDimNum = dgammaShape->GetStorageShape().GetDimNum();
@@ -305,34 +345,77 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     size_t meanDimNum = meanShape->GetStorageShape().GetDimNum();
     size_t rstdDimNum = rstdShape->GetStorageShape().GetDimNum();
 
-    OP_CHECK_IF(!CheckDimNumLimit(x1DimNum, gammaDimNum), OP_LOGE("CheckShape", "Bad x1/gamma dim"), return false);
+    OP_CHECK_IF(!CheckDimNumLimit(x1DimNum, gammaDimNum), OP_LOGE_WITHOUT_REPORT("CheckShape", "Bad x1/gamma dim"),
+                return false);
     OP_CHECK_IF(
         !CheckEqualsAll<size_t>({dyDimNum, rstdDimNum, meanDimNum}),
-        OP_LOGE("CheckShape", "Dim num of dy/mean/rstd not same."), return false);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "dy, mean and rstd",
+                                                  (std::to_string(dyDimNum) + "D, " + std::to_string(meanDimNum) +
+                                                   "D and " + std::to_string(rstdDimNum) + "D")
+                                                      .c_str(),
+                                                  "The shape dims of dy, mean and rstd should be the same"),
+        return false);
     OP_CHECK_IF(
         !CheckEqualsAll<size_t>({dgammaDimNum, gammaDimNum, dbetaDimNum}),
-        OP_LOGE("CheckShape", "Dim num of gamma/dgamma/dbeta not same."), return false);
-    OP_CHECK_IF(
-        dyDimNum < gammaDimNum, OP_LOGE("CheckShape", "Input gamma shape invaild, dim num bigger than dy dim num."),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma, dgamma and dbeta",
+                                                  (std::to_string(gammaDimNum) + "D, " + std::to_string(dgammaDimNum) +
+                                                   "D and " + std::to_string(dbetaDimNum) + "D")
+                                                      .c_str(),
+                                                  "The shape dims of gamma, dgamma and dbeta should be the same"),
         return false);
+    OP_CHECK_IF(dyDimNum < gammaDimNum,
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context->GetNodeName(), "gamma and dy",
+                    (std::to_string(gammaDimNum) + "D and " + std::to_string(dyDimNum) + "D").c_str(),
+                    "The dim num of gamma should not be greater than the dim num of dy"),
+                return false);
     bool x1NoZeroDim = HasNoZero(x1Shape, x1DimNum);
     bool meanNoZeroDim = HasNoZero(meanShape, meanDimNum);
-    OP_CHECK_IF(!(x1NoZeroDim && meanNoZeroDim), OP_LOGE("CheckShape", "Bad x1/mean which have 0 dim."), return false);
+    OP_CHECK_IF(!(x1NoZeroDim && meanNoZeroDim),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1 and mean",
+                                                       (Ops::Base::ToString(x1Shape->GetStorageShape()) + " and " +
+                                                        Ops::Base::ToString(meanShape->GetStorageShape()))
+                                                           .c_str(),
+                                                       "x1 and mean cannot be empty tensors which have zero dim"),
+                return false);
     bool x1x2dydxEqs = CheckEqualsAll<const gert::StorageShape>({*(dyShape), *(x1Shape), *(x2Shape), *(dxShape)});
     bool meanRstdEqs = CheckEqualsAll<const gert::StorageShape>({*(meanShape), *(rstdShape)});
-    OP_CHECK_IF(
-        !(x1x2dydxEqs && meanRstdEqs), OP_LOGE("CheckShape", "Tensor x1/x2/dy/dx OR mean/rstd should have same shape."),
-        return false);
+    OP_CHECK_IF(!x1x2dydxEqs,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1, x2, dy and dx",
+                                                       (Ops::Base::ToString(x1Shape->GetStorageShape()) + ", " +
+                                                        Ops::Base::ToString(x2Shape->GetStorageShape()) + ", " +
+                                                        Ops::Base::ToString(dyShape->GetStorageShape()) + " and " +
+                                                        Ops::Base::ToString(dxShape->GetStorageShape()))
+                                                           .c_str(),
+                                                       "The shape dims of x1, x2, dy and dx should be the same"),
+                return false);
+    OP_CHECK_IF(!meanRstdEqs,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "mean and rstd",
+                                                       (Ops::Base::ToString(meanShape->GetStorageShape()) + " and " +
+                                                        Ops::Base::ToString(rstdShape->GetStorageShape()))
+                                                           .c_str(),
+                                                       "The shape dims of mean and rstd should be the same"),
+                return false);
     bool checkDyGammaMean = CheckDyGammaMean(dyShape, gammaShape, meanShape, dyDimNum, gammaDimNum);
-    OP_CHECK_IF(!checkDyGammaMean, OP_LOGE("CheckShape", "Tensor dy/gamma/mean have bad rels."), return false);
+    OP_CHECK_IF(!checkDyGammaMean, OP_LOGE_WITHOUT_REPORT("CheckShape", "Tensor dy/gamma/mean have bad rels."),
+                return false);
     for (uint32_t i = 0; i < gammaDimNum; i++) {
         int64_t gammaDimValue = gammaShape->GetStorageShape().GetDim(i);
         int64_t dgammaDimValue = dgammaShape->GetStorageShape().GetDim(i);
         int64_t dyDimValue = dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i);
         int64_t dbetaDimValue = dbetaShape->GetStorageShape().GetDim(i);
-        OP_CHECK_IF(
-            !CheckEqualsAll<int64_t>({gammaDimValue, dgammaDimValue, dyDimValue, dbetaDimValue}),
-            OP_LOGE("CheckShape", "Shape of gamma/dgamma/dbeta should equal to dy last few dim."), return false);
+        OP_CHECK_IF(!CheckEqualsAll<int64_t>({gammaDimValue, dgammaDimValue, dyDimValue, dbetaDimValue}),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context->GetNodeName(), "gamma, dgamma, dbeta and dy",
+                        (Ops::Base::ToString(gammaShape->GetStorageShape()) + ", " +
+                         Ops::Base::ToString(dgammaShape->GetStorageShape()) + ", " +
+                         Ops::Base::ToString(dbetaShape->GetStorageShape()) + " and " +
+                         Ops::Base::ToString(dyShape->GetStorageShape()))
+                            .c_str(),
+                        ("The " + std::to_string(i) + " dim of gamma/dgamma/dbeta should be equal to the " +
+                         std::to_string(dyDimNum - gammaDimNum + i) + " dim of dy")
+                            .c_str()),
+                    return false);
     }
     return true;
 }
@@ -363,7 +446,7 @@ bool BasicCheck(const gert::TilingContext* context, TilingStruct& tilingStruct, 
 
     tilingStruct.numLastDim = numLastDim;
     if (tilingStruct.numLastDim == 0) {
-        OP_LOGE(context, "numLastDim is 0");
+        OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "gamma", "0", "greater than 0");
         return false;
     }
 
@@ -371,6 +454,13 @@ bool BasicCheck(const gert::TilingContext* context, TilingStruct& tilingStruct, 
     hasDxInput = (dxInputShape != nullptr);
     if (hasDxInput) {
         OP_LOGI(context, "hasDxInput");
+        OP_CHECK_IF(dxInputShape->GetStorageShape() != dyShape->GetStorageShape(),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "dsum and dy",
+                                                           (Ops::Base::ToString(dxInputShape->GetStorageShape()) +
+                                                            " and " + Ops::Base::ToString(dyShape->GetStorageShape()))
+                                                               .c_str(),
+                                                           "shape of dsum should be the same as shape of dy"),
+                    return false);
         int64_t DxInputSize = 1;
         for (size_t i = 0; i < dxInputShape->GetStorageShape().GetDimNum(); i++) {
             DxInputSize *= dxInputShape->GetStorageShape().GetDim(i);
@@ -384,37 +474,39 @@ static void CalNInUb(const uint32_t blockNumberTdtype, TilingStruct& tilingStruc
     // == norm N in one core ==
     tilingStruct.nInOneCoreNorm = tilingStruct.nInOneCoreLength;
     tilingStruct.gmOneCoreElemXYNorm = tilingStruct.nInOneCoreNorm * tilingStruct.numLastDim;
-    tilingStruct.nAvailInUbNorm =
-        (tilingStruct.nInOneCoreNorm < tilingStruct.nAvailInUb) ? tilingStruct.nInOneCoreNorm : tilingStruct.nAvailInUb;
+    tilingStruct.nAvailInUbNorm = (tilingStruct.nInOneCoreNorm < tilingStruct.nAvailInUb) ?
+                                      tilingStruct.nInOneCoreNorm :
+                                      tilingStruct.nAvailInUb;
     tilingStruct.nMiddleCountNorm = CEIL_DIV(tilingStruct.nInOneCoreNorm, tilingStruct.nAvailInUbNorm);
-    tilingStruct.nInUbTotalNormTail =
-        tilingStruct.nInOneCoreNorm - (tilingStruct.nAvailInUbNorm * (tilingStruct.nMiddleCountNorm - 1));
+    tilingStruct.nInUbTotalNormTail = tilingStruct.nInOneCoreNorm -
+                                      (tilingStruct.nAvailInUbNorm * (tilingStruct.nMiddleCountNorm - 1));
 
     // == tail N in one core ==
     tilingStruct.nInOneCoreTail = tilingStruct.nInOneCoreLengthTail;
     tilingStruct.gmOneCoreElemXYTail = tilingStruct.nInOneCoreTail * tilingStruct.numLastDim;
-    tilingStruct.nAvailInUbTail =
-        (tilingStruct.nInOneCoreTail < tilingStruct.nAvailInUb) ? tilingStruct.nInOneCoreTail : tilingStruct.nAvailInUb;
+    tilingStruct.nAvailInUbTail = (tilingStruct.nInOneCoreTail < tilingStruct.nAvailInUb) ?
+                                      tilingStruct.nInOneCoreTail :
+                                      tilingStruct.nAvailInUb;
     tilingStruct.nMiddleCountTail = CEIL_DIV(tilingStruct.nInOneCoreTail, tilingStruct.nAvailInUbTail);
-    tilingStruct.nInUbTotalTailTail =
-        tilingStruct.nInOneCoreTail - (tilingStruct.nAvailInUbNorm * (tilingStruct.nMiddleCountTail - 1));
+    tilingStruct.nInUbTotalTailTail = tilingStruct.nInOneCoreTail -
+                                      (tilingStruct.nAvailInUbNorm * (tilingStruct.nMiddleCountTail - 1));
 
     uint32_t dRstdInUb = 1;
     tilingStruct.dyPadRight = ROUND_UP(tilingStruct.numLastDim, blockNumberTdtype) - tilingStruct.numLastDim;
     tilingStruct.rstdPadRight = ROUND_UP(dRstdInUb, BLOCK_NUMBER) - dRstdInUb;
 
     tilingStruct.dOuterLength = CEIL_DIV(tilingStruct.numLastDim, tilingStruct.dInnerLength);
-    tilingStruct.dInnerLengthTail =
-        tilingStruct.numLastDim - tilingStruct.dInnerLength * (tilingStruct.dOuterLength - 1);
+    tilingStruct.dInnerLengthTail = tilingStruct.numLastDim -
+                                    tilingStruct.dInnerLength * (tilingStruct.dOuterLength - 1);
 
     tilingStruct.roundUpNumLastDim = ROUND_UP(tilingStruct.numLastDim, blockNumberTdtype);
     tilingStruct.roundUp1Dtype = ROUND_UP(1, BLOCK_NUMBER);
-    tilingStruct.roundUpNumLastDimFloat = (static_cast<uint64_t>(tilingStruct.numLastDim) + BLOCK_NUMBER -1) / BLOCK_NUMBER * BLOCK_NUMBER * sizeof(float);
+    tilingStruct.roundUpNumLastDimFloat = (static_cast<uint64_t>(tilingStruct.numLastDim) + BLOCK_NUMBER - 1) /
+                                          BLOCK_NUMBER * BLOCK_NUMBER * sizeof(float);
 }
 
-void SetTiling(
-    TilingStruct& tilingStruct, AddLayerNormGradTilingData& tiling, const uint32_t& numCore,
-    const uint32_t& numFirstDim, const uint32_t& roundUpNumLastDimDtype)
+void SetTiling(TilingStruct& tilingStruct, AddLayerNormGradTilingData& tiling, const uint32_t& numCore,
+               const uint32_t& numFirstDim, const uint32_t& roundUpNumLastDimDtype)
 {
     tiling.set_numCore(numCore);
     tiling.set_numLastDim(tilingStruct.numLastDim);
@@ -497,7 +589,8 @@ static inline bool CheckAndSetDtype(ge::DataType dyDataType, uint32_t& dtypeKey,
         dtypeKey = BFLOAT16_DTYPE_KEY;
         blockNumberTdtype = BLOCK_ALIGN / SIZE_OF_BF16_FP16;
     } else {
-        OP_LOGE("CheckAndSetDtype", "dtype is not support");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("AddLayerNormGrad", "dy", Ops::Base::ToString(dyDataType),
+                                              "dtype should be float, float16 or bfloat16");
         return false;
     }
     return true;
@@ -519,27 +612,25 @@ static inline void SetSocInfo(gert::TilingContext* context, uint64_t& maxUbSize,
     maxCoreNum = ascendcPlatform.GetCoreNumAiv();
 }
 
-static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
+static ge::graphStatus Tiling4AddLayerNormGradMembase(gert::TilingContext* context)
 {
     AddLayerNormGradTilingData tiling;
     TilingStruct tilingStruct;
     OP_LOGD(context, "Begin to do Tiling4AddLayerNormGrad");
     context->SetScheduleMode(SCHEDULE_MODE);
     bool hasDxInput = false;
-    OP_CHECK_IF(!BasicCheck(context, tilingStruct, hasDxInput), OP_LOGE(context, "Basic check is Invaild."),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        !CheckInputOutputShape(context), OP_LOGE(context, "Input shape is Invaild."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!BasicCheck(context, tilingStruct, hasDxInput), OP_LOGE_WITHOUT_REPORT(context, "BasicCheck failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE_WITHOUT_REPORT(context, "CheckInputOutputShape failed."),
+                return ge::GRAPH_FAILED);
     const gert::StorageShape* dyShape = context->GetInputShape(0);
     const gert::StorageShape* gammaShape = context->GetInputShape(5);
     auto dyTensor = context->GetInputDesc(0);
     auto dyDataType = dyTensor->GetDataType();
     uint32_t dtypeKey = 0;
     uint32_t blockNumberTdtype = 0;
-    OP_CHECK_IF(
-        !CheckAndSetDtype(dyDataType, dtypeKey, blockNumberTdtype),
-        OP_LOGE(context, "Dtype is not support."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckAndSetDtype(dyDataType, dtypeKey, blockNumberTdtype),
+                OP_LOGE_WITHOUT_REPORT(context, "CheckAndSetDtype failed."), return ge::GRAPH_FAILED);
     uint32_t numFirstDim = 1;
     uint32_t gammaDims = gammaShape->GetStorageShape().GetDimNum();
     for (uint32_t i = 0; i < dyShape->GetStorageShape().GetDimNum() - gammaDims; i++) {
@@ -568,11 +659,10 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
     uint32_t tilingKey = 0;
     uint32_t roundUpNumLastDimDtype = 1;
 
-    GetTilingKeyParam tilingKeyParam{
-        .dtypeKey = dtypeKey,
-        .cutDPath = cutDPath,
-        .tilingKey = tilingKey,
-        .roundUpNumLastDimDtype = roundUpNumLastDimDtype};
+    GetTilingKeyParam tilingKeyParam{.dtypeKey = dtypeKey,
+                                     .cutDPath = cutDPath,
+                                     .tilingKey = tilingKey,
+                                     .roundUpNumLastDimDtype = roundUpNumLastDimDtype};
     AddLayerNormGradGetTilingKey(tilingKeyParam, tilingStruct, hasDxInput);
     SetTilingDataPart1(&tilingStruct, tilingKeyParam.roundUpNumLastDimDtype);
     tilingStruct.isDeterministicKey = context->GetDeterministic();
@@ -591,17 +681,34 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
     size_t usrWorkSpaceSize = 20 * 1024 * 1024;
     size_t deterministicWorkSpaceSize = numCore * tilingStruct.roundUpNumLastDimFloat * NUMBER_TWO;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    currentWorkspace[0] = sysWorkspaceSize + usrWorkSpaceSize + tilingStruct.isDeterministicKey * deterministicWorkSpaceSize;
+    currentWorkspace[0] = sysWorkspaceSize + usrWorkSpaceSize +
+                          tilingStruct.isDeterministicKey * deterministicWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4AddLayerNormGradMembase(gert::TilingParseContext* context)
 {
     auto compileInfo = context->GetCompiledInfo<AddLayerNormGradCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
+{
+    if (IsRegbaseSocVersion(context)) {
+        return add_layer_norm_grad_arch35::Tiling4AddLayerNormGrad(context);
+    }
+    return Tiling4AddLayerNormGradMembase(context);
+}
+
+static ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* context)
+{
+    if (IsRegbaseSocVersion(context)) {
+        return add_layer_norm_grad_arch35::TilingPrepare4AddLayerNormGrad(context);
+    }
+    return TilingPrepare4AddLayerNormGradMembase(context);
 }
 
 IMPL_OP_OPTILING(AddLayerNormGrad)

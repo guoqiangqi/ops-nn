@@ -7,57 +7,69 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
- 
+
 /*!
- * \file quant_batch_matmulV3_onnx_plugin.cpp
+ * \file npu_weight_quant_batchmatmul_v2_onnx_plugin.cpp
  * \brief
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
-namespace domi
+namespace domi {
+using json = nlohmann::json;
+
+static Status ParseParamsWeightBatchQuantMatMulV2(const ge::Operator& op_src, ge::Operator& opDst)
 {
-
-using NodeProto = ge::onnx::NodeProto;
-
-static Status  ParseParamsWeightBatchQuantMatMulV2(const Message *opSrc, ge::Operator &opDst) {
-  const NodeProto *node = reinterpret_cast<const NodeProto *>(opSrc);
-  if (node == nullptr) {
-    OP_LOGE(GetOpName(opDst).c_str(), "Dynamic cast opSrc to NodeProto failed.");
-    return FAILED;
-  }
-  int antiquant_group_size = 0;
-  int dtype = -1;
-  for (auto attr : node->attribute()) {
-    if (attr.name() == "antiquant_group_size" && attr.type() == ge::onnx::AttributeProto::INT) {
-      antiquant_group_size = attr.i();
-      continue;
+    int antiquant_group_size = 0;
+    int dtype = -1;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    std::string attr_name = attr.value("name", "");
+                    if (attr_name == "antiquant_group_size" && attr.contains("i")) {
+                        antiquant_group_size = attr["i"].get<int>();
+                        continue;
+                    }
+                    if (attr_name == "dtype" && attr.contains("i")) {
+                        dtype = attr["i"].get<int>();
+                        continue;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(opDst).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(opDst).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
+        }
     }
-    if (attr.name() == "dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-      dtype = attr.i();
-      continue;
-    }
-  }
-  // onnx doesn't have transpose attr
-  opDst.SetAttr("transpose_x", false);
-  opDst.SetAttr("transpose_weight", false);
-  opDst.SetAttr("antiquant_group_size", antiquant_group_size);
-  opDst.SetAttr("dtype", dtype);
-  return SUCCESS;
+    // onnx doesn't have transpose attr
+    opDst.SetAttr("transpose_x", false);
+    opDst.SetAttr("transpose_weight", false);
+    opDst.SetAttr("antiquant_group_size", antiquant_group_size);
+    opDst.SetAttr("dtype", dtype);
+    return SUCCESS;
 }
 
 REGISTER_CUSTOM_OP("WeightQuantBatchMatmulV2")
-  .FrameworkType(ONNX)
-  .OriginOpType({ge::AscendString("npu::1::WeightQuantBatchMatmulV2"),
-                 ge::AscendString("ai.onnx::11::NPUWeightQuantBatchMatmulV2"),
-                 ge::AscendString("ai.onnx::12::NPUWeightQuantBatchMatmulV2"),
-                 ge::AscendString("ai.onnx::13::NPUWeightQuantBatchMatmulV2"),
-                 ge::AscendString("ai.onnx::14::NPUWeightQuantBatchMatmulV2"),
-                 ge::AscendString("ai.onnx::15::NPUWeightQuantBatchMatmulV2"),
-                 ge::AscendString("ai.onnx::16::NPUWeightQuantBatchMatmulV2"),
-                 ge::AscendString("ai.onnx::17::NPUWeightQuantBatchMatmulV2"),
-                 ge::AscendString("ai.onnx::18::NPUWeightQuantBatchMatmulV2"),
-                 ge::AscendString("ai.onnx::19::NPUWeightQuantBatchMatmulV2")})
-  .ParseParamsFn(ParseParamsWeightBatchQuantMatMulV2)
-  .ImplyType(ImplyType::TVM);
-}
+    .FrameworkType(ONNX)
+    .OriginOpType({ge::AscendString("npu::1::WeightQuantBatchMatmulV2"),
+                   ge::AscendString("ai.onnx::11::NPUWeightQuantBatchMatmulV2"),
+                   ge::AscendString("ai.onnx::12::NPUWeightQuantBatchMatmulV2"),
+                   ge::AscendString("ai.onnx::13::NPUWeightQuantBatchMatmulV2"),
+                   ge::AscendString("ai.onnx::14::NPUWeightQuantBatchMatmulV2"),
+                   ge::AscendString("ai.onnx::15::NPUWeightQuantBatchMatmulV2"),
+                   ge::AscendString("ai.onnx::16::NPUWeightQuantBatchMatmulV2"),
+                   ge::AscendString("ai.onnx::17::NPUWeightQuantBatchMatmulV2"),
+                   ge::AscendString("ai.onnx::18::NPUWeightQuantBatchMatmulV2"),
+                   ge::AscendString("ai.onnx::19::NPUWeightQuantBatchMatmulV2")})
+    .ParseParamsByOperatorFn(ParseParamsWeightBatchQuantMatMulV2)
+    .ImplyType(ImplyType::TVM);
+} // namespace domi

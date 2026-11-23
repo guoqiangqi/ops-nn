@@ -18,7 +18,6 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/math_util.h"
-#include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
 #include "error_util.h"
 
@@ -26,6 +25,16 @@ using namespace ge;
 using namespace AscendC;
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常)统一上报EZ1008, 不再生成EZ9999内部码
+// 分层规则: 输入desc缺失(图侧未提供输入)记EZ0037结构化参数错误;
+// 框架构造的输出desc/attrs为空属tiling阶段契约失败, 记EZ1008
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "DynamicBlockQuant", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 namespace dynamic_block_quant_i8 {
 const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_I8_SET = {ge::DT_FLOAT16, ge::DT_BF16};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_I8_SET = {ge::DT_INT8};
@@ -71,42 +80,57 @@ static RoundModeList GetRoundMode(const std::string& roundMode)
 
 ge::graphStatus DynamicBlockQuantI8::CheckParams(DynamicBlockQuantTilingParam& tilingParam)
 {
-    OP_CHECK_IF(
-        CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context, "The dtype check failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckDtype() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "The dtype check failed."),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        GetAttr(tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "The attr get failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAttr(tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "The attr get failed."),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        CheckShape(tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "The shape check failed."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape(tilingParam) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "The shape check failed."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus DynamicBlockQuantI8::CheckDtype()
 {
     auto inputXPtr = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
+    OP_CHECK_IF(inputXPtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
+                                                         "the input desc of x is missing in the tiling context; check "
+                                                         "that the graph node provides all required inputs"),
+                return ge::GRAPH_FAILED);
     auto xDtype = inputXPtr->GetDataType();
-    OP_CHECK_IF(
-        INPUT_SUPPORT_DTYPE_I8_SET.count(xDtype) == 0,
-        OP_LOGE(context, "Input x dtype only support float16 and bfloat16 currently, please check."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(INPUT_SUPPORT_DTYPE_I8_SET.count(xDtype) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+                                                      ge::TypeUtils::DataTypeToSerialString(xDtype),
+                                                      "The dtype of x must be DT_FLOAT16 or DT_BF16"),
+                return ge::GRAPH_FAILED);
 
     auto outputYPtr = context->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
-    auto yDtype = outputYPtr->GetDataType();
     OP_CHECK_IF(
-        Y_SUPPORT_DTYPE_I8_SET.count(yDtype) == 0,
-        OP_LOGE(context, "Output y dtype only support DT_INT8 currently, please check."), return ge::GRAPH_FAILED);
+        outputYPtr == nullptr,
+        ReportTilingStageError(context->GetNodeName(),
+                               "the output desc of y (output index 0) is missing in the tiling context; check the "
+                               "TilingContext construction"),
+        return ge::GRAPH_FAILED);
+    auto yDtype = outputYPtr->GetDataType();
+    OP_CHECK_IF(Y_SUPPORT_DTYPE_I8_SET.count(yDtype) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(yDtype),
+                                          "DT_INT8"),
+                return ge::GRAPH_FAILED);
 
     auto outputScalePtr = context->GetOutputDesc(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputScalePtr);
-    auto scaleDtype = outputScalePtr->GetDataType();
     OP_CHECK_IF(
-        SCALE_SUPPORT_I8_DTYPE_SET.count(scaleDtype) == 0,
-        OP_LOGE(context, "Output scale dtype only support DT_FLOAT32 currently, please check."),
+        outputScalePtr == nullptr,
+        ReportTilingStageError(context->GetNodeName(),
+                               "the output desc of scale (output index 1) is missing in the tiling context; check "
+                               "the TilingContext construction"),
         return ge::GRAPH_FAILED);
+    auto scaleDtype = outputScalePtr->GetDataType();
+    OP_CHECK_IF(SCALE_SUPPORT_I8_DTYPE_SET.count(scaleDtype) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "scale",
+                                          ge::TypeUtils::DataTypeToSerialString(scaleDtype), "DT_FLOAT"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -114,48 +138,73 @@ ge::graphStatus DynamicBlockQuantI8::CheckDtype()
 ge::graphStatus DynamicBlockQuantI8::GetAttr(DynamicBlockQuantTilingParam& tilingParam)
 {
     auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(
+        attrs == nullptr,
+        ReportTilingStageError(context->GetNodeName(),
+                               "GetShapeAttrsInfo: GetAttrs() returned null; check the TilingContext construction"),
+        return ge::GRAPH_FAILED);
     auto* attrMinScale = attrs->GetAttrPointer<float>(INDEX_ATTR_MIN_SCALE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrMinScale);
+    OP_CHECK_IF(
+        attrMinScale == nullptr,
+        ReportTilingStageError(context->GetNodeName(), "the optional attr min_scale is missing in the tiling context; "
+                                                       "set the min_scale attribute or rely on its registered default"),
+        return ge::GRAPH_FAILED);
     tilingParam.minScale = static_cast<float>(*attrMinScale);
     OP_LOGD(context, "The attr minScale is %f", tilingParam.minScale);
     OP_CHECK_IF(
         (tilingParam.minScale < 0.0),
-        OP_LOGE(context, "invalid min_scale:%f. min_scale should be greater or equal than 0", tilingParam.minScale),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "min_scale", std::to_string(tilingParam.minScale),
+                                              "The value of min_scale must be greater than or equal to 0"),
         return ge::GRAPH_FAILED);
 
     auto outputYPtr = context->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
+    OP_CHECK_IF(outputYPtr == nullptr,
+                ReportTilingStageError(context->GetNodeName(),
+                                       "the output shape of y is missing in the tiling context; check that InferShape "
+                                       "executed and the framework propagated the output shapes"),
+                return ge::GRAPH_FAILED);
     auto yDtype = outputYPtr->GetDataType();
 
     auto* attrRoundMode = attrs->GetAttrPointer<char>(INDEX_ATTR_ROUND_MODE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrRoundMode);
+    OP_CHECK_IF(attrRoundMode == nullptr,
+                ReportTilingStageError(context->GetNodeName(),
+                                       "the optional attr round_mode is missing in the tiling context; set the "
+                                       "round_mode attribute or rely on its registered default"),
+                return ge::GRAPH_FAILED);
     std::string roundModeStr = attrRoundMode;
     RoundModeList roundMode = GetRoundMode(roundModeStr);
+    OP_CHECK_IF(roundMode != RoundModeList::MODE_RINT,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "round_mode", roundModeStr,
+                                                      "The value of round_mode must be rint"),
+                return ge::GRAPH_FAILED);
     tilingParam.roundMode = static_cast<int64_t>(roundMode);
 
     auto* attrDstType = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_DST_DTYPE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrDstType);
+    OP_CHECK_IF(
+        attrDstType == nullptr,
+        ReportTilingStageError(context->GetNodeName(), "the optional attr dst_type is missing in the tiling context; "
+                                                       "set the dst_type attribute or rely on its registered default"),
+        return ge::GRAPH_FAILED);
     tilingParam.dstType = static_cast<int64_t>(*attrDstType);
 
-    OP_CHECK_IF(
-        tilingParam.dstType != static_cast<int64_t>(yDtype),
-        OP_LOGE(
-            context,
-            "invalid attr dst_type is: %ld."
-            "output y dtype is %s, correspond to %ld",
-            tilingParam.dstType, Ops::Base::ToString(yDtype).c_str(), static_cast<int64_t>(yDtype)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingParam.dstType != static_cast<int64_t>(yDtype),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "y, dst_type",
+                    ge::TypeUtils::DataTypeToSerialString(yDtype) + ", " + std::to_string(tilingParam.dstType),
+                    "The dtypes of y and dst_type must be the same"),
+                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         (tilingParam.dstType != 2),
-        OP_LOGE(context, "invalid dst_type: %ld. only support DT_INT8", tilingParam.dstType), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "dst_type", std::to_string(tilingParam.dstType), "DT_INT8"),
+        return ge::GRAPH_FAILED);
 
     auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_DTYPE_MAX);
     tilingParam.dstTypeMax = (attrDstTypeMax != nullptr) ? static_cast<float>(*attrDstTypeMax) : 0;
-    OP_CHECK_IF((tilingParam.dstTypeMax != 0.0),
-            OP_LOGE(context, "invalid dst_type_max: %f. dst_type_max only supported 0.0", tilingParam.dstTypeMax),
-            return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, 0.0f),
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "dst_type_max",
+                                          std::to_string(tilingParam.dstTypeMax), "0.0"),
+                return ge::GRAPH_FAILED);
 
     return GetAttrBlock(tilingParam);
 }
@@ -163,60 +212,92 @@ ge::graphStatus DynamicBlockQuantI8::GetAttr(DynamicBlockQuantTilingParam& tilin
 ge::graphStatus DynamicBlockQuantI8::GetAttrBlock(DynamicBlockQuantTilingParam& tilingParam)
 {
     auto* attrs = context->GetAttrs();
+    // 与GetAttr一致先校验属性容器: 若GetAttrs()返回空, 后续解引用将在任何业务校验前崩溃
+    OP_CHECK_IF(attrs == nullptr,
+                ReportTilingStageError(context->GetNodeName(),
+                                       "the attrs container of the tiling context is null; check the TilingContext "
+                                       "construction"),
+                return ge::GRAPH_FAILED);
     auto* attrBlockSizeRow = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE_ROW);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSizeRow);
+    OP_CHECK_IF(attrBlockSizeRow == nullptr,
+                ReportTilingStageError(context->GetNodeName(),
+                                       "the optional attr row_block_size is missing in the tiling context; set the "
+                                       "row_block_size attribute or rely on its registered default"),
+                return ge::GRAPH_FAILED);
     tilingParam.blockSizeRow = static_cast<int64_t>(*attrBlockSizeRow);
-    OP_CHECK_IF(
-        tilingParam.blockSizeRow != BLOCK_SIZE_1,
-        OP_LOGE(context, "The row_block_size is %ld but should be 1, please check.", tilingParam.blockSizeRow),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingParam.blockSizeRow != BLOCK_SIZE_1,
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "row_block_size",
+                                          std::to_string(tilingParam.blockSizeRow), "1"),
+                return ge::GRAPH_FAILED);
 
     auto* attrBlockSizeCol = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK_SIZE_COL);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrBlockSizeCol);
+    OP_CHECK_IF(attrBlockSizeCol == nullptr,
+                ReportTilingStageError(context->GetNodeName(),
+                                       "the optional attr col_block_size is missing in the tiling context; set the "
+                                       "col_block_size attribute or rely on its registered default"),
+                return ge::GRAPH_FAILED);
     tilingParam.blockSizeCol = static_cast<int64_t>(*attrBlockSizeCol);
-    OP_CHECK_IF(
-        tilingParam.blockSizeCol != BLOCK_SIZE_128,
-        OP_LOGE(context, "The col_block_size is %ld but should be 128, please check.", tilingParam.blockSizeCol),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingParam.blockSizeCol != BLOCK_SIZE_128,
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "col_block_size",
+                                          std::to_string(tilingParam.blockSizeCol), "128"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus DynamicBlockQuantI8::CheckShape(DynamicBlockQuantTilingParam& tilingParam)
 {
     auto outputYPtr = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
+    OP_CHECK_IF(outputYPtr == nullptr,
+                ReportTilingStageError(context->GetNodeName(),
+                                       "the output shape of y is missing in the tiling context; check that InferShape "
+                                       "executed and the framework propagated the output shapes"),
+                return ge::GRAPH_FAILED);
     auto yShape = outputYPtr->GetStorageShape();
 
     auto scaleShapePtr = context->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, scaleShapePtr);
+    OP_CHECK_IF(scaleShapePtr == nullptr,
+                ReportTilingStageError(context->GetNodeName(),
+                                       "the output shape of scale is missing in the tiling context; check that "
+                                       "InferShape executed and the framework propagated the output shapes"),
+                return ge::GRAPH_FAILED);
     auto scaleShape = scaleShapePtr->GetStorageShape();
 
     auto xShapePtr = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
+    OP_CHECK_IF(xShapePtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
+                                                         "the input shape of x is missing in the tiling context; check "
+                                                         "that the graph node provides all required inputs"),
+                return ge::GRAPH_FAILED);
     auto xShape = xShapePtr->GetStorageShape();
 
-    OP_CHECK_IF(
-        xShape != yShape, OP_LOGE(context, "The shape of output y must be same with shape of input x, please check."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xShape != yShape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y",
+                                                       Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(yShape),
+                                                       "The shapes of x and y must be the same"),
+                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         static_cast<int64_t>(xShape.GetDimNum() != DIM_TWO && xShape.GetDimNum() != DIM_THREE),
-        OP_LOGE(context, "The shape of x dim should be 2 or 3, please check."), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(
-        static_cast<int64_t>(xShape.GetDimNum()) != static_cast<int64_t>(scaleShape.GetDimNum()),
-        OP_LOGE(context, "The shape of x dim must be same with shape of scale, please check."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()),
+                                                 "The shape dim of x must be 2 or 3"),
         return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(static_cast<int64_t>(xShape.GetDimNum()) != static_cast<int64_t>(scaleShape.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context->GetNodeName(), "x, scale",
+                    std::to_string(xShape.GetDimNum()) + ", " + std::to_string(scaleShape.GetDimNum()),
+                    "The shape dims of x and scale must be the same"),
+                return ge::GRAPH_FAILED);
     if (xShape.GetDimNum() == DIM_TWO) {
         OP_CHECK_IF(
             (static_cast<int64_t>(scaleShape.GetDim(0)) !=
              Ops::Base::CeilDiv(xShape.GetDim(0), tilingParam.blockSizeRow)) ||
                 (static_cast<int64_t>(scaleShape.GetDim(1)) !=
                  Ops::Base::CeilDiv(xShape.GetDim(1), tilingParam.blockSizeCol)),
-            OP_LOGE(
-                context,
-                "The shape of output scale must be same with [ceil(x_shape[0]/row_block_size), "
-                "ceil(x_shape[1]/col_block_size)], please check."),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "x, scale",
+                Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(scaleShape),
+                "The shape of scale must be [ceil(x_shape[0]/row_block_size), ceil(x_shape[1]/col_block_size)]"),
             return ge::GRAPH_FAILED);
     } else if (xShape.GetDimNum() == DIM_THREE) {
         OP_CHECK_IF(
@@ -225,10 +306,10 @@ ge::graphStatus DynamicBlockQuantI8::CheckShape(DynamicBlockQuantTilingParam& ti
                  Ops::Base::CeilDiv(xShape.GetDim(1), tilingParam.blockSizeRow)) ||
                 (static_cast<int64_t>(scaleShape.GetDim(DIM_TWO)) !=
                  Ops::Base::CeilDiv(xShape.GetDim(DIM_TWO), tilingParam.blockSizeCol)),
-            OP_LOGE(
-                context,
-                "The shape of output scale must be same with [x_shape[0], ceil(x_shape[1]/row_block_size), "
-                "ceil(x_shape[2]/col_block_size)], please check."),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, scale",
+                                                   Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(scaleShape),
+                                                   "The shape of scale must be [x_shape[0], "
+                                                   "ceil(x_shape[1]/row_block_size), ceil(x_shape[2]/col_block_size)]"),
             return ge::GRAPH_FAILED);
     }
 
@@ -238,16 +319,29 @@ ge::graphStatus DynamicBlockQuantI8::CheckShape(DynamicBlockQuantTilingParam& ti
 ge::graphStatus DynamicBlockQuantI8::DoTiling(DynamicBlockQuantTilingParam& tilingParam)
 {
     auto xShapePtr = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
+    OP_CHECK_IF(xShapePtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
+                                                         "the input shape of x is missing in the tiling context; check "
+                                                         "that the graph node provides all required inputs"),
+                return ge::GRAPH_FAILED);
     auto xShape = xShapePtr->GetStorageShape();
     CalcTilingData(tilingParam, xShape);
 
     // 获取输入/输出数据类型
     auto inputXPtr = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
+    OP_CHECK_IF(inputXPtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
+                                                         "the input desc of x is missing in the tiling context; check "
+                                                         "that the graph node provides all required inputs"),
+                return ge::GRAPH_FAILED);
     auto inDtype = inputXPtr->GetDataType();
     auto outputYPtr = context->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
+    OP_CHECK_IF(
+        outputYPtr == nullptr,
+        ReportTilingStageError(context->GetNodeName(),
+                               "the output desc of y (output index 0) is missing in the tiling context; check the "
+                               "TilingContext construction"),
+        return ge::GRAPH_FAILED);
     auto outDtype = outputYPtr->GetDataType();
     CalcTilingKey(inDtype, tilingParam);
     return ge::GRAPH_SUCCESS;
@@ -330,8 +424,8 @@ void DynamicBlockQuantI8::CalcTilingKey(DataType inputType, DynamicBlockQuantTil
     tilingParam.tilingKey = tenDigit * NUM_TEN + digit;
 }
 
-void DynamicBlockQuantI8::SetTilingData(
-    DynamicBlockQuantTilingData& tilingData, const DynamicBlockQuantTilingParam& tilingParam)
+void DynamicBlockQuantI8::SetTilingData(DynamicBlockQuantTilingData& tilingData,
+                                        const DynamicBlockQuantTilingParam& tilingParam)
 {
     tilingData.set_tilingKey(tilingParam.tilingKey);
     tilingData.set_totalCoreNum(tilingParam.totalCoreNum);

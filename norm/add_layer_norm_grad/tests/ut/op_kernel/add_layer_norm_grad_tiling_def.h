@@ -50,15 +50,16 @@ struct AddLayerNormGradTilingData {
     uint32_t roundUpNumLastDimDtype = 0;
     uint32_t roundUp1Dtype = 0;
     uint64_t roundUpNumLastDimFloat = 0;
-    uint32_t workspace_size = 0;
+
     uint32_t isDeterministicKey = 0;
+    uint32_t rstdElemNum = 0;
 };
 
 #pragma pack()
 
-#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
-    __ubuf__ tilingStruct* tilingDataPointer =                              \
-        reinterpret_cast<__ubuf__ tilingStruct*>((__ubuf__ uint8_t*)(tilingPointer));
+#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer)              \
+    __ubuf__ tilingStruct* tilingDataPointer = reinterpret_cast<__ubuf__ tilingStruct*>( \
+        (__ubuf__ uint8_t*)(tilingPointer));
 
 #define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
@@ -96,6 +97,10 @@ struct AddLayerNormGradTilingData {
     (tilingData).roundUpNumLastDimDtype = tilingDataPointer->roundUpNumLastDimDtype; \
     (tilingData).roundUp1Dtype = tilingDataPointer->roundUp1Dtype;                   \
     (tilingData).roundUpNumLastDimFloat = tilingDataPointer->roundUpNumLastDimFloat; \
-    (tilingData).workspace_size = tilingDataPointer->workspace_size;                 \
-    (tilingData).isDeterministicKey = tilingDataPointer->isDeterministicKey;
+    (tilingData).isDeterministicKey = tilingDataPointer->isDeterministicKey;         \
+    (tilingData).rstdElemNum = tilingDataPointer->rstdElemNum;
+extern "C" void add_layer_norm_grad(uint8_t* dy, uint8_t* x1, uint8_t* x2, uint8_t* rstd, uint8_t* mean, uint8_t* gamma,
+                                    uint8_t* dsum, uint8_t* dx, uint8_t* dgamma, uint8_t* dbeta, uint8_t* workspace,
+                                    uint8_t* tiling);
+
 #endif

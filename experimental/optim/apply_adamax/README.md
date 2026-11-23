@@ -15,6 +15,7 @@ var_{t} &= var_{t-1} - \frac{lr}{1 - \beta_1^t} \cdot \frac{m_{t}}{v_{t} + \epsi
 $$
 
 其中：
+
 - `var`：待更新的权重参数
 - `m`：一阶矩估计（梯度指数移动平均）
 - `v`：无穷范数估计
@@ -32,7 +33,7 @@ $$
 | Ascend 950PR / Ascend 950DT（Atlas A5 推理系列，DAV_3510） | √ |
 | Atlas A3 训练系列 / Atlas A3 推理系列 | × |
 | Atlas A2 训练系列 / Atlas A2 推理系列 | × |
-| Atlas 200I/500 A2 推理产品 | × |
+| Atlas 200I/500 A2推理产品 | × |
 | Atlas 推理系列 | × |
 | Atlas 训练系列 | × |
 
@@ -41,12 +42,12 @@ $$
 | 调用方式 | 是否支持 |
 |---------|:--------:|
 | ACLNN 单算子调用 | √ |
-| torch_npu 单算子调用 | × |
+| TorchNPU 单算子调用 | × |
 | torch.compile 入图 | × |
 | GE 图模式（静态 shape） | × |
 | GE 图模式（动态 shape） | × |
 
-> **说明**：本算子仅支持 ACLNN 单算子调用，暂不支持 GE 图模式、torch_npu 单算子及 torch.compile 入图。因此仅提供 ACLNN 调用示例 `test_aclnn_apply_adamax.cpp`，**不提供 GE IR 示例**。
+> **说明**：本算子仅支持 ACLNN 单算子调用，暂不支持 GE 图模式、TorchNPU 单算子及 torch.compile 入图。因此仅提供 ACLNN 调用示例 `test_aclnn_apply_adamax.cpp`，**不提供 GE IR 示例**。
 
 ## 数据类型
 
@@ -85,7 +86,7 @@ $$
 
 ## 目录结构
 
-```
+```text
 apply_adamax/
 ├── CMakeLists.txt
 ├── README.md
@@ -102,4 +103,4 @@ apply_adamax/
 
 本算子提供 ACLNN 调用示例，样例代码位于 [`examples/arch35/test_aclnn_apply_adamax.cpp`](examples/arch35/test_aclnn_apply_adamax.cpp)。
 
-具体编译和运行过程可参考 [编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+具体编译和运行过程可参考 [编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。

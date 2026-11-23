@@ -1,63 +1,76 @@
 # aclnnGroupNormSiluV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/group_norm_silu)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：计算输入self的组归一化结果out，均值meanOut，标准差的倒数rstdOut，以及silu的输出。
 - 计算公式：
-  - **GroupNorm:**
-  记 $E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的方差，则
-  $$
-  \left\{
-  \begin{array} {rcl}
-  out& &= \frac{x - E[x]}{\sqrt{Var[x] + eps}} * \gamma + \beta \\
-  meanOut& &= E[x]\\
-  rstdOut& &= \frac{1}{\sqrt{Var[x] + eps}}\\
-  \end{array}
-  \right.
-  $$
-  - **Silu:**
-  $$
-  out = \frac{x}{1+e^{-x}}
-  $$
-    当activateSilu为True时，会计算Silu， 此时Silu计算公式的x为GroupNorm公式得到的out。
+  - **GroupNorm：**
+
+    记$E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的方差，则
+
+    $$
+    \left\{
+    \begin{array} {rcl}
+    out& &= \frac{x - E[x]}{\sqrt{Var[x] + eps}} * \gamma + \beta \\
+    meanOut& &= E[x]\\
+    rstdOut& &= \frac{1}{\sqrt{Var[x] + eps}}\\
+    \end{array}
+    \right.
+    $$
+
+  - **Silu：**
+
+    $$
+    out = \frac{x}{1+e^{-x}}
+    $$
+
+    当activateSilu为True时，会计算Silu，此时Silu计算公式的x为GroupNorm公式得到的out。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnGroupNormSiluV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupNormSiluV2”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGroupNormSiluV2GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGroupNormSiluV2”接口执行计算。
 
 ```c++
 aclnnStatus aclnnGroupNormSiluV2GetWorkspaceSize(
-    const aclTensor* self, 
-    const aclTensor* gamma, 
-    const aclTensor* beta, 
-    int64_t          group, 
-    double           eps, 
-    bool             activateSilu, 
-    aclTensor*       out, 
-    aclTensor*       meanOut, 
-    aclTensor*       rstdOut, 
-    uint64_t*        workspaceSize, 
+    const aclTensor* self,
+    const aclTensor* gamma,
+    const aclTensor* beta,
+    int64_t          group,
+    double           eps,
+    bool             activateSilu,
+    aclTensor*       out,
+    aclTensor*       meanOut,
+    aclTensor*       rstdOut,
+    uint64_t*        workspaceSize,
     aclOpExecutor**  executor);
 ```
 
 ```c++
 aclnnStatus aclnnGroupNormSiluV2(
-    void *         workspace, 
-    uint64_t       workspaceSize, 
-    aclOpExecutor *executor, 
+    void *         workspace,
+    uint64_t       workspaceSize,
+    aclOpExecutor *executor,
     aclrtStream    stream)
 ```
 
@@ -121,7 +134,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>group（int64_t）</td>
         <td>输入</td>
         <td>表示将输入self的第2维分为group组。</td>
-        <td>group需可以整除self的第一维度。</td>
+        <td>group需可以整除self的第二维度。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -155,7 +168,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>与self一致</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>meanOut（aclTensor*）</td>
@@ -165,7 +178,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>rstdOut（aclTensor*）</td>
@@ -174,8 +187,8 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>数据类型与self保持一致，shape中N是self第1维的大小。</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
-        <td>(N, group)</td>  
-        <td>x</td>
+        <td>(N, group)</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>workspaceSize（uint64_t*）</td>
@@ -199,14 +212,18 @@ aclnnStatus aclnnGroupNormSiluV2(
     </tr>
     </tbody></table>
 
-  - <term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT16。
+  <!-- npu="310p" id7 -->
+  - <term>Atlas推理系列产品</term>：数据类型不支持BFLOAT16。
+  <!-- end id7 -->
 
-  - <term>Ascend 950PR/Ascend 950DT</term>：gamma或beta支持为空。当gamma或beta不为空时，meanOut和rstdOut数据类型要求与gamma或beta相同；当gamma和beta均为空时，meanOut和rstdOut数据类型要求与self相同。
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：gamma或beta支持为空。当gamma或beta不为空时，meanOut和rstdOut数据类型要求与gamma或beta相同；当gamma和beta均为空时，meanOut和rstdOut数据类型要求与self相同。
+  <!-- end id8 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
@@ -274,7 +291,7 @@ aclnnStatus aclnnGroupNormSiluV2(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -287,11 +304,11 @@ aclnnStatus aclnnGroupNormSiluV2(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
+#include <cinttypes>
 #include <iostream>
-#include <memory>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_group_norm_silu.h"
@@ -392,35 +409,23 @@ int main() {
   bool activateSilu = true;
   // 创建self aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-  std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> selfTensorPtr(self, aclDestroyTensor);
-  std::unique_ptr<void, aclError (*)(void *)> selfDeviceAddrPtr(selfDeviceAddr, aclrtFree);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建gamma aclTensor
   ret = CreateAclTensor(gammaHostData, gammaShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT, &gamma);
-  std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> gammaTensorPtr(gamma, aclDestroyTensor);
-  std::unique_ptr<void, aclError (*)(void *)> gammaDeviceAddrPtr(gammaDeviceAddr, aclrtFree);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建beta aclTensor
   ret = CreateAclTensor(betaHostData, betaShape, &betaDeviceAddr, aclDataType::ACL_FLOAT, &beta);
-  std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> betaTensorPtr(beta, aclDestroyTensor);
-  std::unique_ptr<void, aclError (*)(void *)> betaDeviceAddrPtr(betaDeviceAddr, aclrtFree);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
-  std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> outTensorPtr(out, aclDestroyTensor);
-  std::unique_ptr<void, aclError (*)(void *)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建meanOut aclTensor
   ret = CreateAclTensor(meanOutHostData, meanOutShape, &meanOutDeviceAddr, aclDataType::ACL_FLOAT, &meanOut);
-  std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> meanOutTensorPtr(meanOut, aclDestroyTensor);
-  std::unique_ptr<void, aclError (*)(void *)> meanOutDeviceAddrPtr(meanOutDeviceAddr, aclrtFree);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建rstdOut aclTensor
   ret = CreateAclTensor(rstdOutHostData, rstdOutShape, &rstdOutDeviceAddr, aclDataType::ACL_FLOAT, &rstdOut);
-  std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> rstdOutTensorPtr(rstdOut, aclDestroyTensor);
-  std::unique_ptr<void, aclError (*)(void *)> rstdOutDeviceAddrPtr(rstdOutDeviceAddr, aclrtFree);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  
+
   // 3. 调用CANN算子库API，需要修改为具体的API
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
@@ -431,7 +436,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnGroupNormSiluV2第二段接口
   ret = aclnnGroupNormSiluV2(workspaceAddr, workspaceSize, executor, stream);
@@ -446,7 +451,7 @@ int main() {
                     ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("outResultData[%ld] is: %f\n", i, outResultData[i]);
+    LOG_PRINT("outResultData[%" PRId64 "] is: %f\n", i, outResultData[i]);
   }
 
   size = GetShapeSize(meanOutShape);
@@ -455,7 +460,7 @@ int main() {
                     ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("meanResultData[%ld] is: %f\n", i, meanResultData[i]);
+    LOG_PRINT("meanResultData[%" PRId64 "] is: %f\n", i, meanResultData[i]);
   }
 
   size = GetShapeSize(rstdOutShape);
@@ -464,7 +469,7 @@ int main() {
                     ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("rstdResultData[%ld] is: %f\n", i, rstdResultData[i]);
+    LOG_PRINT("rstdResultData[%" PRId64 "] is: %f\n", i, rstdResultData[i]);
   }
 
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改

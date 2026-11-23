@@ -24,10 +24,12 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(AdaLayerNormQuant);
 
-const std::tuple<aclTensor*, aclTensor*> AdaLayerNormQuant(
-    const aclTensor* x, const aclTensor* scale, const aclTensor* shift, const aclTensor* weightOptional,
-    const aclTensor* biasOptional, const aclTensor* smoothScalesOptional, float epsilon, const char* quantMode,
-    int32_t dstType, aclOpExecutor* executor)
+const std::tuple<aclTensor*, aclTensor*> AdaLayerNormQuant(const aclTensor* x, const aclTensor* scale,
+                                                           const aclTensor* shift, const aclTensor* weightOptional,
+                                                           const aclTensor* biasOptional,
+                                                           const aclTensor* smoothScalesOptional, float epsilon,
+                                                           const char* quantMode, int32_t dstType,
+                                                           aclOpExecutor* executor)
 {
     L0_DFX(AdaLayerNormQuant, x, scale, shift, weightOptional, biasOptional, smoothScalesOptional, epsilon, quantMode);
 
@@ -43,7 +45,7 @@ const std::tuple<aclTensor*, aclTensor*> AdaLayerNormQuant(
         AdaLayerNormQuant, OP_INPUT(x, scale, shift, weightOptional, biasOptional, smoothScalesOptional),
         OP_OUTPUT(out, quantScale), OP_ATTR(epsilon));
     if (ret != ACL_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AdaLayerNormQuantAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_WITHOUT_REPORT(ret, "AdaLayerNormQuantAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return std::tuple(nullptr, nullptr);
     }
     return std::tie(out, quantScale);

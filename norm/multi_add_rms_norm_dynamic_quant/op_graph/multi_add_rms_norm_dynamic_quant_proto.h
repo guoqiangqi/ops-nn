@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
 /*!
  * \file multi_add_rms_norm_dynamic_quant_proto.h
  * \brief
@@ -28,12 +27,13 @@ namespace ge {
 *  rmsnorm_out = x * rstd * gamma \n
 *  if smooth_scales1 exist: \n
 *    scale1 = row_max(abs(rmsnorm_out * smooth_scale1)) / 127 \n
+*    y1 = round(rmsnorm_out * smooth_scale1 / scale1) \n
 *  if smooth_scales1 not exist: \n
 *    scale1 = row_max(abs(rmsnorm_out)) / 127 \n
-*  y1 = round(rmsnorm_out / scale1) \n
+*    y1 = round(rmsnorm_out / scale1) \n
 *  if smooth_scales2 exist: \n
 *    scale2 = row_max(abs(rmsnorm_out * smooth_scale2)) / 127 \n
-*    y2 = round(rmsnorm_out / scale2) \n
+*    y2 = round(rmsnorm_out * smooth_scale2 / scale2) \n
 *  if smooth_scales2 not exist:  \n
 *    not calculate scale2 and y2. \n
 *  Only for experimental use. \n
@@ -68,6 +68,8 @@ namespace ge {
 * @li scale2: A tensor. Describing of the factor for the second dynamic quantization.
 *                  Support dtype: float32, support format: ND.
 */
+#ifndef OPS_PROTO_DEF_MULTIADDRMSNORMDYNAMICQUANT
+#define OPS_PROTO_DEF_MULTIADDRMSNORMDYNAMICQUANT
 REG_OP(MultiAddRmsNormDynamicQuant)
     .DYNAMIC_INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))
@@ -82,6 +84,7 @@ REG_OP(MultiAddRmsNormDynamicQuant)
     .OUTPUT(scale2, TensorType({DT_FLOAT}))
     .ATTR(epsilon, Float, 1e-6)
     .OP_END_FACTORY_REG(MultiAddRmsNormDynamicQuant)
+#endif // OPS_PROTO_DEF_MULTIADDRMSNORMDYNAMICQUANT
 } // namespace ge
 
 #endif // OPS_NORM_MULTI_ADD_RMS_NORM_DYNAMIC_QUANT_OP_GRAPH_H_

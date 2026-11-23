@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -58,10 +58,8 @@ REG_OP(ScatterList)
     .DYNAMIC_OUTPUT(var, "T")
     .ATTR(reduce, String, "update")
     .ATTR(axis, Int, -2)
-    .DATATYPE(
-        T, TensorType(
-               {DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_UINT8, DT_UINT16, DT_UINT32,
-                DT_UINT64}))
+    .DATATYPE(T, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_UINT8, DT_UINT16,
+                             DT_UINT32, DT_UINT64}))
     .OP_END_FACTORY_REG(ScatterList)
-}
+} // namespace ge
 #endif // OPS_OP_PROTO_INC_SCATTER_LIST_H_

@@ -1,17 +1,25 @@
 # aclnnAddLayerNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_layer_norm)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -34,7 +42,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnAddLayerNormGetWorkspaceSize`接口获取入参并根据计算流程所需workspace大小，再调用`aclnnAddLayerNorm`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnAddLayerNormGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnAddLayerNorm`接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAddLayerNormGetWorkspaceSize(
@@ -91,7 +99,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>x1（aclTensor*）</td>
       <td>输入</td>
       <td>表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`x1`。</td>
-      <td><ul><li>支持空Tensor。</li><li>不支持输入的某一维的值为0。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -108,9 +116,9 @@ aclnnStatus aclnnAddLayerNorm(
       <td>√</td>
     </tr>
     <tr>
-      <td>beta（aclTensor*）</td>
+      <td>gamma（aclTensor*）</td>
       <td>输入</td>
-      <td>表示层归一化中的beta参数。对应公式中的`beta`。</td>
+      <td>表示层归一化中的gamma参数。对应公式中的`gamma`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape的维度值与`x1`需要norm的维度值相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -118,9 +126,9 @@ aclnnStatus aclnnAddLayerNorm(
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma（aclTensor*）</td>
+      <td>beta（aclTensor*）</td>
       <td>输入</td>
-      <td>表示层归一化中的gamma参数。对应公式中的`gamma`。</td>
+      <td>表示层归一化中的beta参数。对应公式中的`beta`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape的维度值与`x1`需要norm的维度值相同。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -158,26 +166,6 @@ aclnnStatus aclnnAddLayerNorm(
       <td>-</td>
     </tr>
     <tr>
-      <td>meanOut（aclTensor*）</td>
-      <td>输出</td>
-      <td>表示输出LayerNorm计算过程中（x1 + x2 + biasOptional）的结果的均值。对应公式中的`E(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去gamma的维度，表示不需要norm的维度）。</li><li>当输入`x1`为空tensor时，`meanOut`也必须为空tensor。</li></ul></td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-      <td>1-8</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td>rstdOut（aclTensor*）</td>
-      <td>输出</td>
-      <td>表示输出LayerNorm计算过程中`rstd`的结果。对应公式中的`rstd`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去gamma的维度，表示不需要norm的维度）。</li><li>当输入`x1`为空tensor时，`rstdOut`也必须为空tensor。</li></ul></td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-      <td>1-8</td>
-      <td>√</td>
-    </tr>
-    <tr>
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示LayerNorm的结果输出。对应公式中的`y`。</td>
@@ -185,7 +173,27 @@ aclnnStatus aclnnAddLayerNorm(
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>√</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>meanOut（aclTensor*）</td>
+      <td>输出</td>
+      <td>表示输出LayerNorm计算过程中（x1 + x2 + biasOptional）的结果的均值。对应公式中的`E(x)`。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去gamma的维度，表示不需要norm的维度）。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>rstdOut（aclTensor*）</td>
+      <td>输出</td>
+      <td>表示输出LayerNorm计算过程中`rstd`的结果。对应公式中的`rstd`。</td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去gamma的维度，表示不需要norm的维度）。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>xOut（aclTensor*）</td>
@@ -195,7 +203,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -220,14 +228,16 @@ aclnnStatus aclnnAddLayerNorm(
   </tbody>
   </table>
 
-  - <term>Atlas 推理系列产品</term>：
+  <!-- npu="310p" id7 -->
+  - <term>Atlas推理系列产品</term>：
     - 参数`x1`、`x2`、`beta`、`gamma`、`biasOptional`、`yOut`、`xOut`的数据类型不支持BFLOAT16。
     - 参数`meanOut`、`rstdOut`在当前产品使用场景下无效。
+  <!-- end id7 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -268,7 +278,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>x1的维数小于gamma。</td>
     </tr>
     <tr>
-      <td>（x1、gamma、meanOut）的任意一个维度等于0。</td>
+      <td>tiling阶段遇到当前产品不支持的空Tensor场景。</td>
     </tr>
     <tr>
       <td>（x1、x2、yOut、xOut）的shape不是完全相同的shape。</td>
@@ -280,7 +290,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>（meanOut、rstdOut）的shape不是完全相同的shape。</td>
     </tr>
     <tr>
-      <td>gamma的维度和x的需要作norm的维度不相同，或meanOut的维度和x的不需要norm的维度不相同，或meanOut的需要norm的维度不为1。</td>
+      <td>gamma的维度和x的需要做norm的维度不相同，或meanOut的维度和x的不需要norm的维度不相同，或meanOut的需要norm的维度不为1。</td>
     </tr>
   </tbody></table>
 
@@ -325,25 +335,38 @@ aclnnStatus aclnnAddLayerNorm(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
+- 空Tensor支持：支持空进空出；<term>Ascend 950PR&950DT系列产品</term>支持空入非空出。
+
 - **功能维度**
   - 数据类型支持
-    - <term>Atlas 推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16、BFLOAT16。
+
+    <!-- npu="310p" id8 -->
+    - <term>Atlas推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16。
+    <!-- end id8 -->
+    <!-- npu="A3,910b" id9 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16、BFLOAT16。
+    <!-- end id9 -->
     - rstdOut、meanOut支持：FLOAT32。
   - 数据格式支持：ND。
-  - <term>Atlas 推理系列产品</term>：x1、x2、beta、gamma、biasOptional五个输入的尾轴长度必须大于等于32Bytes。
+
+  <!-- npu="310p" id10 -->
+  - <term>Atlas推理系列产品</term>：x1、x2、beta、gamma、biasOptional五个输入的尾轴长度必须大于等于32 Bytes。
+  <!-- end id10 -->
+
 - **未支持类型说明**
   - DOUBLE：不支持DOUBLE。
 - **边界值场景说明**
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。
 - **各产品支持数据类型说明**
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    
+
+  <!-- npu="A3,910b" id11 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+
     | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | biasOptional数据类型 | yOut数据类型 | meanOut数据类型 | rstdOut数据类型 | xOut数据类型 |
     | -------- | -------- | ------------- | ------------- | ----------- | --------- | --------- | --------- | :-------- |
     | FLOAT32  | FLOAT16  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  |
@@ -355,20 +378,23 @@ aclnnStatus aclnnAddLayerNorm(
     | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT16  | FLOAT32  | FLOAT32  | FLOAT16  |
     | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32  | FLOAT32  | BFLOAT16 |
     | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  | FLOAT32  |
+  <!-- end id11 -->
 
-  - <term>Atlas 推理系列产品</term>：
-    
+  <!-- npu="310p" id12 -->
+  - <term>Atlas推理系列产品</term>：
+
     | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | biasOptional数据类型 | yOut数据类型 | meanOut数据类型 | rstdOut数据类型 | xOut数据类型 |
     | -------- | -------- | ------------- | ------------- | ----------- | --------- | --------- | --------- | :-------- |
     | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 | FLOAT32 |
     | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 | FLOAT32 | FLOAT16 |
+  <!-- end id12 -->
 
 - 确定性计算：
   - aclnnAddLayerNorm默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -403,9 +429,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+        LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+        aclrtResetDevice(deviceId); aclFinalize(); return ret);
     return 0;
 }
 
@@ -575,7 +603,7 @@ int main()
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
     // 调用aclnnAddLayerNorm第二段接口
     ret = aclnnAddLayerNorm(workspaceAddr, workspaceSize, executor, stream);
@@ -595,7 +623,7 @@ int main()
     void* workspaceAddrbiasOptional = nullptr;
     if (workspaceSizebiasOptional > 0) {
         ret = aclrtMalloc(&workspaceAddrbiasOptional, workspaceSizebiasOptional, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
     // 调用aclnnAddLayerNorm第二段接口
     ret = aclnnAddLayerNorm(workspaceAddrbiasOptional, workspaceSizebiasOptional, executorbiasOptional, stream);

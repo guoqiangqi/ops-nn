@@ -1,17 +1,27 @@
 # aclnnEmbedding
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/embedding)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    √    |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    √   |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
+
+本节描述`aclnnEmbedding`接口的产品支持范围，本目录[Embedding内核](../README.md#产品支持情况)的支持范围见算子说明。接口根据产品和输入选择Embedding或GatherV2；在上述Atlas产品上通过GatherV2实现，依赖配套CANN的`ops-legacy`组件。
 
 ## 功能说明
 
@@ -40,7 +50,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnEmbeddingGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEmbedding”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnEmbeddingGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnEmbedding”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnEmbeddingGetWorkspaceSize(
@@ -62,7 +72,7 @@ aclnnStatus aclnnEmbedding(
 ## aclnnEmbeddingGetWorkspaceSize
 
 - **参数说明：**
-  
+
   <table style="undefined;table-layout: fixed; width: 1496px"><colgroup>
     <col style="width: 146px">
     <col style="width: 121px">
@@ -96,7 +106,7 @@ aclnnStatus aclnnEmbedding(
         <td>√</td>
       </tr>
       <tr>
-        <td>indices</td> 
+        <td>indices</td>
         <td>输入</td>
         <td>指向嵌入矩阵的索引。</td>
         <td>取值范围在0 ~ weight.shape[0]内（包含0，不包含weight.shape[0]）。</td>
@@ -136,14 +146,17 @@ aclnnStatus aclnnEmbedding(
         <td>-</td>
       </tr>
     </tbody></table>
-  
-  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>：数据类型不支持BFLOAT16。
+
+  <!-- npu="910,310p,310b" id7 -->
+  - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：数据类型不支持BFLOAT16。
+  <!-- end id7 -->
+
 - **返回值：**
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
     <col style="width: 276px">
     <col style="width: 132px">
@@ -162,8 +175,8 @@ aclnnStatus aclnnEmbedding(
       <td>传入的weight、indices、或out是空指针。</td>
       </tr>
       <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>weight、indices和out的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -172,16 +185,13 @@ aclnnStatus aclnnEmbedding(
       <tr>
       <td>输入、输出的最大维度超过8。</td>
       </tr>
-      <tr>
-      <td>当indices中有负值时算子报错，正向越界时输出随机值。</td>
-      </tr>
     </tbody>
     </table>
 
 ## aclnnEmbedding
 
 - **参数说明：**
-  
+
   <table style="undefined;table-layout: fixed; width: 1100px"><colgroup>
       <col style="width: 200px">
       <col style="width: 162px">
@@ -217,17 +227,19 @@ aclnnStatus aclnnEmbedding(
       </tbody>
     </table>
 - **返回值：**
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
+- `indices`中的每个元素必须满足`0 <= indices[i] < weight.shape[0]`，调用方应在调用接口前保证索引合法。
+- `aclnnEmbeddingGetWorkspaceSize`不校验`indices`的元素取值。传入负值或大于等于`weight.shape[0]`的值时，输出结果不保证正确，并可能触发Device侧执行异常；异步执行异常可能在流同步时上报。
 - 确定性计算：
   - aclnnEmbedding默认确定性实现。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -290,7 +302,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -323,7 +335,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnEmbedding第一段接口
@@ -339,7 +351,7 @@ int main() {
   ret = aclnnEmbedding(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnEmbedding failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

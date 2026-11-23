@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term> |√|
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -17,7 +27,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnInplaceQuantScatterGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnInplaceQuantScatter”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnInplaceQuantScatterGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnInplaceQuantScatter”接口执行计算。
 
 ```c++
 aclnnStatus aclnnInplaceQuantScatterGetWorkspaceSize(
@@ -169,14 +179,21 @@ aclnnStatus aclnnInplaceQuantScatter(
     </tr>
   </tbody></table>
 
-  - <term>Atlas 推理系列产品</term>：
+  <!-- npu="310p" id7 -->
+  - <term>Atlas推理系列产品</term>：
     - 不支持BFLOAT16数据类型。
-  - <term>Atlas 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
-    - selfRef、updates最后一维的大小必须32B对齐。
+  <!-- end id7 -->
+  <!-- npu="A3,910b,310p" id8 -->
+  - <term>Atlas推理系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    - selfRef、updates最后一维的大小必须32 Byte对齐。
+
+    - `axis`、`quantAxis`或`reduction`超出文档支持范围时记录warning，不改变原有返回码和执行行为。无论`reduction`取值如何，均执行update操作。
+
+  <!-- end id8 -->
 
 - **返回值：**
 
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
     第一段接口完成入参校验，出现以下场景时报错：
 
@@ -225,8 +242,8 @@ aclnnStatus aclnnInplaceQuantScatter(
     </table>
 
 - **返回值**
-  
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -235,14 +252,18 @@ aclnnStatus aclnnInplaceQuantScatter(
 
 - indices的维数只能是1维；不支持索引越界，索引越界不校验；indices映射的selfRef数据段不能重合，若重合则会因为多核并发原因导致多次执行结果不一样。
 - selfRef，indices，updates，quantScales，quantZeroPoints数据类型输入组合包括：
-  - <term>Atlas 推理系列产品</term>：
+
+  <!-- npu="310p" id9 -->
+  - <term>Atlas推理系列产品</term>：
 
     |selfRef|indices|updates|quantScales|quantZeroPoints|
     |---|---|---|---|---|
     |INT8|INT32|FLOAT16|FLOAT32|INT32|
     |INT8|INT64|FLOAT16|FLOAT32|INT32|
 
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+  <!-- end id9 -->
+  <!-- npu="950,A3,910b" id10 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
 
     |selfRef|indices|updates|quantScales|quantZeroPoints|
     |---|---|---|---|---|
@@ -251,9 +272,11 @@ aclnnStatus aclnnInplaceQuantScatter(
     |INT8|INT32|FLOAT16|FLOAT32|INT32|
     |INT8|INT64|FLOAT16|FLOAT32|INT32|
 
+  <!-- end id10 -->
+
 ## 调用示例
 
-仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -316,7 +339,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -339,11 +362,11 @@ int main() {
   aclTensor* updates = nullptr;
   aclTensor* quantScales = nullptr;
   aclTensor* quantZeroPoints = nullptr;
-  std::vector<int8_t> selfRefHostData{32, 0};
+  std::vector<int8_t> selfRefHostData(32, 0);
   std::vector<int32_t> indicesHostData{0};
-  std::vector<float> updatesHostData{32, 1.0};
-  std::vector<float> quantScalesHostData{32, 0.5};
-  std::vector<float> quantZeroPointsHostData{32, 0.5};
+  std::vector<uint16_t> updatesHostData(32, 15360);  // FP16 1.0 = 0x3C00 = 15360
+  std::vector<float> quantScalesHostData(32, 0.5);
+  std::vector<int32_t> quantZeroPointsHostData(32, 0);
   int64_t axis = -2;
   int64_t quantAxis = -1;
   int64_t reduction = 1;
@@ -366,7 +389,7 @@ int main() {
                         aclDataType::ACL_INT32, &quantZeroPoints);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnInplaceQuantScatter第一段接口
@@ -384,7 +407,7 @@ int main() {
   ret = aclnnInplaceQuantScatter(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceQuantScatter failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -405,7 +428,7 @@ int main() {
   aclDestroyTensor(quantScales);
   aclDestroyTensor(quantZeroPoints);
 
-  // 7. 释放device 资源
+  // 7. 释放device资源
   aclrtFree(selfRefDeviceAddr);
   aclrtFree(indicesDeviceAddr);
   aclrtFree(updatesDeviceAddr);

@@ -28,20 +28,18 @@ template <typename T1, typename T2>
 class StaticQuantBlock : public GeluQuantBase {
 public:
     __aicore__ inline StaticQuantBlock(){};
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR inputScale, GM_ADDR inputOffset, GM_ADDR y, GM_ADDR outScale, GM_ADDR workspace,
-        const GeluQuantTilingData& tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR inputScale, GM_ADDR inputOffset, GM_ADDR y, GM_ADDR outScale,
+                                GM_ADDR workspace, const GeluQuantTilingData& tilingData);
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void Process();
-    __aicore__ inline void ProcessOptionalInput(
-        LocalTensor<float>& optionalLocalFp32, GlobalTensor<T2>& optionalGlobal, int64_t endAxisOffset_,
-        int32_t calCount);
+    __aicore__ inline void ProcessOptionalInput(LocalTensor<float>& optionalLocalFp32, GlobalTensor<T2>& optionalGlobal,
+                                                int64_t endAxisOffset_, int32_t calCount);
     __aicore__ inline void CopyIn(int64_t blockOffset, int32_t rowCount, int32_t colCount);
     __aicore__ inline void Compute(LocalTensor<float>& scaleLocalFp32, LocalTensor<float>& offsetLocalFp32);
     __aicore__ inline void CopyOut(int64_t blockOffset, int32_t rowCount, int32_t colCount);
     __aicore__ inline void ComputeGelu(LocalTensor<float>& geluRes);
-    __aicore__ inline void ComputeQuant(
-        LocalTensor<float>& geluRes, LocalTensor<float>& scaleLocalFp32, LocalTensor<float>& offsetLocalFp32);
+    __aicore__ inline void ComputeQuant(LocalTensor<float>& geluRes, LocalTensor<float>& scaleLocalFp32,
+                                        LocalTensor<float>& offsetLocalFp32);
     __aicore__ inline void ComputeScale(LocalTensor<float>& geluRes, LocalTensor<float>& scaleLocalFp32);
     __aicore__ inline void ComputeOffset(LocalTensor<float>& geluRes, LocalTensor<float>& offsetLocalFp32);
 
@@ -84,9 +82,9 @@ private:
 };
 
 template <typename T1, typename T2>
-__aicore__ inline void StaticQuantBlock<T1, T2>::Init(
-    GM_ADDR x, GM_ADDR inputScale, GM_ADDR inputOffset, GM_ADDR y, GM_ADDR outScale, GM_ADDR workspace,
-    const GeluQuantTilingData& tilingData)
+__aicore__ inline void StaticQuantBlock<T1, T2>::Init(GM_ADDR x, GM_ADDR inputScale, GM_ADDR inputOffset, GM_ADDR y,
+                                                      GM_ADDR outScale, GM_ADDR workspace,
+                                                      const GeluQuantTilingData& tilingData)
 {
     // Init tiling data
     GeluQuantBase::ParseTilingData(tilingData);
@@ -171,10 +169,9 @@ template <typename T1, typename T2>
 __aicore__ inline void StaticQuantBlock<T1, T2>::CopyIn(int64_t blockOffset, int32_t rowCount, int32_t colCount)
 {
     LocalTensor<T1> xLocal = inQueue_.AllocTensor<T1>();
-    DataCopyExtParams copyParams{
-        static_cast<uint16_t>(rowCount), static_cast<uint32_t>(colCount * sizeof(T1)),
-        static_cast<uint32_t>((endAxisLen_ - colCount) * sizeof(T1)), static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0)};
+    DataCopyExtParams copyParams{static_cast<uint16_t>(rowCount), static_cast<uint32_t>(colCount * sizeof(T1)),
+                                 static_cast<uint32_t>((endAxisLen_ - colCount) * sizeof(T1)), static_cast<uint32_t>(0),
+                                 static_cast<uint32_t>(0)};
 
     DataCopyPadExtParams<T1> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<float>(0)};
     DataCopyPad(xLocal, xGm_[blockOffset], copyParams, padParams);
@@ -183,13 +180,13 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::CopyIn(int64_t blockOffset, int
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void StaticQuantBlock<T1, T2>::ProcessOptionalInput(
-    LocalTensor<float>& optionalLocalFp32, GlobalTensor<T2>& optionalGlobal, int64_t endAxisOffset_, int32_t calCount)
+__aicore__ inline void StaticQuantBlock<T1, T2>::ProcessOptionalInput(LocalTensor<float>& optionalLocalFp32,
+                                                                      GlobalTensor<T2>& optionalGlobal,
+                                                                      int64_t endAxisOffset_, int32_t calCount)
 {
     LocalTensor<T2> optionalInput = inQueue_.AllocTensor<T2>();
-    DataCopyExtParams copyParams{
-        static_cast<uint16_t>(1), static_cast<uint32_t>(calCount * sizeof(T2)), static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyExtParams copyParams{static_cast<uint16_t>(1), static_cast<uint32_t>(calCount * sizeof(T2)),
+                                 static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
     DataCopyPadExtParams<T2> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<float>(0)};
 
@@ -208,8 +205,8 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ProcessOptionalInput(
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void StaticQuantBlock<T1, T2>::Compute(
-    LocalTensor<float>& scaleLocalFp32, LocalTensor<float>& offsetLocalFp32)
+__aicore__ inline void StaticQuantBlock<T1, T2>::Compute(LocalTensor<float>& scaleLocalFp32,
+                                                         LocalTensor<float>& offsetLocalFp32)
 {
     LocalTensor<float> geluRes = tempQueue_.Get<float>();
     ComputeGelu(geluRes);
@@ -257,8 +254,9 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeGelu(LocalTensor<float>&
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void StaticQuantBlock<T1, T2>::ComputeQuant(
-    LocalTensor<float>& geluRes, LocalTensor<float>& scaleLocalFp32, LocalTensor<float>& offsetLocalFp32)
+__aicore__ inline void StaticQuantBlock<T1, T2>::ComputeQuant(LocalTensor<float>& geluRes,
+                                                              LocalTensor<float>& scaleLocalFp32,
+                                                              LocalTensor<float>& offsetLocalFp32)
 {
     LocalTensor<half> castFp16 = castQueue_.Get<half>();
     LocalTensor<int8_t> outLocal = outQueue_.AllocTensor<int8_t>();
@@ -292,8 +290,8 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeQuant(
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void StaticQuantBlock<T1, T2>::ComputeScale(
-    LocalTensor<float>& geluRes, LocalTensor<float>& scaleLocalFp32)
+__aicore__ inline void StaticQuantBlock<T1, T2>::ComputeScale(LocalTensor<float>& geluRes,
+                                                              LocalTensor<float>& scaleLocalFp32)
 {
 #ifdef __CCE_AICORE__
     __ubuf__ float* geluResAddr = (__ubuf__ float*)geluRes.GetPhyAddr();
@@ -307,20 +305,20 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeScale(
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<float> vregGeluRes;
-        AscendC::MicroAPI::RegTensor<float> vregScale;
-        AscendC::MicroAPI::RegTensor<float> vregTmpRes;
-        AscendC::MicroAPI::MaskReg preg0;
+        AscendC::Reg::RegTensor<float> vregGeluRes;
+        AscendC::Reg::RegTensor<float> vregScale;
+        AscendC::Reg::RegTensor<float> vregTmpRes;
+        AscendC::Reg::MaskReg preg0;
 
         for (uint16_t i = 0; i < rowActualVF; i++) {
             uint32_t sreg0 = colActual_;
             for (uint16_t j = 0; j < loopNum; j++) {
                 auto tmpOutAddr = geluResAddr + i * colActualAlignTo32_ + j * vl;
-                preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                AscendC::MicroAPI::DataCopy(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
-                AscendC::MicroAPI::DataCopy(vregScale, scaleAddr + j * vl);
-                AscendC::MicroAPI::Mul(vregTmpRes, vregGeluRes, vregScale, preg0);
-                AscendC::MicroAPI::DataCopy<float>(tmpOutAddr, vregTmpRes, preg0);
+                preg0 = AscendC::Reg::UpdateMask<float>(sreg0);
+                AscendC::Reg::DataCopy(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
+                AscendC::Reg::DataCopy(vregScale, scaleAddr + j * vl);
+                AscendC::Reg::Mul(vregTmpRes, vregGeluRes, vregScale, preg0);
+                AscendC::Reg::DataCopy<float>(tmpOutAddr, vregTmpRes, preg0);
             }
         }
     }
@@ -328,8 +326,8 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeScale(
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void StaticQuantBlock<T1, T2>::ComputeOffset(
-    LocalTensor<float>& geluRes, LocalTensor<float>& offsetLocalFp32)
+__aicore__ inline void StaticQuantBlock<T1, T2>::ComputeOffset(LocalTensor<float>& geluRes,
+                                                               LocalTensor<float>& offsetLocalFp32)
 {
 #ifdef __CCE_AICORE__
     __ubuf__ float* geluResAddr = (__ubuf__ float*)geluRes.GetPhyAddr();
@@ -343,20 +341,20 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeOffset(
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<float> vregGeluRes;
-        AscendC::MicroAPI::RegTensor<float> vregOffset;
-        AscendC::MicroAPI::RegTensor<float> vregTmpRes;
-        AscendC::MicroAPI::MaskReg preg0;
+        AscendC::Reg::RegTensor<float> vregGeluRes;
+        AscendC::Reg::RegTensor<float> vregOffset;
+        AscendC::Reg::RegTensor<float> vregTmpRes;
+        AscendC::Reg::MaskReg preg0;
 
         for (uint16_t i = 0; i < rowActualVF; i++) {
             uint32_t sreg0 = colActual_;
             for (uint16_t j = 0; j < loopNum; j++) {
                 auto tmpOutAddr = geluResAddr + i * colActualAlignTo32_ + j * vl;
-                preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                AscendC::MicroAPI::DataCopy(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
-                AscendC::MicroAPI::DataCopy(vregOffset, offsetAddr + j * vl);
-                AscendC::MicroAPI::Add(vregTmpRes, vregGeluRes, vregOffset, preg0);
-                AscendC::MicroAPI::DataCopy<float>(tmpOutAddr, vregTmpRes, preg0);
+                preg0 = AscendC::Reg::UpdateMask<float>(sreg0);
+                AscendC::Reg::DataCopy(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
+                AscendC::Reg::DataCopy(vregOffset, offsetAddr + j * vl);
+                AscendC::Reg::Add(vregTmpRes, vregGeluRes, vregOffset, preg0);
+                AscendC::Reg::DataCopy<float>(tmpOutAddr, vregTmpRes, preg0);
             }
         }
     }
@@ -380,33 +378,32 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeCast(LocalTensor<float>&
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<float> vregGeluRes;
-        AscendC::MicroAPI::RegTensor<half> vregHalf;
-        AscendC::MicroAPI::RegTensor<dstType> vregRes;
-        AscendC::MicroAPI::MaskReg preg0;
+        AscendC::Reg::RegTensor<float> vregGeluRes;
+        AscendC::Reg::RegTensor<half> vregHalf;
+        AscendC::Reg::RegTensor<dstType> vregRes;
+        AscendC::Reg::MaskReg preg0;
 
         for (uint16_t i = 0; i < rowActualVF; i++) {
             uint32_t sreg0 = colActualAlignTo32_;
             for (uint16_t j = 0; j < loopNum; j++) {
                 auto yOutAddr = yAddr + i * colActualAlignTo8_ + j * vl;
-                preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                AscendC::MicroAPI::DataCopy(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
+                preg0 = AscendC::Reg::UpdateMask<float>(sreg0);
+                AscendC::Reg::DataCopy(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
 
                 if constexpr (IsSameType<dstType, int8_t>::value) {
-                    AscendC::MicroAPI::Cast<half, float, castTraitF32ToF16>(vregHalf, vregGeluRes, preg0);
-                    AscendC::MicroAPI::Cast<dstType, half, castTraitF16ToI8Rint>(vregRes, vregHalf, preg0);
-                } else if constexpr (
-                    IsSameType<dstType, fp8_e4m3fn_t>::value || IsSameType<dstType, fp8_e5m2_t>::value) {
-                    AscendC::MicroAPI::Cast<dstType, float, castTraitF32ToF8>(vregRes, vregGeluRes, preg0);
-                } else if constexpr (
-                    IsSameType<dstType, hifloat8_t>::value && roundMode == AscendC::RoundMode::CAST_HYBRID) {
-                    AscendC::MicroAPI::Cast<dstType, float, castTraitF32ToH8Hybrid>(vregRes, vregGeluRes, preg0);
-                } else if constexpr (
-                    IsSameType<dstType, hifloat8_t>::value && roundMode == AscendC::RoundMode::CAST_ROUND) {
-                    AscendC::MicroAPI::Cast<dstType, float, castTraitF32ToH8Round>(vregRes, vregGeluRes, preg0);
+                    AscendC::Reg::Cast<half, float, castTraitF32ToF16>(vregHalf, vregGeluRes, preg0);
+                    AscendC::Reg::Cast<dstType, half, castTraitF16ToI8Rint>(vregRes, vregHalf, preg0);
+                } else if constexpr (IsSameType<dstType, fp8_e4m3fn_t>::value ||
+                                     IsSameType<dstType, fp8_e5m2_t>::value) {
+                    AscendC::Reg::Cast<dstType, float, castTraitF32ToF8>(vregRes, vregGeluRes, preg0);
+                } else if constexpr (IsSameType<dstType, hifloat8_t>::value &&
+                                     roundMode == AscendC::RoundMode::CAST_HYBRID) {
+                    AscendC::Reg::Cast<dstType, float, castTraitF32ToH8Hybrid>(vregRes, vregGeluRes, preg0);
+                } else if constexpr (IsSameType<dstType, hifloat8_t>::value &&
+                                     roundMode == AscendC::RoundMode::CAST_ROUND) {
+                    AscendC::Reg::Cast<dstType, float, castTraitF32ToH8Round>(vregRes, vregGeluRes, preg0);
                 }
-                AscendC::MicroAPI::DataCopy<dstType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
-                    yOutAddr, vregRes, preg0);
+                AscendC::Reg::DataCopy<dstType, AscendC::Reg::StoreDist::DIST_PACK4_B32>(yOutAddr, vregRes, preg0);
             }
         }
     }

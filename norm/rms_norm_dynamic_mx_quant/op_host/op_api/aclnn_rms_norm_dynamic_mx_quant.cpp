@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "aclnn/aclnn_base.h"
-#include "op_api/op_api_def.h"
 
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -37,15 +36,15 @@ constexpr int IDX_0 = 0;
 constexpr int IDX_1 = 1;
 constexpr int IDX_2 = 2;
 
-static bool CheckNotNull(
-    const aclTensor* x, const aclTensor* gamma, aclTensor* yOut,
-    aclTensor* mxscaleOut, bool outputRstd, aclTensor* rstdOut)
+static bool CheckNotNull(const aclTensor* x, const aclTensor* gamma, aclTensor* yOut, aclTensor* mxscaleOut,
+                         const char* roundMode, bool outputRstd, aclTensor* rstdOut)
 {
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(gamma, return false);
     // beta 是可选输入，不校验nullptr
     OP_CHECK_NULL(yOut, return false);
     OP_CHECK_NULL(mxscaleOut, return false);
+    CHECK_RET(roundMode != nullptr, false);
     // rstdOut 根据 outputRstd 决定是否校验
     if (outputRstd) {
         OP_CHECK_NULL(rstdOut, return false);
@@ -53,23 +52,23 @@ static bool CheckNotNull(
     return true;
 }
 
-static aclnnStatus ComputeRmsNormDynamicMxQuant(
-    const aclTensor* x, const aclTensor* gamma, const aclTensor* beta, double epsilon,
-    int64_t scaleAlg, char* roundMode, int64_t dstType, bool outputRstd, aclTensor* yOut,
-    aclTensor* mxscaleOut, aclTensor* rstdOut, aclOpExecutor* executor)
+static aclnnStatus ComputeRmsNormDynamicMxQuant(const aclTensor* x, const aclTensor* gamma, const aclTensor* beta,
+                                                double epsilon, int64_t scaleAlg, char* roundMode, int64_t dstType,
+                                                bool outputRstd, aclTensor* yOut, aclTensor* mxscaleOut,
+                                                aclTensor* rstdOut, aclOpExecutor* executor)
 {
     // 创建输出Tensor
     aclTensor* y_output = executor->AllocTensor(yOut->GetViewShape(), yOut->GetDataType(), yOut->GetViewFormat());
-    aclTensor* mxscale_output =
-        executor->AllocTensor(mxscaleOut->GetViewShape(), mxscaleOut->GetDataType(), mxscaleOut->GetViewFormat());
-    aclTensor* rstd_output =
-        (outputRstd) ?
-            executor->AllocTensor(rstdOut->GetViewShape(), rstdOut->GetDataType(), rstdOut->GetViewFormat()) :
-            executor->AllocTensor(op::Shape({0}), op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+    aclTensor* mxscale_output = executor->AllocTensor(mxscaleOut->GetViewShape(), mxscaleOut->GetDataType(),
+                                                      mxscaleOut->GetViewFormat());
+    aclTensor* rstd_output = (outputRstd) ?
+                                 executor->AllocTensor(rstdOut->GetViewShape(), rstdOut->GetDataType(),
+                                                       rstdOut->GetViewFormat()) :
+                                 executor->AllocTensor(op::Shape({0}), op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
 
-    auto RmsNormDynamicMxQuantOuts = l0op::RmsNormDynamicMxQuant(
-        x, gamma, beta, epsilon, scaleAlg, roundMode, dstType, outputRstd, y_output, mxscale_output,
-        rstd_output, executor);
+    auto RmsNormDynamicMxQuantOuts = l0op::RmsNormDynamicMxQuant(x, gamma, beta, epsilon, scaleAlg, roundMode, dstType,
+                                                                 outputRstd, y_output, mxscale_output, rstd_output,
+                                                                 executor);
 
     auto yComputeOut = std::get<IDX_0>(RmsNormDynamicMxQuantOuts);
     auto mxscaleComputeOut = std::get<IDX_1>(RmsNormDynamicMxQuantOuts);
@@ -95,22 +94,24 @@ static aclnnStatus ComputeRmsNormDynamicMxQuant(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* gamma, const aclTensor* beta, double epsilon,
-    int64_t scaleAlg, char* roundMode, int64_t dstType, bool outputRstd, aclTensor* yOut,
-    aclTensor* mxscaleOut, aclTensor* rstdOut, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* gamma,
+                                                       const aclTensor* beta, double epsilon, int64_t scaleAlg,
+                                                       char* roundMode, int64_t dstType, bool outputRstd,
+                                                       aclTensor* yOut, aclTensor* mxscaleOut, aclTensor* rstdOut,
+                                                       uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     OP_LOGD("Enter aclnnRmsNormDynamicMxQuantGetWorkspaceSize.");
-    L2_DFX_PHASE_1(
-        aclnnRmsNormDynamicMxQuant, DFX_IN(x, gamma, beta, epsilon, scaleAlg, roundMode, dstType, outputRstd),
-        DFX_OUT(yOut, mxscaleOut, rstdOut));
+    L2_DFX_PHASE_1(aclnnRmsNormDynamicMxQuant,
+                   DFX_IN(x, gamma, beta, epsilon, scaleAlg, roundMode, dstType, outputRstd),
+                   DFX_OUT(yOut, mxscaleOut, rstdOut));
 
     // 创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 检查必选输入/输出是否为空指针
-    CHECK_RET(CheckNotNull(x, gamma, yOut, mxscaleOut, outputRstd, rstdOut), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(x, gamma, yOut, mxscaleOut, roundMode, outputRstd, rstdOut), ACLNN_ERR_PARAM_NULLPTR);
 
     // 校验x除尾轴外的维度不能为0
     auto xShape = x->GetViewShape();
@@ -133,9 +134,8 @@ aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
 
     const aclTensor* betaCont = (beta == nullptr) ? nullptr : l0op::Contiguous(beta, uniqueExecutor.get());
 
-    auto ret = ComputeRmsNormDynamicMxQuant(
-        xCont, gammaCont, betaCont, epsilon, scaleAlg, roundMode, dstType, outputRstd, yOut, mxscaleOut,
-        rstdOut, uniqueExecutor.get());
+    auto ret = ComputeRmsNormDynamicMxQuant(xCont, gammaCont, betaCont, epsilon, scaleAlg, roundMode, dstType,
+                                            outputRstd, yOut, mxscaleOut, rstdOut, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 获取计算过程中需要使用的workspace大小
@@ -145,8 +145,8 @@ aclnnStatus aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnRmsNormDynamicMxQuant(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnRmsNormDynamicMxQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                       aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnRmsNormDynamicMxQuant);
     // 固定写法，调用框架能力，完成计算

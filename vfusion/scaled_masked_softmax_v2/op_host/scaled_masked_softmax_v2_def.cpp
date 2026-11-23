@@ -15,8 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class ScaledMaskedSoftmaxV2 : public OpDef
-{
+class ScaledMaskedSoftmaxV2 : public OpDef {
 public:
     explicit ScaledMaskedSoftmaxV2(const char* name) : OpDef(name)
     {
@@ -44,6 +43,9 @@ public:
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend950");
+        this->AICore().AddConfig("ascend350");
+        this->AICore().AddConfig("ascend960dt");
+        this->AICore().AddConfig("ascend960pr");
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);

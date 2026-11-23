@@ -1,23 +1,31 @@
 # aclnnMultilabelMarginLoss
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/multilabel_margin_loss)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     x    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>     |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：计算负对数似然损失值。
+- 接口功能：计算多标签间隔损失（multilabel margin loss）。
 - 计算公式：
-self为输入，shape为(N,C)或者(C)，其中N表示batch size，C表示类别数。target表示真实标签，shape为(N，C) 或者(C)，其中每个元素的取值范围是[-1, C - 1]，为确保与输入相同的形状，用-1填充，即首个-1之前的标签代表样本所属真实标签yTrue。如y=[0,3,-1,1],真实标签yTrue为[0,3]。对于每个样本计算的公式如下:
+self为输入，shape为(N,C)或者(C)，其中N表示batch size，C表示类别数。target表示真实标签，shape为(N，C)或者(C)，其中每个元素的取值范围是[-1, C - 1]，为确保与输入相同的形状，用-1填充，即首个-1之前的标签代表样本所属真实标签yTrue。如y=[0,3,-1,1],真实标签yTrue为[0,3]。对于每个样本计算的公式如下:
 
   $$
     istarget[k]=\begin{cases}
@@ -29,7 +37,7 @@ self为输入，shape为(N,C)或者(C)，其中N表示batch size，C表示类别
   $$
 
   $$
-    l_n=\sum^C_{j,istarget[j]=1}\sum^C_{i,istarget[i]=0} \frac{max(0,1-x[j]-x[i])}{C}
+    l_n=\sum^C_{j,istarget[j]=1}\sum^C_{i,istarget[i]=0} \frac{max(0,1-x[j]+x[i])}{C}
   $$
 
   当`reduction`为`none`时
@@ -38,7 +46,7 @@ self为输入，shape为(N,C)或者(C)，其中N表示batch size，C表示类别
   \ell(x, y) = L = \{l_1,\dots,l_N\}^\top
   $$
 
-  如果`reduction`不是`none`, 那么
+  如果`reduction`不是`none`,那么
 
   $$
   \ell(x, y) = \begin{cases}
@@ -51,16 +59,16 @@ self为输入，shape为(N,C)或者(C)，其中N表示batch size，C表示类别
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMultilabelMarginLossGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMultilabelMarginLoss”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnMultilabelMarginLossGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMultilabelMarginLoss”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnMultilabelMarginLossGetWorkspaceSize(
-    const aclTensor* self, 
+    const aclTensor* self,
     const aclTensor* target,
-    int64_t          reduction, 
-    aclTensor*       out, 
+    int64_t          reduction,
+    aclTensor*       out,
     aclTensor*       isTarget,
-    uint64_t*        workspaceSize, 
+    uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
 ```
 
@@ -102,8 +110,8 @@ aclnnStatus aclnnMultilabelMarginLoss(
       <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">输入张量，公式中的输入x。</td>
-      <td class="tg-0pky">shape为(N,C)或者(C)，其中N表示batch size，C表示类别数。<br>当 `self`中元素个数大于15000*20000时可能出现507034 Vector Core运行超时。</td>
-      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
+      <td class="tg-0pky">shape为(N,C)或者(C)，其中N表示batch size，C表示类别数。</td>
+      <td class="tg-0pky"><term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：FLOAT、FLOAT16、BFLOAT16<br><term>Atlas训练系列产品</term>：FLOAT、FLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1、2</td>
       <td class="tg-0pky">√</td>
@@ -112,7 +120,7 @@ aclnnStatus aclnnMultilabelMarginLoss(
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">真实标签，公式中的输入y。</td>
-      <td class="tg-0pky">shape为(N，C) 或者(C)，其中每个元素的取值范围是[-1, C - 1]，用-1填充，即首个-1之前的标签代表样本所属真实标签。</td>
+      <td class="tg-0pky">shape为(N，C)或者(C)，其中每个元素的取值范围是[-1, C - 1]，用-1填充，即首个-1之前的标签代表样本所属真实标签。</td>
       <td class="tg-0pky">INT32、INT64</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1、2</td>
@@ -133,17 +141,17 @@ aclnnStatus aclnnMultilabelMarginLoss(
       <td class="tg-0lax">输出</td>
       <td class="tg-0lax">输出的loss，公式中的ℓ(x,y)。</td>
       <td class="tg-0lax">shape为(N)或者()</td>
-      <td class="tg-0lax">与self、isTarget保持一致</td>
+      <td class="tg-0lax">与self保持一致</td>
       <td class="tg-0lax">ND</td>
       <td class="tg-0lax">0、1</td>
-      <td class="tg-0lax"></td>
+      <td class="tg-0lax">√</td>
     </tr>
     <tr>
       <td class="tg-0pky">isTarget（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">公式中的输出`istarget`</td>
-      <td class="tg-0pky">shape为(N，C) 或者(C)</td>
-      <td class="tg-0pky">与self、out保持一致</td>
+      <td class="tg-0pky">公式中的输出`istarget`（target派生的0/1掩码）</td>
+      <td class="tg-0pky">shape为(N，C)或者(C)</td>
+      <td class="tg-0pky">与self保持一致（FLOAT、FLOAT16、BFLOAT16）</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1、2</td>
       <td class="tg-0pky">√</td>
@@ -172,7 +180,7 @@ aclnnStatus aclnnMultilabelMarginLoss(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -194,12 +202,12 @@ aclnnStatus aclnnMultilabelMarginLoss(
       <td class="tg-0pky">传入的self、target、out、isTarget为空指针。</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="5">161002</td>
-      <td class="tg-0pky">self、out、isTarget的数据类型不在支持的范围之内。</td>
+      <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="6">161002</td>
+      <td class="tg-0pky">self的数据类型不在支持的范围之内（仅支持FLOAT/FLOAT16/BFLOAT16）。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">self、out、isTarget的数据类型不一致。</td>
+      <td class="tg-0pky">out或isTarget的数据类型与self不一致（aclnn路径校验out==self、isTarget==self，三者须为同一浮点类型）。</td>
     </tr>
     <tr>
       <td class="tg-0pky">target的数据类型不在支持的范围之内。</td>
@@ -209,6 +217,9 @@ aclnnStatus aclnnMultilabelMarginLoss(
     </tr>
     <tr>
       <td class="tg-0pky">out的shape不满足参数说明中的要求。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">reduction值不在0~2范围之内。</td>
     </tr>
   </tbody>
   </table>
@@ -254,16 +265,19 @@ aclnnStatus aclnnMultilabelMarginLoss(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
-    - aclnnMultilabelMarginLoss默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+    - aclnnMultilabelMarginLoss默认非确定性实现。
+- isTarget数据类型跟随self（0/1掩码，torch契约is_target==self）；self、out、isTarget三者须一致（FLOAT/FLOAT16/BFLOAT16）。
+- 空tensor：仅支持N(batch)轴为空，即 `[0,C]`（N=0、C≥1）；类别维C=0（`[N,0]`/`[0,0]`/1D `[0]`）为非法输入，返回ACLNN_ERR_PARAM_INVALID(161002)。
+  `[0,C]` 时isTarget为空张量；out取值遵循归约的通用约定：`reduction=none`时out为空张量，`reduction=sum`时out为0，`reduction=mean`时out为nan（0/0）。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -326,7 +340,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -347,7 +361,7 @@ int main() {
   aclTensor* out = nullptr;
   aclTensor* istarget = nullptr;
   std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5};
-  std::vector<int32_t> targetHostData = {0, 1, 2, 3, 4, 5};
+  std::vector<int32_t> targetHostData = {0, 1, -1, 2, -1, -1};
   std::vector<float> outHostData(2, 0);
   std::vector<float> istargetHostData(6, 0);
   int64_t reduction = 0;
@@ -381,7 +395,7 @@ int main() {
   ret = aclnnMultilabelMarginLoss(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMultilabelMarginLoss failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

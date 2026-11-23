@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <iostream>
@@ -12,6 +12,9 @@
 #include <vector>
 #include <thread>
 #include <gtest/gtest.h>
+#include <initializer_list>
+#include <string>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include <nlohmann/json.hpp>
 #include "log/log.h"
 #include "graph/graph.h"
@@ -29,18 +32,58 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class TopKTopPSampleV2Tiling : public testing::Test
-{
+namespace error_message {
+// Other operator UTs may replace the reporting API with a weak capture implementation.
+void ResetCapture() __attribute__((weak));
+std::string GetLastError() __attribute__((weak));
+int GetReportCount() __attribute__((weak));
+} // namespace error_message
+
+class TopKTopPSampleV2Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
+    static void ResetErrorReports()
     {
-        std::cout << "TopKTopPSampleV2Tiling SetUp" << std::endl;
+        (void)ErrorManager::GetInstance().GetRawErrorMessages();
+        if (error_message::ResetCapture != nullptr) {
+            error_message::ResetCapture();
+        }
     }
 
-    static void TearDownTestCase()
+    static void ExpectSingleErrorReport(const std::string& expectedCode,
+                                        const std::initializer_list<std::string>& messageParts)
     {
-        std::cout << "TopKTopPSampleV2Tiling TearDown" << std::endl;
+        const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+        if (error_message::GetLastError != nullptr && error_message::GetReportCount != nullptr &&
+            error_message::GetReportCount() != 0) {
+            const auto reportCount = error_message::GetReportCount();
+            const auto reportedCode = error_message::GetLastError();
+            if (error_message::ResetCapture != nullptr) {
+                error_message::ResetCapture();
+            }
+            EXPECT_EQ(reportCount, 1);
+            EXPECT_EQ(reportedCode, expectedCode);
+            if (errors.empty()) {
+                // The legacy weak collector exposes the code and count, but no formatted message.
+                return;
+            }
+        }
+        ASSERT_EQ(errors.size(), 1U);
+        EXPECT_EQ(errors[0].error_id, expectedCode);
+        if (expectedCode == "EZ1008" || expectedCode == "EZ1014") {
+            EXPECT_NE(errors[0].error_message.find("Preserve the execution logs"), std::string::npos);
+            for (const auto* detail : {"compileInfo", "compile info", "compiled info", "platformInfo", "platform info",
+                                       "attrs is null", "shape is null", "totalCoreNum"}) {
+                EXPECT_EQ(errors[0].error_message.find(detail), std::string::npos);
+            }
+        }
+        for (const auto& part : messageParts) {
+            EXPECT_NE(errors[0].error_message.find(part), std::string::npos) << errors[0].error_message;
+        }
     }
+
+    static void SetUpTestCase() { std::cout << "TopKTopPSampleV2Tiling SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "TopKTopPSampleV2Tiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)
@@ -48,7 +91,7 @@ static string to_string(const std::stringstream& tiling_data)
     auto data = tiling_data.str();
     string result;
     int32_t tmp = 0;
-    for(size_t i = 0; i < data.length(); i += sizeof(int32_t)) {
+    for (size_t i = 0; i < data.length(); i += sizeof(int32_t)) {
         memcpy(&tmp, data.c_str() + i, sizeof(tmp));
         result += std::to_string(tmp);
         result += " ";
@@ -58,12 +101,12 @@ static string to_string(const std::stringstream& tiling_data)
 }
 
 template <typename T>
-static string to_string(void *buf, size_t size)
+static string to_string(void* buf, size_t size)
 {
     std::string result;
     const T* data = reinterpret_cast<const T*>(buf);
     size_t len = size / sizeof(T);
-    for(size_t i = 0; i < len; i++) {
+    for (size_t i = 0; i < len; i++) {
         result += std::to_string(data[i]);
         result += " ";
     }
@@ -107,32 +150,34 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_001_FLOAT16)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1) 
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096); 
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(5, 4)
-                      .IrInstanceNum({1, 1, 1, 1, 1}) 
-                      .InputShapes({&input_shape_logits, &input_shape_top_k, &input_shape_top_p, &input_shape_q, &input_shape_min_ps})
-                      .OutputShapes({&output_shape_logits_select_idx, &output_shape_logits_top_kp_select, &output_shape_logits_idx, &output_shape_logits_sort_masked})
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&input_shape_logits, &input_shape_top_k, &input_shape_top_p, &input_shape_q,
+                                    &input_shape_min_ps})
+                      .OutputShapes({&output_shape_logits_select_idx, &output_shape_logits_top_kp_select,
+                                     &output_shape_logits_idx, &output_shape_logits_sort_masked})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -144,13 +189,12 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_001_FLOAT16)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"eps", Ops::NN::AnyValue::CreateFrom<float>(1e-8)},
-                           {"is_need_logits", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"top_k_guess", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                           {"ks_max", Ops::NN::AnyValue::CreateFrom<int64_t>(1024)},
-                           {"input_is_logits", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"is_need_sample_result", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"eps", Ops::NN::AnyValue::CreateFrom<float>(1e-8)},
+                                  {"is_need_logits", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"top_k_guess", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"ks_max", Ops::NN::AnyValue::CreateFrom<int64_t>(1024)},
+                                  {"input_is_logits", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"is_need_sample_result", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -166,8 +210,18 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_001_FLOAT16)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1001);
-}
 
+    // The shape validator owns the first error; RunKernelTiling only propagates it.
+    ResetErrorReports();
+    *const_cast<gert::StorageShape*>(tiling_context->GetInputShape(0)) = {{8}, {8}};
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("EZ0012", {"logits", "1D", "greater than or equal to 2"});
+
+    *const_cast<gert::StorageShape*>(tiling_context->GetInputShape(0)) = {{8, 64}, {8, 64}};
+    *const_cast<gert::StorageShape*>(tiling_context->GetInputShape(1)) = {{7}, {7}};
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("EZ0010", {"top_k", "batch"});
+}
 
 TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_002_BFLOAT16)
 {
@@ -206,32 +260,34 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_002_BFLOAT16)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1) 
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096); 
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(5, 4)
-                      .IrInstanceNum({1, 1, 1, 1, 1}) 
-                      .InputShapes({&input_shape_logits, &input_shape_top_k, &input_shape_top_p, &input_shape_q, &input_shape_min_ps})
-                      .OutputShapes({&output_shape_logits_select_idx, &output_shape_logits_top_kp_select, &output_shape_logits_idx, &output_shape_logits_sort_masked})
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&input_shape_logits, &input_shape_top_k, &input_shape_top_p, &input_shape_q,
+                                    &input_shape_min_ps})
+                      .OutputShapes({&output_shape_logits_select_idx, &output_shape_logits_top_kp_select,
+                                     &output_shape_logits_idx, &output_shape_logits_sort_masked})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -243,13 +299,12 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_002_BFLOAT16)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"eps", Ops::NN::AnyValue::CreateFrom<float>(1e-8)},
-                           {"is_need_logits", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"top_k_guess", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                           {"ks_max", Ops::NN::AnyValue::CreateFrom<int64_t>(1024)},
-                           {"input_is_logits", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                           {"is_need_sample_result", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"eps", Ops::NN::AnyValue::CreateFrom<float>(1e-8)},
+                                  {"is_need_logits", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"top_k_guess", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"ks_max", Ops::NN::AnyValue::CreateFrom<int64_t>(1024)},
+                                  {"input_is_logits", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"is_need_sample_result", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -304,32 +359,34 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_003_FLOAT32)
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1) 
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096); 
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(5, 4)
-                      .IrInstanceNum({1, 1, 1, 1, 1}) 
-                      .InputShapes({&input_shape_logits, &input_shape_top_k, &input_shape_top_p, &input_shape_q, &input_shape_min_ps})
-                      .OutputShapes({&output_shape_logits_select_idx, &output_shape_logits_top_kp_select, &output_shape_logits_idx, &output_shape_logits_sort_masked})
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&input_shape_logits, &input_shape_top_k, &input_shape_top_p, &input_shape_q,
+                                    &input_shape_min_ps})
+                      .OutputShapes({&output_shape_logits_select_idx, &output_shape_logits_top_kp_select,
+                                     &output_shape_logits_idx, &output_shape_logits_sort_masked})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -341,13 +398,12 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_003_FLOAT32)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"eps", Ops::NN::AnyValue::CreateFrom<float>(1e-8)},
-                           {"is_need_logits", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"top_k_guess", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
-                           {"ks_max", Ops::NN::AnyValue::CreateFrom<int64_t>(1024)},
-                           {"input_is_logits", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"is_need_sample_result", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"eps", Ops::NN::AnyValue::CreateFrom<float>(1e-8)},
+                                  {"is_need_logits", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"top_k_guess", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"ks_max", Ops::NN::AnyValue::CreateFrom<int64_t>(1024)},
+                                  {"input_is_logits", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"is_need_sample_result", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -363,4 +419,14 @@ TEST_F(TopKTopPSampleV2Tiling, TOP_K_TOP_P_SAMPLE_V2_003_FLOAT32)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1000);
+}
+
+TEST_F(TopKTopPSampleV2Tiling, framework_context_failure_reports_execution_failure)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("TopKTopPSampleV2");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    ResetErrorReports();
+    EXPECT_EQ(impl->tiling(nullptr), ge::GRAPH_FAILED);
+    ExpectSingleErrorReport("EZ1008", {"tiling execution failed"});
 }

@@ -5,11 +5,11 @@
 | 产品 | 是否支持 |
 | ---- | :----:|
 |昇腾910_95 AI处理器|√|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
-|Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
+|Atlas A3系列产品|√|
+|Atlas A2系列产品|√|
 |Atlas 200I/500 A2推理产品|×|
-|Atlas 推理系列产品|×|
-|Atlas 训练系列产品|×|
+|Atlas推理系列产品|×|
+|Atlas训练系列产品|×|
 
 ## 功能说明
 
@@ -70,7 +70,7 @@
     <tr>
       <td>c</td>
       <td>输出</td>
-      <td>输入input和输出，进行原地累加。</td>
+      <td>输入和输出，进行原地累加。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -79,7 +79,7 @@
 ## 约束说明
 
 - 不支持空tensor。
-- 支持连续tensor，[非连续tensor](../../docs/zh/context/非连续的Tensor.md)只支持转置场景。
+- 支持连续tensor，[非连续tensor](../../docs/zh/context/non_contiguous_tensor.md)只支持转置场景。
 
 ## 调用说明
 
@@ -100,4 +100,4 @@
         <td>test_aclnn_gemmv3</td>
         <td>参考示例算子调用aclnnGemmv3接口方式调用Gemmv3算子</td>
       </tr>
-  </tbody></table> 
+  </tbody></table>

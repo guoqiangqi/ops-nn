@@ -12,40 +12,23 @@
  * \file apply_adam_d_def.cpp
  * \brief apply_adam_d_def source file
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
-static const std::vector<ge::DataType> dataType = {
-    ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT   
-};
+static const std::vector<ge::DataType> dataType = {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT};
 
-static const std::vector<ge::Format> dataFormat = {
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-};
+static const std::vector<ge::Format> dataFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
-static const std::vector<ge::Format> paraFormat = {
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-};
+static const std::vector<ge::Format> paraFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
 class ApplyAdamD : public OpDef {
 public:
     explicit ApplyAdamD(const char* name) : OpDef(name)
     {
-        this->Input("var")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat)
-            .UnknownShapeFormat(dataFormat);
-        this->Input("m")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat)
-            .UnknownShapeFormat(dataFormat);
-        this->Input("v")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat)
-            .UnknownShapeFormat(dataFormat);
+        this->Input("var").ParamType(REQUIRED).DataType(dataType).Format(dataFormat).UnknownShapeFormat(dataFormat);
+        this->Input("m").ParamType(REQUIRED).DataType(dataType).Format(dataFormat).UnknownShapeFormat(dataFormat);
+        this->Input("v").ParamType(REQUIRED).DataType(dataType).Format(dataFormat).UnknownShapeFormat(dataFormat);
         this->Input("beta1_power")
             .ParamType(REQUIRED)
             .DataType(dataType)
@@ -56,46 +39,14 @@ public:
             .DataType(dataType)
             .Format(paraFormat)
             .UnknownShapeFormat(paraFormat);
-        this->Input("lr")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(paraFormat)
-            .UnknownShapeFormat(paraFormat);
-        this->Input("beta1")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(paraFormat)
-            .UnknownShapeFormat(paraFormat);
-        this->Input("beta2")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(paraFormat)
-            .UnknownShapeFormat(paraFormat);
-        this->Input("epsilon")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(paraFormat)
-            .UnknownShapeFormat(paraFormat);
-        this->Input("grad")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat)
-            .UnknownShapeFormat(dataFormat);
-        this->Output("var")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat)
-            .UnknownShapeFormat(dataFormat);
-        this->Output("m")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat)
-            .UnknownShapeFormat(dataFormat);
-        this->Output("v")
-            .ParamType(REQUIRED)
-            .DataType(dataType)
-            .Format(dataFormat)
-            .UnknownShapeFormat(dataFormat);
+        this->Input("lr").ParamType(REQUIRED).DataType(dataType).Format(paraFormat).UnknownShapeFormat(paraFormat);
+        this->Input("beta1").ParamType(REQUIRED).DataType(dataType).Format(paraFormat).UnknownShapeFormat(paraFormat);
+        this->Input("beta2").ParamType(REQUIRED).DataType(dataType).Format(paraFormat).UnknownShapeFormat(paraFormat);
+        this->Input("epsilon").ParamType(REQUIRED).DataType(dataType).Format(paraFormat).UnknownShapeFormat(paraFormat);
+        this->Input("grad").ParamType(REQUIRED).DataType(dataType).Format(dataFormat).UnknownShapeFormat(dataFormat);
+        this->Output("var").ParamType(REQUIRED).DataType(dataType).Format(dataFormat).UnknownShapeFormat(dataFormat);
+        this->Output("m").ParamType(REQUIRED).DataType(dataType).Format(dataFormat).UnknownShapeFormat(dataFormat);
+        this->Output("v").ParamType(REQUIRED).DataType(dataType).Format(dataFormat).UnknownShapeFormat(dataFormat);
 
         this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
         this->Attr("use_nesterov").AttrType(OPTIONAL).Bool(false);
@@ -104,11 +55,12 @@ public:
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "apply_adam_d_apt");
-        this->AICore().AddConfig("ascend950", aicore_config);
+            .PrecisionReduceFlag(false);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicore_config);
     }
 };
 
 OP_ADD(ApplyAdamD);
-}
+} // namespace ops

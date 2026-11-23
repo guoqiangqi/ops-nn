@@ -9,10 +9,9 @@
  */
 
 /* !
- * \file batch_matmul_v3_mergebatch_tiling.h
+ * \file batch_matmul_v3_mergebatch_basicapi_tiling.h
  * \brief
  */
-
 
 #pragma once
 
@@ -23,7 +22,7 @@ namespace batch_matmul_v3_advanced {
 using namespace matmul_v3_advanced;
 class BatchMatMulV3MergeBatchBasicApiTiling : public MatMulV3BaseTiling {
 public:
-    BatchMatMulV3MergeBatchBasicApiTiling(gert::TilingContext *context, MatMulTilingCfg &cfg)
+    BatchMatMulV3MergeBatchBasicApiTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
         : MatMulV3BaseTiling(context, cfg) {};
 
     ~BatchMatMulV3MergeBatchBasicApiTiling() override {};
@@ -48,6 +47,5 @@ private:
 
     uint64_t CalBatchL0WithPolynomial(double singleBatchSize, uint64_t mValue) const;
 };
-}
-}
-
+} // namespace batch_matmul_v3_advanced
+} // namespace optiling

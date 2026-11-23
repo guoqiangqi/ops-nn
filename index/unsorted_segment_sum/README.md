@@ -4,12 +4,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term> Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品 </term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+| <term>Ascend 950PR&950DT系列产品</term>                             |    √     |
+| <term>Atlas A3系列产品</term>     |    ×     |
+| <term>Atlas A2系列产品</term> |    ×     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×     |
 
 ## 功能说明
 
@@ -18,8 +18,8 @@
     $$
     y[i] = {\sum}_{j...:segment_ids[j...]==i} x[j...]
     $$
-    其中，对满足 segment_ids[j...] == i 的所有位置 j... 求和。若某个段 i 没有对应的元素，则 y[i] = 0。
-   
+    其中，对满足segment_ids[j...] == i的所有位置j... 求和。若某个段i没有对应的元素，则y[i] = 0。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 980px"><colgroup>
@@ -76,4 +76,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
+| aclnn调用 | [test_aclnn_unsorted_segment_sum](examples/test_aclnn_unsorted_segment_sum.cpp) | 通过[aclnnUnsortedSegmentSum](docs/aclnnUnsortedSegmentSum.md)接口方式调用UnsortedSegmentSum算子。 |
 | 图模式调用 | [test_geir_unsorted_segment_sum](examples/test_geir_unsorted_segment_sum.cpp) | 通过[算子IR](op_graph/unsorted_segment_sum_proto.h)构图方式调用UnsortedSegmentSum算子。 |

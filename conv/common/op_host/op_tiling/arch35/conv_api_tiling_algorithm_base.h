@@ -18,13 +18,7 @@
 #include "conv_api_tiling_base.h"
 
 namespace conv_tiling {
-enum class L1TilingMode {
-    FULL_LOAD_BL1 = 0,
-    FULL_LOAD_AL1,
-    ALL_FULL_LOAD,
-    NONE_FULL_LOAD,
-    INVALID
-};
+enum class L1TilingMode { FULL_LOAD_BL1 = 0, FULL_LOAD_AL1, ALL_FULL_LOAD, NONE_FULL_LOAD, INVALID };
 
 struct PBufferParams {
     uint8_t pbAL1 = SINGLE_BUFFER_NUM;
@@ -37,7 +31,7 @@ struct PBufferParams {
 
 class ConvTilingAlgorithmBase {
 public:
-    explicit ConvTilingAlgorithmBase(ConvTilingBase *tilingIns);
+    explicit ConvTilingAlgorithmBase(ConvTilingBase* tilingIns);
     virtual ~ConvTilingAlgorithmBase() = default;
     virtual int64_t Process() = 0;
 
@@ -50,8 +44,8 @@ protected:
     uint64_t CalcCL0Size(uint64_t mL0, uint64_t nL0) const;
     uint64_t CalcBTSize(uint64_t nL0) const;
     uint64_t CalcFBSize(uint64_t nL0) const;
-    uint64_t InferHiL1(uint64_t hoL1, int64_t hi) const;
-    uint64_t InferWiL1(uint64_t woL1, int64_t wi) const;
+    uint64_t InferHiL1(uint64_t hoL1, uint64_t kh, int64_t hi) const;
+    uint64_t InferWiL1(uint64_t woL1, uint64_t kw, int64_t wi) const;
     void SetPBufferRes();
     void ResetOptGroupDoubleBuffer(bool resetFlag);
     bool CheckL0Buffer(uint64_t currmL0, uint64_t currkL0, uint64_t currnL0) const;

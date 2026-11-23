@@ -13,7 +13,7 @@ $$y_i = \frac{x_i}{\text{scalar}} \quad (i = 0, 1, \ldots, n-1)$$
 ## 支持平台
 
 - 芯片：Ascend910B（910B1/910B2/910B3/910B4）
-- 架构：arch32 / DAV_2201
+- 架构：arch22 / DAV_2201
 - CANN：9.0.0
 
 ## ACLNN 接口
@@ -33,15 +33,15 @@ aclnnStatus aclnnForeachDivScalar(
 ```text
 ops/foreach_div_scalar/
 ├── op_kernel/                      # Kernel 实现
-│   ├── foreach_div_scalar_arch32.cpp   # 核函数入口
-│   └── arch32/
+│   ├── foreach_div_scalar_arch22.cpp   # 核函数入口
+│   └── arch22/
 │       ├── foreach_div_scalar.h            # 核心算子逻辑
 │       ├── foreach_div_scalar_tiling_data.h # TilingData 结构
 │       └── foreach_div_scalar_tiling_key.h  # TilingKey 定义
 ├── op_host/                        # Host 侧逻辑
 │   ├── foreach_div_scalar_def.cpp          # 算子定义
 │   ├── foreach_div_scalar_infershape.cpp   # 形状推导
-│   └── arch32/
+│   └── arch22/
 │       └── foreach_div_scalar_tiling.cpp   # Tiling 实现
 ├── tests/
 │   ├── ut/                         # 单元测试（27 用例）
@@ -69,16 +69,7 @@ bash build/custom_opp_ubuntu_aarch64.run --quiet
 
 ## 测试
 
-```bash
-# UT 测试
-bash tests/ut/run.sh
-
-# ST 测试（真实 NPU）
-bash tests/st/run.sh --real
-
-# ST 测试（Mock 模式，无需 NPU）
-bash tests/st/run.sh --mock
-```
+本算子当前暂未提供 UT/ST 用例（`tests/` 目录暂为占位），测试用例将随算子转正一并提供；仓库级测试框架与用例规范参见 [CONTRIBUTING](https://gitcode.com/cann/ops-nn/blob/master/CONTRIBUTING.md)。
 
 ## 精度标准
 

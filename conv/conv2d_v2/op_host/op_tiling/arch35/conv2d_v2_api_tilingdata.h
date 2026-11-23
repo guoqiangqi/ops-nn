@@ -72,6 +72,7 @@ TILING_DATA_FIELD_DEF(uint32_t, coutOffsetBlock);
 TILING_DATA_FIELD_DEF(uint32_t, nL1DivBlockSize);
 TILING_DATA_FIELD_DEF(uint32_t, kernelH);
 TILING_DATA_FIELD_DEF(uint32_t, kernelW);
+TILING_DATA_FIELD_DEF(uint32_t, khConv);
 TILING_DATA_FIELD_DEF(uint32_t, strideH);
 TILING_DATA_FIELD_DEF(uint32_t, strideW);
 TILING_DATA_FIELD_DEF(uint32_t, dilationH);
@@ -98,7 +99,9 @@ TILING_DATA_FIELD_DEF(uint8_t, clipMode1);
 TILING_DATA_FIELD_DEF(int8_t, offsetx);
 TILING_DATA_FIELD_DEF(int8_t, roundMode);
 
+TILING_DATA_FIELD_DEF(uint64_t, total_shape_cout);
+TILING_DATA_FIELD_DEF(uint64_t, strideWriteDstStride);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(TConv2DTilingOp, TConv2DTiling);
-}
+} // namespace optiling
 #endif // ASCENDC_TILING_CONV2D_V2_API_TILINGDATA_H

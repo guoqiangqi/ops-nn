@@ -36,23 +36,25 @@ namespace ge {
 * @li axis: An optional int. Defaults to 0.
 * @li reduction: An optional string. Defaults to string "none" and can be
 * "add" or "mul". \n
+* @li include_self: An optional bool. Defaults to true. It controls whether var participates in mean reduction. \n
 
 * @attention Constraints:
 * @li In non-last axis scenarios, you are advised to convert x, indices, and updates to the last axes,
 * use ScatterElementsV2 for calculation, and then convert them to the original axes.
-* @li Only Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component and
-* Atlas A3 Training Series Product/Atlas A3 Inference Series Product support ScatterElementsV2. \n
+* @li Only Atlas A2 products and
+* Atlas A3 products support ScatterElementsV2. \n
 
 * @par Outputs:
 * var: A Tensor. Has the same type and format as input "var" . \n
 */
 REG_OP(ScatterElementsV2)
-    .INPUT(var, TensorType({DT_FLOAT,DT_FLOAT16,DT_INT16,DT_INT32,DT_INT64,DT_INT8,DT_UINT8,DT_BF16}))
+    .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT16, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_BF16}))
     .INPUT(indices, TensorType::IndexNumberType())
-    .INPUT(updates, TensorType({DT_FLOAT,DT_FLOAT16,DT_INT16,DT_INT32,DT_INT64,DT_INT8,DT_UINT8,DT_BF16}))
-    .OUTPUT(var, TensorType({DT_FLOAT,DT_FLOAT16,DT_INT16,DT_INT32,DT_INT64,DT_INT8,DT_UINT8,DT_BF16}))
+    .INPUT(updates, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT16, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_BF16}))
+    .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT16, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_BF16}))
     .ATTR(axis, Int, 0)
     .ATTR(reduction, String, "none")
+    .ATTR(include_self, Bool, true)
     .OP_END_FACTORY_REG(ScatterElementsV2) // namespace ge
-}
+} // namespace ge
 #endif // OPS_OP_PROTO_INC_SCATTER_ELEMENTS_V2_H_

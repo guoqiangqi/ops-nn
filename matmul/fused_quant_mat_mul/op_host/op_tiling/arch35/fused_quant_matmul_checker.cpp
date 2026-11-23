@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,28 +16,28 @@
 
 #include <map>
 
-#include "../../../../common/op_host/op_tiling/tiling_type.h"
+#include "../../../../common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "log/log.h"
 #include "op_api/op_util.h"
 
 namespace optiling {
 
-bool FusedQuantMatMulChecker::CheckShape(const std::vector<gert::Shape *> &mandtoryShape,
-                                         const std::vector<const gert::StorageShape *> &optionalInputShape,
-                                         const std::vector<int64_t> &dimValueOfMKN) const {
+bool FusedQuantMatMulChecker::CheckShape(const std::vector<gert::Shape*>& mandtoryShape,
+                                         const std::vector<const gert::StorageShape*>& optionalInputShape,
+                                         const std::vector<int64_t>& dimValueOfMKN) const
+{
     // mandtoryShape = [x1Shape, x2Shape]
     // optionalInputShape = [biasShape, scaleShape]
     OP_TILING_CHECK(mandtoryShape.size() < 2 || optionalInputShape.size() < 2,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "check input is illegal."), return false);
 
-    auto &x1Shape = *mandtoryShape[0]; // using index 0 to get x1Shape
-    auto &x2Shape = *mandtoryShape[1]; // using index 1 to get x2Shape
+    auto& x1Shape = *mandtoryShape[0]; // using index 0 to get x1Shape
+    auto& x2Shape = *mandtoryShape[1]; // using index 1 to get x2Shape
 
-    auto biasShape = optionalInputShape[0];     // using index 0 to get biasShape
-    auto scaleShape = optionalInputShape[1];    // using index 1 to get x2ScaleShape
+    auto biasShape = optionalInputShape[0];  // using index 0 to get biasShape
+    auto scaleShape = optionalInputShape[1]; // using index 1 to get x2ScaleShape
     auto offsetShape = context_->GetOptionalInputShape(GetOffsetIdx());
-
     if (!CheckShapeInRangeForOptionalInputs(scaleShape, biasShape, offsetShape) ||
         !CheckDimValue(scaleShape, biasShape, offsetShape, dimValueOfMKN) ||
         !CheckShapeInBoundary(x1Shape, GetX1Idx()) || !CheckShapeInBoundary(x2Shape, GetX2Idx())) {
@@ -49,9 +49,10 @@ bool FusedQuantMatMulChecker::CheckShape(const std::vector<gert::Shape *> &mandt
     return true;
 }
 
-bool FusedQuantMatMulChecker::CheckDimValue(const gert::StorageShape *scaleShape, const gert::StorageShape *biasShape,
-                                            const gert::StorageShape *offsetShape,
-                                            const std::vector<int64_t> &dimValueOfMKN) const {
+bool FusedQuantMatMulChecker::CheckDimValue(const gert::StorageShape* scaleShape, const gert::StorageShape* biasShape,
+                                            const gert::StorageShape* offsetShape,
+                                            const std::vector<int64_t>& dimValueOfMKN) const
+{
     auto x2Inner = dimValueOfMKN[2]; // using index 2 to get x2Inner
     auto x2Outer = dimValueOfMKN[3]; // using index 3 to get x2Outer
     // 检查kA是否等于kB
@@ -61,14 +62,17 @@ bool FusedQuantMatMulChecker::CheckDimValue(const gert::StorageShape *scaleShape
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "kA[%lu] is not equal to kB[%lu]", inputParams_.kSize, kBSize),
         return false);
 
-    // scaleShapescale shape必须是1或nSize
+    // scale必须存在
+    OP_TILING_CHECK(scaleShape == nullptr, OP_LOGE(inputParams_.opName, "X2Scale does not exist"), return false);
+
+    // scaleShape必须是1或nSize
     if (scaleShape != nullptr) {
-        OP_TILING_CHECK(!(scaleShape->GetStorageShape().GetDim(0) == 1 ||
-                          static_cast<uint64_t>(scaleShape->GetStorageShape().GetDim(0)) == inputParams_.nSize),
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                              "The scale dimension value must be 1 or n[%lu], but it is %ld.",
-                                              inputParams_.nSize, scaleShape->GetStorageShape().GetDim(0)),
-                        return false);
+        OP_TILING_CHECK(
+            !(scaleShape->GetStorageShape().GetDim(0) == 1 ||
+              static_cast<uint64_t>(scaleShape->GetStorageShape().GetDim(0)) == inputParams_.nSize),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scale dimension value must be 1 or n[%lu], but it is %ld.",
+                                  inputParams_.nSize, scaleShape->GetStorageShape().GetDim(0)),
+            return false);
     }
 
     // bias的shape等于nSize
@@ -81,19 +85,20 @@ bool FusedQuantMatMulChecker::CheckDimValue(const gert::StorageShape *scaleShape
 
     // offsetShape必须是1或nSize
     if (offsetShape != nullptr) {
-        OP_TILING_CHECK(!(offsetShape->GetStorageShape().GetDim(0) == 1 ||
-                          static_cast<uint64_t>(offsetShape->GetStorageShape().GetDim(0)) == inputParams_.nSize),
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                              "offset dim value must be 1 or n[%lu], but it is %ld", inputParams_.nSize,
-                                              offsetShape->GetStorageShape().GetDim(0)),
-                        return false);
+        OP_TILING_CHECK(
+            !(offsetShape->GetStorageShape().GetDim(0) == 1 ||
+              static_cast<uint64_t>(offsetShape->GetStorageShape().GetDim(0)) == inputParams_.nSize),
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "offset dim value must be 1 or n[%lu], but it is %ld",
+                                  inputParams_.nSize, offsetShape->GetStorageShape().GetDim(0)),
+            return false);
     }
     return true;
 }
 
-bool FusedQuantMatMulChecker::CheckShapeInRangeForOptionalInputs(const gert::StorageShape *scaleShape,
-                                                                 const gert::StorageShape *biasShape,
-                                                                 const gert::StorageShape *offsetShape) const {
+bool FusedQuantMatMulChecker::CheckShapeInRangeForOptionalInputs(const gert::StorageShape* scaleShape,
+                                                                 const gert::StorageShape* biasShape,
+                                                                 const gert::StorageShape* offsetShape) const
+{
     // scale维数必须是1维
     if (scaleShape != nullptr) {
         auto scaleDimNum = scaleShape->GetStorageShape().GetDimNum();
@@ -119,11 +124,11 @@ bool FusedQuantMatMulChecker::CheckShapeInRangeForOptionalInputs(const gert::Sto
             CUBE_INNER_ERR_REPORT(inputParams_.opName, "When outputDtype is not INT8, x2Offset must be null"),
             return false);
         // offset维数只能是1维
-        OP_TILING_CHECK(offsetShape->GetStorageShape().GetDimNum() != 1,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                              "The x2Offset shape should be 1 dimension, but it is %lu",
-                                              offsetShape->GetStorageShape().GetDimNum()),
-                        return false);
+        OP_TILING_CHECK(
+            offsetShape->GetStorageShape().GetDimNum() != 1,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "The x2Offset shape should be 1 dimension, but it is %lu",
+                                  offsetShape->GetStorageShape().GetDimNum()),
+            return false);
     }
     return true;
 }

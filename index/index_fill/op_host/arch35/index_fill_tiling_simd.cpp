@@ -16,7 +16,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "error_util.h"
 #include "log/log.h"
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
 #include "op_host/util/math_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "index_fill_tiling_simd.h"
@@ -58,6 +58,7 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
     }
 
     blockFactorQ_ = Ops::Base::CeilDiv(inputData.Q, usedCoreNumQ_);
+    usedCoreNumQ_ = Ops::Base::CeilDiv(inputData.Q, blockFactorQ_);
     blockTailQ_ = inputData.Q - blockFactorQ_ * (usedCoreNumQ_ - 1);
 
     usedCoreNum_ = usedCoreNumPN_ * usedCoreNumQ_;
@@ -77,7 +78,8 @@ void IndexFillSimdTiling::CalcUBBlock()
         blockFactorUbFactorQ_ = blockFactorAlignQ;
     } else {
         blockFactorUbBufferMask_ = std::min(MAX_MASK_SIZE, blockFactorAlignMask);
-        blockFactorUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockFactorUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
+        blockFactorUbFactorQ_ = Ops::Base::FloorAlign(
+            (ubSize_ - blockFactorUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
         if (blockFactorUbFactorQ_ * TWO > blockFactorQ_) {
             blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockFactorQ_, TWO), oneBlockNum);
         }
@@ -94,7 +96,8 @@ void IndexFillSimdTiling::CalcUBBlock()
         blockTailUbFactorQ_ = blockTailAlignQ;
     } else {
         blockTailUbBufferMask_ = std::min(MAX_MASK_SIZE, blockTailAlignMask);
-        blockTailUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockTailUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
+        blockTailUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockTailUbBufferMask_) / nBuffer / inputData.dtypeSize,
+                                                    oneBlockNum);
         if (blockTailUbFactorQ_ * TWO > blockTailQ_) {
             blockTailUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockTailQ_, TWO), oneBlockNum);
         }
@@ -118,7 +121,8 @@ ge::graphStatus IndexFillSimdTiling::GetWorkspaceSize()
     uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = (inputData.N * sizeof(int8_t)) + sysWorkspace; // workspace上申请额外申请一片内存，用于存放索引位图
+    currentWorkspace[0] = (inputData.N * sizeof(int8_t)) +
+                          sysWorkspace; // workspace上申请额外申请一片内存，用于存放索引位图
 
     // 涉及到核间同步，需要设置该模式.
     context_->SetScheduleMode(1);
@@ -160,6 +164,7 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->blockTailTileNumQ = static_cast<int64_t>(blockTailTileNumQ_);
     tilingData->blockTailUbFactorQ = static_cast<int64_t>(blockTailUbFactorQ_);
     tilingData->blockTailUbTailQ = static_cast<int64_t>(blockTailUbTailQ_);
+    tilingData->fp4Mode = inputData.fp4Support;
 }
 
 void IndexFillSimdTiling::DumpTilingInfo()
@@ -190,5 +195,5 @@ void IndexFillSimdTiling::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", info.str().c_str());
 }
 
-REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimdTiling, 1);
+REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimdTiling, 2);
 } // namespace optiling

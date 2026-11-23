@@ -11,6 +11,7 @@
  * \file cross_entropy_loss_def.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 namespace ops {
 static const std::vector<ge::DataType> xDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
@@ -21,8 +22,7 @@ static const std::vector<ge::DataType> weightDtype = {ge::DT_FLOAT, ge::DT_FLOAT
                                                       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
 static const std::vector<ge::Format> xFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
-class CrossEntropyLoss : public OpDef
-{
+class CrossEntropyLoss : public OpDef {
 public:
     explicit CrossEntropyLoss(const char* name) : OpDef(name)
     {
@@ -106,11 +106,10 @@ public:
             .Format(xFormat)
             .UnknownShapeFormat(xFormat);
 
-        regbaseConfig.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "cross_entropy_loss_apt");
-        this->AICore().AddConfig("ascend950", regbaseConfig);
+        regbaseConfig.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, regbaseConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, regbaseConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, regbaseConfig);
     }
 };
 OP_ADD(CrossEntropyLoss);

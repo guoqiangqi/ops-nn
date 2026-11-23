@@ -16,7 +16,7 @@
 #ifndef ADAPTIVE_MAX_POOL3D_GRAD_COMMON_H
 #define ADAPTIVE_MAX_POOL3D_GRAD_COMMON_H
 
-#include "../pool_3d_common/arch32/max_pool3d_grad_common.h"
+#include "../pool_3d_common/arch22/max_pool3d_grad_common.h"
 #include "kernel_tiling/kernel_tiling.h"
 
 namespace AdaptiveMaxPool3DGradComm {
@@ -47,10 +47,7 @@ struct TilingParams : public TilingParamsCommon {
     uint64_t addMode = 0;
 };
 
-__aicore__ inline uint64_t FloorDiv(uint64_t x, uint64_t y)
-{
-    return y == 0 ? x : (uint64_t)(x / y);
-}
+__aicore__ inline uint64_t FloorDiv(uint64_t x, uint64_t y) { return y == 0 ? x : (uint64_t)(x / y); }
 
 } // namespace AdaptiveMaxPool3DGradComm
 

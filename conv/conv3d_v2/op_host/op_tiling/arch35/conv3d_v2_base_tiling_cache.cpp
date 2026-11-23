@@ -32,8 +32,7 @@ bool Conv3dBaseTilingV2::GetTilingFromCache()
     }
 
     Conv3dTilingCache& tilingCache = Conv3dTilingCache::GetInstance();
-    OP_LOGD(context_->GetNodeName(), "%s AscendC: current cache size is %zu.",
-            paramInfo_.nodeType.c_str(), tilingCache.GetCacheSize());
+    OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: current cache size is %zu.", tilingCache.GetCacheSize());
     GetCacheTilingInputArgs();
     if (tilingCache.GetCachedTiling(cacheInputArgs_, cachedTilingData_)) {
         TranslateCachedTilingData();
@@ -50,8 +49,7 @@ bool Conv3dBaseTilingV2::AddTilingToCache()
 
     Conv3dTilingCache& tilingCache = Conv3dTilingCache::GetInstance();
     if (tilingCache.GetCacheSize() == MAX_CACHE_SIZE) {
-        OP_LOGD(context_->GetNodeName(), "%s AscendC: current cache size is 4096, do not add tiling to cache.",
-                paramInfo_.nodeType.c_str());
+        OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: current cache size is 4096, do not add tiling to cache.");
         return false;
     }
     GetCachedTilingData();
@@ -106,19 +104,18 @@ void Conv3dBaseTilingV2::GetCacheTilingInputArgs()
     cacheInputArgs_.scaleFlag1 = 0;
 }
 
-
-void Conv3dBaseTilingV2::GetCachedTilingData()
-{
-    cachedTilingData_ = tilingData_;
-}
+void Conv3dBaseTilingV2::GetCachedTilingData() { cachedTilingData_ = tilingData_; }
 
 void Conv3dBaseTilingV2::TranslateCachedTilingData()
 {
     tilingData_ = cachedTilingData_;
-    tilingData_.convApiTiling.hasScale = static_cast<uint8_t>(flagInfo_.quantFlag);
-    tilingData_.convApiTiling.offsetx = attrInfo_.offsetx;
-    tilingData_.convApiTiling.roundMode = attrInfo_.roundMode;
-    flagInfo_.mSplitModeFlag = cachedTilingData_.convApiTiling.outputOrder == 0 ? true : false;
+    tilingData_.hasScale = (flagInfo_.quantFlag || flagInfo_.isConv3dDequant);
+    tilingData_.offsetx = attrInfo_.offsetx;
+    tilingData_.roundMode = attrInfo_.roundMode;
+    flagInfo_.mSplitModeFlag = cachedTilingData_.outputOrder == 0 ? false : true; // 0: HWmode, 1: Mmode
+    flagInfo_.isKernelSplit = (cachedTilingData_.khL1 > 0 && cachedTilingData_.khL1 < cacheInputArgs_.weightShapeH) ||
+                              (cachedTilingData_.kwL1 > 0 && cachedTilingData_.kwL1 < cacheInputArgs_.weightShapeW);
+    flagInfo_.convGroupType = GetGroupsInfo();
 }
-}
-}
+} // namespace conv_ops_tiling
+} // namespace optiling

@@ -17,11 +17,12 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "op_kernel/platform_util.h"
 
 namespace LayerNormGradV3 {
 using namespace AscendC;
 
-constexpr static int64_t BLOCK_SIZE = 32;
+constexpr static int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
 
 namespace Arith {
 /**
@@ -33,10 +34,7 @@ namespace Arith {
  *
  * Note: This is optimized for AI Core execution (low-latency).
  */
-__aicore__ inline int64_t Min(int64_t a, int64_t b)
-{
-    return (a < b) ? a : b;
-}
+__aicore__ inline int64_t Min(int64_t a, int64_t b) { return (a < b) ? a : b; }
 
 /**
  * Computes the maximum of two 64-bit integers (aicore)
@@ -47,10 +45,7 @@ __aicore__ inline int64_t Min(int64_t a, int64_t b)
  *
  * Note: This is optimized for AI Core execution (low-latency).
  */
-__aicore__ inline int64_t Max(int64_t a, int64_t b)
-{
-    return (a > b) ? a : b;
-}
+__aicore__ inline int64_t Max(int64_t a, int64_t b) { return (a > b) ? a : b; }
 
 /**
  * Computes ceiling division of two 64-bit integers (aicore)
@@ -123,9 +118,9 @@ __aicore__ inline void CopyIn1D(const LocalTensor<T>& dstTensor, const GlobalTen
 }
 
 template <typename T>
-__aicore__ inline void CopyIn2D(
-    const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor, const int64_t rowSize, const int64_t colSize,
-    const int64_t dstStride, const int64_t srcStride)
+__aicore__ inline void CopyIn2D(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor,
+                                const int64_t rowSize, const int64_t colSize, const int64_t dstStride,
+                                const int64_t srcStride)
 {
     DataCopyExtParams params;
     params.blockCount = rowSize;
@@ -149,91 +144,6 @@ __aicore__ inline void CopyOut1D(const GlobalTensor<T>& dstTensor, const LocalTe
 }
 
 } // namespace DMA
-
-namespace CalcOp {
-__aicore__ inline void VectorAdd(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor, const LocalTensor<float>& src1Tensor,
-    const int64_t count)
-{
-    constexpr static int64_t VREG_SIZE = 256;
-    constexpr static int64_t VL_FP32 = VREG_SIZE / sizeof(float);
-    uint16_t loopTimes = Arith::CeilDiv(static_cast<int64_t>(count * sizeof(float)), static_cast<int64_t>(VREG_SIZE));
-    __VEC_SCOPE__
-    {
-        __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-        __local_mem__ float* src0 = (__local_mem__ float*)src0Tensor.GetPhyAddr();
-        __local_mem__ float* src1 = (__local_mem__ float*)src1Tensor.GetPhyAddr();
-        uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::MicroAPI::RegTensor<float> aReg, bReg, cReg;
-        AscendC::MicroAPI::MaskReg pMask;
-        for (uint16_t i = 0; i < loopTimes; ++i) {
-            pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
-            DataCopy(aReg, (__local_mem__ float*)src0 + i * VL_FP32);
-            DataCopy(bReg, (__local_mem__ float*)src1 + i * VL_FP32);
-            Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
-            Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(aReg, cReg, pMask);
-            DataCopy((__local_mem__ float*)dst + i * VL_FP32, aReg, pMask);
-        }
-    }
-}
-
-__aicore__ inline int64_t FindNearestPower2(const int64_t value)
-{
-    constexpr static int64_t CONST_ZERO = 0;
-    constexpr static int64_t CONST_ONE = 1;
-    constexpr static int64_t CONST_TWO = 2;
-    constexpr static int64_t CONST_FOUR = 4;
-    constexpr static int64_t CONST_SIXTY_THREE = 63;
-    if (value <= CONST_ONE) {
-        return CONST_ZERO;
-    } else if (value <= CONST_TWO) {
-        return CONST_ONE;
-    } else if (value <= CONST_FOUR) {
-        return CONST_TWO;
-    } else {
-        const int64_t num = value - CONST_ONE;
-        const int64_t pow = CONST_SIXTY_THREE - ScalarCountLeadingZero(num);
-        return (CONST_ONE << pow);
-    }
-}
-
-__aicore__ inline int64_t GetCacheID(const int64_t idx)
-{
-    constexpr static int64_t CONST_ONE = 1;
-    return ScalarGetCountOfValue<1>(idx ^ (idx + CONST_ONE)) - CONST_ONE;
-}
-
-__aicore__ inline void UpdateCache(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor, const int64_t cacheID,
-    const int64_t stride, const int64_t count)
-{
-    constexpr static int64_t VREG_SIZE = 256;
-    constexpr static int64_t VL_FP32 = VREG_SIZE / sizeof(float);
-    uint16_t outerLoopTimes = Arith::CeilDiv(count * sizeof(float), VREG_SIZE);
-    uint16_t innerLoopTimes = cacheID;
-    uint32_t outerLoopStride = VL_FP32;
-    uint32_t innerLoopStride = stride;
-    __VEC_SCOPE__
-    {
-        __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-        __local_mem__ float* cah = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
-        __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
-        uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::MicroAPI::RegTensor<float> aReg, bReg;
-        AscendC::MicroAPI::MaskReg pMask;
-        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
-            DataCopy(aReg, (__local_mem__ float*)src + i * outerLoopStride);
-            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                DataCopy(bReg, (__local_mem__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-            }
-            DataCopy((__local_mem__ float*)cah + i * outerLoopStride, aReg, pMask);
-        }
-    }
-}
-
-} // namespace CalcOp
 
 } // namespace LayerNormGradV3
 

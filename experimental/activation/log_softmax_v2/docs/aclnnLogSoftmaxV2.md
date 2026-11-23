@@ -1,13 +1,12 @@
+# aclnnLogSoftmaxV2
 
-### aclnnLogSoftmaxV2
-
-#### 产品支持情况
+## 产品支持情况
 
 | 产品                                                               | 是否支持 |
 | :----------------------------------------------------------------- | :------- |
-| Atlas A2 训练系列产品/Atlas 800I A2                                | √       |
+| Atlas A2训练系列产品/Atlas 800I A2                                | √       |
 
-#### 功能说明
+## 功能说明
 
 **算子功能**: 对输入Tensor沿着指定维度（dim）进行LogSoftmax运算。
 
@@ -15,7 +14,7 @@
 算子的核心功能是沿着指定轴进行归约（Reduce）计算。为保证数值计算稳定性，实际计算采用减去最大值的优化方法，其实现步骤涉及Reduce和Broadcast操作，最终等效于以下公式：
 `logsoftmax(x_i) = x_i - log(Σe^(x_j))`
 
-#### 函数原型
+## 函数原型
 
 `aclnnLogSoftmaxV2` 实现对张量的LogSoftmax计算。
 
@@ -40,21 +39,21 @@ aclnnStatus aclnnLogSoftmaxV2(
 
 ---
 
-#### aclnnLogSoftmaxV2GetWorkspaceSize
+## aclnnLogSoftmaxV2GetWorkspaceSize
 
 **参数说明**：
 
 | 参数          | 说明                                                                                                                                                                                                                                                                   |
 | :------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| self          | **(aclTensor\*, 计算输入)**：Device侧的aclTensor，数据格式支持ND，维度不超过8维，支持非连续的Tensor。 `<br>` **Atlas A2 训练系列产品/Atlas 800I A2 推理产品**：数据类型支持FLOAT32、FLOAT16、BFLOAT16。                            |
+| self          | **(aclTensor\*, 计算输入)**：Device侧的aclTensor，数据格式支持ND，维度不超过8维，支持非连续的Tensor。 `<br>` **Atlas A2系列产品**：数据类型支持FLOAT32、FLOAT16、BFLOAT16。                            |
 | dim           | **(int64_t, 计算输入)**：指定进行LogSoftmax运算的维度，取值范围为 `[-rank, rank-1]`，其中 `rank` 是输入Tensor `self` 的维度。                                                                                                                              |
-| out           | **(aclTensor\*, 计算输出)**：Device侧的aclTensor，数据格式支持ND，shape必须和 `self` 一样，维度不超过8维，支持非连续的Tensor。 `<br>` **Atlas A2 训练系列产品/Atlas 800I A2 推理产品**：数据类型支持FLOAT32、FLOAT16、BFLOAT16。 |
+| out           | **(aclTensor\*, 计算输出)**：Device侧的aclTensor，数据格式支持ND，shape必须和 `self` 一样，维度不超过8维，支持非连续的Tensor。 `<br>` **Atlas A2系列产品**：数据类型支持FLOAT32、FLOAT16、BFLOAT16。 |
 | workspaceSize | **(uint64_t\*, 出参)**：返回需要在Device侧申请的workspace大小。                                                                                                                                                                                                  |
 | executor      | **(aclOpExecutor \*\*, 出参)**：返回op执行器，包含了算子计算流程。                                                                                                                                                                                               |
 
 **返回值**：
 
-`aclnnStatus`：返回状态码，具体参见aclnn返回码。
+`aclnnStatus`：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn_return_code.md)。
 
 **第一段接口完成入参校验，出现如下场景时报错**：
 
@@ -68,7 +67,7 @@ aclnnStatus aclnnLogSoftmaxV2(
 
 ---
 
-#### aclnnLogSoftmaxV2
+## aclnnLogSoftmaxV2
 
 **参数说明**：
 
@@ -81,18 +80,18 @@ aclnnStatus aclnnLogSoftmaxV2(
 
 **返回值**：
 
-`aclnnStatus`：返回状态码，具体参见aclnn返回码。
+`aclnnStatus`：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn_return_code.md)。
 
 ---
 
-#### 使用示例
+## 使用示例
 
 ```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
 // 实际使用时，请包含正确的头文件
-// #include "aclnn_log_softmax_v2.h" 
+// #include "aclnn_log_softmax_v2.h"
 
 // 以下为示例代码，函数签名仅为示意
 aclnnStatus aclnnLogSoftmaxV2GetWorkspaceSize(const aclTensor *self, int64_t dim, aclTensor *out,
@@ -135,9 +134,11 @@ int Init(int32_t deviceId, aclrtStream* stream) {
   auto ret = aclInit(nullptr);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSetDevice(deviceId);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
   ret = aclrtCreateStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS,
+      LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
+      aclrtResetDevice(deviceId); aclFinalize(); return ret);
   return 0;
 }
 

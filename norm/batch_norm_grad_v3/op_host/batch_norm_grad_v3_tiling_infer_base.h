@@ -16,6 +16,7 @@
 #ifndef BATCH_NORM_GRAD_V3_TILING_INFER_BASE_H_
 #define BATCH_NORM_GRAD_V3_TILING_INFER_BASE_H_
 
+#include "batch_norm_grad_v3_tiling.h"
 #include "op_host/tiling_base.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
@@ -46,17 +47,17 @@ static std::vector<std::array<ge::DataType, DTYPE_CHECK_NUM>> validInputDtypes =
 constexpr int64_t DIM_NUM_4 = 4;
 constexpr int64_t DIM_NUM_5 = 5;
 
-constexpr int64_t INPUT_OUTPUT_NUM = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
+constexpr int64_t INPUT_OUTPUT_NUM = 2;
 
-constexpr int64_t FLOAT32_BYTES = 4;
 constexpr int64_t FLOAT16_BYTES = 2;
+constexpr int64_t FLOAT32_BYTES = 4;
 
 constexpr int64_t DIM_0 = 0;
 constexpr int64_t DIM_1 = 1;
 constexpr int64_t DIM_2 = 2;
-constexpr int64_t DIM_3 = 3;
 constexpr int64_t DIM_4 = 4;
+constexpr int64_t DIM_3 = 3;
 
 constexpr int64_t PARAM_INPUT_WEIGHT_INDEX = 2;
 constexpr int64_t PARAM_INPUT_RUNNINGVAR_INDEX = 4;
@@ -65,8 +66,8 @@ constexpr int64_t PARAM_ATTRS_EPSILON_INDEX = 1;
 
 constexpr float DEFAULT_EPSILON_VAL = 1e-5;
 
-// 框架侧占位可以只预留32B（ttk正常），debugTool执行时需要预留16M
-constexpr uint32_t MINIMAL_WORKSPACE = 16 * 1024 * 1024;
+// 推理路径不使用 workspace。
+constexpr uint32_t MINIMAL_WORKSPACE = 0;
 
 class BatchNormGradV3InferBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
@@ -83,34 +84,23 @@ public:
     }
 
 protected:
-    bool IsCapable() override
-    {
-        return true;
-    }
+    int64_t outputMask_{BNG_V3_OUTPUT_MASK_ALL};
+    bool IsCapable() override { return true; }
 
-    // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
-    ge::graphStatus GetPlatformInfo() override;
-    // 2、获取INPUT/OUTPUT/ATTR信息
+    // 1、获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
+    // 2、获取平台信息比如CoreNum、UB/L1/L0C资源大小
+    ge::graphStatus GetPlatformInfo() override;
     // 3、计算数据切分TilingData
-    ge::graphStatus DoOpTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    }
-    // 4、计算高阶API的TilingData
-    ge::graphStatus DoLibApiTiling() override;
-    // 5、计算TilingKey
-    uint64_t GetTilingKey() const override
-    {
-        return 0;
-    }
-    // 6、计算Workspace 大小
+    ge::graphStatus DoOpTiling() override { return ge::GRAPH_SUCCESS; }
+    // 4、计算Workspace 大小
     ge::graphStatus GetWorkspaceSize() override;
+    // 5、计算高阶API的TilingData
+    ge::graphStatus DoLibApiTiling() override;
+    // 6、计算TilingKey
+    uint64_t GetTilingKey() const override { return 0; }
     // 7、保存Tiling数据
-    ge::graphStatus PostTiling() override
-    {
-        return ge::GRAPH_SUCCESS;
-    }
+    ge::graphStatus PostTiling() override { return ge::GRAPH_SUCCESS; }
 
     void Reset();
     void CalcBasicInfo();

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 #include "level0/reduce_sum_op.h"
 #include "level0/unsqueeze.h"
 #include "aclnn/aclnn_base.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
@@ -36,8 +36,8 @@ extern "C" {
 namespace {
 constexpr size_t DIM_TWO = 2;
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                       op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_BF16_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -45,10 +45,9 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_BF16_LIST = {
 static const std::initializer_list<op::DataType> COUNTER_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32};
 
-static bool CheckNotNull(
-    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
-    [[maybe_unused]]const aclTensor*  weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
-    aclTensor* gradInput)
+static bool CheckNotNull(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
+                         const aclTensor* invstd, [[maybe_unused]] const aclTensor* weight, const aclTensor* sumDy,
+                         const aclTensor* sumDyXmu, const aclTensor* counter, aclTensor* gradInput)
 {
     OP_CHECK_NULL(gradOut, return false);
     OP_CHECK_NULL(input, return false);
@@ -61,10 +60,9 @@ static bool CheckNotNull(
     return true;
 }
 
-static bool CheckDtypeValid(
-    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
-    const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
-    const aclTensor* gradInput)
+static bool CheckDtypeValid(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
+                            const aclTensor* invstd, const aclTensor* weight, const aclTensor* sumDy,
+                            const aclTensor* sumDyXmu, const aclTensor* counter, const aclTensor* gradInput)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOut, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_LIST, return false);
@@ -80,9 +78,8 @@ static bool CheckDtypeValid(
     return true;
 }
 
-static bool Check910BDtypeValid(
-    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
-    const aclTensor* weight)
+static bool Check910BDtypeValid(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
+                                const aclTensor* invstd, const aclTensor* weight)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOut, DTYPE_SUPPORT_BF16_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_BF16_LIST, return false);
@@ -94,8 +91,8 @@ static bool Check910BDtypeValid(
     return true;
 }
 
-static bool Check910BOtherDtypeValid(
-    const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter, const aclTensor* gradInput)
+static bool Check910BOtherDtypeValid(const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
+                                     const aclTensor* gradInput)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(sumDy, DTYPE_SUPPORT_BF16_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(sumDyXmu, DTYPE_SUPPORT_BF16_LIST, return false);
@@ -122,10 +119,9 @@ static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const 
     return true;
 }
 
-static bool CheckShape(
-    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
-    const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
-    const aclTensor* gradInput)
+static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
+                       const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu,
+                       const aclTensor* counter, const aclTensor* gradInput)
 {
     OP_CHECK_MIN_DIM(input, BN_MIN_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(input, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -160,13 +156,13 @@ static const aclTensor* Broadcast(const aclTensor* input, const aclTensor* value
     }
     op::FVector<int64_t, op::MAX_DIM_NUM> broadcastDims = op::ToShapeVector(broadcastShape);
     auto broadcastDstTensor = executor->AllocTensor(broadcastShape, value->GetDataType());
-    auto shape =
-        executor->ConvertToTensor(broadcastDims.data(), broadcastDims.size(), static_cast<op::DataType>(ACL_INT64));
+    auto shape = executor->ConvertToTensor(broadcastDims.data(), broadcastDims.size(),
+                                           static_cast<op::DataType>(ACL_INT64));
     return l0op::BroadcastTo(value, broadcastDstTensor, shape, executor);
 }
 
-static const aclTensor* Reshape(
-    const aclTensor* input, const aclTensor* value, size_t /* dimC */, size_t dimNum, aclOpExecutor* executor)
+static const aclTensor* Reshape(const aclTensor* input, const aclTensor* value, size_t /* dimC */, size_t dimNum,
+                                aclOpExecutor* executor)
 {
     // 将参数当做C维，默认C维在第二维，在前面补一个N维度
     const int64_t appendDim[] = {0};
@@ -192,9 +188,9 @@ static const aclTensor* Reshape(
     return Broadcast(input, valueUnSqueeze, executor);
 }
 
-static op::DataType GetPromoteType(
-    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
-    const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu)
+static op::DataType GetPromoteType(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
+                                   const aclTensor* invstd, const aclTensor* weight, const aclTensor* sumDy,
+                                   const aclTensor* sumDyXmu)
 {
     if (gradOut->GetDataType() == DataType::DT_FLOAT16 && input->GetDataType() == DataType::DT_FLOAT16 &&
         mean->GetDataType() == DataType::DT_FLOAT16 && invstd->GetDataType() == DataType::DT_FLOAT16 &&
@@ -205,38 +201,33 @@ static op::DataType GetPromoteType(
     return DataType::DT_FLOAT;
 }
 
-static aclnnStatus CheckParams(
-    const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
-    const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, aclTensor* counter,
-    aclTensor* gradInput)
+static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean,
+                               const aclTensor* invstd, const aclTensor* weight, const aclTensor* sumDy,
+                               const aclTensor* sumDyXmu, aclTensor* counter, aclTensor* gradInput)
 {
     // 1. 检查参数是否为空指针
-    CHECK_COND(
-        CheckNotNull(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, gradInput),
-        ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
+    CHECK_COND(CheckNotNull(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, gradInput),
+               ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed!");
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase()) {
-        CHECK_COND(
-            Check910BDtypeValid(gradOut, input, mean, invstd, weight), ACLNN_ERR_PARAM_INVALID,
-            "CheckDtypeValid failed!");
-        CHECK_COND(
-            Check910BOtherDtypeValid(sumDy, sumDyXmu, counter, gradInput), ACLNN_ERR_PARAM_INVALID,
-            "CheckDtypeValid failed!");
+    if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
+        Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_COND(Check910BDtypeValid(gradOut, input, mean, invstd, weight), ACLNN_ERR_PARAM_INVALID,
+                   "CheckDtypeValid failed!");
+        CHECK_COND(Check910BOtherDtypeValid(sumDy, sumDyXmu, counter, gradInput), ACLNN_ERR_PARAM_INVALID,
+                   "CheckDtypeValid failed!");
     } else {
-        CHECK_COND(
-            CheckDtypeValid(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, gradInput),
-            ACLNN_ERR_PARAM_INVALID, "CheckDtypeValid failed!");
+        CHECK_COND(CheckDtypeValid(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, gradInput),
+                   ACLNN_ERR_PARAM_INVALID, "CheckDtypeValid failed!");
     }
 
     // 3. 检查数据格式是否支持
     CHECK_COND(CheckFormat(gradOut, input, gradInput), ACLNN_ERR_PARAM_INVALID, "CheckFormat failed!");
 
     // 4. 检查Shape是否支持
-    CHECK_COND(
-        CheckShape(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, gradInput), ACLNN_ERR_PARAM_INVALID,
-        "CheckShape failed!");
+    CHECK_COND(CheckShape(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter, gradInput),
+               ACLNN_ERR_PARAM_INVALID, "CheckShape failed!");
 
     return ACLNN_SUCCESS;
 }
@@ -252,9 +243,8 @@ static op::DataType GetDivPromoteType(const aclTensor* self, const aclTensor* ot
                promoteType;
 }
 
-static aclnnStatus MeanByCounter(
-    const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter, const aclTensor** meanDy,
-    const aclTensor** meanDyXmu, aclOpExecutor* executor)
+static aclnnStatus MeanByCounter(const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
+                                 const aclTensor** meanDy, const aclTensor** meanDyXmu, aclOpExecutor* executor)
 {
     // 调用l0算子ReduceSumOp进行求和
     op::Shape shape = counter->GetViewShape();
@@ -293,16 +283,124 @@ static aclnnStatus MeanByCounter(
 }
 }; // namespace
 
-aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(
+static aclnnStatus PrepareElemtBackwardContiguousTensors(
     const aclTensor* gradOut, const aclTensor* input, const aclTensor* mean, const aclTensor* invstd,
-    const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, aclTensor* counter,
-    aclTensor* gradInput, uint64_t* workspaceSize, aclOpExecutor** executor)
+    const aclTensor* weight, const aclTensor* sumDy, const aclTensor* sumDyXmu, const aclTensor* counter,
+    aclOpExecutor* executor, const aclTensor*& gradOutContiguous, const aclTensor*& inputContiguous,
+    const aclTensor*& meanContiguous, const aclTensor*& invstdContiguous, const aclTensor*& weightContiguous,
+    const aclTensor*& sumDyContiguous, const aclTensor*& sumDyXmuContiguous, const aclTensor*& counterContiguous)
+{
+    gradOutContiguous = l0op::Contiguous(gradOut, executor);
+    CHECK_RET(gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    inputContiguous = l0op::Contiguous(input, executor);
+    CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    meanContiguous = l0op::Contiguous(mean, executor);
+    CHECK_RET(meanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    invstdContiguous = l0op::Contiguous(invstd, executor);
+    CHECK_RET(invstdContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    weightContiguous = l0op::Contiguous(weight, executor);
+    CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    sumDyContiguous = l0op::Contiguous(sumDy, executor);
+    CHECK_RET(sumDyContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    sumDyXmuContiguous = l0op::Contiguous(sumDyXmu, executor);
+    CHECK_RET(sumDyXmuContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    counterContiguous = l0op::Contiguous(counter, executor);
+    CHECK_RET(counterContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 对入参执行cast
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus RunElemtBackwardCore(const aclTensor* gradOutContiguous, const aclTensor* inputContiguous,
+                                        const aclTensor* meanContiguous, const aclTensor* invstdContiguous,
+                                        const aclTensor* weightContiguous, const aclTensor* sumDyContiguous,
+                                        const aclTensor* sumDyXmuContiguous, const aclTensor* counterContiguous,
+                                        size_t dimC, size_t dimNum, aclTensor* gradInput, aclOpExecutor* executor)
+{
+    auto promoteType = GetPromoteType(gradOutContiguous, inputContiguous, meanContiguous, invstdContiguous,
+                                      weightContiguous, sumDyContiguous, sumDyXmuContiguous);
+    auto gradOutCast = l0op::Cast(gradOutContiguous, promoteType, executor);
+    CHECK_RET(gradOutCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto inputCast = l0op::Cast(inputContiguous, promoteType, executor);
+    CHECK_RET(inputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto meanCast = l0op::Cast(meanContiguous, promoteType, executor);
+    CHECK_RET(meanCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto invstdCast = l0op::Cast(invstdContiguous, promoteType, executor);
+    CHECK_RET(invstdCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto weightCast = l0op::Cast(weightContiguous, promoteType, executor);
+    CHECK_RET(weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto sumDyCast = l0op::Cast(sumDyContiguous, promoteType, executor);
+    CHECK_RET(sumDyCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto sumDyXmuCast = l0op::Cast(sumDyXmuContiguous, promoteType, executor);
+    CHECK_RET(sumDyXmuCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 对sumDy和sumDyXmu求均值
+    const aclTensor* meanDy;
+    const aclTensor* meanDyXmu;
+    auto meanResult = MeanByCounter(sumDyCast, sumDyXmuCast, counterContiguous, &meanDy, &meanDyXmu, executor);
+    CHECK_RET(meanResult == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+
+    // 对参数执行升维和广播
+    auto meanReshape = Reshape(inputCast, meanCast, dimC, dimNum, executor);
+    CHECK_RET(meanReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto invstdReshape = Reshape(inputCast, invstdCast, dimC, dimNum, executor);
+    CHECK_RET(invstdReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto weightReshape = Reshape(inputCast, weightCast, dimC, dimNum, executor);
+    CHECK_RET(weightReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto meanDyReshape = Reshape(inputCast, meanDy, dimC, dimNum, executor);
+    CHECK_RET(meanDyReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto meanDyXmuReshape = Reshape(inputCast, meanDyXmu, dimC, dimNum, executor);
+    CHECK_RET(meanDyXmuReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto meanDyCast = l0op::Cast(meanDyReshape, promoteType, executor);
+    CHECK_RET(meanDyCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto meanDyXmuCast = l0op::Cast(meanDyXmuReshape, promoteType, executor);
+    CHECK_RET(meanDyXmuCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto output = l0op::SyncBatchNormBackwardElemt(gradOutCast, inputCast, meanReshape, invstdReshape, weightReshape,
+                                                   meanDyCast, meanDyXmuCast, executor);
+
+    CHECK_RET(output != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto outputCast = l0op::Cast(output, gradInput->GetDataType(), executor);
+    CHECK_RET(outputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyResult = l0op::ViewCopy(outputCast, gradInput, executor);
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，获取计算过程中需要使用的workspace大小
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(const aclTensor* gradOut, const aclTensor* input,
+                                                        const aclTensor* mean, const aclTensor* invstd,
+                                                        const aclTensor* weight, const aclTensor* sumDy,
+                                                        const aclTensor* sumDyXmu, aclTensor* counter,
+                                                        aclTensor* gradInput, uint64_t* workspaceSize,
+                                                        aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
-    L2_DFX_PHASE_1(
-        aclnnBatchNormElemtBackward, DFX_IN(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter),
-        DFX_OUT(gradInput));
+    L2_DFX_PHASE_1(aclnnBatchNormElemtBackward, DFX_IN(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter),
+                   DFX_OUT(gradInput));
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -328,104 +426,29 @@ aclnnStatus aclnnBatchNormElemtBackwardGetWorkspaceSize(
     size_t dimNum = input->GetViewShape().GetDimNum();
 
     // 对所有入参执行非连续转连续
-    auto gradOutContiguous = l0op::Contiguous(gradOut, uniqueExecutor.get());
-    CHECK_RET(gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
-    CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto meanContiguous = l0op::Contiguous(mean, uniqueExecutor.get());
-    CHECK_RET(meanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto invstdContiguous = l0op::Contiguous(invstd, uniqueExecutor.get());
-    CHECK_RET(invstdContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto weightContiguous = l0op::Contiguous(weight, uniqueExecutor.get());
-    CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto sumDyContiguous = l0op::Contiguous(sumDy, uniqueExecutor.get());
-    CHECK_RET(sumDyContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto sumDyXmuContiguous = l0op::Contiguous(sumDyXmu, uniqueExecutor.get());
-    CHECK_RET(sumDyXmuContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto counterContiguous = l0op::Contiguous(counter, uniqueExecutor.get());
-    CHECK_RET(counterContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 对入参执行cast
-    auto promoteType = GetPromoteType(
-        gradOutContiguous, inputContiguous, meanContiguous, invstdContiguous, weightContiguous, sumDyContiguous,
-        sumDyXmuContiguous);
-    auto gradOutCast = l0op::Cast(gradOutContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(gradOutCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto inputCast = l0op::Cast(inputContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(inputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto meanCast = l0op::Cast(meanContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(meanCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto invstdCast = l0op::Cast(invstdContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(invstdCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto weightCast = l0op::Cast(weightContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(weightCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto sumDyCast = l0op::Cast(sumDyContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(sumDyCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto sumDyXmuCast = l0op::Cast(sumDyXmuContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(sumDyXmuCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 对sumDy和sumDyXmu求均值
-    const aclTensor* meanDy;
-    const aclTensor* meanDyXmu;
-    auto meanResult =
-        MeanByCounter(sumDyCast, sumDyXmuCast, counterContiguous, &meanDy, &meanDyXmu, uniqueExecutor.get());
-    CHECK_RET(meanResult == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
-
-    // 对参数执行升维和广播
-    auto meanReshape = Reshape(inputCast, meanCast, dimC, dimNum, uniqueExecutor.get());
-    CHECK_RET(meanReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto invstdReshape = Reshape(inputCast, invstdCast, dimC, dimNum, uniqueExecutor.get());
-    CHECK_RET(invstdReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto weightReshape = Reshape(inputCast, weightCast, dimC, dimNum, uniqueExecutor.get());
-    CHECK_RET(weightReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto meanDyReshape = Reshape(inputCast, meanDy, dimC, dimNum, uniqueExecutor.get());
-    CHECK_RET(meanDyReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto meanDyXmuReshape = Reshape(inputCast, meanDyXmu, dimC, dimNum, uniqueExecutor.get());
-    CHECK_RET(meanDyXmuReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto meanDyCast = l0op::Cast(meanDyReshape, promoteType, uniqueExecutor.get());
-    CHECK_RET(meanDyCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto meanDyXmuCast = l0op::Cast(meanDyXmuReshape, promoteType, uniqueExecutor.get());
-    CHECK_RET(meanDyXmuCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto output = l0op::SyncBatchNormBackwardElemt(
-        gradOutCast, inputCast, meanReshape, invstdReshape, weightReshape, meanDyCast, meanDyXmuCast,
-        uniqueExecutor.get());
-
-    CHECK_RET(output != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto outputCast = l0op::Cast(output, gradInput->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(outputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyResult = l0op::ViewCopy(outputCast, gradInput, uniqueExecutor.get());
-    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 固定写法，获取计算过程中需要使用的workspace大小
+    const aclTensor* gradOutContiguous = nullptr;
+    const aclTensor* inputContiguous = nullptr;
+    const aclTensor* meanContiguous = nullptr;
+    const aclTensor* invstdContiguous = nullptr;
+    const aclTensor* weightContiguous = nullptr;
+    const aclTensor* sumDyContiguous = nullptr;
+    const aclTensor* sumDyXmuContiguous = nullptr;
+    const aclTensor* counterContiguous = nullptr;
+    auto prepRet = PrepareElemtBackwardContiguousTensors(gradOut, input, mean, invstd, weight, sumDy, sumDyXmu, counter,
+                                                         uniqueExecutor.get(), gradOutContiguous, inputContiguous,
+                                                         meanContiguous, invstdContiguous, weightContiguous,
+                                                         sumDyContiguous, sumDyXmuContiguous, counterContiguous);
+    CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
+    auto coreRet = RunElemtBackwardCore(gradOutContiguous, inputContiguous, meanContiguous, invstdContiguous,
+                                        weightContiguous, sumDyContiguous, sumDyXmuContiguous, counterContiguous, dimC,
+                                        dimNum, gradInput, uniqueExecutor.get());
+    CHECK_RET(coreRet == ACLNN_SUCCESS, coreRet);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
 }
-
-aclnnStatus aclnnBatchNormElemtBackward(
-    void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
+aclnnStatus aclnnBatchNormElemtBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                        const aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnBatchNormElemtBackward);
     // 固定写法，调用框架能力，完成计算

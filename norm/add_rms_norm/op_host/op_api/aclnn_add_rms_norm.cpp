@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -7,8 +7,9 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cmath>
 #include "aclnn/aclnn_base.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -56,14 +57,16 @@ struct AddRmsNormOutputTensor {
     aclTensor* xOut;
 };
 
-static const std::initializer_list<op::DataType> EXTEND_ATB_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> EXTEND_ATB_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16,
+                                                                                  op::DataType::DT_BF16};
 
 static const std::initializer_list<op::DataType> NORMAL_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                                  op::DataType::DT_FLOAT16};
+
+static const std::initializer_list<op::DataType> FP16_ONLY_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16};
 
 static bool IsSocVersion310P()
 {
@@ -96,11 +99,11 @@ static bool CheckDtypeValid(AddRmsNormInputTensor& inputTensor, AddRmsNormOutput
     }
     if (mode == AddRmsNormACLNN::PRE_RMS_NORM_MODE || mode == AddRmsNormACLNN::POST_RMS_NORM_MODE) {
         DTYPE_SUPPORT_LIST = EXTEND_ATB_DTYPE_SUPPORT_LIST;
-        if(IsSocVersion310P()){
-            DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16};
+        if (IsSocVersion310P()) {
+            DTYPE_SUPPORT_LIST = FP16_ONLY_DTYPE_SUPPORT_LIST;
         }
     }
-    
+
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.gamma, DTYPE_SUPPORT_LIST, return false);
@@ -123,6 +126,38 @@ static bool CheckDtypeValid(AddRmsNormInputTensor& inputTensor, AddRmsNormOutput
     return true;
 }
 
+static bool CheckGammaAndRstdShape(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor,
+                                   int64_t mode)
+{
+    const op::Shape& xShape = inputTensor.x1->GetViewShape();
+    const size_t xDimNum = xShape.GetDimNum();
+    const size_t gammaDimNum = inputTensor.gamma->GetViewShape().GetDimNum();
+
+    if (mode == AddRmsNormACLNN::ADD_RMS_NORM_MODE) {
+        OP_CHECK(gammaDimNum <= xDimNum,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "The gamma tensor's rank %zu cannot be greater than the x1 tensor's rank %zu.", gammaDimNum,
+                         xDimNum),
+                 return false);
+
+        op::Shape expectedGammaShape;
+        op::Shape expectedRstdShape;
+        const size_t normStartDim = xDimNum - gammaDimNum;
+        for (size_t i = 0; i < normStartDim; ++i) {
+            expectedRstdShape.AppendDim(xShape.GetDim(i));
+        }
+        for (size_t i = normStartDim; i < xDimNum; ++i) {
+            expectedGammaShape.AppendDim(xShape.GetDim(i));
+            expectedRstdShape.AppendDim(1);
+        }
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.gamma, expectedGammaShape, return false);
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor.rstdOut, expectedRstdShape, return false);
+        return true;
+    }
+
+    return true;
+}
+
 static bool CheckShapeDim(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor, int64_t mode)
 {
     OP_CHECK_MAX_DIM(inputTensor.x1, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -140,7 +175,7 @@ static bool CheckShapeDim(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTe
 
     if (mode == AddRmsNormACLNN::ADD_RMS_NORM_MODE) {
         OP_CHECK_MAX_DIM(outputTensor.rstdOut, MAX_SUPPORT_DIMS_NUMS, return false);
-        
+
         OP_CHECK_MAX_DIM(outputTensor.xOut, MAX_SUPPORT_DIMS_NUMS, return false);
         OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.x1, outputTensor.xOut, return false);
     }
@@ -148,15 +183,36 @@ static bool CheckShapeDim(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTe
         OP_CHECK_MAX_DIM(inputTensor.gamma, DIM_TWO, return false);
         OP_CHECK_MAX_DIM(outputTensor.xOut, MAX_SUPPORT_DIMS_NUMS, return false);
         OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.x1, outputTensor.xOut, return false);
-    } 
-    if(mode == AddRmsNormACLNN::POST_RMS_NORM_MODE) {
+    }
+    if (mode == AddRmsNormACLNN::POST_RMS_NORM_MODE) {
         OP_CHECK_MAX_DIM(inputTensor.gamma, DIM_TWO, return false);
+    }
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_RET(CheckGammaAndRstdShape(inputTensor, outputTensor, mode), false);
     }
     return true;
 }
 
-static aclnnStatus CheckParams(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor, int64_t& mode)
+static bool CheckAttr(double epsilon)
 {
+    // OP_CHECK 为断言式宏（条件为合法条件，不成立即失败，同本文件 137 行用法），
+    // 与 OP_CHECK_IF（条件为真即失败）语义相反；此处须写合法性条件：
+    // std::isfinite(epsilon) && epsilon >= 0.0，NaN/±Inf/负值全部拒绝（issue #7397）。
+    OP_CHECK(std::isfinite(epsilon) && epsilon >= 0.0,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "The epsilon value must be a finite number greater than or equal to 0, but got %lf.", epsilon),
+             return false);
+    return true;
+}
+
+static aclnnStatus CheckParams(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor, int64_t& mode,
+                               double epsilon)
+{
+    // Regbase kernels always write both outputs; pre/post modes are legacy-only.
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_CHECK_NULL(outputTensor.rstdOut, return ACLNN_ERR_PARAM_NULLPTR);
+        OP_CHECK_NULL(outputTensor.xOut, return ACLNN_ERR_PARAM_NULLPTR);
+    }
     if (outputTensor.xOut != nullptr && outputTensor.rstdOut == nullptr) {
         mode = AddRmsNormACLNN::PRE_RMS_NORM_MODE; // 2个输出，prermsnorm
     } else if (outputTensor.xOut == nullptr && outputTensor.rstdOut == nullptr) {
@@ -171,19 +227,22 @@ static aclnnStatus CheckParams(AddRmsNormInputTensor& inputTensor, AddRmsNormOut
     // 3. 检查输入/输出的shape大小
     CHECK_RET(CheckShapeDim(inputTensor, outputTensor, mode), ACLNN_ERR_PARAM_INVALID);
 
+    // Additional attribute validation applies only to regbase.
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_RET(CheckAttr(epsilon), ACLNN_ERR_PARAM_INVALID);
+    }
+
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus ComputeAddRmsNorm(
-    AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor, double& epsilon,  int64_t& mode,
-    aclOpExecutor* executor)
+aclnnStatus ComputeAddRmsNorm(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor, double& epsilon,
+                              int64_t& mode, aclOpExecutor* executor)
 {
     aclTensor* yComputeOut = nullptr;
     aclTensor* rstdComputeOut = nullptr;
     aclTensor* xComputeOut = nullptr;
 
-    auto AddRmsNormOuts =
-        l0op::AddRmsNorm(inputTensor.x1, inputTensor.x2, inputTensor.gamma, epsilon, mode, executor);
+    auto AddRmsNormOuts = l0op::AddRmsNorm(inputTensor.x1, inputTensor.x2, inputTensor.gamma, epsilon, mode, executor);
     yComputeOut = std::get<IDX_0>(AddRmsNormOuts);
     rstdComputeOut = std::get<IDX_1>(AddRmsNormOuts);
     xComputeOut = std::get<IDX_2>(AddRmsNormOuts);
@@ -209,11 +268,13 @@ aclnnStatus ComputeAddRmsNorm(
 }
 } // namespace AddRmsNormACLNN
 
-
-aclnnStatus aclnnAddRmsNormGetWorkspaceSize(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, double epsilon, aclTensor* yOut,
-    aclTensor* rstdOut, aclTensor* xOut, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnAddRmsNormGetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
+                                            double epsilon, aclTensor* yOut, aclTensor* rstdOut, aclTensor* xOut,
+                                            uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_CHECK_COMM_INPUT(workspaceSize, executor);
+    }
     OP_LOGD("Enter aclnnAddRmsNormGetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAddRmsNorm, DFX_IN(x1, x2, gamma, epsilon), DFX_OUT(yOut, rstdOut, xOut));
 
@@ -221,22 +282,25 @@ aclnnStatus aclnnAddRmsNormGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    // 支持空tensor
-    bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty();
-    if (anyEmptyTensor) {
-        OP_LOGW("Got empty tensor in aclnnAddRmsNorm!");
-        *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
-
     // 参数检查
     AddRmsNormACLNN::AddRmsNormInputTensor inputTensorOri = {x1, x2, gamma};
     AddRmsNormACLNN::AddRmsNormOutputTensor outputTensor = {yOut, rstdOut, xOut};
 
     int64_t mode = AddRmsNormACLNN::ADD_RMS_NORM_MODE; // 0为addrmsnorm，1为preRmsNorm, 2为postRmsNorm
-    auto ret = CheckParams(inputTensorOri, outputTensor, mode);
+    auto ret = CheckParams(inputTensorOri, outputTensor, mode, epsilon);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 支持空tensor
+    bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty();
+    // 950 归约轴为空时 rstd 仍有 A 个元素，必须进入 L0/kernel 由空归约兜底模板写出 NaN。
+    bool isRegbaseReduceEmpty = mode == AddRmsNormACLNN::ADD_RMS_NORM_MODE && Ops::NN::AclnnUtil::IsRegbase() &&
+                                gamma->IsEmpty() && !outputTensor.rstdOut->IsEmpty();
+    if (anyEmptyTensor && !isRegbaseReduceEmpty) {
+        OP_LOGW("Got empty tensor in aclnnAddRmsNorm!");
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
 
     // 固定写法，将输入转换成连续的tensor，可选输入不做判空校验
     auto x1Cont = l0op::Contiguous(x1, uniqueExecutor.get());

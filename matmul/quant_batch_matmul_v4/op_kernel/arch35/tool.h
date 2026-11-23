@@ -38,8 +38,11 @@ using AscendC::ToFloat;
 using AscendC::WaitFlag;
 
 namespace QuantBatchMatmulV4 {
+constexpr int32_t IDX_0 = 0;
+constexpr int64_t ONE_BLK_ELEM_B4 = 64;
 constexpr uint64_t SYNC_MODE0 = 0;
 constexpr uint64_t SYNC_MODE2 = 2;
+constexpr uint64_t SYNC_MODE4 = 4;
 constexpr uint64_t SYNC_AIV_ONLY_ALL_FLAG = 6;
 constexpr uint64_t SYNC_AIC_ONLY_ALL_FLAG = 7;
 constexpr uint64_t SYNC_AIV_AIC_FLAG = 8;
@@ -58,37 +61,47 @@ constexpr uint32_t FP16_BLOCK_SIZE = 16;
 constexpr uint32_t FLOAT_DATA_BENCHMARK = 256;
 constexpr uint32_t HALF_DATA_BENCHMARK = 512;
 constexpr uint32_t INT8_DATA_BENCHMARK = 1024;
-constexpr uint32_t INT4_DATA_BENCK_MARK = 2048;
+constexpr uint32_t INT4_DATA_BENCHMARK = 2048;
 
 // vector指令一个repeat最多处理256B，包含8个Block，repeat_stride最大为8
 constexpr uint32_t VEC_REPEAT_MAX_STRIDE = 8;
 
-template <typename T> __aicore__ inline T CeilAlign(T a, T b)
+template <typename T>
+__aicore__ inline T CeilAlign(T a, T b)
 {
     ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return (a + b - 1) / b * b;
 }
 
-template <typename T> __aicore__ inline T CeilDiv(T a, T b)
+template <typename T>
+__aicore__ inline T CeilDiv(T a, T b)
 {
     ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return (a + b - 1) / b;
 }
 
-template <typename T> __aicore__ inline T FloorDiv(T a, T b)
+template <typename T>
+__aicore__ inline T FloorDiv(T a, T b)
 {
     ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });
     return a / b;
 }
 
-template <typename T> __aicore__ inline T Min(T a, T b)
+template <typename T>
+__aicore__ inline T Min(T a, T b)
 {
     return a < b ? a : b;
 }
 
 template <typename T>
-__aicore__ inline void DataCopyPad2D(const LocalTensor<T> &dst, const GlobalTensor<T> &src, uint32_t dim1,
-    uint32_t dim0, uint32_t fullDim0)
+__aicore__ inline T Max(T a, T b)
+{
+    return a > b ? a : b;
+}
+
+template <typename T>
+__aicore__ inline void DataCopyPad2D(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint32_t dim1,
+                                     uint32_t dim0, uint32_t fullDim0)
 {
     DataCopyExtParams params;
     params.blockCount = dim1;
@@ -105,8 +118,8 @@ __aicore__ inline void DataCopyPad2D(const LocalTensor<T> &dst, const GlobalTens
 }
 
 template <typename T>
-__aicore__ inline void DataCopyPad2D(const LocalTensor<T> &dst, const GlobalTensor<T> &src, uint32_t blockCount,
-    uint32_t blockLen, uint32_t dstInnerLength, uint32_t srcInnerLength)
+__aicore__ inline void DataCopyPad2D(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint32_t blockCount,
+                                     uint32_t blockLen, uint32_t dstInnerLength, uint32_t srcInnerLength)
 {
 #if defined(__CCE_KT_TEST__)
     ASCENDC_ASSERT(dstInnerLength >= blockLen, {
@@ -128,8 +141,8 @@ __aicore__ inline void DataCopyPad2D(const LocalTensor<T> &dst, const GlobalTens
 }
 
 template <typename T>
-__aicore__ inline void DataCopyPad2D(const GlobalTensor<T> &dst, const LocalTensor<T> &src, uint32_t dim1,
-    uint32_t dim0, uint32_t dstFullDim0)
+__aicore__ inline void DataCopyPad2D(const GlobalTensor<T>& dst, const LocalTensor<T>& src, uint32_t dim1,
+                                     uint32_t dim0, uint32_t dstFullDim0)
 {
     DataCopyExtParams params;
     params.blockCount = dim1;
@@ -147,7 +160,7 @@ __aicore__ inline void DataCopyPad2D(const GlobalTensor<T> &dst, const LocalTens
 
 template <typename T>
 __aicore__ inline void DataCopyPad2D(const GlobalTensor<T> dst, const LocalTensor<T> src, uint32_t dim1, uint32_t dim0,
-    uint32_t srcFullDim0, uint32_t dstFullDim0)
+                                     uint32_t srcFullDim0, uint32_t dstFullDim0)
 {
     DataCopyExtParams params;
     params.blockCount = dim1;
@@ -184,7 +197,8 @@ __aicore__ inline void InitAtomicAddr(const GlobalTensor<T> dst, uint64_t initTo
     }
 }
 
-template <HardEvent event> class SyncProcessor {
+template <HardEvent event>
+class SyncProcessor {
 public:
     __aicore__ inline SyncProcessor() {}
     TEventID eventIds_[DOUBLE_BUFFER_NUM];
@@ -203,10 +217,7 @@ public:
         }
     };
 
-    __aicore__ uint64_t GetBufferId()
-    {
-        return setTaskId_ % doubleBufferNum_;
-    }
+    __aicore__ uint64_t GetBufferId() { return setTaskId_ % doubleBufferNum_; }
 
     __aicore__ inline void ReleaseTensor()
     {
@@ -224,7 +235,7 @@ public:
         waitTaskId_++;
     };
 
-    __aicore__ inline void Destory()
+    __aicore__ inline void Destroy()
     {
         for (; waitTaskId_ < setTaskId_; waitTaskId_++) {
             WaitFlag<event>(eventIds_[waitTaskId_ & (doubleBufferNum_ - 1)]);
@@ -237,5 +248,4 @@ public:
         waitTaskId_ = 0;
     };
 };
-}
-
+} // namespace QuantBatchMatmulV4

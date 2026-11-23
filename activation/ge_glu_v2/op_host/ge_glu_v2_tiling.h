@@ -34,6 +34,7 @@ TILING_DATA_FIELD_DEF(int64_t, tilingKey);
 TILING_DATA_FIELD_DEF(int64_t, activateLeft);
 TILING_DATA_FIELD_DEF(int64_t, ny);
 TILING_DATA_FIELD_DEF(int64_t, approximate);
+TILING_DATA_FIELD_DEF(int64_t, bufSize);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(GeGluV2, GeGluV2TilingData)
@@ -59,8 +60,7 @@ struct TilingParam {
     bool isRegbase = false;
 };
 
-enum class GeGluV2TilingKey : int64_t
-{
+enum class GeGluV2TilingKey : int64_t {
     TILINGKEY_101 = 101,
     TILINGKEY_102 = 102,
     TILINGKEY_103 = 103,

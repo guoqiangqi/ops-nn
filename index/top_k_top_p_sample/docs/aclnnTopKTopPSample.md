@@ -2,22 +2,32 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    ×  |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×   |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：
   根据输入词频logits、topK/topP采样参数、随机采样权重分布q，进行topK-topP-sample采样计算，输出每个batch的最大词频logitsSelectIdx，以及topK-topP采样后的词频分布logitsTopKPSelect。
 
-  算子包含三个可单独使能，但上下游处理关系保持不变的采样算法（从原始输入到最终输出）：TopK采样、TopP采样、指数采样（本文档中Sample所指）。它们可以构成八种计算场景。如下表所示：
-  
+  算子包含三个可单独开启，但上下游处理关系保持不变的采样算法（从原始输入到最终输出）：TopK采样、TopP采样、指数采样（本文档中Sample所指）。它们可以构成八种计算场景。如下表所示：
+
   | 计算场景 | TopK采样 | TopP采样 | 指数分布采样 |备注|
   | :-------:| :------:|:-------:|:-------:|:-------:|
   |Softmax-Argmax采样|×|×|×|对输入logits按每个batch，取SoftMax后取最大结果|
@@ -37,7 +47,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   TopK采样
 
   1. 按分段长度v采用分段topk归并排序，用{s-1}块的topK对当前{s}块的输入进行预筛选，渐进更新单batch的topK，减少冗余数据和计算。
-  2. topK[batch]对应当前batch采样的k值，有效范围为1≤topK[batch]≤min(voc_size[batch], 1024)，如果top[k]超出有效范围，则视为跳过当前batch的topK采样阶段，也同样会则跳过当前batch的排序，将输入logits[batch]直接传入下一模块。
+  2. topK[batch]对应当前batch采样的k值，有效范围为1≤topK[batch]≤min(voc_size[batch], 1024)，如果top[K]超出有效范围，则视为跳过当前batch的topK采样阶段，也同样会跳过当前batch的排序，将输入logits[batch]直接传入下一模块。
 
   * 对当前batch分割为若干子段，滚动计算topKValue[b]：
 
@@ -78,10 +88,10 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   \end{cases}
   $$
 
-  * 通过softmax将经过topK过滤后的logits按最后一轴转换为概率分布
+  * 通过safe\_softmax将经过topK过滤后的logits按最后一轴转换为概率分布
 
   $$
-  probsValue[b]=sortedValue[b].softmax (dim=-1)
+  probsValue[b]=sortedValue[b].safe\_softmax (dim=-1)
   $$
 
   * 按最后一轴计算累积概率（从最小的概率开始累加）
@@ -101,7 +111,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   * 如果topK采样被跳过，则先对输入logits[b]进行softmax处理：
 
   $$
-  logitsValue[b] = logits[b].softmax(dim=-1)
+  logitsValue[b] = logits[b].safe\_softmax(dim=-1)
   $$
 
   * 尝试使用topKGuess，对logits进行滚动排序，获取计算topP的mask：
@@ -148,7 +158,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   * 对`logitsSort`进行指数分布采样：
 
     $$
-    probs = softmax(logitsSort)
+    probs = safe\_softmax(logitsSort)
     $$
 
     $$
@@ -165,7 +175,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用`aclnnTopKTopPSampleGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnTopKTopPSample`接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnTopKTopPSampleGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnTopKTopPSample`接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnTopKTopPSampleGetWorkspaceSize(
@@ -221,7 +231,7 @@ aclnnStatus aclnnTopKTopPSample(
       <tr>
         <td>logits</td>
         <td>输入</td>
-        <td>表示待采样的输入词频，词频索引固定为最后一维, 对应公式`logits`。</td>
+        <td>表示待采样的输入词频，词频索引固定为最后一维,对应公式`logits`。</td>
         <td><ul><li>不支持空tensor。</li></ul></td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
@@ -305,7 +315,7 @@ aclnnStatus aclnnTopKTopPSample(
         <td><ul><li>不支持空Tensor。</li><li>shape需要与`logits`前n-1维一致。</li></ul></td>
         <td>FLOAT32</td>
         <td>ND</td>
-        <td>1</td>
+        <td>2</td>
         <td>√</td>
       </tr>
       <tr>
@@ -333,8 +343,8 @@ aclnnStatus aclnnTopKTopPSample(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1155px"><colgroup>
@@ -411,12 +421,13 @@ aclnnStatus aclnnTopKTopPSample(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
   - aclnnTopKTopPSample默认确定性实现。
+- 对于logits，它的元素应确保通过$exp(*)$运算后，对应结果不小于FLOAT32的最小有效值，否则对应的Safe_softmax结果将为0，可能继而导致算子的非预期输出。
 - 对于所有采样参数，它们的尺寸必须满足，batch>0，0<vocSize<=2^20。
 - topK和topP只接受非负值作为合法输入；传入0和负数不会跳过相应batch的采样，反而会引起预期之外的错误。
 - logits、q、logitsTopKPselect的尺寸和维度必须完全一致。
@@ -428,7 +439,7 @@ aclnnStatus aclnnTopKTopPSample(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```Cpp
   #include <iostream>
@@ -491,7 +502,7 @@ aclnnStatus aclnnTopKTopPSample(
   }
 
   int main() {
-      // 1. （固定写法）device/stream初始化，参考acl API
+      // 1.（固定写法）device/stream初始化，参考acl API
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;
@@ -515,7 +526,7 @@ aclnnStatus aclnnTopKTopPSample(
       aclTensor* topK = nullptr;
       aclTensor* topP = nullptr;
       aclTensor* q = nullptr;
-      aclTensor* logitsSelectedIdx = nullptr;
+      aclTensor* logitsSelectIdx = nullptr;
       aclTensor* logitsTopKPSelect = nullptr;
       std::vector<int16_t> logitsHostData(48 * 131072, 1);
       std::vector<int32_t> topKHostData(48, 128);
@@ -541,17 +552,17 @@ aclnnStatus aclnnTopKTopPSample(
       ret = CreateAclTensor(qHostData, logitsShape, &qDeviceAddr, aclDataType::ACL_FLOAT, &q);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建logitsSelected aclTensor
-      ret = CreateAclTensor(logitsSelectedIdxHostData, topKPShape, &logitsSelectedIdxDeviceAddr, aclDataType::ACL_INT64, &logitsSelectedIdx);
+      ret = CreateAclTensor(logitsSelectedIdxHostData, topKPShape, &logitsSelectedIdxDeviceAddr, aclDataType::ACL_INT64, &logitsSelectIdx);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建logitsTopKPSelect aclTensor
       ret = CreateAclTensor(logitsTopKPSelectHostData, logitsShape, &logitsTopKPSelectDeviceAddr, aclDataType::ACL_FLOAT, &logitsTopKPSelect);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       // 调用aclnnTopKTopPSample第一段接口
-      ret = aclnnTopKTopPSampleGetWorkspaceSize(logits, topK, topP, q, eps, isNeedLogits, topKGuess, logitsSelectedIdx, logitsTopKPSelect, &workspaceSize, &executor);
+      ret = aclnnTopKTopPSampleGetWorkspaceSize(logits, topK, topP, q, eps, isNeedLogits, topKGuess, logitsSelectIdx, logitsTopKPSelect, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTopKTopPSampleGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
       void* workspaceAddr = nullptr;
@@ -563,18 +574,18 @@ aclnnStatus aclnnTopKTopPSample(
       ret = aclnnTopKTopPSample(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTopKTopPSample failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(topKPShape);
-      std::vector<float> resultData(size, 0);
+      std::vector<int64_t> resultData(size, 0);
       ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), logitsSelectedIdxDeviceAddr,
                           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
       for (int64_t i = 0; i < size; i++) {
-          LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
+          LOG_PRINT("result[%ld] is: %lld\n", i, static_cast<long long>(resultData[i]));
       }
 
       // 6. 释放aclTensor，需要根据具体API的接口定义修改
@@ -582,7 +593,7 @@ aclnnStatus aclnnTopKTopPSample(
       aclDestroyTensor(topK);
       aclDestroyTensor(topP);
       aclDestroyTensor(q);
-      aclDestroyTensor(logitsSelectedIdx);
+      aclDestroyTensor(logitsSelectIdx);
       aclDestroyTensor(logitsTopKPSelect);
       // 7. 释放Device资源，需要根据具体API的接口定义修改
       aclrtFree(logitsDeviceAddr);

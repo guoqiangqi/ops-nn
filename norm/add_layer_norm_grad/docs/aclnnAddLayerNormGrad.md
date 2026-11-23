@@ -1,21 +1,29 @@
 # aclnnAddLayerNormGrad
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_layer_norm_grad)
-
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：LayerNorm是一种归一化方法，可以将网络层输入数据归一化到[0, 1]之间。LayerNormGrad算子是深度学习中用于反向传播阶段的一个关键算子，主要用于计算LayerNorm操作的梯度。AddLayerNormGrad算子是将Add和LayerNormGrad融合起来，减少搬入搬出操作。
+- 接口功能：LayerNorm是一种归一化方法，可以将网络层输入数据归一化为均值为0、方差为1的分布。LayerNormGrad算子是深度学习中用于反向传播阶段的一个关键算子，主要用于计算LayerNorm操作的梯度。AddLayerNormGrad算子是将Add和LayerNormGrad融合起来，减少搬入搬出操作。
 
 - 计算公式：
 
@@ -26,15 +34,15 @@
     $$
 
     $$
-    \operatorname{LayerNorm}(x)=\frac{x_i−\operatorname{E}(x)}{\sqrt{\operatorname{Var}(x)+ eps}}*gamma + beta
+    \operatorname{LayerNorm}(x_i)=\frac{x_i−\operatorname{E}(x)}{\sqrt{\operatorname{Var}(x)+ eps}}*gamma + beta
     $$
 
     $$
-    其中\operatorname{E}(x_i)=\frac{1}{D}\sum_{1}^{D}{x_i}
+    其中\operatorname{E}(x)=\frac{1}{D}\sum_{1}^{D}{x_i}
     $$
 
     $$
-    \operatorname{Var}(x_i)=\frac{1}{D}\sum_{1}^{D}{(x_i-\operatorname{E}(x))^2}
+    \operatorname{Var}(x)=\frac{1}{D}\sum_{1}^{D}{(x_i-\operatorname{E}(x))^2}
     $$
 
   - 反向公式：
@@ -44,7 +52,7 @@
     $$
 
     $$
-    dxOut = \sum_{j}{inputdy_i * gamma_j * \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}} + dsumOptional
+    dxOut = \sum_{i}{inputdy_i * gamma_i * \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}} + dsumOptional
     $$
 
     $$
@@ -72,7 +80,7 @@
     - $\frac{{\rm d}\hat{x_j}}{{\rm d}x_i}$：
 
       $$
-      \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}=(\delta_{ij} - \frac{{\rm d}\operatorname{E}(x)}{{\rm d}  x_i}) * \frac{1}{\sqrt{\operatorname{Var}(x_i)}}-\frac{1}{\operatorname{Var}(x_i)}  (x_j-\operatorname{E}(x))\frac{\rm d \operatorname{Var}(x_i)}{\rm dx}
+      \frac{{\rm d}\hat{x_j}}{{\rm d}x_i}=(\delta_{ij} - \frac{{\rm d}\operatorname{E}(x)}{{\rm d}  x_i}) * \frac{1}{\sqrt{\operatorname{Var}(x)}}-\frac{1}{\operatorname{Var}(x)}  (x_j-\operatorname{E}(x))\frac{\rm d \operatorname{Var}(x)}{\rm dx}
       $$
 
       其中，当i=j时，$\delta_{ij}$=1；当i!=j时，$\delta_{ij}$=0。
@@ -85,21 +93,21 @@
 
       其中，D为x中参加均值计算的数量。
 
-    - $\frac{\rm d \operatorname{Var}(x_i)}{\rm dx}$：
+    - $\frac{\rm d \operatorname{Var}(x)}{\rm dx}$：
 
       $$
-      \frac{\rm d \operatorname{Var}(x_i)}{\rm dx}=\frac{1}{D}\frac{1}{\sqrt{\operatorname{Var}  (x_i)}}(x_i-\operatorname{E}(x))
+      \frac{\rm d \operatorname{Var}(x)}{\rm dx}=\frac{1}{D}\frac{1}{\sqrt{\operatorname{Var} (x)}}(x_i-\operatorname{E}(x))
       $$
 
     - 化简后的$dxOut$：
 
       $$
-      dxOut = rstd * ({inputdy_i * gamma_j} - \frac{1}{D} * (\sum_{j}{inputdy_i * gamma_j} + \hat      {x_j} * \sum_{j}{inputdy_i * gamma_j * \hat{x_j}})) + dsumOptional
+      dxOut = rstd * ({inputdy_i * gamma_j} - \frac{1}{D} * (\sum_{j}{inputdy_i * gamma_j} + \hat {x_j} * \sum_{j}{inputdy_i * gamma_j * \hat{x_j}})) + dsumOptional
       $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnAddLayerNormGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAddLayerNormGrad”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnAddLayerNormGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnAddLayerNormGrad”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnAddLayerNormGradGetWorkspaceSize(
@@ -185,7 +193,7 @@ aclnnStatus aclnnAddLayerNormGrad(
       <td>rstd（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向输入x1、x2之和的标准差的倒数。对应公式中的`rstd`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与`dy`满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>（前几维的维度和`dy`前几维的维度相同，前几维指`dy`的维度减去`gamma`的维度，表示不需要norm的维度）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需要与`dy`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和`dy`前几维的维度相同，前几维指`dy`的维度减去`gamma`的维度，表示不需要norm的维度）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -195,7 +203,7 @@ aclnnStatus aclnnAddLayerNormGrad(
       <td>mean（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向输入x1、x2之和的均值。对应公式中的`E(x)`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与`dy`满足<a href="../../../docs/zh/context/broadcast关系.md">broadcast关系</a>（前几维的维度和`dy`前几维的维度相同，前几维指`dy`的维度减去`gamma`的维度，表示不需要norm的维度）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需要与`dy`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和`dy`前几维的维度相同，前几维指`dy`的维度减去`gamma`的维度，表示不需要norm的维度）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -214,7 +222,7 @@ aclnnStatus aclnnAddLayerNormGrad(
     <tr>
       <td>dsumOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入，表示额外的反向梯度累加输入。对应公式中的`dsumOptional`。</td>
+      <td>可选输入，表示额外的反向梯度累加输入。对应公式中的`dsumOptional`，可传入nullptr；非空时shape需与`dy`一致。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape、数据类型与`dy`的shape、数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -274,12 +282,14 @@ aclnnStatus aclnnAddLayerNormGrad(
   </tbody>
   </table>
 
-  - <term>Atlas 推理系列产品</term>：参数`dy`、`x1`、`x2`、`gamma`、`dsumOptional`、`dxOut`的数据类型不支持BFLOAT16。
+  <!-- npu="310p" id7 -->
+  - <term>Atlas推理系列产品</term>：参数`dy`、`x1`、`x2`、`gamma`、`dsumOptional`、`dxOut`的数据类型不支持BFLOAT16。
+  <!-- end id7 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -301,9 +311,14 @@ aclnnStatus aclnnAddLayerNormGrad(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>必选输入或必选输出的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>tiling计算失败，包括输入或输出的shape不满足上述约束。</td>
     </tr>
   </tbody></table>
 
@@ -348,14 +363,19 @@ aclnnStatus aclnnAddLayerNormGrad(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - **功能维度**
   - 数据类型支持
-    - <term>Atlas 推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16。
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16、BFLOAT16。
+
+    <!-- npu="310p" id8 -->
+    - <term>Atlas推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16。
+    <!-- end id8 -->
+    <!-- npu="A3,910b" id9 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16、BFLOAT16。
+    <!-- end id9 -->
     - rstd、mean、dgammaOut、dbetaOut支持：FLOAT32。
   - 数据格式支持：ND。
 - **未支持类型说明**
@@ -366,11 +386,11 @@ aclnnStatus aclnnAddLayerNormGrad(
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。
 - 确定性计算：
-  - aclnnAddLayerNormGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnAddLayerNormGrad默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -478,15 +498,15 @@ int main()
     aclTensor* outputpdgamma = nullptr;
     aclTensor* outputpdbeta = nullptr;
     std::vector<float> dyHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-    std::vector<int32_t> x1HostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-    std::vector<int32_t> x2HostData = {2, 2, 2, 4, 4, 4, 6, 6, 6, 8, 8, 8};
-    std::vector<int32_t> rstdHostData = {0, 1, 2};
-    std::vector<int32_t> meanHostData = {0, 1, 2};
-    std::vector<int32_t> gammaHostData = {0, 1, 2, 3};
-    std::vector<int32_t> dsumOptionalHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-    std::vector<int32_t> outputpdxHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-    std::vector<int32_t> outputpdgammaHostData = {0, 1, 2, 3};
-    std::vector<int32_t> outputpdbetaHostData = {0, 1, 2, 3};
+    std::vector<float> x1HostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<float> x2HostData = {2, 2, 2, 4, 4, 4, 6, 6, 6, 8, 8, 8};
+    std::vector<float> rstdHostData = {0, 1, 2};
+    std::vector<float> meanHostData = {0, 1, 2};
+    std::vector<float> gammaHostData = {0, 1, 2, 3};
+    std::vector<float> dsumOptionalHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<float> outputpdxHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<float> outputpdgammaHostData = {0, 1, 2, 3};
+    std::vector<float> outputpdbetaHostData = {0, 1, 2, 3};
 
     // 创建self aclTensor
     ret = CreateAclTensor(dyHostData, dyShape, &dyDeviceAddr, aclDataType::ACL_FLOAT, &dy);

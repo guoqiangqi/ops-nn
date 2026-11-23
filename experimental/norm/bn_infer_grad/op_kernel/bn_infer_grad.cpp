@@ -14,8 +14,8 @@
  */
 
 /*!
- * \file bn_infer_grad_arch32.cpp
- * \brief BnInferGrad Kernel 入口（arch32 架构）
+ * \file bn_infer_grad_arch22.cpp
+ * \brief BnInferGrad Kernel 入口（arch22 架构）
  *
  * 模板参数说明（与 bn_infer_grad_tiling_key.h 中 ASCENDC_TPL_ARGS_DECL 定义对应）：
  *   - D_T_X: 数据类型，由 ASCENDC_TPL_DATATYPE_DECL 定义
@@ -25,8 +25,8 @@
 #include "common/bn_infer_grad.h"
 
 template <typename D_T_X, int SCH_MODE>
-__global__ __aicore__ void bn_infer_grad(GM_ADDR grads, GM_ADDR scale,
-    GM_ADDR batch_variance, GM_ADDR x_backprop, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void bn_infer_grad(GM_ADDR grads, GM_ADDR scale, GM_ADDR batch_variance, GM_ADDR x_backprop,
+                                         GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(BnInferGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(BnInferGradTilingData, tilingData, tiling);

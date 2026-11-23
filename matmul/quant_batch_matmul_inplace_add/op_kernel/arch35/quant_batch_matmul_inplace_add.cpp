@@ -19,70 +19,97 @@
 #endif
 #include "quant_batch_matmul_inplace_add_tiling_data.h"
 #include "quant_batch_matmul_inplace_add_tiling_key.h"
-#include "qbmmia_mx_basic_api_cmct.h"
-#include "qbmmia_cube_basic_api_cmct.h"
 
-using namespace AscendC;
-using namespace matmul;
+#if defined(DT_HIFLOAT4)
+#define QBMMIA_IS_HIF4 (ORIG_DTYPE_X1 == DT_HIFLOAT4 && ORIG_DTYPE_X2 == DT_HIFLOAT4)
+#else
+#define QBMMIA_IS_HIF4 false
+#endif
 
-#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2)
-#define QBMMIA_IS_MX \
-    ((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2) && \
-     (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2))
-#define QBMMIA_IS_HIF8 (ORIG_DTYPE_X1 == DT_HIFLOAT8 && ORIG_DTYPE_X2 == DT_HIFLOAT8)
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_X2_SCALE) && defined(DT_FLOAT8_E4M3FN) && \
+    defined(DT_FLOAT8_E5M2) && defined(DT_FLOAT4_E2M1) && defined(DT_FLOAT8_E8M0)
+#define QBMMIA_IS_MX                                                              \
+    (ORIG_DTYPE_X2_SCALE == DT_FLOAT8_E8M0 &&                                     \
+     (((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2) &&  \
+       (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2)) || \
+      (ORIG_DTYPE_X1 == DT_FLOAT4_E2M1 && ORIG_DTYPE_X2 == DT_FLOAT4_E2M1)))
 #else
 #define QBMMIA_IS_MX false
+#endif
+
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_HIFLOAT8)
+#define QBMMIA_IS_HIF8 (ORIG_DTYPE_X1 == DT_HIFLOAT8 && ORIG_DTYPE_X2 == DT_HIFLOAT8)
+#else
 #define QBMMIA_IS_HIF8 false
 #endif
 
-#define QBMMIA_MX_DISPATCH(aLayout, bLayout, fullLoadMode)                                                           \
-    QbmmiaMxBasicApiKernel<                                                                                          \
-        DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, Cmct::Gemm::layout::RowMajorAlign, fullLoadMode>(            \
-        x1, x2, x2_scale, x1_scale, y, &tilingData)
+#include "tensor_api/tensor.h"
+#if QBMMIA_IS_HIF8
+#include "qbmmia_cube_without_batch_tensor_api_blaze.h"
+#endif
+#if QBMMIA_IS_MX || QBMMIA_IS_HIF4
+#include "qbmmia_mx_without_batch_tensor_api_blaze.h"
+#endif
 
-#define QBMMIA_CUBE_DISPATCH(aLayout, bLayout, fullLoadMode)                                                         \
-    QbmmiaCubeBasicApiKernel<                                                                                        \
-        DTYPE_X1, DTYPE_X2, float, DTYPE_Y, float, aLayout, bLayout, Cmct::Gemm::layout::RowMajorAlign,             \
-        fullLoadMode>(x1, x2, x2_scale, x1_scale, y, &tilingData)
+using namespace AscendC;
 
-#define QBMMIA_LAYOUT_DISPATCH(dispatchMacro, fullLoadMode)                                                          \
-    do {                                                                                                             \
+#if QBMMIA_IS_MX || QBMMIA_IS_HIF4
+#define QBMMIA_MX_WITHOUT_BATCH_DISPATCH(aLayout, bLayout, fullLoadMode)                                           \
+    QbmmiaMxWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, asc::te::nd_ext_layout_ptn, \
+                                        fullLoadMode, usePingpong>(x1, x2, x2_scale, x1_scale, y, &tilingData)
+
+#define QBMMIA_MX_WITHOUT_BATCH_LAYOUT_DISPATCH(fullLoadMode)                                                       \
+    do {                                                                                                            \
         if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {                                                         \
-            dispatchMacro(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, fullLoadMode);                \
+            QBMMIA_MX_WITHOUT_BATCH_DISPATCH(asc::te::nd_ext_layout_ptn, asc::te::nd_ext_layout_ptn, fullLoadMode); \
         } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {                                                  \
-            dispatchMacro(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor, fullLoadMode);             \
+            QBMMIA_MX_WITHOUT_BATCH_DISPATCH(asc::te::nd_ext_layout_ptn, asc::te::dn_ext_layout_ptn, fullLoadMode); \
         } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {                                                  \
-            dispatchMacro(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, fullLoadMode);             \
+            QBMMIA_MX_WITHOUT_BATCH_DISPATCH(asc::te::dn_ext_layout_ptn, asc::te::nd_ext_layout_ptn, fullLoadMode); \
         } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {                                                  \
-            dispatchMacro(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor, fullLoadMode);          \
-        }                                                                                                            \
+            QBMMIA_MX_WITHOUT_BATCH_DISPATCH(asc::te::dn_ext_layout_ptn, asc::te::dn_ext_layout_ptn, fullLoadMode); \
+        }                                                                                                           \
     } while (0)
+#endif
+
+#if QBMMIA_IS_HIF8
+#define QBMMIA_CUBE_WITHOUT_BATCH_LAYOUT_DISPATCH(fullLoadMode)                                              \
+    do {                                                                                                     \
+        if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {                                                  \
+            QbmmiaCubeWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, asc::te::dn_ext_layout_ptn,   \
+                                                  asc::te::nd_ext_layout_ptn, asc::te::nd_ext_layout_ptn,    \
+                                                  fullLoadMode>(x1, x2, x2_scale, x1_scale, y, &tilingData); \
+        }                                                                                                    \
+    } while (0)
+#endif
 
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_KERNEL_TYPE>
-__global__ __aicore__ void quant_batch_matmul_inplace_add(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR x2_scale, GM_ADDR yIn, GM_ADDR x1_scale, GM_ADDR y, GM_ADDR workspace,
-    GM_ADDR tiling)
+__global__ __aicore__ void quant_batch_matmul_inplace_add(GM_ADDR x1, GM_ADDR x2, GM_ADDR x2_scale, GM_ADDR yIn,
+                                                          GM_ADDR x1_scale, GM_ADDR y, GM_ADDR workspace,
+                                                          GM_ADDR tiling)
 {
-    TPipe tPipe;
-    REGISTER_TILING_DEFAULT(QMMIA::QuantBatchMatmulInplaceAddTilingData);
-    GET_TILING_DATA(tilingData, tiling);
-#if QBMMIA_IS_MX
-    if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
-        QBMMIA_LAYOUT_DISPATCH(QBMMIA_MX_DISPATCH, 0);
-    } else if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
-        QBMMIA_LAYOUT_DISPATCH(QBMMIA_MX_DISPATCH, 1);
+    AscendC::InitSocState();
+    REGISTER_NONE_TILING;
+#if QBMMIA_IS_MX || QBMMIA_IS_HIF8 || QBMMIA_IS_HIF4
+    constexpr bool usePingpong = TPL_KERNEL_TYPE == TPL_MX_L0C_PINGPONG ||
+                                 TPL_KERNEL_TYPE == TPL_MX_L0C_PINGPONG_A_FULL_LOAD;
+    if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH ||
+                  TPL_KERNEL_TYPE == TPL_MX_L0C_PINGPONG) {
+        GET_TILING_DATA_WITH_STRUCT(QMMIA::QbmmiaWithoutBatchTilingData, tilingData, tiling);
+#if QBMMIA_IS_MX || QBMMIA_IS_HIF4
+        QBMMIA_MX_WITHOUT_BATCH_LAYOUT_DISPATCH(0);
+#else
+        QBMMIA_CUBE_WITHOUT_BATCH_LAYOUT_DISPATCH(0);
+#endif
+    } else if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH ||
+                         TPL_KERNEL_TYPE == TPL_MX_L0C_PINGPONG_A_FULL_LOAD) {
+        GET_TILING_DATA_WITH_STRUCT(QMMIA::QbmmiaWithoutBatchTilingData, tilingData, tiling);
+#if QBMMIA_IS_MX || QBMMIA_IS_HIF4
+        QBMMIA_MX_WITHOUT_BATCH_LAYOUT_DISPATCH(Blaze::Gemm::A_FULL_LOAD_MODE);
+#else
+        QBMMIA_CUBE_WITHOUT_BATCH_LAYOUT_DISPATCH(Blaze::Gemm::A_FULL_LOAD_MODE);
+#endif
     }
 #endif
-#if QBMMIA_IS_HIF8
-    if constexpr (TPL_KERNEL_TYPE == TPL_CUBE_FIXPIPE_DEFAULT_LOAD_WITH_MMAPI) {
-        if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-            QBMMIA_CUBE_DISPATCH(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, 0);
-        }
-    } else if constexpr (TPL_KERNEL_TYPE == TPL_CUBE_FIXPIPE_A_FULL_LOAD_WITH_MMAPI) {
-        if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
-            QBMMIA_CUBE_DISPATCH(
-                Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::A_FULL_LOAD_MODE);
-        }
-    }
-#endif
+    AscendC::PipeBarrier<PIPE_ALL>();
 }

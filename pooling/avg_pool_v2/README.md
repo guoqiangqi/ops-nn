@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Ascend 950PR/Ascend 950DT|√|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
-|Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
+|Ascend 950PR&950DT系列产品|√|
+|Atlas A3系列产品|√|
+|Atlas A2系列产品|√|
 |Atlas 200I/500 A2推理产品|×|
-|Atlas 推理系列产品|√|
-|Atlas 训练系列产品|√|
+|Atlas推理系列产品|√|
+|Atlas训练系列产品|√|
 
 ## 功能说明
 
@@ -17,12 +17,14 @@
 - 计算公式：
   输入input（$N,C,H,W$）、输出out（$N,C,H_{out},W_{out}$）和池化步长（$strides$）、池化窗口大小($kH,kW$)的关系是
 
+  设`pads=[pad_top,pad_bottom,pad_left,pad_right]`，则
+
   $$
-  H_{out}=\lfloor \frac{H_{in}+2*paddings[0]-kH}{strides[0]}+1 \rfloor
+  H_{out}=\lfloor \frac{H_{in}+pad_{top}+pad_{bottom}-kH}{strides[0]}+1 \rfloor
   $$
 
   $$
-  W_{out}=\lfloor \frac{W_{in}+2*paddings[1]-kW}{strides[1]}+1 \rfloor
+  W_{out}=\lfloor \frac{W_{in}+pad_{left}+pad_{right}-kW}{strides[1]}+1 \rfloor
   $$
 
   $$
@@ -85,7 +87,7 @@
     <tr>
       <td>pads</td>
       <td>可选属性</td>
-      <td>表示在输入的D、H 方向上pads补0的层数，公式中的`padding`。</td>
+      <td>表示在输入的D、H方向上pads补0的层数，公式中的`padding`。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -134,4 +136,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
+| 图模式接口 | [test_geir_avg_pool_v2](examples/arch35/test_geir_avg_pool_v2.cpp) | 通过IR [AvgPool](./op_graph/avg_pool_v2_proto.h)构图方式调用AvgPoolV2算子。 |
 | aclnn接口  | [test_aclnn_avgpool2d.cpp](../avg_pool3_d/examples/test_aclnn_avgpool2d.cpp) | 通过[aclnnAvgPool2d](../../pooling/avg_pool3_d/docs/aclnnAvgPool2d.md)接口方式调用AvgPoolV2算子。

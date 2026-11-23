@@ -1,10 +1,10 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -33,22 +33,15 @@
 using namespace std;
 using namespace ge;
 
-class ReverseSequenceTiling : public testing::Test
-{
+class ReverseSequenceTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ReverseSequenceTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() {}
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ReverseSequenceTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() {}
 };
 
 template <typename T>
-static string to_string(void *buf, size_t size)
+static string to_string(void* buf, size_t size)
 {
     std::string result;
     const T* data = reinterpret_cast<const T*>(buf);
@@ -60,9 +53,8 @@ static string to_string(void *buf, size_t size)
     return result;
 }
 
-static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType seq_dtype,
-                            gert::StorageShape data_shape, gert::StorageShape seq_shape,
-                            int64_t batchDim, int64_t seqDim, uint64_t tilingKeyValue,
+static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType seq_dtype, gert::StorageShape data_shape,
+                            gert::StorageShape seq_shape, int64_t batchDim, int64_t seqDim, uint64_t tilingKeyValue,
                             string expectTilingData, ge::graphStatus status = ge::GRAPH_SUCCESS)
 {
     string compile_info_string = R"({
@@ -101,8 +93,10 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType seq_dtype,
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -151,7 +145,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_bfloat16) // ASB
 {
     gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
     gert::StorageShape shape2 = {{2}, {2}};
-    string expectTilingData = "2 3 2 4 24 28608 1 1 24 1 24 ";
+    string expectTilingData = "2 3 2 4 24 28608 1 1 24 1 24 64 1 ";
     uint64_t tilingKeyValue = 16;
     int64_t batchDim = 2;
     int64_t seqDim = 1;
@@ -163,19 +157,20 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_float16) // BS
 {
     gert::StorageShape shape1 = {{3, 5}, {3, 5}};
     gert::StorageShape shape2 = {{3}, {3}};
-    string expectTilingData = "3 5 5 1 15 28608 1 1 15 1 15 ";
+    string expectTilingData = "3 5 5 1 15 28608 1 1 15 1 15 64 1 ";
     uint64_t tilingKeyValue = 16;
     int64_t batchDim = 0;
     int64_t seqDim = 1;
 
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT64, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData, 0);
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT64, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0);
 }
 
 TEST_F(ReverseSequenceTiling, test_tiling_ascendc_int16) // SB
 {
     gert::StorageShape shape1 = {{3, 5}, {3, 5}};
     gert::StorageShape shape2 = {{5}, {5}};
-    string expectTilingData = "5 3 1 5 15 28608 1 1 15 1 15 ";
+    string expectTilingData = "5 3 1 5 15 28608 1 1 15 1 15 64 1 ";
     uint64_t tilingKeyValue = 16;
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -187,7 +182,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_float32) // A0SA1B -> ASB
 {
     gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
     gert::StorageShape shape2 = {{2}, {2}};
-    string expectTilingData = "2 3 1 4 24 14304 1 1 24 1 24 ";
+    string expectTilingData = "2 3 1 4 24 14304 1 1 24 1 24 64 1 ";
     uint64_t tilingKeyValue = 32;
     int64_t batchDim = 3;
     int64_t seqDim = 1;
@@ -195,12 +190,11 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_float32) // A0SA1B -> ASB
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT64, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData, 0);
 }
 
-
 TEST_F(ReverseSequenceTiling, test_tiling_ascendc_int32) // ABS
 {
     gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
     gert::StorageShape shape2 = {{3}, {3}};
-    string expectTilingData = "3 2 4 1 24 14304 1 1 24 1 24 ";
+    string expectTilingData = "3 2 4 1 24 14304 1 1 24 1 24 64 1 ";
     uint64_t tilingKeyValue = 32;
     int64_t batchDim = 1;
     int64_t seqDim = 3;
@@ -212,7 +206,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_uint16) // SBA
 {
     gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
     gert::StorageShape shape2 = {{3}, {3}};
-    string expectTilingData = "3 2 4 12 24 28608 1 1 24 1 24 ";
+    string expectTilingData = "3 2 4 12 24 28608 1 1 24 1 24 64 1 ";
     uint64_t tilingKeyValue = 16;
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -236,7 +230,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_int8) // SAB
 {
     gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
     gert::StorageShape shape2 = {{2}, {2}};
-    string expectTilingData = "2 2 2 12 24 57216 1 1 24 1 24 ";
+    string expectTilingData = "2 2 2 12 24 57216 1 1 24 1 24 64 1 ";
     uint64_t tilingKeyValue = 0;
     int64_t batchDim = 2;
     int64_t seqDim = 0;

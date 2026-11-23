@@ -16,7 +16,6 @@
 #define OPS_OP_PROTO_INC_IS_FINITE_H_
 
 #include "graph/operator_reg.h"
-#include "graph/types.h"
 
 namespace ge {
 
@@ -56,8 +55,8 @@ namespace ge {
 * the op. Default to "tanh". Only "tanh" is currently supported.
 * @li recurrent_activation:An string identifying the type of activation
 * function in the op. Default to "sigmoid". Only support "sigmoid" in
-* Atlas A2 Training Series Product/Atlas 800I A2 Inference Product/A200I A2 Box Heterogeneous Component
-* and Atlas A3 Training Series Product/Atlas A3 Inference Series Product.
+* Atlas A2 products
+* and Atlas A3 products.
 * Support "sigmoid" and "hard_sigmoid"
 * in other series produces. In general, set "hard_sigmoid" for TF Keras LSTM.
 * @li forget_bias:An float identifying the forget bias in the op. Default to 0.
@@ -126,4 +125,3 @@ REG_OP(DynamicRNNV2)
 } // namespace ge
 
 #endif // OPS_OP_PROTO_INC_IS_FINITE_H_
-

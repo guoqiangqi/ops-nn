@@ -21,20 +21,14 @@ using namespace std;
 
 class l2_gelu_backward_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "Gelu Backward V2 Test Setup" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "Gelu Backward V2 Test TearDown" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "Gelu Backward V2 Test Setup" << std::endl; }
+    static void TearDownTestCase() { std::cout << "Gelu Backward V2 Test TearDown" << std::endl; }
 };
 
 TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_001_normal_float32)
 {
-    auto gradOutputDesc =
-        TensorDesc({2, 5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1, 1, 1, 1, 1, 1});
+    auto gradOutputDesc = TensorDesc({2, 5}, ACL_FLOAT, ACL_FORMAT_ND)
+                              .Value(vector<float>{1, 1, 1, 1, 1, 1, 1, 1, 1, 1});
     auto selfDesc = TensorDesc({2, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto gradInputDesc = TensorDesc(gradOutputDesc).Precision(0.001, 0.001);
     char* approximate = "none";
@@ -52,8 +46,8 @@ TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_001_normal_float32)
 // float16
 TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_002_normal_float16)
 {
-    auto gradOutputDesc =
-        TensorDesc({2, 5}, ACL_FLOAT16, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1, 1, 1, 1, 1, 1});
+    auto gradOutputDesc = TensorDesc({2, 5}, ACL_FLOAT16, ACL_FORMAT_ND)
+                              .Value(vector<float>{1, 1, 1, 1, 1, 1, 1, 1, 1, 1});
     auto selfDesc = TensorDesc({2, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto gradInputDesc = TensorDesc(gradOutputDesc).Precision(0.01, 0.01);
     char* approximate = "tanh";
@@ -105,8 +99,8 @@ TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_005_exception_null_se
     auto selfDesc = TensorDesc({1, 16, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradInputDesc = TensorDesc(gradOutputDesc);
     char* approximate = "none";
-    auto ut =
-        OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, (aclTensor*)nullptr, approximate), OUTPUT(gradInputDesc));
+    auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, (aclTensor*)nullptr, approximate),
+                        OUTPUT(gradInputDesc));
 
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
@@ -416,7 +410,125 @@ TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_024_normal_broadcast_
     char* approximate = "tanh";
     auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, selfDesc, approximate), OUTPUT(gradInputDesc));
 
-    // SAMPLE: only test GetWorkspaceSize
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_025_large_shape)
+{
+    auto gradOutputDesc = TensorDesc({1024, 1024}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto selfDesc = TensorDesc({1024, 1024}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto gradInputDesc = TensorDesc(gradOutputDesc).Precision(0.001, 0.001);
+    char* approximate = "none";
+    auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, selfDesc, approximate), OUTPUT(gradInputDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_026_5d_shape)
+{
+    auto gradOutputDesc = TensorDesc({2, 4, 8, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto selfDesc = TensorDesc({2, 4, 8, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto gradInputDesc = TensorDesc(gradOutputDesc).Precision(0.01, 0.01);
+    char* approximate = "tanh";
+    auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, selfDesc, approximate), OUTPUT(gradInputDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_027_scalar)
+{
+    auto gradOutputDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto selfDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputDesc = TensorDesc(gradOutputDesc).Precision(0.001, 0.001);
+    char* approximate = "none";
+    auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, selfDesc, approximate), OUTPUT(gradInputDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_028_nchw_format)
+{
+    auto gradOutputDesc = TensorDesc({2, 64, 112, 112}, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(-1, 1);
+    auto selfDesc = TensorDesc({2, 64, 112, 112}, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(-2, 2);
+    auto gradInputDesc = TensorDesc(gradOutputDesc).Precision(0.01, 0.01);
+    char* approximate = "none";
+    auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, selfDesc, approximate), OUTPUT(gradInputDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_029_specific_values)
+{
+    auto gradOutputDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND)
+                              .Value(vector<float>{1.0, 0.5, -0.5, 0.0, 1.0, 2.0, -1.0, 0.0});
+    auto selfDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND)
+                        .Value(vector<float>{0.5, -0.5, 1.0, -1.0, 2.0, -2.0, 0.0, 3.0});
+    auto gradInputDesc = TensorDesc(gradOutputDesc).Precision(0.001, 0.001);
+    char* approximate = "none";
+    auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, selfDesc, approximate), OUTPUT(gradInputDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_030_bf16_dtype)
+{
+    auto gradOutputDesc = TensorDesc({2, 4, 6, 8}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto selfDesc = TensorDesc({2, 4, 6, 8}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto gradInputDesc = TensorDesc(gradOutputDesc).Precision(0.01, 0.01);
+    char* approximate = "tanh";
+    auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, selfDesc, approximate), OUTPUT(gradInputDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_031_int_dtype)
+{
+    auto gradOutputDesc = TensorDesc({2, 4}, ACL_INT32, ACL_FORMAT_ND);
+    auto selfDesc = TensorDesc({2, 4}, ACL_INT32, ACL_FORMAT_ND);
+    auto gradInputDesc = TensorDesc(gradOutputDesc);
+    char* approximate = "none";
+    auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, selfDesc, approximate), OUTPUT(gradInputDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_032_undefined_dtype)
+{
+    auto gradOutputDesc = TensorDesc({2, 4}, ACL_DT_UNDEFINED, ACL_FORMAT_ND);
+    auto selfDesc = TensorDesc({2, 4}, ACL_DT_UNDEFINED, ACL_FORMAT_ND);
+    auto gradInputDesc = TensorDesc(gradOutputDesc);
+    char* approximate = "none";
+    auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, selfDesc, approximate), OUTPUT(gradInputDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_gelu_backward_v2_test, gelu_backward_v2_testcase_033_7d_shape)
+{
+    auto gradOutputDesc = TensorDesc({1, 2, 3, 4, 5, 6, 7}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto selfDesc = TensorDesc({1, 2, 3, 4, 5, 6, 7}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto gradInputDesc = TensorDesc(gradOutputDesc).Precision(0.001, 0.001);
+    char* approximate = "none";
+    auto ut = OP_API_UT(aclnnGeluBackwardV2, INPUT(gradOutputDesc, selfDesc, approximate), OUTPUT(gradInputDesc));
+
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);

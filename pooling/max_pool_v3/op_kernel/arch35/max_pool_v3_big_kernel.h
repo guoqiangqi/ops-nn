@@ -16,6 +16,7 @@
 #define MAX_POOL_V3_BIG_KERNEL_H_
 
 #include "max_pool_v3_common.h"
+#include "pool_utils/arch35/data_move/pool_2d_row_data_move.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;
@@ -34,21 +35,16 @@ private:
     __aicore__ inline void CalcKernelSize(int64_t curIdx, int64_t& curkH, int64_t& curkW, int64_t& curInOffset);
     template <bool SPLIT_KERNEL>
     __aicore__ inline void BaseCompute(int64_t beginIdx, int64_t endIdx, int64_t maxCount);
-    __aicore__ inline void CopyInSingleRow(int64_t offset, int64_t blockLen);
-    __aicore__ inline void CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount);
     __aicore__ inline void CopyMaxOut(int64_t curIdx);
-    __aicore__ inline void NoSplitKernelProcess(
-        int32_t localCurIdx, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t maxCount);
-    __aicore__ inline void SplitKernelProcess(
-        int32_t localCurIdx, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t maxCount);
+    __aicore__ inline void NoSplitKernelProcess(int32_t localCurIdx, int64_t curkH, int64_t curkW, int64_t curInOffset,
+                                                int64_t maxCount);
+    __aicore__ inline void SplitKernelProcess(int32_t localCurIdx, int64_t curkH, int64_t curkW, int64_t curInOffset,
+                                              int64_t maxCount);
     template <bool MERGE, bool SPLITKW>
     __aicore__ inline void ComputeSingle(int32_t localCurIdx, int64_t dataCount);
     template <bool CLEAR>
     __aicore__ inline void InitOutLocal(int32_t localCurIdx);
-    __aicore__ inline int64_t min(int64_t a, int64_t b)
-    {
-        return (a > b) ? b : a;
-    }
+    __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
     // 输入队列
@@ -99,8 +95,8 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::Process()
 }
 
 template <typename T>
-__aicore__ inline void MaxPoolV3BigKernel<T>::CalcKernelSize(
-    int64_t curIdx, int64_t& curkH, int64_t& curkW, int64_t& curInOffset)
+__aicore__ inline void MaxPoolV3BigKernel<T>::CalcKernelSize(int64_t curIdx, int64_t& curkH, int64_t& curkW,
+                                                             int64_t& curInOffset)
 {
     if (tilingData_->isSigOut) {
         curInOffset = curIdx * inHW_;
@@ -159,46 +155,6 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::BaseCompute(int64_t beginIdx, int6
 }
 
 template <typename T>
-__aicore__ inline void MaxPoolV3BigKernel<T>::CopyInSingleRow(int64_t offset, int64_t blockLen)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3BigKernel<T>::CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = blockCount;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T);
-    extParams.dstStride = 0;
-    DataCopyPad<T, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T>
 __aicore__ inline void MaxPoolV3BigKernel<T>::CopyMaxOut(int64_t curIdx)
 {
     constexpr int32_t maxLocalLen = OUT_BUFFER_LEN;
@@ -220,16 +176,16 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::CopyMaxOut(int64_t curIdx)
 }
 
 template <typename T>
-__aicore__ inline void MaxPoolV3BigKernel<T>::NoSplitKernelProcess(
-    int32_t localCurIdx, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t maxCount)
+__aicore__ inline void MaxPoolV3BigKernel<T>::NoSplitKernelProcess(int32_t localCurIdx, int64_t curkH, int64_t curkW,
+                                                                   int64_t curInOffset, int64_t maxCount)
 {
-    CopyInMultiRows(curInOffset, curkW, curkH);
+    PoolUtils::DataMove::BigKernel::CopyInMultiRows(inputQue_, xGm_, curInOffset, curkW, curkH, tilingData_->wInDim);
     ComputeSingle<false, false>(localCurIdx, curkW * curkH);
 }
 
 template <typename T>
-__aicore__ inline void MaxPoolV3BigKernel<T>::SplitKernelProcess(
-    int32_t localCurIdx, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t maxCount)
+__aicore__ inline void MaxPoolV3BigKernel<T>::SplitKernelProcess(int32_t localCurIdx, int64_t curkH, int64_t curkW,
+                                                                 int64_t curInOffset, int64_t maxCount)
 {
     int64_t realIndex = 0;
     int64_t inputOffset = curInOffset;
@@ -244,7 +200,8 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::SplitKernelProcess(
 
         for (int64_t hLoop = 0; hLoop < hLoops; hLoop++) {
             int32_t curhFactor = hLoop == hLoops - 1 ? hTail : hFactor;
-            CopyInMultiRows(inputOffset, curkW, curhFactor);
+            PoolUtils::DataMove::BigKernel::CopyInMultiRows(inputQue_, xGm_, inputOffset, curkW, curhFactor,
+                                                            tilingData_->wInDim);
             ComputeSingle<true, false>(localCurIdx, curkW * curhFactor);
             inputOffset += curhFactor * tilingData_->wInDim;
             kernelOffset += curhFactor * tilingData_->wInDim;
@@ -261,7 +218,7 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::SplitKernelProcess(
             kernelOffset = curOriginIndex_ + hLoop * tilingData_->wInDim;
             for (int64_t wLoop = 0; wLoop < wLoops; wLoop++) {
                 int32_t curFactor = wLoop == wLoops - 1 ? wTail : wFactor;
-                CopyInSingleRow(inputOffset, curFactor);
+                PoolUtils::DataMove::CopyInSingleRow(inputQue_, xGm_, inputOffset, curFactor);
                 ComputeSingle<true, true>(localCurIdx, curFactor);
                 inputOffset += curFactor;
                 kernelOffset += curFactor;
@@ -287,28 +244,28 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::InitOutLocal(int32_t localCurIdx)
         return;
     }
     LocalTensor<T> maxOutLocal = maxUBOutput_.Get<T>();
-    __local_mem__ T* dstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
+    __ubuf__ T* dstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
 
     T negInf = GetNegInf<T>();
-    __local_mem__ T* addr = (__local_mem__ T*)dstAddr;
+    __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<T> v0;
+        Reg::RegTensor<T> v0;
         if constexpr (IsSame<T, bfloat16_t>::value) {
-            MicroAPI::Duplicate((MicroAPI::RegTensor<uint16_t>&)v0, BFLOAT16_NEG_INF);
+            Reg::Duplicate((Reg::RegTensor<uint16_t>&)v0, BFLOAT16_NEG_INF);
         } else {
-            MicroAPI::Duplicate(v0, negInf);
+            Reg::Duplicate(v0, negInf);
         }
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
+            Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
             if constexpr (sizeof(T) == B64) {
-                MicroAPI::DataCopy(addr + i * repeatElm, v0, p0);
+                Reg::StoreAlign(addr + i * repeatElm, v0, p0);
             } else {
-                MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, repeatElm);
-                MicroAPI::DataCopy(addr, v0, offsetReg, p0);
+                Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, repeatElm);
+                Reg::StoreAlign(addr, v0, offsetReg, p0);
             }
         }
     }
@@ -321,8 +278,8 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::ComputeSingle(int32_t localCurIdx,
     LocalTensor<T> maxOutLocal = maxUBOutput_.Get<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
     T negInf = GetNegInf<T>();
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ T* dstLocalAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ T* dstLocalAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = repeatTimes * repeatElm; // 需要vreg_len对齐
@@ -330,30 +287,30 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::ComputeSingle(int32_t localCurIdx,
     __VEC_SCOPE__
     {
         DuplicateNegInf<T>(xLocalAddr, padNum, dataCount);
-        MicroAPI::RegTensor<T> vd0;
-        MicroAPI::RegTensor<T> res;
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
+        Reg::RegTensor<T> vd0;
+        Reg::RegTensor<T> res;
+        Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
         if constexpr (IsSame<T, bfloat16_t>::value) {
-            MicroAPI::Duplicate((MicroAPI::RegTensor<uint16_t>&)res, BFLOAT16_NEG_INF);
+            Reg::Duplicate((Reg::RegTensor<uint16_t>&)res, BFLOAT16_NEG_INF);
         } else {
-            MicroAPI::Duplicate(res, negInf);
+            Reg::Duplicate(res, negInf);
         }
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
+            Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
             if constexpr (sizeof(T) == B64) {
-                MicroAPI::DataCopy(vd0, xLocalAddr + i * repeatElm);
+                Reg::LoadAlign(vd0, xLocalAddr + i * repeatElm);
             } else {
-                MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatElm);
-                MicroAPI::DataCopy(vd0, xLocalAddr, offset);
+                Reg::AddrReg offset = Reg::CreateAddrReg<T>(i, repeatElm);
+                Reg::LoadAlign(vd0, xLocalAddr, offset);
             }
-            MicroAPI::Max(res, vd0, res, maskAll);
+            Reg::Max(res, vd0, res, maskAll);
         }
         ReduceMaxAll<T>(res, res, maskAll);
         if constexpr (MERGE) {
             // merge cur result with last result
             MergeMaxRes<T>(res, dstLocalAddr, localCurIdx);
         }
-        StoreElement<T>(dstLocalAddr, res, localCurIdx, 1);
+        PoolUtils::DataMove::StoreElement<T>(dstLocalAddr, res, localCurIdx, 1);
     }
     inputQue_.FreeTensor<T>(xLocal);
 }

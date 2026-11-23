@@ -19,29 +19,22 @@
 #include "kernel_operator.h"
 #include "max_pool3d_grad_with_argmax_common.h"
 #include "max_pool3d_grad_with_argmax_scatter_base.h"
-#include "../pool_3d_common/arch32/max_pool3d_grad_scatter_overlap_unified.h"
+#include "../pool_3d_common/arch22/max_pool3d_grad_scatter_overlap_unified.h"
 
 namespace MaxPool3DGradWithArgmax {
 using namespace AscendC;
 using namespace MaxPool3DGradWithArgmaxComm;
 
 template <typename TX, typename TGrad, typename TArgmax, typename TY>
-class MaxPoolGradWithArgScatterOverlap : 
-    public MaxPool3DGradCommon::MaxPool3DGradScatterOverlapUnified<
-        TX, TGrad, TArgmax, TY,
-        MaxPool3DGradWithArgmaxTilingData,
-        TilingParams,
-        BlockParams,
-        MaxPool3DGradScatterInternal::MaxPool3DGradScatterBaseTemplate>
-{
+class MaxPoolGradWithArgScatterOverlap
+    : public MaxPool3DGradCommon::MaxPool3DGradScatterOverlapUnified<
+          TX, TGrad, TArgmax, TY, MaxPool3DGradWithArgmaxTilingData, TilingParams, BlockParams,
+          MaxPool3DGradScatterInternal::MaxPool3DGradScatterBaseTemplate> {
 public:
     __aicore__ inline MaxPoolGradWithArgScatterOverlap(TPipe* pipe)
         : MaxPool3DGradCommon::MaxPool3DGradScatterOverlapUnified<
-            TX, TGrad, TArgmax, TY,
-            MaxPool3DGradWithArgmaxTilingData,
-            TilingParams,
-            BlockParams,
-            MaxPool3DGradScatterInternal::MaxPool3DGradScatterBaseTemplate>(pipe)
+              TX, TGrad, TArgmax, TY, MaxPool3DGradWithArgmaxTilingData, TilingParams, BlockParams,
+              MaxPool3DGradScatterInternal::MaxPool3DGradScatterBaseTemplate>(pipe)
     {}
 };
 } // namespace MaxPool3DGradWithArgmax

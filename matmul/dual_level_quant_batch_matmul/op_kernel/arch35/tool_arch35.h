@@ -25,6 +25,21 @@
 #include "op_kernel/math_util.h"
 #include "lib/matmul_intf.h"
 
+#ifdef LOCAL_TEMPLATE_CLASS_PARAMS
+#undef LOCAL_TEMPLATE_CLASS_PARAMS
+#endif
+#define LOCAL_TEMPLATE_CLASS_PARAMS                                                                                   \
+    template <typename x1Type, typename x2Type, typename x1Level1ScaleType, typename x1Level0ScaleType,               \
+              typename x2Level1ScaleType, typename x2Level0ScaleType, typename biasType, typename yType, bool aTrans, \
+              bool bTrans, bool hasBias, bool hasTwoAiv>
+
+#ifdef LOCAL_TEMPLATE_FUNC_PARAMS
+#undef LOCAL_TEMPLATE_FUNC_PARAMS
+#endif
+#define LOCAL_TEMPLATE_FUNC_PARAMS                                                                               \
+    x1Type, x2Type, x1Level1ScaleType, x1Level0ScaleType, x2Level1ScaleType, x2Level0ScaleType, biasType, yType, \
+        aTrans, bTrans, hasBias, hasTwoAiv
+
 using AscendC::DataCopyExtParams;
 using AscendC::DataCopyPad;
 using AscendC::DataCopyPadExtParams;
@@ -46,10 +61,20 @@ static constexpr uint32_t L0B_BUFFER_SIZE_BYTE = 64 * 1024;
 // 参数约束定义
 static constexpr uint64_t MX_GROUPSIZE = 32;
 
+// 滑窗相关定义
+static constexpr uint64_t WINDOW_LEN = 4;
+static constexpr uint64_t WINDOW_LEN_FOR_96 = 8;
+
+enum SyncMode {
+    SYNC_MODE0 = 0, // C/V全核同步
+    SYNC_MODE1 = 1, // AIV之间的同步
+    SYNC_MODE2 = 2, // CV之间的同步
+    SYNC_MODE4 = 4, // CV分离的同步
+};
+
 template <typename T>
-__aicore__ inline void DataCopyPad2D(
-    const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint32_t blockCount, uint32_t blockLen,
-    uint32_t dstInnerLength, uint32_t srcInnerLength)
+__aicore__ inline void DataCopyPad2D(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint32_t blockCount,
+                                     uint32_t blockLen, uint32_t dstInnerLength, uint32_t srcInnerLength)
 {
     DataCopyExtParams params;
     params.blockCount = blockCount;
@@ -63,8 +88,8 @@ __aicore__ inline void DataCopyPad2D(
         padParams.paddingValue = 0;
     }
 
-    if constexpr (
-        IsSameType<T, int4b_t>::value || IsSameType<T, fp4x2_e2m1_t>::value || IsSameType<T, fp4x2_e1m2_t>::value) {
+    if constexpr (IsSameType<T, int4b_t>::value || IsSameType<T, fp4x2_e2m1_t>::value ||
+                  IsSameType<T, fp4x2_e1m2_t>::value) {
         // 4bit场景下， 跳转的步长、数据长度等需要除2
         params.blockLen = params.blockLen >> 1;
         params.srcStride = params.srcStride >> 1;
@@ -75,16 +100,15 @@ __aicore__ inline void DataCopyPad2D(
 }
 
 template <typename T, PaddingMode mode = PaddingMode::Normal>
-__aicore__ inline void DataCopyPad2D(
-    const GlobalTensor<T>& dst, const LocalTensor<T>& src, uint32_t dim1, uint32_t dim0, uint32_t srcFullDim0,
-    uint32_t dstFullDim0)
+__aicore__ inline void DataCopyPad2D(const GlobalTensor<T>& dst, const LocalTensor<T>& src, uint32_t dim1,
+                                     uint32_t dim0, uint32_t srcFullDim0, uint32_t dstFullDim0)
 {
     DataCopyExtParams params;
     params.blockCount = dim1;
     params.blockLen = dim0 * sizeof(T);
     uint32_t dim0BlockNum = Ops::Base::CeilAlign(dim0, static_cast<uint32_t>(ONE_BLK_SIZE / sizeof(T)));
-    params.srcStride =
-        Ops::Base::CeilDiv((srcFullDim0 - dim0BlockNum) * sizeof(T), static_cast<uint64_t>(ONE_BLK_SIZE));
+    params.srcStride = Ops::Base::CeilDiv((srcFullDim0 - dim0BlockNum) * sizeof(T),
+                                          static_cast<uint64_t>(ONE_BLK_SIZE));
     params.dstStride = (dstFullDim0 - dim0) * sizeof(T);
     if constexpr (IsSameType<T, int4b_t>::value) {
         // int4场景下， 跳转的步长、数据长度等需要除2
@@ -102,4 +126,3 @@ __aicore__ inline T Min(T a, T b)
 }
 
 } // namespace DualLevelQuantBatchMatmul::Arch35
-

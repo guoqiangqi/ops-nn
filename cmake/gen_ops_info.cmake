@@ -41,6 +41,25 @@ function(kernel_src_copy)
           DESTINATION ${IMPL_INSTALL_DIR}/${OP_NAME}
         )
       endif()
+      # pypto-pro ops: stage the configure-time generated artifacts (*_tiling.h / *_tilingkey.h /
+      # *_pypto_infer.cpp) next to the copied op_kernel sources. The kernel src dir and the packaged
+      # impl dir are shared across socs, and the shared host tiling lib is built from the first soc's
+      # codegen dir, so only that primary set is staged — copying every per-soc set into the same
+      # destination would just last-write over itself.
+      if(DEFINED ${OP_NAME}_pypto_gen_dirs)
+        list(GET ${OP_NAME}_pypto_gen_dirs 0 PYPTO_GEN_SRC)
+        if(PYPTO_GEN_SRC AND EXISTS ${PYPTO_GEN_SRC})
+          add_custom_command(
+            TARGET ${OP_NAME}_src_copy
+            POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${PYPTO_GEN_SRC} ${KNCPY_DST_DIR}/${OP_NAME}
+            VERBATIM
+            )
+          if(ENABLE_PACKAGE)
+            install(DIRECTORY ${PYPTO_GEN_SRC}/ DESTINATION ${IMPL_INSTALL_DIR}/${OP_NAME})
+          endif()
+        endif()
+      endif()
     else()
       add_dependencies(${KNCPY_TARGET} ${OP_NAME}_src_copy)
     endif()
@@ -55,14 +74,14 @@ function(kernel_src_copy)
       COMMAND
         bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss ${KNCPY_DST_DIR}/common"
       COMMAND
-        bash -c "cp -r ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel ${KNCPY_DST_DIR}/common"
+        bash -c "cp -r ${OPBASE_SOURCE_PATH}/include/op_common/op_kernel ${KNCPY_DST_DIR}/common"
       VERBATIM
     )
     add_dependencies(${KNCPY_TARGET} atvoss_src_copy)
   endif()
   if(ENABLE_PACKAGE)
     install(DIRECTORY ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss DESTINATION ${IMPL_INSTALL_DIR}/common)
-    install(DIRECTORY ${OPBASE_SOURCE_PATH}/pkg_inc/op_common/op_kernel DESTINATION ${IMPL_INSTALL_DIR}/common)
+    install(DIRECTORY ${OPBASE_SOURCE_PATH}/include/op_common/op_kernel DESTINATION ${IMPL_INSTALL_DIR}/common)
   endif()
 endfunction()
 
@@ -70,10 +89,11 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
   get_filename_component(op_name "${OP_DIR}" NAME)
   set(${op_name_var} "${op_name}" PARENT_SCOPE)
   set(cache_key "OP_CACHE_${op_name}_${compute_unit}")
+
   if(DEFINED ${cache_key})
     set(cached_op_type "${${cache_key}}")
     if(cached_op_type)
-      set(${op_type_var} "${${cache_key}}" PARENT_SCOPE)
+      set(${op_type_var} "${cached_op_type}" PARENT_SCOPE)
       set(${is_valid_var} TRUE PARENT_SCOPE)
       return()
     else()
@@ -83,14 +103,12 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
   endif()
 
   set(op_type "")
-  set(is_valid FALSE)
-  set(${op_type_var} "" PARENT_SCOPE)
-  set(${is_valid_var} FALSE PARENT_SCOPE)
   set(binary_json ${OP_DIR}/op_host/config/${compute_unit}/${op_name}_binary.json)
 
-  if(NOT EXISTS ${OP_DIR}/op_kernel)
+  if(NOT EXISTS "${OP_DIR}/op_kernel")
     message(STATUS "[INFO] The op_kernel folder does not exist, [${op_name}] not need to compile.")
-    set(${cache_key} "" CACHE INTERNAL "")
+    set(${op_type_var} "" PARENT_SCOPE)
+    set(${is_valid_var} FALSE PARENT_SCOPE)
     return()
   endif()
 
@@ -98,28 +116,30 @@ function(get_op_type_and_validate OP_DIR compute_unit op_name_var op_type_var is
     get_op_type_from_binary_json("${binary_json}" op_type)
     message(STATUS "[INFO] On [${compute_unit}], [${op_name}] compile binary with self config.")
     if(NOT op_type)
-      set(${cache_key} "" CACHE INTERNAL "")
+      set(${op_type_var} "" PARENT_SCOPE)
+      set(${is_valid_var} FALSE PARENT_SCOPE)
       return()
     endif()
   else()
     get_op_type_from_op_name("${op_name}" op_type)
     if(NOT op_type)
       message(STATUS "[INFO] On [${compute_unit}], [${op_name}] not need to compile.")
-      set(${cache_key} "" CACHE INTERNAL "")
+      set(${op_type_var} "" PARENT_SCOPE)
+      set(${is_valid_var} FALSE PARENT_SCOPE)
       return()
     endif()
 
-    set(check_op_supported_result)
+    set(check_op_supported_result FALSE)
     check_op_supported("${op_name}" "${compute_unit}" check_op_supported_result)
     if(NOT check_op_supported_result)
       message(STATUS "[INFO] On [${compute_unit}], [${op_name}] not supported.")
-      set(${cache_key} "" CACHE INTERNAL "")
+      set(${op_type_var} ${op_type} PARENT_SCOPE)
+      set(${is_valid_var} FALSE PARENT_SCOPE)
       return()
     endif()
     message(STATUS "[INFO] On [${compute_unit}], [${op_name}] compile binary with def config.")
   endif()
 
-  set(is_valid TRUE)
   set(${op_type_var} "${op_type}" PARENT_SCOPE)
   set(${is_valid_var} TRUE PARENT_SCOPE)
   set(${cache_key} "${op_type}" CACHE INTERNAL "Cached op_type for ${op_name} on ${compute_unit}")
@@ -134,12 +154,23 @@ function(add_ops_impl_target)
   set(oneValueArgs TARGET OPS_INFO_DIR IMPL_DIR OUT_DIR INSTALL_DIR DEPENDS)
   cmake_parse_arguments(OPIMPL "" "${oneValueArgs}" "OPS_BATCH;OPS_ITERATE" ${ARGN})
 
+  # pypto-pro ops: forward to ascendc_impl_build.py so it emits the pypto wrapper variant.
+  get_property(_pypto_adapt_ops GLOBAL PROPERTY PYPTO_ENABLED_OPS)
+  set(PYPTO_ADAPT_OPS_OPTION "")
+  set(PYPTO_OPS_ENV "")
+  if(_pypto_adapt_ops)
+    list(JOIN _pypto_adapt_ops "," _pypto_adapt_ops_str)
+    set(PYPTO_ADAPT_OPS_OPTION --pypto-ops ${_pypto_adapt_ops_str})
+    set(PYPTO_OPS_ENV export PYPTO_OPS=${_pypto_adapt_ops_str} &&)
+  endif()
+
   add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/.impl_timestamp
     COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
-            \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
-            ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
-            --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
+             \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
+             ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
+             --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
+             ${PYPTO_ADAPT_OPS_OPTION}
     COMMAND rm -rf ${OPIMPL_OUT_DIR}/.impl_timestamp
     COMMAND touch ${OPIMPL_OUT_DIR}/.impl_timestamp
     DEPENDS ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
@@ -157,7 +188,8 @@ function(add_ops_impl_target)
         set(all_op_pairs)
         foreach(OP_DIR ${COMPILED_OP_DIRS})
           get_op_type_and_validate("${OP_DIR}" "${compute_unit}" op_name op_type is_valid)
-          if(NOT is_valid)
+          # 使用modext时会出现校验不支持，但实际上应该解析编译选项的情况，不能用is_valid校验
+          if(NOT op_type)
            continue()
           endif()
 
@@ -177,7 +209,7 @@ function(add_ops_impl_target)
       else()
         add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
           COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
-          COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
+          COMMAND ${PYPTO_OPS_ENV} bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
           COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
           COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
           DEPENDS merge_ini_${compute_unit} ${OPIMPL_OUT_DIR}/.impl_timestamp
@@ -204,10 +236,21 @@ endfunction()
 # generate outpath: ${CMAKE_BINARY_DIR}/tbe/op_info_cfg/ai_core/${compute_unit}/
 # install path: packages/vendors/${VENDOR_NAME}/op_impl/ai_core/tbe/config/${compute_unit}
 ###################################################################################################
+function(ops_info_input_dependencies out_var input_dir compute_unit target_name)
+  file(GLOB input_files CONFIGURE_DEPENDS
+    "${input_dir}/aic-${compute_unit}-ops-info.ini"
+    "${input_dir}/inner/aic-${compute_unit}-ops-info.ini"
+    "${input_dir}/exc/aic-${compute_unit}-ops-info.ini")
+  set(input_manifest "${CMAKE_CURRENT_BINARY_DIR}/${target_name}-inputs.txt")
+  file(GENERATE OUTPUT "${input_manifest}" CONTENT "${input_files}\n")
+  set(${out_var} ${input_files} "${input_manifest}" PARENT_SCOPE)
+endfunction()
+
 function(add_ops_info_target_v1)
   set(oneValueArgs TARGET OPS_INFO_DIR COMPUTE_UNIT OUTPUT INSTALL_DIR)
   cmake_parse_arguments(OPINFO "" "${oneValueArgs}" "" ${ARGN})
   get_filename_component(opinfo_file_path "${OPINFO_OUTPUT}" DIRECTORY)
+  ops_info_input_dependencies(opinfo_inputs "${OPINFO_OPS_INFO_DIR}" "${OPINFO_COMPUTE_UNIT}" "${OPINFO_TARGET}")
   add_custom_command(OUTPUT ${OPINFO_OUTPUT}
     COMMAND mkdir -p ${opinfo_file_path}
     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/parse_ini_to_json.py
@@ -215,6 +258,7 @@ function(add_ops_info_target_v1)
             ${OPINFO_OPS_INFO_DIR}/inner/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
             ${OPINFO_OPS_INFO_DIR}/exc/aic-${OPINFO_COMPUTE_UNIT}-ops-info.ini
             ${OPINFO_OUTPUT}
+    DEPENDS ${opinfo_inputs} ${CMAKE_SOURCE_DIR}/scripts/util/parse_ini_to_json.py
   )
   add_custom_target(${OPINFO_TARGET} ALL
     DEPENDS ${OPINFO_OUTPUT}
@@ -236,6 +280,7 @@ endfunction()
 function(merge_ini_files)
   set(oneValueArgs TARGET OPS_INFO_DIR COMPUTE_UNIT)
   cmake_parse_arguments(MGINI "" "${oneValueArgs}" "" ${ARGN})
+  ops_info_input_dependencies(merge_inputs "${MGINI_OPS_INFO_DIR}" "${MGINI_COMPUTE_UNIT}" "${MGINI_TARGET}")
   add_custom_command(OUTPUT ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
                     COMMAND touch ${MGINI_OPS_INFO_DIR}/aic-merged-${MGINI_COMPUTE_UNIT}-ops-info.ini
                     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/merge_ini_files.py
@@ -243,6 +288,7 @@ function(merge_ini_files)
                             ${MGINI_OPS_INFO_DIR}/inner/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
                             ${MGINI_OPS_INFO_DIR}/exc/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
                             --output-file ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
+                    DEPENDS ${merge_inputs} ${OPS_KERNEL_BINARY_SCRIPT}/merge_ini_files.py
     )
   add_custom_target(${MGINI_TARGET} ALL
                     DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${MGINI_COMPUTE_UNIT}-ops-info.ini
@@ -258,11 +304,17 @@ function(merge_graph_headers)
   set(oneValueArgs TARGET OUT_DIR)
   cmake_parse_arguments(MGPROTO "" "${oneValueArgs}" "" ${ARGN})
   get_target_property(proto_headers ${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE_SOURCES)
+  if(NOT proto_headers)
+      # the filtered ci build may compile no op that owns a per-op proto header, the
+      # get_target_property result is <var>-NOTFOUND then and would break the DEPENDS below
+      set(proto_headers "")
+  endif()
   set(proto_headers ${proto_headers} ${CMAKE_SOURCE_DIR}/common/inc/op_graph/op_nn_proto_extend.h)
   add_custom_command(OUTPUT ${MGPROTO_OUT_DIR}/ops_proto_nn.h
     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
     ${proto_headers}
     --output-file ${MGPROTO_OUT_DIR}/ops_proto_nn.h
+    DEPENDS ${proto_headers} ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
   )
   add_custom_command(
     OUTPUT ${MGPROTO_OUT_DIR}/ops_proto_nn.cpp
@@ -342,11 +394,15 @@ function(prepare_compile_from_config)
   # add Environment Variable Configurations of python & ccache
   set(_ASCENDC_ENV_VAR)
   list(APPEND _ASCENDC_ENV_VAR export HI_PYTHON=${ASCEND_PYTHON_EXECUTABLE} &&)
+  # pypto-pro ops: pin the codegen arch to the soc being built (pypto_compile_op defaults to 3510).
+  pypto_jit_arch_env("${CONFCMP_COMPUTE_UNIT}" _pypto_arch_env)
+  if(_pypto_arch_env)
+    list(APPEND _ASCENDC_ENV_VAR ${_pypto_arch_env})
+  endif()
   # whether need judging CMAKE_C_COMPILER_LAUNCHER
   if(CCACHE_PROGRAM)
     list(APPEND _ASCENDC_ENV_VAR export ASCENDC_CCACHE_EXECUTABLE=${CCACHE_PROGRAM} &&)
   endif()
-
   if(EXISTS ${CONFCMP_BINARY_JSON})
     # copy binary config file to tbe/config
     binary_config_copy(
@@ -374,6 +430,12 @@ function(prepare_compile_from_config)
   endif()
 
   add_custom_target(config_compile_${CONFCMP_COMPUTE_UNIT}_${CONFCMP_OP_NAME}
+    # 前置拦截：ops-info中无该算子条目（def的soc支持被版本门禁/条件编译裁剪等）时，
+    # 明确报错并阻止进入kernel编译流程，避免在编译深处报模糊错误
+    COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/util/check_ops_info_entry.sh
+            ${ASCEND_KERNEL_CONF_DST}/aic-${CONFCMP_COMPUTE_UNIT}-ops-info.ini
+            ${CONFCMP_OP_TYPE}
+            ${CONFCMP_COMPUTE_UNIT}
     COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_opc.sh
             ${CONFCMP_OP_TYPE}
             ${CONFCMP_COMPUTE_UNIT}
@@ -390,8 +452,9 @@ function(prepare_compile_from_config)
   endif()
 
   add_custom_target(${CONFCMP_TARGET}
-    COMMAND cp -r ${CONFCMP_IMPL_DIR}/*.* ${CONFCMP_OUT_DIR}/src
-    COMMAND cp ${CONFCMP_OP_PYTHON_DIR}/*.py ${CONFCMP_OUT_DIR}/src
+    COMMAND bash -c "cp -r ${CONFCMP_IMPL_DIR}/*.* ${CONFCMP_OUT_DIR}/src || true"
+    COMMAND bash -c "cp ${CONFCMP_OP_PYTHON_DIR}/*.py ${CONFCMP_OUT_DIR}/src"
+    VERBATIM
   )
   add_dependencies(prepare_binary_compile_${CONFCMP_COMPUTE_UNIT} config_compile_${CONFCMP_COMPUTE_UNIT}_${CONFCMP_OP_NAME} ${CONFCMP_TARGET})
 
@@ -420,6 +483,11 @@ function(compile_from_config)
   cmake_parse_arguments(CONFCMP "" "${oneValueArgs}" "" ${ARGN})
   set(_ASCENDC_ENV_VAR)
   list(APPEND _ASCENDC_ENV_VAR export HI_PYTHON=${ASCEND_PYTHON_EXECUTABLE} &&)
+  # pypto-pro ops: pin the codegen arch to the soc being built (pypto_compile_op defaults to 3510).
+  pypto_jit_arch_env("${CONFCMP_COMPUTE_UNIT}" _pypto_arch_env)
+  if(_pypto_arch_env)
+    list(APPEND _ASCENDC_ENV_VAR ${_pypto_arch_env})
+  endif()
   if(CCACHE_PROGRAM)
     list(APPEND _ASCENDC_ENV_VAR export ASCENDC_CCACHE_EXECUTABLE=${CCACHE_PROGRAM} &&)
   endif()
@@ -497,7 +565,15 @@ endfunction()
 # check op_type is or not support in compute_unit
 # ######################################################################################################################
 function(check_op_supported OP_NAME COMPUTE_UNIT OP_SUPPORTED_COMPUTE_UNIT)
-  set(cmd "find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"' {} \;")
+  set(_arch_pattern "")
+  if(COMMAND get_npu_arch_by_soc_version)
+    get_npu_arch_by_soc_version("${COMPUTE_UNIT}" _check_npu_arch)
+    if(_check_npu_arch)
+      string(TOUPPER "${_check_npu_arch}" _check_npu_arch_upper)
+      set(_arch_pattern "\\|AddConfigByArch.*${_check_npu_arch_upper}")
+    endif()
+  endif()
+  set(cmd "find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"${_arch_pattern}' {} \;")
   execute_process(
     COMMAND bash -c "${cmd}"
     OUTPUT_VARIABLE op_supported_compute_unit
@@ -531,7 +607,15 @@ function(gen_ops_info_and_python)
   add_custom_target(common_copy
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
+    COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
+    COMMAND cp -r ${BLAZE}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/impl/tensor_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/impl/tensor_api
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/include/tensor_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/include/tensor_api
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/impl/c_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/impl/c_api
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${TENSOR_API}/include/c_api ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/include/c_api
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/pooling/pool_utils/op_kernel ${CMAKE_BINARY_DIR}/tbe/ascendc/common/pool_utils
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
   )
@@ -542,8 +626,24 @@ function(gen_ops_info_and_python)
       DESTINATION ${IMPL_INSTALL_DIR}/common/cmct
     )
     install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/blaze
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/tensor_api
+    )
+    install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/arch35/
       DESTINATION ${IMPL_INSTALL_DIR}/common/arch35
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/arch51/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/arch51
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/pool_utils/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/pool_utils
     )
     install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/inc/
@@ -555,6 +655,12 @@ function(gen_ops_info_and_python)
   string(JOIN "/" impl_mode_str ${impl_mode_list})
   string(JOIN "/" auto_sync_str ${auto_sync_list})
   string(JOIN "/" options_str ${option_list})
+  if(NOT auto_sync_str)
+    set(auto_sync_str "auto_sync")
+  endif()
+  if(NOT options_str)
+    set(options_str "options")
+  endif()
 
   add_custom_target(gen_kernel_options
     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/gen_ops_compile_ini.py ${CMAKE_BINARY_DIR}/tbe/config
@@ -562,7 +668,7 @@ function(gen_ops_info_and_python)
   )
 
   set(ascendc_impl_gen_depends ascendc_kernel_src_copy common_copy gen_kernel_options)
-  foreach(compute_unit ${ASCEND_ALL_COMPUTE_UNIT})
+  foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
     # generate aic-${compute_unit}-ops-info.json, operator infos
     if(ENABLE_CUSTOM)
       set(ops_info_suffix "ops-info.json")
@@ -595,7 +701,7 @@ function(gen_ops_info_and_python)
   )
   add_dependencies(ascendc_impl_gen ${ascendc_impl_gen_depends})
 
-  if(ENABLE_BINARY OR ENABLE_CUSTOM)
+  if(ENABLE_BINARY)
     foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
       set(HAS_OP_COMPILE_OF_COMPUTE_UNIT FALSE)
       foreach(OP_DIR ${COMPILED_OP_DIRS})
@@ -659,11 +765,6 @@ function(gen_ops_info_and_python)
       else()
         message(STATUS "[WARNING] There is no operator support for ${compute_unit}.")
       endif()
-      set(LOCK_CLEANUP_CMD "rm -f '${CMAKE_BINARY_DIR}/binary/${compute_unit}/bin/.*.cleaned.lock'")
-      add_custom_command(TARGET binary
-        POST_BUILD
-        COMMAND sh -c "${LOCK_CLEANUP_CMD}"
-        COMMENT "Executing cleanup: ${LOCK_CLEANUP_CMD}")
     endforeach()
   endif()
 endfunction()

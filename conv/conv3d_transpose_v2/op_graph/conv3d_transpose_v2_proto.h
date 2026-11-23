@@ -4,9 +4,10 @@
  * This file is a part of the CANN Open Software.
  * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
- 
+
  * The code snippet comes from Huawei's open-source Mindspore project.
  * Copyright 2019 Huawei Technologies Co., Ltd
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -89,7 +90,8 @@ namespace ge {
 *@par Outputs:
  * y: A tensor that has the type bfloat16, float16, float32, hifloat8, float8_e4m3fn. It has the same format as "x".
  * @attention Constraints:
- * In Ascend 950PR/Ascend 950DT: The behavior of gradient computation in the padding region depends on the input shape.
+ * In Ascend 950PR&950DT products: The behavior of gradient computation in the padding region depends on the input
+shape.
  * Depending on the operator optimization strategy, the padding gradients may be directly set to 0.\n
 */
 REG_OP(Conv3DTransposeV2)

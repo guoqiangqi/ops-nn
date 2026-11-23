@@ -27,7 +27,8 @@ constexpr uint32_t DIM_NUM_1 = 1;
 constexpr uint32_t DIM_NUM_2 = 2;
 
 namespace ops {
-static graphStatus InferShape4SparseSoftmaxCrossEntropyWithLogits(gert::InferShapeContext* context) {
+static graphStatus InferShape4SparseSoftmaxCrossEntropyWithLogits(gert::InferShapeContext* context)
+{
     OP_LOGD(context, "Begin to do InferShape4SparseSoftmaxCrossEntropyWithLogits.");
     const gert::Shape* featuresShape = context->GetInputShape(INPUT_FEATURES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, featuresShape);
@@ -37,24 +38,21 @@ static graphStatus InferShape4SparseSoftmaxCrossEntropyWithLogits(gert::InferSha
     gert::Shape* lossShape = context->GetOutputShape(OUTPUT_LOSS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, lossShape);
     gert::Shape* backpropShape = context->GetOutputShape(OUTPUT_BACKPROP_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, lossShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, backpropShape);
 
+    OP_CHECK_IF(!Ops::Base::IsUnknownRank(*featuresShape) && featuresShape->GetDimNum() < DIM_NUM_2,
+                OP_LOGE(context, "Features must be at least 2D matrix [N, C]."), return ge::GRAPH_FAILED);
     if (!Ops::Base::IsUnknownRank(*featuresShape) && !Ops::Base::IsUnknownRank(*labelsShape)) {
-        OP_CHECK_IF(
-            labelsShape->GetDimNum() != (featuresShape->GetDimNum() - 1),
-            OP_LOGE(context, "Labels.dimNum must equal featuresShape.dimNum - 1."),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(labelsShape->GetDimNum() != (featuresShape->GetDimNum() - 1),
+                    OP_LOGE(context, "Labels.dimNum must equal featuresShape.dimNum - 1."), return ge::GRAPH_FAILED);
 
         for (uint32_t i = 0; i < featuresShape->GetDimNum() - 1; i++) {
-            if (featuresShape->GetDim(i) != labelsShape->GetDim(i)) {
+            if (featuresShape->GetDim(i) != UNKNOWN_DIM && labelsShape->GetDim(i) != UNKNOWN_DIM &&
+                featuresShape->GetDim(i) != labelsShape->GetDim(i)) {
                 OP_LOGE(context, "Labels.shape must equal features.shape except for last dim");
                 return ge::GRAPH_FAILED;
             }
         }
-        OP_CHECK_IF(
-            featuresShape->GetDim(featuresShape->GetDimNum() - 1) <= 0,
-            OP_LOGE(context, "Must have at least one class"),
-            return ge::GRAPH_FAILED);
     }
     *lossShape = *labelsShape;
     *backpropShape = *featuresShape;
@@ -62,15 +60,16 @@ static graphStatus InferShape4SparseSoftmaxCrossEntropyWithLogits(gert::InferSha
     return ge::GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataTypeForSparseSoftmaxCrossEntropyWithLogits(gert::InferDataTypeContext *context) {
-  OP_LOGD(context, "InferDataTypeForSparseSoftmaxCrossEntropyWithLogits Begin.");
-  context->SetOutputDataType(OUTPUT_LOSS_IDX, context->GetInputDataType(INPUT_FEATURES_IDX));
-  context->SetOutputDataType(OUTPUT_BACKPROP_IDX, context->GetInputDataType(INPUT_FEATURES_IDX));
-  OP_LOGD(context, "InferDataTypeForSparseSoftmaxCrossEntropyWithLogits End.");
-  return GRAPH_SUCCESS;
+static graphStatus InferDataTypeForSparseSoftmaxCrossEntropyWithLogits(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context, "InferDataTypeForSparseSoftmaxCrossEntropyWithLogits Begin.");
+    context->SetOutputDataType(OUTPUT_LOSS_IDX, context->GetInputDataType(INPUT_FEATURES_IDX));
+    context->SetOutputDataType(OUTPUT_BACKPROP_IDX, context->GetInputDataType(INPUT_FEATURES_IDX));
+    OP_LOGD(context, "InferDataTypeForSparseSoftmaxCrossEntropyWithLogits End.");
+    return GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(SparseSoftmaxCrossEntropyWithLogits)
-  .InferShape(InferShape4SparseSoftmaxCrossEntropyWithLogits)
-  .InferDataType(InferDataTypeForSparseSoftmaxCrossEntropyWithLogits);
-}
+    .InferShape(InferShape4SparseSoftmaxCrossEntropyWithLogits)
+    .InferDataType(InferDataTypeForSparseSoftmaxCrossEntropyWithLogits);
+} // namespace ops

@@ -25,7 +25,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 
-
 namespace optiling {
 BEGIN_TILING_DATA_DEF(AddLayerNormTilingData)
 TILING_DATA_FIELD_DEF(int64_t, numCore);
@@ -67,20 +66,29 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(AddLayerNorm_8000, AddLayerNormRegbaseTilingData);
 REGISTER_TILING_DATA_CLASS(AddLayerNorm_8001, AddLayerNormRegbaseTilingData);
 REGISTER_TILING_DATA_CLASS(AddLayerNorm_8002, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNorm_8010, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNorm_8011, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNorm_8012, AddLayerNormRegbaseTilingData);
 REGISTER_TILING_DATA_CLASS(AddLayerNorm_8100, AddLayerNormRegbaseTilingData);
 REGISTER_TILING_DATA_CLASS(AddLayerNorm_8101, AddLayerNormRegbaseTilingData);
 REGISTER_TILING_DATA_CLASS(AddLayerNorm_8102, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNorm_8200, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8000, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8001, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8002, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8010, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8011, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8012, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8100, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8101, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8102, AddLayerNormRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(InplaceAddLayerNorm_8200, AddLayerNormRegbaseTilingData);
 
-enum class BIAS {
-    BIAS_NONE,
-    BIAS_ELEWISE,
-    BIAS_BRC
-};
+enum class BIAS { BIAS_NONE, BIAS_ELEWISE, BIAS_BRC };
 
 class AddLayerNormRegbaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit AddLayerNormRegbaseTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context)
-    {}
+    explicit AddLayerNormRegbaseTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {}
 
 protected:
     ge::graphStatus GetPlatformInfo() override;
@@ -116,6 +124,7 @@ private:
     float epsilon_;
     bool needOutputX_;
     bool isWelford_;
+    bool isReduceEmpty_{false};
     bool isMix_;
     ge::DataType dataType_;
     BIAS biasType_;
@@ -126,15 +135,17 @@ private:
     ge::graphStatus CheckInputsShape();
     ge::graphStatus CheckOutputsShape();
     ge::graphStatus CheckInputsDtype();
+    ge::graphStatus CheckInplaceInputsDtype();
     ge::graphStatus CheckOutputsDtype() const;
     ge::graphStatus CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1);
     ge::graphStatus CalcRowsAndCols(gert::Shape& shapeX, gert::Shape& shapeGamma);
     ge::graphStatus BiasShapeProcess(gert::Shape& shapeX, gert::Shape& shapeGamma, gert::Shape& shapeBias);
-    ge::graphStatus MeanRstdShapeProcess(
-        gert::Shape& shapeX, gert::Shape& shapeGamma, gert::Shape& shapeMeanRstd) const;
+    ge::graphStatus MeanRstdShapeProcess(gert::Shape& shapeX, gert::Shape& shapeGamma,
+                                         gert::Shape& shapeMeanRstd) const;
 
     void CalcUsedCoreNum();
     ge::graphStatus CalcUbBufferSize();
+    void SetTilingData();
     int64_t GetSizeOfBlockAlign(int64_t nonAlignSize);
     void LogTilingResult();
     const gert::Shape& EnsureNotScalar(const gert::Shape& inShape);

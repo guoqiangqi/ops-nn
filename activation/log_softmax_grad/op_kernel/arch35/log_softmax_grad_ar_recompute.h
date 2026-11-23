@@ -27,30 +27,26 @@
 #include "op_kernel/math_util.h"
 #include "log_softmax_grad_base.h"
 
-namespace LogSoftmaxGradOps
-{
+namespace LogSoftmaxGradOps {
 using namespace AscendC;
-constexpr int64_t AR_RECOMPUTE_SUM_BUFFER_BTYES = 32;
-constexpr int64_t AR_RECOMPUTE_BINARY_CACHE_BTYES = 2048;
+constexpr int64_t AR_RECOMPUTE_SUM_BUFFER_BTYES = Ops::Base::GetUbBlockSize();
 constexpr int64_t AR_RECOMPUTE_SUM_LEN = AR_RECOMPUTE_SUM_BUFFER_BTYES / sizeof(float);
+constexpr int64_t AR_RECOMPUTE_CACHE_SLOT_NUM = 64; // UB间二分累加Cache最大数量
+constexpr int64_t AR_RECOMPUTE_BINARY_CACHE_BTYES = AR_RECOMPUTE_CACHE_SLOT_NUM * Ops::Base::GetUbBlockSize();
 constexpr int64_t A_IN_IN = 1;
 
 template <typename T>
-class LogSoftmaxGradArRecompute : public LogSoftmaxGradOpsBase
-{
+class LogSoftmaxGradArRecompute : public LogSoftmaxGradOpsBase {
 public:
-    __aicore__ inline LogSoftmaxGradArRecompute(TPipe* pipe)
-    {
-        pipe_ = pipe;
-    };
+    __aicore__ inline LogSoftmaxGradArRecompute(TPipe* pipe) { pipe_ = pipe; };
 
     __aicore__ inline void Init(GM_ADDR grad, GM_ADDR x, GM_ADDR y, const SoftmaxGradARRecomputeTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void CalculateOutVF(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal,
-                                          const LocalTensor<T>& gradLocal, __local_mem__ float*& gradSumPtr,
-                                          uint32_t a, uint32_t ubFactor);
+                                          const LocalTensor<T>& gradLocal, __ubuf__ float*& gradSumPtr, uint32_t a,
+                                          uint32_t ubFactor);
     __aicore__ inline void CastVF(const LocalTensor<float>& gradFp32Local, const LocalTensor<T>& gradLocal, uint32_t a,
                                   uint32_t ubFactor);
     __aicore__ inline void FoldBlockVF(const LocalTensor<float>& grad1Fp32Local, const LocalTensor<T>& grad2Local,
@@ -120,7 +116,7 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::Process()
 {
     DataCopyPadExtParams<T> padExtParams{false, 0, 0, 0};
 
-    int64_t xDimOffsetPerCore = tl_->aBlockFactor * blockIdx_;  // 每个核按行的偏移
+    int64_t xDimOffsetPerCore = tl_->aBlockFactor * blockIdx_; // 每个核按行的偏移
     LocalTensor<float> gradSumLocal = gradSumBuffer.Get<float>();
 
     DataCopyExtParams x1DataCopyExtParams;
@@ -135,7 +131,7 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::Process()
 
     // 对每行循环
     for (uint64_t rowIdx = 0; rowIdx < currentRowBlock_; rowIdx++) {
-        int64_t xDimOffset = (xDimOffsetPerCore + rowIdx) * tl_->r;  // 每行的偏移量
+        int64_t xDimOffset = (xDimOffsetPerCore + rowIdx) * tl_->r; // 每行的偏移量
 
         LocalTensor<float> cacheLocal = cachebuffer.Get<float>();
 
@@ -147,8 +143,8 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::Process()
         x2DataCopyExtParams.blockLen = tl_->ubFactor * sizeof(T);
 
         for (uint64_t basicBlockIdx = 0; basicBlockIdx < tl_->basicBlockLoop; basicBlockIdx++) {
-            int64_t gradUbOffset1 = xDimOffset + tl_->ubFactor * basicBlockIdx;                          // 主块
-            int64_t gradUbOffset2 = xDimOffset + tl_->ubFactor * (tl_->basicBlockLoop + basicBlockIdx);  // 被折叠块
+            int64_t gradUbOffset1 = xDimOffset + tl_->ubFactor * basicBlockIdx;                         // 主块
+            int64_t gradUbOffset2 = xDimOffset + tl_->ubFactor * (tl_->basicBlockLoop + basicBlockIdx); // 被折叠块
             LocalTensor<T> grad1Local = gradQueue_.AllocTensor<T>();
 
             DataCopyPad(grad1Local[0], gradGm_[gradUbOffset1], x1DataCopyExtParams, padExtParams);
@@ -169,7 +165,7 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::Process()
                 gradQueue_.FreeTensor(grad2Local);
             } else if ((basicBlockIdx == tl_->mainFoldCount) && (tl_->ubFactorTail > 0)) {
                 LocalTensor<T> grad2Local = gradQueue_.AllocTensor<T>();
-                x2DataCopyExtParams.blockLen = tl_->ubFactorTail * sizeof(T);  // 这里的grad2为尾块
+                x2DataCopyExtParams.blockLen = tl_->ubFactorTail * sizeof(T); // 这里的grad2为尾块
                 DataCopyPad(grad2Local[0], gradGm_[gradUbOffset2], x2DataCopyExtParams, padExtParams);
                 gradQueue_.EnQue<T>(grad2Local);
                 grad2Local = gradQueue_.DeQue<T>();
@@ -201,7 +197,7 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::Process()
 
         yQueue_.FreeTensor(tmpLocal);
 
-        __local_mem__ float* gradSumPtr = (__local_mem__ float*)totalSumLocal_.GetPhyAddr();
+        __ubuf__ float* gradSumPtr = (__ubuf__ float*)totalSumLocal_.GetPhyAddr();
         // step 3. 遍历UB块，计算除法
         for (uint64_t ubIdx = 0; ubIdx < tl_->aLoopCountCeil; ubIdx++) {
             int64_t xUbOffset = xDimOffset + tl_->ubFactor * ubIdx;
@@ -234,56 +230,54 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::Process()
     }
 }
 
-
 template <typename T>
 __aicore__ inline void LogSoftmaxGradArRecompute<T>::CalculateOutVF(const LocalTensor<T>& yLocal,
                                                                     const LocalTensor<T>& xLocal,
                                                                     const LocalTensor<T>& gradLocal,
-                                                                    __local_mem__ float*& gradSumPtr,
-                                                                    uint32_t a,
+                                                                    __ubuf__ float*& gradSumPtr, uint32_t a,
                                                                     uint32_t ubFactor)
 {
-    __local_mem__ T* yPtr = (__local_mem__ T*)yLocal.GetPhyAddr();
-    __local_mem__ T* xPtr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ T* gradPtr = (__local_mem__ T*)gradLocal.GetPhyAddr();
+    __ubuf__ T* yPtr = (__ubuf__ T*)yLocal.GetPhyAddr();
+    __ubuf__ T* xPtr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ T* gradPtr = (__ubuf__ T*)gradLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<T> xRegFp16, gradRegFp16;
-        MicroAPI::RegTensor<float> sumReg, xRegFp32, gradRegFp32, expReg, vreg0, vreg1;
-        MicroAPI::RegTensor<T> vreg2;
-        MicroAPI::MaskReg mask;
+        Reg::RegTensor<T> xRegFp16, gradRegFp16;
+        Reg::RegTensor<float> sumReg, xRegFp32, gradRegFp32, expReg, vreg0, vreg1;
+        Reg::RegTensor<T> vreg2;
+        Reg::MaskReg mask;
 
         uint32_t width = ubFactor;
         uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
 
-        MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(sumReg, gradSumPtr);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(sumReg, gradSumPtr);
 
         for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = MicroAPI::UpdateMask<float>(width);
+            mask = Reg::UpdateMask<float>(width);
             auto gradAddr = gradPtr + j * VL_FP32;
             auto xAddr = xPtr + j * VL_FP32;
             auto yAddr = yPtr + j * VL_FP32;
 
             if constexpr (xToFp32_) {
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(xRegFp16, xAddr);
-                MicroAPI::Cast<float, T, castTraitFp16ToFp32>(xRegFp32, xRegFp16, mask);
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(gradRegFp16, gradAddr);
-                MicroAPI::Cast<float, T, castTraitFp16ToFp32>(gradRegFp32, gradRegFp16, mask);
+                Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(xRegFp16, xAddr);
+                Reg::Cast<float, T, castTraitFp16ToFp32>(xRegFp32, xRegFp16, mask);
+                Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(gradRegFp16, gradAddr);
+                Reg::Cast<float, T, castTraitFp16ToFp32>(gradRegFp32, gradRegFp16, mask);
             } else {
-                MicroAPI::DataCopy(xRegFp32, xAddr);
-                MicroAPI::DataCopy(gradRegFp32, gradAddr);
+                Reg::LoadAlign(xRegFp32, xAddr);
+                Reg::LoadAlign(gradRegFp32, gradAddr);
             }
 
-            MicroAPI::Exp(expReg, xRegFp32, mask);
-            MicroAPI::Mul(vreg0, expReg, sumReg, mask);
-            MicroAPI::Sub(vreg1, gradRegFp32, vreg0, mask);
+            Reg::Exp(expReg, xRegFp32, mask);
+            Reg::Mul(vreg0, expReg, sumReg, mask);
+            Reg::Sub(vreg1, gradRegFp32, vreg0, mask);
 
             if constexpr (yToFp32_) {
-                MicroAPI::DataCopy(yAddr, vreg1, mask);
+                Reg::StoreAlign(yAddr, vreg1, mask);
             } else {
-                MicroAPI::Cast<T, float, castTraitFp32ToFp16>(vreg2, vreg1, mask);
-                MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(yAddr, vreg2, mask);
+                Reg::Cast<T, float, castTraitFp32ToFp16>(vreg2, vreg1, mask);
+                Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(yAddr, vreg2, mask);
             }
         }
     }
@@ -291,76 +285,78 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::CalculateOutVF(const LocalT
 
 template <typename T>
 __aicore__ inline void LogSoftmaxGradArRecompute<T>::CastVF(const LocalTensor<float>& gradFp32Local,
-                                                            const LocalTensor<T>& gradLocal,
-                                                            uint32_t a,
+                                                            const LocalTensor<T>& gradLocal, uint32_t a,
                                                             uint32_t ubFactor)
 {
-    __local_mem__ float* gradFp32Ptr = (__local_mem__ float*)gradFp32Local.GetPhyAddr();
-    __local_mem__ T* gradPtr = (__local_mem__ T*)gradLocal.GetPhyAddr();
+    __ubuf__ float* gradFp32Ptr = (__ubuf__ float*)gradFp32Local.GetPhyAddr();
+    __ubuf__ T* gradPtr = (__ubuf__ T*)gradLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<T> vreg0;
-        MicroAPI::RegTensor<float> vreg1, vreg2, vreg3;
-        MicroAPI::MaskReg mask;
+        Reg::RegTensor<T> vreg0;
+        Reg::RegTensor<float> vreg1, vreg2, vreg3;
+        Reg::MaskReg mask;
 
         uint32_t width = ubFactor;
         uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
 
         for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = MicroAPI::UpdateMask<float>(width);
+            mask = Reg::UpdateMask<float>(width);
             auto gradAddr = gradPtr + j * VL_FP32;
             auto gradFp32Addr = gradFp32Ptr + j * VL_FP32;
 
             if constexpr (xToFp32_) {
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, gradAddr);
-                MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vreg1, vreg0, mask);
+                Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vreg0, gradAddr);
+                Reg::Cast<float, T, castTraitFp16ToFp32>(vreg1, vreg0, mask);
             } else {
-                MicroAPI::DataCopy(vreg1, gradAddr);
+                Reg::LoadAlign(vreg1, gradAddr);
             }
 
-            MicroAPI::DataCopy(gradFp32Addr, vreg1, mask);
+            Reg::StoreAlign(gradFp32Addr, vreg1, mask);
         }
     }
 }
 
 template <typename T>
 __aicore__ inline void LogSoftmaxGradArRecompute<T>::FoldBlockVF(const LocalTensor<float>& grad1Fp32Local,
-                                                                 const LocalTensor<T>& grad2Local,
-                                                                 uint32_t a,
+                                                                 const LocalTensor<T>& grad2Local, uint32_t a,
                                                                  uint32_t ubFactor)
 {
-    __local_mem__ float* grad1Fp32Ptr = (__local_mem__ float*)grad1Fp32Local.GetPhyAddr();
-    __local_mem__ T* grad2Ptr = (__local_mem__ T*)grad2Local.GetPhyAddr();
+    __ubuf__ float* grad1Fp32Ptr = (__ubuf__ float*)grad1Fp32Local.GetPhyAddr();
+    __ubuf__ T* grad2Ptr = (__ubuf__ T*)grad2Local.GetPhyAddr();
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<T> vreg0;
-        MicroAPI::RegTensor<float> vreg1, vreg2, vreg3;
-        MicroAPI::MaskReg mask;
-        MicroAPI::MaskReg maskFull = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+        Reg::RegTensor<T> vreg0;
+        Reg::RegTensor<float> vreg1, vreg2, vreg3;
+        Reg::MaskReg mask;
+        Reg::MaskReg maskFull = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
 
         uint16_t foldTimes = CeilDivision(ubFactor, VL_FP32);
 
         uint32_t width = ubFactor;
         for (uint16_t j = 0; j < foldTimes; j++) {
-            mask = MicroAPI::UpdateMask<float>(width);
+            mask = Reg::UpdateMask<float>(width);
             auto grad1Addr = grad1Fp32Ptr + j * VL_FP32;
             auto grad2Addr = grad2Ptr + j * VL_FP32;
 
             if constexpr (xToFp32_) {
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, grad2Addr);
-                MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vreg2, vreg0, mask);
+                Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vreg0, grad2Addr);
+                Reg::Cast<float, T, castTraitFp16ToFp32>(vreg2, vreg0, mask);
             } else {
-                MicroAPI::DataCopy(vreg2, grad2Addr);
+                Reg::LoadAlign(vreg2, grad2Addr);
             }
 
-            MicroAPI::DataCopy(vreg1, grad1Addr);
+            Reg::LoadAlign(vreg1, grad1Addr);
 
-            MicroAPI::Add(vreg3, vreg1, vreg2, mask);
-            MicroAPI::Copy<float, MicroAPI::MaskMergeMode::MERGING>(vreg1, vreg3, mask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Reg::Add<float, Reg::MaskMergeMode::MERGING>(vreg1, vreg1, vreg2, mask);
+#else
+            Reg::Add(vreg3, vreg1, vreg2, mask);
+            Reg::Move<float, Reg::MaskMergeMode::MERGING>(vreg1, vreg3, mask);
+#endif
 
-            MicroAPI::DataCopy(grad1Addr, vreg1, maskFull);
+            Reg::StoreAlign(grad1Addr, vreg1, maskFull);
         }
     }
 }
@@ -371,31 +367,31 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::UpdateCache(const LocalTens
                                                                  const int64_t cacheId, const int64_t stride,
                                                                  const int64_t count)
 {
-    uint16_t outerLoopTimes =
-        Ops::Base::CeilDiv(static_cast<int64_t>(count * sizeof(float)), static_cast<int64_t>(platform::GetVRegSize()));
+    uint16_t outerLoopTimes = Ops::Base::CeilDiv(static_cast<int64_t>(count * sizeof(float)),
+                                                 static_cast<int64_t>(Ops::Base::GetVRegSize()));
     uint16_t innerLoopTimes = cacheId;
     uint32_t outerLoopStride = VL_FP32;
     uint32_t innerLoopStride = stride;
 
-    __local_mem__ float* dst = (__local_mem__ float*)dstTensor.GetPhyAddr();
-    __local_mem__ float* cache = (__local_mem__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
-    __local_mem__ float* src = (__local_mem__ float*)srcTensor.GetPhyAddr();
+    __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+    __ubuf__ float* cache = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
+    __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
 
     __VEC_SCOPE__
     {
         uint32_t sreg = static_cast<uint32_t>(count);
-        MicroAPI::RegTensor<float> aReg, bReg;
-        MicroAPI::MaskReg pMask;
+        Reg::RegTensor<float> aReg, bReg;
+        Reg::MaskReg pMask;
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            pMask = MicroAPI::UpdateMask<float>(sreg);
-            MicroAPI::DataCopy(aReg, (__local_mem__ float*)src + i * outerLoopStride);
+            pMask = Reg::UpdateMask<float>(sreg);
+            Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                MicroAPI::DataCopy(bReg, (__local_mem__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                MicroAPI::Add<float, MicroAPI::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
+                Reg::Add<float, Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
-            MicroAPI::DataCopy((__local_mem__ float*)cache + i * outerLoopStride, aReg, pMask);
+            Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
         }
     }
 }
-}  // namespace LogSoftmaxGradOps
+} // namespace LogSoftmaxGradOps
 #endif // LOG_SOFTMAX_GRAD_AR_RECOMPUTE_H

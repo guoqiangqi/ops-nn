@@ -17,18 +17,18 @@
 #include "util/platform_util.h"
 #include "util/math_util.h"
 
-
-
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 
 namespace optiling {
-static constexpr uint64_t TEMPLATE_SIMD_NON_SORT = 6000;
+using namespace UnsortedSegmentSum;
 static constexpr uint64_t LAST_DIM_SIMD_COND = 256;
 static constexpr uint64_t BUFFER_NUM = 2;
 static constexpr uint64_t RATIO_BY_SORT = 5;
 static constexpr uint64_t SIMD_RESERVED_SIZE = 8192;
 static constexpr uint64_t UB_MIN_FACTOR = 2048;
+static constexpr uint64_t OFFSET_TYPESIZE = 8;              // int64_t offset for ScatterDataCopy
+static constexpr uint64_t SCATTER_OFFSET_NUM_LIMIT = 65535; // uint16_t offsetNum upper bound
 
 static const std::set<ge::DataType> setAtomicNotSupport = {ge::DT_UINT32, ge::DT_INT64, ge::DT_UINT64};
 
@@ -43,23 +43,25 @@ bool UnsortedSegmentSumSimdNonSortTiling::IsCapable()
 
 uint64_t UnsortedSegmentSumSimdNonSortTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = TEMPLATE_SIMD_NON_SORT;
+    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_SIMD_NON_SORT, USS_CAST_NONE);
     return tilingKey;
 }
 
 void UnsortedSegmentSumSimdNonSortTiling::SetTilingData()
 {
-    tilingData_.set_outputOuterDim(outputOuterDim_);
-    tilingData_.set_innerDim(innerDim_);
-    tilingData_.set_sTileNum(sTileNum_);
-    tilingData_.set_aTileNum(aTileNum_);
-    tilingData_.set_normBlockS(normBlockS_);
-    tilingData_.set_tailBlockS(tailBlockS_);
-    tilingData_.set_normBlockA(normBlockA_);
-    tilingData_.set_tailBlockA(tailBlockA_);
-    tilingData_.set_baseS(baseS_);
-    tilingData_.set_baseA(baseA_);
-    tilingData_.set_usedCoreNum(usedCoreNum_);
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumSimdNonSortTilingData>();
+    tilingData->outputOuterDim = outputOuterDim_;
+    tilingData->innerDim = innerDim_;
+    tilingData->sTileNum = sTileNum_;
+    tilingData->aTileNum = aTileNum_;
+    tilingData->normBlockS = normBlockS_;
+    tilingData->tailBlockS = tailBlockS_;
+    tilingData->normBlockA = normBlockA_;
+    tilingData->tailBlockA = tailBlockA_;
+    tilingData->baseS = baseS_;
+    tilingData->baseA = baseA_;
+    tilingData->usedCoreNum = usedCoreNum_;
+    tilingData->useScatterDMA = useScatterDMA_;
 }
 
 ge::graphStatus UnsortedSegmentSumSimdNonSortTiling::DoOpTiling()
@@ -72,8 +74,8 @@ ge::graphStatus UnsortedSegmentSumSimdNonSortTiling::DoOpTiling()
     // block split, ensure that ub prioritizes a, block split s * (a/maxBaseA)
     uint64_t minBaseS = 1;
     ubSize_ -= SIMD_RESERVED_SIZE;
-    uint64_t maxBaseA =
-        (ubSize_ - BUFFER_NUM * (ubBlockSize_ + minBaseS * idTypeBytes_)) / BUFFER_NUM / (minBaseS * valueTypeBytes_);
+    uint64_t maxBaseA = (ubSize_ - BUFFER_NUM * (ubBlockSize_ + minBaseS * idTypeBytes_)) / BUFFER_NUM /
+                        (minBaseS * valueTypeBytes_);
     maxBaseA = Ops::Base::FloorAlign(maxBaseA, ubBlockSize_ / valueTypeBytes_);
 
     uint64_t colNumAlign = Ops::Base::CeilDiv(innerDim_, maxBaseA);
@@ -95,7 +97,33 @@ ge::graphStatus UnsortedSegmentSumSimdNonSortTiling::DoOpTiling()
 
     // ub split
     baseA_ = std::min(normBlockA_, maxBaseA);
-    baseS_ = (ubSize_ - BUFFER_NUM * ubBlockSize_) / BUFFER_NUM / (baseA_ * valueTypeBytes_ + idTypeBytes_);
+
+    // DAV_9201/DAV_9202 支持 ScatterDataCopy，baseS 计算需为 offsetBuf 预留空间
+    bool scatterSupported = IsArch92Platform();
+    uint64_t baseS;
+    if (scatterSupported) {
+        baseS = (ubSize_ - BUFFER_NUM * ubBlockSize_) /
+                (BUFFER_NUM * (baseA_ * valueTypeBytes_ + idTypeBytes_) + OFFSET_TYPESIZE);
+        if (baseS == 0) {
+            baseS = 1;
+        }
+        if (baseS > SCATTER_OFFSET_NUM_LIMIT) {
+            // uint16_t offsetNum can hold at most 65535 rows
+            baseS = SCATTER_OFFSET_NUM_LIMIT;
+        }
+    } else {
+        baseS = (ubSize_ - BUFFER_NUM * ubBlockSize_) / BUFFER_NUM / (baseA_ * valueTypeBytes_ + idTypeBytes_);
+    }
+    baseS_ = baseS;
+
+    if (scatterSupported) {
+        uint64_t offsetBufSize = Ops::Base::CeilAlign(baseS_ * OFFSET_TYPESIZE, ubBlockSize_);
+        uint64_t totalCost = BUFFER_NUM * (ubBlockSize_ + baseS_ * (baseA_ * valueTypeBytes_ + idTypeBytes_)) +
+                             offsetBufSize;
+        useScatterDMA_ = (totalCost <= ubSize_) ? 1UL : 0UL;
+    } else {
+        useScatterDMA_ = 0UL;
+    }
 
     SetTilingData();
     return ge::GRAPH_SUCCESS;
@@ -103,36 +131,34 @@ ge::graphStatus UnsortedSegmentSumSimdNonSortTiling::DoOpTiling()
 
 ge::graphStatus UnsortedSegmentSumSimdNonSortTiling::PostTiling()
 {
+    context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(std::max(usedCoreNum_, initUsedCore_));
     context_->SetScheduleMode(1);
-    if (tilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
-        return ge::GRAPH_FAILED;
-    }
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
 void UnsortedSegmentSumSimdNonSortTiling::DumpTilingInfo()
 {
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumSimdNonSortTilingData>();
     std::ostringstream info;
     info << "tilingKey: " << GetTilingKey();
     info << ", usedCoreNum: " << usedCoreNum_;
     info << ", initUsedCore: " << initUsedCore_;
     info << ", inputOuterDim: " << inputOuterDim_;
-    info << ", outputOuterDim: " << tilingData_.get_outputOuterDim();
-    info << ", innerDim: " << tilingData_.get_innerDim();
-    info << ", sTileNum: " << tilingData_.get_sTileNum();
-    info << ", aTileNum: " << tilingData_.get_aTileNum();
-    info << ", normBlockS: " << tilingData_.get_normBlockS();
-    info << ", tailBlockS: " << tilingData_.get_tailBlockS();
-    info << ", normBlockA: " << tilingData_.get_normBlockA();
-    info << ", tailBlockA: " << tilingData_.get_tailBlockA();
-    info << ", baseS: " << tilingData_.get_baseS();
-    info << ", baseA: " << tilingData_.get_baseA();
+    info << ", outputOuterDim: " << tilingData->outputOuterDim;
+    info << ", innerDim: " << tilingData->innerDim;
+    info << ", sTileNum: " << tilingData->sTileNum;
+    info << ", aTileNum: " << tilingData->aTileNum;
+    info << ", normBlockS: " << tilingData->normBlockS;
+    info << ", tailBlockS: " << tilingData->tailBlockS;
+    info << ", normBlockA: " << tilingData->normBlockA;
+    info << ", tailBlockA: " << tilingData->tailBlockA;
+    info << ", baseS: " << tilingData->baseS;
+    info << ", baseA: " << tilingData->baseA;
+    info << ", useScatterDMA: " << tilingData->useScatterDMA;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
-REGISTER_OPS_TILING_TEMPLATE(UnsortedSegmentSum, UnsortedSegmentSumSimdNonSortTiling, 30);
+REGISTER_TILING_TEMPLATE("UnsortedSegmentSum", UnsortedSegmentSumSimdNonSortTiling, 30);
 
 } // namespace optiling

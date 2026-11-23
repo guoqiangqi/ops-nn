@@ -16,23 +16,61 @@
 #ifndef FRAMEWORK_PLUGIN_UTIL_H
 #define FRAMEWORK_PLUGIN_UTIL_H
 
+#include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <set>
+#include <string>
+
 #include "log/log.h"
 #include "graph/ascend_string.h"
+#include "acl/acl_base_rt.h" /* aclrtGetSocName */
 
 namespace domi {
+
+inline bool StrToFloat(const std::string& str, float& value)
+{
+    if (str.empty()) {
+        return false;
+    }
+    errno = 0;
+    char* end_ptr = nullptr;
+    const float parsed = std::strtof(str.c_str(), &end_ptr);
+    if (end_ptr == str.c_str() || *end_ptr != '\0' || errno == ERANGE) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
 
 template <typename T>
 inline std::string GetOpName(const T& op)
 {
-  ge::AscendString op_ascend_name;
-  ge::graphStatus ret = op.GetName(op_ascend_name);
-  if (ret != ge::GRAPH_SUCCESS) {
-    std::string op_name = "None";
-    return op_name;
-  }
-  return op_ascend_name.GetString();
+    ge::AscendString op_ascend_name;
+    ge::graphStatus ret = op.GetName(op_ascend_name);
+    if (ret != ge::GRAPH_SUCCESS) {
+        std::string op_name = "None";
+        return op_name;
+    }
+    return op_ascend_name.GetString();
 }
 
-}  // namespace domi
+/**
+ * 判断是否应将TF算子映射到本仓Inplace实现（按SoC前缀白名单判定，查询失败视为否）
+ */
+inline bool ShouldUseInplaceOpMapping()
+{
+    const char* const socName = aclrtGetSocName();
+    if (socName == nullptr) { /* 查询失败保守回退 */
+        return false;
+    }
+    const std::string soc(socName);
+    const static std::set<std::string> inplaceSocPrefixes = {"Ascend950"};
+    return std::find_if(inplaceSocPrefixes.begin(), inplaceSocPrefixes.end(), [&soc](const auto& prefix) {
+               return soc.compare(0, prefix.size(), prefix) == 0;
+           }) != inplaceSocPrefixes.end();
+}
+
+} // namespace domi
 
 #endif // FRAMEWORK_PLUGIN_UTIL_H

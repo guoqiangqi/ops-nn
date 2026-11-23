@@ -32,45 +32,207 @@
 #include "../block/block_mmad_streamk.h"
 #include "../block/block_mmad_builder.h"
 #include "../epilogue/block_epilogue_streamk.h"
+#include "../epilogue/block_epilogue_streamk_fusion.h"
+#include "../epilogue/block_epilogue_elementwise.h"
+#include "../epilogue/block_epilogue_empty.h"
 #include "../block/block_scheduler_utils.h"
 #include "../block/block_scheduler_policy.h"
+
 namespace Cmct {
 namespace Gemm {
 namespace Kernel {
 // specialization of streamk basicapi kernel
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_,
+          uint64_t FUSED_OP_TYPE_ = 0, class OutType_ = void, class FusedEpilogue_ = Block::BlockEpilogueEmpty,
           typename Enable_ = void>
 class KernelMatmulStreamK {
     static_assert(AscendC::Std::always_false_v<BlockEpilogue_>,
                   "KernelStreamk is not implemented for this BlockEpilogue");
 };
 
-template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_>
-class KernelMatmulStreamK<ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_, AscendC::Std::enable_if_t<
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, float,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, float,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, bfloat16_t,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, bfloat16_t,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, half,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, half,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, float,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_RELU>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, float,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_RELU>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, bfloat16_t,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_RELU>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, bfloat16_t,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_RELU>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, half,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_RELU>>> ||
-                          AscendC::Std::is_base_of_v<BlockEpilogue_, Block::BlockEpilogueStreamK<float, half,
-                          MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_RELU>>>>>{
+template <class ProblemShape_, class BlockMmadBuilder_, class BlockEpilogue_, class BlockScheduler_,
+          uint64_t FUSED_OP_TYPE_, class OutType_, class FusedEpilogue_>
+class KernelMatmulStreamK<
+    ProblemShape_, BlockMmadBuilder_, BlockEpilogue_, BlockScheduler_, FUSED_OP_TYPE_, OutType_, FusedEpilogue_,
+    AscendC::Std::enable_if_t<
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, bfloat16_t, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_, Block::BlockEpilogueStreamK<float, bfloat16_t,
+                                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_, Block::BlockEpilogueStreamK<
+                                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_RELU>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, float,
+                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_RELU>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, bfloat16_t,
+                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_RELU>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, bfloat16_t,
+                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_RELU>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_, Block::BlockEpilogueStreamK<
+                                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_RELU>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, half,
+                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_RELU>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, float,
+                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_GELU_ERF>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<
+                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_GELU_ERF>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, bfloat16_t,
+                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_GELU_ERF>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<
+                float, bfloat16_t, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_GELU_ERF>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, half,
+                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_GELU_ERF>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<
+                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_GELU_ERF>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, float,
+                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_GELU_TANH>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<
+                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_GELU_TANH>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, bfloat16_t,
+                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_GELU_TANH>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<
+                float, bfloat16_t, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_GELU_TANH>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<float, half,
+                                        MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_GELU_TANH>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamK<
+                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_GELU_TANH>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_, Block::BlockEpilogueStreamKFusion<
+                                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<float, bfloat16_t,
+                                              MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, bfloat16_t, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_, Block::BlockEpilogueStreamKFusion<
+                                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_, Block::BlockEpilogueStreamKFusion<
+                                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<float, bfloat16_t,
+                                              MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, bfloat16_t, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_, Block::BlockEpilogueStreamKFusion<
+                                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, bfloat16_t, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, bfloat16_t, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_, Block::BlockEpilogueStreamKFusion<
+                                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, float, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, bfloat16_t, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, bfloat16_t, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_, Block::BlockEpilogueStreamKFusion<
+                                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>, 1>> ||
+        AscendC::Std::is_base_of_v<
+            BlockEpilogue_,
+            Block::BlockEpilogueStreamKFusion<
+                float, half, MatmulMultiBlockWithStreamK<MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>, 1>>>> {
 public:
     __aicore__ inline KernelMatmulStreamK() {}
     __aicore__ inline ~KernelMatmulStreamK() {}
@@ -79,28 +241,28 @@ public:
     using ProblemShape = ProblemShape_;
     using BlockScheduler = BlockScheduler_;
     using BlockEpilogue = BlockEpilogue_;
+    using FusedEpilogue = FusedEpilogue_;
+    using OutType = OutType_;
+    static constexpr uint64_t FUSED_OP_TYPE = FUSED_OP_TYPE_;
 
     static constexpr bool transA = BlockMmadBuilder::transA;
     static constexpr bool transB = BlockMmadBuilder::transB;
     // schedulerOp
-    using BlockSchedulerOp = typename Block::BlockSchedulerSelector<ProblemShape,
-        typename BlockMmadBuilder::L1TileShape, typename BlockMmadBuilder::L0TileShape, BlockScheduler, transA,
-        transB>::SchedulerOp;
+    using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
+        ProblemShape, typename BlockMmadBuilder::L1TileShape, typename BlockMmadBuilder::L0TileShape, BlockScheduler,
+        transA, transB>::SchedulerOp;
     // mmadOp
     using BlockMmadOp = typename BlockMmadBuilder::BlockMmadOp;
     using BlockMmadArguments = typename BlockMmadBuilder::Arguments;
-    using BlockEpilogueArguments = typename BlockEpilogue::Arguments;
     using BlockMmadParams = typename BlockMmadBuilder::Params;
-    using BlockEpilogueParams = typename BlockEpilogue::Params;
-    // come from cann
     using BlockSchedulerParams = typename BlockSchedulerOp::Params;
     using AType = typename BlockMmadBuilder::AType;
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
     using BiasType = typename BlockMmadBuilder::BiasType;
-    using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockCoord = Coord<int64_t, int64_t, int64_t, int64_t>;
+    using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
 
     // ND layout
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
@@ -130,20 +292,28 @@ public:
     constexpr static uint16_t AIV_SYNC_AIC_FLAG = 6;
     constexpr static uint16_t AIC_SYNC_AIV_FLAG = 8;
     constexpr static uint16_t FLAG_ID_MAX = 16;
-    constexpr static uint16_t BLOCK_BASE_M = 256;
-    constexpr static uint16_t BLOCK_BASE_N = 256;
+
+    struct EpilogueArgs {
+        GM_ADDR cGmAddr{nullptr};
+        GM_ADDR workspaceGmAddr{nullptr};
+        GM_ADDR x3GmAddr{nullptr};
+        bool x3BatchBroadcast{false};
+        uint64_t x3M{0};
+    };
 
     struct Arguments {
         ProblemShape problemShape;
         BlockMmadArguments mmadArgs;
-        BlockEpilogueArguments epilogueArgs;
+        EpilogueArgs epilogueArgs;
         Arguments() = default;
     };
+
+    using BlockEpilogueParams = typename BlockEpilogue::Params;
 
     struct Params {
         ProblemShape problemShape;
         BlockMmadParams mmadParams;
-        BlockEpilogueParams epilogueParams;
+        EpilogueArgs epilogueArgs;
         BlockSchedulerParams schParams;
         Params() = default;
     };
@@ -157,7 +327,6 @@ public:
     {
         problemShape_ = ToShapeTuple(params.problemShape);
         BlockMmadParams blockMmadParams_ = params.mmadParams;
-        BlockEpilogueParams blockEpilogueParams_ = params.epilogueParams;
         m_ = Get<MNK_M>(problemShape_);
         n_ = Get<MNK_N>(problemShape_);
         k_ = Get<MNK_K>(problemShape_);
@@ -185,7 +354,7 @@ public:
         int64_t mTileNum = Get<MNK_M>(bs.GetMNKTileNum());
         int64_t nTileNum = Get<MNK_N>(bs.GetMNKTileNum());
         int64_t skKTileNum = Get<MNK_K>(bs.GetMNKTileNum()); // it only used in sk
-        int64_t batchNum =  Get<MNK_B>(bs.GetMNKTileNum());
+        int64_t batchNum = Get<MNK_B>(bs.GetMNKTileNum());
         int64_t tileNum = bs.GetTotalTileNum();
 
         if ASCEND_IS_AIC {
@@ -194,6 +363,9 @@ public:
             int64_t curBlockIdx = AscendC::GetBlockIdx();
 
             TupleShape tileL0 = bs.GetTileL0Shape();
+            int64_t baseM = Get<MNK_M>(tileL0);
+            int64_t baseN = Get<MNK_N>(tileL0);
+            int64_t alignedBaseN = CeilAlign(baseN, AscendC::ONE_BLK_SIZE);
             int64_t isHf32 = bs.GetHf32Flag();
 
             if (curBlockIdx >= bs.GetBlockNum(usedCoreNum_)) {
@@ -207,16 +379,16 @@ public:
             }
             SetMMLayoutTransform(true); // copy out with nfirst, try to make cube and fixp pairing.
             blockMmadOp.Init(problemShape_, tileL1, tileL0, isBias_, bs.isSplitSingleK_);
-            int64_t tailSKTotalTileNum =
-                static_cast<int64_t>(((mTileNum * nTileNum * batchNum) % usedCoreNum_) * skKTileNum);
+            int64_t tailSKTotalTileNum = static_cast<int64_t>(((mTileNum * nTileNum * batchNum) % usedCoreNum_) *
+                                                              skKTileNum);
             for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += usedCoreNum_) {
                 int64_t tmpTileIdx = tileIdx;
                 if (!bs.CheckIsSkScene(0)) { // SK Preload in DP+SK
-                    if (tileIdx % usedCoreNum_ < tailSKTotalTileNum && (CeilDiv(tileIdx + 1, usedCoreNum_) ==
-                                                                        (CeilDiv(tileNum, usedCoreNum_) - 1))) {
+                    if (tileIdx % usedCoreNum_ < tailSKTotalTileNum &&
+                        (CeilDiv(tileIdx + 1, usedCoreNum_) == (CeilDiv(tileNum, usedCoreNum_) - 1))) {
                         tmpTileIdx = tileIdx + usedCoreNum_;
-                    } else if (tileIdx % usedCoreNum_ < tailSKTotalTileNum && (CeilDiv(tileIdx + 1, usedCoreNum_) ==
-                                                                               CeilDiv(tileNum, usedCoreNum_))) {
+                    } else if (tileIdx % usedCoreNum_ < tailSKTotalTileNum &&
+                               (CeilDiv(tileIdx + 1, usedCoreNum_) == CeilDiv(tileNum, usedCoreNum_))) {
                         tmpTileIdx = tileIdx - usedCoreNum_;
                     }
                 }
@@ -231,9 +403,9 @@ public:
                     int64_t offsetB = Get<MNK_N>(blockOffset);
                     int64_t offsetC = Get<2>(blockOffset);
                     int64_t offsetBias = Get<3>(blockOffset);
-                    int64_t offsetWorkspace =
-                        (((tmpTileIdx % usedCoreNum_) / skKTileNum) * skKTileNum + Get<MNK_K>(singleCoreCoord)) *
-                        BLOCK_BASE_M * BLOCK_BASE_N;
+                    int64_t offsetWorkspace = (((tmpTileIdx % usedCoreNum_) / skKTileNum) * skKTileNum +
+                                               Get<MNK_K>(singleCoreCoord)) *
+                                              baseM * alignedBaseN;
                     blockMmadOp.template operator()<BlockMmadBuilder::formatB>(
                         cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
                         workspaceGlobal_[offsetWorkspace], singleCoreShape, Get<MNK_K>(singleCoreCoord),
@@ -248,6 +420,7 @@ public:
             SetMMLayoutTransform(false);
             if (isHf32) {
                 AscendC::SetHF32Mode(0);
+                AscendC::SetHF32TransMode(0);
             }
         }
 
@@ -263,8 +436,17 @@ public:
             CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIC_SYNC_AIV_FLAG);
             SyncAll();
             BlockEpilogue epilogueOp;
-            epilogueOp.Init(params.epilogueParams, problemShape_, tileL1, bs.GetMNKTileNum(), usedCoreNum_,
-                            bs.CheckIsSkScene(0));
+            BlockEpilogueParams skEpilogueParams{};
+            skEpilogueParams.cGmAddr = params.epilogueArgs.cGmAddr;
+            skEpilogueParams.workspaceGmAddr = params.epilogueArgs.workspaceGmAddr;
+            skEpilogueParams.x3GmAddr = params.epilogueArgs.x3GmAddr;
+            if constexpr (FUSED_OP_TYPE == OP_TYPE_ADD || FUSED_OP_TYPE == OP_TYPE_MUL) {
+                skEpilogueParams.x3BatchBroadcast = params.epilogueArgs.x3BatchBroadcast;
+                skEpilogueParams.x3M = params.epilogueArgs.x3M;
+            }
+            TupleShape tileL0 = bs.GetTileL0Shape();
+            epilogueOp.Init(skEpilogueParams, problemShape_, tileL1, bs.GetMNKTileNum(), usedCoreNum_,
+                            bs.CheckIsSkScene(0), tileL0);
             epilogueOp();
         }
     }
@@ -327,13 +509,9 @@ public:
         return params;
     }
 
-    __aicore__ inline void operator()(Params const& params)
-    {
-        run(params);
-    }
+    __aicore__ inline void operator()(Params const& params) { run(params); }
 };
 
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-

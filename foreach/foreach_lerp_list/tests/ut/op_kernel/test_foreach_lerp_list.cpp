@@ -18,35 +18,28 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cstdlib>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
 #include "foreach_lerp_list_tensorlist.h"
 
-extern "C" __global__ __aicore__ void foreach_lerp_list(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR weight, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void foreach_lerp_list(GM_ADDR x1, GM_ADDR x2, GM_ADDR weight, GM_ADDR y,
+                                                        GM_ADDR workspace, GM_ADDR tiling);
 
-class foreach_lerp_list_test : public testing::Test
-{
+class foreach_lerp_list_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "foreach_lerp_list_test SetUp\n" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "foreach_lerp_list_test TearDown\n" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "foreach_lerp_list_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "foreach_lerp_list_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_lerp_list_test, test_case_float_1)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_lerp_list/tests/ut/op_kernel/lerp_list_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_lerp_list/tests/ut/op_kernel/lerp_list_data ./");
     system("chmod -R 755 ./lerp_list_data/");
-    system("cd ./lerp_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
+    EXPECT_EQ(system("cd ./lerp_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -74,17 +67,16 @@ TEST_F(foreach_lerp_list_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./lerp_list_data/ && python3 compare_data.py 'float32'");
+    EXPECT_EQ(system("cd ./lerp_list_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_lerp_list_test, test_case_float16_2)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_lerp_list/tests/ut/op_kernel/lerp_list_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_lerp_list/tests/ut/op_kernel/lerp_list_data ./");
     system("chmod -R 755 ./lerp_list_data/");
-    system("cd ./lerp_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
+    EXPECT_EQ(system("cd ./lerp_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -112,17 +104,17 @@ TEST_F(foreach_lerp_list_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./lerp_list_data/ && python3 compare_data.py 'float16'");
+    EXPECT_EQ(system("cd ./lerp_list_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_lerp_list_test, test_case_bfloat16_3)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_lerp_list/tests/ut/op_kernel/lerp_list_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_lerp_list/tests/ut/op_kernel/lerp_list_data ./");
     system("chmod -R 755 ./lerp_list_data/");
-    system("cd ./lerp_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
+    EXPECT_EQ(system("cd ./lerp_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -150,5 +142,5 @@ TEST_F(foreach_lerp_list_test, test_case_bfloat16_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./lerp_list_data/ && python3 compare_data.py 'bfloat16_t'");
+    EXPECT_EQ(system("cd ./lerp_list_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
 }

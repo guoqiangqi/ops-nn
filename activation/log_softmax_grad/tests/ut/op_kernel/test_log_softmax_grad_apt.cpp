@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -33,19 +33,13 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void log_softmax_grad(
-    GM_ADDR grad, GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void log_softmax_grad(GM_ADDR grad, GM_ADDR x, GM_ADDR y, GM_ADDR workspace,
+                                                       GM_ADDR tiling);
 
 class log_softmax_grad_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "log_softmax_grad_test SetUp\n" << endl;
-    }
-    static void TearDownTestCase()
-    {
-        cout << "log_softmax_grad_test TearDown\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "log_softmax_grad_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "log_softmax_grad_test TearDown\n" << endl; }
 };
 
 std::string Shape2Str(const std::vector<int64_t>& shape)
@@ -71,8 +65,8 @@ static inline int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-void ExcuteTestCase(
-    const std::vector<int64_t>& shape, const std::string& dtype, int64_t tilingKey, uint32_t blockNum, uint8_t* tiling)
+void ExcuteTestCase(const std::vector<int64_t>& shape, const std::string& dtype, int64_t tilingKey, uint32_t blockNum,
+                    uint8_t* tiling)
 {
     uint32_t typeSize = 4;
     if (dtype != "float") {
@@ -137,6 +131,7 @@ TEST_F(log_softmax_grad_test, test_ar_float32)
     tilingDatafromBin->ubFactor = 64;
     tilingDatafromBin->aBlockFactor = 64;
     tilingDatafromBin->rLoopCount = 1;
+    tilingDatafromBin->binaryTmpSize = 2048;
 
     ExcuteTestCase(shape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
 }

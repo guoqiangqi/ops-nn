@@ -32,8 +32,7 @@ using namespace Ops::NN::Optiling;
 
 namespace optiling {
 namespace ascendquantv2regbase {
-enum class RoundMode
-{
+enum class RoundMode {
     MODE_ROUND = 0,
     MODE_FLOOR = 1,
     MODE_CEIL = 2,
@@ -45,26 +44,26 @@ enum class RoundMode
 
 class AscendQuantV2Regbase {
 public:
-    explicit AscendQuantV2Regbase(gert::TilingContext* context) : context_(context){};
+    explicit AscendQuantV2Regbase(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus DoAscendQuantV2Tiling();
 
 protected:
     ge::graphStatus GetCompileInfo();
     ge::graphStatus GetOpParam();
-    ge::graphStatus CheckInputValid(
-        const gert::Shape& input1, const gert::Shape& input2, int32_t axis, const std::string& param) const;
+    ge::graphStatus CheckInputValid(const gert::Shape& input1, const gert::Shape& input2, int32_t axis,
+                                    const std::string& param) const;
     ge::graphStatus CheckAttrs(const gert::Shape& xShape);
     RoundMode GetRoundMode(std::string& roundMode);
     void MergeInputShape(const gert::Shape& input);
     uint32_t GetCoreNum(int64_t factor, int64_t coreNum) const;
     uint32_t GetCoreNumDoubleCut(int64_t shape0, int64_t shape1, int64_t coreNum) const;
     int64_t GetNewShape0(int64_t shape0, int64_t shape1);
-    void CalcTiling();
+    ge::graphStatus CalcTiling();
     void CalcTilingKey();
     int64_t CalcMaxBaseLen(int64_t ubSize) const;
     int64_t CalcMaxN(int64_t ubSize, int64_t base) const;
     void WriteTilingData();
-    void CalcPerHeadTiling();
+    ge::graphStatus CalcPerHeadTiling();
     void CalcPerHeadBlockFactor();
     void CalcPerHeadUBFactor(int64_t cacheLineNum);
     void CalcPerTensorBlockFactor(int64_t size);

@@ -12,6 +12,7 @@
  * \file add_rms_norm_dynamic_mx_quant_infershape.cpp
  * \brief
  */
+#include <string>
 #include <algorithm>
 #include "log/log.h"
 #include "util/shape_util.h"
@@ -28,6 +29,7 @@ static constexpr int RSTD_IDX = 3;
 static constexpr int ATTR_OUTPUT_RSTD_IDX = 4;
 
 static constexpr int ATTR_INDEX_OF_DST_TYPE = 3;
+static constexpr size_t INPUT_MAX_DIM_NUM = 7;
 static constexpr int64_t MX_BLOCK_SIZE = 32;
 static constexpr int64_t ALIGN_NUM = 2;
 static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1;
@@ -37,17 +39,23 @@ using namespace Ops::Base;
 
 namespace ops {
 
-static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {
-    DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2};
+static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN,
+                                                                  DT_FLOAT8_E5M2};
 
 static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeContext* context)
 {
     OP_LOGI(context, "Begin to do InferShape4AddRmsNormDynamicMxQuant");
 
     const gert::Shape* x1Shape = context->GetInputShape(X1_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
+    OP_CHECK_IF(x1Shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "x1"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !IsUnknownRank(*x1Shape) && (x1Shape->GetDimNum() < 1 || x1Shape->GetDimNum() > INPUT_MAX_DIM_NUM),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x1", std::to_string(x1Shape->GetDimNum()).c_str(), "rank must be in [1, 7]"),
+        return ge::GRAPH_FAILED);
     const gert::Shape* gammaShape = context->GetInputShape(GAMMA_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
+    OP_CHECK_IF(gammaShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "gamma"),
+                return ge::GRAPH_FAILED);
 
     // Output shapes
     gert::Shape* yShape = context->GetOutputShape(Y_IDX);
@@ -56,6 +64,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     OP_CHECK_NULL_WITH_CONTEXT(context, mxscaleShape);
     gert::Shape* xShape = context->GetOutputShape(X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
 
     // Attr
     auto attrs = context->GetAttrs();
@@ -65,6 +74,11 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     if (output_rstd != nullptr) {
         rstd_enable = *output_rstd;
     }
+    // Complete an available disabled-output descriptor without tightening its validation.
+    if (!rstd_enable && rstdShape != nullptr) {
+        rstdShape->SetDimNum(1);
+        rstdShape->SetDim(0, 0);
+    }
 
     // y and x output shapes = x1 shape
     *yShape = *x1Shape;
@@ -73,9 +87,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     // Handle unknown rank
     if (IsUnknownRank(*x1Shape) || IsUnknownRank(*gammaShape)) {
         SetUnknownRank(*mxscaleShape);
-        // rstd (optional)
         if (rstd_enable) {
-            gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
             OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
             SetUnknownRank(*rstdShape);
         }
@@ -101,9 +113,8 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     mxscaleShape->SetDim(dim, dimSize);
     mxscaleShape->AppendDim(ALIGN_NUM);
 
-    // rstd shape (optional): same dims as x1, trailing gamma dims set to 1
+    // Enabled rstd: same dims as x1, trailing gamma dims set to 1.
     if (rstd_enable) {
-        gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
         OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
         rstdShape->SetDimNum(x1DimNum);
         for (size_t i = 0; i < x1DimNum; i++) {
@@ -130,22 +141,16 @@ static graphStatus InferDataType4AddRmsNormDynamicMxQuant(gert::InferDataTypeCon
             yDtype = static_cast<ge::DataType>(*pDstDtype);
             OP_CHECK_IF(
                 std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
-                OP_LOGE(context,
-                        "attr dst_type only support 35(float8_e5m2), 36(float8_e4m3fn), 40(float4_e2m1), 41(float4_e1m2)"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "dst_type", std::to_string(static_cast<int>(yDtype)).c_str(),
+                    "attr dst_type only support 35(float8_e5m2), 36(float8_e4m3fn), 40(float4_e2m1), 41(float4_e1m2)"),
                 return ge::GRAPH_FAILED);
-        }
-        const bool* output_rstd = attrs->GetAttrPointer<bool>(ATTR_OUTPUT_RSTD_IDX);
-        bool rstd_enable = false;
-        if (output_rstd != nullptr) {
-            rstd_enable = *output_rstd;
-        }
-        if (rstd_enable) {
-            context->SetOutputDataType(RSTD_IDX, ge::DT_FLOAT);
         }
     }
     context->SetOutputDataType(Y_IDX, yDtype);
     context->SetOutputDataType(X_IDX, context->GetInputDataType(X1_IDX));
     context->SetOutputDataType(MXSCALE_IDX, ge::DT_FLOAT8_E8M0);
+    context->SetOutputDataType(RSTD_IDX, ge::DT_FLOAT);
 
     OP_LOGD(context, "End InferDataType4AddRmsNormDynamicMxQuant");
     return GRAPH_SUCCESS;

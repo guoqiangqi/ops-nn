@@ -12,18 +12,14 @@
 #include "gtest/gtest.h"
 #include <thread>
 #include <vector>
-#include "../../../op_host/op_api/aclnn_dual_level_quant_batch_matmul_nz.h"
+#include "../../../op_host/op_api/aclnn_dual_level_quant_matmul_nz.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
-enum ContiguousType
-{
-    CONTIGUOUS,
-    TRANSPOSE_LAST_TWO_DIMS,
-    NOT_CONTIGUOUS
-};
+enum ContiguousType { CONTIGUOUS, TRANSPOSE_LAST_TWO_DIMS, NOT_CONTIGUOUS };
 
 struct DualLevelQuantMatmulNzTestParam {
     string caseName;
@@ -49,6 +45,12 @@ struct DualLevelQuantMatmulNzTestParam {
     aclDataType yType;
     aclFormat x1Format;
     aclFormat x2Format;
+    aclFormat x1Level0ScaleFormat = ACL_FORMAT_ND;
+    aclFormat x1Level1ScaleFormat = ACL_FORMAT_NCL;
+    aclFormat x2Level0ScaleFormat = ACL_FORMAT_ND;
+    aclFormat x2Level1ScaleFormat = ACL_FORMAT_NCL;
+    aclFormat biasOptionalFormat = ACL_FORMAT_ND;
+    aclFormat yFormat = ACL_FORMAT_ND;
     bool isBiasOptionalNotNull;
     aclnnStatus expectRet;
     ContiguousType ctgsX1 = CONTIGUOUS;
@@ -61,30 +63,21 @@ struct DualLevelQuantMatmulNzTestParam {
     ContiguousType ctgsY = CONTIGUOUS;
 };
 
-class l2_dual_level_quant_batch_matmul_nz_test_950 : public testing::TestWithParam<DualLevelQuantMatmulNzTestParam>
-{
+class l2_dual_level_quant_batch_matmul_nz_test_dav3510
+    : public testing::TestWithParam<DualLevelQuantMatmulNzTestParam> {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "l2_dual_level_quant_batch_matmul_nz_test_950 SetUp" << endl;
-    }
+    static void SetUpTestCase() { cout << "l2_dual_level_quant_batch_matmul_nz_test_dav3510 SetUp" << endl; }
 
-    static void TearDownTestCase()
-    {
-        cout << "l2_dual_level_quant_batch_matmul_nz_test_950 TearDown" << endl;
-    }
+    static void TearDownTestCase() { cout << "l2_dual_level_quant_batch_matmul_nz_test_dav3510 TearDown" << endl; }
 };
 
-vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
+static vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const aclDataType& dtype)
 {
     if (viewShape.size() < 2) { // 维度小于2维无法转Nz
-        throw invalid_argument(
-            "size of viewShape must >= 2 when create fractalNz shape, actual is " + viewShape.size());
+        throw invalid_argument("size of viewShape must >= 2 when create fractalNz shape, actual is " +
+                               viewShape.size());
     }
-    if (dtype != ACL_INT8 && dtype != ACL_INT4 && dtype != ACL_INT32) {
-        throw invalid_argument(
-            "only support dtype int8/int4/int32 when create fractalNz shape, actual is " + static_cast<int32_t>(dtype));
-    }
+    // 对于非int8/int4/int32的dtype，仍按int8的block大小构造Nz存储shape，仅用于测试非法dtype场景
 
     // nd转Nz时会把viewShape最后2维拆成4维
     vector<int64_t> storageShape(viewShape.size() + 2, 0);
@@ -101,7 +94,7 @@ vector<int64_t> CreateFractalNZShape(const vector<int64_t>& viewShape, const acl
     return storageShape;
 }
 
-vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
+static vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
 {
     vector<int64_t> strides(viewShape.size(), 1);
     if (strides.size() < 2) { // 把每个维度累乘起来，小于2维时无变化
@@ -114,9 +107,8 @@ vector<int64_t> CreateContiguousStride(const vector<int64_t>& viewShape)
     return strides;
 }
 
-aclTensor* CreateAclTensor(
-    const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format, const vector<int64_t>& stride,
-    int64_t offset, const vector<int64_t>& originalShape)
+static aclTensor* CreateAclTensor(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
+                                  const vector<int64_t>& stride, int64_t offset, const vector<int64_t>& originalShape)
 {
     vector<int64_t> storageShape;
     if (format == ACL_FORMAT_FRACTAL_NZ) {
@@ -125,9 +117,8 @@ aclTensor* CreateAclTensor(
         storageShape = originalShape;
     }
 
-    auto tensor = aclCreateTensor(
-        viewShape.data(), viewShape.size(), dtype, stride.data(), offset, format, storageShape.data(),
-        storageShape.size(), nullptr);
+    auto tensor = aclCreateTensor(viewShape.data(), viewShape.size(), dtype, stride.data(), offset, format,
+                                  storageShape.data(), storageShape.size(), nullptr);
     if (originalShape.size() == 3) { // 创建3维的tensor
         tensor->SetOriginalShape(op::Shape{originalShape[0], originalShape[1], originalShape[2]});
     } else if (originalShape.size() == 2) { // 创建2维的tensor
@@ -135,13 +126,13 @@ aclTensor* CreateAclTensor(
     } else if (originalShape.size() == 1) { // 创建1维的tensor
         tensor->SetOriginalShape(op::Shape{originalShape[0]});
     } else {
-        throw invalid_argument("only support originalShape.size() in (1,2,3), actual is " + originalShape.size());
+        throw invalid_argument("only supports originalShape.size() in (1,2,3), actual is " + originalShape.size());
     }
     return tensor;
 }
 
-aclTensor* CreateTensorDesc(
-    const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format, const ContiguousType& ctgsType)
+static aclTensor* CreateTensorDesc(const vector<int64_t>& viewShape, const aclDataType& dtype, const aclFormat& format,
+                                   const ContiguousType& ctgsType)
 {
     vector<int64_t> strides;
     vector<int64_t> originalShape;
@@ -170,11 +161,11 @@ aclTensor* CreateTensorDesc(
         case NOT_CONTIGUOUS:
             sum = std::accumulate(viewShape.begin(), viewShape.end(), 0);
             if (sum <= 1) {
-                throw invalid_argument(
-                    "sum of viewShape must > 1 when ContiguousType is NOT_CONTIGUOUS, actual is " + viewShape.size());
+                throw invalid_argument("sum of viewShape must > 1 when ContiguousType is NOT_CONTIGUOUS, actual is " +
+                                       viewShape.size());
             }
             if (format == ACL_FORMAT_FRACTAL_NZ) {
-                throw invalid_argument("not support format is FRACTAL_NZ with NOT_CONTIGUOUS");
+                throw invalid_argument("not supported format is FRACTAL_NZ with NOT_CONTIGUOUS");
             }
             strides = CreateContiguousStride(viewShape);
             strides.back() = 2; // 2是为了验证步长数组最后1维不为1的非连续用例
@@ -186,7 +177,7 @@ aclTensor* CreateTensorDesc(
             return CreateAclTensor(viewShape, dtype, format, strides, 0, originalShape);
             break;
         default:
-            throw invalid_argument("not support ContiguousType " + static_cast<int>(ctgsType));
+            throw invalid_argument("not supported ContiguousType " + static_cast<int>(ctgsType));
             break;
     }
 }
@@ -194,29 +185,31 @@ aclTensor* CreateTensorDesc(
 static void TestOneParamCase(const DualLevelQuantMatmulNzTestParam& param)
 {
     std::cout << "run case start: " << param.caseName << std::endl;
+    // 引用op_api_ut_common中的符号，确保libop_api_ut_common.so被链接，从而提供LegacyCommonMgr桩
+    (void)GetOpUtSrcPath();
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     aclTensor* x1 = CreateTensorDesc(param.x1, param.x1Type, param.x1Format, param.ctgsX1);
     aclTensor* x2 = CreateTensorDesc(param.x2, param.x2Type, param.x2Format, param.ctgsX2);
-    aclTensor* x1Level0Scale =
-        CreateTensorDesc(param.x1Level0Scale, param.x1Level0ScaleType, param.x1Format, param.ctgsX1Level0Scale);
-    aclTensor* x1Level1Scale =
-        CreateTensorDesc(param.x1Level1Scale, param.x1Level1ScaleType, ACL_FORMAT_NCL, param.ctgsX1Level1Scale);
-    aclTensor* x2Level0Scale =
-        CreateTensorDesc(param.x2Level0Scale, param.x2Level0ScaleType, param.x1Format, param.ctgsX2Level0Scale);
-    clTensor* x2Level1Scale =
-        CreateTensorDesc(param.x2Level1Scale, param.x2Level1ScaleType, ACL_FORMAT_NCL, param.ctgsX2Level1Scale);
+    aclTensor* x1Level0Scale = CreateTensorDesc(param.x1Level0Scale, param.x1Level0ScaleType, param.x1Level0ScaleFormat,
+                                                param.ctgsX1Level0Scale);
+    aclTensor* x1Level1Scale = CreateTensorDesc(param.x1Level1Scale, param.x1Level1ScaleType, param.x1Level1ScaleFormat,
+                                                param.ctgsX1Level1Scale);
+    aclTensor* x2Level0Scale = CreateTensorDesc(param.x2Level0Scale, param.x2Level0ScaleType, param.x2Level0ScaleFormat,
+                                                param.ctgsX2Level0Scale);
+    aclTensor* x2Level1Scale = CreateTensorDesc(param.x2Level1Scale, param.x2Level1ScaleType, param.x2Level1ScaleFormat,
+                                                param.ctgsX2Level1Scale);
     aclTensor* biasOptional = nullptr;
     if (param.isBiasOptionalNotNull) {
-        biasOptional =
-            CreateTensorDesc(param.biasOptional, param.biasOptionalType, param.xFormat, param.ctgsBiasOptional);
+        biasOptional = CreateTensorDesc(param.biasOptional, param.biasOptionalType, param.biasOptionalFormat,
+                                        param.ctgsBiasOptional);
     }
-    aclTensor* y = CreateTensorDesc(param.y, param.yType, param.xFormat, param.ctgsY);
+    aclTensor* y = CreateTensorDesc(param.y, param.yType, param.yFormat, param.ctgsY);
 
     uint64_t workspaceSize = 0U;
     aclOpExecutor* exe = nullptr;
     aclnnStatus aclRet = aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
-        x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, biasOptional,
-        param.transposeX1, param.transposeX2, param.level0GroupSize, param.level1GroupSize,
-        y, &workspaceSize, &exe);
+        x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, biasOptional, param.transposeX1,
+        param.transposeX2, param.level0GroupSize, param.level1GroupSize, y, &workspaceSize, &exe);
     EXPECT_EQ(aclRet, param.expectRet);
     std::cout << "run case end:" << param.caseName << std::endl;
     if (param.expectRet == ACLNN_SUCCESS) {
@@ -224,46 +217,245 @@ static void TestOneParamCase(const DualLevelQuantMatmulNzTestParam& param)
     }
 }
 
-TEST_P(l2_dual_level_quant_batch_matmul_nz_test_950, ascend950_generalTest)
+TEST_P(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_generalTest)
 {
     DualLevelQuantMatmulNzTestParam param = GetParam();
     TestOneParamCase(param);
 }
 
-static DualLevelQuantMatmulNzTestParam casesParamsAscend950[] = {
-    {"Ascend950_case_dual_a4w4_weight_nz",
-     {1, 7168},
-     {1536, 3584},
-     {1, 14},
-     {1, 112,2},
-     {14, 1536},
-     {11536, 112, 2},
-     {1536},
-     false,
-     true,
-     512,
-     32,
-     {1, 1536},
-     ACL_FLOAT4_E2M1,
-     ACL_INT8,
-     ACL_FLOAT,
-     ACL_FLOAT8_E8M0,
-     ACL_FLOAT,
-     ACL_FLOAT8_E8M0,
-     ACL_FLOAT,
-     ACL_FLOAT16,
-     ACL_FORMAT_ND,
-     ACL_FORMAT_FRACTAL_NZ,
-     true,
-    },
-};
+static DualLevelQuantMatmulNzTestParam MakeBaseParam(const string& caseName, aclnnStatus expectRet = ACLNN_SUCCESS)
+{
+    DualLevelQuantMatmulNzTestParam p;
+    p.caseName = caseName;
+    p.x1 = {1, 7168};
+    p.x2 = {1536, 3584};
+    p.x1Level0Scale = {1, 14};
+    p.x1Level1Scale = {1, 112, 2};
+    p.x2Level0Scale = {14, 1536};
+    p.x2Level1Scale = {1536, 112, 2};
+    p.biasOptional = {1536};
+    p.transposeX1 = false;
+    p.transposeX2 = true;
+    p.level0GroupSize = 512;
+    p.level1GroupSize = 32;
+    p.y = {1, 1536};
+    p.x1Type = ACL_FLOAT4_E2M1;
+    p.x2Type = ACL_INT8;
+    p.x1Level0ScaleType = ACL_FLOAT;
+    p.x1Level1ScaleType = ACL_FLOAT8_E8M0;
+    p.x2Level0ScaleType = ACL_FLOAT;
+    p.x2Level1ScaleType = ACL_FLOAT8_E8M0;
+    p.biasOptionalType = ACL_FLOAT;
+    p.yType = ACL_FLOAT16;
+    p.x1Format = ACL_FORMAT_ND;
+    p.x2Format = ACL_FORMAT_FRACTAL_NZ;
+    p.isBiasOptionalNotNull = true;
+    p.expectRet = expectRet;
+    return p;
+}
 
-INSTANTIATE_TEST_SUITE_P(
-    Ascend950_DualLevelQuantMatmulNz, l2_dual_level_quant_batch_matmul_nz_test_950,
-    testing::ValuesIn(casesParamsAscend950));
+static vector<DualLevelQuantMatmulNzTestParam> MakeCasesParams()
+{
+    vector<DualLevelQuantMatmulNzTestParam> cases;
 
-static void ThreadFunc(
-    const DualLevelQuantMatmulNzTestParam* params, size_t testcase_num, size_t thread_idx, size_t thread_num)
+    cases.push_back(MakeBaseParam("Dav3510_case_dual_a4w4_weight_nz"));
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_dtype", ACLNN_ERR_PARAM_INVALID);
+        p.x1Type = ACL_FLOAT16;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_y_dtype", ACLNN_ERR_PARAM_INVALID);
+        p.yType = ACL_FLOAT;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x2_nd_format", ACLNN_ERR_PARAM_INVALID);
+        p.x2Format = ACL_FORMAT_ND;
+        cases.push_back(p);
+    }
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x2_dtype", ACLNN_ERR_PARAM_INVALID);
+        p.x2Type = ACL_FLOAT16;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_l0_scale_dtype", ACLNN_ERR_PARAM_INVALID);
+        p.x1Level0ScaleType = ACL_FLOAT16;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_l1_scale_dtype", ACLNN_ERR_PARAM_INVALID);
+        p.x1Level1ScaleType = ACL_FLOAT;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x2_l0_scale_dtype", ACLNN_ERR_PARAM_INVALID);
+        p.x2Level0ScaleType = ACL_FLOAT16;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x2_l1_scale_dtype", ACLNN_ERR_PARAM_INVALID);
+        p.x2Level1ScaleType = ACL_FLOAT;
+        cases.push_back(p);
+    }
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_format", ACLNN_ERR_PARAM_INVALID);
+        p.x1Format = ACL_FORMAT_NCHW;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_l0_scale_format", ACLNN_ERR_PARAM_INVALID);
+        p.x1Level0ScaleFormat = ACL_FORMAT_NCHW;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_l1_scale_format", ACLNN_ERR_PARAM_INVALID);
+        p.x1Level1ScaleFormat = ACL_FORMAT_NCHW;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x2_l0_scale_format", ACLNN_ERR_PARAM_INVALID);
+        p.x2Level0ScaleFormat = ACL_FORMAT_NCHW;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x2_l1_scale_format", ACLNN_ERR_PARAM_INVALID);
+        p.x2Level1ScaleFormat = ACL_FORMAT_NCHW;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_bias_format", ACLNN_ERR_PARAM_INVALID);
+        p.biasOptionalFormat = ACL_FORMAT_NCHW;
+        cases.push_back(p);
+    }
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_1d", ACLNN_ERR_PARAM_INVALID);
+        p.x1 = {7168};
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x2_3d", ACLNN_ERR_PARAM_INVALID);
+        p.x2 = {1, 1536, 3584};
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_y_1d", ACLNN_ERR_PARAM_INVALID);
+        p.y = {1536};
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_bias_3d", ACLNN_ERR_PARAM_INVALID);
+        p.biasOptional = {1, 1, 1536};
+        cases.push_back(p);
+    }
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_k_odd", ACLNN_ERR_PARAM_INVALID);
+        p.x1 = {1, 7169};
+        cases.push_back(p);
+    }
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_not_contiguous", ACLNN_ERR_PARAM_INVALID);
+        p.ctgsX1 = NOT_CONTIGUOUS;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_y_not_contiguous", ACLNN_ERR_PARAM_INVALID);
+        p.ctgsY = NOT_CONTIGUOUS;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_l0_scale_not_contiguous", ACLNN_ERR_PARAM_INVALID);
+        p.ctgsX1Level0Scale = NOT_CONTIGUOUS;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_l1_scale_not_contiguous", ACLNN_ERR_PARAM_INVALID);
+        p.ctgsX1Level1Scale = NOT_CONTIGUOUS;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_bias_not_contiguous", ACLNN_ERR_PARAM_INVALID);
+        p.ctgsBiasOptional = NOT_CONTIGUOUS;
+        cases.push_back(p);
+    }
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_k_mismatch", ACLNN_ERR_PARAM_INVALID);
+        p.x2 = {1536, 1792};
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_m_lt_1", ACLNN_ERR_PARAM_INVALID);
+        p.x1 = {0, 7168};
+        p.y = {0, 1536};
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_y_m_mismatch", ACLNN_ERR_PARAM_INVALID);
+        p.y = {2, 1536};
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_y_n_mismatch", ACLNN_ERR_PARAM_INVALID);
+        p.y = {1, 1000};
+        cases.push_back(p);
+    }
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_bias_2d", ACLNN_ERR_PARAM_INVALID);
+        p.biasOptional = {1, 1536};
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_bias_shape_mismatch", ACLNN_ERR_PARAM_INVALID);
+        p.biasOptional = {1000};
+        cases.push_back(p);
+    }
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_transpose_x1", ACLNN_ERR_PARAM_INVALID);
+        p.transposeX1 = true;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_transpose_x2", ACLNN_ERR_PARAM_INVALID);
+        p.transposeX2 = false;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_level0_group_size", ACLNN_ERR_PARAM_INVALID);
+        p.level0GroupSize = 256;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_level1_group_size", ACLNN_ERR_PARAM_INVALID);
+        p.level1GroupSize = 16;
+        cases.push_back(p);
+    }
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_success_no_bias");
+        p.isBiasOptionalNotNull = false;
+        cases.push_back(p);
+    }
+
+    return cases;
+}
+
+static vector<DualLevelQuantMatmulNzTestParam> casesParamsDav3510Vec = MakeCasesParams();
+
+INSTANTIATE_TEST_SUITE_P(Dav3510_DualLevelQuantMatmulNz, l2_dual_level_quant_batch_matmul_nz_test_dav3510,
+                         testing::ValuesIn(casesParamsDav3510Vec));
+
+static void ThreadFunc(const DualLevelQuantMatmulNzTestParam* params, size_t testcase_num, size_t thread_idx,
+                       size_t thread_num)
 {
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
         TestOneParamCase(params[idx]);
@@ -282,10 +474,53 @@ static void TestMultiThread(const DualLevelQuantMatmulNzTestParam* params, size_
     }
 }
 
-TEST_F(l2_dual_level_quant_batch_matmul_nz_test_950, ascend950_multi_thread)
+TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_multi_thread)
 {
     // 用3个线程测试
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
-    TestMultiThread(
-        casesParamsAscend950, sizeof(casesParamsAscend950) / sizeof(DualLevelQuantMatmulNzTestParam), 3);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TestMultiThread(casesParamsDav3510Vec.data(), casesParamsDav3510Vec.size(), 3);
+}
+
+TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_unsupported_soc)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto param = MakeBaseParam("Dav3510_case_unsupported_soc");
+
+    aclTensor* x1 = CreateTensorDesc(param.x1, param.x1Type, param.x1Format, param.ctgsX1);
+    aclTensor* x2 = CreateTensorDesc(param.x2, param.x2Type, param.x2Format, param.ctgsX2);
+    aclTensor* x1Level0Scale = CreateTensorDesc(param.x1Level0Scale, param.x1Level0ScaleType, param.x1Level0ScaleFormat,
+                                                param.ctgsX1Level0Scale);
+    aclTensor* x1Level1Scale = CreateTensorDesc(param.x1Level1Scale, param.x1Level1ScaleType, param.x1Level1ScaleFormat,
+                                                param.ctgsX1Level1Scale);
+    aclTensor* x2Level0Scale = CreateTensorDesc(param.x2Level0Scale, param.x2Level0ScaleType, param.x2Level0ScaleFormat,
+                                                param.ctgsX2Level0Scale);
+    aclTensor* x2Level1Scale = CreateTensorDesc(param.x2Level1Scale, param.x2Level1ScaleType, param.x2Level1ScaleFormat,
+                                                param.ctgsX2Level1Scale);
+    aclTensor* biasOptional = CreateTensorDesc(param.biasOptional, param.biasOptionalType, param.biasOptionalFormat,
+                                               param.ctgsBiasOptional);
+    aclTensor* y = CreateTensorDesc(param.y, param.yType, param.yFormat, param.ctgsY);
+
+    uint64_t workspaceSize = 0U;
+    aclOpExecutor* exe = nullptr;
+    aclnnStatus aclRet = aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
+        x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, biasOptional, param.transposeX1,
+        param.transposeX2, param.level0GroupSize, param.level1GroupSize, y, &workspaceSize, &exe);
+    EXPECT_EQ(aclRet, ACLNN_ERR_RUNTIME_ERROR);
+}
+
+TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_nullptr_check)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    uint64_t workspaceSize = 0U;
+    aclOpExecutor* exe = nullptr;
+    aclnnStatus aclRet = aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                                           nullptr, nullptr, false, true, 512, 32,
+                                                                           nullptr, &workspaceSize, &exe);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_phase2_run)
+{
+    aclnnStatus aclRet = aclnnDualLevelQuantMatmulWeightNz(nullptr, 0, nullptr, nullptr);
+    EXPECT_NE(aclRet, ACLNN_SUCCESS);
 }

@@ -14,12 +14,11 @@
  */
 
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
-namespace ops
-{
+namespace ops {
 constexpr int DTYPE_INT64 = 9;
-class MaxPoolWithArgmax : public OpDef
-{
+class MaxPoolWithArgmax : public OpDef {
 public:
     explicit MaxPoolWithArgmax(const char* name) : OpDef(name)
     {
@@ -60,9 +59,11 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "max_pool_with_argmax");
-        this->AICore().AddConfig("ascend950", aiCoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aiCoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aiCoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aiCoreConfig);
     }
 };
 
 OP_ADD(MaxPoolWithArgmax);
-}  // namespace ops
+} // namespace ops

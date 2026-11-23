@@ -16,7 +16,7 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_WITH_AGRMAX_TILING_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_WITH_AGRMAX_TILING_H_
 
-#include "../../op_kernel/arch35/max_pool_grad_struct.h"
+#include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_struct.h"
 #include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
 #include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include "../../../pool_grad_common/op_host/arch35/max_pool_grad_nchw_tiling_common.h"
@@ -45,14 +45,13 @@ constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 
 class MaxPoolGradTilingBase : public MaxPoolGradWithArgmaxTilingCommon {
 public:
-    explicit MaxPoolGradTilingBase(gert::TilingContext* context) : MaxPoolGradWithArgmaxTilingCommon(context)
-    {}
-    ~MaxPoolGradTilingBase() override
-    {}
+    explicit MaxPoolGradTilingBase(gert::TilingContext* context) : MaxPoolGradWithArgmaxTilingCommon(context) {}
+    ~MaxPoolGradTilingBase() override {}
 
     const std::string nodeName = "MaxPoolGrad";
-    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData* tilingData_ =
-        context_->GetTilingData<MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData>();
+    MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData*
+        tilingData_ = context_->GetTilingData<
+            MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData>();
     MaxPoolGradWithArgmaxInputInfoCommon inputData;
     int64_t coreNum_{0};
     int64_t ubSize_{0};
@@ -68,12 +67,12 @@ public:
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetWorkspaceSize() override;
 };
 
 class MaxPoolGradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {
 public:
-    MaxPoolGradNCHWTilingHelper(MaxPoolGradWithArgmaxInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input)
-    {}
+    MaxPoolGradNCHWTilingHelper(MaxPoolGradWithArgmaxInputInfoCommon* input) : MaxPoolGradNCHWTilingCommon(input) {}
 
 protected:
     void DoBufferCalculate() override;
@@ -81,11 +80,9 @@ protected:
 
 class MaxPoolGradNCHWTiling : public MaxPoolGradTilingBase {
 public:
-    explicit MaxPoolGradNCHWTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context)
-    {}
+    explicit MaxPoolGradNCHWTiling(gert::TilingContext* context) : MaxPoolGradTilingBase(context) {}
 
-    ~MaxPoolGradNCHWTiling() override
-    {}
+    ~MaxPoolGradNCHWTiling() override {}
 
 private:
     MaxPoolGradNCHWTilingHelper commonTiling{&inputData};

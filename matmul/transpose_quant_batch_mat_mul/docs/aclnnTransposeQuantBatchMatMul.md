@@ -1,56 +1,64 @@
 # aclnnTransposeQuantBatchMatMul
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/transpose_quant_batch_mat_mul)
-
 ## 产品支持情况
 
-| 产品                                                         |  是否支持   |
-| :----------------------------------------------------------- |:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：完成张量x1与张量x2量化的矩阵乘计算，支持K-C、MX[量化模式](../../../docs/zh/context/量化介绍.md)。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的数列进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
+- 接口功能：完成张量x1与张量x2量化的矩阵乘计算，支持K-C、MX、T-C[量化模式](../../../docs/zh/context/quant_mode_introduction.md)。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的数组进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
 
 - 示例：
   假设x1的shape是(M, B, K)，x2的shape是(B, K, N)，x1Scale和x2Scale不为None，batchSplitFactor等于1时，计算输出out的shape是(M, B, N)。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnTransposeQuantBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeQuantBatchMatMul”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnTransposeQuantBatchMatMulGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnTransposeQuantBatchMatMul”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
-    const aclTensor*   x1, 
-    const aclTensor*   x2, 
-    const aclTensor*   bias, 
-    const aclTensor*   x1Scale, 
-    const aclTensor*   x2Scale,
-    const int32_t      dtype, 
-    const int64_t      groupSize, 
-    const aclIntArray* permX1, 
-    const aclIntArray* permX2,
-    const aclIntArray* permY, 
-    const int32_t      batchSplitFactor, 
-    aclTensor*         out, 
-    uint64_t*          workspaceSize,
-    aclOpExecutor**    executor)
+    const aclTensor   *x1,
+    const aclTensor   *x2,
+    const aclTensor   *bias,
+    const aclTensor   *x1Scale,
+    const aclTensor   *x2Scale,
+    int32_t            dtype,
+    int64_t            groupSize,
+    const aclIntArray *permX1,
+    const aclIntArray *permX2,
+    const aclIntArray *permY,
+    int32_t            batchSplitFactor,
+    aclTensor         *out,
+    uint64_t          *workspaceSize,
+    aclOpExecutor    **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnTransposeQuantBatchMatMul(
-    void               *workspace, 
+    void               *workspace,
     uint64_t            workspaceSize,
     aclOpExecutor      *executor,
     const aclrtStream   stream)
 ```
 
-## aclnnTransposeQuantBatchMatMulGetWorkSpaceSize
+## aclnnTransposeQuantBatchMatMulGetWorkspaceSize
 
 - **参数说明：**
 
@@ -83,11 +91,11 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>表示矩阵乘的第一个矩阵。</td>
         <td>
           <ul>
-            <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
-            <li>数据类型当前仅支持FLOAT8_E5M2、FLOAT8_E4M3FN。</li>
+            <li>数据类型需要与x2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+            <li>数据类型当前支持FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、HIFLOAT8、INT8。</li>
           </ul>
         </td>
-        <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
+        <td>FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、HIFLOAT8、INT8</td>
         <td>ND</td>
         <td>3</td>
         <td>√</td>
@@ -98,12 +106,12 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>表示矩阵乘的第二个矩阵。</td>
         <td>
         <ul>
-            <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/互推导关系.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
+            <li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li>
             <li>x2的k维度需要与x1的k维度大小相等。</li>
-            <li>数据类型当前仅支持FLOAT8_E5M2、FLOAT8_E4M3FN。</li>
+            <li>数据类型当前支持FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、HIFLOAT8、INT8。</li>
         </ul>
         </td>
-        <td>FLOAT8_E5M2、FLOAT8_E4M3FN</td>
+        <td>FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、HIFLOAT8、INT8</td>
         <td>ND</td>
         <td>3</td>
         <td>√</td>
@@ -122,40 +130,44 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
       <td>x1Scale（aclTensor*）</td>
         <td>输入</td>
         <td>表示左矩阵的量化系数。</td>
-        <td>        
+        <td>
         <ul>
           <li>K-C量化场景，shape支持一维且需要等于[m]。</li>
+          <li>INT8 W8A8 K-C场景，shape为[M, B]。</li>
           <li>MX量化场景，shape支持四维。</li>
+          <li>T-C量化场景，shape支持为空，非空场景支持1维且需要等于[1]。</li>
         </ul>
         </td>
-        <td>FLOAT32、FLOAT8_E8M0</td>
+        <td>FLOAT32、FLOAT8_E8M0、UINT64、INT64</td>
         <td>ND</td>
-        <td>1</td>
+        <td>1、2、4或空</td>
         <td>√</td>
       </tr>
       <tr>
       <td>x2Scale（aclTensor*）</td>
         <td>输入</td>
         <td>表示右矩阵的量化系数。</td>
-        <td>        
+        <td>
         <ul>
-          <li>K-C量化场景，shape支持一维且需要等于[n]。</li>
+          <li>K-C、T-C量化场景，shape支持一维且需要等于[n]。</li>
+          <li>INT8 W8A8 K-C场景，shape为[B, N]。</li>
           <li>MX量化场景，shape支持四维。</li>
         </ul>
         </td>
-        <td>FLOAT32、FLOAT8_E8M0</td>
+        <td>FLOAT32、FLOAT8_E8M0、UINT64、INT64</td>
         <td>ND</td>
-        <td>1</td>
+        <td>1、2或4</td>
         <td>√</td>
       </tr>
       <tr>
         <td>dtype（int32_t）</td>
         <td>输入</td>
-        <td>用于指定输出矩阵的数据类型，支持的值为：1、27。</td>
+        <td>用于指定输出矩阵的数据类型，支持的值为：1、27、34。</td>
         <td>
         <ul>
           <li>取值为1, 表示输出矩阵类型为FLOAT16。</li>
-          <li>取值为27, 表示输出矩阵类型为BFLOAT16。</li>
+          <li>取值为27, 表示输出矩阵类型为BFLOAT16。INT8 W8A8 仅支持该取值。</li>
+          <li>取值为34, 表示输出矩阵类型为HIFLOAT8(仅在T-C量化支持)。</li>
         </ul>
         </td>
         <td>INT32</td>
@@ -168,7 +180,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>输入</td>
         <td>用于输入m、n、k方向上的量化分组大小。</td>
         <td>
-        由3个方向的groupSizeM，groupSizeN，groupSizeK 三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效）
+        由3个方向的groupSizeM，groupSizeN，groupSizeK三个值拼接组成，每个值占16位，共占用int64_t类型groupSize的低48位（groupSize中的高16位的数值无效）
         </td>
         <td>INT64</td>
         <td>-</td>
@@ -182,22 +194,22 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>支持[1, 0, 2]。</td>
         <td>INT64</td>
         <td>-</td>
-        <td>1</td>
+        <td>元素个数3</td>
         <td>-</td>
       </tr>
       <tr>
         <td>permX2（aclIntArray*）</td>
         <td>输入</td>
         <td>表示矩阵乘的第二个矩阵的转置序列，host侧的aclIntArray。</td>
-        <td>  
-        <ul>        
+        <td>
+        <ul>
           <li>K-C量化场景，支持[0, 1, 2]。</li>
-          <li>MX量化场景，支持[0, 1, 2]或[0, 2, 1]。</li>
-        </ul> 
+          <li>MX、T-C量化场景，支持[0, 1, 2]或[0, 2, 1]。</li>
+        </ul>
         </td>
         <td>INT64</td>
         <td>-</td>
-        <td>1</td>
+        <td>元素个数3</td>
         <td>-</td>
       </tr>
       <tr>
@@ -207,7 +219,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>支持[1, 0, 2]。</td>
         <td>INT64</td>
         <td>-</td>
-        <td>1</td>
+        <td>元素个数3</td>
         <td>-</td>
       </tr>
       <tr>
@@ -227,20 +239,40 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>
         不支持空Tensor。
         </td>
-        <td>BFLOAT16、FLOAT16</td>
+        <td>BFLOAT16、FLOAT16、HIFLOAT8</td>
         <td>ND</td>
         <td>3</td>
+        <td>√</td>
+      </tr>
+            <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回需要在Device侧申请的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td style="white-space: nowrap">executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
         <td>-</td>
       </tr>
       </tbody>
       </table>
-  
+
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table style="undefined;table-layout: fixed;width: 1030px"><colgroup>
   <col style="width: 250px">
   <col style="width: 130px">
@@ -257,21 +289,24 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x1、x2、out、x1Scale、x2Scale、permX1、permX2、permY是空指针。</td>
+      <td>传入的x1、x2、out、x2Scale、permX1、permX2、permY是空指针；T-C量化场景下x1Scale允许为空指针，其他量化场景下x1Scale为空指针时报错。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x1、x2、x1Scale、x2Scale或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
       <td>x1、x2、x1Scale、x2Scale或out的shape不满足校验条件。</td>
     </tr>
     <tr>
-      <td>x1、x2、permX1、permX2、permY的维度大小不等于3。</td>
+      <td>x1、x2的维度大小不等于3。</td>
     </tr>
     <tr>
-      <td>batchSplitFactor不在支持的范围内</td>
+      <td>permX1、permX2、permY的元素个数不等于3。</td>
+    </tr>
+    <tr>
+      <td>batchSplitFactor不在支持的范围内。</td>
     </tr>
     <tr>
       <td>permX1、permX2、permY的取值不在支持的范围内。</td>
@@ -322,26 +357,34 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性说明： aclnnTransposeQuantBatchMatMul默认确定性实现。
 
-- <term>Ascend 950PR/Ascend 950DT</term>：
-    - K-C量化场景，K仅支持512，N仅支持128。x1Scale和x2Scale仅支持1维，并且x1Scale要求shape为(M,), x2Scale要求shape为(N,)，group_size仅支持配置为0，其他取值不生效。
-    - MX量化场景，K仅支持64的倍数。 x1Scale和x2Scale仅支持4维，并且x1Scale要求shape为(M, B, K/64, 2), 当permX2为[0, 1, 2]时，x2Scale要求shape为(B, K/64, N, 2)；当permX2为[0, 2, 1]时，x2Scale要求shape为(B, N, K/64, 2)。group_size的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
-    - groupSize相关约束：
-      - 仅在MX量化场景中生效。
-      - 传入的groupSize内部会按如下公式分解得到groupSizeM、groupSizeN、groupSizeK，当其中有1个或多个为0，会根据x1/x2/x1Scale/x2Scale输入shape重新设置groupSizeM、groupSizeN、groupSizeK用于计算。原理：假设groupSizeM=0，表示M方向量化分组值由接口推断，推断公式为groupSizeM = M / scaleM（需保证M能被scaleM整除），其中M与x1 shape中的M一致，scaleM与x1Scale shape中的M一致。
-      
+<!-- npu="A3,910b" id7 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：仅支持 INT8 W8A8 K-C。x1、x2 为 INT8 ND，x1Scale、x2Scale 为 FLOAT32，y 为 BF16。x1 为 [M, B, K]，x2 为 [B, K, N]，x1Scale 为 [M, B]，x2Scale 为 [B, N]，y 为 [M, B, N]。permX1、permY 为 [1, 0, 2]，permX2 为 [0, 1, 2]。K 为 32 的倍数，N 为 16 的倍数，batchSplitFactor 为 1。A2 上 B*K 小于 65536。dtype 仅支持 27（BF16）。x2 为 FRACTAL_NZ 时走 [aclnnTransposeQuantBatchMatMulWeightNz](aclnnTransposeQuantBatchMatMulWeightNz.md)。
+<!-- end id7 -->
+
+<!-- npu="950" id8 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - K-C[量化模式](../../../docs/zh/context/quant_mode_introduction.md)，K仅支持512，N仅支持128。x1Scale和x2Scale仅支持1维，并且x1Scale要求shape为(M,), x2Scale要求shape为(N,)，groupSize仅支持配置为0，其他取值不生效。x1/x2输入支持FLOAT8_E5M2、FLOAT8_E4M3FN两种类型，x1Scale/x2Scale仅支持FLOAT32类型。
+  - MX[量化模式](../../../docs/zh/context/quant_mode_introduction.md)，支持MXFP8和MXFP4两种数据类型。K仅支持64的倍数。x1Scale和x2Scale仅支持4维，并且x1Scale要求shape为(M, B, K/64, 2)，当permX2为[0, 1, 2]时，x2Scale要求shape为(B, K/64, N, 2)；当permX2为[0, 2, 1]时，x2Scale要求shape为(B, N, K/64, 2)。groupSize的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。x1/x2输入支持FLOAT8_E4M3FN、FLOAT4_E2M1数据类型，x1Scale/x2Scale仅支持FLOAT8_E8M0类型。
+  - T-C[量化模式](../../../docs/zh/context/quant_mode_introduction.md)，仅支持静态量化，x1Scale支持配置为空或(1,)，x2Scale要求shape为(N,)，groupSize配置不生效。x1Scale非空时仅支持UINT64/INT64类型，x2Scale需经过[trans_quant_param](../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2.md)预处理转换为UINT64/INT64类型，x1/x2仅支持HIFLOAT8类型。
+  - groupSize相关约束：
+    - 仅在MX量化场景中生效。
+    - 传入的groupSize内部会按如下公式分解得到groupSizeM、groupSizeN、groupSizeK，当其中有1个或多个为0，会根据x1/x2/x1Scale/x2Scale输入shape重新设置groupSizeM、groupSizeN、groupSizeK用于计算。原理：假设groupSizeM=0，表示M方向量化分组值由接口推断，推断公式为groupSizeM = M / scaleM（需保证M能被scaleM整除），其中M与x1 shape中的M一致，scaleM与x1Scale shape中的M一致。
+
     $$
     groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32
     $$
-    
+
+<!-- end id8 -->
+
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -393,11 +436,11 @@ int Init(int32_t deviceId, aclrtStream* stream)
     return 0;
 }
 
-// BF16 到 float 的转换函数
+// BF16到float的转换函数
 float bf16_to_float(uint16_t bf16)
 {
     uint16_t sign = (bf16 >> 15) & 0x1;
-    uint16_t exp = (bf16 >> 7) & 0xFF; // 8 位指数
+    uint16_t exp = (bf16 >> 7) & 0xFF; // 8位指数
     uint16_t mant = bf16 & 0x7F;
 
     // 特殊值处理
@@ -405,11 +448,11 @@ float bf16_to_float(uint16_t bf16)
         if (mant == 0) {
             return sign ? -0.0f : 0.0f;
         } else {
-            // 非规格化 BF16 -> float
+            // 非规格化BF16 -> float
             return (sign ? -1.0f : 1.0f) * (float)mant * (1.0f / (1 << 7) / std::ldexp(1.0, 126));
         }
     } else if (exp == 255) {
-        // 无穷大或 NaN
+        // 无穷大或NaN
         if (mant == 0) {
             return sign ? -std::numeric_limits<float>::infinity() : std::numeric_limits<float>::infinity();
         } else {
@@ -417,8 +460,8 @@ float bf16_to_float(uint16_t bf16)
         }
     } else {
         // 规格化数
-        float f_exp = (float)(exp - 127);      // 偏移 127
-        float f_mant = (float)mant / (1 << 7); // 7 位小数
+        float f_exp = (float)(exp - 127);      // 偏移127
+        float f_mant = (float)mant / (1 << 7); // 7位小数
         float f = (sign ? -1.0f : 1.0f) * (1.0f + f_mant) * (1 << (int)f_exp);
         return f;
     }
@@ -530,7 +573,7 @@ int AclnnTransposeQuantBatchMatmulTest(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<void, aclError (*)(void*)> executorAddrPtr(nullptr, aclrtFree);
 
     int32_t batchSplitFactor = 1;
-    int32_t groupSize = 0;
+    int64_t groupSize = 0;
     int32_t dtype = 27; // bf16
 
     // aclnnTransposeQuantBatchMatMul接口调用示例
@@ -552,7 +595,7 @@ int AclnnTransposeQuantBatchMatmulTest(int32_t deviceId, aclrtStream& stream)
     ret = aclnnTransposeQuantBatchMatMul(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMul failed. ERROR: %d\n", ret); return ret);
 
-    // 4. （固定写法）同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -574,7 +617,7 @@ int AclnnTransposeQuantBatchMatmulTest(int32_t deviceId, aclrtStream& stream)
 
 int main()
 {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 1.（固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;

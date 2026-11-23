@@ -19,6 +19,13 @@
 #include "rms_norm_grad_tiling.h"
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "RmsNormGrad", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
 
 constexpr static int64_t CONST_ZERO = 0;
 constexpr static int64_t CONST_ONE = 1;
@@ -71,15 +78,13 @@ ge::graphStatus RmsNormGradBigMTiling::DoOpTiling()
 
 ge::graphStatus RmsNormGradBigMTiling::DgammaDoTiling()
 {
-    OP_TILING_CHECK(
-        DgammaDoTilingStg0() != ge::GRAPH_SUCCESS,
-        OP_LOGI(context_->GetNodeName(), "Big M template dgamma do tiling stage 0 failed."),
-        return ge::GRAPH_PARAM_INVALID);
+    OP_TILING_CHECK(DgammaDoTilingStg0() != ge::GRAPH_SUCCESS,
+                    OP_LOGI(context_->GetNodeName(), "Big M template dgamma do tiling stage 0 failed."),
+                    return ge::GRAPH_PARAM_INVALID);
 
-    OP_TILING_CHECK(
-        DgammaDoTilingStg1() != ge::GRAPH_SUCCESS,
-        OP_LOGI(context_->GetNodeName(), "Big M template dgamma do tiling stage 1 failed."),
-        return ge::GRAPH_PARAM_INVALID);
+    OP_TILING_CHECK(DgammaDoTilingStg1() != ge::GRAPH_SUCCESS,
+                    OP_LOGI(context_->GetNodeName(), "Big M template dgamma do tiling stage 1 failed."),
+                    return ge::GRAPH_PARAM_INVALID);
 
     OP_LOGD(context_->GetNodeName(), "Big M template dgamma tiling success.");
 
@@ -109,8 +114,8 @@ ge::graphStatus RmsNormGradBigMTiling::DgammaDoTilingStg0()
     int64_t cacheBufferCountMainBlock = 1;
     int64_t resultCacheIDMainBlock = 0;
     if (basicBlockLoopMainBlock != 0) {
-        cacheBufferCountMainBlock =
-            ULONG_BIT_LEN - static_cast<int64_t>(__builtin_clzl(static_cast<uint64_t>(basicBlockLoopMainBlock)));
+        cacheBufferCountMainBlock = ULONG_BIT_LEN - static_cast<int64_t>(
+                                                        __builtin_clzl(static_cast<uint64_t>(basicBlockLoopMainBlock)));
         resultCacheIDMainBlock = GetCacheID(basicBlockLoopMainBlock - 1);
     }
 
@@ -123,8 +128,8 @@ ge::graphStatus RmsNormGradBigMTiling::DgammaDoTilingStg0()
     int64_t cacheBufferCountTailBlock = 1;
     int64_t resultCacheIDTailBlock = 0;
     if (basicBlockLoopTailBlock != 0) {
-        cacheBufferCountTailBlock =
-            ULONG_BIT_LEN - static_cast<int64_t>(__builtin_clzl(static_cast<uint64_t>(basicBlockLoopTailBlock)));
+        cacheBufferCountTailBlock = ULONG_BIT_LEN - static_cast<int64_t>(
+                                                        __builtin_clzl(static_cast<uint64_t>(basicBlockLoopTailBlock)));
         resultCacheIDTailBlock = GetCacheID(basicBlockLoopTailBlock - 1);
     }
 
@@ -136,14 +141,12 @@ ge::graphStatus RmsNormGradBigMTiling::DgammaDoTilingStg0()
     int64_t nFactorMax = (ubSize_ - mFactorBlockAligned * sizeof(float) * CONST_THREE) /
                          (mFactorBlockAligned * (CONST_SIX * dyDtypeSize + sizeof(float)) +
                           sizeof(float) * (CONST_THREE + cacheBufferCountMainBlock));
-    OP_TILING_CHECK(
-        nFactorMax < blockSize_ / gammaDefaultNfactor,
-        OP_LOGI(
-            context_->GetNodeName(),
-            "Big M template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
-            "nFactorMax: %ld.",
-            rows_, cols_, ubSize_, nFactorMax),
-        return ge::GRAPH_PARAM_INVALID);
+    OP_TILING_CHECK(nFactorMax < blockSize_ / gammaDefaultNfactor,
+                    OP_LOGI(context_->GetNodeName(),
+                            "Big M template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
+                            "nFactorMax: %ld.",
+                            rows_, cols_, ubSize_, nFactorMax),
+                    return ge::GRAPH_PARAM_INVALID);
 
     int64_t dyBlockLen = blockSize_ / dyDtypeSize;
     int64_t nFactorBlockAligned = Ops::Base::FloorAlign(nFactorMax, dyBlockLen);
@@ -190,9 +193,8 @@ ge::graphStatus RmsNormGradBigMTiling::DgammaDoTilingStg1()
 
     OP_TILING_CHECK(
         aInnerMax < blockLen,
-        OP_LOGI(
-            context_->GetNodeName(), "Big M template is not capable for dgamma compute,  aInnerMax in stage1 is %ld .",
-            aInnerMax),
+        OP_LOGI(context_->GetNodeName(),
+                "Big M template is not capable for dgamma compute,  aInnerMax in stage1 is %ld .", aInnerMax),
         return ge::GRAPH_PARAM_INVALID);
 
     int64_t aInnerMaxAligned = Ops::Base::FloorAlign(aInnerMax, blockLen);
@@ -210,20 +212,27 @@ ge::graphStatus RmsNormGradBigMTiling::DgammaDoTilingStg1()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t RmsNormGradBigMTiling::GetTilingKey() const
-{
-    return tilingKey_;
-}
+uint64_t RmsNormGradBigMTiling::GetTilingKey() const { return tilingKey_; }
 
 ge::graphStatus RmsNormGradBigMTiling::GetWorkspaceSize()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    OP_CHECK_IF(
+        platformInfo == nullptr,
+        ReportTilingStageError(
+            context_->GetNodeName(),
+            "GetWorkspaceSize: platform info is null; check the platform info query and the OPP/SoC installation"),
+        return ge::GRAPH_FAILED);
 
     constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
     int64_t wsSize = usedCoreNumDgamma_ * cols_ * sizeof(float) + DEFAULT_WORKSPACE_SIZE;
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    OP_CHECK_IF(
+        workspaces == nullptr,
+        ReportTilingStageError(context_->GetNodeName(),
+                               "GetWorkspaceSize: GetWorkspaceSizes(1) returned null; required output-slot count is 1. "
+                               "Check the TilingContext construction, not the user device allocation"),
+        return ge::GRAPH_FAILED);
     workspaces[0] = static_cast<size_t>(wsSize);
     return ge::GRAPH_SUCCESS;
 }

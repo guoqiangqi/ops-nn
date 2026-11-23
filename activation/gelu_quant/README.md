@@ -4,14 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>     |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>kirin X90处理器系列产品</term>    |     √    |
+|  <term>Kirin 9030处理器系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -39,7 +39,7 @@
   $$
   y = round\_to\_dst\_type(geluOut * inputScaleOptional + inputOffsetOptional, round\_mode)
   $$
-  
+
   - quant_mode = dynamic
 
     $$
@@ -54,9 +54,9 @@
     $$
     y = round\_to\_dst\_type(geluOut / outScaleOptional, round\_mode)
     $$
-  
+
   - maxValue: 对应数据类型的最大值。
-  
+
     |   DataType    | maxValue |
     | :-----------: | :------: |
     |     INT8      |  127    |
@@ -147,7 +147,7 @@
     </tr>
   </tbody></table>
 
-- Kirin X90/Kirin 9030处理器系列产品：self、inputScaleOptional和inputOffsetOptional的数据类型不支持BFLOAT16。y不支持FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
+- <term>kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：self、inputScaleOptional和inputOffsetOptional的数据类型不支持BFLOAT16。y不支持FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8。
 
 ## 约束说明
 
@@ -157,5 +157,5 @@ inputScaleOptional的数据类型与self的类型一致，或者在类型不一�
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_gelu_quant](tests/ut/op_host/test_aclnn_gelu_quant.cpp) | 通过[aclnnGeluQuant](./docs/aclnnGeluQuant.md)接口方式调用GeluQuant算子。    |
+| aclnn调用 | [test_aclnn_gelu_quant](./examples/arch35/test_aclnn_gelu_quant.cpp) | 通过[aclnnGeluQuant](./docs/aclnnGeluQuant.md)接口方式调用GeluQuant算子。    |
 | 图模式调用 | [test_geir_gelu_quant](./examples/test_geir_gelu_quant.cpp)   | 通过[算子IR](./op_graph/gelu_quant_proto.h)构图方式调用GeluQuant算子。 |

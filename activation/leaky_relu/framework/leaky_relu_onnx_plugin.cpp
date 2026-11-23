@@ -8,40 +8,57 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsLeakyRelu(const Message *op_src, ge::Operator &op_dst) {
-  const NodeProto *node = dynamic_cast<const NodeProto *>(op_src);
-  if (node == nullptr) {
-    OP_LOGE(GetOpName(op_dst).c_str(), "Dynamic cast op_src to NodeProto failed.");
-    return FAILED;
-  }
-
-  float negative_slope = 0.01f;
-  for (auto attr : node->attribute()) {
-    if (attr.name() == "alpha"&& attr.type() == ge::onnx::AttributeProto::FLOAT) {
-      negative_slope = attr.f();
+using json = nlohmann::json;
+static Status ParseParamsLeakyRelu(const ge::Operator& op_src, ge::Operator& op_dst)
+{
+    float negative_slope = 0.01f;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "alpha") {
+                        if (attr.contains("f")) {
+                            std::string alpha_str = attr["f"];
+                            if (!StrToFloat(alpha_str, negative_slope)) {
+                                OP_LOGE(GetOpName(op_dst).c_str(), "invalid alpha value: %s", alpha_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，
+                            // 此时 negative_slope 实际值为 0，不能用默认值 0.01 兜底。
+                            negative_slope = 0.0f;
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dst).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dst).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
+        }
     }
-  }
-  op_dst.SetAttr("negative_slope", negative_slope);
-  return SUCCESS;
+    op_dst.SetAttr("negative_slope", negative_slope);
+    return SUCCESS;
 }
 
 REGISTER_CUSTOM_OP("LeakyRelu")
-  .FrameworkType(ONNX)
-  .OriginOpType({ge::AscendString("ai.onnx::8::LeakyRelu"),
-                 ge::AscendString("ai.onnx::9::LeakyRelu"),
-                 ge::AscendString("ai.onnx::10::LeakyRelu"),
-                 ge::AscendString("ai.onnx::11::LeakyRelu"),
-                 ge::AscendString("ai.onnx::12::LeakyRelu"),
-                 ge::AscendString("ai.onnx::13::LeakyRelu"),
-                 ge::AscendString("ai.onnx::14::LeakyRelu"),
-                 ge::AscendString("ai.onnx::15::LeakyRelu"),
-                 ge::AscendString("ai.onnx::16::LeakyRelu"),
-                 ge::AscendString("ai.onnx::17::LeakyRelu"),
-                 ge::AscendString("ai.onnx::18::LeakyRelu")})
-  .ParseParamsFn(ParseParamsLeakyRelu)
-  .ImplyType(ImplyType::TVM);
-}  // namespace domi
+    .FrameworkType(ONNX)
+    .OriginOpType({ge::AscendString("ai.onnx::8::LeakyRelu"), ge::AscendString("ai.onnx::9::LeakyRelu"),
+                   ge::AscendString("ai.onnx::10::LeakyRelu"), ge::AscendString("ai.onnx::11::LeakyRelu"),
+                   ge::AscendString("ai.onnx::12::LeakyRelu"), ge::AscendString("ai.onnx::13::LeakyRelu"),
+                   ge::AscendString("ai.onnx::14::LeakyRelu"), ge::AscendString("ai.onnx::15::LeakyRelu"),
+                   ge::AscendString("ai.onnx::16::LeakyRelu"), ge::AscendString("ai.onnx::17::LeakyRelu"),
+                   ge::AscendString("ai.onnx::18::LeakyRelu")})
+    .ParseParamsByOperatorFn(ParseParamsLeakyRelu)
+    .ImplyType(ImplyType::TVM);
+} // namespace domi

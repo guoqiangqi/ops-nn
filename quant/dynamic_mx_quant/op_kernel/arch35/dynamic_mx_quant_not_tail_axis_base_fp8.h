@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -30,19 +30,18 @@ public:
     __aicore__ inline DynamicMxQuantBaseFP8(){};
 
 protected:
-    __aicore__ inline void BaseInit(
-        GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace, const DynamicMxQuantTilingData* tilingData);
+    __aicore__ inline void BaseInit(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace,
+                                    const DynamicMxQuantTilingData* tilingData);
     __aicore__ inline void ParseTilingData(const DynamicMxQuantTilingData* tilingData);
     __aicore__ inline void InitCopyParams(int64_t blockCount, int64_t dataLen);
     __aicore__ inline void CopyIn(int64_t offset);
     __aicore__ inline void CopyOut(int64_t xOffset, int64_t scaleOffset, int64_t dataLen);
-    __aicore__ inline int64_t CalcDataLen(
-        int64_t curLoopBlockSizeNum, int64_t blockSizeNumHandled, int64_t scaleDataLen);
+    __aicore__ inline int64_t CalcDataLen(int64_t curLoopBlockSizeNum, int64_t blockSizeNumHandled,
+                                          int64_t scaleDataLen);
     __aicore__ inline int64_t BlockCountInCurCompute(int64_t blockSizeIdx);
+
     template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const bool ISCOMPUTEELE = false>
-    __aicore__ inline void LoadData(
-        __ubuf__ T* xAddr, uint64_t offset, AscendC::MicroAPI::RegTensor<T>& xRegTensor,
-        AscendC::MicroAPI::MaskReg& mask);
+    __aicore__ inline void LoadData(__ubuf__ T* xAddr, uint64_t offset, Reg::RegTensor<T>& x, Reg::MaskReg& mask);
 
 protected:
     TPipe pipe_;
@@ -76,13 +75,15 @@ protected:
     int64_t mxScaleSize_ = 0;
     bool isPad_ = false;
     bool isTailBlock_ = false;
+    float maxLowBound_ = 0.0f;
 };
 
 template <typename T, typename U, const bool isTail>
-__aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::BaseInit(
-    GM_ADDR x, GM_ADDR y, GM_ADDR mxScale, GM_ADDR workspace, const DynamicMxQuantTilingData* tilingData)
+__aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::BaseInit(GM_ADDR x, GM_ADDR y, GM_ADDR mxScale,
+                                                                     GM_ADDR workspace,
+                                                                     const DynamicMxQuantTilingData* tilingData)
 {
-#if (__NPU_ARCH__ == 3510)
+#if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
     blockIdx_ = GetBlockIdx();
@@ -111,12 +112,10 @@ __aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::ParseTilingData(cons
     postAxisSize_ = tilingData->postAxisSize;
     isPad_ = tilingData->isPad == 1;
     mxScaleSize_ = tilingData->mxScaleSize;
+    maxLowBound_ = tilingData->maxLowBound;
 }
 
-__aicore__ inline int64_t min(int64_t a, int64_t b)
-{
-    return a > b ? b : a;
-}
+__aicore__ inline int64_t min(int64_t a, int64_t b) { return a > b ? b : a; }
 
 template <typename T, typename U, const bool isTail>
 __aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::CopyIn(int64_t offset)
@@ -135,12 +134,12 @@ __aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::CopyIn(int64_t offse
 }
 
 template <typename T, typename U, const bool isTail>
-__aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::CopyOut(
-    int64_t xOffset, int64_t scaleOffset, int64_t dataLen)
+__aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::CopyOut(int64_t xOffset, int64_t scaleOffset,
+                                                                    int64_t dataLen)
 {
-    DataCopyExtParams scaleCopyOutParams = {
-        static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(uint8_t)), static_cast<uint32_t>(0),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyExtParams scaleCopyOutParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(uint8_t)),
+                                            static_cast<uint32_t>(0), static_cast<uint32_t>(0),
+                                            static_cast<uint32_t>(0)};
     LocalTensor<uint8_t> mxScale = mxScaleQueue_.DeQue<uint8_t>();
     DataCopyPad(workspaceGm_[scaleOffset], mxScale, scaleCopyOutParams);
     mxScaleQueue_.FreeTensor(mxScale);
@@ -154,29 +153,27 @@ template <typename T, typename U, const bool isTail>
 __aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::InitCopyParams(int64_t blockCount, int64_t dataLen)
 {
     if (ubDim_ == DIM2) {
-        inCopyParams_ = {
-            static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(T)),
-            static_cast<uint32_t>((postAxisSize_) * sizeof(T)), static_cast<uint32_t>(dataLen * sizeof(T)),
-            static_cast<uint32_t>(0)};
-        outCopyParams_ = {
-            static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(uint8_t)),
-            static_cast<uint32_t>(0), static_cast<uint32_t>((postAxisSize_ - dataLen) * sizeof(uint8_t)),
-            static_cast<uint32_t>(0)};
+        inCopyParams_ = {static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(T)),
+                         static_cast<uint32_t>((postAxisSize_) * sizeof(T)), static_cast<uint32_t>(dataLen * sizeof(T)),
+                         static_cast<uint32_t>(0)};
+        outCopyParams_ = {static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(uint8_t)),
+                          static_cast<uint32_t>(0), static_cast<uint32_t>((postAxisSize_ - dataLen) * sizeof(uint8_t)),
+                          static_cast<uint32_t>(0)};
     } else {
-        inCopyParams_ = {
-            static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(T)), static_cast<uint32_t>(0),
-            static_cast<uint32_t>(dataLen * sizeof(T)), static_cast<uint32_t>(0)};
-        outCopyParams_ = {
-            static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(uint8_t)),
-            static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+        inCopyParams_ = {static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(T)),
+                         static_cast<uint32_t>(0), static_cast<uint32_t>(dataLen * sizeof(T)),
+                         static_cast<uint32_t>(0)};
+        outCopyParams_ = {static_cast<uint16_t>(blockCount), static_cast<uint32_t>(dataLen * sizeof(uint8_t)),
+                          static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
     }
     inCopyParams_.srcStride -= inCopyParams_.blockLen;
     padParams_ = {false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0)};
 }
 
 template <typename T, typename U, const bool isTail>
-__aicore__ inline int64_t DynamicMxQuantBaseFP8<T, U, isTail>::CalcDataLen(
-    int64_t curLoopBlockSizeNum, int64_t blockSizeNumHandled, int64_t scaleDataLen)
+__aicore__ inline int64_t DynamicMxQuantBaseFP8<T, U, isTail>::CalcDataLen(int64_t curLoopBlockSizeNum,
+                                                                           int64_t blockSizeNumHandled,
+                                                                           int64_t scaleDataLen)
 {
     if (!isPad_) {
         return scaleDataLen * blockSize_;
@@ -204,12 +201,12 @@ __aicore__ inline int64_t DynamicMxQuantBaseFP8<T, U, isTail>::BlockCountInCurCo
 
 template <typename T, typename U, const bool isTail>
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const bool ISCOMPUTEELE>
-__aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::LoadData(
-    __ubuf__ T* xAddr, uint64_t offset, AscendC::MicroAPI::RegTensor<T>& xRegTensor, AscendC::MicroAPI::MaskReg& mask)
+__aicore__ inline void DynamicMxQuantBaseFP8<T, U, isTail>::LoadData(__ubuf__ T* xAddr, uint64_t offset,
+                                                                     Reg::RegTensor<T>& x, Reg::MaskReg& mask)
 {
-    AscendC::MicroAPI::UnalignReg uReg;
-    AscendC::MicroAPI::DataCopyUnAlignPre(uReg, xAddr + offset);
-    AscendC::MicroAPI::DataCopyUnAlign(xRegTensor, uReg, xAddr + offset);
+    Reg::UnalignRegForLoad uReg;
+    Reg::LoadUnAlignPre(uReg, xAddr + offset);
+    Reg::LoadUnAlign(x, uReg, xAddr + offset);
 }
 
 } // namespace DynamicMxQuant

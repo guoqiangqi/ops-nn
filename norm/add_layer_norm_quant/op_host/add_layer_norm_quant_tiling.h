@@ -23,7 +23,7 @@
 #include "platform/platform_infos_def.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
-
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 static constexpr int X1_IDX = 0;
@@ -71,9 +71,43 @@ TILING_DATA_FIELD_DEF(uint8_t, dstRepStrideFp32);
 TILING_DATA_FIELD_DEF(uint32_t, firstDimPerTimeTail);
 TILING_DATA_FIELD_DEF(uint32_t, rowTailPerBlock);
 TILING_DATA_FIELD_DEF(uint32_t, rowTailLastBlock);
-TILING_DATA_FIELD_DEF(uint32_t, gmOffset);
+
+TILING_DATA_FIELD_DEF(uint64_t, gmOffset);
 END_TILING_DATA_DEF;
 
+BEGIN_TILING_DATA_DEF(AddLayerNormQuantV2TilingData)
+TILING_DATA_FIELD_DEF(uint32_t, numCore);
+TILING_DATA_FIELD_DEF(uint32_t, numLastDim);
+TILING_DATA_FIELD_DEF(uint32_t, numFirstDim);
+TILING_DATA_FIELD_DEF(uint32_t, firstDimPerCore);
+TILING_DATA_FIELD_DEF(uint32_t, firstDimPerCoreTail);
+TILING_DATA_FIELD_DEF(uint32_t, numLastDimAlign32);
+TILING_DATA_FIELD_DEF(uint32_t, firstDimPerTime);
+TILING_DATA_FIELD_DEF(uint32_t, lastDimPerTime);
+TILING_DATA_FIELD_DEF(float, eps);
+TILING_DATA_FIELD_DEF(float, aveFactor);
+TILING_DATA_FIELD_DEF(uint32_t, colMoveCnt);
+TILING_DATA_FIELD_DEF(uint32_t, sliceSize);
+TILING_DATA_FIELD_DEF(uint32_t, colTail);
+TILING_DATA_FIELD_DEF(uint32_t, isXOut);
+TILING_DATA_FIELD_DEF(uint32_t, scaleOffsetMode);
+TILING_DATA_FIELD_DEF(uint32_t, isPerTensor);
+TILING_DATA_FIELD_DEF(uint32_t, sliceNum);
+TILING_DATA_FIELD_DEF(uint32_t, workspaceSize);
+TILING_DATA_FIELD_DEF(uint32_t, numLastDimAlign);
+TILING_DATA_FIELD_DEF(uint32_t, tailSliceSize);
+TILING_DATA_FIELD_DEF(uint32_t, mulLoopFp32);
+TILING_DATA_FIELD_DEF(uint32_t, mulTailFp32);
+TILING_DATA_FIELD_DEF(uint8_t, dstRepStrideFp32);
+TILING_DATA_FIELD_DEF(uint32_t, firstDimPerTimeTail);
+TILING_DATA_FIELD_DEF(uint32_t, rowTailPerBlock);
+TILING_DATA_FIELD_DEF(uint32_t, rowTailLastBlock);
+TILING_DATA_FIELD_DEF(uint64_t, gmOffset);
+TILING_DATA_FIELD_DEF(uint32_t, sliceSizeAligned);
+TILING_DATA_FIELD_DEF(uint32_t, tailSliceSizeAligned);
+TILING_DATA_FIELD_DEF(uint32_t, sliceSizeAlignedFp32);
+TILING_DATA_FIELD_DEF(uint32_t, tailSliceSizeAlignedFp32);
+END_TILING_DATA_DEF;
 
 BEGIN_TILING_DATA_DEF(AddLayerNormQuantEmptyTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, usedCoreNum);
@@ -94,6 +128,7 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(AddLayerNormQuant_9, AddLayerNormQuantEmptyTilingData)
 
 REGISTER_TILING_DATA_CLASS(AddLayerNormQuant, AddLayerNormQuantTilingData)
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2, AddLayerNormQuantV2TilingData)
 
 BEGIN_TILING_DATA_DEF(AddLayerNormQuantRegbaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);
@@ -132,21 +167,13 @@ REGISTER_TILING_DATA_CLASS(AddLayerNormQuant_8120, AddLayerNormQuantRegbaseTilin
 REGISTER_TILING_DATA_CLASS(AddLayerNormQuant_8121, AddLayerNormQuantRegbaseTilingData);
 REGISTER_TILING_DATA_CLASS(AddLayerNormQuant_8122, AddLayerNormQuantRegbaseTilingData);
 
-enum class BIAS_TYPE {
-    NO_BIAS,
-    BROADCAST_BIAS,
-    ELEWISE_BIAS
-};
-enum class UB_TILING_POLICY {
-    FULL_LOAD,
-    WELFORD
-};
+enum class BIAS_TYPE { NO_BIAS, BROADCAST_BIAS, ELEWISE_BIAS };
+enum class UB_TILING_POLICY { FULL_LOAD, WELFORD };
 
 inline ge::graphStatus GenSimplifiedKey4AddLayerNormQuant(gert::TilingContext* context, ge::char_t* simplifiedKey);
 
 template <typename T>
-static auto GetOptionalAttr(const gert::RuntimeAttrs* attrs,
-    const int idx, const T& defaultValue) -> T
+static auto GetOptionalAttr(const gert::RuntimeAttrs* attrs, const int idx, const T& defaultValue) -> T
 {
     const T* attrPtr = attrs->GetAttrPointer<T>(idx);
     if (nullptr == attrPtr) {
@@ -158,23 +185,18 @@ static auto GetOptionalAttr(const gert::RuntimeAttrs* attrs,
 
 class AddLayerNormQuantEmptyTiling {
 public:
-    explicit AddLayerNormQuantEmptyTiling(gert::TilingContext* context) : context_(context)
-    {}
-    // Tilingִ�п��
-    //     1��GRAPH_SUCCESS: �ɹ������Ҳ���Ҫ����ִ�к���Tiling���ʵ��
-    //     2��GRAPH_FAILED: ʧ�ܣ���ֹ����Tiling����
-    //     3��GRAPH_PARAM_INVALID: ���಻֧�֣���Ҫ��������ִ������Tiling���ʵ��
+    explicit AddLayerNormQuantEmptyTiling(gert::TilingContext* context) : context_(context) {}
     ge::graphStatus DoTiling();
 
 protected:
     ge::graphStatus GetAttrs();
-    ge::graphStatus GetPlatformInfo() ;
-    ge::graphStatus GetShapeAttrsInfo() ;
+    ge::graphStatus GetPlatformInfo();
+    ge::graphStatus GetShapeAttrsInfo();
 
-    ge::graphStatus DoOpTiling() ;
-    uint64_t GetTilingKey() const ;
-    ge::graphStatus GetWorkspaceSize() ;
-    ge::graphStatus PostTiling() ;
+    ge::graphStatus DoOpTiling();
+    uint64_t GetTilingKey() const;
+    ge::graphStatus GetWorkspaceSize();
+    ge::graphStatus PostTiling();
 
 private:
     gert::TilingContext* context_{nullptr};
@@ -197,7 +219,7 @@ private:
     uint64_t workspaceSize_{0};
     uint32_t tilingKey_{0};
     AddLayerNormQuantEmptyTilingData tilingData_;
-    
+
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
     ge::graphStatus CheckInputsShape();
     void CalcRowsAndCols(gert::Shape& xShape, gert::Shape& gammaShape);
@@ -209,8 +231,7 @@ private:
 
 class AddLayerNormQuantRegbaseTiling {
 public:
-    explicit AddLayerNormQuantRegbaseTiling(gert::TilingContext* context) : context_(context)
-    {}
+    explicit AddLayerNormQuantRegbaseTiling(gert::TilingContext* context) : context_(context) {}
 
     ~AddLayerNormQuantRegbaseTiling() = default;
     bool DoTiling();
@@ -237,6 +258,11 @@ private:
     bool GetShapeInfoDynamicQuant();
 
     void ComputeBinaryAddVars();
+    void ApplyFullLoadTilingResult(int64_t rowStep, int64_t binaryAddNum);
+
+    bool CheckDtype();
+    bool CheckOptionalInputDtype(ge::DataType x1Dtype);
+    bool CheckOutputDtype(ge::DataType x1Dtype);
 
 private:
     gert::TilingContext* context_{nullptr};
@@ -284,6 +310,7 @@ private:
     uint32_t tilingKey_{0};
     int64_t bufferNum_{2};
     uint64_t sysWorkspaceSize_{1};
+    NpuArch arch = Ops::Base::DAV_3510;
 
     bool scale1Exist_{false};
     bool scale2Exist_{false};

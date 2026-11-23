@@ -13,19 +13,26 @@
  * \brief
  */
 
+#include "log/log.h"
 #include "adaptive_avg_pool2d_big_kernel_tiling.h"
 
 namespace optiling {
 
-static constexpr int64_t ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD = 128;
+static constexpr int64_t ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD = 256;
 static constexpr int64_t UB_MAX_INDICES_USE_COUNT = 1024;
 static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t FLOAT16_BYTES = 2;
 static constexpr int64_t FLOAT32_BYTES = 4;
 static constexpr int64_t STORE_ADD_SIZE = 1024;
+static constexpr int64_t AVG_POOL2D_KERNEL_MININ_MAXOUT = 1024;
+static constexpr int64_t AVG_POOL2D_ALIGN_BYTES = 32;
+static constexpr int64_t AVG_POOL2D_SIMT_THREAD = 512;
+static constexpr int64_t AVG_POOL2D_SIMT_USE_CORE = 16;
+static constexpr int64_t AVG_POOL2D_BIGKERNEL_COPY_MODE_THERSHOLD = 8;
 
 ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::CheckOutputDtypeInfo()
 {
+    const char* opName_ = "AdaptiveAvgPool2d";
     auto opNodeName = context_->GetNodeName();
     OP_LOGD(opNodeName, "CheckOutputDtypeInfo begin.");
 
@@ -34,26 +41,48 @@ ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::CheckOutputDtypeInfo()
     auto outputDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     auto outputDtype = outputDesc->GetDataType();
-    OP_CHECK_IF((outputDtype != ge::DT_FLOAT && outputDtype != ge::DT_FLOAT16 && outputDtype != ge::DT_BF16),
-        OP_LOGE(opNodeName, "output datatype only supports float, float16, bfloat16"), return ge::GRAPH_FAILED);
+    if (outputDtype != ge::DT_FLOAT && outputDtype != ge::DT_FLOAT16 && outputDtype != ge::DT_BF16) {
+        std::string outputDtypeStr = std::to_string(static_cast<int32_t>(outputDtype));
+        OP_LOGE_FOR_INVALID_DTYPE(opName_, "output", outputDtypeStr.c_str(),
+                                  "[0(DT_FLOAT), 1(DT_FLOAT16), 27(DT_BF16)]");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
 bool AdaptiveAvgPool2dBigKernelTiling::IsCapable()
 {
-    // 按照搬运对齐的大小全载UB 和 kernelW<=16, 判断是否走当前模板
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling IsCapable check.");
-    uint64_t kernelHMax = CalKernelSizeOneDimMax(input_.hIn, input_.hOut);
-    uint64_t kernelWMax = CalKernelSizeOneDimMax(input_.wIn, input_.wOut);
-    avgBigKernelInfo.kernelMaxHW = kernelHMax * kernelWMax;
-    bool isCapable = avgBigKernelInfo.kernelMaxHW >= ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD;
-    OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling IsCapable check: %s", isCapable ? "true" : "false");
-    return isCapable;
+    kernelHMin_ = CalKernelSizeOneDimMin(input_.hIn, input_.hOut);
+    kernelWMin_ = CalKernelSizeOneDimMin(input_.wIn, input_.wOut);
+    avgBigKernelInfo.kernelMinHW = kernelHMin_ * kernelWMin_;
+    if (avgBigKernelInfo.kernelMinHW < ADAPTIVE_AVG_POOL2D_BIG_KERNEL_THERSHOLD) {
+        return false;
+    }
+    if (avgBigKernelInfo.kernelMinHW >= AVG_POOL2D_KERNEL_MININ_MAXOUT) {
+        return true;
+    }
+    if ((input_.hIn < input_.hOut || input_.wIn < input_.wOut) &&
+        ((input_.nIn * input_.cIn * input_.hOut * input_.wOut / AVG_POOL2D_SIMT_THREAD) > AVG_POOL2D_SIMT_USE_CORE)) {
+        return false;
+    }
+    auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES;
+    if ((input_.hIn >= input_.hOut && input_.wIn >= input_.wOut) &&
+        (static_cast<int64_t>(kernelWMin_) < AVG_POOL2D_ALIGN_BYTES / static_cast<int64_t>(xDtypeSize))) {
+        return false;
+    }
+    return true;
 }
 
 uint64_t AdaptiveAvgPool2dBigKernelTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32_UINT32, TPL_NC_FACTOR_64);
+    auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES;
+    uint64_t bigkernelCopyMode = TPL_BIG_KERNEL_COPYPAD;
+    auto xAlignCount = AVG_POOL2D_ALIGN_BYTES / static_cast<int64_t>(xDtypeSize);
+    if (static_cast<int64_t>(kernelWMin_) <= xAlignCount / AVG_POOL2D_BIGKERNEL_COPY_MODE_THERSHOLD) {
+        bigkernelCopyMode = TPL_BIG_KERNEL_NDDMA;
+    }
+    return GET_TPL_TILING_KEY(TPL_BIG_KERNEL, TPL_INT32_UINT32, TPL_NC_FACTOR_64, bigkernelCopyMode);
 }
 
 void AdaptiveAvgPool2dBigKernelTiling::DoBlockTiling()
@@ -70,10 +99,10 @@ void AdaptiveAvgPool2dBigKernelTiling::DoBlockTiling()
 
     int64_t vRegSize = Ops::Base::GetVRegSize(context_);
     auto xDtypeSize = input_.xDtype == ge::DT_FLOAT ? FLOAT32_BYTES : FLOAT16_BYTES;
-    int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT - FLOAT32_BYTES * STORE_ADD_SIZE; 
+    int64_t ubAvailable = input_.ubSize - xDtypeSize * UB_MAX_INDICES_USE_COUNT - FLOAT32_BYTES * STORE_ADD_SIZE;
     int64_t defaultMaxSize = Ops::Base::FloorAlign(ubAvailable / BUFFER_NUM, vRegSize);
     avgBigKernelInfo.maxCount = defaultMaxSize / FLOAT32_BYTES;
-    avgBigKernelInfo.batchCount = avgBigKernelInfo.maxCount / avgBigKernelInfo.kernelMaxHW;
+    avgBigKernelInfo.batchCount = avgBigKernelInfo.maxCount / avgBigKernelInfo.kernelMinHW;
 }
 
 void AdaptiveAvgPool2dBigKernelTiling::PrintTilingData() const
@@ -113,9 +142,13 @@ void AdaptiveAvgPool2dBigKernelTiling::SetTilingData()
 
 ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::DoOpTiling()
 {
+    const char* opName_ = "AdaptiveAvgPool2d";
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool2dBigKernelTiling DoOpTiling start.");
-    OP_CHECK_IF(CheckOutputDtypeInfo() != ge::GRAPH_SUCCESS,
-        OP_LOGE(context_->GetNodeName(), "AdaptiveAvgPool2d indices dtype unexpected"), return ge::GRAPH_FAILED);
+    if (CheckOutputDtypeInfo() != ge::GRAPH_SUCCESS) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName_, "output", "unexpected_dtype",
+                                              "AdaptiveAvgPool2d output dtype unexpected");
+        return ge::GRAPH_FAILED;
+    }
     DoBlockTiling();
     SetTilingData();
     PrintTilingData();
@@ -128,6 +161,26 @@ ge::graphStatus AdaptiveAvgPool2dBigKernelTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dBigKernelTiling, 1);
-
+uint64_t AdaptiveAvgPool2dBigKernelTiling::CalKernelSizeOneDimMin(uint64_t inSize, uint64_t outSize)
+{
+    uint64_t kernelSize;
+    outSize = outSize == 0 ? 1 : outSize; // outSize = 0 is invalid, fallback to 1
+    if (outSize > KERNEL_CALC_COUNT_THERSHOLD) {
+        return (inSize + outSize - 1) / outSize + 1;
+    }
+    for (uint64_t i = 0; i < outSize; i++) {
+        auto kernelLeft = (i * inSize) / outSize;
+        auto kernelRight = ((i + 1) * inSize + outSize - 1) / outSize;
+        auto kernelCurrent = kernelRight - kernelLeft;
+        if (i == 0) {
+            kernelSize = kernelCurrent;
+        } else {
+            kernelSize = kernelCurrent < kernelSize ? kernelCurrent : kernelSize;
+        }
+    }
+    return kernelSize;
 }
+
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dBigKernelTiling, 5);
+
+} // namespace optiling

@@ -12,9 +12,10 @@
  * \brief
  */
 
+#include "log/log.h"
 #include "aclnn_tf_scatter_add.h"
 #include "tf_scatter_add.h"
-#include "index/scatter_nd_add/op_api/scatter_nd_add.h"
+#include "index/common/op_api/scatter_nd_add.h"
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/cast.h"
@@ -31,37 +32,46 @@
 #include "runtime/context.h"
 #include "acl/acl_rt.h"
 #include "op_api/aclnn_util.h"
+#include "aclnn_kernels/reshape.h"
 
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+static constexpr const char* kOpName = "aclnnTfScatterAdd";
 static constexpr size_t MIN_INPUT_DIM_NUM = 1;
 static constexpr size_t MAX_INPUT_DIM_MUM = 8;
+static constexpr int64_t MIN_INDICES_FOR_SORTED = 32;
+static constexpr int64_t MIN_UPDATES_FOR_SORTED = 512;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
     op::DataType::DT_INT32, op::DataType::DT_INT8,    op::DataType::DT_UINT8};
 
-static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT64, op::DataType::DT_INT32};
+static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64,
+                                                                             op::DataType::DT_INT32};
 
 static const std::initializer_list<op::DataType> NULL_SUPPORT_LIST = {};
 
 static const std::initializer_list<op::DataType> SCATTER_ADD_WITH_SORTED_950_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static bool IsUseScatterAddWithSorted(const aclTensor* varRef)
+static bool IsUseScatterAddWithSorted(const aclTensor* varRef, const aclTensor* indices, const aclTensor* updates)
 {
+    int64_t indexSize = static_cast<int64_t>(indices->Size());
+    int64_t updatesSize = static_cast<int64_t>(updates->Size());
+    if (indexSize <= MIN_INDICES_FOR_SORTED && updatesSize <= MIN_UPDATES_FOR_SORTED) {
+        return false;
+    }
+
     int64_t deterministicValue = 0;
     rtError_t retRts = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
     if (retRts != RT_ERROR_NONE) {
         deterministicValue = 0;
     }
     bool isAscend950 = Ops::NN::AclnnUtil::IsRegbase();
-
     if (!(isAscend950 && deterministicValue != 0)) {
         return false;
     }
@@ -80,8 +90,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (Ops::NN::AclnnUtil::IsRegbase(curArch) ||
-        socVersion == SocVersion::ASCEND910 ||
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch) || socVersion == SocVersion::ASCEND910 ||
         (socVersion >= SocVersion::ASCEND910B && socVersion <= SocVersion::ASCEND910E)) {
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     }
@@ -97,9 +106,10 @@ static bool CheckDtypeValid(aclTensor* varRef, const aclTensor* indices, const a
     OP_CHECK_DTYPE_NOT_SUPPORT(indices, INDEX_DTYPE_SUPPORT_LIST, return false);
     // varRef和updates的数据类型要一致
     if (varRef->GetDataType() != updates->GetDataType()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "updates dtype %s should be in same with varRef dtype %s.",
-            op::ToString(updates->GetDataType()).GetString(), op::ToString(varRef->GetDataType()).GetString());
+        std::string dtypes = std::string(op::ToString(updates->GetDataType()).GetString()) + ", " +
+                             op::ToString(varRef->GetDataType()).GetString();
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(kOpName, "updates, varRef", dtypes.c_str(),
+                                               "updates and varRef must have the same dtype");
         return false;
     }
 
@@ -122,23 +132,36 @@ static bool CheckShapeForScatterAdd(aclTensor* varRef, const aclTensor* indices,
     size_t updatesDimNum = updatesShape.GetDimNum();
     // 校验varRef的第一维为0, 且indices不为空的情况, 其他空tensor情况直接返回，与竞品保持一致
     if (varRefShape.GetDim(0) == 0 && !indices->IsEmpty()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when varRef.shape[0] = 0, indices tensor must be empty.");
+        std::string shapes = std::string(op::ToString(varRefShape).GetString()) + ", " +
+                             op::ToString(indicesShape).GetString();
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(kOpName, "varRef, indices", shapes.c_str(),
+                                               "when varRef.shape[0] is 0, indices must be empty");
         return false;
     }
     // updates.shape = indices.shape + var.shape[1:]
     if (updatesDimNum != indicesDimNum + varRefDimNum - 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "updatesDimNum must have the same number of indicesDimNum add varDimNum - 1.");
+        std::string dims = std::to_string(updatesDimNum) + ", " + std::to_string(indicesDimNum) + ", " +
+                           std::to_string(varRefDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(kOpName, "updates, indices, varRef", dims.c_str(),
+                                                  "updates rank must equal indices rank + varRef rank - 1");
         return false;
     }
     for (size_t i = 0; i < indicesDimNum; ++i) {
         if (updatesShape.GetDim(i) != indicesShape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "updatesShape must have the same number of indicesShape.");
+            std::string dims = std::to_string(updatesShape.GetDim(i)) + ", " + std::to_string(indicesShape.GetDim(i));
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                kOpName, "updates, indices", dims.c_str(),
+                "updates shape must match indices shape in the first indices rank dimensions");
             return false;
         }
     }
     for (size_t i = 1; i < varRefDimNum; ++i) {
         if (updatesShape.GetDim(i + indicesDimNum - 1) != varRefShape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "updatesShape must have the same number of varShape.");
+            std::string dims = std::to_string(updatesShape.GetDim(i + indicesDimNum - 1)) + ", " +
+                               std::to_string(varRefShape.GetDim(i));
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                kOpName, "updates, varRef", dims.c_str(),
+                "updates shape must match varRef shape after the first varRef dimension");
             return false;
         }
     }
@@ -157,25 +180,37 @@ static bool CheckShapeForScatterNdAdd(aclTensor* varRef, const aclTensor* indice
     // indices.shape[-1] <= len(varRefShape)
     size_t rankSize = indicesShape.GetDim(indicesDimNum - 1);
     if (rankSize > varRefDimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices.shape[-1] must less than or equal to varRefDimNum.");
+        std::string reason = "varRef rank must be greater than or equal to indices last dim " +
+                             std::to_string(rankSize);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(kOpName, "varRef", (std::to_string(varRefDimNum) + "D").c_str(),
+                                                 reason.c_str());
         return false;
     }
     // updates.shape = indices.shape[:-1] + var.shape[indices.shape[-1]:]
     if (updatesDimNum != indicesDimNum - 1 + varRefDimNum - rankSize) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "updatesDimNum must have the same number of indicesDimNum - 1 add varDimNum - rankSize.");
+        std::string dims = std::to_string(updatesDimNum) + ", " + std::to_string(indicesDimNum) + ", " +
+                           std::to_string(varRefDimNum);
+        std::string reason = "updates rank must equal indices rank - 1 + varRef rank - indices.shape[-1] (" +
+                             std::to_string(rankSize) + ")";
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(kOpName, "updates, indices, varRef", dims.c_str(), reason.c_str());
         return false;
     }
     for (size_t i = 0; i < indicesDimNum - 1; ++i) {
         if (updatesShape.GetDim(i) != indicesShape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "updatesShape must have the same number of indicesShape.");
+            std::string dims = std::to_string(updatesShape.GetDim(i)) + ", " + std::to_string(indicesShape.GetDim(i));
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                kOpName, "updates, indices", dims.c_str(),
+                "updates shape must match indices shape in all but the last indices dimension");
             return false;
         }
     }
     for (size_t i = 0; i < varRefDimNum - rankSize; ++i) {
         if (updatesShape.GetDim(i + indicesDimNum - 1) != varRefShape.GetDim(i + rankSize)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "updatesShape must have the same number of varShape.");
+            std::string dims = std::to_string(updatesShape.GetDim(i + indicesDimNum - 1)) + ", " +
+                               std::to_string(varRefShape.GetDim(i + rankSize));
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                kOpName, "updates, varRef", dims.c_str(),
+                "updates shape must match varRef shape after indices.shape[-1] dimensions");
             return false;
         }
     }
@@ -191,26 +226,34 @@ static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, cons
     CHECK_RET(CheckDtypeValid(varRef, indices, updates), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查updates的shape是否为目标形状
-    CHECK_RET(
-        CheckShapeForScatterAdd(varRef, indices, updates) || CheckShapeForScatterNdAdd(varRef, indices, updates),
-        ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeForScatterAdd(varRef, indices, updates) || CheckShapeForScatterNdAdd(varRef, indices, updates),
+              ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* DoScatterAddWithSortedForTfScatterAdd(
-    const aclTensor* varRef, const aclTensor* indices, const aclTensor* updates, aclOpExecutor* executor)
+static const aclTensor* DoScatterAddWithSortedForTfScatterAdd(const aclTensor* varRef, const aclTensor* indices,
+                                                              const aclTensor* updates, aclOpExecutor* executor)
 {
     auto indexSize = static_cast<int64_t>(indices->Size());
     const aclTensor* scatterAddRes = nullptr;
     if (indexSize > 1) {
-        // 直接对 indices 排序，输出 indices 类型与输入相同
-        auto indicesType = indices->GetDataType();
-        auto sortResult = l0op::Sort(indices, -1, false, true, indicesType, executor);
+        auto indicesFlat = l0op::Reshape(indices, {-1}, executor);
+        CHECK_RET(indicesFlat != nullptr, nullptr);
+        auto indicesType = indicesFlat->GetDataType();
+        auto indicesShape = indices->GetViewShape();
+
+        auto sortResult = l0op::Sort(indicesFlat, -1, false, true, indicesType, executor);
         auto sortIdxOut = std::get<0>(sortResult);
         auto posIdx = std::get<1>(sortResult);
         CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, nullptr);
-        scatterAddRes = l0op::ScatterAddWithSorted(varRef, updates, sortIdxOut, posIdx, "add", executor);
+
+        auto sortIdxOutReshape = l0op::Reshape(sortIdxOut, indicesShape, executor);
+        CHECK_RET(sortIdxOutReshape != nullptr, nullptr);
+        auto posIdxReshape = l0op::Reshape(posIdx, indicesShape, executor);
+        CHECK_RET(posIdxReshape != nullptr, nullptr);
+
+        scatterAddRes = l0op::ScatterAddWithSorted(varRef, updates, sortIdxOutReshape, posIdxReshape, "add", executor);
     } else {
         // indexSize == 1 时，不需要 Sort，直接使用原始 indices
         const aclTensor* posTensor = executor->ConvertToTensor(executor->AllocScalar(0), op::DataType::DT_INT32);
@@ -220,9 +263,8 @@ static const aclTensor* DoScatterAddWithSortedForTfScatterAdd(
     return scatterAddRes;
 }
 
-aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
-    aclTensor* varRef, const aclTensor* indices, const aclTensor* updates, uint64_t* workspaceSize,
-    aclOpExecutor** executor)
+aclnnStatus aclnnTfScatterAddGetWorkspaceSize(aclTensor* varRef, const aclTensor* indices, const aclTensor* updates,
+                                              uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnTfScatterAdd, DFX_IN(varRef, indices, updates), DFX_OUT(varRef));
 
@@ -262,32 +304,31 @@ aclnnStatus aclnnTfScatterAddGetWorkspaceSize(
         auto updatesContiguousFloat = l0op::Cast(updatesContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(updatesContiguousFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-         const aclTensor* scatterAddResFloat = nullptr;
-        if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguousFloat)) {
-            scatterAddResFloat = DoScatterAddWithSortedForTfScatterAdd(
-                varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, uniqueExecutor.get());
+        const aclTensor* scatterAddResFloat = nullptr;
+        if (!useScatterNd &&
+            IsUseScatterAddWithSorted(varRefContiguousFloat, indicesContiguous, updatesContiguousFloat)) {
+            scatterAddResFloat = DoScatterAddWithSortedForTfScatterAdd(varRefContiguousFloat, indicesContiguous,
+                                                                       updatesContiguousFloat, uniqueExecutor.get());
         } else {
-            scatterAddResFloat =
-                useScatterNd ?
-                    l0op::ScatterNdAdd(
-                        varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, false, uniqueExecutor.get()) :
-                    l0op::ScatterAdd(
-                        varRefContiguousFloat, indicesContiguous, updatesContiguousFloat, false, uniqueExecutor.get());
+            scatterAddResFloat = useScatterNd ?
+                                     l0op::ScatterNdAdd(varRefContiguousFloat, indicesContiguous,
+                                                        updatesContiguousFloat, false, uniqueExecutor.get()) :
+                                     l0op::ScatterAdd(varRefContiguousFloat, indicesContiguous, updatesContiguousFloat,
+                                                      false, uniqueExecutor.get());
         }
         CHECK_RET(scatterAddResFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         scatterAddRes = l0op::Cast(scatterAddResFloat, op::DataType::DT_BF16, uniqueExecutor.get());
         CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
-        if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguous)) {
-            scatterAddRes = DoScatterAddWithSortedForTfScatterAdd(
-                varRefContiguous, indicesContiguous, updatesContiguous, uniqueExecutor.get());
+        if (!useScatterNd && IsUseScatterAddWithSorted(varRefContiguous, indicesContiguous, updatesContiguous)) {
+            scatterAddRes = DoScatterAddWithSortedForTfScatterAdd(varRefContiguous, indicesContiguous,
+                                                                  updatesContiguous, uniqueExecutor.get());
         } else {
-            scatterAddRes =
-                useScatterNd ?
-                    l0op::ScatterNdAdd(
-                        varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get()) :
-                    l0op::ScatterAdd(varRefContiguous, indicesContiguous, updatesContiguous, false, uniqueExecutor.get());
+            scatterAddRes = useScatterNd ? l0op::ScatterNdAdd(varRefContiguous, indicesContiguous, updatesContiguous,
+                                                              false, uniqueExecutor.get()) :
+                                           l0op::ScatterAdd(varRefContiguous, indicesContiguous, updatesContiguous,
+                                                            false, uniqueExecutor.get());
         }
         CHECK_RET(scatterAddRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }

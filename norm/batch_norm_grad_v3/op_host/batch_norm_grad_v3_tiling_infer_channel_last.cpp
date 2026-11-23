@@ -21,10 +21,17 @@
 using namespace ge;
 
 namespace optiling {
+// Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成E89999/EZ9999内部码
+static void ReportTilingStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "BatchNormGradV3", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
 class BatchNormGradV3InferChannelLastTiling : public BatchNormGradV3InferBase {
 public:
-    explicit BatchNormGradV3InferChannelLastTiling(gert::TilingContext* context) : BatchNormGradV3InferBase(context)
-    {}
+    explicit BatchNormGradV3InferChannelLastTiling(gert::TilingContext* context) : BatchNormGradV3InferBase(context) {}
     ~BatchNormGradV3InferChannelLastTiling() override = default;
 
 protected:
@@ -32,18 +39,16 @@ protected:
     {
         OP_TILING_CHECK(
             fusedB1Len_ != 1,
-            OP_LOGD(
-                context_->GetNodeName(),
-                "BatchNormGradV3InferChannelLastTiling BA template is not capable, fused shape: (%ld, %ld, %ld)",
-                fusedB0Len_, fusedALen_, fusedB1Len_),
+            OP_LOGD(context_->GetNodeName(),
+                    "BatchNormGradV3InferChannelLastTiling BA template is not capable, fused shape: (%ld, %ld, %ld)",
+                    fusedB0Len_, fusedALen_, fusedB1Len_),
             return false);
 
         CalcBasicInfo();
 
-        OP_LOGD(
-            context_->GetNodeName(),
-            "BatchNormGradV3InferChannelLastTiling BA template is capable, fused shape: (%ld, %ld, %ld)", fusedB0Len_,
-            fusedALen_, fusedB1Len_);
+        OP_LOGD(context_->GetNodeName(),
+                "BatchNormGradV3InferChannelLastTiling BA template is capable, fused shape: (%ld, %ld, %ld)",
+                fusedB0Len_, fusedALen_, fusedB1Len_);
         return true;
     }
 
@@ -59,9 +64,9 @@ ge::graphStatus BatchNormGradV3InferChannelLastTiling::DoOpTiling()
 {
     // 切分A、B基本块， （B,A） -- >(Bouter, Aouter, Binner*Ainner*aTileBase_)
     int64_t aInner = 1;
-    int64_t ubBufferSize =
-        (aicoreParams_.ubSize / DOUBLE_BUFFER - (bytesPerWeight_ + bytesPerRunningVar_) * aInner * aTileBase_) /
-        bytesPerDy_ / INPUT_OUTPUT_NUM;
+    int64_t ubBufferSize = (aicoreParams_.ubSize / DOUBLE_BUFFER -
+                            (bytesPerWeight_ + bytesPerRunningVar_) * aInner * aTileBase_) /
+                           bytesPerDy_ / INPUT_OUTPUT_NUM;
 
     // 先按照B切分，再切A
     int64_t bFactorMax = ubBufferSize / aTileBase_;
@@ -101,17 +106,19 @@ ge::graphStatus BatchNormGradV3InferChannelLastTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormGradV3InferChannelLastTiling::GetTilingKey() const
-{
-    return (TILINGKEY_INFER_CHANNEL_LAST_BASE);
-}
+uint64_t BatchNormGradV3InferChannelLastTiling::GetTilingKey() const { return (TILINGKEY_INFER_CHANNEL_LAST_BASE); }
 
 ge::graphStatus BatchNormGradV3InferChannelLastTiling::PostTiling()
 {
     context_->SetBlockDim(usedCoreNums_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                ReportTilingStageError(context_->GetNodeName(),
+                                       "PostTiling: GetWorkspaceSizes(1) returned null; required output-slot count is "
+                                       "1. Check the TilingContext construction, not the user device allocation"),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = workspaceSize_;
+    tilingData_.set_outputMask(outputMask_);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;

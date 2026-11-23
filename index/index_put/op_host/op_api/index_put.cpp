@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "index_put.h"
+#include "index/common/op_api/index_put.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
@@ -30,16 +30,18 @@ namespace l0op {
 
 OP_TYPE_REGISTER(IndexPut);
 
-const aclTensor *IndexPut(const aclTensor *selfRef, const aclTensorList *indices, const aclTensor *values,
-                          const aclTensor *masks, const bool accumulate, aclTensor *out, aclOpExecutor *executor) {
-  L0_DFX(IndexPut, selfRef, values, masks, indices, accumulate, out);
-  static internal::AicpuTaskSpace space("IndexPut");
-  auto ret = ADD_TO_LAUNCHER_LIST_AICPU(IndexPut, OP_ATTR_NAMES({"accumulate"}),
-                                        OP_INPUT(selfRef, values, masks, indices),
-                                        OP_OUTPUT(out),
-                                        OP_ATTR(accumulate));
-  OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexPut ADD_TO_LAUNCHER_LIST_AICPU failed."), return nullptr);
-  return out;
+const aclTensor* IndexPut(const aclTensor* selfRef, const aclTensorList* indices, const aclTensor* values,
+                          const aclTensor* masks, const bool accumulate, aclTensor* out, aclOpExecutor* executor)
+{
+    L0_DFX(IndexPut, selfRef, values, masks, indices, accumulate, out);
+    static internal::AicpuTaskSpace space("IndexPut");
+    auto ret = ADD_TO_LAUNCHER_LIST_AICPU(IndexPut, OP_ATTR_NAMES({"accumulate"}),
+                                          OP_INPUT(selfRef, values, masks, indices), OP_OUTPUT(out),
+                                          OP_ATTR(accumulate));
+    OP_CHECK(
+        ret == ACLNN_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "IndexPut ADD_TO_LAUNCHER_LIST_AICPU failed. ret: %d.", ret),
+        return nullptr);
+    return out;
 }
-}  // namespace l0op
-
+} // namespace l0op

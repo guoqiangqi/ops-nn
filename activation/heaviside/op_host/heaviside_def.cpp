@@ -17,8 +17,7 @@
 
 namespace ops {
 
-class Heaviside : public OpDef
-{
+class Heaviside : public OpDef {
 public:
     explicit Heaviside(const char* name) : OpDef(name)
     {
@@ -46,6 +45,7 @@ public:
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend950");
+        this->AICore().AddConfig("ascend350");
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);

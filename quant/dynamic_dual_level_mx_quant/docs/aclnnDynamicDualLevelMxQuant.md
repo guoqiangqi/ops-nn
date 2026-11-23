@@ -1,25 +1,33 @@
 # aclnnDynamicDualLevelMxQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/dynamic_dual_level_mx_quant)
-
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：目的数据类型为FLOAT4类的MX量化。只对尾轴进行量化，前面所有的轴都合轴处理，通过给定的level0BlockSize将输入划分成多个数据块，对每个数据块进行一级量化，输出量化尺度level0ScaleOut；然后将一级量化的结果作为新的输入，并通过给定的level1BlockSize将其划分成多个数据块，对每个数据块进行二级量化，输出量化尺度level1ScaleOut，根据round_mode进行数据类型的转换，得到量化结果yOut，具体参见[图示](../../../docs/zh/figures/DynamicDualLevelMxQuant.png)。
+- 接口功能：目的数据类型为FLOAT4类的MX量化。只对尾轴进行量化，前面所有的轴都合轴处理，通过给定的level0BlockSize将输入划分成多个数据块，对每个数据块进行一级量化，输出量化尺度level0ScaleOut；然后将一级量化的结果作为新的输入，并通过给定的level1BlockSize将其划分成多个数据块，对每个数据块进行二级量化，输出量化尺度level1ScaleOut，根据round_mode进行数据类型的转换，得到量化结果yOut，具体参见[图示](../../../docs/zh/figures/dynamic_dual_level_mx_quant.png)。
   - 可选功能：融合smooth scale运算，在对数据输入x进行量化前先进行x=x*smooth_scale（广播逐元素乘法）。
 
 - 计算公式：
-  - 将输入x在尾轴上按$k_0$ = level0BlockSize个数分组，一组$k_0$个数  $\{\{x_i\}_{i=1}^{k_0}\}$ 动态量化为 $\{level0Scale, \{temp_i\}_{i=1}^{k_0}\}$, $k_0$ = level0BlockSize，然后将temp在尾轴上按$k_1$ = level1BlockSize个数分组，一组$k_1$个数  $\{\{temp_i\}_{i=1}^{k_1}\}$ 动态量化为 $\{level1Scale, \{y_i\}_{i=1}^{k_1}\}$, $k_1$ = level1BlockSize
+  - 将输入x在尾轴上按$k_0$ = level0BlockSize个数分组，一组$k_0$个数$\{\{x_i\}_{i=1}^{k_0}\}$动态量化为$\{level0Scale, \{temp_i\}_{i=1}^{k_0}\}$, $k_0$ = level0BlockSize，然后将temp在尾轴上按$k_1$ = level1BlockSize个数分组，一组$k_1$个数$\{\{temp_i\}_{i=1}^{k_1}\}$动态量化为$\{level1Scale, \{y_i\}_{i=1}^{k_1}\}$, $k_1$ = level1BlockSize
 
   $$
   input\_max_i = max_i(abs(x_i))
@@ -45,7 +53,7 @@
   y_i = cast\_to\_FP4\_E2M1(temp_i/level1Scale, round\_mode), \space i\space from\space 1\space to\space level1BlockSize
   $$
 
-  - ​量化后的 $y_{i}$ 按对应的 $x_{i}$ 的位置组成输出yOut，level0Scale按尾轴对应的分组组成输出level0ScaleOut，level1Scale按尾轴对应的分组组成输出level1ScaleOut。
+  - 量化后的$y_{i}$按对应的$x_{i}$的位置组成输出yOut，level0Scale按尾轴对应的分组组成输出level0ScaleOut，level1Scale按尾轴对应的分组组成输出level1ScaleOut。
 
   - max_i代表求第i个分组中的最大值
 
@@ -57,27 +65,27 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDynamicDualLevelMxQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicDualLevelMxQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDynamicDualLevelMxQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicDualLevelMxQuant”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnDynamicDualLevelMxQuantGetWorkspaceSize(
-  const aclTensor *x, 
-  const aclTensor *smoothScaleOptional, 
-  char            *roundModeOptional, 
-  int64_t          level0BlockSize, 
-  int64_t          level1BlockSize, 
-  const aclTensor *yOut, 
-  const aclTensor *level0ScaleOut, 
-  const aclTensor *level1ScaleOut, 
-  uint64_t        *workspaceSize, 
+  const aclTensor *x,
+  const aclTensor *smoothScaleOptional,
+  char            *roundModeOptional,
+  int64_t          level0BlockSize,
+  int64_t          level1BlockSize,
+  const aclTensor *yOut,
+  const aclTensor *level0ScaleOut,
+  const aclTensor *level1ScaleOut,
+  uint64_t        *workspaceSize,
   aclOpExecutor   **executor)
 ```
 
 ```cpp
 aclnnStatus aclnnDynamicDualLevelMxQuant(
-  void          *workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor *executor, 
+  void          *workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor *executor,
   aclrtStream    stream)
 ```
 
@@ -117,7 +125,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>smoothScalesOptional (aclTensor*)</td>
+      <td>smoothScaleOptional (aclTensor*)</td>
       <td>输入</td>
       <td>表示可选输入smoothScaleOptional。</td>
       <td><ul><li>当不需要融合smooth scale运算时，smooth_scale应传入nullptr；</li><li>当smooth_scale不为nullptr时，smooth_scale的dtype需与x一致，且shape为1维，长度等于x最后一维。</li></ul></td>
@@ -164,7 +172,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>FLOAT4_E2M1</td>
       <td>ND</td>
       <td>1-7</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>level0ScaleOut (aclTensor*)</td>
@@ -174,7 +182,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>level1ScaleOut (aclTensor*)</td>
@@ -184,7 +192,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -211,7 +219,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -291,7 +299,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -305,23 +313,23 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```Cpp
   #include <iostream>
   #include <memory>
   #include <vector>
-  
+
   #include "acl/acl.h"
   #include "aclnnop/aclnn_dynamic_dual_level_mx_quant.h"
-  
+
   #define CHECK_RET(cond, return_expr) \
       do {                             \
           if (!(cond)) {               \
               return_expr;             \
           }                            \
       } while (0)
-  
+
   #define CHECK_FREE_RET(cond, return_expr) \
       do {                                  \
           if (!(cond)) {                    \
@@ -329,12 +337,12 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
               return_expr;                  \
           }                                 \
       } while (0)
-  
+
   #define LOG_PRINT(message, ...)         \
       do {                                \
           printf(message, ##__VA_ARGS__); \
       } while (0)
-  
+
       int64_t
       GetShapeSize(const std::vector<int64_t>& shape)
   {
@@ -344,7 +352,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       }
       return shapeSize;
   }
-  
+
   int Init(int32_t deviceId, aclrtStream* stream)
   {
       // 固定写法，资源初始化
@@ -356,7 +364,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
       return 0;
   }
-  
+
   template <typename T>
   int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                       aclDataType dataType, aclTensor** tensor)
@@ -368,34 +376,34 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
       ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-  
+
       // 计算连续tensor的strides
       std::vector<int64_t> strides(shape.size(), 1);
       for (int64_t i = shape.size() - 2; i >= 0; i--) {
           strides[i] = shape[i + 1] * strides[i + 1];
       }
-  
+
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                                 shape.data(), shape.size(), *deviceAddr);
       return 0;
   }
-  
+
   void Finalize(int32_t deviceId, aclrtStream stream)
   {
       aclrtDestroyStream(stream);
       aclrtResetDevice(deviceId);
       aclFinalize();
   }
-  
+
   int aclnnDynamicDualLevelMxQuantTest(int32_t deviceId, aclrtStream& stream)
   {
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-  
+
       // 2. 构造输入与输出，需要根据API的接口自定义构造
       std::vector<int64_t> xShape = {1, 512};
-      std::vector<int64_t> smoothScaleOptionalShape = {1};
+      std::vector<int64_t> smoothScaleOptionalShape = {512};
       std::vector<int64_t> yOutShape = {1, 512};
       std::vector<int64_t> level0ScaleOutShape = {1, 1};
       std::vector<int64_t> level1ScaleOutShape = {1, 8, 2};
@@ -412,7 +420,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
 
       // 对应 BF16 的值 (0->0, 16640->8, 17024->64, 17408->512)
       std::vector<uint16_t> xHostData(512, 16640);
-      std::vector<uint16_t> smoothScaleOptionalHostData = {0};
+      std::vector<uint16_t> smoothScaleOptionalHostData(512, 0);
       // 对应 float4_e2m1 的值 (0->0, 72->4, 96->32, 120->256)
       std::vector<uint8_t> yOutHostData(512, 0);
       // 对应 float32 的值 (0->0)
@@ -448,11 +456,11 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> level1ScaleOutTensorPtr(level1ScaleOut, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void*)> level1ScaleOutDeviceAddrPtr(level1ScaleOutDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-     
-      // 调用CANN算子库API，需要修改为具体的Api名称
+
+      // 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
-   
+
       // 调用aclnnDynamicDualLevelMxQuant第一段接口
       ret = aclnnDynamicDualLevelMxQuantGetWorkspaceSize(x, smoothScaleOptional, (char*)roundModeOptional, level0Blocksize, level1Blocksize, yOut, level0ScaleOut, level1ScaleOut, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicDualLevelMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
@@ -468,11 +476,11 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       // 调用aclnnDynamicDualLevelMxQuant第二段接口
       ret = aclnnDynamicDualLevelMxQuant(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicDualLevelMxQuant failed. ERROR: %d\n", ret); return ret);
-  
+
       //（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-  
+
       // 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(yOutShape) / 2;
       std::vector<uint8_t> yOutData(
@@ -506,7 +514,7 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       }
       return ACL_SUCCESS;
   }
-  
+
   int main()
   {
       // 1. （固定写法）device/stream初始化，参考acl API手册
@@ -515,9 +523,8 @@ aclnnStatus aclnnDynamicDualLevelMxQuant(
       aclrtStream stream;
       auto ret = aclnnDynamicDualLevelMxQuantTest(deviceId, stream);
       CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDynamicDualLevelMxQuantTest failed. ERROR: %d\n", ret); return ret);
-  
+
       Finalize(deviceId, stream);
       return 0;
   }
   ```
-  

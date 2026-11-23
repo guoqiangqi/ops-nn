@@ -16,9 +16,18 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/shape_util.h"
+#include "error_util.h"
 
 using namespace ge;
 namespace ops {
+// InferShape阶段框架契约类失败(输出shape容器为空)统一上报EZ1014, 不再生成EZ9999内部码
+static void ReportInferShapeStageError(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName != nullptr ? opName : "DynamicBlockQuant", reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+
 constexpr size_t INDEX_ATTR_DST_TYPE = 2;
 constexpr size_t INDEX_ATTR_ROW_BLOCK_SIZE = 3;
 constexpr size_t INDEX_ATTR_COL_BLOCK_SIZE = 4;
@@ -30,15 +39,15 @@ constexpr int64_t DIGIT_ONE = 1;
 constexpr int64_t DIGIT_TWO = 2;
 
 graphStatus CheckShape(gert::InferShapeContext* context, const gert::Shape* inputXShape, gert::Shape* scaleShape,
-    gert::Shape* outputShape, const int32_t* rowBlockSize, const int32_t* colBlockSize) {
+                       gert::Shape* outputShape, const int32_t* rowBlockSize, const int32_t* colBlockSize)
+{
     if (inputXShape->GetDimNum() == INPUT_DIM_NUM_TOW) {
         int64_t dim0 = inputXShape->GetDim(DIGIT_ZERO);
         int64_t dim1 = inputXShape->GetDim(DIGIT_ONE);
 
-        OP_LOGD(
-            context, "DynamicBlockQuant input shape is (%ld, %ld), rowBlockSize is %d, colBlockSize is %d",
-            dim0, dim1, *rowBlockSize, *colBlockSize);
-    
+        OP_LOGD(context, "DynamicBlockQuant input shape is (%ld, %ld), rowBlockSize is %d, colBlockSize is %d", dim0,
+                dim1, *rowBlockSize, *colBlockSize);
+
         *outputShape = *inputXShape;
         scaleShape->SetDimNum(INPUT_DIM_NUM_TOW);
         if (dim0 == UNKNOWN_DIM_VALUE) {
@@ -54,14 +63,13 @@ graphStatus CheckShape(gert::InferShapeContext* context, const gert::Shape* inpu
     } else if (inputXShape->GetDimNum() == INPUT_DIM_NUM_THREE) {
         int64_t dim0 = inputXShape->GetDim(DIGIT_ZERO);
         int64_t dim1 = inputXShape->GetDim(DIGIT_ONE);
-        int64_t dim2 = inputXShape->GetDim(DIGIT_ZERO);
-        OP_LOGD(
-            context, "DynamicBlockQuant input shape is (%ld, %ld, %ld), rowBlockSize is %d, colBlockSize is %d",
-            dim0, dim1, dim2, *rowBlockSize, *colBlockSize);
-        
+        int64_t dim2 = inputXShape->GetDim(DIGIT_TWO);
+        OP_LOGD(context, "DynamicBlockQuant input shape is (%ld, %ld, %ld), rowBlockSize is %d, colBlockSize is %d",
+                dim0, dim1, dim2, *rowBlockSize, *colBlockSize);
+
         *outputShape = *inputXShape;
         scaleShape->SetDimNum(INPUT_DIM_NUM_THREE);
-        
+
         if (dim0 == UNKNOWN_DIM_VALUE) {
             scaleShape->SetDim(DIGIT_ZERO, UNKNOWN_DIM_VALUE);
         } else {
@@ -80,7 +88,8 @@ graphStatus CheckShape(gert::InferShapeContext* context, const gert::Shape* inpu
             scaleShape->SetDim(DIGIT_TWO, Ops::Base::CeilDiv(dim2, static_cast<int64_t>(*colBlockSize)));
         }
     } else {
-        OP_LOGE(context, "only support input dim num is 2 or 3, infershape failed");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(inputXShape->GetDimNum()),
+                                                 "The shape dim of x must be within the range [2, 3]");
         return ge::GRAPH_FAILED;
     }
 
@@ -92,17 +101,34 @@ graphStatus InferShapeForDynamicBlockQuant(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "Begin to do InferShapeForDynamicBlockQuant");
     const gert::Shape* inputXShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputXShape);
+    OP_CHECK_IF(
+        inputXShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
+                                                 "the input shape of required input x is missing in the infer-shape "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(
+        attrs == nullptr,
+        ReportInferShapeStageError(context->GetNodeName(),
+                                   "InferShape: GetAttrs() returned null; check the InferShapeContext construction"),
+        return ge::GRAPH_FAILED);
     const int32_t* rowBlockSize = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_ROW_BLOCK_SIZE);
     const int32_t* colBlockSize = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_COL_BLOCK_SIZE);
 
     gert::Shape* outputShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+    OP_CHECK_IF(outputShape == nullptr,
+                ReportInferShapeStageError(context->GetNodeName(),
+                                           "the output shape container of y (output index 0) is missing in the "
+                                           "infer-shape context; check the InferShapeContext construction"),
+                return ge::GRAPH_FAILED);
     gert::Shape* scaleShape = context->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
+    OP_CHECK_IF(scaleShape == nullptr,
+                ReportInferShapeStageError(context->GetNodeName(),
+                                           "the output shape container of scale (output index 1) is missing in the "
+                                           "infer-shape context; check the InferShapeContext construction"),
+                return ge::GRAPH_FAILED);
 
     if (rowBlockSize == nullptr || colBlockSize == nullptr) {
         OP_LOGD(context, "rowBlockSize or colBlockSize is nullptr, please check!");
@@ -113,7 +139,7 @@ graphStatus InferShapeForDynamicBlockQuant(gert::InferShapeContext* context)
         OP_LOGD(context, "rowBlockSize or colBlockSize is invalid, please check!");
         return ge::GRAPH_FAILED;
     }
-    
+
     if (Ops::Base::IsUnknownRank(*inputXShape)) {
         OP_LOGD(context, "input shape is UnknownRank, set y, scale shape to (-2, )");
         Ops::Base::SetUnknownRank(*outputShape);

@@ -24,11 +24,25 @@
 #include <algorithm>
 #include <set>
 #include <tiling/platform/platform_ascendc.h>
+#include "platform/soc_spec.h"
 #include "conv_template_utils.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace conv_tiling {
+using namespace std;
+using optiling::conv_ops_tiling::ConvAscendcAttrInfo;
+using optiling::conv_ops_tiling::ConvAscendcDescInfo;
+using optiling::conv_ops_tiling::ConvAscendcShapesInfo;
+using optiling::conv_ops_tiling::ConvAscendcTilingFlag;
 using optiling::conv_ops_tiling::ConvDtype;
 using optiling::conv_ops_tiling::ConvFormat;
+using optiling::conv_ops_tiling::ConvGroupType;
+using optiling::conv_ops_tiling::ConvOpsConstParams;
+using optiling::conv_ops_tiling::ConvOptGroupInfo;
+using optiling::conv_ops_tiling::ConvOriGroupInfo;
+using optiling::conv_ops_tiling::CUBE_MKN_MAP;
+using optiling::conv_ops_tiling::dtypeMap;
+using optiling::conv_ops_tiling::dtypeSizeTab;
 
 enum class TPosition {
     GM = 0,
@@ -57,6 +71,7 @@ struct ConvType {
 };
 
 struct PlatformInfo {
+    uint32_t aicoreNum = 0;
     uint32_t abL1mte2BandWidthCof = 0;
     uint64_t l1Size = 0;
     uint64_t l0CSize = 0;
@@ -67,25 +82,14 @@ struct PlatformInfo {
     uint64_t fbSize = 0;
     uint64_t aivPerAic = 0;
     NpuArch npuArch = NpuArch::DAV_RESV;
+    bool isCubeVectorFuse = false;
 };
 
-enum class BoundType {
-    CUBE_BOUND = 0,
-    MEMORY_BOUND,
-    INVALID
-};
+enum class BoundType { CUBE_BOUND = 0, MEMORY_BOUND, INVALID };
 
-enum class IterateMNOrder {
-    ITER_M_FST = 0,
-    ITER_N_FST,
-    INVALID
-};
+enum class IterateMNOrder { ITER_M_FST = 0, ITER_N_FST, INVALID };
 
-enum class OutputOrder {
-    HW = 0,
-    M,
-    INVALID
-};
+enum class OutputOrder { HW = 0, M, INVALID };
 
 struct ConvC04Info {
     uint64_t curNBL1 = 0;
@@ -105,7 +109,10 @@ struct ConvWeightUbTransParams {
     uint64_t k0 = 0;
     uint64_t n0 = 0;
     ConvDtype weightDtype = ConvDtype::UNDEFINED;
- 
+
+    uint64_t orgCo = 0;
+    uint64_t orgCi = 0;
+
     uint32_t bUbNStep = 0;
     uint32_t bUbKStep = 0;
 };
@@ -122,29 +129,17 @@ struct ConvDmaParams {
     uint32_t kwUb = 0;
 };
 
-enum class TilingAlgorithmType {
-    FORMULAS = 0,
-    BASIC_BLOCK,
-    INVALID
-};
+enum class TilingAlgorithmType { FORMULAS = 0, BASIC_BLOCK, INVALID };
 
 const std::map<ConvDtype, std::string> DTYPE_TO_STR = {
-    {ConvDtype::FLOAT16, "float16"},
-    {ConvDtype::FLOAT32, "float32"},
-    {ConvDtype::BFLOAT16, "bfloat16"},
-    {ConvDtype::INT4, "int4"},
-    {ConvDtype::INT8, "int8"},
-    {ConvDtype::UINT8, "uint8"},
-    {ConvDtype::INT16, "int16"},
-    {ConvDtype::UINT16, "uint16"},
-    {ConvDtype::INT32, "int32"},
-    {ConvDtype::UINT32, "uint32"},
-    {ConvDtype::INT64, "int64"},
-    {ConvDtype::UINT64, "uint64"},
-    {ConvDtype::HIFLOAT8, "hifloat8"},
-    {ConvDtype::FLOAT8_E4M3FN, "float8_e4m3fn"},
-    {ConvDtype::DOUBLE, "double"},
-    {ConvDtype::UNDEFINED, "undefined"},
+    {ConvDtype::FLOAT16, "float16"},   {ConvDtype::FLOAT32, "float32"},
+    {ConvDtype::BFLOAT16, "bfloat16"}, {ConvDtype::INT4, "int4"},
+    {ConvDtype::INT8, "int8"},         {ConvDtype::UINT8, "uint8"},
+    {ConvDtype::INT16, "int16"},       {ConvDtype::UINT16, "uint16"},
+    {ConvDtype::INT32, "int32"},       {ConvDtype::UINT32, "uint32"},
+    {ConvDtype::INT64, "int64"},       {ConvDtype::UINT64, "uint64"},
+    {ConvDtype::HIFLOAT8, "hifloat8"}, {ConvDtype::FLOAT8_E4M3FN, "float8_e4m3fn"},
+    {ConvDtype::DOUBLE, "double"},     {ConvDtype::UNDEFINED, "undefined"},
 };
 
 const std::map<ConvFormat, std::string> FORMAT_TO_STR = {
@@ -164,17 +159,9 @@ const std::map<ConvFormat, std::string> FORMAT_TO_STR = {
 };
 
 const std::map<ConvDtype, uint32_t> DTYPE_SIZE_TAB = {
-    {ConvDtype::FLOAT16, 2},
-    {ConvDtype::FLOAT32, 4},
-    {ConvDtype::BFLOAT16, 2},
-    {ConvDtype::INT4, 1},
-    {ConvDtype::INT8, 1},
-    {ConvDtype::INT32, 4},
-    {ConvDtype::INT64, 8},
-    {ConvDtype::UINT64, 8},
-    {ConvDtype::HIFLOAT8, 1},
-    {ConvDtype::FLOAT8_E4M3FN, 1}
-};
+    {ConvDtype::FLOAT16, 2},  {ConvDtype::FLOAT32, 4},      {ConvDtype::BFLOAT16, 2}, {ConvDtype::INT4, 1},
+    {ConvDtype::INT8, 1},     {ConvDtype::INT32, 4},        {ConvDtype::INT64, 8},    {ConvDtype::UINT64, 8},
+    {ConvDtype::HIFLOAT8, 1}, {ConvDtype::FLOAT8_E4M3FN, 1}};
 
 constexpr uint64_t SINGLE_BUFFER_NUM = 1;
 constexpr uint64_t DOUBLE_BUFFER_NUM = 2;
@@ -186,8 +173,9 @@ constexpr uint32_t LOAD3D_MAX_PAD = 255;
 constexpr uint32_t LOAD3D_MAX_FILTER_H_W = 511;
 constexpr uint32_t LOAD3D_MAX_DDR2L1_SIZE = 65535;
 constexpr uint32_t LOAD3D_M_START_POS_LIMIT = 32767;
+constexpr uint32_t LOAD3D_HW_SIZE_LIMIT = 32767;
 constexpr uint32_t DATACOPYPARAMS_BURSTLEN_MAX = 65535;
-
+constexpr uint64_t LOAD3D_ALLPAD_VIRTUAL_LIMIT = 511;
 constexpr uint32_t M0 = 16;
 constexpr uint32_t N0 = 16;
 constexpr uint32_t B16_K0 = 16;
@@ -219,6 +207,8 @@ constexpr int8_t ROUND_MODE_RINT = 1;
 constexpr int8_t ROUND_MODE_ROUND = 2;
 constexpr int8_t ROUND_MODE_HYBRID = 3;
 
+constexpr uint32_t OPT_GROUP_ENLARGE_COEFF = 2;
+
 constexpr uint32_t FORMAT_FM_INDEX = 0;
 constexpr uint32_t FORMAT_WEIGHT_INDEX = 1;
 constexpr uint32_t FORMAT_BIAS_INDEX = 2;
@@ -248,15 +238,20 @@ constexpr uint64_t LOAD3DV2_HIN_WIN_LIMIT_VALUE = 32767;
 constexpr uint64_t MAX_OUT_TYPE_SIZE = 4;
 constexpr uint64_t TOTAL_SCALE_BIAS_16_TYPE_SIZE = 10;
 constexpr uint64_t TOTAL_SCALE_BIAS_32_TYPE_SIZE = 8;
+
+constexpr uint64_t WEIGHT_5HD_K_ALIGNED = 16;
+constexpr uint64_t WEIGHT_5HD_USE_BUF_NUM = 2;
+constexpr uint64_t WEIGHT_5HD_C_LIMIT = 64;
+constexpr uint64_t WEIGHT_5HD_K_LIMIT = 65536;
+constexpr uint64_t WEIGHT_5HD_TRANS_RPT_TIMES_LIMIT = 255;
+
 struct AscendApiCubeTypeMap {
 public:
     struct {
         ConvDtype madType;
         ConvDtype biasType;
-    } typeMaps[static_cast<uint8_t>(ConvDtype::UNDEFINED) + 1] = {
-        {ConvDtype::UNDEFINED, ConvDtype::UNDEFINED}
-    };
-    
+    } typeMaps[static_cast<uint8_t>(ConvDtype::UNDEFINED) + 1] = {{ConvDtype::UNDEFINED, ConvDtype::UNDEFINED}};
+
     ConvDtype ToBiasType(ConvDtype type) const
     {
         if (static_cast<uint8_t>(type) > static_cast<uint8_t>(ConvDtype::UNDEFINED)) {
@@ -295,13 +290,13 @@ struct AscendApiMknMap {
     int32_t GetByIndex(uint32_t idx) const
     {
         if (idx > MKN_MAX_SIZE - 1) {
-        return MKN_VALUE_DEFAULT;
+            return MKN_VALUE_DEFAULT;
         }
         return map[idx];
     }
     int8_t map[MKN_MAX_SIZE];
 };
- 
+
 struct AscendApiCubeMkn {
     int8_t toIdx[static_cast<uint8_t>(ConvDtype::UNDEFINED) + 1] = {0};
     AscendApiMknMap maps[3] = {{M0, B16_K0, N0}, // fp16
@@ -329,10 +324,10 @@ uint64_t AlignB(uint64_t a, uint64_t b);
 uint64_t CeilDiv(uint64_t a, uint64_t b);
 uint64_t FloorAlign(uint64_t a, uint64_t b);
 uint64_t Gcd(uint64_t a, uint64_t b);
-void CalcCommFactor(const uint64_t num, const uint64_t numMax, std::vector<uint64_t> &resList);
-void CalcCommFactorWithPowerOfTwo(const uint64_t num, const uint64_t numMax, std::vector<uint64_t> &resList);
-void CalcCommFactorOfTwoNum(const uint64_t num1, const uint64_t num2, std::vector<uint64_t> &resList);
-void VectorElementMultip(std::vector<uint64_t> &range, const uint64_t value);
+void CalcCommFactor(const uint64_t num, const uint64_t numMax, std::vector<uint64_t>& resList);
+void CalcCommFactorWithPowerOfTwo(const uint64_t num, const uint64_t numMax, std::vector<uint64_t>& resList);
+void CalcCommFactorOfTwoNum(const uint64_t num1, const uint64_t num2, std::vector<uint64_t>& resList);
+void VectorElementMultip(std::vector<uint64_t>& range, const uint64_t value);
 bool IsEqual(std::vector<ConvDtype>& arr1, const std::vector<ConvDtype>& arr2, uint32_t size);
 uint64_t CalcKhDilated(uint64_t singlekH, uint64_t dilationH);
 uint64_t Conv2DInferHiL1(uint64_t inputHoL1, uint64_t khDilated, uint64_t hi, uint64_t strideH);

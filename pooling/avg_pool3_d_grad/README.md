@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Ascend 950PR/Ascend 950DT|√|
-|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
-|Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
+|Ascend 950PR&950DT系列产品|√|
+|Atlas A3系列产品|√|
+|Atlas A2系列产品|√|
 |Atlas 200I/500 A2推理产品|×|
-|Atlas 推理系列产品|×|
-|Atlas 训练系列产品|×|
+|Atlas推理系列产品|×|
+|Atlas训练系列产品|×|
 
 ## 功能说明
 
@@ -29,7 +29,7 @@ $$
 W_{out} = \left\lfloor \frac{W_{in} + 2 \times \text{pads}[2] - \text{ksize}[2]}{\text{strides}[2]} + 1 \right\rfloor
 $$
 
-  若属性ceil_mode为 `True`，且满足条件 **$(D_{out} - 1) \times \text{stride}[0] \geq D_{in} + \text{padding}[0]$**，则会跳过最后一个窗口，这将导致维度 **$D_{out}$** 减少 1。此规则同样适用于维度 **$W_{out}$** 和 **$H_{out}$**。
+  若属性ceil_mode为`True`，且满足条件 **$(D_{out} - 1) \times \text{stride}[0] \geq D_{in} + \text{padding}[0]$**，则会跳过最后一个窗口，这将导致维度 **$D_{out}$** 减少1。此规则同样适用于维度 **$W_{out}$** 和 **$H_{out}$**。
 
 ## 参数说明
 
@@ -123,7 +123,7 @@ $$
 
 ## 约束说明
 
-无。
+- divisor_override使用INT类型作为属性输入，而内部按FLOAT32进行计算。当divisor_override的绝对值大于2^24（16777216）时，可能无法精确表示，存在精度损失。
 
 ## 调用说明
 

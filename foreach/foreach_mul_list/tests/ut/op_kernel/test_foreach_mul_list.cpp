@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -23,30 +23,22 @@
 #include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
 #include "foreach_mul_list_tensorlist.h"
 
-extern "C" __global__ __aicore__ void foreach_mul_list(
-    GM_ADDR inputs_1, GM_ADDR inputs_2, GM_ADDR outputs, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void foreach_mul_list(GM_ADDR inputs_1, GM_ADDR inputs_2, GM_ADDR outputs,
+                                                       GM_ADDR workspace, GM_ADDR tiling);
 
-class foreach_mul_list_test : public testing::Test
-{
+class foreach_mul_list_test : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "foreach_mul_list_test SetUp\n" << std::endl;
-    }
-    static void TearDownTestCase()
-    {
-        std::cout << "foreach_mul_list_test TearDown\n" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "foreach_mul_list_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "foreach_mul_list_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_mul_list_test, test_case_float_1)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -72,17 +64,16 @@ TEST_F(foreach_mul_list_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./mul_list_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_mul_list_test, test_case_float16_2)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -108,17 +99,16 @@ TEST_F(foreach_mul_list_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./mul_list_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_mul_list_test, test_case_int32_3)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int32'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int32'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -144,17 +134,16 @@ TEST_F(foreach_mul_list_test, test_case_int32_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./mul_list_data/ && python3 compare_data.py 'int32'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 compare_data.py 'int32'"), 0);
 }
 
 TEST_F(foreach_mul_list_test, test_case_bfloat_4)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system(
-        "cp -rf "
-        "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
+    system("cp -rf "
+           "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
     system("chmod -R 755 ./mul_list_data/");
-    system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -180,5 +169,110 @@ TEST_F(foreach_mul_list_test, test_case_bfloat_4)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./mul_list_data/ && python3 compare_data.py 'bfloat16_t'");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
+}
+
+TEST_F(foreach_mul_list_test, test_case_int16_5)
+{
+    std::vector<std::vector<uint64_t>> shapeInfos = {{140001}, {33}};
+    system("cp -rf "
+           "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
+    system("chmod -R 755 ./mul_list_data/");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{140001}, {33}}' 'int16'"), 0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    uint32_t blockDim = 4;
+    size_t sysWorkspaceSize = 16 * 1024 * 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
+    size_t tilingSize = sizeof(ForeachCommonTilingData);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    optiling::ForeachCommonTiling tilingFuncObj;
+    tilingFuncObj.Init(shapeInfos, 2, 3);
+    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
+
+    uint8_t* x1 = ForeachMulList::CreateTensorList<int16_t>(shapeInfos, "int16", 1);
+    uint8_t* x2 = ForeachMulList::CreateTensorList<int16_t>(shapeInfos, "int16", 2);
+
+    uint8_t* y = ForeachMulList::CreateTensorList<int16_t>(shapeInfos, "int16", 0);
+    ICPU_SET_TILING_KEY(5);
+    ICPU_RUN_KF(foreach_mul_list, blockDim, x1, x2, y, workspace, tiling);
+
+    ForeachMulList::FreeTensorList<int16_t>(y, shapeInfos, "int16", 0);
+    ForeachMulList::FreeTensorList<int16_t>(x1, shapeInfos, "int16", 1);
+    ForeachMulList::FreeTensorList<int16_t>(x2, shapeInfos, "int16", 2);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 compare_data.py 'int16'"), 0);
+}
+
+TEST_F(foreach_mul_list_test, test_case_int8_6)
+{
+    std::vector<std::vector<uint64_t>> shapeInfos = {{140001}, {33}};
+    system("cp -rf "
+           "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
+    system("chmod -R 755 ./mul_list_data/");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{140001}, {33}}' 'int8'"), 0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    uint32_t blockDim = 4;
+    size_t sysWorkspaceSize = 16 * 1024 * 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
+    size_t tilingSize = sizeof(ForeachCommonTilingData);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    optiling::ForeachCommonTiling tilingFuncObj;
+    tilingFuncObj.Init(shapeInfos, 7, 3);
+    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
+
+    uint8_t* x1 = ForeachMulList::CreateTensorList<int8_t>(shapeInfos, "int8", 1);
+    uint8_t* x2 = ForeachMulList::CreateTensorList<int8_t>(shapeInfos, "int8", 2);
+
+    uint8_t* y = ForeachMulList::CreateTensorList<int8_t>(shapeInfos, "int8", 0);
+    ICPU_SET_TILING_KEY(7);
+    ICPU_RUN_KF(foreach_mul_list, blockDim, x1, x2, y, workspace, tiling);
+
+    ForeachMulList::FreeTensorList<int8_t>(y, shapeInfos, "int8", 0);
+    ForeachMulList::FreeTensorList<int8_t>(x1, shapeInfos, "int8", 1);
+    ForeachMulList::FreeTensorList<int8_t>(x2, shapeInfos, "int8", 2);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 compare_data.py 'int8'"), 0);
+}
+
+TEST_F(foreach_mul_list_test, test_case_uint8_7)
+{
+    std::vector<std::vector<uint64_t>> shapeInfos = {{140001}, {33}};
+    system("cp -rf "
+           "../../../../foreach/foreach_mul_list/tests/ut/op_kernel/mul_list_data ./");
+    system("chmod -R 755 ./mul_list_data/");
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 gen_data.py '{{140001}, {33}}' 'uint8'"), 0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    uint32_t blockDim = 4;
+    size_t sysWorkspaceSize = 16 * 1024 * 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
+    size_t tilingSize = sizeof(ForeachCommonTilingData);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    optiling::ForeachCommonTiling tilingFuncObj;
+    tilingFuncObj.Init(shapeInfos, 7, 3);
+    tilingFuncObj.RunBigKernelTiling(blockDim);
+    tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
+
+    uint8_t* x1 = ForeachMulList::CreateTensorList<uint8_t>(shapeInfos, "uint8", 1);
+    uint8_t* x2 = ForeachMulList::CreateTensorList<uint8_t>(shapeInfos, "uint8", 2);
+
+    uint8_t* y = ForeachMulList::CreateTensorList<uint8_t>(shapeInfos, "uint8", 0);
+    ICPU_SET_TILING_KEY(8);
+    ICPU_RUN_KF(foreach_mul_list, blockDim, x1, x2, y, workspace, tiling);
+
+    ForeachMulList::FreeTensorList<uint8_t>(y, shapeInfos, "uint8", 0);
+    ForeachMulList::FreeTensorList<uint8_t>(x1, shapeInfos, "uint8", 1);
+    ForeachMulList::FreeTensorList<uint8_t>(x2, shapeInfos, "uint8", 2);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+
+    ASSERT_EQ(system("cd ./mul_list_data/ && python3 compare_data.py 'uint8'"), 0);
 }

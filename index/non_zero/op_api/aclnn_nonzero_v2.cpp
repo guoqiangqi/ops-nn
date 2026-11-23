@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -27,7 +27,9 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
+#include "nonzero_arch.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -46,6 +48,30 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
     op::DataType::DT_INT64, op::DataType::DT_UINT64,  op::DataType::DT_DOUBLE, op::DataType::DT_BOOL,
     op::DataType::DT_BF16};
 
+static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_BOOL,  op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
+    op::DataType::DT_FLOAT, op::DataType::DT_INT8,    op::DataType::DT_UINT8};
+
+static const std::initializer_list<op::DataType> REGBASE_AICORE_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_BOOL,  op::DataType::DT_FLOAT16, op::DataType::DT_BF16,  op::DataType::DT_FLOAT,
+    op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_INT16, op::DataType::DT_UINT16,
+    op::DataType::DT_INT32, op::DataType::DT_UINT32,  op::DataType::DT_INT64};
+
+// 根据芯片类型、dtype判断算子是否支持走AiCore
+static bool IsAiCoreSupport(const aclTensor* self)
+{
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == Ops::Base::DAV_2201) {
+        if (self->GetViewShape().GetDimNum() == 0) {
+            return false;
+        }
+        return CheckType(self->GetDataType(), ASCEND910B_AICORE_DTYPE_SUPPORT_LIST);
+    } else if (NonZeroArch::IsRegbaseOrArch92(curArch)) {
+        return CheckType(self->GetDataType(), REGBASE_AICORE_DTYPE_SUPPORT_LIST);
+    }
+    return false;
+}
+
 inline static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
 {
     OP_CHECK_NULL(self, return false);
@@ -55,8 +81,8 @@ inline static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch) || NonZeroArch::IsArch92(curArch)) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_SUPPORT_LIST;
@@ -81,20 +107,25 @@ inline static bool CheckShape(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
-inline static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* out) {
+inline static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* out)
+{
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, out), ACLNN_ERR_PARAM_NULLPTR);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
     // 3.  检查输出shape
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
-    // 4. 检查输入shape
-    CHECK_RET(CheckDims(self), ACLNN_ERR_PARAM_INVALID);
+    // 4. 检查输入shape：A2/A3 输出索引受 int32 精度限制，输入单维度不能超过 INT32_MAX；A5 与
+    // Ascend960（Arch92）已支持超大 shape，跳过该校验
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch != Ops::Base::DAV_3510 && !NonZeroArch::IsArch92(curArch)) {
+        CHECK_RET(CheckDims(self), ACLNN_ERR_PARAM_INVALID);
+    }
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnNonzeroV2GetWorkspaceSize(
-    const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnNonzeroV2GetWorkspaceSize(const aclTensor* self, aclTensor* out, uint64_t* workspaceSize,
+                                           aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnNonzeroV2, DFX_IN(self), DFX_OUT(out));
     // 固定写法，创建OpExecutor
@@ -116,14 +147,34 @@ aclnnStatus aclnnNonzeroV2GetWorkspaceSize(
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 还原out的StorageShape和OriginalShape为ViewShape
-    auto outViewShape = out->GetViewShape();
-    out->SetStorageShape(outViewShape);
-    out->SetOriginalShape(outViewShape);
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if ((curArch == Ops::Base::DAV_3510 || NonZeroArch::IsArch92(curArch)) && IsAiCoreSupport(self) &&
+        !IsContiguous(out)) {
+        auto outContiguous = l0op::Contiguous(out, uniqueExecutor.get());
+        CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto outC = const_cast<aclTensor*>(outContiguous);
 
-    // 调用主体计算函数
-    out = l0op::Nonzero(selfContiguous, out, uniqueExecutor.get(), true);
-    CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 还原out的StorageShape和OriginalShape为ViewShape
+        auto outCViewShape = outC->GetViewShape();
+        outC->SetStorageShape(outCViewShape);
+        outC->SetOriginalShape(outCViewShape);
+
+        // 调用主体计算函数
+        outC = l0op::Nonzero(selfContiguous, outC, uniqueExecutor.get(), true);
+        CHECK_RET(outC != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto viewCopyResult = l0op::ViewCopy(outC, out, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        // 还原out的StorageShape和OriginalShape为ViewShape
+        auto outViewShape = out->GetViewShape();
+        out->SetStorageShape(outViewShape);
+        out->SetOriginalShape(outViewShape);
+
+        // 调用主体计算函数
+        out = l0op::Nonzero(selfContiguous, out, uniqueExecutor.get(), true);
+        CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

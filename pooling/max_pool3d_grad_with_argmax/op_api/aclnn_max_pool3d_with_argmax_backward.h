@@ -56,13 +56,13 @@ ACLNN_API aclnnStatus aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize(
  * @param [in] workspace: start address of the workspace memory allocated on the NPU device.
  * @param [in] workspace_size: size of the workspace applied on the NPU device, which is obtained by calling the first
  * segment interface aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize.
- * @param [in] exector: op executor, including the operator calculation process.
+ * @param [in] executor: op executor, including the operator calculation process.
  * @param [in] stream: acl stream.
  * @return aclnnStatus: returned status code
  */
 
-ACLNN_API aclnnStatus
-aclnnMaxPool3dWithArgmaxBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus aclnnMaxPool3dWithArgmaxBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                                       aclrtStream stream);
 
 #ifdef __cplusplus
 }

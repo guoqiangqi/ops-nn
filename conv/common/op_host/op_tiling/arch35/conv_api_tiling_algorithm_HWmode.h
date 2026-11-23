@@ -40,11 +40,13 @@ struct L0TilingParams {
     uint64_t woL0Index = 0;
     uint64_t kL0Index = 0;
     uint64_t nL0Index = 0;
- 
+
     uint64_t hoL0 = 0;
     uint64_t woL0 = 0;
     uint64_t kL0 = 0;
     uint64_t nL0 = 0;
+
+    uint64_t khConv = 0;
 };
 
 struct L1TilingRange {
@@ -53,6 +55,8 @@ struct L1TilingRange {
     std::vector<uint64_t> nBL1Range;
     std::vector<uint64_t> kAL1Range;
     std::vector<uint64_t> kBL1Range;
+    std::vector<uint64_t> khL1Range;
+    std::vector<uint64_t> kwL1Range;
 
     std::vector<uint64_t> hoAL1StrictRange;
     std::vector<uint64_t> woAL1StrictRange;
@@ -88,8 +92,6 @@ struct L1TilingCalc {
     uint64_t ci0HkWk = 0;
     uint64_t c04KSizeAlign = 0;
     uint64_t ubMaxSize = 0;
-    uint64_t khL1 = 0;
-    uint64_t kwL1 = 0;
     uint64_t ci0KhL1KwL1 = 0;
 };
 
@@ -110,12 +112,12 @@ struct L1TilingFlag {
     bool useWoAL1SpareRange = false;
     bool usehoAL1SpareRange = false;
     bool isWoL1MustFullLoadFlagC04 = true;
-    bool isKernelSplitFlag = false;
+    bool isDMAKernelSplit = false;
 };
 
 class ConvTilingAlgorithmHWmode : public ConvTilingAlgorithmBase {
 public:
-    explicit ConvTilingAlgorithmHWmode(ConvTilingBase *tilingIns) : ConvTilingAlgorithmBase(tilingIns)
+    explicit ConvTilingAlgorithmHWmode(ConvTilingBase* tilingIns) : ConvTilingAlgorithmBase(tilingIns)
     {
         this->minBurstNum = MIN_BURST_SIZE / DTYPE_SIZE_TAB.at(tilingIns_->descInfo.fMapType.dtype);
     };
@@ -123,12 +125,15 @@ public:
     int64_t Process() override;
     void SetL1TilingRes() override;
     void SetL0TilingRes() override;
+    bool GetIsWeightBypassFlag() const { return isWeightBypassL1; }
+    bool GetIsL0TilingKh() const { return isL0TilingKh; }
+
 private:
     // L1 tiling
     void InitPingPong();
-    uint64_t CalcCurL1Size(const L1TilingParams &inputTiling, uint64_t biasFixpParamNB);
+    uint64_t CalcCurL1Size(const L1TilingParams& inputTiling, uint64_t biasFixpParamNB);
     uint64_t CalcCurUbSize(uint64_t hoL1, uint64_t woL1, uint64_t curKh, uint64_t curKw) const;
-    int64_t GetL1Tiling();
+    void GetL1Tiling();
     void InitCalcL1Params();
     void InitCalcL1ParamsC04Mode();
     void GetL1TilingRange();
@@ -153,41 +158,47 @@ private:
     bool CheckWinOverLoad3dv2Limit(uint64_t wout) const;
     bool IsBL1FullLoadFirst();
     bool IsKBL1FullLoadFirst();
-    void KAL1FullLoadFirst(uint64_t &tmpKAL1, uint64_t &tmpKBL1, uint64_t &tmpHoAL1,
-                           uint64_t &tmpWoAL1, uint64_t &tmpNBL1);
-    void KBL1FullLoadFirst(uint64_t &tmpKAL1, uint64_t &tmpKBL1, uint64_t &tmpHoAL1,
-                           uint64_t &tmpWoAL1, uint64_t &tmpNBL1);
+    void KAL1FullLoadFirst(uint64_t& tmpKAL1, uint64_t& tmpKBL1, uint64_t& tmpHoAL1, uint64_t& tmpWoAL1,
+                           uint64_t& tmpNBL1);
+    void KBL1FullLoadFirst(uint64_t& tmpKAL1, uint64_t& tmpKBL1, uint64_t& tmpHoAL1, uint64_t& tmpWoAL1,
+                           uint64_t& tmpNBL1);
     bool CheckKL1FullLoad(uint64_t kAL1, uint64_t kBL1);
     bool CheckWoL0FullLoadC04Mode() const;
 
-    void RestrictRange(const std::vector<uint64_t> &inputRange, std::vector<uint64_t> &strictRange,
+    void RestrictRange(const std::vector<uint64_t>& inputRange, std::vector<uint64_t>& strictRange,
                        uint64_t restriction) const;
     void InitABL1TilingMode();
 
-    void IterKAL1(uint64_t &kAL1, uint64_t kBL1, uint64_t hoAL1, uint64_t woAL1, uint64_t nBL1);
-    void IterKBL1(uint64_t kAL1, uint64_t &kBL1, uint64_t hoAL1, uint64_t woAL1, uint64_t nBL1);
-    void IterNBL1(uint64_t kAL1, uint64_t kBL1, uint64_t hoAL1, uint64_t woAL1, uint64_t &nBL1);
-    void IterHoAL1(uint64_t &hoAL1Res, const std::vector<uint64_t> &inputHoAL1Range, L1TilingParams &inputTiling);
-    void IterWoAL1(uint64_t &woAL1Res, const std::vector<uint64_t> &inputWoAL1Range, L1TilingParams &inputTiling);
-    void IterHoWoAL1(uint64_t kAL1, uint64_t kBL1, uint64_t &hoAL1, uint64_t &woAL1, uint64_t nBL1);
+    void IterKAL1(uint64_t& kAL1, uint64_t kBL1, uint64_t hoAL1, uint64_t woAL1, uint64_t nBL1);
+    void IterKBL1(uint64_t kAL1, uint64_t& kBL1, uint64_t hoAL1, uint64_t woAL1, uint64_t nBL1);
+    void IterNBL1(uint64_t kAL1, uint64_t kBL1, uint64_t hoAL1, uint64_t woAL1, uint64_t& nBL1);
+    void IterHoAL1(uint64_t& hoAL1Res, const std::vector<uint64_t>& inputHoAL1Range, L1TilingParams& inputTiling);
+    void IterWoAL1(uint64_t& woAL1Res, const std::vector<uint64_t>& inputWoAL1Range, L1TilingParams& inputTiling);
+    void IterHoWoAL1(uint64_t kAL1, uint64_t kBL1, uint64_t& hoAL1, uint64_t& woAL1, uint64_t nBL1);
     void IterKABL1(uint64_t& tmpKAL1, uint64_t& tmpKBL1, uint64_t tmpHoAL1, uint64_t tmpWoAL1, uint64_t tmpNBL1);
+    uint64_t IterKwL1();
+    uint64_t IterKhL1(uint64_t kwL1Res);
+    uint64_t InitKL0();
     void GetCaseStatus();
     void GetHoWoNL0Tiling();
     void GetHoWoNL0TilingRange();
     void HoWoNL0TilingDecision();
     void UpdateL0TilingParamsIndex(bool& indexOverflowTag);
     void SetHoL0ForC04();
+    void SetWeightBypassFlag();
+    void UpdateHoWoForArch5162();
     void GetKL0Tiling();
     uint64_t CalcL1SizeForL0Tiling(uint64_t currHoL0, uint64_t currWoL0, uint64_t currNL0);
-     // L0 tiling
+    // L0 tiling
     void UpdateNL0();
     void UpdateHoL0WoL0(uint64_t& value, uint64_t& index, std::vector<uint64_t>& range, uint64_t valueMax,
                         uint64_t anotherValue);
     void L0TilingRest(bool kFullLoadFlag);
     void CheckL0DoubleBuffer();
-    void GetDmaL1Tiling();
+    void GetKhKwL1Tiling();
     void ScaleBiasUbTilingDecision();
     void GetUbTiling();
+    int64_t CalcL0Conv();
     L1TilingCalc l1TilingCalc;
     L1TilingInit l1TilingInit;
     std::unordered_map<L1TilingMode, L1TilingInit> l1TilingInitMap;
@@ -198,6 +209,8 @@ private:
     L0TilingParams l0Params;
 
     uint32_t minBurstNum = 0;
+    bool isWeightBypassL1 = false;
+    bool isL0TilingKh = false;
 };
 
 } // namespace conv_tiling_algo_hw

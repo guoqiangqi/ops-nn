@@ -4,9 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>     |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -47,13 +50,13 @@
     <tr>
       <td>self</td>
       <td>输入</td>
-      <td>待进行Glu计算的入参，将该输入张量沿着指定的维度dim平均分成公式中的两个张量a,b。</td>
+      <td>待进行GLU计算的入参，将该输入张量沿着指定的维度dim平均分成公式中的两个张量a,b。</td>
       <td>DOUBLE、FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
       <tr>
       <td>dim</td>
-      <td>输出</td>
+      <td>输入</td>
       <td>表示要拆分输入self的维度。</td>
       <td>INT64</td>
       <td>-</td>
@@ -75,4 +78,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_glu](examples/test_aclnn_glu.cpp) | 通过[aclnnGlu](docs/aclnnGlu.md)接口方式调用glu算子。 |
+| aclnn调用 | [test_aclnn_glu](examples/test_aclnn_glu.cpp) | 通过[aclnnGlu](docs/aclnnGlu.md)接口方式调用GLU算子。 |

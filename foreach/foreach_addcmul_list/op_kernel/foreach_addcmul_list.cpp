@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -25,9 +25,9 @@ using namespace Common::OpKernel;
 constexpr uint8_t ADDCMUL_LIST_BYTE_PER_BLOCK = 32;
 
 template <typename T>
-__aicore__ void AddcMulListNormalAdapter(
-    const LocalTensor<T>& dstLocal, const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local,
-    const LocalTensor<T>& tensor3Local, const T& scalarVal, const int32_t& uValue)
+__aicore__ void AddcMulListNormalAdapter(const LocalTensor<T>& dstLocal, const LocalTensor<T>& tensor1Local,
+                                         const LocalTensor<T>& tensor2Local, const LocalTensor<T>& tensor3Local,
+                                         const T& scalarVal, const int32_t& uValue)
 {
     Mul(tensor2Local, tensor2Local, tensor3Local, uValue);
     PipeBarrier<PIPE_V>();
@@ -37,9 +37,9 @@ __aicore__ void AddcMulListNormalAdapter(
 }
 
 template <typename T>
-__aicore__ void AddcMulListFloatAdapter(
-    const LocalTensor<T>& dstLocal, const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local,
-    const LocalTensor<T>& tensor3Local, const T& scalarVal, const int32_t& uValue)
+__aicore__ void AddcMulListFloatAdapter(const LocalTensor<T>& dstLocal, const LocalTensor<T>& tensor1Local,
+                                        const LocalTensor<T>& tensor2Local, const LocalTensor<T>& tensor3Local,
+                                        const T& scalarVal, const int32_t& uValue)
 {
     Mul(tensor2Local, tensor2Local, tensor3Local, uValue);
     PipeBarrier<PIPE_V>();
@@ -55,9 +55,9 @@ __aicore__ void AddcMulListFloatAdapter(
     }
 }
 
-extern "C" __global__ __aicore__ void foreach_addcmul_list(
-    GM_ADDR tensor1, GM_ADDR tensor2, GM_ADDR tensor3, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace,
-    GM_ADDR tiling)
+extern "C" __global__ __aicore__ void foreach_addcmul_list(GM_ADDR tensor1, GM_ADDR tensor2, GM_ADDR tensor3,
+                                                           GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace,
+                                                           GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
 

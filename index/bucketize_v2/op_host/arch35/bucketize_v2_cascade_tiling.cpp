@@ -10,13 +10,15 @@
 
 /*!
  * \file bucketize_v2_cascade_tiling.cpp
- * \brief 
+ * \brief
  */
 
 #include "bucketize_v2_cascade_tiling.h"
 #include "../../op_kernel/arch35/bucketize_v2_struct.h"
 #include "../../op_kernel/arch35/bucketize_v2_tiling_key.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 
@@ -32,13 +34,24 @@ static constexpr uint64_t TEMPLATE_MODE = 2;
 using namespace BucketizeV2;
 bool BucketizeV2CascadeTiling::IsCapable()
 {
+    auto platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return true;
+    }
+    auto curNpuArch = platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch();
+    if (curNpuArch == NpuArch::DAV_RESV) {
+        return true;
+    }
+    if (!Ops::NN::OpTiling::IsSimtSupportedNpuArch(curNpuArch)) {
+        return false;
+    }
     return true;
 }
 
 uint64_t BucketizeV2CascadeTiling::GetTilingKey() const
 {
     OP_LOGI("BucketizeV2::GetTilingKey begin");
-    uint64_t tilingKey = GET_TPL_TILING_KEY(TEMPLATE_MODE, right_);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(TEMPLATE_MODE, right_, 0);
     OP_LOGI(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
     return tilingKey;
 }
@@ -55,11 +68,14 @@ void BucketizeV2CascadeTiling::DoBlockTiling()
 void BucketizeV2CascadeTiling::DoUBTiling()
 {
     int64_t inputUbAlignFactor = xDtypeSize_ == sizeof(int64_t) ? B64_LOAD_ONCE_REG_NUM * vRegLength_ : vRegLength_;
-    int64_t onceWriteVregNum = yDtypeSize_ == sizeof(int64_t) && xDtypeSize_ <= B16 ? INDICE_B16_WRITE_B64_ONCE_REG_NUM : COMMON_WRITE_ONCE_REG_NUM;
+    int64_t onceWriteVregNum = yDtypeSize_ == sizeof(int64_t) && xDtypeSize_ <= B16 ?
+                                   INDICE_B16_WRITE_B64_ONCE_REG_NUM :
+                                   COMMON_WRITE_ONCE_REG_NUM;
     int64_t midOutputUbAlignFactor = onceWriteVregNum * vRegLength_;
-    int64_t ubAvailable = static_cast<int64_t>(ubSize_) - SIMT_DCACHE_SIZE - DOUBLE_BUFFER * (inputUbAlignFactor + ubBlockSize_) - midOutputUbAlignFactor - ubBlockSize_;
+    int64_t ubAvailable = static_cast<int64_t>(ubSize_) - SIMT_DCACHE_SIZE -
+                          DOUBLE_BUFFER * (inputUbAlignFactor + ubBlockSize_) - midOutputUbAlignFactor - ubBlockSize_;
     ubFactor_ = ubAvailable / (DOUBLE_BUFFER * xDtypeSize_ + (DOUBLE_BUFFER + 1) * yDtypeSize_ + boundDtypeSize_);
-    
+
     inUbSize_ = Ops::Base::CeilAlign(ubFactor_ * xDtypeSize_, inputUbAlignFactor);
     outUbSize_ = Ops::Base::CeilAlign(ubFactor_ * yDtypeSize_, ubBlockSize_);
     midOutUbSize_ = Ops::Base::CeilAlign(ubFactor_ * yDtypeSize_, midOutputUbAlignFactor);
@@ -73,8 +89,7 @@ void BucketizeV2CascadeTiling::DoUBTiling()
 
 void BucketizeV2CascadeTiling::SetTilingData()
 {
-    BucketizeV2CascadeTilingData* tilingData =
-    context_->GetTilingData<BucketizeV2CascadeTilingData>();
+    BucketizeV2CascadeTilingData* tilingData = context_->GetTilingData<BucketizeV2CascadeTilingData>();
 
     tilingData->usedCoreNum = usedCoreNum_;
     tilingData->blockFactor = blockFactor_;
@@ -110,8 +125,7 @@ ge::graphStatus BucketizeV2CascadeTiling::PostTiling()
 
 void BucketizeV2CascadeTiling::DumpTilingInfo()
 {
-    BucketizeV2CascadeTilingData* tilingData =
-    context_->GetTilingData<BucketizeV2CascadeTilingData>();
+    BucketizeV2CascadeTilingData* tilingData = context_->GetTilingData<BucketizeV2CascadeTilingData>();
     std::string str;
     str += " usedCoreNum:" + std::to_string(tilingData->usedCoreNum);
     str += " blockFactor:" + std::to_string(tilingData->blockFactor);

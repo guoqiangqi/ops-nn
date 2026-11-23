@@ -19,16 +19,15 @@
 namespace RmsNorm {
 using namespace AscendC;
 
-template <typename DX, typename DG>
+template <typename DX, typename DG, bool IS_GEMMA>
 class KernelRmsNormRegBaseSplitD {
 public:
-    __aicore__ inline KernelRmsNormRegBaseSplitD()
-    {}
+    __aicore__ inline KernelRmsNormRegBaseSplitD() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, const RMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
-        numRow = tiling->num_row;
         numCol = tiling->num_col;
+        numRow = tiling->num_row;
         blockFactor = tiling->block_factor;
         ubFactor = tiling->ub_factor;
         ubLoop = tiling->ub_loop;
@@ -116,8 +115,8 @@ private:
         inQueueGamma.EnQue(gammaLocal);
     }
 
-    __aicore__ inline void ComputeFormerHandle(
-        LocalTensor<float>& dstLocal, uint64_t srcOffset, uint64_t dstOffset, uint32_t count, uint32_t power)
+    __aicore__ inline void ComputeFormerHandle(LocalTensor<float>& dstLocal, uint64_t srcOffset, uint64_t dstOffset,
+                                               uint32_t count, uint32_t power)
     {
         uint32_t calCount = CeilAlign((uint64_t)(count * sizeof(DX)), ALIGN_32_FACTOR) / sizeof(DX);
         CopyInX(srcOffset, count, 0, calCount - count);
@@ -132,12 +131,10 @@ private:
         inQueueX.FreeTensor(xLocal);
     }
 
-    __aicore__ inline void ComputeFormer(
-        uint32_t curRow, LocalTensor<float> dstLocal, uint32_t position, uint32_t masterLoop, uint32_t tailLoop,
-        uint32_t tail)
+    __aicore__ inline void ComputeFormer(uint32_t curRow, LocalTensor<float> dstLocal, uint32_t position,
+                                         uint32_t masterLoop, uint32_t tailLoop, uint32_t tail)
     {
         uint64_t offset{curRow};
-        uint32_t loop = 0;
         uint32_t level1{0};
         uint32_t level2{0};
         uint32_t level3{0};
@@ -159,7 +156,6 @@ private:
             ComputeSum(level1Local, tempLocal, level1, SUM_COUNT);
             level1 += 1;
             ComputeMultiLevelReduce(level1Local, level2Local, level3Local, level1, level2, level3);
-            loop += 1;
         }
         // stage2: 处理非整尾块逻辑
         if (tail > 0 && tail <= ubFactor / CONST_FACTOR_2) {
@@ -179,22 +175,27 @@ private:
 
             ComputeSum(level1Local, tempLocal, level1, SUM_COUNT);
         }
-        level1 += 1;
-        ComputeMultiLevelReduce(level1Local, level2Local, level3Local, level1, level2, level3);
-        loop += 1;
+        if (tail > 0) {
+            level1 += 1;
+            ComputeMultiLevelReduce(level1Local, level2Local, level3Local, level1, level2, level3);
+        }
         // stage3: 处理主块逻辑
         for (uint32_t repeat = 0; repeat < masterLoop; repeat++) {
             ComputeFormerHandle(level1Local, offset, level1, ubFactor, ubFactor);
             offset += ubFactor;
             level1 += 1;
             ComputeMultiLevelReduce(level1Local, level2Local, level3Local, level1, level2, level3);
-            loop += 1;
         }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+        ComputeMultiLevelRstd<false>(dstLocal, position, level1Local, level2Local, level3Local, level1, level2,
+                                     avgFactor, epsilon);
+#else
         ComputeMultiLevelRstd<false>(dstLocal, position, level1Local, level2Local, level3Local, level1, level2, level3);
+#endif
     }
 
-    __aicore__ inline void ComputeLatter(
-        uint32_t rowRepeat, uint32_t calRowNum, uint32_t colRepeat, LocalTensor<float>& rstdLocal, uint32_t calColNum)
+    __aicore__ inline void ComputeLatter(uint32_t rowRepeat, uint32_t calRowNum, uint32_t colRepeat,
+                                         LocalTensor<float>& rstdLocal, uint32_t calColNum)
     {
         CopyInGamma(colRepeat, calColNum);
         LocalTensor<DG> gammaLocal = inQueueGamma.DeQue<DG>();
@@ -204,7 +205,7 @@ private:
             LocalTensor<DX> xLocal = inQueueX.DeQue<DX>();
             LocalTensor<DX> yLocal = outQueueY.AllocTensor<DX>();
             uint32_t calCount = CeilAlign((uint64_t)(calColNum * sizeof(DX)), ALIGN_512_FACTOR) / sizeof(DX);
-            ComputeLatterY<DX, DG>(xLocal, gammaLocal, yLocal, rstdLocal, row, calCount);
+            ComputeLatterY<DX, DG, IS_GEMMA>(xLocal, gammaLocal, yLocal, rstdLocal, row, calCount);
             inQueueX.FreeTensor(xLocal);
             outQueueY.EnQue<DX>(yLocal);
             CopyOutY(rowRepeat * rowFactor + row, colRepeat, calColNum);

@@ -16,29 +16,33 @@
 #define OPS_BUILT_IN_TBE_IMPL_ASCENDC_ADD_RMS_NORM_CAST_REGBASE_COMMON_H
 
 #include "kernel_operator.h"
-#include "kernel_utils.h"
+#include "kernel_operator_utils_intf.h"
+#include "../inc/platform.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/arch35/rms_norm_regbase_common.h"
 
 namespace AddRmsNormCast {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using namespace AscendC::Reg;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
+using NormCommon::NormCommonRegbase::LoadRegForDtype;
+using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
-constexpr uint64_t BLOCK_SIZE = 32;
-constexpr uint64_t B32_BLOCK_NUM = 8;
-constexpr uint64_t B8_BLOCK_NUM = 32;
-constexpr uint64_t ALIGN_32_FACTOR = 32;
+constexpr uint64_t UB_BLOCK_SIZE = platform::GetUbBlockSize();
+constexpr uint64_t BLOCK_SIZE = UB_BLOCK_SIZE;
+constexpr uint64_t B32_BLOCK_NUM = UB_BLOCK_SIZE / sizeof(float);
+constexpr uint64_t B8_BLOCK_NUM = UB_BLOCK_SIZE / sizeof(int8_t);
+constexpr uint64_t ALIGN_32_FACTOR = UB_BLOCK_SIZE;
 constexpr uint64_t ALIGN_512_FACTOR = 512;
 constexpr uint32_t SUM_COUNT = 2;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
@@ -69,22 +73,22 @@ __aicore__ inline void SimpleNativePipeSync()
  * @return void
  */
 template <typename U_X, typename U_GAMMA>
-__aicore__ inline void ComputeY(
-    LocalTensor<float>& y1Local, LocalTensor<U_X>& y2Local, LocalTensor<float>& xLocal,
-    LocalTensor<U_GAMMA>& gammaLocal, LocalTensor<float>& rstdLocal, uint32_t rstdOffset, uint64_t count)
+__aicore__ inline void ComputeY(LocalTensor<float>& y1Local, LocalTensor<U_X>& y2Local, LocalTensor<float>& xLocal,
+                                LocalTensor<U_GAMMA>& gammaLocal, LocalTensor<float>& rstdLocal, uint32_t rstdOffset,
+                                uint64_t count)
 {
     uint32_t calCount = (uint32_t)(count / 2); // Unroll
     uint16_t repeatTimes = CeilDivision(calCount, V_LENGTH);
 
-    __local_mem__ float* xAddr1 = (__ubuf__ float*)xLocal.GetPhyAddr();
-    __local_mem__ float* xAddr2 = (__ubuf__ float*)xLocal.GetPhyAddr() + calCount;
-    __local_mem__ U_GAMMA* gammaAddr1 = (__ubuf__ U_GAMMA*)gammaLocal.GetPhyAddr();
-    __local_mem__ U_GAMMA* gammaAddr2 = (__ubuf__ U_GAMMA*)gammaLocal.GetPhyAddr() + calCount;
-    __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-    __local_mem__ float* y1Addr1 = (__ubuf__ float*)y1Local.GetPhyAddr();
-    __local_mem__ float* y1Addr2 = (__ubuf__ float*)y1Local.GetPhyAddr() + calCount;
-    __local_mem__ U_X* y2Addr1 = (__ubuf__ U_X*)y2Local.GetPhyAddr();
-    __local_mem__ U_X* y2Addr2 = (__ubuf__ U_X*)y2Local.GetPhyAddr() + calCount;
+    __ubuf__ float* xAddr1 = (__ubuf__ float*)xLocal.GetPhyAddr();
+    __ubuf__ float* xAddr2 = (__ubuf__ float*)xLocal.GetPhyAddr() + calCount;
+    __ubuf__ U_GAMMA* gammaAddr1 = (__ubuf__ U_GAMMA*)gammaLocal.GetPhyAddr();
+    __ubuf__ U_GAMMA* gammaAddr2 = (__ubuf__ U_GAMMA*)gammaLocal.GetPhyAddr() + calCount;
+    __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+    __ubuf__ float* y1Addr1 = (__ubuf__ float*)y1Local.GetPhyAddr();
+    __ubuf__ float* y1Addr2 = (__ubuf__ float*)y1Local.GetPhyAddr() + calCount;
+    __ubuf__ U_X* y2Addr1 = (__ubuf__ U_X*)y2Local.GetPhyAddr();
+    __ubuf__ U_X* y2Addr2 = (__ubuf__ U_X*)y2Local.GetPhyAddr() + calCount;
 
     __VEC_SCOPE__
     {
@@ -94,24 +98,24 @@ __aicore__ inline void ComputeY(
         RegTensor<float> xReg1, dst1Reg, gammaFp32Reg1, yReg1;
         RegTensor<float> xReg2, dst2Reg, gammaFp32Reg2, yReg2;
         MaskReg maskReg;
-        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
             uint16_t offset = i * V_LENGTH;
             maskReg = UpdateMask<float>(sreg);
-            DataCopy(xReg1, xAddr1 + offset);
-            DataCopy(xReg2, xAddr2 + offset);
+            LoadAlign(xReg1, xAddr1 + offset);
+            LoadAlign(xReg2, xAddr2 + offset);
             NormCommon::LoadCastRegVF(gammaFp32Reg1, gammaAddr1, i, maskReg);
             NormCommon::LoadCastRegVF(gammaFp32Reg2, gammaAddr2, i, maskReg);
             Mul(dst1Reg, xReg1, rstdReg, maskReg);
             Mul(dst2Reg, xReg2, rstdReg, maskReg);
             Mul(yReg1, dst1Reg, gammaFp32Reg1, maskReg);
             Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
-            DataCopy(y1Addr1 + offset, yReg1, maskReg);
-            DataCopy(y1Addr2 + offset, yReg2, maskReg);
+            StoreAlign(y1Addr1 + offset, yReg1, maskReg);
+            StoreAlign(y1Addr2 + offset, yReg2, maskReg);
             Cast<U_X, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
             Cast<U_X, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
-            DataCopy<U_X, StoreDist::DIST_PACK_B32>(y2Addr1 + offset, yB16Reg1, maskReg);
-            DataCopy<U_X, StoreDist::DIST_PACK_B32>(y2Addr2 + offset, yB16Reg2, maskReg);
+            StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr1 + offset, yB16Reg1, maskReg);
+            StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr2 + offset, yB16Reg2, maskReg);
         }
     }
 }
@@ -130,24 +134,23 @@ __aicore__ inline void ComputeY(
  * @return void
  */
 template <typename U_X, typename U_GAMMA>
-__aicore__ inline void ComputeYMulti(
-    LocalTensor<float>& y1Local, LocalTensor<U_X>& y2Local, LocalTensor<float>& xLocal,
-    LocalTensor<U_GAMMA>& gammaLocal, LocalTensor<float>& rstdLocal, uint64_t rstdOffsetStart, uint64_t count,
-    uint64_t curRows)
+__aicore__ inline void ComputeYMulti(LocalTensor<float>& y1Local, LocalTensor<U_X>& y2Local, LocalTensor<float>& xLocal,
+                                     LocalTensor<U_GAMMA>& gammaLocal, LocalTensor<float>& rstdLocal,
+                                     uint64_t rstdOffsetStart, uint64_t count, uint64_t curRows)
 {
     uint32_t rstdOffset = (uint32_t)rstdOffsetStart;
     uint32_t calCount = (uint32_t)(count / 2); // Unroll
     uint16_t repeatTimes = CeilDivision(calCount, V_LENGTH);
 
-    __local_mem__ float* xAddr1 = (__ubuf__ float*)xLocal.GetPhyAddr();
-    __local_mem__ float* xAddr2 = (__ubuf__ float*)xLocal.GetPhyAddr() + calCount;
-    __local_mem__ U_GAMMA* gammaAddr1 = (__ubuf__ U_GAMMA*)gammaLocal.GetPhyAddr();
-    __local_mem__ U_GAMMA* gammaAddr2 = (__ubuf__ U_GAMMA*)gammaLocal.GetPhyAddr() + calCount;
-    __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-    __local_mem__ float* y1Addr1 = (__ubuf__ float*)y1Local.GetPhyAddr();
-    __local_mem__ float* y1Addr2 = (__ubuf__ float*)y1Local.GetPhyAddr() + calCount;
-    __local_mem__ U_X* y2Addr1 = (__ubuf__ U_X*)y2Local.GetPhyAddr();
-    __local_mem__ U_X* y2Addr2 = (__ubuf__ U_X*)y2Local.GetPhyAddr() + calCount;
+    __ubuf__ float* xAddr1 = (__ubuf__ float*)xLocal.GetPhyAddr();
+    __ubuf__ float* xAddr2 = (__ubuf__ float*)xLocal.GetPhyAddr() + calCount;
+    __ubuf__ U_GAMMA* gammaAddr1 = (__ubuf__ U_GAMMA*)gammaLocal.GetPhyAddr();
+    __ubuf__ U_GAMMA* gammaAddr2 = (__ubuf__ U_GAMMA*)gammaLocal.GetPhyAddr() + calCount;
+    __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+    __ubuf__ float* y1Addr1 = (__ubuf__ float*)y1Local.GetPhyAddr();
+    __ubuf__ float* y1Addr2 = (__ubuf__ float*)y1Local.GetPhyAddr() + calCount;
+    __ubuf__ U_X* y2Addr1 = (__ubuf__ U_X*)y2Local.GetPhyAddr();
+    __ubuf__ U_X* y2Addr2 = (__ubuf__ U_X*)y2Local.GetPhyAddr() + calCount;
 
     __VEC_SCOPE__
     {
@@ -157,25 +160,25 @@ __aicore__ inline void ComputeYMulti(
             RegTensor<float> rstdReg;
             RegTensor<float> xReg1, dst1Reg, gammaFp32Reg1, yReg1;
             RegTensor<float> xReg2, dst2Reg, gammaFp32Reg2, yReg2;
-            MaskReg maskReg;
-            DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
+            MaskReg pregMask;
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
             for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                 uint16_t offset = i * V_LENGTH;
-                maskReg = UpdateMask<float>(sreg);
-                DataCopy(xReg1, xAddr1 + offset);
-                DataCopy(xReg2, xAddr2 + offset);
-                NormCommon::LoadCastRegVF(gammaFp32Reg1, gammaAddr1, i, maskReg);
-                NormCommon::LoadCastRegVF(gammaFp32Reg2, gammaAddr2, i, maskReg);
-                Mul(dst1Reg, xReg1, rstdReg, maskReg);
-                Mul(dst2Reg, xReg2, rstdReg, maskReg);
-                Mul(yReg1, dst1Reg, gammaFp32Reg1, maskReg);
-                Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
-                DataCopy(y1Addr1 + offset, yReg1, maskReg);
-                DataCopy(y1Addr2 + offset, yReg2, maskReg);
-                Cast<U_X, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
-                Cast<U_X, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
-                DataCopy<U_X, StoreDist::DIST_PACK_B32>(y2Addr1 + offset, yB16Reg1, maskReg);
-                DataCopy<U_X, StoreDist::DIST_PACK_B32>(y2Addr2 + offset, yB16Reg2, maskReg);
+                pregMask = UpdateMask<float>(sreg);
+                LoadAlign(xReg1, xAddr1 + offset);
+                LoadAlign(xReg2, xAddr2 + offset);
+                NormCommon::LoadCastRegVF(gammaFp32Reg1, gammaAddr1, i, pregMask);
+                NormCommon::LoadCastRegVF(gammaFp32Reg2, gammaAddr2, i, pregMask);
+                Mul(dst1Reg, xReg1, rstdReg, pregMask);
+                Mul(dst2Reg, xReg2, rstdReg, pregMask);
+                Mul(yReg1, dst1Reg, gammaFp32Reg1, pregMask);
+                Mul(yReg2, dst2Reg, gammaFp32Reg2, pregMask);
+                StoreAlign(y1Addr1 + offset, yReg1, pregMask);
+                StoreAlign(y1Addr2 + offset, yReg2, pregMask);
+                Cast<U_X, float, castTraitB322B16>(yB16Reg1, yReg1, pregMask);
+                Cast<U_X, float, castTraitB322B16>(yB16Reg2, yReg2, pregMask);
+                StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr1 + offset, yB16Reg1, pregMask);
+                StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr2 + offset, yB16Reg2, pregMask);
             }
             rstdOffset++;
             xAddr1 += count;
@@ -185,32 +188,6 @@ __aicore__ inline void ComputeYMulti(
             y2Addr1 += count;
             y2Addr2 += count;
         }
-    }
-}
-
-template <typename T_IN>
-__aicore__ inline void LoadTensorForDtypeTIn(
-    __local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
-{
-    if constexpr (IsSameType<T_IN, float>::value) {
-        DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
-    } else {
-        RegTensor<T_IN> xIn;
-        DataCopy<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
-        Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
-    }
-}
-
-template <typename T_OUT>
-__aicore__ inline void StoreTensorForDtypeTOut(
-    __local_mem__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
-{
-    if constexpr (IsSameType<T_OUT, float>::value) {
-        DataCopy<T_OUT, StoreDist::DIST_NORM>(dst + offset, src, preg);
-    } else {
-        RegTensor<T_OUT> xOut;
-        Cast<T_OUT, float, castTraitB322B16>(xOut, src, preg);
-        DataCopy<T_OUT, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);
     }
 }
 

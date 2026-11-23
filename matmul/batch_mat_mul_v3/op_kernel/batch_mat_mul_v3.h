@@ -29,19 +29,16 @@ const uint64_t CV_SYNC_FLAG = 4UL;
 const uint64_t AIC_SYNC_FLAG = 6UL;
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE = BatchMatMulMultiBatchBaseBlock,
-const MatmulConfig& MM_CFG = MM_CFG_ORDER_M>
+          const MatmulConfig& MM_CFG = MM_CFG_ORDER_M>
 class BatchMatMulMultiBatchKernel {
 public:
     __aicore__ inline BatchMatMulMultiBatchKernel() {}
     __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-        GM_ADDR workspaceGM, const void *tilingData, TPipe *pipe);
+                                GM_ADDR workspaceGM, const void* tilingData, TPipe* pipe);
     __aicore__ inline void UpdateGlobalTensor(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-        GM_ADDR workspaceGM);
+                                              GM_ADDR workspaceGM);
     __aicore__ inline void Process();
-    __aicore__ inline void End()
-    {
-        mm_.End();
-    }
+    __aicore__ inline void End() { mm_.End(); }
     template <class A_TP, class B_TP, class C_TP, class BIAS_TP, class BLOCK_TP, const MatmulConfig& MM_CFG_VAL>
     friend class BatchMatMulUnalignedMultiBatchKernel;
 
@@ -56,17 +53,16 @@ protected:
     GlobalTensor<B_T> bGlobal_;
     GlobalTensor<C_T> cGlobal_;
     GlobalTensor<BiasT> biasGlobal_;
-    TPipe *pipe_;
+    TPipe* pipe_;
 
 private:
     __aicore__ inline void InitInputs(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM);
 };
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
-__aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Init(GM_ADDR aGM,
-    GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM, const void *tilingData,
-    TPipe *pipe)
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
+__aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Init(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM,
+    const void* tilingData, TPipe* pipe)
 {
     if ASCEND_IS_AIV {
         return;
@@ -81,9 +77,10 @@ __aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
     pipe_ = pipe;
     mm_.SetSubBlockIdx(0);
     if constexpr (ToMatmulConfig(MM_CFG).bmmOutMode != BatchOutMode::SINGLE_BATCH) {
-        uint64_t batchOutNum = TOTAL_L0C_SIZE / (block_.batchMatmulTilingData_->matmulTiling.matmulTiling.baseM *
-            block_.batchMatmulTilingData_->matmulTiling.matmulTiling.baseN *
-            block_.batchMatmulTilingData_->matmulTiling.matmulTiling.dbL0C * sizeof(float)) ;
+        uint64_t batchOutNum = TOTAL_L0C_SIZE /
+                               (block_.batchMatmulTilingData_->matmulTiling.matmulTiling.baseM *
+                                block_.batchMatmulTilingData_->matmulTiling.matmulTiling.baseN *
+                                block_.batchMatmulTilingData_->matmulTiling.matmulTiling.dbL0C * sizeof(float));
         mm_.SetNBatchOutNum(batchOutNum);
     }
 
@@ -91,13 +88,13 @@ __aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
 }
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE = MatmulBaseBlock,
-    const MatmulConfig &MM_CFG = MM_CFG_NO_PRELOAD>
+          const MatmulConfig& MM_CFG = MM_CFG_NO_PRELOAD>
 class BatchMatMulUnalignedKernel {
 public:
     __aicore__ inline BatchMatMulUnalignedKernel() {}
 
     __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-        GM_ADDR workspaceGM, const BatchMatmulTilingData *matmulTilingData, TPipe *pipe);
+                                GM_ADDR workspaceGM, const BatchMatmulTilingData* matmulTilingData, TPipe* pipe);
 
     __aicore__ inline void Process();
 
@@ -108,32 +105,41 @@ protected:
     GM_ADDR biasGM_;
     GM_ADDR offsetWGM_;
     GM_ADDR workspaceGM_;
-    MatmulBaseUnAlignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MatmulBaseBlock, MM_CFG_NO_PRELOAD> mm_;
+    MatmulBaseUnAlignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, MatmulBaseBlock, MM_CFG> mm_;
     using A_T = typename A_TYPE::T;
     using B_T = typename B_TYPE::T;
     using C_T = typename C_TYPE::T;
     using BiasT = typename BIAS_TYPE::T;
-    TPipe *pipe_;
-    const BatchMatmulTilingData *tilingPtr_;
+    TPipe* pipe_;
+    const BatchMatmulTilingData* tilingPtr_;
 };
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig &MM_CFG>
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
 __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Process()
 {
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-    const TCubeTiling &tiling = tilingPtr_->matmulTiling.matmulTiling;
-    const uint32_t &batchA1 = tilingPtr_->multiBatchInfo.aBatchDim0;
-    const uint32_t &batchA2 = tilingPtr_->multiBatchInfo.aBatchDim1;
-    const uint32_t &batchA3 = tilingPtr_->multiBatchInfo.aBatchDim2;
-    const uint32_t &batchA4 = tilingPtr_->multiBatchInfo.aBatchDim3;
-    const uint32_t &batchB1 = tilingPtr_->multiBatchInfo.bBatchDim0;
-    const uint32_t &batchB2 = tilingPtr_->multiBatchInfo.bBatchDim1;
-    const uint32_t &batchB3 = tilingPtr_->multiBatchInfo.bBatchDim2;
-    const uint32_t &batchB4 = tilingPtr_->multiBatchInfo.bBatchDim3;
-    const uint32_t &batchC1 = tilingPtr_->multiBatchInfo.cBatchDim0;
-    const uint32_t &batchC2 = tilingPtr_->multiBatchInfo.cBatchDim1;
-    const uint32_t &batchC3 = tilingPtr_->multiBatchInfo.cBatchDim2;
-    const uint32_t &batchC4 = tilingPtr_->multiBatchInfo.cBatchDim3;
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+    const TCubeTiling& tiling = tilingPtr_->matmulTiling.matmulTiling;
+    // Locals a0..a5 = tensor dim0..dim5. Blob Dim* are slots: a0=D5, a1=D4, a2=D0 .. a5=D3.
+    // Dim4/5 are appended; callers that omit them leave 0 (loop skip / divide-by-zero). Treat as missing axis (=1).
+    uint32_t batchA0 = tilingPtr_->multiBatchInfo.aBatchDim5 == 0 ? 1 : tilingPtr_->multiBatchInfo.aBatchDim5;
+    uint32_t batchA1 = tilingPtr_->multiBatchInfo.aBatchDim4 == 0 ? 1 : tilingPtr_->multiBatchInfo.aBatchDim4;
+    uint32_t batchA2 = tilingPtr_->multiBatchInfo.aBatchDim0;
+    uint32_t batchA3 = tilingPtr_->multiBatchInfo.aBatchDim1;
+    uint32_t batchA4 = tilingPtr_->multiBatchInfo.aBatchDim2;
+    uint32_t batchA5 = tilingPtr_->multiBatchInfo.aBatchDim3;
+    uint32_t batchB0 = tilingPtr_->multiBatchInfo.bBatchDim5 == 0 ? 1 : tilingPtr_->multiBatchInfo.bBatchDim5;
+    uint32_t batchB1 = tilingPtr_->multiBatchInfo.bBatchDim4 == 0 ? 1 : tilingPtr_->multiBatchInfo.bBatchDim4;
+    uint32_t batchB2 = tilingPtr_->multiBatchInfo.bBatchDim0;
+    uint32_t batchB3 = tilingPtr_->multiBatchInfo.bBatchDim1;
+    uint32_t batchB4 = tilingPtr_->multiBatchInfo.bBatchDim2;
+    uint32_t batchB5 = tilingPtr_->multiBatchInfo.bBatchDim3;
+    uint32_t batchC0 = tilingPtr_->multiBatchInfo.cBatchDim5 == 0 ? 1 : tilingPtr_->multiBatchInfo.cBatchDim5;
+    uint32_t batchC1 = tilingPtr_->multiBatchInfo.cBatchDim4 == 0 ? 1 : tilingPtr_->multiBatchInfo.cBatchDim4;
+    uint32_t batchC2 = tilingPtr_->multiBatchInfo.cBatchDim0;
+    uint32_t batchC3 = tilingPtr_->multiBatchInfo.cBatchDim1;
+    uint32_t batchC4 = tilingPtr_->multiBatchInfo.cBatchDim2;
+    uint32_t batchC5 = tilingPtr_->multiBatchInfo.cBatchDim3;
 
     uint64_t offsetA = static_cast<uint64_t>(tiling.M) * tiling.Ka * sizeof(A_T);
     uint64_t offsetB = static_cast<uint64_t>(tiling.Kb) * tiling.N * sizeof(B_T);
@@ -142,6 +148,8 @@ __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_T
     if (tilingPtr_->multiBatchInfo.biasWithBatch) {
         batchBiasOffset = static_cast<uint64_t>(tiling.N) * sizeof(BiasT);
     }
+    bool isBatchA0One = (batchA0 == 1);
+    bool isBatchB0One = (batchB0 == 1);
     bool isBatchA1One = (batchA1 == 1);
     bool isBatchB1One = (batchB1 == 1);
     bool isBatchA2One = (batchA2 == 1);
@@ -150,34 +158,49 @@ __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_T
     bool isBatchB3One = (batchB3 == 1);
     bool isBatchA4One = (batchA4 == 1);
     bool isBatchB4One = (batchB4 == 1);
-    for (uint64_t i1 = 0; i1 < batchC1; i1++) {
-        uint64_t iA1 = isBatchA1One ? 0 : (i1 * batchA2 * batchA3 * batchA4);
-        uint64_t iB1 = isBatchB1One ? 0 : (i1 * batchB2 * batchB3 * batchB4);
-        uint64_t iC1 = i1 * batchC2 * batchC3 * batchC4;
-        for (uint64_t i2 = 0; i2 < batchC2; i2++) {
-            uint64_t iA2 = isBatchA2One ? 0 : (i2 * batchA3 * batchA4);
-            uint64_t iB2 = isBatchB2One ? 0 : (i2 * batchB3 * batchB4);
-            uint64_t iC2 = i2 * batchC3 * batchC4;
-            for (uint64_t i3 = 0; i3 < batchC3; i3++) {
-                uint64_t iA3 = isBatchA3One ? 0 : (i3 * batchA4);
-                uint64_t iB3 = isBatchB3One ? 0 : (i3 * batchB4);
-                uint64_t iC3 = i3 * batchC4;
-                for (uint64_t i4 = 0; i4 < batchC4; i4++) {
-                    uint64_t iA4 = isBatchA4One ? 0 : i4;
-                    uint64_t iB4 = isBatchB4One ? 0 : i4;
-                    uint64_t iA = iA1 + iA2 + iA3 + iA4;
-                    uint64_t iB = iB1 + iB2 + iB3 + iB4;
-                    uint64_t iC = iC1 + iC2 + iC3 + i4;
-                    mm_.UpdateGlobalTensor(aGM_ + offsetA * iA, bGM_ + offsetB * iB, cGM_ + offsetC * iC,
-                        biasGM_ + batchBiasOffset * iC, offsetWGM_, workspaceGM_);
-                    mm_.Process();
-                    if ASCEND_IS_AIC {
-                        NotifyEvent<PIPE_FIX>(4);
-                    }
-                    if ASCEND_IS_AIV {
-                        WaitEvent(4);
-                        SyncAll();
-                        PipeBarrier<PIPE_ALL>();
+    bool isBatchA5One = (batchA5 == 1);
+    bool isBatchB5One = (batchB5 == 1);
+    uint64_t aInner4 = static_cast<uint64_t>(batchA2) * batchA3 * batchA4 * batchA5;
+    uint64_t bInner4 = static_cast<uint64_t>(batchB2) * batchB3 * batchB4 * batchB5;
+    uint64_t cInner4 = static_cast<uint64_t>(batchC2) * batchC3 * batchC4 * batchC5;
+    for (uint64_t i0 = 0; i0 < batchC0; i0++) {
+        uint64_t iA0 = isBatchA0One ? 0 : (i0 * batchA1 * aInner4);
+        uint64_t iB0 = isBatchB0One ? 0 : (i0 * batchB1 * bInner4);
+        uint64_t iC0 = i0 * batchC1 * cInner4;
+        for (uint64_t i1 = 0; i1 < batchC1; i1++) {
+            uint64_t iA1 = isBatchA1One ? 0 : (i1 * aInner4);
+            uint64_t iB1 = isBatchB1One ? 0 : (i1 * bInner4);
+            uint64_t iC1 = i1 * cInner4;
+            for (uint64_t i2 = 0; i2 < batchC2; i2++) {
+                uint64_t iA2 = isBatchA2One ? 0 : (i2 * batchA3 * batchA4 * batchA5);
+                uint64_t iB2 = isBatchB2One ? 0 : (i2 * batchB3 * batchB4 * batchB5);
+                uint64_t iC2 = i2 * batchC3 * batchC4 * batchC5;
+                for (uint64_t i3 = 0; i3 < batchC3; i3++) {
+                    uint64_t iA3 = isBatchA3One ? 0 : (i3 * batchA4 * batchA5);
+                    uint64_t iB3 = isBatchB3One ? 0 : (i3 * batchB4 * batchB5);
+                    uint64_t iC3 = i3 * batchC4 * batchC5;
+                    for (uint64_t i4 = 0; i4 < batchC4; i4++) {
+                        uint64_t iA4 = isBatchA4One ? 0 : (i4 * batchA5);
+                        uint64_t iB4 = isBatchB4One ? 0 : (i4 * batchB5);
+                        uint64_t iC4 = i4 * batchC5;
+                        for (uint64_t i5 = 0; i5 < batchC5; i5++) {
+                            uint64_t iA5 = isBatchA5One ? 0 : i5;
+                            uint64_t iB5 = isBatchB5One ? 0 : i5;
+                            uint64_t iA = iA0 + iA1 + iA2 + iA3 + iA4 + iA5;
+                            uint64_t iB = iB0 + iB1 + iB2 + iB3 + iB4 + iB5;
+                            uint64_t iC = iC0 + iC1 + iC2 + iC3 + iC4 + i5;
+                            mm_.UpdateGlobalTensor(aGM_ + offsetA * iA, bGM_ + offsetB * iB, cGM_ + offsetC * iC,
+                                                   biasGM_ + batchBiasOffset * iC, offsetWGM_, workspaceGM_);
+                            mm_.Process();
+                            if ASCEND_IS_AIC {
+                                NotifyEvent<PIPE_FIX>(4);
+                            }
+                            if ASCEND_IS_AIV {
+                                WaitEvent(4);
+                                SyncAll();
+                                PipeBarrier<PIPE_ALL>();
+                            }
+                        }
                     }
                 }
             }
@@ -186,10 +209,10 @@ __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_T
 #endif
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig &MM_CFG>
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
 __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Init(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM,
-    const BatchMatmulTilingData *matmulTilingDataPtr, TPipe *pipePtr)
+    const BatchMatmulTilingData* matmulTilingDataPtr, TPipe* pipePtr)
 {
     pipe_ = pipePtr;
     tilingPtr_ = matmulTilingDataPtr;
@@ -202,8 +225,7 @@ __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_T
     mm_.Init(aGM_, bGM_, cGM_, biasGM_, offsetWGM_, workspaceGM_, &(tilingPtr_->matmulTiling), pipe_);
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
 __aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::InitInputs(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM)
 {
@@ -211,28 +233,27 @@ __aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
     using B_T = typename B_TYPE::T;
     using C_T = typename C_TYPE::T;
     using BiasT = typename BIAS_TYPE::T;
-    aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ A_T *>(aGM),
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
-        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Ka *
-        block_.batchMatmulTilingData_->multiBatchInfo.aBatchDimAll);
-    bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ B_T *>(bGM),
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Kb) *
-        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N *
-        block_.batchMatmulTilingData_->multiBatchInfo.bBatchDimAll);
-    cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ C_T *>(cGM),
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
-        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N *
-        block_.batchMatmulTilingData_->multiBatchInfo.cBatchDimAll);
+    aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ A_T*>(aGM),
+                             static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
+                                 block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Ka *
+                                 block_.batchMatmulTilingData_->multiBatchInfo.aBatchDimAll);
+    bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ B_T*>(bGM),
+                             static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Kb) *
+                                 block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N *
+                                 block_.batchMatmulTilingData_->multiBatchInfo.bBatchDimAll);
+    cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ C_T*>(cGM),
+                             static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
+                                 block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N *
+                                 block_.batchMatmulTilingData_->multiBatchInfo.cBatchDimAll);
 
     if (block_.batchMatmulTilingData_->multiBatchInfo.biasWithBatch) {
-        biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT *>(biasGM),
-            static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N) *
-            block_.batchMatmulTilingData_->multiBatchInfo.cBatchDimAll);
+        biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(biasGM),
+                                    static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N) *
+                                        block_.batchMatmulTilingData_->multiBatchInfo.cBatchDimAll);
     }
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
 __aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Process()
 {
     if ASCEND_IS_AIV {
@@ -257,35 +278,31 @@ __aicore__ inline void BatchMatMulMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_
                 mm_.SetBias(biasGlobal_[block_.offset_.offsetBias]);
             }
 
-
             mm_.SetBatchNum(block_.params_.batchNum, block_.params_.batchNum);
             mm_.IterateBatch(cGlobal_[block_.offset_.offsetC], 0, 0, 0, block_.params_.singleASize,
-                block_.params_.singleBSize);
+                             block_.params_.singleBSize);
         }
     }
     mm_.SetHF32(false, 0);
 }
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE = BatchMatMulCommonBaseBlock,
-    const MatmulConfig &MM_CFG = MM_CFG_NO_PRELOAD, class MM_CB = MatmulCallBackFunc<nullptr, nullptr, nullptr> >
+          const MatmulConfig& MM_CFG = MM_CFG_NO_PRELOAD, class MM_CB = MatmulCallBackFunc<nullptr, nullptr, nullptr> >
 class BatchMatMulCommonKernel {
 public:
     __aicore__ inline BatchMatMulCommonKernel() {}
 
     __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-        GM_ADDR workspaceGM, const void *tilingData, TPipe *pipe);
+                                GM_ADDR workspaceGM, const void* tilingData, TPipe* pipe);
 
     __aicore__ inline void UpdateGlobalTensor(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-        GM_ADDR workspaceGM);
+                                              GM_ADDR workspaceGM);
 
     __aicore__ inline void Process();
 
     __aicore__ inline void InnerProcess(uint64_t mTileIndex, uint64_t nTileIndex);
 
-    __aicore__ inline void End()
-    {
-        mm_.End();
-    }
+    __aicore__ inline void End() { mm_.End(); }
 
 protected:
     BLOCK_TYPE block_;
@@ -298,7 +315,7 @@ protected:
     GlobalTensor<B_T> bGlobal_;
     GlobalTensor<C_T> cGlobal_;
     GlobalTensor<BiasT> biasGlobal_;
-    TPipe *pipe_;
+    TPipe* pipe_;
     TBuf<> ubBuf_;
 
 private:
@@ -306,12 +323,11 @@ private:
     __aicore__ inline void SetOrgShape();
 };
 
-
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-          const MatmulConfig &MM_CFG, class MM_CB>
-__aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::
-Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM,
-     const void *tilingData, TPipe *pipe)
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG,
+          class MM_CB>
+__aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::Init(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM,
+    const void* tilingData, TPipe* pipe)
 {
     // cube core cases, ignore vector core
     if ASCEND_IS_AIV {
@@ -337,79 +353,85 @@ Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, G
     SetOrgShape();
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-          const MatmulConfig &MM_CFG, class MM_CB>
-__aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::
-InitInputs(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM)
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG,
+          class MM_CB>
+__aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG,
+                                               MM_CB>::InitInputs(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM)
 {
     using A_T = typename A_TYPE::T;
     using B_T = typename B_TYPE::T;
     using C_T = typename C_TYPE::T;
     using BiasT = typename BIAS_TYPE::T;
-    aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ A_T *>(aGM), block_.params_.aBatchDimAll *
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
-        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Ka);
-    bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ B_T *>(bGM), block_.params_.bBatchDimAll *
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Kb) *
-        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N);
-    cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ C_T *>(cGM), block_.params_.cBatchDimAll *
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
-        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N);
-
+    aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ A_T*>(aGM),
+                             block_.params_.aBatchDimAll *
+                                 static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
+                                 block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Ka);
+    bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ B_T*>(bGM),
+                             block_.params_.bBatchDimAll *
+                                 static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Kb) *
+                                 block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N);
+    cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ C_T*>(cGM),
+                             block_.params_.cBatchDimAll *
+                                 static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
+                                 block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N);
 
     if (block_.batchMatmulTilingData_->matmulTiling.matmulTiling.isBias) {
-        auto biasSize = block_.params_.biasWithBatch ? block_.params_.cBatchDimAll *
-            static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N) :
-                                                       block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N;
-        biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT *>(biasGM), biasSize);
+        auto biasSize = block_.params_.biasWithBatch ?
+                            block_.params_.cBatchDimAll *
+                                static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N) :
+                            block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N;
+        biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(biasGM), biasSize);
     }
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-          const MatmulConfig &MM_CFG, class MM_CB>
-__aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::
-SetOrgShape()
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG,
+          class MM_CB>
+__aicore__ inline void
+BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::SetOrgShape()
 {
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     // ND2NZ后需要设置对齐后的shape信息
     if constexpr (A_TYPE::format == CubeFormat::NZ && B_TYPE::format == CubeFormat::NZ) {
         mm_.SetOrgShape(block_.params_.alignedOriM, block_.params_.alignedOriN, block_.params_.alignedKaSize,
-            block_.params_.alignedKbSize, block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N);
+                        block_.params_.alignedKbSize, block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N);
     } else if constexpr (A_TYPE::format == CubeFormat::NZ) {
         mm_.SetOrgShape(block_.params_.alignedOriM, block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N,
-            block_.params_.alignedKaSize, block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Kb,
-            block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N);
+                        block_.params_.alignedKaSize, block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Kb,
+                        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N);
     } else if constexpr (B_TYPE::format == CubeFormat::NZ) {
         mm_.SetOrgShape(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M, block_.params_.alignedOriN,
-            block_.batchMatmulTilingData_->matmulTiling.matmulTiling.singleCoreK, block_.params_.alignedKbSize,
-            block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N);
+                        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.singleCoreK,
+                        block_.params_.alignedKbSize, block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N);
     }
 #endif
 }
 
-
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-          const MatmulConfig &MM_CFG, class MM_CB>
-__aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::
-UpdateGlobalTensor(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM)
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG,
+          class MM_CB>
+__aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG,
+                                               MM_CB>::UpdateGlobalTensor(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM,
+                                                                          GM_ADDR biasGM, GM_ADDR offsetWGM,
+                                                                          GM_ADDR workspaceGM)
 {
     InitInputs(aGM, bGM, cGM, biasGM);
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-          const MatmulConfig &MM_CFG, class MM_CB>
-__aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::
-InnerProcess(uint64_t mTileIndex, uint64_t nTileIndex)
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG,
+          class MM_CB>
+__aicore__ inline void
+BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::InnerProcess(uint64_t mTileIndex,
+                                                                                                    uint64_t nTileIndex)
 {
     for (uint64_t j = 0; j < block_.params_.realRound; ++j) {
         if (block_.params_.rowOrder == 0) {
-            block_.UpdateBasicIndex(j, mTileIndex, nTileIndex);  // 使能错位分核更新Index
+            block_.UpdateBasicIndex(j, mTileIndex, nTileIndex); // 使能错位分核更新Index
         }
         if (block_.params_.index < block_.params_.totalTileCnt) {
             block_.UpdateBlockParams(mTileIndex, nTileIndex);
             block_.template CalcGMOffset<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(mTileIndex, nTileIndex);
             mm_.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN,
-                block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Ka);
+                               block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Ka);
             mm_.SetTensorA(aGlobal_[block_.offset_.offsetA], A_TYPE::isTrans);
             mm_.SetTensorB(bGlobal_[block_.offset_.offsetB], B_TYPE::isTrans);
             if (block_.batchMatmulTilingData_->matmulTiling.matmulTiling.isBias) {
@@ -427,10 +449,9 @@ InnerProcess(uint64_t mTileIndex, uint64_t nTileIndex)
     }
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-          const MatmulConfig &MM_CFG, class MM_CB>
-__aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::
-Process()
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG,
+          class MM_CB>
+__aicore__ inline void BatchMatMulCommonKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::Process()
 {
     // cube core cases, ignore vector core
     if ASCEND_IS_AIV {
@@ -449,7 +470,7 @@ Process()
     bool reverse = true;
     for (uint64_t mTileIndex = 0; mTileIndex < block_.params_.mTileCntL2; mTileIndex++) {
         reverse = !reverse;
-        for(uint64_t nTileIndexTemp = 0; nTileIndexTemp < block_.params_.nTileCntL2; nTileIndexTemp++) {
+        for (uint64_t nTileIndexTemp = 0; nTileIndexTemp < block_.params_.nTileCntL2; nTileIndexTemp++) {
             uint64_t nTileIndex = reverse ? (block_.params_.nTileCntL2 - nTileIndexTemp - 1) : nTileIndexTemp;
             block_.UpdateBlockCnt(mTileIndex, nTileIndex);
             block_.InitBlockIndex();
@@ -463,8 +484,7 @@ Process()
 }
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
-    class BLOCK_TYPE = BatchMatMulUnalignedMultiBatchBaseBlock,
-    const MatmulConfig& MM_CFG = MM_CFG_ORDER_M>
+          class BLOCK_TYPE = BatchMatMulUnalignedMultiBatchBaseBlock, const MatmulConfig& MM_CFG = MM_CFG_ORDER_M>
 class BatchMatMulUnalignedMultiBatchKernel {
     struct UnAlignedKernelParams {
         bool isTransposeA;
@@ -488,11 +508,11 @@ class BatchMatMulUnalignedMultiBatchKernel {
 public:
     __aicore__ inline BatchMatMulUnalignedMultiBatchKernel(){};
     __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-        GM_ADDR workspaceGM, const BatchMatmulTilingData *tilingData, TPipe *pipe);
+                                GM_ADDR workspaceGM, const BatchMatmulTilingData* tilingData, TPipe* pipe);
     __aicore__ inline void CalculateabGM(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-        GM_ADDR workspaceGM, uint64_t c0Size);
+                                         GM_ADDR workspaceGM, uint64_t c0Size);
     __aicore__ inline void UpdateGlobalTensor(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-        GM_ADDR workspaceGM);
+                                              GM_ADDR workspaceGM);
     __aicore__ inline void UpdateabGM(uint64_t loopIndex);
     __aicore__ inline void CalculateAlign(uint64_t c0Size);
     __aicore__ inline void ProcessNDtoNZ();
@@ -514,16 +534,16 @@ protected:
     GlobalTensor<A_T> aGlobal_;
     GlobalTensor<B_T> bGlobal_;
     GlobalTensor<C_T> cGlobal_;
-    TPipe *pipe_;
+    TPipe* pipe_;
     TBuf<> ubBuf_;
-    const BatchMatmulTilingData *tilingPtr_;
+    const BatchMatmulTilingData* tilingPtr_;
 };
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
-__aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Init(
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
+__aicore__ inline void
+BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Init(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM,
-    const BatchMatmulTilingData *tilingData, TPipe *pipe)
+    const BatchMatmulTilingData* tilingData, TPipe* pipe)
 {
     pipe_ = pipe;
     pipe_->InitBuffer(ubBuf_, TOTAL_UB_SIZE);
@@ -553,7 +573,8 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TY
 
     CalculateabGM(aGM, bGM, cGM, biasGM, offsetWGM, workspaceGM, c0Size);
 
-    innerParams_.batchL2Cnt = DivCeil(tilingPtr_->multiBatchInfo.cBatchDimAll, tilingPtr_->multiBatchInfo.batchTileBlock);
+    innerParams_.batchL2Cnt = MMV3DivCeil(tilingPtr_->multiBatchInfo.cBatchDimAll,
+                                          tilingPtr_->multiBatchInfo.batchTileBlock);
     innerParams_.nd2nzBatchNum = tilingPtr_->multiBatchInfo.batchTileBlock;
 
     if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_B) {
@@ -568,15 +589,14 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TY
         mmab_.block_.SetC0(c0Size);
         mmab_.block_.SetNd2nzFlag(static_cast<uint64_t>(innerParams_.nd2nzFlag));
         mmab_.Init(innerParams_.workspaceGMNZ, innerParams_.workspaceGMabNZ, cGM, biasGM, offsetWGM, workspaceGM,
-            tilingPtr_, pipe_);
+                   tilingPtr_, pipe_);
     }
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
 __aicore__ inline void
-BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::CalculateabGM(GM_ADDR aGM,
-    GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM, uint64_t c0Size)
+BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::CalculateabGM(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM, uint64_t c0Size)
 {
     innerParams_.aGMND = aGM;
     innerParams_.bGMND = bGM;
@@ -584,9 +604,10 @@ BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TY
     CalculateAlign(c0Size);
 
     innerParams_.workspaceGMNZ = workspaceGM;
-    innerParams_.workspaceGMabNZ = tilingPtr_->multiBatchInfo.cBatchDimAll == tilingPtr_->multiBatchInfo.batchTileBlock ?
-                                    workspaceGM + innerParams_.workspaceGMOffset ://左右矩阵都要做nd2nz但不超L2
-                                    workspaceGM + innerParams_.workspaceGMOffset * 2;//偏移两个左矩阵batchNum
+    innerParams_.workspaceGMabNZ = tilingPtr_->multiBatchInfo.cBatchDimAll ==
+                                           tilingPtr_->multiBatchInfo.batchTileBlock ?
+                                       workspaceGM + innerParams_.workspaceGMOffset : // 左右矩阵都要做nd2nz但不超L2
+                                       workspaceGM + innerParams_.workspaceGMOffset * 2; // 偏移两个左矩阵batchNum
     if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_A) {
         if (innerParams_.alignedA) {
             innerParams_.workspaceGMNZ = aGM;
@@ -606,21 +627,20 @@ BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TY
     }
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
-__aicore__ inline void
-BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::CalculateAlign(uint64_t c0Size)
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
+__aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE,
+                                                            MM_CFG>::CalculateAlign(uint64_t c0Size)
 {
-    uint64_t innerA =
-        innerParams_.isTransposeA ? tilingPtr_->matmulTiling.matmulTiling.M : tilingPtr_->matmulTiling.matmulTiling.Ka;
-    uint64_t outterA =
-        innerParams_.isTransposeA ? tilingPtr_->matmulTiling.matmulTiling.Ka : tilingPtr_->matmulTiling.matmulTiling.M;
-    uint64_t innerB =
-        innerParams_.isTransposeB ? tilingPtr_->matmulTiling.matmulTiling.Kb : tilingPtr_->matmulTiling.matmulTiling.N;
-    uint64_t outterB =
-        innerParams_.isTransposeB ? tilingPtr_->matmulTiling.matmulTiling.N : tilingPtr_->matmulTiling.matmulTiling.Kb;
+    uint64_t innerA = innerParams_.isTransposeA ? tilingPtr_->matmulTiling.matmulTiling.M :
+                                                  tilingPtr_->matmulTiling.matmulTiling.Ka;
+    uint64_t outterA = innerParams_.isTransposeA ? tilingPtr_->matmulTiling.matmulTiling.Ka :
+                                                   tilingPtr_->matmulTiling.matmulTiling.M;
+    uint64_t innerB = innerParams_.isTransposeB ? tilingPtr_->matmulTiling.matmulTiling.Kb :
+                                                  tilingPtr_->matmulTiling.matmulTiling.N;
+    uint64_t outterB = innerParams_.isTransposeB ? tilingPtr_->matmulTiling.matmulTiling.N :
+                                                   tilingPtr_->matmulTiling.matmulTiling.Kb;
 
-    //表示左右矩阵按照nz格式读取
+    // 表示左右矩阵按照nz格式读取
     if (innerA == c0Size && outterA % ALIGNED_H == 0) {
         innerParams_.alignedA = true;
     }
@@ -630,31 +650,32 @@ BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TY
 
     uint64_t alignedMSize = innerParams_.isTransposeA ?
                                 MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.M, c0Size) * c0Size :
-                                MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.M, ALIGNED_H) * ALIGNED_H; // M轴转换成分型
+                                MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.M, ALIGNED_H) *
+                                    ALIGNED_H; // M轴转换成分型
     uint64_t alignedKaSize = innerParams_.isTransposeA ?
-                                MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.Ka, ALIGNED_H) * ALIGNED_H :
-                                MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.Ka, c0Size) * c0Size;      // K轴转换成分型
+                                 MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.Ka, ALIGNED_H) * ALIGNED_H :
+                                 MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.Ka, c0Size) *
+                                     c0Size; // K轴转换成分型
     uint64_t alignedKbSize = innerParams_.isTransposeB ?
-                                MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.Kb, c0Size) * c0Size :
-                                MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.Kb, ALIGNED_H) * ALIGNED_H;
+                                 MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.Kb, c0Size) * c0Size :
+                                 MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.Kb, ALIGNED_H) * ALIGNED_H;
     uint64_t alignedNSize = innerParams_.isTransposeB ?
                                 MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.N, ALIGNED_H) * ALIGNED_H :
                                 MMV3DivCeil(tilingPtr_->matmulTiling.matmulTiling.N, c0Size) * c0Size;
     innerParams_.bGMOffset = static_cast<uint64_t>(tilingPtr_->multiBatchInfo.batchTileBlock) * sizeof(B_T) *
-                            tilingPtr_->matmulTiling.matmulTiling.Kb * tilingPtr_->matmulTiling.matmulTiling.N;
-    innerParams_.aGMOffset = static_cast<uint64_t>(tilingPtr_->multiBatchInfo.batchTileBlock) * sizeof(A_T)*
-                            tilingPtr_->matmulTiling.matmulTiling.M * tilingPtr_->matmulTiling.matmulTiling.Ka;
+                             tilingPtr_->matmulTiling.matmulTiling.Kb * tilingPtr_->matmulTiling.matmulTiling.N;
+    innerParams_.aGMOffset = static_cast<uint64_t>(tilingPtr_->multiBatchInfo.batchTileBlock) * sizeof(A_T) *
+                             tilingPtr_->matmulTiling.matmulTiling.M * tilingPtr_->matmulTiling.matmulTiling.Ka;
     innerParams_.workspaceGMOffset = static_cast<uint64_t>(tilingPtr_->multiBatchInfo.batchTileBlock) * sizeof(A_T) *
-                                    alignedMSize * alignedKaSize;
+                                     alignedMSize * alignedKaSize;
     innerParams_.workspaceGMbOffset = static_cast<uint64_t>(tilingPtr_->multiBatchInfo.batchTileBlock) * sizeof(B_T) *
-                                    alignedKbSize * alignedNSize;
+                                      alignedKbSize * alignedNSize;
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
 __aicore__ inline void
-BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::UpdateGlobalTensor(GM_ADDR aGM,
-    GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM)
+BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::UpdateGlobalTensor(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM)
 {
     CalculateabGM(aGM, bGM, cGM, biasGM, offsetWGM, workspaceGM);
     if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_B) {
@@ -663,16 +684,15 @@ BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TY
         mma_.UpdateGlobalTensor(innerParams_.workspaceGMNZ, bGM, cGM, biasGM, offsetWGM, workspaceGM);
     } else if (innerParams_.nd2nzFlag == ND2NZ_SELECT::BOTH_AB) {
         mmab_.UpdateGlobalTensor(innerParams_.workspaceGMNZ, innerParams_.workspaceGMabNZ, cGM, biasGM, offsetWGM,
-            workspaceGM);
+                                 workspaceGM);
     }
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
-__aicore__ inline void
-BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::UpdateabGM(uint64_t loopIndex)
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
+__aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE,
+                                                            MM_CFG>::UpdateabGM(uint64_t loopIndex)
 {
-    if (loopIndex == 0){
+    if (loopIndex == 0) {
         return;
     }
 
@@ -684,7 +704,8 @@ BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TY
             innerParams_.workspaceGMNZ -= innerParams_.workspaceGMbOffset;
         }
     }
-    if ((innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_A || innerParams_.nd2nzFlag == ND2NZ_SELECT::BOTH_AB) && !innerParams_.alignedA) {
+    if ((innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_A || innerParams_.nd2nzFlag == ND2NZ_SELECT::BOTH_AB) &&
+        !innerParams_.alignedA) {
         innerParams_.aGMND += innerParams_.aGMOffset;
         if (loopIndex % 2 == 1) {
             innerParams_.workspaceGMNZ += innerParams_.workspaceGMOffset;
@@ -694,15 +715,17 @@ BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TY
     }
     if (innerParams_.nd2nzFlag == ND2NZ_SELECT::BOTH_AB && !innerParams_.alignedB) {
         innerParams_.bGMND += innerParams_.bGMOffset;
-        if (loopIndex % 2 == 1){
+        if (loopIndex % 2 == 1) {
             innerParams_.workspaceGMabNZ += innerParams_.workspaceGMbOffset;
         } else {
             innerParams_.workspaceGMabNZ -= innerParams_.workspaceGMbOffset;
         }
     }
-    //外提batch轴尾块
-    if (loopIndex + 1 >= innerParams_.batchL2Cnt && tilingPtr_->multiBatchInfo.cBatchDimAll % tilingPtr_->multiBatchInfo.batchTileBlock != 0) {
-        innerParams_.nd2nzBatchNum = tilingPtr_->multiBatchInfo.cBatchDimAll % tilingPtr_->multiBatchInfo.batchTileBlock;
+    // 外提batch轴尾块
+    if (loopIndex + 1 >= innerParams_.batchL2Cnt &&
+        tilingPtr_->multiBatchInfo.cBatchDimAll % tilingPtr_->multiBatchInfo.batchTileBlock != 0) {
+        innerParams_.nd2nzBatchNum = tilingPtr_->multiBatchInfo.cBatchDimAll %
+                                     tilingPtr_->multiBatchInfo.batchTileBlock;
         if ASCEND_IS_AIV {
             return;
         }
@@ -716,44 +739,46 @@ BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TY
     }
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
 __aicore__ inline void
 BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::ProcessNDtoNZ()
 {
     // ND2NZ
     if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_B) {
         MatrixBtoNZV2<B_T>(innerParams_.workspaceGMNZ, innerParams_.bGMND, tilingPtr_->matmulTiling.matmulTiling,
-            innerParams_.isTransposeB, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum, tilingPtr_->multiBatchInfo.cBatchDimAll);
+                           innerParams_.isTransposeB, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum,
+                           tilingPtr_->multiBatchInfo.cBatchDimAll);
     } else if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_A) {
         MatrixAtoNZV2<A_T>(innerParams_.workspaceGMNZ, innerParams_.aGMND, tilingPtr_->matmulTiling.matmulTiling,
-            innerParams_.isTransposeA, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum, tilingPtr_->multiBatchInfo.cBatchDimAll);
+                           innerParams_.isTransposeA, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum,
+                           tilingPtr_->multiBatchInfo.cBatchDimAll);
     } else if (innerParams_.nd2nzFlag == ND2NZ_SELECT::BOTH_AB) {
         if (!innerParams_.alignedA) {
             MatrixAtoNZV2<A_T>(innerParams_.workspaceGMNZ, innerParams_.aGMND, tilingPtr_->matmulTiling.matmulTiling,
-                innerParams_.isTransposeA, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum, tilingPtr_->multiBatchInfo.cBatchDimAll);
+                               innerParams_.isTransposeA, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum,
+                               tilingPtr_->multiBatchInfo.cBatchDimAll);
         }
         event_t eventMTE3MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
         WaitFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2);
         if (!innerParams_.alignedB) {
             MatrixBtoNZV2<B_T>(innerParams_.workspaceGMabNZ, innerParams_.bGMND, tilingPtr_->matmulTiling.matmulTiling,
-                innerParams_.isTransposeB, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum, tilingPtr_->multiBatchInfo.cBatchDimAll);
+                               innerParams_.isTransposeB, ubBuf_, 0, 0, innerParams_.nd2nzBatchNum,
+                               tilingPtr_->multiBatchInfo.cBatchDimAll);
         }
     }
     SyncAll();
 }
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
-__aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Process()
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
+__aicore__ inline void
+BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::Process()
 {
     int32_t pingpongId = 0;
-    for (uint64_t loopIndex = 0; loopIndex < innerParams_.batchL2Cnt; loopIndex++)
-    {
+    for (uint64_t loopIndex = 0; loopIndex < innerParams_.batchL2Cnt; loopIndex++) {
         pingpongId = loopIndex & 0x1;
         UpdateabGM(loopIndex);
-        //aiv前两轮循环可以连着做
+        // aiv前两轮循环可以连着做
         if ASCEND_IS_AIV {
             if (!innerParams_.alignedA || !innerParams_.alignedB) {
                 if (loopIndex > 1) {
@@ -779,7 +804,7 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TY
                 mmab_.block_.CalculateBatchOffset(loopIndex, innerParams_.alignedA, innerParams_.alignedB);
                 mmab_.Process();
             }
-            //aic最后两轮循环可以连着做
+            // aic最后两轮循环可以连着做
             if (!innerParams_.alignedA || !innerParams_.alignedB) {
                 if (loopIndex < innerParams_.batchL2Cnt - 2) {
                     CrossCoreSetFlag<0x0, PIPE_MTE2>(AIC_SYNC_FLAG + pingpongId);
@@ -793,9 +818,9 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TY
     }
 };
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE,
-const MatmulConfig& MM_CFG>
-__aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::End()
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG>
+__aicore__ inline void
+BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG>::End()
 {
     if (innerParams_.nd2nzFlag == ND2NZ_SELECT::ONLY_B) {
         mmb_.End();
@@ -806,29 +831,27 @@ __aicore__ inline void BatchMatMulUnalignedMultiBatchKernel<A_TYPE, B_TYPE, C_TY
     }
 }
 
-__aicore__ inline void BmmCopyAL1(const LocalTensor<int8_t> &aMatrix, const __gm__ void *gm, int row, int col,
-                                  int useM, int useK, const uint64_t tilingPtr, const uint64_t dataPtr)
+__aicore__ inline void BmmCopyAL1(const LocalTensor<int8_t>& aMatrix, const __gm__ void* gm, int row, int col, int useM,
+                                  int useK, const uint64_t tilingPtr, const uint64_t dataPtr)
 {
     BatchMatmulTilingData* tilingDataPtr = reinterpret_cast<BatchMatmulTilingData*>(tilingPtr);
     if (tilingDataPtr == nullptr || !MatmulV3::ctx.isFirst) {
         return;
     }
-    MatmulV3::DataCopyL1FullLoad(true, aMatrix, gm,
-                                 static_cast<uint64_t>(useM), static_cast<uint64_t>(useK), 0UL,
+    MatmulV3::DataCopyL1FullLoad(true, aMatrix, gm, static_cast<uint64_t>(useM), static_cast<uint64_t>(useK), 0UL,
                                  tilingDataPtr->matmulTiling);
     MatmulV3::ctx.isFirst = false;
 }
 
-__aicore__ inline void BmmCopyBL1(const LocalTensor<int8_t> &bMatrix, const __gm__ void *gm, int row, int col,
-                                  int useK, int useN, const uint64_t tilingPtr, const uint64_t dataPtr)
+__aicore__ inline void BmmCopyBL1(const LocalTensor<int8_t>& bMatrix, const __gm__ void* gm, int row, int col, int useK,
+                                  int useN, const uint64_t tilingPtr, const uint64_t dataPtr)
 {
     BatchMatmulTilingData* tilingDataPtr = reinterpret_cast<BatchMatmulTilingData*>(tilingPtr);
     if (tilingDataPtr == nullptr || !MatmulV3::ctx.isFirst) {
         return;
     }
 
-    MatmulV3::DataCopyL1FullLoad(false, bMatrix, gm,
-                                 0UL, static_cast<uint64_t>(useK), static_cast<uint64_t>(useN),
+    MatmulV3::DataCopyL1FullLoad(false, bMatrix, gm, 0UL, static_cast<uint64_t>(useK), static_cast<uint64_t>(useN),
                                  tilingDataPtr->matmulTiling);
     MatmulV3::ctx.isFirst = false;
 }
@@ -839,19 +862,17 @@ struct MatmulL1GmType : MatmulType<POSITION, FORMAT, TYPE, ISTRANS, LAYOUT, IBSH
     constexpr static TPosition srcPos = TPosition::GM;
 };
 
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE = BatchMatMulMultiBatchFullLoadBlock>
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
+          class BLOCK_TYPE = BatchMatMulMultiBatchFullLoadBlock>
 class BatchMatMulMultiBatchFullLoadKernel {
 public:
     __aicore__ inline BatchMatMulMultiBatchFullLoadKernel() {}
     __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-        GM_ADDR workspaceGM, const void *tilingData, TPipe *pipe);
+                                GM_ADDR workspaceGM, const void* tilingData, TPipe* pipe);
     __aicore__ inline void UpdateGlobalTensor(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM,
-        GM_ADDR workspaceGM);
+                                              GM_ADDR workspaceGM);
     __aicore__ inline void Process();
-    __aicore__ inline void End()
-    {
-        mm_.End();
-    }
+    __aicore__ inline void End() { mm_.End(); }
 
 protected:
     BLOCK_TYPE block_;
@@ -866,19 +887,20 @@ protected:
     GlobalTensor<B_T> bGlobal_;
     GlobalTensor<C_T> cGlobal_;
     GlobalTensor<BiasT> biasGlobal_;
-    TPipe *pipe_;
+    TPipe* pipe_;
     TQue<QuePosition::A1, 1> InQueueAL1_;
     uint64_t c0Size;
 
 private:
     __aicore__ inline void InitInputs(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM);
-    __aicore__ inline void MultiBatchCopyInL1(LocalTensor<A_T> al1Local, GlobalTensor<A_T> aGlobal, uint64_t nDim, uint64_t dDim);
+    __aicore__ inline void MultiBatchCopyInL1(LocalTensor<A_T> al1Local, GlobalTensor<A_T> aGlobal, uint64_t nDim,
+                                              uint64_t dDim);
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE>
-__aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE>::Init(GM_ADDR aGM,
-    GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM, const void *tilingData,
-    TPipe *pipe)
+__aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE>::Init(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM,
+    const void* tilingData, TPipe* pipe)
 {
     if ASCEND_IS_AIV {
         return;
@@ -899,9 +921,9 @@ __aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYP
 
     uint64_t nAligned = MMV3CeilAlign(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M, ALIGNED_H);
     uint64_t dAligned = MMV3CeilAlign(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Ka, c0Size);
-    pipe_->InitBuffer(InQueueAL1_, 1, block_.params_.mainLoopPreCoreBatchNum * block_.params_.singleASizeL1 * sizeof(A_T));
+    pipe_->InitBuffer(InQueueAL1_, 1,
+                      block_.params_.mainLoopPreCoreBatchNum * block_.params_.singleASizeL1 * sizeof(A_T));
     mm_.Init(&block_.batchMatmulTilingData_->matmulTiling.matmulTiling, pipe_);
-    SetMMLayoutTransform(true);
 }
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE>
@@ -912,29 +934,31 @@ __aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYP
     using B_T = typename B_TYPE::T;
     using C_T = typename C_TYPE::T;
     using BiasT = typename BIAS_TYPE::T;
-    aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ A_T *>(aGM),
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
-        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Ka *
-        block_.batchMatmulTilingData_->multiBatchInfo.aBatchDimAll);
-    bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ B_T *>(bGM),
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Kb) *
-        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N *
-        block_.batchMatmulTilingData_->multiBatchInfo.bBatchDimAll);
-    cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ C_T *>(cGM),
-        static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
-        block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N *
-        block_.batchMatmulTilingData_->multiBatchInfo.cBatchDimAll);
+    aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ A_T*>(aGM),
+                             static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
+                                 block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Ka *
+                                 block_.batchMatmulTilingData_->multiBatchInfo.aBatchDimAll);
+    bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ B_T*>(bGM),
+                             static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.Kb) *
+                                 block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N *
+                                 block_.batchMatmulTilingData_->multiBatchInfo.bBatchDimAll);
+    cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ C_T*>(cGM),
+                             static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.M) *
+                                 block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N *
+                                 block_.batchMatmulTilingData_->multiBatchInfo.cBatchDimAll);
 
     if (block_.batchMatmulTilingData_->multiBatchInfo.biasWithBatch) {
-        biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT *>(biasGM),
-            static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N) *
-            block_.batchMatmulTilingData_->multiBatchInfo.cBatchDimAll);
+        biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(biasGM),
+                                    static_cast<uint64_t>(block_.batchMatmulTilingData_->matmulTiling.matmulTiling.N) *
+                                        block_.batchMatmulTilingData_->multiBatchInfo.cBatchDimAll);
     }
 }
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE>
-__aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE>::MultiBatchCopyInL1(
-    LocalTensor<A_T> al1Local, GlobalTensor<A_T> aGlobal, uint64_t nDim, uint64_t dDim)
+__aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE,
+                                                           BLOCK_TYPE>::MultiBatchCopyInL1(LocalTensor<A_T> al1Local,
+                                                                                           GlobalTensor<A_T> aGlobal,
+                                                                                           uint64_t nDim, uint64_t dDim)
 {
     uint64_t nDimAligned = MMV3CeilAlign(nDim, ALIGNED_H);
     uint64_t dDimAligned = MMV3CeilAlign(dDim, c0Size);
@@ -962,6 +986,7 @@ __aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYP
     if (GetBlockIdx() >= block_.batchMatmulTilingData_->multiBatchInfo.batchUsedCoreNum) {
         return;
     }
+    SetMMLayoutTransform(true);
     mm_.SetHF32(false, 0);
     if (block_.params_.isHf32) {
         mm_.SetHF32(true, 1);
@@ -989,16 +1014,23 @@ __aicore__ inline void BatchMatMulMultiBatchFullLoadKernel<A_TYPE, B_TYPE, C_TYP
 
             uint64_t innerLoopIndex = block_.params_.batchNum / block_.params_.mainLoopPreCoreBatchNumB;
             for (uint64_t innerIndex = 0; innerIndex < innerLoopIndex; ++innerIndex) {
-                mm_.SetTensorA(aLocal_[block_.params_.mainLoopPreCoreBatchNumB * innerIndex * nDimAligned * dDimAligned], A_TYPE::isTrans);
-                mm_.SetTensorB(bGlobal_[block_.offset_.offsetB + block_.params_.singleBSize * innerIndex * block_.params_.mainLoopPreCoreBatchNumB], B_TYPE::isTrans);
+                mm_.SetTensorA(
+                    aLocal_[block_.params_.mainLoopPreCoreBatchNumB * innerIndex * nDimAligned * dDimAligned],
+                    A_TYPE::isTrans);
+                mm_.SetTensorB(bGlobal_[block_.offset_.offsetB + block_.params_.singleBSize * innerIndex *
+                                                                     block_.params_.mainLoopPreCoreBatchNumB],
+                               B_TYPE::isTrans);
                 if (block_.batchMatmulTilingData_->multiBatchInfo.biasWithBatch) {
-                    mm_.SetBias(biasGlobal_[block_.offset_.offsetBias + block_.params_.singleBiasSize * innerIndex * block_.params_.mainLoopPreCoreBatchNumB]);
+                    mm_.SetBias(biasGlobal_[block_.offset_.offsetBias + block_.params_.singleBiasSize * innerIndex *
+                                                                            block_.params_.mainLoopPreCoreBatchNumB]);
                 }
-                mm_.IterateAll(cGlobal_[block_.offset_.offsetC + block_.params_.singleCSize * innerIndex * block_.params_.mainLoopPreCoreBatchNumB]);
+                mm_.IterateAll(cGlobal_[block_.offset_.offsetC + block_.params_.singleCSize * innerIndex *
+                                                                     block_.params_.mainLoopPreCoreBatchNumB]);
             }
             InQueueAL1_.FreeTensor(aLocal_);
         }
     }
+    SetMMLayoutTransform(false);
     mm_.SetHF32(false, 0);
 }
 

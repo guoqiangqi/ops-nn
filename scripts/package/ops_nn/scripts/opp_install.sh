@@ -73,7 +73,7 @@ get_opts() {
 
   if [ "${TARGET_INSTALL_PATH}" = "" ] || [ "${TARGET_USERNAME}" = "" ] ||
     [ "${TARGET_USERGROUP}" = "" ] || [ "${INSTALL_TYPE}" = "" ]; then
-    logandprint "[ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Empty paramters is invalid for install."
+    logandprint "[ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Empty parameters is invalid for install."
     exit 1
   fi
 
@@ -98,7 +98,7 @@ init_install_env() {
   if [ "$(id -u)" != "0" ]; then
     LOG_PATH_PERM="740"
     LOG_FILE_PERM="640"
-    INSTALL_INFO_PERM="600"
+    INSTALL_INFO_PERM="640"
   else
     LOG_PATH_PERM="750"
     LOG_FILE_PERM="640"
@@ -332,8 +332,6 @@ install_whl_package() {
     else
         logandprint "[INFO]: ${_package_name} installed successfully!"
     fi
-    chmod -R "${CUSTOM_PERM}" "${_pythonlocalpath}"/es_nn 2> /dev/null
-    chmod -R "${CUSTOM_PERM}" "${_pythonlocalpath}"/es_nn-*.dist-info 2> /dev/null
   else
     logandprint "[ERROR]: ERR_NO:0x0080;ERR_DES:install ${_package_name} failed, can not find the matched package for this platform."
     exit 1
@@ -344,14 +342,59 @@ install_es_whl()
 {
   local es_whl_path="${SOURCEDIR}/es_packages/whl/es_nn-1.0.0-py3-none-any.whl"
   local python_es_whl_name="es_nn"
-  chmod u+w "${TARGET_VERSION_DIR}/python" 2> /dev/null
   local whl_install_dir_path="${TARGET_VERSION_DIR}/python/site-packages"
-  chmod u+w "${whl_install_dir_path}" 2> /dev/null
   install_whl_package "${es_whl_path}" "${python_es_whl_name}" "${whl_install_dir_path}"
+}
 
-  if [ -d "${TARGET_VERSION_DIR}/ops_nn" ]; then
- 	  rm -rf "${TARGET_VERSION_DIR}/ops_nn"
- 	fi
+# 背景：allow_hf32_matmul_*_conv_*.ini四个文件从canndev仓迁移至本仓，canndev仓后续会删除这四个文件，
+# 存量环境中仍带有canndev安装的同名文件。过渡期保护存量文件：目标已存在则不覆盖、卸载时不删除；
+# 过渡期后存量环境消化完毕，应删除本段不覆盖逻辑及OpsNNInfo.xml中对应说明
+skip_existing_legacy_hf32_ini() {
+    local payload_impl_dir="${CURR_PATH}/../../../../opp/built-in/op_impl/ai_core/tbe/impl_mode"
+    local target_impl_dir="${TARGET_VERSION_DIR}/opp/built-in/op_impl/ai_core/tbe/impl_mode"
+    local f
+    for f in allow_hf32_matmul_f_conv_f allow_hf32_matmul_f_conv_t allow_hf32_matmul_t_conv_f allow_hf32_matmul_t_conv_t; do
+        if [ -f "${target_impl_dir}/${f}.ini" ]; then
+            rm -f "${payload_impl_dir}/${f}.ini" 2>/dev/null
+            logandprint "[INFO]: ${f}.ini already exists in target env, skip installing."
+        fi
+    done
+}
+
+install_cann_ops_nn_whl() {
+  local whl_dir="${CURR_PATH}/../../../../python/site-packages"
+  local target_python_dir="${TARGET_VERSION_DIR}/python/site-packages"
+
+  local whl_file=$(find "${whl_dir}" -name "cann_ops_nn-*.whl" 2>/dev/null | head -1)
+
+  if [ -n "${whl_file}" ] && [ -f "${whl_file}" ]; then
+    logandprint "[INFO]: Found whl package: ${whl_file}"
+    logandprint "[INFO]: Installing cann_ops_nn whl package to ${target_python_dir}"
+
+    comm_create_dir "${target_python_dir}" "${CREATE_DIR_PERM}" "${TARGET_USERNAME}:${TARGET_USERGROUP}" "${IS_FOR_ALL}"
+
+    local pip_installed=false
+    if command -v pip3 &>/dev/null; then
+      if pip3 install --target="${target_python_dir}" "${whl_file}" --no-deps --force-reinstall 1>/dev/null 2>&1; then
+        pip_installed=true
+      fi
+    fi
+
+    if [ "${pip_installed}" = "false" ] && command -v pip &>/dev/null; then
+      if pip install --target="${target_python_dir}" "${whl_file}" --no-deps --force-reinstall 1>/dev/null 2>&1; then
+        pip_installed=true
+      fi
+    fi
+
+    if [ "${pip_installed}" = "false" ]; then
+      logandprint "[WARNING]: pip not available, copying whl file directly..."
+      cp "${whl_file}" "${target_python_dir}/"
+    fi
+
+    logandprint "[INFO]: cann_ops_nn whl package installed successfully"
+  else
+    logandprint "[INFO]: No cann_ops_nn whl package found, skipping"
+  fi
 }
 
 add_init_py() {
@@ -359,9 +402,6 @@ add_init_py() {
   local built_in_impl_path=${TARGET_OPP_BUILT_IN}/op_impl/ai_core/tbe/impl/ops_nn
   if [ -d ${built_in_impl_path} ]; then
     opp_builtin_mod=$(stat -c %a ${built_in_impl_path})
-    if [ "$(id -u)" != 0 ] && [ ! -w "${built_in_impl_path}" ]; then
-      chmod u+w -R "${built_in_impl_path}" 2>/dev/null
-    fi
   fi
   touch ${built_in_impl_path}/__init__.py
 
@@ -370,6 +410,10 @@ add_init_py() {
   if [ -n "${opp_builtin_mod}" ]; then
     chmod ${opp_builtin_mod} -R "${built_in_impl_path}" 2>/dev/null
   fi
+
+  if [ -d "${TARGET_VERSION_DIR}/ops_nn" ]; then
+ 	  rm -rf "${TARGET_VERSION_DIR}/ops_nn"
+ 	fi
 }
 
 install_opp() {
@@ -383,6 +427,14 @@ install_opp() {
   update_install_infos "${TARGET_USERNAME}" "${TARGET_USERGROUP}" "${INSTALL_TYPE}" "${relative_path_val}"
   log_with_errorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Update opp install info failed."
 
+  # 先安装 whl 包，再通过 install_common_parser.sh 统一安装权限
+  install_cann_ops_nn_whl
+
+  install_es_whl
+
+  # legacy hf32 ini已在目标环境存在时不覆盖：从payload中剔除副本，copy_all整树拷贝即不会覆盖
+  skip_existing_legacy_hf32_ini
+
   bash "${COMMON_PARSER_FILE}" --copy_all --package="${OPP_PLATFORM_DIR}" --install --username="${TARGET_USERNAME}" \
     --usergroup="${TARGET_USERGROUP}" --set-cann-uninstall --version=$RUN_PKG_VERSION \
     --use-share-info --version-dir=$PKG_VERSION_DIR $INSTALL_OPTION ${INSTALL_FOR_ALL} "--feature=all" "--chip=all" \
@@ -392,8 +444,6 @@ install_opp() {
   logandprint "[INFO]: upgradePercentage:30%"
 
   add_init_py
-
-  install_es_whl
 
   logandprint "[INFO]: upgradePercentage:50%"
 }
@@ -415,17 +465,8 @@ main() {
 
   install_opp
 
-  # change log dir and file owner and rights
-  chmod "${LOG_PATH_PERM}" "${COMM_LOG_DIR}" 2>/dev/null
-  chmod "${LOG_FILE_PERM}" "${COMM_LOGFILE}" 2>/dev/null
-  chmod "${LOG_FILE_PERM}" "${COMM_OPERATION_LOGFILE}" 2>/dev/null
-
-  chmod "${ONLYREAD_PERM}" "${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}/scene.info" 2>/dev/null
-  chmod "${ONLYREAD_PERM}" "${TARGET_SHARED_INFO_DIR}/${OPP_PLATFORM_DIR}/version.info" 2>/dev/null
-  chmod "${ONLYREAD_PERM}" "${INSTALL_INFO_FILE}" 2>/dev/null
-
   # change installed folder's owner and group except aicpu
-  log_with_errorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Change opp onwership failed.."
+  log_with_errorlevel "$?" "error" "[ERROR]: ERR_NO:${INSTALL_FAILED};ERR_DES:Change opp ownership failed.."
 
   logandprint "[INFO]: upgradePercentage:100%"
 

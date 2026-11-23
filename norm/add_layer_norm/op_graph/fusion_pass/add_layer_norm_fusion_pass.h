@@ -1,5 +1,5 @@
 /**
-* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -7,22 +7,20 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "ge/fusion/pass/pattern_fusion_pass.h"
-
 #ifndef NN_ADD_LAYER_NORM_FUSION_PASS_H
 #define NN_ADD_LAYER_NORM_FUSION_PASS_H
 
-namespace ops {
-using namespace ge;
-using namespace fusion;
+#include "ge/fusion/pass/fusion_base_pass.h"
 
-class __attribute__((visibility("default"))) AddLayerNormFusionPass : public PatternFusionPass {
-protected:
-    std::vector<PatternUniqPtr> Patterns() override;
+namespace ge {
+namespace fusion {
 
-    bool MeetRequirements(const std::unique_ptr<MatchResult>& match_result) override;
-
-    std::unique_ptr<Graph> Replacement(const std::unique_ptr<MatchResult>& match_result) override;
+class __attribute__((visibility("default"))) AddLayerNormFusionPass : public FusionBasePass {
+public:
+    Status Run(GraphPtr& graph, CustomPassContext& passContext) override;
 };
-} //namespace ops
+
+} // namespace fusion
+} // namespace ge
+
 #endif // NN_ADD_LAYER_NORM_FUSION_PASS_H

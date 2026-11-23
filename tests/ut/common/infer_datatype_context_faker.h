@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OPS_NN_DEV_TESTS_UT_COMMON_INFER_DATATYPE_CONTEXT_FAKER_H
-#define OPS_NN_DEV_TESTS_UT_COMMON_INFER_DATATYPE_CONTEXT_FAKER_H
+#ifndef OPS_NN_TESTS_UT_COMMON_INFER_DATATYPE_CONTEXT_FAKER_H
+#define OPS_NN_TESTS_UT_COMMON_INFER_DATATYPE_CONTEXT_FAKER_H
 
 #include <vector>
 #include <string>
@@ -30,16 +30,16 @@ public:
 
     InferDataTypeContextFaker& NodeIoNum(size_t inputNum, size_t outputNum);
 
-    InferDataTypeContextFaker& IrInstanceNum(
-        const std::vector<uint32_t>& inputInstanceNum, const std::vector<uint32_t>& outputInstanceNum);
+    InferDataTypeContextFaker& IrInstanceNum(const std::vector<uint32_t>& inputInstanceNum,
+                                             const std::vector<uint32_t>& outputInstanceNum);
 
     InferDataTypeContextFaker& IrInstanceNum(const std::vector<uint32_t>& instanceNum);
 
-    InferDataTypeContextFaker& NodeInputTd(
-        int32_t index, ge::DataType dtype, ge::Format originFormat, ge::Format storageFormat);
+    InferDataTypeContextFaker& NodeInputTd(int32_t index, ge::DataType dtype, ge::Format originFormat,
+                                           ge::Format storageFormat);
 
-    InferDataTypeContextFaker& NodeOutputTd(
-        int32_t index, ge::DataType dtype, ge::Format originFormat, ge::Format storageFormat);
+    InferDataTypeContextFaker& NodeOutputTd(int32_t index, ge::DataType dtype, ge::Format originFormat,
+                                            ge::Format storageFormat);
 
     template <typename T>
     InferDataTypeContextFaker& Attr(const std::string& attrName, T attr)
@@ -57,4 +57,4 @@ public:
     KernelRunContextHolder Build();
 };
 } // namespace gert
-#endif // OPS_NN_DEV_TESTS_UT_COMMON_INFER_DATATYPE_CONTEXT_FAKER_H
+#endif // OPS_NN_TESTS_UT_COMMON_INFER_DATATYPE_CONTEXT_FAKER_H

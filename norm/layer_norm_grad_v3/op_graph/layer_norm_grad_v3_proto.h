@@ -59,7 +59,8 @@ namespace ge {
 
 *@par Outputs:
 *Three outputs, including:
-* @li pd_x: A tensor. Indicates the first output of the forward calculation, which is the output tensor of the x derivative.
+* @li pd_x: A tensor. Indicates the first output of the forward calculation, which is the output tensor of the x
+derivative.
 * Must be one of the following types: float16, float32, bfloat16. The format must be ND.
 * Has the same type, shape and format as x.
 * @li pd_gamma: A tensor. Indicates the output tensor of gamma derivative.
@@ -74,7 +75,7 @@ namespace ge {
 * The output_mask[0] is false, means pd_x is meaningless.
 * The output_mask[1] is false, means pd_gamma is meaningless.
 * The output_mask[2] is false, means pd_beta is meaningless.
-* Except in Ascend 950 AI Processor, the output_mask just supports {true, true, true} in other AI Processor.
+* Except in Ascend 950PR&950DT products, the output_mask just supports {true, true, true} in other AI Processor.
 
 *@par Restrictions:
 *Warning: THIS FUNCTION IS EXPERIMENTAL.  Please do not use.
@@ -91,5 +92,5 @@ REG_OP(LayerNormGradV3)
     .ATTR(output_mask, ListBool, {true, true, true})
     .OP_END_FACTORY_REG(LayerNormGradV3)
 
-}  // namespace ge
-#endif  // OPS_BUILT_IN_OP_PROTO_INC_NN_NORM1_OPS_H_
+} // namespace ge
+#endif // OPS_BUILT_IN_OP_PROTO_INC_NN_NORM1_OPS_H_

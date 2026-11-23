@@ -58,8 +58,6 @@ struct TConv3DDwTiling {
     uint32_t m0 = 1;
     uint32_t k0 = 1;
     uint32_t n0 = 1;
-    uint32_t stepM = 1;
-    uint32_t stepN = 1;
     uint32_t stepKa = 1;
     uint32_t stepKb = 1;
     uint32_t iterateOrder = 1;
@@ -72,7 +70,7 @@ struct TConv3DDwTiling {
     uint32_t singleCoreHo = 1;
     uint32_t splitWo = 128;
     uint32_t streamkType = 1;
-    uint32_t usedCoreNum = 1;
+    uint32_t coreNum = 1;
     uint32_t singleCoreM = 1;
     uint32_t singleCoreN = 1;
     uint32_t singleCoreK = 1;
@@ -84,6 +82,6 @@ struct TConv3DDwTiling {
 struct Conv3DBackpropFilterV2TilingData {
     TConv3DDwTiling dwTiling;
 };
-}  // namespace conv_bp_v2_kernel
-}
-#endif  // CONV3D_BACKPROP_FILTER_V2_TILING_DATA_H
+} // namespace conv_bp_v2_kernel
+} // namespace AscendC
+#endif // CONV3D_BACKPROP_FILTER_V2_TILING_DATA_H

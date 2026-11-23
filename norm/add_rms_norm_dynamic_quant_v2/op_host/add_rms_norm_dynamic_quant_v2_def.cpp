@@ -12,9 +12,26 @@
  * \file add_rms_norm_dynamic_quant_v2_def.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
+static const std::vector<ge::DataType> xDataType950 = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16,
+                                                       ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_BF16,
+                                                       ge::DT_FLOAT16, ge::DT_BF16};
+static const std::vector<ge::DataType> scalesOutDataType950 = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                                               ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                                               ge::DT_FLOAT, ge::DT_FLOAT};
+static const std::vector<ge::DataType> yDataType950 = {
+    ge::DT_INT8,     ge::DT_INT8,        ge::DT_INT4,        ge::DT_INT4,          ge::DT_HIFLOAT8,
+    ge::DT_HIFLOAT8, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN};
+static const std::vector<ge::DataType> y3DataType950 = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                                        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                                        ge::DT_FLOAT, ge::DT_FLOAT};
+static const std::vector<ge::Format> format950 = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                  ge::FORMAT_ND, ge::FORMAT_ND};
+
 class AddRmsNormDynamicQuantV2 : public OpDef {
 public:
     explicit AddRmsNormDynamicQuantV2(const char* name) : OpDef(name)
@@ -44,6 +61,12 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         this->Input("smooth_scale2")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+        this->Input("beta")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
@@ -92,96 +115,199 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
+        this->Attr("output_mask").AttrType(OPTIONAL).ListBool({});
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_INT8);
         this->AICore().AddConfig("ascend910b");
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
         this->AICore().AddConfig("kirin9030", config_kirin);
+
+        OpAICoreConfig config_950 = Get950CoreConfig();
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, config_950);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, config_950);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, config_950);
     }
 
 private:
-    OpAICoreConfig GetKirinCoreConfig() const
+    OpAICoreConfig Get950CoreConfig() const
     {
-        OpAICoreConfig config_kirin;
-        config_kirin.DynamicCompileStaticFlag(true)
+        OpAICoreConfig config_950;
+        config_950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
-        config_kirin.Input("x1")
+        config_950.Input("x1")
+            .ParamType(REQUIRED)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Input("x2")
+            .ParamType(REQUIRED)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Input("gamma")
+            .ParamType(REQUIRED)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Input("smooth_scale1")
+            .ParamType(OPTIONAL)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Input("smooth_scale2")
+            .ParamType(OPTIONAL)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Input("beta")
+            .ParamType(OPTIONAL)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Output("y1")
+            .ParamType(REQUIRED)
+            .DataType(yDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Output("y2")
+            .ParamType(REQUIRED)
+            .DataType(yDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Output("y3")
+            .ParamType(REQUIRED)
+            .DataType(y3DataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Output("y4")
+            .ParamType(REQUIRED)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Output("x")
+            .ParamType(REQUIRED)
+            .DataType(xDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Output("scale1")
+            .ParamType(REQUIRED)
+            .DataType(scalesOutDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        config_950.Output("scale2")
+            .ParamType(REQUIRED)
+            .DataType(scalesOutDataType950)
+            .Format(format950)
+            .UnknownShapeFormat(format950)
+            .AutoContiguous();
+        return config_950;
+    }
+
+    OpAICoreConfig GetKirinCoreConfig() const
+    {
+        OpAICoreConfig v2KirinConfig;
+        v2KirinConfig.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true);
+        v2KirinConfig.Input("x1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Input("x2")
+        v2KirinConfig.Input("x2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Input("gamma")
+        v2KirinConfig.Input("gamma")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Input("smooth_scale1")
+        v2KirinConfig.Input("smooth_scale1")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Input("smooth_scale2")
+        v2KirinConfig.Input("smooth_scale2")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Output("y1")
+        v2KirinConfig.Input("beta")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND})
+            .AutoContiguous();
+        v2KirinConfig.Output("y1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT8})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Output("y2")
+        v2KirinConfig.Output("y2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT8})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Output("y3")
+        v2KirinConfig.Output("y3")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Output("y4")
+        v2KirinConfig.Output("y4")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Output("x")
+        v2KirinConfig.Output("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Output("scale1")
+        v2KirinConfig.Output("scale1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config_kirin.Output("scale2")
+        v2KirinConfig.Output("scale2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        return config_kirin;
+        return v2KirinConfig;
     }
 };
 OP_ADD(AddRmsNormDynamicQuantV2);

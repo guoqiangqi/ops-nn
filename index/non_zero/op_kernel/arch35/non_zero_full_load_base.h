@@ -20,11 +20,10 @@
 
 namespace NonZero {
 using namespace AscendC;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MaskUnPack;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::UnPack;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::UnPack;
+using AscendC::Reg::UpdateMask;
 
 template <typename T1, typename T2, int TILING_KEY>
 class NonZeroFullLoadBase {
@@ -46,36 +45,31 @@ protected:
     uint64_t allNum_ = 0;
     uint32_t vfLenT1_ = GetVRegSize() / sizeof(T1);
 
-    constexpr static AscendC::MicroAPI::CastTrait castTraitB322T2 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait castTraitB322T2 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
 
     __aicore__ inline void InitBase(GM_ADDR x, GM_ADDR y, GM_ADDR outShape, const NonZeroTilingData* tilingData);
     __aicore__ inline void BaseProcess();
     __aicore__ inline void VfCleanUb(LocalTensor<uint32_t>& addUbSize);
-    __aicore__ inline void CopyInBefore(
-        int32_t loopNum, int32_t beforeNum, int32_t tailNum, LocalTensor<uint32_t>& addUbSize,
-        LocalTensor<uint32_t>& maskUbSize);
+    __aicore__ inline void CopyInBefore(int32_t loopNum, int32_t beforeNum, int32_t tailNum,
+                                        LocalTensor<uint32_t>& addUbSize, LocalTensor<uint32_t>& maskUbSize);
     __aicore__ inline void VfReduceSum(LocalTensor<uint32_t>& addUbSize);
     __aicore__ inline void ComputeNonZeroNum(LocalTensor<uint32_t>& addUbSize);
-    __aicore__ inline void ComputeBefore(
-        uint64_t& loopGm, int32_t loopCore, int32_t beforeNumOut, LocalTensor<uint32_t>& maskUbSize);
-    __aicore__ inline void VfComputeIds(
-        int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t>& outUbSize, LocalTensor<uint32_t>& maskUbSize,
-        uint64_t& arNum);
-    __aicore__ inline void VfComputeIdsB64(int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t> &outUbSize,
-        LocalTensor<uint32_t> &maskUbSize, uint64_t &arNum);
-    __aicore__ inline void VfPerCoreNonZeroNum1(
-        int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
-        LocalTensor<uint32_t>& addUbSize);
-    __aicore__ inline void VfPerCoreNonZeroNum2(
-        int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
-        LocalTensor<uint32_t>& addUbSize);
-    __aicore__ inline void VfPerCoreNonZeroNum3(
-        int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
-        LocalTensor<uint32_t>& addUbSize);
-    __aicore__ inline void VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum, LocalTensor<T1> &xUbSize,
-        LocalTensor<uint32_t> &maskUbSize, LocalTensor<uint32_t> &addUbSize);
+    __aicore__ inline void ComputeBefore(uint64_t& loopGm, int32_t loopCore, int32_t beforeNumOut,
+                                         LocalTensor<uint32_t>& maskUbSize);
+    __aicore__ inline void VfComputeIds(int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t>& outUbSize,
+                                        LocalTensor<uint32_t>& maskUbSize, uint64_t& arNum);
+    __aicore__ inline void VfComputeIdsB64(int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t>& outUbSize,
+                                           LocalTensor<uint32_t>& maskUbSize, uint64_t& arNum);
+    __aicore__ inline void VfPerCoreNonZeroNum1(int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize,
+                                                LocalTensor<uint32_t>& maskUbSize, LocalTensor<uint32_t>& addUbSize);
+    __aicore__ inline void VfPerCoreNonZeroNum2(int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize,
+                                                LocalTensor<uint32_t>& maskUbSize, LocalTensor<uint32_t>& addUbSize);
+    __aicore__ inline void VfPerCoreNonZeroNum3(int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize,
+                                                LocalTensor<uint32_t>& maskUbSize, LocalTensor<uint32_t>& addUbSize);
+    __aicore__ inline void VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize,
+                                                LocalTensor<uint32_t>& maskUbSize, LocalTensor<uint32_t>& addUbSize);
     __aicore__ inline void CopyOut(uint64_t arNum, int32_t loopOffset, int32_t alignInt32, LocalTensor<T2>& outUbSize);
     __aicore__ inline void CopyOutTrans(uint64_t arNum, uint64_t looOffset, LocalTensor<T2>& outUbSize);
 
@@ -85,20 +79,20 @@ protected:
     __aicore__ inline void NoTrans2(int32_t alignInt32, uint64_t arNum, LocalTensor<int32_t>& dstUbInt32);
     __aicore__ inline void NoTrans3(int32_t alignInt32, uint64_t arNum, LocalTensor<int32_t>& dstUbInt32);
     __aicore__ inline void NoTrans4(int32_t alignInt32, uint64_t arNum, LocalTensor<int32_t>& dstUbInt32);
-    __aicore__ inline void ComputOut2(
-        uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize);
-    __aicore__ inline void ComputOut3(
-        uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize);
-    __aicore__ inline void ComputOut4(
-        uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize);
-    __aicore__ inline void ComputOutNo2(
-        uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize);
-    __aicore__ inline void ComputOutNo3(
-        uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize);
-    __aicore__ inline void ComputOutNo4(
-        uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize);
-    __aicore__ inline void CopyInTail(
-        int32_t loopNum, int32_t tailNum, LocalTensor<uint32_t>& addUbSize, LocalTensor<uint32_t>& maskUbSize);
+    __aicore__ inline void ComputOut2(uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32,
+                                      LocalTensor<T2>& xUbSize);
+    __aicore__ inline void ComputOut3(uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32,
+                                      LocalTensor<T2>& xUbSize);
+    __aicore__ inline void ComputOut4(uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32,
+                                      LocalTensor<T2>& xUbSize);
+    __aicore__ inline void ComputOutNo2(uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32,
+                                        LocalTensor<T2>& xUbSize);
+    __aicore__ inline void ComputOutNo3(uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32,
+                                        LocalTensor<T2>& xUbSize);
+    __aicore__ inline void ComputOutNo4(uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32,
+                                        LocalTensor<T2>& xUbSize);
+    __aicore__ inline void CopyInTail(int32_t loopNum, int32_t tailNum, LocalTensor<uint32_t>& addUbSize,
+                                      LocalTensor<uint32_t>& maskUbSize);
 };
 
 template <typename T1, typename T2, int TILING_KEY>
@@ -112,13 +106,13 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfCleanUb(LocalT
         MaskReg maskClean;
         maskClean = UpdateMask<uint32_t>(mask);
         Duplicate(cleanReg, (uint32_t)0);
-        DataCopy(cleanUbPtr, cleanReg, maskClean);
+        AscendC::Reg::StoreAlign(cleanUbPtr, cleanReg, maskClean);
     }
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::InitBase(
-    GM_ADDR x, GM_ADDR y, GM_ADDR outShape, const NonZeroTilingData* tilingData)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::InitBase(GM_ADDR x, GM_ADDR y, GM_ADDR outShape,
+                                                                         const NonZeroTilingData* tilingData)
 {
     xGm_.SetGlobalBuffer((__gm__ T1*)x);
     yGm_.SetGlobalBuffer((__gm__ T2*)y);
@@ -131,8 +125,9 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::InitBase(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyInTail(
-    int32_t loopNum, int32_t tailNum, LocalTensor<uint32_t>& addUbSize, LocalTensor<uint32_t>& maskUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyInTail(int32_t loopNum, int32_t tailNum,
+                                                                           LocalTensor<uint32_t>& addUbSize,
+                                                                           LocalTensor<uint32_t>& maskUbSize)
 {
     LocalTensor<T1> xUb = inQueX_.AllocTensor<T1>();
     copyParams_.blockCount = 1;
@@ -157,9 +152,10 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyInTail(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyInBefore(
-    int32_t loopNum, int32_t beforeNum, int32_t tailNum, LocalTensor<uint32_t>& addUbSize,
-    LocalTensor<uint32_t>& maskUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyInBefore(int32_t loopNum, int32_t beforeNum,
+                                                                             int32_t tailNum,
+                                                                             LocalTensor<uint32_t>& addUbSize,
+                                                                             LocalTensor<uint32_t>& maskUbSize)
 {
     for (int32_t loopCore = 0; loopCore < loopNum; loopCore++) {
         LocalTensor<T1> xUb = inQueX_.AllocTensor<T1>();
@@ -223,16 +219,17 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfReduceSum(Loca
         MaskReg oneMaskReg;
         addMask = UpdateMask<uint32_t>(mask);
         oneMaskReg = UpdateMask<uint32_t>(oneMask);
-        DataCopy(addReg, addUbPtr);
-        ReduceSum(dstReg, addReg, addMask);
-        DataCopy(addUbPtr, dstReg, oneMaskReg);
+        AscendC::Reg::LoadAlign(addReg, addUbPtr);
+        AscendC::Reg::Reduce<Reg::ReduceType::SUM>(dstReg, addReg, addMask);
+        AscendC::Reg::StoreAlign(addUbPtr, dstReg, oneMaskReg);
     }
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfComputeIds(
-    int32_t loopIndex, int32_t loopNum, LocalTensor<int32_t>& outUbSize, LocalTensor<uint32_t>& maskUbSize,
-    uint64_t& arNum)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfComputeIds(int32_t loopIndex, int32_t loopNum,
+                                                                             LocalTensor<int32_t>& outUbSize,
+                                                                             LocalTensor<uint32_t>& maskUbSize,
+                                                                             uint64_t& arNum)
 {
     uint32_t sreg = (uint32_t)loopNum;
     uint16_t repeatTimes = CeilDivision(loopNum, VF_LEN_INT32);
@@ -244,8 +241,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfComputeIds(
     int32_t vfLenInt32 = VF_LEN_INT32;
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::ClearSpr<SpecialPurposeReg::AR>();
-        AscendC::MicroAPI::UnalignReg ureg0;
+        AscendC::Reg::ClearSpr<SpecialPurposeReg::AR>();
+        AscendC::Reg::UnalignRegForStore ureg0;
         RegTensor<int32_t> vsqzReg;
         MaskReg maskReg;
         MaskReg preg;
@@ -253,59 +250,61 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfComputeIds(
         Arange(idsReg, scalar);
         for (uint16_t i = 0; i < repeatTimes; i++) {
             preg = UpdateMask<uint32_t>(sreg);
-            AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(i, 8);
-            AscendC::MicroAPI::DataCopy(maskReg, maskUbPtr, offset);
-            AscendC::MicroAPI::GatherMask<int32_t, MicroAPI::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskReg);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                dstPtr, vsqzReg, ureg0);
+            AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<uint32_t>(i, 8);
+            AscendC::Reg::LoadAlign(maskReg, maskUbPtr, offset);
+            AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskReg);
+            AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(dstPtr, vsqzReg, ureg0);
             Adds(idsReg, idsReg, vfLenInt32, preg);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(dstPtr, ureg0);
+        AscendC::Reg::StoreUnAlignPost(dstPtr, ureg0);
     }
-    arNum = (AscendC::MicroAPI::GetSpr<SpecialPurposeReg::AR>()) / 4;
+    arNum = (AscendC::Reg::GetSpr<SpecialPurposeReg::AR>()) / 4;
 }
 
 template <typename T1, typename T2, int TILING_KEY>
 __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfComputeIdsB64(int32_t loopIndex, int32_t loopNum,
-    LocalTensor<int32_t> &outUbSize, LocalTensor<uint32_t> &maskUbSize, uint64_t &arNum)
+                                                                                LocalTensor<int32_t>& outUbSize,
+                                                                                LocalTensor<uint32_t>& maskUbSize,
+                                                                                uint64_t& arNum)
 {
     uint32_t sreg = (uint32_t)loopNum;
     uint32_t repeatElm = (uint32_t)VF_LEN_INT64;
     uint16_t repeatTimes = CeilDivision(loopNum, repeatElm);
-    auto dstPtr = (__ubuf__ int32_t *)outUbSize.GetPhyAddr() + tilingData_->offsetInt32Trans;
-    auto maskUbPtr = (__ubuf__ uint64_t *)maskUbSize.GetPhyAddr() + loopIndex * tilingData_->maskLoopNumO;
+    auto dstPtr = (__ubuf__ int32_t*)outUbSize.GetPhyAddr() + tilingData_->offsetInt32Trans;
+    auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() + loopIndex * tilingData_->maskLoopNumO;
     int32_t numPerCore1 = tilingData_->numPerCore;
     int32_t beforeNumO1 = tilingData_->beforeNumO;
     int32_t scalar = loopIndex * beforeNumO1;
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::ClearSpr<SpecialPurposeReg::AR>();
-        AscendC::MicroAPI::UnalignReg ureg0;
+        AscendC::Reg::ClearSpr<SpecialPurposeReg::AR>();
+        AscendC::Reg::UnalignRegForStore ureg0;
         RegTensor<int32_t> vsqzReg;
         RegTensor<int32_t> idsReg;
         MaskReg maskReg, maskHalf;
         MaskReg preg;
-        preg = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        preg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
         Arange(idsReg, scalar);
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<int64_t>(i, 4);
-            AscendC::MicroAPI::DataCopy(maskReg, maskUbPtr, offset);
-            AscendC::MicroAPI::MaskPack<MicroAPI::HighLowPart::LOWEST>(maskHalf, maskReg);
-            
-            AscendC::MicroAPI::GatherMask<int32_t, MicroAPI::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskHalf);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstPtr, vsqzReg, ureg0);
+            AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<int64_t>(i, 4);
+            AscendC::Reg::LoadAlign(maskReg, maskUbPtr, offset);
+            AscendC::Reg::Pack<Reg::HighLowPart::LOWEST>(maskHalf, maskReg);
 
-            AscendC::MicroAPI::Adds(idsReg, idsReg, repeatElm, preg);
+            AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskHalf);
+            AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(dstPtr, vsqzReg, ureg0);
+
+            AscendC::Reg::Adds(idsReg, idsReg, repeatElm, preg);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(dstPtr, ureg0);
+        AscendC::Reg::StoreUnAlignPost(dstPtr, ureg0);
     }
-    arNum = (AscendC::MicroAPI::GetSpr<SpecialPurposeReg::AR>()) / 4;
+    arNum = (AscendC::Reg::GetSpr<SpecialPurposeReg::AR>()) / 4;
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum1(
-    int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
-    LocalTensor<uint32_t>& addUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum1(int32_t loop, int32_t computeNum,
+                                                                                     LocalTensor<T1>& xUbSize,
+                                                                                     LocalTensor<uint32_t>& maskUbSize,
+                                                                                     LocalTensor<uint32_t>& addUbSize)
 {
     auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
     auto maskUbPtr = (__ubuf__ uint32_t*)maskUbSize.GetPhyAddr() + loop * tilingData_->maskLoopNum;
@@ -333,49 +332,50 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
         RegTensor<uint32_t> uint32Reg1;
         RegTensor<uint32_t> uint32Reg2;
         RegTensor<uint32_t> uint32Reg3;
-        DataCopy(addReg, dstUbPtr);
+        AscendC::Reg::LoadAlign(addReg, dstUbPtr);
         Duplicate(src1Reg, (uint8_t)1);
         Duplicate(src0Reg, (uint8_t)0);
         addComReg = UpdateMask<uint32_t>(addMask);
         for (uint16_t maskI = 0; maskI < repeatTimes; maskI++) {
             preg = UpdateMask<T1>(sreg);
-            AscendC::MicroAPI::AddrReg srcOffset = AscendC::MicroAPI::CreateAddrReg<uint8_t>(maskI, repeatElm);
-            AscendC::MicroAPI::AddrReg srcOffset1 = AscendC::MicroAPI::CreateAddrReg<uint32_t>(maskI, 32);
-            DataCopy(xSrcReg, xUbPtr, srcOffset);
-            CompareScalar<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
+            AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint8_t>(maskI, repeatElm);
+            AscendC::Reg::AddrReg srcOffset1 = AscendC::Reg::CreateAddrReg<uint32_t>(maskI, 32);
+            AscendC::Reg::LoadAlign(xSrcReg, xUbPtr, srcOffset);
+            Reg::Compares<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
             Select(selectReg, src1Reg, src0Reg, cmpReg);
-            MaskUnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(pregUnpack, cmpReg);
-            MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(pregUnpackH, cmpReg);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(pregUnpack, cmpReg);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(pregUnpackH, cmpReg);
 
-            MaskUnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(pregUnpackL, pregUnpack);
-            MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(pregUnpackH1, pregUnpack);
-            MaskUnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(pregUnpackL1, pregUnpackH);
-            MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(pregUnpackH2, pregUnpackH);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(pregUnpackL, pregUnpack);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(pregUnpackH1, pregUnpack);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(pregUnpackL1, pregUnpackH);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(pregUnpackH2, pregUnpackH);
 
-            AscendC::MicroAPI::DataCopy(maskUbPtr, pregUnpackL, srcOffset1);
-            AscendC::MicroAPI::DataCopy(maskUbPtr2, pregUnpackH1, srcOffset1);
-            AscendC::MicroAPI::DataCopy(maskUbPtr3, pregUnpackL1, srcOffset1);
-            AscendC::MicroAPI::DataCopy(maskUbPtr4, pregUnpackH2, srcOffset1);
+            AscendC::Reg::StoreAlign(maskUbPtr, pregUnpackL, srcOffset1);
+            AscendC::Reg::StoreAlign(maskUbPtr2, pregUnpackH1, srcOffset1);
+            AscendC::Reg::StoreAlign(maskUbPtr3, pregUnpackL1, srcOffset1);
+            AscendC::Reg::StoreAlign(maskUbPtr4, pregUnpackH2, srcOffset1);
 
-            UnPack<uint16_t, uint8_t, AscendC::MicroAPI::HighLowPart::LOWEST>(uint16Reg, selectReg);
-            UnPack<uint16_t, uint8_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(uint16Reg1, selectReg);
-            UnPack<uint32_t, uint16_t, AscendC::MicroAPI::HighLowPart::LOWEST>(uint32Reg, uint16Reg);
-            UnPack<uint32_t, uint16_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(uint32Reg1, uint16Reg);
-            UnPack<uint32_t, uint16_t, AscendC::MicroAPI::HighLowPart::LOWEST>(uint32Reg2, uint16Reg1);
-            UnPack<uint32_t, uint16_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(uint32Reg3, uint16Reg1);
+            UnPack<uint16_t, uint8_t, AscendC::Reg::HighLowPart::LOWEST>(uint16Reg, selectReg);
+            UnPack<uint16_t, uint8_t, AscendC::Reg::HighLowPart::HIGHEST>(uint16Reg1, selectReg);
+            UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(uint32Reg, uint16Reg);
+            UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::HIGHEST>(uint32Reg1, uint16Reg);
+            UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(uint32Reg2, uint16Reg1);
+            UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::HIGHEST>(uint32Reg3, uint16Reg1);
             Add(addReg, uint32Reg, addReg, addComReg);
             Add(addReg, uint32Reg1, addReg, addComReg);
             Add(addReg, uint32Reg2, addReg, addComReg);
             Add(addReg, uint32Reg3, addReg, addComReg);
         }
-        DataCopy(dstUbPtr, addReg, addComReg);
+        AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
     }
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum2(
-    int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
-    LocalTensor<uint32_t>& addUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum2(int32_t loop, int32_t computeNum,
+                                                                                     LocalTensor<T1>& xUbSize,
+                                                                                     LocalTensor<uint32_t>& maskUbSize,
+                                                                                     LocalTensor<uint32_t>& addUbSize)
 {
     auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
     auto maskUbPtr = (__ubuf__ uint32_t*)maskUbSize.GetPhyAddr() + loop * tilingData_->maskLoopNum;
@@ -401,38 +401,39 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
         RegTensor<uint32_t> uint32Reg1;
         RegTensor<uint32_t> uint32Reg2;
         RegTensor<uint32_t> uint32Reg3;
-        DataCopy(addReg, dstUbPtr);
+        AscendC::Reg::LoadAlign(addReg, dstUbPtr);
         Duplicate(src1Reg, (uint16_t)1);
         Duplicate(src0Reg, (uint16_t)0);
         addComReg = UpdateMask<uint32_t>(addMask);
 
         for (uint16_t maskI = 0; maskI < repeatTimes; maskI++) {
             preg = UpdateMask<T1>(sreg);
-            AscendC::MicroAPI::AddrReg srcOffset = AscendC::MicroAPI::CreateAddrReg<uint16_t>(maskI, repeatElm);
-            AscendC::MicroAPI::AddrReg srcOffset1 = AscendC::MicroAPI::CreateAddrReg<uint32_t>(maskI, 16);
-            DataCopy(xSrcReg, xUbPtr, srcOffset);
-            CompareScalar<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
+            AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint16_t>(maskI, repeatElm);
+            AscendC::Reg::AddrReg srcOffset1 = AscendC::Reg::CreateAddrReg<uint32_t>(maskI, 16);
+            AscendC::Reg::LoadAlign(xSrcReg, xUbPtr, srcOffset);
+            Reg::Compares<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
             Select(selectReg, src1Reg, src0Reg, cmpReg);
-            MaskUnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(pregUnpackL, cmpReg);
-            MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(pregUnpackH, cmpReg);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(pregUnpackL, cmpReg);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(pregUnpackH, cmpReg);
 
-            AscendC::MicroAPI::DataCopy(maskUbPtr, pregUnpackL, srcOffset1);
-            AscendC::MicroAPI::DataCopy(maskUbPtr2, pregUnpackH, srcOffset1);
+            AscendC::Reg::StoreAlign(maskUbPtr, pregUnpackL, srcOffset1);
+            AscendC::Reg::StoreAlign(maskUbPtr2, pregUnpackH, srcOffset1);
 
-            UnPack<uint32_t, uint16_t, AscendC::MicroAPI::HighLowPart::LOWEST>(uint16Reg, selectReg);
-            UnPack<uint32_t, uint16_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(uint16Reg1, selectReg);
+            UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::LOWEST>(uint16Reg, selectReg);
+            UnPack<uint32_t, uint16_t, AscendC::Reg::HighLowPart::HIGHEST>(uint16Reg1, selectReg);
 
             Add(addReg, uint16Reg, addReg, addComReg);
             Add(addReg, uint16Reg1, addReg, addComReg);
         }
-        DataCopy(dstUbPtr, addReg, addComReg);
+        AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
     }
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum3(
-    int32_t loop, int32_t computeNum, LocalTensor<T1>& xUbSize, LocalTensor<uint32_t>& maskUbSize,
-    LocalTensor<uint32_t>& addUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum3(int32_t loop, int32_t computeNum,
+                                                                                     LocalTensor<T1>& xUbSize,
+                                                                                     LocalTensor<uint32_t>& maskUbSize,
+                                                                                     LocalTensor<uint32_t>& addUbSize)
 {
     auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
     auto maskUbPtr = (__ubuf__ uint32_t*)maskUbSize.GetPhyAddr() + loop * tilingData_->maskLoopNum;
@@ -457,31 +458,34 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
         RegTensor<uint32_t> uint32Reg1;
         RegTensor<uint32_t> uint32Reg2;
         RegTensor<uint32_t> uint32Reg3;
-        DataCopy(addReg, dstUbPtr);
+        AscendC::Reg::LoadAlign(addReg, dstUbPtr);
         Duplicate(src1Reg, (uint32_t)1);
         Duplicate(src0Reg, (uint32_t)0);
         addComReg = UpdateMask<uint32_t>(addMask);
         for (uint16_t maskI = 0; maskI < repeatTimes; maskI++) {
             preg = UpdateMask<T1>(sreg);
-            AscendC::MicroAPI::AddrReg srcOffset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(maskI, repeatElm);
-            AscendC::MicroAPI::AddrReg srcOffset1 = AscendC::MicroAPI::CreateAddrReg<uint32_t>(maskI, 8);
-            DataCopy(xSrcReg, xUbPtr, srcOffset);
-            CompareScalar<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
+            AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint32_t>(maskI, repeatElm);
+            AscendC::Reg::AddrReg srcOffset1 = AscendC::Reg::CreateAddrReg<uint32_t>(maskI, 8);
+            AscendC::Reg::LoadAlign(xSrcReg, xUbPtr, srcOffset);
+            Reg::Compares<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
             Select(selectReg, src1Reg, src0Reg, cmpReg);
-            AscendC::MicroAPI::DataCopy(maskUbPtr, cmpReg, srcOffset1);
+            AscendC::Reg::StoreAlign(maskUbPtr, cmpReg, srcOffset1);
             Add(addReg, selectReg, addReg, addComReg);
         }
-        DataCopy(dstUbPtr, addReg, addComReg);
+        AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
     }
 }
 
 template <typename T1, typename T2, int TILING_KEY>
 __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZeroNum4(int32_t loop, int32_t computeNum,
-    LocalTensor<T1> &xUbSize, LocalTensor<uint32_t> &maskUbSize, LocalTensor<uint32_t> &addUbSize)
+                                                                                     LocalTensor<T1>& xUbSize,
+                                                                                     LocalTensor<uint32_t>& maskUbSize,
+                                                                                     LocalTensor<uint32_t>& addUbSize)
 {
-    auto xUbPtr = (__ubuf__ T1 *)xUbSize.GetPhyAddr();
-    auto maskUbPtr = (__ubuf__ uint64_t *)maskUbSize.GetPhyAddr() + static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
-    auto dstUbPtr = (__ubuf__ uint64_t *)addUbSize.GetPhyAddr();
+    auto xUbPtr = (__ubuf__ T1*)xUbSize.GetPhyAddr();
+    auto maskUbPtr = (__ubuf__ uint64_t*)maskUbSize.GetPhyAddr() +
+                     static_cast<uint64_t>(loop) * tilingData_->maskLoopNum;
+    auto dstUbPtr = (__ubuf__ uint64_t*)addUbSize.GetPhyAddr();
     uint32_t sreg = (uint32_t)computeNum;
     uint32_t repeatElm = (uint32_t)vfLenT1_;
     uint16_t repeatTimes = CeilDivision(computeNum, repeatElm);
@@ -495,27 +499,27 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::VfPerCoreNonZero
         RegTensor<uint64_t> selectReg;
         RegTensor<uint64_t> addReg;
 
-        DataCopy(addReg, dstUbPtr);
+        AscendC::Reg::LoadAlign(addReg, dstUbPtr);
         Duplicate(src1Reg, (uint64_t)1);
         Duplicate(src0Reg, (uint64_t)0);
         addComReg = UpdateMask<uint64_t>(addMask);
         for (uint16_t maskI = 0; maskI < repeatTimes; maskI++) {
             preg = UpdateMask<uint64_t>(sreg);
-            AscendC::MicroAPI::AddrReg srcOffset = AscendC::MicroAPI::CreateAddrReg<uint64_t>(maskI, repeatElm);
-            AscendC::MicroAPI::AddrReg srcOffset1 = AscendC::MicroAPI::CreateAddrReg<uint64_t>(maskI, 4);
-            DataCopy(xSrcReg, xUbPtr, srcOffset);
-            CompareScalar<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
+            AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint64_t>(maskI, repeatElm);
+            AscendC::Reg::AddrReg srcOffset1 = AscendC::Reg::CreateAddrReg<uint64_t>(maskI, 4);
+            AscendC::Reg::LoadAlign(xSrcReg, xUbPtr, srcOffset);
+            Reg::Compares<T1, CMPMODE::NE>(cmpReg, xSrcReg, (T1)0, preg);
             Select(selectReg, src1Reg, src0Reg, cmpReg);
-            AscendC::MicroAPI::DataCopy(maskUbPtr, cmpReg, srcOffset1);
+            AscendC::Reg::StoreAlign(maskUbPtr, cmpReg, srcOffset1);
             Add(addReg, selectReg, addReg, addComReg);
         }
-        DataCopy(dstUbPtr, addReg, addComReg);
+        AscendC::Reg::StoreAlign(dstUbPtr, addReg, addComReg);
     }
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyOut(
-    uint64_t arNum, int32_t loopOffset, int32_t alignInt32, LocalTensor<T2>& outUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyOut(uint64_t arNum, int32_t loopOffset,
+                                                                        int32_t alignInt32, LocalTensor<T2>& outUbSize)
 {
     int32_t alignInt64 = sizeof(T2) == DIM8 ? ((arNum + DIM4 - 1) / DIM4) * DIM4 : alignInt32;
     int32_t srcStride = ((alignInt32 - alignInt64) * sizeof(T2)) / ONE_BLOCK;
@@ -527,8 +531,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyOut(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyOutTrans(
-    uint64_t arNum, uint64_t looOffset, LocalTensor<T2>& outUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyOutTrans(uint64_t arNum, uint64_t looOffset,
+                                                                             LocalTensor<T2>& outUbSize)
 {
     copyParams_.blockCount = 1;
     copyParams_.blockLen = tilingData_->inputDims * arNum * sizeof(T2);
@@ -538,8 +542,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::CopyOutTrans(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans2(
-    int32_t alignInt32, uint64_t arNum, LocalTensor<int32_t>& dstUbInt32)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans2(int32_t alignInt32, uint64_t arNum,
+                                                                         LocalTensor<int32_t>& dstUbInt32)
 {
     uint16_t repeatTimes = CeilDivision(alignInt32 * tilingData_->inputDims, VF_LEN_INT64);
     uint16_t repeatTimes1 = CeilDivision(arNum, VF_LEN_INT32);
@@ -566,12 +570,12 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans2(
         Duplicate(qmulReg, m0);
         for (uint16_t j = 0; j < repeatTimes1; j++) {
             preg = UpdateMask<uint32_t>(sreg);
-            AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(j, vfLenInt32);
-            DataCopy(srcReg, dstInt64Ptr, offset);
+            AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<uint32_t>(j, vfLenInt32);
+            AscendC::Reg::LoadAlign(srcReg, dstInt64Ptr, offset);
 
             ComputeOutIds(dst0, dst1, srcReg, qmulReg, k0, shape0, subReg, offset, dstInt32Ptr, preg);
 
-            DataCopy(dstInt32Ptr2, subReg, offset, preg);
+            AscendC::Reg::StoreAlign(dstInt32Ptr2, subReg, offset, preg);
         }
         if constexpr (IsSameType<T2, int64_t>::value) {
             mem_bar(VST_VLD);
@@ -581,8 +585,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans2(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans3(
-    int32_t alignInt32, uint64_t arNum, LocalTensor<int32_t>& dstUbInt32)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans3(int32_t alignInt32, uint64_t arNum,
+                                                                         LocalTensor<int32_t>& dstUbInt32)
 {
     uint16_t repeatTimes = CeilDivision(alignInt32 * tilingData_->inputDims, VF_LEN_INT64);
     uint16_t repeatTimes1 = CeilDivision(arNum, VF_LEN_INT32);
@@ -610,14 +614,14 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans3(
         Duplicate(q1mulReg, m1);
         for (uint16_t j = 0; j < repeatTimes1; j++) {
             preg = UpdateMask<uint32_t>(sreg);
-            AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(j, vfLenInt32);
-            DataCopy(srcReg, dstInt64Ptr, offset);
+            AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<uint32_t>(j, vfLenInt32);
+            AscendC::Reg::LoadAlign(srcReg, dstInt64Ptr, offset);
 
             ComputeOutIds(dst0, dst1, srcReg, q1mulReg, k1, shape1, subReg, offset, dstInt32Ptr, preg);
 
             ComputeOutIds(dst0, dst1, subReg, qmulReg, k0, shape0, srcReg, offset, dstInt32Ptr2, preg);
 
-            DataCopy(dstInt32Ptr3, srcReg, offset, preg);
+            AscendC::Reg::StoreAlign(dstInt32Ptr3, srcReg, offset, preg);
         }
         if constexpr (IsSameType<T2, int64_t>::value) {
             mem_bar(VST_VLD);
@@ -627,8 +631,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans3(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans4(
-    int32_t alignInt32, uint64_t arNum, LocalTensor<int32_t>& dstUbInt32)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans4(int32_t alignInt32, uint64_t arNum,
+                                                                         LocalTensor<int32_t>& dstUbInt32)
 {
     uint16_t repeatTimes = CeilDivision(alignInt32 * tilingData_->inputDims, VF_LEN_INT64);
     uint16_t repeatTimes1 = CeilDivision(arNum, VF_LEN_INT32);
@@ -661,15 +665,15 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans4(
         Duplicate(q2mulReg, m2);
         for (uint16_t j = 0; j < repeatTimes1; j++) {
             preg = UpdateMask<uint32_t>(sreg);
-            AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(j, vfLenInt32);
-            DataCopy(srcReg, dstInt64Ptr, offset);
+            AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<uint32_t>(j, vfLenInt32);
+            AscendC::Reg::LoadAlign(srcReg, dstInt64Ptr, offset);
 
             ComputeOutIds(dst0, dst1, srcReg, q2mulReg, k2, shape2, subReg, offset, dstInt32Ptr, preg);
 
             ComputeOutIds(dst0, dst1, subReg, q1mulReg, k1, shape1, srcReg, offset, dstInt32Ptr2, preg);
             ComputeOutIds(dst0, dst1, srcReg, qmulReg, k0, shape0, subReg, offset, dstInt32Ptr3, preg);
 
-            DataCopy(dstInt32Ptr4, subReg, offset, preg);
+            AscendC::Reg::StoreAlign(dstInt32Ptr4, subReg, offset, preg);
         }
         if constexpr (IsSameType<T2, int64_t>::value) {
             mem_bar(VST_VLD);
@@ -679,8 +683,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::NoTrans4(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut2(
-    int32_t alignInt32, uint64_t arNum, LocalTensor<int32_t>& dstUbInt32)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut2(int32_t alignInt32, uint64_t arNum,
+                                                                                 LocalTensor<int32_t>& dstUbInt32)
 {
     uint16_t repeatTimes = CeilDivision(alignInt32 * tilingData_->inputDims, VF_LEN_INT64);
     int32_t vfLenInt32 = VF_LEN_INT32;
@@ -709,26 +713,26 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut2
         Duplicate(qmulReg, m0);
         for (uint16_t j = 0; j < repeatTimes1; j++) {
             preg = UpdateMask<uint32_t>(sreg);
-            AscendC::MicroAPI::AddrReg srcOffset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(j, vfLenInt32);
-            DataCopy(srcReg, dstInt64Ptr, srcOffset);
+            AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint32_t>(j, vfLenInt32);
+            AscendC::Reg::LoadAlign(srcReg, dstInt64Ptr, srcOffset);
 
             ComputeOutIdsTrans24(dst0, dst1, srcReg, qmulReg, preg, shape0, k0, subReg);
 
             Interleave(dst0, srcReg, dst1, subReg);
-            AscendC::MicroAPI::AddrReg dstOffset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(j, 128);
-            DataCopy(dstInt32Ptr, dst0, dstOffset, preg);
-            DataCopy(dstInt32Ptr2, srcReg, dstOffset, preg);
+            AscendC::Reg::AddrReg dstOffset = AscendC::Reg::CreateAddrReg<uint32_t>(j, 128);
+            AscendC::Reg::StoreAlign(dstInt32Ptr, dst0, dstOffset, preg);
+            AscendC::Reg::StoreAlign(dstInt32Ptr2, srcReg, dstOffset, preg);
         }
         if (tail != 0) {
             preg1 = UpdateMask<uint32_t>(sreg1);
             preg2 = UpdateMask<uint32_t>(sreg2);
             preg3 = UpdateMask<uint32_t>(sreg3);
-            DataCopy(srcReg, dstInt64Ptr + repeatTimes1 * 64);
+            AscendC::Reg::LoadAlign(srcReg, dstInt64Ptr + repeatTimes1 * 64);
             ComputeOutIdsTrans24(dst0, dst1, srcReg, qmulReg, preg1, shape0, k0, subReg);
 
             Interleave(dst0, srcReg, dst1, subReg);
-            DataCopy(dstInt32Ptr + 128 * repeatTimes1, dst0, preg2);
-            DataCopy(dstInt32Ptr + 128 * repeatTimes1 + vfLenInt32, srcReg, preg3);
+            AscendC::Reg::StoreAlign(dstInt32Ptr + 128 * repeatTimes1, dst0, preg2);
+            AscendC::Reg::StoreAlign(dstInt32Ptr + 128 * repeatTimes1 + vfLenInt32, srcReg, preg3);
         }
         if constexpr (IsSameType<T2, int64_t>::value) {
             mem_bar(VST_VLD);
@@ -738,8 +742,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut2
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut3(
-    int32_t alignInt32, uint64_t arNum, LocalTensor<int32_t>& dstUbInt32)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut3(int32_t alignInt32, uint64_t arNum,
+                                                                                 LocalTensor<int32_t>& dstUbInt32)
 {
     uint16_t repeatTimes = CeilDivision(alignInt32 * tilingData_->inputDims, VF_LEN_INT64);
     uint16_t repeatTimes1 = CeilDivision(arNum, VF_LEN_INT32);
@@ -767,14 +771,14 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut3
         Arange(transReg, 0);
         for (uint16_t j = 0; j < repeatTimes1; j++) {
             preg = UpdateMask<uint32_t>(sreg);
-            AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(j, vfLenInt32);
-            DataCopy(srcReg, dstInt64Ptr, offset);
+            AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<uint32_t>(j, vfLenInt32);
+            AscendC::Reg::LoadAlign(srcReg, dstInt64Ptr, offset);
             Muls(transReg2, transReg, 3, preg);
             ComputeOutIdsTrans(dst0, dst1, srcReg, q1mulReg, subReg, transReg2, dstInt32Ptr, k1, shape1, preg);
             ComputeOutIdsTrans1(dst0, dst1, subReg, qmulReg, transReg2, transReg1, dstInt32Ptr, k0, shape0, 1, preg);
             Adds(transReg8, transReg2, (int32_t)2, preg);
             Adds(transReg, transReg, vfLenInt32, preg);
-            DataCopyScatter(dstInt32Ptr, subReg, (RegTensor<uint32_t>&)transReg8, preg);
+            AscendC::Reg::Scatter(dstInt32Ptr, subReg, (RegTensor<uint32_t>&)transReg8, preg);
         }
         if constexpr (IsSameType<T2, int64_t>::value) {
             mem_bar(VST_VLD);
@@ -784,8 +788,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut3
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut4(
-    int32_t alignInt32, uint64_t arNum, LocalTensor<int32_t>& dstUbInt32)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut4(int32_t alignInt32, uint64_t arNum,
+                                                                                 LocalTensor<int32_t>& dstUbInt32)
 {
     uint16_t repeatTimes = CeilDivision(alignInt32 * tilingData_->inputDims, VF_LEN_INT64);
     int32_t vfLenInt32 = VF_LEN_INT32;
@@ -851,8 +855,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut4
         Duplicate(q2mulReg, m2);
         for (uint16_t j = 0; j < repeatTimes1; j++) {
             preg = UpdateMask<uint32_t>(sreg);
-            AscendC::MicroAPI::AddrReg srcOffset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(j, vfLenInt32);
-            DataCopy(srcReg, dstInt64Ptr, srcOffset);
+            AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<uint32_t>(j, vfLenInt32);
+            AscendC::Reg::LoadAlign(srcReg, dstInt64Ptr, srcOffset);
             ComputeOutIdsTrans24(dst0, dst1, srcReg, q2mulReg, preg, shape2, k2, subReg);
 
             ComputeOutIdsTrans24(dst0, srcReg, subReg, q1mulReg, preg, shape1, k1, sub2Reg);
@@ -864,15 +868,15 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut4
 
             Interleave(dst1, subReg, trans1Reg, trans3Reg);
             Interleave(sub2Reg, sub3Reg, dst0, trans4Reg);
-            AscendC::MicroAPI::AddrReg dstOffset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(j, vfLenInt32 * 4);
-            DataCopy(dstInt32Ptr, dst1, dstOffset, preg);
-            DataCopy(dstInt32Ptr2, subReg, dstOffset, preg);
-            DataCopy(dstInt32Ptr3, sub2Reg, dstOffset, preg);
-            DataCopy(dstInt32Ptr4, sub3Reg, dstOffset, preg);
+            AscendC::Reg::AddrReg dstOffset = AscendC::Reg::CreateAddrReg<uint32_t>(j, vfLenInt32 * 4);
+            AscendC::Reg::StoreAlign(dstInt32Ptr, dst1, dstOffset, preg);
+            AscendC::Reg::StoreAlign(dstInt32Ptr2, subReg, dstOffset, preg);
+            AscendC::Reg::StoreAlign(dstInt32Ptr3, sub2Reg, dstOffset, preg);
+            AscendC::Reg::StoreAlign(dstInt32Ptr4, sub3Reg, dstOffset, preg);
         }
         if (tail != 0) {
             preg1 = UpdateMask<uint32_t>(sreg1);
-            DataCopy(srcReg, dstInt64Ptr + repeatTimes1 * vfLenInt32);
+            AscendC::Reg::LoadAlign(srcReg, dstInt64Ptr + repeatTimes1 * vfLenInt32);
             ComputeOutIdsTrans24(dst0, dst1, srcReg, q2mulReg, preg1, shape2, k2, subReg);
 
             ComputeOutIdsTrans24(dst0, srcReg, subReg, q1mulReg, preg1, shape1, k1, sub2Reg);
@@ -888,10 +892,10 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut4
             preg3 = UpdateMask<uint32_t>(sreg3);
             preg4 = UpdateMask<uint32_t>(sreg4);
             preg5 = UpdateMask<uint32_t>(sreg5);
-            DataCopy(dstInt32Ptr + vfLenInt32 * 4 * repeatTimes1, dst1, preg2);
-            DataCopy(dstInt32Ptr + vfLenInt32 * 4 * repeatTimes1 + vfLenInt32, subReg, preg3);
-            DataCopy(dstInt32Ptr + vfLenInt32 * 4 * repeatTimes1 + vfLenInt32 * 2, sub2Reg, preg4);
-            DataCopy(dstInt32Ptr + vfLenInt32 * 4 * repeatTimes1 + vfLenInt32 * 3, sub3Reg, preg5);
+            AscendC::Reg::StoreAlign(dstInt32Ptr + vfLenInt32 * 4 * repeatTimes1, dst1, preg2);
+            AscendC::Reg::StoreAlign(dstInt32Ptr + vfLenInt32 * 4 * repeatTimes1 + vfLenInt32, subReg, preg3);
+            AscendC::Reg::StoreAlign(dstInt32Ptr + vfLenInt32 * 4 * repeatTimes1 + vfLenInt32 * 2, sub2Reg, preg4);
+            AscendC::Reg::StoreAlign(dstInt32Ptr + vfLenInt32 * 4 * repeatTimes1 + vfLenInt32 * 3, sub3Reg, preg5);
         }
         if constexpr (IsSameType<T2, int64_t>::value) {
             mem_bar(VST_VLD);
@@ -901,8 +905,9 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::TransComputeOut4
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOut2(
-    uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOut2(uint64_t arNum, uint64_t loopGm,
+                                                                           LocalTensor<int32_t>& dstUbInt32,
+                                                                           LocalTensor<T2>& xUbSize)
 {
     if (!tilingData_->needTranspose) {
         ComputOutNo2(arNum, loopGm, dstUbInt32, xUbSize);
@@ -921,8 +926,9 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOut2(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOut3(
-    uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOut3(uint64_t arNum, uint64_t loopGm,
+                                                                           LocalTensor<int32_t>& dstUbInt32,
+                                                                           LocalTensor<T2>& xUbSize)
 {
     if (!tilingData_->needTranspose) {
         ComputOutNo3(arNum, loopGm, dstUbInt32, xUbSize);
@@ -941,8 +947,9 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOut3(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOut4(
-    uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOut4(uint64_t arNum, uint64_t loopGm,
+                                                                           LocalTensor<int32_t>& dstUbInt32,
+                                                                           LocalTensor<T2>& xUbSize)
 {
     if (!tilingData_->needTranspose) {
         ComputOutNo4(arNum, loopGm, dstUbInt32, xUbSize);
@@ -961,8 +968,9 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOut4(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOutNo2(
-    uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOutNo2(uint64_t arNum, uint64_t loopGm,
+                                                                             LocalTensor<int32_t>& dstUbInt32,
+                                                                             LocalTensor<T2>& xUbSize)
 {
     if (arNum > 0) {
         int32_t alignInt32 = ((arNum + 8 - 1) / 8) * 8;
@@ -977,8 +985,9 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOutNo2(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOutNo3(
-    uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOutNo3(uint64_t arNum, uint64_t loopGm,
+                                                                             LocalTensor<int32_t>& dstUbInt32,
+                                                                             LocalTensor<T2>& xUbSize)
 {
     if (arNum > 0) {
         int32_t alignInt32 = ((arNum + 8 - 1) / 8) * 8;
@@ -993,8 +1002,9 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOutNo3(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOutNo4(
-    uint64_t arNum, uint64_t loopGm, LocalTensor<int32_t>& dstUbInt32, LocalTensor<T2>& xUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOutNo4(uint64_t arNum, uint64_t loopGm,
+                                                                             LocalTensor<int32_t>& dstUbInt32,
+                                                                             LocalTensor<T2>& xUbSize)
 {
     if (arNum > 0) {
         int32_t alignInt32 = ((arNum + 8 - 1) / 8) * 8;
@@ -1009,8 +1019,9 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputOutNo4(
 }
 
 template <typename T1, typename T2, int TILING_KEY>
-__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputeBefore(
-    uint64_t& loopGm, int32_t loopCore, int32_t beforeNumOut, LocalTensor<uint32_t>& maskUbSize)
+__aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::ComputeBefore(uint64_t& loopGm, int32_t loopCore,
+                                                                              int32_t beforeNumOut,
+                                                                              LocalTensor<uint32_t>& maskUbSize)
 {
     LocalTensor<T2> dstUbInt64 = inQueX_.AllocTensor<T2>();
     inQueX_.EnQue<QuePosition::VECIN, QuePosition::VECCALC>(dstUbInt64);
@@ -1038,8 +1049,8 @@ __aicore__ inline void NonZeroFullLoadBase<T1, T2, TILING_KEY>::BaseProcess()
     LocalTensor<uint32_t> addUbSize = addUb_.template Get<uint32_t>();
     LocalTensor<uint32_t> maskUbSize = maskUb_.template Get<uint32_t>();
     VfCleanUb(addUbSize);
-    CopyInBefore(
-        tilingData_->loopNumPerCore, tilingData_->ubFactorNum, tilingData_->loopTailPerCore, addUbSize, maskUbSize);
+    CopyInBefore(tilingData_->loopNumPerCore, tilingData_->ubFactorNum, tilingData_->loopTailPerCore, addUbSize,
+                 maskUbSize);
     uint64_t loopGm = 0;
     for (int32_t loopCore = 0; loopCore < tilingData_->loopNumO; loopCore++) {
         ComputeBefore(loopGm, loopCore, tilingData_->beforeNumO, maskUbSize);

@@ -12,11 +12,11 @@
  * \file foreach_non_finite_check_and_unscale_def.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
-class ForeachNonFiniteCheckAndUnscale : public OpDef
-{
+class ForeachNonFiniteCheckAndUnscale : public OpDef {
 public:
     explicit ForeachNonFiniteCheckAndUnscale(const char* name) : OpDef(name)
     {
@@ -70,9 +70,11 @@ public:
         config_910d.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_non_finite_check_and_unscale_apt");
-        this->AICore().AddConfig("ascend950", config_910d);
+            .DynamicShapeSupportFlag(true);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, config_910d);
+
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, config_910d);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, config_910d);
     }
 
 private:

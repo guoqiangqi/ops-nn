@@ -16,105 +16,24 @@
 #ifndef CONV_ITERATE_IMPL_H
 #define CONV_ITERATE_IMPL_H
 
-#include "conv_config.h"
-#include "conv_framework_util.h"
-#include "conv_iterate_base_impl.h"
-#include "conv_iterate_hw_mode_impl.h"
-#include "conv_iterate_m_mode_impl.h"
-#include "conv_util.h"
-#if defined(FORMAT_X) && (FORMAT_X == FORMAT_NCDHW || FORMAT_X == FORMAT_NDHWC)
-#include "../../conv3d_v2/arch35/conv3d_v2_dequant_impl.h"
-#endif
+#include "conv_iterate_impl_declare.h"
 
 namespace ConvFunc {
 using namespace AscendC;
 using namespace conv;
 
-CONV_DECLARE_REG_IMPL(Iterate);
 CONV_DECLARE_REG_IMPL(PreFusionProcess);
-
-template <class Intf, uint32_t ImplType>
-struct Iterate {
-    template <bool sync = true>
-    static __aicore__ inline bool call(Intf *self, bool enPartialSum = false, bool *updateL1Flag = nullptr)
-    {
-        if ASCEND_IS_AIC_CONV {
-            if constexpr (Intf::preFusionFlag) {
- 	            self->ctx.updateL1Flag = false;
- 	        }
-            if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-                bool ret = IterateImplMMode(self, enPartialSum);
-                if constexpr (Intf::preFusionFlag) {
-                    if (updateL1Flag != nullptr) {
-                        *updateL1Flag = self->ctx.updateL1Flag;
-                    }
-                }
-                return ret;
-            } else {
-                return IterateImplHWMode(self, enPartialSum);
-            }
-        }
-        if ASCEND_IS_AIV_CONV {
-            if constexpr (Intf::groupOptPreloadFlag) {
-                return OptGroupPreloadVecImpl<Intf>(self);
-            }else if constexpr (Intf::groupOptNDFlag) {
-                return OptGroupVecImpl<Intf>(self);
-            } else if constexpr (Intf::c04NDFlag) {
-                return self->ctx.c04ProcessTools.C04VecImpl(self);
-            } else if constexpr (Intf::weightUbTrans) {
-                return self->ctx.weightUbProcessTools.WeightUbTransVecImpl(self);
-            } else if constexpr (Intf::isDmaFlag) {
-                return self->ctx.dmaProcessTools.DmaVecImpl(self);
-            } else if constexpr (Intf::isDeQuantFlag) {
-#if defined(FORMAT_X) && (FORMAT_X == FORMAT_NCDHW || FORMAT_X == FORMAT_NDHWC)
-                return Conv3dFunc::DeQuantVecImpl<Intf>(self);
-#endif
-            }
-        }
-        return false;
-    }
-
-    static __aicore__ inline bool IterateImplHWMode(Intf* self, bool enPartialSum);
-    static __aicore__ inline bool IterateImplMMode(Intf* self, bool enPartialSum);
-    static __aicore__ inline void IterateK(Intf* self);
-    static __aicore__ inline void IterateBiasScale(Intf* self);
-    static __aicore__ inline void SetInitialMmadParams(Intf* self, MmadParams &mmadParams, const uint64_t &currentKL0);
-    static __aicore__ inline void SetFinalMmadParams(Intf* self, MmadParams &mmadParams, const uint64_t &currentKL0);
-    static __aicore__ inline void ReduceK(Intf* self, MmadParams &mmadParams);
-    static __aicore__ inline void ReduceOneK(Intf* self, MmadParams &mmadParams);
-    static __aicore__ inline void ReduceKPreloadFmapIter(
-        Intf* self, TempIters& tempIters, bool updateIterByFmapTag, const uint64_t& kIter, const uint64_t& multiKAL1);
-    static __aicore__ inline void ReduceKPreloadWeightIter(
-        Intf* self, TempIters& tempIters, bool updateIterByFmapTag, const uint64_t& kIter, const uint64_t& multiKBL1);
-    static __aicore__ inline void ReduceKPreloadFmapIter(
-        Intf* self, TempIters& tempIters, bool updateIterByFmapTag, bool ddr2l0LoopKExactDivideMultiKAL1,
-        const uint64_t& kIter, const uint64_t& multiKAL1);
-    static __aicore__ inline void ReduceKPreloadWeightIter(
-        Intf* self, TempIters& tempIters, bool updateIterByFmapTag, bool ddr2l0LoopKExactDivideMultiKBL1,
-        const uint64_t& kIter, const uint64_t& multiKBL1);
-    static __aicore__ inline void ReduceKPreload(Intf* self, MmadParams &mmadParams);
-    static __aicore__ inline void ReduceKFmapPreload(Intf* self, MmadParams &mmadParams);
-    static __aicore__ inline void ReduceGroupOptFmapPreload(Intf *self, MmadParams &mmadParams);
-    static __aicore__ inline void UpdateNextGroupOptIters(Intf *self, TempIters& tempIters);
-    static __aicore__ inline void ReduceKPreloadWithWeightFullloadL0(Intf* self, MmadParams &mmadParams);
-    static __aicore__ inline bool UpdateItersByFmap(
-        Intf* self, TempIters& tempIters, bool updateIterByFmapTag, const uint64_t& kIter, const uint64_t& multiKAL1);
-    static __aicore__ inline bool UpdateItersByWeight(
-        Intf* self, TempIters& tempIters, bool updateIterByFmapTag, const uint64_t& kIter, const uint64_t& multiKBL1);
-    static __aicore__ inline bool UpdateCommonIters(Intf* self, TempIters& tempIters);
-    static __aicore__ inline void ConfigUpdateL1Flag(Intf* self);
-};
 
 template <class Intf, uint32_t ImplType>
 struct PreFusionProcess {
     template <bool sync = true>
-    static __aicore__ inline void call(Intf *self, uint64_t& aL1Offset, AscendC::TEventID& eventIdMte3ToMte1,
-                                    AscendC::TEventID& eventIdMte1ToMte3)
+    static __aicore__ inline void call(Intf* self, uint64_t& aL1Offset, AscendC::TEventID& eventIdMte3ToMte1,
+                                       AscendC::TEventID& eventIdMte1ToMte3)
     {
         if constexpr (!Intf::preFusionFlag) {
             return;
         }
-        if ((self->ctx.convTilingData->convApiTiling.pBufferFlag & AL1_DB_IDX) >> AL1_DB_OFFSET) {
+        if ((self->ctx.convTilingData->pBufferFlag & AL1_DB_IDX) >> AL1_DB_OFFSET) {
             if (!self->ctx.al1PingPongFlag) {
                 eventIdMte3ToMte1 = self->ctx.eventIdMte3ToMte1Ping;
                 eventIdMte1ToMte3 = self->ctx.eventIdMte1ToMte3Ping;
@@ -122,7 +41,7 @@ struct PreFusionProcess {
                 eventIdMte3ToMte1 = self->ctx.eventIdMte3ToMte1Pong;
                 eventIdMte1ToMte3 = self->ctx.eventIdMte1ToMte3Pong;
             }
-            aL1Offset = self->ctx.al1PingPongFlag * self->ctx.convTilingData->convApiTiling.aL1SpaceSize;
+            aL1Offset = self->ctx.al1PingPongFlag * self->ctx.convTilingData->aL1SpaceSize;
         } else {
             eventIdMte3ToMte1 = self->ctx.eventIdMte3ToMte1Ping;
             eventIdMte1ToMte3 = self->ctx.eventIdMte1ToMte3Ping;
@@ -134,7 +53,49 @@ struct PreFusionProcess {
 };
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf *self, MmadParams &mmadParams)
+template <bool sync>
+__aicore__ bool Iterate<Intf, ImplType>::call(Intf* self, bool enPartialSum, bool* updateL1Flag)
+{
+    if ASCEND_IS_AIC_CONV {
+        if constexpr (Intf::preFusionFlag) {
+            self->ctx.updateL1Flag = false;
+        }
+        if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
+            bool ret = IterateImplMMode(self, enPartialSum);
+            if constexpr (Intf::preFusionFlag) {
+                if (updateL1Flag != nullptr) {
+                    *updateL1Flag = self->ctx.updateL1Flag;
+                }
+            }
+            return ret;
+        } else {
+            return IterateImplHWMode(self, enPartialSum);
+        }
+    }
+    if ASCEND_IS_AIV_CONV {
+        if constexpr (Intf::groupOptPreloadFlag) {
+            return OptGroupPreloadVecImpl<Intf>(self);
+        } else if constexpr (Intf::groupOptNDFlag) {
+            return OptGroupVecImpl<Intf>(self);
+        } else if constexpr (Intf::c04NDFlag) {
+            return self->ctx.c04ProcessTools.C04VecImpl(self);
+        } else if constexpr (Intf::weight5HDFlag) {
+            return self->ctx.weight5HDProcessTools.Weight5HDVecImpl(self);
+        } else if constexpr (Intf::weightUbTrans) {
+            return self->ctx.weightUbProcessTools.WeightUbTransVecImpl(self);
+        } else if constexpr (Intf::isDmaFlag) {
+            return self->ctx.dmaProcessTools.DmaVecImpl(self);
+        } else if constexpr (Intf::isDeQuantFlag) {
+#if defined(FORMAT_X) && (FORMAT_X == FORMAT_NCDHW || FORMAT_X == FORMAT_NDHWC)
+            return Conv3dFunc::DeQuantVecImpl<Intf>(self);
+#endif
+        }
+    }
+    return false;
+}
+
+template <class Intf, uint32_t ImplType>
+__aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf* self, MmadParams& mmadParams)
 {
     if (unlikely(self->ctx.loadAL1Flag)) {
         LoadAL1Module<Intf>(self, 0);
@@ -175,26 +136,26 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf *self, MmadParams &mmad
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ bool Iterate<Intf, ImplType>::UpdateCommonIters(Intf *self, TempIters& tempIters)
+__aicore__ bool Iterate<Intf, ImplType>::UpdateCommonIters(Intf* self, TempIters& tempIters)
 {
-    if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
-        Intf::iterateMFirstFlag) {
-        return UpdateCommonItersMModeMFirst<Intf>(self, tempIters);
-    } else if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
-        Intf::iterateNFirstFlag) {
-        return UpdateCommonItersMModeNFirst<Intf>(self, tempIters);
-    } else if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE) &&
-        Intf::iterateMFirstFlag) {
-        return UpdateCommonItersHWModeMFirst<Intf>(self, tempIters);
-    } else if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE) &&
-        Intf::iterateNFirstFlag) {
-        return UpdateCommonItersHWModeNFirst<Intf>(self, tempIters);
+    if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
+        if (self->iterateMFirstRT) {
+            return UpdateCommonItersMModeMFirst<Intf>(self, tempIters);
+        } else {
+            return UpdateCommonItersMModeNFirst<Intf>(self, tempIters);
+        }
+    } else if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE)) {
+        if (self->iterateMFirstRT) {
+            return UpdateCommonItersHWModeMFirst<Intf>(self, tempIters);
+        } else {
+            return UpdateCommonItersHWModeNFirst<Intf>(self, tempIters);
+        }
     }
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ bool Iterate<Intf, ImplType>::UpdateItersByFmap(
-    Intf* self, TempIters& tempIters, bool updateIterByFmapTag, const uint64_t& kIter, const uint64_t& multiKAL1)
+__aicore__ bool Iterate<Intf, ImplType>::UpdateItersByFmap(Intf* self, TempIters& tempIters, bool updateIterByFmapTag,
+                                                           const uint64_t& kIter, const uint64_t& multiKAL1)
 {
     if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE)) {
         tempIters.woAL1Iter = self->ctx.woAL1Iter;
@@ -219,8 +180,8 @@ __aicore__ bool Iterate<Intf, ImplType>::UpdateItersByFmap(
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ bool Iterate<Intf, ImplType>::UpdateItersByWeight(
-    Intf* self, TempIters& tempIters, bool updateIterByFmapTag, const uint64_t& kIter, const uint64_t& multiKBL1)
+__aicore__ bool Iterate<Intf, ImplType>::UpdateItersByWeight(Intf* self, TempIters& tempIters, bool updateIterByFmapTag,
+                                                             const uint64_t& kIter, const uint64_t& multiKBL1)
 {
     tempIters.nBL1Iter = self->ctx.nBL1Iter;
     self->ctx.kBL1Iter = kIter / multiKBL1 + 1;
@@ -239,8 +200,9 @@ __aicore__ bool Iterate<Intf, ImplType>::UpdateItersByWeight(
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(
-    Intf* self, TempIters& tempIters, bool updateIterByFmapTag, const uint64_t& kIter, const uint64_t& multiKAL1)
+__aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(Intf* self, TempIters& tempIters,
+                                                                bool updateIterByFmapTag, const uint64_t& kIter,
+                                                                const uint64_t& multiKAL1)
 {
     if (self->ctx.loadAL1Flag || !self->ctx.kAL1fullload) {
         if (kIter % multiKAL1 == 0 && kIter < self->ctx.lastLoopKAL1StartPos) {
@@ -251,10 +213,8 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(
                 LoadAL1BaseModule<Intf>(self, tempIters);
             }
         }
-        if ((self->ctx.ddr2l0LoopK % multiKAL1 == 0 &&
-            kIter == self->ctx.lastLoopKAL1StartPos) ||
-            (self->ctx.ddr2l0LoopK % multiKAL1 != 0 &&
-            kIter == self->ctx.lastLoopKAL1StartPosTail)) {
+        if ((self->ctx.ddr2l0LoopK % multiKAL1 == 0 && kIter == self->ctx.lastLoopKAL1StartPos) ||
+            (self->ctx.ddr2l0LoopK % multiKAL1 != 0 && kIter == self->ctx.lastLoopKAL1StartPosTail)) {
             self->ctx.queueAL1.FreeTensor(self->ctx.al1); // last iter of multiKAL1 only Free AL1 Tensor
         }
         if (kIter % multiKAL1 == 0) {
@@ -265,9 +225,10 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(
-    Intf* self, TempIters& tempIters, bool updateIterByFmapTag, bool ddr2l0LoopKExactDivideMultiKAL1,
-    const uint64_t& kIter, const uint64_t& multiKAL1)
+__aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(Intf* self, TempIters& tempIters,
+                                                                bool updateIterByFmapTag,
+                                                                bool ddr2l0LoopKExactDivideMultiKAL1,
+                                                                const uint64_t& kIter, const uint64_t& multiKAL1)
 {
     if (self->ctx.loadAL1Flag || !self->ctx.kAL1fullload) {
         if (kIter % multiKAL1 == 0 && kIter < self->ctx.lastLoopKAL1StartPos) {
@@ -278,16 +239,14 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(
                 LoadAL1BaseModule<Intf>(self, tempIters);
             }
         }
-        
+
         // 使用预先计算的条件
-        const bool condition1 = ddr2l0LoopKExactDivideMultiKAL1 &&
-                               (kIter == self->ctx.lastLoopKAL1StartPos);
-        const bool condition2 = !ddr2l0LoopKExactDivideMultiKAL1 &&
-                               (kIter == self->ctx.lastLoopKAL1StartPosTail);
+        const bool condition1 = ddr2l0LoopKExactDivideMultiKAL1 && (kIter == self->ctx.lastLoopKAL1StartPos);
+        const bool condition2 = !ddr2l0LoopKExactDivideMultiKAL1 && (kIter == self->ctx.lastLoopKAL1StartPosTail);
         if (condition1 || condition2) {
             self->ctx.queueAL1.FreeTensor(self->ctx.al1); // last iter of multiKAL1 only Free AL1 Tensor
         }
-        
+
         if (kIter % multiKAL1 == 0) {
             self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
             self->ctx.loadAL0Flag = true;
@@ -296,8 +255,9 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadFmapIter(
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(
-    Intf* self, TempIters& tempIters, bool updateIterByFmapTag, const uint64_t& kIter, const uint64_t& multiKBL1)
+__aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(Intf* self, TempIters& tempIters,
+                                                                  bool updateIterByFmapTag, const uint64_t& kIter,
+                                                                  const uint64_t& multiKBL1)
 {
     if (self->ctx.loadBL1Flag || !self->ctx.kBL1fullload) {
         if (kIter % multiKBL1 == 0 && kIter < self->ctx.lastLoopKBL1StartPos) {
@@ -308,10 +268,8 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(
                 LoadBL1BaseModule<Intf>(self, tempIters);
             }
         }
-        if ((self->ctx.ddr2l0LoopK % multiKBL1 == 0 &&
-            kIter == self->ctx.lastLoopKBL1StartPos) ||
-            (self->ctx.ddr2l0LoopK % multiKBL1 != 0 &&
-            kIter == self->ctx.lastLoopKBL1StartPosTail)) {
+        if ((self->ctx.ddr2l0LoopK % multiKBL1 == 0 && kIter == self->ctx.lastLoopKBL1StartPos) ||
+            (self->ctx.ddr2l0LoopK % multiKBL1 != 0 && kIter == self->ctx.lastLoopKBL1StartPosTail)) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1); // last iter of multiKBL1 only Free BL1 Tensor
         }
         if (kIter % multiKBL1 == 0) {
@@ -322,9 +280,10 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(
-    Intf* self, TempIters& tempIters, bool updateIterByFmapTag, bool ddr2l0LoopKExactDivideMultiKBL1,
-    const uint64_t& kIter, const uint64_t& multiKBL1)
+__aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(Intf* self, TempIters& tempIters,
+                                                                  bool updateIterByFmapTag,
+                                                                  bool ddr2l0LoopKExactDivideMultiKBL1,
+                                                                  const uint64_t& kIter, const uint64_t& multiKBL1)
 {
     if (self->ctx.loadBL1Flag || !self->ctx.kBL1fullload) {
         if (kIter % multiKBL1 == 0 && kIter < self->ctx.lastLoopKBL1StartPos) {
@@ -335,16 +294,14 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(
                 LoadBL1BaseModule<Intf>(self, tempIters);
             }
         }
-        
+
         // 使用预先计算的条件
-        const bool condition1 = ddr2l0LoopKExactDivideMultiKBL1 &&
-                               (kIter == self->ctx.lastLoopKBL1StartPos);
-        const bool condition2 = !ddr2l0LoopKExactDivideMultiKBL1 &&
-                               (kIter == self->ctx.lastLoopKBL1StartPosTail);
+        const bool condition1 = ddr2l0LoopKExactDivideMultiKBL1 && (kIter == self->ctx.lastLoopKBL1StartPos);
+        const bool condition2 = !ddr2l0LoopKExactDivideMultiKBL1 && (kIter == self->ctx.lastLoopKBL1StartPosTail);
         if (condition1 || condition2) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1); // last iter of multiKBL1 only Free BL1 Tensor
         }
-        
+
         if (kIter % multiKBL1 == 0) {
             self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
             self->ctx.loadBL0Flag = true;
@@ -353,21 +310,23 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWeightIter(
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::SetInitialMmadParams(Intf *self, MmadParams &mmadParams, const uint64_t &currentKL0)
+__aicore__ void Iterate<Intf, ImplType>::SetInitialMmadParams(Intf* self, MmadParams& mmadParams,
+                                                              const uint64_t& currentKL0)
 {
     mmadParams.k = currentKL0;
     const bool eb = self->ctx.enableBias;
     if constexpr (Intf::isDeQuantFlag) {
         mmadParams.cmatrixInitVal = true;
-        mmadParams.cmatrixSource  = false;
+        mmadParams.cmatrixSource = false;
     } else {
         mmadParams.cmatrixInitVal = !eb;
-        mmadParams.cmatrixSource  = eb;
+        mmadParams.cmatrixSource = eb;
     }
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::SetFinalMmadParams(Intf *self, MmadParams &mmadParams, const uint64_t &currentKL0)
+__aicore__ void Iterate<Intf, ImplType>::SetFinalMmadParams(Intf* self, MmadParams& mmadParams,
+                                                            const uint64_t& currentKL0)
 {
     mmadParams.k = currentKL0;
     if constexpr (!Intf::isInnerBatchFlag && !Intf::isDeQuantFlag) {
@@ -376,10 +335,10 @@ __aicore__ void Iterate<Intf, ImplType>::SetFinalMmadParams(Intf *self, MmadPara
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ReduceKPreload(Intf *self, MmadParams &mmadParams)
+__aicore__ void Iterate<Intf, ImplType>::ReduceKPreload(Intf* self, MmadParams& mmadParams)
 {
     // updateIterByFmapTag is true means fm update; false means weight update
-    bool updateIterByFmapTag = self->ctx.convTilingData->convApiTiling.kAL1 > self->ctx.convTilingData->convApiTiling.kBL1;
+    bool updateIterByFmapTag = self->ctx.convTilingData->kAL1 > self->ctx.convTilingData->kBL1;
     if (self->ctx.kAL1fullload && !self->ctx.kBL1fullload) {
         updateIterByFmapTag = false;
     } else if (!self->ctx.kAL1fullload && self->ctx.kBL1fullload) {
@@ -408,10 +367,10 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreload(Intf *self, MmadParams &
     // state
     TempIters tempIters;
 
-    uint64_t currentKL0 = self->ctx.convTilingData->convApiTiling.kL0;
+    uint64_t currentKL0 = self->ctx.convTilingData->kL0;
     uint64_t posK = 0;
     uint64_t KStartPosition = 0;
-    uint64_t kStep = self->ctx.convTilingData->convApiTiling.kStep;
+    uint64_t kStep = self->ctx.convTilingData->kStep;
     uint64_t multiKAL1 = self->ctx.multiKAL1;
     uint64_t multiKBL1 = self->ctx.multiKBL1;
 
@@ -430,23 +389,25 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreload(Intf *self, MmadParams &
 
     if (kIter < maxKInterLoop) {
         ReduceKPreloadFmapIter(self, tempIters, updateIterByFmapTag, ddr2l0LoopKExactDivideMultiKAL1, kIter, multiKAL1);
-        ReduceKPreloadWeightIter(self, tempIters, updateIterByFmapTag, ddr2l0LoopKExactDivideMultiKBL1, kIter, multiKBL1);
+        ReduceKPreloadWeightIter(self, tempIters, updateIterByFmapTag, ddr2l0LoopKExactDivideMultiKBL1, kIter,
+                                 multiKBL1);
         LoadL0Module<Intf>(self, kIter, currentKL0, posK, KStartPosition, kStep, mmadParams);
         kIter++;
 
         mmadParams.cmatrixInitVal = false;
-        mmadParams.cmatrixSource  = false;
+        mmadParams.cmatrixSource = false;
     }
 
     while (kIter < maxKInterLoop) {
         ReduceKPreloadFmapIter(self, tempIters, updateIterByFmapTag, ddr2l0LoopKExactDivideMultiKAL1, kIter, multiKAL1);
-        ReduceKPreloadWeightIter(self, tempIters, updateIterByFmapTag, ddr2l0LoopKExactDivideMultiKBL1, kIter, multiKBL1);
+        ReduceKPreloadWeightIter(self, tempIters, updateIterByFmapTag, ddr2l0LoopKExactDivideMultiKBL1, kIter,
+                                 multiKBL1);
         posK = (kIter % multiKAL1) * currentKL0;
         KStartPosition = (kIter % multiKBL1) * kStep;
         LoadL0Module<Intf>(self, kIter, currentKL0, posK, KStartPosition, kStep, mmadParams);
         kIter++;
     }
-    
+
     posK = (kIter % multiKAL1) * currentKL0;
     if constexpr (Intf::c04Flag) {
         currentKL0 = self->ctx.loadAL0Ins.GetC04KStepTail();
@@ -457,7 +418,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreload(Intf *self, MmadParams &
     }
 
     SetFinalMmadParams(self, mmadParams, currentKL0);
-    
+
     KStartPosition = (kIter % multiKBL1) * kStep;
     kStep = self->ctx.kL0Tail / Intf::k0;
 
@@ -467,10 +428,10 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreload(Intf *self, MmadParams &
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ReduceKFmapPreload(Intf *self, MmadParams &mmadParams)
+__aicore__ void Iterate<Intf, ImplType>::ReduceKFmapPreload(Intf* self, MmadParams& mmadParams)
 {
     // updateIterByFmapTag is true means fm update; false means weight update
-    bool updateIterByFmapTag = self->ctx.convTilingData->convApiTiling.kAL1 > self->ctx.convTilingData->convApiTiling.kBL1;
+    bool updateIterByFmapTag = self->ctx.convTilingData->kAL1 > self->ctx.convTilingData->kBL1;
     if (self->ctx.kAL1fullload && !self->ctx.kBL1fullload) {
         updateIterByFmapTag = false;
     } else if (!self->ctx.kAL1fullload && self->ctx.kBL1fullload) {
@@ -488,10 +449,10 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKFmapPreload(Intf *self, MmadPara
     // state
     TempIters tempIters;
 
-    uint64_t currentKL0 = self->ctx.convTilingData->convApiTiling.kL0;
+    uint64_t currentKL0 = self->ctx.convTilingData->kL0;
     uint64_t posK = 0;
     uint64_t KStartPosition = 0;
-    uint64_t kStep = self->ctx.convTilingData->convApiTiling.kStep;
+    uint64_t kStep = self->ctx.convTilingData->kStep;
     uint64_t multiKAL1 = self->ctx.multiKAL1;
     uint64_t multiKBL1 = self->ctx.multiKBL1;
 
@@ -511,7 +472,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKFmapPreload(Intf *self, MmadPara
         kIter++;
 
         mmadParams.cmatrixInitVal = false;
-        mmadParams.cmatrixSource  = false;
+        mmadParams.cmatrixSource = false;
     }
 
     while (kIter < maxKInterLoop) {
@@ -543,7 +504,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKFmapPreload(Intf *self, MmadPara
     } else {
         currentKL0 = self->ctx.kAL0Tail;
     }
-    
+
     SetFinalMmadParams(self, mmadParams, currentKL0);
 
     KStartPosition = (kIter % multiKBL1) * kStep;
@@ -553,30 +514,30 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKFmapPreload(Intf *self, MmadPara
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWithWeightFullloadL0(Intf *self, MmadParams &mmadParams)
+__aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWithWeightFullloadL0(Intf* self, MmadParams& mmadParams)
 {
     // Currently, MMode is supported. HWMode MFirst will be supported in the future.
     if (self->ctx.loadAL1Flag) {
         if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
             if constexpr (Intf::isNoPad) {
-                self->ctx.loadAl1Ins.SetLoad3dFMatrixNoPad(self->ctx.convTilingData->convApiTiling.orgWi);
+                self->ctx.loadAl1Ins.SetLoad3dFMatrixNoPad(self->ctx.convTilingData->orgWi);
             } else {
-                self->ctx.loadAl1Ins.SetLoad3dFMatrix(self->ctx.convTilingData->convApiTiling.padLeft,
-                                                    self->ctx.convTilingData->convApiTiling.padRight,
-                                                    self->ctx.convTilingData->convApiTiling.orgWi);
+                self->ctx.loadAl1Ins.SetLoad3dFMatrix(self->ctx.convTilingData->padLeft,
+                                                      self->ctx.convTilingData->padRight,
+                                                      self->ctx.convTilingData->orgWi);
             }
         }
         // If the current m direction iterator is not the last one, load the next fmap block to be processed.
         if (self->ctx.mAL1Iter < self->ctx.maxMAL1Iter) {
             self->ctx.al1 = self->ctx.queueAL1.template AllocTensor<typename Intf::FmapT>();
             if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-                self->ctx.loadAl1Ins.LoadAL1(0, self->ctx.mAL1Iter + 1, self->ctx.batchIter);
+                self->ctx.loadAl1Ins.LoadAL1(0, self->ctx.mAL1Iter + 1, self->ctx.batchIter, 0);
             }
             self->ctx.queueAL1.EnQue(self->ctx.al1);
         } else if (self->ctx.batchIter < self->ctx.ddr2l1LoopBatch - 1) {
             self->ctx.al1 = self->ctx.queueAL1.template AllocTensor<typename Intf::FmapT>();
             if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-                self->ctx.loadAl1Ins.LoadAL1(0, 0, self->ctx.batchIter + 1); // load -> pong
+                self->ctx.loadAl1Ins.LoadAL1(0, 0, self->ctx.batchIter + 1, 0);
             }
             self->ctx.queueAL1.EnQue(self->ctx.al1);
         }
@@ -585,10 +546,10 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWithWeightFullloadL0(Intf
     }
     self->ctx.loadAL0Flag = true;
 
-    uint64_t currentKL0 = self->ctx.convTilingData->convApiTiling.kL0;
+    uint64_t currentKL0 = self->ctx.convTilingData->kL0;
     uint64_t posK = 0;
     uint64_t KStartPosition = 0;
-    uint64_t kStep = self->ctx.convTilingData->convApiTiling.kStep;
+    uint64_t kStep = self->ctx.convTilingData->kStep;
     uint64_t multiKAL1 = self->ctx.multiKAL1;
     uint64_t multiKBL1 = self->ctx.multiKBL1;
 
@@ -605,7 +566,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWithWeightFullloadL0(Intf
         kIter++;
 
         mmadParams.cmatrixInitVal = false;
-        mmadParams.cmatrixSource  = false;
+        mmadParams.cmatrixSource = false;
     }
 
     while (kIter < maxKInterLoop) {
@@ -628,18 +589,18 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWithWeightFullloadL0(Intf
 
     KStartPosition = (kIter % multiKBL1) * kStep;
     kStep = self->ctx.kL0Tail / Intf::k0;
-   
+
     LoadL0Module<Intf>(self, kIter, currentKL0, posK, KStartPosition, kStep, mmadParams);
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self, MmadParams &mmadParams)
+__aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, MmadParams& mmadParams)
 {
     // state
-    uint64_t currentKL0 = self->ctx.convTilingData->convApiTiling.kL0;
+    uint64_t currentKL0 = self->ctx.convTilingData->kL0;
     uint64_t posK = 0;
     uint64_t KStartPosition = 0;
-    uint64_t kStep = self->ctx.convTilingData->convApiTiling.kStep;
+    uint64_t kStep = self->ctx.convTilingData->kStep;
     uint64_t multiKAL1 = self->ctx.multiKAL1;
     uint64_t multiKBL1 = self->ctx.multiKBL1;
 
@@ -663,6 +624,9 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self, MmadParams &mmadPar
             LoadBL1Module<Intf>(self, kIter);
             self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
             self->ctx.loadBL0Flag = true;
+            if constexpr (Intf::isL0BFullLoadable) {
+                self->ctx.loadBL0Ins.FullLoadBL0(self->ctx.wholeBl0Tensor[0]);
+            }
         }
     }
 
@@ -672,16 +636,18 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self, MmadParams &mmadPar
         }
         LoadL0Module<Intf>(self, kIter, currentKL0, posK, KStartPosition, kStep, mmadParams);
         kIter++;
-        posK+=currentKL0;
-        KStartPosition+=kStep;
+        posK += currentKL0;
+        KStartPosition += kStep;
 
         mmadParams.cmatrixInitVal = false;
-        mmadParams.cmatrixSource  = false;
+        mmadParams.cmatrixSource = false;
     }
 
     uint64_t loadAkIter = self->ctx.kAL1fullload ? self->ctx.ddr2l0LoopK : multiKAL1;
     uint64_t loadBkIter = self->ctx.kBL1fullload ? self->ctx.ddr2l0LoopK : multiKBL1;
-    if constexpr (Intf::weightUbTrans) { loadBkIter = multiKBL1; }
+    if constexpr (Intf::weightUbTrans) {
+        loadBkIter = multiKBL1;
+    }
 
     while (kIter < maxKInterLoop) {
         if (kIter == loadAkIter) {
@@ -706,14 +672,18 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self, MmadParams &mmadPar
             }
             loadBkIter += multiKBL1;
             self->ctx.loadBL0Flag = true;
+            if constexpr (Intf::isL0BFullLoadable) {
+                self->ctx.loadBL0Ins.FullLoadBL0(self->ctx.wholeBl0Tensor[0]);
+            }
             KStartPosition = 0;
         }
 
-        uint64_t segmentEnd = loadAkIter < loadBkIter ? (loadAkIter < maxKInterLoop ? loadAkIter : maxKInterLoop) : (loadBkIter < maxKInterLoop ? loadBkIter : maxKInterLoop);
+        uint64_t segmentEnd = loadAkIter < loadBkIter ? (loadAkIter < maxKInterLoop ? loadAkIter : maxKInterLoop) :
+                                                        (loadBkIter < maxKInterLoop ? loadBkIter : maxKInterLoop);
         while (kIter < segmentEnd) {
             LoadL0Module<Intf>(self, kIter, currentKL0, posK, KStartPosition, kStep, mmadParams);
-            posK+=currentKL0;
-            KStartPosition+=kStep;
+            posK += currentKL0;
+            KStartPosition += kStep;
             kIter++;
         }
     }
@@ -752,6 +722,9 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self, MmadParams &mmadPar
             self->ctx.bl1 = self->ctx.queueBL1.template DeQue<typename Intf::WeightT>();
         }
         self->ctx.loadBL0Flag = true;
+        if constexpr (Intf::isL0BFullLoadable) {
+            self->ctx.loadBL0Ins.FullLoadBL0(self->ctx.wholeBl0Tensor[0]);
+        }
         KStartPosition = 0;
     }
 
@@ -765,7 +738,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf *self, MmadParams &mmadPar
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::UpdateNextGroupOptIters(Intf *self, TempIters& tempIters)
+__aicore__ void Iterate<Intf, ImplType>::UpdateNextGroupOptIters(Intf* self, TempIters& tempIters)
 {
     tempIters.batchIter = self->ctx.batchIter;
     tempIters.groupOptIter = self->ctx.groupOptIter;
@@ -805,7 +778,7 @@ __aicore__ void Iterate<Intf, ImplType>::UpdateNextGroupOptIters(Intf *self, Tem
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ReduceGroupOptFmapPreload(Intf *self, MmadParams &mmadParams)
+__aicore__ void Iterate<Intf, ImplType>::ReduceGroupOptFmapPreload(Intf* self, MmadParams& mmadParams)
 {
     self->ctx.loadAl1Ins.SetLoad3dFMatrixForOptPreload();
     TempIters tempIters;
@@ -823,13 +796,13 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceGroupOptFmapPreload(Intf *self, M
     }
 
     // state
-    uint64_t currentKL0 = self->ctx.convTilingData->convApiTiling.kL0;
+    uint64_t currentKL0 = self->ctx.convTilingData->kL0;
     uint64_t posK = 0;
     uint64_t KStartPosition = 0;
-    uint64_t kStep = self->ctx.convTilingData->convApiTiling.kStep;
+    uint64_t kStep = self->ctx.convTilingData->kStep;
     uint64_t multiKAL1 = self->ctx.multiKAL1;
     uint64_t multiKBL1 = self->ctx.multiKBL1;
- 
+
     uint64_t kIter = 0;
     uint64_t ddr2l0LoopK = self->ctx.ddr2l0LoopK;
     uint64_t maxKInterLoop = ddr2l0LoopK - 1;
@@ -847,7 +820,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceGroupOptFmapPreload(Intf *self, M
         LoadL0Module<Intf>(self, kIter, currentKL0, posK, KStartPosition, kStep, mmadParams);
         kIter++;
         mmadParams.cmatrixInitVal = false;
-        mmadParams.cmatrixSource  = false;
+        mmadParams.cmatrixSource = false;
     }
 
     uint16_t al0PingPongFlag = 0;
@@ -869,17 +842,22 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceGroupOptFmapPreload(Intf *self, M
     }
 
     SetFinalMmadParams(self, mmadParams, currentKL0);
- 
+
     KStartPosition = (kIter % multiKBL1) * kStep;
     kStep = self->ctx.kL0Tail / Intf::k0;
-   
+
     LoadL0Module<Intf>(self, kIter, currentKL0, posK, KStartPosition, kStep, mmadParams);
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::IterateK(Intf *self)
+__aicore__ void Iterate<Intf, ImplType>::IterateK(Intf* self)
 {
     MmadParams mmadParams;
+#if defined(__DAV_35_FAMILY__)
+    if constexpr (AscendC::IsSameType<typename Intf::FmapT, half>::value) {
+        mmadParams.fixShiftVal = self->ctx.convTilingData->fixedShiftValue;
+    }
+#endif
     SetMNBeforeIterateK<Intf>(self, mmadParams);
     SetFirstBeforeIterateK<Intf>(self);
     if constexpr (!Intf::isDeQuantFlag) {
@@ -889,9 +867,9 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf *self)
     if constexpr (Intf::isInnerBatchFlag || Intf::isDeQuantFlag) {
         self->ctx.cl0 = self->ctx.queueCL0.template AllocTensor<typename Intf::L0cT>();
     } else {
-        if ((self->ctx.convTilingData->convApiTiling.pBufferFlag & 0x04) >> 2) { // cl0 db
-            self->ctx.cl0 =
-                self->ctx.wholeCl0Tensor[(self->ctx.cl0PingPongFlag & 0x1) * L0C_HALF_SIZE / Intf::sizeOfL0c];
+        if ((self->ctx.convTilingData->pBufferFlag & 0x04) >> 2) { // cl0 db
+            self->ctx.cl0 = self->ctx
+                                .wholeCl0Tensor[(self->ctx.cl0PingPongFlag & 0x1) * L0C_HALF_SIZE / Intf::sizeOfL0c];
         } else {
             self->ctx.cl0 = self->ctx.wholeCl0Tensor;
         }
@@ -900,10 +878,10 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf *self)
     // reduceK priority: 1.KL0FullLoad 2.L1DB Preload 3. ordinary reduceK
     if constexpr (Intf::groupOptPreloadFlag) {
         ReduceGroupOptFmapPreload(self, mmadParams);
-    } else if constexpr (Intf::kl0FullLoadFlag) {
-        ReduceOneK(self, mmadParams);
     } else if constexpr (Intf::isMPreLoad) {
         ReduceKPreloadWithWeightFullloadL0(self, mmadParams);
+    } else if constexpr (Intf::kl0FullLoadFlag) {
+        ReduceOneK(self, mmadParams);
     } else if constexpr (Intf::kPreLoadFlag) {
         if constexpr (Intf::weightUbTrans) {
             ReduceKFmapPreload(self, mmadParams);
@@ -925,10 +903,10 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf *self)
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf *self)
+__aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf* self)
 {
     if (self->ctx.enableBias) {
-        if (!self->ctx.convTilingData->convApiTiling.biasFullLoadFlag) {
+        if (!self->ctx.convTilingData->biasFullLoadFlag) {
             self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
             self->ctx.loadBiasL1Ins.LoadChannelWiseL1(self->ctx.biasL1, self->ctx.biasgm);
             self->ctx.queueBiasL1.EnQue(self->ctx.biasL1);
@@ -940,24 +918,22 @@ __aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf *self)
         self->ctx.biasBT = self->ctx.queueBiasBT.template DeQue<typename Intf::L0cT>();
     }
 
-    if (!self->ctx.convTilingData->convApiTiling.fixpParamsFullLoadFlag) {
+    if (!self->ctx.convTilingData->fixpParamsFullLoadFlag) {
         if (self->ctx.enableVectorQuant || self->ctx.enableVectorRelu) {
-            if constexpr (Intf::groupType != static_cast<int8_t>(ConvGroupType::NORMAL_CONV)) {
-                event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
-                SetFlag<HardEvent::FIX_MTE2>(eventId);
-                WaitFlag<HardEvent::FIX_MTE2>(eventId);
-            }
+            event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::FIX_MTE2));
+            SetFlag<HardEvent::FIX_MTE2>(eventId);
+            WaitFlag<HardEvent::FIX_MTE2>(eventId);
         }
         if (self->ctx.enableVectorQuant) {
             self->ctx.scaleL1 = self->ctx.queueScaleL1.template AllocTensor<typename Intf::ScaleT>();
             if constexpr (Intf::isExtendConv2d) {
-                if (self->ctx.convTilingData->convApiTiling.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (self->ctx.convTilingData->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1, self->ctx.scalegm);
                 }
-                if (self->ctx.convTilingData->convApiTiling.dualOutput &&
-                    self->ctx.convTilingData->convApiTiling.quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                if (self->ctx.convTilingData->dualOutput &&
+                    self->ctx.convTilingData->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
                     self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1[self->ctx.scale1L1offset],
-                        self->ctx.scale1gm);
+                                                               self->ctx.scale1gm);
                 }
             } else {
                 self->ctx.loadScaleL1Ins.LoadChannelWiseL1(self->ctx.scaleL1, self->ctx.scalegm);
@@ -968,31 +944,36 @@ __aicore__ void Iterate<Intf, ImplType>::IterateBiasScale(Intf *self)
         if constexpr (Intf::isExtendConv2d) {
             if (self->ctx.enableVectorRelu) {
                 self->ctx.reluWeightL1 = self->ctx.queueReluWeightL1.template AllocTensor<typename Intf::ReluWeightT>();
-                if (self->ctx.convTilingData->convApiTiling.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                if (self->ctx.convTilingData->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
                     self->ctx.loadReluWeightL1Ins.LoadChannelWiseL1(self->ctx.reluWeightL1, self->ctx.reluWeightGM);
                 }
-                if (self->ctx.convTilingData->convApiTiling.dualOutput &&
-                    self->ctx.convTilingData->convApiTiling.reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
-                    self->ctx.loadReluWeightL1Ins.LoadChannelWiseL1(self->ctx.reluWeightL1[self->ctx.reluWeight1L1offset],
-                        self->ctx.reluWeight1GM);
+                if (self->ctx.convTilingData->dualOutput &&
+                    self->ctx.convTilingData->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                    self->ctx.loadReluWeightL1Ins.LoadChannelWiseL1(
+                        self->ctx.reluWeightL1[self->ctx.reluWeight1L1offset], self->ctx.reluWeight1GM);
                 }
                 self->ctx.queueReluWeightL1.EnQue(self->ctx.reluWeightL1);
                 self->ctx.reluWeightL1 = self->ctx.queueReluWeightL1.template DeQue<typename Intf::ReluWeightT>();
             }
         }
+        if (self->ctx.enableVectorQuant || self->ctx.enableVectorRelu) {
+            event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::MTE2_FIX));
+            SetFlag<HardEvent::MTE2_FIX>(eventId);
+            WaitFlag<HardEvent::MTE2_FIX>(eventId);
+        }
     }
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ bool Iterate<Intf, ImplType>::IterateImplHWMode(Intf *self, bool enPartialSum)
+__aicore__ bool Iterate<Intf, ImplType>::IterateImplHWMode(Intf* self, bool enPartialSum)
 {
     if (self->ctx.isFirstIterate) {
         FirstIterateImplHWMode<Intf>(self);
-    } else if constexpr (Intf::iterateMFirstFlag) {
+    } else if (self->iterateMFirstRT) {
         if (IterateMFirstHWMode<Intf>(self) == false) {
             return false;
         }
-    } else if constexpr (Intf::iterateNFirstFlag) {
+    } else {
         if (IterateNFirstHWMode<Intf>(self) == false) {
             return false;
         }
@@ -1006,15 +987,15 @@ __aicore__ bool Iterate<Intf, ImplType>::IterateImplHWMode(Intf *self, bool enPa
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ bool Iterate<Intf, ImplType>::IterateImplMMode(Intf *self, bool enPartialSum)
+__aicore__ bool Iterate<Intf, ImplType>::IterateImplMMode(Intf* self, bool enPartialSum)
 {
     if (self->ctx.isFirstIterate) {
         FirstIterateImplMMode(self);
-    } else if constexpr (Intf::iterateMFirstFlag) {
+    } else if (self->iterateMFirstRT) {
         if (IterateMFirstMMode(self) == false) {
             return false;
         }
-    } else if constexpr (Intf::iterateNFirstFlag) {
+    } else {
         if (IterateNFirstMMode(self) == false) {
             return false;
         }
@@ -1029,24 +1010,29 @@ __aicore__ bool Iterate<Intf, ImplType>::IterateImplMMode(Intf *self, bool enPar
 }
 
 template <class Intf, uint32_t ImplType>
-__aicore__ void Iterate<Intf, ImplType>::ConfigUpdateL1Flag(Intf *self)
+__aicore__ void Iterate<Intf, ImplType>::ConfigUpdateL1Flag(Intf* self)
 {
     if constexpr (Intf::preFusionFlag) {
         if constexpr (Intf::hasNL1IterFlag) {
-            if ((self->ctx.batchIter + 1 <= self->ctx.ddr2l1LoopBatch) && (self->ctx.mAL1Iter + 1 <= self->ctx.ddr2l1LoopM)) {
-                if ((self->ctx.mL0Iter + 1 == self->ctx.l12l0LoopM) && (self->ctx.nBL1Iter + 1 == self->ctx.ddr2l1LoopN)) {
+            if ((self->ctx.batchIter + 1 <= self->ctx.ddr2l1LoopBatch) &&
+                (self->ctx.mAL1Iter + 1 <= self->ctx.ddr2l1LoopM)) {
+                if ((self->ctx.mL0Iter + 1 == self->ctx.l12l0LoopM) &&
+                    (self->ctx.nBL1Iter + 1 == self->ctx.ddr2l1LoopN)) {
                     self->ctx.updateL1Flag = true;
                 }
-                if ((self->ctx.batchIter + 1 == self->ctx.ddr2l1LoopBatch) && (self->ctx.mAL1Iter + 1 == self->ctx.ddr2l1LoopM)) {
+                if ((self->ctx.batchIter + 1 == self->ctx.ddr2l1LoopBatch) &&
+                    (self->ctx.mAL1Iter + 1 == self->ctx.ddr2l1LoopM)) {
                     self->ctx.updateL1Flag = false;
                 }
             }
         } else {
-            if ((self->ctx.batchIter + 1 <= self->ctx.ddr2l1LoopBatch) && (self->ctx.mAL1Iter + 1 <= self->ctx.ddr2l1LoopM)) {
+            if ((self->ctx.batchIter + 1 <= self->ctx.ddr2l1LoopBatch) &&
+                (self->ctx.mAL1Iter + 1 <= self->ctx.ddr2l1LoopM)) {
                 if (self->ctx.mL0Iter + 1 == self->ctx.l12l0LoopM) {
                     self->ctx.updateL1Flag = true;
                 }
-                if ((self->ctx.batchIter + 1 == self->ctx.ddr2l1LoopBatch) && (self->ctx.mAL1Iter + 1 == self->ctx.ddr2l1LoopM)) {
+                if ((self->ctx.batchIter + 1 == self->ctx.ddr2l1LoopBatch) &&
+                    (self->ctx.mAL1Iter + 1 == self->ctx.ddr2l1LoopM)) {
                     self->ctx.updateL1Flag = false;
                 }
             }
@@ -1054,7 +1040,6 @@ __aicore__ void Iterate<Intf, ImplType>::ConfigUpdateL1Flag(Intf *self)
     }
 }
 
-};
-
+}; // namespace ConvFunc
 
 #endif // CONV_ITERATE_IMPL_H

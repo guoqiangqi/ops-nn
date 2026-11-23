@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×   |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -25,23 +35,23 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMaxUnpool2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxUnpool2d”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnMaxUnpool2dGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxUnpool2d”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(
   const aclTensor*     self,
-  const aclTensor*     indices, 
+  const aclTensor*     indices,
   const aclIntArray*   outputSize,
-  aclTensor*           out, 
-  uint64_t*            workspaceSize, 
+  aclTensor*           out,
+  uint64_t*            workspaceSize,
   aclOpExecutor**      executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnMaxUnpool2d(
-  void*          workspace, 
-  uint64_t       workspaceSize, 
-  aclOpExecutor* executor, 
+  void*          workspace,
+  uint64_t       workspaceSize,
+  aclOpExecutor* executor,
   aclrtStream    stream)
 ```
 
@@ -106,7 +116,7 @@ aclnnStatus aclnnMaxUnpool2d(
       <td class="tg-0pky">outputSize（aclIntArray*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">表示输出结果在H和W维度上的空间大小。</td>
-      <td class="tg-0pky">size大小为2, 两个元素乘积值需大于等于self在H和W维度上的size乘积值。</td>
+      <td class="tg-0pky">size大小为2,两个元素乘积值需大于等于self在H和W维度上的size乘积值。</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -148,10 +158,10 @@ aclnnStatus aclnnMaxUnpool2d(
       <td class="tg-0pky">-</td>
     </tr>
   </tbody></table>
-  
+
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -173,8 +183,8 @@ aclnnStatus aclnnMaxUnpool2d(
       <td>传入的self、indices、outputSize或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>self和indices的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -193,13 +203,10 @@ aclnnStatus aclnnMaxUnpool2d(
       <td>outputSize的两个元素乘积值小于self在H和W维度上的size乘积值。</td>
     </tr>
     <tr>
-      <td>out在N、C维度上的size大小与self未完全相同。</td>
+      <td>out在N、C维度上的size大小与self不完全相同。</td>
     </tr>
     <tr>
       <td>out在H、W维度上的size大小与outputSize中的两个元素值不相等。</td>
-    </tr>
-    <tr>
-      <td>outputSize的乘积小于self的H轴与W轴的乘积。 </td>
     </tr>
   </tbody>
   </table>
@@ -207,7 +214,7 @@ aclnnStatus aclnnMaxUnpool2d(
 ## aclnnMaxUnpool2d
 
 - **参数说明：**
-  
+
   <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
   <col style="width: 167px">
   <col style="width: 134px">
@@ -228,7 +235,7 @@ aclnnStatus aclnnMaxUnpool2d(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnLogAddExpGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnMaxUnpool2dGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -242,10 +249,10 @@ aclnnStatus aclnnMaxUnpool2d(
     </tr>
   </tbody>
   </table>
-  
+
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -254,7 +261,7 @@ aclnnStatus aclnnMaxUnpool2d(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>
@@ -317,7 +324,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -353,7 +360,7 @@ int main() {
   const aclIntArray *outputSize = aclCreateIntArray(arraySize.data(), arraySize.size());
   CHECK_RET(outputSize != nullptr, return ACL_ERROR_INTERNAL_ERROR);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnMaxUnpool2d第一段接口
@@ -369,7 +376,7 @@ int main() {
   ret = aclnnMaxUnpool2d(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxUnpool2d failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -390,7 +397,7 @@ int main() {
   aclDestroyTensor(indices);
   aclDestroyIntArray(outputSize);
 
-  // 7. 释放device 资源
+  // 7. 释放device资源
   aclrtFree(selfDeviceAddr);
   aclrtFree(indicesDeviceAddr);
   aclrtFree(outDeviceAddr);

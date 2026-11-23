@@ -26,49 +26,46 @@ const int32_t BLOCK_UB = platform::GetUbBlockSize(); // 一个block的ub大小
 const int32_t ONE_FP32 = BLOCK_UB / FP32_DTYPE;
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-class CrossEntropyLossFullLoad
-{
+class CrossEntropyLossFullLoad {
 public:
     __aicore__ inline CrossEntropyLossFullLoad(){};
-    __aicore__ inline void Init(
-        GM_ADDR input, GM_ADDR target, GM_ADDR weight, GM_ADDR loss, GM_ADDR logProb, GM_ADDR zloss,
-        GM_ADDR lseForZloss, GM_ADDR workspace, const CrossEntropyLossRegBaseTilingData* tilingData, TPipe* pipe);
+    __aicore__ inline void Init(GM_ADDR input, GM_ADDR target, GM_ADDR weight, GM_ADDR loss, GM_ADDR logProb,
+                                GM_ADDR zloss, GM_ADDR lseForZloss, GM_ADDR workspace,
+                                const CrossEntropyLossRegBaseTilingData* tilingData, TPipe* pipe);
     __aicore__ inline void Process();
 
 protected:
-    __aicore__ inline void ProcessEachCore(
-        int64_t nLoopTimes, int64_t onceNSize, int64_t nTailNum, int64_t nCoreOffset);
-    __aicore__ inline void ComputeEachCoreOnce(
-        int32_t nLoopTimes, int32_t onceNSize, int32_t nTailNum, int64_t nUbOffset);
-    __aicore__ inline void VfComputeNone(
-        int32_t nTailNum, LocalTensor<float>& lossOutLocal, LocalTensor<float>& smoothLossLocal);
-    __aicore__ inline void VfComputeSmoothLoss(
-        int32_t nTailNum, int64_t cNum, int64_t AlignC, LocalTensor<float>& tempNCLocal,
-        LocalTensor<float>& weightLocal, LocalTensor<float>& subUbLocal, LocalTensor<float>& sumUbLocal);
-    __aicore__ inline void VfComputeLossOut(
-        int32_t nTailNum, int64_t cNum, int64_t AlignC, LocalTensor<float>& lossOutLocal,
-        LocalTensor<float>& weightYnLocal);
-    __aicore__ inline void VfComputeLogSub(
-        int64_t nTailNum, int64_t cNum, int64_t AlignC, LocalTensor<float> sumUbLocal, LocalTensor<float> subUbLocal,
-        LocalTensor<float> tempLocal);
-    __aicore__ inline void VfSubExp(
-        int64_t nTailNum, int64_t cNum, int64_t AlignC, LocalTensor<float> maxUbLocal, LocalTensor<T1> inputUbLocal,
-        LocalTensor<float> subUbLocal, LocalTensor<float> tempLocal);
-    __aicore__ inline void VfReduceMax(
-        int64_t nTailNum, int64_t cNum, int64_t AlignC, LocalTensor<float> maxUbLocal, LocalTensor<T1> inputUbLocal);
+    __aicore__ inline void ProcessEachCore(int64_t nLoopTimes, int64_t onceNSize, int64_t nTailNum,
+                                           int64_t nCoreOffset);
+    __aicore__ inline void ComputeEachCoreOnce(int32_t nLoopTimes, int32_t onceNSize, int32_t nTailNum,
+                                               int64_t nUbOffset);
+    __aicore__ inline void VfComputeNone(int32_t nTailNum, LocalTensor<float>& lossOutLocal,
+                                         LocalTensor<float>& smoothLossLocal);
+    __aicore__ inline void VfComputeSmoothLoss(int32_t nTailNum, int64_t cNum, int64_t AlignC,
+                                               LocalTensor<float>& tempNCLocal, LocalTensor<float>& weightLocal,
+                                               LocalTensor<float>& subUbLocal, LocalTensor<float>& sumUbLocal);
+    __aicore__ inline void VfComputeLossOut(int32_t nTailNum, int64_t cNum, int64_t AlignC,
+                                            LocalTensor<float>& lossOutLocal, LocalTensor<float>& weightYnLocal);
+    __aicore__ inline void VfComputeLogSub(int64_t nTailNum, int64_t cNum, int64_t AlignC,
+                                           LocalTensor<float> sumUbLocal, LocalTensor<float> subUbLocal,
+                                           LocalTensor<float> tempLocal);
+    __aicore__ inline void VfSubExp(int64_t nTailNum, int64_t cNum, int64_t AlignC, LocalTensor<float> maxUbLocal,
+                                    LocalTensor<T1> inputUbLocal, LocalTensor<float> subUbLocal,
+                                    LocalTensor<float> tempLocal);
+    __aicore__ inline void VfReduceMax(int64_t nTailNum, int64_t cNum, int64_t AlignC, LocalTensor<float> maxUbLocal,
+                                       LocalTensor<T1> inputUbLocal);
     __aicore__ inline void CopyInInput(int64_t nTailNum, int64_t offset);
     __aicore__ inline void CopyInTarget(int64_t nTailNum, int64_t offset);
     __aicore__ inline void CopyOutPadLoss(int64_t nTailNum, int64_t offset);
     __aicore__ inline void CopyOutPadLogProp(int64_t nTailNum, int64_t offset);
     __aicore__ inline void CopyInWeight(int64_t cTailNum, int64_t cAlgin);
     __aicore__ inline void CleanRUb(LocalTensor<float>& clearUb);
-    __aicore__ inline void ComputePartSum(
-        int32_t nTailNum, LocalTensor<float>& lossOutLocal, LocalTensor<float>& smoothLossLocal,
-        LocalTensor<float>& weightYnLocal);
-    __aicore__ inline void VfComputeIgnore(
-        int32_t nSizeNum, int64_t nOffset, LocalTensor<T2>& targetUb, LocalTensor<float>& weightLocal,
-        LocalTensor<float>& weightYnLocal, LocalTensor<float>& tempNCLocal, LocalTensor<float>& lossOutLocal,
-        LocalTensor<float>& smoothLossLocal, LocalTensor<float>& sumUbLocal);
+    __aicore__ inline void ComputePartSum(int32_t nTailNum, LocalTensor<float>& lossOutLocal,
+                                          LocalTensor<float>& smoothLossLocal, LocalTensor<float>& weightYnLocal);
+    __aicore__ inline void VfComputeIgnore(int32_t nSizeNum, int64_t nOffset, LocalTensor<T2>& targetUb,
+                                           LocalTensor<float>& weightLocal, LocalTensor<float>& weightYnLocal,
+                                           LocalTensor<float>& tempNCLocal, LocalTensor<float>& lossOutLocal,
+                                           LocalTensor<float>& smoothLossLocal, LocalTensor<float>& sumUbLocal);
     __aicore__ inline void VToS();
     __aicore__ inline void MTE2ToS();
     __aicore__ inline void SToV();
@@ -80,13 +77,11 @@ protected:
     __aicore__ inline void DataCopyOutLoss(LocalTensor<float>& clearUb, LocalTensor<T1>& clearUbT1);
     __aicore__ inline void DataCopyOutS0(LocalTensor<float>& clearUb, LocalTensor<T1>& clearUbT1);
     __aicore__ inline void DataCopyOutS1(LocalTensor<float>& clearUb, LocalTensor<T1>& clearUbT1);
-    __aicore__ inline void VfAddAll(
-        RegTensor<float>& srcReg0, RegTensor<float>& srcReg1, __local_mem__ float* srcAddr, MaskReg& regAllFp32,
-        AddrReg& srcOffset);
-    __aicore__ inline void VfAddTail(
-        RegTensor<float>& srcReg0, RegTensor<float>& srcReg1, RegTensor<float>& srcRegT, MaskReg& preg,
-        MaskReg& regAllFp32, MaskReg& preg2, uint16_t repeatTimes1, uint32_t vfLen, __local_mem__ float* srcAddr,
-        __local_mem__ float* dstAddr);
+    __aicore__ inline void VfAddAll(RegTensor<float>& srcReg0, RegTensor<float>& srcReg1, __ubuf__ float* srcAddr,
+                                    MaskReg& regAllFp32, AddrReg& srcOffset);
+    __aicore__ inline void VfAddTail(RegTensor<float>& srcReg0, RegTensor<float>& srcReg1, RegTensor<float>& srcRegT,
+                                     MaskReg& preg, MaskReg& regAllFp32, MaskReg& preg2, uint16_t repeatTimes1,
+                                     uint32_t vfLen, __ubuf__ float* srcAddr, __ubuf__ float* dstAddr);
     __aicore__ inline void DataCopyCommon(LocalTensor<float>& clearUb, LocalTensor<T1>& clearUbT1);
 
     constexpr static uint32_t DOUBLE_BUFFER_ONE = 1;
@@ -109,6 +104,7 @@ private:
     TBuf<QuePosition::VECCALC> maxUb_;
     TBuf<QuePosition::VECCALC> sumUb_;
     TBuf<QuePosition::VECCALC> clearUb_;
+    TBuf<QuePosition::VECCALC> allReduceUb_;
     GlobalTensor<T1> inputGm_;
     GlobalTensor<T2> targetGm_;
     GlobalTensor<float> weightGm_;
@@ -124,11 +120,11 @@ private:
     int32_t SIZE_32 = 32;
     float MIN_VALUE = -3.402823466e+38;
 
-    constexpr static MicroAPI::CastTrait castTrait1 = {
-        MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-    constexpr static AscendC::MicroAPI::CastTrait castTrait2 = {
-        AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-        AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    constexpr static Reg::CastTrait castTrait1 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
+                                                  Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait castTrait2 = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+        AscendC::RoundMode::UNKNOWN};
 };
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
@@ -150,6 +146,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         workspaceGm_.SetGlobalBuffer((__gm__ float*)workspace);
         pipe_->InitBuffer(partSumUb_, clearUbNum);
         pipe_->InitBuffer(clearUb_, clearUbNum);
+        pipe_->InitBuffer(allReduceUb_, static_cast<uint32_t>(tilingData_->realCoreNum * sumNum * BLOCK_UB));
     }
     int32_t ncOnce = static_cast<int32_t>(tilingData_->onceNSize * tilingData_->cOnceNum);
     int32_t perBlockF32 = BLOCK_UB / FP32_DTYPE;
@@ -252,17 +249,19 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         CopyInWeight(tilingData_->C, tilingData_->cOnceNum);
     }
 
-    LocalTensor<float> weightLocal = weightQueue_.DeQue<float>();
+    LocalTensor<float> weightLocal = weightYnUb_.Get<float>();
+    if constexpr (isWeight == 1) {
+        weightLocal = weightQueue_.DeQue<float>();
+    }
     LocalTensor<float> lossOutLocal = lossOutUb_.Get<float>();
     LocalTensor<float> weightYnLocal = weightYnUb_.Get<float>();
     LocalTensor<float> smoothLossLocal = smoothLossUb_.Get<float>();
     if constexpr (labelS != 0) {
-        VfComputeSmoothLoss(
-            nTailNum, tilingData_->C, tilingData_->cOnceNum, tempNCLocal, weightLocal, subUbLocal, sumUbLocal);
+        VfComputeSmoothLoss(nTailNum, tilingData_->C, tilingData_->cOnceNum, tempNCLocal, weightLocal, subUbLocal,
+                            sumUbLocal);
     }
-    VfComputeIgnore(
-        nTailNum, nUbOffset, targetUbLocal, weightLocal, weightYnLocal, tempNCLocal, lossOutLocal, smoothLossLocal,
-        sumUbLocal);
+    VfComputeIgnore(nTailNum, nUbOffset, targetUbLocal, weightLocal, weightYnLocal, tempNCLocal, lossOutLocal,
+                    smoothLossLocal, sumUbLocal);
     targetInQueue_.FreeTensor(targetUbLocal);
     if constexpr (isWeight == 1) {
         weightQueue_.FreeTensor(weightLocal);
@@ -295,13 +294,13 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(partSumUb[0], lossOutLocal, srcShape, false);
     AscendC::Add(clearUb[0], partSumUb[0], clearUb[0], 1);
     if constexpr (reduction == 1) {
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(
-            partSumUb[ONE_FP32], weightYnLocal, srcShape, false);
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(partSumUb[ONE_FP32], weightYnLocal, srcShape,
+                                                                      false);
         AscendC::Add(clearUb[ONE_FP32], partSumUb[ONE_FP32], clearUb[ONE_FP32], 1);
     }
     if constexpr (labelS != 0) {
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(
-            partSumUb[ONE_FP32 * 2], smoothLossLocal, srcShape, false);
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(partSumUb[ONE_FP32 * 2], smoothLossLocal,
+                                                                      srcShape, false);
         AscendC::Add(clearUb[ONE_FP32 * 2], partSumUb[ONE_FP32 * 2], clearUb[ONE_FP32 * 2], 1);
     }
 }
@@ -320,24 +319,23 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<float> smoothLossReg;
-        AscendC::MicroAPI::RegTensor<float> lossOutReg;
-        AscendC::MicroAPI::MaskReg pregMain =
-            AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<float>(sreg);
+        AscendC::Reg::RegTensor<float> smoothLossReg;
+        AscendC::Reg::RegTensor<float> lossOutReg;
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(sreg);
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
             if constexpr (labelS == 0) {
-                AscendC::MicroAPI::DataCopy(lossOutReg, lossOutAddr + i * vfLen);
-                AscendC::MicroAPI::Muls(lossOutReg, lossOutReg, smooth1, preg);
-                AscendC::MicroAPI::DataCopy(lossOutAddr + i * vfLen, lossOutReg, preg);
+                AscendC::Reg::LoadAlign(lossOutReg, lossOutAddr + i * vfLen);
+                AscendC::Reg::Muls(lossOutReg, lossOutReg, smooth1, preg);
+                AscendC::Reg::StoreAlign(lossOutAddr + i * vfLen, lossOutReg, preg);
             } else {
-                AscendC::MicroAPI::DataCopy(smoothLossReg, smoothLossAddr + i * vfLen);
-                AscendC::MicroAPI::DataCopy(lossOutReg, lossOutAddr + i * vfLen);
-                AscendC::MicroAPI::Muls(lossOutReg, lossOutReg, smooth1, preg);
-                AscendC::MicroAPI::Muls(smoothLossReg, smoothLossReg, sommthC, preg);
-                AscendC::MicroAPI::Add(lossOutReg, lossOutReg, smoothLossReg, preg);
-                AscendC::MicroAPI::DataCopy(lossOutAddr + i * vfLen, lossOutReg, preg);
+                AscendC::Reg::LoadAlign(smoothLossReg, smoothLossAddr + i * vfLen);
+                AscendC::Reg::LoadAlign(lossOutReg, lossOutAddr + i * vfLen);
+                AscendC::Reg::Muls(lossOutReg, lossOutReg, smooth1, preg);
+                AscendC::Reg::Muls(smoothLossReg, smoothLossReg, sommthC, preg);
+                AscendC::Reg::Add(lossOutReg, lossOutReg, smoothLossReg, preg);
+                AscendC::Reg::StoreAlign(lossOutAddr + i * vfLen, lossOutReg, preg);
             }
         }
     }
@@ -361,29 +359,28 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<float> logPropReg;
-        AscendC::MicroAPI::RegTensor<float> weightReg;
-        AscendC::MicroAPI::MaskReg pregMain =
-            AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<float>(tailNum);
-        AscendC::MicroAPI::MaskReg pregAlign = AscendC::MicroAPI::UpdateMask<float>(tailNumAlign);
+        AscendC::Reg::RegTensor<float> logPropReg;
+        AscendC::Reg::RegTensor<float> weightReg;
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(tailNum);
+        AscendC::Reg::MaskReg pregAlign = AscendC::Reg::UpdateMask<float>(tailNumAlign);
 
         for (uint16_t i = 0; i < aTimes; i++) {
             for (uint16_t j = 0; j < repeatTimes; j++) {
-                AscendC::MicroAPI::DataCopy(logPropReg, logPropAddr + i * AlignC + j * vfLen);
+                AscendC::Reg::LoadAlign(logPropReg, logPropAddr + i * AlignC + j * vfLen);
                 if constexpr (isWeight == 1) {
-                    AscendC::MicroAPI::DataCopy(weightReg, weightAddr + j * vfLen);
-                    AscendC::MicroAPI::Mul(logPropReg, logPropReg, weightReg, pregMain);
+                    AscendC::Reg::LoadAlign(weightReg, weightAddr + j * vfLen);
+                    AscendC::Reg::Mul(logPropReg, logPropReg, weightReg, pregMain);
                 }
-                AscendC::MicroAPI::DataCopy(tempAddr + i * AlignC + j * vfLen, logPropReg, pregMain);
+                AscendC::Reg::StoreAlign(tempAddr + i * AlignC + j * vfLen, logPropReg, pregMain);
             }
             for (uint16_t k = 0; k < tailLoop; k++) {
-                AscendC::MicroAPI::DataCopy(logPropReg, logPropAddr + i * AlignC + repeatTimes * vfLen);
+                AscendC::Reg::LoadAlign(logPropReg, logPropAddr + i * AlignC + repeatTimes * vfLen);
                 if constexpr (isWeight == 1) {
-                    AscendC::MicroAPI::DataCopy(weightReg, weightAddr + repeatTimes * vfLen);
-                    AscendC::MicroAPI::Mul(logPropReg, logPropReg, weightReg, preg);
+                    AscendC::Reg::LoadAlign(weightReg, weightAddr + repeatTimes * vfLen);
+                    AscendC::Reg::Mul(logPropReg, logPropReg, weightReg, preg);
                 }
-                AscendC::MicroAPI::DataCopy(tempAddr + i * AlignC + repeatTimes * vfLen, logPropReg, pregAlign);
+                AscendC::Reg::StoreAlign(tempAddr + i * AlignC + repeatTimes * vfLen, logPropReg, pregAlign);
             }
         }
     }
@@ -404,19 +401,18 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<float> lossOutReg;
-        AscendC::MicroAPI::RegTensor<float> weightYnReg;
-        AscendC::MicroAPI::MaskReg pregMain =
-            AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<float>(sreg);
+        AscendC::Reg::RegTensor<float> lossOutReg;
+        AscendC::Reg::RegTensor<float> weightYnReg;
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(sreg);
         for (uint16_t i = 0; i < repeatTimes; i++) {
-            AscendC::MicroAPI::DataCopy(lossOutReg, lossOutAddr + i * vfLen);
-            AscendC::MicroAPI::Muls(lossOutReg, lossOutReg, -1.0f, preg);
+            AscendC::Reg::LoadAlign(lossOutReg, lossOutAddr + i * vfLen);
+            AscendC::Reg::Muls(lossOutReg, lossOutReg, -1.0f, preg);
             if constexpr (isWeight == 1) {
-                AscendC::MicroAPI::DataCopy(weightYnReg, weightYnAddr + i * vfLen);
-                AscendC::MicroAPI::Mul(lossOutReg, lossOutReg, weightYnReg, preg);
+                AscendC::Reg::LoadAlign(weightYnReg, weightYnAddr + i * vfLen);
+                AscendC::Reg::Mul(lossOutReg, lossOutReg, weightYnReg, preg);
             }
-            AscendC::MicroAPI::DataCopy(lossOutAddr + i * vfLen, lossOutReg, preg);
+            AscendC::Reg::StoreAlign(lossOutAddr + i * vfLen, lossOutReg, preg);
         }
     }
 }
@@ -439,30 +435,29 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<float> sumReg;
-        AscendC::MicroAPI::RegTensor<float> logReg;
-        AscendC::MicroAPI::RegTensor<float> subReg;
-        AscendC::MicroAPI::RegTensor<float> tempReg;
+        AscendC::Reg::RegTensor<float> sumReg;
+        AscendC::Reg::RegTensor<float> logReg;
+        AscendC::Reg::RegTensor<float> subReg;
+        AscendC::Reg::RegTensor<float> tempReg;
 
-        AscendC::MicroAPI::MaskReg pregMain =
-            AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<float>(tailNum);
-        AscendC::MicroAPI::MaskReg pregAlign = AscendC::MicroAPI::UpdateMask<float>(tailNumAlign);
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(tailNum);
+        AscendC::Reg::MaskReg pregAlign = AscendC::Reg::UpdateMask<float>(tailNumAlign);
 
         for (uint16_t i = 0; i < aTimes; i++) {
-            AscendC::MicroAPI::DataCopy<float, LoadDist::DIST_BRC_B32>(sumReg, sumAddr + i);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(sumReg, sumAddr + i);
             for (uint16_t j = 0; j < repeatTimes; j++) {
-                AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<float>(i, AlignC, j, vfLen);
-                AscendC::MicroAPI::DataCopy(subReg, subAddr, offset);
-                AscendC::MicroAPI::Log(logReg, sumReg, pregMain);
-                AscendC::MicroAPI::Sub(tempReg, subReg, logReg, pregMain);
-                AscendC::MicroAPI::DataCopy(tempAddr, tempReg, offset, pregMain);
+                AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<float>(i, AlignC, j, vfLen);
+                AscendC::Reg::LoadAlign(subReg, subAddr, offset);
+                AscendC::Reg::Log(logReg, sumReg, pregMain);
+                AscendC::Reg::Sub(tempReg, subReg, logReg, pregMain);
+                AscendC::Reg::StoreAlign(tempAddr, tempReg, offset, pregMain);
             }
             for (uint16_t k = 0; k < tailLoop; k++) {
-                AscendC::MicroAPI::DataCopy(subReg, subAddr + i * AlignC + repeatTimes * vfLen);
-                AscendC::MicroAPI::Log(logReg, sumReg, preg);
-                AscendC::MicroAPI::Sub(tempReg, subReg, logReg, preg);
-                AscendC::MicroAPI::DataCopy(tempAddr + i * AlignC + repeatTimes * vfLen, tempReg, preg);
+                AscendC::Reg::LoadAlign(subReg, subAddr + i * AlignC + repeatTimes * vfLen);
+                AscendC::Reg::Log(logReg, sumReg, preg);
+                AscendC::Reg::Sub(tempReg, subReg, logReg, preg);
+                AscendC::Reg::StoreAlign(tempAddr + i * AlignC + repeatTimes * vfLen, tempReg, preg);
             }
         }
     }
@@ -487,48 +482,47 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<float> tempReg;
-        AscendC::MicroAPI::RegTensor<float> subReg;
+        AscendC::Reg::RegTensor<float> tempReg;
+        AscendC::Reg::RegTensor<float> subReg;
 
-        AscendC::MicroAPI::RegTensor<T1> featuresReg;
-        AscendC::MicroAPI::RegTensor<float> featuresReg32;
-        AscendC::MicroAPI::RegTensor<float> maxReg32;
+        AscendC::Reg::RegTensor<T1> featuresReg;
+        AscendC::Reg::RegTensor<float> featuresReg32;
+        AscendC::Reg::RegTensor<float> maxReg32;
 
-        AscendC::MicroAPI::MaskReg pregMain =
-            AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<float>(tailNum);
-        AscendC::MicroAPI::MaskReg pregAlign = AscendC::MicroAPI::UpdateMask<float>(tailNumAlign);
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(tailNum);
+        AscendC::Reg::MaskReg pregAlign = AscendC::Reg::UpdateMask<float>(tailNumAlign);
 
         for (uint16_t i = 0; i < aTimes; i++) {
-            AscendC::MicroAPI::DataCopy<float, LoadDist::DIST_BRC_B32>(maxReg32, maxAddr + i);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(maxReg32, maxAddr + i);
             for (uint16_t j = 0; j < repeatTimes; j++) {
-                AscendC::MicroAPI::AddrReg offsetT = AscendC::MicroAPI::CreateAddrReg<T1>(i, AlignC, j, vfLen);
-                AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<float>(i, AlignC, j, vfLen);
+                AscendC::Reg::AddrReg offsetT = AscendC::Reg::CreateAddrReg<T1>(i, AlignC, j, vfLen);
+                AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<float>(i, AlignC, j, vfLen);
                 if constexpr (sizeof(T1) == sizeof(half)) {
-                    AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                        featuresReg, featuresAddr, offsetT);
-                    AscendC::MicroAPI::Cast<float, T1, castTrait2>(featuresReg32, featuresReg, pregMain);
+                    AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(featuresReg, featuresAddr,
+                                                                                         offsetT);
+                    AscendC::Reg::Cast<float, T1, castTrait2>(featuresReg32, featuresReg, pregMain);
                 } else {
-                    AscendC::MicroAPI::DataCopy(featuresReg32, featuresAddr, offset);
+                    AscendC::Reg::LoadAlign(featuresReg32, featuresAddr, offset);
                 }
-                AscendC::MicroAPI::Sub(subReg, featuresReg32, maxReg32, pregMain);
-                AscendC::MicroAPI::Exp(tempReg, subReg, pregMain);
-                AscendC::MicroAPI::DataCopy(tempAddr, tempReg, offset, pregMain);
-                AscendC::MicroAPI::DataCopy(subAddr, subReg, offset, pregMain);
+                AscendC::Reg::Sub(subReg, featuresReg32, maxReg32, pregMain);
+                AscendC::Reg::Exp(tempReg, subReg, pregMain);
+                AscendC::Reg::StoreAlign(tempAddr, tempReg, offset, pregMain);
+                AscendC::Reg::StoreAlign(subAddr, subReg, offset, pregMain);
             }
 
             for (uint16_t k = 0; k < tailLoop; k++) {
                 if constexpr (sizeof(T1) == sizeof(half)) {
-                    AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                         featuresReg, featuresAddr + i * AlignC + repeatTimes * vfLen);
-                    AscendC::MicroAPI::Cast<float, T1, castTrait2>(featuresReg32, featuresReg, preg);
+                    AscendC::Reg::Cast<float, T1, castTrait2>(featuresReg32, featuresReg, preg);
                 } else {
-                    AscendC::MicroAPI::DataCopy(featuresReg32, featuresAddr + i * AlignC + repeatTimes * vfLen);
+                    AscendC::Reg::LoadAlign(featuresReg32, featuresAddr + i * AlignC + repeatTimes * vfLen);
                 }
-                AscendC::MicroAPI::Sub(subReg, featuresReg32, maxReg32, preg);
-                AscendC::MicroAPI::Exp(tempReg, subReg, preg);
-                AscendC::MicroAPI::DataCopy(tempAddr + i * AlignC + repeatTimes * vfLen, tempReg, pregAlign);
-                AscendC::MicroAPI::DataCopy(subAddr + i * AlignC + repeatTimes * vfLen, subReg, preg);
+                AscendC::Reg::Sub(subReg, featuresReg32, maxReg32, preg);
+                AscendC::Reg::Exp(tempReg, subReg, preg);
+                AscendC::Reg::StoreAlign(tempAddr + i * AlignC + repeatTimes * vfLen, tempReg, pregAlign);
+                AscendC::Reg::StoreAlign(subAddr + i * AlignC + repeatTimes * vfLen, subReg, preg);
             }
         }
     }
@@ -553,49 +547,47 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     }
 
     __VEC_SCOPE__
-	{
-		AscendC::MicroAPI::RegTensor<T1> inputReg1;
-		AscendC::MicroAPI::RegTensor<float> maxReg;
-        AscendC::MicroAPI::RegTensor<T1> inputReg;
-        AscendC::MicroAPI::RegTensor<T1> inputRegLowest;
-        AscendC::MicroAPI::RegTensor<T1> inputRegHighest;
-        AscendC::MicroAPI::RegTensor<float> inputRegLowest32;
-        AscendC::MicroAPI::RegTensor<float> inputRegHighest32;
-        AscendC::MicroAPI::RegTensor<float> maxRegTemp;
+    {
+        AscendC::Reg::RegTensor<T1> inputReg1;
+        AscendC::Reg::RegTensor<float> maxReg;
+        AscendC::Reg::RegTensor<T1> inputReg;
+        AscendC::Reg::RegTensor<T1> inputRegLowest;
+        AscendC::Reg::RegTensor<T1> inputRegHighest;
+        AscendC::Reg::RegTensor<float> inputRegLowest32;
+        AscendC::Reg::RegTensor<float> inputRegHighest32;
+        AscendC::Reg::RegTensor<float> maxRegTemp;
 
-		AscendC::MicroAPI::MaskReg pregMain = AscendC::MicroAPI::CreateMask<T1, AscendC::MicroAPI::MaskPattern::ALL>();
-		AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T1>(tailNum);
-		AscendC::MicroAPI::MaskReg pregReduce = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg mergePreg = AscendC::MicroAPI::CreateMask<float, MaskPattern::VL1>();
-		AscendC::MicroAPI::MaskReg comparePreg;
+        AscendC::Reg::MaskReg pregMain = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(tailNum);
+        AscendC::Reg::MaskReg pregReduce = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg mergePreg = AscendC::Reg::CreateMask<float, MaskPattern::VL1>();
+        AscendC::Reg::MaskReg comparePreg;
 
-		for(uint16_t i = 0; i < aTimes; i++) {
-			AscendC::MicroAPI::Duplicate(inputReg, minValue);
-            AscendC::MicroAPI::DataCopy(inputReg1, inputAddr + i * AlignC + repeatTimes * vfLen);
-            AscendC::MicroAPI::Max(inputReg1, inputReg, inputReg1, preg);
-            AscendC::MicroAPI::Copy<T1, AscendC::MicroAPI::MaskMergeMode::MERGING>(inputReg, inputReg1, preg);
-            for(uint16_t j = 0; j < repeatTimes; j++) {
-                AscendC::MicroAPI::AddrReg offset = AscendC::MicroAPI::CreateAddrReg<T1>(i, AlignC, j, vfLen);
-                AscendC::MicroAPI::DataCopy(inputReg1, inputAddr1, offset);
-                AscendC::MicroAPI::Max(inputReg, inputReg1, inputReg, pregMain);
+        for (uint16_t i = 0; i < aTimes; i++) {
+            AscendC::Reg::Duplicate(inputReg, minValue);
+            AscendC::Reg::LoadAlign(inputReg1, inputAddr + i * AlignC + repeatTimes * vfLen);
+            AscendC::Reg::Max(inputReg1, inputReg, inputReg1, preg);
+            AscendC::Reg::Move<T1, AscendC::Reg::MaskMergeMode::MERGING>(inputReg, inputReg1, preg);
+            for (uint16_t j = 0; j < repeatTimes; j++) {
+                AscendC::Reg::AddrReg offset = AscendC::Reg::CreateAddrReg<T1>(i, AlignC, j, vfLen);
+                AscendC::Reg::LoadAlign(inputReg1, inputAddr1, offset);
+                AscendC::Reg::Max(inputReg, inputReg1, inputReg, pregMain);
             }
             if constexpr (sizeof(T1) == 2) {
-                AscendC::MicroAPI::UnPack<int32_t, int16_t, AscendC::MicroAPI::HighLowPart::LOWEST>(
-                    (AscendC::MicroAPI::RegTensor<int32_t>&)inputRegLowest,
-                    (AscendC::MicroAPI::RegTensor<int16_t>&)inputReg);
-                AscendC::MicroAPI::UnPack<int32_t, int16_t, AscendC::MicroAPI::HighLowPart::HIGHEST>(
-                    (AscendC::MicroAPI::RegTensor<int32_t>&)inputRegHighest,
-                    (AscendC::MicroAPI::RegTensor<int16_t>&)inputReg);
-				AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(inputRegLowest32, inputRegLowest, pregReduce);
-				AscendC::MicroAPI::Cast<float, T1, castB16ToB32>(inputRegHighest32, inputRegHighest, pregReduce);
-                AscendC::MicroAPI::Max(maxRegTemp, inputRegLowest32, inputRegHighest32, pregReduce);
-			    AscendC::MicroAPI::ReduceMax(maxReg, maxRegTemp, pregReduce);
-		    } else {
-			    AscendC::MicroAPI::ReduceMax(maxReg, inputReg, pregReduce);
-		    }
-            DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr + i, maxReg, mergePreg);
-		}
-	}
+                AscendC::Reg::UnPack<int32_t, int16_t, AscendC::Reg::HighLowPart::LOWEST>(
+                    (AscendC::Reg::RegTensor<int32_t>&)inputRegLowest, (AscendC::Reg::RegTensor<int16_t>&)inputReg);
+                AscendC::Reg::UnPack<int32_t, int16_t, AscendC::Reg::HighLowPart::HIGHEST>(
+                    (AscendC::Reg::RegTensor<int32_t>&)inputRegHighest, (AscendC::Reg::RegTensor<int16_t>&)inputReg);
+                AscendC::Reg::Cast<float, T1, castB16ToB32>(inputRegLowest32, inputRegLowest, pregReduce);
+                AscendC::Reg::Cast<float, T1, castB16ToB32>(inputRegHighest32, inputRegHighest, pregReduce);
+                AscendC::Reg::Max(maxRegTemp, inputRegLowest32, inputRegHighest32, pregReduce);
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, maxRegTemp, pregReduce);
+            } else {
+                AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, inputReg, pregReduce);
+            }
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(maxAddr + i, maxReg, mergePreg);
+        }
+    }
 }
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
@@ -710,97 +702,93 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
     int64_t rAlign = tilingData_->cOnceNum;
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::MaskReg preg;
-        AscendC::MicroAPI::MaskReg dstMask;
-        AscendC::MicroAPI::RegTensor<T2> srcReg;
-        preg = AscendC::MicroAPI::UpdateMask<uint32_t>(tailNum);
-        AscendC::MicroAPI::RegTensor<int32_t> tempReg;
-        AscendC::MicroAPI::RegTensor<int32_t> targetReg;
-        AscendC::MicroAPI::MaskReg regGather;
-        AscendC::MicroAPI::MaskReg regAll =
-            AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::RegTensor<float> reg0;
-        AscendC::MicroAPI::RegTensor<float> reg1;
-        AscendC::MicroAPI::Duplicate(reg0, 0.0f);
-        AscendC::MicroAPI::Duplicate(reg1, 1.0f);
-        AscendC::MicroAPI::RegTensor<float> weightGatherReg;
-        AscendC::MicroAPI::RegTensor<float> weightDestReg;
-        AscendC::MicroAPI::RegTensor<float> lossOutGatherReg;
-        AscendC::MicroAPI::RegTensor<float> lossOutDestReg;
-        AscendC::MicroAPI::RegTensor<float> smoothLossReg;
-        AscendC::MicroAPI::RegTensor<float> smoothLossDestReg;
-        AscendC::MicroAPI::RegTensor<int32_t> indexReg0;
-        AscendC::MicroAPI::RegTensor<int32_t> indexReg1;
-        AscendC::MicroAPI::RegTensor<int32_t> indexReg2;
-        AscendC::MicroAPI::RegTensor<int32_t> targetDstReg;
-        AscendC::MicroAPI::Duplicate(indexReg0, static_cast<int32_t>(rAlign));
-        AscendC::MicroAPI::Arange(indexReg1, 0);
-        AscendC::MicroAPI::Mul(indexReg2, indexReg0, indexReg1, regAll);
+        AscendC::Reg::MaskReg preg;
+        AscendC::Reg::MaskReg dstMask;
+        AscendC::Reg::RegTensor<T2> srcReg;
+        preg = AscendC::Reg::UpdateMask<uint32_t>(tailNum);
+        AscendC::Reg::RegTensor<int32_t> tempReg;
+        AscendC::Reg::RegTensor<int32_t> targetReg;
+        AscendC::Reg::MaskReg regGather;
+        AscendC::Reg::MaskReg regAll = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::RegTensor<float> reg0;
+        AscendC::Reg::RegTensor<float> reg1;
+        AscendC::Reg::Duplicate(reg0, 0.0f);
+        AscendC::Reg::Duplicate(reg1, 1.0f);
+        AscendC::Reg::RegTensor<float> weightGatherReg;
+        AscendC::Reg::RegTensor<float> weightDestReg;
+        AscendC::Reg::RegTensor<float> lossOutGatherReg;
+        AscendC::Reg::RegTensor<float> lossOutDestReg;
+        AscendC::Reg::RegTensor<float> smoothLossReg;
+        AscendC::Reg::RegTensor<float> smoothLossDestReg;
+        AscendC::Reg::RegTensor<int32_t> indexReg0;
+        AscendC::Reg::RegTensor<int32_t> indexReg1;
+        AscendC::Reg::RegTensor<int32_t> indexReg2;
+        AscendC::Reg::RegTensor<int32_t> targetDstReg;
+        AscendC::Reg::Duplicate(indexReg0, static_cast<int32_t>(rAlign));
+        AscendC::Reg::Arange(indexReg1, 0);
+        AscendC::Reg::Mul(indexReg2, indexReg0, indexReg1, regAll);
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
             if constexpr (sizeof(T2) == sizeof(int64_t)) {
-                MicroAPI::DataCopy(srcReg, targetUbAddr + i * vfLen);
-                MicroAPI::Cast<int32_t, T2, castTrait1>(tempReg, srcReg, regAll);
-                MicroAPI::Pack((RegTensor<uint32_t>&)targetReg, (RegTensor<uint64_t>&)tempReg);
-                regGather = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::H>();
+                Reg::LoadAlign(srcReg, targetUbAddr + i * vfLen);
+                Reg::Cast<int32_t, T2, castTrait1>(tempReg, srcReg, regAll);
+                Reg::Pack((RegTensor<uint32_t>&)targetReg, (RegTensor<uint64_t>&)tempReg);
+                regGather = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::H>();
             } else {
-                MicroAPI::DataCopy(targetReg, targetUbAddr + i * vfLen);
-                regGather = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                Reg::LoadAlign(targetReg, targetUbAddr + i * vfLen);
+                regGather = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
             }
-            MicroAPI::CompareScalar<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAll);
+            Reg::Compares<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAll);
 
             if constexpr (isWeight == 1) {
-                MicroAPI::DataCopyGather(
-                    weightGatherReg, weightAddr, (MicroAPI::RegTensor<uint32_t>&)targetReg, regGather);
-                MicroAPI::Select(weightDestReg, reg0, weightGatherReg, dstMask);
-                MicroAPI::DataCopy(weightYnAddr + i * vfLen, weightDestReg, regGather);
+                Reg::Gather(weightGatherReg, weightAddr, (Reg::RegTensor<uint32_t>&)targetReg, regGather);
+                Reg::Select(weightDestReg, reg0, weightGatherReg, dstMask);
+                Reg::StoreAlign(weightYnAddr + i * vfLen, weightDestReg, regGather);
             } else {
-                MicroAPI::Select(weightDestReg, reg0, reg1, dstMask);
-                MicroAPI::DataCopy(weightYnAddr + i * vfLen, weightDestReg, regGather);
+                Reg::Select(weightDestReg, reg0, reg1, dstMask);
+                Reg::StoreAlign(weightYnAddr + i * vfLen, weightDestReg, regGather);
             }
             if constexpr (labelS != 0) {
-                MicroAPI::DataCopy(smoothLossReg, smoothSumAddr + i * vfLen);
-                MicroAPI::Muls(smoothLossReg, smoothLossReg, -1.0f, regAll);
-                MicroAPI::Select(smoothLossDestReg, reg0, smoothLossReg, dstMask);
-                MicroAPI::DataCopy(smoothLossAddr + i * vfLen, smoothLossDestReg, regGather);
+                Reg::LoadAlign(smoothLossReg, smoothSumAddr + i * vfLen);
+                Reg::Muls(smoothLossReg, smoothLossReg, -1.0f, regAll);
+                Reg::Select(smoothLossDestReg, reg0, smoothLossReg, dstMask);
+                Reg::StoreAlign(smoothLossAddr + i * vfLen, smoothLossDestReg, regGather);
             }
-            MicroAPI::Add(targetDstReg, indexReg2, targetReg, regAll);
-            MicroAPI::DataCopyGather(
-                lossOutGatherReg, logPropAddr + i * vfLen * rAlign, (MicroAPI::RegTensor<uint32_t>&)targetDstReg,
-                regGather);
-            MicroAPI::Select(lossOutDestReg, reg0, lossOutGatherReg, dstMask);
-            MicroAPI::DataCopy(lossOutAddr + i * vfLen, lossOutDestReg, regGather);
+            Reg::Add(targetDstReg, indexReg2, targetReg, regAll);
+            Reg::Gather(lossOutGatherReg, logPropAddr + i * vfLen * rAlign, (Reg::RegTensor<uint32_t>&)targetDstReg,
+                        regGather);
+            Reg::Select(lossOutDestReg, reg0, lossOutGatherReg, dstMask);
+            Reg::StoreAlign(lossOutAddr + i * vfLen, lossOutDestReg, regGather);
         }
         for (uint16_t k = 0; k < tailLoop; k++) {
             if constexpr (sizeof(T2) == sizeof(int64_t)) {
-                MicroAPI::DataCopy(srcReg, targetUbAddr + repeatTimes * vfLen);
-                MicroAPI::Cast<int32_t, T2, castTrait1>(tempReg, srcReg, regAll);
-                MicroAPI::Pack((RegTensor<uint32_t>&)targetReg, (RegTensor<uint64_t>&)tempReg);
+                Reg::LoadAlign(srcReg, targetUbAddr + repeatTimes * vfLen);
+                Reg::Cast<int32_t, T2, castTrait1>(tempReg, srcReg, regAll);
+                Reg::Pack((RegTensor<uint32_t>&)targetReg, (RegTensor<uint64_t>&)tempReg);
             } else {
-                MicroAPI::DataCopy(targetReg, targetUbAddr + repeatTimes * vfLen);
+                Reg::LoadAlign(targetReg, targetUbAddr + repeatTimes * vfLen);
             }
-            MicroAPI::CompareScalar<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAll);
+            Reg::Compares<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAll);
 
             if constexpr (isWeight == 1) {
-                MicroAPI::DataCopyGather(weightGatherReg, weightAddr, (MicroAPI::RegTensor<uint32_t>&)targetReg, preg);
-                MicroAPI::Select(weightDestReg, reg0, weightGatherReg, dstMask);
-                MicroAPI::DataCopy(weightYnAddr + repeatTimes * vfLen, weightDestReg, preg);
+                Reg::Gather(weightGatherReg, weightAddr, (Reg::RegTensor<uint32_t>&)targetReg, preg);
+                Reg::Select(weightDestReg, reg0, weightGatherReg, dstMask);
+                Reg::StoreAlign(weightYnAddr + repeatTimes * vfLen, weightDestReg, preg);
             } else {
-                MicroAPI::Select(weightDestReg, reg0, reg1, dstMask);
-                MicroAPI::DataCopy(weightYnAddr + repeatTimes * vfLen, weightDestReg, preg);
+                Reg::Select(weightDestReg, reg0, reg1, dstMask);
+                Reg::StoreAlign(weightYnAddr + repeatTimes * vfLen, weightDestReg, preg);
             }
             if constexpr (labelS != 0) {
-                MicroAPI::DataCopy(smoothLossReg, smoothSumAddr + repeatTimes * vfLen);
-                MicroAPI::Muls(smoothLossReg, smoothLossReg, -1.0f, regAll);
-                MicroAPI::Select(smoothLossDestReg, reg0, smoothLossReg, dstMask);
-                MicroAPI::DataCopy(smoothLossAddr + repeatTimes * vfLen, smoothLossDestReg, preg);
+                Reg::LoadAlign(smoothLossReg, smoothSumAddr + repeatTimes * vfLen);
+                Reg::Muls(smoothLossReg, smoothLossReg, -1.0f, regAll);
+                Reg::Select(smoothLossDestReg, reg0, smoothLossReg, dstMask);
+                Reg::StoreAlign(smoothLossAddr + repeatTimes * vfLen, smoothLossDestReg, preg);
             }
-            MicroAPI::Add(targetDstReg, indexReg2, targetReg, regAll);
-            MicroAPI::DataCopyGather(
-                lossOutGatherReg, logPropAddr + repeatTimes * vfLen * rAlign,
-                (MicroAPI::RegTensor<uint32_t>&)targetDstReg, preg);
-            MicroAPI::Select(lossOutDestReg, reg0, lossOutGatherReg, dstMask);
-            MicroAPI::DataCopy(lossOutAddr + repeatTimes * vfLen, lossOutDestReg, preg);
+            Reg::Add(targetDstReg, indexReg2, targetReg, regAll);
+            Reg::Gather(lossOutGatherReg, logPropAddr + repeatTimes * vfLen * rAlign,
+                        (Reg::RegTensor<uint32_t>&)targetDstReg, preg);
+            Reg::Select(lossOutDestReg, reg0, lossOutGatherReg, dstMask);
+            Reg::StoreAlign(lossOutAddr + repeatTimes * vfLen, lossOutDestReg, preg);
         }
     }
 }
@@ -816,11 +804,11 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<float> srcReg0;
+        AscendC::Reg::RegTensor<float> srcReg0;
         for (uint16_t j = 0; j < 1; j++) {
-            AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<float>(aa);
-            AscendC::MicroAPI::Duplicate(srcReg0, 0.0f);
-            AscendC::MicroAPI::DataCopy(clearUbAddr, srcReg0, preg);
+            AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<float>(aa);
+            AscendC::Reg::Duplicate(srcReg0, 0.0f);
+            AscendC::Reg::StoreAlign(clearUbAddr, srcReg0, preg);
         }
     }
 }
@@ -892,7 +880,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         padParams.leftPadding = 0;
         padParams.rightPadding = (ONE_FP32 - 1);
         padParams.paddingValue = 0.0f;
-        LocalTensor<float> allReduceUb = inputQueue_.AllocTensor<float>();
+        LocalTensor<float> allReduceUb = allReduceUb_.Get<float>();
         AscendC::DataCopyPad(allReduceUb, workspaceGm_[0], copyParams, padParams);
         MTE2ToV();
         int32_t num = static_cast<int32_t>(tilingData_->realCoreNum) * ONE_FP32;
@@ -900,7 +888,6 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         LocalTensor<T1> clearUbT1 = clearUb_.Get<T1>();
         VfAllSum(num, allReduceUb, clearUb);
         DataCopyOutLoss(clearUb, clearUbT1);
-        inputQueue_.FreeTensor(allReduceUb);
     }
 }
 
@@ -919,24 +906,23 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
 
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::MaskReg preg;
-        AscendC::MicroAPI::RegTensor<float> srcReg0;
-        AscendC::MicroAPI::RegTensor<float> srcReg1;
-        AscendC::MicroAPI::RegTensor<float> srcRegT;
-        AscendC::MicroAPI::RegTensor<float> srcRegW0;
-        AscendC::MicroAPI::RegTensor<float> srcRegW1;
-        AscendC::MicroAPI::RegTensor<float> srcRegWT;
-        AscendC::MicroAPI::RegTensor<float> srcRegS0;
-        AscendC::MicroAPI::RegTensor<float> srcRegS1;
-        AscendC::MicroAPI::RegTensor<float> srcRegST;
-        AscendC::MicroAPI::MaskReg regAllFp32 =
-            AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg preg2 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::VL1>();
-        AscendC::MicroAPI::Duplicate(srcReg0, 0.0f);
-        AscendC::MicroAPI::Duplicate(srcRegW0, 0.0f);
-        AscendC::MicroAPI::Duplicate(srcRegS0, 0.0f);
+        AscendC::Reg::MaskReg preg;
+        AscendC::Reg::RegTensor<float> srcReg0;
+        AscendC::Reg::RegTensor<float> srcReg1;
+        AscendC::Reg::RegTensor<float> srcRegT;
+        AscendC::Reg::RegTensor<float> srcRegW0;
+        AscendC::Reg::RegTensor<float> srcRegW1;
+        AscendC::Reg::RegTensor<float> srcRegWT;
+        AscendC::Reg::RegTensor<float> srcRegS0;
+        AscendC::Reg::RegTensor<float> srcRegS1;
+        AscendC::Reg::RegTensor<float> srcRegST;
+        AscendC::Reg::MaskReg regAllFp32 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg preg2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
+        AscendC::Reg::Duplicate(srcReg0, 0.0f);
+        AscendC::Reg::Duplicate(srcRegW0, 0.0f);
+        AscendC::Reg::Duplicate(srcRegS0, 0.0f);
         for (uint16_t j = 0; j < repeatTimes1; j++) {
-            AscendC::MicroAPI::AddrReg srcOffset = AscendC::MicroAPI::CreateAddrReg<float>(j, vfLen);
+            AscendC::Reg::AddrReg srcOffset = AscendC::Reg::CreateAddrReg<float>(j, vfLen);
             VfAddAll(srcReg0, srcReg1, allReduceUbLddr, regAllFp32, srcOffset);
             if constexpr (reduction == 1) {
                 VfAddAll(srcRegW0, srcRegW1, allReduceUbWddr, regAllFp32, srcOffset);
@@ -945,40 +931,38 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
                 VfAddAll(srcRegS0, srcRegS1, allReduceUbSddr, regAllFp32, srcOffset);
             }
         }
-        preg = AscendC::MicroAPI::UpdateMask<float>(tail);
+        preg = AscendC::Reg::UpdateMask<float>(tail);
         VfAddTail(srcReg0, srcReg1, srcRegT, preg, regAllFp32, preg2, repeatTimes1, vfLen, allReduceUbLddr, clearAddr);
         if constexpr (reduction == 1) {
-            VfAddTail(
-                srcRegW0, srcRegW1, srcRegWT, preg, regAllFp32, preg2, repeatTimes1, vfLen, allReduceUbWddr,
-                clearAddr + 8);
+            VfAddTail(srcRegW0, srcRegW1, srcRegWT, preg, regAllFp32, preg2, repeatTimes1, vfLen, allReduceUbWddr,
+                      clearAddr + 8);
         }
         if constexpr (labelS != 0) {
-            VfAddTail(
-                srcRegS0, srcRegS1, srcRegST, preg, regAllFp32, preg2, repeatTimes1, vfLen, allReduceUbSddr,
-                clearAddr + 16);
+            VfAddTail(srcRegS0, srcRegS1, srcRegST, preg, regAllFp32, preg2, repeatTimes1, vfLen, allReduceUbSddr,
+                      clearAddr + 16);
         }
     }
 }
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, labelS, ignorex>::VfAddAll(
-    RegTensor<float>& srcReg0, RegTensor<float>& srcReg1, __local_mem__ float* srcAddr, MaskReg& regAllFp32,
+    RegTensor<float>& srcReg0, RegTensor<float>& srcReg1, __ubuf__ float* srcAddr, MaskReg& regAllFp32,
     AddrReg& srcOffset)
 {
-    AscendC::MicroAPI::DataCopy(srcReg1, srcAddr, srcOffset);
-    AscendC::MicroAPI::Add(srcReg0, srcReg1, srcReg0, regAllFp32);
+    AscendC::Reg::LoadAlign(srcReg1, srcAddr, srcOffset);
+    AscendC::Reg::Add(srcReg0, srcReg1, srcReg0, regAllFp32);
 }
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, labelS, ignorex>::VfAddTail(
     RegTensor<float>& srcReg0, RegTensor<float>& srcReg1, RegTensor<float>& srcRegT, MaskReg& preg, MaskReg& regAllFp32,
-    MaskReg& preg2, uint16_t repeatTimes1, uint32_t vfLen, __local_mem__ float* srcAddr, __local_mem__ float* dstAddr)
+    MaskReg& preg2, uint16_t repeatTimes1, uint32_t vfLen, __ubuf__ float* srcAddr, __ubuf__ float* dstAddr)
 {
-    AscendC::MicroAPI::DataCopy(srcReg1, srcAddr + repeatTimes1 * vfLen);
-    AscendC::MicroAPI::Add(srcRegT, srcReg1, srcReg0, preg);
-    AscendC::MicroAPI::Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(srcReg0, srcRegT, preg);
-    AscendC::MicroAPI::ReduceSum(srcRegT, srcReg0, regAllFp32);
-    AscendC::MicroAPI::DataCopy(dstAddr, srcRegT, preg2);
+    AscendC::Reg::LoadAlign(srcReg1, srcAddr + repeatTimes1 * vfLen);
+    AscendC::Reg::Add(srcRegT, srcReg1, srcReg0, preg);
+    AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(srcReg0, srcRegT, preg);
+    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(srcRegT, srcReg0, regAllFp32);
+    AscendC::Reg::StoreAlign(dstAddr, srcRegT, preg2);
 }
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>

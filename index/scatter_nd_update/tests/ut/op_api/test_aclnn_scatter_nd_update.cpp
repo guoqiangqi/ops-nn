@@ -36,20 +36,52 @@ TEST_F(l2_scatter_nd_update_test, case_1)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
     // SAMPLE: precision simulate
-    
 }
 
 // 空tensor
 TEST_F(l2_scatter_nd_update_test, case_2)
 {
-    auto varRef_desc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto indice_desc = TensorDesc({0}, ACL_INT64, ACL_FORMAT_ND);
-    auto updates_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto varRef_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({0, 1}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_scatter_nd_update_test, empty_varref_invalid_updates_shape)
+{
+    auto varRef_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({1, 2}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({999}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_scatter_nd_update_test, empty_varref_invalid_updates_tail_shape)
+{
+    auto varRef_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({1, 1}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({1, 999}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_scatter_nd_update_test, empty_indices_rank1_rejected)
+{
+    auto varRef_desc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({0}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // checkNotNull self index src
@@ -80,11 +112,7 @@ TEST_F(l2_scatter_nd_update_test, case_3)
 // CheckDtypeValid for self and src
 TEST_F(l2_scatter_nd_update_test, case_5)
 {
-    vector<aclDataType> ValidList = {
-        ACL_FLOAT,
-        ACL_FLOAT16,
-        ACL_BOOL,
-        ACL_DT_UNDEFINED};
+    vector<aclDataType> ValidList = {ACL_FLOAT, ACL_FLOAT16, ACL_BOOL, ACL_DT_UNDEFINED};
 
     int length = ValidList.size();
     for (int i = 0; i < length; i++) {
@@ -98,7 +126,7 @@ TEST_F(l2_scatter_nd_update_test, case_5)
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
         if (ValidList[i] != ACL_DT_UNDEFINED) {
             EXPECT_EQ(aclRet, ACL_SUCCESS);
-            
+
         } else {
             EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
         }
@@ -108,10 +136,7 @@ TEST_F(l2_scatter_nd_update_test, case_5)
 // CheckDtypeValid for index
 TEST_F(l2_scatter_nd_update_test, case_6)
 {
-    vector<aclDataType> ValidList = {
-        ACL_INT32,
-        ACL_INT64,
-        ACL_DT_UNDEFINED};
+    vector<aclDataType> ValidList = {ACL_INT32, ACL_INT64, ACL_DT_UNDEFINED};
 
     int length = ValidList.size();
     for (int i = 0; i < length; i++) {
@@ -125,7 +150,7 @@ TEST_F(l2_scatter_nd_update_test, case_6)
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
         if (ValidList[i] != ACL_DT_UNDEFINED) {
             EXPECT_EQ(aclRet, ACL_SUCCESS);
-            
+
         } else {
             EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
         }
@@ -158,15 +183,14 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_8)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
     // SAMPLE: precision simulate
-    
 }
 
 // 空tensor
 TEST_F(l2_scatter_nd_update_test, ascend910B2_case_9)
 {
-    auto varRef_desc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto indice_desc = TensorDesc({0}, ACL_INT64, ACL_FORMAT_ND);
-    auto updates_desc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto varRef_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indice_desc = TensorDesc({0, 1}, ACL_INT64, ACL_FORMAT_ND);
+    auto updates_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
@@ -202,13 +226,7 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_10)
 // CheckDtypeValid for self and src
 TEST_F(l2_scatter_nd_update_test, ascend910B2_case_12)
 {
-    vector<aclDataType> ValidList = {
-        ACL_FLOAT,
-        ACL_FLOAT16,
-        ACL_BOOL,
-        ACL_BF16,
-        ACL_INT64,
-        ACL_DT_UNDEFINED};
+    vector<aclDataType> ValidList = {ACL_FLOAT, ACL_FLOAT16, ACL_BOOL, ACL_BF16, ACL_INT64, ACL_DT_UNDEFINED};
 
     int length = ValidList.size();
     for (int i = 0; i < length; i++) {
@@ -222,7 +240,7 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_12)
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
         if (ValidList[i] != ACL_DT_UNDEFINED) {
             EXPECT_EQ(aclRet, ACL_SUCCESS);
-            
+
         } else {
             EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
         }
@@ -232,10 +250,7 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_12)
 // CheckDtypeValid for index
 TEST_F(l2_scatter_nd_update_test, ascend910B2_case_13)
 {
-    vector<aclDataType> ValidList = {
-        ACL_INT32,
-        ACL_INT64,
-        ACL_DT_UNDEFINED};
+    vector<aclDataType> ValidList = {ACL_INT32, ACL_INT64, ACL_DT_UNDEFINED};
 
     int length = ValidList.size();
     for (int i = 0; i < length; i++) {
@@ -249,7 +264,7 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_13)
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
         if (ValidList[i] != ACL_DT_UNDEFINED) {
             EXPECT_EQ(aclRet, ACL_SUCCESS);
-            
+
         } else {
             EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
         }
@@ -267,4 +282,30 @@ TEST_F(l2_scatter_nd_update_test, ascend910B2_case_14)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// arch22 view: var.stride[0] 大于连续期望，indexDim=1，indices=int32
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_view_stride0_indexdim1_int32)
+{
+    // view shape {3, 4}，contiguous stride[0]=4，这里 stride[0]=8 来自更大 storage 的窄视
+    auto varRef_desc = TensorDesc({3, 4}, ACL_FLOAT, ACL_FORMAT_ND, {8, 1}, 0, {6, 4}).ValueRange(0, 1);
+    auto indice_desc = TensorDesc({2, 1}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 3);
+    auto updates_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// arch22 view: indexDim=2，indices=int64
+TEST_F(l2_scatter_nd_update_test, ascend910B2_case_view_stride0_indexdim2_int64)
+{
+    // view shape {3, 4, 5}，contiguous stride[0]=20，这里 stride[0]=40
+    auto varRef_desc = TensorDesc({3, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND, {40, 5, 1}, 0, {6, 4, 5}).ValueRange(0, 1);
+    auto indice_desc = TensorDesc({2, 2}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 3);
+    auto updates_desc = TensorDesc({2, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto ut = OP_API_UT(aclnnScatterNdUpdate, INPUT(varRef_desc, indice_desc, updates_desc), OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }

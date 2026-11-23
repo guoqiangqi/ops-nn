@@ -4,14 +4,14 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    √     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
-| <term>Kirin X90 处理器系列产品</term> | √ |
-| <term>Kirin 9030 处理器系列产品</term> | √ |
+| <term>Ascend 950PR&950DT系列产品</term>                             |    √     |
+| <term>Atlas A3系列产品</term>     |    √     |
+| <term>Atlas A2系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    √     |
+| <term>Atlas训练系列产品</term>                              |    √     |
+| <term>kirin X90处理器系列产品</term> | √ |
+| <term>kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -22,7 +22,7 @@
     - 若不输入smooth_scales，则
 
       $$
-        scale=row\_max(abs(x))/127
+        scale=row\_max(abs(x))/dtypeMax
       $$
 
       $$
@@ -36,7 +36,7 @@
       $$
 
       $$
-        scale=row\_max(abs(input))/127
+        scale=row\_max(abs(input))/dtypeMax
       $$
 
       $$
@@ -47,11 +47,11 @@
     - 若不输入smooth_scales，则
 
       $$
-        scale=(row\_max(x) - row\_min(x))/scale\_opt
+        scale=(row\_max(x) - row\_min(x))/(dtypeMax - dtypeMin)
       $$
 
       $$
-        offset=offset\_opt-row\_max(x)/scale
+        offset=dtypeMax-row\_max(x)/scale
       $$
 
       $$
@@ -65,23 +65,23 @@
       $$
 
       $$
-        scale=(row\_max(input) - row\_min(input))/scale\_opt
+        scale=(row\_max(input) - row\_min(input))/(dtypeMax - dtypeMin)
       $$
 
       $$
-        offset=offset\_opt-row\_max(input)/scale
+        offset=dtypeMax-row\_max(input)/scale
       $$
 
       $$
         y=round(input/scale+offset)
       $$
-  
+
   其中：
-  
+
   - row_max代表每行求最大值。
   - row_min代表每行求最小值。
-  - 当输出y类型为INT8时，scale_opt为255.0，offset_opt为127.0。
-  - 当输出y类型为INT4时，scale_opt为15.0，offset_opt为7.0。
+  - dtypeMax为输出数据类型的最大值。
+  - dtypeMin为输出数据类型的最小值。
 
 ## 参数说明
 
@@ -104,14 +104,14 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td><ul><li>算子输入的Tensor，对应公式中的`x`。</li><li>shape维度要大于1。</li></ul></td>
+      <td><ul><li>算子输入的Tensor，对应公式中的`x`。</li><li>shape的维度要大于1。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>smooth_scales</td>
       <td>可选输入</td>
-      <td><ul><li>算子输入的Tensor，对应公式中的`smooth_scales`。</li><li>数据类型与x的数据类型保持一致。当group_index为空时，形状为1维。Dim[0]是x的最后一个维度；当group_index不为空时，形状为2维。Dim[0]是专家数(E)。E必须不大于1024。Dim[1]是x的最后一个维度。</li></ul></td>
+      <td><ul><li>算子输入的Tensor，对应公式中的`smooth_scales`。</li><li>数据类型与x的数据类型保持一致。当group_index为空时，形状为1维。Dim[0]是x的最后一个维度；当group_index不为空时，形状为2维。Dim[0]是专家数(E)。E必须不大于1024，且x非空时不小于1。Dim[1]是x的最后一个维度。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -173,14 +173,14 @@
     </tr>
   </tbody></table>
 
-- <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term> ：
+- <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term> ：
   - 输入`x`：数据类型仅支持FLOAT16。
   - 输出`y`：数据类型仅支持INT8。
   - 输入`smooth_scales`、`group_index`为预留参数，当前版本不参与计算。
   - 输入`dst_type`：只支持配置为2。
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：输出`y`的数据类型仅支持INT8、INT4。
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：输出`y`的数据类型仅支持INT8、INT4。
 
-- Kirin X90/Kirin 9030 处理器系列产品:
+- Kirin X90/kirin 9030处理器系列产品:
   - 输入`x`：数据类型不支持BFLOAT16。
   - 可选输入`smooth_scales`：数据类型不支持BFLOAT16。
   - 输出`y`：数据类型不支持INT4、FLOAT8_E5M2、FLOAT8_E4M3FN、HIFLOAT8。

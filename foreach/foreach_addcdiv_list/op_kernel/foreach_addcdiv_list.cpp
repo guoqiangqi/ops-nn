@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -25,9 +25,9 @@ using namespace Common::OpKernel;
 constexpr uint8_t ADDCDIV_LIST_BYTE_PER_BLOCK = 32;
 
 template <typename T>
-__aicore__ void AddcDivListFloatAdapter(
-    const LocalTensor<T>& dstLocal, const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local,
-    const LocalTensor<T>& tensor3Local, const T& scalarVal, const int32_t& uValue)
+__aicore__ void AddcDivListFloatAdapter(const LocalTensor<T>& dstLocal, const LocalTensor<T>& tensor1Local,
+                                        const LocalTensor<T>& tensor2Local, const LocalTensor<T>& tensor3Local,
+                                        const T& scalarVal, const int32_t& uValue)
 {
     Div(tensor2Local, tensor2Local, tensor3Local, uValue);
     PipeBarrier<PIPE_V>();
@@ -43,21 +43,21 @@ __aicore__ void AddcDivListFloatAdapter(
     }
 }
 
-extern "C" __global__ __aicore__ void foreach_addcdiv_list(
-    GM_ADDR tensor1, GM_ADDR tensor2, GM_ADDR tensor3, GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace,
-    GM_ADDR tiling)
+extern "C" __global__ __aicore__ void foreach_addcdiv_list(GM_ADDR tensor1, GM_ADDR tensor2, GM_ADDR tensor3,
+                                                           GM_ADDR scalar, GM_ADDR outputs, GM_ADDR workspace,
+                                                           GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
 
     // foreach(vector) not need workspace
     GM_ADDR userWS = nullptr;
 
-    if (TILING_KEY_IS(1)) {
-        ForeachOneScalarQuaternary<half, half, AddcDivListFloatAdapter, 2, 3> op;
+    if (TILING_KEY_IS(2)) {
+        ForeachOneScalarQuaternary<float, float, AddcDivListFloatAdapter, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
-    } else if (TILING_KEY_IS(2)) {
-        ForeachOneScalarQuaternary<float, float, AddcDivListFloatAdapter, 2, 3> op;
+    } else if (TILING_KEY_IS(1)) {
+        ForeachOneScalarQuaternary<half, half, AddcDivListFloatAdapter, 2, 3> op;
         op.Init(tensor1, tensor2, tensor3, scalar, outputs, userWS, &tilingData);
         op.Process();
     }

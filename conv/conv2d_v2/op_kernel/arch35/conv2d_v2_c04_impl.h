@@ -29,17 +29,16 @@ class C04ProcessTools {
 public:
     __aicore__ inline C04ProcessTools() {}
 
-    __aicore__ inline bool C04UpdateBL1(Intf *self, const uint64_t &kIter)
+    __aicore__ inline bool C04UpdateBL1(Intf* self, const uint64_t& kIter)
     {
-        if (!((kIter == self->ctx.ddr2l0LoopK - 1) ||
-              ((kIter + 1) % self->ctx.multiKBL1 == 0))) {
+        if (!((kIter == self->ctx.ddr2l0LoopK - 1) || ((kIter + 1) % self->ctx.multiKBL1 == 0))) {
             return false;
         }
 
         // In kBL1fullload scene, bL1 update when nBL1 update.
         bool updateBL1Flag = false;
         if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE)) {
-            if constexpr (Intf::iterateMFirstFlag) {
+            if (self->iterateMFirstRT) {
                 updateBL1Flag = self->ctx.nL0Iter == self->ctx.maxNL0Iter &&
                                 self->ctx.woL0Iter == self->ctx.maxWoL0Iter &&
                                 self->ctx.hoL0Iter == self->ctx.maxHoL0Iter &&
@@ -52,21 +51,20 @@ public:
                                 self->ctx.hoL0Iter == self->ctx.maxHoL0Iter;
             }
         } else if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-            if constexpr (Intf::iterateMFirstFlag) {
+            if (self->iterateMFirstRT) {
                 updateBL1Flag = self->ctx.nL0Iter == self->ctx.maxNL0Iter &&
                                 self->ctx.mL0Iter == self->ctx.maxML0Iter &&
                                 self->ctx.mAL1Iter == self->ctx.maxMAL1Iter &&
                                 self->ctx.batchIter == self->ctx.ddr2l1LoopBatch - 1;
             } else {
-                updateBL1Flag = self->ctx.nL0Iter == self->ctx.maxNL0Iter &&
-                                self->ctx.mL0Iter == self->ctx.maxML0Iter;
+                updateBL1Flag = self->ctx.nL0Iter == self->ctx.maxNL0Iter && self->ctx.mL0Iter == self->ctx.maxML0Iter;
             }
         }
 
         return updateBL1Flag;
     }
 
-    __aicore__ inline void C04SyncSet(Intf *self, const uint64_t &kIter)
+    __aicore__ inline void C04SyncSet(Intf* self, const uint64_t& kIter)
     {
         if (!C04UpdateBL1(self, kIter)) {
             return;
@@ -74,12 +72,15 @@ public:
 
         if (self->ctx.loadUB2L1Iter < self->ctx.bL1LoadTimes) {
             if constexpr (Intf::bL1DBFlag) {
-                CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX + CV_SYNC_ID_MTE1_MTE3);
+                CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX +
+                                                             CV_SYNC_ID_MTE1_MTE3);
             } else {
                 CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_MTE1>(CV_SYNC_ID_MTE1_MTE3);
                 // Each core deal with half of nBL1 at least n0, when nBL1 <= n0, vec1 doesn't have data to deal.
-                if (self->ctx.convTilingData->convApiTiling.nBL1 > BLOCK_L0_N) {
-                    CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_MTE1>(VEC_ID_MAX + CV_SYNC_ID_MTE1_MTE3);
+                if constexpr (VEC_NUM == DOUBLE_VEC_CORE) {
+                    if (self->ctx.convTilingData->nBL1 > BLOCK_L0_N) {
+                        CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_MTE1>(VEC_ID_MAX + CV_SYNC_ID_MTE1_MTE3);
+                    }
                 }
             }
         }
@@ -89,9 +90,9 @@ public:
         }
     }
 
-    __aicore__ inline void C04InitIterValue(Intf *self)
+    __aicore__ inline void C04InitIterValue(Intf* self)
     {
-        if constexpr (Intf::iterateMFirstFlag) {
+        if (self->iterateMFirstRT) {
             self->ctx.bL1LoadTimes = self->ctx.ddr2l1LoopN;
         } else {
             if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE)) {
@@ -99,12 +100,12 @@ public:
                     self->ctx.ddr2l1LoopH = 1;
                     self->ctx.maxHoL1Iter = 0;
                 } else {
-                    self->ctx.ddr2l1LoopH = CeilDiv(self->ctx.singleCoreHo, self->ctx.convTilingData->convApiTiling.hoL1);
+                    self->ctx.ddr2l1LoopH = CeilDiv(self->ctx.singleCoreHo, self->ctx.convTilingData->hoL1);
                     self->ctx.maxHoL1Iter = self->ctx.ddr2l1LoopH - 1;
                 }
 
                 if constexpr (Intf::hasWL1IterFlag) {
-                    self->ctx.ddr2l1LoopW = CeilDiv(self->ctx.singleCoreWo, self->ctx.convTilingData->convApiTiling.woL1);
+                    self->ctx.ddr2l1LoopW = CeilDiv(self->ctx.singleCoreWo, self->ctx.convTilingData->woL1);
                 } else {
                     self->ctx.ddr2l1LoopW = 1;
                 }
@@ -125,23 +126,23 @@ public:
         }
     }
 
-    __aicore__ inline void C04InitNValue(Intf *self)
+    __aicore__ inline void C04InitNValue(Intf* self)
     {
-        self->ctx.nBL1Tail = self->ctx.singleCoreCo % self->ctx.convTilingData->convApiTiling.nBL1;
-        self->ctx.nBL1Tail = self->ctx.nBL1Tail == 0 ? self->ctx.convTilingData->convApiTiling.nBL1 : self->ctx.nBL1Tail;
+        self->ctx.nBL1Tail = self->ctx.singleCoreCo % self->ctx.convTilingData->nBL1;
+        self->ctx.nBL1Tail = self->ctx.nBL1Tail == 0 ? self->ctx.convTilingData->nBL1 : self->ctx.nBL1Tail;
 
         if constexpr (!Intf::hasNL1IterFlag) {
             self->ctx.ddr2l1LoopN = 1;
             self->ctx.maxNBL1Iter = 0;
         } else {
-            self->ctx.ddr2l1LoopN = CeilDiv(self->ctx.singleCoreCo, self->ctx.convTilingData->convApiTiling.nBL1);
-            self->ctx.maxNBL1Iter = self->ctx.ddr2l1LoopN  - 1;
+            self->ctx.ddr2l1LoopN = CeilDiv(self->ctx.singleCoreCo, self->ctx.convTilingData->nBL1);
+            self->ctx.maxNBL1Iter = self->ctx.ddr2l1LoopN - 1;
         }
     }
 
-    __aicore__ inline void C04InitBuf(Intf *self)
+    __aicore__ inline void C04InitBuf(Intf* self)
     {
-        self->ctx.ubBufSize = self->ctx.convTilingData->convApiTiling.bUbNStep * self->ctx.convTilingData->convApiTiling.kBL1;
+        self->ctx.ubBufSize = self->ctx.convTilingData->bUbNStep * self->ctx.convTilingData->kBL1;
         self->ctx.pipe.InitBuffer(self->ctx.ndUbBuf, self->ctx.ubBufSize * Intf::sizeOfWeight);
         self->ctx.pipe.InitBuffer(self->ctx.nzUbBuf, self->ctx.ubBufSize * Intf::sizeOfWeight);
         self->ctx.pipe.InitBuffer(self->ctx.indexUbBuf, REG_SIZE);
@@ -149,38 +150,36 @@ public:
         self->ctx.ndTensor = self->ctx.ndUbBuf.template Get<typename Intf::WeightT>();
         self->ctx.nzTensor = self->ctx.nzUbBuf.template Get<typename Intf::WeightT>();
 
-        uint32_t aL1SpaceSize = self->ctx.convTilingData->convApiTiling.aL1SpaceSize;
-        if ((self->ctx.convTilingData->convApiTiling.pBufferFlag & AL1_DB_IDX) >> AL1_DB_OFFSET) {
+        uint32_t aL1SpaceSize = self->ctx.convTilingData->aL1SpaceSize;
+        if ((self->ctx.convTilingData->pBufferFlag & AL1_DB_IDX) >> AL1_DB_OFFSET) {
             aL1SpaceSize *= DOUBLE_BUF;
         }
-        self->ctx.bL1SpaceSize = self->ctx.convTilingData->convApiTiling.nBL1 * self->ctx.convTilingData->convApiTiling.kBL1;
+        self->ctx.bL1SpaceSize = self->ctx.convTilingData->nBL1 * self->ctx.convTilingData->kBL1;
 
         if constexpr (Intf::bL1DBFlag) {
             self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf,
-                aL1SpaceSize + self->ctx.bL1SpaceSize * DOUBLE_BUF * Intf::sizeOfWeight);
+                                      aL1SpaceSize + self->ctx.bL1SpaceSize * DOUBLE_BUF * Intf::sizeOfWeight);
         } else {
-            self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf,
-                aL1SpaceSize + self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
+            self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf, aL1SpaceSize + self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
         }
-        self->ctx.bl1 = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>()[
-            aL1SpaceSize / Intf::sizeOfFmap];
+        self->ctx.bl1 = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>()[aL1SpaceSize / Intf::sizeOfFmap];
     }
 
-    __aicore__ inline void C04VecInit(Intf *self)
+    __aicore__ inline void C04VecInit(Intf* self)
     {
         self->ctx.vecId = GetSubBlockIdx();
 
-        self->ctx.singleCoreCo = self->ctx.convTilingData->convApiTiling.singleCoreCo;
-        self->ctx.kSizeC04 = self->ctx.convTilingData->convApiTiling.kernelHxkernelW * C04_CIN_SIZE;
-        self->ctx.ddr2l1LoopBatch = self->ctx.convTilingData->convApiTiling.singleCoreBatch;
+        self->ctx.singleCoreCo = self->ctx.convTilingData->singleCoreCo;
+        self->ctx.kSizeC04 = self->ctx.convTilingData->kernelHxkernelW * C04_CIN_SIZE;
+        self->ctx.ddr2l1LoopBatch = self->ctx.convTilingData->singleCoreBatch;
 
         if constexpr (Intf::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE)) {
-            self->ctx.singleCoreM = self->ctx.convTilingData->convApiTiling.singleCoreHo;
-            self->ctx.mAL1 = self->ctx.convTilingData->convApiTiling.hoL1;
-            self->ctx.mL0 = self->ctx.convTilingData->convApiTiling.hoL0;
+            self->ctx.singleCoreM = self->ctx.convTilingData->singleCoreHo;
+            self->ctx.mAL1 = self->ctx.convTilingData->hoL1;
+            self->ctx.mL0 = self->ctx.convTilingData->hoL0;
         } else {
-            self->ctx.singleCoreHo = self->ctx.convTilingData->convApiTiling.singleCoreHo;
-            self->ctx.singleCoreWo = self->ctx.convTilingData->convApiTiling.singleCoreWo;
+            self->ctx.singleCoreHo = self->ctx.convTilingData->singleCoreHo;
+            self->ctx.singleCoreWo = self->ctx.convTilingData->singleCoreWo;
         }
 
         C04InitBuf(self);
@@ -193,17 +192,17 @@ public:
         self->ctx.c04LoadUB2L1Tools.SetParams(self);
     }
 
-    __aicore__ inline void C04UpdateNUbValue(Intf *self)
+    __aicore__ inline void C04UpdateNUbValue(Intf* self)
     {
-        self->ctx.currentUbNStep = self->ctx.vecNIter == self->ctx.maxVecNIter ?
-                self->ctx.bUbNTailStep : self->ctx.convTilingData->convApiTiling.bUbNStep;
+        self->ctx.currentUbNStep = self->ctx.vecNIter == self->ctx.maxVecNIter ? self->ctx.bUbNTailStep :
+                                                                                 self->ctx.convTilingData->bUbNStep;
         self->ctx.currentUbNStepAilgn = AlignB(self->ctx.currentUbNStep, BLOCK_L0_N);
     }
 
-    __aicore__ inline void C04UpdateNL1Value(Intf *self)
+    __aicore__ inline void C04UpdateNL1Value(Intf* self)
     {
-        self->ctx.currentNBL1 = self->ctx.nBL1Iter == self->ctx.maxNBL1Iter ?
-            self->ctx.nBL1Tail : self->ctx.convTilingData->convApiTiling.nBL1;
+        self->ctx.currentNBL1 = self->ctx.nBL1Iter == self->ctx.maxNBL1Iter ? self->ctx.nBL1Tail :
+                                                                              self->ctx.convTilingData->nBL1;
         self->ctx.currentNBL1Align = AlignB(self->ctx.currentNBL1, BLOCK_L0_N);
 
         if constexpr (!Intf::bL1DBFlag) {
@@ -214,28 +213,30 @@ public:
                 }
             } else {
                 self->ctx.nBL1Vec0 = AlignB(self->ctx.currentNBL1 / VEC_NUM, BLOCK_L0_N);
-                self->ctx.currentNBL1 = self->ctx.vecId == 0 ?
-                    self->ctx.nBL1Vec0 : self->ctx.currentNBL1 - self->ctx.nBL1Vec0;
+                self->ctx.currentNBL1 = self->ctx.vecId == 0 ? self->ctx.nBL1Vec0 :
+                                                               self->ctx.currentNBL1 - self->ctx.nBL1Vec0;
             }
         }
 
-        self->ctx.vecNLoopTimes = CeilDiv(self->ctx.currentNBL1, self->ctx.convTilingData->convApiTiling.bUbNStep);
+        self->ctx.vecNLoopTimes = CeilDiv(self->ctx.currentNBL1, self->ctx.convTilingData->bUbNStep);
         self->ctx.maxVecNIter = self->ctx.vecNLoopTimes - 1;
-        self->ctx.bUbNTailStep = self->ctx.currentNBL1 % self->ctx.convTilingData->convApiTiling.bUbNStep;
-        self->ctx.bUbNTailStep = self->ctx.bUbNTailStep == 0 ? self->ctx.convTilingData->convApiTiling.bUbNStep : self->ctx.bUbNTailStep;
+        self->ctx.bUbNTailStep = self->ctx.currentNBL1 % self->ctx.convTilingData->bUbNStep;
+        self->ctx.bUbNTailStep = self->ctx.bUbNTailStep == 0 ? self->ctx.convTilingData->bUbNStep :
+                                                               self->ctx.bUbNTailStep;
 
-        self->ctx.currentNLoopRpSize =
-            self->ctx.nBL1Iter == self->ctx.maxNBL1Iter && self->ctx.vecNIter == self->ctx.maxVecNIter ?
-            AlignB(self->ctx.currentNBL1, BLOCK_L0_N) - self->ctx.currentNBL1 : 0;
+        self->ctx.currentNLoopRpSize = self->ctx.nBL1Iter == self->ctx.maxNBL1Iter &&
+                                               self->ctx.vecNIter == self->ctx.maxVecNIter ?
+                                           AlignB(self->ctx.currentNBL1, BLOCK_L0_N) - self->ctx.currentNBL1 :
+                                           0;
     }
 
-    __aicore__ inline void C04UB2L1IterInit(Intf *self)
+    __aicore__ inline void C04UB2L1IterInit(Intf* self)
     {
         if constexpr (Intf::hasNL1IterFlag) {
             self->ctx.nBL1Iter = 0;
         }
 
-        if constexpr (Intf::iterateNFirstFlag) {
+        if (!self->iterateMFirstRT) {
             self->ctx.outerIter = 0;
         }
 
@@ -249,7 +250,7 @@ public:
         C04UpdateNL1Value(self);
     }
 
-    __aicore__ inline bool C04UB2L1Iter(Intf *self)
+    __aicore__ inline bool C04UB2L1Iter(Intf* self)
     {
         if constexpr (Intf::bL1DBFlag) {
             if (unlikely(self->ctx.isFirstIterate && self->ctx.vecId == 0)) {
@@ -283,7 +284,7 @@ public:
             }
         }
 
-        if constexpr (Intf::iterateNFirstFlag) {
+        if (!self->iterateMFirstRT) {
             // Total iter merge after nBL1Iter((M | HW) * batch).
             self->ctx.outerIter++;
             if (self->ctx.outerIter != self->ctx.ddr2l1LoopOuter) {
@@ -294,7 +295,7 @@ public:
         return false;
     }
 
-    __aicore__ inline void C04UBImpl(Intf *self)
+    __aicore__ inline void C04UBImpl(Intf* self)
     {
         // For first nddma wait vdup and next nddma wait nd2nz
         event_t eventId = static_cast<event_t>(self->ctx.pipe.FetchEventID(HardEvent::V_MTE2));
@@ -312,8 +313,16 @@ public:
         WaitFlag<HardEvent::MTE3_V>(eventId);
         self->ctx.c04TransFractalZC04Tools.TransFractalZC04();
 
-        if (self->ctx.vecNIter == 0 && !self->ctx.isFirstIterate) {
-            CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE3>(CV_SYNC_ID_MTE1_MTE3);
+        if constexpr (VEC_NUM == DOUBLE_VEC_CORE || (VEC_NUM == SINGLE_VEC_CORE && !Intf::bL1DBFlag)) {
+            if (self->ctx.vecNIter == 0 && !self->ctx.isFirstIterate) {
+                CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE3>(self->ctx.pingPongFlag * VEC_ID_BUFFER_OFFSET +
+                                                              CV_SYNC_ID_MTE1_MTE3);
+            }
+        } else {
+            if (self->ctx.vecNIter == 0 && !self->ctx.isFirstIterateDB) {
+                CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE3>(self->ctx.pingPongFlag * VEC_ID_BUFFER_OFFSET +
+                                                              CV_SYNC_ID_MTE1_MTE3);
+            }
         }
 
         // For ub2l1 wait nd2nz
@@ -323,14 +332,19 @@ public:
         self->ctx.c04LoadUB2L1Tools.LoadUB2L1();
 
         if (self->ctx.vecNIter == self->ctx.maxVecNIter) {
-            CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_MTE3>(CV_SYNC_ID_MTE3_MTE1);
+            if constexpr (VEC_NUM == DOUBLE_VEC_CORE) {
+                CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_MTE3>(CV_SYNC_ID_MTE3_MTE1);
+            } else if constexpr (VEC_NUM == SINGLE_VEC_CORE) {
+                CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_MTE3>(self->ctx.pingPongFlag * VEC_ID_BUFFER_OFFSET +
+                                                             CV_SYNC_ID_MTE3_MTE1);
+            }
         }
     }
 
-    __aicore__ inline bool C04VecImpl(Intf *self)
+    __aicore__ inline bool C04VecImpl(Intf* self)
     {
         if constexpr (!Intf::bL1DBFlag) {
-            if (self->ctx.convTilingData->convApiTiling.nBL1 <= BLOCK_L0_N && self->ctx.vecId == 1) {
+            if (self->ctx.convTilingData->nBL1 <= BLOCK_L0_N && self->ctx.vecId == 1) {
                 return false;
             }
         }
@@ -339,10 +353,10 @@ public:
         C04UB2L1IterInit(self);
         while (C04UB2L1Iter(self)) {
             if constexpr (Intf::bL1DBFlag) {
-                if (self->ctx.pingPongFlag != self->ctx.vecId) {
+                if (VEC_NUM == DOUBLE_VEC_CORE && self->ctx.pingPongFlag != self->ctx.vecId) {
                     continue;
                 }
-            } else {
+            } else if constexpr (VEC_NUM == DOUBLE_VEC_CORE) {
                 if (unlikely(self->ctx.currentNBL1 == 0 && self->ctx.vecNIter == 0)) {
                     if (!self->ctx.isFirstIterate) {
                         CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE3>(CV_SYNC_ID_MTE1_MTE3);
@@ -357,12 +371,16 @@ public:
             C04UBImpl(self);
 
             self->ctx.isFirstIterate = false;
+            if constexpr (VEC_NUM == SINGLE_VEC_CORE && Intf::bL1DBFlag) {
+                if (self->ctx.isFirstIterateDB) {
+                    self->ctx.isFirstIterateDB = self->ctx.pingPongFlag == 1 ? false : true;
+                }
+            }
         }
 
         return false;
     }
 };
-
 
 }; // namespace Conv2dFunc
 
