@@ -66,6 +66,13 @@ constexpr int64_t MERGE_PAD = 0;
 constexpr int64_t MERGE_COMPACT_DIRECT = 1;
 constexpr int64_t MERGE_COMPACT_FILL = 2;
 constexpr int64_t MERGE_COMPACT_STREAM = 3;
+// inner==1 且 D 非向量整宽整数倍: 沿 (outer×D) 连续轴打包向量化, 消除逐-outer 标量 GM 读
+constexpr int64_t MERGE_OUTER_PACK = 4;
+// inner>1 且行长非 32B 对齐的小行: 多行紧排一次搬运 + 掩码 Gather 选择, 消除逐行微型 burst
+constexpr int64_t MERGE_ROW_PACK = 5;
+// 小行判定阈值: 对齐后的行长字节数 < 2KB 视为小行(与 scatter_update 的 MULTI_LINE_THRESHOLD 同口径),
+// 此时逐行 burst 的固定开销吞掉带宽, 值得打包合并; 超过则行长够肥, 逐行 burst 已摊薄, 保持 PAD。
+constexpr int64_t MULTI_LINE_THRESHOLD = 2 * 1024;
 // SIMD/SIMT 共用的 dcache, 与参照算子一致预留
 constexpr uint64_t SIMD_SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 
@@ -103,6 +110,36 @@ private:
     int64_t SolveColsPerChunk(bool rowDirect, int64_t upperCols) const;
     void CalMergeParams(int64_t cols) const;
     void CalCoreSplit();
+    // inner>1 且行长非 32B 对齐且对齐后行长 < 2KB → 走 MERGE_ROW_PACK(小行打包合并)。
+    // 纯函数(只依赖 inner 与 dtype), 供 MakeUbLayout 与 CalMergeParams 共用, 保证两者口径一致。
+    // 不再排除 int8: _150(int8, D=2) 的瓶颈是 rowsLeftInO 把合并限制在单个 outer 内(每段最多 2 行),
+    // 而非 int8 选择低效。int8 小行同样走 MERGE_ROW_PACK, 由跨 outer 合并消除段固定开销。
+    bool IsRowPackShape() const
+    {
+        if (tilingData_->inner <= 1) {
+            return false;
+        }
+        int64_t alignElems = UB_BLOCK_BYTES / DTYPE_LEN_INT32;
+        if (UB_BLOCK_BYTES / varDtypeLen_ > alignElems) {
+            alignElems = UB_BLOCK_BYTES / varDtypeLen_;
+        }
+        const int64_t rowElems = Ops::Base::CeilAlign(tilingData_->inner, alignElems);
+        if (rowElems == tilingData_->inner) {
+            return false; // 已 32B 对齐 → 走紧排直算/铺 tile
+        }
+        return (rowElems * varDtypeLen_) < MULTI_LINE_THRESHOLD;
+    }
+    // MERGE_ROW_PACK 跨 outer 合并时, indices/updates 的 gather 源不再只驻留一行(inner 个), 而是
+    // 本段覆盖到的所有 outer 的整段源(每个 outer 带 inner 个元素)。源元素数 = 段内 outer 数 × inner,
+    // 段内 outer 数上界 = cols / (D*inner) + 2(含首尾各一个不完整 outer 的余量)。host 据此预算
+    // idxBufBytes/updBufBytes, 与内核 ProcessRowSeg 的 srcElems 计算同口径且恒 >= 内核实际用量。
+    int64_t CrossOuterSrcElems(int64_t cols) const
+    {
+        const int64_t inner = tilingData_->inner > 0 ? tilingData_->inner : 1;
+        const int64_t d = tilingData_->dimSize > 0 ? tilingData_->dimSize : 1;
+        const int64_t outersPerSeg = cols / (d * inner) + 2;
+        return outersPerSeg * inner;
+    }
     void PrintTilingData() const;
 
     gert::TilingContext* context_ = nullptr;
@@ -288,7 +325,13 @@ UbLayout ArgMaxGradTiling::MakeUbLayout(int64_t cols, bool rowDirect) const
     // inner==1 与逐行直算档的 k 由内核在寄存器内生成(Reg::Arange / Duplicate), 这块整块省掉,
     // 每元素少 4B —— fp16 形状的段长因此接近翻倍。
     const bool assistInUb = (tilingData_->inner != 1) && !rowDirect;
+    const bool rowPackShape = IsRowPackShape();
     layout.i32BufBytes = assistInUb ? cols * DTYPE_LEN_INT32 : 0;
+    if (rowPackShape) {
+        // 小行打包: assist/kStart+f/inner、q4=(f%inner)*4、qT=(f%inner)*sizeof(T)、idxb 各 cols 份
+        // int32 并入 i32BufBytes 的 4 块(与 inner==1 的 packed-outer 同构)。
+        layout.i32BufBytes = 4 * cols * DTYPE_LEN_INT32;
+    }
     if (rowDirect) {
         // 逐行直算: indices/updates 只驻留一行, 是与段长无关的固定块
         layout.idxBufBytes = Ops::Base::CeilAlign(innerElems * DTYPE_LEN_INT32, vlInt32_ * DTYPE_LEN_INT32);
@@ -296,9 +339,27 @@ UbLayout ArgMaxGradTiling::MakeUbLayout(int64_t cols, bool rowDirect) const
     } else if (tilingData_->inner == 1) {
         // inner==1: 一段装 m 个 outer, 每个 outer 只带一个标量 indices/updates(m 的上界与 rowsPerChunk 同口径)
         const int64_t d = tilingData_->dimSize > 0 ? tilingData_->dimSize : 1;
-        const int64_t maxOuters = cols / d + 1;
-        layout.idxBufBytes = Ops::Base::CeilAlign(maxOuters * DTYPE_LEN_INT32, vlInt32_ * DTYPE_LEN_INT32);
-        layout.updBufBytes = Ops::Base::CeilAlign(maxOuters * varDtypeLen_, vlMax_ * varDtypeLen_);
+        const bool dAligned = (d % vlInt32_ == 0);
+        if (!dAligned && d <= cols) {
+            // packed-outer: 沿 (outer×D) 连续轴向量化。assist/q4/qT/idxb 各 cols 份 int32 并入
+            // i32BufBytes 的 4 块; idx 标量源单独一块, upd 标量源附在 upd 广播尾部(内核内分离)。
+            const int64_t outs = cols / d;
+            layout.i32BufBytes = 4 * cols * DTYPE_LEN_INT32;
+            layout.idxBufBytes = Ops::Base::CeilAlign(outs * DTYPE_LEN_INT32, vlInt32_ * DTYPE_LEN_INT32);
+            layout.updBufBytes = Ops::Base::CeilAlign((cols + outs) * varDtypeLen_, vlMax_ * varDtypeLen_);
+        } else {
+            const int64_t maxOuters = cols / d + 1;
+            layout.idxBufBytes = Ops::Base::CeilAlign(maxOuters * DTYPE_LEN_INT32, vlInt32_ * DTYPE_LEN_INT32);
+            layout.updBufBytes = Ops::Base::CeilAlign(maxOuters * varDtypeLen_, vlMax_ * varDtypeLen_);
+        }
+    } else if (rowPackShape) {
+        // 小行打包(含跨 outer): idx/upd 的 gather 源按跨 outer 口径预算(段内所有 outer 的整段源);
+        // idxb 落在 i32BufBytes 的第 4 块, upd 的 gathered 结果就地写回头部 [0, len),
+        // 源附在 upd 尾部 [cols, cols+srcElems)。跨 outer 时 srcElems=outs*inner, 单 outer 快路
+        // 仍只用其中前 inner 个, 预算取跨 outer 的上界以保证二者都装得下。
+        const int64_t srcElems = CrossOuterSrcElems(cols);
+        layout.idxBufBytes = Ops::Base::CeilAlign(srcElems * DTYPE_LEN_INT32, vlInt32_ * DTYPE_LEN_INT32);
+        layout.updBufBytes = Ops::Base::CeilAlign((cols + srcElems) * varDtypeLen_, vlMax_ * varDtypeLen_);
     } else {
         layout.idxBufBytes = cols * DTYPE_LEN_INT32;
         layout.updBufBytes = cols * varDtypeLen_;
@@ -354,13 +415,9 @@ void ArgMaxGradTiling::CalMergeParams(int64_t cols) const
             // 车道。indices/updates 各行内容相同, 覆盖不可见; 轴下标每行取值不同, 会在行边界处产生少量
             // 错值(实测 binary_equal 下每例错 1~3 个元素, 集中在 inner 小且 D 不大的形状)。要启用需先把
             // 轴下标改成"对齐单元倍增 + 头部算术构造", 使所有写入偏移都是向量整宽的整数倍。判据本身成立。
-        } else if (false && inner <= vlInt32_) {
-            // 两条路径的代价都是"每行若干条指令", 按每行指令数选:
-            //   按行补齐 = 每行 1 个 DMA burst(与 inner 无关);
-            //   紧排     = 每行 ceil(inner / 车道数) 条向量指令铺 tile, int32 域车道最窄故为绑定项。
-            // inner 不超过一个向量寄存器的 int32 车道数时, 紧排每行只需一条指令, 不多于补齐,
-            // 且省掉把整段拆成 rows 个 burst; 超过则补齐更省。车道数由平台 VRegSize 得出, 跨芯片自适应。
-            tilingData_->mergeMode = MERGE_COMPACT_STREAM;
+        } else if (IsRowPackShape()) {
+            // 小行(行长非 32B 对齐且 < 2KB): 多行紧排一次搬运 + 掩码 Gather, 消除逐行微型 burst。
+            tilingData_->mergeMode = MERGE_ROW_PACK;
         } else {
             tilingData_->mergeMode = MERGE_PAD;
         }
@@ -373,10 +430,20 @@ void ArgMaxGradTiling::CalMergeParams(int64_t cols) const
         const int64_t d = tilingData_->dimSize > 0 ? tilingData_->dimSize : 1;
         const bool dAligned = (d % vlInt32_ == 0);
         tilingData_->rowElems = 1;
-        tilingData_->rowsPerChunk = (dAligned && d <= cols) ? (cols / d) : 1;
+        if (dAligned) {
+            tilingData_->rowsPerChunk = (d <= cols) ? (cols / d) : 1;
+            tilingData_->mergeMode = MERGE_COMPACT_DIRECT;
+        } else if (d <= cols) {
+            // packed-outer(D 非整宽且单段装得下一个完整的 outer 覆盖): 沿 (outer×D) 连续轴向量化
+            tilingData_->rowsPerChunk = cols / d;
+            tilingData_->mergeMode = MERGE_OUTER_PACK;
+        } else {
+            // D 非整宽且单段装不下一个 outer: 保持逐-outer 直算(原 fallback), 不合并
+            tilingData_->rowsPerChunk = 1;
+            tilingData_->mergeMode = MERGE_COMPACT_DIRECT;
+        }
         tilingData_->dstStrideT = 0;
         tilingData_->dstStrideI = 0;
-        tilingData_->mergeMode = MERGE_COMPACT_DIRECT;
     }
 }
 
@@ -395,7 +462,12 @@ ge::graphStatus ArgMaxGradTiling::CalUbSplit()
     //   inner  > 1 : indices/updates 是整行数据, 一段不能跨 outer, 上限是 D×inner —— 【不能】按
     //                "一行(inner)"设上限: 实测 inner=16 时按行设限会把段长钳到 64 个元素, 每段只够
     //                并 4 行, 搬运与同步的固定开销吃掉全部收益(合并前后 G/N 中位仅 1.04x)。
-    const int64_t spanElems = innerIsOne ? tilingData_->totalElems : tilingData_->dimSize * tilingData_->inner;
+    //   例外: MERGE_ROW_PACK(小行打包)现在支持跨 outer 合并, 段可覆盖多个完整 outer, 上限放宽到
+    //   整张量; 其余 inner>1 合并形态(COMPACT_DIRECT/FILL/PAD)仍受单 outer 限制, 保持原口径。
+    const bool rowPackShape = IsRowPackShape();
+    const int64_t spanElems = innerIsOne ? tilingData_->totalElems :
+                              (rowPackShape ? tilingData_->totalElems :
+                                              tilingData_->dimSize * tilingData_->inner);
     const int64_t upperCols = Ops::Base::CeilAlign(spanElems > 0 ? spanElems : vlMax_, vlMax_);
 
     // 先按"操作数整段驻留"的保守口径反解一次: 只有当一行本身装得进这个段长时, 才谈得上逐行直算。
