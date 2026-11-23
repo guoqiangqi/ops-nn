@@ -146,7 +146,9 @@ class _TorchForeachClampMinScalarListImpl:
 
     def __call__(self, x, scalars=None, scalar=None, **kwargs):
         xs = list(x)
-        return _compute(xs, _pick_scalars(xs, scalars, scalar, self._scalars, self._scalar))
+        return _compute(
+            xs, _pick_scalars(xs, scalars, scalar, self._scalars, self._scalar)
+        )
 
 
 class _TorchForeachClampMinScalarListE2EImpl:
@@ -158,7 +160,9 @@ class _TorchForeachClampMinScalarListE2EImpl:
 
     def __call__(self, *args, scalars=None, scalar=None, **kwargs):
         xs = list(args[0])
-        return _compute(xs, _pick_scalars(xs, scalars, scalar, self._scalars, self._scalar))
+        return _compute(
+            xs, _pick_scalars(xs, scalars, scalar, self._scalars, self._scalar)
+        )
 
 
 _THIRD_PARTY = {"torch": _TorchForeachClampMinScalarListImpl}
@@ -217,7 +221,9 @@ class TorchForeachMaximumScalarListSpec:
     def golden(*args, self=None, scalars=None, scalar=None, **kwargs):
         x = self if self is not None else (args[0] if args else None)
         if x is None:
-            raise ValueError("foreach_maximum_scalar_list golden requires input tensors")
+            raise ValueError(
+                "foreach_maximum_scalar_list golden requires input tensors"
+            )
         if not isinstance(x, (list, tuple)):
             x = [x]
         x = list(x)
