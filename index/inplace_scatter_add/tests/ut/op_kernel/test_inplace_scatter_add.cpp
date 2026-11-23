@@ -29,6 +29,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "../../../op_kernel/inplace_scatter_add_base.h"
 
 using namespace std;
 
@@ -40,6 +41,18 @@ protected:
     static void SetUpTestCase() { cout << "inplace_scatter_add_test SetUp\n" << endl; }
     static void TearDownTestCase() { cout << "inplace_scatter_add_test TearDown\n" << endl; }
 };
+
+TEST_F(inplace_scatter_add_test, scatter_index_writeback_range)
+{
+    using InplaceScatterAddNS::IsValidScatterIndex;
+
+    constexpr uint32_t rowCount = 8;
+    EXPECT_TRUE(IsValidScatterIndex(0, rowCount));
+    EXPECT_TRUE(IsValidScatterIndex(7, rowCount));
+    EXPECT_FALSE(IsValidScatterIndex(8, rowCount));
+    EXPECT_FALSE(IsValidScatterIndex(-1, rowCount));
+    EXPECT_FALSE(IsValidScatterIndex(-2, UINT32_MAX));
+}
 
 TEST_F(inplace_scatter_add_test, inplace_scatter_add_kernel_test_000)
 {

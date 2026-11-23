@@ -85,19 +85,21 @@ public:
         auto posIdxLocal = this->allUbLocal.template ReinterpretCast<uint32_t>()[indexNums];
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->N * sizeof(VT)), 0, 0, 0};
         uint32_t pre = 0;
-        uint32_t preIndexValue = this->indicesLocal.GetValue(pre);
+        int32_t preIndexValue = this->indicesLocal.GetValue(pre);
         uint32_t prePosIdxValue = posIdxLocal.GetValue(pre);
         SetAtomicAdd<VT>();
         for (uint32_t i = 1; i < mte3Nums; i++) {
-            uint32_t iIndexValue = this->indicesLocal.GetValue(i);
+            int32_t iIndexValue = this->indicesLocal.GetValue(i);
             uint32_t iPosIdxValue = posIdxLocal.GetValue(i);
             if (preIndexValue == iIndexValue) {
                 Add(updatesLocal[prePosIdxValue * this->NAligned], updatesLocal[prePosIdxValue * this->NAligned],
                     updatesLocal[iPosIdxValue * this->NAligned], this->NAligned);
                 this->PIPE_V_S(); // this is high performance
             } else {
-                DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
-                            copyParams);
+                if (IsValidScatterIndex(preIndexValue, this->M)) {
+                    DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
+                                copyParams);
+                }
                 pre = i;
                 preIndexValue = iIndexValue;
                 prePosIdxValue = iPosIdxValue;
@@ -105,12 +107,14 @@ public:
         }
 
         uint32_t last = mte3Nums - 1;
-        uint32_t lastIndexValue = this->indicesLocal.GetValue(last);
+        int32_t lastIndexValue = this->indicesLocal.GetValue(last);
         uint32_t lastPosIdxValue = posIdxLocal.GetValue(last);
         if (lastIndexValue == preIndexValue) {
-            DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
-                        copyParams);
-        } else {
+            if (IsValidScatterIndex(preIndexValue, this->M)) {
+                DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
+                            copyParams);
+            }
+        } else if (IsValidScatterIndex(lastIndexValue, this->M)) {
             DataCopyPad(this->varGm[lastIndexValue * this->N], updatesLocal[lastPosIdxValue * this->NAligned],
                         copyParams);
         }
