@@ -390,6 +390,19 @@ TEST_F(l2Gather, case_ascend910B2_expand)
     EXPECT_NE(exe, nullptr);
 }
 
+TEST_F(l2Gather, case_ascend910B_expanded_index_with_offset)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto self = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    // Skip the first entry in 1D storage (offset = 1) and broadcast the next three across columns.
+    auto index = TensorDesc({3, 3}, ACL_INT64, ACL_FORMAT_ND, {1, 0}, 1, {5});
+    auto out = TensorDesc({3, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t dim = 0;
+    auto ut = OP_API_UT(aclnnGather, INPUT(self, dim, index), OUTPUT(out));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
 TEST_F(l2Gather, case_ascend910B2_last_dim)
 {
     auto xTensor = CreateAclTensor({4096, 6144}, {6144, 1}, 0, {4096, 6144});
