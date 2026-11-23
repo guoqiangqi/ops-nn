@@ -54,6 +54,7 @@ struct CoreKSplitReduceArgs {
     uint32_t rowCnt = 0;  // 本 lane 真实行数（按块真实 M 裁剪；0 => idle）
     uint32_t readCnt = 0; // 读行数（按 sliceM 裁剪，≥ rowCnt）
     bool idle = true;     // 不搬不算（仍执行那唯一 1 次 barrier）
+    uint32_t realM = 0;   // 本块真实 M（行数），>0；分片循环按它收尾
 };
 
 template <class Intf>
@@ -66,8 +67,11 @@ __aicore__ inline bool CoreKSplitYIsNdhwc()
 template <class Intf>
 __aicore__ inline void CoreKSplitBarrier(Intf* /*self*/)
 {
-    CrossCoreSetFlag<0, PIPE_MTE3>(KSPLIT_VEC_BAR);
-    CrossCoreWaitFlag(KSPLIT_VEC_BAR);
+    // 全 AIV 全局 barrier：同步所有 AIV 核（含两个 subblock 与 idle lane）。
+    // 仅用 CrossCoreSetFlag<0>/WaitFlag 的自定义 flag 在 AIV0 上与其 AIC->AIV0 handoff(flag 10)
+    // 复用同一 flag 资源，导致 AIV0 的“barrier”被自身 handoff 提前满足 => 读到未写满的切片（竞态）。
+    // 改用框架提供的 AIV-only 全局 SyncAll。
+    AscendC::SyncAll<true>();
 }
 
 // 读某片的本 lane 行段（1 条 DataCopyPad），UB 视图与 GM 视图一致：
@@ -83,36 +87,37 @@ __aicore__ inline void CoreKSplitReadRowSeg(Intf* self, uint64_t sliceBaseElems,
     if (CoreKSplitYIsNdhwc<Intf>()) {
         const uint64_t src = sliceBaseElems + static_cast<uint64_t>(rowLo) * sCin;
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(chunkM * sCin * sizeof(float)), 0, 0, 0};
-        AscendC::DataCopyPad<float, AscendC::PaddingMode::Normal>(dst, self->ctx.kSplitWspGm_[src], params, padParams);
+        AscendC::DataCopyPad<float, AscendC::PaddingMode::Compact>(dst, self->ctx.kSplitWspGm_[src], params, padParams);
     } else {
         const uint64_t src = sliceBaseElems + static_cast<uint64_t>(rowLo);
         AscendC::DataCopyExtParams params{static_cast<uint16_t>(sCin), static_cast<uint32_t>(chunkM * sizeof(float)),
                                           static_cast<int64_t>((self->ctx.kSplitSliceM_ - chunkM) * sizeof(float)),
                                           0, 0};
-        AscendC::DataCopyPad<float, AscendC::PaddingMode::Normal>(dst, self->ctx.kSplitWspGm_[src], params, padParams);
+        AscendC::DataCopyPad<float, AscendC::PaddingMode::Compact>(dst, self->ctx.kSplitWspGm_[src], params, padParams);
     }
 }
 
 // 末步：写 y 的本 lane 行段（UB 内 compact，srcStride 恒 0）
 template <class Intf>
-__aicore__ inline void CoreKSplitStoreRowSeg(Intf* self, const CoreKSplitReduceArgs<Intf>& args,
+__aicore__ inline void CoreKSplitStoreRowSeg(Intf* self, const GlobalTensor<typename Intf::DstT>& yGlobal,
+                                             uint64_t yOffsetElems, uint32_t rowLo, uint32_t rows,
                                              const LocalTensor<typename Intf::DstT>& src)
 {
     const uint32_t sCin = static_cast<uint32_t>(self->ctx.tiling_->singleCoreCin);
     if (CoreKSplitYIsNdhwc<Intf>()) {
-        const uint64_t dst = args.yOffsetElems + static_cast<uint64_t>(args.rowLo) * self->ctx.tiling_->cin;
+        const uint64_t dst = yOffsetElems + static_cast<uint64_t>(rowLo) * self->ctx.tiling_->cin;
         const uint32_t blockLen = static_cast<uint32_t>(sCin * sizeof(typename Intf::DstT));
         AscendC::DataCopyExtParams params{
-            static_cast<uint16_t>(args.rowCnt), blockLen, 0,
+            static_cast<uint16_t>(rows), blockLen, 0,
             static_cast<int64_t>(self->ctx.tiling_->cin * sizeof(typename Intf::DstT) - blockLen), 0};
-        AscendC::DataCopyPad<typename Intf::DstT, AscendC::PaddingMode::Normal>(args.yGlobal[dst], src, params);
+        AscendC::DataCopyPad<typename Intf::DstT, AscendC::PaddingMode::Compact>(yGlobal[dst], src, params);
     } else {
-        const uint64_t dst = args.yOffsetElems + static_cast<uint64_t>(args.rowLo);
-        const uint32_t blockLen = static_cast<uint32_t>(args.rowCnt * sizeof(typename Intf::DstT));
+        const uint64_t dst = yOffsetElems + static_cast<uint64_t>(rowLo);
+        const uint32_t blockLen = static_cast<uint32_t>(rows * sizeof(typename Intf::DstT));
         AscendC::DataCopyExtParams params{
             static_cast<uint16_t>(sCin), blockLen, 0,
             static_cast<int64_t>(self->ctx.diHiWi_ * sizeof(typename Intf::DstT) - blockLen), 0};
-        AscendC::DataCopyPad<typename Intf::DstT, AscendC::PaddingMode::Normal>(args.yGlobal[dst], src, params);
+        AscendC::DataCopyPad<typename Intf::DstT, AscendC::PaddingMode::Compact>(yGlobal[dst], src, params);
     }
 }
 
@@ -127,25 +132,43 @@ __aicore__ inline void CoreKSplitReducePhase(Intf* self, const CoreKSplitReduceA
         CoreKSplitBarrier<Intf>(self);
         if (!args.idle) {
             const uint32_t sCin = static_cast<uint32_t>(self->ctx.tiling_->singleCoreCin);
-            const uint32_t elems = args.rowCnt * sCin;
             const uint32_t kSplit = self->ctx.kSplitNum_;
+            const uint32_t laneNum = 2U * kSplit;
             // 本块第 0 片的基址 = 本片基址 - kIdx×stride
             const uint64_t blockBase =
                 args.sliceBaseElems - static_cast<uint64_t>(args.kIdx) * self->ctx.kSplitSliceStride_;
             LocalTensor<float> acc = self->ctx.redAccBuf_.template Get<float>();
             LocalTensor<float> peer = self->ctx.redPeerBuf_.template Get<float>();
-
-            AscendC::Duplicate(acc, 0.0f, static_cast<int32_t>(elems));
-            // ③ 片升序 0..kSplit−1：每片 1 条 DataCopyPad 读自己行段 + fp32 精确加
-            for (uint32_t s = 0; s < kSplit; ++s) {
-                const uint64_t sliceBase = blockBase + static_cast<uint64_t>(s) * self->ctx.kSplitSliceStride_;
-                CoreKSplitReadRowSeg<Intf>(self, sliceBase, args.rowLo, args.readCnt, peer);
-                AscendC::Add(acc, acc, peer, static_cast<int32_t>(elems));
-            }
-            // ④ 末步：Cast 后写 y 本行段（唯一写者，普通写）
             LocalTensor<typename Intf::DstT> store = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
-            AscendC::Cast(store, acc, AscendC::RoundMode::CAST_RINT, static_cast<uint32_t>(elems));
-            CoreKSplitStoreRowSeg<Intf>(self, args, store);
+            event_t evMV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            event_t evVM = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+            event_t evV3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            // ③ 行段循环：UB 兜底会缩小 chunkM，laneNum×chunkM 可能 < 真实 M，
+            //    故每 lane 需按 laneNum×chunkM 步长覆盖多个行段（否则尾部行不被归约）。
+            const uint64_t step = static_cast<uint64_t>(laneNum) * args.chunkM;
+            for (uint64_t seg = args.rowLo; seg < static_cast<uint64_t>(args.realM); seg += step) {
+                const uint32_t rows = static_cast<uint32_t>(
+                    ((static_cast<uint64_t>(args.realM) - seg) < args.chunkM) ?
+                        (static_cast<uint64_t>(args.realM) - seg) : args.chunkM);
+                const uint32_t elems = rows * sCin;
+                AscendC::Duplicate(acc, 0.0f, static_cast<int32_t>(elems));
+                // ④ 片升序 0..kSplit−1：每片 1 条 DataCopyPad 读本行段 + fp32 精确加
+                for (uint32_t s = 0; s < kSplit; ++s) {
+                    const uint64_t sliceBase = blockBase + static_cast<uint64_t>(s) * self->ctx.kSplitSliceStride_;
+                    CoreKSplitReadRowSeg<Intf>(self, sliceBase, static_cast<uint32_t>(seg), rows, peer);
+                    AscendC::SetFlag<HardEvent::MTE2_V>(evMV);
+                    AscendC::WaitFlag<HardEvent::MTE2_V>(evMV);
+                    AscendC::Add(acc, acc, peer, static_cast<int32_t>(elems));
+                    AscendC::SetFlag<HardEvent::V_MTE2>(evVM);
+                    AscendC::WaitFlag<HardEvent::V_MTE2>(evVM);
+                }
+                // ⑤ 末步：Cast 后写 y 本行段（唯一写者，普通写）
+                AscendC::Cast(store, acc, AscendC::RoundMode::CAST_RINT, static_cast<uint32_t>(elems));
+                AscendC::SetFlag<HardEvent::V_MTE3>(evV3);
+                AscendC::WaitFlag<HardEvent::V_MTE3>(evV3);
+                CoreKSplitStoreRowSeg<Intf>(self, args.yGlobal, args.yOffsetElems,
+                                            static_cast<uint32_t>(seg), rows, store);
+            }
         }
     }
 }

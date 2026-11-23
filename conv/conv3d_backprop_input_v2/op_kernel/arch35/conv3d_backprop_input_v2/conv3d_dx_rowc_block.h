@@ -583,6 +583,7 @@ protected:
         // P2-1：读长度同时受 sliceM 约束（不读越本片尾部的 [sliceM, …) 区）
         args.readCnt = (args.rowLo >= sliceMAlign) ? 0U :
                        static_cast<uint32_t>(((rowHi < sliceMAlign ? rowHi : sliceMAlign) - args.rowLo));
+        args.realM = static_cast<uint32_t>(realM); // 分片循环收尾用（真实 M）
         args.idle = (!args.laneActive) || (args.rowCnt == 0U);
         Convolution3DBackpropFunc::CoreKSplitReducePhase(&this->dedx_, args);
     }
