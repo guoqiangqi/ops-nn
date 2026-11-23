@@ -1112,6 +1112,12 @@ custom_cmake_args() {
   else
     CMAKE_ARGS="$CMAKE_ARGS -UASCEND_OP_NAME"
   fi
+  # 拆模板分组规格写入 CMakeCache，供 scripts/ci/analyze_ops_time.py 注释 CSV 算子名（op,N-M）
+  if [[ -n "${ASCEND_KERNEL_GROUPS}" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DASCEND_KERNEL_GROUPS=${ASCEND_KERNEL_GROUPS}"
+  else
+    CMAKE_ARGS="$CMAKE_ARGS -UASCEND_KERNEL_GROUPS"
+  fi
   if [[ -n $VENDOR_NAME ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DVENDOR_NAME=${VENDOR_NAME}"
   else
