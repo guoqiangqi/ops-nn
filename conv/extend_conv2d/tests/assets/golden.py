@@ -179,22 +179,25 @@ def process_input_format(x, filter, input_formats):
     return x, filter
 
 
-def process_output_format(out, output_format, input_format):
+def process_output_format(out, output_format, input_format=None):
     """
     Convert output tensor to target format.
+
+    计算（torch conv2d）始终在 NCHW 上进行，所以输出布局**只由 output_format 决定**：
+    目标 NHWC 就做一次 NCDHW->NHWC 的 transpose，目标 NCHW 则保持不动。
+    （原实现还把 input_format 作为条件：output=NHWC 且 input=NHWC 时不转置、
+     output=NCHW 且 input=NHWC 时反而多转一次，两种组合都会算错。）
 
     Args:
         out: Output tensor in computation format (NCHW)
         output_format: Target output format ("NCHW" or "NHWC")
-        input_format: Original input format for reference
+        input_format: 保留参数（兼容调用方），不再参与判断
 
     Returns:
         Output tensor in target format
     """
-    if output_format == NHWC_FORMAT and input_format == NCHW_FORMAT:
+    if output_format == NHWC_FORMAT:
         out = out.transpose((0, 2, 3, 1))
-    elif output_format == NCHW_FORMAT and input_format == NHWC_FORMAT:
-        out = out.transpose((0, 3, 1, 2))
 
     return out
 
