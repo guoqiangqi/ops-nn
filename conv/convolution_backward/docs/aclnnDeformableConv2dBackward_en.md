@@ -134,7 +134,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
     </tr></thead>
   <tbody>
     <tr>
-      <td>Input</td>
+      <td>input</td>
       <td>Input</td>
       <td>Indicates the input data for forward propagation.</td>
       <td><ul><li>Does not support empty Tensor.</li><li>The shape is [N, C<sub>in</sub>, H<sub>in</sub>, W<sub>in</sub>].</li></ul></td>
