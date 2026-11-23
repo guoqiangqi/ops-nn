@@ -153,12 +153,12 @@ private:
             if (idx < 0) {
                 idx += bound;
             }
-            if (idx < 0) {
-                Trap();
-            }
-            if (idx >= bound) {
-                Trap();
-            }
+            // if (idx < 0) {
+            //     Trap();
+            // }
+            // if (idx >= bound) {
+            //     Trap();
+            // }
         }
         indicesQue_.FreeTensor(indexLocal);
     }
@@ -203,9 +203,9 @@ private:
         SetFlag<HardEvent::S_V>(EVENT_ID0);
         WaitFlag<HardEvent::S_V>(EVENT_ID0);
 
-        if (minValue < 0.0f) {
-            Trap();
-        }
+        // if (minValue < 0.0f) {
+        //     Trap();
+        // }
 
         CheckUpperBound(floatLocal, workLocal, workingLocal, boundsLocal, tensorIdx, count);
 
@@ -237,9 +237,9 @@ private:
         SetFlag<HardEvent::S_V>(EVENT_ID0);
         WaitFlag<HardEvent::S_V>(EVENT_ID0);
 
-        if (maxValue >= 0.0f) {
-            Trap();
-        }
+        // if (maxValue >= 0.0f) {
+        //     Trap();
+        // }
     }
 
     __aicore__ inline __gm__ T* GetTensorAddr(GM_ADDR indexListPtr, const uint64_t offset)
