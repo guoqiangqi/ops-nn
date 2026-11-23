@@ -173,8 +173,8 @@ TEST_F(l2_repeat_interleave_dim_int_test, l2_repeat_interleave_dim_int_test_13)
 
 TEST_F(l2_repeat_interleave_dim_int_test, l2_repeat_interleave_dim_int_test_14)
 {
-    // self empty
-    test_run({2, 3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, 2, 1, 0, {2, 6, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
+    // self 为空（另一维为 0），outputSize 仍描述 dim 维的长度：2 * 3 = 6
+    test_run({2, 3, 0}, ACL_FLOAT16, ACL_FORMAT_ND, {-10, 10}, 2, 1, 6, {2, 6, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
 }
 
 ///////////////////////////////////////
@@ -289,4 +289,28 @@ TEST_F(l2_repeat_interleave_dim_int_test, zero_repeats_invalid_output)
     test_run_invalid({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 0, 0, -1, {0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     test_run_invalid({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 0, -1, 0, {0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     test_run_invalid({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 0, 0, 0, {4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+}
+
+// 标量 repeats 的 IntWithDim 路径：outputSize 必须是 repeats * self[dim]，
+// 且 out 的 shape 必须等于据此推导的输出形状（含空轴与 repeats==1 快路径）。
+TEST_F(l2_repeat_interleave_dim_int_test, scalar_repeat_validates_outputsize_and_out_shape)
+{
+    // 合法：自洽的组合
+    test_run({1, 4}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 1, 0, 1, {1, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    test_run({2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 1, -2, 2, {2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    test_run({0, 2}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 3, 1, 6, {0, 6}, ACL_FLOAT, ACL_FORMAT_ND);
+    test_run({2, 3, 0}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 2, 1, 6, {2, 6, 0}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    // 非法：outputSize 与 repeats * self[dim] 不一致
+    test_run_invalid({2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 1, 0, 0, {0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    test_run_invalid({2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 1, 0, -1, {2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    test_run_invalid({2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 2, 0, 5, {5, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    // 评审示例：self=[2,3]、dim=1、repeats=2、outputSize=5，期望 6
+    test_run_invalid({2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 2, 1, 5, {2, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+    test_run_invalid({2, 3, 0}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 2, 1, 0, {2, 6, 0}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    // 非法：out 的 shape 与推导结果不一致
+    test_run_invalid({2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 1, 0, 2, {3, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    test_run_invalid({2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 2, 0, 4, {4, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    test_run_invalid({0, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 2, 0, 0, {1, 3}, ACL_FLOAT, ACL_FORMAT_ND);
 }

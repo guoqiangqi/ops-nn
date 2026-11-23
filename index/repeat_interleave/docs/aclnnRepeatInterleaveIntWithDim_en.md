@@ -178,8 +178,8 @@ aclnnStatus aclnnRepeatInterleaveIntWithDim(
         <td>self or out is a null pointer.</td>
       </tr>
       <tr>
-        <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="6">161002</td>
+        <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="8">161002</td>
         <td>The data type of self is not in the supported range.</td>
       </tr>
       <tr>
@@ -196,6 +196,12 @@ aclnnStatus aclnnRepeatInterleaveIntWithDim(
       </tr>
       <tr>
         <td>dim is not supported when self is 0-dimensional.</td>
+      </tr>
+      <tr>
+        <td>outputSize is not equal to repeats multiplied by the size of self along dim, or that product cannot be represented by int64_t.</td>
+      </tr>
+      <tr>
+        <td>The shape of out is not equal to the output shape derived from self, repeats and dim.</td>
       </tr>
     </tbody></table>
 

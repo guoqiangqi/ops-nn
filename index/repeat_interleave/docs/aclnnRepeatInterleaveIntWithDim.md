@@ -176,8 +176,8 @@ aclnnStatus aclnnRepeatInterleaveIntWithDim(
         <td>self或out存在空指针。</td>
       </tr>
       <tr>
-        <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="6">161002</td>
+        <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="8">161002</td>
         <td>self的数据类型不在支持范围内。</td>
       </tr>
       <tr>
@@ -194,6 +194,12 @@ aclnnStatus aclnnRepeatInterleaveIntWithDim(
       </tr>
       <tr>
         <td>当self为0维时，不支持传入dim。</td>
+      </tr>
+      <tr>
+        <td>outputSize不等于repeats乘以self在dim维度的大小，或该乘积无法由int64_t表示。</td>
+      </tr>
+      <tr>
+        <td>out的shape不等于根据self、repeats和dim推导出的输出shape。</td>
       </tr>
     </tbody></table>
 
