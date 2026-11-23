@@ -192,4 +192,15 @@ uint64_t ForeachSignRegbaseTiling::GetTilingKey() const
     }
 }
 
+// Tiling data class registrations for the RegBase tiling keys, kept in the
+// sign-owned translation unit so the shared foreach_tiling_def.h stays free of
+// sign-specific entries. The runtime tiling-data factory resolves these
+// opType strings ("ForeachSign_100xx") when the RegBase tiling is used.
+REGISTER_TILING_DATA_CLASS(ForeachSign_10001, ForeachSoloTilingDataRegbase)
+REGISTER_TILING_DATA_CLASS(ForeachSign_10002, ForeachSoloTilingDataRegbase)
+REGISTER_TILING_DATA_CLASS(ForeachSign_10003, ForeachSoloTilingDataRegbase)
+REGISTER_TILING_DATA_CLASS(ForeachSign_10004, ForeachSoloTilingDataRegbase)
+REGISTER_TILING_DATA_CLASS(ForeachSign_10007, ForeachSoloTilingDataRegbase)
+REGISTER_TILING_DATA_CLASS(ForeachSign_10010, ForeachSoloTilingDataRegbase)
+
 } // namespace optiling

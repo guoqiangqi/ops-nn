@@ -214,7 +214,6 @@ public:
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
 };
-
 } // namespace optiling
 
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_SOLO_REGBASE_H_

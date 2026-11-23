@@ -601,6 +601,7 @@ ge::graphStatus ForeachRegbaseTilingUnary::GetShapeAttrsInfo()
 
     return ge::GRAPH_SUCCESS;
 }
+
 ge::graphStatus ForeachRegbaseTilingUnaryScalarList::GetShapeAttrsInfo()
 {
     OP_CHECK_IF(ForeachRegbaseTiling::GetShapeAttrsInfo() != ge::GRAPH_SUCCESS,
