@@ -12,6 +12,7 @@
 
 #include <limits>
 
+#include "conv/common/op_graph/fusion_pass/tensor_desc_origin_dtype_api.h"
 #include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
 #include "version/ge-compiler_version.h"
@@ -250,9 +251,7 @@ ge::Status DWConv2DQuantProcessFusionPass::SetPadNodeDataType(ge::GNode& padNode
     FUSION_PASS_CHECK(padNode.GetInputDesc(INPUT_FMAP_INDEX, padInDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Get pad input desc failed."), return FAILED);
     padInDesc.SetDataType(ge::DT_FLOAT16);
-#if GE_COMPILER_VERSION_NUM >= 90300000U
-    padInDesc.SetOriginDataType(ge::DT_FLOAT16);
-#endif
+    SetOriginDataType(padInDesc, ge::DT_FLOAT16);
     FUSION_PASS_CHECK(padNode.UpdateInputDesc(INPUT_FMAP_INDEX, padInDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Fail to update input desc of pad node."), return FAILED);
 
@@ -260,9 +259,7 @@ ge::Status DWConv2DQuantProcessFusionPass::SetPadNodeDataType(ge::GNode& padNode
     FUSION_PASS_CHECK(padNode.GetOutputDesc(OUTPUT_INDEX, padOutDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Get pad output desc failed."), return FAILED);
     padOutDesc.SetDataType(ge::DT_FLOAT16);
-#if GE_COMPILER_VERSION_NUM >= 90300000U
-    padOutDesc.SetOriginDataType(ge::DT_FLOAT16);
-#endif
+    SetOriginDataType(padOutDesc, ge::DT_FLOAT16);
     FUSION_PASS_CHECK(padNode.UpdateOutputDesc(OUTPUT_INDEX, padOutDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Fail to update output desc of pad node."), return FAILED);
 
@@ -278,8 +275,6 @@ bool DWConv2DQuantProcessFusionPass::MeetRequirements(const ge::GNode& convNode)
 
 bool DWConv2DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
 {
-    // Ascend950 包不携带depthwise TBE 实现，恒失败并走 quant rollback，
-    // 此处以 dn2nz intrinsic 识别该 soc 家族保持同语义；GE 提供普通模式 CheckSupported 接口后应移除。
     (void)node;
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;

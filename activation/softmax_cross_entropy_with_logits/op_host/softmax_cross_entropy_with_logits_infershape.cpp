@@ -14,6 +14,7 @@
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/shape_util.h"
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -69,6 +70,12 @@ static bool GetInputsDimsForScewl(const size_t& input_features_dim_num, const si
     return true;
 }
 
+static bool ScewlDimsBroadcastCompatible(const int64_t& features_dim, const int64_t& labels_dim)
+{
+    return features_dim == labels_dim || features_dim == 1 || labels_dim == 1 || features_dim == ge::UNKNOWN_DIM ||
+           labels_dim == ge::UNKNOWN_DIM;
+}
+
 static bool ScewlCheckInputsDims(const size_t& input_features_dim_num, const size_t& input_labels_dim_num,
                                  ScewlInputsDims& inputs_dims, gert::InferShapeContext* context)
 {
@@ -79,16 +86,14 @@ static bool ScewlCheckInputsDims(const size_t& input_features_dim_num, const siz
         OP_LOGI(context->GetNodeName(), "after complete, input_labels_dim is [%ld, %ld, %ld, %ld]",
                 inputs_dims.labels_dim_0, inputs_dims.labels_dim_1, inputs_dims.labels_dim_2, inputs_dims.labels_dim_3);
 
-        if (inputs_dims.features_dim_2 != inputs_dims.labels_dim_2 && inputs_dims.features_dim_2 != 1 &&
-            inputs_dims.labels_dim_2 != 1) {
+        if (!ScewlDimsBroadcastCompatible(inputs_dims.features_dim_2, inputs_dims.labels_dim_2)) {
             OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
                 context->GetNodeName(), "features,labels",
                 std::to_string(inputs_dims.features_dim_2) + "," + std::to_string(inputs_dims.labels_dim_2),
                 "Corresponding dimensions must match or one dimension must be 1 for broadcasting.");
             return false;
         }
-        if (inputs_dims.features_dim_3 != inputs_dims.labels_dim_3 && inputs_dims.features_dim_3 != 1 &&
-            inputs_dims.labels_dim_3 != 1) {
+        if (!ScewlDimsBroadcastCompatible(inputs_dims.features_dim_3, inputs_dims.labels_dim_3)) {
             OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
                 context->GetNodeName(), "features,labels",
                 std::to_string(inputs_dims.features_dim_3) + "," + std::to_string(inputs_dims.labels_dim_3),
@@ -102,16 +107,14 @@ static bool ScewlCheckInputsDims(const size_t& input_features_dim_num, const siz
                 inputs_dims.labels_dim_1);
     }
 
-    if (inputs_dims.features_dim_0 != inputs_dims.labels_dim_0 && inputs_dims.features_dim_0 != 1 &&
-        inputs_dims.labels_dim_0 != 1) {
+    if (!ScewlDimsBroadcastCompatible(inputs_dims.features_dim_0, inputs_dims.labels_dim_0)) {
         OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
             context->GetNodeName(), "features,labels",
             std::to_string(inputs_dims.features_dim_0) + "," + std::to_string(inputs_dims.labels_dim_0),
             "Corresponding dimensions must match or one dimension must be 1 for broadcasting.");
         return false;
     }
-    if (inputs_dims.features_dim_1 != inputs_dims.labels_dim_1 && inputs_dims.features_dim_1 != 1 &&
-        inputs_dims.labels_dim_1 != 1) {
+    if (!ScewlDimsBroadcastCompatible(inputs_dims.features_dim_1, inputs_dims.labels_dim_1)) {
         OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
             context->GetNodeName(), "features,labels",
             std::to_string(inputs_dims.features_dim_1) + "," + std::to_string(inputs_dims.labels_dim_1),
@@ -139,6 +142,15 @@ static graphStatus InferShapeForSoftmaxCrossEntropyWithLogits(gert::InferShapeCo
                                                                                    (context)->GetNodeName()),
                     "labels"),
                 return ge::GRAPH_FAILED);
+    if (Ops::Base::IsUnknownRank(*input_features_shape) || Ops::Base::IsUnknownRank(*input_labels_shape)) {
+        gert::Shape* output_loss_shape = context->GetOutputShape(0);
+        OP_CHECK_NULL_WITH_CONTEXT(context, output_loss_shape);
+        gert::Shape* output_backprop_shape = context->GetOutputShape(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, output_backprop_shape);
+        Ops::Base::SetUnknownRank(*output_loss_shape);
+        Ops::Base::SetUnknownRank(*output_backprop_shape);
+        return GRAPH_SUCCESS;
+    }
     size_t input_labels_dim_num = input_labels_shape->GetDimNum();
     OP_LOGD(context->GetNodeName(), "input_features_dim_num is %zu, input_labels_dim_num is %zu",
             input_features_dim_num, input_labels_dim_num);
