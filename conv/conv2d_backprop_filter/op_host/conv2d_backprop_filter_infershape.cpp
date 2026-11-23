@@ -26,9 +26,7 @@ static constexpr size_t kConv2dDimSizeLimit = 4;
 constexpr size_t kXIndex = 0;
 constexpr size_t kFilterSizeIndex = 1;
 constexpr size_t kOutBackpropIndex = 2;
-// legacy def布局：strides(0) pads(1) dilations(2) groups(3) data_format(4) output_padding(5)；
-// geir完整物化6公共+3私有(padding/from_depthwise/_op_impl_mode_enum)=9。
-// 旧def/skew布局与V2-2D布局为8个且槽5为padding(字符串)，按总数跳过
+// legacy def布局：output_padding(5)；geir完整物化9个，旧布局8个且槽5非列表，按总数跳过
 constexpr size_t kOutputPaddingAttrIdx = 5;
 constexpr size_t kMinAttrNumForLayout = 9;
 

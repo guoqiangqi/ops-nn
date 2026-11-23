@@ -55,23 +55,18 @@ constexpr size_t kNDimIndexOfHWCN = 3;
 // 通道后置format中C维在倒数第二位(HWCN/DHWCN)时距末维的偏移
 constexpr size_t kSecondLastDimOffset = 2;
 
-// geir通路的output_padding元素个数校验。按属性总数区分调用布局：
-// - geir/GE图模式：ComputeNodeInfo按def声明物化全部属性(含私有属性与OPTIONAL默认值)，
-//   属性总数为该def的完整数量，槽位为真实output_padding，个数不符即拦截；
-// - 旧def/skew布局与aclnn L0直调：无output_padding槽位(同号槽位为padding字符串或int64标量)，
-//   属性总数小于该def完整数量，须跳过校验，不得把非列表槽位按ContinuousVector解读。
+// geir通路的output_padding元素个数校验：属性总数不足def完整布局(旧def/skew/aclnn L0直调)时
+// 该槽位非真实列表，跳过；槽位为空或个数不符时按expected_list_size拦截
 ge::graphStatus CheckOutputPaddingListSize(gert::InferShapeContext* context, size_t output_padding_attr_idx,
                                            size_t expected_list_size, size_t min_attr_num_for_layout)
 {
     const auto runtime_attrs = context->GetAttrs();
     OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs"),
                 return ge::GRAPH_FAILED);
-    // 属性总数不足当前def完整布局(旧def/skew布局或aclnn L0直调的精简属性链)时无output_padding槽，跳过
     if (runtime_attrs->GetAttrNum() < min_attr_num_for_layout) {
         return ge::GRAPH_SUCCESS;
     }
     const auto output_padding_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(output_padding_attr_idx);
-    // OPTIONAL属性未设置时走def默认值，无需拦截
     if (output_padding_list == nullptr) {
         return ge::GRAPH_SUCCESS;
     }
