@@ -35,8 +35,12 @@ main() {
   fi
   local opc_info_csv="${binary_temp_conf_dir}/_${soc_version_lower}_tmp.csv"
   local gen_file="${workdir}/${SCRIPT_NAME_OF_GEN_OPCINFO}"
-  local cmd="bash ${gen_file} ${soc_version} ${opc_info_csv}"
-  ${cmd}
+  bash "${gen_file}" "${soc_version}" "${opc_info_csv}"
+  local rc=$?
+  if [ ${rc} -ne 0 ]; then
+    echo "[ERROR] ${SCRIPT_NAME_OF_GEN_OPCINFO} failed with exit code ${rc}" >&2
+    exit "${rc}"
+  fi
   echo "[INFO] end to gen opcinfo use ${SCRIPT_NAME_OF_GEN_OPCINFO}"
   exit 0
 }
