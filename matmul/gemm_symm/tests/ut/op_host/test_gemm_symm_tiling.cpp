@@ -69,6 +69,8 @@ void RunTilingCase(const GemmSymmTilingParam& param)
 
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
+    struct GemmSymmUtCompileInfo {
+    } compileInfo;
 
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -101,6 +103,7 @@ void RunTilingCase(const GemmSymmTilingParam& param)
                       .NodeInputTd(0, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .TilingData(tilingData.get())
                       .Workspace(workspace)
@@ -122,6 +125,7 @@ void RunTilingCase(const GemmSymmTilingParam& param)
                      .NodeInputTd(1, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                      .NodeInputTd(2, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                      .NodeOutputTd(0, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .CompileInfo(&compileInfo)
                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                      .TilingData(tilingData.get())
                      .Workspace(workspace)
