@@ -147,6 +147,13 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_AD
     asc_vf_call<OpSparseApplyFtrlCopyKernel<T>>(dim3(THREAD_NUM), totalVarElements, varGm, accumGm, linearGm, varOutGm,
                                                 accumOutGm, linearOutGm);
 
+    // Wait until the asynchronously launched copy VF has finished on this core before entering the cross-core barrier.
+    // SyncAll() already performs PipeBarrier<PIPE_ALL>() internally, so an extra asc_sync_pipe(PIPE_ALL) is a no-op and
+    // cannot order against the SIMT VF queue. A V->S event is the wait mechanism used by CANN SIMT libraries after
+    // cce::async_invoke (see pto MGatherGm2L1ElemSimtImpl). Candidate fix, requires on-device validation before merge.
+    set_flag(PIPE_V, PIPE_S, EVENT_ID0);
+    wait_flag(PIPE_V, PIPE_S, EVENT_ID0);
+
     SyncAll();
 
     if (numIndices == 0) {
