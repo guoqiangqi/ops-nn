@@ -27,6 +27,22 @@
 
 ## 支持的型号
 
-<!-- npu="950" id1 -->
-Ascend 950PR&950DT系列产品
+<!-- npu="310p" id1 -->
+Atlas推理系列产品
 <!-- end id1 -->
+
+<!-- npu="310b" id2 -->
+Atlas 200I/500 A2推理产品
+<!-- end id2 -->
+
+<!-- npu="910" id3 -->
+Atlas训练系列产品
+<!-- end id3 -->
+
+<!-- npu="910b" id4 -->
+Atlas A2系列产品
+<!-- end id4 -->
+
+<!-- npu="950" id5 -->
+Ascend 950PR&950DT系列产品
+<!-- end id5 -->
