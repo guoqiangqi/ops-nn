@@ -275,6 +275,37 @@ bool MultiAddRmsNormDynamicQuantRegbaseTiling::CheckInputDtype()
         OP_CHECK_NULL_WITH_CONTEXT(context_, smooth2Tensor);
         smoothScale2Dtype = smooth2Tensor->GetDataType();
     }
+    // 输入 dtype 白名单必须真正校验(此前 supportedXGammaDtypes/supportedSmoothScaleDtypes 只声明未使用,
+    // 仅输出 y1/y2 走了 CheckDtypeVaild): 不在白名单的 dtype 只要"三者相等"就能通过, 带着错误的
+    // dtypeSize 进 tiling。L2 exc_dtype_001(x1/x2/gamma 全为 bool)实证: 相等性校验通过后在
+    // tiling 内挂死(600s 超时, 既不出结果也不报错)。A2 侧 CheckInputOutputDType 是强制白名单的,
+    // 此处与之对齐 —— 不支持的 dtype 必须在任何尺寸推导之前拒绝。
+    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(x1Dtype, supportedXGammaDtypes, "MultiAddRmsNormDynamicQuant")) ||
+        (ge::GRAPH_SUCCESS != CheckDtypeVaild(x2Dtype, supportedXGammaDtypes, "MultiAddRmsNormDynamicQuant")) ||
+        (ge::GRAPH_SUCCESS != CheckDtypeVaild(gammaDtype, supportedXGammaDtypes, "MultiAddRmsNormDynamicQuant"))) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1, x2 and gamma",
+                                               (Ops::Base::ToString(x1Dtype) + ", " + Ops::Base::ToString(x2Dtype) +
+                                                " and " + Ops::Base::ToString(gammaDtype))
+                                                   .c_str(),
+                                               "The dtypes of x1, x2 and gamma should be float16 or bfloat16");
+        return false;
+    }
+    if (tilingParams.hasSmoothScale1 &&
+        (ge::GRAPH_SUCCESS !=
+         CheckDtypeVaild(smoothScale1Dtype, supportedSmoothScaleDtypes, "MultiAddRmsNormDynamicQuant"))) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "smoothScale1",
+                                               Ops::Base::ToString(smoothScale1Dtype).c_str(),
+                                               "The dtype of smoothScale1 should be float16 or bfloat16");
+        return false;
+    }
+    if (tilingParams.hasSmoothScale2 &&
+        (ge::GRAPH_SUCCESS !=
+         CheckDtypeVaild(smoothScale2Dtype, supportedSmoothScaleDtypes, "MultiAddRmsNormDynamicQuant"))) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "smoothScale2",
+                                               Ops::Base::ToString(smoothScale2Dtype).c_str(),
+                                               "The dtype of smoothScale2 should be float16 or bfloat16");
+        return false;
+    }
     if ((x1Dtype != x2Dtype) || (x1Dtype != gammaDtype)) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1, x2 and gamma",
                                                (Ops::Base::ToString(x1Dtype) + ", " + Ops::Base::ToString(x2Dtype) +
