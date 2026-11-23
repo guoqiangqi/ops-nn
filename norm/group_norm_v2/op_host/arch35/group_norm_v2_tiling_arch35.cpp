@@ -35,6 +35,8 @@ static const int64_t INPUT_IDX_GAMMA = 1;
 static const int64_t INPUT_IDX_BETA = 2;
 static const int64_t PROCESSSIZE = 8192;
 static const int64_t RESERVED_WORKSPACE_SIZE_950 = 0;
+// Welford 预算固定预留：tiling 预算与 kernel 布局公式独立演进时的工程冗余，避免布局漂移直接踩到 UB 上限
+static const int64_t UB_RESERVED_SIZE = 512;
 static const int64_t FOUR_BUFFER = 4;
 static const int64_t BUFFER_NUM = 2;
 static const int64_t DOUBLE_BUFFER = 2;
@@ -427,13 +429,13 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
     isReduceFullLoad = false;
     int64_t meanAndRstdSize = meanUbSize + rstdUbSize + meanUbExtraSize + rstdUbExtraSize;
     if (isLargeChannel) {
-        ubRemain = ubSize - meanAndRstdSize;
+        ubRemain = ubSize - meanAndRstdSize - UB_RESERVED_SIZE;
         int64_t tilingKey = mixType ?
                                 static_cast<int64_t>(GroupNormV2TilingKey::TILINGKEY_WELFORD_GENERALIZED_MIX_TYPE) :
                                 static_cast<int64_t>(GroupNormV2TilingKey::TILINGKEY_WELFORD_GENERALIZED);
         tilingData.set_tilingKey(tilingKey);
     } else {
-        ubRemain = ubSize - meanAndRstdSize - gammaUbSize - betaUbSize;
+        ubRemain = ubSize - meanAndRstdSize - gammaUbSize - betaUbSize - UB_RESERVED_SIZE;
         int64_t tilingKey = mixType ? static_cast<int64_t>(GroupNormV2TilingKey::TILINGKEY_WELFORD_PERF_MIX_TYPE) :
                                       static_cast<int64_t>(GroupNormV2TilingKey::TILINGKEY_WELFORD_PERF);
         tilingData.set_tilingKey(tilingKey);

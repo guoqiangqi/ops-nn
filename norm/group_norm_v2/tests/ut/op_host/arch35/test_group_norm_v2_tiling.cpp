@@ -351,11 +351,11 @@ TEST_F(GroupNormV2Tiling, GroupNormV2_tiling_welford_generalized_ub_budget)
     ASSERT_EQ(tiling_key, 1121);
     DumpTilingData(tiling_context, "welford_generalized_ub_budget");
     // parallelN is fully determined by the compile_info above (ubSize=262114, blockSize=32) and this
-    // shape: 21408 uses the gamma/beta chunk sizes at the FINAL shrunk count (2016B each), while the
-    // shadowing bug deducted the pre-shrink sizes (2048B each) and produced 21392.
+    // shape: 21360 uses the gamma/beta chunk sizes at the FINAL shrunk count (2016B each) minus the fixed
+    // UB_RESERVED_SIZE, while the shadowing bug deducted the pre-shrink sizes (2048B each) and produced 21392.
     auto rawTiling = tiling_context->GetRawTilingData();
     auto fields = reinterpret_cast<const int64_t*>(rawTiling->GetData());
-    EXPECT_EQ(fields[15], 21408); // parallelN
+    EXPECT_EQ(fields[15], 21360); // parallelN
     EXPECT_EQ(fields[9], 33);     // loopNum
 }
 
