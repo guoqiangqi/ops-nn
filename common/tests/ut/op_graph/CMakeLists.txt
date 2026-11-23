@@ -20,10 +20,10 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
         ${CMAKE_CURRENT_SOURCE_DIR}/test_fixpipe_relu_quant_pass.cpp)
     # fe 融合 pass 桩登记基线 UT：注册代码仅 ascend950 构建经 graph_plugin 对象编入（与产品门控一致），
     # 非 950 构建无注册代码，基线 UT 同步不编入；stub 强符号覆盖 libregister 同名实现。
-    # 单算子选择性构建（--ops= 即 ASCEND_OP_NAME 已定义）下桩不编入（issue #9971），零注册的
-    # 基线断言无意义，基线 UT 同步不编入，与产品门控保持一致
+    # 单算子选择性构建（--ops= 即 ASCEND_OP_NAME 有效）下桩不编入（issue #9971，产品门控由
+    # MR #15704 统一提供），零注册的基线断言无意义，基线 UT 同步不编入，条件形式与产品门控一致
     if("ascend950" IN_LIST ASCEND_COMPUTE_UNIT)
-        if(NOT DEFINED ASCEND_OP_NAME)
+        if(NOT ASCEND_OP_NAME)
             target_include_directories(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
                 ${PROJECT_SOURCE_DIR}/common/stub/inc/op_graph
             )
