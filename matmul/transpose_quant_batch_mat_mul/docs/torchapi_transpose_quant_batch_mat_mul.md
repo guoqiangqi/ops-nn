@@ -326,7 +326,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     M, B, K, N = 64, 16, 128, 96
     x1 = torch.randint(0, 128, (M, B, K), dtype=torch.uint8).npu()
     x2 = torch.randint(0, 128, (B, K, N), dtype=torch.uint8).npu()
-    # x2_scale由per-channel FLOAT32缩放因子经torch_npu.npu_trans_quant_param转换得到的
+    # x2_scale由per-channel FLOAT32缩放因子经torch_npu.npu_trans_quant_param转换得到
     scale = torch.rand(N, dtype=torch.float32)
     x2_scale = torch_npu.npu_trans_quant_param(scale.npu())
     y = func(x1, x2, x2_scale)
