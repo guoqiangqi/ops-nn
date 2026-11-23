@@ -32,24 +32,25 @@ using namespace AscendC;
 
 static constexpr uint32_t THREAD_NUM = 512;
 
-// One address slice (var/accum/linear share the same layout) is owned by exactly one AIV core.
-// Copy and update only touch the slice owned by the current core, therefore:
-//   1) two cores never write the same cache line, removing the cross-core write race and false sharing;
-//   2) on one core the copy VF is dispatched before the update VF, and VFs in the Vector Function Queue
-//      are executed serially in call order, so the update is the last writer of every address it touches.
-// No cross-core barrier (SyncAll/pipe barrier) is needed, and no GM write-back ordering between cores
-// is relied upon.
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpSparseApplyFtrlCopyKernel(
-    int64_t rangeStart, int64_t rangeEnd, const __gm__ T* src1, const __gm__ T* src2, const __gm__ T* src3,
-    __gm__ T* dst1, __gm__ T* dst2, __gm__ T* dst3)
+    int64_t totalElements, const __gm__ T* src1, const __gm__ T* src2, const __gm__ T* src3, __gm__ T* dst1,
+    __gm__ T* dst2, __gm__ T* dst3)
 {
-    for (int64_t idx = rangeStart + static_cast<int64_t>(threadIdx.x); idx < rangeEnd;
-         idx += static_cast<int64_t>(blockDim.x)) {
+    uint64_t globalTid = static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(blockDim.x) +
+                         static_cast<uint64_t>(threadIdx.x);
+
+    uint64_t stride = static_cast<uint64_t>(blockDim.x) * static_cast<uint64_t>(gridDim.x);
+
+    uint64_t totalU64 = static_cast<uint64_t>(totalElements);
+
+    for (uint64_t idx = globalTid; idx < totalU64; idx += stride) {
         dst1[idx] = src1[idx];
         dst2[idx] = src2[idx];
         dst3[idx] = src3[idx];
     }
+
+    asc_syncthreads();
 }
 
 template <typename T, typename IdxT>
@@ -97,38 +98,28 @@ __simt_callee__ inline void OpSparseApplyFtrlComputeElement(int64_t i, int64_t j
 
 template <typename T, typename IdxT>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpSparseApplyFtrlSimtKernel(
-    int64_t numIndices, int64_t innerSize, int64_t rangeStart, int64_t rangeEnd, float lr, float l1, float l2,
-    float lrPower, const __gm__ T* var, const __gm__ T* accum, const __gm__ T* linear, const __gm__ T* grad,
-    const __gm__ IdxT* indices, __gm__ T* varOut, __gm__ T* accumOut, __gm__ T* linearOut)
+    int64_t numIndices, int64_t innerSize, float lr, float l1, float l2, float lrPower, const __gm__ T* var,
+    const __gm__ T* accum, const __gm__ T* linear, const __gm__ T* grad, const __gm__ IdxT* indices, __gm__ T* varOut,
+    __gm__ T* accumOut, __gm__ T* linearOut)
 {
-    if (innerSize <= 0) {
-        return;
-    }
+    int64_t totalElements = numIndices * innerSize;
 
     float negLrPower = -lrPower;
     float twoL2 = 2.0f * l2;
 
-    // Only process the part of the target row that belongs to this core's address slice.
-    // The loop bounds and the branch condition are uniform across threads, so every thread
-    // reaches asc_syncthreads() for each qualifying index.
-    for (int64_t i = 0; i < numIndices; ++i) {
-        int64_t rowIdx = static_cast<int64_t>(indices[i]);
-        int64_t rowBase = rowIdx * innerSize;
-        int64_t rowEnd = rowBase + innerSize;
-        int64_t sliceStart = (rowBase > rangeStart) ? rowBase : rangeStart;
-        int64_t sliceEnd = (rowEnd < rangeEnd) ? rowEnd : rangeEnd;
-        if (sliceStart >= sliceEnd) {
-            continue;
-        }
+    uint64_t globalTid = static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(blockDim.x) +
+                         static_cast<uint64_t>(threadIdx.x);
 
-        int64_t jStart = sliceStart - rowBase;
-        int64_t sliceLen = sliceEnd - sliceStart;
-        for (int64_t k = static_cast<int64_t>(threadIdx.x); k < sliceLen; k += static_cast<int64_t>(blockDim.x)) {
-            OpSparseApplyFtrlComputeElement<T, IdxT>(i, jStart + k, innerSize, lr, l1, l2, negLrPower, twoL2, var,
-                                                     accum, linear, grad, indices, varOut, accumOut, linearOut);
-        }
-        // Preserve per-index order even if the same row appears more than once in indices.
-        asc_syncthreads();
+    uint64_t stride = static_cast<uint64_t>(blockDim.x) * static_cast<uint64_t>(gridDim.x);
+
+    uint64_t totalU64 = static_cast<uint64_t>(totalElements);
+
+    for (uint64_t idx = globalTid; idx < totalU64; idx += stride) {
+        int64_t i = static_cast<int64_t>(idx) / innerSize;
+        int64_t j = static_cast<int64_t>(idx) % innerSize;
+
+        OpSparseApplyFtrlComputeElement<T, IdxT>(i, j, innerSize, lr, l1, l2, negLrPower, twoL2, var, accum, linear,
+                                                 grad, indices, varOut, accumOut, linearOut);
     }
 }
 
@@ -150,27 +141,21 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_AD
     __gm__ T* accumOutGm = (__gm__ T*)accumOut;
     __gm__ T* linearOutGm = (__gm__ T*)linearOut;
 
-    // Partition var/accum/linear into one contiguous slice per core. Slice boundaries are aligned to
-    // a full cache line so that adjacent cores never share a line (no false sharing).
-    constexpr int64_t CACHE_LINE_ELEMS = 64 / static_cast<int64_t>(sizeof(T));
+    // Phase 1: Copy original values.
     int64_t totalVarElements = varDim0 * innerSize;
-    int64_t blockNum = static_cast<int64_t>(GetBlockNum());
-    int64_t sliceLen = (totalVarElements > 0 && blockNum > 0) ? ((totalVarElements + blockNum - 1) / blockNum) : 0;
-    if (sliceLen > 0) {
-        sliceLen = ((sliceLen + CACHE_LINE_ELEMS - 1) / CACHE_LINE_ELEMS) * CACHE_LINE_ELEMS;
-    }
-    int64_t rangeStart = static_cast<int64_t>(GetBlockIdx()) * sliceLen;
-    if (rangeStart > totalVarElements) {
-        rangeStart = totalVarElements;
-    }
-    int64_t rangeEnd = rangeStart + sliceLen;
-    if (rangeEnd > totalVarElements) {
-        rangeEnd = totalVarElements;
-    }
 
-    // Phase 1: copy the owned slice. Each core writes only its own slice.
-    asc_vf_call<OpSparseApplyFtrlCopyKernel<T>>(dim3(THREAD_NUM), rangeStart, rangeEnd, varGm, accumGm, linearGm,
-                                                varOutGm, accumOutGm, linearOutGm);
+    asc_vf_call<OpSparseApplyFtrlCopyKernel<T>>(dim3(THREAD_NUM), totalVarElements, varGm, accumGm, linearGm, varOutGm,
+                                                accumOutGm, linearOutGm);
+
+    // Candidate experiment: wait for the async copy VF on this core, then push its dirty GM lines to DDR before
+    // the cross-core barrier, so a late write-back from the copy phase cannot overwrite the update phase.
+    // If this still fails on NPU, SyncAll() does not drain the async VF queue and the sync-only route is exhausted.
+    set_flag(PIPE_V, PIPE_S, EVENT_ID0);
+    wait_flag(PIPE_V, PIPE_S, EVENT_ID0);
+    dcci(static_cast<__gm__ void*>(varOutGm), cache_line_t::ENTIRE_DATA_CACHE);
+    dsb(DSB_DDR);
+
+    SyncAll();
 
     if (numIndices == 0) {
         return;
@@ -181,11 +166,10 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_AD
     float l2Val = *((__gm__ float*)l2);
     float lrPowerVal = *((__gm__ float*)lrPower);
 
-    // Phase 2: update the owned slice. It runs after the copy VF on the same core (VF queue order),
-    // so every updated address is written last by this core; no cross-core barrier is required.
-    asc_vf_call<OpSparseApplyFtrlSimtKernel<T, IdxT>>(dim3(THREAD_NUM), numIndices, innerSize, rangeStart, rangeEnd,
-                                                      lrVal, l1Val, l2Val, lrPowerVal, varGm, accumGm, linearGm, gradGm,
-                                                      indicesGm, varOutGm, accumOutGm, linearOutGm);
+    // Phase 2: Indexed FTRL update.
+    asc_vf_call<OpSparseApplyFtrlSimtKernel<T, IdxT>>(dim3(THREAD_NUM), numIndices, innerSize, lrVal, l1Val, l2Val,
+                                                      lrPowerVal, varGm, accumGm, linearGm, gradGm, indicesGm, varOutGm,
+                                                      accumOutGm, linearOutGm);
 }
 
 } // namespace NsSparseApplyFtrl
