@@ -42,12 +42,12 @@ gert::Tensor* CreateConstTensor(const std::vector<T>& data, ge::DataType dataTyp
 }
 
 template <typename T>
-void ExpectFlattenShape(const std::vector<T>& repeats, ge::DataType repeatsDtype, int64_t expectedOutputSize)
+void ExpectFlattenShape(const std::vector<int64_t>& xDims, const std::vector<T>& repeats, ge::DataType repeatsDtype, int64_t expectedOutputSize)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
-    gert::StorageShape xShape = {{2, 3}, {2, 3}};
+    gert::StorageShape xShape = {xDims, xDims};
     gert::StorageShape yShape = {{}, {}};
     std::unique_ptr<uint8_t[]> repeatsTensorHolder;
     auto repeatsTensor = CreateConstTensor(repeats, repeatsDtype, repeatsTensorHolder);
@@ -152,6 +152,26 @@ TEST_F(RepeatInterleave, RepeatInterleave_infershape_unknown_flatten_length_keep
     ASSERT_EQ(inferredYShape->GetDim(0), -1);
 }
 
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_even_unknown_dims_flatten_scalar_repeats)
+{
+  ExpectFlattenShape<int32_t>({-1, -1}, {2}, ge::DT_INT32, -1);
+  ExpectFlattenShape<int64_t>({-1, -1}, {2}, ge::DT_INT64, -1);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_even_unknown_dims_with_known_dim_flatten_repeats)
+{
+  ExpectFlattenShape<int32_t>({-1, -1, 3}, {2}, ge::DT_INT32, -1);
+  ExpectFlattenShape<int64_t>({-1, -1, 3}, {2}, ge::DT_INT64, -1);
+  ExpectFlattenShape<int32_t>({-1, -1, 3}, {1, 2, 3, 4, 5, 6}, ge::DT_INT32, -1);
+  ExpectFlattenShape<int64_t>({-1, -1, 3}, {1, 2, 3, 4, 5, 6}, ge::DT_INT64, -1);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_even_unknown_dims_flatten_length_six_repeats)
+{
+  ExpectFlattenShape<int32_t>({-1, -1}, {1, 2, 3, 4, 5, 6}, ge::DT_INT32, -1);
+  ExpectFlattenShape<int64_t>({-1, -1}, {1, 2, 3, 4, 5, 6}, ge::DT_INT64, -1);
+}
+
 TEST_F(RepeatInterleave, RepeatInterleave_infershape_unknown_repeats_length_keeps_rank)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
@@ -181,20 +201,20 @@ TEST_F(RepeatInterleave, RepeatInterleave_infershape_unknown_repeats_length_keep
 
 TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_scalar_repeats_int32)
 {
-    ExpectFlattenShape<int32_t>({2}, ge::DT_INT32, 12);
+    ExpectFlattenShape<int32_t>({2, 3}, {2}, ge::DT_INT32, 12);
 }
 
 TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_scalar_repeats_int64)
 {
-    ExpectFlattenShape<int64_t>({2}, ge::DT_INT64, 12);
+    ExpectFlattenShape<int64_t>({2, 3}, {2}, ge::DT_INT64, 12);
 }
 
 TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_vector_repeats_int32)
 {
-    ExpectFlattenShape<int32_t>({1, 2, 3, 4, 5, 6}, ge::DT_INT32, 21);
+    ExpectFlattenShape<int32_t>({2, 3}, {1, 2, 3, 4, 5, 6}, ge::DT_INT32, 21);
 }
 
 TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_vector_repeats_int64)
 {
-    ExpectFlattenShape<int64_t>({1, 2, 3, 4, 5, 6}, ge::DT_INT64, 21);
+    ExpectFlattenShape<int64_t>({2, 3}, {1, 2, 3, 4, 5, 6}, ge::DT_INT64, 21);
 }
