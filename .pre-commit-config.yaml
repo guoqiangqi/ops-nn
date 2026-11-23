@@ -67,6 +67,7 @@ repos:
           ]
 
   # MD 双语配对检查（对齐 CI check-pr 门禁的 "md 双语检查"
+  # 生效分支：仅 master；其他任何分支一律跳过
   - repo: local
     hooks:
       - id: md-bilingual-check
