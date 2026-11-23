@@ -72,6 +72,10 @@ def cosine_embedding_loss_golden(
     compute_dtype = torch.promote_types(torch.float32, a.dtype)
     out_dtype = _output_dtype(kwargs, 0, compute_dtype)
     compute_dtype = torch.promote_types(compute_dtype, out_dtype)
+    if a.dtype == torch.int32 and b.dtype == torch.int32:
+        # TTK does not promote integer inputs. Keep the CPU oracle independent of FP32 kernels.
+        compute_dtype = torch.float64
+        margin = float(np.float32(margin))
     chunked = _maybe_chunked_loss(a, b, t, margin, reduction, compute_dtype, out_dtype)
     if chunked is not None:
         return chunked.numpy()
