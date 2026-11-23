@@ -156,7 +156,10 @@ class OpGraphUt(UtMatcher):
         return (
             changed_file.find("op_graph") != -1
             and changed_file.find("_proto.h") == -1
-            and changed_file.find("_infer.cpp") == -1
+            and not (
+                changed_file.endswith("_infer.cpp")
+                and not changed_file.endswith("_graph_infer.cpp")
+            )
         )
 
 
