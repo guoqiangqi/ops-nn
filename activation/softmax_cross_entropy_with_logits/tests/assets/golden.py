@@ -12,6 +12,8 @@
 
 """SoftmaxCrossEntropyWithLogits 的 TTK 多路径 TestSpec golden。
 
+运行时依赖：加载此插件的 runner 和第三方参考进程均需安装 PyTorch；CPU 版即可运行 CPU 参考。
+
 数学定义（op_api/aclnn_softmax_cross_entropy_with_logits.h、op_host def/infershape）：
     loss     = -Σ_i (y_i * log_softmax(x)_i)
     backprop = softmax(x)_i - y_i
@@ -21,8 +23,8 @@
 输出形状（infershape 契约）：
     2D: loss [d0], backprop [d0, d1]（广播后形状）
     4D: loss [d0, 1, d2, d3]（dim1 归约、置 1 保秩）, backprop [d0, d1, d2, d3]
-    注意：4D 分支的 tiling 末轴处理与 infershape dim1 归约存在合同矛盾（无 4D 用例覆盖），
-    本 golden 按 infershape 公开契约实现，4D 数值语义待设备合同确认后再纳入用例。
+    4D：本参考沿 dim1 计算，与 InferShape 的 loss 形状一致；arch35 非广播路径沿末轴计算。
+    标准 ACLNN 仅支持 2D，不能用于裁定 4D 语义。在算子契约统一前，不将任一轴作为验收依据。
 
 dtype 合同：FP16/BF16/FP32；低精度输入提升 FP32 计算（kernel 侧同为高精度累加），
 输出回 cast 输出 dtype；溢出/NaN/Inf 自然传播（不造 0、不限幅）。

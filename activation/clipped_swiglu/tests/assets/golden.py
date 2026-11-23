@@ -12,6 +12,8 @@
 
 """clipped_swiglu 的 TTK 多路径 TestSpec golden。
 
+运行时依赖：加载此插件的 runner 和第三方参考进程均需安装 PyTorch；CPU 版即可运行 CPU 参考。
+
 参考 docs/aclnnClippedSwiglu.md / aclnnClippedSwigluV2.md：
     1. 按 dim 合轴 -> [pre, cut]
     2. group = min(sum(group_index), pre); 仅前 group 行参与计算
