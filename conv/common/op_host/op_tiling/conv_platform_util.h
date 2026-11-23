@@ -53,6 +53,16 @@ public:
     static void ParseRuntimePlatformInfo(Conv3DBackpropV2CompileInfo& compileInfo, const char* op_name,
                                          fe::PlatFormInfos& platform_info);
 
+    // IsArchAfter35架构集合的唯一事实源：新增硬件只需修改本文件的这两个实现。
+    // 公共集合 = DAV_3510(950/350) / DAV_9201(960DT) / DAV_9202(960PR)。
+    // 语义分歧为有意保留，勿擅自统一：
+    // - dw(Conv3DBackpropFilter)链路不含DAV_5162(def未注册ascend5162)；
+    // - dx(Conv3DBackpropInput)链路额外含DAV_5162(Ascend5162 CONV_TO_L1通路, d1efef7c30)。
+    // 图编译期fusion侧另有按short_soc_version字符串判定的SUPPORT_SOC_LIST
+    // (conv_backprop_fusion_utils_pass.h)，两侧新增硬件时需同步核对。
+    static bool IsDwArchAfter35(NpuArch npuArch);
+    static bool IsDxArchAfter35(NpuArch npuArch);
+
 private:
     static void GetLocalMemSize(fe::PlatFormInfos& platform_info, const std::string& lable, const std::string& mem_type,
                                 uint64_t& size);

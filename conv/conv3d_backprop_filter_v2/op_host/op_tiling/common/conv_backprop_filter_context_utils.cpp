@@ -110,11 +110,11 @@ static inline bool CheckRange(T val, T lower, T upper)
 }
 
 namespace {
+// 架构集合唯一事实源见conv/common/op_host/op_tiling/conv_platform_util.h(PlatformUtil::IsDwArchAfter35)
 static bool IsArchAfter35(const gert::TilingContext* context)
 {
-    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510 ||
-           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
-           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
+    return PlatformUtil::IsDwArchAfter35(
+        context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch);
 }
 
 bool SetStridesAttr(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
