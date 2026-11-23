@@ -60,8 +60,8 @@ Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md).
 ```c++
 aclnnStatus aclnnGroupNormSiluQuantGetWorkspaceSize(
     const aclTensor* self,
-    const aclTensor* gammaOptional,
-    const aclTensor* betaOptional,
+    const aclTensor* gamma,
+    const aclTensor* beta,
     const aclTensor* quantScale,
     int64_t          group,
     double           eps,
@@ -118,7 +118,7 @@ aclnnStatus aclnnGroupNormSiluQuant(
         <td>√</td>
     </tr>
     <tr>
-        <td>gammaOptional</td>
+        <td>gamma</td>
         <td>Optional input</td>
         <td>γ in the formula.</td>
         <td>Default value of elements is 1 when empty. The data type remains consistent with self, and the number of elements must be the same as that of the 1st dimension of input self.</td>
@@ -128,7 +128,7 @@ aclnnStatus aclnnGroupNormSiluQuant(
         <td>√</td>
     </tr>
     <tr>
-        <td>betaOptional</td>
+        <td>beta</td>
         <td>Optional input</td>
         <td>β in the formula.</td>
         <td>Default value of elements is 0 when empty. The data type remains consistent with self, and the number of elements must be the same as that of the 1st dimension of input self.</td>
