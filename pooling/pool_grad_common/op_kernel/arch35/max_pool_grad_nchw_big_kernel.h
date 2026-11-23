@@ -86,6 +86,7 @@ public:
             if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
                 InitBackwardStageBuffers();
                 Base::ProcessNoArgmaxBlock();
+                DrainMte3ForPoolReuse();
                 backwardBufPool_.Reset();
                 continue;
             }
@@ -98,8 +99,18 @@ public:
             Base::CopyInGrad();
             BackwardScatter();
             Base::CopyOut();
+            DrainMte3ForPoolReuse();
             backwardBufPool_.Reset();
         }
+    }
+
+    // BufPool 跨 tile 复用前排空在飞的 MTE3 拷出: 队列事件只保证 EnQue 侧 V->MTE3,
+    // pool Reset 会绕过队列的缓冲生命周期, 前后向共享同一 UB 区域前需显式 MTE3_S drain。
+    __aicore__ inline void DrainMte3ForPoolReuse()
+    {
+        event_t eventMte3Drain = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+        SetFlag<HardEvent::MTE3_S>(eventMte3Drain);
+        WaitFlag<HardEvent::MTE3_S>(eventMte3Drain);
     }
 
     // 整型大核模板(PoolGradNCHWBigKernelV3)复用本类的前向/后向编排骨架与数据搬运,
@@ -130,9 +141,9 @@ protected:
 
     __aicore__ inline void ForwardComputeTile()
     {
+        // argmax 填 -1 与后续窗口内对 argmax 槽的读写同为 V pipe, 按序执行无需屏障。
         LocalTensor<int32_t> argmaxLocal = Base::argmaxBuf_.template Get<int32_t>();
         Duplicate(argmaxLocal, int32_t(-1), Base::argmaxBufferSize_ / sizeof(int32_t));
-        PipeBarrier<PIPE_ALL>();
 
         const int64_t tileHW = Base::hArgmaxActual_ * Base::wArgmaxActual_;
         for (int64_t highIdx = 0; highIdx < Base::highAxisActual_; ++highIdx) {
@@ -154,7 +165,6 @@ protected:
                     } else {
                         SplitKernelProcess(curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     }
-                    PipeBarrier<PIPE_ALL>();
                 }
             }
         }
@@ -166,7 +176,6 @@ protected:
 
         LocalTensor<computeType> yLocal = Base::outputQue_.template AllocTensor<computeType>();
         Duplicate(yLocal, computeType(0), calcCount);
-        PipeBarrier<PIPE_ALL>();
 
         LocalTensor<T1> gradLocal = Base::gradQue_.template DeQue<T1>();
         LocalTensor<int32_t> argmaxLocal = Base::argmaxBuf_.template Get<int32_t>();
@@ -175,11 +184,11 @@ protected:
         __local_mem__ int32_t* argmaxAddr = (__local_mem__ int32_t*)argmaxLocal.GetPhyAddr();
 
         Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
-        PipeBarrier<PIPE_ALL>();
 
+        // Cast(可选项)与后向散射同为 V pipe 按序执行; EnQue 负责向 MTE3 发 V->MTE3 事件,
+        // CopyOut 的 DeQue 侧等待, 无需全量屏障。
         if constexpr (!std::is_same<T1, float>::value) {
             Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calcCount);
-            PipeBarrier<PIPE_ALL>();
         }
 
         Base::outputQue_.EnQue(yLocal);
@@ -229,8 +238,8 @@ protected:
         extParams.srcStride = (Base::wOutput_ - blockLen) * sizeof(T1);
         extParams.dstStride = 0;
 
+        // EnQue 负责向 V 侧发 MTE2->V 事件, DeQue 处等待; 全量屏障会打断双缓冲流水。
         DataCopyPad<T1, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-        PipeBarrier<PIPE_ALL>();
         inputQue_.EnQue(xLocal);
     }
 
@@ -246,7 +255,6 @@ protected:
         extParams.dstStride = 0;
 
         DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
-        PipeBarrier<PIPE_ALL>();
         inputQue_.EnQue(xLocal);
     }
 
@@ -278,7 +286,6 @@ protected:
                 CopyInMultiRows(inputOffset, curkW, curhFactor);
                 ComputeSingleArgmax<true, false>(curkW * curhFactor, ((curkW > 0) ? curkW : 1), kernelOffset,
                                                  bufferOffset);
-                PipeBarrier<PIPE_ALL>();
                 inputOffset += curhFactor * Base::wOutput_;
                 kernelOffset += curhFactor * Base::wOutput_;
             }
@@ -295,7 +302,6 @@ protected:
                     const int64_t curFactor = (wLoop == wLoops - 1) ? wTail : wFactor;
                     CopyInSingleRow(inputOffset, curFactor);
                     ComputeSingleArgmax<true, true>(curFactor, ((curkW > 0) ? curkW : 1), kernelOffset, bufferOffset);
-                    PipeBarrier<PIPE_ALL>();
                     inputOffset += curFactor;
                     kernelOffset += curFactor;
                 }
@@ -324,7 +330,7 @@ protected:
             Reg::Duplicate(initResIndex, static_cast<int32_t>(initIndex));
             StoreOneElement<int32_t, int32_t>(argmaxAddr, initResIndex, pregOne, bufferOffset);
         }
-        PipeBarrier<PIPE_ALL>();
+        // 与其后的 MERGE 读同为 V pipe, 按序执行无需屏障。
     }
 
     template <bool MERGE, bool SPLITKW>
@@ -413,7 +419,11 @@ protected:
             }
         }
 
-        PipeBarrier<PIPE_ALL>();
+        // VF读input须排空后才能FreeTensor供下下个窗口MTE2复写(V->S同步:
+        // S侧等待V队列越过标记, clipped_swiglu同款事件模式; 此前PipeBarrier的位置)
+        event_t eventVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventVToS);
+        WaitFlag<HardEvent::V_S>(eventVToS);
         inputQue_.FreeTensor(xLocal);
     }
 };
