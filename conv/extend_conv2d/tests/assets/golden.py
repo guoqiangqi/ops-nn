@@ -29,7 +29,13 @@ Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn, int8, int
 import numpy as np
 import torch
 
-__golden__ = {"kernel": {"extend_conv2d": "extend_conv2d_golden"}}
+__golden__ = {
+    "kernel": {"extend_conv2d": "extend_conv2d_golden"},
+    # GEIR（GE 图模式）通路：GE IR ExtendConv2D 与 kernel 模式属性面完全一致
+    # （含 pads/round_mode/pad_mode/enable_hf32/enable_relu0/1/dual_output/dtype0/1
+    # 及其默认值），数值合同一致，GEIR 直接复用同一 kernel golden 实现。
+    "geir": {"extend_conv2d": "extend_conv2d_golden", "ExtendConv2D": "extend_conv2d_golden"},
+}
 
 FP32_STR = "float32"
 NCHW_FORMAT = "NCHW"
@@ -58,7 +64,27 @@ def simulate_hf32_precision(data):
     return data
 
 
+def _dtype_name_of(dtype_like):
+    """把 golden 收到的 output_dtypes 归一成 dtype 名字字符串。
+
+    TTK 在 kernel/GEIR 通路上既可能下发 CSV 里的字符串（"float16"），也可能下发
+    numpy/ml_dtypes 的 dtype 对象（例如 float8_e4m3fn 被 resolve 成 dtype），
+    甚至 torch.dtype / torch_npu 的 int 编码。原实现只按字符串查表，非字符串会
+    落到 float32 兜底、导致输出没按目标 dtype 舍入（fp8 上就是 1 个 ulp 的差异）。
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {256: "float32", 257: "float16", 258: "int8", 283: "bfloat16",
+                290: "hifloat8", 292: "float8_e4m3fn"}.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
+    output_dtype = _dtype_name_of(output_dtype)
     """
     Convert output array to target dtype with overflow handling.
 
@@ -102,6 +128,10 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     dtype_ref, need_overflow, is_npu_dtype = dtype_info
     if need_overflow:
         out = due_fp16_overflow(out)
+
+    if dtype_name == "int8":
+        # 硬件按 CAST_RINT（就近取偶）舍入后饱和，astype 的向零截断与之一致性错误
+        out = np.clip(np.rint(out), -128, 127)
 
     if isinstance(dtype_ref, str):
         module_name, dtype_cls_name = dtype_ref.split(".")
@@ -149,22 +179,25 @@ def process_input_format(x, filter, input_formats):
     return x, filter
 
 
-def process_output_format(out, output_format, input_format):
+def process_output_format(out, output_format, input_format=None):
     """
     Convert output tensor to target format.
+
+    计算（torch conv2d）始终在 NCHW 上进行，所以输出布局**只由 output_format 决定**：
+    目标 NHWC 就做一次 NCDHW->NHWC 的 transpose，目标 NCHW 则保持不动。
+    （原实现还把 input_format 作为条件：output=NHWC 且 input=NHWC 时不转置、
+     output=NCHW 且 input=NHWC 时反而多转一次，两种组合都会算错。）
 
     Args:
         out: Output tensor in computation format (NCHW)
         output_format: Target output format ("NCHW" or "NHWC")
-        input_format: Original input format for reference
+        input_format: 保留参数（兼容调用方），不再参与判断
 
     Returns:
         Output tensor in target format
     """
-    if output_format == NHWC_FORMAT and input_format == NCHW_FORMAT:
+    if output_format == NHWC_FORMAT:
         out = out.transpose((0, 2, 3, 1))
-    elif output_format == NCHW_FORMAT and input_format == NHWC_FORMAT:
-        out = out.transpose((0, 3, 1, 2))
 
     return out
 
@@ -312,7 +345,11 @@ def extend_conv2d_golden(
 
     x_np, filter_np = process_input_format(x, filter, input_formats)
 
-    calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
+    # int8 走整数累加，float32 只能精确表示 2^24 内整数，大 tap 数/bias 会丢低位
+    if x_dtype_str in ("float32", "int8", "uint8", "int16"):
+        calc_dtype = np.float64
+    else:
+        calc_dtype = np.float32
     x_np = x_np.astype(calc_dtype)
     filter_np = filter_np.astype(calc_dtype)
 
@@ -452,6 +489,37 @@ def extend_conv2d_golden(
 _FP8_COMPARE_DTYPES = ("float8_e5m2", "float8_e4m3fn", "float8_e8m0", "hifloat8")
 
 
+def _is_fp8_dtype(dtype):
+    """是否为 fp8/hifloat8 系列（比对时需按目标 dtype 对齐）。"""
+    name = getattr(dtype, "name", None)
+    if isinstance(name, str):
+        return name in _FP8_COMPARE_DTYPES
+    return any(token in str(dtype) for token in _FP8_COMPARE_DTYPES)
+
+def _align_fp8_golden_for_compare(arrays):
+    """fp8/hif8 输出：先把 golden 侧量化到 NPU 输出的真实 dtype，再统一升 fp32 比对。
+
+    背景：Promote 模式下 golden 的输入与 output_dtypes 都被抬到 fp32，golden 返回的是
+    未量化的精确值，而 NPU 输出已经量化到 fp8/hifloat8；1 个最小精度 ulp 可达
+    6.25%~12.5%，正好压在 mix_tolerance 的 rtol/绝对误差上限上，产生假失败。
+    aclnn 通路的 golden 直接按 tensor_dtypes 里的真实输出 dtype 转；kernel/GEIR 通路
+    拿不到未抬精度的 dtype，就用地侧输出张量的 dtype 反推（钩子入参顺序是
+    npu 输出在前、golden 在后，按对半切分），把 golden 对齐后再交给数值比对。
+    """
+    arrays = list(arrays)
+    half = len(arrays) // 2
+    for idx in range(half):
+        target = arrays[idx]
+        gi = half + idx
+        if target is None or gi >= len(arrays) or arrays[gi] is None:
+            continue
+        if not _is_fp8_dtype(target.dtype):
+            continue
+        golden = arrays[gi]
+        if not _is_fp8_dtype(golden.dtype) and golden.dtype != target.dtype:
+            arrays[gi] = np.asarray(golden).astype(target.dtype)
+    return [_upcast_fp8_for_compare(arr) for arr in arrays]
+
 def _upcast_fp8_for_compare(arr):
     dtype = getattr(arr, "dtype", None)
     if dtype is None:
@@ -467,8 +535,18 @@ def _upcast_fp8_for_compare(arr):
     return arr
 
 
+
+
+
 class ExtendConv2DSpec:
-    """pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
+    """ExtendConv2D 测试规范（kernel / GEIR 两条通路共用同一计算核）。
+
+    GE IR ExtendConv2D 的输入/属性面与 kernel 模式逐项一致（见 _def.cpp 与本文件
+    的 extend_conv2d_golden 签名），因此 golden 直接指向上库的 kernel golden 函数
+    本体（同一函数对象，非复制实现）；本类此前只承载 pre_compare，GEIR 通路补齐
+    golden 属性后，kernel/GEIR 均由本 spec 解析到同一实现。
+
+    pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
 
     numpy raises DTypePromotionError inside np.isclose on fp8 arrays
     (fp8 has no common dtype with float16), which crashes the stock
@@ -476,9 +554,12 @@ class ExtendConv2DSpec:
     before the standard compare; other dtypes pass through unchanged.
     """
 
+    golden = staticmethod(extend_conv2d_golden)
+
+
     @staticmethod
     def pre_compare(*arrays, **kwargs):
-        return [_upcast_fp8_for_compare(arr) for arr in arrays]
+        return _align_fp8_golden_for_compare(arrays)
 
 
-__spec__ = {"extend_conv2d": "ExtendConv2DSpec"}
+__spec__ = {"extend_conv2d": "ExtendConv2DSpec", "ExtendConv2D": "ExtendConv2DSpec"}

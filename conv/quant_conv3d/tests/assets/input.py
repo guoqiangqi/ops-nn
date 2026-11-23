@@ -12,7 +12,12 @@
 
 import numpy as np
 
-__input__ = {"kernel": {"quant_conv3d": "quant_conv3d_input"}}
+__input__ = {
+    "kernel": {
+        "quant_conv3d": "quant_conv3d_input",
+        "QuantConv3D": "quant_conv3d_input",
+    }
+}
 
 NCDHW_FORMAT = "NCDHW"
 

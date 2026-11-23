@@ -12,7 +12,12 @@
 
 import numpy as np
 
-__input__ = {"kernel": {"quant_conv2d": "quant_conv2d_input"}}
+__input__ = {
+    "kernel": {
+        "quant_conv2d": "quant_conv2d_input",
+        "QuantConv2D": "quant_conv2d_input",
+    }
+}
 
 NCHW_FORMAT = "NCHW"
 

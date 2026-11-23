@@ -15,11 +15,54 @@ golden 数学：深度卷积 = groups=C_in 的分组卷积，参考实现用 tor
 在 CPU 上计算，fp16/bf16 输入先升 fp32 计算再转回，保证 golden 精度。
 """
 
-__spec__ = {"depthwise_conv2d": "DepthwiseConv2DTestSpec"}
+__spec__ = {
+    "depthwise_conv2d": "DepthwiseConv2DTestSpec",
+    "DepthwiseConv2D": "DepthwiseConv2DTestSpec",
+}
+
+# GEIR（GE 图模式）通路注册：GE IR DepthwiseConv2D 与 kernel 模式同一套输入/属性，
+# 数值合同一致，计算核共用下面的 TestSpec.golden（见文件末 GEIR 段说明）。
+__golden__ = {
+    "geir": {
+        "depthwise_conv2d": "depthwise_conv2d_geir_golden",
+        "DepthwiseConv2D": "depthwise_conv2d_geir_golden",
+    }
+}
 
 import numpy as np
 import torch
 import torch.nn.functional as F
+
+
+HF32_SHIFT = 13
+
+
+def simulate_hf32_precision(data):
+    """HF32 精度模拟：fp32 尾数 RNE 到 10 bit（低 13 bit 舍入，指数保持 8 bit）。
+
+    来源：fp32 depthwise 在图上会被改写成 Conv2D(groups=C) → Conv2DV2，
+    conv_fusion_utils_pass 里 enable_hf32 = (fmap 为 FLOAT) 且
+    _op_impl_mode_enum ∈ {0x1, 0x2, 0x40}（默认 1），并带 fixed_shift_value = 13；
+    Conv2DV2 的 HF32 通路据此把输入尾数压到 10 bit（等价于 fp16 的尾数宽度，
+    但保留 fp32 指数范围），因此 fp32 真值必须做同样的截断才能对上设备。
+    """
+    arr = np.ascontiguousarray(data)
+    # Promote 模式下 TTK 会把 fp32 输入抬成 float64，先落回 fp32 再做 HF32 截断；
+    # fp16/bf16（尾数 <= 10 bit）本身已是 HF32 网格上的点，截断是幂等 no-op。
+    if arr.dtype == np.float64:
+        arr = arr.astype(np.float32)
+    if arr.dtype != np.float32:
+        return data
+    bits = arr.view(np.uint32)
+    shift = HF32_SHIFT
+    mask = np.uint32((1 << shift) - 1)
+    half = np.uint32(1 << (shift - 1))
+    low = bits & mask
+    base = bits & np.uint32(~mask & 0xFFFFFFFF)
+    lsb = (bits >> np.uint32(shift)) & np.uint32(1)
+    round_up = (low > half) | ((low == half) & (lsb == np.uint32(1)))
+    rounded = base + round_up.astype(np.uint32) * np.uint32(1 << shift)
+    return rounded.view(np.float32)
 
 
 class DepthwiseConv2DTestSpec:
@@ -51,11 +94,24 @@ class DepthwiseConv2DTestSpec:
             or w.size == 0
         ):
             return [np.zeros((0,), dtype=out_dtype)]
-        xt = torch.from_numpy(np.ascontiguousarray(x)).float()
-        wt = torch.from_numpy(np.ascontiguousarray(w)).float()
+        # bf16（ml_dtypes）不能进 torch.from_numpy，先升 float32；fp16/fp32 语义不变
+        # fp32 在设备侧走 HF32（融合后 Conv2DV2 的 enable_hf32=true、
+        # fixed_shift_value=13），输入尾数先 RNE 到 10 bit 才能与设备对齐；
+        # bf16/fp16 输入不受影响。
+        # fp32 输入在图上固定走 HF32：融合链里
+        # enable_hf32 = (fmap 为 FLOAT) 且 _op_impl_mode_enum ∈ {0x1,0x2,0x40}（默认 1），
+        # 并不读 CSV 的 enable_hf32 属性；Promote 模式下输入还可能被抬成 float64。
+        # fp16/bf16 输入截断后不变，因此这里对所有浮点输入统一做 HF32 截断即可。
+        x = simulate_hf32_precision(x)
+        w = simulate_hf32_precision(w)
+        # 注意：bias 不参与 HF32 截断——设备侧 bias 由 fixpipe 在 fp32 上相加
+        # （实测只对 x/filter 做 HF32 才能与设备逐 bit 对齐）
+        bt = bias
+        xt = torch.from_numpy(np.ascontiguousarray(x, dtype=np.float32))
+        wt = torch.from_numpy(np.ascontiguousarray(w, dtype=np.float32))
         bt = (
-            torch.from_numpy(np.ascontiguousarray(bias)).float()
-            if bias is not None
+            torch.from_numpy(np.ascontiguousarray(bt, dtype=np.float32))
+            if bt is not None
             else None
         )
 
@@ -130,3 +186,25 @@ class DepthwiseConv2DTestSpec:
         pt, pb = one(in_h, kh, sh, dh)
         pl, pr = one(in_w, kw, sw, dw)
         return pt, pb, pl, pr
+
+
+# ---------------------------------------------------------------------------
+# GEIR 通路（GE 图模式）
+# ---------------------------------------------------------------------------
+# GE IR 为 DepthwiseConv2D（op_graph/depthwise_conv2d_proto.h），属性面与 kernel
+# 模式完全同构（strides/pads REQUIRED、dilations、data_format、offset_x），数值
+# 合同一致（y = depthwise_conv(x, filter) + bias），故 GEIR 通路复用上面的计算核，
+# 不新增第二份数值实现（避免两份实现漂移）。
+#
+# 与 kernel 模式唯一的差异是默认值：GE IR / def.cpp 的 data_format 默认 NHWC
+# （ATTR(data_format, String, "NHWC")），而计算核的历史默认是 NCHW，因此这里在
+# 入口补齐 GE 默认值，再交给计算核。GEIR CSV 仍建议显式声明 data_format
+# （tests/st/arch35/ttk_geir_depthwise_conv2d.csv 即显式声明 NCHW）。
+GEIR_DEPTHWISE_DEFAULT_DATA_FORMAT = "NHWC"
+
+
+def depthwise_conv2d_geir_golden(x, w, *args, **kwargs):
+    """GEIR（GE 图模式）入口：补 GE 默认属性后委托 kernel 通路同一计算核。"""
+    if not kwargs.get("data_format"):
+        kwargs["data_format"] = GEIR_DEPTHWISE_DEFAULT_DATA_FORMAT
+    return DepthwiseConv2DTestSpec.golden(x, w, *args, **kwargs)

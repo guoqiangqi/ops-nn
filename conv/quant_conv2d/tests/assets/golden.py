@@ -29,7 +29,10 @@ Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn, int8, int
 
 import numpy as np
 
-__golden__ = {"kernel": {"quant_conv2d": "quant_conv2d_golden"}}
+__golden__ = {
+    "kernel": {"quant_conv2d": "quant_conv2d_golden"},
+    "geir": {"quant_conv2d": "quant_conv2d_golden", "QuantConv2D": "quant_conv2d_golden"},
+}
 
 NCHW_FORMAT = "NCHW"
 FP32_STR = "float32"
@@ -205,7 +208,27 @@ def _process_conv2d_padding(
     return input_pad, torch_pad
 
 
+def _dtype_name_of(dtype_like):
+    """把 golden 收到的 output_dtypes 归一成 dtype 名字字符串。
+
+    TTK 在 kernel/GEIR 通路上既可能下发 CSV 里的字符串（"float16"），也可能下发
+    numpy/ml_dtypes 的 dtype 对象（例如 float8_e4m3fn 被 resolve 成 dtype），
+    甚至 torch.dtype / torch_npu 的 int 编码。原实现只按字符串查表，非字符串会
+    落到 float32 兜底、导致输出没按目标 dtype 舍入（fp8 上就是 1 个 ulp 的差异）。
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {256: "float32", 257: "float16", 258: "int8", 283: "bfloat16",
+                290: "hifloat8", 292: "float8_e4m3fn"}.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
+    output_dtype = _dtype_name_of(output_dtype)
     dtype_map = {
         "float16": np.float16,
         "float32": np.float32,
@@ -238,6 +261,9 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     # 注意: quant_conv2d为int8量化卷积, 不涉及HF32; 此处不做输出HF32截断
 
     return out
+
+
+
 
 
 def quant_conv2d_golden(
@@ -350,6 +376,37 @@ def quant_conv2d_golden(
 _FP8_COMPARE_DTYPES = ("float8_e5m2", "float8_e4m3fn", "float8_e8m0", "hifloat8")
 
 
+def _is_fp8_dtype(dtype):
+    """是否为 fp8/hifloat8 系列（比对时需按目标 dtype 对齐）。"""
+    name = getattr(dtype, "name", None)
+    if isinstance(name, str):
+        return name in _FP8_COMPARE_DTYPES
+    return any(token in str(dtype) for token in _FP8_COMPARE_DTYPES)
+
+def _align_fp8_golden_for_compare(arrays):
+    """fp8/hif8 输出：先把 golden 侧量化到 NPU 输出的真实 dtype，再统一升 fp32 比对。
+
+    背景：Promote 模式下 golden 的输入与 output_dtypes 都被抬到 fp32，golden 返回的是
+    未量化的精确值，而 NPU 输出已经量化到 fp8/hifloat8；1 个最小精度 ulp 可达
+    6.25%~12.5%，正好压在 mix_tolerance 的 rtol/绝对误差上限上，产生假失败。
+    aclnn 通路的 golden 直接按 tensor_dtypes 里的真实输出 dtype 转；kernel/GEIR 通路
+    拿不到未抬精度的 dtype，就用地侧输出张量的 dtype 反推（钩子入参顺序是
+    npu 输出在前、golden 在后，按对半切分），把 golden 对齐后再交给数值比对。
+    """
+    arrays = list(arrays)
+    half = len(arrays) // 2
+    for idx in range(half):
+        target = arrays[idx]
+        gi = half + idx
+        if target is None or gi >= len(arrays) or arrays[gi] is None:
+            continue
+        if not _is_fp8_dtype(target.dtype):
+            continue
+        golden = arrays[gi]
+        if not _is_fp8_dtype(golden.dtype) and golden.dtype != target.dtype:
+            arrays[gi] = np.asarray(golden).astype(target.dtype)
+    return [_upcast_fp8_for_compare(arr) for arr in arrays]
+
 def _upcast_fp8_for_compare(arr):
     dtype = getattr(arr, "dtype", None)
     if dtype is None:
@@ -365,6 +422,8 @@ def _upcast_fp8_for_compare(arr):
     return arr
 
 
+
+
 class QuantConv2DSpec:
     """pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
 
@@ -374,9 +433,13 @@ class QuantConv2DSpec:
     before the standard compare; other dtypes pass through unchanged.
     """
 
+    golden = staticmethod(quant_conv2d_golden)
+
+
+
     @staticmethod
     def pre_compare(*arrays, **kwargs):
-        return [_upcast_fp8_for_compare(arr) for arr in arrays]
+        return _align_fp8_golden_for_compare(arrays)
 
 
-__spec__ = {"quant_conv2d": "QuantConv2DSpec"}
+__spec__ = {"quant_conv2d": "QuantConv2DSpec", "QuantConv2D": "QuantConv2DSpec"}

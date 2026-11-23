@@ -39,7 +39,12 @@ import numpy as np
 __golden__ = {
     "kernel": {"conv3dv2": "conv3d_v2_golden", "conv3d_v2": "conv3d_v2_golden"},
     "e2e": {"aclnnConvolution": "aclnn_convolution_golden"},
+    # GEIR（GE 图模式）通路：算子 IR 为 Conv3D，计算核见 conv3d_geir_golden
+    "geir": {"conv3d": "conv3d_geir_golden", "Conv3D": "conv3d_geir_golden"},
 }
+
+# GEIR 通路 spec 注册（op_name = GE 图模式算子名 Conv3D / conv3d）
+__spec__ = {"conv3d": "Conv3DGeirSpec", "Conv3D": "Conv3DGeirSpec"}
 
 
 def aclnn_convolution_golden(
@@ -122,7 +127,27 @@ def simulate_hf32_precision(data):
     return data
 
 
+def _dtype_name_of(dtype_like):
+    """把 golden 收到的 output_dtypes 归一成 dtype 名字字符串。
+
+    TTK 在 kernel/GEIR 通路上既可能下发 CSV 里的字符串（"float16"），也可能下发
+    numpy/ml_dtypes 的 dtype 对象（例如 float8_e4m3fn 被 resolve 成 dtype），
+    甚至 torch.dtype / torch_npu 的 int 编码。原实现只按字符串查表，非字符串会
+    落到 float32 兜底、导致输出没按目标 dtype 舍入（fp8 上就是 1 个 ulp 的差异）。
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {256: "float32", 257: "float16", 258: "int8", 283: "bfloat16",
+                290: "hifloat8", 292: "float8_e4m3fn"}.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version=None):
+    output_dtype = _dtype_name_of(output_dtype)
     dtype_map = {
         "float16": (np.float16, True),
         "float32": (np.float32, False),
@@ -558,6 +583,7 @@ def _process_conv3d_padding(
     dilation_d,
     dilation_h,
     dilation_w,
+    pad_value=0.0,
 ):
     """
     Process padding for conv3d operation.
@@ -624,7 +650,7 @@ def _process_conv3d_padding(
             (extra_pad_left, extra_pad_right),  # W dimension
         ),
         "constant",
-        constant_values=(0, 0),
+        constant_values=(pad_value, pad_value),
     )
 
     # Symmetric padding for torch.nn.functional.conv3d
@@ -809,3 +835,253 @@ def conv3d_v2_golden(
         out = process_output_format(out, output_format, input_format)
 
     return out
+
+
+# ---------------------------------------------------------------------------
+# GEIR 通路 golden（GE 图模式）
+# ---------------------------------------------------------------------------
+# GE IR 是 Conv3D（../../conv3d/op_graph/conv3d_proto.h），与 kernel 通路的
+# Conv3DV2 是同一算子的两代 IR，数值合同一致（y = conv(x, filter) + bias），
+# 差异只在属性面与默认值：
+#
+#   Conv3D   : x/filter/bias/offset_w；strides(REQUIRED) pads(REQUIRED) dilations
+#              groups data_format("NDHWC") offset_x；y 允许 INT32；无 scale/offset
+#   Conv3DV2 : x/filter/bias/scale/offset/offset_w；pads 有默认值，另有
+#              pad_mode("SPECIFIC") enable_hf32(false)
+#
+# 因此 GEIR golden 以 conv3d_v2_golden 为唯一计算核，只做「GE 属性面 → kernel
+# 计算核」的适配（scale/offset 固定 None、补齐 pad_mode/enable_hf32、按 GE 语义
+# 解析布局），不重复实现卷积。int8 是 kernel 计算核覆盖不到的路径：GE IR 规定
+# y=INT32（conv3d_graph_infer.cpp），此处以 float64 精确累加后回投 INT32。
+
+GEIR_CONV3D_DEFAULT_DATA_FORMAT = "NDHWC"
+_GEIR_3D_LAYOUTS = ("NCDHW", "NDHWC")
+_GEIR_3D_FILTER_LAYOUTS = ("NCDHW", "NDHWC", "DHWCN")
+
+
+def _geir_fmt_at(formats, index):
+    """取 formats 第 index 项的布局名；缺省/空值返回 ""。"""
+    if isinstance(formats, (list, tuple)) and len(formats) > index:
+        layout = formats[index]
+        if layout:
+            return str(layout).upper()
+    return ""
+
+
+def _geir_conv3d_formats(kwargs, data_format):
+    """把 GEIR 的格式元信息规整成 kernel 计算核吃的 (input_formats, output_formats)。
+
+    GEIR 张量的内存布局由 CSV 的 input_formats/output_formats 声明；声明为非布局
+    值（ND/缺省）时由算子自身的 data_format 属性决定，最后回落到 GE IR 的默认值
+    NDHWC。filter 在 Conv3D 里没有独立格式属性，按 data_format 推导
+    （channels-last → DHWCN）。
+    """
+    input_formats = kwargs.get("input_formats") or ()
+    output_formats = kwargs.get("output_formats") or ()
+
+    data_fmt = _geir_fmt_at((data_format,), 0)
+    if data_fmt not in _GEIR_3D_LAYOUTS:
+        data_fmt = GEIR_CONV3D_DEFAULT_DATA_FORMAT
+
+    declared_fmt = _geir_fmt_at(input_formats, 0)
+    if declared_fmt not in _GEIR_3D_LAYOUTS:
+        declared_fmt = data_fmt
+
+    filter_fmt = _geir_fmt_at(input_formats, 1)
+    if filter_fmt not in _GEIR_3D_FILTER_LAYOUTS:
+        filter_fmt = "DHWCN" if data_fmt == "NDHWC" else "NCDHW"
+
+    out_fmt = _geir_fmt_at(output_formats, 0)
+    if out_fmt not in _GEIR_3D_LAYOUTS:
+        out_fmt = data_fmt
+
+    return (declared_fmt, filter_fmt), (out_fmt,)
+
+
+def _geir_dhw(values, layout):
+    """1/3/5 元 stride/dilation 列表 → (d, h, w)，索引规则同 kernel 计算核。"""
+    if isinstance(values, (list, tuple)):
+        if len(values) == 5:
+            if layout == NDHWC_FORMAT:
+                return int(values[1]), int(values[2]), int(values[3])
+            return int(values[2]), int(values[3]), int(values[4])
+        if len(values) == 3:
+            return int(values[0]), int(values[1]), int(values[2])
+        return int(values[0]), int(values[0]), int(values[0])
+    return int(values), int(values), int(values)
+
+
+def _geir_conv3d_out_format(out, output_format):
+    """GE 计算结果的输出布局回投（计算始终在 NCDHW 上进行）。"""
+    if output_format == NDHWC_FORMAT:
+        out = out.transpose((0, 2, 3, 4, 1))
+    return out
+
+
+def _geir_conv3d_int_golden(
+    x,
+    filter,
+    bias,
+    strides,
+    pads,
+    dilations,
+    groups,
+    input_formats,
+    output_formats,
+    output_dtype,
+    offset_x,
+):
+    """int8 的精确累加分支（GE IR: y=INT32，见 conv3d_graph_infer.cpp）。
+
+    Conv3DV2 内核虽接受 int8 输入，其 golden 计算核仍走 float32；int8 乘积求和
+    在 tap 数多时 float32 丢位，故此处以 float64 精确累加后回投 INT32。
+    """
+    layout, filter_layout = input_formats
+    if layout == NDHWC_FORMAT:
+        x = x.transpose(0, 4, 1, 2, 3)
+    if filter_layout == "DHWCN":
+        filter = filter.transpose(4, 3, 0, 1, 2)
+    elif filter_layout == NDHWC_FORMAT:
+        filter = filter.transpose(0, 4, 1, 2, 3)
+
+    stride_d, stride_h, stride_w = _geir_dhw(strides, layout)
+    dilation_d, dilation_h, dilation_w = _geir_dhw(dilations, layout)
+
+    input_pad, torch_pad = _process_conv3d_padding(
+        x,
+        pads,
+        "SPECIFIC",
+        filter.shape,
+        stride_d,
+        stride_h,
+        stride_w,
+        dilation_d,
+        dilation_h,
+        dilation_w,
+        pad_value=int(offset_x),
+    )
+
+    import torch
+    import torch.nn.functional as F
+
+    input_torch = torch.from_numpy(np.ascontiguousarray(input_pad, dtype=np.float64))
+    weight_torch = torch.from_numpy(np.ascontiguousarray(filter, dtype=np.float64))
+    bias_torch = (
+        torch.from_numpy(np.ascontiguousarray(bias, dtype=np.float64))
+        if bias is not None
+        else None
+    )
+
+    if offset_x != 0 and any(torch_pad):
+        pad_d, pad_h, pad_w = (int(v) for v in torch_pad)
+        input_torch = F.pad(
+            input_torch,
+            (pad_w, pad_w, pad_h, pad_h, pad_d, pad_d),
+            "constant",
+            float(offset_x),
+        )
+        conv_padding = 0
+    else:
+        conv_padding = torch_pad
+
+    out = F.conv3d(
+        input_torch,
+        weight_torch,
+        bias_torch,
+        stride=[stride_d, stride_h, stride_w],
+        padding=conv_padding,
+        dilation=[dilation_d, dilation_h, dilation_w],
+        groups=int(groups),
+    ).numpy()
+
+    out = convert_output_dtype(out, output_dtype, False)
+
+    return _geir_conv3d_out_format(out, output_formats[0])
+
+
+def conv3d_geir_golden(
+    x,
+    filter,
+    bias=None,
+    offset_w=None,
+    *,
+    strides,
+    pads=None,
+    dilations=None,
+    groups: int = 1,
+    data_format=None,
+    offset_x: int = 0,
+    **kwargs,
+):
+    """
+    GEIR golden for Conv3D (GE graph mode).
+    Parameters follow @conv3d_proto.h (REG_OP(Conv3D)) without outputs:
+    strides/pads are REQUIRED there, dilations/groups/data_format/offset_x have the
+    GE defaults filled below. All input Tensors are numpy.ndarray.
+    kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
+        input_formats, output_formats, input_ori_formats, output_ori_formats,
+        input_dtypes, output_dtypes.
+    """
+    input_formats, output_formats = _geir_conv3d_formats(kwargs, data_format)
+    output_dtypes = kwargs.get("output_dtypes") or [FP32_STR]
+    pads = [0, 0, 0, 0, 0, 0] if pads is None else pads
+    dilations = [1, 1, 1, 1, 1] if dilations is None else dilations
+
+    if x.dtype.name == "int8" or filter.dtype.name == "int8":
+        return _geir_conv3d_int_golden(
+            x,
+            filter,
+            bias,
+            strides,
+            pads,
+            dilations,
+            groups,
+            input_formats,
+            output_formats,
+            output_dtypes[0],
+            offset_x,
+        )
+
+    forwarded = dict(kwargs)
+    forwarded["input_formats"] = input_formats
+    forwarded["output_formats"] = output_formats
+    # GE IR Conv3D 无 pad_mode/enable_hf32 属性：同上，先摘掉 Conv2DV2/Conv3DV2 写法遗留的键
+    # CSV 若沿用 Conv3DV2 写法带了 pad_mode/enable_hf32，则按声明值计算；
+    # 未声明时回落 GE IR 语义（SPECIFIC / false）
+    pad_mode = kwargs.get("pad_mode") or "SPECIFIC"
+    enable_hf32 = bool(kwargs.get("enable_hf32", False))
+    forwarded.pop("pad_mode", None)
+    forwarded.pop("enable_hf32", None)
+
+    return conv3d_v2_golden(
+        x,
+        filter,
+        bias,
+        None,
+        None,
+        offset_w,
+        strides=strides,
+        pads=pads,
+        dilations=dilations,
+        groups=groups,
+        data_format=input_formats[0],
+        offset_x=offset_x,
+        pad_mode=pad_mode,
+        enable_hf32=enable_hf32,
+        **forwarded,
+    )
+
+
+class Conv3DGeirSpec:
+    """Conv3D GEIR（GE 图模式）通路 spec：计算核与 kernel 通路共用同一套格式/精度处理。
+
+    注册名：CSV op_name 为 conv3d / Conv3D（GE 图模式算子名），见 __spec__ / __golden__。
+    """
+
+    golden = staticmethod(conv3d_geir_golden)
+
+    # GEIR 用例精度：Ascend950 上 fp32 卷积走 fp16 精度的 cube（实测 device 输出与
+    # "输入按 fp16 舍入后相乘" 逐 bit 相同，最大绝对误差 ~3e-4），故 float32 采用
+    # isclose(rtol=atol=1e-3)，与算子仓 ST 用例声明的 precision_tolerances 一致；
+    # 低精度 dtype 不在此声明，沿用框架默认。
+    tolerance = {"float32": {"standard": "isclose", "rtol": 0.001, "atol": 0.001}}
