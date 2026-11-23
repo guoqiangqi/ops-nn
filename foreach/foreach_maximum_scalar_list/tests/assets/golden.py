@@ -18,7 +18,6 @@ __spec__ = {
     "torch.ops.aten._foreach_maximum.ScalarList": "TorchForeachMaximumScalarListSpec",
     "torch._foreach_clamp_min": "TorchForeachMaximumScalarListSpec",
 }
-
 import numpy as np
 import ml_dtypes
 import torch
@@ -46,19 +45,37 @@ def _to_scalars(v):
     return [v]
 
 
+def _is_bare_scalar(v):
+    """单个标量（python 数值 / numpy 标量 / 0 维张量）为 True；列表/张量列表为 False。"""
+    if isinstance(v, (list, tuple)):
+        return False
+    if isinstance(v, (np.ndarray, torch.Tensor)):
+        return v.ndim == 0
+    return True
+
+
 def _pick_scalars(xs, scalars, scalar, cached_scalars=None, cached_scalar=None):
     """解析标量：调用期优先，构造期兜底。
 
     - scalars（列表）用于 ScalarList 变体
     - scalar（单值）用于 Scalar 变体，按 tensor 个数广播
+    - 框架按位置传单标量时会落到 scalars 槽，此处识别并转为 scalar 广播
     - 两者都缺失时显式报错，避免 None 静默参与计算
     """
+    if scalars is not None and scalar is None and _is_bare_scalar(scalars):
+        scalars, scalar = None, scalars
+    if (
+        cached_scalars is not None
+        and cached_scalar is None
+        and _is_bare_scalar(cached_scalars)
+    ):
+        cached_scalars, cached_scalar = None, cached_scalars
     if scalars is not None:
         return _to_scalars(scalars)
     if scalar is not None:
         return [scalar] * len(xs)
     if cached_scalars is not None:
-        return cached_scalars
+        return _to_scalars(cached_scalars)
     if cached_scalar is not None:
         return [cached_scalar] * len(xs)
     raise ValueError("foreach_maximum_scalar_list requires 'scalars' (or 'scalar')")
@@ -141,8 +158,8 @@ class _TorchForeachClampMinScalarListImpl:
     """Kernel/GEIR/ACLNN 三方参考（服务端 GPU）：对标竞品 torch._foreach_clamp_min。"""
 
     def __init__(self, scalars=None, scalar=None, **kwargs):
-        self._scalars = _to_scalars(scalars)
-        self._scalar = None if scalar is None else scalar
+        self._scalars = scalars
+        self._scalar = scalar
 
     def __call__(self, x, scalars=None, scalar=None, **kwargs):
         xs = list(x)
@@ -155,11 +172,13 @@ class _TorchForeachClampMinScalarListE2EImpl:
     """E2E 三方参考：self TensorList 位置入参 + scalars/scalar 关键字。"""
 
     def __init__(self, scalars=None, scalar=None, **kwargs):
-        self._scalars = _to_scalars(scalars)
-        self._scalar = None if scalar is None else scalar
+        self._scalars = scalars
+        self._scalar = scalar
 
     def __call__(self, *args, scalars=None, scalar=None, **kwargs):
         xs = list(args[0])
+        if scalars is None and scalar is None and len(args) > 1:
+            scalars = args[1]
         return _compute(
             xs, _pick_scalars(xs, scalars, scalar, self._scalars, self._scalar)
         )
