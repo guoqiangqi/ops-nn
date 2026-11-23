@@ -222,8 +222,8 @@ aclnnStatus aclnnThnnFusedGruCell(
       <td>inputGates、hiddenGates、hx、hyOut、storageOut或executor存在空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>输入的数据类型不在支持范围内，如数据类型不是BFLOAT16、FLOAT16、FLOAT之一，或各张量数据类型不一致。</td>
     </tr>
     <tr>
@@ -234,6 +234,9 @@ aclnnStatus aclnnThnnFusedGruCell(
     </tr>
     <tr>
       <td>bias（inputBiasOptional与hiddenBiasOptional）非空时元素个数不等于3H。</td>
+    </tr>
+    <tr>
+      <td>输入或输出的数据格式不是ND。</td>
     </tr>
   </tbody></table>
 
@@ -278,7 +281,7 @@ aclnnStatus aclnnThnnFusedGruCell(
 #include <cstdio>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnn_thnn_fused_gru_cell.h"
+#include "aclnnop/aclnn_thnn_fused_gru_cell.h"
 
 #define CHECK_ACL(call)                                                          \
     do {                                                                         \
