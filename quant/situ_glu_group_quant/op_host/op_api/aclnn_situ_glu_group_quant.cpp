@@ -112,22 +112,23 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* weight, const aclTe
                  "") +
             "."));
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ0018", (std::vector<const char*>{"param_names", "op_name", "incorrect_formats", "reason"}),
-            (std::vector<const char*>{
-                (std::string("x,yOut,yScaleOut") +
-                 (weight != nullptr ? ",weight" : "") +
-                 (groupIndex != nullptr ? ",groupIndex" : "")).c_str(),
-                "aclnnSituGluGroupQuant",
-                ((std::string(op::ToString(x->GetStorageFormat()).GetString()) + "," +
-                  op::ToString(yOut->GetStorageFormat()).GetString()) + "," +
-                  op::ToString(yScaleOut->GetStorageFormat()).GetString()) +
-                 (weight != nullptr ?
-                     "," + std::string(op::ToString(weight->GetStorageFormat()).GetString()) : "") +
-                 (groupIndex != nullptr ?
-                     "," + std::string(op::ToString(groupIndex->GetStorageFormat()).GetString()) : ""))
-                    .c_str(),
-                reason.c_str()}));
+        const std::string paramNames = std::string("x,yOut,yScaleOut") + (weight != nullptr ? ",weight" : "") +
+                                       (groupIndex != nullptr ? ",groupIndex" : "");
+        const std::string incorrectFormats = std::string(op::ToString(x->GetStorageFormat()).GetString()) + "," +
+                                             op::ToString(yOut->GetStorageFormat()).GetString() + "," +
+                                             op::ToString(yScaleOut->GetStorageFormat()).GetString() +
+                                             (weight != nullptr ?
+                                                  "," + std::string(
+                                                            op::ToString(weight->GetStorageFormat()).GetString()) :
+                                                  "") +
+                                             (groupIndex != nullptr ?
+                                                  "," + std::string(
+                                                            op::ToString(groupIndex->GetStorageFormat()).GetString()) :
+                                                  "");
+        REPORT_PREDEFINED_ERR_MSG("EZ0018",
+                                  (std::vector<const char*>{"param_names", "op_name", "incorrect_formats", "reason"}),
+                                  (std::vector<const char*>{paramNames.c_str(), "aclnnSituGluGroupQuant",
+                                                            incorrectFormats.c_str(), reason.c_str()}));
         return false;
     }
     return true;
@@ -189,7 +190,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* groupIndex, const ac
 
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* weight, const aclTensor* groupIndex, double beta,
                                double linearBeta, int64_t axis, int64_t quantMode, int64_t dstType, double dstTypeMax,
-                               const char* roundMode, int64_t groupListType, const aclTensor* yOut,
+                               const char* roundModeOptional, int64_t groupListType, const aclTensor* yOut,
                                const aclTensor* yScaleOut)
 {
     // 1. 检查参数是否为空指针
@@ -200,8 +201,8 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* weight, cons
 
     // 3. 检查扩展属性参数（situ_mx_quant caliber，当前均为单一支持值；
     //    完整语义校验在host tiling ParseAttrs 中做，这里仅做空指针/符号防护）
-    if (roundMode == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_NULLPTR, "roundMode must not be null.");
+    if (roundModeOptional == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_NULLPTR, "roundModeOptional must not be null.");
         return ACLNN_ERR_PARAM_NULLPTR;
     }
     if (dstTypeMax < 0.0) {
@@ -237,20 +238,21 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* weight, cons
 }
 } // namespace
 
-aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* weight,
-                                                   const aclTensor* groupIndex, double beta, double linearBeta,
+aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* weightOptional,
+                                                   const aclTensor* groupIndexOptional, double beta, double linearBeta,
                                                    bool activateLeft, int64_t axis, int64_t quantMode, int64_t dstType,
-                                                   double dstTypeMax, const char* roundMode, int64_t groupListType,
-                                                   const aclTensor* yOut, const aclTensor* yScaleOut,
-                                                   uint64_t* workspaceSize, aclOpExecutor** executor)
+                                                   double dstTypeMax, const char* roundModeOptional,
+                                                   int64_t groupListType, const aclTensor* yOut,
+                                                   const aclTensor* yScaleOut, uint64_t* workspaceSize,
+                                                   aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    auto ret = CheckParams(x, weight, groupIndex, beta, linearBeta, axis, quantMode, dstType, dstTypeMax, roundMode,
-                           groupListType, yOut, yScaleOut);
+    auto ret = CheckParams(x, weightOptional, groupIndexOptional, beta, linearBeta, axis, quantMode, dstType,
+                           dstTypeMax, roundModeOptional, groupListType, yOut, yScaleOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    return aclnnInnerSituGluGroupQuantGetWorkspaceSize(x, weight, groupIndex, beta, linearBeta, activateLeft, axis,
-                                                       quantMode, dstType, dstTypeMax, const_cast<char*>(roundMode),
-                                                       groupListType, yOut, yScaleOut, workspaceSize, executor);
+    return aclnnInnerSituGluGroupQuantGetWorkspaceSize(
+        x, weightOptional, groupIndexOptional, beta, linearBeta, activateLeft, axis, quantMode, dstType, dstTypeMax,
+        const_cast<char*>(roundModeOptional), groupListType, yOut, yScaleOut, workspaceSize, executor);
 }
 
 aclnnStatus aclnnSituGluGroupQuant(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)

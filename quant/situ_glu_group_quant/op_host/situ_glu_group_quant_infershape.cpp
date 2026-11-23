@@ -28,7 +28,8 @@ using namespace ge;
 
 namespace ops {
 constexpr int64_t UNKNOWN_DIM_VALUE_ = -1;
-constexpr int64_t UNKNOWN_RANK_DIM = -2;
+constexpr int64_t UNKNOWN_RANK_DIM = -2; // 未知 rank（新框架以 1 维 [-2] 表示）
+constexpr size_t UNKNOWN_RANK_DIM_NUM = 1;
 constexpr size_t INDEX_INPUT_X = 0;
 constexpr size_t INDEX_INPUT_GROUP_INDEX = 1;
 constexpr size_t INDEX_OUTPUT_Y = 0;
@@ -50,6 +51,12 @@ static void ReportFrameworkError(gert::InferShapeContext* context, const std::st
     OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", reason.c_str());
     REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
                               (std::vector<const char*>{msgOpName.c_str(), reason.c_str()}));
+}
+
+// 未知 rank：新框架以 1 维且该维值为 -2 表示
+static inline bool IsUnknownRank(const gert::Shape* shape)
+{
+    return shape->GetDimNum() == UNKNOWN_RANK_DIM_NUM && shape->GetDim(0) == UNKNOWN_RANK_DIM;
 }
 
 graphStatus InferShapeForSituGluGroupQuant(gert::InferShapeContext* context)
@@ -77,8 +84,18 @@ graphStatus InferShapeForSituGluGroupQuant(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     };
 
-    // recipes caliber: rank >= 1 (no upper cap); unknown rank (-2) is rejected
-    // via the last-dim check below
+    // 未知 rank（-2）：跳过末维校验，y / y_scale 透传未知 rank；具体形状落地后
+    // 由 host tiling 完成全部校验（末维正偶、EPR 区间、weight numel）。
+    if (IsUnknownRank(xShape)) {
+        yShape->SetDimNum(UNKNOWN_RANK_DIM_NUM);
+        yShape->SetDim(0, UNKNOWN_RANK_DIM);
+        y_scaleShape->SetDimNum(UNKNOWN_RANK_DIM_NUM);
+        y_scaleShape->SetDim(0, UNKNOWN_RANK_DIM);
+        OP_LOGI(context->GetNodeName(), "Input x has unknown rank (-2); y and y_scale propagate unknown rank.");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // recipes caliber: rank >= 1 (no upper cap)
     OP_CHECK_IF(xShape->GetDimNum() < 1,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()),

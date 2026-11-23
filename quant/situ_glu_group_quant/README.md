@@ -150,7 +150,7 @@
 
 ## 约束说明
 
-- x.shape[-1]必须为正偶数；EPR = x.shape[-1] / 2必须为32的倍数且在[128, 3072]区间内（tiling防呆校验拒收，越界场景对应原算子已知缺陷：EPR &lt; 128时y_scale静默丢失、EPR % 32 != 0时尾组垃圾）。
+- x.shape[-1]必须为正偶数；EPR = x.shape[-1] / 2必须为32的倍数且在[128, 3072]区间内（tiling防呆校验拒收，越界场景对应原算子已知缺陷：EPR &lt; 128时y_scale静默丢失、EPR &gt; 3072时整行拷贝越界踩踏UB、EPR % 32 != 0时尾组垃圾）。
 - beta > 0。linear_beta ≤ 0禁用up支路软限幅（up直通），> 0启用，任意取值合法。
 - x支持1维及以上（无8维上限校验），不拒空Tensor（零长维度退化为0行，与移植前原算子口径一致）；数据格式支持ND/NCL/NCHW/NCDHW（连续存储视同ND）。
 - **group_list_type默认值为0（cumsum预留模式，会被拒收），不传即报错，必须显式传1（count模式）方可调用。**
@@ -173,17 +173,3 @@ bash build.sh --pkg         --ops=situ_glu_group_quant --soc=ascend950   # 出�
 bash build.sh --run_example situ_glu_group_quant eager cust --soc=ascend950  # 上板 example（aclnn eager）
 bash build.sh --run_example situ_glu_group_quant graph --soc=ascend950       # 上板 example（C++ GE 图模式）
 bash build.sh --torch_extension --ops=situ_glu_group_quant                   # torch 扩展 whl
-
-# TTK golden 测试（在 ops-test-kit 仓目录，需先 source CANN 与算子 opp 包环境）：
-# 用例表位于 tests/st/arch35/（kernel/aclnn/geir 三表同矩阵 47 例，覆盖奇 gc、
-# weight、lb 开关、K 批边界、行数极值、rank-3）；geir 表需 GE 执行路径可用的
-# CANN 版本（如 9.1.0）运行。
-# 注意：不要传 --compare mixed——该判据会把 golden 输入升精度（Promote），fp16 用例
-# 会因参考口径改变而误报 FAIL；默认判据按 golden spec 的 binary_equal 逐字节比对。
-python3 -m ttk aclnn \
-    -i <本仓>/quant/situ_glu_group_quant/tests/st/arch35/ttk_aclnn_situ_glu_group_quant_st.csv \
-    --plugin <本仓>/quant/situ_glu_group_quant/tests \
-    --pc=1 --seed=42 -o result.csv
-# kernel 表（CI 口径）: python3 -m ttk kernel -d=false -b=release -i .../ttk_kernel_situ_glu_group_quant_st.csv ...
-# geir 表:              python3 -m ttk geir -i .../ttk_geir_situ_glu_group_quant_st.csv ...
-```

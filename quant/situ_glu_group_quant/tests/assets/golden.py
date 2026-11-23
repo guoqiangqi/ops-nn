@@ -296,7 +296,7 @@ class AclnnSituGluGroupQuantSpec:
         quantMode=0,
         dstType=36,
         dstTypeMax=0.0,
-        roundMode="rint",
+        roundModeOptional="rint",
         groupListType=1,
         yOut=None,
         yScaleOut=None,
@@ -312,9 +312,9 @@ class AclnnSituGluGroupQuantSpec:
             raise ValueError(f"dst_type only supports 36 currently, but got {dstType}")
         if dstTypeMax < 0:
             raise ValueError(f"dst_type_max must be >= 0, but got {dstTypeMax}")
-        if roundMode != "rint":
+        if roundModeOptional != "rint":
             raise ValueError(
-                f"round_mode only supports rint currently, but got {roundMode}"
+                f"round_mode only supports rint currently, but got {roundModeOptional}"
             )
         if groupListType != 1:
             raise ValueError(
@@ -360,7 +360,7 @@ class SituGluGroupQuantKernelSpec(AclnnSituGluGroupQuantSpec):
         "quant_mode": ("quant_mode", "quantMode"),
         "dst_type": ("dst_type", "dstType"),
         "dst_type_max": ("dst_type_max", "dstTypeMax"),
-        "round_mode": ("round_mode", "roundMode"),
+        "round_mode": ("round_mode", "roundMode", "roundModeOptional"),
         "group_list_type": ("group_list_type", "groupListType"),
     }
 
@@ -386,6 +386,6 @@ class SituGluGroupQuantKernelSpec(AclnnSituGluGroupQuantSpec):
             quantMode=pick("quant_mode", 0),
             dstType=pick("dst_type", 36),
             dstTypeMax=pick("dst_type_max", 0.0),
-            roundMode=pick("round_mode", "rint"),
+            roundModeOptional=pick("round_mode", "rint"),
             groupListType=pick("group_list_type", 1),
         )

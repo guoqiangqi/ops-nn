@@ -61,11 +61,11 @@
   act = g \times u
   $$
 
-  可选输入weight存在时按行缩放：$act = fp32(act) \times w[row]$。
+  可选输入weightOptional存在时按行缩放：$act = fp32(act) \times w[row]$。
 
-  MXFP8量化：沿axis（当前仅支持 -1）每32个元素为一组，由组内最大绝对值Amax的指数域导出FLOAT8_E8M0缩放因子s（OCP MX语义），组内每个元素除以s后按roundMode舍入并饱和到FLOAT8_E4M3FN范围得到y。特殊值语义（设备实测口径）：激活结果中的NaN元素逐个置为+0（不整组清零，与NaN同组的有限元素正常量化）；±Inf及有限溢出经饱和转换钳位到输入类型的最大有限值后参与量化；组内全部为NaN时Amax为0，整组y=+0、y_scale=0。当组数为奇数时y_scale每行末尾含1个补位字节，该字节不写出（保留输出缓冲区原值），调用方不应将其读取为有效scale。
+  MXFP8量化：沿axis（当前仅支持 -1）每32个元素为一组，由组内最大绝对值Amax的指数域导出FLOAT8_E8M0缩放因子s（OCP MX语义），组内每个元素除以s后按roundModeOptional舍入并饱和到FLOAT8_E4M3FN范围得到y。特殊值语义（设备实测口径）：激活结果中的NaN元素逐个置为+0（不整组清零，与NaN同组的有限元素正常量化）；±Inf及有限溢出经饱和转换钳位到输入类型的最大有限值后参与量化；组内全部为NaN时Amax为0，整组y=+0、y_scale=0。当组数为奇数时y_scale每行末尾含1个补位字节，该字节不写出（保留输出缓冲区原值），调用方不应将其读取为有效scale。
 
-- 分组语义：可选输入groupIndex的第i个元素为专家i分到的token行数（count模式）；kernel逐元素累加得到有效行数validRows = min(sum(groupIndex), totalRows)，仅处理前validRows行，其余padding行不写出；groupIndex不传时为全行模式（所有行参与计算）。
+- 分组语义：可选输入groupIndexOptional的第i个元素为专家i分到的token行数（count模式）；kernel逐元素累加得到有效行数validRows = min(sum(groupIndexOptional), totalRows)，仅处理前validRows行，其余padding行不写出；groupIndexOptional不传时为全行模式（所有行参与计算）。
 
 ## 函数原型
 
@@ -74,8 +74,8 @@
 ```cpp
 aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(
     const aclTensor   *x,
-    const aclTensor   *weight,
-    const aclTensor   *groupIndex,
+    const aclTensor   *weightOptional,
+    const aclTensor   *groupIndexOptional,
     double            beta,
     double            linearBeta,
     bool              activateLeft,
@@ -83,7 +83,7 @@ aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(
     int64_t           quantMode,
     int64_t           dstType,
     double            dstTypeMax,
-    const char        *roundMode,
+    const char        *roundModeOptional,
     int64_t           groupListType,
     const aclTensor   *yOut,
     const aclTensor   *yScaleOut,
@@ -136,7 +136,7 @@ aclnnStatus aclnnSituGluGroupQuant(
       <td>√（自动转连续）</td>
     </tr>
     <tr>
-      <td>weight（aclTensor*）</td>
+      <td>weightOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入。逐token（行）的缩放因子，按全局行号索引；存在时激活结果在fp32域按行缩放后再量化。</td>
       <td><ul><li>不传（nullptr）则不缩放。</li><li>元素个数必须等于x展开后的总行数（tiling校验拒收）。</li></ul></td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnSituGluGroupQuant(
       <td>×</td>
     </tr>
     <tr>
-      <td>groupIndex（aclTensor*）</td>
+      <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入。每个专家分到的token行数（count模式）。</td>
       <td><ul><li>不传（nullptr）为全行模式（所有行参与计算）。</li><li>传入为分组语义：validRows = min(sum, totalRows)，padding行不写出。</li><li>groupListType必须为1。</li></ul></td>
@@ -226,7 +226,7 @@ aclnnStatus aclnnSituGluGroupQuant(
       <td>-</td>
     </tr>
     <tr>
-      <td>roundMode（char*）</td>
+      <td>roundModeOptional（char*）</td>
       <td>输入</td>
       <td>舍入模式。</td>
       <td>当前仅支持 "rint"。</td>
@@ -238,7 +238,7 @@ aclnnStatus aclnnSituGluGroupQuant(
     <tr>
       <td>groupListType（int64_t）</td>
       <td>输入</td>
-      <td>groupIndex的语义模式。</td>
+      <td>groupIndexOptional的语义模式。</td>
       <td>当前必须显式传1（count模式）；0（cumsum预留模式）会被拒收。</td>
       <td>-</td>
       <td>-</td>
@@ -308,20 +308,20 @@ aclnnStatus aclnnSituGluGroupQuant(
   <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
       <td rowspan="2">161001</td>
-      <td>x、yOut、yScaleOut、roundMode、workspaceSize、executor存在空指针（weight与groupIndex为可选输入，允许空指针）。</td>
+      <td>x、yOut、yScaleOut、roundModeOptional、workspaceSize、executor存在空指针（weightOptional与groupIndexOptional为可选输入，允许空指针）。</td>
   </tr>
   <tr>
   </tr>
   <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>beta小于等于0。</td>
   </tr>
   <tr>
     <td>dstTypeMax小于0；groupListType不为1（0为预留cumsum模式，同样拒收）。</td>
   </tr>
   <tr>
-    <td>x的数据类型不在FLOAT16、BFLOAT16范围之内；weight传入时不是FLOAT32；groupIndex传入时不是INT64。</td>
+    <td>x的数据类型不在FLOAT16、BFLOAT16范围之内；weightOptional传入时不是FLOAT32；groupIndexOptional传入时不是INT64。</td>
   </tr>
   <tr>
     <td>yOut的数据类型不是FLOAT8_E4M3FN，或yScaleOut的数据类型不是FLOAT8_E8M0。</td>
@@ -336,15 +336,15 @@ aclnnStatus aclnnSituGluGroupQuant(
     <td>yOut、yScaleOut的shape与x推导的期望shape不一致。</td>
    </tr>
    <tr>
-     <td>weight传入时元素个数不等于x展开后的总行数。</td>
-   </tr>
-   <tr>
-       <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
-       <td rowspan="2">561002</td>
-       <td>axis不为 -1、quantMode不为0、dstType不为36、roundMode不为 "rint"（host tiling校验拒收）。</td>
+       <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+       <td rowspan="3">561002</td>
+       <td>axis不为 -1、quantMode不为0、dstType不为36、roundModeOptional不为 "rint"（host tiling校验拒收）。</td>
    </tr>
   <tr>
     <td>EPR（x末维 / 2）不是32的倍数，或不在[128, 3072]区间内（host tiling校验拒收）。</td>
+  </tr>
+  <tr>
+    <td>weightOptional传入时元素个数不等于x展开后的总行数（host tiling校验拒收）。</td>
   </tr>
   </tbody></table>
 
@@ -393,10 +393,10 @@ aclnnStatus aclnnSituGluGroupQuant(
 
 ## 约束说明
 
-- x.shape[-1]必须为正偶数；EPR = x.shape[-1] / 2必须为32的倍数且在[128, 3072]区间内（越界场景对应原算子已知缺陷：EPR &lt; 128时y_scale静默丢失、EPR % 32 != 0时尾组垃圾，tiling防呆直接拒收）。
+- x.shape[-1]必须为正偶数；EPR = x.shape[-1] / 2必须为32的倍数且在[128, 3072]区间内（越界场景对应原算子已知缺陷：EPR &lt; 128时y_scale静默丢失、EPR &gt; 3072时整行拷贝越界踩踏UB、EPR % 32 != 0时尾组垃圾，tiling防呆直接拒收）。
 - beta > 0。linearBeta ≤ 0禁用软限幅（up直通），> 0启用，任意取值合法。
-- axis当前仅支持 -1；quantMode仅支持0；dstType仅支持36（FLOAT8_E4M3FN）；roundMode仅支持 "rint"；groupListType必须显式传1。非法值均被校验拒收。
-- weight存在时元素个数必须等于x展开后的总行数，否则拒收。
+- axis当前仅支持 -1；quantMode仅支持0；dstType仅支持36（FLOAT8_E4M3FN）；roundModeOptional仅支持 "rint"；groupListType必须显式传1。非法值均被校验拒收。
+- weightOptional存在时元素个数必须等于x展开后的总行数，否则拒收。
 - x支持1-24维（y_scale比x多一维，受框架shape 25维上限约束，x上限为24维），不拒空Tensor（零长维度退化为0行计算）。
 - 确定性说明：aclnnSituGluGroupQuant默认确定性实现。
 
@@ -453,7 +453,7 @@ int main()
     const int64_t epr = 128;
     std::vector<int64_t> xShape = {rows, 2 * epr};
     std::vector<int64_t> yShape = {rows, epr};
-    std::vector<int64_t> scaleShape = {rows, epr / 64, 2};  // ceil(ceil(EPR/32)/2)=2
+    std::vector<int64_t> scaleShape = {rows, (epr / 32 + 1) / 2, 2};  // ceil(ceil(EPR/32)/2)=2
     std::vector<int64_t> tokensShape = {2};
 
     std::vector<uint16_t> xHost(rows * 2 * epr);
@@ -466,13 +466,13 @@ int main()
     CHECK_RET(aclrtMalloc(&xDevice, xHost.size() * sizeof(uint16_t), ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return -1);
     CHECK_RET(aclrtMalloc(&tokensDevice, tokensHost.size() * sizeof(int64_t), ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return -1);
     CHECK_RET(aclrtMalloc(&yDevice, rows * epr, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return -1);
-    CHECK_RET(aclrtMalloc(&scaleDevice, rows * (epr / 64) * 2, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return -1);
+    CHECK_RET(aclrtMalloc(&scaleDevice, rows * ((epr / 32 + 1) / 2) * 2, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return -1);
     CHECK_RET(aclrtMemcpy(xDevice, xHost.size() * sizeof(uint16_t), xHost.data(),
                           xHost.size() * sizeof(uint16_t), ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS, return -1);
     CHECK_RET(aclrtMemcpy(tokensDevice, tokensHost.size() * sizeof(int64_t), tokensHost.data(),
                           tokensHost.size() * sizeof(int64_t), ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS, return -1);
 
-    // 3. 创建 aclTensor：weight 不使用传 nullptr；x 末维为 2*EPR
+    // 3. 创建 aclTensor：weightOptional 不使用传 nullptr；x 末维为 2*EPR
     auto xs = MakeStrides(xShape);
     auto ys = MakeStrides(yShape);
     auto ss = MakeStrides(scaleShape);

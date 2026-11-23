@@ -29,15 +29,15 @@ extern "C" {
  * 与两个小算子串联 npu_situ_and_mul_sparse -> npu_dynamic_mx_quant(dst=e4m3fn)
  * 逐位一致（有效行范围内）。
  *
- * @param [in] weight: npu device侧的aclTensor，可选输入，数据类型FLOAT32，
- * 每个元素为对应token（行）的缩放因子，元素个数 = N（与x展开后的总行数一致，
- * 按全局行号索引）。存在时激活结果按 act = T(fp32(act) * w[row]) 缩放后
- * 再做MX量化；不传（nullptr）则不做缩放。
  * @param [in] x: npu device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16，
  * shape支持1维及以上，最后一维必须为正偶数（EPR=x.shape[-1]/2，EPR须为32的倍数且在
  * [128, 3072]内，由tiling防呆校验），
  * 空Tensor（零长维度）退化为0行计算，不拒收，数据格式支持ND/NCL/NCHW/NCDHW。
- * @param [in] groupIndex: npu device侧的aclTensor，可选输入，数据类型INT64，
+ * @param [in] weightOptional: npu device侧的aclTensor，可选输入，数据类型FLOAT32，
+ * 每个元素为对应token（行）的缩放因子，元素个数 = N（与x展开后的总行数一致，
+ * 按全局行号索引）。存在时激活结果按 act = T(fp32(act) * w[row]) 缩放后
+ * 再做MX量化；不传（nullptr）则不做缩放。
+ * @param [in] groupIndexOptional: npu device侧的aclTensor，可选输入，数据类型INT64，
  * 不传（nullptr）时为全行模式（所有行参与计算）；传入时第i个元素为专家i分到的
  * token行数，kernel逐元素累加得到有效行数
  * validRows=min(sum(group_index), totalRows)，仅处理前validRows行，
@@ -55,7 +55,7 @@ extern "C" {
  * 35(FLOAT8_E5M2)、36(FLOAT8_E4M3FN)、40(FLOAT4_E2M1)、41(FLOAT4_E1M2)。
  * 当前仅支持36（FLOAT8_E4M3FN），默认36。
  * @param [in] dstTypeMax: host侧的double类型，目标数据类型数值上限，取值>=0，默认0。
- * @param [in] roundMode: host侧的char*类型，舍入模式：rint/round/floor。
+ * @param [in] roundModeOptional: host侧的char*类型，舍入模式：rint/round/floor。
  * 当前仅支持rint，默认rint。
  * @param [in] groupListType: host侧的int64_t类型，group_index的语义模式：
  * 0=cumsum模式（元素为组结束偏移，预留未实现，会被拒绝），
@@ -70,11 +70,11 @@ extern "C" {
  *
  * @see aclnnSituGluGroupQuant
  */
-ACLNN_API aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* weight,
-                                                             const aclTensor* groupIndex, double beta,
+ACLNN_API aclnnStatus aclnnSituGluGroupQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* weightOptional,
+                                                             const aclTensor* groupIndexOptional, double beta,
                                                              double linearBeta, bool activateLeft, int64_t axis,
                                                              int64_t quantMode, int64_t dstType, double dstTypeMax,
-                                                             const char* roundMode, int64_t groupListType,
+                                                             const char* roundModeOptional, int64_t groupListType,
                                                              const aclTensor* yOut, const aclTensor* yScaleOut,
                                                              uint64_t* workspaceSize, aclOpExecutor** executor);
 

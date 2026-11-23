@@ -140,14 +140,17 @@ TEST_F(SituGluGroupQuantTest, SituGluGroupQuant_infershape_error_zero_last_dim)
     EXPECT_NE(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(SituGluGroupQuantTest, SituGluGroupQuant_infershape_error_unknown_rank)
+TEST_F(SituGluGroupQuantTest, SituGluGroupQuant_infershape_unknown_rank_propagates)
 {
-    // recipes caliber: unknown rank (-2) is rejected via the last-dim check
+    // unknown rank (-2): both outputs propagate the [-2] rank; concrete shapes
+    // are validated later by the host tiling
     gert::StorageShape xShape = {{-2}, {-2}};
     gert::StorageShape tokensShape = {{4}, {4}};
     std::vector<int64_t> yDims;
     std::vector<int64_t> y_scaleDims;
-    EXPECT_NE(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(ExecuteInferShape(xShape, tokensShape, yDims, y_scaleDims), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(yDims, (std::vector<int64_t>{-2}));
+    EXPECT_EQ(y_scaleDims, (std::vector<int64_t>{-2}));
 }
 
 TEST_F(SituGluGroupQuantTest, SituGluGroupQuant_infershape_error_scalar_x)

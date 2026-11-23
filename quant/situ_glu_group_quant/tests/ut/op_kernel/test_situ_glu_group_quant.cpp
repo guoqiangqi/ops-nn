@@ -87,7 +87,7 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_bf16_basic)
 #define DTYPE_X bfloat16_t
 #define DTYPE_Y fp8_e4m3fn_t
 
-    auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
+    auto KernelFunc = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
         ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT,
                                TPL_LINEAR_ENABLED>(x, weight, groupIndex, y, y_scale, workspace, tiling);
@@ -143,7 +143,7 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_padding_rows)
 #define DTYPE_X bfloat16_t
 #define DTYPE_Y fp8_e4m3fn_t
 
-    auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
+    auto KernelFunc = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
         ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT,
                                TPL_LINEAR_ENABLED>(x, weight, groupIndex, y, y_scale, workspace, tiling);
@@ -192,7 +192,7 @@ TEST_F(SituGluGroupQuantKernelTest, test_situ_glu_group_quant_epr_3072)
     SituGluGroupQuantTilingData* tilingData = reinterpret_cast<SituGluGroupQuantTilingData*>(tiling);
     InitTilingData(tilingData, totalRows, epr, groupIndexCount, 1.0f, 1.0f);
 
-    auto KernelFunc = [](GM_ADDR x, GM_ADDR groupIndex, GM_ADDR weight, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
+    auto KernelFunc = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
                          GM_ADDR tiling) {
         ::situ_glu_group_quant<TPL_HAS_GROUP_INDEX, TPL_NO_WEIGHT, TPL_ACTIVATE_NOT_LEFT, TPL_GROUP_LIST_COUNT,
                                TPL_LINEAR_ENABLED>(x, weight, groupIndex, y, y_scale, workspace, tiling);

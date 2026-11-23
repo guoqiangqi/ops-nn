@@ -150,7 +150,7 @@
 
 ## Constraints
 
-- x.shape[-1] must be a positive even number; EPR = x.shape[-1] / 2 must be a multiple of 32 within [128, 3072] (enforced by tiling validation; out-of-range inputs correspond to known defects of the original operator: EPR &lt; 128 silently loses y_scale, EPR % 32 != 0 leaves tail-group garbage).
+- x.shape[-1] must be a positive even number; EPR = x.shape[-1] / 2 must be a multiple of 32 within [128, 3072] (enforced by tiling validation; out-of-range inputs correspond to known defects of the original operator: EPR &lt; 128 silently loses y_scale, EPR &gt; 3072 overruns UB via the whole-row copy, EPR % 32 != 0 leaves tail-group garbage).
 - beta > 0. linear_beta <= 0 disables the up-branch soft clamp (up passthrough); > 0 enables it (amplitude clamped to ±linear_beta); any value is valid.
 - x supports rank >= 1 (no 8-dim cap check) and empty tensors are not rejected (a zero-size leading dim degenerates to 0 rows, consistent with the original operator); supported formats are ND/NCL/NCHW/NCDHW (contiguous storage treated as ND).
 - **The default value of group_list_type is 0 (cumsum reserved mode, which is rejected); calling with the default signature fails even if group_index is not passed. It must be explicitly passed as 1 (count mode).**
@@ -173,18 +173,3 @@ bash build.sh --pkg         --ops=situ_glu_group_quant --soc=ascend950   # build
 bash build.sh --run_example situ_glu_group_quant eager cust --soc=ascend950  # onboard example (aclnn eager)
 bash build.sh --run_example situ_glu_group_quant graph --soc=ascend950       # onboard example (C++ GE graph mode)
 bash build.sh --torch_extension --ops=situ_glu_group_quant                   # torch extension whl
-
-# TTK golden test (run from the ops-test-kit repo root; source the CANN env and the custom opp package env first):
-# Case tables live in tests/st/arch35/ (kernel/aclnn/geir tables share one 47-case matrix covering
-# odd group counts, weight, linear_beta switch, K-batch boundaries, row extremes and rank-3);
-# the geir table requires a CANN version with a working GE execution path (e.g. 9.1.0).
-# NOTE: do not pass --compare mixed — that standard auto-promotes the golden inputs to
-# higher precision (Promote) and falsely FAILs fp16 cases through a changed reference
-# caliber; the default standard compares byte-wise per the golden spec (binary_equal).
-python3 -m ttk aclnn \
-    -i <repo>/quant/situ_glu_group_quant/tests/st/arch35/ttk_aclnn_situ_glu_group_quant_st.csv \
-    --plugin <repo>/quant/situ_glu_group_quant/tests \
-    --pc=1 --seed=42 -o result.csv
-# kernel table (CI caliber): python3 -m ttk kernel -d=false -b=release -i .../ttk_kernel_situ_glu_group_quant_st.csv ...
-# geir table:                python3 -m ttk geir -i .../ttk_geir_situ_glu_group_quant_st.csv ...
-```

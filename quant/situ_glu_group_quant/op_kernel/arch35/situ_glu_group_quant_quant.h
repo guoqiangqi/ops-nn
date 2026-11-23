@@ -21,13 +21,15 @@
 #define SITU_GLU_GROUP_QUANT_QUANT_H
 
 #include "kernel_operator.h"
+#include "../inc/platform.h"
 
 namespace grouped_situ {
 using namespace AscendC;
 
-// --- dav-3510 vector register geometry (VReg=256B, UB block=32B) ---
-constexpr uint32_t VREG_SIZE = 256U;
-constexpr uint32_t UB_BLK = 32U;
+// --- dav-3510 vector register geometry via the platform interface
+// (VReg=256B, UB block=32B on dav-3510) ---
+constexpr uint32_t VREG_SIZE = platform::GetVRegSize();
+constexpr uint32_t UB_BLK = platform::GetUbBlockSize();
 constexpr uint32_t VF_LEN_16 = VREG_SIZE / sizeof(uint16_t);  // 128
 constexpr uint32_t VF_LEN_16_DOUBLE = VF_LEN_16 * 2U;         // 256
 constexpr uint32_t VF_LEN_32 = VREG_SIZE / sizeof(uint32_t);  // 64

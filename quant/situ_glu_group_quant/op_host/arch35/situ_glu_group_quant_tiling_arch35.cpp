@@ -482,8 +482,10 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::CalculateTiling()
                     rowsPerBatch_ = kAlign;
                 }
             }
-            OP_LOGI(context_->GetNodeName(), "K-row batching (budget-driven): EPR=%ld, perRow=%ld, hasWeight=%d, K=%ld",
-                    epr_, perRowBase, static_cast<int>(hasWeight_), rowsPerBatch_);
+            OP_LOGI(context_->GetNodeName(),
+                    "K-row batching (budget-driven): EPR=%ld, perRow=%ld, hasWeight=%ld, "
+                    "K=%ld",
+                    epr_, perRowBase, hasWeight_, rowsPerBatch_);
         }
         // Drift guard（全 EPR 生效，含 >1024 的 K=1 区域——恢复 recipes 整块
         // 校验的防御本意）：派生 K 必须满足完整 InitBuffer 台账。K==1 且
@@ -513,9 +515,8 @@ ge::graphStatus SituGluGroupQuantRegbaseTiling::CalculateTiling()
     }
     OP_LOGI(context_->GetNodeName(),
             "Tiling: totalRows=%ld, EPR=%ld, chunk=%ld, scaleColNum=%ld, groupIndexCount=%ld, "
-            "blockDim=%ld, fullRowsMode=%d",
-            inputInfo_.totalRows, epr_, chunkElements_, scaleColNum_, groupIndexCount_, blockDim_,
-            static_cast<int>(fullRowsMode_));
+            "blockDim=%ld, fullRowsMode=%ld",
+            inputInfo_.totalRows, epr_, chunkElements_, scaleColNum_, groupIndexCount_, blockDim_, fullRowsMode_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -581,12 +582,11 @@ void SituGluGroupQuantRegbaseTiling::PrintTilingData() const
 {
     OP_LOGI(context_->GetNodeName(),
             "TilingData: totalElements=%ld, outputElementsPerRow=%ld, groupIndexCount=%ld, chunkElements=%ld, "
-            "beta=%f, linearBeta=%f, blockSize=%d, scaleColNum=%ld, fullRowsMode=%d, activateLeft=%d, "
-            "hasWeight=%d",
+            "beta=%f, linearBeta=%f, blockSize=%d, scaleColNum=%ld, fullRowsMode=%ld, activateLeft=%ld, "
+            "hasWeight=%ld",
             tilingData_->totalElements, tilingData_->outputElementsPerRow, tilingData_->groupIndexCount,
             tilingData_->chunkElements, tilingData_->beta, tilingData_->linearBeta, tilingData_->blockSize,
-            tilingData_->scaleColNum, static_cast<int>(tilingData_->fullRowsMode),
-            static_cast<int>(tilingData_->activateLeft), static_cast<int>(tilingData_->hasWeight));
+            tilingData_->scaleColNum, tilingData_->fullRowsMode, tilingData_->activateLeft, tilingData_->hasWeight);
 }
 
 // ==================== Entry Functions ====================
@@ -610,15 +610,8 @@ ge::graphStatus Tiling4SituGluGroupQuant(gert::TilingContext* context)
     tiling.SetTilingKeyAndCore();
     tiling.PrintTilingData();
 
-    // Set workspace size; guard null PlatformInfo on the SuperKernel JIT /
-    // tiling-sink path (same fallback caliber as GetNpuInfo, recipes caliber).
-    auto* platformInfo = context->GetPlatformInfo();
-    size_t sysWorkspaceSize = 0;
-    if (platformInfo != nullptr) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    }
-    size_t usrWorkspaceSize = 0;
+    // Workspace: the kernel keeps all intermediates in UB and calls no libapi
+    // (no sysWorkspace dependency), so set 0 directly per the latest caliber.
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     if (currentWorkspace == nullptr) {
         const std::string msgOpName = std::string(((context) == nullptr || (context)->GetNodeName() == nullptr ?
@@ -633,7 +626,7 @@ ge::graphStatus Tiling4SituGluGroupQuant(gert::TilingContext* context)
                                                          "check the operator registration and context construction."}));
         return ge::GRAPH_FAILED;
     };
-    *currentWorkspace = usrWorkspaceSize + sysWorkspaceSize;
+    *currentWorkspace = 0; // SituGluGroupQuant kernel does not need workspace
 
     OP_LOGI(context->GetNodeName(), "End to do Tiling4SituGluGroupQuant");
     return ge::GRAPH_SUCCESS;
