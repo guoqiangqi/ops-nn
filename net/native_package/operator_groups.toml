@@ -45,6 +45,11 @@ matmul_situ_glu = ["matmul_situ_glu.py", "situ_glu.py"]
 moonep_plan = ["moonep_plan.py", "moonep_context.py", "moonep_layout.py", "moonep_topology.py", "moonep_buffer.py", "prefetch_weight.py", "reduce_grad.py", "npu_blob.py"]
 moonep_prefetch_weight = ["moonep_plan.py", "moonep_context.py", "moonep_layout.py", "moonep_topology.py", "moonep_buffer.py", "prefetch_weight.py", "reduce_grad.py", "npu_blob.py"]
 moonep_reduce_grad = ["moonep_plan.py", "moonep_context.py", "moonep_layout.py", "moonep_topology.py", "moonep_buffer.py", "prefetch_weight.py", "reduce_grad.py", "npu_blob.py"]
+mega_moe_kimi3 = [
+  "mega_moe.py", "api082_compat.py", "ep_comm.py", "quantization.py",
+  "mega_moe_matmul.py", "routed.py", "shared_expert.py", "mega_moe_tiling.py",
+  "front_vector_roles.py", "format50_owner080.py",
+]
 
 [groups]
 ds41 = ["mqsmla", "qli", "qsli", "indexer_prologue_qw", "indexer_prologue_k", "engram_gate", "attn_epilogue"]
@@ -78,6 +83,7 @@ k3 = [
   "moonep_plan",
   "moonep_prefetch_weight",
   "moonep_reduce_grad",
+  "mega_moe_kimi3",
 ]
 
 # Explicit opt-in; do not change the existing K3 group.

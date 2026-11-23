@@ -46,6 +46,8 @@ ds41 = ["mqsmla", "qli", "qsli"]
 ./run-build.sh --operator mqsmla
 # 只编译 MC2（包含它必需的 CCU、tuner 和清单），不编译整个 K3 组
 ./run-build.sh --operator mega_recurrent_kda_replayssm_mc2 --target dav-3510
+# 只编译 Kimi3 MegaMoE（含 Format50 host adapter）
+./run-build.sh --operator mega_moe_kimi3 --target dav-3510
 # 也可以传源文件名
 ./run-build.sh --operator mixed_quant_sparse_flash_mla.py
 
@@ -123,6 +125,13 @@ export CANNBOTDSL_WHEEL=/path/to/cannbotdsl-0.8.0-cp312-cp312-manylinux_2_28_x86
 ```
 
 K3 的 MC2 使用 DSL 0.8.0 和 Ascend 950，当前支持 TP8、每 rank B8（AG 后 B64）、S8/N12/D128/H7168。构建时通过 `MC2_CANN_ROOT` 指定配套 Toolkit；除 Native 外，构建器自动将 CCU 库、严格 CCU-MS tuner 及完整性元数据装入同一个 wheel。无需另跑 `--group tp8_mc2`；该小组仍可用于只构建 MC2 和原版 ReplaySSM 对照。K3 wheel 位于 `output/groups/k3/wheels/`。
+
+K3 也包含 `mega_moe_kimi3`。选择该算子时需要配套的 PyTorch/TorchNPU，
+构建器将 Format50 host adapter 和 Native Provider 一同打进 wheel。
+默认导出 EP32/TP8、每 rank 8 和 32 个 token 的配置。通过
+`MEGAMOE_AOT_CONFIGS` 可指定实测 EP8 配置或其他实际运行配置。
+安装后通过 `from ops.mega_moe import mega_moe` 导入。配置示例见
+[MegaMoE 样例](../../samples/mc2/mega_moe_kimi3/README.md)。
 
 构建结束前会打开实际 wheel，逐字节核对 staging 中的所有源码、Native、CCU、tuner 和清单资源。缺少 `_mc2/communication_receipt.json`、源文件或二进制哈希不符时构建失败，不发布不完整 wheel。 MC2 通信资源生成后会先核验一次；最终 wheel 核验同时检查算子选择与 staging 中实际的 MC2 模块，防止含 MC2 的包漏过检查。CCU 头文件目录保留主干的 `*-linux/pkg_inc/hcomm/ccu` 查找，兼容 x86_64 与 aarch64 Toolkit；二进制仍须在匹配的架构与 Python/SDK 环境生成。
 

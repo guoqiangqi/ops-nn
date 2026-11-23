@@ -18,22 +18,25 @@ LatentDown、专家分发、路由专家 GMM、Combine 归约、Norm、LatentUp�
 
 ## 编译
 
-在配置好 CANN、配套 PyTorch/TorchNPU 和 CANNBot DSL 0.8.0 的环境中，
-从本目录执行以下命令。目标为 dav-3510。
+使用仓库的 `net/native_package` 构建入口。构建机需要 CANN、
+配套 PyTorch/TorchNPU 和 CANNBot DSL 0.8.0 wheel。以下命令从仓库根目录执行。
 
 ```bash
 export TORCH_DEVICE_BACKEND_AUTOLOAD=0
 export MAX_JOBS=32 CMAKE_BUILD_PARALLEL_LEVEL=32
 export CANNBOTDSL_BARALL=0
-python build_format50_owner080.py
-MEGAMOE_AOT_CONFIGS="$PWD/packaging/ep8_validated_config.json" \
-  python packaging/build.py --group megamoe --target dav-3510
+MEGAMOE_AOT_CONFIGS="$PWD/samples/mc2/mega_moe_kimi3/packaging/ep8_validated_config.json" \
+  bash net/native_package/run-build.sh --operator mega_moe_kimi3 --target dav-3510
 ```
 
-AOT Provider 和独立 wheel 分别输出到 packaging/output/groups/megamoe 下的
-native/ 和 wheels/。wheel 使用 ops 包名，建议安装到独立环境。通过
-from ops.mega_moe import mega_moe 导入。可用 MEGAMOE_AOT_CONFIGS 指定其他
-编译配置。编译配置需要与运行入口构造的配置一致，才能命中该 AOT 产物。
+AOT Provider 和 wheel 分别输出到 `net/native_package/output/operators/mega_moe_kimi3`
+下的 `native/` 和 `wheels/`。Format50 host adapter 随 wheel 一起构建和安装。
+`--group k3` 将 MegaMoE 与其他 K3 算子打进同一个 wheel。安装后使用
+`from ops.mega_moe import mega_moe`。
+
+默认导出 EP32/TP8、每 rank 8 和 32 个 token 的配置。上例通过
+`MEGAMOE_AOT_CONFIGS` 选择实测 EP8 配置，也可通过该变量指定其他配置。
+编译配置需要与运行入口构造的配置一致，运行时才能命中 AOT 内核。
 
 ## 实测范围
 

@@ -1,5 +1,0 @@
-[operators]
-mega_moe_kimi3 = ["mega_moe.py", "api082_compat.py", "ep_comm.py", "quantization.py", "mega_moe_matmul.py", "routed.py", "shared_expert.py", "mega_moe_tiling.py", "front_vector_roles.py", "format50_owner080.py"]
-
-[groups]
-megamoe = ["mega_moe_kimi3"]
