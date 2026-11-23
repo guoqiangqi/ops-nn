@@ -242,14 +242,16 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, outputPaddingLessDimInterceptFailed)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&fmap_shape, tensor, &out_backprop_shape})
                       .OutputShapes({&output_shape})
-                      .NodeAttrs(
-                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
-                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
-                           {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})}})
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("")},
+                                  {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"from_depthwise", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
@@ -298,7 +300,10 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, outputPaddingMoreDimInterceptFailedAndVa
                         {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
                         {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
                         {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                        {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
+                        {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)},
+                        {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("")},
+                        {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                        {"from_depthwise", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
             .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
             .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
             .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
@@ -311,4 +316,55 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, outputPaddingMoreDimInterceptFailedAndVa
     EXPECT_EQ(infer_shape_func(more_holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
     auto valid_holder = build_holder({0, 0, 0, 0, 0});
     EXPECT_EQ(infer_shape_func(valid_holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+// 旧V2 def布局兼容(a2b7581f1f插入output_padding之前)：6公共+3私有=9个属性且无output_padding槽
+// (槽6为padding字符串)，总数9<10按布局跳过校验，不得误读非列表槽位
+TEST_F(Conv3DBackpropFilterV2ProtoTest, outputPaddingOldV2LayoutNotIntercepted)
+{
+    vector<int64_t> strides({1, 1, 1, 1, 1});
+    vector<int64_t> pads({1, 1, 1, 1, 1, 1});
+    vector<int64_t> dilations({1, 1, 1, 1, 1});
+    int64_t groups = 1;
+    string data_format("NDHWC");
+
+    vector<int64_t> filter_sizes = {3, 3, 3, 128, 256};
+    gert::StorageShape filter_sizes_shape = {{3, 3, 3, 128, 256}, {3, 3, 3, 128, 256}};
+    gert::StorageShape fmap_shape = {{2, 1, 16, 16, 128}, {2, 1, 16, 16, 128}};
+    gert::StorageShape out_backprop_shape = {{2, 1, 16, 16, 128}, {2, 1, 16, 16, 256}};
+    gert::StorageShape output_shape = {{}, {}};
+
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(filter_sizes_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(filter_sizes_shape.MutableStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(filter_sizes_shape.MutableOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_NDHWC);
+    tensor->SetStorageFormat(ge::FORMAT_NDHWC);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), filter_sizes.data(),
+                   filter_sizes.size() * sizeof(int64_t));
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&fmap_shape, tensor, &out_backprop_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("")},
+                                  {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"from_depthwise", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC)
+                      .Build();
+
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DBackpropFilterV2")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
