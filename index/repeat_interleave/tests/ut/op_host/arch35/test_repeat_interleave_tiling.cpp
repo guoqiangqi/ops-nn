@@ -572,18 +572,19 @@ TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_960dt)
     ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "9201");
 }
 
-// repeat 轴为尾轴: NC 让出(输出为源行元素逐点展开, NDDMA 无优势), SIMT 逐元素映射接管
+// repeat 轴为尾轴: NC 让出(输出为源行元素逐点展开, NDDMA 无优势), SIMT 逐元素映射接管;
+// repeats 长度须等于 repeat 轴长度(8), 小 repeats 走 SIMT UB 档(key 303)
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_TailAxis_ToSimt)
 {
     NcTilingExpect expect{};
-    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {4, 32}, 1, expect, "3510", ge::DT_FLOAT16, 301U);
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {8}, {4, 32}, 1, expect, "3510", ge::DT_FLOAT16, 303U);
 }
 
-// BOOL 输入: NC 不支持让出, SIMT 原始字节拷贝接管
+// BOOL 输入: NC 不支持让出, SIMT 原始字节拷贝接管; 小 repeats 走 SIMT UB 档(key 303)
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_Bool_ToSimt)
 {
     NcTilingExpect expect{};
-    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_BOOL, 301U);
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_BOOL, 303U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)

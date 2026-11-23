@@ -433,10 +433,11 @@ TEST_F(l2_repeat_interleave_dim_test, Ascend960_A6_noncontig_view_nc_route)
         auto ut = OP_API_UT(aclnnRepeatInterleaveWithDim, INPUT(self, repeats, 0, 16), OUTPUT(out));
         EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
 
-        // dim=-1 wrap 为尾轴: NC 让出, SIMT 接管
+        // dim=-1 wrap 为尾轴(dim1 长度 8): repeats 长度须等于该维, NC 让出, SIMT 接管
         auto selfTail = TensorDesc({4, 8}, ACL_INT16, ACL_FORMAT_ND, {8, 1}, 0, {8, 8}).ValueRange(-100, 100);
+        auto repeatsTail = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(4, 4);
         auto outTail = TensorDesc({4, 32}, ACL_INT16, ACL_FORMAT_ND).Precision(0.00001, 0.00001);
-        auto utTail = OP_API_UT(aclnnRepeatInterleaveWithDim, INPUT(selfTail, repeats, -1, 32), OUTPUT(outTail));
+        auto utTail = OP_API_UT(aclnnRepeatInterleaveWithDim, INPUT(selfTail, repeatsTail, -1, 32), OUTPUT(outTail));
         EXPECT_EQ(utTail.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
     }
 }
