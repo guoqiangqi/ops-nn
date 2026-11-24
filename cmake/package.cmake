@@ -10,6 +10,9 @@
 #### CPACK to package run #####
 
 function(pack_custom)
+  if(PUBLISH_REQUESTED_OPS)
+    write_publication_audit_inputs()
+  endif()
   add_cann_third_party(makeself-fetch)
 
   npu_op_package(${PACK_CUSTOM_NAME}
@@ -29,7 +32,7 @@ function(pack_custom)
   if(TARGET ${OPHOST_NAME}_opapi_obj OR TARGET opbuild_gen_aclnn_all)
     list(APPEND op_package_list cust_opapi)
   endif()
-  if(TARGET ${OPHOST_NAME}_infer_obj)
+  if(TARGET cust_proto)
     list(APPEND op_package_list cust_proto)
   endif()
   if(TARGET ${OPHOST_NAME}_tiling_obj)

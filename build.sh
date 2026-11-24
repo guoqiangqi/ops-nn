@@ -27,7 +27,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
-   "jit" "pkg" "asan" "valgrind" "make_clean_all" "make_clean" "no_force"
+   "jit" "pkg" "asan" "valgrind" "make_clean_all" "make_clean" "no_force" "publish_requested_ops"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
   "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension" "pkg-type="
   "ut_mode=" "ut_timeout="
@@ -206,6 +206,7 @@ usage() {
         echo "    --bisheng_flags=ccec_g,oom"
         echo "                           Specify bisheng compiler flags (comma-separated for multiple)"
         echo "    --no_force             Do not force building the kernels of dependent operators; only the specified operators are compiled."
+        echo "    --publish_requested_ops  Publish only explicit --ops in a custom RUN package; use environment dependency execution."
         echo "    --kernel_template_input=\"args0=args0;args1=args1;args2=args2;args3=args3\""
         echo "                           Specify kernel template input arguments (semicolon-separated for multiple)"
         echo $dotted_line
@@ -481,6 +482,18 @@ check_param() {
     exit 1
   fi
 
+  if [[ "$PUBLISH_REQUESTED_OPS" == "TRUE" ]] && {
+    [[ "$ENABLE_PACKAGE" != "TRUE" || "$ENABLE_CUSTOM" != "TRUE" || -z "$COMPILED_OPS" ||
+       "$ENABLE_TEST" == "TRUE" || "$ENABLE_STATIC" == "TRUE" || "$ENABLE_JIT" == "TRUE" ||
+       "$ENABLE_EXPERIMENTAL" == "TRUE" || "$CI_MODE" == "TRUE" || "$PACKAGE_TYPE" != "run" ||
+       "$OP_HOST" == "TRUE" || "$OP_GRAPH" == "TRUE" || "$OP_API" == "TRUE" ||
+       "$ONNX_PLUGIN" == "TRUE" || "$TF_PLUGIN" == "TRUE" || "$ENABLE_RUN_EXAMPLE" == "TRUE" ||
+       "$ENABLE_TORCH_EXTENSION" == "TRUE" || "$OP_KERNEL_AICPU" == "TRUE" ]]
+  }; then
+    print_error "--publish_requested_ops requires --pkg --pkg-type=run with explicit --ops; SO, UT, static, JIT and experimental builds are unsupported"
+    exit 1
+  fi
+
   # --pkg不能与-u（UT模式，包含_test的参数）或者--ophost，--opapi, --opgraph同时存在
   if [[ "$ENABLE_PACKAGE" == "TRUE" ]]; then
     if [[ "$ENABLE_TEST" == "TRUE" ]]; then
@@ -731,6 +744,7 @@ checkopts() {
   ENABLE_TORCH_EXTENSION=FALSE
   ENABLE_TORCH_EXTENSION_ONLY=FALSE
   NO_FORCE=FALSE
+  PUBLISH_REQUESTED_OPS=FALSE
   AICPU_ONLY=FALSE
   NO_AICPU=FALSE
   OP_API_UT=FALSE
@@ -945,6 +959,7 @@ checkopts() {
         make_clean) make_clean
                     exit 0 ;;
         no_force) NO_FORCE=TRUE ;;
+        publish_requested_ops) PUBLISH_REQUESTED_OPS=TRUE ;;
         simulator) ENABLE_SIMULATOR=TRUE ;;
         rule_launch=*)
           ENABLE_RULE_LAUNCH=${OPTARG#*=}
@@ -1121,6 +1136,7 @@ assemble_cmake_args() {
   fi
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL}"
   CMAKE_ARGS="$CMAKE_ARGS -DNO_FORCE=${NO_FORCE}"
+  CMAKE_ARGS="$CMAKE_ARGS -DPUBLISH_REQUESTED_OPS=${PUBLISH_REQUESTED_OPS}"
   CMAKE_ARGS="$CMAKE_ARGS -DBUILD_MODE=${BUILD_MODE}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_CCACHE=${ENABLE_CCACHE}"
   CMAKE_ARGS="$CMAKE_ARGS -DOP_HOST_UT=${OP_HOST_UT}"
@@ -1286,7 +1302,9 @@ build_binary() {
   rm -f ${tilingSo}  # 临时方案，简单实现，强制先删再编，tiling代码不变时仅浪费链接时间
   local TMP_BUILD_LIBS=${BUILD_LIBS}
   local TMP_CMAKE_ARGS=${CMAKE_ARGS}
-  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL}"
+  # Override the cached publication flag for the temporary Tiling library.
+  # TMP_CMAKE_ARGS restores the requested mode for the RUN package.
+  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL} -DPUBLISH_REQUESTED_OPS=FALSE"
   BUILD_LIBS+=("${tilingLib}")
   build_lib
   BUILD_LIBS=${TMP_BUILD_LIBS}
@@ -1369,6 +1387,10 @@ build_pkg() {
   	     [ $? -ne 0 ] && echo "[ERROR] target:build_es_nn compile failed!" && exit 1
   	fi
 
+  if [[ "$PUBLISH_REQUESTED_OPS" == "TRUE" ]]; then
+    cmake --build . --target check_requested_ops_sources || return 1
+  fi
+
   if [[ "${PACKAGE_TYPE}" == "all" ]]; then
     local saved_pkg_type="${PACKAGE_TYPE}"
     for PACKAGE_TYPE in run rpm deb; do
@@ -1392,7 +1414,34 @@ build_pkg() {
     collect_rpm_deb_package
   fi
 
+  if [[ "$PUBLISH_REQUESTED_OPS" == "TRUE" ]]; then
+    audit_requested_ops_run || return 1
+  fi
   print_success "Build package success!"
+}
+
+audit_requested_ops_run() {
+  local outputs=("$BUILD_OUT_PATH"/cann-ops-nn-*.run)
+  if [[ ${#outputs[@]} -ne 1 || ! -f "${outputs[0]}" ]]; then
+    print_error "Expected exactly one custom RUN in $BUILD_OUT_PATH"
+    return 1
+  fi
+
+  local run="${outputs[0]}" audit_dir quarantined vendor
+  audit_dir=$(mktemp -d "$BUILD_PATH/requested-ops-audit.XXXXXX") || return 1
+  quarantined="$audit_dir/${run##*/}"
+  vendor="${VENDOR_NAME:-custom}_nn"
+  mv -- "$run" "$quarantined" || return 1
+  if ! bash "$quarantined" --noexec --target "$audit_dir/extracted" ||
+     ! python3 "$BASE_PATH/scripts/publish_requested_ops/check_publish_scope.py" \
+       --spec "$BUILD_PATH/private_deps/audit" \
+       --vendor "$audit_dir/extracted/packages/vendors/$vendor" \
+       --run "$quarantined" --report "$audit_dir/report.json"; then
+    print_error "Custom RUN failed publication audit. Candidate retained in $audit_dir"
+    return 1
+  fi
+  mv -- "$quarantined" "$run" || return 1
+  echo "[INFO] Requested operator publication audit: $audit_dir/report.json"
 }
 
 find_rpm_deb_package() {
@@ -1437,7 +1486,12 @@ parse_op_dependencies() {
   echo $dotted_line
   echo "Start to parse op dependencies for ${COMPILED_OPS}"
   cd "${BUILD_PATH}"
-  python3 ${BASE_PATH}/scripts/util/dependency_parser.py --ops ${COMPILED_OPS} -p ${BUILD_PATH}
+  local parser_options=()
+  if [[ "$PUBLISH_REQUESTED_OPS" == "TRUE" ]]; then
+    parser_options+=(--standard-kernel-build)
+  fi
+  python3 "$BASE_PATH/scripts/util/dependency_parser.py" \
+    --ops "$COMPILED_OPS" -p "$BUILD_PATH" "${parser_options[@]}"
   echo "End to parse op dependencies"
   echo $dotted_line
 }

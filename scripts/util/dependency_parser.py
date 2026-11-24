@@ -49,6 +49,7 @@ def args_parse():
 
     parser.add_argument("-p", "--path", nargs="?", required=True, help="Build path.")
 
+    parser.add_argument("--standard-kernel-build", action="store_true")
     return parser.parse_args()
 
 
@@ -203,14 +204,14 @@ def find_category(ops_list, all_category_ops):
 def main():
     args = args_parse()
     parser = OpDependenciesParser(args.path)
-    (op_dependencies, reverse_op_dependencies) = parser.get_dependencies_by_ops(
+    op_dependencies, reverse_op_dependencies = parser.get_dependencies_by_ops(
         args.ops.split(";")
     )
     op_dependencies = ";".join(op_dependencies)
     reverse_op_dependencies = ";".join(reverse_op_dependencies)
     category_set = set(find_category(op_dependencies, parser.all_category_ops))
     enable_asc_build = "FALSE"
-    if category_set == OP_CATEGORY_SET:
+    if category_set == OP_CATEGORY_SET and not args.standard_kernel_build:
         enable_asc_build = "TRUE"
 
     logging.info(
@@ -218,6 +219,17 @@ def main():
         op_dependencies,
         reverse_op_dependencies,
     )
+    try:
+        configure_dependencies(op_dependencies, enable_asc_build, args.path)
+    except subprocess.CalledProcessError as error:
+        logging.error(
+            "CMake failed while configuring operator dependencies (exit %s)",
+            error.returncode,
+        )
+        sys.exit(error.returncode)
+
+
+def configure_dependencies(op_dependencies, enable_asc_build, build_path):
     subprocess.run(
         [
             "cmake",
@@ -225,7 +237,8 @@ def main():
             "-DENABLE_ASC_BUILD=" + enable_asc_build,
             "..",
         ],
-        cwd=args.path,
+        cwd=build_path,
+        check=True,
     )
 
 
