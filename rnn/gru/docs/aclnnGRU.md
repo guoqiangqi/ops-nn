@@ -48,6 +48,7 @@
   $$
 
   其中：
+  
   - $\sigma$ 为 sigmoid 激活函数。
   - $\odot$ 表示逐元素乘法（Hadamard积）。
   - $r_t$、$z_t$、$n_t$ 分别为重置门、更新门和新门。
@@ -58,7 +59,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnGRUGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnGRU"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGRUGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGRU”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnGRUGetWorkspaceSize(
