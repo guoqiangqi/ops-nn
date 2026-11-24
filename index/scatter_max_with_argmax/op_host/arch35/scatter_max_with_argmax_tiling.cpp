@@ -211,11 +211,13 @@ static ge::graphStatus ScatterMaxWithArgmaxTilingFunc(gert::TilingContext* conte
 
     // TilingKey（双场景，host 阈值推导）：for-p-outer 寄存器累积路径（SCH_MODE_FOR_P_OUTER=1）
     // 与 legacy 路径（SCH_MODE_DEFAULT=0）隔离到两个 kernel 模板实例。
-    // 阈值 (M >= 96) && (perCoreElements <= 4096)（M=indicesNum、perCoreElements 均为既有局部量）
-    // 与 kernel/host 侧等价判定 (M >= 96) && (numChunks == 1)（span <= perCoreElements ⟹
-    // 全核 numChunks == 1，含 clamp 末核）在冻结集上逐 case 等价；两路径语义等价，
-    // 即使 host/kernel 判定分歧也只影响性能不影响正确性。
-    bool useForP = (M >= 96) && (perCoreElements <= 4096);
+    // 阈值 (M >= 96) && (M <= kMaxForPIndices) && (perCoreElements <= 4096)（M=indicesNum、
+    // perCoreElements 均为既有局部量）。M 上限用于排除"M 极大 / E 极小"的退化场景（如
+    // argmax 哨兵边界用例 M=INT32_MAX、E=1）：此场景索引扫描成本远超元素量，P 路径寄存器
+    // 累积无收益且会做近乎无限次索引遍历，应退回 legacy。现有功能用例 M 最大 1024，
+    // kMaxForPIndices 远高于此，保证正常用例仍走 P 路径。
+    constexpr int64_t kMaxForPIndices = 65536;
+    bool useForP = (M >= 96) && (M <= kMaxForPIndices) && (perCoreElements <= 4096);
     context->SetTilingKey(useForP ? GET_TPL_TILING_KEY(SCH_MODE_FOR_P_OUTER) : GET_TPL_TILING_KEY(SCH_MODE_DEFAULT));
 
     OP_LOGD(context->GetNodeName(), "End to do ScatterMaxWithArgmaxTiling");

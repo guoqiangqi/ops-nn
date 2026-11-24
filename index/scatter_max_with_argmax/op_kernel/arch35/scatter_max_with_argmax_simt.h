@@ -101,14 +101,17 @@ __simt_callee__ __aicore__ inline void ScatterMaxLoop(INDEX_T M, INDEX_T D, INDE
     int32_t mInt = static_cast<int32_t>(M);
     for (INDEX_T i = 0; i < M; i++) {
         int32_t idx = indicesGm[i];
-        INDEX_T idxVal = static_cast<INDEX_T>(idx);
-        INDEX_T rowStart = idxVal * D; // 本索引行的元素区间 [rowStart, rowEnd)
-        INDEX_T rowEnd = rowStart + D;
-        INDEX_T c0 = rowStart > coreElementStart ? rowStart : coreElementStart; // 与本核区间求交
-        INDEX_T c1 = rowEnd < coreElementEnd ? rowEnd : coreElementEnd;
+        // 行区间用 int64 计算：indices 越界(>=N)时 idx*D 可能 int32 溢出(UB)，
+        // 溢出回绕可能落入本核区间造成错误写入；int64 下越界行必与本核区间无交而被忽略。
+        int64_t rowStart64 = static_cast<int64_t>(idx) * static_cast<int64_t>(D);
+        int64_t rowEnd64 = rowStart64 + static_cast<int64_t>(D);
+        int64_t c0 = rowStart64 > static_cast<int64_t>(coreElementStart) ? rowStart64 : coreElementStart;
+        int64_t c1 = rowEnd64 < static_cast<int64_t>(coreElementEnd) ? rowEnd64 : coreElementEnd;
         if (c0 < c1) {
-            INDEX_T col0 = c0 - rowStart; // 行内列区间 [col0, col1)
-            INDEX_T col1 = c1 - rowStart;
+            // 相交区间 [c0,c1) 必落在 [coreElementStart, coreElementEnd) 内，INDEX_T 可安全表示
+            INDEX_T rowStart = static_cast<INDEX_T>(rowStart64);
+            INDEX_T col0 = static_cast<INDEX_T>(c0) - rowStart; // 行内列区间 [col0, col1)
+            INDEX_T col1 = static_cast<INDEX_T>(c1) - rowStart;
             INDEX_T rem = col0 % threadStride;
             INDEX_T p = col0 + ((static_cast<INDEX_T>(localTid) - rem + threadStride) % threadStride);
             for (; p < col1; p += threadStride) {
@@ -248,9 +251,14 @@ __simt_callee__ __aicore__ inline void ScatterMaxLoopP(INDEX_T M, INDEX_T D, IND
                 if (i >= M) {
                     i = M - 1;
                 }
-                INDEX_T rowStart = static_cast<INDEX_T>(idxReg[q]) * D;
-                INDEX_T rowEnd = rowStart + D;
-                if (rowStart < chunkEnd && rowEnd > chunkStart) { // quick-reject：整行与本 chunk 无交
+                // 行区间用 int64 计算：indices 越界(>=N)时 idx*D 会 int32 溢出(UB)，
+                // int64 下越界行必与本 chunk 无交而被 quick-reject 忽略。
+                int64_t rowStart64 = static_cast<int64_t>(idxReg[q]) * static_cast<int64_t>(D);
+                int64_t rowEnd64 = rowStart64 + static_cast<int64_t>(D);
+                if (rowStart64 < static_cast<int64_t>(chunkEnd) && rowEnd64 > static_cast<int64_t>(chunkStart)) {
+                    // quick-reject 通过 ⟹ 行与本 chunk 有交 ⟹ rowStart/rowEnd 落在 INDEX_T 范围
+                    INDEX_T rowStart = static_cast<INDEX_T>(rowStart64);
+                    INDEX_T rowEnd = static_cast<INDEX_T>(rowEnd64);
 #pragma unroll
                     for (int32_t j = 0; j < K; j++) {
                         if (posReg[j] >= rowStart && posReg[j] < rowEnd) {
