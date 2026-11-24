@@ -1,0 +1,767 @@
+graph {
+  name: "tc_ge_irrun_test"
+  input: "placeholder1:0"
+  input: "placeholder2:0"
+  output: "SyncBNTrainingUpdate_1:0"
+  op {
+    name: "placeholder1"
+    type: "Data"
+    input: ""
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_attr_names"
+      value {
+        list {
+          s: "index"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: -1
+        }
+      }
+    }
+    attr {
+      key: "index"
+      value {
+        i: 0
+      }
+    }
+    has_out_attr: true
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 128
+      }
+      layout: "ND"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "ND"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: false
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 2
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 128
+      }
+      layout: "ND"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "ND"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: false
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 2
+    }
+  }
+  op {
+    name: "placeholder2"
+    type: "Data"
+    input: ""
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_attr_names"
+      value {
+        list {
+          s: "index"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "x"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "y"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: -1
+        }
+      }
+    }
+    attr {
+      key: "index"
+      value {
+        i: 1
+      }
+    }
+    has_out_attr: true
+    id: 1
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 128
+      }
+      layout: "ND"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "ND"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: false
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 2
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 128
+      }
+      layout: "ND"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "ND"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: false
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 2
+    }
+  }
+  op {
+    name: "SyncBNTrainingUpdate_1"
+    type: "SyncBNTrainingUpdate"
+    input: "placeholder1:0"
+    input: "placeholder2:0"
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "mean"
+          s: "running_mean"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 0
+          i: 1
+        }
+      }
+    }
+    attr {
+      key: "_ir_attr_names"
+      value {
+        list {
+          s: "momentum"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_key"
+      value {
+        list {
+          s: "mean"
+          s: "running_mean"
+        }
+      }
+    }
+    attr {
+      key: "_ir_inputs_value"
+      value {
+        list {
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_key"
+      value {
+        list {
+          s: "running_mean_update"
+        }
+      }
+    }
+    attr {
+      key: "_ir_outputs_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_output_name_key"
+      value {
+        list {
+          s: "running_mean_update"
+        }
+      }
+    }
+    attr {
+      key: "_output_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "is_input_const"
+      value {
+        list {
+          b: false
+          b: false
+          val_type: VT_LIST_BOOL
+        }
+      }
+    }
+    attr {
+      key: "momentum"
+      value {
+        f: 0.1
+      }
+    }
+    has_out_attr: true
+    id: 2
+    is_input_const: false
+    is_input_const: false
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 128
+      }
+      layout: "ND"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "ND"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: false
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 2
+    }
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 128
+      }
+      layout: "ND"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "ND"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: false
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 2
+    }
+    output_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 128
+      }
+      layout: "ND"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "ND"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: false
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 2
+    }
+  }
+  op {
+    name: "Node_Output"
+    type: "NetOutput"
+    input: "SyncBNTrainingUpdate_1:0"
+    attr {
+      key: "_datadump_original_op_names"
+      value {
+        list {
+          val_type: VT_LIST_STRING
+        }
+      }
+    }
+    attr {
+      key: "_inner_net_output"
+      value {
+        b: true
+      }
+    }
+    attr {
+      key: "_input_name_key"
+      value {
+        list {
+          s: "__input0"
+        }
+      }
+    }
+    attr {
+      key: "_input_name_value"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "_src_out_peer_index_for_ge_txt_load"
+      value {
+        list {
+          i: 0
+        }
+      }
+    }
+    attr {
+      key: "is_input_const"
+      value {
+        list {
+          b: false
+          val_type: VT_LIST_BOOL
+        }
+      }
+    }
+    attr {
+      key: "true_branch_stream"
+      value {
+        i: 0
+      }
+    }
+    has_out_attr: true
+    id: 3
+    is_input_const: false
+    input_desc {
+      dtype: DT_FLOAT
+      shape {
+        dim: 2
+        dim: 128
+      }
+      layout: "ND"
+      attr {
+        key: "format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_format"
+        value {
+          s: "ND"
+        }
+      }
+      attr {
+        key: "origin_format_for_int"
+        value {
+          i: 2
+        }
+      }
+      attr {
+        key: "origin_shape_initialized"
+        value {
+          b: false
+        }
+      }
+      attr {
+        key: "placement"
+        value {
+          i: 0
+        }
+      }
+      attr {
+        key: "shape_range"
+        value {
+          list_list_int {
+          }
+        }
+      }
+      device_type: "NPU"
+      real_dim_cnt: 2
+    }
+  }
+  attr {
+    key: "_graph_has_been_added"
+    value {
+      b: true
+    }
+  }
+  attr {
+    key: "_session_graph_id"
+    value {
+      s: "0_0"
+    }
+  }
+}
+attr {
+  key: "event_num"
+  value {
+    i: 0
+  }
+}
+attr {
+  key: "label_num"
+  value {
+    i: 0
+  }
+}
+attr {
+  key: "memory_size"
+  value {
+    i: 0
+  }
+}
+attr {
+  key: "p2p_memory_size"
+  value {
+    i: 0
+  }
+}
+attr {
+  key: "stream_num"
+  value {
+    i: 0
+  }
+}
+attr {
+  key: "target_type"
+  value {
+    s: "MINI"
+  }
+}
+attr {
+  key: "weight_size"
+  value {
+    i: 0
+  }
+}
