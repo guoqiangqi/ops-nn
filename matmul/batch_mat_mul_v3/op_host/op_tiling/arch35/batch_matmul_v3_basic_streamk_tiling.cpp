@@ -27,10 +27,13 @@ using namespace strategy;
 constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
 
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3BasicStreamKTiling, DAV_3510, BATCH_STREAM_K);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3BasicStreamKTiling, DAV_9201, BATCH_STREAM_K);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3BasicStreamKTiling, DAV_9202, BATCH_STREAM_K);
 
 MatMulV3L0C2Out BatchMatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 {
-    if (args_.nValue > BASIC_BLOCK_SIZE_64 && args_.nValue % BASIC_BLOCK_SIZE_16 != 0 && args_.mValue > NUM_TWO &&
+    if (MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_) != NUM_ONE && args_.nValue > BASIC_BLOCK_SIZE_64 &&
+        args_.nValue % BASIC_BLOCK_SIZE_16 != 0 && args_.mValue > NUM_TWO &&
         args_.mValue * args_.nValue >= BASIC_BLOCK_SIZE_256) {
         return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
     }
@@ -93,8 +96,9 @@ bool BatchMatMulV3BasicStreamKTiling::IsCapable()
         OP_LOGD(args_.opName, "Non-contiguous transpose does not support StreamK.");
         return false;
     }
-    if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
-        OP_LOGD(args_.opName, "streamk only support aivNum == aicNum * 2");
+    uint64_t aivToAicRatio = MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_);
+    if (compileInfo_.aivNum != compileInfo_.aicNum * aivToAicRatio) {
+        OP_LOGD(args_.opName, "streamk only support aivNum == aicNum * %lu", aivToAicRatio);
         return false;
     }
     return CheckStreamKSKTiling();
@@ -144,6 +148,10 @@ std::vector<size_t> BatchMatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 {
     size_t workspaceSize = compileInfo_.aicNum * runInfo_.baseM *
                            ops::CeilAlign(runInfo_.baseN, FIXPIPE_N_ALIGN_ELEMENTS) * DATA_SIZE_FP32;
+    // 9201/9202 StreamK 需要额外的 RPC workspace
+    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
+        workspaceSize += RPC_WORKSIZE * MB_SIZE;
+    }
     OP_LOGI(args_.opName, "BatchMatMulV3 tiling workspace size is %lu", workspaceSize);
     return {workspaceSize};
 }
