@@ -1360,6 +1360,23 @@ protected:
             coLoadSecondPrimed = true; // 本槽 free 许可已消费，ready 由 ComputeSecondCoLoadTile 装 A 后补设。
         }
 
+        // 交接优化：resident w2 的 L0B 整装只依赖“层 1 全部 MMAD 读完 L0B”
+        // （weightL0BFree，由层 1 末尾的 M 指令置位），与中间结果写回无关。
+        // 提到 intermediateReady 之前发射，使 36KB L0NZ2NZ 与层 1 尾部 Fixpipe 的
+        // 排空重叠；就绪等待仍留在首个层 2 MMAD 之前（见下方 weightL0BReady.wait）。
+        weight2Resident = SecondWeightResident();
+        if (weight2Resident) {
+            if constexpr (FIRST) {
+                if (!UseCoLoadL0b() && !SecondWeightStreamed()) {
+                    WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
+                }
+            }
+            weightL0BFree.wait();
+            L0NZ2NZ(weightL0B, weight2L1, tiling.alignedCout2, tiling.l0bChunkK2, tiling.alignedCout2,
+                    tiling.l0bChunkK2);
+            weightL0BReady.set();
+        }
+
         intermediateReady.set();
         intermediateReady.wait();
         if constexpr (SPECIALIZED) {
@@ -1369,7 +1386,7 @@ protected:
         }
 
         if constexpr (FIRST) {
-            if (!UseCoLoadL0b() && !SecondWeightStreamed()) {
+            if (!UseCoLoadL0b() && !SecondWeightStreamed() && !weight2Resident) {
                 WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_L1READYW2);
             }
         }
@@ -1381,11 +1398,8 @@ protected:
         // 第二层权重预填钩子：计数初始化 + 环形预填（landed 为仅计数）/resident 整装。
         PrimeSecondWeightStream();
 
-        weight2Resident = SecondWeightResident();
         if (weight2Resident) {
-            weightL0BFree.wait();
-            L0NZ2NZ(weightL0B, weight2L1, tiling.alignedCout2, tiling.l0bChunkK2, tiling.alignedCout2, tiling.l0bChunkK2);
-            weightL0BReady.set();
+            // 装载已在 intermediateReady 之前发射，此处只需在首个层 2 MMAD 前等就绪。
             weightL0BReady.wait();
         }
     }
