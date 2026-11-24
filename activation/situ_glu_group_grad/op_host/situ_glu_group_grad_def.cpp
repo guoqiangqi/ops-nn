@@ -10,7 +10,8 @@
 
 /*!
  * \file situ_glu_group_grad_def.cpp
- * \brief OpDef registration for SituGluGroupGrad (grad_y/x/weight/group_index -> grad_x/grad_weight, ascend950).
+ * \brief OpDef registration for SituGluGroupGrad (grad_y/x/weight/group_index -> grad_x/grad_weight,
+ *        DAV_3510/DAV_9201).
  */
 #include <register/op_def_registry.h>
 #include "op_common/op_host/util/op_arch_helper.h"
@@ -32,8 +33,9 @@ class SituGluGroupGrad : public OpDef {
 public:
     explicit SituGluGroupGrad(const char* name) : OpDef(name)
     {
-        // SituGluGroupGrad is an ascend950-only op: it exposes the optional weight / group_index inputs and the
-        // (required) grad_weight output in the op prototype itself, so no A2 config is registered.
+        // SituGluGroupGrad is a RegBase-only op (arch35: ascend950/ascend960dt): it exposes the optional
+        // weight / group_index inputs and the (required) grad_weight output in the op prototype itself,
+        // so no A2 config is registered.
         this->Input("grad_y")
             .ParamType(REQUIRED)
             .DataType(xDtype)
@@ -79,6 +81,8 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "situ_glu_group_grad");
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        // ascend960dt (A6, DAV_9201): reuse the arch35 tiling and RegBase kernel config.
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
     }
 };
 OP_ADD(SituGluGroupGrad);
