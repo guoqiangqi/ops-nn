@@ -106,7 +106,7 @@ public:
         pipe_->InitBuffer(meanTmpBuf_, blockSize_);
         pipe_->InitBuffer(rstdTmpBuf_, blockSize_);
         // 精确行和的逐 lane 补偿累加：[0,VL) accHi；[VL,2VL) accLo；[2VL] 中心化基准 x0
-        pipe_->InitBuffer(meanAccBuf_, (4 * vlFp32_ + 8) * sizeof(float));
+        pipe_->InitBuffer(meanAccBuf_, (8 * vlFp32_ + 8) * sizeof(float));
 
         int64_t binaryAddBufSize = BLOCK_ALIGN((binaryAddNum_ / vlFp32_) * sizeof(float), blockSize_);
         if (binaryAddBufSize > 0) {
@@ -400,7 +400,51 @@ public:
             }
 
             // 用逐 lane 补偿累加结果重算 mean / rstd（等价参考侧 fp64 统计量），见 VFRefineStatsFromAcc 注释
-            VFRefineStatsFromAcc(meanLocal, rstdLocal, meanAccLocal, 1, static_cast<float>(cols_), eps_);
+            VFRefineStatsFromAcc(meanLocal, rstdLocal, meanAccLocal, 1, static_cast<float>(cols_),
+                                 static_cast<uint32_t>(cols_), eps_);
+
+            // 第二遍：用精修 mean 重算 var = fl32(Σ fl32(dev²)/n) 并据此得 rstd（参考侧同式），
+            // 见 VFAccVarFromX / VFRefineVarFromAcc 注释。x 不驻留 UB，需再读一遍输入。
+            inputOffsetTemp = inputOffset;
+            biasOffset = 0;
+            if constexpr (IS_BIAS_ELEWISE) {
+                biasOffset = inputOffsetTemp;
+            }
+            {
+                __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
+                __ubuf__ float* accAddr = (__ubuf__ float*)meanAccLocal.GetPhyAddr();
+                for (int64_t j = 0; j < colsLoopCount_; j++) {
+                    int32_t copyLen = (j == colsLoopCount_ - 1) ? colsTail_ : colsPerLoop_;
+                    LocalTensor<X1_TYPE> x1Local = x1Queue_.template AllocTensor<X1_TYPE>();
+                    LocalTensor<X1_TYPE> x2Local = x2Queue_.template AllocTensor<X1_TYPE>();
+                    LocalTensor<X1_TYPE> biasLocal;
+                    if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
+                        biasLocal = biasQueue_.template AllocTensor<X1_TYPE>();
+                    }
+                    CopyInputsToUB(x1Local, x2Local, biasLocal, inputOffsetTemp, biasOffset, copyLen);
+                    x1Local = x1Queue_.template DeQue<X1_TYPE>();
+                    x2Local = x2Queue_.template DeQue<X1_TYPE>();
+                    if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
+                        biasLocal = biasQueue_.template DeQue<X1_TYPE>();
+                    }
+                    __ubuf__ X1_TYPE* biasAddr = nullptr;
+                    if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
+                        biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
+                    }
+                    VFAccVarFromX<X1_TYPE, TILING_KEY>((__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr(),
+                                                       (__ubuf__ X1_TYPE*)x2Local[0].GetPhyAddr(), biasAddr, meanAddr,
+                                                       accAddr, static_cast<uint64_t>(copyLen),
+                                                       CEIL_DIV(copyLen, vlFp32_), j == 0, vlFp32_);
+                    x1Queue_.FreeTensor(x1Local);
+                    x2Queue_.FreeTensor(x2Local);
+                    if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
+                        biasQueue_.FreeTensor(biasLocal);
+                    }
+                    inputOffsetTemp += copyLen;
+                    biasOffset += copyLen;
+                }
+            }
+            VFRefineVarFromAcc(rstdLocal, meanAccLocal, static_cast<float>(cols_), static_cast<uint32_t>(cols_), eps_);
 
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventId);

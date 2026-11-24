@@ -26,6 +26,8 @@ constexpr uint64_t USR_WORKSPACE_SIZE_910B = 1;
 
 constexpr uint64_t UB_RESERVED_BYTE = 256;
 constexpr int32_t MAX_ROW_STEP = 255;
+// 与 kernel 侧 MEAN_REFINE_GROUP 一致（全量通路 mean 精修按组做向量/标量/向量三阶段）
+constexpr int32_t MEAN_REFINE_GROUP = 8;
 
 constexpr uint32_t TILING_REGBASE_PREFIX = 8000;
 // full-load: 000, welford: 100
@@ -483,6 +485,9 @@ bool AddLayerNormQuantV2RegbaseTiling::DoUbTiling()
 
 bool AddLayerNormQuantV2RegbaseTiling::CheckDynQuantFullLoadTiling()
 {
+    // meanScratchBuf（精确跨 lane 归约 scratch+lo）必须计入 UB 预算，见 CheckDynQuantWelfordTiling
+    int64_t meanScratchBytes = static_cast<int64_t>(2 * MEAN_REFINE_GROUP * this->vlFp32_ + 2 * MEAN_REFINE_GROUP + 8) *
+                               sizeof(float);
     int64_t blkFp32Nums = this->blockSize_ / sizeof(float);
     int64_t tmpBinaryAddNum = (this->cols_ > this->vlFp32_) ? FindFloorPowerTwo(this->cols_) : this->vlFp32_;
 
@@ -494,7 +499,8 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckDynQuantFullLoadTiling()
     // broadcast bias 在 kernel 中只申请 1 份（不随 bufferNum/rowStep 放大），作为固定开销扣除
     int64_t broadcastBiasBufSize = GetExtraBroadcastBiasBufNum() * this->dtSizeX1_ * this->colsAligned_;
     int64_t ubAvaliable = static_cast<int64_t>(this->ubSize_) -
-                          (binaryAddUbSize + quantBufSize + weightBufSize + broadcastBiasBufSize + UB_RESERVED_BYTE);
+                          (binaryAddUbSize + quantBufSize + weightBufSize + broadcastBiasBufSize + meanScratchBytes +
+                           UB_RESERVED_BYTE);
 
     // ele queues
     int64_t x1x2InCols = this->dtSizeX1_ * 1 + this->dtSizeX1_ * 1;
@@ -546,7 +552,7 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckDynQuantWelfordTiling()
     // meanAccBuf：kernel 里逐 lane 补偿累加 mean/Σ(xd-c)² 的 UB 常驻状态
     // （4*vlFp32 + 8 个 float）。必须计入 UB 预算，否则 UB 被顶穿 → AIC 任务超时挂死。
     int64_t constTmpBufSize = this->bufferNum_ * this->outQuantNums_ * this->blockSize_ + this->blockSize_ * 4 +
-                              static_cast<int64_t>(4 * this->vlFp32_ + 8) * sizeof(float);
+                              static_cast<int64_t>(8 * this->vlFp32_ + 8) * sizeof(float);
     int64_t ubAvaliable = static_cast<int64_t>(this->ubSize_) - UB_RESERVED_BYTE - constTmpBufSize;
 
     this->colsPerLoop_ = ubAvaliable / (quantSliceNums + weightSliceNums + elewiseSliceNums + tmpSliceNums);
@@ -573,6 +579,9 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckDynQuantWelfordTiling()
 
 bool AddLayerNormQuantV2RegbaseTiling::CheckStcQuantFullLoadTiling()
 {
+    // meanScratchBuf（精确跨 lane 归约 scratch+lo）必须计入 UB 预算，见 CheckDynQuantWelfordTiling
+    int64_t meanScratchBytes = static_cast<int64_t>(2 * MEAN_REFINE_GROUP * this->vlFp32_ + 2 * MEAN_REFINE_GROUP + 8) *
+                               sizeof(float);
     int64_t blkFp32Nums = this->blockSize_ / sizeof(float);
     int64_t tmpBinaryAddNum = (this->cols_ > this->vlFp32_) ? FindFloorPowerTwo(this->cols_) : this->vlFp32_;
 
@@ -584,7 +593,8 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckStcQuantFullLoadTiling()
     // broadcast bias 在 kernel 中只申请 1 份（不随 bufferNum/rowStep 放大），作为固定开销扣除
     int64_t broadcastBiasBufSize = GetExtraBroadcastBiasBufNum() * this->dtSizeX1_ * this->colsAligned_;
     int64_t ubAvaliable = static_cast<int64_t>(this->ubSize_) -
-                          (binaryAddUbSize + quantBufSize + weightBufSize + broadcastBiasBufSize + UB_RESERVED_BYTE);
+                          (binaryAddUbSize + quantBufSize + weightBufSize + broadcastBiasBufSize + meanScratchBytes +
+                           UB_RESERVED_BYTE);
     // COUNT(x1,x2) = 2, COUNT(y1,y2) = 2, COUNT(x,) = 1
     int64_t inOutCols = (this->dtSizeX1_ * 2 + sizeof(int8_t) * 2 + this->dtSizeX1_ * 1) * this->bufferNum_ *
                         this->colsAligned_;
@@ -620,7 +630,7 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckStcQuantWelfordTiling()
     int64_t tmpSliceNums = sizeof(float) * (2 + 1);
 
     // meanAccBuf（kernel 逐 lane 补偿累加状态）必须计入 UB 预算，见 CheckDynQuantWelfordTiling
-    int64_t meanAccBufBytes = static_cast<int64_t>(4 * this->vlFp32_ + 8) * sizeof(float);
+    int64_t meanAccBufBytes = static_cast<int64_t>(8 * this->vlFp32_ + 8) * sizeof(float);
     int64_t ubAvaliable = static_cast<int64_t>(this->ubSize_) - UB_RESERVED_BYTE - meanAccBufBytes;
 
     this->colsPerLoop_ = ubAvaliable / (quantSliceNums + weightSliceNums + elewiseSliceNums + tmpSliceNums);

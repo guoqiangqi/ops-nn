@@ -118,6 +118,10 @@ public:
             pipe_->InitBuffer(binaryAddBuf_, binaryAddBufSize);
         }
         pipe_->InitBuffer(meanBuf_, BLOCK_ALIGN(rowsPerLoop_ * sizeof(float), blockSize_));
+        // 精确跨 lane 归约的 scratch + lo（2*VL + 8 个 float）
+        // 2*MEAN_REFINE_GROUP 个 lane 块（每行 hi/lo 各一）+ 每行 (hi,lo) 双字结果 + 对齐余量
+        pipe_->InitBuffer(meanScratchBuf_,
+                          (2 * MEAN_REFINE_GROUP * vlFp32_ + 2 * MEAN_REFINE_GROUP + 8) * sizeof(float));
         pipe_->InitBuffer(rstdBuf_, BLOCK_ALIGN(rowsPerLoop_ * sizeof(float), blockSize_));
     }
 
@@ -374,6 +378,7 @@ public:
             LocalTensor<X1_TYPE> xOutLocal = xQueue_.template AllocTensor<X1_TYPE>();
             LocalTensor<float> x32Local = x32Queue_.Get<float>();
             LocalTensor<float> meanLocal = meanBuf_.Get<float>();
+            LocalTensor<float> meanScratchLocal = meanScratchBuf_.Get<float>();
             LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
 
             if (colsPerLoop_ <= vlFp32_) {
@@ -386,8 +391,9 @@ public:
                                                    colsPerLoopAlign_, vlFp32_, binaryAddLastNum_, binaryAddNum_,
                                                    binaryAddK_);
             }
-            // 用 UB 里的中心化行数据重算行均值（等价参考侧 fp64 统计量），见 VFRefineRowMeanFromX32
-            VFRefineRowMeanFromX32<X1_TYPE>(x32Local, meanLocal, rowsCount, colsPerLoop_, colsPerLoopAlign_, vlFp32_);
+            // 用 UB 里的中心化行数据重算 mean/var/rstd（与参考侧 fp64 统计量同值），见 VFRefineRowStatsFromX32
+            VFRefineRowStatsFromX32<X1_TYPE>(x32Local, meanLocal, rstdLocal, meanScratchLocal, rowsCount, colsPerLoop_,
+                                             colsPerLoopAlign_, vlFp32_, eps_);
 
             x1Queue_.FreeTensor(x1Local);
             x2Queue_.FreeTensor(x2Local);
@@ -406,8 +412,7 @@ public:
                 }
             }
 
-            // // calc rstd
-            NormCommon::ComputeRstdNewtonRaphson<false>(rstdLocal, rstdLocal, rowsCount, eps_, 1.0f, vlFp32_);
+            // rstd 已由 VFRefineRowStatsFromX32 按参考侧口径算出（见该函数注释）
 
             // copy in gamma, beta
             if (i == 0) {
@@ -495,6 +500,7 @@ private:
     TBuf<TPosition::VECCALC> binaryAddBuf_;
     TBuf<QuePosition::VECCALC> x32Queue_;
 
+    TBuf<TPosition::VECCALC> meanScratchBuf_;
     TBuf<TPosition::VECCALC> meanBuf_;
     TBuf<TPosition::VECCALC> rstdBuf_;
 

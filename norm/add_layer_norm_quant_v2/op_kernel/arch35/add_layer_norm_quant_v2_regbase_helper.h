@@ -239,9 +239,13 @@ template <typename T>
 __simd_callee__ inline void SaturateFiniteToOutputRange(RegTensor<float>& y, MaskReg& preg)
 {
     constexpr float fmax = MaxFiniteOfDtype<T>();
-    if constexpr (fmax >= POS_INF_FP32) {
+    // ⚠ 判定必须按 dtype，不能比较数值：MaxFiniteOfDtype<float>() = 3.402823466e38 略小于
+    // POS_INF_FP32(=2^128)，用 fmax >= POS_INF_FP32 判断会误判，让 fp32 出口也走饱和分支，
+    // 把 ±inf 钳成 ±FLT_MAX —— 与参考侧的 inf 归属不同，stat_rel_err/cross_check 直接判
+    // NaN/Inf mismatch（实测 L1_030/031/036：内核给 ±FLT_MAX、golden 给 ±inf）。
+    if constexpr (IsSameType<T, float>::value) {
         (void)y;
-        (void)preg; // fp32 出口：无更窄的表示范围可饱和
+        (void)preg; // fp32 出口：无更窄的表示范围可饱和，±inf/NaN 原样保留
     } else {
         // ±inf 也钳到 ±fmax，NaN 原样透传。
         // 必须连 inf 一起钳：y 由有限输入上溢成 ±inf 时，动态量化的 rowmax 会变成 inf，
@@ -692,170 +696,492 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
     }
 }
 
-// 从 UB 里已中心化的行数据（x32 = x - x0）用「逐 lane 补偿累加 + 一次跨 lane Reduce + 双字除法」
-// 重算行均值，覆盖「逐元素先除 n 再求和」得到的近似值。
-// 动机：参考侧 golden 的 mean 是 fl32(fp64 精确行和/n)。逐元素除 n 再求和的噪声有 ~0.5~1 ULP，
-// 在 gamma ≡ ±inf（L0_024）时会让 dev = xd - mean 的零/非零状态与参考侧翻转，NaN 与 ∓inf 互换；
-// gamma ≈ dtype 上限时则被放大成单点巨大相对误差（亚 ULP 类）。
-// 整行 xd 已在 UB，本重算不产生额外 GM 流量。若原始行和上溢成 ±inf 则保留原 mean（该情形 dev 已是 inf）。
-template <typename X1_TYPE>
-__aicore__ inline void VFRefineRowMeanFromX32(LocalTensor<float>& x32Local, LocalTensor<float>& meanLocal,
-                                              uint16_t rowsCount, uint32_t cols, uint32_t colsAlign, uint32_t vlFp32)
+// 跨 lane 精确求和：标量单元 Neumaier 累加 VL 个 lane 值 + 向量侧双字除法。
+// 动机：硬件 Reduce<SUM> 的二叉舍入 ~1~3 ULP(行和)，使 mean 与参考侧 fl32(精确行和/n) 差 1 ULP；
+// 在 |gamma| ≈ dtype 上限时 dev = xd - mean 的零点被推移 1 ULP，单元素相对误差被放大到 O(0.1)
+// （实测 L1_024 mare=0.43，判据 9.77e-3；numpy 验证均值逐位精确后 mare→7.4e-3 即通过）。
+// ⚠ 不能用「逐级 TwoSum 二叉归约」：half<8 时 UB 偏移只有 4B/8B/16B，而 LoadAlign/StoreAlign
+//   要求 32B 对齐，实测触发 [vector core exception]。
+// 逐 lane 的 lo 侧（Neumaier 补偿项）量级 ~1e-7·行和，用向量 Reduce 求和足够。
+// src: hi lane 值在 [hiOff + r*rowStride, +VL)，lo 在 [loOff + r*rowStride, +VL)
+__aicore__ inline void RefineMeanExactFromLanes(LocalTensor<float>& src, uint32_t hiOff, uint32_t loOff,
+                                                uint32_t rowsCount, uint32_t rowStride, LocalTensor<float>& meanOut,
+                                                uint32_t dstOff, LocalTensor<float>& tmpTwo, uint32_t vl, float colsNum)
 {
-    __ubuf__ float* x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
-    __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
-    uint16_t colsLoopCount = CEIL_DIV(cols, vlFp32);
-
+    // 1) 向量：lo 侧求和 → tmpTwo[2r+1]
     __VEC_SCOPE__
     {
-        RegTensor<float> chunk;
-        RegTensor<float> chunkMasked;
+        RegTensor<float> loLanes;
+        RegTensor<float> loSum;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
         RegTensor<float> zero;
-        RegTensor<float> accHi;
-        RegTensor<float> accLo;
+        MaskReg notNan;
+        Duplicate(zero, 0.0f, pregAll);
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rowsCount); r++) {
+            LoadAlign(loLanes, (__ubuf__ float*)src.GetPhyAddr() + loOff + r * rowStride);
+            // lo 侧是补偿项：行和上溢/inf 时 Neumaier 的误差项会是 NaN，必须清洗，
+            // 否则 mean 从 inf 变 NaN，与参考侧的 NaN/Inf 归属不同（见文件头注释）
+            AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(notNan, loLanes, loLanes, pregAll);
+            Select(loLanes, loLanes, zero, notNan);
+            Reduce<AscendC::Reg::ReduceType::SUM>(loSum, loLanes, pregAll);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)tmpTwo.GetPhyAddr() + 2 * r + 1,
+                                                                 loSum, pregOne);
+        }
+    }
+    // 2) 标量：Neumaier 累加 hi 侧 lane 值，并把 lo 侧和并进补偿项
+    event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventId);
+    WaitFlag<HardEvent::V_S>(eventId);
+    for (uint32_t r = 0; r < rowsCount; r++) {
+        float acc = 0.0f;
+        float comp = tmpTwo.GetValue(2 * r + 1);
+        uint32_t base = hiOff + r * rowStride;
+        for (uint32_t l = 0; l < vl; l++) {
+            float v = src.GetValue(base + l);
+            float t = acc + v;
+            float absAcc = (acc < 0.0f) ? -acc : acc;
+            float absV = (v < 0.0f) ? -v : v;
+            // acc 已上溢成 ±inf 时不做补偿（否则 inf−inf = NaN 会把行和污染成 NaN）
+            if (absAcc < 3.4028234663852886e+38F) {
+                comp += (absAcc >= absV) ? ((acc - t) + v) : ((v - t) + acc);
+            }
+            acc = t;
+        }
+        tmpTwo.SetValue(2 * r, acc);
+        tmpTwo.SetValue(2 * r + 1, comp);
+    }
+    // 标量已用 SetValue 写了 tmpTwo：向量阶段读之前必须 S_V 同步（否则读到旧值/垃圾，
+    // 表现为整行 mean/rstd 失效 —— 实测漏了这一步导致 L0 11 例回退、int8 数千万元素超差）
+    event_t evSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(evSV);
+    WaitFlag<HardEvent::S_V>(evSV);
+    // 3) 向量：双字除法 mean = fl32((acc+comp)/n)
+    __VEC_SCOPE__
+    {
         RegTensor<float> hi;
         RegTensor<float> lo;
         RegTensor<float> mean;
-        RegTensor<float> meanOld;
-        RegTensor<float> absHi;
-        RegTensor<float> posInf;
         MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        MaskReg finiteMask;
-        MaskReg pregLoop;
-        Duplicate(zero, 0.0f, pregAll);
-        Duplicate(posInf, POS_INF_FP32, pregAll);
-
-        for (uint16_t r = 0; r < rowsCount; r++) {
-            Duplicate(accHi, 0.0f, pregAll);
-            Duplicate(accLo, 0.0f, pregAll);
-            uint32_t sreg0 = cols;
-            for (uint16_t i = 0; i < colsLoopCount; i++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                LoadAlign(chunk, x32Addr + r * colsAlign + i * vlFp32);
-                Select(chunkMasked, chunk, zero, pregLoop);
-                CompensatedAdd(accHi, accLo, chunkMasked, pregAll);
-            }
-            Reduce<AscendC::Reg::ReduceType::SUM>(hi, accHi, pregAll);
-            Reduce<AscendC::Reg::ReduceType::SUM>(lo, accLo, pregAll);
-            RefinedMeanDiv(mean, hi, lo, static_cast<float>(cols), pregAll);
-            // 行和上溢（|hi| ≥ +inf）时保留原 mean
-            Abs(absHi, hi, pregAll);
-            AscendC::Reg::Compare<float, AscendC::CMPMODE::LT>(finiteMask, absHi, posInf, pregAll);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(meanOld, meanAddr + r);
-            Select(mean, mean, meanOld, finiteMask);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAddr + r, mean, pregOne);
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rowsCount); r++) {
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(hi, (__ubuf__ float*)tmpTwo.GetPhyAddr() + 2 * r);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(lo, (__ubuf__ float*)tmpTwo.GetPhyAddr() + 2 * r + 1);
+            RefinedMeanDiv(mean, hi, lo, colsNum, pregAll);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)meanOut.GetPhyAddr() + dstOff + r,
+                                                                 mean, pregOne);
         }
     }
 }
 
-// finalize 之后用逐 lane 补偿累加结果重算 mean 与 rstd：
-//   mean = fl32(Σxd / n)
-//   var  = Σ(xd-c)² / n - (mean - c)²        （c 为第一块均值，抵消因子 ≈1）
-//   rstd = 1 / sqrt(var + eps)
-// 参考侧 golden 用 fp64 精确统计量、竞品腿用 torch fp32 两遍归约；未补偿的 welford M2 相对误差 ~8e-7
-// 是竞品腿(≈4e-7)的 2 倍（L0_057 rmse 比值 2.03>1.5）。本实现把 Σ 压到 ~2e-7 且几乎无抵消放大。
-// 兜底：若 (mean-c)² ≥ 4·var（首块均值不代表性）或 var 非正，退回 finalize 的 welford 方差。
-// meanAccLocal 布局见 VFWelfordParallelUpdateX1X2First 注释。
+// 标量补偿（Neumaier）跨 lane 归约：把逐 lane 的 (hi, lo) 双字部分和合成一个双字总行和。
+// 动机：硬件 Reduce<SUM> 的二叉舍入误差是 ~u·Σ|部分和|；行内波动相对中心化基准仍很大时
+// 会把 mean 推偏 ~1 ULP，而参考侧的 mean 是 fl32(精确行和/n)。输出零点穿越处（y≈0、
+// |golden|≈1e-8 而地板 1e-7）1 ULP 的 mean 就足以让相对误差 >1e-3（L1_005 实测 mare 1.78e-3）。
+// 标量 Neumaier 的误差 ~2u²·Σ|x|（~2^-45 相对），足以逐位复现「正确舍入」的 mean；
+// lane 数 ≤ VL_FP32 且每行只做一次，相对整行扫描可忽略。
+// 非有限值语义：hi 侧的 ±inf/NaN 必须沿行和传播（参考侧的 ±inf/NaN 归属）；
+// lo 侧是补偿项，溢出时会是 NaN，必须剔除，否则 mean 从 inf/有限值被污染成 NaN。
+__aicore__ inline void CompensatedLaneSumScalar(__ubuf__ float* hiLanes, __ubuf__ float* loLanes, uint32_t laneNum,
+                                                __ubuf__ float* outHi, __ubuf__ float* outLo)
+{
+    constexpr float FLT_MAX_F = 3.4028234663852886e+38F;
+    float acc = 0.0f;
+    float comp = 0.0f;
+    for (uint32_t l = 0; l < laneNum; l++) {
+        // hi 侧：无条件累加（inf/NaN 必须传播）；acc 或 v 非有限时跳过补偿项（inf−inf=NaN）
+        float v = hiLanes[l];
+        float t = acc + v;
+        float absAcc = (acc < 0.0f) ? -acc : acc;
+        float absV = (v < 0.0f) ? -v : v;
+        if (absAcc < FLT_MAX_F && absV < FLT_MAX_F) {
+            comp += (absAcc >= absV) ? ((acc - t) + v) : ((v - t) + acc);
+        }
+        acc = t;
+        // lo 侧：只累加有限项
+        float lv = loLanes[l];
+        if (!(lv >= -FLT_MAX_F && lv <= FLT_MAX_F)) {
+            continue;
+        }
+        t = acc + lv;
+        absAcc = (acc < 0.0f) ? -acc : acc;
+        absV = (lv < 0.0f) ? -lv : lv;
+        if (absAcc < FLT_MAX_F) {
+            comp += (absAcc >= absV) ? ((acc - t) + lv) : ((lv - t) + acc);
+        }
+        acc = t;
+    }
+    *outHi = acc;
+    *outLo = comp;
+}
+
+// 全量通路精修的分组行数：标量阶段必须夹在两个 __VEC_SCOPE__ 之间（VEC_SCOPE 内不能做标量），
+// 逐行同步在 rowsPerLoop 可达 255 时开销不可接受，按组摊薄。scratch 需求见 meanScratchBuf_。
+constexpr uint16_t MEAN_REFINE_GROUP = 8;
+
+// 从 UB 里已中心化的行数据（x32 = x - x0）用「逐 lane 补偿累加 + 精确跨 lane 归约 + 双字除法」
+// 重算行均值，覆盖统计量阶段得到的近似值。
+// 动机：参考侧 golden 的 mean 是 fl32(fp64 精确行和/n)。硬件 Reduce 与 welford 合并都会带来
+// ~1 ULP 偏差，在 gamma ≡ ±inf（L0_024）时会让 dev = xd - mean 的零/非零状态与参考侧翻转；
+// gamma ≈ dtype 上限或输出零点穿越时被放大成超差相对误差（L1_005/024 类）。
+// 整行 xd 已在 UB，本重算不产生额外 GM 流量。
+// 三阶段（每 MEAN_REFINE_GROUP 行一组）：
+//   1) 向量：逐行逐 lane 补偿累加 xd → scratch[(2j),(2j+1)] lane 块
+//   2) 标量：补偿跨 lane 归约 → scratch 尾部的 (hi, lo)
+//   3) 向量：双字除法得 mean；行和 ±inf 时钳到 ±FLT_MAX（见下方注释）
+template <typename X1_TYPE>
+__aicore__ inline void VFRefineRowStatsFromX32(LocalTensor<float>& x32Local, LocalTensor<float>& meanLocal,
+                                               LocalTensor<float>& rstdLocal, LocalTensor<float>& meanScratch,
+                                               uint16_t rowsCount, uint32_t cols, uint32_t colsAlign, uint32_t vlFp32,
+                                               float eps)
+{
+    __ubuf__ float* x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
+    __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
+    __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal[0].GetPhyAddr();
+    __ubuf__ float* scratchAddr = (__ubuf__ float*)meanScratch.GetPhyAddr();
+    __ubuf__ float* sumAddr = scratchAddr + 2 * MEAN_REFINE_GROUP * vlFp32;
+    uint16_t colsLoopCount = CEIL_DIV(cols, vlFp32);
+    uint32_t laneNum = (cols < vlFp32) ? cols : vlFp32;
+
+    for (uint16_t r0 = 0; r0 < rowsCount; r0 += MEAN_REFINE_GROUP) {
+        uint16_t gSize = static_cast<uint16_t>(rowsCount - r0);
+        gSize = (gSize > MEAN_REFINE_GROUP) ? MEAN_REFINE_GROUP : gSize;
+        // 阶段 1：向量 —— 逐 lane 补偿累加
+        __VEC_SCOPE__
+        {
+            RegTensor<float> chunk;
+            RegTensor<float> chunkMasked;
+            RegTensor<float> zero;
+            RegTensor<float> accHi;
+            RegTensor<float> accLo;
+            MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregLoop;
+            Duplicate(zero, 0.0f, pregAll);
+            for (uint16_t j = 0; j < gSize; j++) {
+                uint16_t r = r0 + j;
+                Duplicate(accHi, 0.0f, pregAll);
+                Duplicate(accLo, 0.0f, pregAll);
+                uint32_t sreg0 = cols;
+                for (uint16_t i = 0; i < colsLoopCount; i++) {
+                    pregLoop = UpdateMask<float>(sreg0);
+                    LoadAlign(chunk, x32Addr + r * colsAlign + i * vlFp32);
+                    Select(chunkMasked, chunk, zero, pregLoop);
+                    CompensatedAdd(accHi, accLo, chunkMasked, pregAll);
+                }
+                StoreAlign(scratchAddr + (2 * j) * vlFp32, accHi, pregAll);
+                StoreAlign(scratchAddr + (2 * j + 1) * vlFp32, accLo, pregAll);
+            }
+        }
+        // 阶段 2：标量 —— 补偿跨 lane 归约（向量→标量必须 V_S）
+        event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventVS);
+        WaitFlag<HardEvent::V_S>(eventVS);
+        for (uint16_t j = 0; j < gSize; j++) {
+            CompensatedLaneSumScalar(scratchAddr + (2 * j) * vlFp32, scratchAddr + (2 * j + 1) * vlFp32, laneNum,
+                                     sumAddr + 2 * j, sumAddr + 2 * j + 1);
+        }
+        // 标量写 UB 后，向量阶段读之前必须 S_V
+        event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventSV);
+        WaitFlag<HardEvent::S_V>(eventSV);
+        // 阶段 3：向量 —— 双字除法 + 非有限值归属
+        __VEC_SCOPE__
+        {
+            RegTensor<float> hi;
+            RegTensor<float> lo;
+            RegTensor<float> mean;
+            RegTensor<float> meanPlain;
+            RegTensor<float> absHi;
+            RegTensor<float> nReg;
+            RegTensor<float> posInf;
+            RegTensor<float> negInf;
+            RegTensor<float> maxFinite;
+            RegTensor<float> minFinite;
+            MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg finiteMask;
+            MaskReg posInfMask;
+            MaskReg negInfMask;
+            constexpr float MAX_FINITE = 3.4028234663852886e+38F;
+            Duplicate(posInf, POS_INF_FP32, pregAll);
+            Duplicate(negInf, -POS_INF_FP32, pregAll);
+            Duplicate(maxFinite, MAX_FINITE, pregAll);
+            Duplicate(minFinite, -MAX_FINITE, pregAll);
+            Duplicate(nReg, static_cast<float>(cols), pregAll);
+            for (uint16_t j = 0; j < gSize; j++) {
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(hi, sumAddr + 2 * j);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(lo, sumAddr + 2 * j + 1);
+                RefinedMeanDiv(mean, hi, lo, static_cast<float>(cols), pregAll);
+                // 行和 ±inf（行内和超出 fp32 表示范围）：mean 钳到 ±FLT_MAX。
+                // 参考侧按 fp64 精确和得到有限 mean，此时 var 必然也溢出 → rstd = 0 → y = beta；
+                // 若取 mean = ±inf，dev = x ∓ inf = ∓inf，inf×0 = NaN，整行变 NaN（L1_014）。
+                Div<float, &divHighPrecMode>(meanPlain, hi, nReg, pregAll);
+                Abs(absHi, hi, pregAll);
+                AscendC::Reg::Compare<float, AscendC::CMPMODE::LT>(finiteMask, absHi, posInf, pregAll);
+                AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(posInfMask, hi, posInf, pregAll);
+                AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(negInfMask, hi, negInf, pregAll);
+                Select(meanPlain, maxFinite, meanPlain, posInfMask);
+                Select(meanPlain, minFinite, meanPlain, negInfMask);
+                Select(mean, mean, meanPlain, finiteMask);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAddr + r0 + j, mean, pregOne);
+            }
+        }
+        // 阶段 4：向量 —— 用精修后的 mean 重算 Σ fl32(dev²)（逐 lane 补偿累加）
+        // 动机：welford/二分归约得到的 var 与参考侧 fl32(Σ fl32(dev²)/n) 差 ~1 ULP；rstd 差 1 ULP
+        // 在零点穿越处即超差（L1_005 实测剩量就来自这里），且极端行会给 NaN 而参考侧是 inf（L1_014）。
+        __VEC_SCOPE__
+        {
+            RegTensor<float> chunk;
+            RegTensor<float> chunkMasked;
+            RegTensor<float> zero;
+            RegTensor<float> accHi;
+            RegTensor<float> accLo;
+            RegTensor<float> meanReg;
+            RegTensor<float> sq;
+            MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregLoop;
+            Duplicate(zero, 0.0f, pregAll);
+            for (uint16_t j = 0; j < gSize; j++) {
+                uint16_t r = r0 + j;
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + r);
+                Duplicate(accHi, 0.0f, pregAll);
+                Duplicate(accLo, 0.0f, pregAll);
+                uint32_t sreg0 = cols;
+                for (uint16_t i = 0; i < colsLoopCount; i++) {
+                    pregLoop = UpdateMask<float>(sreg0);
+                    LoadAlign(chunk, x32Addr + r * colsAlign + i * vlFp32);
+                    Sub(chunk, chunk, meanReg, pregLoop); // dev = xd - mean
+                    Select(chunk, chunk, zero, pregLoop);
+                    Mul(sq, chunk, chunk, pregAll); // fl32(dev²)，与参考侧同一步运算
+                    CompensatedAdd(accHi, accLo, sq, pregAll);
+                }
+                StoreAlign(scratchAddr + (2 * j) * vlFp32, accHi, pregAll);
+                StoreAlign(scratchAddr + (2 * j + 1) * vlFp32, accLo, pregAll);
+            }
+        }
+        // 阶段 5：标量 —— 补偿跨 lane 归约得 Σdev²
+        event_t eventVS2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventVS2);
+        WaitFlag<HardEvent::V_S>(eventVS2);
+        for (uint16_t j = 0; j < gSize; j++) {
+            CompensatedLaneSumScalar(scratchAddr + (2 * j) * vlFp32, scratchAddr + (2 * j + 1) * vlFp32, laneNum,
+                                     sumAddr + 2 * j, sumAddr + 2 * j + 1);
+        }
+        event_t eventSV2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventSV2);
+        WaitFlag<HardEvent::S_V>(eventSV2);
+        // 阶段 6：向量 —— var = fl32(Σdev²/n)，再按参考侧口径取 rstd = round(1/round(sqrt(var+eps)))
+        __VEC_SCOPE__
+        {
+            RegTensor<float> hi;
+            RegTensor<float> lo;
+            RegTensor<float> var;
+            RegTensor<float> varPlain;
+            RegTensor<float> absHi;
+            RegTensor<float> rstd;
+            RegTensor<float> zero;
+            RegTensor<float> posInf;
+            RegTensor<float> nReg;
+            MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg finiteMask;
+            MaskReg infVarMask;
+            Duplicate(zero, 0.0f, pregAll);
+            Duplicate(posInf, POS_INF_FP32, pregAll);
+            Duplicate(nReg, static_cast<float>(cols), pregAll);
+            for (uint16_t j = 0; j < gSize; j++) {
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(hi, sumAddr + 2 * j);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(lo, sumAddr + 2 * j + 1);
+                RefinedMeanDiv(var, hi, lo, static_cast<float>(cols), pregAll);
+                // Σdev² 上溢成 ±inf 时双字除法会算出 inf-inf=NaN，必须改用普通除法保持 inf，
+                // 否则 var=NaN → rstd=NaN → 整行 NaN（参考侧是 inf → rstd=0 → y = beta）
+                Div<float, &divHighPrecMode>(varPlain, hi, nReg, pregAll);
+                Abs(absHi, hi, pregAll);
+                AscendC::Reg::Compare<float, AscendC::CMPMODE::LT>(finiteMask, absHi, posInf, pregAll);
+                Select(var, var, varPlain, finiteMask);
+                // var = +inf（dev² 在 fp32 溢出）：参考侧 rstd = 1/sqrt(inf) = 0 → y = beta；
+                // NR 迭代在 inf*0 处出 NaN，会污染整行（L1_014/030/031/036）
+                AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(infVarMask, var, posInf, pregAll);
+                NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregAll, eps);
+                Select(rstd, zero, rstd, infVarMask);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr + r0 + j, rstd, pregOne);
+            }
+        }
+    }
+}
+
+// welford 通路第二遍：逐 lane 补偿累加 Σ fl32(dev²)，dev = (x - x0) - mean。
+// 动机：welford/二分归约得到的 var 与参考侧 fl32(Σ fl32(dev²)/n) 差 ~1 ULP，输出零点穿越处
+// 1 ULP 的 rstd 就足以让 stat_rel_err 的 mare 超差（L1_005 实测 mare 1.34e-3 > 1.22e-3）；
+// x 在 welford 通路不驻留 UB，只能再读一遍 GM（代价是一趟输入带宽，换来与参考同式）。
+// 减法分两段（先 x0 再 mean）、乘法一段，与 y 阶段 Adds/Adds/Muls 完全同一序列。
+template <typename X1_TYPE, int32_t TILING_KEY>
+__aicore__ inline void VFAccVarFromX(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X1_TYPE* x2Addr, __ubuf__ X1_TYPE* biasAddr,
+                                     __ubuf__ float* meanAddr, __ubuf__ float* accAddr, uint64_t calLen,
+                                     uint16_t loopCount, bool isFirst, uint32_t vlFp32)
+{
+    __VEC_SCOPE__
+    {
+        RegTensor<float> x;
+        RegTensor<float> meanReg;
+        RegTensor<float> anchor;
+        RegTensor<float> accHi;
+        RegTensor<float> accLo;
+        RegTensor<float> sq;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregLoop;
+        // meanAddr[0] = 精修 mean，meanAddr[1] = 中心化基准 x0（见 VFRefineStatsFromAcc）
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(anchor, meanAddr + 1);
+        if (isFirst) {
+            Duplicate(accHi, 0.0f, pregAll);
+            Duplicate(accLo, 0.0f, pregAll);
+        } else {
+            LoadAlign(accHi, accAddr);
+            LoadAlign(accLo, accAddr + vlFp32);
+        }
+        uint32_t sreg0 = calLen;
+        for (uint16_t i = 0; i < loopCount; i++) {
+            pregLoop = UpdateMask<float>(sreg0);
+            LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x, pregLoop,
+                                                                            i * vlFp32, i * vlFp32, i * vlFp32);
+            Sub(x, x, anchor, pregLoop);  // xd = x - x0（非活跃 lane 清零）
+            Sub(x, x, meanReg, pregLoop); // dev = xd - mean
+            Mul(sq, x, x, pregAll);       // fl32(dev²)
+            CompensatedAdd(accHi, accLo, sq, pregAll);
+        }
+        StoreAlign(accAddr, accHi, pregAll);
+        StoreAlign(accAddr + vlFp32, accLo, pregAll);
+    }
+}
+
+// 由 Σ fl32(dev²) 的逐 lane 双字部分和算出 var = fl32(Σ/n)，再取 rstd（参考侧口径）。
+__aicore__ inline void VFRefineVarFromAcc(LocalTensor<float>& rstdLocal, LocalTensor<float>& meanAccLocal,
+                                          float colsNum, uint32_t cols, float eps)
+{
+    __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal[0].GetPhyAddr();
+    __ubuf__ float* accAddr = (__ubuf__ float*)meanAccLocal.GetPhyAddr();
+    __ubuf__ float* sumAddr = accAddr + 4 * VL_FP32 + 8;
+    event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventVS);
+    WaitFlag<HardEvent::V_S>(eventVS);
+    uint32_t laneNum = (cols < static_cast<uint32_t>(VL_FP32)) ? cols : static_cast<uint32_t>(VL_FP32);
+    CompensatedLaneSumScalar(accAddr, accAddr + VL_FP32, laneNum, sumAddr, sumAddr + 1);
+    event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventSV);
+    WaitFlag<HardEvent::S_V>(eventSV);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> hi;
+        RegTensor<float> lo;
+        RegTensor<float> var;
+        RegTensor<float> varPlain;
+        RegTensor<float> absHi;
+        RegTensor<float> rstd;
+        RegTensor<float> zero;
+        RegTensor<float> posInf;
+        RegTensor<float> nReg;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        MaskReg finiteMask;
+        MaskReg infVarMask;
+        Duplicate(zero, 0.0f, pregAll);
+        Duplicate(posInf, POS_INF_FP32, pregAll);
+        Duplicate(nReg, colsNum, pregAll);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(hi, sumAddr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(lo, sumAddr + 1);
+        RefinedMeanDiv(var, hi, lo, colsNum, pregAll);
+        // Σdev² 上溢成 inf：双字除法会得到 inf-inf=NaN，改用普通除法保住 inf
+        Div<float, &divHighPrecMode>(varPlain, hi, nReg, pregAll);
+        Abs(absHi, hi, pregAll);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::LT>(finiteMask, absHi, posInf, pregAll);
+        Select(var, var, varPlain, finiteMask);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(infVarMask, var, posInf, pregAll);
+        NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregAll, eps);
+        Select(rstd, zero, rstd, infVarMask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr, rstd, pregOne);
+    }
+}
+
+// finalize 之后用「逐 lane 补偿累加出来的精确行和」重算 mean，使其等于 fl32(精确和/n)
+// （参考侧 fp64 精确统计量的同值）。rstd 仍取 finalize 的结果。
+// meanAccLocal 布局：[0,VL) accHi 逐 lane；[VL,2VL) accLo 逐 lane；[4VL] 中心化基准 x0；
+// [4VL+8] 标量跨 lane 归约的 (hi, lo) 结果暂存。
 __aicore__ inline void VFRefineStatsFromAcc(LocalTensor<float>& meanLocal, LocalTensor<float>& rstdLocal,
                                             LocalTensor<float>& meanAccLocal, uint32_t rowsCount, float colsNum,
-                                            float eps)
+                                            uint32_t cols, float eps)
 {
     __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
     __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal[0].GetPhyAddr();
     __ubuf__ float* accAddr = (__ubuf__ float*)meanAccLocal.GetPhyAddr();
+    __ubuf__ float* sumAddr = accAddr + 4 * VL_FP32 + 8;
+    (void)eps;
+
+    // 逐 lane 累加器由前一段 __VEC_SCOPE__ 写入 UB，标量读之前必须 V_S 同步
+    event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventVS);
+    WaitFlag<HardEvent::V_S>(eventVS);
+    // 用到的 lane 数：cols < VL 时其余 lane 恒为 0（掩码清零），不必参与标量归约
+    uint32_t laneNum = (cols < static_cast<uint32_t>(VL_FP32)) ? cols : static_cast<uint32_t>(VL_FP32);
+    CompensatedLaneSumScalar(accAddr, accAddr + VL_FP32, laneNum, sumAddr, sumAddr + 1);
+    // 标量 SetValue/直接写 UB 后，向量阶段读之前必须 S_V 同步
+    event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventSV);
+    WaitFlag<HardEvent::S_V>(eventSV);
 
     __VEC_SCOPE__
     {
-        RegTensor<float> s1hiL;
-        RegTensor<float> s1loL;
-        RegTensor<float> s2hiL;
-        RegTensor<float> s2loL;
-        RegTensor<float> s1hi;
-        RegTensor<float> s1lo;
-        RegTensor<float> s2hi;
-        RegTensor<float> s2lo;
+        RegTensor<float> hi;
+        RegTensor<float> lo;
         RegTensor<float> mean;
-        RegTensor<float> sqc;
-        RegTensor<float> cShift;
-        RegTensor<float> s1First;
-        RegTensor<float> s2First;
-        RegTensor<float> nFirst;
-        RegTensor<float> tmpA;
-        RegTensor<float> tmpB;
-        RegTensor<float> nReg;
-        RegTensor<float> dShift;
-        RegTensor<float> dShiftSq;
-        RegTensor<float> varSos;
-        RegTensor<float> rstdW;
-        RegTensor<float> varW;
-        RegTensor<float> varWx4;
-        RegTensor<float> varEps;
-        RegTensor<float> rstdSos;
-        RegTensor<float> sroot;
-        RegTensor<float> rstd;
-        RegTensor<float> one;
-        RegTensor<float> anchor;
+        RegTensor<float> meanPlain;
+        RegTensor<float> absHi;
+        RegTensor<float> nRegL;
+        RegTensor<float> posInfL;
+        RegTensor<float> negInfL;
+        RegTensor<float> maxFinite;
+        RegTensor<float> minFinite;
         MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        MaskReg useSos;
-        MaskReg varOk;
+        MaskReg finiteL;
+        MaskReg posInfMask;
+        MaskReg negInfMask;
+        constexpr float MAX_FINITE = 3.4028234663852886e+38F;
 
-        LoadAlign(s1hiL, accAddr);
-        LoadAlign(s1loL, accAddr + VL_FP32);
-        LoadAlign(s2hiL, accAddr + 2 * VL_FP32);
-        LoadAlign(s2loL, accAddr + 3 * VL_FP32);
-        Reduce<AscendC::Reg::ReduceType::SUM>(s1hi, s1hiL, pregAll);
-        Reduce<AscendC::Reg::ReduceType::SUM>(s1lo, s1loL, pregAll);
-        Reduce<AscendC::Reg::ReduceType::SUM>(s2hi, s2hiL, pregAll);
-        Reduce<AscendC::Reg::ReduceType::SUM>(s2lo, s2loL, pregAll);
-
-        RefinedMeanDiv(mean, s1hi, s1lo, colsNum, pregAll);
-
-        // Σ(xd-c)² = 后续块累加值 + [首块 Σxd² - 2c·Σxd + n·c²]
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(cShift, accAddr + 4 * VL_FP32 + 1);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(s1First, accAddr + 4 * VL_FP32 + 2);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(s2First, accAddr + 4 * VL_FP32 + 3);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(nFirst, accAddr + 4 * VL_FP32 + 4);
-        Add(sqc, s2hi, s2lo, pregAll); // 后续块的 Σ(xd-c)²
-        Muls(tmpA, cShift, -2.0f, pregAll);
-        Mul(tmpA, tmpA, s1First, pregAll); // -2c·Σxd(首块)
-        Add(sqc, sqc, s2First, pregAll);
-        Add(sqc, sqc, tmpA, pregAll);
-        Mul(tmpB, cShift, cShift, pregAll);
-        Mul(tmpB, tmpB, nFirst, pregAll); // n·c²
-        Add(sqc, sqc, tmpB, pregAll);
-
-        Duplicate(nReg, colsNum, pregAll);
-        Div<float, &divHighPrecMode>(sqc, sqc, nReg, pregAll);
-
-        Sub(dShift, mean, cShift, pregAll);
-        Mul(dShiftSq, dShift, dShift, pregAll);
-        Sub(varSos, sqc, dShiftSq, pregAll);
-
-        // 本实现的 rstd
-        Duplicate(one, 1.0f, pregAll);
-        Adds(varEps, varSos, eps, pregAll);
-        Sqrt(sroot, varEps, pregAll);
-        Div<float, &divHighPrecMode>(rstdSos, one, sroot, pregAll);
-
-        // 兜底判据：varSos 必须为正，且位移后抵消放大 ≤ 5 倍（dShiftSq < 4·(var+eps)）
-        // 注：finalize 只写了 rstd，故这里用 1/rstd² = var+eps 作为上界参照，只用于判据，不参与结果。
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdW, rstdAddr);
-        Mul(varW, rstdW, rstdW, pregAll);
-        Div<float, &divHighPrecMode>(varW, one, varW, pregAll);
-        AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GT>(varOk, varSos, 0.0f, pregAll);
-        Muls(varWx4, varW, 4.0f, pregAll);
-        AscendC::Reg::Compare<float, AscendC::CMPMODE::LT>(useSos, dShiftSq, varWx4, pregAll);
-        Select(rstd, rstdSos, rstdW, useSos); // useSos ? 本实现 : welford
-        Select(rstd, rstd, rstdW, varOk);     // varOk ? 上面结果 : welford
-
+        Duplicate(nRegL, colsNum, pregAll);
+        Duplicate(posInfL, POS_INF_FP32, pregAll);
+        Duplicate(negInfL, -POS_INF_FP32, pregAll);
+        Duplicate(maxFinite, MAX_FINITE, pregAll);
+        Duplicate(minFinite, -MAX_FINITE, pregAll);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(hi, sumAddr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(lo, sumAddr + 1);
+        RefinedMeanDiv(mean, hi, lo, colsNum, pregAll);
+        // 行和 ±inf（行内和超出 fp32 表示范围）：mean 钳到 ±FLT_MAX。
+        // 参考侧按 fp64 精确和得到有限 mean，此时 var 必然也溢出 → rstd=0 → y = beta；
+        // 我方若取 mean=±inf，dev = x - inf = ∓inf，inf*0 = NaN，整行变 NaN（L1_014）。
+        // NaN 行和不钳（参考侧同为 NaN，见下方 finiteL 判定）。
+        Div<float, &divHighPrecMode>(meanPlain, hi, nRegL, pregAll);
+        Abs(absHi, hi, pregAll);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::LT>(finiteL, absHi, posInfL, pregAll);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(posInfMask, hi, posInfL, pregAll);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(negInfMask, hi, negInfL, pregAll);
+        Select(meanPlain, maxFinite, meanPlain, posInfMask);
+        Select(meanPlain, minFinite, meanPlain, negInfMask);
+        // hi 有限：双字除法（正确舍入）；否则用钳位后的普通除法
+        Select(mean, mean, meanPlain, finiteL);
         for (uint16_t k = 0; k < static_cast<uint16_t>(rowsCount); k++) {
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAddr + k, mean, pregOne);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr + k, rstd, pregOne);
         }
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(anchor, accAddr + 4 * VL_FP32);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAddr + 1, anchor, pregOne);
+        // 行和 ±inf ⟹ 行内波动同样大到让 Σdev² 溢出（var = inf）⟹ 参考侧 rstd = 0 → y = beta。
+        // welford 合并里的 (mean_i - mean)² 在 inf-inf 处会给出 NaN，必须按参考侧语义改回 0。
+        // NaN 行和不处理（参考侧同为 NaN）。|hi| == +inf 一并覆盖 ±inf。
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(posInfMask, absHi, posInfL, pregAll);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(lo, rstdAddr);
+        Duplicate(minFinite, 0.0f, pregAll);
+        Select(lo, minFinite, lo, posInfMask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr, lo, pregOne);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(lo, accAddr + 4 * VL_FP32);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAddr + 1, lo, pregOne);
     }
 }
 
@@ -1017,7 +1343,16 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(LocalTensor<float>& meanLo
         }
 
         NormCommon::DichotomyAdd(var, dichotomyAddAddr, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+        // var = +inf（dev² 在 fp32 溢出）：先记下掩码，NR 的 inf*0 会得到 NaN，必须改回 0。
+        // 参考侧 rstd = 1/sqrt(inf) = 0 → y = gamma*0 + beta = beta；取 NaN 则整行 NaN（L1_014/030/031/036）
+        RegTensor<float> posInfVar;
+        RegTensor<float> zeroRstd;
+        MaskReg infVarMask;
+        Duplicate(posInfVar, POS_INF_FP32, pregMerge);
+        Duplicate(zeroRstd, 0.0f, pregMerge);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(infVarMask, var, posInfVar, pregMerge);
         NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
+        Select(rstd, zeroRstd, rstd, infVarMask);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr + offset, rstd, pregMerge);
     }
 }
