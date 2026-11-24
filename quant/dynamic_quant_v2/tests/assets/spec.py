@@ -2,11 +2,12 @@
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under
-# the terms and conditions of CANN Open Software License Agreement Version 2.0
-# (the "License"). You should not use this file except in compliance with
-# the License. Please refer to the License for details on the applicable
-# permission notice governing additional use of this file.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
 """dynamic_quant_v2 TestSpec：对称量化时 offset 输出无语义。
@@ -27,12 +28,25 @@ def _close(a, b, rtol, atol):
 
 
 def _entry(ok, name):
-    return {"pass": bool(ok), "precision": 100.0 if ok else 0.0, "error_info": None if ok else f"{name} mismatch"}
+    return {
+        "pass": bool(ok),
+        "precision": 100.0 if ok else 0.0,
+        "error_info": None if ok else f"{name} mismatch",
+    }
 
 
 class DynamicQuantV2Spec:
     @staticmethod
-    def compare(y, scale, offset, y_golden, scale_golden, offset_golden, compare_context=None, **kwargs):
+    def compare(
+        y,
+        scale,
+        offset,
+        y_golden,
+        scale_golden,
+        offset_golden,
+        compare_context=None,
+        **kwargs,
+    ):
         attrs = getattr(compare_context, "attributes", None) or {}
         is_sym = bool(attrs.get("is_symmetrical", False))
 
@@ -51,7 +65,9 @@ class DynamicQuantV2Spec:
             _entry(_close(scale, scale_golden, rtol, atol), "scale"),
         ]
         if is_sym:
-            results.append({"pass": True, "precision": 100.0, "error_info": None})  # offset 无语义，跳过
+            results.append(
+                {"pass": True, "precision": 100.0, "error_info": None}
+            )  # offset 无语义，跳过
         else:
             results.append(_entry(_close(offset, offset_golden, rtol, atol), "offset"))
         return results
