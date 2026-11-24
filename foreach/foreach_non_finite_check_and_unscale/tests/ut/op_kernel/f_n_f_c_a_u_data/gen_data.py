@@ -27,7 +27,7 @@ def parse_str_to_shape_list(shape_str):
 
 
 def cleanup_generated_bin_files():
-    output_pattern = re.compile(r"(?:input|golden)_t\d+\.bin")
+    output_pattern = re.compile(r"(?:input|golden|output)_t\d+\.bin")
     for file_name in os.listdir("."):
         if output_pattern.fullmatch(file_name):
             os.remove(file_name)
@@ -41,8 +41,8 @@ def gen_data_and_golden(shape_str, scale_value="2", tiling_key="1"):
     else:
         d_type = np.float32
     shape_list = parse_str_to_shape_list(shape_str)
-    if not shape_list:
-        raise ValueError("No shapes found in shape string")
+    if not shape_list or any(not shape for shape in shape_list):
+        raise ValueError("No valid shapes found in shape string")
     scale_value = float(scale_value)
 
     cleanup_generated_bin_files()
