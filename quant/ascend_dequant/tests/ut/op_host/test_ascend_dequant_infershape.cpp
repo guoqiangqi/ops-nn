@@ -89,6 +89,38 @@ ge::graphStatus RunInferShape(const InferCase& c, std::vector<int64_t>& outShape
     return ret;
 }
 
+ge::graphStatus RunInferShapeAndGetScaleFormat(const InferCase& c, ge::Format& scaleFormat)
+{
+    const auto* impl = GetImpl();
+    if (impl == nullptr || impl->infer_shape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    gert::StorageShape xShape = MakeStorageShape(c.xShape);
+    gert::StorageShape sShape = MakeStorageShape(c.scaleShape);
+    gert::StorageShape yShape = MakeStorageShape({});
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, c.xDtype, c.xFormat, c.xFormat)
+                      .NodeInputTd(1, c.scaleDtype, c.scaleFormat, c.scaleFormat)
+                      .NodeOutputTd(0, c.yDtype, c.yFormat, c.yFormat)
+                      .NodeAttrs({{"sqrt_mode", Ops::NN::AnyValue::CreateFrom<bool>(c.sqrtMode)},
+                                  {"relu_flag", Ops::NN::AnyValue::CreateFrom<bool>(c.reluFlag)},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(c.dtypeAttr)}})
+                      .InputShapes({&xShape, &sShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+    const ge::graphStatus ret = impl->infer_shape(holder.GetContext<gert::InferShapeContext>());
+    if (ret == ge::GRAPH_SUCCESS) {
+        const gert::Tensor* scale = holder.GetContext<gert::InferShapeContext>()->GetInputTensor(1);
+        if (scale == nullptr) {
+            return ge::GRAPH_FAILED;
+        }
+        scaleFormat = scale->GetOriginFormat();
+    }
+    return ret;
+}
+
 ge::graphStatus RunInferDataType(int64_t dtypeAttr, ge::DataType& outDtype)
 {
     const auto* impl = GetImpl();
@@ -384,9 +416,10 @@ TEST_F(AscendDequantInfershapeTest, InfershapePassThroughAllowsOutOfRangeDtypeAt
     ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
     EXPECT_EQ(out, (std::vector<int64_t>{2, 3}));
 
-    // dtype 推导仍校验属性值域
+    // 与老版一致：attr dtype 不做值域校验，直接映射为输出 dtype
     ge::DataType dt = ge::DT_UNDEFINED;
-    EXPECT_EQ(RunInferDataType(2, dt), ge::GRAPH_FAILED);
+    ASSERT_EQ(RunInferDataType(2, dt), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(dt, static_cast<ge::DataType>(2)); // 老版按属性值原样 cast
 }
 
 TEST_F(AscendDequantInfershapeTest, InfershapePassThroughIgnoresDeclaredYDtype)
@@ -488,4 +521,18 @@ TEST_F(AscendDequantInfershapeTest, InfershapePassThroughAllowsRank9)
     std::vector<int64_t> out;
     ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
     EXPECT_EQ(out, (std::vector<int64_t>{1, 1, 1, 1, 1, 1, 1, 1, 1}));
+}
+
+// 与老版 canndev AscendDequantInferShape 一致：deq_scale 的 format 固定为 NCHW。
+TEST_F(AscendDequantInfershapeTest, InfershapeForcesScaleFormatNchw)
+{
+    InferCase c;
+    c.xShape = {2, 3};
+    c.scaleShape = {3};
+    c.dtypeAttr = 1;
+    c.yDtype = ge::DT_FLOAT16;
+    c.scaleFormat = ge::FORMAT_ND;
+    ge::Format scaleFormat = ge::FORMAT_NHWC;
+    ASSERT_EQ(RunInferShapeAndGetScaleFormat(c, scaleFormat), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(scaleFormat, ge::FORMAT_NCHW);
 }
