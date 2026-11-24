@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -177,6 +178,30 @@ static aclnnStatus CheckShape(const GemmSyrkParams& params)
     if (m < 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the m-axis of a must not be a negative number.");
         return ACLNN_ERR_PARAM_INVALID;
+    }
+    // 资料 §约束说明：m、k 各维度及多维 batch 乘积的取值范围为 [0, 2147483647]。
+    // 这段上界此前只在 tiling 里判，失败会被映射成 561000（内部错误）；此处前置校验，
+    // 让越界参数返回 161002。
+    const int64_t k = params.transposeX ? aShape.GetDim(aDimNum - MIN_DIM_NUM) : aShape.GetDim(aDimNum - 1);
+    const int64_t dimLimit = std::numeric_limits<int32_t>::max();
+    if (k < 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-axis of a must not be a negative number, got %ld.", k);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (m > dimLimit || k > dimLimit) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the m and k axes must be within [0, %ld], got m %ld, k %ld.", dimLimit, m, k);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    int64_t batchProduct = 1;
+    for (int64_t i = 0; i + MIN_DIM_NUM < aDimNum; ++i) {
+        const int64_t batchDim = aShape.GetDim(i);
+        if (batchDim < 0 || batchDim > dimLimit || (batchDim != 0 && batchProduct > dimLimit / batchDim)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "the batch axes and their product must be within [0, %ld], batch axis %ld is %ld.", dimLimit, i,
+                    batchDim);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        batchProduct *= batchDim;
     }
     return ACLNN_SUCCESS;
 }
