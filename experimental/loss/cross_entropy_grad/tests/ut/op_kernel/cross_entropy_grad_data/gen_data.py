@@ -22,7 +22,7 @@ import numpy as np
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
+    shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list)
 
@@ -33,7 +33,6 @@ def cross_entropy_grad_golden(logits, target):
     target[i] 是第 i 行的正确类别索引
     """
     logits_f32 = logits.astype(np.float32)
-    num_classes = logits_f32.shape[-1]
 
     # stable softmax
     max_vals = np.max(logits_f32, axis=-1, keepdims=True)
@@ -57,6 +56,21 @@ def pack_as_bf16(arr_fp32):
     return bf16_u16
 
 
+def clean_generated_bin_files():
+    dtypes = ("float32", "float16", "bfloat16")
+    suffixes = (
+        "logits_t_cross_entropy_grad",
+        "target_t_cross_entropy_grad",
+        "golden_t_cross_entropy_grad",
+        "output_t_cross_entropy_grad",
+    )
+    for d_type in dtypes:
+        for suffix in suffixes:
+            file_name = f"{d_type}_{suffix}.bin"
+            if os.path.isfile(file_name):
+                os.remove(file_name)
+
+
 def gen_data_and_golden(shape_str, d_type="float32"):
     d_type_dict = {
         "float32": np.float32,
@@ -77,28 +91,24 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     if d_type == "bfloat16":
         # golden 在 float32 下计算
         golden = cross_entropy_grad_golden(tmp_logits, tmp_target)
-        pack_as_bf16(tmp_logits).tofile(
-            "bfloat16_logits_t_cross_entropy_grad.bin"
-        )
-        tmp_target.astype(np.int32).tofile(
-            "bfloat16_target_t_cross_entropy_grad.bin"
-        )
-        pack_as_bf16(golden).tofile(
-            "bfloat16_golden_t_cross_entropy_grad.bin"
-        )
+        logits_data = pack_as_bf16(tmp_logits)
+        target_data = tmp_target.astype(np.int32)
+        golden_data = pack_as_bf16(golden)
     else:
         tmp_logits = tmp_logits.astype(np_type)
         golden = cross_entropy_grad_golden(tmp_logits, tmp_target)
+        logits_data = tmp_logits
+        target_data = tmp_target.astype(np.int32)
+        golden_data = golden.astype(np_type)
 
-        tmp_logits.tofile(f"{d_type}_logits_t_cross_entropy_grad.bin")
-        tmp_target.astype(np.int32).tofile(f"{d_type}_target_t_cross_entropy_grad.bin")
-        golden.astype(np_type).tofile(f"{d_type}_golden_t_cross_entropy_grad.bin")
+    clean_generated_bin_files()
+    logits_data.tofile(f"{d_type}_logits_t_cross_entropy_grad.bin")
+    target_data.tofile(f"{d_type}_target_t_cross_entropy_grad.bin")
+    golden_data.tofile(f"{d_type}_golden_t_cross_entropy_grad.bin")
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         print("Usage: gen_data.py <shape_str> <d_type>")
         exit(1)
-    # 清理旧 bin 文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])
