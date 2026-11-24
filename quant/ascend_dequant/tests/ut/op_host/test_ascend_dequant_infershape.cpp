@@ -384,9 +384,10 @@ TEST_F(AscendDequantInfershapeTest, InfershapePassThroughAllowsOutOfRangeDtypeAt
     ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
     EXPECT_EQ(out, (std::vector<int64_t>{2, 3}));
 
-    // dtype 推导仍校验属性值域
+    // 与老版一致：attr dtype 不做值域校验，直接映射为输出 dtype
     ge::DataType dt = ge::DT_UNDEFINED;
-    EXPECT_EQ(RunInferDataType(2, dt), ge::GRAPH_FAILED);
+    ASSERT_EQ(RunInferDataType(2, dt), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(dt, static_cast<ge::DataType>(2)); // 老版按属性值原样 cast
 }
 
 TEST_F(AscendDequantInfershapeTest, InfershapePassThroughIgnoresDeclaredYDtype)
