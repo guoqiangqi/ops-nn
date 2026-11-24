@@ -127,6 +127,11 @@ public:
     __aicore__ inline void CopyInB1(const AscendC::GlobalTensor<B_T>& rotGlobal,
                                     const AscendC::LocalTensor<B_T>& bl1Local, uint64_t curNL1, uint64_t curKL1)
     {
+        if constexpr (BType::format == CubeFormat::NZ) {
+            // GM数据已是Nz分形布局，与L1目标布局一致，直接连续搬移即可
+            AscendC::DataCopy(bl1Local, rotGlobal, static_cast<uint32_t>(curNL1 * curKL1));
+            return;
+        }
         AscendC::Nd2NzParams nd2nzParams;
         nd2nzParams.ndNum = 1;
         uint64_t nDim = curKL1;
