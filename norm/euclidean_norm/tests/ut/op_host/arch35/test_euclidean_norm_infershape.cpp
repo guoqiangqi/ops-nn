@@ -16,6 +16,8 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tensor.h"
+#include "infer_shape_context_faker.h"
+#include "infer_shaperange_context_faker.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 
@@ -455,4 +457,311 @@ TEST_F(EuclideanNormInfershape, infershape_unknown_dim_high_alternation_skips_ga
     EXPECT_EQ(out->GetDim(2), -1);
     EXPECT_EQ(out->GetDim(3), -1);
     EXPECT_EQ(out->GetDim(4), -1);
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// issue #2 看护：axes 值编译期不可得（tensor 无数据，如经 Unique/GatherNd 运行时产生）
+// 时按 axes shape 细化输出 rank。axes 槽位仅给 shape 不给数据（faker StorageShape
+// 重载不挂 data → GetData 返回 nullptr）。
+// ────────────────────────────────────────────────────────────────────────────
+
+// 用例 11（issue #2 直接复现）：axes 为非常量标量（shape 标量、值运行时产生）
+//   x=(4,64) 静态 → 恰好归约一维 → 输出 rank 1、未知维 -1（修复前输出 [-2]）
+TEST_F(EuclideanNormInfershape, infershape_axes_value_unknown_scalar_shape)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape xShape = {{4, 64}, {4, 64}};
+    gert::StorageShape axesShape = {{}, {}}; // 标量（rank 0），无数据
+    gert::StorageShape outShape;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes(std::vector<gert::StorageShape*>{&xShape, &axesShape})
+                      .OutputShapes({&outShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_NE(out, nullptr);
+    EXPECT_EQ(out->GetDimNum(), 1U);
+    EXPECT_EQ(out->GetDim(0), -1);
+}
+
+// 用例 12：axes 为非常量定长向量（shape [2] 已知、值未知）
+//   x=(2,3,4)（rank 3）→ 归约 2 维 → 输出 rank 1、未知维（-1）
+TEST_F(EuclideanNormInfershape, infershape_axes_value_unknown_known_len_vector)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape xShape = {{2, 3, 4}, {2, 3, 4}};
+    gert::StorageShape axesShape = {{2}, {2}}; // 定长 [2]，无数据
+    gert::StorageShape outShape;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes(std::vector<gert::StorageShape*>{&xShape, &axesShape})
+                      .OutputShapes({&outShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_NE(out, nullptr);
+    EXPECT_EQ(out->GetDimNum(), 1U);
+    EXPECT_EQ(out->GetDim(0), -1);
+}
+
+// 用例 13（04~06 回归）：axes 为非常量不定长向量（shape [-1]）
+//   归约维数运行时才定 → 输出仍标 unknown rank [-2]，行为不变
+TEST_F(EuclideanNormInfershape, infershape_axes_value_unknown_dynamic_len_vector)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape xShape = {{4, 64}, {4, 64}};
+    gert::StorageShape axesShape = {{-1}, {-1}}; // 不定长向量，无数据
+    gert::StorageShape outShape;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes(std::vector<gert::StorageShape*>{&xShape, &axesShape})
+                      .OutputShapes({&outShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_NE(out, nullptr);
+    EXPECT_EQ(out->GetDimNum(), 1U);
+    EXPECT_EQ(out->GetDim(0), -2);
+}
+
+// 用例 14：非常量标量 axes + keep_dims=true → 输出 rank = rank(x)，未知维置 -1
+TEST_F(EuclideanNormInfershape, infershape_axes_value_unknown_scalar_shape_keepdims_true)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape xShape = {{4, 64}, {4, 64}};
+    gert::StorageShape axesShape = {{}, {}};
+    gert::StorageShape outShape;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes(std::vector<gert::StorageShape*>{&xShape, &axesShape})
+                      .OutputShapes({&outShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_NE(out, nullptr);
+    EXPECT_EQ(out->GetDimNum(), 2U);
+    EXPECT_EQ(out->GetDim(0), -1);
+    EXPECT_EQ(out->GetDim(1), -1);
+}
+
+// 用例 15：非常量 axes 元素数 > rank(x) → 输入必非法（互异轴鸽笼原理）
+//   → 回退 unknown rank，运行时 tiling 门兜底报错
+TEST_F(EuclideanNormInfershape, infershape_axes_value_unknown_n_exceeds_xrank)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape xShape = {{2, 2}, {2, 2}};
+    gert::StorageShape axesShape = {{3}, {3}}; // [3] > rank(x)=2
+    gert::StorageShape outShape;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes(std::vector<gert::StorageShape*>{&xShape, &axesShape})
+                      .OutputShapes({&outShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_NE(out, nullptr);
+    EXPECT_EQ(out->GetDimNum(), 1U);
+    EXPECT_EQ(out->GetDim(0), -2);
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// issue #2 看护：输出 shape range 推理（InferShapeRange）。axes 值不可得时按
+// axes shape range 细化；注：range faker 无法注入带数据的 tensor range，"值可得
+// 则不细化"分支由真实 GE 下 const axes 行为看护（shape 侧既有用例覆盖值路径）。
+// ────────────────────────────────────────────────────────────────────────────
+class EuclideanNormInfershapeRange : public testing::Test {};
+
+// 用例 R1（issue #2 直接复现）：x=(2,2) 静态 + 非常量标量 axes + keep_dims=false
+//   → 输出 rank 1，range [2,2]（候选源维 = x 的 dim0/dim1，均为 2）
+TEST_F(EuclideanNormInfershapeRange, range_scalar_axes_static_x)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm"), nullptr);
+    auto inferShapeRangeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape_range;
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+
+    gert::Shape xMin = {2, 2};
+    gert::Shape xMax = {2, 2};
+    gert::Shape axesMin; // 标量（rank 0）
+    gert::Shape axesMax;
+    gert::Shape outMin;
+    gert::Shape outMax;
+    gert::Range<gert::Shape> xRange(&xMin, &xMax);
+    gert::Range<gert::Shape> axesRange(&axesMin, &axesMax);
+    gert::Range<gert::Shape> outRange(&outMin, &outMax);
+
+    auto holder = gert::InferShapeRangeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapeRanges({&xRange, &axesRange})
+                      .OutputShapeRanges({&outRange})
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0);
+    ASSERT_NE(out, nullptr);
+    ASSERT_NE(out->GetMin(), nullptr);
+    ASSERT_NE(out->GetMax(), nullptr);
+    EXPECT_EQ(out->GetMin()->GetDimNum(), 1U);
+    EXPECT_EQ(out->GetMin()->GetDim(0), 2);
+    EXPECT_EQ(out->GetMax()->GetDimNum(), 1U);
+    EXPECT_EQ(out->GetMax()->GetDim(0), 2);
+}
+
+// 用例 R2：x=(3,4,5) 静态 + 非常量定长 [2] axes + keep_dims=false
+//   → 输出 rank 1，range [3,5]（唯一输出维可来自 x 任意一维）
+TEST_F(EuclideanNormInfershapeRange, range_known_len_vector_axes_static_x)
+{
+    auto inferShapeRangeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape_range;
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+
+    gert::Shape xMin = {3, 4, 5};
+    gert::Shape xMax = {3, 4, 5};
+    gert::Shape axesMin = {2};
+    gert::Shape axesMax = {2};
+    gert::Shape outMin;
+    gert::Shape outMax;
+    gert::Range<gert::Shape> xRange(&xMin, &xMax);
+    gert::Range<gert::Shape> axesRange(&axesMin, &axesMax);
+    gert::Range<gert::Shape> outRange(&outMin, &outMax);
+
+    auto holder = gert::InferShapeRangeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapeRanges({&xRange, &axesRange})
+                      .OutputShapeRanges({&outRange})
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0);
+    ASSERT_NE(out, nullptr);
+    ASSERT_NE(out->GetMin(), nullptr);
+    ASSERT_NE(out->GetMax(), nullptr);
+    EXPECT_EQ(out->GetMin()->GetDimNum(), 1U);
+    EXPECT_EQ(out->GetMin()->GetDim(0), 3);
+    EXPECT_EQ(out->GetMax()->GetDimNum(), 1U);
+    EXPECT_EQ(out->GetMax()->GetDim(0), 5);
+}
+
+// 用例 R3：x=(2,3) 静态 + 非常量标量 axes + keep_dims=true
+//   → 输出 rank = rank(x)，每维可能是被保留的归约维(=1)或原维 → [1,2]、[1,3]
+TEST_F(EuclideanNormInfershapeRange, range_scalar_axes_static_x_keepdims_true)
+{
+    auto inferShapeRangeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape_range;
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+
+    gert::Shape xMin = {2, 3};
+    gert::Shape xMax = {2, 3};
+    gert::Shape axesMin;
+    gert::Shape axesMax;
+    gert::Shape outMin;
+    gert::Shape outMax;
+    gert::Range<gert::Shape> xRange(&xMin, &xMax);
+    gert::Range<gert::Shape> axesRange(&axesMin, &axesMax);
+    gert::Range<gert::Shape> outRange(&outMin, &outMax);
+
+    auto holder = gert::InferShapeRangeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapeRanges({&xRange, &axesRange})
+                      .OutputShapeRanges({&outRange})
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0);
+    ASSERT_NE(out, nullptr);
+    ASSERT_NE(out->GetMin(), nullptr);
+    ASSERT_NE(out->GetMax(), nullptr);
+    EXPECT_EQ(out->GetMin()->GetDimNum(), 2U);
+    EXPECT_EQ(out->GetMin()->GetDim(0), 1);
+    EXPECT_EQ(out->GetMin()->GetDim(1), 1);
+    EXPECT_EQ(out->GetMax()->GetDimNum(), 2U);
+    EXPECT_EQ(out->GetMax()->GetDim(0), 2);
+    EXPECT_EQ(out->GetMax()->GetDim(1), 3);
+}
+
+// 用例 R4：axes 为非常量不定长向量（range [1]~[3]，n_min≠n_max）
+//   → 归约维数不可知，输出 range 不细化（保持默认 rank 0，行为同修复前）
+TEST_F(EuclideanNormInfershapeRange, range_dynamic_len_vector_axes_untouched)
+{
+    auto inferShapeRangeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->infer_shape_range;
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+
+    gert::Shape xMin = {4, 64};
+    gert::Shape xMax = {4, 64};
+    gert::Shape axesMin = {1};
+    gert::Shape axesMax = {3};
+    gert::Shape outMin;
+    gert::Shape outMax;
+    gert::Range<gert::Shape> xRange(&xMin, &xMax);
+    gert::Range<gert::Shape> axesRange(&axesMin, &axesMax);
+    gert::Range<gert::Shape> outRange(&outMin, &outMax);
+
+    auto holder = gert::InferShapeRangeContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapeRanges({&xRange, &axesRange})
+                      .OutputShapeRanges({&outRange})
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .Build();
+
+    EXPECT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
+    auto* out = holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0);
+    ASSERT_NE(out, nullptr);
+    ASSERT_NE(out->GetMin(), nullptr);
+    ASSERT_NE(out->GetMax(), nullptr);
+    EXPECT_EQ(out->GetMin()->GetDimNum(), 0U);
+    EXPECT_EQ(out->GetMax()->GetDimNum(), 0U);
 }
