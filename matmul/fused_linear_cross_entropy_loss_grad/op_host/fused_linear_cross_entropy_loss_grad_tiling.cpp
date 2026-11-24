@@ -30,9 +30,19 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint64_t ubByteSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubByteSize);
-    auto inputShape = context->GetInputShape(INDEX_1)->GetOriginShape();
-    auto softmaxShape = context->GetOptionalInputTensor(INDEX_7)->GetOriginShape();
-    auto inputDtype = context->GetInputTensor(INDEX_1)->GetDataType();
+    auto inputShapePtr = context->GetInputShape(INDEX_1);
+    auto softmaxShapePtr = context->GetOptionalInputShape(INDEX_7);
+    auto targetMaskShapePtr = context->GetInputShape(INDEX_3);
+    auto inputDescPtr = context->GetInputDesc(INDEX_1);
+    OP_CHECK_IF(inputShapePtr == nullptr || softmaxShapePtr == nullptr || targetMaskShapePtr == nullptr ||
+                    inputDescPtr == nullptr,
+                Ops::NN::ReportMatmulTilingError(
+                    context->GetNodeName(),
+                    "[FusedLinearCrossEntropyLossGrad] Failed to get required input shape or input desc."),
+                return ge::GRAPH_FAILED);
+    auto inputShape = inputShapePtr->GetOriginShape();
+    auto softmaxShape = softmaxShapePtr->GetOriginShape();
+    auto inputDtype = inputDescPtr->GetDataType();
 
     // all val def
     uint32_t aicNum; // aic核心数
@@ -175,7 +185,7 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     btLastCore = BT %
                  btPerCore; // 最后一个核心的任务数。如果BT_LAST_CORE为0，则无跑而未满核心，可作为LAST_CORE是否启动条件
     btLastCoreId = BT / btPerCore; // 满载核心数，即LAST_CORE的ID
-    targetMaskSize = context->GetInputTensor(INDEX_3)->GetShapeSize();
+    targetMaskSize = static_cast<uint64_t>(targetMaskShapePtr->GetOriginShape().GetShapeSize());
     uint64_t V32BAlignedBlockCnt = (VByteSize - 1U) / SIZE_32 + 1U; // 每行32B对齐的元素数量，用于推测搬入参数
     V64BAlignedSize = ((VByteSize - 1U) / SIZE_64 + 1U) * (SIZE_64 / IN_BYTE_SIZE); // 每行64B对齐的元素数量
     uint64_t VOut512BAlignedByteSize = ((VOutByteSize - 1U) / SIZE_512 + 1U) * SIZE_512; // 每行输出512B对齐的字节大小
@@ -310,13 +320,19 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
                         context->GetNodeName(), "Failed to set ScheduleMode, ret=" + std::to_string(scheduleStatus)),
                     return ge::GRAPH_FAILED);
     }
-    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+    auto rawTilingData = context->GetRawTilingData();
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_IF(rawTilingData == nullptr || currentWorkspace == nullptr,
+                Ops::NN::ReportMatmulTilingError(
+                    context->GetNodeName(),
+                    "[FusedLinearCrossEntropyLossGrad] Failed to get raw tiling data or workspace sizes."),
+                return ge::GRAPH_FAILED);
+    tiling.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
+    rawTilingData->SetDataSize(tiling.GetDataSize());
     context->SetTilingKey(HIGH_PERF_KEY);
     // 设置workspace大小
     size_t userWorkspaceByteSize = userWorkspaceSize * OUT_BYTE_SIZE;
     size_t sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = userWorkspaceByteSize + sysWorkspaceByteSize;
 
     return ge::GRAPH_SUCCESS;
@@ -372,9 +388,9 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
 {
     FusedLinearCrossEntropyLossGradMemFriendlyTilingData tiling;
     // 场景检查
-    auto logitsMax = context->GetInputTensor(INDEX_5);
-    auto sumExpLogits = context->GetInputTensor(INDEX_6);
-    if (logitsMax == nullptr or sumExpLogits == nullptr) {
+    auto logitsMaxShape = context->GetOptionalInputShape(INDEX_5);
+    auto sumExpLogitsShape = context->GetOptionalInputShape(INDEX_6);
+    if (logitsMaxShape == nullptr || sumExpLogitsShape == nullptr) {
         Ops::NN::ReportMatmulParamError(context->GetNodeName(),
                                         "logitsMax or sumExpLogits can not be nullptr when softmax is nullptr.");
         return ge::GRAPH_FAILED;
@@ -388,14 +404,24 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
         aicNum = 1U;
     }
     uint32_t aivNum = aicNum * SIZE_2;
-    auto gradShape = context->GetInputShape(INDEX_0)->GetOriginShape();
-    auto weightShape = context->GetInputShape(INDEX_2)->GetOriginShape();
-    auto inputDtype = context->GetInputTensor(INDEX_1)->GetDataType();
+    auto gradShapePtr = context->GetInputShape(INDEX_0);
+    auto weightShapePtr = context->GetInputShape(INDEX_2);
+    auto targetMaskShapePtr = context->GetInputShape(INDEX_3);
+    auto inputDescPtr = context->GetInputDesc(INDEX_1);
+    OP_CHECK_IF(gradShapePtr == nullptr || weightShapePtr == nullptr || targetMaskShapePtr == nullptr ||
+                    inputDescPtr == nullptr,
+                Ops::NN::ReportMatmulTilingError(
+                    context->GetNodeName(),
+                    "[FusedLinearCrossEntropyLossGrad] Failed to get required input shape or input desc."),
+                return ge::GRAPH_FAILED);
+    auto gradShape = gradShapePtr->GetOriginShape();
+    auto weightShape = weightShapePtr->GetOriginShape();
+    auto inputDtype = inputDescPtr->GetDataType();
     uint32_t BT = static_cast<uint32_t>(gradShape[0]);
     uint32_t V = static_cast<uint32_t>(weightShape[0]);
     uint32_t H = static_cast<uint32_t>(weightShape[1]);
     uint32_t targetMaskSize = static_cast<uint32_t>(
-        context->GetInputTensor(INDEX_3)->GetShapeSize()); // target_mask的形式长度
+        targetMaskShapePtr->GetOriginShape().GetShapeSize()); // target_mask的形式长度
 
     // 数据准备
     uint32_t baseBT = SIZE_128;
@@ -604,8 +630,13 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
                         context->GetNodeName(), "Failed to set ScheduleMode, ret=" + std::to_string(scheduleStatus)),
                     return ge::GRAPH_FAILED);
     }
-    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+    auto rawTilingData = context->GetRawTilingData();
+    OP_CHECK_IF(rawTilingData == nullptr,
+                Ops::NN::ReportMatmulTilingError(context->GetNodeName(),
+                                                 "[FusedLinearCrossEntropyLossGrad] Failed to get raw tiling data."),
+                return ge::GRAPH_FAILED);
+    tiling.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
+    rawTilingData->SetDataSize(tiling.GetDataSize());
     context->SetTilingKey(MEM_FRIENDLY_KEY);
     // 设置workspace大小
     size_t userWorkspaceByteSize = 0;
@@ -616,6 +647,10 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     userWorkspaceByteSize += static_cast<uint64_t>(V) * H * IN_BYTE_SIZE;
     size_t sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_IF(currentWorkspace == nullptr,
+                Ops::NN::ReportMatmulTilingError(context->GetNodeName(),
+                                                 "[FusedLinearCrossEntropyLossGrad] Failed to get workspace sizes."),
+                return ge::GRAPH_FAILED);
     currentWorkspace[0] = userWorkspaceByteSize + sysWorkspaceByteSize;
     OP_LOGD(context->GetNodeName(), "[FusedLinearCrossEntropyLossGrad] userWorkspaceByteSize=%lld totalWorkspace=%lld.",
             userWorkspaceByteSize, currentWorkspace[0]);
@@ -626,8 +661,8 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
 static ge::graphStatus FusedLinearCrossEntropyLossGradTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Entering FusedLinearCrossEntropyLossGradTilingFunc.");
-    auto softmax = context->GetOptionalInputTensor(INDEX_7);
-    if (softmax == nullptr) {
+    auto softmaxShape = context->GetOptionalInputShape(INDEX_7);
+    if (softmaxShape == nullptr) {
         OP_LOGD(context->GetNodeName(), "Entering MemFriendlyTilingFunc.");
         return MemFriendlyTilingFunc(context);
     } else {
