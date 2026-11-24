@@ -26,9 +26,7 @@ namespace ge {
  *@brief Computes morphological dilation 2D.
  *@par Inputs:
  *Two inputs, including:
- * @li x: A 4D Tensor (NHWC or NCHW). Must be float16. Dtype declared as real number types
- *(f16/f32/f64/i32/i64/u8/i16/i8/u16); only float16 is actually enabled (dtype is declared in op def and further checked
- *in tiling).
+ * @li x: A 4D Tensor (NHWC or NCHW). Must be float16 (declared in op def and further checked in tiling).
  * @li filter: A 3D Tensor (fH, fW, C). Must be the same type as x (float16).
  *@par Outputs:
  *y: A 4D Tensor (NHWC or NCHW). Must be the same type as x (float16).
