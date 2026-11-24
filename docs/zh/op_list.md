@@ -5991,16 +5991,6 @@
     </tr>
     <tr>
     <td>optim</td>
-    <td><a href="../../optim/inplace_apply_proximal_gradient_descent/README.md">inplace_apply_proximal_gradient_descent</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>执行带L1/L2正则的近端梯度下降单步更新，显式输出更新后的var_out；本仓提供Ascend950的GE图模式实现，对齐TensorFlow近端梯度下降更新语义。</td>
-  </tr>
-  <tr>
-    <td>optim</td>
     <td><a href="../../optim/sparse_apply_adadelta/README.md">sparse_apply_adadelta</a></td>
     <td>✓</td>
     <td>✓</td>
