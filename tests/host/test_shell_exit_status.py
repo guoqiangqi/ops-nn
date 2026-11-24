@@ -19,22 +19,18 @@ REPO = Path(__file__).resolve().parents[2]
 BASH = shutil.which("bash")
 
 
-def write_script(path, text):
-    with path.open("w", encoding="utf-8", newline="\n") as stream:
-        stream.write(text)
-
-
 @pytest.mark.parametrize("exit_code", [0, 1, 2, 42, 127])
 def test_installer_preserves_command_exit_status(tmp_path, exit_code):
     source = (REPO / "install_deps.sh").read_text(encoding="utf-8")
     function = re.search(r"(?ms)^run_command\(\) \{\n.*?^\}", source)
     assert function is not None
     script = tmp_path / "installer-command.sh"
-    write_script(
-        script,
+    script.write_text(
         "set -euo pipefail\n"
         + function.group()
         + '\nrun_command "$@"\nprintf "INSTALL_CONTINUED\\n"\n',
+        encoding="utf-8",
+        newline="\n",
     )
     result = subprocess.run(
         [
@@ -67,16 +63,18 @@ def test_kernel_ut_preserves_status_through_tee(tmp_path, exit_code):
     assert branch is not None
     checker = tmp_path / "scripts/ci/check_kernel_ut.sh"
     checker.parent.mkdir(parents=True)
-    write_script(
-        checker,
+    checker.write_text(
         f'printf "kernel UT output\\n"\nexit {exit_code}\n',
+        encoding="utf-8",
+        newline="\n",
     )
     script = tmp_path / "kernel-ut.sh"
-    write_script(
-        script,
+    script.write_text(
         "set +e\nrepo_name=ops-nn\n"
         + branch.group(1)
         + '\nprintf "UT_STATUS=%s\\n" "$ret"\n',
+        encoding="utf-8",
+        newline="\n",
     )
     result = subprocess.run(
         [BASH, script.as_posix()],
