@@ -105,10 +105,10 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建minVal aclScalar
     minVal = aclCreateScalar(&minValue, aclDataType::ACL_FLOAT);
-    CHECK_RET(minVal != nullptr, LOG_PRINT("aclCreateScalar failed.\n"); return -1);
+    CHECK_RET(minVal != nullptr, return ret);
     // 创建maxVal aclScalar
     maxVal = aclCreateScalar(&maxValue, aclDataType::ACL_FLOAT);
-    CHECK_RET(maxVal != nullptr, LOG_PRINT("aclCreateScalar failed.\n"); return -1);
+    CHECK_RET(maxVal != nullptr, return ret);
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
