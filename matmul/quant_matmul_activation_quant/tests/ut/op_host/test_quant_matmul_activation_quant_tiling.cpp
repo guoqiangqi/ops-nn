@@ -324,23 +324,28 @@ TEST(QuantMatmulActivationQuantTailSplit, SwiGluAFullLoadKeepsTailRoundUnsplit)
     ResetQuantBatchMatmulV3InputParams();
 }
 
+static auto MakeArch92TilingContext(QuantBatchMatmulV3CompileInfo& compileInfo, fe::PlatFormInfos& platformInfo,
+                                    gert::TilingData* rawTiling)
+{
+    // The tiling constructor clears the output buffer. Only placeholder tensors are needed to build the context.
+    return gert::TilingContextFaker()
+        .SetOpType("QuantMatmulActivationQuant")
+        .NodeIoNum(1, 1)
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(&platformInfo)
+        .TilingData(rawTiling)
+        .Build();
+}
+
 TEST(QuantMatmulActivationQuantTailSplit, Arch92ClearsUnsafeNResplit)
 {
     auto rawTiling = gert::TilingData::CreateCap(sizeof(QMMAQ::QMMAQArch92TilingData));
     ASSERT_NE(rawTiling, nullptr);
     QuantBatchMatmulV3CompileInfo compileInfo{};
     fe::PlatFormInfos platformInfo;
-
-    // The tiling constructor clears the output buffer. Only placeholder tensors are needed to build the context.
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType("QuantMatmulActivationQuant")
-                      .NodeIoNum(1, 1)
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .CompileInfo(&compileInfo)
-                      .PlatformInfo(&platformInfo)
-                      .TilingData(rawTiling.get())
-                      .Build();
+    auto holder = MakeArch92TilingContext(compileInfo, platformInfo, rawTiling.get());
     auto* context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(context, nullptr);
 
@@ -359,6 +364,47 @@ TEST(QuantMatmulActivationQuantTailSplit, Arch92ClearsUnsafeNResplit)
 
         EXPECT_EQ(tiling.adaptiveWin_.nTailTile, 1UL);
         EXPECT_EQ(tiling.adaptiveWin_.mTailTile, 1UL);
+    }
+}
+
+TEST(QuantMatmulActivationQuantTilingData, Dav9201SigmoidChecksFinalTileDimensions)
+{
+    auto rawTiling = gert::TilingData::CreateCap(sizeof(QMMAQ::QMMAQArch92TilingData));
+    ASSERT_NE(rawTiling, nullptr);
+    QuantBatchMatmulV3CompileInfo compileInfo{};
+    fe::PlatFormInfos platformInfo;
+    auto holder = MakeArch92TilingContext(compileInfo, platformInfo, rawTiling.get());
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+
+    QuantMatmulActivationQuantMXBasicAPITiling tiling(context);
+    tiling.compileInfo_.npuArch = Ops::Base::DAV_9201;
+    tiling.inputParams_.opName = "QuantMatmulActivationQuant";
+    tiling.activationType_ = QMMAQ::ActivationAlg::SIGMOID;
+    tiling.tilingData_.activationType = tiling.activationType_;
+
+    struct TileCase {
+        uint16_t baseM;
+        uint16_t baseN;
+        uint16_t nTailTile;
+        ge::graphStatus expected;
+    };
+    const TileCase cases[] = {
+        {128, 256, 1, ge::GRAPH_SUCCESS},
+        {128, 64, 1, ge::GRAPH_SUCCESS},
+        {129, 256, 1, ge::GRAPH_FAILED},
+        {128, 320, 1, ge::GRAPH_FAILED},
+        {128, 96, 1, ge::GRAPH_FAILED},
+        {128, 64, 2, ge::GRAPH_FAILED},
+        {0, 64, 1, ge::GRAPH_FAILED},
+        {128, 0, 1, ge::GRAPH_FAILED},
+    };
+    for (const auto& test : cases) {
+        tiling.tilingData_.baseM = test.baseM;
+        tiling.tilingData_.baseN = test.baseN;
+        tiling.tilingData_.nTailTile = test.nTailTile;
+        EXPECT_EQ(tiling.ValidateTilingData(), test.expected)
+            << "baseM=" << test.baseM << ", baseN=" << test.baseN << ", nTailTile=" << test.nTailTile;
     }
 }
 
@@ -611,6 +657,9 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
                 EXPECT_LE(batchData->baseM, QMMAQ::ARCH92_MAX_TILE_ROWS);
                 EXPECT_LE(batchData->baseN, QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS);
                 EXPECT_LE(batchData->baseK, QMMAQ::ARCH92_MAX_TILE_BASE_K);
+                if (compileInfo.npuArch == Ops::Base::DAV_9201 && param.activationType == "sigmoid") {
+                    EXPECT_EQ(batchData->baseN % 64U, 0U);
+                }
                 EXPECT_EQ(batchData->mTailTile, 1U);
                 EXPECT_EQ(batchData->nTailTile, 1U);
                 EXPECT_EQ(batchData->mBaseTailSplitCnt, 1U);

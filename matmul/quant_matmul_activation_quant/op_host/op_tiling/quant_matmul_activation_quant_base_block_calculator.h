@@ -21,14 +21,14 @@ namespace optiling {
 class QuantBaseBlockCalculator : public BaseBlockCalculator {
 public:
     QuantBaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
-                             uint64_t batchCoreCnt = 1UL, bool isSwiglu = false);
+                             uint64_t batchCoreCnt, uint64_t minBaseNAlign);
     ~QuantBaseBlockCalculator() override = default;
 
 protected:
     uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const override;
 
 private:
-    bool isSwiglu_;
+    uint64_t minBaseNAlign_;
 };
 
 } // namespace optiling

@@ -160,7 +160,7 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::UpdateTilingData()
 ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData() const
 {
     const bool isSwiglu = tilingData_.activationType == QMMAQ::ActivationAlg::SWIGLU;
-    const uint64_t baseNAlign = isSwiglu ? SWIGLU_BASEN_ALIGN : MX_BASEN_ALIGN;
+    const uint64_t baseNAlign = GetMinBaseNAlignSize();
     OP_TILING_CHECK(
         tilingData_.baseN % baseNAlign != 0,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "baseN", std::to_string(tilingData_.baseN).c_str(),
@@ -168,13 +168,27 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
                                               "baseN should be aligned to the required vector/MMAD boundary."),
         return ge::GRAPH_FAILED);
 
+    if (compileInfo_.npuArch == Ops::Base::DAV_9201 && tilingData_.activationType == QMMAQ::ActivationAlg::SIGMOID) {
+        const uint64_t baseM = tilingData_.baseM;
+        const uint64_t paddedBaseN = ops::CeilAlign(static_cast<uint64_t>(tilingData_.baseN), baseNAlign);
+        // The sigmoid epilogue lays out its UB buffers for at most 128 rows by 256 padded columns.
+        OP_TILING_CHECK(
+            baseM == 0UL || baseM > QMMAQ::ARCH92_MAX_TILE_ROWS || paddedBaseN == 0UL ||
+                paddedBaseN > QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS,
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                inputParams_.opName, "baseM and padded baseN",
+                (std::to_string(baseM) + ", " + std::to_string(paddedBaseN)).c_str(),
+                "The tile exceeds the fixed SigmoidMul UB layout or has an empty dimension."),
+            return ge::GRAPH_FAILED);
+    }
+
     if (!isSwiglu && tilingData_.nTailTile != 0U) {
         const uint64_t ceilDiv = ops::CeilDiv(static_cast<uint64_t>(tilingData_.baseN),
                                               static_cast<uint64_t>(tilingData_.nTailTile));
-        OP_TILING_CHECK(ceilDiv % MX_BASEN_ALIGN != 0,
+        OP_TILING_CHECK(ceilDiv % baseNAlign != 0,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "CeilDiv(baseN, nTailTile)",
                                                               std::to_string(ceilDiv).c_str(),
-                                                              "CeilDiv(baseN, nTailTile) should be aligned to 32."),
+                                                              "Tail split should align to the required N boundary."),
                         return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;

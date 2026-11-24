@@ -34,6 +34,12 @@ class QuantMatmulActivationMxQuantArch92 {
     static constexpr int64_t ACTIVATION_BRANCHES = IS_SWIGLU ? 2 : 1;
     static constexpr int64_t MX_GROUP_SIZE = 32;
     static constexpr int64_t MX_SCALE_PAIR_ELEMENTS = 2 * MX_GROUP_SIZE;
+#if __NPU_ARCH__ == 9201
+    static constexpr int64_t SIGMOID_N_ALIGN = DAV9201_SIGMOID_N_ALIGN;
+#else
+    static constexpr int64_t SIGMOID_N_ALIGN = MX_GROUP_SIZE;
+#endif
+    static constexpr int64_t UB_N_ALIGN = IS_SIGMOID_MUL ? SIGMOID_N_ALIGN : MX_GROUP_SIZE;
     static constexpr uint32_t FP32_INPUT_ELEMENTS = ARCH92_MAX_TILE_ROWS * ARCH92_MAX_CUBE_TILE_COLUMNS;
 
     using NdA = typename AscendC::Conditional<TransA, CmctGemm::layout::ColumnMajor, CmctGemm::layout::RowMajor>::type;
@@ -52,7 +58,11 @@ class QuantMatmulActivationMxQuantArch92 {
     using Gelu = Epilogue::BlockEpilogueGeluMxQuant<OutType, float>;
     using Silu = Epilogue::BlockEpilogueSwishMxQuant<OutType, float>;
     using SwiGlu = Epilogue::BlockEpilogueSwigluMxQuant<OutType, float, AscendC::fp8_e8m0_t>;
+#if __NPU_ARCH__ == 9201
+    using SigmoidMul = Epilogue::BlockEpilogueSigmoidMulMxQuant<OutType, float, bfloat16_t, SIGMOID_N_ALIGN>;
+#else
     using SigmoidMul = Epilogue::BlockEpilogueSigmoidMulMxQuant<OutType, float>;
+#endif
     using SiluOrSwiGlu = typename AscendC::Conditional<IS_SWIGLU, SwiGlu, Silu>::type;
     using NonGelu = typename AscendC::Conditional<IS_SIGMOID_MUL, SigmoidMul, SiluOrSwiGlu>::type;
     using BlockEpilogue = typename AscendC::Conditional<Activation == TPL_EPILOGUE_GELU, Gelu, NonGelu>::type;
@@ -135,7 +145,7 @@ private:
                                                                    FORMAT_B>(coord);
                 const int64_t columns = CmctGemm::Get<1>(tile);
                 const auto rowStride = static_cast<uint32_t>(IS_SWIGLU ? 2 * columns :
-                                                                         CmctGemm::CeilAlign(columns, MX_GROUP_SIZE));
+                                                                         CmctGemm::CeilAlign(columns, UB_N_ALIGN));
                 if (inputInUse) {
                     Sync::WaitForVector();
                 }
