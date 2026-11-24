@@ -104,6 +104,15 @@ TEST_P(L2ForeachAddcdivListTest, mixed_out_layouts_and_empty_view)
                           TensorListDesc({contiguous, transposed, strided, fused, empty}), ACLNN_SUCCESS);
 }
 
+TEST_P(L2ForeachAddcdivListTest, non_contiguous_scalars)
+{
+    // scalars 为带 offset/stride 的视图，需在 aclnn 层转连续后再进 kernel
+    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND, {2}, 1, {4});
+    ExpectWorkspaceStatus(TensorListDesc({x}), TensorListDesc({x}), TensorListDesc({x}), scalars, TensorListDesc({x}),
+                          ACLNN_SUCCESS);
+}
+
 TEST_P(L2ForeachAddcdivListTest, empty_list_is_noop)
 {
     auto x1 = MakeRawList(0);
@@ -139,6 +148,34 @@ TEST_P(L2ForeachAddcdivListTest, null_list)
 {
     uint64_t workspaceSize = 0;
     EXPECT_EQ(GetWorkspaceStatus(nullptr, nullptr, nullptr, nullptr, nullptr, &workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_P(L2ForeachAddcdivListTest, null_workspace_size)
+{
+    auto x = TensorListDesc({TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND)});
+    auto x1 = x.ToAclType();
+    auto x2 = x.ToAclType();
+    auto x3 = x.ToAclType();
+    auto out = x.ToAclType();
+    auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
+    aclOpExecutor* executor = nullptr;
+    EXPECT_EQ(aclnnForeachAddcdivListGetWorkspaceSize(x1.get(), x2.get(), x3.get(), scalars.get(), out.get(), nullptr,
+                                                      &executor),
+              ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_P(L2ForeachAddcdivListTest, null_executor)
+{
+    auto x = TensorListDesc({TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND)});
+    auto x1 = x.ToAclType();
+    auto x2 = x.ToAclType();
+    auto x3 = x.ToAclType();
+    auto out = x.ToAclType();
+    auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(aclnnForeachAddcdivListGetWorkspaceSize(x1.get(), x2.get(), x3.get(), scalars.get(), out.get(),
+                                                      &workspaceSize, nullptr),
+              ACLNN_ERR_PARAM_NULLPTR);
 }
 
 TEST_P(L2ForeachAddcdivListTest, null_element_after_valid_tensor)
@@ -223,5 +260,56 @@ TEST_P(L2ForeachAddcdivListTest, excessive_rank)
 INSTANTIATE_TEST_SUITE_P(A2A3And950, L2ForeachAddcdivListTest,
                          testing::Values(op::SocVersion::ASCEND910B, op::SocVersion::ASCEND910_93,
                                          op::SocVersion::ASCEND950));
+
+// NpuArch 与 SocVersion 的对应关系（真源：CANN platform_config/*.ini 的 NpuArch 字段）：
+// DAV_2201 -> Ascend910B/Ascend910_93, DAV_3510 -> Ascend950/Ascend350,
+// DAV_3003 -> KirinX90, DAV_3113 -> Kirin9030。
+class L2ForeachAddcdivListArchTest : public testing::TestWithParam<NpuArch> {
+protected:
+    void SetUp() override { archManager_ = std::make_unique<op::NpuArchManager>(GetParam()); }
+
+    void ExpectWorkspaceStatus(const TensorListDesc& x1, const TensorListDesc& x2, const TensorListDesc& x3,
+                               const TensorDesc& scalars, const TensorListDesc& out, aclnnStatus expected)
+    {
+        auto ut = OP_API_UT(aclnnForeachAddcdivList, INPUT(x1, x2, x3, scalars), OUTPUT(out));
+        uint64_t workspaceSize = 1;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), expected);
+    }
+
+private:
+    std::unique_ptr<op::NpuArchManager> archManager_;
+};
+
+TEST_P(L2ForeachAddcdivListArchTest, arch_dtypes_follow_mapping)
+{
+    auto f32 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto f32Scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    ExpectWorkspaceStatus(TensorListDesc({f32}), TensorListDesc({f32}), TensorListDesc({f32}), f32Scalars,
+                          TensorListDesc({f32}), ACLNN_SUCCESS);
+
+    bool kirinArch = GetParam() == NpuArch::DAV_3003 || GetParam() == NpuArch::DAV_3113;
+    auto bf16 = TensorDesc({2, 4}, ACL_BF16, ACL_FORMAT_ND);
+    auto bf16Scalars = TensorDesc({1}, ACL_BF16, ACL_FORMAT_ND);
+    ExpectWorkspaceStatus(TensorListDesc({bf16}), TensorListDesc({bf16}), TensorListDesc({bf16}), bf16Scalars,
+                          TensorListDesc({bf16}), kirinArch ? ACLNN_ERR_PARAM_INVALID : ACLNN_SUCCESS);
+}
+
+INSTANTIATE_TEST_SUITE_P(SocArchMapping, L2ForeachAddcdivListArchTest,
+                         testing::Values(NpuArch::DAV_2201, NpuArch::DAV_3510, NpuArch::DAV_3003, NpuArch::DAV_3113));
+
+TEST(L2ForeachAddcdivListArchTest, unsupported_arch_is_rejected)
+{
+    for (auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202, NpuArch::DAV_1001}) {
+        SCOPED_TRACE(static_cast<uint32_t>(arch));
+        op::NpuArchManager archManager(arch);
+        auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnForeachAddcdivList,
+                            INPUT(TensorListDesc({x}), TensorListDesc({x}), TensorListDesc({x}), scalars),
+                            OUTPUT(TensorListDesc({x})));
+        uint64_t workspaceSize = 1;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
 
 } // namespace

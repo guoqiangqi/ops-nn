@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "aclnn_foreach_addcdiv_list.h"
 #include "foreach_addcdiv_list.h"
 #include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
@@ -20,6 +21,10 @@
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
+#include <algorithm>
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
 
 using namespace op;
 
@@ -38,19 +43,43 @@ static const std::initializer_list<DataType> KIRIN_TENSOR_DTYPE_SUPPORT_LIST = {
 
 static const std::initializer_list<DataType> EMPTY_LIST = {};
 
+static std::string DtypesToString(const std::initializer_list<DataType>& dtypes)
+{
+    std::string result;
+    for (const auto& dtype : dtypes) {
+        if (!result.empty()) {
+            result += ", ";
+        }
+        result += op::ToString(dtype).GetString();
+    }
+    return result;
+}
+
+static std::string ShapeToString(const aclTensor* tensor)
+{
+    std::string result = "(";
+    const auto& shape = tensor->GetViewShape();
+    for (size_t i = 0; i < shape.GetDimNum(); i++) {
+        if (i > 0) {
+            result += ",";
+        }
+        result += std::to_string(shape.GetDim(i));
+    }
+    result += ")";
+    return result;
+}
+
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    switch (socVersion) {
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND950:
+    auto addcdivListArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    switch (addcdivListArch) {
+        case Ops::Base::DAV_2201: // Ascend910B / Ascend910_93
+        case Ops::Base::DAV_3510: // Ascend950 / Ascend350
             return TENSOR_DTYPE_SUPPORT_LIST;
-        case SocVersion::KIRINX90:
-        case SocVersion::KIRIN9030:
+        case Ops::Base::DAV_3003: // KirinX90
+        case Ops::Base::DAV_3113: // Kirin9030
             return KIRIN_TENSOR_DTYPE_SUPPORT_LIST;
         default:
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ForeachAddcdivList is not supported on the current platform.");
             return EMPTY_LIST;
     }
 }
@@ -59,10 +88,20 @@ static inline aclnnStatus CheckFormat(const aclTensorList* x1, const aclTensorLi
                                       const aclTensorList* out)
 {
     for (uint64_t i = 0; i < x1->Size(); i++) {
-        if (IsPrivateFormat((*out)[i]->GetStorageFormat()) || IsPrivateFormat((*x1)[i]->GetStorageFormat()) ||
-            IsPrivateFormat((*x2)[i]->GetStorageFormat()) || IsPrivateFormat((*x3)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
-            return ACLNN_ERR_PARAM_INVALID;
+        const aclTensor* addcdivListTensors[] = {(*out)[i], (*x1)[i], (*x2)[i], (*x3)[i]};
+        const char* addcdivListNames[] = {"out", "x1", "x2", "x3"};
+        for (size_t j = 0; j < sizeof(addcdivListTensors) / sizeof(addcdivListTensors[0]); j++) {
+            if (IsPrivateFormat(addcdivListTensors[j]->GetStorageFormat())) {
+                const std::string reason = "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.";
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ0035", (std::vector<const char*>{"param_name", "op_name", "incorrect_format", "reason"}),
+                    (std::vector<const char*>{
+                        addcdivListNames[j], "aclnnForeachAddcdivList",
+                        (std::to_string(static_cast<int>(addcdivListTensors[j]->GetStorageFormat()))).c_str(),
+                        reason.c_str()}));
+                return ACLNN_ERR_PARAM_INVALID;
+            }
         }
     }
     return ACLNN_SUCCESS;
@@ -73,21 +112,57 @@ static inline aclnnStatus CheckDtypeValid(const aclTensorList* x1, const aclTens
 {
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        const std::string reason = (("support for " +
+                                     std::string(op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString()) +
+                                     " is not implemented"));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
+                                  (std::vector<const char*>{"ForeachAddcdivList", "AiCore", reason.c_str()}));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    auto selfDtype = (*x1)[0]->GetDataType();
-    OP_CHECK_DTYPE_NOT_SUPPORT((*x1)[0], dtypeSupportList, return ACLNN_ERR_PARAM_INVALID);
-    // scalars 的数据类型与 x1 一致（kernel 中 ScalarT 与 T 相同）
-    OP_CHECK_DTYPE_NOT_MATCH(scalars, selfDtype, return ACLNN_ERR_PARAM_INVALID);
+    auto addcdivListDtype = (*x1)[0]->GetDataType();
+    if (std::find(dtypeSupportList.begin(), dtypeSupportList.end(), addcdivListDtype) == dtypeSupportList.end()) {
+        const std::string expected = DtypesToString(dtypeSupportList);
+        const std::string reason = ("The dtype of x1 must be one of [" + expected + "], but got " +
+                                    op::ToString(addcdivListDtype).GetString() + ".");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0019", (std::vector<const char*>{"param_name", "op_name", "incorrect_dtype", "correct_dtype"}),
+            (std::vector<const char*>{"x1", "aclnnForeachAddcdivList", op::ToString(addcdivListDtype).GetString(),
+                                      expected.c_str()}));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
-    for (uint64_t i = 0; i < x1->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_MATCH((*x1)[i], selfDtype, return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_DTYPE_NOT_MATCH((*x2)[i], selfDtype, return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_DTYPE_NOT_MATCH((*x3)[i], selfDtype, return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_DTYPE_NOT_MATCH((*out)[i], selfDtype, return ACLNN_ERR_PARAM_INVALID);
+    // scalars 的数据类型与 x1 一致（kernel 中 ScalarT 与 T 相同）
+    auto addcdivListScalarDtype = scalars->GetDataType();
+    if (addcdivListScalarDtype != addcdivListDtype) {
+        const std::string reason = "The dtype of scalars must be the same as that of x1.";
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ0021", (std::vector<const char*>{"param_names", "op_name", "incorrect_dtypes", "reason"}),
+            (std::vector<const char*>{"scalars, x1", "aclnnForeachAddcdivList",
+                                      op::ToString(addcdivListScalarDtype).GetString(), reason.c_str()}));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    const aclTensorList* addcdivListInputs[] = {x1, x2, x3, out};
+    const char* addcdivListInputNames[] = {"x1", "x2", "x3", "out"};
+    for (size_t listIdx = 0; listIdx < sizeof(addcdivListInputs) / sizeof(addcdivListInputs[0]); listIdx++) {
+        for (uint64_t i = 0; i < addcdivListInputs[listIdx]->Size(); i++) {
+            auto tensorDtype = (*addcdivListInputs[listIdx])[i]->GetDataType();
+            if (tensorDtype != addcdivListDtype) {
+                const std::string reason = ("The dtypes of all tensors in " +
+                                            std::string(addcdivListInputNames[listIdx]) +
+                                            " must be the same as that of x1.");
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ0021", (std::vector<const char*>{"param_names", "op_name", "incorrect_dtypes", "reason"}),
+                    (std::vector<const char*>{addcdivListInputNames[listIdx], "aclnnForeachAddcdivList",
+                                              op::ToString(tensorDtype).GetString(), reason.c_str()}));
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
     }
     return ACLNN_SUCCESS;
 }
@@ -96,24 +171,68 @@ static inline aclnnStatus CheckShape(const aclTensorList* x1, const aclTensorLis
                                      const aclTensor* scalars, const aclTensorList* out)
 {
     // scalars 的元素个数与 x1 中 Tensor 的个数相等，且维度不超过 8 维
-    OP_CHECK_MAX_DIM(scalars, MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_INNER_TILING_ERROR);
-    if (static_cast<uint64_t>(scalars->GetViewShape().GetShapeSize()) != x1->Size()) {
-        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "The element count of scalars must be equal to the size of x1.");
+    const auto scalarsDim = scalars->GetViewShape().GetDimNum();
+    if (scalarsDim > MAX_SUPPORT_DIMS_NUMS) {
+        const std::string reason = ("The rank of scalars must not exceed " + std::to_string(MAX_SUPPORT_DIMS_NUMS) +
+                                    ".");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ0012",
+                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_dim", "reason"}),
+                                  (std::vector<const char*>{"scalars", "aclnnForeachAddcdivList",
+                                                            (std::to_string(scalarsDim)).c_str(), reason.c_str()}));
+        return ACLNN_ERR_INNER_TILING_ERROR;
+    }
+    const int64_t scalarsSize = scalars->GetViewShape().GetShapeSize();
+    if (static_cast<uint64_t>(scalarsSize) != x1->Size()) {
+        const std::string reason = ("The element count of scalars must be equal to the size of x1; scalars=" +
+                                    std::to_string(scalarsSize) + ", x1=" + std::to_string(x1->Size()) + ".");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ0038",
+                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                                  (std::vector<const char*>{"scalars", "aclnnForeachAddcdivList",
+                                                            (std::to_string(scalarsSize)).c_str(), reason.c_str()}));
         return ACLNN_ERR_INNER_TILING_ERROR;
     }
 
+    const aclTensorList* addcdivListInputs[] = {x1, x2, x3, out};
+    const char* addcdivListInputNames[] = {"x1", "x2", "x3", "out"};
     for (uint64_t i = 0; i < x1->Size(); i++) {
-        OP_CHECK_MAX_DIM((*x1)[i], MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_INNER_TILING_ERROR);
-        OP_CHECK_MAX_DIM((*x2)[i], MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_INNER_TILING_ERROR);
-        OP_CHECK_MAX_DIM((*x3)[i], MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_INNER_TILING_ERROR);
-        OP_CHECK_MAX_DIM((*out)[i], MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_INNER_TILING_ERROR);
+        for (size_t listIdx = 0; listIdx < sizeof(addcdivListInputs) / sizeof(addcdivListInputs[0]); listIdx++) {
+            auto tensor = (*addcdivListInputs[listIdx])[i];
+            const auto tensorDim = tensor->GetViewShape().GetDimNum();
+            if (tensorDim > MAX_SUPPORT_DIMS_NUMS) {
+                const std::string reason = ("The rank of " + std::string(addcdivListInputNames[listIdx]) + "[" +
+                                            std::to_string(i) + "] must not exceed " +
+                                            std::to_string(MAX_SUPPORT_DIMS_NUMS) + ".");
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ0012", (std::vector<const char*>{"param_name", "op_name", "incorrect_dim", "reason"}),
+                    (std::vector<const char*>{addcdivListInputNames[listIdx], "aclnnForeachAddcdivList",
+                                              (std::to_string(tensorDim)).c_str(), reason.c_str()}));
+                return ACLNN_ERR_INNER_TILING_ERROR;
+            }
+        }
     }
 
     // x1、x2、x3、out 对应位置的 Tensor shape 必须一致
     for (uint64_t i = 0; i < x1->Size(); i++) {
-        OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*x2)[i], return ACLNN_ERR_INNER_TILING_ERROR);
-        OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*x3)[i], return ACLNN_ERR_INNER_TILING_ERROR);
-        OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*out)[i], return ACLNN_ERR_INNER_TILING_ERROR);
+        for (size_t listIdx = 1; listIdx < sizeof(addcdivListInputs) / sizeof(addcdivListInputs[0]); listIdx++) {
+            auto tensor = (*addcdivListInputs[listIdx])[i];
+            if ((*x1)[i]->GetViewShape() != tensor->GetViewShape()) {
+                const std::string incorrect = ("x1[" + std::to_string(i) + "]=" + ShapeToString((*x1)[i]) + ", " +
+                                               std::string(addcdivListInputNames[listIdx]) + "[" + std::to_string(i) +
+                                               "]=" + ShapeToString(tensor));
+                const std::string reason = ("The shape of " + std::string(addcdivListInputNames[listIdx]) + "[" +
+                                            std::to_string(i) + "] must be the same as that of x1[" +
+                                            std::to_string(i) + "].");
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ0010", (std::vector<const char*>{"param_names", "op_name", "incorrect_shapes", "reason"}),
+                    (std::vector<const char*>{("x1, " + std::string(addcdivListInputNames[listIdx])).c_str(),
+                                              "aclnnForeachAddcdivList", incorrect.c_str(), reason.c_str()}));
+                return ACLNN_ERR_INNER_TILING_ERROR;
+            }
+        }
     }
     return ACLNN_SUCCESS;
 }
@@ -130,7 +249,18 @@ static inline aclnnStatus CheckParams(const aclTensorList* x1, const aclTensorLi
 
     // 2. 张量列表 x1、x2、x3、out 包含的 Tensor 个数必须相等
     if (x1->Size() != x2->Size() || x1->Size() != x3->Size() || x1->Size() != out->Size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor lists must have the same number of tensors.");
+        const bool x2Mismatch = x1->Size() != x2->Size();
+        const bool x3Mismatch = x1->Size() != x3->Size();
+        const char* paramName = x2Mismatch ? "x2" : (x3Mismatch ? "x3" : "out");
+        const uint64_t actualSize = x2Mismatch ? x2->Size() : (x3Mismatch ? x3->Size() : out->Size());
+        const std::string reason = ("Tensor lists must have the same number of tensors; x1=" +
+                                    std::to_string(x1->Size()) + ", x2=" + std::to_string(x2->Size()) + ", x3=" +
+                                    std::to_string(x3->Size()) + ", out=" + std::to_string(out->Size()) + ".");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ0038",
+                                  (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
+                                  (std::vector<const char*>{paramName, "aclnnForeachAddcdivList",
+                                                            (std::to_string(actualSize)).c_str(), reason.c_str()}));
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -169,6 +299,15 @@ static aclnnStatus ExecForeachAddcdivListGetWorkspaceSize(const aclTensorList* x
                                                           const aclTensorList* out, uint64_t* workspaceSize,
                                                           aclOpExecutor** executor)
 {
+    if (workspaceSize == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "workspaceSize is nullptr");
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
+    if (executor == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "executor is nullptr");
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
+
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
@@ -193,9 +332,14 @@ static aclnnStatus ExecForeachAddcdivListGetWorkspaceSize(const aclTensorList* x
     auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 调用l0算子ForeachAddcdivList进行计算，输出到连续buffer（scalars为aclTensor*直接透传）
-    auto result = l0op::ForeachAddcdivList(contiguousTensorsX1, contiguousTensorsX2, contiguousTensorsX3, scalars,
-                                           contiguousOut, uniqueExecutor.get());
+    // scalars按张量下标平坦读取，stride≠1或共享storage的view会取错标量；
+    // 与x1/x2/x3/out一致做Contiguous规整，连续且非视图时直接透传。
+    auto contiguousScalars = ForeachMakeContiguousTensor(scalars, uniqueExecutor.get());
+    CHECK_RET(contiguousScalars != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 调用l0算子ForeachAddcdivList进行计算，输出到连续buffer
+    auto result = l0op::ForeachAddcdivList(contiguousTensorsX1, contiguousTensorsX2, contiguousTensorsX3,
+                                           contiguousScalars, contiguousOut, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）

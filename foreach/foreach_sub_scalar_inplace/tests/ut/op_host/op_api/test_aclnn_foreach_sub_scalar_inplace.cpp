@@ -119,6 +119,14 @@ TEST_P(L2ForeachSubScalarInplaceTest, scalar_view)
     ExpectWorkspaceStatus(TensorListDesc({x}), scalar, ACLNN_SUCCESS);
 }
 
+TEST_P(L2ForeachSubScalarInplaceTest, non_contiguous_scalar)
+{
+    // scalar 为带 offset/stride 的视图，需在 aclnn 层转连续后再进 kernel
+    auto x = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalar = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND, {2}, 1, {4});
+    ExpectWorkspaceStatus(TensorListDesc({x}), scalar, ACLNN_SUCCESS);
+}
+
 TEST_P(L2ForeachSubScalarInplaceTest, maximum_rank)
 {
     auto x = TensorDesc(std::vector<int64_t>(8, 1), ACL_FLOAT, ACL_FORMAT_ND);
@@ -174,6 +182,24 @@ TEST_P(L2ForeachSubScalarInplaceTest, null_scalar)
     EXPECT_EQ(GetWorkspaceStatus(xRef.get(), nullptr, &workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
 }
 
+TEST_P(L2ForeachSubScalarInplaceTest, null_workspace_size)
+{
+    auto xRef = TensorListDesc({TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND)}).ToAclType();
+    auto scalar = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
+    aclOpExecutor* executor = nullptr;
+    EXPECT_EQ(aclnnForeachSubScalarInplaceGetWorkspaceSize(xRef.get(), scalar.get(), nullptr, &executor),
+              ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_P(L2ForeachSubScalarInplaceTest, null_executor)
+{
+    auto xRef = TensorListDesc({TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND)}).ToAclType();
+    auto scalar = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(aclnnForeachSubScalarInplaceGetWorkspaceSize(xRef.get(), scalar.get(), &workspaceSize, nullptr),
+              ACLNN_ERR_PARAM_NULLPTR);
+}
+
 TEST_P(L2ForeachSubScalarInplaceTest, null_element_after_valid_tensor)
 {
     auto xRef = MakeRawList(2, true);
@@ -226,7 +252,53 @@ TEST_P(L2ForeachSubScalarInplaceTest, excessive_rank)
     ExpectWorkspaceStatus(TensorListDesc({x}), scalar, ACLNN_ERR_INNER_TILING_ERROR);
 }
 
-// 该算子仅交付 ascend950（regbase）平台
+// 该算子仅交付 ascend950/ascend350（regbase）平台，SocVersion 与 NpuArch 的映射见下方 arch 测试
 INSTANTIATE_TEST_SUITE_P(Ascend950, L2ForeachSubScalarInplaceTest, testing::Values(op::SocVersion::ASCEND950));
+
+class L2ForeachSubScalarInplaceArchTest : public testing::TestWithParam<NpuArch> {
+protected:
+    void SetUp() override { archManager_ = std::make_unique<op::NpuArchManager>(GetParam()); }
+
+    void ExpectWorkspaceStatus(const TensorListDesc& xRef, const TensorDesc& scalar, aclnnStatus expected)
+    {
+        auto ut = OP_API_UT(aclnnForeachSubScalarInplace, INPUT(xRef, scalar), OUTPUT());
+        uint64_t workspaceSize = 1;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), expected);
+    }
+
+private:
+    std::unique_ptr<op::NpuArchManager> archManager_;
+};
+
+// DAV_3510 同时覆盖 Ascend950 与 Ascend350，def 仅注册该 arch
+INSTANTIATE_TEST_SUITE_P(RegbaseArch, L2ForeachSubScalarInplaceArchTest, testing::Values(NpuArch::DAV_3510));
+
+TEST_P(L2ForeachSubScalarInplaceArchTest, regbase_dtype_combos)
+{
+    const std::vector<std::pair<aclDataType, aclDataType>> combos = {{ACL_FLOAT, ACL_FLOAT},
+                                                                     {ACL_FLOAT16, ACL_FLOAT16},
+                                                                     {ACL_FLOAT16, ACL_FLOAT},
+                                                                     {ACL_INT32, ACL_INT32},
+                                                                     {ACL_BF16, ACL_FLOAT}};
+    for (auto& combo : combos) {
+        SCOPED_TRACE(static_cast<int>(combo.first));
+        auto x = TensorDesc({2, 3}, combo.first, ACL_FORMAT_ND);
+        auto scalar = TensorDesc({1}, combo.second, ACL_FORMAT_ND);
+        ExpectWorkspaceStatus(TensorListDesc({x}), scalar, ACLNN_SUCCESS);
+    }
+}
+
+TEST(L2ForeachSubScalarInplaceArchTest, unsupported_arch_is_rejected)
+{
+    for (auto arch : {NpuArch::DAV_2201, NpuArch::DAV_9201, NpuArch::DAV_3003}) {
+        SCOPED_TRACE(static_cast<uint32_t>(arch));
+        op::NpuArchManager archManager(arch);
+        auto x = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto scalar = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnForeachSubScalarInplace, INPUT(TensorListDesc({x}), scalar), OUTPUT());
+        uint64_t workspaceSize = 1;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
 
 } // namespace
