@@ -4262,8 +4262,7 @@ static TilingTestParam ascend960_k_zero_cases[] = {
      0,
      32,
      285221890UL,
-     // tiling_data golden: backfill from the first UT run (test prints "===== key === data" on success).
-     "",
+     "32 4 8 0 1 1 1 1 1 1 1 1 1 1 1 0 0 16777728 0 1 1 0 0 1 1024 2 2 ",
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
