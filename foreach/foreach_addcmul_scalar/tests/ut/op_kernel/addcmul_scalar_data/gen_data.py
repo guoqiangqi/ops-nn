@@ -10,12 +10,23 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import sys
-import os
+from pathlib import Path
 import numpy as np
 import re
-import tensorflow as tf
 
 TAIL_MARKER = -999.0
+
+
+def _clean_bin_files():
+    for bin_file in Path(".").glob("*.bin"):
+        if bin_file.is_file():
+            bin_file.unlink()
+
+
+def _get_bfloat16_dtype():
+    import tensorflow as tf
+
+    return tf.bfloat16.as_numpy_dtype
 
 
 def parse_str_to_shape_list(shape_str):
@@ -30,14 +41,19 @@ def parse_str_to_shape_list(shape_str):
 def gen_data_and_golden(
     shape_str, scale_value=2.0, d_type="float32", out_shape_str=None
 ):
-    d_type_dict = {
-        "float32": np.float32,
-        "float16": np.float16,
-        "int32": np.int32,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
-    }
-    np_type = d_type_dict[d_type]
+    if d_type == "bfloat16_t":
+        np_type = _get_bfloat16_dtype()
+    else:
+        d_type_dict = {"float32": np.float32, "float16": np.float16, "int32": np.int32}
+        if d_type not in d_type_dict:
+            raise ValueError(f"Unsupported dtype: {d_type!r}")
+        np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
+    if not shape_list or any(
+        not shape or any(dim <= 0 for dim in shape) for shape in shape_list
+    ):
+        raise ValueError(f"Invalid shape_str: {shape_str!r}")
+    _clean_bin_files()
     out_shape_list = (
         parse_str_to_shape_list(out_shape_str) if out_shape_str is not None else None
     )
@@ -103,7 +119,5 @@ if __name__ == "__main__":
     if len(sys.argv) not in (4, 5):
         print("Param num must be 4 or 5 (with optional out_shape).")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     out_shape_str = sys.argv[4] if len(sys.argv) == 5 else None
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3], out_shape_str)
