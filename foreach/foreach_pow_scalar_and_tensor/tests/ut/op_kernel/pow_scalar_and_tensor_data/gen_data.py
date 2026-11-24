@@ -26,6 +26,16 @@ def parse_str_to_shape_list(shape_str):
     return shape_list
 
 
+def cleanup_generated_bin_files(d_type_dict):
+    dtype_pattern = "|".join(re.escape(d_type) for d_type in d_type_dict)
+    output_pattern = re.compile(
+        rf"(?:{dtype_pattern})_(?:input|golden|output)_t_foreach_pow\d+\.bin"
+    )
+    for file_name in os.listdir("."):
+        if output_pattern.fullmatch(file_name):
+            os.remove(file_name)
+
+
 def gen_data_and_golden(shape_str, d_type="float32"):
     d_type_dict = {
         "float32": np.float32,
@@ -35,18 +45,25 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
+    if not shape_list:
+        raise ValueError("No shapes found in shape string")
+
+    generated_data = []
     for index, shape in enumerate(shape_list):
         tmp_input = np.random.rand(*shape) * 2 - 1
         tmp_golden = torch.pow(3, torch.tensor(tmp_input)).numpy()
+        generated_data.append(
+            (index, tmp_input.astype(np_type), tmp_golden.astype(np_type))
+        )
 
-        tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_pow{index}.bin")
-        tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_pow{index}.bin")
+    cleanup_generated_bin_files(d_type_dict)
+    for index, tmp_input, tmp_golden in generated_data:
+        tmp_input.tofile(f"{d_type}_input_t_foreach_pow{index}.bin")
+        tmp_golden.tofile(f"{d_type}_golden_t_foreach_pow{index}.bin")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 3.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[3])
