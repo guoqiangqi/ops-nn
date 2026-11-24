@@ -112,17 +112,10 @@ def _cast_back(t, dtype, torch_out):
     return t.to(_NP_TO_TORCH[np.dtype(dtype)]).contiguous().numpy()
 
 
-class TorchRefImpl:
-    """third_party 类形式适配器：我方输入名 storage → aten 参数名 workspace。
-
-    bind_params 按名绑定（未知名响亮报 400），参数名必须用我方算子定义名；
-    **kwargs 吞掉框架注入的 input_formats 等伪属性。
-    """
-
-    def __call__(self, grad_hy, storage, has_bias=None, **kwargs):
-        return torch.ops.aten._thnn_fused_gru_cell_backward(
-            grad_hy, workspace=storage, has_bias=_as_bool(has_bias)
-        )
+# third_party 竞品标杆：字符串声明（thnn_gru_bwd_ref.gru_cell_backward，部署到
+# XPU 服务器 import 路径，双名归一 gradHy/grad_hy + workspace）——类形式
+# TorchRefImpl 在 aclnn 通路实测会因形参名 grad_hy ≠ C header 名 gradHy 报
+# "parameter 'grad_hy' has no value"（远端 bind_params 严格按名绑定）。
 
 
 class ThnnFusedGruCellGradTestSpec:
@@ -189,7 +182,7 @@ class ThnnFusedGruCellGradTestSpec:
             _cast_back(hidden_bias32, out_dtype, torch_out) if has_bias else None,
         ]
 
-    third_party = {"torch": TorchRefImpl}
+    third_party = {"torch": "thnn_gru_bwd_ref.gru_cell_backward"}
 
     tolerance = {
         "float32": {"standard": "cross_check", "level": "L2"},
