@@ -41,7 +41,7 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="float32"):
     tmp_golden = np.array(y_golden).astype(np_type)
 
     for old_dtype in d_type_dict:
-        for data_kind in ("input", "golden"):
+        for data_kind in ("input", "golden", "output"):
             file_name = f"{old_dtype}_{data_kind}_logit.bin"
             if os.path.isfile(file_name):
                 os.remove(file_name)
