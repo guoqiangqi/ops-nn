@@ -659,6 +659,16 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/situ_glu_group_grad/README.md">situ_glu_group_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>SiTU门控线性单元激活函数的反向梯度计算(含分组与路由权重)，支持可选的weight/group_index输入与必选的grad_weight输出。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/softmax_cross_entropy_with_logits/README.md">softmax_cross_entropy_with_logits</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4575,10 +4585,20 @@
     <td>✓</td>
     <td>✗</td>
     <td>✓</td>
-    <td>AI Core</td>
-    <td>ApplyAdagrad是自适应梯度算法的核心更新操作，主要用于在优化器（如随机梯度下降）中更新模型参数。</td>
-  </tr>
+     <td>AI Core</td>
+     <td>ApplyAdagrad是自适应梯度算法的核心更新操作，主要用于在优化器（如随机梯度下降）中更新模型参数。</td>
+   </tr>
   <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adagrad/README.md">apply_adagrad</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+     <td>ApplyAdagrad自Ascend 950起由InplaceApplyAdagrad替代，当前仅保留GEIR原型与图推导；GEIR通路调用时经ApplyAdagradToInplaceFusionPass在图编译期改写为InplaceApplyAdagrad，实际调用InplaceApplyAdagrad的实现（tiling与AICore kernel复用）；其余产品由内置实现支持。</td>
+  </tr>
+   <tr>
     <td>optim</td>
     <td><a href="../../optim/inplace_apply_adagrad/README.md">inplace_apply_adagrad</a></td>
     <td>✓</td>
@@ -5517,6 +5537,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>在SwiGlu激活函数后添加mx_quant操作，实现输入x的SwigluMxQuant计算，支持FP8或FP4量化输出。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/situ_glu_group_quant/README.md">situ_glu_group_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将SiTU门控激活与分组MX量化融合，实现输入x的分组SituGluGroupQuant计算，支持FP8量化输出，支持可选weight逐token缩放与group_index变长分组。</td>
   </tr>
   <tr>
     <td>quant</td>
