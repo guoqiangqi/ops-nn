@@ -131,7 +131,7 @@ Let the effective filter size be $filter\_h\_eff = fH + (fH-1) \times (rate\_h-1
 - Positions beyond the input boundaries are treated as negative infinity and do not participate in the max comparison.
 - The three padding modes SAME, VALID, and CALCULATED are supported.
 - Dynamic shapes are supported: when the input contains -1 (unknown dimension), the output is derived from the computable dimensions, and a dimension that cannot be computed outputs -1.
-- Only Ascend 950 is supported.
+- The Ascend C implementation in this repository supports both Ascend 950 and Ascend 350 (they share the arch35 implementation). See the applicable products table for Atlas A3/A2 support.
 
 ## Invocation Description
 

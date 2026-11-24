@@ -128,7 +128,7 @@ $$
 - 超出输入边界的位置视为负无穷，不参与max比较。
 - 支持SAME、VALID和CALCULATED三种padding模式。
 - 支持动态shape：输入含-1（未知维度）时按可计算维度推导输出，无法计算的维度输出-1。
-- 仅支持Ascend 950。
+- 本仓 Ascend C 实现同时支持 Ascend 950 与 Ascend 350（两者共用 arch35 实现）；Atlas A3/A2 系列支持情况见产品支持表。
 
 ## 调用说明
 
