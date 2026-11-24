@@ -43,11 +43,12 @@ def parse_pads(pads_str):
     return parts[0], parts[1]
 
 
-def clean_generated_bin_files(d_type):
-    for suffix in ("input", "golden", "output"):
-        file_path = Path(f"{d_type}_{suffix}_avg_pool1_d.bin")
-        if file_path.is_file():
-            file_path.unlink()
+def clean_generated_bin_files(d_type_dict):
+    for d_type in d_type_dict:
+        for suffix in ("input", "golden", "output"):
+            file_path = Path(f"{d_type}_{suffix}_avg_pool1_d.bin")
+            if file_path.is_file():
+                file_path.unlink()
 
 
 def compute_l_out(L, ksize, strides, pad_left, pad_right, ceil_mode):
@@ -156,7 +157,7 @@ def gen_data_and_golden(
         count_include_pad,
     )
 
-    clean_generated_bin_files(d_type)
+    clean_generated_bin_files(d_type_dict)
     tmp_input.astype(np_type).tofile(f"{d_type}_input_avg_pool1_d.bin")
     tmp_golden.astype(np_type).tofile(f"{d_type}_golden_avg_pool1_d.bin")
 
