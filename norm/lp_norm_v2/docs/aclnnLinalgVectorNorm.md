@@ -94,7 +94,7 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>ord（aclScalar*）</td>
       <td>输入</td>
       <td>表示范数的类型。对应公式中的ord。</td>
-      <td>取值支持0、1、2、3、正无穷、负无穷以及其他float类型的值；ord为正无穷或负无穷时，分别取self对应维度上元素绝对值的最大值和最小值。</td>
+      <td>取值支持0、1、2、inf、-inf以及其他float类型的值；ord为inf或-inf时，分别取self对应维度上元素绝对值的最大值和最小值。</td>
       <td>FLOAT32</td>
       <td>-</td>
       <td>-</td>
