@@ -130,7 +130,6 @@ protected:
     bool hasBias_ = false;
     bool fullLoadBiasFlag_ = false;
     bool freeBiasFlag_ = false;
-    bool biasFullLoaded_ = false;
 #ifdef DTYPE_Y1
     bool hasSecondOutput_ = false;
 #endif

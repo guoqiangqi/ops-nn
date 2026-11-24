@@ -354,7 +354,6 @@ protected:
 #endif
         if (this->fullLoadBiasFlag_) {
             firstloadbias = true;
-            this->biasFullLoaded_ = (this->tiling_->isBiasFullLoad != 0);
         }
         this->fullLoadBiasFlag_ = false;
     }
@@ -445,8 +444,7 @@ protected:
             this->dedx_.FreeB1Tensor();
             // Release bias after full load.
             // Note: Currently only the bias full-load scenario exists.
-            // Cores that skip all basic blocks never load bias, so they must not free it.
-            if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_ && this->biasFullLoaded_)) {
+            if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
                 this->dedx_.FreeBiasTensor();
             }
         }
