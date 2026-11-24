@@ -105,9 +105,9 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
 
     vector<uint8_t*> const_tensors;
     std::vector<gert::StorageShape> input_shapes(input_size);
-    std::vector<void*> input_shapes_ref(input_size);
-    std::vector<gert::Tensor> input_tensors(input_size);
-    std::vector<gert::Tensor*> input_tensors_ref(input_size);
+    std::vector<gert::StorageShape*> input_shapes_ref(input_size); // 类型化：命中无探测重载
+    std::vector<gert::Tensor> input_tensors;                       // 不预填，填充后统一取址
+    std::vector<gert::Tensor*> input_tensors_ref;
     if (input_size > 0) {
         size_t count = 0;
         for (size_t i = 0; i < input_const.size(); ++i) {
@@ -130,7 +130,6 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
                 faker.NodeInputTd(count, dtype, origin_format, input_format);
 
                 input_tensors.push_back(std::move(tensor));
-                input_tensors_ref[count] = (gert::Tensor*)&input_shapes[count];
                 count++;
             } else
                 for (int idx = 0; idx < irnum[i]; idx++) {
@@ -159,10 +158,16 @@ ge::graphStatus InferShapeTest(ge::Operator& op, const Runtime2TestParam& param)
                     tensor.MutableOriginShape() = input_shapes[count].GetOriginShape();
                     tensor.MutableStorageShape() = input_shapes[count].GetStorageShape();
                     input_tensors.push_back(std::move(tensor));
-                    input_tensors_ref[count] = (gert::Tensor*)&input_shapes[count];
 
                     count++;
                 }
+        }
+        // 填充完成后统一取真实 Tensor 地址（push_back 扩容会使地址失效）。
+        // 旧实现把 StorageShape 地址硬转成 Tensor* 传入，faker 按错误布局解引用
+        // 会读到相邻内存垃圾（ASan 下随机 SEGV，master 既有缺陷），此处回归类型安全。
+        input_tensors_ref.resize(input_tensors.size());
+        for (size_t t = 0; t < input_tensors.size(); ++t) {
+            input_tensors_ref[t] = &input_tensors[t];
         }
         faker.InputShapes(input_shapes_ref);
         faker.InputTensors(input_tensors_ref);
