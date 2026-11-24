@@ -8,30 +8,33 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /* ============================================================================
- * aclnnFusedLinearCrossEntropyLossGrad 调用示例（Ascend 950PR/950DT，A5）
+ * aclnnFusedLinearCrossEntropyLossGrad example (Ascend 950PR/950DT, A5).
  *
- * 词汇表并行交叉熵损失反向算子，一次调用产出叶子节点 input 与 weight 的梯度：
- *   inputGradOut  = U · weight   （[BT,H]）
- *   weightGradOut = U^T · input  （[V,H]）
- *   U[i,j] = (P[i,j] - 1{j==maskedTarget[i]}·(1-targetMaskBit[i]))·grad[i]
- *   （先 one-hot 减法、后整行乘 grad——库上权威乘序；减项随行乘 grad）
- *   P 为 softmax 中间量，来源由模式决定：
- *     - 高性能模式：softmaxOptional 非 nullptr，直接消费上游 softmax；
- *     - 省显存模式：softmaxOptional 为 nullptr，由 logitsMaxOptional /
- *       sumExpLogitsOptional（全局 all-reduce 结果）重算 logits 重建 softmax。
- *   两模式在相同数学输入下输出等价，本示例共用同一份 CPU FP64 golden 校验。
+ * Vocab-parallel cross-entropy loss grad: one call produces the grads of both
+ * leaf tensors input and weight:
+ *   inputGradOut  = U * weight    ([BT,H])
+ *   weightGradOut = U^T * input   ([V,H])
+ *   U[i,j] = (P[i,j] - 1{j==maskedTarget[i]} * (1 - targetMaskBit[i])) * grad[i]
+ *   (one-hot subtract first, then row-wise multiply by grad)
+ *   P is the softmax intermediate:
+ *     - high-perf mode: softmaxOptional non-null, consumes the upstream softmax;
+ *     - memSave mode: softmaxOptional null, rebuilds the softmax from
+ *       logitsMaxOptional / sumExpLogitsOptional (global all-reduce results).
+ *   Both modes are mathematically equivalent; the same CPU FP64 golden is used.
  *
- * 接口形态：8 输入 + 1 属性 + 2 输出
- *   输入：grad / input / weight / targetMask / maskedTarget / logitsMaxOptional /
- *         sumExpLogitsOptional / softmaxOptional
- *   属性：labelSmoothing（float，目前仅支持 0）
- *   输出：inputGradOut / weightGradOut
+ * Interface: 8 inputs + 1 attribute + 2 outputs
+ *   inputs: grad / input / weight / targetMask / maskedTarget / logitsMaxOptional /
+ *           sumExpLogitsOptional / softmaxOptional
+ *   attribute: labelSmoothing (float, only 0 supported currently)
+ *   outputs: inputGradOut / weightGradOut
  *
- * 数据构造：模拟 2 卡词汇表并行场景，本卡分片 [0, V)，全局词表 [0, 2V)，
- *   部分样本目标词落在其它卡（targetMask 对应 bit=1，本卡不做 one-hot 减 1）。
- *   dtype 组合：input/weight/输出 BFLOAT16（FLOAT16 同理），maskedTarget INT32（INT64 同理）。
+ * Data construction: simulates 2-card vocab parallelism; local shard [0, V),
+ * global vocab [0, 2V); some targets fall on the other card (targetMask bit=1,
+ * no one-hot subtraction on this card).
+ * dtype combo: input/weight/outputs BFLOAT16 (FLOAT16 analogous), maskedTarget INT32.
  *
- * 编译运行：见 examples/CMakeLists.txt 与 examples/run.sh（需已安装本算子 run 包）。
+ * Build & run: see examples/CMakeLists.txt and examples/run.sh (requires the
+ * operator run package to be installed).
  * ========================================================================== */
 #include <cmath>
 #include <cstdint>
@@ -55,7 +58,7 @@
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
-/* ------------------------------- 基础工具 ------------------------------- */
+/* ---------------------------- basic utilities ---------------------------- */
 
 int64_t GetShapeSize(const std::vector<int64_t> &shape)
 {
@@ -84,7 +87,7 @@ void Finalize(int32_t deviceId, aclrtStream *stream)
     aclFinalize();
 }
 
-/* BF16 与 FP32 的位级互转（host 侧无原生 bfloat16 类型，用 uint16_t 存储位模式） */
+/* BF16 <-> FP32 bit-level conversion (no native host bfloat16; bits kept as uint16_t) */
 uint16_t FloatToBf16Bits(float f)
 {
     uint32_t bits = 0;
@@ -121,34 +124,34 @@ int CreateAclTensor(const std::vector<T> &hostData, const std::vector<int64_t> &
     return 0;
 }
 
-/* ------------------------- 示例数据与 golden 构造 ------------------------- */
+/* ---------------------- example data & golden building ---------------------- */
 
 struct HostInputs {
-    int64_t BT = 0;  // 样本 token 数（grad 长度 = input 第 1 维）
-    int64_t V = 0;   // 本卡词汇表分片大小（weight 第 1 维，V >= 128）
-    int64_t H = 0;   // 隐藏层大小（input 第 2 维 = weight 第 2 维）
+    int64_t BT = 0;  // Token count (grad length = input dim 0)
+    int64_t V = 0;   // Local vocab shard size (weight dim 0, V >= 128)
+    int64_t H = 0;   // Hidden size (input dim 1 = weight dim 1)
     std::vector<float> grad;             // [BT]        FLOAT32
-    std::vector<uint16_t> input;         // [BT,H]      BFLOAT16 位模式
-    std::vector<uint16_t> weight;        // [V,H]       BFLOAT16 位模式
-    std::vector<uint8_t> targetMask;      // [(BT+7)/8]  UINT8 位图（LSB-first，bit=1 表示越出本卡分片）
-    std::vector<int32_t> maskedTarget;   // [BT]        INT32（范围内 = target，越界 = 0）
-    std::vector<float> logitsMax;        // [BT]        FLOAT32（全局行最大值，省显存模式输入）
-    std::vector<float> sumExpLogits;     // [BT]        FLOAT32（全局 exp 行和，省显存模式输入）
-    std::vector<float> softmax;          // [BT,V]      FLOAT32（高性能模式输入）
+    std::vector<uint16_t> input;         // [BT,H]      BFLOAT16 bits
+    std::vector<uint16_t> weight;        // [V,H]       BFLOAT16 bits
+    std::vector<uint8_t> targetMask;      // [(BT+7)/8]  UINT8 bitmap (LSB-first; bit=1 = outside local shard)
+    std::vector<int32_t> maskedTarget;   // [BT]        INT32 (in-range = target, out-of-range = 0)
+    std::vector<float> logitsMax;        // [BT]        FLOAT32 (global row max, memSave input)
+    std::vector<float> sumExpLogits;     // [BT]        FLOAT32 (global exp row sum, memSave input)
+    std::vector<float> softmax;          // [BT,V]      FLOAT32 (high-perf input)
     std::vector<double> goldenInputGrad;  // [BT,H]      CPU FP64 golden
     std::vector<double> goldenWeightGrad; // [V,H]       CPU FP64 golden
 };
 
 /*
- * 构造自洽的词汇表并行输入链路（模拟 2 卡 TP，本卡分片 [0, V)）：
- *   target ∈ [0, 2V)：落在 [0, V) 内为范围内样本（bit=0，在 maskedTarget 位置减 1），
- *                     落在 [V, 2V) 为越界样本（bit=1，本卡不做减 1）。
- * golden 按统一语义以 FP64 计算（与 spec.yaml / 已验收 ST golden 一致；P 为 softmax 概率，
- * one-hot 减法先行、减后整行乘 grad——减项随行乘 grad）：
- *   P[i,j] = exp(logits[i,j] - max_j) / sum_j，logits = input·weight^T
- *   U[i,j] = (P[i,j] - (bit==0 且 j==maskedTarget[i] ? 1 : 0))·grad[i]
- *   inputGrad[i,h] = Σ_j U[i,j]·weight[j,h]
- *   weightGrad[j,h] = Σ_i U[i,j]·input[i,h]
+ * Build a self-consistent vocab-parallel input chain (simulated 2-card TP, local shard [0, V)):
+ *   target in [0, 2V): inside [0, V) -> in-range sample (bit=0, subtract 1 at maskedTarget);
+ *                      inside [V, 2V) -> out-of-range sample (bit=1, no subtraction on this card).
+ * Golden uses the unified semantics in FP64 (P = softmax probability, one-hot subtract
+ * first, then row-wise multiply by grad):
+ *   P[i,j] = exp(logits[i,j] - max_j) / sum_j, logits = input * weight^T
+ *   U[i,j] = (P[i,j] - (bit==0 && j==maskedTarget[i] ? 1 : 0)) * grad[i]
+ *   inputGrad[i,h] = sum_j U[i,j] * weight[j,h]
+ *   weightGrad[j,h] = sum_i U[i,j] * input[i,h]
  */
 void BuildHostInputs(int64_t BT, int64_t V, int64_t H, HostInputs &io)
 {
@@ -178,8 +181,8 @@ void BuildHostInputs(int64_t BT, int64_t V, int64_t H, HostInputs &io)
         v = FloatToBf16Bits(valDist(gen));
     }
 
-    // targetMask 位图（LSB-first；第 p 个 bit 为样本 p 的掩码，尾部 padding bit 置 1，
-    // 与上游 aclnnFusedLinearOnlineMaxSum 的打包约定一致）
+    // targetMask bitmap (LSB-first; bit p is the mask of sample p; trailing padding bits
+    // set to 1, matching the upstream aclnnFusedLinearOnlineMaxSum packing convention)
     int64_t maskBytes = (BT + 7) / 8;
     io.targetMask.assign(maskBytes, 0);
     for (int64_t i = 0; i < BT; i++) {
@@ -196,7 +199,7 @@ void BuildHostInputs(int64_t BT, int64_t V, int64_t H, HostInputs &io)
         io.targetMask[p / 8] |= static_cast<uint8_t>(1 << (p % 8));
     }
 
-    // CPU FP64 golden（golden 必须使用 bf16 舍入后的精确输入值）
+    // CPU FP64 golden (must use the exact bf16-rounded input values)
     io.goldenInputGrad.assign(BT * H, 0.0);
     io.goldenWeightGrad.assign(V * H, 0.0);
     std::vector<double> p(BT * V, 0.0);
@@ -221,17 +224,17 @@ void BuildHostInputs(int64_t BT, int64_t V, int64_t H, HostInputs &io)
         io.logitsMax[i] = static_cast<float>(rowMax);
         io.sumExpLogits[i] = static_cast<float>(rowSum);
         bool maskBit = ((io.targetMask[i / 8] >> (i % 8)) & 1) != 0;
-        int64_t maskedIdx = io.maskedTarget[i]; // 范围内样本 ∈ [0,V)，越界样本减项为 0 不参与
-        maskedIdx = maskedIdx < 0 ? 0 : (maskedIdx >= V ? V - 1 : maskedIdx); // np.clip 语义
+        int64_t maskedIdx = io.maskedTarget[i]; // in-range sample in [0,V); out-of-range subtract term is 0
+        maskedIdx = maskedIdx < 0 ? 0 : (maskedIdx >= V ? V - 1 : maskedIdx); // np.clip semantics
         for (int64_t j = 0; j < V; j++) {
             p[i * V + j] /= rowSum;
             io.softmax[i * V + j] = static_cast<float>(p[i * V + j]);
         }
         if (!maskBit) {
-            p[i * V + maskedIdx] -= 1.0; // one-hot 先减（乘序修订：减项随行乘 grad，对齐库上权威语义）
+            p[i * V + maskedIdx] -= 1.0; // one-hot subtract first
         }
         for (int64_t j = 0; j < V; j++) {
-            p[i * V + j] *= io.grad[i]; // U[i,j] = (P - onehot·(1-bit))·grad，后行乘 grad
+            p[i * V + j] *= io.grad[i]; // U[i,j] = (P - onehot*(1-bit)) * grad, row-wise multiply
         }
     }
     for (int64_t i = 0; i < BT; i++) {
@@ -254,7 +257,7 @@ void BuildHostInputs(int64_t BT, int64_t V, int64_t H, HostInputs &io)
     }
 }
 
-/* ------------------------------ 精度校验 ------------------------------ */
+/* ----------------------------- verification ----------------------------- */
 
 bool VerifyOutput(const char *name, const std::vector<float> &actual, const std::vector<double> &golden,
                   double atol, double rtol, double ratioReq, double maxAbsLimit)
@@ -277,7 +280,7 @@ bool VerifyOutput(const char *name, const std::vector<float> &actual, const std:
     return pass;
 }
 
-/* --------------------------- 单模式执行（两段式） --------------------------- */
+/* ------------------------ single-mode execution (2-phase) ------------------------ */
 
 struct DeviceBuffers {
     std::vector<void *> addrs;
@@ -304,10 +307,10 @@ void Cleanup(DeviceBuffers &buf)
 }
 
 /*
- * useSoftmax=true  → 高性能模式：softmaxOptional 有效，logitsMax/sumExp 传 nullptr；
- * useSoftmax=false → 省显存模式：softmaxOptional 传 nullptr，logitsMax/sumExp 有效，
- *                    算子内部重算 input·weight^T 重建 softmax。
- * 两种模式共用同一份 CPU FP64 golden 校验（数学等价）。
+ * useSoftmax=true  -> high-perf mode: softmaxOptional valid, logitsMax/sumExp null;
+ * useSoftmax=false -> memSave mode: softmaxOptional null, logitsMax/sumExp valid,
+ *                     the op rebuilds the softmax from input * weight^T.
+ * Both modes are verified against the same CPU FP64 golden (mathematically equivalent).
  */
 bool RunMode(bool useSoftmax, const HostInputs &in, aclrtStream stream)
 {
@@ -369,7 +372,7 @@ bool RunMode(bool useSoftmax, const HostInputs &in, aclrtStream stream)
         return false;
     }
 
-    // 第一段：获取 workspace 大小与执行器
+    // Phase 1: get workspace size and executor
     uint64_t workspaceSize = 0;
     aclOpExecutor *executor = nullptr;
     auto ret = aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(grad, input, weight, targetMask, maskedTarget,
@@ -382,7 +385,7 @@ bool RunMode(bool useSoftmax, const HostInputs &in, aclrtStream stream)
               Cleanup(buf); return false);
     LOG_PRINT("  GetWorkspaceSize: ret=%d, workspaceSize=%lu bytes\n", ret, workspaceSize);
 
-    // 分配 workspace 并执行第二段
+    // Allocate workspace and run phase 2
     void *workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -400,7 +403,7 @@ bool RunMode(bool useSoftmax, const HostInputs &in, aclrtStream stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); Cleanup(buf);
               return false);
 
-    // 拷回输出并做精度校验（BFLOAT16 混合容差：atol=rtol=2^-6，ratio>=0.99，maxAbsErr<=1.0）
+    // Copy outputs back and verify (BFLOAT16 mixed tolerance: atol=rtol=2^-6, ratio>=0.99, maxAbsErr<=1.0)
     std::vector<uint16_t> inputGradHost(BT * H);
     std::vector<uint16_t> weightGradHost(V * H);
     ret = aclrtMemcpy(inputGradHost.data(), inputGradHost.size() * sizeof(uint16_t), inputGradOutAddr,
@@ -440,11 +443,11 @@ bool RunMode(bool useSoftmax, const HostInputs &in, aclrtStream stream)
     return pass;
 }
 
-/* --------------------------------- 主流程 --------------------------------- */
+/* --------------------------------- main --------------------------------- */
 
 int main()
 {
-    // 示例规模（V 必须 >= 128；BT/H 任意，空 tensor 即 BT=0 亦支持）
+    // Example size (V must be >= 128; BT/H arbitrary, BT=0 empty tensor supported)
     constexpr int64_t BT = 128;
     constexpr int64_t V = 512;
     constexpr int64_t H = 256;

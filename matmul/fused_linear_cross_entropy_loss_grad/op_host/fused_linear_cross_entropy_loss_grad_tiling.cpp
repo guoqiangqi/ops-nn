@@ -623,19 +623,19 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// A5（DAV_3510）arch35 tiling 入口【运行期 soc 分发桩，D-1 方案，非 #ifdef】：
-// 实现位于 op_host/arch35/，仅 ascend950 构建（TILING_DIR=arch35）时编入本 tiling 目标库；
-// 910b/910_93 构建中该翻译单元缺席 → 弱符号解析为空指针，且运行期架构判据不成立，A2/3 路径零改动。
+// A5 (DAV_3510) arch35 tiling entry, resolved at runtime via a weak symbol:
+// the arch35 translation unit is only built for ascend950, so on 910b/910_93
+// the weak reference resolves to null and the A2/3 path is untouched.
 ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext *context)
     __attribute__((weak));
 
 static ge::graphStatus FusedLinearCrossEntropyLossGradTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Entering FusedLinearCrossEntropyLossGradTilingFunc.");
-    // A5 运行期 soc 分发（P-2 诊断日志：弱符号解析状态 + 平台 NpuArch 实测值）
+    // Runtime soc dispatch: check the weak symbol first, then the platform arch
     const bool arch35EntryResolved = FusedLinearCrossEntropyLossGradTilingArch35 != nullptr;
-    // HOST-3：GetPlatformInfo 存在返回 nullptr 的路径（compute_node_info/anchor 为空），分发桩先于
-    // 全部 tiling 分支执行，判空后再经指针取架构值，否则空指针即在此首先崩溃
+    // GetPlatformInfo can return nullptr (empty compute_node_info/anchor); null-check
+    // before dereferencing for the arch value
     if (context->GetPlatformInfo() == nullptr) {
         OP_LOGE(context->GetNodeName(), "platformInfo is nullptr.");
         return ge::GRAPH_FAILED;

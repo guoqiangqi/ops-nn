@@ -217,9 +217,7 @@ inline static bool CheckShapeValid(FusedLinearCrossEntropyLossGradInputs& inputs
 
 inline static bool CheckPlatformSupported()
 {
-    // 【A5 接入】POC P-2 实测：本函数原为 910B/910_93 硬编码白名单，950 调用被 361001 拦截，
-    // 故追加 ASCEND950 枚举到放行列表（upstream 950 适配与本方独立同向修改，此处取 upstream
-    // 重构后的 platformInfo/socVersion 局部变量风格，语义不变）。详见 probe/POC_CONCLUSIONS.md（P-2）。
+    // A5: add ASCEND950 to the allowlist (semantics unchanged)
     const auto& platformInfo = GetCurrentPlatformInfo();
     auto socVersion = platformInfo.GetSocVersion();
     if (socVersion == SocVersion::ASCEND910B or socVersion == SocVersion::ASCEND910_93 or
@@ -299,15 +297,9 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
     auto ret = CheckParam(inputs, outputs);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 空tensor处理（issue_20261121 修正：空输入短路时须对非空输出 Fill 清零——BT==0 时
-    // input [0,H] 空但 weightGradOut [V,H] 非空、数学结果为全 0（对 0 行求和，spec boundary）。
-    // MC2-2.3：weight 为空（V=0）时 inputGradOut [BT,H] 非空同样须覆盖——数学语义
-    // inputGradOut = U·weight 的 K=V=0 → 全零矩阵，对称补齐 Fill 清零（能力保持）；
-    // input 为空（BT=0）时 inputGradOut [0,H] Size()==0 自然跳过。host 侧 Fill 方案平台无关
-    // （950 经 arch35 tiling/kernel 与 910B 经共享 tiling 的 BT=0 下溢路径均被规避），
-    // 先例：convolution_backward CalculateConvolutionTbcBackwardWithEmpty 同款模式。
-    // 注：upstream b6bf19315 曾以 ZerosLike 循环实现同语义（仅对非空输出置零）；
-    // 本方 Fill 版本已经 A5/A2 三源 1747/1747 NPU 实测，语义与 upstream 修复等价，保留本方实现。
+    // Empty-input contract: an empty input (BT=0) or empty weight (V=0) still leaves
+    // the other output non-empty, and its mathematical result is all zeros (sum over
+    // zero rows / zero-K contraction), so fill non-empty outputs with zeros here.
     if (input->IsEmpty() || weight->IsEmpty()) {
         if (weightGradOut->Size() != 0) {
             auto valueScalar = uniqueExecutor->AllocScalar(0);
@@ -325,7 +317,7 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
             auto viewCopyResult = l0op::ViewCopy(weightGradZeros, weightGradOut, uniqueExecutor.get());
             CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
-        // MC2-2.3：weight 为空（V=0）→ inputGradOut [BT,H] = 全 0（K=V=0 数学结果）
+        // Empty weight (V=0): inputGradOut [BT,H] is all zeros (K=V=0 contraction)
         if (weight->IsEmpty() && inputGradOut->Size() != 0) {
             auto igValueScalar = uniqueExecutor->AllocScalar(0);
             CHECK_RET(igValueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);

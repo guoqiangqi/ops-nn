@@ -1,0 +1,30 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms of conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file fused_linear_cross_entropy_loss_grad_tiling_arch35.h
+ * \brief A5 (arch35) host tiling declaration.
+ */
+
+#ifndef FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_ARCH35_H
+#define FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_ARCH35_H
+
+#include "exe_graph/runtime/tiling_context.h"
+#include "../../../op_kernel/arch35/flceg_tiling_data.h"
+#include "../../../op_kernel/arch35/flceg_tiling_key.h"
+
+// Called by the runtime soc-dispatch stub in the root tiling entry (weak symbol).
+// Must stay inside namespace optiling to match the weak declaration, otherwise the
+// weak reference resolves to null and the stub silently falls back to the A2/3 path.
+namespace optiling {
+ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext *context);
+}  // namespace optiling
+
+#endif  // FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_ARCH35_H

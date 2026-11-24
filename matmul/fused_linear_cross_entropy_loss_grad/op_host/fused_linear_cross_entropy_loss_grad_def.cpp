@@ -88,11 +88,9 @@ public:
         this->AICore().AddConfig("ascend910b", aicore_config);
         this->AICore().AddConfig("ascend910_93", aicore_config);
 
-        // A5（Ascend 950PR/950DT，DAV_3510）注册块【最小注册修改】：不触碰既有 910b/910_93 注册与任何
-        // IO/Attr 声明；dtype 签名集与 A2/3 binary.json 8 bin 同集（D-3），继承上方全局声明，不重复声明。
-        // kernel 源经 op_kernel/CMakeLists.txt KERNEL_SRC=arch35/... 分发（ascend950 → arch35 隔离源）。
-        // ExtendCfgInfo 取仓内 950 GEMM 先例组合（transpose_batch_mat_mul：opFile.value + softsync.flag），
-        // 语义经 POC P-2 闭合确认（probe/POC_CONCLUSIONS.md）。
+        // A5 (Ascend 950, DAV_3510) registration: same dtype signature set as A2/3
+        // (inherits the global IO/Attr declarations above); kernel source is routed
+        // to op_kernel/arch35 via KERNEL_SRC in the CMake config.
         OpAICoreConfig aicore_config_950;
         aicore_config_950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
