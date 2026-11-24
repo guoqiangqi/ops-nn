@@ -40,11 +40,14 @@ class AclnnKlDivTargetBackwardApi(BaseApi):
         target = target.to(device)
 
         ori_grad_dtype = grad_output.dtype
-        not_fp32 = ori_grad_dtype != torch.float32
-        if self.device == "cpu" and not_fp32:
-            grad_output = grad_output.to(torch.float32)
-            input = input.to(torch.float32)
-            target = target.to(torch.float32)
+        # cpu 侧是高精度标杆，统一用 float64 计算：fp32 下 F.kl_div 的反向在
+        # exp(target)*(target-self+1) 的抵消点会与双精度融合基准相差 ~2^-12，
+        # 超过小值域 2^-14 的绝对误差判据
+        calc_dtype = torch.float64 if self.device == "cpu" else None
+        if calc_dtype is not None:
+            grad_output = grad_output.to(calc_dtype)
+            input = input.to(calc_dtype)
+            target = target.to(calc_dtype)
 
         target = target.detach().requires_grad_()
 
@@ -59,7 +62,7 @@ class AclnnKlDivTargetBackwardApi(BaseApi):
         loss.backward(grad)
         output = target.grad
 
-        if self.device == "cpu" and not_fp32:
+        if calc_dtype is not None:
             output = output.to(ori_grad_dtype)
 
         return output
