@@ -862,7 +862,7 @@ bool ScatterElementsV2Tiling::CheckCacheOpXDim1Limit(const gert::Shape& inputSha
                                                                                 savedRealDim, platform.GetCoreNumAiv());
     const bool transposedBool = ScatterElementsV2LowMemory::IsSupportedSoc(platform.GetSocVersion()) &&
                                 inputDtype == ge::DT_BOOL && strcmp(reduce, "none") == 0 &&
-                                CanTransposeBoolRows(inputShape, indicesShape, updatesShape, savedRealDim);
+                                CanTransposeBoolRows(inputShape, indicesShape, updatesShapeCopy, savedRealDim);
     const uint64_t scatterRowLength = (boundedFirstAxis || transposedBool) ? xDim0 : xDim1;
     bool supported = scatterRowLength <= maxXDim1;
     if (!supported) {
@@ -1016,6 +1016,10 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling()
         cacheTilingKey += INDIC_TYPE * DT_INT32_INDEX_TYPE;
     } else if (ge::DT_INT64 == indicesDtype) {
         cacheTilingKey += INDIC_TYPE * DT_INT64_INDEX_TYPE;
+    }
+    // Reserve the units digit for scalar BOOL overwrite (411 / 421).
+    if (inputDtype == ge::DT_BOOL && mode == NONE && updatesIsScalar) {
+        cacheTilingKey += 1;
     }
     tilingContext->SetTilingKey(cacheTilingKey);
     OP_LOGD(tilingContext, "scatterElementsV2 tilingKey: %u.", cacheTilingKey);

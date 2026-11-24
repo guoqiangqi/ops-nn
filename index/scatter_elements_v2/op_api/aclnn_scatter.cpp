@@ -309,15 +309,14 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* index, co
 }
 
 static aclnnStatus CheckParams2(const aclTensor* self, const aclTensor* index, const aclTensor* src,
-                                const aclTensor* out, int64_t dim)
+                                const aclTensor* out, int64_t dim, bool scalarUpdate = false)
 {
-    // 3. self/index/src的维度数应该一致
-    CHECK_RET(CheckTensorDim(self, index, src), ACLNN_ERR_PARAM_INVALID);
-
-    // 4. Tensor updates must cover index.shape in every dimension.
-    CHECK_COND(CompareTensorShape(index, src), ACLNN_ERR_PARAM_INVALID,
-               "Expect index shape %s should be smaller than src shape %s in each dimension.",
-               op::ToString(index->GetViewShape()).GetString(), op::ToString(src->GetViewShape()).GetString());
+    if (!scalarUpdate) {
+        CHECK_RET(CheckTensorDim(self, index, src), ACLNN_ERR_PARAM_INVALID);
+        CHECK_COND(CompareTensorShape(index, src), ACLNN_ERR_PARAM_INVALID,
+                   "Expect index shape %s should be smaller than src shape %s in each dimension.",
+                   op::ToString(index->GetViewShape()).GetString(), op::ToString(src->GetViewShape()).GetString());
+    }
     CHECK_RET(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查dim是否为 [-N, N-1] 范围内
@@ -360,14 +359,7 @@ static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, co
     const bool boolOverwrite = self->GetDataType() == op::DataType::DT_BOOL && reduce == REDUCE_NONE &&
                                ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion());
     if (boolOverwrite) {
-        // The arch22 kernel reads one update per index, including scalar value calls.
-        if (src->GetViewShape().GetDimNum() == 0) {
-            auto shape = GetTensorShape(index, executor);
-            CHECK_RET(shape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            src = l0op::BroadcastTo(src, shape, executor);
-            CHECK_RET(src != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
-        ret = CheckParams2(self, index, src, out, dim);
+        ret = CheckParams2(self, index, src, out, dim, src->GetViewShape().GetDimNum() == 0);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
 

@@ -92,6 +92,21 @@ class BoolScatterValueTest(unittest.TestCase):
         torch.testing.assert_close(out.cpu(), expected)
         self.assertFalse(source.cpu().any().item())
 
+    def test_scalar_workspace(self):
+        # Last-axis scalar overwrite needs the same workspace as the number of indices grows.
+        for dtype in (torch.int32, torch.int64):
+            with self.subTest(index_dtype=dtype):
+                sizes = []
+                for count in (16, 8192):
+                    source = torch.ones((128, 259), dtype=torch.bool)
+                    index = torch.arange(count, dtype=dtype).remainder(259).repeat(128, 1)
+                    result, size = self.scatter(
+                        source.npu(), -1, index.npu(), False, inplace=True, return_workspace=True
+                    )
+                    torch.testing.assert_close(result.cpu(), source.clone().scatter_(-1, index.long(), False))
+                    sizes.append(size)
+                self.assertEqual(sizes[0], sizes[1])
+
     def test_dispatch_inputs(self):
         for name, shape, index_shape, axis, _ in ROUTE_CASES:
             with self.subTest(case=name):
@@ -128,13 +143,14 @@ class BoolScatterValueTest(unittest.TestCase):
     def test_dispatch_profile(self):
         # Numerical results alone also pass when every shape runs on AI_CPU.
         suite = "index.scatter_elements_v2.tests.st.arch22.test_bool_scatter_value.BoolScatterValueTest"
-        methods = ("test_row_widths", "test_first_axis_with_wide_suffix", "test_dispatch_inputs")
+        methods = ("test_row_widths", "test_first_axis_with_wide_suffix", "test_dispatch_inputs", "test_scalar_workspace")
         application = shlex.join([sys.executable, "-m", "unittest", *(f"{suite}.{method}" for method in methods)])
         core, cpu = ("ScatterElementsV2", "MIX_AIV"), ("ScatterElements", "AI_CPU")
         expected = {
-            "128,39999": core, "128,40000": cpu, "128,40001": cpu, "8,45000": cpu, "8,200,201": cpu,
+            "128,39999": core, "128,40000": cpu, "128,40001": cpu, "8,45000": cpu, "8,200,201": cpu, "128,259": core,
             **{",".join(map(str, shape)): core if aicore else cpu for _, shape, _, _, aicore in ROUTE_CASES},
         }
+        tensor_shapes = {",".join(map(str, shape)) for name, shape, *_ in ROUTE_CASES if name.startswith("tensor_")}
         observed = set()
         with tempfile.TemporaryDirectory() as directory:
             subprocess.run(["msprof", f"--output={directory}", f"--application={application}"], check=True)
@@ -143,8 +159,10 @@ class BoolScatterValueTest(unittest.TestCase):
                     for row in csv.DictReader(stream):
                         if row["OP Type"] not in ("ScatterElements", "ScatterElementsV2"):
                             continue
-                        shape = row["Input Shapes"].strip('"').split(";")[0]
+                        shape, index_shape, update_shape = row["Input Shapes"].strip('"').split(";")
                         self.assertIn(shape, expected)
                         self.assertEqual((row["OP Type"], row["Task Type"]), expected[shape])
+                        if expected[shape] == core:
+                            self.assertEqual(update_shape, index_shape if shape in tensor_shapes else "", shape)
                         observed.add(shape)
         self.assertEqual(observed, set(expected))

@@ -110,7 +110,7 @@ class ScatterApi:
             raise RuntimeError("aclCreateTensor failed")
         return handle
 
-    def __call__(self, source, axis, index, value, reduction="none", inplace=False, out=None):
+    def __call__(self, source, axis, index, value, reduction="none", inplace=False, out=None, return_workspace=False):
         self.set_deterministic(torch.are_deterministic_algorithms_enabled())
         tensor_value = isinstance(value, torch.Tensor)
         name = (
@@ -155,7 +155,7 @@ class ScatterApi:
             if status:
                 raise RuntimeError(f"{name}: {status}")
             torch.npu.synchronize()
-            return result
+            return (result, size.value) if return_workspace else result
         finally:
             for handle in handles:
                 self.meta.aclDestroyTensor(handle)
