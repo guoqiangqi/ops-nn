@@ -26,8 +26,25 @@
 #include "opdev/platform.h"
 #include "instance_norm_v3.h"
 #include "aclnn_instance_norm.h"
+#include "log/log.h"
 
 using namespace op;
+
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -43,16 +60,56 @@ constexpr int DIM_NUM_GAMMA = 1;
 static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
                                                                                   op::DataType::DT_FLOAT16};
 
+// EZ码细化：dtype 不在支持列表由泛化 EZ1001 细化为 EZ0020，dtype 不一致由泛化 EZ1001 细化为 EZ0021，
+// rank 超上限由泛化 EZ1001 细化为 EZ0012，校验条件保持不变
+static bool CheckDtypeInList(const aclTensor* tensor, const char* tensorName,
+                             const std::initializer_list<op::DataType>& supportList)
+{
+    if (!CheckType(tensor->GetDataType(), supportList)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            "aclnnInstanceNorm", tensorName, op::ToString(tensor->GetDataType()).GetString(),
+            ("dtype should be in support list " + std::string(op::ToString(supportList).GetString())).c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDtypeSamePair(const aclTensor* tensor1, const aclTensor* tensor2, const char* name1, const char* name2)
+{
+    if (tensor1->GetDataType() != tensor2->GetDataType()) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "aclnnInstanceNorm", (std::string(name1) + "," + name2).c_str(),
+            (std::string(op::ToString(tensor1->GetDataType()).GetString()) + ", " +
+             op::ToString(tensor2->GetDataType()).GetString())
+                .c_str(),
+            (std::string("dtype of ") + name2 + " should be the same as " + name1).c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDimNumMax(const aclTensor* tensor, const char* tensorName, size_t maxDim)
+{
+    if (tensor->GetViewShape().GetDimNum() > maxDim) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "aclnnInstanceNorm", tensorName, (std::to_string(tensor->GetViewShape().GetDimNum()) + "D").c_str(),
+            ("the number of dims cannot exceed " + std::to_string(maxDim)).c_str());
+        return false;
+    }
+    return true;
+}
+
 static bool CheckNotNull(const aclTensor* x, const aclTensor* gamma, const aclTensor* beta, const aclTensor* y,
                          const aclTensor* mean, const aclTensor* variance, const char* dataFormat)
 {
-    OP_CHECK_NULL(x, return false);
-    OP_CHECK_NULL(gamma, return false);
-    OP_CHECK_NULL(beta, return false);
-    OP_CHECK_NULL(y, return false);
-    OP_CHECK_NULL(mean, return false);
-    OP_CHECK_NULL(variance, return false);
-    CHECK_RET(dataFormat != nullptr, false);
+    OP_CHECK(x != nullptr, ReportNullPointerError(__func__, "x"), return false);
+    OP_CHECK(gamma != nullptr, ReportNullPointerError(__func__, "gamma"), return false);
+    OP_CHECK(beta != nullptr, ReportNullPointerError(__func__, "beta"), return false);
+    OP_CHECK(y != nullptr, ReportNullPointerError(__func__, "y"), return false);
+    OP_CHECK(mean != nullptr, ReportNullPointerError(__func__, "mean"), return false);
+    OP_CHECK(variance != nullptr, ReportNullPointerError(__func__, "variance"), return false);
+    // 上报通道补齐：dataFormat 空指针此前静默返回，按本文件空指针统一出口补齐 EZ1011 上报，校验条件保持不变
+    OP_CHECK(dataFormat != nullptr, ReportNullPointerError(__func__, "dataFormat"), return false);
     return true;
 }
 
@@ -64,14 +121,24 @@ static bool CheckParamValid(const char* dataFormat)
             strncmp(dataFormat, "NCHW", strlen("NCHW")));
     bool isValidDataFormat = strncmp(dataFormat, "NHWC", strlen("NHWC")) == 0 ||
                              strncmp(dataFormat, "NCHW", strlen("NCHW")) == 0;
+    // 上报通道补齐：dataFormat 值域校验失败此前静默返回，补齐 EZ0026 上报，校验条件保持不变
+    if (!isValidDataFormat) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnInstanceNorm", "dataFormat", dataFormat,
+                                              "dataFormat should be NCHW or NHWC");
+    }
     return isValidDataFormat;
 }
 
 static aclnnStatus CheckPlatform()
 {
-    OP_CHECK(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "aclnnInstanceNorm only supports Ascend310p"),
-             return ACLNN_ERR_PARAM_INVALID);
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND310P) {
+        // SoC不支持统一上报EZ3002(已注册, Arglist=optype,opskernel,reason), 返回值保持不变
+        const std::vector<const char*> ez3002Key = {"optype", "opskernel", "reason"};
+        const std::vector<const char*> ez3002Value = {"aclnnInstanceNorm", "AiCore", "only Ascend310P is supported"};
+        OP_LOGE_WITHOUT_REPORT("EZ3002", "%s", "aclnnInstanceNorm only supports Ascend310p");
+        REPORT_PREDEFINED_ERR_MSG("EZ3002", ez3002Key, ez3002Value);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -79,18 +146,32 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* gamma, const ac
                             const aclTensor* mean, const aclTensor* variance)
 {
     // 检查 x 的数据类型是否在 InstanceNorm 算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(x, ASCEND310P_DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_MATCH(gamma, x->GetDataType(), return false);
-    OP_CHECK_DTYPE_NOT_MATCH(beta, x->GetDataType(), return false);
-    OP_CHECK_DTYPE_NOT_MATCH(y, x->GetDataType(), return false);
-    OP_CHECK_DTYPE_NOT_MATCH(mean, x->GetDataType(), return false);
-    OP_CHECK_DTYPE_NOT_MATCH(variance, x->GetDataType(), return false);
+    if (!CheckDtypeInList(x, "x", ASCEND310P_DTYPE_SUPPORT_LIST)) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(x, gamma, "x", "gamma")) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(x, beta, "x", "beta")) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(x, y, "x", "y")) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(x, mean, "x", "mean")) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(x, variance, "x", "variance")) {
+        return false;
+    }
     return true;
 }
 
 static bool CheckShape(const aclTensor* x)
 {
-    OP_CHECK_MAX_DIM(x, MAX_SUPPORT_DIMS_NUMS, return false);
+    if (!CheckDimNumMax(x, "x", MAX_SUPPORT_DIMS_NUMS)) {
+        return false;
+    }
     return true;
 }
 
@@ -101,14 +182,20 @@ static aclnnStatus CheckInputAndWeightShape(const aclTensor* x, const aclTensor*
     int64_t gammaDimNums = gamma->GetViewShape().GetDimNum();
     int64_t betaDimNums = beta->GetViewShape().GetDimNum();
     OP_CHECK((xDimNums == DIM_NUM) && (gammaDimNums == DIM_NUM_GAMMA) && (betaDimNums == DIM_NUM_GAMMA),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x dim should be 4, gamma dim should be 1, beta dim should be 1"),
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 "aclnnInstanceNorm", "x/gamma/beta",
+                 (std::to_string(xDimNums) + ", " + std::to_string(gammaDimNums) + ", " + std::to_string(betaDimNums))
+                     .c_str(),
+                 "x dim should be 4, gamma dim should be 1, beta dim should be 1"),
              return ACLNN_ERR_PARAM_INVALID);
     int64_t gammaDimValue = gamma->GetViewShape().GetDim(IDX_0);
     int64_t xCAxisValue = (needTranspose) ? x->GetViewShape().GetDim(IDX_3) : x->GetViewShape().GetDim(IDX_1);
     OP_LOGD("aclnnInstanceNormGetWorkspaceSize xCAxisValue: %ld, gammaDimValue: %ld", xCAxisValue, gammaDimValue);
-    OP_CHECK(xCAxisValue == gammaDimValue,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gamma.shape[0] must be equal to x's C axis"),
-             return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(
+        xCAxisValue == gammaDimValue,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnInstanceNorm", "gamma", std::to_string(gammaDimValue).c_str(),
+                                                 "gamma.shape[0] must be equal to the C axis of x"),
+        return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 

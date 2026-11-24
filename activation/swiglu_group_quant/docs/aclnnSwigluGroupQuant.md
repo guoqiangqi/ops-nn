@@ -1,7 +1,5 @@
 # aclnnSwigluGroupQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/swiglu_group_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -481,11 +479,11 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>SwiGLU输入。</td>
-      <td><ul><li>shape为[...,D]。</li><li>D须能被256整除。</li><li>维度需为2-8维，其中quantMode为1时为2-7维。</li><li>quantMode为0或1时，仅支持FLOAT16、BFLOAT16；quantMode为2或3时，支持FLOAT、FLOAT16、BFLOAT16。</li><li>quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape为[...,D]。</li><li>非空输入：quantMode=1时D须大于等于64且能被64整除；quantMode=0时D须大于等于256且能被256整除；quantMode=2/3时D须为正偶数。</li><li>维度需为2-8维，其中quantMode为1时为2-7维。</li><li>quantMode为0或1时，仅支持FLOAT16、BFLOAT16；quantMode为2或3时，支持FLOAT、FLOAT16、BFLOAT16。</li><li>quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>weightOptional（aclTensor*）</td>
@@ -495,7 +493,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>groupIndexOptional（aclTensor*）</td>

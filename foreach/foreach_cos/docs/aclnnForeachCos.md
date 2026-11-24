@@ -1,7 +1,5 @@
 # aclnnForeachCos
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_cos)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -50,7 +48,7 @@
 ```Cpp
 aclnnStatus aclnnForeachCosGetWorkspaceSize(
   const aclTensorList *x,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -107,7 +105,7 @@ aclnnStatus aclnnForeachCos(
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -157,16 +155,14 @@ aclnnStatus aclnnForeachCos(
       <td>传入的x或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
       <td>x与out的shape不满足约束。</td>
     </tr>
     <tr>

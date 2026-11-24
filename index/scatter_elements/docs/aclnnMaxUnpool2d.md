@@ -183,8 +183,8 @@ aclnnStatus aclnnMaxUnpool2d(
       <td>传入的self、indices、outputSize或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>self和indices的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -203,13 +203,10 @@ aclnnStatus aclnnMaxUnpool2d(
       <td>outputSize的两个元素乘积值小于self在H和W维度上的size乘积值。</td>
     </tr>
     <tr>
-      <td>out在N、C维度上的size大小与self未完全相同。</td>
+      <td>out在N、C维度上的size大小与self不完全相同。</td>
     </tr>
     <tr>
       <td>out在H、W维度上的size大小与outputSize中的两个元素值不相等。</td>
-    </tr>
-    <tr>
-      <td>outputSize的乘积小于self的H轴与W轴的乘积。 </td>
     </tr>
   </tbody>
   </table>

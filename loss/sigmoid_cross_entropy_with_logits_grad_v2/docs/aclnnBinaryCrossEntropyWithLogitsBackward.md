@@ -1,7 +1,5 @@
 # aclnnBinaryCrossEntropyWithLogitsBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/sigmoid_cross_entropy_with_logits_grad_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -95,7 +93,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
         <td>-</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
-        <td>1-8</td>
+        <td>0-8</td>
         <td>√</td>
       </tr>
       <tr>

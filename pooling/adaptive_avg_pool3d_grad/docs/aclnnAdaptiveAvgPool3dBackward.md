@@ -2,8 +2,6 @@
 
 ## 产品支持情况
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/adaptive_avg_pool3d_grad)
-
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
@@ -158,16 +156,16 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackward(
         <td>gradOutput、self和out的维数不等于4或5。</td>
       </tr>
       <tr>
-        <td>gradOutput、self和out的shape不匹配。</td>
+        <td>out的shape与self不匹配。</td>
+      </tr>
+      <tr>
+        <td>gradOutput除最后三维外的维度与self不一致。</td>
       </tr>
       <tr>
         <td>gradOutput或self的shape的某一维不大于0。</td>
       </tr>
       <tr>
         <td>gradOutput和self的数据格式不一致。</td>
-      </tr>
-      <tr>
-        <td>NC维度不一致。</td>
       </tr>
     </tbody>
     </table>
@@ -219,7 +217,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackward(
 
 - 确定性计算：
   <!-- npu="A3,910b,310p,910" id11 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnAdaptiveAvgPool3dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnAdaptiveAvgPool3dBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnAdaptiveAvgPool3dBackward默认确定性实现。

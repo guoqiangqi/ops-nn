@@ -451,6 +451,7 @@ public:
         }
     }
 
+    // Keep gamma/beta and scale/zero-point operations separate to preserve FP32 rounding.
     template <bool HAS_SCALES2, bool HAS_ZEROPOINTS1, bool HAS_ZEROPOINTS2, bool HAS_BETA, bool DIV_MODE, bool NEED_BRC>
     __aicore__ inline void ComputeY_VF(LocalTensor<yCopyDtype>& y1Local, LocalTensor<yCopyDtype>& y2Local,
                                        LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal,

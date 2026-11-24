@@ -12,6 +12,7 @@
  * \file sync_batch_norm_backward_elemt_def.cpp
  * \brief
  */
+#include "op_common/op_host/util/op_arch_helper.h"
 #include <cstdint>
 #include "register/op_def_registry.h"
 
@@ -34,7 +35,9 @@ public:
             .DynamicShapeSupportFlag(true)
             .DynamicRankSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "sync_batch_norm_backward_elemt_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
     }
 
 private:

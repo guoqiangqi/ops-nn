@@ -20,13 +20,13 @@
 #include "op_host/tiling_templates_registry.h"
 #include "foreach/foreach_sinh/op_kernel/arch35/foreach_sinh_tiling_data.h"
 #include "foreach/foreach_sinh/op_kernel/arch35/foreach_sinh_tiling_key.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
 
 namespace optiling {
 
 using namespace Ops::NN::OpTiling;
 
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
-constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 constexpr int64_t MAX_TENSOR_COUNT = 256;
 constexpr int64_t ALIGN_SIZE = 32;
 constexpr int64_t MIN_PER_CORE_ELEMENTS = 1024;
@@ -45,9 +45,19 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
+static bool IsForeachSinhDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16;
+}
+
 static ge::graphStatus ForeachSinhTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "ForeachSinhTilingFunc begin.");
+
+    // 0. Validate tensor-list size, dtype homogeneity, rank and output capacity
+    if (ForeachFlatRegbaseValidation::ValidateHomogeneous<1>(context, IsForeachSinhDtype) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     uint64_t ubSize = 0;
     int64_t maxCoreNum = 0;
@@ -114,7 +124,7 @@ static ge::graphStatus ForeachSinhTilingFunc(gert::TilingContext* context)
 
     size_t* wsSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, wsSizes);
-    wsSizes[0] = static_cast<size_t>(ASCENDC_TOOLS_WORKSPACE);
+    wsSizes[0] = 0;
 
     context->SetBlockDim(needCoreNum);
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));

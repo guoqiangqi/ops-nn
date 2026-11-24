@@ -231,5 +231,50 @@ TEST_F(l2_foreach_sub_list_v2_test, ascend910B2_foreach_sub_list_v2_test_private
     auto ut = OP_API_UT(aclnnForeachSubListV2, INPUT(xList, x2List, scalar_desc), OUTPUT(outList));
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// support non-contiguous input and output
+TEST_F(l2_foreach_sub_list_v2_test, ascend910B2_foreach_sub_list_v2_test_non_contiguous)
+{
+    vector<int64_t> selfDims = {2, 4};
+    auto scalar_desc = ScalarDesc(1.0);
+    vector<int64_t> outDims = {2, 4};
+    auto x = TensorDesc(selfDims, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 0, {4, 2}).ValueRange(-1, 1);
+    auto x2 = TensorDesc(selfDims, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 0, {4, 2}).ValueRange(-1, 1);
+    auto out = TensorDesc(outDims, ACL_FLOAT, ACL_FORMAT_ND, {1, 2}, 0, {4, 2}).Precision(0.001, 0.001);
+    auto xList = TensorListDesc({x});
+    auto x2List = TensorListDesc({x2});
+    auto outList = TensorListDesc({out});
+
+    auto ut = OP_API_UT(aclnnForeachSubListV2, INPUT(xList, x2List, scalar_desc), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+TEST_F(l2_foreach_sub_list_v2_test, ascend910B2_foreach_sub_list_v2_test_out_list_too_short)
+{
+    auto x = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalarDesc = ScalarDesc(1.0);
+    auto x1List = TensorListDesc({x, x});
+    auto x2List = TensorListDesc({x, x});
+    auto outList = TensorListDesc({out});
+    auto ut = OP_API_UT(aclnnForeachSubListV2, INPUT(x1List, x2List, scalarDesc), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_foreach_sub_list_v2_test, ascend910B2_foreach_sub_list_v2_test_out_list_too_long)
+{
+    auto x = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scalarDesc = ScalarDesc(1.0);
+    auto x1List = TensorListDesc({x});
+    auto x2List = TensorListDesc({x});
+    auto outList = TensorListDesc({out, out});
+    auto ut = OP_API_UT(aclnnForeachSubListV2, INPUT(x1List, x2List, scalarDesc), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }

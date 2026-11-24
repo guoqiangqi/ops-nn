@@ -1,7 +1,5 @@
 # aclnnClippedSwigluV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/clipped_swiglu)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算。本接口相较于aclnnClippedSwiglu，新增了一个输入参数：clamp_mode，用于支持部分新模型需要将clamp操作后移至silu激活之后的场景。
+- 接口功能：带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算。本接口相较于aclnnClippedSwiglu，新增了一个输入参数：clampMode，用于支持部分新模型需要将clamp操作后移至silu激活之后的场景。
 
 - 计算公式：
 
@@ -176,7 +174,7 @@ aclnnStatus aclnnClippedSwigluV2(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入group_index，表示分组的情况。</td>
-      <td><ul><li>支持空指针。</li><li>不为空指针时，维度要求为1维，元素需大于等于0。第i个元素代表第i组需要处理x的batch数量。</li><li>支持的group分组数量由UB空间大小决定。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>支持空指针。</li><li>不为空指针时，维度要求为1维，每个元素必须为大于等于0的整数，所有元素之和必须大于0，且必须小于等于x的shape中dim轴之前所有维度的乘积（即总行数）；当dim=0时，dim轴之前无维度，该乘积视为1，所有元素之和必须大于0且小于等于1。第i个元素代表第i组需要处理x的batch数量。</li><li>支持的group分组数量由UB空间大小决定。</li><li>不支持空Tensor。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>

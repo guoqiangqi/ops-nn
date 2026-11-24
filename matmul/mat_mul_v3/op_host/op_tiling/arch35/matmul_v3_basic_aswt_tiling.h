@@ -23,8 +23,6 @@ class MatMulV3BasicAswtTiling : public MatMulV3AswTiling {
 public:
     MatMulV3BasicAswtTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3AswTiling(context, cfg) {};
     ~MatMulV3BasicAswtTiling() override = default;
-    bool CheckFp32SplitK() const;
-    void CheckApiLevelAndModel();
 
 protected:
     bool IsCapable() override;
@@ -38,14 +36,18 @@ protected:
     MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
     MatMulV3Model model_{MatMulV3Model::BASIC};
     bool isSlice_{false};
+    bool isSplitK_{false};
 
 private:
     void ResetFullLoadLoadBalance();
 
+    // 判断切分份数是否满足全载条件：3510在K内轴512B对齐时允许cnt==aicNum，9201/9202要求cnt>aicNum
+    bool CheckFullLoadCnt(uint64_t cnt, bool isKAligned) const;
     void CalcTailBasicBlockBL1Full();
     void CalcTailBasicBlockAL1Full();
     bool CheckBL1FullLoad() const;
     bool CheckAL1FullLoad() const;
+    void CheckApiLevelAndModel();
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling

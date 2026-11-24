@@ -29,11 +29,13 @@ constexpr uint64_t BETA_INDEX = 5;
 constexpr uint64_t Y1_INDEX = 0;
 constexpr uint64_t Y2_INDEX = 1;
 constexpr uint64_t X_INDEX = 2;
-constexpr uint64_t SCALE1_INDEX = 3;
-constexpr uint64_t SCALE2_INDEX = 4;
+constexpr uint64_t Y_INDEX = 3;
+constexpr uint64_t SCALE1_INDEX = 4;
+constexpr uint64_t SCALE2_INDEX = 5;
 constexpr uint64_t EPS_ATTR_INDEX = 0;
 constexpr uint32_t LOG_2 = 2;
 constexpr uint32_t NUM_TWO = 2;
+constexpr uint32_t NUM_FOUR = 4; // 两段式累加缓冲: hi/lo 各留 2*vecLength 地址空间
 constexpr uint32_t CONST_TWO = 2;
 constexpr uint32_t CONST_FOUR = 4;
 constexpr uint32_t CONST_EIGHT = 8;
@@ -42,14 +44,20 @@ constexpr uint32_t CONST_THIRTY_TWO = 32;
 constexpr uint32_t MAX_DIM_CNT = 8;
 constexpr uint32_t WORKSPACE_COUNT = 3;
 constexpr uint32_t B32_BLOCK_NUM = 8;
+// 一个向量寄存器的 fp32 元素数: 行标量数组按此对齐, 使整寄存器读恒在界内。
+constexpr uint32_t REG_ELEMS_FP32 = 64;
 constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t ALING_FACTOR_512 = 512;
 constexpr uint32_t ONCE_VECTOR_SIZE = 256;
-constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 
 constexpr uint32_t LEVEL_BUFFER_CNT = 3;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
 constexpr uint32_t FULL_LOAD_R_MAX = 16384;
+// 内核跨核合并区布局: 每核 4 个 64B 广播槽(Σx²hi/lo/max1/max2 各一), 与 renorm_global.h 的
+// A5 配方一致(独立 cacheline + 写侧 DCCI + 读侧标量取数, 规避共享槽原子与跨核向量脏 lane)。
+constexpr uint64_t N_SPLIT_PARTIAL_CORE_BYTES = 256;
+// 合并槽区基址对齐粒度(64B cacheline), 与 kernel 的 PART_BASE_ALIGN_ELEMS(16 float) 同源。
+constexpr uint64_t PART_BASE_ALIGN_BYTES = 64;
 constexpr uint32_t ALIGN_SPACE = 1 * 1024;
 constexpr uint32_t DOUBLE_BUFFER = 2;
 constexpr uint32_t MAX_X1_NUM = 5; // multi-add x1 TensorList 最大长度
@@ -76,14 +84,21 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::CheckDtypeVaild(ge::Da
 bool MultiAddRmsNormDynamicQuantRegbaseTiling::CheckShapeNull()
 {
     OP_LOGD(nodeName.c_str(), "Enter MultiAddRmsNormDynamicQuantRegbaseTiling CheckShapeNull.");
-    // 按 IR 索引取:GE 的 create_dynamic_input_x1() 把动态输入追加到静态输入之后(实测端口序 x2,gamma,x1),
+    // 按 IR 索引取: GE 把动态输入追加到静态输入之后(端口序 x2, gamma, x1),
     // 手算 (x1Num-1) 展平偏移会取反 x2/gamma。IR 索引由框架解析实际端口,与构图顺序无关。
     const gert::StorageShape* x1Shape = context_->GetDynamicInputShape(X1_INDEX, 0);
     const gert::StorageShape* x2Shape = context_->GetRequiredInputShape(X2_INDEX);
     const gert::StorageShape* gammaShape = context_->GetRequiredInputShape(GAMMA_INDEX);
     const gert::StorageShape* xShape = context_->GetOutputShape(X_INDEX);
 
-    OP_CHECK_IF((nullptr == x1Shape) || (nullptr == x2Shape) || (nullptr == gammaShape) || (nullptr == xShape), ,
+    // 逐指针报出"哪一个为空", 比"x1/x2/gamma/x 之一为空"可定位; 仍只有一条日志(命中即返回)
+    const char* nullName = (nullptr == x1Shape)    ? "x1" :
+                           (nullptr == x2Shape)    ? "x2" :
+                           (nullptr == gammaShape) ? "gamma" :
+                           (nullptr == xShape)     ? "x" :
+                                                     nullptr;
+    OP_CHECK_IF(nullName != nullptr,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName.c_str(), nullName, "null", "shape must not be null"),
                 return false);
     return true;
 }
@@ -97,17 +112,24 @@ bool MultiAddRmsNormDynamicQuantRegbaseTiling::CheckOptionalInput()
     const gert::StorageShape* smoothScale2Shape = context_->GetOptionalInputShape(SMOOTH_SCALE2_INDEX);
     const gert::StorageShape* betaShape = context_->GetOptionalInputShape(BETA_INDEX);
     tilingParams.quantBufCnt = 0;
-    if (smoothScale1Shape != nullptr) {
+    // 可选输入"存在"的判据与 infershape(CheckOptionalShapeExisting: nullptr 或 GetShapeSize()<=0 均视为不存在)
+    // 保持一致: 只判指针非空会把"已连接但零元素"的 smooth 当成存在, 后续在 CheckShapeSame 里报成"形状不等",
+    // 诊断指向错误原因。
+    auto smoothExisting = [](const gert::StorageShape* shape) -> bool {
+        return (shape != nullptr) && (shape->GetStorageShape().GetShapeSize() > 0);
+    };
+    if (smoothExisting(smoothScale1Shape)) {
         tilingParams.hasSmoothScale1 = true;
         tilingParams.quantBufCnt++;
     }
-    if (smoothScale2Shape != nullptr) {
+    if (smoothExisting(smoothScale2Shape)) {
         tilingParams.hasSmoothScale2 = true;
         tilingParams.quantBufCnt++;
     }
-    if (betaShape != nullptr) {
-        tilingParams.hasBeta = true;
-    }
+    // beta 不在本算子 IR 里(proto 只有 5 个输入), BETA_INDEX 探测的是未注册端口, 恒取不到 ⇒ hasBeta 恒 false。
+    // 保留字段以维持 TilingData 结构与内核模板实参不变, 但不再做这次无意义的探测。
+    (void)betaShape;
+    tilingParams.hasBeta = false;
     OP_CHECK_IF(!tilingParams.hasSmoothScale1 && tilingParams.hasSmoothScale2,
                 OP_LOGE(nodeName.c_str(), "When input smoothScale2, must input smoothScale1."), return false);
     tilingParams.hasY2Scale2 = tilingParams.hasSmoothScale2;
@@ -117,7 +139,7 @@ bool MultiAddRmsNormDynamicQuantRegbaseTiling::CheckOptionalInput()
 bool MultiAddRmsNormDynamicQuantRegbaseTiling::CheckInputShapeDim()
 {
     OP_LOGD(nodeName.c_str(), "Enter MultiAddRmsNormDynamicQuantRegbaseTiling CheckInputShapeDim.");
-    // 按 IR 索引取:GE 的 create_dynamic_input_x1() 把动态输入追加到静态输入之后(实测端口序 x2,gamma,x1),
+    // 按 IR 索引取: GE 把动态输入追加到静态输入之后(端口序 x2, gamma, x1),
     // 手算 (x1Num-1) 展平偏移会取反 x2/gamma。IR 索引由框架解析实际端口,与构图顺序无关。
     const gert::StorageShape* x1Shape = context_->GetDynamicInputShape(X1_INDEX, 0);
     const gert::StorageShape* x2Shape = context_->GetRequiredInputShape(X2_INDEX);
@@ -145,14 +167,18 @@ bool MultiAddRmsNormDynamicQuantRegbaseTiling::CheckInputShapeDim()
         return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x1Shape, x1DimNum, nodeName, "x1"), , return false);
     OP_CHECK_IF(!CheckDimBiggerZero(x2Shape, x2DimNum, nodeName, "x2"), , return false);
-    OP_CHECK_IF(1 != gammaShape->GetStorageShape().GetDimNum(), , return false);
+    OP_CHECK_IF(1 != gammaShape->GetStorageShape().GetDimNum(),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName.c_str(), "gamma",
+                                                         std::to_string(gammaShape->GetStorageShape().GetDimNum()),
+                                                         "must be 1-dimensional"),
+                return false);
     return true;
 }
 
 bool MultiAddRmsNormDynamicQuantRegbaseTiling::CheckInputShapeValue()
 {
     OP_LOGD(nodeName.c_str(), "Enter MultiAddRmsNormDynamicQuantRegbaseTiling CheckInputShapeValue.");
-    // 按 IR 索引取:GE 的 create_dynamic_input_x1() 把动态输入追加到静态输入之后(实测端口序 x2,gamma,x1),
+    // 按 IR 索引取: GE 把动态输入追加到静态输入之后(端口序 x2, gamma, x1),
     // 手算 (x1Num-1) 展平偏移会取反 x2/gamma。IR 索引由框架解析实际端口,与构图顺序无关。
     const gert::StorageShape* x1Shape = context_->GetDynamicInputShape(X1_INDEX, 0);
     const gert::StorageShape* x2Shape = context_->GetRequiredInputShape(X2_INDEX);
@@ -203,10 +229,51 @@ bool MultiAddRmsNormDynamicQuantRegbaseTiling::CheckInputShapeValue()
 bool MultiAddRmsNormDynamicQuantRegbaseTiling::CheckOutputDtype()
 {
     OP_LOGD(nodeName.c_str(), "Enter MultiAddRmsNormDynamicQuantRegbaseTiling CheckOutputDtype.");
-    std::vector<ge::DataType> supportedYDtypes = {ge::DataType::DT_INT8, ge::DataType::DT_HIFLOAT8,
-                                                  ge::DataType::DT_FLOAT8_E4M3FN, ge::DataType::DT_FLOAT8_E5M2};
-    auto y1DataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
-    auto y2DataType = context_->GetOutputDesc(Y2_INDEX)->GetDataType();
+    // 与 def.cpp 的注册保持一致: y1/y2 只注册了 DT_INT8(见 op_host/..._def.cpp 的 y1/y2 DataType 列表),
+    // 原先多列的 hifp8/fp8 组合既无 binary 配置也无内核分支, GE 不会递进来, 属冗余放宽。
+    std::vector<ge::DataType> supportedYDtypes = {ge::DataType::DT_INT8};
+    const auto y1Desc = context_->GetOutputDesc(Y1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, y1Desc);
+    const auto y2Desc = context_->GetOutputDesc(Y2_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, y2Desc);
+    auto y1DataType = y1Desc->GetDataType();
+    auto y2DataType = y2Desc->GetDataType();
+    // x/y 必须与 x1 同型, scale1/scale2 必须 float32 —— 与 IR 注册(def.cpp / canndev nn_norm.h:
+    // OUTPUT(x|y, {FP16,BF16}), OUTPUT(scale1|scale2, {DT_FLOAT}))及 A2 的 CheckInputOutputDType 一致。
+    // GEIR 通路下 InferDataType 会覆盖输出 dtype 使之不可达, 但 aclnn/直调通路由调用方自带
+    // output desc, 缺这两条即为真实缺口。
+    const auto xOutDesc = context_->GetOutputDesc(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xOutDesc);
+    const auto yOutDesc = context_->GetOutputDesc(Y_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yOutDesc);
+    const auto scale1Desc = context_->GetOutputDesc(SCALE1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scale1Desc);
+    const auto scale2Desc = context_->GetOutputDesc(SCALE2_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, scale2Desc);
+    const auto x1Desc0 = context_->GetDynamicInputDesc(X1_INDEX, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x1Desc0);
+    ge::DataType x1DtypeForOut = x1Desc0->GetDataType();
+    ge::DataType xOutDtype = xOutDesc->GetDataType();
+    ge::DataType yOutDtype = yOutDesc->GetDataType();
+    if ((xOutDtype != x1DtypeForOut) || (yOutDtype != x1DtypeForOut)) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x, y and x1",
+                                               (Ops::Base::ToString(xOutDtype) + ", " + Ops::Base::ToString(yOutDtype) +
+                                                " and " + Ops::Base::ToString(x1DtypeForOut))
+                                                   .c_str(),
+                                               "The dtypes of outputs x and y should be the same as x1");
+        return false;
+    }
+    std::vector<ge::DataType> supportedScaleDtypes = {ge::DataType::DT_FLOAT};
+    ge::DataType scale1Dtype = scale1Desc->GetDataType();
+    ge::DataType scale2Dtype = scale2Desc->GetDataType();
+    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(scale1Dtype, supportedScaleDtypes, "MultiAddRmsNormDynamicQuant")) ||
+        (ge::GRAPH_SUCCESS != CheckDtypeVaild(scale2Dtype, supportedScaleDtypes, "MultiAddRmsNormDynamicQuant"))) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeName.c_str(), "scale1 and scale2",
+            (Ops::Base::ToString(scale1Dtype) + " and " + Ops::Base::ToString(scale2Dtype)).c_str(),
+            "The dtypes of outputs scale1 and scale2 should be float32");
+        return false;
+    }
     if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes, "MultiAddRmsNormDynamicQuant")) ||
         (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes, "MultiAddRmsNormDynamicQuant")) ||
         (y1DataType != y2DataType)) {
@@ -225,18 +292,59 @@ bool MultiAddRmsNormDynamicQuantRegbaseTiling::CheckInputDtype()
     std::vector<ge::DataType> supportedXGammaDtypes = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16};
     std::vector<ge::DataType> supportedSmoothScaleDtypes = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16};
 
-    // 按 IR 索引取:GE 的 create_dynamic_input_x1() 把动态输入追加到静态输入之后(实测端口序 x2,gamma,x1),
+    // 按 IR 索引取: GE 把动态输入追加到静态输入之后(端口序 x2, gamma, x1),
     // 手算 (x1Num-1) 展平偏移会取反 x2/gamma。IR 索引由框架解析实际端口,与构图顺序无关。
-    ge::DataType x1Dtype = context_->GetDynamicInputTensor(X1_INDEX, 0)->GetDataType();
-    ge::DataType x2Dtype = context_->GetRequiredInputTensor(X2_INDEX)->GetDataType();
-    ge::DataType gammaDtype = context_->GetRequiredInputTensor(GAMMA_INDEX)->GetDataType();
+    const auto x1Tensor0 = context_->GetDynamicInputTensor(X1_INDEX, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x1Tensor0);
+    const auto x2Tensor = context_->GetRequiredInputTensor(X2_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x2Tensor);
+    const auto gammaTensor = context_->GetRequiredInputTensor(GAMMA_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gammaTensor);
+    ge::DataType x1Dtype = x1Tensor0->GetDataType();
+    ge::DataType x2Dtype = x2Tensor->GetDataType();
+    ge::DataType gammaDtype = gammaTensor->GetDataType();
     ge::DataType smoothScale1Dtype = ge::DT_FLOAT;
     ge::DataType smoothScale2Dtype = ge::DT_FLOAT;
     if (tilingParams.hasSmoothScale1) {
-        smoothScale1Dtype = context_->GetOptionalInputTensor(SMOOTH_SCALE1_INDEX)->GetDataType();
+        const auto smooth1Tensor = context_->GetOptionalInputTensor(SMOOTH_SCALE1_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, smooth1Tensor);
+        smoothScale1Dtype = smooth1Tensor->GetDataType();
     }
     if (tilingParams.hasSmoothScale2) {
-        smoothScale2Dtype = context_->GetOptionalInputTensor(SMOOTH_SCALE2_INDEX)->GetDataType();
+        const auto smooth2Tensor = context_->GetOptionalInputTensor(SMOOTH_SCALE2_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, smooth2Tensor);
+        smoothScale2Dtype = smooth2Tensor->GetDataType();
+    }
+    // 输入 dtype 白名单必须真正校验(此前 supportedXGammaDtypes/supportedSmoothScaleDtypes 只声明未使用,
+    // 仅输出 y1/y2 走了 CheckDtypeVaild): 不在白名单的 dtype 只要"三者相等"就能通过, 带着错误的
+    // dtypeSize 进 tiling。L2 exc_dtype_001(x1/x2/gamma 全为 bool)实证: 相等性校验通过后在
+    // tiling 内挂死(600s 超时, 既不出结果也不报错)。A2 侧 CheckInputOutputDType 是强制白名单的,
+    // 此处与之对齐 —— 不支持的 dtype 必须在任何尺寸推导之前拒绝。
+    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(x1Dtype, supportedXGammaDtypes, "MultiAddRmsNormDynamicQuant")) ||
+        (ge::GRAPH_SUCCESS != CheckDtypeVaild(x2Dtype, supportedXGammaDtypes, "MultiAddRmsNormDynamicQuant")) ||
+        (ge::GRAPH_SUCCESS != CheckDtypeVaild(gammaDtype, supportedXGammaDtypes, "MultiAddRmsNormDynamicQuant"))) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1, x2 and gamma",
+                                               (Ops::Base::ToString(x1Dtype) + ", " + Ops::Base::ToString(x2Dtype) +
+                                                " and " + Ops::Base::ToString(gammaDtype))
+                                                   .c_str(),
+                                               "The dtypes of x1, x2 and gamma should be float16 or bfloat16");
+        return false;
+    }
+    if (tilingParams.hasSmoothScale1 &&
+        (ge::GRAPH_SUCCESS !=
+         CheckDtypeVaild(smoothScale1Dtype, supportedSmoothScaleDtypes, "MultiAddRmsNormDynamicQuant"))) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "smoothScale1",
+                                               Ops::Base::ToString(smoothScale1Dtype).c_str(),
+                                               "The dtype of smoothScale1 should be float16 or bfloat16");
+        return false;
+    }
+    if (tilingParams.hasSmoothScale2 &&
+        (ge::GRAPH_SUCCESS !=
+         CheckDtypeVaild(smoothScale2Dtype, supportedSmoothScaleDtypes, "MultiAddRmsNormDynamicQuant"))) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "smoothScale2",
+                                               Ops::Base::ToString(smoothScale2Dtype).c_str(),
+                                               "The dtype of smoothScale2 should be float16 or bfloat16");
+        return false;
     }
     if ((x1Dtype != x2Dtype) || (x1Dtype != gammaDtype)) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1, x2 and gamma",
@@ -283,13 +391,33 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::SetInputParams()
                 return ge::GRAPH_FAILED);
     int64_t x1Num = x1InstanceInfo->GetInstanceNum();
     OP_CHECK_IF((x1Num <= 0 || x1Num > static_cast<int64_t>(MAX_X1_NUM)),
-                OP_LOGE(nodeName.c_str(), "x1 must be a tensor list whose length is within [1, 5], got %ld.", x1Num),
+                OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(nodeName.c_str(), "x1", std::to_string(x1Num).c_str(),
+                                                           "The tensor count of x1 must be in [1, 5]"),
                 return ge::GRAPH_FAILED);
     tilingParams.x1Num = static_cast<uint32_t>(x1Num);
     // Set input dim(必需输入 gamma 位于 x1 列表之后,按 x1Num 偏移)
-    // 按 IR 索引取:GE 的 create_dynamic_input_x1() 把动态输入追加到静态输入之后(实测端口序 x2,gamma,x1),
+    // 按 IR 索引取: GE 把动态输入追加到静态输入之后(端口序 x2, gamma, x1),
     // 手算 (x1Num-1) 展平偏移会取反 x2/gamma。IR 索引由框架解析实际端口,与构图顺序无关。
     const gert::Shape x1Shape = context_->GetDynamicInputShape(X1_INDEX, 0)->GetStorageShape();
+    // x1 列表内各实例必须同 shape 同 dtype: 内核对每个实例复用实例 0 算出的 gmOffset/gmLen
+    // (op_kernel/arch35/..._regbase.h 的 x1GmList_ 设址), 实例形状更小会 GM 越界读。
+    const auto x1Desc0 = context_->GetDynamicInputDesc(X1_INDEX, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x1Desc0);
+    const ge::DataType x1Dtype0 = x1Desc0->GetDataType();
+    for (int64_t i = 1; i < x1Num; i++) {
+        const auto x1ShapeI = context_->GetDynamicInputShape(X1_INDEX, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, x1ShapeI);
+        OP_CHECK_IF((x1ShapeI->GetStorageShape() != x1Shape),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeName.c_str(), "x1-0, x1-" + std::to_string(i),
+                                                           "mismatched", "all x1 tensors must share one shape"),
+                    return ge::GRAPH_FAILED);
+        const auto x1DescI = context_->GetDynamicInputDesc(X1_INDEX, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, x1DescI);
+        OP_CHECK_IF((x1DescI->GetDataType() != x1Dtype0),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1-0, x1-" + std::to_string(i),
+                                                           "mismatched", "all x1 tensors must share one dtype"),
+                    return ge::GRAPH_FAILED);
+    }
     const gert::Shape gammaShape = context_->GetRequiredInputShape(GAMMA_INDEX)->GetStorageShape();
     size_t x1DimNum = x1Shape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
@@ -305,7 +433,9 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::SetInputParams()
     tilingParams.numN = numN;
 
     // Set input dtype(取 x1 列表首个张量 dtype)
-    auto xDataType = context_->GetDynamicInputTensor(X1_INDEX, 0)->GetDataType();
+    const auto xTensor0 = context_->GetDynamicInputTensor(X1_INDEX, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xTensor0);
+    auto xDataType = xTensor0->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
     tilingParams.xDtypeAlignNum = BLOCK_SIZE / tilingParams.xDtypeSize;
     tilingParams.xReduceAlignNum = ALING_FACTOR_512 / tilingParams.xDtypeSize;
@@ -315,12 +445,25 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::SetInputParams()
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilon = attrs->GetFloat(EPS_ATTR_INDEX);
+    // epsilon 是数据通路参数(进 tilingData 参与 rstd=1/sqrt(mean(x^2)+eps)): 指针必须判空,
+    // 取值域必须拒 <=0: 0 或负数会让 rstd = 1/sqrt(mean(x^2)+eps) 出 inf/NaN。
+    OP_CHECK_IF(epsilon == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName.c_str(), "epsilon", "null", "attr must be set"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((*epsilon <= 0.0f),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName.c_str(), "epsilon", std::to_string(*epsilon),
+                                                      "must be greater than zero"),
+                return ge::GRAPH_FAILED);
     tilingParams.epsilon = *epsilon;
-    tilingParams.needRun = true;
-    if ((0 == numN) || (0 == numM)) {
-        tilingParams.needRun = false;
-    }
-    tilingParams.avgFactor = (0 == numN) ? 0.0f : 1.0f / static_cast<float>(numN);
+    // 归约轴(末维)长度为 0 时 scale1/scale2 仍是 [numM] 的非空输出, 而其取值依赖对空集求
+    // mean(x^2) 与 amax(|x|), 无定义 ⇒ 拒收。numM 为 0(行方向为空)不在此列: 该形态下全部
+    // 输出均为空张量, 走 needRun=false 的空进空出。
+    OP_CHECK_IF(0 == numN,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName.c_str(), "x1", "0",
+                                                      "the last dim (reduce axis) must be greater than 0"),
+                return ge::GRAPH_FAILED);
+    tilingParams.needRun = (0 != numM);
+    tilingParams.avgFactor = 1.0f / static_cast<float>(numN);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -334,19 +477,31 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
     int64_t x1Num = x1InstanceInfo->GetInstanceNum();
     OP_CHECK_IF((x1Num <= 0 || x1Num > static_cast<int64_t>(MAX_X1_NUM)),
-                OP_LOGE(nodeName.c_str(), "x1 must be a tensor list whose length is within [1, 5], got %ld.", x1Num),
+                OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(nodeName.c_str(), "x1", std::to_string(x1Num).c_str(),
+                                                           "The tensor count of x1 must be in [1, 5]"),
                 return ge::GRAPH_FAILED);
     tilingParams.x1Num = static_cast<uint32_t>(x1Num);
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOptionalInput(), OP_LOGE(nodeName.c_str(), "The optional input is invalid."),
+    OP_CHECK_IF(!CheckOptionalInput(),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName.c_str(), "smooth_scale1",
+                                                         "smooth_scale1 is required when smooth_scale2 is set"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(nodeName.c_str(), "The input shape dim is invalid."),
+    OP_CHECK_IF(!CheckInputShapeDim(),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName.c_str(), "x1", "invalid",
+                                                         "The rank of each tensor in x1 must be in [1, 8]"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(nodeName.c_str(), "The input shape relationship is invalid."),
+    OP_CHECK_IF(!CheckInputShapeValue(),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeName.c_str(), "x1, x2, gamma, y1, y", "",
+                                                       "The shapes of related inputs/outputs must be consistent"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(nodeName.c_str(), "The input dtype is invalid."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(nodeName.c_str(), "The output dtype is invalid."),
+    OP_CHECK_IF(!CheckInputDtype(),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1, x2, gamma", "",
+                                                       "The dtypes of inputs must be FLOAT16/BF16 and consistent"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckOutputDtype(),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "y1, y2, x, y, scale1, scale2", "",
+                                                       "The dtypes of outputs must follow the output contract"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(nodeName.c_str(), "Set input shape failed."),
                 return ge::GRAPH_FAILED);
@@ -371,15 +526,12 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::GetPlatformInfo()
 bool MultiAddRmsNormDynamicQuantRegbaseTiling::IsCapable() { return true; }
 
 /**
- * @brief: Cal base UB total size
- * @param M dim Num
+ * @brief: Cal base UB total size(单行账: 两个调用点均按 baseM=1 记)
  * @param N dim Num
  * @return Bytes of UBSize
  */
-uint64_t MultiAddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(uint64_t baseM, uint64_t baseN,
-                                                                  const uint32_t tilingType)
+uint64_t MultiAddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(uint64_t baseN, const uint32_t tilingType)
 {
-    uint64_t baseMB32Align = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(B32_BLOCK_NUM));
     uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));
     uint64_t baseNReduceAlign = Ops::Base::CeilAlign(baseN, tilingParams.xReduceAlignNum);
     uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
@@ -409,18 +561,20 @@ uint64_t MultiAddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(uint64_t baseM
         totalSize += 1 * baseNB32Align * sizeof(float); // y2Tmp
     }
 
-    if (TILING_TYPE_NORMAL == tilingType) {
-        totalSize += NUM_TWO * baseMB32Align * sizeof(float); // rstd/scale1
-        if (tilingParams.hasY2Scale2) {
-            totalSize += 1 * baseMB32Align * sizeof(float); // scale2
-        }
-    } else {
-        totalSize += NUM_TWO * B32_BLOCK_NUM * sizeof(float); // rstd/scale1
-        if (tilingParams.hasY2Scale2) {
-            totalSize += 1 * B32_BLOCK_NUM * sizeof(float); // scale2
-        }
-        totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
-        totalSize += 1 * tilingParams.vecLength * sizeof(float);          // tempBuf
+    totalSize += NUM_TWO * B32_BLOCK_NUM * sizeof(float); // rstd/scale1
+    if (tilingParams.hasY2Scale2) {
+        totalSize += 1 * B32_BLOCK_NUM * sizeof(float); // scale2
+    }
+    totalSize += NUM_FOUR * tilingParams.vecLength * sizeof(float);   // msAccBuf(Σx²: hi/lo 各留 2*VL 余量)
+    totalSize += 1 * B32_BLOCK_NUM * sizeof(float);                   // rstdLo(两段式 rstd 低位段)
+    totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
+    totalSize += 1 * tilingParams.vecLength * sizeof(float);          // tempBuf
+    if ((tilingType == TILING_TYPE_SPILT || tilingType == TILING_TYPE_NSPLIT) && tilingParams.numM >= 1 &&
+        tilingParams.numM * 2 <= tilingParams.totalCoreNum) {
+        // N-split 跨核合并槽: partOutBuf_ + partInBuf_ 各 4 槽 × 64B(kernel PART_SLOTS_PER_CORE
+        // 同源)。powerSplit 按"贴满 UB"选择, 漏记这 512B 会令 InitBuffer 实际分配越界 → 设备侧
+        // EZ9999。仅 numM==1(nSplit 唯一启用域)预留, M>1 的 split 决策逐位不变。
+        totalSize += NUM_TWO * N_SPLIT_PARTIAL_CORE_BYTES;
     }
 
     return totalSize;
@@ -472,7 +626,11 @@ uint64_t MultiAddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(uint64_t baseM, u
                                                                uint64_t baseNB32Align, uint64_t baseNDtypeAlign,
                                                                int64_t firstVcaddLength)
 {
-    uint64_t ubFactorRstd = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(B32_BLOCK_NUM));
+    // 行标量数组(rstd/xReduceTmp/scale1/scale2/denBrc/preBrc)按一个向量寄存器(64 个 float)对齐:
+    // 内核与 norm_common 的 rstd 链都用 DataCopy(reg, addr + i*V_LENGTH) 整寄存器读, baseM 不是 64
+    // 的倍数时会读过缓冲尾部 —— 原先靠"后面还有别的 buffer"这一布局事实兜着, 属隐含约束。
+    // 按 64 对齐后读取恒在界内, 代价约 1.8KB UB。
+    uint64_t ubFactorRstd = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(REG_ELEMS_FP32));
     uint64_t totalSize = 0;
     totalSize += baseNDtypeAlign * tilingParams.xDtypeSize +
                  tilingParams.quantBufCnt * baseNDtypeAlign * tilingParams.xDtypeSize + ALIGN_SPACE;
@@ -482,11 +640,14 @@ uint64_t MultiAddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(uint64_t baseM, u
     totalSize += baseM * DOUBLE_BUFFER * baseNDtypeAlign *
                  tilingParams.xDtypeSize; // outQueueY_(y RmsNorm 输出,double buffer;multi-add 增,原漏算致 PERF 大 shape
                                           // UB 越界 VEC_ERROR/bug#3)
-    totalSize += baseM * (baseNB8Align * sizeof(int8_t) * DOUBLE_BUFFER + // y1 * double
-                          baseNB32Align * sizeof(float));                 // y1Tmp
-    totalSize += 2 * ubFactorRstd * sizeof(float);                        // rstd/xReduceTmp
-    totalSize += DOUBLE_BUFFER * ubFactorRstd * sizeof(float);            // Scale1 * double
-    totalSize += baseM * firstVcaddLength * sizeof(float);                // xTmp
+    totalSize += baseM * (baseNB8Align * sizeof(int8_t) *
+                              DOUBLE_BUFFER + // y1 * double
+                                              // y1Tmp: 微 N 平面路径按 dtype 对齐步长(N≤8 且 fp16/bf16 时 8<16)
+                          (baseNB32Align > baseNDtypeAlign ? baseNB32Align : baseNDtypeAlign) * sizeof(float));
+    totalSize += 2 * ubFactorRstd * sizeof(float);             // rstd/xReduceTmp
+    totalSize += DOUBLE_BUFFER * ubFactorRstd * sizeof(float); // Scale1 * double
+    totalSize += 2 * ubFactorRstd * sizeof(float);             // denBrc/preBrc(微 N 平面路径)
+    totalSize += baseM * firstVcaddLength * sizeof(float);     // xTmp
     if (tilingParams.hasY2Scale2) {
         totalSize += baseM * (baseNB8Align * sizeof(int8_t) * DOUBLE_BUFFER); // y2 * double
         totalSize += DOUBLE_BUFFER * ubFactorRstd * sizeof(float);            // Scale2 * double
@@ -513,7 +674,10 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
     OP_LOGD(nodeName.c_str(), "Enter MultiAddRmsNormDynamicQuantRegbaseTiling SetTilingParams.");
     tilingParams.powerLoop = 1;
 
-    if (TryPerfTiling() || TryNormTiling() || TrySingleRowTiling() || TrySplitTiling()) {
+    // NORMAL(key 101) 档已下线: 其单行 UB 开销(约 27N 且按 xReduceAlignNum 对齐)恒大于 PERF(约 26N),
+    // 首个装得下者胜的选档顺序下永远选不到它(真机 37 个形状实证零命中), 属不可达死档; 已连同
+    // op_kernel/arch35/..._regbase.h 模板与 101 分派分支一并移除, 避免"编得过、永远测不到"的分支继续积累缺陷。
+    if (TryPerfTiling() || TrySingleRowTiling() || TrySplitTiling()) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -535,35 +699,18 @@ bool MultiAddRmsNormDynamicQuantRegbaseTiling::TryPerfTiling()
     return false;
 }
 
-bool MultiAddRmsNormDynamicQuantRegbaseTiling::TryNormTiling()
-{
-    uint64_t tmpUBSize = CalUBTotalSize(1, tilingParams.numN, TILING_TYPE_NORMAL);
-    if (tmpUBSize <= tilingParams.maxUbSize) {
-        tilingParams.baseN = tilingParams.numN;
-        uint64_t justNUBSize = CalUBTotalSize(0, tilingParams.baseN, TILING_TYPE_NORMAL);
-        uint64_t rstdCount = tilingParams.hasY2Scale2 ? 3 : 2; // rstd/scale1/scale2
-        uint64_t rstdRemainUBSize = rstdCount * BLOCK_SIZE;
-        tilingParams.baseM = 1;
-        if (rstdRemainUBSize + justNUBSize <= tilingParams.maxUbSize) {
-            tilingParams.baseM = (tilingParams.maxUbSize - rstdRemainUBSize - justNUBSize) /
-                                 (tmpUBSize - rstdRemainUBSize - justNUBSize + rstdCount * sizeof(float));
-        }
-        tilingParams.tilingType = TILING_TYPE_NORMAL;
-        return true;
-    }
-    return false;
-}
-
 bool MultiAddRmsNormDynamicQuantRegbaseTiling::TrySingleRowTiling()
 {
-    auto yDataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
+    const auto yDesc = context_->GetOutputDesc(Y1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
+    auto yDataType = yDesc->GetDataType();
     uint64_t yDtypeSize = GetSizeByDataType(yDataType);
     uint64_t outputAlign = (yDtypeSize > 0) ? (BLOCK_SIZE / yDtypeSize) : 32;
     uint64_t D_aligned = Ops::Base::CeilAlign(tilingParams.numN, outputAlign);
     // single_row 内核 UB 精确记账(对应 regbase_single_row.h InitBuffer,禁魔法系数):
     //   D 相关 = D_aligned × (5 块 sizeof(T_X) + 2 块 sizeof(float));固定 = scalesQue(2×ROW_FACTOR×sizeof(float))。
     // 参照 add_rms_norm_dynamic_quant 曾按 16*D 固定系数估算,本算子 multi-add 变体多了 yOutQue+yBufFp32 →
-    // 手写系数漏算致 D∈(14506,16320] 溢出(泛化 D=15360 实测 NO_OUTPUT,bug#1)。改按 buffer 结构求和后,加 buffer
+    // 手写系数会漏算部分 buffer, 致 D∈(14506,16320] 溢出。改按 buffer 结构求和后, 加 buffer
     // 自动更新、不再漏。
     uint64_t singleRowUbSize = D_aligned * (SINGLE_ROW_XDTYPE_BUF_NUM * tilingParams.xDtypeSize +
                                             SINGLE_ROW_FP32_BUF_NUM * sizeof(float)) +
@@ -581,10 +728,10 @@ bool MultiAddRmsNormDynamicQuantRegbaseTiling::TrySingleRowTiling()
 
 bool MultiAddRmsNormDynamicQuantRegbaseTiling::TrySplitTiling()
 {
-    uint64_t tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
+    uint64_t tmpUBSize = CalUBTotalSize(tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerCutN = tilingParams.xReduceAlignNum;
-        while (CalUBTotalSize(1, tmpPowerCutN * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
+        while (CalUBTotalSize(tmpPowerCutN * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
             tmpPowerCutN *= MULTI_FACTOR_2;
         }
         tilingParams.powerSplit = tmpPowerCutN;
@@ -601,6 +748,56 @@ bool MultiAddRmsNormDynamicQuantRegbaseTiling::TrySplitTiling()
     return false;
 }
 
+// 行×列二维划分(issue#43 全量修复): numM < 核数 且 split 档时, 每行分 K2 个列段,
+// 总块数 = numM*K2(≤核数)。协议(tiling 字段同 v15, kernel 同源推导):
+//   K2 = totalCoreNum / numM (整除, numM==1 时即全核 —— 与 v15 行为完全一致)
+//   每行列分段: quanta=ceil(N/(K2*ps)); segLen=ps*quanta(负载均衡最优); K2'=ceil(N/segLen)
+//   nSplitNum = numM*K2'(总块数=block_dim); kernel: row=blockIdx/K2', seg=blockIdx%K2'
+// 启用前置条件: K2>=2(列方向有并行空间) 且 segTail>=ps; 否则回落 legacy 路径。
+// 作用域: 1 <= numM <= totalCoreNum/2(行数把核占满一半以上时列切分无收益)。
+void MultiAddRmsNormDynamicQuantRegbaseTiling::TryNSplitTiling()
+{
+    tilingParams.nSplitNum = 1;
+    tilingParams.nSegLen = 0;
+    tilingParams.nSegTail = 0;
+    if (tilingParams.tilingType != TILING_TYPE_SPILT || tilingParams.numM < 1 || tilingParams.totalCoreNum <= 1 ||
+        tilingParams.powerSplit == 0 || tilingParams.numM * 2 > tilingParams.totalCoreNum) {
+        return;
+    }
+    uint64_t k2 = tilingParams.totalCoreNum / tilingParams.numM;
+    if (k2 < 2) {
+        return;
+    }
+    // 封闭式划分(负载均衡最优): q 取 ceil 使最大段长在"≤K2 核 + ps 量化"的全体划分中可证最小
+    //   (N=2M/ps=4096/K2=72: q=8 → 64 段×32768 完美均分; floor 式尾段 2.05×拖慢 ~2 倍)。
+    uint64_t quanta = Ops::Base::CeilDiv(tilingParams.numN, k2 * tilingParams.powerSplit);
+    uint64_t segLen = quanta * tilingParams.powerSplit;
+    if (segLen < tilingParams.powerSplit) {
+        return; // 防御
+    }
+    uint64_t segCnt = Ops::Base::CeilDiv(tilingParams.numN, segLen);
+    uint64_t segTail = tilingParams.numN - (segCnt - 1) * segLen;
+    // 尾段吸收修正(一步, 可证): tail<ps 时段数减一、尾段并入 → 新尾段 = tail+segLen
+    // ∈ (segLen, 2·segLen), 恒 ≥ ps。修 N=100K=6×16K+1792 类形态被"尾段过薄"守卫
+    // 误杀回落的缺陷(否则中 M 大 N 家族无法启用二维划分)。
+    if (segTail < tilingParams.powerSplit) {
+        if (segCnt < 3) {
+            return; // N < 2*ps(近似): 列不可再分, 回落 legacy
+        }
+        segCnt -= 1;
+        segTail += segLen;
+    }
+    tilingParams.nSplitNum = tilingParams.numM * segCnt;
+    tilingParams.nSegLen = segLen;
+    tilingParams.nSegTail = segTail;
+    tilingParams.usedCoreNum = tilingParams.nSplitNum;
+    tilingParams.mPerCore = 1;
+    tilingParams.mLastCore = 1;
+    tilingParams.tilingType = TILING_TYPE_NSPLIT; // key 104: 静态绑定 MIX 任务类型(SyncAll 资源)
+    OP_LOGI(nodeName.c_str(), "NSplit2D tiling: M=%lu, K2=%lu, segLen=%lu, segTail=%lu, N=%lu, blocks=%lu.",
+            tilingParams.numM, segCnt, segLen, segTail, tilingParams.numN, tilingParams.nSplitNum);
+}
+
 ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::DoOpTiling()
 {
     OP_LOGD(nodeName.c_str(), "Enter MultiAddRmsNormDynamicQuantRegbaseTiling DoOpTiling.");
@@ -610,12 +807,27 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::DoOpTiling()
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     }
 
-    tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);
-    tilingParams.usedCoreNum = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.mPerCore);
-    tilingParams.mLastCore = tilingParams.numM - (tilingParams.usedCoreNum - 1) * tilingParams.mPerCore;
+    // 空 tensor(numM==0 || numN==0, 即 needRun==false): 内核走 TILING_KEY_UNRUN 的
+    // "Do nothing" 分支, 但 tiling 仍必须产出**合法的 block_dim** —— runtime 以 block_dim
+    // 启动核, <=0 不是有效的启动参数(kernel 直调通路会直接判为无效 tiling)。
+    // 同时短路掉 mPerCore = CeilDiv(0, totalCoreNum) = 0 之后再以 mPerCore 作除数这一步,
+    // 不依赖 CeilDiv 对零除数的具体语义。
+    // 对照正例: loss/poisson_nll_loss 的 totalIdx==0 分支注释写明 "block_dim stays 1"。
+    if (!tilingParams.needRun) {
+        tilingParams.mPerCore = 0;
+        tilingParams.usedCoreNum = 1;
+        tilingParams.mLastCore = 0;
+    } else {
+        tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);
+        tilingParams.usedCoreNum = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.mPerCore);
+        tilingParams.mLastCore = tilingParams.numM - (tilingParams.usedCoreNum - 1) * tilingParams.mPerCore;
+    }
 
     ge::graphStatus res = SetTilingParams();
     OP_CHECK_IF(ge::GRAPH_SUCCESS != res, , return res);
+
+    // N 维跨核切分必须在 SetTilingParams 之后: 依赖 TrySplitTiling 产出的 powerSplit/tilingType。
+    TryNSplitTiling();
 
     // Set align params
     tilingParams.baseNDtypeAlign = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.xDtypeAlignNum);
@@ -623,11 +835,6 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::DoOpTiling()
     tilingParams.baseNReduceAlign = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.xReduceAlignNum);
     uint64_t reduceBufLen = tilingParams.baseNReduceAlign / (2 * tilingParams.vecLength);
     tilingParams.reduceBufLenAlign = Ops::Base::CeilAlign(reduceBufLen, static_cast<uint64_t>(B32_BLOCK_NUM));
-
-    if (TILING_TYPE_NORMAL == tilingParams.tilingType) {
-        uint64_t tmpPower = std::floor(std::log(tilingParams.baseNReduceAlign) / std::log(LOG_2));
-        tilingParams.powerSplit = std::pow(LOG_2, tmpPower);
-    }
 
     SetTilingData();
     PrintTilingData();
@@ -652,6 +859,9 @@ void MultiAddRmsNormDynamicQuantRegbaseTiling::SetTilingData()
     tilingData.set_hasSmoothScale2(static_cast<uint32_t>(tilingParams.hasSmoothScale2));
     tilingData.set_hasBeta(static_cast<uint32_t>(tilingParams.hasBeta));
     tilingData.set_x1Num(tilingParams.x1Num);
+    tilingData.set_nSplitNum(tilingParams.nSplitNum);
+    tilingData.set_nSegLen(tilingParams.nSegLen);
+    tilingData.set_nSegTail(tilingParams.nSegTail);
 }
 
 void MultiAddRmsNormDynamicQuantRegbaseTiling::PrintTilingData()
@@ -673,8 +883,22 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::DoLibApiTiling() { ret
 ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::GetWorkspaceSize()
 {
     tilingParams.workspaceSize = 0;
-    if (TILING_TYPE_SPILT == tilingParams.tilingType) {
-        tilingParams.workspaceSize = WORKSPACE_COUNT * tilingParams.usedCoreNum * tilingParams.numN * sizeof(float);
+    if (TILING_TYPE_SPILT == tilingParams.tilingType || TILING_TYPE_NSPLIT == tilingParams.tilingType) {
+        if (tilingParams.nSplitNum > 1) {
+            // N-split 2D: 暂存区按"每面积 M 整行"布局(各核只写自己 (row,seg) 段),
+            // 面积基址 = i*M*N, 段内偏移 = row*N + blockIdx_in_row*nSegLen, 与内核同源;
+            // 另加每核 4×64B 合并槽(块数 = M*K2)。
+            // 合并槽区基址须 64B(cacheline) 对齐: 内核每核 4 个 64B 槽靠 DCCI 逐槽 clean,
+            // 基址落在 cacheline 中间会让相邻两核的槽共享同一行而互相刷写。暂存三面积共
+            // 3*M*N 个 float, 仅 M*N % 16 == 0 时天然对齐(反例 M=18,N=30406)。
+            // 内核 partGmAll_/partGm_ 用同一个对齐表达式, 两侧必须同源。
+            const uint64_t areaBytes = WORKSPACE_COUNT * tilingParams.numM * tilingParams.numN * sizeof(float);
+            const uint64_t partBaseBytes = (areaBytes + PART_BASE_ALIGN_BYTES - 1) / PART_BASE_ALIGN_BYTES *
+                                           PART_BASE_ALIGN_BYTES;
+            tilingParams.workspaceSize = partBaseBytes + tilingParams.nSplitNum * N_SPLIT_PARTIAL_CORE_BYTES;
+        } else {
+            tilingParams.workspaceSize = WORKSPACE_COUNT * tilingParams.usedCoreNum * tilingParams.numN * sizeof(float);
+        }
     }
 
     return ge::GRAPH_SUCCESS;
@@ -688,7 +912,10 @@ ge::graphStatus MultiAddRmsNormDynamicQuantRegbaseTiling::PostTiling()
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     size_t usrWorkspaceSize = tilingParams.workspaceSize;
-    size_t sysWorkSpaceSize = DEFAULT_SYS_WORKSPACE;
+    // 系统 workspace 必须向平台查询(与 A2 的 ascendcPlatform.GetLibApiWorkSpaceSize() 一致):
+    // 原先硬编码 16MB 是个隐含约束 —— 平台实际值变化时要么浪费要么不足。
+    auto ascendcPlatformWs = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    size_t sysWorkSpaceSize = ascendcPlatformWs.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;

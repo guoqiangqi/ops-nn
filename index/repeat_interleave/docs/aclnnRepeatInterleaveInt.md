@@ -1,7 +1,5 @@
 # aclnnRepeatInterleaveInt
 
-📄 [查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/repeat_interleave)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -30,7 +28,7 @@
 - 示例：
   假设 input tensor 是([[a, b], [c, d], [e, f]])，repeats 为 2。
   那么最后生成的 tensor 为 tensor([a, a, b, b, c, c, d, d, e, e, f, f])。
-  将 tensor 进行 flatten 后，input 转变为([a, b, c, d, e, f])。该 tensor 中的每个元素复制 repeats 次数，也就是每个元素复制 2 次。
+  将 tensor 进行 flatten 后，input 转变为([a, b, c, d, e, f])。该 tensor 中的每个元素复制 repeats 次，也就是每个元素复制 2 次。
 
 ## 函数原型
 
@@ -174,7 +172,7 @@ aclnnStatus aclnnRepeatInterleaveInt(
         <td>self、out 的数据类型不一致。</td>
       </tr>
       <tr>
-        <td>repeats 不为自然数。</td>
+        <td>repeats 为负数，或 repeats 为 0 时 outputSize 或输出形状不符合要求。</td>
       </tr>
       <tr>
         <td>self 的维度数超过8。</td>

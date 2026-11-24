@@ -72,7 +72,10 @@ void MaxPoolGradNCHWTilingCommon::DoBufferCalculate()
     splitData.inputBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
     splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
     splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.indexBytes;
-    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * FLOAT32_SIZE;
+    const bool isFpCompute = inputData->inputDtype == ge::DT_FLOAT || inputData->inputDtype == ge::DT_FLOAT16 ||
+                             inputData->inputDtype == ge::DT_BF16;
+    const int64_t outputBytes = isFpCompute ? FLOAT32_SIZE : baseData.inputBytes;
+    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * outputBytes;
 
     int64_t tmpTotalBufferSize = splitData.outputBufferSize + splitData.gradBufferSize + splitData.argmaxBufferSize;
     splitData.totalBufferSize = tmpTotalBufferSize * DOUBLE_BUFFER;
@@ -103,22 +106,25 @@ void MaxPoolGradNCHWTilingCommon::SplitUnalignHW()
 {
     PoolGradTiling::PoolGradNchwDims dims = GetNchwDims();
     PoolGradTiling::SplitUnalignHw(splitData, dims, baseData.isPad, baseData.isOverlap, baseData.proDataNumInOneBeatT2,
-                                   *this);
+                                   *this, GetMinTileArea());
 }
 
 void MaxPoolGradNCHWTilingCommon::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
+    splitData.isStrideAligned = 0;
     if (TrySplitNC()) {
         return;
     }
 
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
         if (TrySplitAlignH()) {
+            splitData.isStrideAligned = 1;
             return;
         }
 
         if (TrySplitAlignW()) {
+            splitData.isStrideAligned = 1;
             return;
         }
     }
@@ -132,17 +138,54 @@ void MaxPoolGradNCHWTilingCommon::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
+}
+
+void MaxPoolGradNCHWTilingCommon::DoBlockTiling()
+{
     PoolGradTiling::CalcAxisOuterTail(inputData->wX, splitData.wOutputInner, splitData.wOutputOuter,
                                       splitData.wOutputTail);
     PoolGradTiling::CalcAxisOuterTail(inputData->hX, splitData.hOutputInner, splitData.hOutputOuter,
                                       splitData.hOutputTail);
     PoolGradTiling::CalcAxisOuterTail(baseData.inputNCSize, splitData.highAxisInner, splitData.highAxisOuter,
                                       splitData.highAxisTail);
-}
-void MaxPoolGradNCHWTilingCommon::DoBlockTiling()
-{
     PoolGradTiling::DoBlockTilingNchw(splitData, baseData.totalCoreNum);
 }
+
+void MaxPoolGradNCHWTilingCommon::AdjustInnerSplitForMultiCore()
+{
+    DoBlockTiling();
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        return;
+    }
+
+    SearchOuterSingle(splitData.highAxisInner, 1);
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    const int64_t hStep = splitData.isStrideAligned ? inputData->hStride : 1;
+    const int64_t wStep = splitData.isStrideAligned ? inputData->wStride : 1;
+    const int64_t minTileArea = GetMinTileArea();
+    // 优先收缩边界重复代价更小的轴；hPro/wPro 越大，切该轴产生的重复 argmax 越多。
+    if (PreferHSplitFirst()) {
+        SearchOuterSingle(splitData.hOutputInner, hStep, splitData.wOutputInner, minTileArea);
+        if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+            DoBufferCalculate();
+            return;
+        }
+        SearchOuterSingle(splitData.wOutputInner, wStep, splitData.hOutputInner, minTileArea);
+    } else {
+        SearchOuterSingle(splitData.wOutputInner, wStep, splitData.hOutputInner, minTileArea);
+        if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+            DoBufferCalculate();
+            return;
+        }
+        SearchOuterSingle(splitData.hOutputInner, hStep, splitData.wOutputInner, minTileArea);
+    }
+    DoBufferCalculate();
+}
+
 void MaxPoolGradNCHWTilingCommon::PrintBaseData() const
 {
     OP_LOGD("MaxPoolGradNCHW", "[MaxPoolGradNCHW] PrintBaseData start running");
@@ -172,7 +215,7 @@ void MaxPoolGradNCHWTilingCommon::PrintSplitData() const
 
     std::ostringstream info;
     info << "splitData.isCheckRange: " << splitData.isCheckRange << std::endl;
-
+    info << "splitData.isStrideAligned: " << splitData.isStrideAligned << std::endl;
     info << "splitData.highAxisInner: " << splitData.highAxisInner << std::endl;
     info << "splitData.highAxisTail: " << splitData.highAxisTail << std::endl;
     info << "splitData.highAxisOuter: " << splitData.highAxisOuter << std::endl;

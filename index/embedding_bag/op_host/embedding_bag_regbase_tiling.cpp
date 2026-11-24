@@ -12,16 +12,29 @@
  * \brief
  */
 
+#include <vector>
 #include "register/op_impl_registry.h"
-#include <string>
 #include "util/math_util.h"
 #include "platform/platform_infos_def.h"
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "embedding_bag_regbase_tiling.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
+
+namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {
+        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+} // namespace
 
 constexpr int64_t WEIGHT_IDX = 0;
 constexpr int64_t INDICES_IDX = 1;
@@ -45,6 +58,8 @@ constexpr int64_t OFFSET_QUE_NUM = 3;
 constexpr uint64_t WEIGHT_DIM_QUE_NUM_SUM_MEAN = 2;
 constexpr uint64_t WEIGHT_DIM_QUE_NUM_MAX = 5;
 constexpr int64_t MAX_SIMT_EMBDDING_BYTES = 512;
+constexpr int64_t EMBDDING_BYTES_GATTER_DMA = 128;
+constexpr int64_t BAG_SIZE_GATTER_DMA = 32;
 constexpr uint64_t OFFSET_DIFF_TYPE_SMALL = 2;
 constexpr uint64_t OFFSET_DIFF_TYPE_LARGE = 3;
 constexpr int64_t INIDCES_LIMIT_BYTE = 1024 * 32;
@@ -62,6 +77,7 @@ constexpr int64_t OFFSETS_LIMIT_BYTE = 2L * 1024L;
 constexpr int64_t BASE_BLOCK_COPY_ALIGN = 512;
 constexpr uint64_t TILING_KEY_INDICES_1D = 100;
 constexpr uint64_t TILING_KEY_INDICES_2D = 200;
+constexpr uint64_t TILING_KEY_GATTER_DMA = 10;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t WEIGHT_DIM_LIMIT = 128L;
 constexpr uint64_t TILING_KEY_SIMT_1D = 300;
@@ -77,8 +93,12 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetPlatformInfo()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto aivNum = ascendcPlatform.GetCoreNumAiv();
     ubSize_ -= DCACHE_SIZE;
-    OP_CHECK_IF((aivNum <= 0), OP_LOGE(opName, "fail to get coreNum."), return ge::GRAPH_FAILED);
+    if (aivNum <= 0) {
+        return ReportTilingFailure(opName, "fail to get coreNum, aivNum is " + std::to_string(aivNum));
+    }
     totalCoreNum_ = aivNum;
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    isSupportGatterDMA_ = (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -86,7 +106,10 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetPlatformInfo()
 ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
 {
     auto weight = context_->GetInputShape(WEIGHT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, weight);
+    if (weight == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName, "weight");
+        return ge::GRAPH_FAILED;
+    }
     auto weightShape = weight->GetStorageShape();
 
     OP_CHECK_IF(weightShape.GetDimNum() != DIM_TWO,
@@ -97,17 +120,26 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
     embeddingDim_ = weightShape.GetDim(1);
     weightShapeSize_ = static_cast<uint64_t>(embeddingDim_ * numEmbeddings_);
     auto weightDesc = context_->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, weightDesc);
+    if (weightDesc == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName, "weight");
+        return ge::GRAPH_FAILED;
+    }
     auto weightType = weightDesc->GetDataType();
     weightTypeSize_ = ge::GetSizeByDataType(weightType);
 
     auto indices = context_->GetInputShape(INDICES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, indices);
+    if (indices == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName, "indices");
+        return ge::GRAPH_FAILED;
+    }
     auto indiceShape = indices->GetStorageShape();
     indicesNumel_ = indiceShape.GetShapeSize();
 
     auto indicesDesc = context_->GetInputDesc(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesDesc);
+    if (indicesDesc == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName, "indices");
+        return ge::GRAPH_FAILED;
+    }
     indicesType_ = indicesDesc->GetDataType();
     indicesTypeSize_ = ge::GetSizeByDataType(indicesType_);
 
@@ -117,7 +149,10 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
         offsetsNum_ = offsetsShape.GetDim(0);
 
         auto offsetsDesc = context_->GetInputDesc(OFFSETS_IDX);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, offsetsDesc);
+        if (offsetsDesc == nullptr) {
+            OP_LOGE_WITH_INVALID_INPUT(opName, "offsets");
+            return ge::GRAPH_FAILED;
+        }
         offsetsType_ = offsetsDesc->GetDataType();
         offsetsTypeSize_ = ge::GetSizeByDataType(offsetsType_);
         if (indicesType_ != offsetsType_) {
@@ -135,7 +170,9 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
     }
 
     auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    if (attrs == nullptr) {
+        return ReportTilingFailure(opName, "attrs is null");
+    }
     const std::string modeStr = std::string(attrs->GetAttrPointer<char>(MODE_INDEX));
     std::map<std::string, int64_t> modeMap = {{"sum", MDOE_SUM}, {"mean", MDOE_MEAN}, {"max", MDOE_MAX}};
     mode_ = modeMap[modeStr];
@@ -144,11 +181,15 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
     }
 
     auto inclueLastOfstPtr = attrs->GetAttrPointer<bool>(ATTR_INCLUDE_LAST_OFFSET);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inclueLastOfstPtr);
+    if (inclueLastOfstPtr == nullptr) {
+        return ReportTilingFailure(opName, "attr include_last_offset is null");
+    }
     inclueLastOfst_ = *inclueLastOfstPtr;
 
     auto paddingIdxPtr = attrs->GetAttrPointer<int64_t>(ATTR_PADD_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, paddingIdxPtr);
+    if (paddingIdxPtr == nullptr) {
+        return ReportTilingFailure(opName, "attr padding_idx is null");
+    }
     paddingIdx_ = *paddingIdxPtr;
 
     if (embeddingDim_ * weightTypeSize_ <= MAX_SIMT_EMBDDING_BYTES) {
@@ -350,6 +391,9 @@ int64_t EmbeddingBagRegBaseTiling::GetWeightAlignSize2D(int64_t weightRowFactor,
     if (mode_ == MDOE_SUM || mode_ == MDOE_MEAN) {
         int64_t occupy = weightRowFactor * Ops::Base::CeilAlign(weightDimFactor * weightTypeSize_, ubBlock) +
                          Ops::Base::CeilAlign(weightDimFactor * ge::GetSizeByDataType(ge::DT_FLOAT), ubBlock);
+        if (useGatterDMA_) {
+            occupy += Ops::Base::CeilAlign(weightRowFactor * static_cast<int64_t>(sizeof(int64_t)), ubBlock);
+        }
         return occupy;
     }
 
@@ -487,6 +531,12 @@ ge::graphStatus EmbeddingBagRegBaseTiling::DoOpTiling()
     if (isNeedOffset_ == 1) {
         Compute1DFactor();
     } else {
+        if (isSupportGatterDMA_ && indiceSize_ > BAG_SIZE_GATTER_DMA && paddingIdx_ < 0) {
+            useGatterDMA_ = true;
+        }
+        if ((mode_ == MDOE_SUM && isNeedSampleWeight_ == 1) || mode_ == MDOE_MAX) {
+            useGatterDMA_ = false;
+        }
         Compute2DFactor();
     }
     SetTilingData();
@@ -522,6 +572,9 @@ uint64_t EmbeddingBagRegBaseTiling::GetTilingKey() const
     if (offsetsType_ != indicesType_) {
         tilingKey += 1;
     }
+    if (useGatterDMA_) {
+        tilingKey += TILING_KEY_GATTER_DMA;
+    }
 
     return tilingKey;
 }
@@ -535,15 +588,18 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetWorkspaceSize()
 ge::graphStatus EmbeddingBagRegBaseTiling::PostTiling()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    if (workspaces == nullptr) {
+        return ReportTilingFailure(opName, "workspace size array is null");
+    }
     workspaces[0] = workspaceSize_;
     tilingKey_ = GetTilingKey();
     context_->SetTilingKey(tilingKey_);
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_);
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName, "SetLocalMemorySize ubSize = %lu failed.", ubSize_),
-                return ge::GRAPH_FAILED);
+    if (res != ge::GRAPH_SUCCESS) {
+        return ReportTilingFailure(opName, "SetLocalMemorySize ubSize = " + std::to_string(ubSize_) + " failed");
+    }
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;

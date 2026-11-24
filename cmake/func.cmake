@@ -251,6 +251,28 @@ function(skip_aicpu_kernel op_type ascend_op_name)
   endif()
 endfunction()
 
+# AICPU built-in package manifest: check whether <op_name> is allowed into the built-in package.
+# Only gates device-side AICPU packaging (op_def/json + kernel .so); host constant folding
+# and UT are not affected. ENABLE_CUSTOM bypasses the manifest.
+# Sets _AICPU_BUILTIN_PKG_ALLOWED (TRUE/FALSE) in the caller's scope.
+function(check_aicpu_builtin_pkg_allowed op_name)
+  set(_allowed FALSE)
+  if(AICPU_BUILTIN_PACKAGE_FORCE_ALL)
+    set(_allowed TRUE)
+  else()
+    foreach(_entry ${AICPU_BUILTIN_PACKAGE_MANIFEST})
+      if(_entry STREQUAL "${op_name}=ON")
+        set(_allowed TRUE)
+        break()
+      endif()
+    endforeach()
+  endif()
+  if(_allowed)
+    message(STATUS "[${op_name}] allowed in AICPU built-in package by manifest")
+  endif()
+  set(_AICPU_BUILTIN_PKG_ALLOWED ${_allowed} PARENT_SCOPE)
+endfunction()
+
 function(add_aicpu_kernel_modules)
   message(STATUS "add_aicpu_kernel_modules")
   if(NOT TARGET ${OPHOST_NAME}_aicpu_obj)
@@ -457,7 +479,12 @@ macro(add_category_subdirectory)
     endif()
   endforeach()
 
-  if("${ASCEND_OP_NAME}" STREQUAL "add_example" OR "${ASCEND_OP_NAME}" STREQUAL "add_example_aicpu")
+  if("${ASCEND_OP_NAME}" STREQUAL "add_example" OR "${ASCEND_OP_NAME}" STREQUAL "add_example_aicpu"
+     OR "${ASCEND_OP_NAME}" STREQUAL "add_example_pypto")
+    # examples 在算子循环外单独加载，此时 OP_DIR/OP_NAME 仍残留循环最后一次的算子目录，
+    # 会导致 examples 下 AddOpTestCase 误用该目录并在 --ops 过滤时提前 return（UT 用例不注册）。
+    unset(OP_DIR)
+    unset(OP_NAME)
     add_subdirectory(examples)
   endif()
 endmacro()
@@ -479,6 +506,200 @@ function(find_value_by_key key_list value_list search_key result)
   set(${result} ${found_value} PARENT_SCOPE)
 endfunction()
 
+# 从两个长度一致的列表中收集所有 key 等于 search_key 的位置对应的 value（按出现顺序）
+# 同一 key 允许在 key_list 中重复出现，用于一个芯片型号配置多个 tiling 目录的场景
+function(find_values_by_key key_list value_list search_key result)
+  list(LENGTH key_list key_list_length)
+  list(LENGTH value_list value_list_length)
+  if(NOT ${key_list_length} EQUAL ${value_list_length})
+    message(FATAL_ERROR "key_list length is ${key_list_length}, value_list length is ${value_list_length}, not equal")
+  endif()
+  set(found_values "")
+  set(index 0)
+  while(index LESS key_list_length)
+    list(GET key_list ${index} key)
+    if("${key}" STREQUAL "${search_key}")
+      list(GET value_list ${index} value)
+      if(NOT "${value}" STREQUAL "")
+        list(APPEND found_values ${value})
+      endif()
+    endif()
+    math(EXPR index "${index} + 1")
+  endwhile()
+  set(${result} "${found_values}" PARENT_SCOPE)
+endfunction()
+
+
+# ------------------------------------------------------------------------------------------------------------
+# require_pypto_pro(<op_name>)
+#   Require pypto_pro for the current operator. Call at the beginning of an operator's CMakeLists.txt, before
+#   registering any host or kernel build rules. If pypto_pro is unavailable in ASCEND_PYTHON_EXECUTABLE, warn
+#   and return from the caller's CMakeLists.txt so the whole operator is skipped.
+# ------------------------------------------------------------------------------------------------------------
+macro(require_pypto_pro op_name)
+  get_property(_pypto_pro_checked GLOBAL PROPERTY PYPTO_PRO_CHECKED)
+  if(NOT _pypto_pro_checked)
+    execute_process(
+      COMMAND ${ASCEND_PYTHON_EXECUTABLE} -c
+              "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('pypto_pro') else 1)"
+      RESULT_VARIABLE _pypto_pro_check_result
+      OUTPUT_QUIET
+      ERROR_QUIET
+      )
+    if(_pypto_pro_check_result EQUAL 0)
+      set_property(GLOBAL PROPERTY PYPTO_PRO_AVAILABLE TRUE)
+    else()
+      set_property(GLOBAL PROPERTY PYPTO_PRO_AVAILABLE FALSE)
+    endif()
+    set_property(GLOBAL PROPERTY PYPTO_PRO_CHECKED TRUE)
+  endif()
+
+  get_property(_pypto_pro_available GLOBAL PROPERTY PYPTO_PRO_AVAILABLE)
+  if(NOT _pypto_pro_available)
+    message(WARNING "pypto_pro is unavailable in ${ASCEND_PYTHON_EXECUTABLE}; skip operator ${op_name}.")
+    return()
+  endif()
+
+  unset(_pypto_pro_checked)
+  unset(_pypto_pro_check_result)
+  unset(_pypto_pro_available)
+endmacro()
+
+# ------------------------------------------------------------------------------------------------------------
+# enable_pypto_kernel(<op_file>)
+#   Mark an operator whose kernel is written in PyPTO. Call ONCE from the op's CMakeLists.txt, and BEFORE
+#   add_all_modules_sources(...) / add_modules_sources(...) (so the tiling logic can read PYPTO_GEN_DIR).
+# ------------------------------------------------------------------------------------------------------------
+function(enable_pypto_kernel op_file)
+  set(_compute_units ${ASCEND_COMPUTE_UNIT})
+  list(FILTER _compute_units INCLUDE REGEX ".+")
+  if(NOT _compute_units)
+    message(FATAL_ERROR "enable_pypto_kernel: ASCEND_COMPUTE_UNIT is empty")
+  endif()
+
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/${op_file}.py")
+    set(_op_dir "${CMAKE_CURRENT_SOURCE_DIR}")
+  elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../op_kernel/${op_file}.py")
+    get_filename_component(_op_dir "${CMAKE_CURRENT_SOURCE_DIR}/.." REALPATH)
+  else()
+    message(FATAL_ERROR "enable_pypto_kernel: kernel python file not found: "
+                        "${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/${op_file}.py")
+  endif()
+  set(_py "${_op_dir}/op_kernel/${op_file}.py")
+  get_filename_component(_op_name "${_op_dir}" NAME)
+
+  list(FIND ASCEND_OP_NAME ${_op_name} _op_index)
+  if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND _op_index EQUAL -1)
+    return()
+  endif()
+
+  # Per-soc codegen: generated headers depend on the target arch, so emit one set per compute unit
+  # into binary/<soc>/<op_file>_pypto_gen. The first soc's set drives the shared host tiling include.
+  set(_gen_dirs)
+  foreach(_soc_unit ${_compute_units})
+    set(_gen "${CMAKE_BINARY_DIR}/binary/${_soc_unit}/${op_file}_pypto_gen")
+    message(STATUS "pypto codegen: ${op_file} (${_soc_unit}) -> ${_gen}")
+    execute_process(
+      COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_NN_DIR}/scripts/util/pypto_codegen.py
+              --py-file "${_py}" --out-dir "${_gen}"
+              --op-file "${op_file}" --soc "${_soc_unit}"
+      RESULT_VARIABLE _rc
+      )
+    if(NOT _rc EQUAL 0)
+      message(FATAL_ERROR "pypto codegen failed for ${op_file} (${_soc_unit}) (exit ${_rc})")
+    endif()
+    list(APPEND _gen_dirs ${_gen})
+  endforeach()
+
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_py})
+
+  list(GET _gen_dirs 0 _primary_gen_dir)
+  set(PYPTO_GEN_DIR ${_primary_gen_dir} PARENT_SCOPE)
+
+  # Keyed by the current configure only: reset the cache before writing so a re-configure with a
+  # different --soc never accumulates stale per-soc dirs.
+  unset(${_op_name}_pypto_gen_dirs CACHE)
+  set(${_op_name}_pypto_gen_dirs "${_gen_dirs}" CACHE INTERNAL "pypto gen dirs for op ${_op_name}")
+  set_property(GLOBAL APPEND PROPERTY PYPTO_ENABLED_OPS ${op_file})
+  set_property(GLOBAL APPEND PROPERTY PYPTO_ENABLED_COMPUTE_UNITS ${_compute_units})
+endfunction()
+
+# ------------------------------------------------------------------------------------------------------------
+# pypto_soc_to_arch(<soc> <out_var>)
+#   Resolve a soc to the pypto PYPTOPRO_JIT_ARCH token. The authoritative mapping lives in
+#   scripts/util/pypto_codegen.py (single source of truth, queried once per configure via --print-arch-map)
+#   so the two sides cannot drift. Unknown socs fail the configure instead of silently producing a
+#   kernel whose arch pypto auto-detected differently.
+# ------------------------------------------------------------------------------------------------------------
+function(pypto_soc_to_arch soc out_var)
+  string(TOLOWER "${soc}" _soc)
+  set(${out_var} "" PARENT_SCOPE)
+
+  get_property(_pypto_arch_lines GLOBAL PROPERTY PYPTO_ARCH_MAP_LINES)
+  if(NOT _pypto_arch_lines)
+    execute_process(
+      COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_NN_DIR}/scripts/util/pypto_codegen.py --print-arch-map
+      OUTPUT_VARIABLE _pypto_arch_lines
+      RESULT_VARIABLE _pypto_arch_map_rc
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_QUIET
+      )
+    if(NOT _pypto_arch_map_rc EQUAL 0)
+      message(FATAL_ERROR "pypto: failed to query soc->arch map from pypto_codegen.py (exit ${_pypto_arch_map_rc})")
+    endif()
+    string(REPLACE "\n" ";" _pypto_arch_lines "${_pypto_arch_lines}")
+    set_property(GLOBAL PROPERTY PYPTO_ARCH_MAP_LINES "${_pypto_arch_lines}")
+  endif()
+
+  foreach(_pypto_line ${_pypto_arch_lines})
+    if(_pypto_line MATCHES "^${_soc}=(.+)$")
+      set(${out_var} "${CMAKE_MATCH_1}" PARENT_SCOPE)
+      return()
+    endif()
+  endforeach()
+
+  message(FATAL_ERROR "pypto: no arch mapping for soc '${soc}'; update _ARCH_MAP in "
+                      "scripts/util/pypto_codegen.py.")
+endfunction()
+
+# ------------------------------------------------------------------------------------------------------------
+# pypto_jit_arch_env(<soc> <out_var>)
+# ------------------------------------------------------------------------------------------------------------
+function(pypto_jit_arch_env soc out_var)
+  set(${out_var} "" PARENT_SCOPE)
+  get_property(_pypto_ops GLOBAL PROPERTY PYPTO_ENABLED_OPS)
+  if(NOT _pypto_ops)
+    return()
+  endif()
+  # Only socs that actually compile a pypto kernel need PYPTOPRO_JIT_ARCH; other socs in the same build
+  # (e.g. a regular AscendC op's compile unit) must stay untouched.
+  get_property(_pypto_cus GLOBAL PROPERTY PYPTO_ENABLED_COMPUTE_UNITS)
+  string(TOLOWER "${soc}" _soc)
+  list(FIND _pypto_cus ${_soc} _cu_index)
+  if(_cu_index EQUAL -1)
+    return()
+  endif()
+  pypto_soc_to_arch("${soc}" _arch)
+  set(${out_var} export PYPTOPRO_JIT_ARCH=${_arch} && PARENT_SCOPE)
+endfunction()
+
+# ------------------------------------------------------------------------------------------------------------
+# pypto_include_tiling_gen()
+#   将 PyPTO codegen 目录(PYPTO_GEN_DIR)以 target_include_directories 的方式注入
+#   tiling 目标的 include 路径。目标级 include 跨目录安全（CMake targets 全局可见），
+#   仅要求 CMake 3.16；tiling 源文件需显式 include 生成的 *_tilingkey.h / *_tiling.h。
+#   替代旧方案（set_source_files_properties + TARGET_DIRECTORY，需 CMake >= 3.18）。
+# ------------------------------------------------------------------------------------------------------------
+function(pypto_include_tiling_gen)
+  if(NOT DEFINED PYPTO_GEN_DIR)
+    return()
+  endif()
+  if(NOT TARGET ${OPHOST_NAME}_tiling_obj)
+    return()
+  endif()
+  target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${PYPTO_GEN_DIR})
+endfunction()
+
 function(add_tiling_sources source_dir tiling_dir disable_in_opp)
   if(NOT disable_in_opp)
     set(disable_in_opp FALSE)
@@ -488,24 +709,37 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
     return()
   endif()
 
-  if("${tiling_dir}" STREQUAL "")
-    file(GLOB OPTILING_SRCS ${source_dir}/*_tiling*.cpp)
-  else()
-    file(GLOB OPTILING_SRCS ${source_dir}/*_tiling*.cpp ${source_dir}/${tiling_dir}/*_tiling*.cpp)
-  endif()
+  file(GLOB OPTILING_SRCS ${source_dir}/*_tiling*.cpp)
+  # tiling_dir 支持传入单个目录或目录列表（一个芯片型号可配置多个目录），
+  # 逐目录拼接 glob 模式，避免列表展开后路径与通配符错位
+  foreach(_tiling_sub_dir IN LISTS tiling_dir)
+    if(NOT "${_tiling_sub_dir}" STREQUAL "")
+      file(GLOB _tiling_dir_srcs ${source_dir}/${_tiling_sub_dir}/*_tiling*.cpp)
+      list(APPEND OPTILING_SRCS ${_tiling_dir_srcs})
+    endif()
+  endforeach()
   file(GLOB_RECURSE SUB_OPTILING_SRC ${source_dir}/op_tiling/*.cpp)
 
   if (OPTILING_SRCS OR SUB_OPTILING_SRC)
     add_tiling_modules()
+    # 注入 PyPTO codegen 头文件的 include 路径（CMake 3.16 兼容；源文件显式 include）
+    pypto_include_tiling_gen()
     target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${OPTILING_SRCS} ${SUB_OPTILING_SRC})
-    target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${source_dir})
+    get_filename_component(_tiling_parent_inc "${source_dir}/../.." ABSOLUTE)
+    target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${_tiling_parent_inc} ${source_dir})
   endif()
 endfunction()
 
 # usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP ALLOW_HF32) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
-# COMPUTE_UNIT 设置支持芯片版本号，必须与TILING_DIR一一对应，示例：ascend910b ascend950
+# COMPUTE_UNIT 支持的芯片，支持soc版本（ascend950等）与npuArch版本（dav_3510等）混配，必须与TILING_DIR
+#              按位置一一对应；函数内逐项将soc转换为npuArch后统一按arch匹配（同arch的soc共享tiling目录，
+#              如ascend950与ascend350同为dav_3510）
 # TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch22 arch35
+#            同一芯片型号如需配置多个tiling目录，可在COMPUTE_UNIT中重复填写该型号并按位置配对多个目录，
+#            示例：COMPUTE_UNIT dav_9202 dav_9202 dav_3510 TILING_DIR arch22 arch35 arch35
+#            注意：同一芯片的多个tiling目录中，算子注册（IMPL_OP_OPTILING，符号名按算子类型固定）只能存在于其中一个目录
+#            （建议首个主目录，其余目录仅放公共tiling代码）；同arch多soc配对同一目录属合法冗余，收集后自动去重
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
 # ALLOW_HF32 配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution，
 #            配置后记录OPTYPE对应的算子并按OPTYPE去重，用于生成ops_allow_hf32_nn.ini
@@ -581,8 +815,27 @@ function(add_modules_sources)
     target_sources(${OPHOST_NAME}_infer_obj PRIVATE ${OPINFER_SRCS})
   endif()
 
-  # 添加tiling文件
-  find_value_by_key("${MODULE_COMPUTE_UNIT}" "${MODULE_TILING_DIR}" "${ASCEND_COMPUTE_UNIT}" tiling_dir)
+  # 添加tiling文件：COMPUTE_UNIT 与 TILING_DIR 按位置一一配对，支持 soc（ascend950 等）与 npuArch
+  # （dav_3510 等）混配，逐项将 soc 转换为 npuArch（npuArch 串原样保留小写）后统一按 arch 匹配；
+  # 当前构建芯片同样转换为 npuArch 后参与匹配；同一芯片型号允许出现多次，
+  # 此时收集所有配对的 tiling 目录（一个芯片型号可配置多个目录）
+  set(_arch_keys "")
+  foreach(_unit IN LISTS MODULE_COMPUTE_UNIT)
+    get_npu_arch_by_soc_version("${_unit}" _unit_arch)
+    if(_unit_arch)
+      list(APPEND _arch_keys "${_unit_arch}")
+    else()
+      string(TOLOWER "${_unit}" _unit_lower)
+      list(APPEND _arch_keys "${_unit_lower}")
+    endif()
+  endforeach()
+  get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_key)
+  find_values_by_key("${_arch_keys}" "${MODULE_TILING_DIR}" "${_cur_key}" tiling_dir)
+  # soc 风格声明（如 ascend910b 与 ascend910_93 同属 dav_2201 且配对同一目录）arch 化后会产生重复的
+  # (arch, 目录) 配对，属合法冗余：去重后使用，避免同一目录被收集两次导致 tiling 源文件重复编译
+  if(tiling_dir)
+    list(REMOVE_DUPLICATES tiling_dir)
+  endif()
   add_tiling_sources("${SOURCE_DIR}" "${tiling_dir}" "${MODULE_DISABLE_IN_OPP}")
 
   file(GLOB AICPU_SRCS ${SOURCE_DIR}/*_aicpu.cpp)
@@ -735,11 +988,23 @@ function(get_op_type_from_op_name OP_NAME OP_TYPE)
   if(NOT op_type)
     set(op_type "")
   else()
-    string(REGEX REPLACE "[\t ]*OP_ADD\\([\t ]*" "" op_type ${op_type})
-    string(REGEX REPLACE "[\t ]*\\).*$" "" op_type ${op_type})
+    # def文件头部说明的注释中也可能出现OP_ADD字样，先剥离行内注释，再提取注册行，
+    # 并以引号引用变量——否则多行结果会被当作list展开拼接出脏op_type（如"//   -XxxYyy"）
+    string(REGEX REPLACE "//[^\r\n]*" "" op_type "${op_type}")
+    string(REGEX REPLACE "[\t ]*OP_ADD\\([\t ]*" "" op_type "${op_type}")
+    string(REGEX REPLACE "[\t ]*\\)[^\r\n]*" "" op_type "${op_type}")
+    string(REGEX REPLACE "[\r\n]+" ";" op_type "${op_type}")
+    set(_op_type_first "")
+    foreach(_op_line ${op_type})
+      if(NOT "${_op_line}" STREQUAL "")
+        set(_op_type_first "${_op_line}")
+        break()
+      endif()
+    endforeach()
+    set(op_type "${_op_type_first}")
   endif()
   set(${OP_TYPE}
-      ${op_type}
+      "${op_type}"
       PARENT_SCOPE
     )
 endfunction()
@@ -764,7 +1029,11 @@ endfunction()
 # 2.调用asc_opc工具 算子名.py 中auto_sync与compile_option中的配置项。
 # 格式如下所示：
 # [KERNEL_SRC op_name.cpp]          算子入口文件，缺省为算子名.cpp
-# [COMPUTE_UNITS ascendxx]          soc版本，支持配置多个unit，缺省为配置所有的soc（支持单独配置soc，单独配置优先级更高）
+# [COMPUTE_UNITS ascendxx/dav_xxxx] 支持的芯片，支持soc版本（ascend950等）与npuArch版本（dav_3510等）混配，
+#                                    可配置多个，缺省为配置所有的soc。soc条目按精确soc匹配（不波及同arch的
+#                                    其他soc，如ascend950条目仅在构建ascend950时命中）；npuArch条目按arch
+#                                    匹配，覆盖该arch下全部soc。同一算子同一arch的声明形式必须统一：要么
+#                                    逐个声明其下soc，要么仅声明npuArch，两种形式混用即配置冲突，编译期报错
 # [SIMPLIFIED_KEY 0/None]           缺省为0，最终的编译参数则是--simplified_key_mode=0，若设置为None，则不会携带该参数
 # [AUTO_SYNC false]                 同步选项，缺省为true
 # [IMPL_MODE high_performance]      高性能模式，缺省为high_performance[,optional] [optional]是可选的
@@ -787,8 +1056,40 @@ function(add_kernel_sources)
   get_filename_component(OP_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(op_name ${OP_DIR} NAME)
 
+  # 支持芯片过滤：仅 COMPUTE_UNITS，支持 soc（ascend950 等）与 npuArch（dav_3510 等）混配：
+  # soc 条目精确匹配当前芯片，npuArch 条目按 arch 匹配覆盖该 arch 下全部 soc，未配置视为全部支持。
+  # 同一算子同一 arch 不允许 npuArch 条目与其下 soc 条目混用（要么逐个声明其下 soc，要么仅声明 npuArch），
+  # 以 soc:<arch>/arch:<arch> 形式跨段记录声明，发现两种形式并存即配置冲突，编译期报错
+  set(_arch_explicit "")
+  set(_decl "${_aks_decl_${op_name}}")
   if(MODULE_COMPUTE_UNITS)
-    if(NOT "${ASCEND_COMPUTE_UNIT}" IN_LIST MODULE_COMPUTE_UNITS)
+    foreach(_unit IN LISTS MODULE_COMPUTE_UNITS)
+      get_npu_arch_by_soc_version("${_unit}" _seg_arch)
+      if(_seg_arch)
+        set(_mine "soc:${_seg_arch}")
+        set(_foe "arch:${_seg_arch}")
+      else()
+        string(TOLOWER "${_unit}" _seg_arch)
+        set(_mine "arch:${_seg_arch}")
+        set(_foe "soc:${_seg_arch}")
+        list(APPEND _arch_explicit "${_seg_arch}")
+      endif()
+      if("${_foe}" IN_LIST _decl)
+        message(FATAL_ERROR
+                "add_kernel_sources: op ${op_name} COMPUTE_UNITS declaration conflict: npuArch entry "
+                "and soc entry \"${_unit}\" are both declared for arch \"${_seg_arch}\"; the "
+                "declaration form must be consistent per arch, either list all its soc versions "
+                "or only the npuArch")
+      elseif(NOT "${_mine}" IN_LIST _decl)
+        list(APPEND _decl "${_mine}")
+      endif()
+    endforeach()
+    set(_aks_decl_${op_name} "${_decl}" PARENT_SCOPE)
+
+    # 命中：精确 soc 命中，或显式 npuArch 条目覆盖当前芯片 arch
+    get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_arch)
+    if(NOT ("${ASCEND_COMPUTE_UNIT}" IN_LIST MODULE_COMPUTE_UNITS
+            OR "${_cur_arch}" IN_LIST _arch_explicit))
       return()
     endif()
   else()
@@ -856,7 +1157,23 @@ function(add_kernel_sources)
     set(target_compute_units "${ASCEND_COMPUTE_UNIT}")
   endif()
 
-  list(APPEND kernel_src_list "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
+  # 同一 KERNEL_SRC 在同一芯片下只允许登记一段，此检查仅拦截完全相同的重复条目：同一算子两段默认
+  # （均为 "<op> ALL <src>"）、或当前芯片被两段显式配置重复命中且 KERNEL_SRC 相同（均为
+  # "<op> <soc> <src>"）时，kernel 配置重复且 OPTIONS 可能不一致，在此显式报错防止静默错乱。
+  # 注意：默认段（未配置 COMPUTE_UNITS）与显式段的重叠不会被此检查拦截——两者条目字符串不同，均会
+  # 登记，"显式覆盖默认"由下游 insert_kernel_src.py 的替换逻辑实现；该替换依赖登记顺序，默认段必须
+  # 声明在显式段之前，否则生成的 ini 中会出现重复的 kernelSrc.value 行（当前仓库混用算子均默认段
+  # 在前，注意保持此顺序）
+  set(_kernel_src_entry "${op_type} ${target_compute_units} ${MODULE_KERNEL_SRC}")
+  if("${_kernel_src_entry}" IN_LIST kernel_src_list)
+    message(FATAL_ERROR
+            "add_kernel_sources: op ${op_name} KERNEL_SRC \"${MODULE_KERNEL_SRC}\" registered "
+            "duplicated on \"${ASCEND_COMPUTE_UNIT}\"; the same KERNEL_SRC is not allowed to be hit "
+            "by multiple segments on the same soc, please merge the duplicated segments or fix "
+            "their COMPUTE_UNITS")
+  endif()
+
+  list(APPEND kernel_src_list "${_kernel_src_entry}")
   list(APPEND simplified_key_list "${op_type} ${target_compute_units} ${simplified_key}")
   list(APPEND impl_mode_list "${op_type} ${target_compute_units} ${impl_mode}")
   set(kernel_src_list ${kernel_src_list} CACHE INTERNAL "kernel_src")
@@ -974,14 +1291,49 @@ endfunction()
 # get target dir of different socVersions
 ###################################################################################################
 function(get_target_dir compute_unit_long target_dir)
-  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa" "ascend960dt" "ascend960pr")
-  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35" "arch35" "arch35" "arch35")
+  set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa" "ascend960dt" "ascend960pr" "ascend5162")
+  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35" "arch35" "arch35" "arch35" "arch35")
   list(FIND compute_unit_long_values ${compute_unit_long} index)
   if(NOT index EQUAL -1)
         list(GET target_dir_values ${index} mapped_value)
         set(${target_dir} ${mapped_value} PARENT_SCOPE)
     else()
         set(${target_dir} "" PARENT_SCOPE)
+    endif()
+endfunction()
+
+###################################################################################################
+# get npuArch by socVersion, mapping is consistent with SOC_TO_ARCH in build.sh
+# 映射列表 ASCEND_ALL_COMPUTE_UNIT/SOC_TO_ARCH_VALUES 定义在 variables.cmake，两者按位置一一对应
+# usage: get_npu_arch_by_soc_version(<soc_version> <out_var>)
+# e.g.: get_npu_arch_by_soc_version("ascend910b" npu_arch) -> npu_arch is dav_2201
+# 未匹配的 socVersion（如 ascend910_55）返回空串
+###################################################################################################
+function(get_npu_arch_by_soc_version soc_version npu_arch)
+    string(TOLOWER "${soc_version}" soc_version_lower)
+    list(FIND ASCEND_ALL_COMPUTE_UNIT ${soc_version_lower} index)
+    if(NOT index EQUAL -1)
+        list(GET SOC_TO_ARCH_VALUES ${index} mapped_value)
+        set(${npu_arch} ${mapped_value} PARENT_SCOPE)
+    else()
+        set(${npu_arch} "" PARENT_SCOPE)
+    endif()
+endfunction()
+
+function(get_soc_version_by_npu_arch npu_arch soc_version)
+    set(index 0)
+    set(mapped_list)
+    foreach(arch ${SOC_TO_ARCH_VALUES})
+      if("${npu_arch}" STREQUAL "${arch}")
+        list(GET ASCEND_ALL_COMPUTE_UNIT ${index} mapped_value)
+        list(APPEND mapped_list ${mapped_value})
+      endif()
+      math(EXPR index "${index} + 1")
+    endforeach()
+    if(mapped_list)
+        set(${soc_version} ${mapped_list} PARENT_SCOPE)
+    else()
+        set(${soc_version} "" PARENT_SCOPE)
     endif()
 endfunction()
 
@@ -1247,80 +1599,6 @@ macro(add_cube_utils_plugin_sources)
   endif()
 endmacro()
 
-# 设置包和版本号
-function(set_package name)
-  cmake_parse_arguments(VERSION "" "VERSION" "" ${ARGN})
-  set(VERSION "${VERSION_VERSION}")
-  if(NOT name)
-      message(FATAL_ERROR "The name parameter is not set in set_package.")
-  endif()
-  if(NOT VERSION)
-      message(FATAL_ERROR "The VERSION parameter is not set in set_package(${name}).")
-  endif()
-  string(REGEX MATCH "^([0-9]+\\.[0-9]+)" VERSION_MAJOR_MINOR "${VERSION}")
-  set(CANN_VERSION_PACKAGES "${name}" PARENT_SCOPE)
-  set(CANN_VERSION "${VERSION}" PARENT_SCOPE)
-  set(CANN_VERSION_MAJOR_MINOR "${VERSION_MAJOR_MINOR}" PARENT_SCOPE)
-  set(CANN_VERSION_BUILD_DEPS PARENT_SCOPE)
-  set(CANN_VERSION_RUN_DEPS PARENT_SCOPE)
-endfunction()
-
-# 设置构建依赖
-function(set_build_dependencies pkg_name depend)
-  if(NOT CANN_VERSION_PACKAGES)
-      message(FATAL_ERROR "The set_package must be invoked first.")
-  endif()
-  if(NOT pkg_name)
-      message(FATAL_ERROR "The pkg_name parameter is not set in set_build_dependencies.")
-  endif()
-  if(NOT depend)
-      message(FATAL_ERROR "The depend parameter is not set in set_build_dependencies.")
-  endif()
-
-  list(APPEND CANN_VERSION_BUILD_DEPS "${pkg_name}" "${depend}")
-  set(CANN_VERSION_BUILD_DEPS "${CANN_VERSION_BUILD_DEPS}" PARENT_SCOPE)
-endfunction()
-
-# 设置运行依赖
-function(set_run_dependencies pkg_name depend)
-  if(NOT CANN_VERSION_PACKAGES)
-      message(FATAL_ERROR "The set_package must be invoked first.")
-  endif()
-  if(NOT pkg_name)
-      message(FATAL_ERROR "The pkg_name parameter is not set in set_run_dependencies.")
-  endif()
-  if(NOT depend)
-      message(FATAL_ERROR "The depend parameter is not set in set_run_dependencies.")
-  endif()
-
-  list(APPEND CANN_VERSION_RUN_DEPS "${pkg_name}" "${depend}")
-  set(CANN_VERSION_RUN_DEPS "${CANN_VERSION_RUN_DEPS}" PARENT_SCOPE)
-endfunction()
-
-# 检查构建依赖
-function(check_pkg_build_deps pkg_name)
-  execute_process(
-      COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_build_dependencies.py "${ASCEND_DIR}" ${CANN_VERSION_BUILD_DEPS}
-      RESULT_VARIABLE result
-  )
-  if(result)
-      message(FATAL_ERROR "Check ${pkg_name} build dependencies failed!")
-  endif()
-endfunction()
-
-# 添加生成version.info的目标
-# 目标名格式为：version.info
-function(add_version_info_targets)
-  execute_process(
-    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_version_info.py --output ${CMAKE_BINARY_DIR}/version.info
-            "${CANN_VERSION}" ${CANN_VERSION_RUN_DEPS}
-    RESULT_VARIABLE result
-  )
-  if(result)
-      message(FATAL_ERROR "Generate ${pkg_name} version.info failed!")
-  endif()
-endfunction()
-
 # PyTorch extension
 # usage: add_sources()
 # usage: add_sources("file1.cpp;file2.cpp;file3.cpp")
@@ -1401,7 +1679,8 @@ endmacro()
 # [OPTYPE op_name]              算子类型名称，缺省自动取算子目录名；显式传入时以用户设置为准
 # ACLNNTYPE aclnn_type          aclnn类型，必填，支持 aclnn/aclnn_inner/aclnn_exclude
 # [DEPENDENCIES dep_op...]      依赖的算子名称列表，缺省为空
-# [COMPUTE_UNIT ascendxx...]    支持的芯片版本号，必须与TILING_DIR一一对应，缺省为配置所有的soc
+# [COMPUTE_UNIT ascendxx/dav_xxxx...] 支持的芯片，支持soc版本（ascend950等）与npuArch版本（dav_3510等）
+#                                    混配，必须与TILING_DIR按位置一一对应，缺省为配置所有的soc
 # [TILING_DIR archxx...]        每种芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，缺省为空
 # [DISABLE_IN_OPP TRUE/FALSE]   是否在opp包中编译tiling文件，缺省为FALSE
 # [ALLOW_HF32 xxx]              配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution
@@ -1431,16 +1710,42 @@ macro(add_all_modules_sources)
       HOSTCPU ${MODULE_HOSTCPU}
       ALLOW_HF32 ${MODULE_ALLOW_HF32})
 
-  add_all_ut_sources(OP_NAME ${_OP_NAME})
+  # UT 侧 tiling 目录与源侧同规则：只取当前构建芯片配对的目录，避免其他芯片的
+  # test_*_tiling.cpp 收进当前芯片 UT（其依赖的 tiling 实现未编译进本芯片静态库）
+  set(_ut_cur_keys "")
+  foreach(_ut_unit IN LISTS MODULE_COMPUTE_UNIT)
+    get_npu_arch_by_soc_version("${_ut_unit}" _ut_unit_arch)
+    if(_ut_unit_arch)
+      list(APPEND _ut_cur_keys "${_ut_unit_arch}")
+    else()
+      string(TOLOWER "${_ut_unit}" _ut_unit_lower)
+      list(APPEND _ut_cur_keys "${_ut_unit_lower}")
+    endif()
+  endforeach()
+  get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _ut_cur_key)
+  find_values_by_key("${_ut_cur_keys}" "${MODULE_TILING_DIR}" "${_ut_cur_key}" _ut_tiling_dir)
+  if(_ut_tiling_dir)
+    list(REMOVE_DUPLICATES _ut_tiling_dir)
+  endif()
+
+  add_all_ut_sources(OP_NAME ${_OP_NAME} UT_TILING_DIR "${_ut_tiling_dir}")
+  unset(_ut_cur_key)
+  unset(_ut_cur_keys)
+  unset(_ut_unit)
+  unset(_ut_unit_arch)
+  unset(_ut_unit_lower)
+  unset(_ut_tiling_dir)
   unset(_HOST_DIR)
   unset(_OP_NAME)
 endmacro()
 
 # usage: add_all_ut_sources(OP_NAME op_name)
 # 收集算子各类型 UT 源；op_api UT 同时扫描 tests/ut/op_api 与 tests/ut/op_host 两处位置以兼容历史。
+# UT_TILING_DIR 支持多个目录（宏内 ${ARGN} 会按分号重新展开，须声明为多值参数才能保留完整列表）
 macro(add_all_ut_sources)
   set(oneValueArgs OP_NAME)
-  cmake_parse_arguments(MODULE "" "${oneValueArgs}" "" ${ARGN})
+  set(multiValueArgs UT_TILING_DIR)
+  cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
   set(_UT_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/tests/ut)
 
   if(UT_TEST_ALL OR OP_API_UT)
@@ -1458,7 +1763,7 @@ macro(add_all_ut_sources)
 
   if(UT_TEST_ALL OR OP_HOST_UT)
     if(EXISTS "${_UT_ROOT}/op_host")
-      add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_host)
+      add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_host TILING_DIR ${MODULE_UT_TILING_DIR})
       add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_host)
     endif()
     # onnx 插件（framework）解析逻辑属 host 侧，目录结构与 tiling/infershape 逻辑类似

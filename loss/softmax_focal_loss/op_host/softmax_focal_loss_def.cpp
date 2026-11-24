@@ -20,7 +20,7 @@ class SoftmaxFocalLoss : public OpDef {
 public:
     explicit SoftmaxFocalLoss(const char* name) : OpDef(name)
     {
-        // pred 与 weight 的 dtype 相互独立, 对齐 A2 声明的四种组合
+        // pred 与 weight 的 dtype 相互独立, 声明四种组合
         this->Input("pred")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT})
@@ -40,7 +40,7 @@ public:
 
         this->Attr("gamma").AttrType(OPTIONAL).Float(2.0);
         this->Attr("alpha").AttrType(OPTIONAL).Float(0.25);
-        this->Attr("reduction").AttrType(OPTIONAL).String("none");
+        this->Attr("reduction").AttrType(OPTIONAL).String("mean");
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
@@ -48,6 +48,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(false);
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 
