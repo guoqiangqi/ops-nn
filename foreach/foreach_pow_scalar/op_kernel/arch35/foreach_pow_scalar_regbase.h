@@ -256,12 +256,13 @@ __aicore__ inline void PowVF(__ubuf__ T* inAddr, __ubuf__ T* outAddr, int32_t sI
                     Reg::Muls(tmp, tmp, sFloat, mask);
                     Reg::Exp(yf, tmp, mask);
                     if constexpr (ODD) {
-                        if constexpr (!IsSameType<T, bfloat16_t>::value) {
-                            Reg::Compares<int32_t, CMPMODE::LT>(
-                                selMask, (Reg::RegTensor<int32_t, Reg::RegTraitNumOne>&)xf, 0, mask);
-                            Reg::Neg(tmp, yf, mask);
-                            Reg::Select(yf, tmp, yf, selMask);
-                        }
+                        // Negative base raised to an odd integer exponent must keep the sign for every
+                        // float family (fp32/fp16/bf16).  Compare in float space so bf16 (whose xf is a
+                        // float register after the up-cast) is handled the same as fp16; the previous
+                        // bf16 skip produced +|x|^e (e.g. +inf) where torch yields -inf.
+                        Reg::Compares<float, CMPMODE::LT>(selMask, xf, 0.0f, mask);
+                        Reg::Neg(tmp, yf, mask);
+                        Reg::Select(yf, tmp, yf, selMask);
                     }
                 } else if constexpr (MODE == POW_GENERAL_FRAC) {
                     Reg::Abs(absf, xf, mask);
