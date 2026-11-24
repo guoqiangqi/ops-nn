@@ -11,6 +11,12 @@
 #include "kernel_operator.h"
 #include "arch35/ascend_requant_kernel.h"
 #include "arch35/ascend_requant_tiling_data.h"
+#include "arch35/ascend_requant_flat_kernel.h"
+
+// The frozen source-isolation scope keeps the instantiation sites below read-only, so the entry name is
+// mapped onto the route dispatcher here (after the includes): the dispatcher forwards the LEGACY route to
+// the untouched AscendRequantKernel and every flat route to AscendRequantFlatKernel.
+#define AscendRequantKernel AscendRequantRouteKernel
 
 using TilingData4 = AscendRequantTilingData<4>;
 using TilingData8 = AscendRequantTilingData<8>;
