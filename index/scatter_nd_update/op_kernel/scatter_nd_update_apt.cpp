@@ -19,6 +19,7 @@
 #include "./arch35/scatter_nd_update_simt.h"
 #include "./arch35/scatter_nd_update_simt_sort.h"
 #include "./arch35/scatter_nd_update_deterministic_simt.h"
+#include "./arch35/scatter_nd_update_fast.h"
 #endif
 #define TILING_KEY_NOT_EXCEED_INT32 100
 #define TILING_KEY_EXCEED_INT32 200
@@ -27,11 +28,17 @@ static constexpr uint64_t B8 = 1;
 
 template <typename T>
 struct GetComputeType {
+#if defined(ASCENDC_CPU_DEBUG) || defined(__CCE_KT_TEST__)
+    // CPU 仿真(UT)编译环境不存在 CCE 内建类型 hifloat4x2_t；kernel UT 不实例化 hif4 组合
+    //（fast path 门控亦排除 hif4），按元素位宽退化映射，保证 host gcc 可编译
+    using type = typename std::conditional<sizeof(T) == B8, int8_t, T>::type;
+#else
     using type = typename std::conditional<std::is_same<T, hifloat4x2_t>::value, int8_t, // 优先处理特殊类型
                                            typename std::conditional<sizeof(T) == B8,    // 处理1字节类型
                                                                      int8_t,
                                                                      T // 其他类型保持不变
                                                                      >::type>::type;
+#endif
 };
 
 using namespace ScatterNdUpdate;
@@ -40,10 +47,17 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
                                                         GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ScatterNdUpdateRegBaseTilingData);
-    GET_TILING_DATA(tilingData, tiling);
-    TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     using updateType = typename GetComputeType<DTYPE_UPDATES>::type;
+#ifdef __CCE_AICORE_SUPPORT_SIMT__
+    // 小 shape fast path：tiling 为紧凑 header，无需 GET_TILING_DATA/TPipe，未命中门控的 case 走原路径
+    if (TILING_KEY_IS(SCATTER_ND_UPDATE_FAST_TILING_KEY)) {
+        ScatterNdUpdate::ScatterNdUpdateFastCompute<updateType, DTYPE_INDICES>(varRef, indices, updates, tiling);
+        return;
+    }
+#endif
+    GET_TILING_DATA(tilingData, tiling);
+    TPipe pipe;
     if (TILING_KEY_IS(TILING_KEY_NOT_EXCEED_INT32)) {
         if (tilingData.isMask == 1) {
             ScatterNdUpdateSimdMask<updateType, DTYPE_INDICES> op(tilingData, pipe);

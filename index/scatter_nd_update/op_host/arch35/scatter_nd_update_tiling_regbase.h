@@ -77,6 +77,8 @@ protected:
     int64_t OccupyTotal(int64_t idxFactor, int64_t afterAxisFactor, int64_t ubBlock);
     int64_t RoughMaxIdxByUb(int64_t afterAxisFactor, int64_t halfUbSize, int64_t indicesSize);
     ge::graphStatus SortTiling();
+    bool CanUseFast();
+    void DoFastOpTiling();
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
     ge::graphStatus GetWorkspaceSize() override;
@@ -179,6 +181,15 @@ private:
     int64_t colIndicesTailNum_ = 0;
 
     bool isAscend960DT_ = false;
+
+    /* for small-shape fast path */
+    bool isFast_{false};
+    uint32_t fastBlockDim_{1};
+    uint32_t fastUpdateElems_{0};
+    uint32_t fastAfterAxis_{0};
+    uint32_t fastVarRows_{0};
+    uint32_t fastDivShift_{0};
+    uint32_t fastDivPow2_{0};
 
     const char* opName = "ScatterNdUpdate";
 };
