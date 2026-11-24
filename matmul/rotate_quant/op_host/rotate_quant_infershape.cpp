@@ -22,6 +22,7 @@
 #include "util/math_util.h"
 #include "platform/platform_info.h"
 #include "op_common/op_host/util/op_const_def.h"
+#include "acl/acl_platform.h"
 
 namespace ops {
 
@@ -52,12 +53,15 @@ const std::initializer_list<ge::DataType> INT_OUT_TYPE_LIST = {ge::DT_INT8, ge::
 
 static bool IsRotateQuantDav3510Support()
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
-    return (ret == ge::GRAPH_SUCCESS && (platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_3510) ||
-                                         platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_9201) ||
-                                         platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_9202)));
+    char buf[64] = {0};
+    aclError ret = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf));
+    if (ret != ACL_SUCCESS) {
+        OP_LOGE("IsRotateQuantDav3510Support", "get npu arch failed.");
+        return false;
+    }
+    return (std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_3510) ||
+            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9201) ||
+            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9202));
 }
 
 static bool IsGroupedRotateQuantSupport()
@@ -65,7 +69,9 @@ static bool IsGroupedRotateQuantSupport()
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
-    return ret == ge::GRAPH_SUCCESS && platformInfo.str_info.short_soc_version == "Ascend950";
+    return ret == ge::GRAPH_SUCCESS && (platformInfo.str_info.short_soc_version == "Ascend950" ||
+                                        platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_9201) ||
+                                        platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_9202));
 }
 
 static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
@@ -323,7 +329,7 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
     if (context->GetOptionalInputShape(3) != nullptr && !IsGroupedRotateQuantSupport()) {
-        OP_LOGE(context, "Grouped RotateQuant is only supported on Ascend950.");
+        OP_LOGE(context, "Grouped RotateQuant is only supported on Ascend950, DAV_9201 and DAV_9202.");
         return ge::GRAPH_FAILED;
     }
 
@@ -334,6 +340,13 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
         if (pDstDtype != nullptr) {
             yDtype = static_cast<ge::DataType>(*pDstDtype);
         }
+    }
+
+    if (context->GetOptionalInputShape(3) != nullptr && yDtype == Ops::NN::DT_HIFLOAT4) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "y_dtype",
+                                              Ops::NN::FormatString("%d", static_cast<int32_t>(yDtype)).c_str(),
+                                              "Grouped RotateQuant requires MX FP4/FP8 output.");
+        return ge::GRAPH_FAILED;
     }
 
     if (IsRotateQuantDav3510Support()) {

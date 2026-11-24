@@ -25,7 +25,7 @@ constexpr int32_t CASE1_X_N = 256;
 constexpr int32_t CASE0_X_M = 4;
 constexpr int32_t CASE0_X_N = 64;
 constexpr int32_t DIMENSION_3 = 3;
-constexpr int32_t AICORE_CNT_960DT = 64;
+constexpr int32_t AICORE_CNT_DAV9201 = 64;
 constexpr int32_t HIF4_X_M = 4;
 constexpr int32_t HIF4_X_N_64 = 64;
 constexpr int32_t HIF4_X_N_128 = 128;
@@ -183,9 +183,10 @@ TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_case_0)
 }
 
 static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphStatus expected, int64_t rotSlices = 0,
-                                           int32_t archType = 0)
+                                           int32_t archType = 0, ge::DataType outputType = ge::DT_FLOAT8_E4M3FN)
 {
-    SCOPED_TRACE(::testing::Message() << "soc=" << socVersion << ", rotSlices=" << rotSlices);
+    SCOPED_TRACE(::testing::Message() << "soc=" << socVersion << ", arch=" << archType << ", rotSlices=" << rotSlices
+                                      << ", outputType=" << static_cast<int32_t>(outputType));
     fe::PlatformInfo platform;
     fe::OptionalInfo optional;
     platform.str_info.short_soc_version = socVersion;
@@ -197,10 +198,12 @@ static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphSt
     ASSERT_NE(impl, nullptr);
     // Runtime inputs are compacted: the missing alpha occupies no instance.
     // The group list is the fourth IR input, but the third runtime input.
-    gert::StorageShape x = {{29, 96}, {29, 96}};
-    gert::StorageShape rot = {{7, 32, 32}, {7, 32, 32}};
+    const int64_t k = outputType == Ops::NN::DT_HIFLOAT4 ? 64 : 32;
+    const int64_t n = 3 * k;
+    gert::StorageShape x = {{29, n}, {29, n}};
+    gert::StorageShape rot = {{7, k, k}, {7, k, k}};
     if (rotSlices != 0) {
-        rot = gert::StorageShape({7, rotSlices, 32, 32}, {7, rotSlices, 32, 32});
+        rot = gert::StorageShape({7, rotSlices, k, k}, {7, rotSlices, k, k});
     }
     gert::StorageShape groups = {{7}, {7}};
     gert::StorageShape y = {{}, {}};
@@ -214,9 +217,11 @@ static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphSt
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_FLOAT8_E4M3FN)},
+                      .NodeOutputTd(0, outputType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(
+                          1, outputType == Ops::NN::DT_HIFLOAT4 ? Ops::NN::DT_HIFLOAT4_SCALE : ge::DT_FLOAT8_E8M0,
+                          ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(outputType)},
                                   {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
                                   {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
                                   {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
@@ -231,8 +236,8 @@ static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphSt
     ASSERT_EQ(*context->GetOptionalInputShape(3), gert::Shape({7}));
     ASSERT_EQ(impl->infer_shape(context), expected);
     if (expected == ge::GRAPH_SUCCESS) {
-        EXPECT_EQ(*context->GetOutputShape(0), gert::Shape({29, 96}));
-        EXPECT_EQ(*context->GetOutputShape(1), gert::Shape({29, 2, 2}));
+        EXPECT_EQ(*context->GetOutputShape(0), gert::Shape({29, n}));
+        EXPECT_EQ(*context->GetOutputShape(1), gert::Shape({29, (n + 63) / 64, 2}));
     }
 }
 
@@ -241,12 +246,22 @@ TEST_F(RotateQuantInferShape, GroupedRotationWithoutAlphaUsesOptionalInputIndex)
     CheckGroupedInferShapePlatform("Ascend950", ge::GRAPH_SUCCESS, 0, static_cast<int32_t>(Ops::Base::DAV_3510));
 }
 
-TEST_F(RotateQuantInferShape, GroupedRotationRequiresAscend950)
+TEST_F(RotateQuantInferShape, GroupedRotationRejectsUnsupportedPlatforms)
 {
-    CheckGroupedInferShapePlatform("Ascend350", ge::GRAPH_FAILED);
+    CheckGroupedInferShapePlatform("Ascend350", ge::GRAPH_FAILED, 0, static_cast<int32_t>(Ops::Base::DAV_3510));
     CheckGroupedInferShapePlatform("Ascend910B", ge::GRAPH_FAILED);
-    CheckGroupedInferShapePlatform("Ascend960DT", ge::GRAPH_FAILED);
-    CheckGroupedInferShapePlatform("Ascend960PR", ge::GRAPH_FAILED);
+}
+
+TEST_F(RotateQuantInferShape, Dav920SeriesGroupedMxAndHiFloat4)
+{
+    const auto checkPlatform = [](const char* soc, int32_t arch) {
+        CheckGroupedInferShapePlatform(soc, ge::GRAPH_SUCCESS, 0, arch);
+        CheckGroupedInferShapePlatform(soc, ge::GRAPH_SUCCESS, 3, arch);
+        CheckGroupedInferShapePlatform(soc, ge::GRAPH_FAILED, 2, arch);
+        CheckGroupedInferShapePlatform(soc, ge::GRAPH_FAILED, 0, arch, Ops::NN::DT_HIFLOAT4);
+    };
+    checkPlatform("Ascend960DT", static_cast<int32_t>(Ops::Base::DAV_9201));
+    checkPlatform("Ascend960PR", static_cast<int32_t>(Ops::Base::DAV_9202));
 }
 
 TEST_F(RotateQuantInferShape, GroupedPerNRotation)
@@ -335,24 +350,24 @@ TEST_F(RotateQuantInferShape, OptionalAlphaPreservesOrdinaryAndGroupedInputs)
     }
 }
 
-// ==================== ascend960dt (v121) platform mock ====================
-static void SetPlatform960DT()
+// ==================== dav9201 (v121) platform mock ====================
+static void SetPlatformDav9201()
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = AICORE_CNT_960DT;
+    platformInfo.soc_info.ai_core_cnt = AICORE_CNT_DAV9201;
     // SocVersion→NpuArch迁移(#12680)后infershape按soc_info.arch_type判断平台, mock需同步补该字段
     platformInfo.soc_info.arch_type = static_cast<int32_t>(Ops::Base::DAV_9201);
-    platformInfo.str_info.short_soc_version = "Ascend960DT";
-    optiCompilationInfo.soc_version = "Ascend960DT";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend960DT"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "dav9201";
+    optiCompilationInfo.soc_version = "dav9201";
+    fe::PlatformInfoManager::Instance().platform_info_map_["dav9201"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 }
 
 // hif4 infershape: 2D x, scale shape = (M, CeilDiv(N,64), 1)
 TEST_F(RotateQuantInferShape, RotateQuant_infershape_hif4_2d_k64)
 {
-    SetPlatform960DT();
+    SetPlatformDav9201();
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant")->infer_shape;
     ASSERT_NE(infer_shape_func, nullptr);
@@ -397,7 +412,7 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_hif4_2d_k64)
 // hif4 infershape: 2D x, K=128, scale shape = (M, CeilDiv(N,64), 1) = (4, 2, 1)
 TEST_F(RotateQuantInferShape, RotateQuant_infershape_hif4_2d_k128)
 {
-    SetPlatform960DT();
+    SetPlatformDav9201();
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant")->infer_shape;
     ASSERT_NE(infer_shape_func, nullptr);
@@ -442,7 +457,7 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_hif4_2d_k128)
 // mxfp4 infershape: 2D x, K=64, scale shape = (M, CeilDiv(N,64), 2)
 TEST_F(RotateQuantInferShape, RotateQuant_infershape_mxfp4_2d_k64)
 {
-    SetPlatform960DT();
+    SetPlatformDav9201();
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant")->infer_shape;
     ASSERT_NE(infer_shape_func, nullptr);
@@ -487,7 +502,7 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_mxfp4_2d_k64)
 // mxfp8 infershape: 2D x, K=128, scale shape = (M, CeilDiv(N,64), 2) = (4, 2, 2)
 TEST_F(RotateQuantInferShape, RotateQuant_infershape_mxfp8_2d_k128)
 {
-    SetPlatform960DT();
+    SetPlatformDav9201();
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant")->infer_shape;
     ASSERT_NE(infer_shape_func, nullptr);
@@ -532,7 +547,7 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_mxfp8_2d_k128)
 // hif4 infershape: 3D x (M1, M2, N), scale shape = (M1, M2, CeilDiv(N,64), 1)
 TEST_F(RotateQuantInferShape, RotateQuant_infershape_hif4_3d_k64)
 {
-    SetPlatform960DT();
+    SetPlatformDav9201();
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant")->infer_shape;
     ASSERT_NE(infer_shape_func, nullptr);
@@ -579,7 +594,7 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_hif4_3d_k64)
 // InferDataType: HIFLOAT4 output -> HIFLOAT4_SCALE
 TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_hif4)
 {
-    SetPlatform960DT();
+    SetPlatformDav9201();
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant")->infer_datatype;
     ASSERT_NE(data_type_func, nullptr);
@@ -613,7 +628,7 @@ TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_hif4)
 // InferDataType: mxfp4 (FLOAT4_E2M1) output -> FLOAT8_E8M0 scale
 TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_mxfp4)
 {
-    SetPlatform960DT();
+    SetPlatformDav9201();
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant"), nullptr);
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant")->infer_datatype;
     ASSERT_NE(data_type_func, nullptr);
