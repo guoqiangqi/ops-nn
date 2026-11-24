@@ -57,6 +57,20 @@ def write_tensor(path, values, dtype, force_float32=False):
         pack_bf16(values).tofile(path)
 
 
+def clean_generated_bin_files(dtype):
+    file_names = (
+        f"{dtype}_x_fused_patch_mlp.bin",
+        f"{dtype}_weights_fused_patch_mlp.bin",
+        f"{dtype}_biases_fused_patch_mlp.bin",
+        f"{dtype}_golden_fused_patch_mlp.bin",
+        f"{dtype}_output_fused_patch_mlp.bin",
+    )
+    for file_name in file_names:
+        file_path = Path(file_name)
+        if file_path.is_file():
+            file_path.unlink()
+
+
 def generate(input_shape_text, hidden_text, layers_text, dtype):
     if dtype not in ("float16", "bfloat16", "float32"):
         raise ValueError(f"unsupported dtype: {dtype}")
@@ -92,6 +106,7 @@ def generate(input_shape_text, hidden_text, layers_text, dtype):
 
     flat_weights = np.concatenate([weight.T.reshape(-1) for weight in weights])
     flat_biases = np.concatenate(biases)
+    clean_generated_bin_files(dtype)
 
     write_tensor(f"{dtype}_x_fused_patch_mlp.bin", x, dtype)
     write_tensor(f"{dtype}_weights_fused_patch_mlp.bin", flat_weights, dtype)
@@ -107,8 +122,6 @@ def generate(input_shape_text, hidden_text, layers_text, dtype):
 def main():
     if len(sys.argv) != 5:
         raise SystemExit(f"usage: {sys.argv[0]} SHAPE HIDDEN NUM_LAYERS DTYPE")
-    for old_file in Path(".").glob("*.bin"):
-        old_file.unlink()
     generate(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
 
 
