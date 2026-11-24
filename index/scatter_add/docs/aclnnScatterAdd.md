@@ -215,12 +215,15 @@ aclnnStatus aclnnScatterAdd(
         <td>传入的self、index、src或out是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="3">161002</td>
+        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="4">161002</td>
         <td>self、src、out 或非空 index 的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
-        <td>self和out的shape不一致。</td>
+        <td>dim 超出 self 的合法轴范围，包括 index 为空的情况。</td>
+      </tr>
+      <tr>
+        <td>self 和 out 的 shape 不一致，包括 index 为空的情况。</td>
       </tr>
       <tr>
         <td>index 非空时，src 或 index 的 shape 不合法。</td>
