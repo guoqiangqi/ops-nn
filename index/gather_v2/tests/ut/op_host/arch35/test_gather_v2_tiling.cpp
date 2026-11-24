@@ -21,6 +21,7 @@
 #include "graph/graph.h"
 #include "../../../../op_host/arch35/gather_v2_tiling.h"
 #include "log/log.h"
+#include "base/err_mgr.h"
 #include "kernel_run_context_facker.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -28,6 +29,123 @@
 
 using namespace std;
 using namespace ge;
+
+// arch35 tiling 文件中的遗留校验函数（无静态声明，此处按定义补声明供直调验证错误码）
+namespace optiling {
+bool CheckAndUpdateAxisAndBatchdims(const gert::TilingContext* context, int64_t& axis, int64_t& batch_dims,
+                                    int64_t params_dims, int64_t indices_dims);
+} // namespace optiling
+
+namespace {
+// ErrorManager 上下文隔离（与 hard_sigmoid_grad UT 一致）：独立 work_stream_id 防用例串扰
+class ScopedErrorContext {
+public:
+    ScopedErrorContext() : savedContext_(error_message::GetErrMgrContext())
+    {
+        auto context = savedContext_;
+        context.work_stream_id = reinterpret_cast<std::uintptr_t>(this);
+        error_message::SetErrMgrContext(context);
+        (void)error_message::GetErrMgrRawErrorMessages();
+    }
+
+    ~ScopedErrorContext()
+    {
+        (void)error_message::GetErrMgrRawErrorMessages();
+        error_message::SetErrMgrContext(savedContext_);
+    }
+
+    ScopedErrorContext(const ScopedErrorContext&) = delete;
+    ScopedErrorContext& operator=(const ScopedErrorContext&) = delete;
+
+private:
+    error_message::ErrorManagerContext savedContext_;
+};
+
+struct CapturedError {
+    size_t count = 0;
+    std::string code;
+    std::vector<std::string> keys;
+    std::vector<std::string> values;
+};
+
+CapturedError CaptureError()
+{
+    CapturedError captured;
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    captured.count = errors.size();
+    if (errors.empty()) {
+        return captured;
+    }
+    const auto& error = errors.back();
+    captured.code = error.error_id == nullptr ? "" : error.error_id.get();
+    for (const auto& key : error.args_key) {
+        captured.keys.emplace_back(key == nullptr ? "" : key.get());
+    }
+    for (const auto& value : error.args_value) {
+        captured.values.emplace_back(value == nullptr ? "" : value.get());
+    }
+    return captured;
+}
+
+std::string ErrorValue(const CapturedError& error, const std::string& key)
+{
+    for (size_t i = 0; i < error.keys.size() && i < error.values.size(); ++i) {
+        if (error.keys[i] == key) {
+            return error.values[i];
+        }
+    }
+    return "<missing:" + key + ">";
+}
+
+void ExpectSingleFormalError(const CapturedError& error, const std::string& expectedCode)
+{
+    EXPECT_EQ(error.count, 1U) << "expected exactly one first error, actual code=" << error.code;
+    EXPECT_EQ(error.code, expectedCode);
+    EXPECT_EQ(error.keys.size(), 4U);
+    EXPECT_EQ(error.values.size(), 4U);
+}
+
+bool RunAxisBatchDimsCheck(const std::vector<int64_t>& paramsDims, const std::vector<int64_t>& indicesDims,
+                           int64_t axis, int64_t batchDims)
+{
+    gert::StorageShape paramsShape;
+    for (int64_t dim : paramsDims) {
+        paramsShape.MutableOriginShape().AppendDim(dim);
+        paramsShape.MutableStorageShape().AppendDim(dim);
+    }
+    gert::StorageShape indicesShape;
+    for (int64_t dim : indicesDims) {
+        indicesShape.MutableOriginShape().AppendDim(dim);
+        indicesShape.MutableStorageShape().AppendDim(dim);
+    }
+    // 与本文件正向下调用例同款链路：InputShapes + NodeInputTd 建立 slot 后 Build（就地持有 holder）
+    optiling::GatherV2CompileInfo compileInfo;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(64);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("GatherV2")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&paramsShape, &indicesShape})
+                      .OutputShapes({&indicesShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(tilingData.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .Build();
+    const gert::TilingContext* context = holder.GetContext<gert::TilingContext>();
+    int64_t mutableAxis = axis;
+    int64_t mutableBatchDims = batchDims;
+    return optiling::CheckAndUpdateAxisAndBatchdims(context, mutableAxis, mutableBatchDims,
+                                                    static_cast<int64_t>(paramsDims.size()),
+                                                    static_cast<int64_t>(indicesDims.size()));
+}
+} // namespace
 
 class GatherV2TilingTest : public testing::Test {
 protected:
@@ -242,4 +360,102 @@ TEST_F(GatherV2TilingTest, gather_v2_simt_tiling_2)
 
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
+}
+
+// ============================================================================
+// CheckAndUpdateAxisAndBatchdims 错误码断言（对应外部用户错误整改 #8021-#8026）
+// 该函数为 arch31/arch35 遗留校验函数（无生产调用点），直调验证首报码
+// ============================================================================
+
+// #8021: params_dims <= 0 → EZ0026（空 shape → EnsureNotScalar 后 rank 传参为 0）
+TEST_F(GatherV2TilingTest, check_axis_batchdims_zero_dims_reports_ez0026)
+{
+    ScopedErrorContext errorContext;
+    EXPECT_FALSE(RunAxisBatchDimsCheck({}, {2, 3}, 0, 0));
+    const auto error = CaptureError();
+
+    ExpectSingleFormalError(error, "EZ0026");
+    EXPECT_EQ(ErrorValue(error, "param_name"), "params_dims/indices_dims");
+    EXPECT_EQ(ErrorValue(error, "op_name"), "GatherV2");
+    EXPECT_EQ(ErrorValue(error, "incorrect_value"), "0/2");
+    EXPECT_EQ(ErrorValue(error, "reason"), "params_dims or indices_dims must be greater than 0");
+}
+
+// #8022: axis 越界 → EZ0026
+TEST_F(GatherV2TilingTest, check_axis_out_of_range_reports_ez0026)
+{
+    ScopedErrorContext errorContext;
+    EXPECT_FALSE(RunAxisBatchDimsCheck({2, 5}, {2, 3}, 5, 0));
+    const auto error = CaptureError();
+
+    ExpectSingleFormalError(error, "EZ0026");
+    EXPECT_EQ(ErrorValue(error, "param_name"), "axis");
+    EXPECT_EQ(ErrorValue(error, "op_name"), "GatherV2");
+    EXPECT_EQ(ErrorValue(error, "incorrect_value"), "5");
+    EXPECT_EQ(ErrorValue(error, "reason"), "axis is out of range, expected in [-2, 2)");
+}
+
+// #8023: batch_dims 越界 → EZ0026
+TEST_F(GatherV2TilingTest, check_batch_dims_out_of_range_reports_ez0026)
+{
+    ScopedErrorContext errorContext;
+    EXPECT_FALSE(RunAxisBatchDimsCheck({2, 5}, {2, 3}, 1, 3));
+    const auto error = CaptureError();
+
+    ExpectSingleFormalError(error, "EZ0026");
+    EXPECT_EQ(ErrorValue(error, "param_name"), "batch_dims");
+    EXPECT_EQ(ErrorValue(error, "op_name"), "GatherV2");
+    EXPECT_EQ(ErrorValue(error, "incorrect_value"), "3");
+    EXPECT_EQ(ErrorValue(error, "reason"), "batch_dims is out of range, expected in [-2, 2]");
+}
+
+// #8024: batch_dims >= rank(params) → EZ0012
+TEST_F(GatherV2TilingTest, check_batch_dims_ge_params_rank_reports_ez0012)
+{
+    ScopedErrorContext errorContext;
+    EXPECT_FALSE(RunAxisBatchDimsCheck({2, 5}, {2, 3}, 1, 2));
+    const auto error = CaptureError();
+
+    ExpectSingleFormalError(error, "EZ0012");
+    EXPECT_EQ(ErrorValue(error, "param_name"), "batch_dims");
+    EXPECT_EQ(ErrorValue(error, "op_name"), "GatherV2");
+    EXPECT_EQ(ErrorValue(error, "incorrect_dim"), "2");
+    EXPECT_EQ(ErrorValue(error, "reason"), "batch_dims must be less than rank(params)");
+}
+
+// #8025: batch_dims > axis → EZ0026
+TEST_F(GatherV2TilingTest, check_batch_dims_gt_axis_reports_ez0026)
+{
+    ScopedErrorContext errorContext;
+    EXPECT_FALSE(RunAxisBatchDimsCheck({2, 5}, {2, 3}, 0, 1));
+    const auto error = CaptureError();
+
+    ExpectSingleFormalError(error, "EZ0026");
+    EXPECT_EQ(ErrorValue(error, "param_name"), "batch_dims");
+    EXPECT_EQ(ErrorValue(error, "op_name"), "GatherV2");
+    EXPECT_EQ(ErrorValue(error, "incorrect_value"), "1");
+    EXPECT_EQ(ErrorValue(error, "reason"), "batch_dims must be less than or equal to axis");
+}
+
+// #8026: Params.shape[:batch_dims] != indices.shape[:batch_dims] → EZ0009
+TEST_F(GatherV2TilingTest, check_batch_dims_prefix_shape_mismatch_reports_ez0009)
+{
+    ScopedErrorContext errorContext;
+    EXPECT_FALSE(RunAxisBatchDimsCheck({2, 5}, {3, 4}, 1, 1));
+    const auto error = CaptureError();
+
+    ExpectSingleFormalError(error, "EZ0009");
+    EXPECT_EQ(ErrorValue(error, "param_name"), "indices");
+    EXPECT_EQ(ErrorValue(error, "op_name"), "GatherV2");
+    EXPECT_EQ(ErrorValue(error, "incorrect_shape"), "[3, 4]");
+    EXPECT_EQ(ErrorValue(error, "reason"), "Params.shape[:batch_dims] should be equal to indices.shape[:batch_dims]");
+}
+
+// 合法输入回归：axis/batch_dims 均在界内且前缀相等 → true 且无错误上报
+TEST_F(GatherV2TilingTest, check_axis_batch_dims_valid_no_error)
+{
+    ScopedErrorContext errorContext;
+    EXPECT_TRUE(RunAxisBatchDimsCheck({2, 5}, {2, 3}, 1, 1));
+    const auto error = CaptureError();
+    EXPECT_EQ(error.count, 0U);
 }
