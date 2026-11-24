@@ -33,6 +33,8 @@ protected:
     static void TearDownTestCase() { std::cout << "ForeachMaximumScalarTilingTest TearDown" << std::endl; }
 };
 
+namespace {
+// Keep fixture constructors local when all foreach UTs are linked together.
 struct TilingCase {
     gert::StorageShape xShape = {{4, 4}, {4, 4}};
     gert::StorageShape yShape = {{4, 4}, {4, 4}};
@@ -52,8 +54,10 @@ struct TilingCase {
     uint64_t ubSize = 253952;
     uint32_t coreCount = 64;
 };
+} // namespace
 
-static void RunCase(TilingCase test, ge::graphStatus expectedStatus, uint64_t expectKey = 0,
+// Borrow the fixture: the legacy faker consumes its shape addresses directly.
+static void RunCase(TilingCase& test, ge::graphStatus expectedStatus, uint64_t expectKey = 0,
                     const char* expectedError = nullptr, const char* expectedParam = nullptr,
                     const std::map<std::string, std::string>& expectedArgs = {})
 {
