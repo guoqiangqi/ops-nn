@@ -376,7 +376,7 @@ public:
             self->ctx.dmaLoadGM2UBTools.LoadGM2UB();
 
             if (self->ctx.vecCi1Iter == 0 && self->ctx.vecKhIter == 0 && self->ctx.vecKwIter == 0 &&
-                !self->ctx.isFirstIterate) {
+                self->ctx.dmaVecLoaded) {
                 CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE3>(CV_SYNC_ID_MTE1_MTE3);
             }
 
@@ -390,7 +390,7 @@ public:
                 self->ctx.vecKwIter == self->ctx.maxVecKwIter) {
                 CrossCoreSetFlag<CV_ENHANCE_MODE, PIPE_MTE3>(CV_SYNC_ID_MTE3_MTE1);
             }
-
+            self->ctx.dmaVecLoaded = true;
             self->ctx.isFirstIterate = false;
         }
 
