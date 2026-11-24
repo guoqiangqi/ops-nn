@@ -45,19 +45,17 @@ struct KDTLGLogTargetTrue {
     using OpGradWithReduction = Bind<Vec::Muls<T>, OpCopyGradCast,
                                      Placeholder::Var<T, 0>>; // gradOutput * reduction_factor
 
-    // log_target=True时: gradTarget = gradOutput * reduction_factor * (target - self) * exp(target) + gradOutput *
-    // reduction_factor * exp(target)
+    // log_target=True时: gradTarget = gradOutput * reduction_factor * exp(target) * ((target - self) + 1)
+    // 必须用融合的乘法形式：若展开成 exp(target)*(target-self)*g' 与 exp(target)*g' 两项相加，
+    // 在 (target-self)+1 相互抵消处会丢失有效位，产生约 ULP(exp(target)*g') 量级的绝对误差
+    using ConstOne = MAKE_CONST(T, 1.0);
     using OpTargetExp = Bind<Vec::Exp<T>, OpCopyTargetCast>;                     // exp(target)
     using OpTargetSubSelf = Bind<Vec::Sub<T>, OpCopyTargetCast, OpCopySelfCast>; // target - self
-    using OpGradMulDiff = Bind<Vec::Mul<T>, OpGradWithReduction,
-                               OpTargetSubSelf>; //  gradOutput * reduction_factor * (target - self)
-    using OpGradMulDiffMulExp = Bind<Vec::Mul<T>, OpGradMulDiff,
-                                     OpTargetExp>; // gradOutput * reduction_factor * (target - self) * exp(target)
+    using OpDiffAddOne = Bind<Vec::Adds<T>, OpTargetSubSelf, ConstOne>;          // (target - self) + 1
     using OpGradMulExp = Bind<Vec::Mul<T>, OpGradWithReduction,
                               OpTargetExp>; // gradOutput * reduction_factor * exp(target)
-    using OpCustom = Bind<Vec::Add<T>, OpGradMulDiffMulExp,
-                          OpGradMulExp>; //  gradOutput * reduction_factor * (target - self) * exp(target) + gradOutput
-                                         //  * reduction_factor * exp(target)
+    using OpCustom = Bind<Vec::Mul<T>, OpGradMulExp,
+                          OpDiffAddOne>; // gradOutput * reduction_factor * exp(target) * ((target - self) + 1)
 
     // 转换回输出类型
     using OpRes = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpCustom>;
@@ -85,16 +83,14 @@ struct KDTLGLogTargetFalse {
     using OpGradWithReduction = Bind<Vec::Muls<T>, OpCopyGradCast,
                                      Placeholder::Var<T, 0>>; // gradOutput * reduction_factor
 
-    // log_target=False时: gradTarget = gradOutput * log(target) - gradOutput * self + gradOutput * target / target
-    using OpGradMulSelf = Bind<Vec::Mul<T>, OpGradWithReduction, OpCopySelfCast>; // gradOutput * self
-    using OpTargetLog = Bind<Vec::Log<T>, OpCopyTargetCast>;                      // log(target)
-    using OpXLogy = Bind<Vec::Mul<T>, OpGradWithReduction, OpTargetLog>;          // gradOutput * log(target)
-    using OpLogSubGrad = Bind<Vec::Sub<T>, OpXLogy, OpGradMulSelf>; // gradOutput * log(target) - gradOutput * self
-    using OpGradMulTarget = Bind<Vec::Mul<T>, OpGradWithReduction, OpCopyTargetCast>; // gradOutput * target
-    using OpGradMulTargetDivTarget = Bind<Vec::Div<T>, OpGradMulTarget,
-                                          OpCopyTargetCast>;                    // gradOutput * target / target
-    using OpCustom = Bind<Vec::Add<T>, OpLogSubGrad, OpGradMulTargetDivTarget>; // gradOutput * log(target) - gradOutput
-                                                                                // * self + gradOutput * target / target
+    // log_target=False时: gradTarget = gradOutput * reduction_factor * ((log(target) - self) + 1)
+    // 同样融合为单次乘法，并用常量 1 取代 gradOutput*target/target 的除法，避免中间量相互抵消
+    using ConstOne = MAKE_CONST(T, 1.0);
+    using OpTargetLog = Bind<Vec::Log<T>, OpCopyTargetCast>;                     // log(target)
+    using OpLogSubSelf = Bind<Vec::Sub<T>, OpTargetLog, OpCopySelfCast>;         // log(target) - self
+    using OpDiffAddOne = Bind<Vec::Adds<T>, OpLogSubSelf, ConstOne>;             // (log(target) - self) + 1
+    using OpCustom = Bind<Vec::Mul<T>, OpGradWithReduction,
+                          OpDiffAddOne>; // gradOutput * reduction_factor * ((log(target) - self) + 1)
 
     // 转换回输出类型
     using OpRes = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpCustom>;
