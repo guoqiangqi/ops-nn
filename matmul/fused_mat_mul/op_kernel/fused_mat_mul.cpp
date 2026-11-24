@@ -840,6 +840,13 @@ __aicore__ inline void FusedMatMulA2(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM,
                          LOADMODE == FMM_MM_BASE_FULLLOAD) {
         GET_TILING_DATA_WITH_STRUCT(MatmulTilingData, tilingData, tilingGM);
         FMM_MM_IMPL(MatmulBaseUnAlignedKernel, MatmulBaseBlock, MM_CFG_NO_PRELOAD_RELU);
+    } else if constexpr (IS_BATCH == FMM_A2_IS_MM && SPLITCOREMODE == FMM_MM_BASE_SPLIT_K &&
+                         FIXOPTI == FMM_MM_BASE_FIXOPTI && MIXND2NZ == FMM_MM_MIXND2NZ_TRUE &&
+                         SPECIALOPT == FMM_MM_K_NOT_SHIFT && FP32ADDMM == FMM_FP32_ADDMM_DISABLE &&
+                         LOADMODE == FMM_MM_BL1_FULLLOAD) {
+        GET_TILING_DATA_WITH_STRUCT(MatmulTilingData, tilingData, tilingGM);
+        FMM_MM_IMPL(MatmulBaseUnAlignedKernelBL1FullLoad, MatmulBaseBlock, MM_CFG_NO_PRELOAD_RELU,
+                    MatmulCallBackFunc<nullptr, nullptr, CopyBL1<format_x2>>);
     } else if constexpr (IS_BATCH == FMM_A2_IS_BATCH && BMM_L1_FULL == FMM_BMM_L1_FULL_FALSE) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatmulTilingData, tilingData, tilingGM);
         if constexpr (BMM_MULTI == FMM_BMM_MULTI_FALSE && BMM_OUT == FMM_BMM_OUT_FALSE &&
