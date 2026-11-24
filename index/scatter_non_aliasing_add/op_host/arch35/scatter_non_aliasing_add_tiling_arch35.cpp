@@ -16,6 +16,7 @@
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/shape_util.h"
+#include "graph/types.h"
 #include "../../op_kernel/arch35/scatter_non_aliasing_add_tiling_data.h"
 #include "../../op_kernel/arch35/scatter_non_aliasing_add_tiling_key.h"
 
@@ -176,8 +177,20 @@ static ge::graphStatus ScatterNonAliasingAddTilingFunc(gert::TilingContext* cont
     tiling->totalScatters = totalScatters;
     tiling->updateDataNum = updateDataNum;
     tiling->K = K;
-    tiling->reserved = 0;
-    tiling->reservedTail = 0;
+    constexpr int64_t UB_TILE_BUDGET_BYTES = 64 * 1024;
+    constexpr int64_t UB_TILE_BUDGET_PREFETCH_BYTES = 48 * 1024;
+    constexpr int64_t UPD_PREFETCH_BYTES_LIMIT = 32 * 1024;
+    constexpr int64_t UPD_PREFETCH_CHUNK = 8 * 1024;
+    int64_t dtypeSize = 1;
+    auto xDesc = context->GetInputDesc(0);
+    if (xDesc != nullptr) {
+        dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(xDesc->GetDataType()));
+    }
+    const bool prefetchUpdates = (updateDataNum > 0) && (dtypeSize > 0) &&
+                                 (updateDataNum <= UPD_PREFETCH_BYTES_LIMIT / (dtypeSize * UPD_PREFETCH_CHUNK));
+    const int64_t tileBudget = prefetchUpdates ? UB_TILE_BUDGET_PREFETCH_BYTES : UB_TILE_BUDGET_BYTES;
+    tiling->useUbCache = (perCoreElements > 0 && dtypeSize > 0 && perCoreElements <= tileBudget / dtypeSize) ? 1 : 0;
+    tiling->prefetchUpdates = prefetchUpdates ? 1 : 0;
     for (int32_t k = 0; k < K && k < MAX_STRIDES; k++) {
         tiling->strides[k] = strides[k];
     }
