@@ -25,10 +25,32 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     else:
         raise ValueError("d_type must be float16 or float32")
 
+    if not golden_file_lists or not output_file_lists:
+        print("FAILED! golden and output files must not be empty")
+        return False
+    if len(golden_file_lists) != len(output_file_lists):
+        print(
+            "FAILED! golden file count "
+            f"({len(golden_file_lists)}) does not match output file count "
+            f"({len(output_file_lists)})"
+        )
+        return False
+
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
+        if tmp_gold.size == 0 or tmp_out.size == 0:
+            print(f"FAILED! empty data file: {gold} vs {out}")
+            data_same = False
+            continue
+        if tmp_gold.size != tmp_out.size:
+            print(
+                f"FAILED! element count mismatch: {gold} ({tmp_gold.size}) vs "
+                f"{out} ({tmp_out.size})"
+            )
+            data_same = False
+            continue
         diff_res = np.isclose(tmp_out, tmp_gold, rtol=1e-3, atol=1e-5, equal_nan=True)
         diff_idx = np.where(diff_res != True)[0]
         if len(diff_idx) == 0:
