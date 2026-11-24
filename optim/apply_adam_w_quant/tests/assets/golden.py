@@ -276,8 +276,17 @@ class _ApplyAdamWQuantCompose:
     """
 
     def __init__(
-        self, *, lr=0.001, beta1=0.9, beta2=0.999, weight_decay=1.0,
-        eps=1e-8, gnorm_scale=1.0, quant_mode="BLOCKWISE", block_size=BLOCK, **_,
+        self,
+        *,
+        lr=0.001,
+        beta1=0.9,
+        beta2=0.999,
+        weight_decay=1.0,
+        eps=1e-8,
+        gnorm_scale=1.0,
+        quant_mode="BLOCKWISE",
+        block_size=BLOCK,
+        **_,
     ):
         self.lr = float(lr)
         self.beta1 = float(beta1)
@@ -288,7 +297,17 @@ class _ApplyAdamWQuantCompose:
         self.block_size = int(block_size)
 
     def __call__(
-        self, var, grad, m, v, qmap_m, qmap_v, absmax_m, absmax_v, step, **_,
+        self,
+        var,
+        grad,
+        m,
+        v,
+        qmap_m,
+        qmap_v,
+        absmax_m,
+        absmax_v,
+        step,
+        **_,
     ):
         work = _compute_dtype(var)
         param = var.to(work).reshape(-1)
@@ -297,8 +316,12 @@ class _ApplyAdamWQuantCompose:
         block_ids = torch.arange(n, device=var.device) // self.block_size
         qmap_m_f = qmap_m.to(work).reshape(-1)
         qmap_v_f = qmap_v.to(work).reshape(-1)
-        state_m = qmap_m_f[m.reshape(-1).long()] * absmax_m.to(work).reshape(-1)[block_ids]
-        state_v = qmap_v_f[v.reshape(-1).long()] * absmax_v.to(work).reshape(-1)[block_ids]
+        state_m = (
+            qmap_m_f[m.reshape(-1).long()] * absmax_m.to(work).reshape(-1)[block_ids]
+        )
+        state_v = (
+            qmap_v_f[v.reshape(-1).long()] * absmax_v.to(work).reshape(-1)[block_ids]
+        )
 
         # Match the CPU oracle's scalar rounding without copying GPU inputs to CPU.
         one = param.new_tensor(1.0)
@@ -340,20 +363,52 @@ class _ApplyAdamWQuantAclnnCompose(_ApplyAdamWQuantCompose):
     """ACLNN adapter: names match aclnnApplyAdamWQuantGetWorkspaceSize."""
 
     def __init__(
-        self, *, lr=0.001, beta1=0.9, beta2=0.999, weightDecay=1.0,
-        eps=1e-8, gnormScale=1.0, quantModeOptional="BLOCKWISE", blockSize=BLOCK, **_,
+        self,
+        *,
+        lr=0.001,
+        beta1=0.9,
+        beta2=0.999,
+        weightDecay=1.0,
+        eps=1e-8,
+        gnormScale=1.0,
+        quantModeOptional="BLOCKWISE",
+        blockSize=BLOCK,
+        **_,
     ):
         super().__init__(
-            lr=lr, beta1=beta1, beta2=beta2, weight_decay=weightDecay,
-            eps=eps, gnorm_scale=gnormScale, quant_mode=quantModeOptional,
+            lr=lr,
+            beta1=beta1,
+            beta2=beta2,
+            weight_decay=weightDecay,
+            eps=eps,
+            gnorm_scale=gnormScale,
+            quant_mode=quantModeOptional,
             block_size=blockSize,
         )
 
     def __call__(
-        self, varRef, grad, mRef, vRef, qmapM, qmapV, absmaxMRef, absmaxVRef, step, **_,
+        self,
+        varRef,
+        grad,
+        mRef,
+        vRef,
+        qmapM,
+        qmapV,
+        absmaxMRef,
+        absmaxVRef,
+        step,
+        **_,
     ):
         return super().__call__(
-            varRef, grad, mRef, vRef, qmapM, qmapV, absmaxMRef, absmaxVRef, step,
+            varRef,
+            grad,
+            mRef,
+            vRef,
+            qmapM,
+            qmapV,
+            absmaxMRef,
+            absmaxVRef,
+            step,
         )
 
 
