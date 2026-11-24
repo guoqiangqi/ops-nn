@@ -705,39 +705,41 @@ TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_nchw_spatial_split_equiva
     RunBatchNormExt2TrainingTilingForTest(nchwSplitShape, ge::FORMAT_NCHW, 512, 200000, &nchwSplitTilingData);
     ASSERT_EQ(nchwTilingData, nchwSplitTilingData);
 
-    // 均折算为 (r1, a, r0) = (2048, 32, 16) → Welford
+    // 均折算为 (r1, a, r0) = (2048, 32, 16)：FullReduce 的 UB 判据过不去，a * 2 = 64 < blockDim(72)
+    // → 由 RAR(250000) 接管（RAR 优先级已从 40000 提到 25000，排在 Welford 之前）。
     gert::StorageShape nchwBigShape = {{2048, 32, 16, 1}, {2048, 32, 16, 1}};
     gert::StorageShape nchwBigSplitShape = {{2048, 32, 8, 2}, {2048, 32, 8, 2}};
     std::string nchwBigTilingData;
     std::string nchwBigSplitTilingData;
-    RunBatchNormExt2TrainingTilingForTest(nchwBigShape, ge::FORMAT_NCHW, 32, 300000, &nchwBigTilingData);
-    RunBatchNormExt2TrainingTilingForTest(nchwBigSplitShape, ge::FORMAT_NCHW, 32, 300000, &nchwBigSplitTilingData);
+    RunBatchNormExt2TrainingTilingForTest(nchwBigShape, ge::FORMAT_NCHW, 32, 250000, &nchwBigTilingData);
+    RunBatchNormExt2TrainingTilingForTest(nchwBigSplitShape, ge::FORMAT_NCHW, 32, 250000, &nchwBigSplitTilingData);
     ASSERT_EQ(nchwBigTilingData, nchwBigSplitTilingData);
 }
 
-// r1*r0 足够大、FullReduce 的 UB 判据过不去时，仍应落到 Welford(300000)，
-// 确认 Welford 的 IsCapable 守卫没有把它本该承接的场景一起挡掉。
+// r1*r0 足够大、FullReduce 的 UB 判据过不去、且 a*2 >= blockDim 使 RAR 拒收时，应落到
+// Welford(300000)，确认 Welford 的 IsCapable 守卫没有把它本该承接的场景一起挡掉。
+// 注意 a = 32 时 a*2 = 64 < blockDim(72)，该 shape 会被 RAR(250000) 先接走，
+// 故这里取 a = 40（a*2 = 80 >= 72）才能真正落在 Welford 上。
 TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_large_reduce_still_welford_arch35)
 {
-    gert::StorageShape nchwShape = {{2048, 32, 16, 1}, {2048, 32, 16, 1}};
-    RunBatchNormExt2TrainingTilingForTest(nchwShape, ge::FORMAT_NCHW, 32, 300000);
+    gert::StorageShape nchwShape = {{2048, 40, 16, 1}, {2048, 40, 16, 1}};
+    RunBatchNormExt2TrainingTilingForTest(nchwShape, ge::FORMAT_NCHW, 40, 300000);
 
-    gert::StorageShape nchwShape2 = {{2048, 32, 8, 2}, {2048, 32, 8, 2}};
-    RunBatchNormExt2TrainingTilingForTest(nchwShape2, ge::FORMAT_NCHW, 32, 300000);
+    gert::StorageShape nchwShape2 = {{2048, 40, 8, 2}, {2048, 40, 8, 2}};
+    RunBatchNormExt2TrainingTilingForTest(nchwShape2, ge::FORMAT_NCHW, 40, 300000);
 }
 
 // a 小到满足 RARBlockSplitR 的 a * 2 < blockDim、且 r1 * r0 大到 FullReduce 的 UB 判据过不去时，
-// RAR 优先级 40000(置于 Welford 30000 之后)使该 shape 由 Welford 接管(300000)。
+// RAR 优先级 25000（排在 Welford 30000 之前）使该 shape 由 RAR 接管(250000)。
 // 该模板只消费基类折算出的 (r1, a, r0)，因此不同 H*W 拆分的 NCHW 必须落到同一模板。
-// 原 batch_norm 用例为 ND 3D 且期望 RAR(250000)——RAR 模板优先级下调后此场景已不再由 RAR 接管。
-TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_small_a_large_reduce_welford_arch35)
+TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_small_a_large_reduce_rar_arch35)
 {
     gert::StorageShape nchwShape = {{4096, 16, 4, 2}, {4096, 16, 4, 2}};
     gert::StorageShape nchwShape2 = {{4096, 16, 8, 1}, {4096, 16, 8, 1}};
     std::string nchwTilingData;
     std::string nchwTilingData2;
-    RunBatchNormExt2TrainingTilingForTest(nchwShape, ge::FORMAT_NCHW, 16, 300000, &nchwTilingData);
-    RunBatchNormExt2TrainingTilingForTest(nchwShape2, ge::FORMAT_NCHW, 16, 300000, &nchwTilingData2);
+    RunBatchNormExt2TrainingTilingForTest(nchwShape, ge::FORMAT_NCHW, 16, 250000, &nchwTilingData);
+    RunBatchNormExt2TrainingTilingForTest(nchwShape2, ge::FORMAT_NCHW, 16, 250000, &nchwTilingData2);
     ASSERT_EQ(nchwTilingData, nchwTilingData2);
 }
 
