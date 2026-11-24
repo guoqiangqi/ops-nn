@@ -94,6 +94,21 @@ es::EsTensorHolder CreateCastNode(const es::EsTensorHolder& input, const GNode& 
     return castOutput;
 }
 
+es::EsTensorHolder CreateOutputCastNode(const es::EsTensorHolder& input, const GNode& matchedNode, DataType dstDtype)
+{
+    auto castOutput = es::Cast(input, dstDtype);
+    GNode castNode = *castOutput.GetProducer();
+    TensorDesc outDesc;
+    matchedNode.GetOutputDesc(0, outDesc);
+    TensorDesc castOutDesc;
+    castNode.GetOutputDesc(0, castOutDesc);
+    castOutDesc.SetShape(outDesc.GetShape());
+    castOutDesc.SetOriginShape(outDesc.GetOriginShape());
+    castOutDesc.SetDataType(dstDtype);
+    castNode.UpdateOutputDesc(0, castOutDesc);
+    return castOutput;
+}
+
 bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1, bool& transX2, int64_t& opImplModeEnum,
                          bool& enableHf32)
 {
@@ -139,6 +154,18 @@ void CreateV3InputsAndCast(const GNode& matchedNode, es::EsGraphBuilder& builder
         rX2 = CreateCastNode(v3Input[kX2InputIdx], matchedNode, kX2InputIdx, x1Dtype);
         v3InputDesc[kX2InputIdx].SetDataType(x1Dtype);
         outputDesc.SetDataType(x1Dtype);
+    } else if (x1Dtype == DT_INT32 && x2Dtype == DT_INT32) {
+        // 对齐canndev vector实现语义: int32先cast到fp32计算, 结果cast回int32(fp32近似语义)
+        rX1 = CreateCastNode(v3Input[kX1InputIdx], matchedNode, kX1InputIdx, DT_FLOAT);
+        rX2 = CreateCastNode(v3Input[kX2InputIdx], matchedNode, kX2InputIdx, DT_FLOAT);
+        v3InputDesc[kX1InputIdx].SetDataType(DT_FLOAT);
+        v3InputDesc[kX2InputIdx].SetDataType(DT_FLOAT);
+        TensorDesc biasDesc;
+        if (matchedNode.GetInputDesc(kBiasInputIdx, biasDesc) == GRAPH_SUCCESS && biasDesc.GetDataType() == DT_INT32) {
+            v3Input[kBiasInputIdx] = CreateCastNode(v3Input[kBiasInputIdx], matchedNode, kBiasInputIdx, DT_FLOAT);
+            v3InputDesc[kBiasInputIdx].SetDataType(DT_FLOAT);
+        }
+        outputDesc.SetDataType(DT_FLOAT);
     }
 }
 
@@ -176,7 +203,7 @@ bool CheckInputDtype(const GNode& nodeMatmul)
     nodeMatmul.GetInputDesc(kX2InputIdx, x2Desc);
     DataType x1Dtype = x1Desc.GetDataType();
     DataType x2Dtype = x2Desc.GetDataType();
-    const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8};
+    const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8, DT_INT32};
     return std::find(allowedDtypes.begin(), allowedDtypes.end(), x1Dtype) != allowedDtypes.end() &&
            std::find(allowedDtypes.begin(), allowedDtypes.end(), x2Dtype) != allowedDtypes.end();
 }
@@ -282,6 +309,10 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     UpdateV3NodeDescs(matchedNode, v3Node, v3InputDesc, matchedOutputDesc);
     FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node, kPassName), OPS_LOG_E(kPassName, "Copy other attrs failed."),
                       return nullptr);
+
+    if (inputDtypes[0] == DT_INT32 && inputDtypes[1] == DT_INT32) {
+        rY = CreateOutputCastNode(rY, matchedNode, DT_INT32);
+    }
 
     return replaceGraphBuilder.BuildAndReset({rY});
 }
