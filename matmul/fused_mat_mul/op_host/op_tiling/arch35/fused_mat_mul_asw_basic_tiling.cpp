@@ -128,9 +128,16 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         return false;
     }
     if (opType == "add" || opType == "mul" || IsGeluOpType(opType) || opType == "sigmoid") {
-        // AIV epilogue ops require one AIC paired with two AIVs.
-        if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
-            OP_LOGD(args_.opName, "FusedMatMul aswt model only support aivNum == aicNum *2");
+        // dav9201/dav9202: AIC:AIV = 1:1, add/mul runs the single-AIV epilogue.
+        // Other AIV epilogue ops still require one AIC paired with two AIVs.
+        const bool addMulOneToOne = (opType == "add" || opType == "mul") &&
+                                    (compileInfo_.npuArch == NpuArch::DAV_9201 ||
+                                     compileInfo_.npuArch == NpuArch::DAV_9202);
+        const bool ratioMatch = addMulOneToOne ? (compileInfo_.aivNum == compileInfo_.aicNum) :
+                                                 (compileInfo_.aivNum == (compileInfo_.aicNum * NUM_TWO));
+        if (!ratioMatch) {
+            OP_LOGD(args_.opName, "FusedMatMul aswt model only supports aivNum == aicNum * 2, or aivNum == aicNum "
+                                  "for add/mul on dav9201/dav9202");
             return false;
         }
     }
