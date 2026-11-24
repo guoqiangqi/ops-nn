@@ -40,6 +40,41 @@ except ImportError:
     _KF_BF16 = None
 
 
+# 命中压缩与归约: np.unique 要对全部条目排序(O(n log n)), 而工作量只由触达行数决定。
+# 首维不大时用"计数 + 查找表"的 O(n) 等价写法; 首维过大则回落 np.unique。
+_GOLDEN_LUT_MAX_ROWS = 50_000_000
+# 触达行很少时(热点行形态)连 inverse 都不必物化: 逐行分块求极值即可, 与 index_reduce 等价。
+# 实测 N=2e8/触达 2 行: index_reduce 路 72.5s, 分块直算 4.8s。
+_GOLDEN_FEW_ROWS = 64
+_GOLDEN_CHUNK = 20_000_000
+
+
+def _touched_rows(idx_sel, var_first_dim):
+    if var_first_dim > _GOLDEN_LUT_MAX_ROWS:
+        return np.unique(idx_sel)
+    return np.flatnonzero(np.bincount(idx_sel, minlength=int(var_first_dim)))
+
+
+def _inverse_of(touched, idx_sel, var_first_dim):
+    if var_first_dim > _GOLDEN_LUT_MAX_ROWS:
+        return np.searchsorted(touched, idx_sel)
+    lut = np.empty(int(var_first_dim), dtype=np.int64)
+    lut[touched] = np.arange(touched.size, dtype=np.int64)
+    return lut[idx_sel]
+
+
+def _reduce_few_rows(acc, idx_sel, upd_sel, touched, np_op):
+    for start in range(0, idx_sel.shape[0], _GOLDEN_CHUNK):
+        i = idx_sel[start:start + _GOLDEN_CHUNK]
+        u = upd_sel[start:start + _GOLDEN_CHUNK]
+        for k, row in enumerate(touched):
+            m = i == row
+            if m.any():
+                hit = u[m]
+                acc[k] = np_op(acc[k], hit.max(axis=0) if np_op is np.maximum else hit.min(axis=0))
+    return acc
+
+
 def __golden_scatter_min(*input_arrays, **kwargs):
     var, indices, updates = input_arrays[0], input_arrays[1], input_arrays[2]
 
@@ -97,24 +132,27 @@ def __golden_scatter_min(*input_arrays, **kwargs):
     # 宽档用例一例也验不了。逐元素结果与全量计算相同。
     out_arr = var.copy()
     valid = (idx_flat >= 0) & (idx_flat < var_first_dim)
-    pos = np.nonzero(valid)[0]
-    if n == 0 or pos.size == 0:
+    # 全界内时不物化 pos: 它是 n 个 int64。
+    all_valid = bool(valid.all()) if n else False
+    pos = None if all_valid else np.nonzero(valid)[0]
+    if n == 0 or (not all_valid and pos.size == 0):
         return [out_arr]  # 无有效索引: 与 kernel 一致, var 原值输出
+    idx_sel = idx_flat if all_valid else idx_flat[pos]
     # touched 为去重后的真实行号(有序), inverse 是各条目在 touched 中的下标;
     # 行号重标号不改变 amin 结果。
-    touched, inverse = np.unique(idx_flat[pos], return_inverse=True)
-    result_t = torch.from_numpy(
-        np.ascontiguousarray(var_2d[touched]).astype(work_dtype, copy=False)
-    )
-    upd_t = torch.from_numpy(
-        np.ascontiguousarray(upd_2d[:n][pos]).astype(work_dtype, copy=False)
-    )
-    result_t.index_reduce_(
-        0, torch.from_numpy(inverse.astype(np.int64)), upd_t, "amin", include_self=True
-    )
+    touched = _touched_rows(idx_sel, var_first_dim)
+    upd_sel = upd_2d[:n] if all_valid else upd_2d[:n][pos]
+    if touched.size <= _GOLDEN_FEW_ROWS:
+        acc = np.ascontiguousarray(var_2d[touched]).astype(work_dtype, copy=True)
+        res = _reduce_few_rows(acc, idx_sel, upd_sel, touched, np.minimum)
+    else:
+        result_t = torch.from_numpy(np.ascontiguousarray(var_2d[touched]).astype(work_dtype, copy=False))
+        upd_t = torch.from_numpy(np.ascontiguousarray(upd_sel).astype(work_dtype, copy=False))
+        inverse = _inverse_of(touched, idx_sel, var_first_dim)
+        result_t.index_reduce_(0, torch.from_numpy(inverse.astype(np.int64)), upd_t, "amin", include_self=True)
+        res = result_t.numpy()
 
     # 出口不 cast —— TTK 负责窄回。自行 astype 会把 Promote 出来的高精度真值砍回去。
-    res = result_t.numpy()
     if need_narrow:
         res = res.astype(out_dtype)  # 复刻 NarrowStore
     out_arr.reshape(var_first_dim, slice_size)[touched] = res
