@@ -154,6 +154,8 @@
 - beta > 0。linear_beta ≤ 0禁用up支路软限幅（up直通），> 0启用，任意取值合法。
 - x支持1维及以上（无8维上限校验），不拒空Tensor（零长维度退化为0行，与移植前原算子口径一致）；数据格式支持ND/NCL/NCHW/NCDHW（连续存储视同ND）。
 - **group_list_type默认值为0（cumsum预留模式，会被拒收），不传即报错，必须显式传1（count模式）方可调用。**
+- 本算子同时支持Ascend 950与Ascend 350（两者共用arch35实现，支持情况相同）。
+- 本算子另已适配Ascend 960DT（dav_9201）：注册与二进制配置同950，复用arch35 tiling/kernel实现，支持面与950一致；其kernel二进制需在支持dav_9201的工具链环境（CI）编译。
 
 ## 调用说明
 

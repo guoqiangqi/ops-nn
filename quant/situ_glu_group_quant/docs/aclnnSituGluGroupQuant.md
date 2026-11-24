@@ -399,6 +399,7 @@ aclnnStatus aclnnSituGluGroupQuant(
 - weightOptional存在时元素个数必须等于x展开后的总行数，否则拒收。
 - x支持1-24维（y_scale比x多一维，受框架shape 25维上限约束，x上限为24维），不拒空Tensor（零长维度退化为0行计算）。
 - 确定性说明：aclnnSituGluGroupQuant默认确定性实现。
+- 本算子同时支持Ascend 950与Ascend 350（两者共用arch35实现，支持情况相同）。
 
 ## 调用示例
 
@@ -458,7 +459,7 @@ int main()
 
     std::vector<uint16_t> xHost(rows * 2 * epr);
     for (size_t i = 0; i < xHost.size(); i++) {
-        xHost[i] = FloatToBf16(((i % 17) - 8) * 0.25f);  // [-2.0, 2.0] 简单数据
+        xHost[i] = FloatToBf16((static_cast<float>(i % 17) - 8.0f) * 0.25f);  // [-2.0, 2.0] 简单数据
     }
     std::vector<int64_t> tokensHost = {4, 4};
 

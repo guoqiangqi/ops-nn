@@ -154,6 +154,8 @@
 - beta > 0. linear_beta <= 0 disables the up-branch soft clamp (up passthrough); > 0 enables it (amplitude clamped to ±linear_beta); any value is valid.
 - x supports rank >= 1 (no 8-dim cap check) and empty tensors are not rejected (a zero-size leading dim degenerates to 0 rows, consistent with the original operator); supported formats are ND/NCL/NCHW/NCDHW (contiguous storage treated as ND).
 - **The default value of group_list_type is 0 (cumsum reserved mode, which is rejected); calling with the default signature fails even if group_index is not passed. It must be explicitly passed as 1 (count mode).**
+- This operator supports both Ascend 950 and Ascend 350 (they share the same arch35 implementation and have identical support).
+- Ascend 960DT (dav_9201) is also adapted: same registration and binary config as 950, reusing the arch35 tiling/kernel implementation with an identical support surface; its kernel binary must be built in a dav_9201-capable toolchain environment (CI).
 
 ## Invocation Description
 
