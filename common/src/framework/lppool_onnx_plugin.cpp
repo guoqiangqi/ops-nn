@@ -198,15 +198,15 @@ static Status ParseParamsLpPool(const ge::Operator& op_src, ge::Operator& op_des
         return FAILED;
     }
     if (!node_attr.pads.empty() && node_attr.pads.size() != static_cast<size_t>(dims) * 2) {
-        OP_LOGE_WITHOUT_REPORT(GetOpName(op_dest).c_str(),
-                               "the size of pads must be 2 * kernel_shape dims(%ld), but %zu is obtained now.", dims,
-                               node_attr.pads.size());
+        OP_LOGE(GetOpName(op_dest).c_str(),
+                "the size of pads must be 2 * kernel_shape dims(%ld), but %zu is obtained now.", dims,
+                node_attr.pads.size());
         return FAILED;
     }
     if (!node_attr.strides.empty() && node_attr.strides.size() != static_cast<size_t>(dims)) {
-        OP_LOGE_WITHOUT_REPORT(GetOpName(op_dest).c_str(),
-                               "the size of strides must be equal to kernel_shape dims(%ld), but %zu is obtained now.",
-                               dims, node_attr.strides.size());
+        OP_LOGE(GetOpName(op_dest).c_str(),
+                "the size of strides must be equal to kernel_shape dims(%ld), but %zu is obtained now.", dims,
+                node_attr.strides.size());
         return FAILED;
     }
 
