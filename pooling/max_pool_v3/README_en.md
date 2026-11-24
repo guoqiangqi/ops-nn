@@ -21,13 +21,13 @@ Performs max pooling on input tensors of 3 or 4 dimensions.
   - When ceilMode is False, the derivation formula of the H and W dimensions in the shape of the out tensor:
 
     $$
-[H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - ksize_h}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - ksize_w}{s_w}}\rfloor + 1]
+    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - ksize_h}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - ksize_w}{s_w}}\rfloor + 1]
     $$
 
   - When ceilMode is True, the derivation formula of the H and W dimensions in the shape of the out tensor:
 
     $$
-[H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - ksize_h}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - ksize_w}{s_w}}\rceil + 1]
+    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - ksize_h}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - ksize_w}{s_w}}\rceil + 1]
     $$
 
     - When the start position at the top-left corner of the sliding window is located on the bottom or right padding positions or out of bounds (no valid value can be obtained), discard the sliding window result, and the shape of the corresponding spatial axis needs to be reduced by 1 based on the preceding derivation formula:
