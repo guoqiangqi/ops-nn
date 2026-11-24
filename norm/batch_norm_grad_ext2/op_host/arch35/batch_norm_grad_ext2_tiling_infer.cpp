@@ -287,6 +287,38 @@ ge::graphStatus BatchNormGradExt2InferTiling::DoOpTilingForStage1()
     tilingData_.enableDx = static_cast<int32_t>(enableDx);
     tilingData_.enableDgamma = static_cast<int32_t>(enableDgamma);
     tilingData_.enableDbeta = static_cast<int32_t>(enableDbeta);
+
+    // ---- UB 账本：按 infer.h 中 SplitR0 / SplitR1 的真实 InitBuffer 重算并断言 ----
+    // 上面的 binaryAddBufSize / factorMax 保留历史口径（决定 r0/r1 切分，不改），本账本只核算
+    // dgamma/dbeta 阶段实际占用的 buffer（BUFFER_NUM = 2；ONE_BLK_SIZE = 32B；UB_ADD_BUF = 3KB；
+    // compAccBuf_ = 4 * vlFp32 * 4B，是 kernel 新增后公式里一直没计的部分）。
+    //   SplitR0: 2*dyBuf + 2*xBuf + 2*32(mean) + 2*32(var) + 3KB(dbetaOut,1 buffer) + 3KB(dgammaOut)
+    //   SplitR1: 2*dyBuf + 2*xBuf + 2*32(mean) + 2*32(var) + 2*32(dbetaOut) + 2*32(dgammaOut)
+    constexpr int64_t kInferBufferNum = 2;
+    constexpr int64_t kInferOneBlkSize = 32;
+    constexpr int64_t kInferAddOutBuf = 3 * 1024;
+    const int64_t compAccUb = 4 * vlFp32_ * FLOAT32_BYTES;
+    int64_t dbgUbNeed = 0;
+    if (subTilingKey == BNG_RAR_RECOMPUTE_SPLIT_R1_INFER) {
+        const int64_t rAlign = static_cast<int64_t>(ubRDimFactor);
+        const int64_t dyBuf = Ops::Base::CeilAlign(rAlign * bytesPerDy_, TWO * blockSize_);
+        dbgUbNeed = kInferBufferNum * (dyBuf + dyBuf) + kInferBufferNum * 4 * kInferOneBlkSize + compAccUb;
+    } else {
+        const int64_t tailFactorAlign = Ops::Base::CeilAlign(static_cast<int64_t>(ubRDimTailFactor) * bytesPerDy_,
+                                                             blockSize_) /
+                                        bytesPerDy_;
+        const int64_t dyBuf = tailFactorAlign * TWO * bytesPerDy_;
+        const int64_t xBuf = static_cast<int64_t>(ubRDimTailFactorAlign) * TWO * FLOAT32_BYTES;
+        dbgUbNeed = kInferBufferNum * (dyBuf + xBuf + TWO * kInferOneBlkSize) + TWO * kInferAddOutBuf + compAccUb;
+    }
+
+    OP_LOGI(context_->GetNodeName(), "Infer dgamma/dbeta UB ledger: need %ldB, ub %luB, subTilingKey %lu.", dbgUbNeed,
+            aicoreParams_.ubSize, subTilingKey);
+    OP_CHECK_IF(dbgUbNeed > static_cast<int64_t>(aicoreParams_.ubSize),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "infer dgamma/dbeta UB footprint",
+                                                      std::to_string(dbgUbNeed).c_str(),
+                                                      "exceeds the unified buffer size of the infer template"),
+                return ge::GRAPH_PARAM_INVALID);
     return ge::GRAPH_SUCCESS;
 }
 

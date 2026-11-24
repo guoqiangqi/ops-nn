@@ -41,6 +41,8 @@ static constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
 
 static constexpr uint32_t DIGIT_TWO = 2;
 static constexpr uint32_t DIGIT_THREE = 3;
+static constexpr uint32_t DIGIT_FOUR = 4;
+static constexpr uint32_t DIGIT_FIVE = 5;
 static constexpr uint32_t CACHE_BUFF_SIZE = 6 * 1024 + 2 * 256;
 static constexpr uint32_t DGAMA_CACHE_INDEX = 768;
 static constexpr uint32_t CACHE_LEVEL0_INDEX = 0;
