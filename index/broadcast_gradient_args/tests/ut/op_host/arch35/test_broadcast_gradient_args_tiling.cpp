@@ -135,9 +135,11 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_in
     EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 8 0 8 0 12160 0 ");
 }
 
-// 无 PlatformInfo 的 CompileInfo 回退路径：vRegSize 由 tiling parse 阶段保存，
-// tiling 运行期缺少 PlatformInfo 时 ubMaxRank 仍按 VL 对齐（而非被置 0 退化为 SCALAR）
-TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_fallback_no_platform_info)
+// tiling parse 阶段将向量宽度保存进 CompileInfo：运行期 TilingContext 缺少 PlatformInfo 的
+// CompileInfo 回退路径依赖该值（opbase 的 GetVRegSize 此时返回 0，会让 ubMaxRank 被置 0、
+// PERF 整体退化为 SCALAR）。注：SDK 的 TilingContextBuilder 要求 PlatformInfo 非空，
+// UT faker 无法构造无平台信息的上下文（GetContext 返回 null），回退分支本身以代码评审覆盖
+TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_parse_saves_vregsize)
 {
     gert::StorageShape x1Shape = {{8}, {8}};
     gert::StorageShape x2Shape = {{8}, {8}};
@@ -166,7 +168,6 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_fallback_no_
     optiling::BroadcastGradientArgsCompileInfo compile_info;
     std::string op_type("BroadcastGradientArgs");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     // tilingParseFunc simulate：parse 上下文带 PlatformInfo，coreNum/ubSize/vRegSize 均写入 CompileInfo
@@ -186,35 +187,10 @@ TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_fallback_no_
                                                                                             intrinsics);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    // parse 阶段三项均有效保存：回退路径取值与 ubSize 同源
+    ASSERT_GT(compile_info.coreNum, 0);
+    ASSERT_GT(compile_info.ubSize, 0);
     ASSERT_GT(compile_info.vRegSize, 0);
-
-    // tilingFunc simulate：不设 PlatformInfo，走 CompileInfo 回退路径
-    auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType("BroadcastGradientArgs")
-                      .NodeIoNum(2, 2)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&x1Shape, &x2Shape})
-                      .OutputShapes({&y1Shape, &y2Shape})
-                      .CompileInfo(&compile_info)
-                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 0);
-    auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()), "8 0 8 0 8 0 12160 0 ");
 }
 
 TEST_F(BroadcastGradientArgsTilingTest, BroadcastGradientArgsTiling_full_load_int64_normal)
