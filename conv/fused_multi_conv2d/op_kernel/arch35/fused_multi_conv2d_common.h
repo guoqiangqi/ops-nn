@@ -33,17 +33,42 @@ constexpr int EVID_L0READY0 = 0, EVID_L0READY1_A = 1, EVID_L0READY1_B = 2, EVID_
 
 constexpr int EVID_FIXFREE = 0, EVID_FIXFREE_B = 1, EVID_FIXREADY = 0, EVID_FIXREADY_B = 1;
 
-// ==== 性能消融开关（仅测量用，默认关闭）====
-// 入口即返回：只测设备侧 launch + tiling 解析 + 128 路分派。
-constexpr bool FC2D_ABL_NULL_ENTRY = false;
-// 构造后即返回：再加构造阶段（InitGeometry/PreloadBootstrap/InitGlobalTensors/InitLocalTensors）。
-constexpr bool FC2D_ABL_NULL_KERNEL = false;
-// 每核只跑前 N 个 task（-1 = 全部），用于拟合 "总时间 vs task 数" 的斜率与截距。
-constexpr int FC2D_ABL_CUT_TASKS = -1;
-// 只跑第一层（跳过第二层 prepare/compute/finish）；每核仅执行 1 个 band，用于分离两层成本。
-constexpr bool FC2D_ABL_NO_CONV2 = false;
-// 跳过第一层的 L0C→L1 中间结果写出（仅与 NO_CONV2 联用有效）；用于量中间写出的 Fixpipe 成本。
-constexpr bool FC2D_ABL_NO_MID_STORE = false;
+// ==== 性能消融开关（仅测量用；默认全关，每次只改一处）====
+// 结构类
+#ifndef FC2D_ABL_NULL_ENTRY
+#define FC2D_ABL_NULL_ENTRY 0      // 入口即返回：launch + 解析 + 128 路分派
+#endif
+#ifndef FC2D_ABL_NULL_KERNEL
+#define FC2D_ABL_NULL_KERNEL 0     // 构造后即返回：再加构造阶段
+#endif
+#ifndef FC2D_ABL_CUT_TASKS
+#define FC2D_ABL_CUT_TASKS (-1)    // 每核只跑前 N 个 task（-1 = 全部）
+#endif
+// 层/写回类
+#ifndef FC2D_ABL_NO_CONV2
+#define FC2D_ABL_NO_CONV2 0        // 跳过第二层 prepare/compute
+#endif
+#ifndef FC2D_ABL_NO_MID_STORE
+#define FC2D_ABL_NO_MID_STORE 0    // 跳过第一层 L0C→L1 中间写出
+#endif
+// 计算/装载类
+#ifndef FC2D_ABL_NO_CUBE
+#define FC2D_ABL_NO_CUBE 0         // 去两层 MMAD 与 Fixpipe（保留装载与事件）
+#endif
+#ifndef FC2D_ABL_NO_LOAD
+#define FC2D_ABL_NO_LOAD 0         // 去 L1→L0A 的 Load3D
+#endif
+// 序言类
+#ifndef FC2D_ABL_NO_AUX
+#define FC2D_ABL_NO_AUX 0          // 跳过偏置/定标表搬运与 BT 转换
+#endif
+#ifndef FC2D_ABL_ICACHE_PRELOAD
+#define FC2D_ABL_ICACHE_PRELOAD 0  // 入口预取 32KB 指令缓存
+#endif
+// 标量注入：每个 K 块注入 N 条依赖标量链（0 = 关闭）
+#ifndef FC2D_ABL_SCALAR_INJECT
+#define FC2D_ABL_SCALAR_INJECT 0
+#endif
 
 // unit flag 模式（与 conv/common/op_kernel/arch35/conv_util.h 取值一致）：MMAD 声明 L0C 可写、
 // Fixpipe 声明可读；WITH_FLIP 在完成时翻转读写状态。K 循环内每个 MMAD 带 ENABLE_ONLY、
