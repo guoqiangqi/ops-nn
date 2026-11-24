@@ -1664,7 +1664,17 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         LocalTensor<float> maxView = tmpUb[0];
         LocalTensor<float> expView = tmpUb[2 * ONE_BLOCK_NUM_B32];
         LocalTensor<float> tailSumView = tmpUb[11 * ONE_BLOCK_NUM_B32];
-        ComputeSubExpTail<T1>(tailView, maxView, expView, tail, alignTail);
+        // 先把 exp scratch 的 [0, alignTail) 清零：ComputeSubExpTail 以精确 tail 掩码写入，若按 alignTail
+        // 掩码写则填充 lane 会带入尾块外的数据（其内容随 UB 残留变化，实测量级可达 exp(+50) 级污染 logS）
+        uint32_t alignCount = static_cast<uint32_t>(alignTail);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> zeroReg;
+            MaskReg pAlign = UpdateMask<float>(alignCount);
+            AscendC::Reg::Duplicate(zeroReg, 0.0f);
+            AscendC::Reg::StoreAlign((__ubuf__ float*)expView.GetPhyAddr(), zeroReg, pAlign);
+        }
+        ComputeSubExpTail<T1>(tailView, maxView, expView, tail, tail);
         uint32_t srcShape[2] = {1, static_cast<uint32_t>(alignTail)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(tailSumView, expView, srcShape, false);
         const uint32_t tailSumAddr = 11 * ONE_BLOCK_NUM_B32;
