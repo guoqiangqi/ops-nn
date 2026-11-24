@@ -4019,8 +4019,8 @@ static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor& inputTensor
                      return ACLNN_ERR_INNER_NULLPTR);
         } else if (params.transposed && params.outputPadding != nullptr &&
                    params.outputPadding->Size() == CONV2DINPUTDIM) {
-            // 2D场景4元素outputPadding为[N,C,H,W]全维布局(N/C须为0)，H/W位于[2]/[3]，
-            // 升3D取{0(D), [2](H), [3](W)}，取值索引与checker共用GetTransposedOutputPadding；
+            // 2D场景4元素outputPadding为[pt, pb, pl, pr]方向布局(与padding 4元素约定一致)，
+            // H取pt=[0]、W取pl=[2]，升3D取{0(D), pt(H), pl(W)}，取值索引与checker共用GetTransposedOutputPadding；
             // 若原样透传，L0侧SetOutputPaddingAttr按长度!=5判非法并静默置0，导致output_padding语义丢失
             FVector<int64_t> newOutputPadding = {0, GetTransposedOutputPadding(params.outputPadding, 2),
                                                  GetTransposedOutputPadding(params.outputPadding, 3)};

@@ -2439,14 +2439,14 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv2DTransposeBackward_FP32)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// 2D转置4元素outputPadding为[N,C,H,W]全维布局: [0,0,1,0]即H方向op=1、W方向op=0。
-// y_H = stride*(x_H-1)+op_H-2*pad+dil*(k-1)+1 = 4+1-2+2+1 = 6, y_W = 4+0-2+2+1 = 5。
-// checker按NCHW位置[2]/[3]取op与形状校验一致, 须放行; 旧逻辑按[0]/[1]取值会误拦。
+// 2D转置4元素outputPadding为[pt, pb, pl, pr]方向布局: H取pt=[0]、W取pl=[2]。
+// [0,0,1,0]即pt=0/pb=0/pl=1/pr=0, 仅W方向扩展1: y_H = 4+0-2+2+1 = 5, y_W = 4+1-2+2+1 = 6。
+// checker按dimOrder*2取op与形状校验一致, 须放行; 旧逻辑按[0]/[1]取值会把W读成pb=0而误拦。
 TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPadding4dim)
 {
     auto input_tensor_desc = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 16, 6, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({1, 16, 5, 6}, ACL_FLOAT, ACL_FORMAT_NCHW);
 
     auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
     auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
@@ -2473,12 +2473,45 @@ TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPaddin
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// 同布局下形状与[2]/[3]位置的op值不匹配(y_H=7而按op_H=1应期望6)须在校验阶段拦截
+// [1,2,1,2]即pt=1/pb=2/pl=1/pr=2: H取pt=1则y_H=6、W取pl=1则y_W=6须放行。
+// 若误读pb/pr/[1]位(=2)则期望y为7、误读[3]位(=2)同理, 本用例同时锁定H←[0]、W←[2]。
+TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPadding4dimHwPin)
+{
+    auto input_tensor_desc = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({1, 16, 6, 6}, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    bool transposed = true;
+    auto output_padding_desc = IntArrayDesc(vector<int64_t>{1, 2, 1, 2});
+    int groups = 1;
+    auto output_mask = BoolArrayDesc(vector<bool>{false, true, false});
+    auto gradInput = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    int8_t cubeMathType = 0;
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+              padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+        OUTPUT(gradInput, gradWeight, gradBias));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// 同布局下形状与pl=[2]的op值不匹配(y_W=7而按pl=1应期望6)须在校验阶段拦截
 TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPadding4dimShapeMismatch)
 {
     auto input_tensor_desc = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 16, 7, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({1, 16, 5, 7}, ACL_FLOAT, ACL_FORMAT_NCHW);
 
     auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
     auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
