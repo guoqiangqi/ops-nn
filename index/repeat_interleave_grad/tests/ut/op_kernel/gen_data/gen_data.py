@@ -13,6 +13,12 @@ import numpy as np
 import torch
 
 
+def cleanup_generated_bin_files():
+    for file_name in ("y_grad.bin", "repeats.bin", "x_grad.bin"):
+        if os.path.exists(file_name):
+            os.remove(file_name)
+
+
 def get_cpu_data(input_data, repeat_data, axis):
     ori_type = input_data.dtype
 
@@ -34,12 +40,18 @@ def gen_data_and_golden(batch, repeat_dim, data_num, axis, data_type, repeat_typ
     repeat_data = np.array([2] * repeat_dim).astype(repeat_type)
     output_data, y_grad, x_grad = get_cpu_data(input_data, repeat_data, axis)
     repeat_data = np.array([1] * repeat_dim).astype(repeat_type)
+    cleanup_generated_bin_files()
     y_grad.tofile(f"./y_grad.bin")
     repeat_data.tofile(f"./repeats.bin")
     x_grad.tofile(f"./x_grad.bin")
 
 
 if __name__ == "__main__":
-    # 清理bin文件
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6])
+    gen_data_and_golden(
+        int(sys.argv[1]),
+        int(sys.argv[2]),
+        int(sys.argv[3]),
+        int(sys.argv[4]),
+        sys.argv[5],
+        sys.argv[6],
+    )
