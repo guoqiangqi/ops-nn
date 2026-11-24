@@ -39,7 +39,15 @@ import numpy as np
 __golden__ = {
     "kernel": {"conv3dv2": "conv3d_v2_golden", "conv3d_v2": "conv3d_v2_golden"},
     "e2e": {"aclnnConvolution": "aclnn_convolution_golden"},
+    # GEIR (GE graph mode) pathway: the operator IR is Conv3D. The GE operator name is
+    # registered on the very same function object as the kernel pathway - one golden
+    # implementation, no adapter (see the GEIR section at the end of this file).
+    "geir": {"conv3d": "conv3d_v2_golden", "Conv3D": "conv3d_v2_golden"},
 }
+
+# GEIR pathway spec registration (op_name = GE graph mode operator name Conv3D / conv3d):
+# the golden is the same function object, the class only adds the GEIR tolerance.
+__spec__ = {"conv3d": "Conv3DGeirSpec", "Conv3D": "Conv3DGeirSpec"}
 
 
 def aclnn_convolution_golden(
@@ -122,11 +130,39 @@ def simulate_hf32_precision(data):
     return data
 
 
+def _dtype_name_of(dtype_like):
+    """Normalize the output_dtypes value received by the golden into a dtype name string.
+
+    TTK may pass either the CSV string ("float16") or a numpy/ml_dtypes dtype object
+    (e.g. float8_e4m3fn resolved to a dtype), or even a torch.dtype / torch_npu int
+    code. The original implementation only looked up strings and silently fell back
+    to float32, leaving the output unrounded for the target dtype (1 ulp on fp8).
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {
+            256: "float32",
+            257: "float16",
+            258: "int8",
+            283: "bfloat16",
+            290: "hifloat8",
+            292: "float8_e4m3fn",
+        }.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version=None):
+    output_dtype = _dtype_name_of(output_dtype)
     dtype_map = {
         "float16": (np.float16, True),
         "float32": (np.float32, False),
-        "bfloat16": ("ml_dtypes.bfloat16", True),
+        # bfloat16 has the same exponent range as float32, so it must NOT be
+        # clipped to the float16 finite range
+        "bfloat16": ("ml_dtypes.bfloat16", False),
         "hifloat8": ("en_dtypes.hifloat8", False),
         "float8_e4m3fn": ("ml_dtypes.float8_e4m3fn", False),
         "int8": (np.int8, False),
@@ -303,12 +339,14 @@ def process_output_format(out, output_format, input_format):
 
     Constraints:
     - y supports: NCDHW, NDHWC, DHWCN
+
+    process_formats normalizes x and filter to NCDHW before the convolution, so the
+    computed out is always NCDHW and only the cast to the declared output layout is left.
+    The former "declared NCDHW while x was NDHWC" branch transposed the already-NCDHW
+    result into (N, W, C, D, H); it is dropped, matching process_output_format_a5 of the
+    2D operator, which likewise only converts NCDHW -> NHWC.
     """
-    if output_format == NDHWC_FORMAT and input_format == NCDHW_FORMAT:
-        out = out.transpose((0, 2, 3, 4, 1))
-    elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
-        out = out.transpose((0, 4, 1, 2, 3))
-    elif output_format == NDHWC_FORMAT and input_format == NDHWC_FORMAT:
+    if output_format == NDHWC_FORMAT:
         out = out.transpose((0, 2, 3, 4, 1))
 
     return out
@@ -558,6 +596,7 @@ def _process_conv3d_padding(
     dilation_d,
     dilation_h,
     dilation_w,
+    pad_value=0.0,
 ):
     """
     Process padding for conv3d operation.
@@ -624,7 +663,7 @@ def _process_conv3d_padding(
             (extra_pad_left, extra_pad_right),  # W dimension
         ),
         "constant",
-        constant_values=(0, 0),
+        constant_values=(pad_value, pad_value),
     )
 
     # Symmetric padding for torch.nn.functional.conv3d
@@ -649,6 +688,7 @@ def conv3d_v2_golden(
     offset_x: int = 0,
     pad_mode: str = "SPECIFIC",
     enable_hf32: bool = False,
+    calc_dtype=None,
     **kwargs,
 ):
     """
@@ -658,6 +698,11 @@ def conv3d_v2_golden(
     kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
+
+    calc_dtype optionally overrides the accumulation dtype. When it is None the core picks
+    it from the data contract alone - float64 for int8 x int8 with an INT32 output (the GE
+    IR contract, bit-exact only with exact accumulation), float64 for float32 inputs and
+    float32 otherwise - so the kernel and GEIR pathways run one single convolution pipeline.
     """
     import torch
 
@@ -683,7 +728,20 @@ def conv3d_v2_golden(
         x_np = simulate_hf32_precision(x_np.astype(np.float32))
         filter_np = simulate_hf32_precision(filter_np.astype(np.float32))
     else:
-        calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
+        if calc_dtype is None:
+            # An INT32 result is bit-exact only with exact accumulation: int8 x int8 with
+            # many taps exceeds float32's 2**24 integer range (the GE IR defines y=INT32 for
+            # that input pair, see conv3d_graph_infer.cpp), so it is computed in float64.
+            # Otherwise keep the kernel-pathway rule: float64 for float32 inputs, float32
+            # for the lower precision dtypes.
+            is_int8 = x_dtype_str == "int8" or filter.dtype.name == "int8"
+            out_dtype_str = _dtype_name_of(
+                (kwargs.get("output_dtypes") or [FP32_STR])[0]
+            )
+            if is_int8 and out_dtype_str == "int32":
+                calc_dtype = np.float64
+            else:
+                calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
         x_np = x_np.astype(calc_dtype)
         filter_np = filter_np.astype(calc_dtype)
 
@@ -744,6 +802,9 @@ def conv3d_v2_golden(
     input_format = input_formats[0]
 
     # Process padding and prepare tensors for conv3d
+    # int8 padding is filled with offset_x (the kernel calls Load3DSetPaddingCal with it);
+    # other dtypes keep the float padding value 0.0 they always had.
+    pad_value = int(offset_x) if x_dtype_str == "int8" and offset_x != 0 else 0.0
     input_pad, pad_torch = _process_conv3d_padding(
         x_np,
         pads,
@@ -755,10 +816,22 @@ def conv3d_v2_golden(
         dilation_d,
         dilation_h,
         dilation_w,
+        pad_value=pad_value,
     )
 
     input_torch = torch.from_numpy(input_pad)
     weight_torch = torch.from_numpy(filter_np)
+    if pad_value and any(pad_torch):
+        # torch conv3d only zero-pads, so the symmetric part is padded by hand when the
+        # int8 fill value is non-zero, and the conv runs without padding.
+        pad_d, pad_h, pad_w = (int(v) for v in pad_torch)
+        input_torch = torch.nn.functional.pad(
+            input_torch,
+            (pad_w, pad_w, pad_h, pad_h, pad_d, pad_d),
+            "constant",
+            float(pad_value),
+        )
+        pad_torch = 0
 
     is_dequant = x_dtype_str == "int8" and scale_np is not None
     bias_torch = (
@@ -809,3 +882,57 @@ def conv3d_v2_golden(
         out = process_output_format(out, output_format, input_format)
 
     return out
+
+
+# ---------------------------------------------------------------------------
+# GEIR pathway (GE graph mode): same operator, one golden
+# ---------------------------------------------------------------------------
+# The GE IR is Conv3D (../../conv3d/op_graph/conv3d_proto.h), the previous generation IR of
+# the same operator as the kernel-path Conv3DV2, with the same numeric contract
+# (y = conv(x, filter) + bias). Its attribute surface differs only in defaults:
+#
+#   Conv3D   : x/filter/bias/offset_w; strides(REQUIRED) pads(REQUIRED) dilations
+#              groups data_format("NDHWC") offset_x; y also allows INT32; no scale/offset
+#   Conv3DV2 : x/filter/bias/scale/offset/offset_w; pads has a default; plus
+#              pad_mode("SPECIFIC") enable_hf32(false)
+#
+# Those defaults need no adapter: conv3d_v2_golden derives the memory layout from the CSV
+# input_formats/output_formats (the data_format attribute is not read by the core), takes
+# pad_mode/enable_hf32 from the CSV when present and otherwise uses SPECIFIC/false - the GE
+# semantics - and applies exact INT32 accumulation for int8 x int8 by itself. The GE
+# operator name is therefore registered on the same function object, so both pathways run
+# one single golden implementation. scale/offset are not GE IR inputs and stay None.
+#
+# Note on the registration: TTK resolves the GEIR golden through the kernel chain
+# (geir/worker.py -> kernel.golden.gen_output), so the "__golden__['geir']" block above is a
+# pathway declaration and the live resolution goes through __spec__ (which also carries the
+# GEIR tolerance). Both point at the same function object.
+#
+# Consequence for GEIR CSVs: input_formats/output_formats must declare the real layouts
+# (NCDHW/NDHWC and NCDHW/NDHWC/DHWCN). The kernel-path default NCDHW is used when the
+# layout columns are empty or ND, which is not the GE IR default NDHWC.
+
+
+class Conv3DGeirSpec:
+    """Conv3D GEIR (GE graph mode) pathway spec.
+
+    The golden is the kernel function object itself (no adapter, no second implementation):
+    the GE IR attribute surface differs from conv3d_v2_def.cpp only in defaults (Conv3D has
+    no scale/offset, so those stay None), and the core derives the layout from the CSV
+    input_formats/output_formats, takes pad_mode/enable_hf32 from the CSV when present and
+    defaults them to the GE semantics (SPECIFIC/false) otherwise, and applies exact INT32
+    accumulation for int8 x int8 by itself. This class therefore only carries the GEIR
+    tolerance.
+
+    Registered names: CSV op_name is conv3d / Conv3D (the GE graph mode operator name),
+    see __spec__ / __golden__.
+    """
+
+    golden = staticmethod(conv3d_v2_golden)
+
+    # GEIR case tolerance: on Ascend950 an fp32 convolution runs on the cube at fp16
+    # precision (measured: the device output is bit-identical to multiplying inputs
+    # rounded to fp16, max abs error ~3e-4), so float32 uses isclose(rtol=atol=1e-3),
+    # matching the precision_tolerances declared by the operator repository ST cases;
+    # lower precision dtypes are left to the framework default.
+    tolerance = {"float32": {"standard": "isclose", "rtol": 0.001, "atol": 0.001}}

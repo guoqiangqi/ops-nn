@@ -29,8 +29,16 @@ Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn, int8, int
 import numpy as np
 
 __golden__ = {
-    "kernel": {"conv2dv2": "conv2d_v2_golden", "conv2d_v2": "conv2d_v2_golden"}
+    "kernel": {"conv2dv2": "conv2d_v2_golden", "conv2d_v2": "conv2d_v2_golden"},
+    # GEIR (GE graph mode) pathway: the operator IR is Conv2D. The GE operator name is
+    # registered on the very same function object as the kernel pathway - one golden
+    # implementation, no adapter (see the GEIR section at the end of this file).
+    "geir": {"conv2d": "conv2d_v2_golden", "Conv2D": "conv2d_v2_golden"},
 }
+
+# GEIR pathway spec registration (op_name = GE graph mode operator name Conv2D / conv2d):
+# the golden is the same function object, the class only adds the GEIR tolerance.
+__spec__ = {"conv2d": "Conv2DGeirSpec", "Conv2D": "Conv2DGeirSpec"}
 
 FP32_STR = "float32"
 NCHW_FORMAT = "NCHW"
@@ -64,11 +72,39 @@ def simulate_hf32_precision(data):
     return data
 
 
+def _dtype_name_of(dtype_like):
+    """Normalize the output_dtypes value received by the golden into a dtype name string.
+
+    TTK may pass either the CSV string ("float16") or a numpy/ml_dtypes dtype object
+    (e.g. float8_e4m3fn resolved to a dtype), or even a torch.dtype / torch_npu int
+    code. The original implementation only looked up strings and silently fell back
+    to float32, leaving the output unrounded for the target dtype (1 ulp on fp8).
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {
+            256: "float32",
+            257: "float16",
+            258: "int8",
+            283: "bfloat16",
+            290: "hifloat8",
+            292: "float8_e4m3fn",
+        }.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
+    output_dtype = _dtype_name_of(output_dtype)
     dtype_map = {
         "float16": (np.float16, True),
         "float32": (np.float32, False),
-        "bfloat16": ("ml_dtypes.bfloat16", True),
+        # bfloat16 has the same exponent range as float32, so it must NOT be
+        # clipped to the float16 finite range
+        "bfloat16": ("ml_dtypes.bfloat16", False),
         "hifloat8": ("en_dtypes.hifloat8", False),
         "float8_e4m3fn": ("ml_dtypes.float8_e4m3fn", False),
         "int8": (np.int8, False),
@@ -229,6 +265,7 @@ def conv2d_v2_golden(
     offset_x: int = 0,
     pad_mode: str = "SPECIFIC",
     enable_hf32: bool = False,
+    calc_dtype=None,
     **kwargs,
 ):
     """
@@ -238,6 +275,11 @@ def conv2d_v2_golden(
     kwargs may contain: input_ori_shapes, output_ori_shapes,
         input_formats, output_formats, input_ori_formats, output_ori_formats,
         input_dtypes, output_dtypes.
+
+    calc_dtype optionally overrides the accumulation dtype. When it is None the core picks
+    it from the data contract alone - float64 for int8 x int8 with an INT32 output (the GE
+    IR contract, bit-exact only with exact accumulation), float32 otherwise - so the kernel
+    and GEIR pathways run one single convolution pipeline.
     """
     import torch
     import torch.nn.functional as F
@@ -247,13 +289,24 @@ def conv2d_v2_golden(
 
     x_dtype_str = x.dtype.name
     x_np, filter_np = process_formats_a5(x, filter, input_formats)
+    output_dtypes = kwargs.get("output_dtypes") or [FP32_STR]
 
     if enable_hf32 and x_dtype_str == FP32_STR:
         calc_dtype = np.float32
         x_np = simulate_hf32_precision(x_np.astype(np.float32))
         filter_np = simulate_hf32_precision(filter_np.astype(np.float32))
     else:
-        calc_dtype = np.float32
+        if calc_dtype is None:
+            # An INT32 result is bit-exact only with exact accumulation: int8 x int8 with
+            # many taps exceeds float32's 2**24 integer range (the GE IR defines y=INT32 for
+            # that input pair, see conv2d_graph_infer.cpp), so it is computed in float64.
+            # Every other dtype keeps the float32 reference the kernel pathway uses.
+            is_int8 = x_dtype_str == "int8" or filter.dtype.name == "int8"
+            calc_dtype = (
+                np.float64
+                if is_int8 and _dtype_name_of(output_dtypes[0]) == "int32"
+                else np.float32
+            )
         x_np = x_np.astype(calc_dtype)
         filter_np = filter_np.astype(calc_dtype)
 
@@ -310,7 +363,6 @@ def conv2d_v2_golden(
         groups=groups,
     ).numpy()
 
-    output_dtypes = kwargs.get("output_dtypes", [FP32_STR])
     output_dtype = output_dtypes[0]
     output_formats = kwargs.get("output_formats", [NCHW_FORMAT])
     output_format = output_formats[0]
@@ -320,3 +372,54 @@ def conv2d_v2_golden(
     out = process_output_format_a5(out, output_format)
 
     return out
+
+
+# ---------------------------------------------------------------------------
+# GEIR pathway (GE graph mode): same operator, one golden
+# ---------------------------------------------------------------------------
+# The GE IR is Conv2D (../../conv2d/op_graph/conv2d_proto.h), the previous generation IR of
+# the same operator as the kernel-path Conv2DV2, with the same numeric contract
+# (y = conv(x, filter) + bias). Its attribute surface differs only in defaults:
+#
+#   Conv2D   : x/filter/bias/offset_w; strides(REQUIRED) pads(REQUIRED) dilations
+#              groups data_format("NHWC") offset_x; y also allows INT32
+#   Conv2DV2 : same inputs; pads has a default; plus pad_mode("SPECIFIC") enable_hf32(false)
+#
+# Those defaults need no adapter: conv2d_v2_golden derives the memory layout from the CSV
+# input_formats/output_formats (the data_format attribute is not read by the core), takes
+# pad_mode/enable_hf32 from the CSV when present and otherwise uses SPECIFIC/false - the GE
+# semantics - and applies exact INT32 accumulation for int8 x int8 by itself. The GE
+# operator name is therefore registered on the same function object, so both pathways run
+# one single golden implementation.
+#
+# Note on the registration: TTK resolves the GEIR golden through the kernel chain
+# (geir/worker.py -> kernel.golden.gen_output), so the "__golden__['geir']" block above is a
+# pathway declaration and the live resolution goes through __spec__ (which also carries the
+# GEIR tolerance). Both point at the same function object.
+#
+# Consequence for GEIR CSVs: input_formats/output_formats must declare the real layouts
+# (NCHW/NHWC and NCHW/NHWC/HWCN). The kernel-path default NCHW is used when the layout
+# columns are empty or ND, which is not the GE IR default NHWC.
+
+
+class Conv2DGeirSpec:
+    """Conv2D GEIR (GE graph mode) pathway spec.
+
+    The golden is the kernel function object itself (no adapter, no second implementation):
+    the GE IR attribute surface differs from conv2d_v2_def.cpp only in defaults, and the
+    core derives the layout from the CSV input_formats/output_formats, takes
+    pad_mode/enable_hf32 from the CSV when present and defaults them to the GE semantics
+    (SPECIFIC/false) otherwise. This class therefore only carries the GEIR tolerance.
+
+    Registered names: CSV op_name is conv2d / Conv2D (the GE graph mode operator name),
+    see __spec__ / __golden__.
+    """
+
+    golden = staticmethod(conv2d_v2_golden)
+
+    # GEIR case tolerance: on Ascend950 an fp32 convolution runs on the cube at fp16
+    # precision (measured: the device output is bit-identical to multiplying inputs
+    # rounded to fp16, max abs error ~3e-4), so float32 uses isclose(rtol=atol=1e-3),
+    # matching the precision_tolerances declared by the operator repository ST cases;
+    # lower precision dtypes are left to the framework default.
+    tolerance = {"float32": {"standard": "isclose", "rtol": 0.001, "atol": 0.001}}
