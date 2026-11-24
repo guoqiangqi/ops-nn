@@ -1318,7 +1318,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // 粒度滚动填充——行 j 的填充由行 j-1 的 pass2b 预取发出（residentIssuedRowBase_ 判重，未预取时本处补发），
 // 逐块等待 MTE2->V 后交 ChunkFoldStats 寄存器折页求 (m_k,s_k)；流区 [RES,C) 按同一 chunk 粒度双缓冲恰好
 // 1 遍 GM 读。行末按 <=MAX_STAT_CHUNKS 对一批 MergeChunkStats 合并出运行 (M,S)：M 写入 maxUb_、
-// S=Σ_k s_k*exp(m_k−M) 写入 cacheStart_ 槽（pass2 输出读取同一槽），全程不访问 mSlot。
+// S=Σ_k s_k*exp(m_k−M) 写入 cacheStart_ 槽（pass2 输出读取同一槽），全程只写该运行槽与其前一槽之外的地址。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeOnlineMaxSum(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb)
