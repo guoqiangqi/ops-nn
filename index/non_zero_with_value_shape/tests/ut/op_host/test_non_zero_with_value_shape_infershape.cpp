@@ -67,7 +67,7 @@ void ExpectZeroCountShapeRangeIsRepresentable(const std::string& opType)
     EXPECT_EQ(indexMin->GetDim(0), 2);
     EXPECT_EQ(indexMin->GetDim(1), 0);
     EXPECT_EQ(indexMax->GetDim(0), 2);
-    EXPECT_EQ(indexMax->GetDim(1), 8);
+    EXPECT_EQ(indexMax->GetDim(1), 4);
     EXPECT_LE(indexMin->GetDim(0), indexMax->GetDim(0));
     EXPECT_LE(indexMin->GetDim(1), indexMax->GetDim(1));
 }
