@@ -240,7 +240,7 @@ def dynamic_quant_v2_golden(
     """
     output_dtype_str = str(kwargs["output_dtypes"][0])
     if quant_mode == "perchannel":
-        return _dynamic_quant_perchannel(
+        result = _dynamic_quant_perchannel(
             x,
             smooth_scales,
             group_index,
@@ -249,15 +249,20 @@ def dynamic_quant_v2_golden(
             is_symmetrical,
             output_dtype_str,
         )
-    return _dynamic_quant_common(
-        x,
-        smooth_scales,
-        group_index,
-        dst_type,
-        quant_mode,
-        is_symmetrical,
-        output_dtype_str,
-    )
+    else:
+        result = _dynamic_quant_common(
+            x,
+            smooth_scales,
+            group_index,
+            dst_type,
+            quant_mode,
+            is_symmetrical,
+            output_dtype_str,
+        )
+    if is_symmetrical and len(result) == 2:
+        # 对称量化不产生 offset，但算子固定有 3 个输出，补零保持数量一致
+        result = result + [np.zeros_like(result[1])]
+    return result
 
 
 def aclnn_dynamic_quant_v2_golden(
@@ -290,8 +295,8 @@ def aclnn_dynamic_quant_v2_golden(
 
     output_dtype_str = str(kwargs.get("output_dtypes", ["int8"])[0])
 
-    quant_mode = "pertoken"
-    is_symmetrical = False
+    quant_mode = kwargs.get("quant_mode", "pertoken")
+    is_symmetrical = kwargs.get("is_symmetrical", False)
 
     if quant_mode == "perchannel":
         result = _dynamic_quant_perchannel(
