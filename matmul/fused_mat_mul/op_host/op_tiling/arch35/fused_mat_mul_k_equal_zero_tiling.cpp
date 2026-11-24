@@ -31,7 +31,10 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
+    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu" &&
+        opType != "add" && opType != "mul") {
+        // dav9201/dav9202: relu clears the output; add copies x3, mul clears the output.
+        // Both are AIV-only kernels with no AIC:AIV pairing dependency (1:1 topology safe).
         return false;
     }
     if (opType != "relu" && opType != "gelu_erf" && opType != "gelu_tanh" && opType != "add" && opType != "mul" &&
@@ -61,7 +64,7 @@ uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
                         static_cast<uint64_t>(it->second), static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
                 }
                 // MM K=0 add/mul runs on the Tensor-API path (AIV-only copy/zero).
-                // 960 无需平台判断: IsCapable() 的 920x 非 relu 排除已保证到达此处仅在 DAV_3510.
+                // Reachable on DAV_3510 and dav9201/dav9202 (IsCapable allows add/mul on both).
                 return GET_TPL_TILING_KEY(
                     static_cast<uint64_t>(MAT_MUL_TENSOR_LEVEL), static_cast<uint64_t>(F_NO_TRANS), MAT_MUL_FOR_BATCH,
                     static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO), static_cast<uint64_t>(MAT_MUL_NO_FULL_LOAD),
