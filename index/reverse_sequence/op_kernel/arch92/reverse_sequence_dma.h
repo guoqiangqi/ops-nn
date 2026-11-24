@@ -52,10 +52,7 @@ public:
 
 private:
     __aicore__ inline void CopyIn(int64_t bIdx, int64_t sStart, int64_t rows);
-    __aicore__ inline void ScatterReverse(int64_t baseBytes, int64_t sStart, int64_t revRows, int64_t seqLen,
-                                          LocalTensor<T> xLocal);
-    __aicore__ inline void ScatterPassThrough(int64_t baseBytes, int64_t passStart, int64_t copyRows,
-                                              LocalTensor<T> xLocal);
+    __aicore__ inline void ScatterSeg(int64_t segRows, LocalTensor<T> srcLocal, LocalTensor<int64_t> offsetLocal);
 
     TPipe* pipe_;
     const ReverseSequenceBSADmaTilingData* tilingData_;
@@ -129,53 +126,25 @@ __simd_vf__ inline void GenBsaPassOffsetImpl(__ubuf__ int64_t* offsetAddr, int64
     }
 }
 
-template <typename T, typename SeqType>
-__aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterReverse(int64_t baseBytes, int64_t sStart,
-                                                                                int64_t revRows, int64_t seqLen,
-                                                                                LocalTensor<T> xLocal)
+// 混合段偏移(段间流水优化): 反转段与直通段拼接为一个 rows 长的 offset 数组,
+// 一次 ScatterDataCopy 完成整段离散写出, 每 loop 的 VF->MTE3 往返由 2 次减为 1 次;
+// rev 段写 [0, revRows), pass 段写 [revRows, rows), 两段源行连续(起点 xLocal, 行距 srcStrideBytes)
+__aicore__ inline void GenBsaMixedOffsetImpl(__ubuf__ int64_t* offsetAddr, int64_t seqLen, int64_t sStart,
+                                             int64_t rows, int64_t revRows, int64_t aLenBytes, int64_t baseBytes,
+                                             uint32_t vfLen)
 {
-    LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
-    uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
-    GenBsaReverseOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), seqLen, sStart, revRows,
-                             tilingData_->aLenBytes, baseBytes, vfLen);
-
-    event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(eventV2MT3);
-    WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
-
-    ScatterParams scatterParams(static_cast<uint16_t>(revRows), static_cast<uint32_t>(tilingData_->aLenBytes),
-                                static_cast<uint32_t>(tilingData_->srcStrideBytes));
-    ScatterDataCopy(yGm_, xLocal, offsetLocal, scatterParams);
-
-    event_t eventMTE32V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-    SetFlag<HardEvent::MTE3_V>(eventMTE32V);
-    WaitFlag<HardEvent::MTE3_V>(eventMTE32V);
-    offsetQue_.FreeTensor(offsetLocal);
+    GenBsaReverseOffsetImpl(offsetAddr, seqLen, sStart, revRows, aLenBytes, baseBytes, vfLen);
+    GenBsaPassOffsetImpl(offsetAddr + revRows, sStart + revRows, rows - revRows, aLenBytes, baseBytes, vfLen);
 }
 
 template <typename T, typename SeqType>
-__aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterPassThrough(int64_t baseBytes,
-                                                                                    int64_t passStart,
-                                                                                    int64_t copyRows,
-                                                                                    LocalTensor<T> xLocal)
+__aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterSeg(int64_t segRows,
+                                                                            LocalTensor<T> srcLocal,
+                                                                            LocalTensor<int64_t> offsetLocal)
 {
-    LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
-    uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
-    GenBsaPassOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), passStart, copyRows,
-                         tilingData_->aLenBytes, baseBytes, vfLen);
-
-    event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(eventV2MT3);
-    WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
-
-    ScatterParams scatterParams(static_cast<uint16_t>(copyRows), static_cast<uint32_t>(tilingData_->aLenBytes),
+    ScatterParams scatterParams(static_cast<uint16_t>(segRows), static_cast<uint32_t>(tilingData_->aLenBytes),
                                 static_cast<uint32_t>(tilingData_->srcStrideBytes));
-    ScatterDataCopy(yGm_, xLocal, offsetLocal, scatterParams);
-
-    event_t eventMTE32V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-    SetFlag<HardEvent::MTE3_V>(eventMTE32V);
-    WaitFlag<HardEvent::MTE3_V>(eventMTE32V);
-    offsetQue_.FreeTensor(offsetLocal);
+    ScatterDataCopy(yGm_, srcLocal, offsetLocal, scatterParams);
 }
 
 template <typename T, typename SeqType>
@@ -193,6 +162,15 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::Process()
         startIdx = GetBlockIdx() * tilingData_->blockFactor + tilingData_->blockTail;
         endIdx = startIdx + tilingData_->blockFactor;
     }
+    uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
+    // 段间流水: V_MTE3 为 Gen->Scatter 的紧邻数据依赖(单事件即可);
+    // MTE3_V 双事件按 loop 奇偶交替, 支持 scatter(i) 在飞时 Gen(i+1) 重叠执行(深度 1)
+    event_t evV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    event_t evM0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    event_t evM1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    LocalTensor<int64_t> pendOff[2];
+    LocalTensor<T> pendX[2];
+    bool pendValid[2] = {false, false};
     for (int64_t loopIdx = startIdx; loopIdx < endIdx; loopIdx++) {
         int64_t bIdx = loopIdx / tilingData_->sLoop;
         int64_t sIdx = loopIdx % tilingData_->sLoop;
@@ -216,19 +194,49 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::Process()
         if (revRows > rows) {
             revRows = rows;
         }
-        int64_t copyRows = rows - revRows;
         int64_t baseBytes = bIdx * tilingData_->sDim * tilingData_->aDim * sizeof(T);
+
+        // 深度1流水: 复用 loop(i-2) 的 offset/数据缓冲前, 等待其 scatter 完成
+        // (MTE3 指令顺序执行, 事件按奇偶配对; 此等待点之后 CopyIn 天然与在飞 scatter 并行)
+        int64_t slot = loopIdx % 2;
+        if (loopIdx >= startIdx + 2) {
+            WaitFlag<HardEvent::MTE3_V>((slot == 0) ? evM0 : evM1);
+            offsetQue_.FreeTensor(pendOff[slot]);
+            dataQueue_.FreeTensor(pendX[slot]);
+            pendValid[slot] = false;
+        }
 
         CopyIn(bIdx, sStart, rows);
         LocalTensor<T> xLocal = dataQueue_.DeQue<T>();
-        if (revRows > 0) {
-            ScatterReverse(baseBytes, sStart, revRows, seqLen, xLocal);
-        }
-        if (copyRows > 0) {
-            ScatterPassThrough(baseBytes, sStart + revRows, copyRows,
-                               xLocal[revRows * tilingData_->srcStrideBytes / sizeof(T)]);
-        }
-        dataQueue_.FreeTensor(xLocal);
+
+        LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
+        GenBsaMixedOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), seqLen, sStart, rows, revRows,
+                              tilingData_->aLenBytes, baseBytes, vfLen);
+        SetFlag<HardEvent::V_MTE3>(evV);
+        WaitFlag<HardEvent::V_MTE3>(evV);
+        ScatterSeg(rows, xLocal, offsetLocal);
+        SetFlag<HardEvent::MTE3_V>((slot == 0) ? evM0 : evM1);
+        pendOff[slot] = offsetLocal;
+        pendX[slot] = xLocal;
+        pendValid[slot] = true;
+    }
+    // 尾部: 消费最后两个在飞 scatter 的事件并释放缓冲(MTE3 顺序执行, 等最后即全完成)
+    int64_t loops = endIdx - startIdx;
+    if (loops >= 1) {
+        int64_t last1 = endIdx - 1;
+        int64_t s1 = last1 % 2;
+        WaitFlag<HardEvent::MTE3_V>((s1 == 0) ? evM0 : evM1);
+        offsetQue_.FreeTensor(pendOff[s1]);
+        dataQueue_.FreeTensor(pendX[s1]);
+        pendValid[s1] = false;
+    }
+    if (loops >= 2) {
+        int64_t last2 = endIdx - 2;
+        int64_t s2 = last2 % 2;
+        WaitFlag<HardEvent::MTE3_V>((s2 == 0) ? evM0 : evM1);
+        offsetQue_.FreeTensor(pendOff[s2]);
+        dataQueue_.FreeTensor(pendX[s2]);
+        pendValid[s2] = false;
     }
 }
 
@@ -280,8 +288,8 @@ __simd_vf__ inline void GenSbaRevOffsetImpl(__ubuf__ int64_t* offsetAddr, int64_
 
 // SBA 直通段偏移: offset = (s * bDim + b) * aLenBytes + a1BaseBytes
 __simd_vf__ inline void GenSbaPassOffsetImpl(__ubuf__ int64_t* offsetAddr, int64_t passStart, int64_t passRows,
-                                             int64_t b, int64_t bDim, int64_t aLenBytes, int64_t a1BaseBytes,
-                                             uint32_t vfLen)
+                                              int64_t b, int64_t bDim, int64_t aLenBytes, int64_t a1BaseBytes,
+                                              uint32_t vfLen)
 {
     OffsetRegType idxReg, outReg, bReg;
     Reg::MaskReg preg;
@@ -297,6 +305,18 @@ __simd_vf__ inline void GenSbaPassOffsetImpl(__ubuf__ int64_t* offsetAddr, int64
         Reg::Adds(outReg, outReg, a1BaseBytes, preg);
         Reg::StoreAlign(offsetAddr + base, outReg, preg);
     }
+}
+
+// SBA 混合段偏移(段间流水优化): 反转段与直通段拼接为一个 rows 长的 offset 数组,
+// 每 b 的 VF->MTE3 往返由 2 次减为 1 次; rev 段写 [0, revRows), pass 段写 [revRows, rows),
+// 两段源行连续(第 b 列的第 0 行起, 行距 bDim*srcStrideBytes)
+__aicore__ inline void GenSbaMixedOffsetImpl(__ubuf__ int64_t* offsetAddr, int64_t seqLen, int64_t sStart,
+                                             int64_t rows, int64_t revRows, int64_t b, int64_t bDim,
+                                             int64_t aLenBytes, int64_t a1BaseBytes, uint32_t vfLen)
+{
+    GenSbaRevOffsetImpl(offsetAddr, seqLen, sStart, revRows, b, bDim, aLenBytes, a1BaseBytes, vfLen);
+    GenSbaPassOffsetImpl(offsetAddr + revRows, sStart + revRows, rows - revRows, b, bDim, aLenBytes,
+                         a1BaseBytes, vfLen);
 }
 
 template <typename T, typename SeqType>
@@ -330,17 +350,9 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::ScatterSeg(int6
                                                                             LocalTensor<T> srcLocal,
                                                                             LocalTensor<int64_t> offsetLocal)
 {
-    event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(eventV2MT3);
-    WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
-
     ScatterParams scatterParams(static_cast<uint16_t>(segRows), static_cast<uint32_t>(tilingData_->aLenBytes),
                                 static_cast<uint32_t>(tilingData_->bDim * tilingData_->srcStrideBytes));
     ScatterDataCopy(yGm_, srcLocal, offsetLocal, scatterParams);
-
-    event_t eventMTE32V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-    SetFlag<HardEvent::MTE3_V>(eventMTE32V);
-    WaitFlag<HardEvent::MTE3_V>(eventMTE32V);
 }
 
 template <typename T, typename SeqType>
@@ -360,6 +372,22 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::Process()
     }
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
     int64_t srcStrideElems = tilingData_->srcStrideBytes / sizeof(T);
+    // 段间流水: V_MTE3 为 Gen->Scatter 的紧邻数据依赖(单事件);
+    // MTE3_V 双事件按 b 奇偶交替, scatter(b) 在飞时 Gen(b+1) 重叠执行(深度 1)
+    event_t evV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    event_t evM0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    event_t evM1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    LocalTensor<int64_t> pendOff[2];
+    bool pendValid[2] = {false, false};
+
+    // chunk 级流水: 预先搬入首个 chunk, 后续 chunk 的 CopyIn 在上一 chunk 尾发起(MTE1 与 scatter 群并行)
+    int64_t headA1Idx = startIdx / tilingData_->sLoop;
+    int64_t headSStart = (startIdx % tilingData_->sLoop) * tilingData_->ubFactorS;
+    int64_t headRows = tilingData_->ubFactorS;
+    if (headRows > tilingData_->sDim - headSStart) {
+        headRows = tilingData_->sDim - headSStart;
+    }
+    CopyIn(headA1Idx, headSStart, headRows);
     for (int64_t loopIdx = startIdx; loopIdx < endIdx; loopIdx++) {
         int64_t a1Idx = loopIdx / tilingData_->sLoop;
         int64_t sIdx = loopIdx % tilingData_->sLoop;
@@ -371,8 +399,16 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::Process()
         }
         int64_t a1BaseBytes = a1Idx * tilingData_->sDim * tilingData_->bDim * tilingData_->aLenBytes;
 
-        CopyIn(a1Idx, sStart, rows);
         LocalTensor<T> xLocal = dataQueue_.DeQue<T>();
+        if (loopIdx + 1 < endIdx) {
+            // 提前搬入下一 chunk: dataQueue 双缓冲隔离(xLocal 占本 buffer, CopyIn 写下一 buffer)
+            int64_t nSStart = ((loopIdx + 1) % tilingData_->sLoop) * tilingData_->ubFactorS;
+            int64_t nRows = tilingData_->ubFactorS;
+            if (nRows > tilingData_->sDim - nSStart) {
+                nRows = tilingData_->sDim - nSStart;
+            }
+            CopyIn((loopIdx + 1) / tilingData_->sLoop, nSStart, nRows);
+        }
         for (int64_t b = 0; b < tilingData_->bDim; b++) {
             int64_t seqLen = static_cast<int64_t>(seqGm_.GetValue(b));
             if (seqLen <= 1) {
@@ -388,23 +424,41 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::Process()
             if (revRows > rows) {
                 revRows = rows;
             }
-            int64_t passRows = rows - revRows;
-            LocalTensor<T> srcRev = xLocal[b * srcStrideElems];
-            LocalTensor<T> srcPass = xLocal[(b + revRows * tilingData_->bDim) * srcStrideElems];
-            if (revRows > 0) {
-                LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
-                GenSbaRevOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), seqLen, sStart, revRows, b,
-                                    tilingData_->bDim, tilingData_->aLenBytes, a1BaseBytes, vfLen);
-                ScatterSeg(revRows, srcRev, offsetLocal);
-                offsetQue_.FreeTensor(offsetLocal);
+            // b 维深度1流水: 复用 b-2 的 offset 缓冲前, 等待其 scatter 完成
+            int64_t slot = b % 2;
+            if (b >= 2) {
+                WaitFlag<HardEvent::MTE3_V>((slot == 0) ? evM0 : evM1);
+                offsetQue_.FreeTensor(pendOff[slot]);
+                pendValid[slot] = false;
             }
-            if (passRows > 0) {
-                LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
-                GenSbaPassOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), sStart + revRows, passRows, b,
-                                     tilingData_->bDim, tilingData_->aLenBytes, a1BaseBytes, vfLen);
-                ScatterSeg(passRows, srcPass, offsetLocal);
-                offsetQue_.FreeTensor(offsetLocal);
-            }
+            LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
+            // 段合并: rev+pass 拼一个 offset 数组, 一次 scatter 写出整段
+            GenSbaMixedOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), seqLen, sStart, rows, revRows, b,
+                                  tilingData_->bDim, tilingData_->aLenBytes, a1BaseBytes, vfLen);
+            SetFlag<HardEvent::V_MTE3>(evV);
+            WaitFlag<HardEvent::V_MTE3>(evV);
+            ScatterSeg(rows, xLocal[b * srcStrideElems], offsetLocal);
+            SetFlag<HardEvent::MTE3_V>((slot == 0) ? evM0 : evM1);
+            pendOff[slot] = offsetLocal;
+            pendValid[slot] = true;
+        }
+        // chunk 尾: 消费最后两个在飞 scatter 的事件(MTE3 顺序执行, 等最后即全完成),
+        // 释放 offset 缓冲并结束 xLocal 生命周期
+        int64_t lastB1 = tilingData_->bDim - 1;
+        if (lastB1 >= 0) {
+            WaitFlag<HardEvent::MTE3_V>(((lastB1 % 2) == 0) ? evM0 : evM1);
+        }
+        int64_t lastB2 = tilingData_->bDim - 2;
+        if (lastB2 >= 0) {
+            WaitFlag<HardEvent::MTE3_V>(((lastB2 % 2) == 0) ? evM0 : evM1);
+        }
+        if (pendValid[0]) {
+            offsetQue_.FreeTensor(pendOff[0]);
+            pendValid[0] = false;
+        }
+        if (pendValid[1]) {
+            offsetQue_.FreeTensor(pendOff[1]);
+            pendValid[1] = false;
         }
         dataQueue_.FreeTensor(xLocal);
     }
