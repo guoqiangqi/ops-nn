@@ -94,7 +94,7 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>ord（aclScalar*）</td>
       <td>输入</td>
       <td>表示范数的类型。对应公式中的ord。</td>
-      <td>取值支持0、1、2、inf、-inf以及其他float类型的值；各取值对应的计算公式参见功能说明。</td>
+      <td>取值支持0、1、2、inf、-inf以及其他float类型的值。</td>
       <td>FLOAT32</td>
       <td>-</td>
       <td>-</td>
