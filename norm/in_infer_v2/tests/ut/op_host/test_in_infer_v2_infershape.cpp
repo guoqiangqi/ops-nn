@@ -42,7 +42,7 @@ struct InferResult {
     bool hasBatchVariance = false;
 };
 
-InferResult RunInferShape(InferCase testCase)
+InferResult RunInferShape(const InferCase &testCase)
 {
     std::vector<uint32_t> inputInstanceNum = {1U, testCase.hasGamma ? 1U : 0U, testCase.hasBeta ? 1U : 0U,
                                               testCase.hasMean ? 1U : 0U, testCase.hasVariance ? 1U : 0U};
