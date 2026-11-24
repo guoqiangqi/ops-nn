@@ -24,6 +24,8 @@
 #include "tikicpulib.h"
 #include "silu_mul_tiling_def.h"
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
+#include "kernel_ut_data_executor.h"
 
 using namespace std;
 
@@ -72,12 +74,9 @@ TEST_F(silu_mul_test, test_silu_mul_dynamic)
     const char* dtypeStr = DataTypeName<DTYPE_X>::val;
     std::cout << ">>> Current Test Type: " << dtypeStr << std::endl;
 
-    system("cp -rf "
-           "../../../../activation/silu_mul/tests/ut/op_kernel/silu_mul_data ./");
-    system("chmod -R 755 ./silu_mul_data/");
-
-    std::string genCmd = std::string("cd ./silu_mul_data/ && python3 gen_data.py '(2, 4)' '(2, 2)' '") + dtypeStr + "'";
-    system(genCmd.c_str());
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("experimental/activation/silu_mul/tests/ut/op_kernel/silu_mul_data",
+                                                "silu_mul_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./silu_mul_data", {"'(2, 4)'", "'(2, 2)'", dtypeStr}));
 
     size_t M = 2;
     size_t N = 4;
@@ -122,6 +121,5 @@ TEST_F(silu_mul_test, test_silu_mul_dynamic)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    std::string compareCmd = std::string("cd ./silu_mul_data/ && python3 compare_data.py '") + dtypeStr + "'";
-    system(compareCmd.c_str());
+    ASSERT_TRUE(kernel_ut::RunCompareData("./silu_mul_data", {dtypeStr}));
 }
