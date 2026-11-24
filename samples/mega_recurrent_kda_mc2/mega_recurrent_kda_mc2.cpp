@@ -78,8 +78,8 @@ struct TP8ChunkLayout {
  uint64_t TargetOffset(uint32_t chunk) const {return chunk*ChunkBytes();}
  uint32_t ChunksPerPublication() const {return rowsPerFlag/(World*sequence);}
  uint64_t FlagOffset(uint32_t chunk) const {return uint64_t(chunk/ChunksPerPublication())*FlagBytes;}
- bool CompactS8() const {return sequence==8 && (mb==1 || mb==4);}
- uint32_t Fanout() const {return sequence==8 && mb==4?CompactB4Fanout:ChunkBytes()/BlockBytes;}
+ bool CompactS8() const {return (sequence==8 && (mb==1 || mb==3 || mb==4 || mb==5)) || (sequence==4 && mb<=8);}
+ uint32_t Fanout() const {return sequence==8 && mb==3?84:(sequence==8 && mb==5?70:(sequence==4 && mb<=8?TargetBytes()/BlockBytes:(sequence==8 && mb==4?CompactB4Fanout:ChunkBytes()/BlockBytes)));}
  uint64_t IterationBytes() const {return uint64_t(Fanout())*BlockBytes;}
  uint32_t DataIterations() const {return CompactS8()?TargetBytes()/IterationBytes():1;}
  uint64_t RankMajorSourceOffset(uint32_t rank) const {return uint64_t(rank)*TargetBytes();}
@@ -95,7 +95,7 @@ struct CommunicationPlan{
  std::array<uint64_t,TP8ChunkLayout::World> peerSources{},peerTokens{};
  std::string peerSourcesEpoch;
  std::string resources;
- bool InlineReaderBarrier() const {return peerSourcesPrepared && layout.mb==4 && layout.sequence==8;}
+ bool InlineReaderBarrier() const {return peerSourcesPrepared && ((layout.sequence==8 && (layout.mb==3 || layout.mb==4 || layout.mb==5)) || (layout.sequence==4 && layout.mb<=8));}
 };
 struct PollScratch { c::Variable ready,polls,one,value; PollScratch(){one=1;} };
 static void CheckLocalReady(c::Variable address,c::Variable& status,PollScratch& scratch){
@@ -326,8 +326,8 @@ static void* Prepare(void* comm,uint32_t rank,uint32_t mb,
   Check((int)HcommCcuGetMemToken(source,p->layout.SourceBytes(),&p->sourceToken),"source token");
   Check((int)HcommCcuGetMemToken(target,p->layout.TargetBytes(),&p->targetToken),"target token");
   if(peerSources || peerTokens || peerCount){
-   if(!peerSources || !peerTokens || peerCount!=TP8ChunkLayout::World || mb!=4 || sequence!=8)
-    throw std::runtime_error("prepared peer sources require a complete B4/S8 table");
+   if(!peerSources || !peerTokens || peerCount!=TP8ChunkLayout::World || !p->layout.CompactS8())
+    throw std::runtime_error("prepared peer sources require a complete rank-major table");
    if(!peerSourcesEpoch)throw std::runtime_error("prepared peer sources require a fresh epoch");
    p->peerSourcesEpoch=peerSourcesEpoch;
    if(p->peerSourcesEpoch.empty() || p->peerSourcesEpoch.size()>64 ||
@@ -341,8 +341,8 @@ static void* Prepare(void* comm,uint32_t rank,uint32_t mb,
     throw std::runtime_error("prepared local source metadata differs from the registered source");
    p->peerSourcesPrepared=true;
   }
-  if(p->InlineReaderBarrier() && (p->layout.Fanout()!=TP8ChunkLayout::CompactB4Fanout || p->layout.DataIterations()!=1))
-   throw std::runtime_error("inline reader finish requires exactly one compact B4/S8 iteration");
+  if(p->InlineReaderBarrier() && (!p->layout.DataIterations() || p->layout.IterationBytes()*p->layout.DataIterations()!=p->layout.TargetBytes()))
+   throw std::runtime_error("inline reader finish requires exact complete-shard coverage");
   CheckResourceBudget(*p,selectedInstance.query);
   RegistrationRound registration(p->instance);const void* args[]={p.get()};
   auto name=std::string("MegaKDA_MC2_CCU_MS_TP8_B")+std::to_string(mb)+"_S"+std::to_string(sequence);
@@ -406,7 +406,7 @@ extern "C" int mc2_column_launch_single_s8(void* handle,void* stream){
  try{
   if(!handle || !stream)throw std::runtime_error("compact S8 requires a valid plan and caller stream");
   auto& p=*static_cast<CommunicationPlan*>(handle);
-  if(!p.layout.CompactS8())throw std::runtime_error("compact launch requires a B1/S8 or B4/S8 plan");
+  if(!p.layout.CompactS8())throw std::runtime_error("compact launch requires an enabled rank-major plan");
   ThreadHandle thread=0;
   Check(HcclThreadAcquireWithStream(p.comm,COMM_ENGINE_CPU_TS,stream,0,&thread),"acquire thread");
   uint64_t dataArgs[]={p.source,p.target,p.sourceToken,p.targetToken,p.layout.RankMajorSourceOffset(p.rank)};

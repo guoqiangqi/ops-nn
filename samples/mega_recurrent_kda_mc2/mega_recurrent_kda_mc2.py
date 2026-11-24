@@ -28,7 +28,10 @@ _SEQUENCES = (S4_SEQUENCE_LENGTH, S8_SEQUENCE_LENGTH)
 _COMPACT_B1_S8 = (1, S8_SEQUENCE_LENGTH)
 _COMPACT_S8_LAYOUTS = {
     _COMPACT_B1_S8: 'compact_b1_s8',
+    (3, S8_SEQUENCE_LENGTH): 'compact_b3_s8_single_base_inline_finish',
     (4, S8_SEQUENCE_LENGTH): 'compact_b4_s8_single_base_inline_finish',
+    (5, S8_SEQUENCE_LENGTH): 'compact_b5_s8_two_pass_inline_finish',
+    **{(b, S4_SEQUENCE_LENGTH): f'compact_b{b}_s4_inline_finish' for b in range(1, 9)},
 }
 _STATE = ('conv_state', 'replay_u', 'replay_k', 'replay_decay')
 _FIELDS = (
@@ -268,7 +271,7 @@ class _Binding:
             raise ValueError('MC2 requires a dedicated HCCL group configured with CCU-MS mode 5')
         mb, seq, width = self.shape
         self.compact_s8 = (mb, seq) in _COMPACT_S8_LAYOUTS
-        prepare_peer_sources = (mb, seq) == (4, S8_SEQUENCE_LENGTH)
+        prepare_peer_sources = (seq == S8_SEQUENCE_LENGTH and mb in (3, 4, 5)) or (seq == S4_SEQUENCE_LENGTH and 1 <= mb <= 8)
         self.lib = _load_communication(library, compact_s8=self.compact_s8,
                                        prepare_peer_sources=prepare_peer_sources)
         rows = mb * _TP * seq
@@ -407,9 +410,10 @@ def export_mega_recurrent_kda_mc2():
         for dtype in _MX_FORMATS:
             compile_tp8_producer(sequence, dtype).close()
     compact = implementation(TP8_HEADS)
-    compact._compile(S8_SEQUENCE_LENGTH).close()
-    for dtype in _MX_FORMATS:
-        compact._compile(S8_SEQUENCE_LENGTH, dtype).close()
+    for sequence in (S4_SEQUENCE_LENGTH, S8_SEQUENCE_LENGTH):
+        compact._compile(sequence).close()
+        for dtype in _MX_FORMATS:
+            compact._compile(sequence, dtype).close()
 
 
 def prepare_mega_recurrent_kda_mc2(group, hidden_states, *, communication_library=None):
