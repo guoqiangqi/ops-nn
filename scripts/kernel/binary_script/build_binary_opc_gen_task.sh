@@ -330,6 +330,7 @@ main() {
           op_debug_configs=()
           if [ "${enable_mssanitizer}" = "TRUE" ]; then
             op_debug_configs+=("sanitizer")
+            op_debug_configs+=("-gline-tables-only")
           fi
           if [ "${enable_oom}" = "TRUE" ]; then
             op_debug_configs+=("oom")
