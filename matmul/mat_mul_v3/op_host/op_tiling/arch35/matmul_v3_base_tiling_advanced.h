@@ -519,17 +519,16 @@ protected:
         iterbatchTilingBasicData.needNdDma = runInfo_.needNdDma;
         iterbatchTilingBasicData.l2CacheDisable = SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue,
                                                                     args_.nValue);
-        // 内轴 sliceK：A/B 视图最后一维被切片（行内连续 sliceK、行距=存储行距）→ 下发 sliceM=1/srcNdStride
+        // 内轴 sliceK：A/B 视图最后一维被切片（行内连续 sliceK、行距=存储行距）→ 下发 rowStride
         uint64_t aRowStride = 1UL;
         uint64_t bRowStride = 1UL;
         const bool aSlice = IsKSliceView(context_, 0UL, aRowStride);
         const bool bSlice = IsKSliceView(context_, 1UL, bRowStride);
         if (aSlice || bSlice) {
-            // kernel 当前共享单一 srcNdStride：A/B 行距需一致，不一致则回退非 slice
+            // kernel 当前共享单一 rowStride：A/B 行距需一致，不一致则回退非 slice
             const uint64_t rowStride = aSlice ? aRowStride : bRowStride;
             if ((!aSlice || !bSlice || aRowStride == bRowStride) && rowStride > 1UL) {
-                iterbatchTilingBasicData.sliceM = 1;
-                iterbatchTilingBasicData.srcNdStride = static_cast<uint32_t>(rowStride);
+                iterbatchTilingBasicData.rowStride = static_cast<uint32_t>(rowStride);
             }
         }
         return ge::GRAPH_SUCCESS;
