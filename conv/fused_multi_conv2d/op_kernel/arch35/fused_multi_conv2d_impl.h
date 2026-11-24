@@ -29,6 +29,30 @@ struct FusedMultiConv2dTilingData;
 
 namespace FusedMultiConv2d {
 
+// ==== 消融开关的包装（NO_CUBE 去掉 MMAD/Fixpipe；NO_LOAD 去掉 Load3D）====
+#if FC2D_ABL_NO_CUBE
+#define FC2D_ABL_MMAD(...) do { } while (0)
+#define FC2D_ABL_MMAD_BIAS(...) do { } while (0)
+#else
+#define FC2D_ABL_MMAD MMAD
+#define FC2D_ABL_MMAD_BIAS MMAD_BIAS
+#endif
+
+// 消融实验：Load3D（L1→L0A）可关闭包装；事件仍由调用方配对设置。
+template <typename T>
+__aicore__ inline void Load3DRunAbl(Load3DCtx<T>& context, LocalTensor<T> destination, LocalTensor<T> source,
+                                    int kStart)
+{
+#if FC2D_ABL_NO_LOAD
+    (void)context;
+    (void)destination;
+    (void)source;
+    (void)kStart;
+#else
+    LOAD3D_RUN<T>(context, destination, source, kStart);
+#endif
+}
+
 namespace S = FusedMultiConv2dShape;
 
 #ifndef DTYPE_X
@@ -227,8 +251,10 @@ public:
         PrepareFirstLayer<FIRST>();
         ComputeFirstLayer<FIRST>();
         PrefetchNextInput();
+#if !FC2D_ABL_NO_CONV2
         PrepareSecondLayer<FIRST>();
         ComputeSecondLayer();
+#endif
         FinishBand();
         return true;
     }
@@ -238,6 +264,9 @@ public:
     // 中段循环体为纯净的稳态流水（band 切换 scalar 优化）。
     __aicore__ inline void Run()
     {
+        if constexpr (FC2D_ABL_NULL_KERNEL) {
+            return;
+        }
         if (taskBegin >= taskEnd) {
             initialL1Free.set();
             return;
@@ -249,6 +278,11 @@ public:
         } else if (RunBand<true, false>()) {
             bool alive = true;
             for (taskIndex = taskBegin + 1; taskIndex < lastTask; ++taskIndex) {
+                if constexpr (FC2D_ABL_CUT_TASKS >= 0) {
+                    if (taskIndex - taskBegin >= FC2D_ABL_CUT_TASKS) {
+                        return;
+                    }
+                }
                 if (!RunBand<false, false>()) {
                     alive = false;
                     break;
@@ -419,6 +453,7 @@ protected:
         quant2L1 = TensorAt<TPosition::A1, uint64_t>(tiling.q2Addr, quant2Elements);
         biasTable.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
 
+#if !FC2D_ABL_NO_AUX
         if (tiling.hasBias1 != 0) {
             GM2L1(bias1L1, bias1Global, 1, tiling.cout1 * (int)sizeof(BiasT) / 32, 0, 0);
         }
@@ -436,6 +471,7 @@ protected:
         if constexpr (C::NEEDS_Q2_TABLE) {
             GM2L1PAD(quant2L1, quant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
         }
+#endif
         initialL1Ready.set();
 
         if (preloadW1 && FirstWeightResident()) {
@@ -448,12 +484,14 @@ protected:
         }
         initialL1Ready.wait();
 
+#if !FC2D_ABL_NO_AUX
         if (tiling.hasBias1 != 0) {
             L1_TO_BT(biasTable.get(0), bias1L1, tiling.cout1, biasShift1);
         }
         if (tiling.hasBias2 != 0) {
             L1_TO_BT(biasTable.get(1), bias2L1, tiling.cout2, biasShift2);
         }
+#endif
         biasTableReady.set();
         biasTableReady.wait();
     }
@@ -723,6 +761,18 @@ protected:
 
     // ---- 场景钩子（单类分支折叠：landed 全载 / ring 环形不全载；专用实例经
     // FirstWeightStreamed()/SecondWeightStreamed() 编译期折叠，GENERAL 运行时兜底）----
+    // 消融实验：每个 K 块注入 N 条依赖标量链，检验标量发射是否打断流水。
+    __aicore__ inline void ScalarInjectProbe()
+    {
+#if FC2D_ABL_SCALAR_INJECT > 0
+        int32_t v = probeScalarSeed;
+        for (int sp = 0; sp < FC2D_ABL_SCALAR_INJECT; ++sp) {
+            v = v * 1103515245 + 12345;
+        }
+        probeScalarSeed = v;
+#endif
+    }
+
     // 第一层权重预填：ring 预填两段环形 L1 并置 firstLoad3D；landed 仅初始化环形计数
     // （无环形流），resident 时整套直装 L0B 一次。
     __aicore__ inline void PrimeFirstWeightStream()
@@ -963,7 +1013,7 @@ protected:
         // 预装块 0 的 A+B（本槽 free 许可由此消费）。
         WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
         LocalTensor<FmT> curTile = inputL0A.get(l0pingpong);
-        LOAD3D_RUN<FmT>(load3dCtx1, curTile, inputL1, 0);
+        Load3DRunAbl<FmT>(load3dCtx1, curTile, inputL1, 0);
         // 2.6：w1 延迟落位时，A 装载先行（与落位并行），B 装载前等落位完成（仅首块一次）。
         if (w1L1WaitPending) {
             WaitFlag<HardEvent::MTE2_MTE1>((event_t)EVID_W1READY);
@@ -998,7 +1048,7 @@ protected:
             if (kIter + 1 < kCount) {
                 WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + ((l0pingpong + 1) & 1)));
                 nextTile = inputL0A.get(l0pingpong + 1);
-                LOAD3D_RUN<FmT>(load3dCtx1, nextTile, inputL1, (kIter + 1) * tiling.tileK1);
+                Load3DRunAbl<FmT>(load3dCtx1, nextTile, inputL1, (kIter + 1) * tiling.tileK1);
                 LoadFirstCoLoadWeight(kIter + 1, (l0pingpong + 1) & 1);
                 SetFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + ((l0pingpong + 1) & 1)));
             }
@@ -1016,17 +1066,18 @@ protected:
             if (kIter == 0) {
                 ++accumulatorSlotSequence;
                 if (tiling.hasBias1 != 0) {
-                    MMAD_BIAS(tile.accumulator, curTile, weightL0B[weightOff], biasTable.get(0),
+                    FC2D_ABL_MMAD_BIAS(tile.accumulator, curTile, weightL0B[weightOff], biasTable.get(0),
                               tile.positionCount, tiling.tileK1, tiling.alignedCout1, fixShiftIn1, unitFlag);
                 } else {
-                    MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK1,
+                    FC2D_ABL_MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK1,
                          tiling.alignedCout1, true, fixShiftIn1, unitFlag);
                 }
             } else {
-                MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK1,
+                FC2D_ABL_MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK1,
                      tiling.alignedCout1, false, fixShiftIn1, unitFlag);
             }
             SetFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
+            ScalarInjectProbe();
 
             // 递增 l0pingpong（在 MMAD+SetFree 之后），推进到下一槽。
             ++l0pingpong;
@@ -1248,7 +1299,7 @@ protected:
         }
         ++inputSlotSequence;
 
-        LOAD3D_RUN<FmT>(load3dCtx1, inputTile, inputL1, globalKOffset);
+        Load3DRunAbl<FmT>(load3dCtx1, inputTile, inputL1, globalKOffset);
         inputL0AReady.template set<INPUT_SLOT>();
 
         if constexpr (FIRST_K) {
@@ -1260,12 +1311,12 @@ protected:
         if constexpr (FIRST_K) {
             ++accumulatorSlotSequence;
             if (tiling.hasBias1 != 0) {
-                MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(0),
+                FC2D_ABL_MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(0),
                           tile.positionCount, tiling.tileK1, tiling.alignedCout1, fixShiftIn1, unitFlag);
                 return;
             }
         }
-        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK1,
+        FC2D_ABL_MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK1,
              tiling.alignedCout1, FIRST_K, fixShiftIn1, unitFlag);
     }
 
@@ -1274,6 +1325,14 @@ protected:
     // 读毕翻回可写（GM/L1 后续搬运与下一块 MMAD 并行），软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreIntermediate(const MatrixTile& tile)
     {
+#if FC2D_ABL_NO_CUBE
+        (void)tile;
+        return;
+#endif
+#if FC2D_ABL_NO_MID_STORE
+        (void)tile;
+        return;
+#endif
         if constexpr (C::NEEDS_Q1_TABLE) {
             L0C2L1_VREQ8(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, quant1L1,
                          tile.positionCount, tiling.cout1, intermediatePositions, tile.positionCount, tiling.relu1 != 0,
@@ -1498,7 +1557,7 @@ protected:
             LoadSecondCoLoadWeight(0, l0pingpong & 1);
         }
         LocalTensor<MidT> curTile = intermediateL0A.get(l0pingpong);
-        LOAD3D_RUN<MidT>(load3dCtx2, curTile, intermediateL1, 0);
+        Load3DRunAbl<MidT>(load3dCtx2, curTile, intermediateL1, 0);
         SetFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + (l0pingpong & 1)));
 
         for (int kIter = 0; kIter < kCount; ++kIter) {
@@ -1507,7 +1566,7 @@ protected:
             if (kIter + 1 < kCount) {
                 WaitFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + ((l0pingpong + 1) & 1)));
                 nextTile = intermediateL0A.get(l0pingpong + 1);
-                LOAD3D_RUN<MidT>(load3dCtx2, nextTile, intermediateL1, (kIter + 1) * tiling.tileK2);
+                Load3DRunAbl<MidT>(load3dCtx2, nextTile, intermediateL1, (kIter + 1) * tiling.tileK2);
                 LoadSecondCoLoadWeight(kIter + 1, (l0pingpong + 1) & 1);
                 SetFlag<HardEvent::MTE1_M>((event_t)(EVID_L0READY1_A + ((l0pingpong + 1) & 1)));
             }
@@ -1523,17 +1582,18 @@ protected:
             if (kIter == 0) {
                 ++accumulatorSlotSequence;
                 if (tiling.hasBias2 != 0) {
-                    MMAD_BIAS(tile.accumulator, curTile, weightL0B[weightOff], biasTable.get(1),
+                    FC2D_ABL_MMAD_BIAS(tile.accumulator, curTile, weightL0B[weightOff], biasTable.get(1),
                               tile.positionCount, tiling.tileK2, tiling.alignedCout2, fixShiftIn2, unitFlag);
                 } else {
-                    MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK2,
+                    FC2D_ABL_MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK2,
                          tiling.alignedCout2, true, fixShiftIn2, unitFlag);
                 }
             } else {
-                MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK2,
+                FC2D_ABL_MMAD(tile.accumulator, curTile, weightL0B[weightOff], tile.positionCount, tiling.tileK2,
                      tiling.alignedCout2, false, fixShiftIn2, unitFlag);
             }
             SetFlag<HardEvent::M_MTE1>((event_t)(EVID_L0FREE1_A + (l0pingpong & 1)));
+            ScalarInjectProbe();
 
             // 递增 l0pingpong（在 MMAD+SetFree 之后），推进到下一槽。
             ++l0pingpong;
@@ -1653,19 +1713,19 @@ protected:
         }
         ++inputSlotSequence;
 
-        LOAD3D_RUN<MidT>(load3dCtx2, inputTile, intermediateL1, globalKOffset);
+        Load3DRunAbl<MidT>(load3dCtx2, inputTile, intermediateL1, globalKOffset);
         inputL0AReady.template set<INPUT_SLOT>();
         inputL0AReady.template wait<INPUT_SLOT>();
         // L0C 读写由 unit flag 硬件同步（2.7）；槽序仅用于 DB 槽位选择。
         if constexpr (FIRST_K) {
             ++accumulatorSlotSequence;
             if (tiling.hasBias2 != 0) {
-                MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(1),
+                FC2D_ABL_MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(1),
                           tile.positionCount, tiling.tileK2, tiling.alignedCout2, fixShiftIn2, unitFlag);
                 return;
             }
         }
-        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK2,
+        FC2D_ABL_MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK2,
              tiling.alignedCout2, FIRST_K, fixShiftIn2, unitFlag);
     }
 
@@ -1674,6 +1734,11 @@ protected:
     // 可写——GM 搬运与下一块 MMAD 并行，软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreOutput(const MatrixTile& tile, int runIndex)
     {
+#if FC2D_ABL_NO_CUBE
+        (void)tile;
+        (void)runIndex;
+        return;
+#endif
         // run 起始行和块内 M 偏移共同定位输出平面，通道方向保留整幅图跨度。
         const int outputOffset = outputBatchOffset +
                                  (currentBand.outRow0 + runIndex * currentBand.rowsPerRun) * tiling.wo2 +
@@ -1803,6 +1868,7 @@ protected:
     bool firstBandPreloaded = false;
     bool firstBandEmpty = false;
     bool firstWeightL0BPreloaded = false;
+    volatile int32_t probeScalarSeed = 1;      // 消融：标量注入链种子（volatile 防优化）。
     bool landW1AfterInput = false;             // 2.6：共载 landed 模式 w1 延迟到首块 Load3D 后落位。
     bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
     bool w1L1WaitPending = false;               // 待执行的 w1 落位就绪等待（B 装载侧）。

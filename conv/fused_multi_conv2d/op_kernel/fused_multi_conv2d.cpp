@@ -40,7 +40,14 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
     if (workspace == nullptr) {
         return;
     }
+#if FC2D_ABL_ICACHE_PRELOAD
+    // 消融实验：入口预取 32KB 指令缓存，检验头部是否卡在 I-cache 冷缺失。
+    AscendC::ICachePreLoad(32768);
+#endif
     SetSysWorkspace(workspace);
+    if constexpr (FusedMultiConv2d::FC2D_ABL_NULL_ENTRY) {
+        return;
+    }
 
     GM_ADDR filter1 = TensorListAt(filters, 0);
     GM_ADDR filter2 = TensorListAt(filters, 1);
