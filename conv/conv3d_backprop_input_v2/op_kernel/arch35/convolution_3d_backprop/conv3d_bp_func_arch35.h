@@ -387,7 +387,22 @@ __aicore__ inline void InitParams(Intf* self)
                                  self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
         self->ctx.noSplitClampM_ = static_cast<uint64_t>(clampHp - clampHd + 1) * (clampWp - clampWd + 1);
     }
+    // 步长 D 派生常量与 K 计算去重哨兵: 原每块重算搬移至此
+    self->ctx.strideDMulDout_ = static_cast<int64_t>(self->ctx.tiling_->dout) * self->ctx.tiling_->strideD;
+    self->ctx.strideDgtOne_ = self->ctx.tiling_->strideD > 1 ? 1 : 0;
+    self->ctx.kComputeDinIdx_ = static_cast<uint64_t>(-1);
     self->ctx.l0PingPongFlag_ = 0;
+    // Mmad 常量字段: 原每块 InitMmadParams 重写搬移至此, 该函数仅剩 m/n 更新
+    self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+    self->ctx.mmad_.unitFlag = 0;
+    self->ctx.mmad_.kDirectionAlign = 0;
+    self->ctx.mmad_.cmatrixSource = 0;
+    self->ctx.mmad_.cmatrixInitVal = 1;
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+    if constexpr (std::is_same<typename Intf::SrcAT, half>::value) {
+        self->ctx.mmad_.fixShiftVal = self->ctx.tiling_->fixedShiftVal;
+    }
+#endif
     self->ctx.a1HeadPreloaded_ = 0;
     self->ctx.b1HeadPreloaded_ = 0;
     self->ctx.xblkPreloadValid_ = 0;
@@ -686,8 +701,8 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
 {
     bool isFirstDk = (self->ctx.curDkIdx_ == 0);
     const uint32_t strideD = self->ctx.tiling_->strideD;
-    const int64_t strideDMulDout = self->ctx.tiling_->dout * strideD;
-    const bool strideDgtOne = strideD > 1;
+    const int64_t strideDMulDout = self->ctx.strideDMulDout_;
+    const bool strideDgtOne = self->ctx.strideDgtOne_ != 0;
     // 重构版 V2 K 循环(参数寄存器化+精简循环体), 不满足准入的模板走原路径
     // 支持全部 loadB2Condition 和 cType(NCDHW/NDHWC);
     // stepK 尾部切换: kIterStepKaTail==0 时整个K循环是一个尾窗, 必须从 kIdx=0 切换
@@ -910,9 +925,15 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
         // 其他方向要跳过计算，K可以不判断了
         return;
     }
+    // needComputeFlag_ 仅依赖 din 层字段(curDinIdx_/curDkIdx_ 固定 0), 同 din 的
+    // m/n 块输出完全相同, 用 din 去重守护跳过重算
+    if (self->ctx.kComputeDinIdx_ == self->ctx.curDinIdx_) {
+        return;
+    }
+    self->ctx.kComputeDinIdx_ = self->ctx.curDinIdx_;
     const uint32_t strideD = self->ctx.tiling_->strideD;
-    const int64_t strideDThreshold = self->ctx.tiling_->dout * strideD;
-    const bool strideDgtOne = strideD > 1;
+    const int64_t strideDThreshold = static_cast<int64_t>(self->ctx.strideDMulDout_);
+    const bool strideDgtOne = self->ctx.strideDgtOne_ != 0;
     const int64_t DkThreshold = self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk;
     bool isKNeedCompute = false;
     for (uint64_t curKdIdx = self->ctx.curDkIdx_; curKdIdx < DkThreshold; curKdIdx++) {

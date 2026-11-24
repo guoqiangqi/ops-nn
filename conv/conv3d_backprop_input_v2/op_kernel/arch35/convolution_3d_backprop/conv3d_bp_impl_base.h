@@ -141,6 +141,11 @@ public:
         // NO_SPLIT 钳制常量: Hp/Wp/M 仅依赖 tiling 与 hoExpand_(每核常量),
         // InitParams 算一次存此, UpdateL1ComputeInfo 每块只做钳制比较
         DEFINE_STUCT_FIELD(uint64_t, noSplitClampM_);
+        // 步长 D 派生常量: dout*strideD 与 strideD>1, 两处每块重算搬移至此
+        DEFINE_STUCT_FIELD(int64_t, strideDMulDout_);
+        DEFINE_STUCT_FIELD(uint8_t, strideDgtOne_);
+        // K 计算状态去重: needComputeFlag_ 仅依赖 din 层字段, 同 din 的 m/n 块免重算
+        DEFINE_STUCT_FIELD(uint64_t, kComputeDinIdx_);
 
         DEFINE_STUCT_FIELD(bool, enableSplitK_);
         DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);
