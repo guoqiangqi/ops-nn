@@ -62,9 +62,64 @@ _SUPPORTED_ACL_DTYPES = tuple(
 )
 
 
+def _build_scalar_type_map():
+    """torch dtype -> torch_npu DType enum (ACL code + _ACL_OFFSET).
+
+    Mirrors kATenScalarTypeToAclDataTypeTable in aclnn_common.h. The dispatcher
+    coerces a torch.dtype passed to an `int?` schema arg to its ScalarType value
+    via **index** (e.g. torch.int64 -> 4), so those values must translate to the
+    matching DType enum (e.g. 4 -> 256 + ACL_INT64 = 265) instead of being
+    mistaken for raw ACL codes (4 == ACL_INT32). Keys are resolved from the
+    running torch so the ScalarType numbering always matches. Complex dtypes are
+    deliberately left out: their ScalarType slots (9/10) collide with raw
+    ACL_INT64/ACL_UINT64, which stay reachable as raw codes; complex overrides
+    are invalid for this op anyway.
+    """
+    dtype_to_acl_code = {
+        "uint8": 5,
+        "int8": 3,
+        "int16": 6,
+        "int32": 4,
+        "int64": 9,
+        "float16": 1,
+        "float32": 0,
+        "float64": 2,
+        "bool": 12,
+        "bfloat16": 27,
+        "uint16": 7,
+        "uint32": 8,
+        "uint64": 10,
+        "float8_e5m2": 35,
+        "float8_e4m3fn": 36,
+        "float8_e8m0fnu": 37,
+    }
+    scalar_type_map = {}
+    for name, acl_code in dtype_to_acl_code.items():
+        dtype = getattr(torch, name, None)
+        if not isinstance(dtype, torch.dtype):
+            continue
+        try:
+            scalar_type_map[int(dtype)] = _ACL_OFFSET + acl_code
+        except TypeError:
+            continue
+    return scalar_type_map
+
+_SCALAR_TYPE_TO_DTYPE_ENUM = _build_scalar_type_map()
+
 def _normalize_acl_dtype(dtype_code):
-    """Accept both the DType enum code (ACL + 256) and the raw ACL code."""
+    """Accept the DType enum code (ACL + 256), raw ACL codes, and torch dtypes.
+
+    Mirrors c10_npu::GetAclDataType (and GetAclDataType in aclnn_common.h):
+    values below _ACL_OFFSET that match a torch ScalarType resolve through the
+    torch dtype table first; other small values keep the legacy raw-ACL-code
+    reading (ACL + 256). NPU private types (hifloat8=34, float8_e5m2=35, ...)
+    land on ScalarType slots torch does not expose, so the raw-ACL back door
+    keeps working for them.
+    """
     if isinstance(dtype_code, int) and dtype_code < _ACL_OFFSET:
+        mapped = _SCALAR_TYPE_TO_DTYPE_ENUM.get(dtype_code)
+        if mapped is not None:
+            return mapped
         return dtype_code + _ACL_OFFSET
     return dtype_code
 
