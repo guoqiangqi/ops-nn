@@ -187,6 +187,18 @@ __aicore__ inline bool EnableVecGroupEnlarge(Intf* self)
     return EnableVecGroupEnlarge(self->ctx.tiling_);
 }
 
+// isGroupConv 为编译期模板参数（由 ctx.isGroupConv_ = tiling->enlarge > 1 在 Compute 分发处确定）：
+// 非组卷积实例编译期返回 false，调用点 enlarge 分支整体剪枝；组卷积实例仅保留 loadB1FractalZ 运行时判断。
+template <class Intf, bool isGroupConv>
+__aicore__ inline bool EnableVecGroupEnlarge(Intf* self)
+{
+    if constexpr (isGroupConv) {
+        return self->ctx.tiling_->loadB1FractalZ == 0;
+    } else {
+        return false;
+    }
+}
+
 } // namespace Convolution3DBackpropFunc
 
 #endif
