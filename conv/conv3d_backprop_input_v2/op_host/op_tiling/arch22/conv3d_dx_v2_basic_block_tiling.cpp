@@ -494,8 +494,7 @@ bool Conv3DDXV2BasicBlockTiling::MultiCoreSplitMN(BasicBlockTilingParams& tiling
     // L1合法性兜底
     LegalProtection(tilingParams);
     if (!IsStepL1Valid(tilingParams.stepKa, tilingParams.stepKb, tilingParams)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "tiling params", "exceeds max L1 limit",
-                                              "The tiling parameters must not exceed the maximum L1 buffer size.");
+        OP_LOGE(context_, "params exceed max L1 limit size");
         return false;
     }
 
