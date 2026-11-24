@@ -153,6 +153,8 @@ struct BatchMatMulV3IterBatchBasicTilingData {
     uint32_t n = 1;
     uint32_t k = 1;
     uint32_t b = 1;
+    uint32_t sliceM = 0;      // 内轴 sliceK：1 表示 K 轴行距 strided slice
+    uint32_t srcNdStride = 1; // 内轴 sliceK：行距（存储矩阵行距）
     uint32_t iterBatchL1 = 1;
     uint32_t iterBatchL0 = 1;
     uint32_t mmadParam = 0;
