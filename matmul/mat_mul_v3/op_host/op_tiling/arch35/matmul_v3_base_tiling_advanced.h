@@ -505,6 +505,12 @@ protected:
             // 同 IterBatch：两侧必须均为 K slice 且行距一致才使能（kernel 共享单一 rowStride）
             if (aSliceK && bSliceK && aRowStrideK == bRowStrideK && aRowStrideK > 1UL) {
                 tilingData.rowStride = static_cast<uint32_t>(aRowStrideK);
+                OP_LOGI(context_, "[sliceK][basic] enable rowStride=%llu (aSlice=1 bSlice=1)",
+                        static_cast<unsigned long long>(aRowStrideK));
+            } else {
+                OP_LOGI(context_, "[sliceK][basic] fallback aSlice=%d bSlice=%d aRowStride=%llu bRowStride=%llu",
+                        static_cast<int>(aSliceK), static_cast<int>(bSliceK),
+                        static_cast<unsigned long long>(aRowStrideK), static_cast<unsigned long long>(bRowStrideK));
             }
         }
         tilingData.innerBatch = runInfo_.innerBatch;
@@ -539,6 +545,12 @@ protected:
         // 否则回退非 slice（避免单边 slice 时把一侧行距套到另一连续张量上导致错位/OOB）。
         if (aSlice && bSlice && aRowStride == bRowStride && aRowStride > 1UL) {
             iterbatchTilingBasicData.rowStride = static_cast<uint32_t>(aRowStride);
+            OP_LOGI(context_, "[sliceK][iterbatch] enable rowStride=%llu (aSlice=1 bSlice=1)",
+                    static_cast<unsigned long long>(aRowStride));
+        } else {
+            OP_LOGI(context_, "[sliceK][iterbatch] fallback aSlice=%d bSlice=%d aRowStride=%llu bRowStride=%llu",
+                    static_cast<int>(aSlice), static_cast<int>(bSlice), static_cast<unsigned long long>(aRowStride),
+                    static_cast<unsigned long long>(bRowStride));
         }
         return ge::GRAPH_SUCCESS;
     };
