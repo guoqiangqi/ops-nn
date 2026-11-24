@@ -26,6 +26,13 @@ def parse_str_to_shape_list(shape_str):
     return shape_list
 
 
+def cleanup_generated_bin_files():
+    output_pattern = re.compile(r"(?:input|golden)_t\d+\.bin")
+    for file_name in os.listdir("."):
+        if output_pattern.fullmatch(file_name):
+            os.remove(file_name)
+
+
 def gen_data_and_golden(shape_str, scale_value="2", tiling_key="1"):
     if tiling_key == "2":
         d_type = np.float16
@@ -34,11 +41,16 @@ def gen_data_and_golden(shape_str, scale_value="2", tiling_key="1"):
     else:
         d_type = np.float32
     shape_list = parse_str_to_shape_list(shape_str)
+    if not shape_list:
+        raise ValueError("No shapes found in shape string")
+    scale_value = float(scale_value)
+
+    cleanup_generated_bin_files()
     for index, shape in enumerate(shape_list):
         tmp_input = np.random.rand(*shape) * 100
         tmp_input = tmp_input.astype(d_type)
         # tmp_input[0] = np.PINF
-        tmp_golden = tmp_input.astype(np.float32) * float(scale_value)
+        tmp_golden = tmp_input.astype(np.float32) * scale_value
         tmp_input.astype(d_type).tofile(f"input_t{index}.bin")
         tmp_golden.astype(d_type).tofile(f"golden_t{index}.bin")
 
@@ -47,7 +59,5 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
     exit(0)
