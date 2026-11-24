@@ -504,14 +504,14 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
     self->ctx.inQueL1B_.EnQue(useB1Buf);
 }
 
-template <class Intf, class src1_T, bool ksCoutFullLoad>
+template <class Intf, class src1_T, bool ksCoutFullLoad, bool isGroupConv>
 __aicore__ inline void LoadToB1(Intf* self, uint64_t kIdx, uint32_t curDkIdx, bool loadFlag)
 {
     if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isB1FullLoadFlag_ && !self->ctx.isLoadB1_))) {
         return;
     }
 
-    if (EnableVecGroupEnlarge(self)) {
+    if (EnableVecGroupEnlarge<Intf, isGroupConv>(self)) {
         if ASCEND_IS_AIV_SCALAR {
             GroupTransdataWeight<Intf>(self, kIdx, curDkIdx);
         }

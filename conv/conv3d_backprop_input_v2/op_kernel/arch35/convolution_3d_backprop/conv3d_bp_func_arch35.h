@@ -56,6 +56,7 @@ struct Init {
         // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
         self->ctx.tiling_ = &(tiling);
         self->ctx.isLocalW_ = self->ctx.tiling_->enableLocalW == 1;
+        self->ctx.isGroupConv_ = self->ctx.tiling_->enlarge > 1;
         self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
@@ -186,10 +187,10 @@ struct SetBatchCoreIdx {
     static __aicore__ inline void call(Intf* self, uint32_t batchCoreIdx) { self->ctx.curBatchCoreIdx_ = batchCoreIdx; }
 };
 
-template <class Intf>
+template <class Intf, bool isGroupConv>
 static __aicore__ inline void InitFirstIterState(Intf* self)
 {
-    if (EnableVecGroupEnlarge(self)) {
+    if (EnableVecGroupEnlarge<Intf, isGroupConv>(self)) {
         // 初始化 AIV transdata 迭代器。
         self->ctx.groupIterIdx_ = 0;
     }
@@ -291,7 +292,11 @@ struct Iterate {
             self->ctx.computeBiasOnce_ = false;
         }
         if (unlikely(self->ctx.isFirstIter_)) {
-            InitFirstIterState<Intf>(self);
+            if (self->ctx.isGroupConv_) {
+                InitFirstIterState<Intf, true>(self);
+            } else {
+                InitFirstIterState<Intf, false>(self);
+            }
         } else {
             if (ProcessKernelSplitIteration<Intf>(self, hasBias)) {
                 return true;
