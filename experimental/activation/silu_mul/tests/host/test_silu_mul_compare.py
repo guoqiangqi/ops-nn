@@ -75,6 +75,16 @@ class SiluMulCompareTest(unittest.TestCase):
         self.write("bfloat16_t", "output", [1.0, -2.0, 0.5])
         self.assertEqual(self.run_compare("bfloat16_t").returncode, 0)
 
+    def test_bfloat16_small_nonzero_output_cannot_be_zeroed(self):
+        self.write("bfloat16_t", "golden", [0.0703125])
+        self.write("bfloat16_t", "output", [0.0])
+        self.assertNotEqual(self.run_compare("bfloat16_t").returncode, 0)
+
+    def test_bfloat16_one_ulp_difference_passes(self):
+        self.write("bfloat16_t", "golden", [0.0703125])
+        self.write("bfloat16_t", "output", [0.07080078125])
+        self.assertEqual(self.run_compare("bfloat16_t").returncode, 0)
+
     def test_missing_output_fails(self):
         self.write("float32", "golden", [1.0])
         self.assertNotEqual(self.run_compare("float32").returncode, 0)

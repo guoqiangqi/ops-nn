@@ -19,7 +19,7 @@ curr_dir = os.path.dirname(os.path.realpath(__file__))
 TOLERANCE = {
     "float16": (1e-3, 1e-3),
     "float32": (1e-4, 1e-4),
-    "bfloat16_t": (1e-1, 1e-1),
+    "bfloat16_t": (1e-2, 1e-3),
 }
 
 
