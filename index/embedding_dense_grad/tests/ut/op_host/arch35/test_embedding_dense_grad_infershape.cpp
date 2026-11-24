@@ -121,4 +121,4 @@ TEST_F(EmbeddingDenseGradTest, embedding_dense_grad_scalar_grad_fails)
     Runtime2TestParam param;
     param.attrs = {"num_weights", "padding_idx", "scale_grad_by_freq"};
     EXPECT_EQ(InferShapeTest(embedding_dense_grad_op, param), ge::GRAPH_FAILED);
-    }
+}
