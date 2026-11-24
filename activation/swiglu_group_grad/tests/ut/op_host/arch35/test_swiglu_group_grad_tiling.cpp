@@ -195,6 +195,15 @@ TEST_F(SwigluGroupGradTilingTest, tiling_all_optional_inputs)
     ExecuteTilingCase(testCase);
 }
 
+TEST_F(SwigluGroupGradTilingTest, tiling_regbase_path_with_weight_without_y_origin)
+{
+    TilingCase testCase;
+    testCase.gradYShape = {64, 128};
+    testCase.xShape = {64, 256};
+    testCase.hasWeight = true;
+    ExecuteTilingCase(testCase);
+}
+
 TEST_F(SwigluGroupGradTilingTest, tiling_group_index_only)
 {
     TilingCase testCase;
@@ -293,11 +302,10 @@ TEST_F(SwigluGroupGradTilingTest, tiling_rejects_mismatched_outer_numel)
     ExecuteTilingCase(testCase);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_rejects_unpaired_weight)
+TEST_F(SwigluGroupGradTilingTest, tiling_accepts_weight_without_y_origin)
 {
     TilingCase testCase;
     testCase.hasWeight = true;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteTilingCase(testCase);
 }
 
