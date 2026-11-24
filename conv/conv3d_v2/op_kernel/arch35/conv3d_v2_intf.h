@@ -85,7 +85,7 @@ struct Conv3dIntf {
                                          AscendC::IsSameType<FmapT, fp8_e4m3fn_t>::value;
     constexpr static bool c04Flag = false;
     constexpr static bool c04NDFlag = false;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202 || __NPU_ARCH__ == 3510)
     constexpr static bool weightUbTrans = false;
     constexpr static bool weight5HDFlag = ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN) &&
                                           formatWeight == ConvFormat::NCDHW;

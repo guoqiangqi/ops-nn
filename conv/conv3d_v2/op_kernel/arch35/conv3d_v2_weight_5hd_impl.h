@@ -267,11 +267,11 @@ public:
 
     __aicore__ inline bool Weight5HDVecImpl(Intf* self)
     {
-        const Ops::NN::Conv3dV2::Conv3DV2TilingDataV2* td = self->ctx.convTilingData;
-        const uint64_t numBlocks = static_cast<uint64_t>(td->batchDim) * td->doDim * td->hoDim * td->nDim *
-                                   td->groupDim;
-        uint64_t aivBlock = static_cast<uint64_t>(GetBlockIdx());
-        const bool isRealCore = aivBlock < numBlocks;
+        // taskRation=2(950 CV 1:2): GetBlockIdx 为组号x2+组内号(全局0..63), 原
+        // aivBlock < numBlocks 只覆盖前半(组0..15), 后半 AIC 收不到信号导致死锁;
+        // 全部 AIV 发 SYNC 保证每个 AIC 都能收到, 窗口完成一致性由 BARRIER 全 AIV
+        // 接力锁步保证(BARRIER 放行时本组前一 AIV 已完成本 chunk 转置)
+        const bool isRealCore = true;
         for (uint64_t chunk = 0; chunk < self->ctx.weight5hdChunkNum; ++chunk) {
             if (chunk >= 2U && isRealCore) {
                 CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE>(WEIGHT_5HD_SYNC_ID_BASE + (chunk & 1U));

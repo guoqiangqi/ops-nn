@@ -360,7 +360,8 @@ ge::graphStatus Conv3dBaseTilingV2::GetWorkspaceSize()
     // 系统 workspace 大小从接口获取（等价于 MIN_WORKSPACE_SIZE，GetUserWorkspace 会在 kernel 侧偏移掉这块）
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     workspaces[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
-    if ((opInfo_->npuArch == Ops::Base::DAV_9201 || opInfo_->npuArch == Ops::Base::DAV_9202) &&
+    if ((opInfo_->npuArch == Ops::Base::DAV_9201 || opInfo_->npuArch == Ops::Base::DAV_9202 ||
+         opInfo_->npuArch == Ops::Base::DAV_3510) &&
         tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_OPEN) {
         const gert::StorageShape* weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
         if (weightShapePtr != nullptr) {
