@@ -162,7 +162,8 @@ private:
     TBuf<QuePosition::VECCALC> chunkStatsUb_; // labelS==0 折页统计槽：m[0..MAX-1] + s[MAX..2*MAX-1]
     // labelS==0 v4 布局常量：residentUb_（@bf16 64 核 = 194,560B）当 8 槽环使用，槽宽 24,320B（8*24,320=194,560，
     // 与 v3.1 的 STREAM_CHUNK_BYTES=24,576 并存不改）；半行 = c_/2 元素、nChunks=CeilDiv(halfBytes,24,320)<=7。
-    // 交换槽：(m,s) 8B no-cache 标量写/读，64B 槽距，基址让出 reduction 平面的 4B 槽（c*32 的整数倍）。
+    // 交换槽：(m,s) 8B no-cache 标量写/读，**128B 槽距**（DCache line=128B，独占一行；G0 实测 64B 槽距会因
+    // 两核共享一行而陈旧），基址让出 reduction 平面的 4B 槽（c*32 的整数倍）。
     static constexpr int32_t V4_CHUNK_BYTES = 24320;
     static constexpr int32_t V4_SLOTS = 8;
     static constexpr int32_t V4_CHUNKS_MAX = 7;
@@ -170,7 +171,7 @@ private:
     static constexpr int32_t V4_FILL_GROUP = 2;        // chunk 填充/写回事件组粒度（组内 2 个 chunk）
     static constexpr int32_t V4_LOSS_BATCH_ROUNDS = 64; // loss 收集批长（轮）
     static constexpr int32_t V4_EXCH_BASE_FLOATS = 4;   // 交换槽基址（避开 reduction 平面 c*32 的 4B 槽）
-    static constexpr int32_t V4_EXCH_STRIDE_FLOATS = 16; // 64B 槽距
+    static constexpr int32_t V4_EXCH_STRIDE_FLOATS = 32; // 128B 槽距（=1 条 DCache line，G0 实测 64B 槽距陈旧）
     static constexpr int32_t V4_EXCH_SCRATCH = 72;       // 伙伴 (m,s) 落 chunkStats 尾部 32B（槽只用 [0,70]）
     event_t v4WbEvt2_;                                   // v4 第 3 个写回组 MTE3->MTE2 事件
     int64_t residentIssuedRowBase_ = -1; // 驻留填充状态所属行基址（-1=无；!=rowBase 表示需由 pass1 补发）
