@@ -53,11 +53,15 @@ static_assert(offsetof(InplaceAddTilingData, k) == 8, "k ABI offset changed");
 static_assert(offsetof(InplaceAddTilingData, innerSize) == 16, "innerSize ABI offset changed");
 static_assert(sizeof(InplaceAddTilingData) == 24, "Host and Kernel TilingData ABI changed");
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct PlatformResources {
     std::map<std::string, std::string> socInfos;
     std::map<std::string, std::string> aicoreSpec;
     std::map<std::string, std::string> intrinsics;
 };
+} // namespace
 
 PlatformResources MakePlatformResources()
 {
@@ -78,6 +82,9 @@ bool ConfigurePlatform(gert::TilingContext* context, PlatformResources& resource
     return true;
 }
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     InplaceAddTilingData tilingData{};
@@ -88,6 +95,7 @@ struct TilingResult {
     size_t expectedLibWorkspaceSize = 0;
     bool outputDescIsNull = false;
 };
+} // namespace
 
 TilingResult RunInplaceAddTiling(const gert::StorageShape& xShape, const gert::StorageShape& indicesShape,
                                  const gert::StorageShape& vShape, const gert::StorageShape& yShape,

@@ -30,9 +30,16 @@ static uint64_t AvailableUbBytes(uint64_t platformUbBytes)
     return platformUbBytes > PLATFORM_UB_RESERVED_BYTES ? platformUbBytes - PLATFORM_UB_RESERVED_BYTES : 0;
 }
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct CompileInfo {
 } compileInfo;
+} // namespace
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct Case {
     std::initializer_list<int64_t> gradOutput;
     std::initializer_list<int64_t> input;
@@ -48,6 +55,7 @@ struct Case {
     uint64_t cores = 8;
     uint64_t ub = 196608;
 };
+} // namespace
 
 static bool ExecuteCase(const Case& param, TilingInfo& info)
 {

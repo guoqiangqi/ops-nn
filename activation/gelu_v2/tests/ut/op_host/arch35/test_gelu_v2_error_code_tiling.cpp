@@ -58,12 +58,16 @@ private:
     error_message::ErrorManagerContext savedContext_;
 };
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct CapturedError {
     size_t count = 0;
     std::string code;
     std::vector<std::string> keys;
     std::vector<std::string> values;
 };
+} // namespace
 
 CapturedError CaptureError()
 {
