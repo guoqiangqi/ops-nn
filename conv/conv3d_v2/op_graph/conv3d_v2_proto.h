@@ -31,8 +31,7 @@ namespace ge {
 * Atlas A3 products,
 * a tensor with data type bfloat16, float16, float32, int8 and format "NCDHW" is supported. \n
 * In Ascend 950PR&950DT or Ascend 960PR&960DT products, a tensor of type bfloat16, float16, float32 or hifloat8 and
-format "NCDHW" or
-* "NDHWC" can be supported.
+format "NCDHW" or "NDHWC" can be supported.
 * @li filter: A required 5D tensor of convolution kernel. \n
 * In Atlas A2 products or
 * Atlas A3 products,
@@ -117,9 +116,8 @@ and format "NCDHW" or
 * Atlas A3 products,
 * a tensor with data type bfloat16,float32,float16 and format "NCDHW" is supported,
 * which the data is stored in [n, out_channels, out_depth, out_height, out_width]. \n
-* In Ascend 950PR&950DT or Ascend 960PR&960DT products, a tensor with data type bfloat16, float16, float32 or hifloat8
-and
-* format "NCDHW" or "NDHWC" can be supported. which the data is stored in
+* In Ascend 950PR&950DT or Ascend 960PR&960DT products, a tensor with data type bfloat16, float16, float32 or
+* hifloat8 and format "NCDHW" or "NDHWC" can be supported. which the data is stored in
 * [n, out_channels, out_depth, out_height, out_width] or [n, out_depth, out_height, out_width, out_channels].
 *\n
 *     out_depth  = (d + pad_head + pad_tail -
