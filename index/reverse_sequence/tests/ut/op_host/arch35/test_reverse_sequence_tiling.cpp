@@ -346,7 +346,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_fallback)
 
 // 960DT 官方包失败形状复现(三例): A1SBA 形态被 A1SBATiling 守卫拒绝后, 必须回退 SIMT,
 // 不得被 SBATiling 以左移错乱维度接手(修复前实测 key=70/118, tiling data 维度错乱)
-// 官方包 acpw_000019: aLenBytes=24*1=24 < UB_BLOCK_BYTES(32), 第一道守卫即拒绝
+// 官方包 acpw_000019: aLenBytes=24*1=24 < UB_BLOCK_BYTES(32), 第一道守卫即拒绝(<512B 亦拒)
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_small_alen)
 {
     gert::StorageShape shape1 = {{25, 25, 8, 34, 24}, {25, 25, 8, 34, 24}};
@@ -368,7 +368,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_rows_zero)
     ExecuteTestCase(ge::DT_COMPLEX64, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
 }
 
-// 官方包 acpw_000157: rowsByUb=1 < MIN_ROWS_DMA(12) 拒绝(SBATiling 左移后 rows=11<12 也拒, 修复前后均回退)
+// 官方包 acpw_000157: 行 496B < 512B 守卫拒绝(原 rows=1<12 亦拒), 修复前后均回退
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_min_rows)
 {
     gert::StorageShape shape1 = {{56, 5, 5, 261, 62}, {56, 5, 5, 261, 62}};
@@ -451,7 +451,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_224B_reject)
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, 0, 1, tilingKeyValue, expectTilingData, 0, true);
 }
 
-// 官方锚点 acpw_000003: BSA 行 221B 非 32B 对齐(实测退化 1.31x), 非对齐守卫拒绝回退 BSA Gather
+// 官方锚点 acpw_000003: BSA 行 221B(非对齐, 实测退化 1.31x), 256B 行字节守卫拒绝回退 Gather
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_nonalign_000003)
 {
     gert::StorageShape shape1 = {{232, 105, 221}, {232, 105, 221}};

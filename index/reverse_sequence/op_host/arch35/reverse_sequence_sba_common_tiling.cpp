@@ -81,12 +81,9 @@ bool ReverseSequenceSBACommonTiling::DoDmaTiling()
         // 行字节不足一个 block, 离散搬运碎片化
         return false;
     }
-    // 实测劣化守卫(960DT 262 例): 非 32B 对齐行 MTE 搬运低效(g17 组 2.35~2.64x 退化), 回退 SIMT
-    if (aLenBytes % UB_BLOCK_BYTES != 0) {
-        return false;
-    }
-    // 实测劣化守卫: 行 < 512B 时核内 bDim*2 次串行 VF->MTE3 往返开销主导, 带宽利用率仅 ~20%
-    // (acpw_000155 行 192B 退化 1.34x), 回退 SIMT; 段间流水落地后可下探
+    // 实测劣化守卫(960DT 262 例): 行 < 512B 时核内 bDim*2 次串行 VF->MTE3 往返开销主导,
+    // 带宽利用率仅 ~20%(acpw_000155 行 192B 退化 1.34x; 非对齐小行 g17 组退化 2.35~2.64x),
+    // 回退 SIMT; 段间流水落地后可下探。注意非对齐大行不受此限(000027 行 1092B 非对齐实测 30x 收益)
     if (aLenBytes < DMA_MIN_ALEN_BYTES) {
         return false;
     }

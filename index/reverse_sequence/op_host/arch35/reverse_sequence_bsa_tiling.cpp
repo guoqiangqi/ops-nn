@@ -267,11 +267,8 @@ bool ReverseSequenceBSATiling::DoDmaTiling()
         // 行字节不足一个 block, 离散搬运碎片化, 回退旧路径
         return false;
     }
-    // 实测劣化守卫(960DT 262 例): 非 32B 对齐行 MTE 搬运低效(000003 行 221B 退化 1.31x), 回退旧路径
-    if (aLenBytes % UB_BLOCK_BYTES != 0) {
-        return false;
-    }
-    // 实测劣化守卫: 行 < 256B 段固定开销主导, 回退 Gather(256B+ 实测持平~收益: g14_b32 0.85x/b512 0.77x)
+    // 实测劣化守卫(960DT 262 例): 行 < 256B 段固定开销主导(000003 行 221B 非 32B 对齐退化 1.31x),
+    // 回退 Gather(256B+ 实测持平~收益: g14_b32 0.85x/b512 0.77x); 大行非对齐不受此限(无数据不扩大拒绝面)
     if (aLenBytes < DMA_MIN_ALEN_BYTES) {
         return false;
     }
