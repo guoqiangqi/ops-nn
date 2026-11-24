@@ -4017,6 +4017,15 @@ static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor& inputTensor
             params.outputPadding = View2dAs3d(params.outputPadding, 0, executor);
             OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPadding alloc failed."),
                      return ACLNN_ERR_INNER_NULLPTR);
+        } else if (params.transposed && params.outputPadding != nullptr &&
+                   params.outputPadding->Size() == CONV2DINPUTDIM) {
+            // 2D场景允许4元素outputPadding [ph, ph, pw, pw](与padding 4元素[up,down,left,right]对称扩展形式一致)，
+            // 升3D须取{0, ph, pw}；若原样透传，L0侧SetOutputPaddingAttr按长度!=5判非法并静默置0，
+            // 导致output_padding语义丢失
+            FVector<int64_t> newOutputPadding = {0, (*params.outputPadding)[0], (*params.outputPadding)[2]};
+            params.outputPadding = executor->AllocIntArray(newOutputPadding.data(), newOutputPadding.size());
+            OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPadding alloc failed."),
+                     return ACLNN_ERR_INNER_NULLPTR);
         }
         auto ret = CalculateConv3DBp(inputTensor, outputTensor, params, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
