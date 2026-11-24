@@ -90,6 +90,8 @@ public:
 
     fe::PlatFormInfos* GetPlatformInfos() const;
 
+    void SetPlatformInfos(fe::PlatFormInfos* platformInfos);
+
     uint32_t coreNum_ = 0;
 
 private:
@@ -106,6 +108,7 @@ private:
     bool valid_ = false;
     int32_t deviceId_{-1};
     PlatformInfoImpl* impl_ = nullptr;
+    fe::PlatFormInfos* platformInfos_ = nullptr;
 
     ~PlatformInfo();
 };

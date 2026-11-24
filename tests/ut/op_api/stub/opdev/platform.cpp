@@ -79,7 +79,9 @@ uint32_t PlatformInfo::GetVectorCoreNum() const { return 0; }
 
 bool PlatformInfo::GetFftsPlusMode() const { return true; }
 
-fe::PlatFormInfos* PlatformInfo::GetPlatformInfos() const { return nullptr; }
+fe::PlatFormInfos* PlatformInfo::GetPlatformInfos() const { return platformInfos_; }
+
+void PlatformInfo::SetPlatformInfos(fe::PlatFormInfos* platformInfos) { platformInfos_ = platformInfos; }
 
 const PlatformInfo& GetCurrentPlatformInfo() { return *g_platformInfo; }
 
