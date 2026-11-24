@@ -65,6 +65,10 @@ function(kernel_src_copy)
     endif()
   endforeach()
 
+  if(PUBLISH_REQUESTED_OPS AND NOT PREPROCESS_ONLY)
+    stage_private_kernel_headers("${KNCPY_DST_DIR}")
+  endif()
+
   # common install
   if(NOT TARGET atvoss_src_copy)
     add_custom_target(
@@ -302,19 +306,32 @@ endfunction()
 # ##################################################################################################
 function(merge_graph_headers)
   set(oneValueArgs TARGET OUT_DIR)
-  cmake_parse_arguments(MGPROTO "" "${oneValueArgs}" "" ${ARGN})
+  cmake_parse_arguments(MGPROTO "ES_CODEGEN" "${oneValueArgs}" "" ${ARGN})
+  file(MAKE_DIRECTORY "${MGPROTO_OUT_DIR}")
   get_target_property(proto_headers ${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE_SOURCES)
   if(NOT proto_headers)
       # the filtered ci build may compile no op that owns a per-op proto header, the
       # get_target_property result is <var>-NOTFOUND then and would break the DEPENDS below
       set(proto_headers "")
   endif()
-  set(proto_headers ${proto_headers} ${CMAKE_SOURCE_DIR}/common/inc/op_graph/op_nn_proto_extend.h)
+  list(APPEND proto_headers "${CMAKE_SOURCE_DIR}/common/inc/op_graph/op_nn_proto_extend.h")
+  set(proto_filter_args "")
+  if(PUBLISH_REQUESTED_OPS AND NOT MGPROTO_ES_CODEGEN)
+    get_property(public_types GLOBAL PROPERTY OPS_NN_PUBLIC_OP_TYPES)
+    list(APPEND proto_filter_args --filter-ops)
+    foreach(type IN LISTS public_types)
+      list(APPEND proto_filter_args "--allow-op=${type}")
+    endforeach()
+  endif()
+  list(REMOVE_DUPLICATES proto_headers)
+  # Track the input list too, so narrowing a reused build directory regenerates the proto.
+  set(proto_list "${MGPROTO_OUT_DIR}/proto_inputs.cmake")
+  file(GENERATE OUTPUT "${proto_list}" CONTENT "${proto_headers}\n${proto_filter_args}\n")
   add_custom_command(OUTPUT ${MGPROTO_OUT_DIR}/ops_proto_nn.h
     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
-    ${proto_headers}
+    ${proto_headers} ${proto_filter_args}
     --output-file ${MGPROTO_OUT_DIR}/ops_proto_nn.h
-    DEPENDS ${proto_headers} ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
+    DEPENDS ${proto_headers} "${proto_list}" ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
   )
   add_custom_command(
     OUTPUT ${MGPROTO_OUT_DIR}/ops_proto_nn.cpp

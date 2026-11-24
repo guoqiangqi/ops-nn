@@ -16,4 +16,6 @@ endforeach()
 
 add_subdirectory(src/framework)
 add_subdirectory(src/op_graph/cube_utils)
-add_subdirectory(src/op_graph/fusion_pass)
+if(NOT PUBLISH_REQUESTED_OPS OR PREPROCESS_ONLY)
+    add_subdirectory(src/op_graph/fusion_pass)
+endif()

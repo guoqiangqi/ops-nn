@@ -87,12 +87,19 @@ endfunction()
 # gen es_nn for custom
 function(gen_es_nn_lib_ready_cust)
   # 合并proto.h生成ops_proto_nn.h和ops_proto_nn.cpp
-  merge_graph_headers(TARGET merge_ops_proto_${PKG_NAME}_cust OUT_DIR ${ASCEND_GRAPH_CONF_DST})
-  add_library(
-    proto_${PKG_NAME}_cust SHARED
-    ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp
-  )
-  add_dependencies(proto_${PKG_NAME}_cust merge_ops_proto_${PKG_NAME}_cust)
+  set(public_proto_target merge_ops_proto_${PKG_NAME}_cust)
+  merge_graph_headers(TARGET ${public_proto_target} OUT_DIR ${ASCEND_GRAPH_CONF_DST})
+  set(es_proto_dir "${ASCEND_GRAPH_CONF_DST}")
+  set(es_proto_target "${public_proto_target}")
+  if(PUBLISH_REQUESTED_OPS AND NOT ENABLE_OP_KERNEL)
+    # es only needs the dependency schema to generate node constructors.
+    # cust_proto still compiles the public-only translation unit below.
+    set(es_proto_dir "${ASCEND_GRAPH_CONF_DST}/es_codegen")
+    set(es_proto_target merge_ops_proto_${PKG_NAME}_cust_es)
+    merge_graph_headers(TARGET ${es_proto_target} OUT_DIR "${es_proto_dir}" ES_CODEGEN)
+  endif()
+  add_library(proto_${PKG_NAME}_cust SHARED "${es_proto_dir}/ops_proto_nn.cpp")
+  add_dependencies(proto_${PKG_NAME}_cust ${es_proto_target})
   target_link_libraries(
     proto_${PKG_NAME}_cust
     PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
@@ -110,11 +117,13 @@ function(gen_es_nn_lib_ready_cust)
       OPP_PROTO_TARGET proto_${PKG_NAME}_cust
       OUTPUT_PATH ${CMAKE_BINARY_DIR}/es_packages
     )
-    install(
-      DIRECTORY ${CMAKE_BINARY_DIR}/es_packages/include/es_${PKG_NAME}/
-      DESTINATION ${ES_INC_INSTALL_DIR}
-      OPTIONAL
-    )
+    if(NOT PUBLISH_REQUESTED_OPS)
+      install(
+        DIRECTORY ${CMAKE_BINARY_DIR}/es_packages/include/es_${PKG_NAME}/
+        DESTINATION ${ES_INC_INSTALL_DIR}
+        OPTIONAL
+      )
+    endif()
     install(
       FILES ${CMAKE_BINARY_DIR}/es_packages/lib64/libes_${PKG_NAME}.so
       DESTINATION ${ES_LIB_INSTALL_DIR}
@@ -265,6 +274,14 @@ function(gen_cust_opapi_symbol)
     PRIVATE $<$<BOOL:${BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG}>:$<BUILD_INTERFACE:opapi_math>>
     -Wl,-Bsymbolic
     )
+  if(PUBLISH_REQUESTED_OPS)
+    target_link_libraries(cust_opapi INTERFACE "-Wl,-z,defs")
+  endif()
+  get_property(private_api_map GLOBAL PROPERTY OPS_NN_PRIVATE_OPAPI_MAP)
+  if(private_api_map)
+    target_link_options(cust_opapi PRIVATE "LINKER:--version-script,${private_api_map}")
+    set_property(TARGET cust_opapi APPEND PROPERTY LINK_DEPENDS "${private_api_map}")
+  endif()
 endfunction()
 
 function(gen_cust_optiling_symbol)
@@ -292,7 +309,10 @@ endfunction()
 function(gen_cust_proto_symbol)
   # op_proto
   if(NOT TARGET ${OPHOST_NAME}_infer_obj)
-    return()
+    get_target_property(proto_headers ${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE_SOURCES)
+    if(NOT PUBLISH_REQUESTED_OPS OR (NOT proto_headers AND NOT TARGET ${GRAPH_PLUGIN_NAME}_obj))
+      return()
+    endif()
   endif()
   npu_op_library(cust_proto GRAPH)
 
