@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # coding: utf-8
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 import sys
@@ -30,20 +30,23 @@ def get_cpu_data(input_data, repeat_data, axis):
     y = torch.repeat_interleave(x, repeats, axis)
     y_grad = torch.rand(y.shape, dtype=y.dtype)
     y.backward(y_grad)
-    return y.detach().numpy().astype(ori_type), y_grad.detach().numpy().astype(ori_type), x.grad.detach().numpy().astype(ori_type)
+    return (
+        y.detach().numpy().astype(ori_type),
+        y_grad.detach().numpy().astype(ori_type),
+        x.grad.detach().numpy().astype(ori_type),
+    )
 
 
 def gen_data_and_golden(batch, repeat_dim, data_num, axis, data_type, repeat_type):
     input_shape = (batch, repeat_dim, data_num)
-    repeat_shape = (repeat_dim, )
     input_data = np.random.random(input_shape).astype(data_type)
     repeat_data = np.array([2] * repeat_dim).astype(repeat_type)
     output_data, y_grad, x_grad = get_cpu_data(input_data, repeat_data, axis)
     repeat_data = np.array([1] * repeat_dim).astype(repeat_type)
     cleanup_generated_bin_files()
-    y_grad.tofile(f"./y_grad.bin")
-    repeat_data.tofile(f"./repeats.bin")
-    x_grad.tofile(f"./x_grad.bin")
+    y_grad.tofile("./y_grad.bin")
+    repeat_data.tofile("./repeats.bin")
+    x_grad.tofile("./x_grad.bin")
 
 
 if __name__ == "__main__":
