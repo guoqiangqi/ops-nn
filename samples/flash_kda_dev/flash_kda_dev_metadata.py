@@ -12,7 +12,9 @@ __all__ = ['HEADER_TEMPLATE', 'HEADER_CHUNK_TASK_NUM', 'TEMPLATE_AUTO', 'TEMPLAT
 import os
 import tempfile
 import threading
+import weakref
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Optional
 from cannbotdsl import get_platform_info
 from cannbotdsl.aicpu import I32, I64, U32, gm_in, gm_out, aicpu_kernel, current_raw_stream
@@ -37,6 +39,16 @@ HEADER_ABI_VERSION = 1
 HEADER_STATUS = 2
 HEADER_CORE_NUM = 3
 HEADER_STAGE12_ROUND_NUM = 4
+# Persistent reserves the round-count slot for an optional task-plan offset.
+PERSISTENT_PLAN_OFFSET = HEADER_STAGE12_ROUND_NUM
+PERSISTENT_NORMAL = 0
+PERSISTENT_ONE_STATE = 1
+PERSISTENT_TWO_STATES = 2
+PERSISTENT_VALUE_SLICED = 3
+PERSISTENT_MQK = 4
+PERSISTENT_DISTRIBUTED_TAIL = 5
+PERSISTENT_WAVES = 6
+PERSISTENT_GROUP_WORDS = 5
 HEADER_BATCH = 5
 HEADER_VALUE_HEADS = 6
 HEADER_HAS_CU = 7
@@ -290,7 +302,7 @@ def _route_rounds(schedule_args, max_group, remaining_chunks):
         batch_start += batch_count
     return rounds
 
-def _route_persistent_loads(schedule_args, uniform_chunks, core_chunks, core_rows):
+def _route_persistent_loads(schedule_args, uniform_chunks, core_chunks, core_rows, core_jobs, metrics):
     task_count = schedule_args.batch * schedule_args.value_heads
     heap_base = HEADER_WORDS + MAX_AIC_CORES + CHUNK_TASK_WORDS * task_count
     if heap_base + schedule_args.batch > schedule_args.metadata_word_capacity:
@@ -316,13 +328,17 @@ def _route_persistent_loads(schedule_args, uniform_chunks, core_chunks, core_row
         if schedule_args.has_cu == 1:
             length = schedule_args.cu_seqlens[batch + 1] - schedule_args.cu_seqlens[batch]
         chunks = (length + CHUNK_SIZE - 1) // CHUNK_SIZE
+        metrics[0] = max(metrics[0], chunks)
         for head in range(schedule_args.value_heads):
+            if scheduled_batch * schedule_args.value_heads + head == schedule_args.core_num:
+                metrics[1] = chunks
             selected_core = 0
             for core in range(1, schedule_args.core_num):
                 if core_chunks[core] < core_chunks[selected_core]:
                     selected_core = core
             core_chunks[selected_core] += chunks
             core_rows[selected_core] += length
+            core_jobs[selected_core] += 1
             peak = max(peak, core_chunks[selected_core])
     return peak
 
@@ -371,7 +387,15 @@ def _estimate_warped_time(schedule_args, group_chunks, producer_cores, value_spl
         time = _route_add_cost(time, consumer_tail, 1)
     return _route_add_cost(0, time, CHUNK_SIZE)
 
-def _select_route_from_model(schedule_args, staged_peak, total_chunks, total_rows, query_rows, persistent_peak, core_rows, max_group, remaining_chunks, warped_time):
+def _continuous_mha_fits(a):
+    heads = a.value_heads
+    return (a.query_heads == heads and FOCUS_HEADS // 2 <= heads and heads <= FOCUS_HEADS
+            and FOCUS_HEADS % heads == 0 and a.core_num >= 2 * heads)
+
+
+def _select_route_from_model(schedule_args, staged_peak, total_chunks, total_rows, query_rows,
+                             persistent_peak, core_rows, max_group, remaining_chunks, warped_time,
+                             uniform_warped, persistent_ratio):
     if staged_peak < 1 or total_chunks < 1 or total_rows < 1 or (query_rows < 1) or (persistent_peak < 1):
         return TEMPLATE_STAGED
     parallel_chunks = (total_chunks - 1) // schedule_args.core_num + 1
@@ -380,7 +404,7 @@ def _select_route_from_model(schedule_args, staged_peak, total_chunks, total_row
     if parallel_chunks > 144115188075855871 or staged_peak > 144115188075855871 or persistent_peak > 144115188075855871 or (rounds > 144115188075855871) or (head_count > 144115188075855871):
         return TEMPLATE_STAGED
     base = schedule_args.layout_kind * 16
-    if warped_time >= 0 and schedule_args.route_coefficients[base + 15] > 0:
+    if uniform_warped != 0 and schedule_args.route_coefficients[base + 15] > 0:
         base += 32
     schema = schedule_args.route_coefficients[base + 13]
     if schema != 6 and schema != 7:
@@ -441,6 +465,13 @@ def _select_route_from_model(schedule_args, staged_peak, total_chunks, total_row
         if persistent < 0:
             return TEMPLATE_STAGED
         previous_rows = next_rows
+    # Preserve the device-calibrated common cost scale, adjusting for the
+    # planned graph only where it can be compared against the plain critical path.
+    normal_time = persistent
+    persistent = _route_add_cost(0, normal_time // 1000000, persistent_ratio)
+    if persistent < 0:
+        return TEMPLATE_STAGED
+    persistent += (normal_time % 1000000) * persistent_ratio // 1000000
     margin = schedule_args.route_coefficients[base + 14]
     if margin < 0 or margin >= 1000000:
         return TEMPLATE_STAGED
@@ -453,73 +484,91 @@ def _select_route_from_model(schedule_args, staged_peak, total_chunks, total_row
     warped_margin = schedule_args.route_coefficients[base + 15] - 1
     if warped_time >= 0 and warped_margin >= 0 and (warped_margin < 1000000):
         warped = warped_time
+        if (selected_template == TEMPLATE_STAGED and schedule_args.batch == 1
+                and _continuous_mha_fits(schedule_args)
+                and schedule_args.storage_length >= CHUNK_SIZE * PIPELINED_GROUP_CHUNKS):
+            # The continuous 32-chunk pipeline overlaps the legacy window drain.
+            warped = warped // 100 * 84 + warped % 100 * 84 // 100
         required_gain = selected_time // 1000000 * warped_margin
         required_gain += selected_time % 1000000 * warped_margin // 1000000
         if warped >= 0 and warped < selected_time - required_gain:
             selected_template = TEMPLATE_WARPED
     return selected_template
 
+def _warped_cost_bound(a, heads, chunks, largest_group, producers, consumers, splits):
+    base = 64 + a.layout_kind * 8
+    if a.route_coefficients[base + 7] != 9:
+        return -1
+    for i in range(7):
+        if a.route_coefficients[base + i] < 0:
+            return -1
+    rounds = (chunks - 1) // largest_group + 1
+    tasks = (heads * chunks - 1) // producers + 1
+    items = (heads * splits - 1) // consumers + 1
+    query = _route_add_cost(0, a.route_coefficients[base + 3], a.query_heads)
+    if query < 0:
+        return -1
+    producer_task = _route_add_cost(a.route_coefficients[base + 2], query // a.value_heads, 1)
+    consumer_chunk = _route_add_cost(a.route_coefficients[base + 5], a.route_coefficients[base + 6], 4 // splits)
+    producer = _route_add_cost(0, a.route_coefficients[base + 1], rounds)
+    producer = _route_add_cost(producer, producer_task, tasks)
+    consumer = _route_add_cost(0, a.route_coefficients[base + 4], rounds)
+    consumer = _route_add_cost(consumer, consumer_chunk, chunks)
+    consumer = _route_add_cost(0, consumer, items)
+    if producer < 0 or consumer < 0:
+        return -1
+    # All groups must execute on each side even with perfect overlap.
+    bound = _route_add_cost(a.route_coefficients[base], max(producer, consumer), 1)
+    return _route_add_cost(0, bound, CHUNK_SIZE)
+
+
 def _make_warped_plan(schedule_args, uniform_storage, plan):
-    if uniform_storage == 0 or schedule_args.core_num < 2 or schedule_args.core_num > MAX_AIC_CORES:
+    cores = schedule_args.core_num
+    if uniform_storage == 0 or cores < 2 or cores > MAX_AIC_CORES:
         return -1
     if schedule_args.storage_length > 2147483647:
         return -1
     if schedule_args.value_heads < 1 or schedule_args.batch > 384 // schedule_args.value_heads:
         return -1
-    if schedule_args.has_cu != 0 and schedule_args.batch != 1:
-        return -1
     heads = schedule_args.batch * schedule_args.value_heads
     chunks = (schedule_args.storage_length - 1) // CHUNK_SIZE + 1
     best_time = -1
-    for producers in range(1, schedule_args.core_num):
-        consumers = schedule_args.core_num - producers
+    # No DV configuration can provide work for more than four consumers per head.
+    min_producers = max(1, cores - 4 * heads)
+    bounds = zeros(I64, 3)
+    for producers in range(min_producers, cores):
+        consumers = cores - producers
         window_slots = schedule_args.workspace_slots // (2 * producers) * producers
         largest_group = min(chunks, window_slots // heads)
         if largest_group < 1:
             continue
-        fewest_groups = (chunks - 1) // largest_group + 1
-        balanced_group = (chunks - 1) // fewest_groups + 1
-        left = producers
-        right = heads
-        while right > 0:
-            remainder = left % right
-            left = right
-            right = remainder
-        group_multiple = producers // left
-        aligned_group = largest_group // group_multiple * group_multiple
-        half_group = min(largest_group, (chunks + 1) // 2)
-        for group_choice in range(4):
-            group = largest_group
-            valid_group = 1
-            if group_choice == 1:
-                group = balanced_group
-                if group == largest_group:
-                    valid_group = 0
-            elif group_choice == 2:
-                group = aligned_group
-                if group == largest_group or group == balanced_group:
-                    valid_group = 0
-            elif group_choice == 3:
-                group = half_group
-                if group == largest_group or group == balanced_group or group == aligned_group:
-                    valid_group = 0
-            if group < 1:
-                valid_group = 0
-            if valid_group == 1:
-                for split_choice in range(3):
+        for split_choice in range(3):
+            splits = 1 << split_choice
+            bounds[split_choice] = -1
+            if consumers <= heads * splits:
+                bounds[split_choice] = _warped_cost_bound(
+                    schedule_args, heads, chunks, largest_group, producers, consumers, splits,
+                )
+        for group in range(1, largest_group + 1):
+            for split_choice in range(3):
+                bound = bounds[split_choice]
+                if bound >= 0 and (best_time < 0 or bound < best_time):
                     splits = 1 << split_choice
-                    if consumers <= heads * splits:
-                        time = _estimate_warped_time(schedule_args, group, producers, splits)
-                        if time >= 0 and (best_time < 0 or time < best_time):
-                            best_time = time
-                            plan[0] = group
-                            plan[1] = producers
-                            plan[2] = splits
+                    time = _estimate_warped_time(schedule_args, group, producers, splits)
+                    if time >= 0 and (best_time < 0 or time < best_time):
+                        best_time = time
+                        plan[0] = group
+                        plan[1] = producers
+                        plan[2] = splits
     return best_time
 
+def _continuous_head_capacity(cores, producers, workspace_slots):
+    return min(cores - producers, workspace_slots // (2 * PIPELINED_GROUP_CHUNKS))
+
+
 def _make_continuous_warped_plan(schedule_args, plan):
-    if (schedule_args.calibration_enabled != 1 or schedule_args.core_num < 2
-            or schedule_args.core_num > MAX_AIC_CORES):
+    cores = schedule_args.core_num
+    if schedule_args.calibration_enabled != 1 or cores < 2 or cores > MAX_AIC_CORES:
         return -1
     heads = schedule_args.value_heads
     keys = schedule_args.query_heads
@@ -527,35 +576,24 @@ def _make_continuous_warped_plan(schedule_args, plan):
         return -1
     if schedule_args.storage_length < 1 or schedule_args.storage_length > 2147483647:
         return -1
-    plan[0] = PIPELINED_GROUP_CHUNKS
-    plan[1] = PIPELINED_PRODUCER_CORES
-    # Zero splits marks the extended payload; every wave describes its own heads.
-    plan[2] = 0
     base = 64 + schedule_args.layout_kind * 8
     if schedule_args.route_coefficients[base + 7] != 9:
         return -1
     for index in range(7):
         if schedule_args.route_coefficients[base + index] < 0:
             return -1
-    cores = schedule_args.core_num
-    if cores == MAX_LAUNCH_CORES:
-        producers = PIPELINED_PRODUCER_CORES
-        if (schedule_args.batch == 1 and heads > FOCUS_HEADS and heads <= 16
-                and schedule_args.storage_length <= CHUNK_SIZE * PIPELINED_WINDOW_CHUNKS):
-            producers = 16
-        plan[1] = producers
-        return _ragged_warped_plan_cost(schedule_args, base, producers, FOCUS_HEADS)
     best = -1
-    # A coalesced short wave uses one GROUP-sized workspace interval per head.
+    # Short records can coalesce into one wave with one workspace group per consumer.
     min_producers = max(1, cores - schedule_args.workspace_slots // PIPELINED_GROUP_CHUNKS)
     for producers in range(min_producers, cores):
-        consumers = cores - producers
-        capacity = min(consumers, schedule_args.workspace_slots // (2 * PIPELINED_GROUP_CHUNKS))
+        capacity = _continuous_head_capacity(cores, producers, schedule_args.workspace_slots)
         if capacity > 0:
             time = _ragged_warped_plan_cost(schedule_args, base, producers, capacity)
-            if time >= 0 and (best < 0 or time < best):
+            if time >= 0 and (best < 0 or time <= best):
                 best = time
+                plan[0] = PIPELINED_GROUP_CHUNKS
                 plan[1] = producers
+                plan[2] = 0
     return best
 
 
@@ -591,12 +629,192 @@ def _ragged_warped_plan_cost(schedule_args, base, producers, head_capacity):
             consumer = _route_add_cost(schedule_args.route_coefficients[base + 4], consumer_chunk, chunks)
             if producer < 0 or consumer < 0:
                 return -1
-            total = _route_add_cost(total, schedule_args.route_coefficients[base], 1)
+            # Independent waves release old slots, clear flags and synchronize
+            # before the following wave. Reuse the calibrated setup cost for
+            # these handoffs as well as the first wave's launch cost.
+            setup_phases = 1
+            if total > 0:
+                setup_phases = 4
+            total = _route_add_cost(total, schedule_args.route_coefficients[base], setup_phases)
+            # The first ready window and the last consume window cannot overlap.
+            windows = (chunks + PIPELINED_WINDOW_CHUNKS - 1) // PIPELINED_WINDOW_CHUNKS
             total = _route_add_cost(total, max(producer, consumer), 1)
+            total = _route_add_cost(total, min(producer, consumer) // windows, 1)
             if total < 0:
                 return -1
             head += count
     return _route_add_cost(0, total, CHUNK_SIZE)
+
+
+def _persistent_profile(batch, cores, packed, nq, nv):
+    if nq != nv:
+        return PERSISTENT_NORMAL
+    task_num = batch * nv
+    if task_num <= cores:
+        if packed == 1 and cores == 32 and nq == 12 and batch == 2:
+            return PERSISTENT_ONE_STATE
+        return PERSISTENT_NORMAL
+    # The distributed-tail image has a dedicated three-batch workspace protocol.
+    if packed == 1 and cores == 32 and nq == 12 and batch == 3:
+        return PERSISTENT_DISTRIBUTED_TAIL
+    if packed == 1 and cores == 32 and nq == 12 and batch == 7:
+        return PERSISTENT_VALUE_SLICED
+    if nq == 96 or task_num > 2 * cores:
+        return PERSISTENT_MQK
+    if nv % 2 == 0:
+        return PERSISTENT_TWO_STATES
+    if 2 * (task_num - cores) <= cores:
+        return PERSISTENT_WAVES
+    return PERSISTENT_NORMAL
+
+
+def _write_group(a, cursor, task, heads, stride, value_start, value_width):
+    a.metadata[cursor] = task
+    a.metadata[cursor + 1] = heads
+    a.metadata[cursor + 2] = stride
+    a.metadata[cursor + 3] = value_start
+    a.metadata[cursor + 4] = value_width
+
+
+def _persistent_core_cost(chunks, jobs):
+    if jobs == 1:
+        return 3180 * chunks + 18000
+    return 3300 * chunks + 24000 * jobs
+
+
+def _can_rank_persistent_profile(profile):
+    return (profile == PERSISTENT_TWO_STATES or profile == PERSISTENT_VALUE_SLICED
+            or profile == PERSISTENT_WAVES or profile == PERSISTENT_DISTRIBUTED_TAIL)
+
+
+def _choose_persistent_profile(cores, task_num, profile, plain, longest, residual, uniform_chunks, workspace_slots, cost):
+    cost[0] = plain
+    chosen = PERSISTENT_NORMAL
+    if profile == PERSISTENT_DISTRIBUTED_TAIL:
+        remaining = task_num % cores
+        if uniform_chunks != 0 and remaining > 0 and longest <= workspace_slots // remaining:
+            tail = 73000 + 4250 * longest
+            if tail < plain:
+                cost[0] = tail
+                chosen = PERSISTENT_DISTRIBUTED_TAIL
+        return chosen
+    if profile != PERSISTENT_WAVES:
+        resident = 2 if profile == PERSISTENT_TWO_STATES else 3
+        grouped = 2600 * longest * resident + 40000
+        if grouped < cost[0]:
+            cost[0] = grouped
+            chosen = profile
+    if ((profile == PERSISTENT_TWO_STATES or profile == PERSISTENT_WAVES)
+            and task_num > cores and 2 * (task_num - cores) <= cores and residual > 0):
+        waves = 73000 + 2750 * longest + 2500 * residual
+        if 2 * residual <= longest and 100 * waves < 95 * cost[0]:
+            cost[0] = waves
+            chosen = PERSISTENT_WAVES
+    return chosen
+
+
+def _select_persistent_profile(a, base, task_num, loads, profile, uniform_chunks):
+    if not _can_rank_persistent_profile(profile):
+        return profile
+    plain = 0
+    for core in range(a.core_num):
+        task = a.metadata[HEADER_WORDS + core]
+        jobs = 0
+        while task != 0:
+            jobs += 1
+            task = a.metadata[task + CHUNK_TASK_NEXT]
+        plain = max(plain, _persistent_core_cost(loads[core], jobs))
+    longest = (a.metadata[base + CHUNK_TASK_LENGTH] + CHUNK_SIZE - 1) // CHUNK_SIZE
+    residual = 0
+    if task_num > a.core_num:
+        offset = base + a.core_num * CHUNK_TASK_WORDS
+        residual = (a.metadata[offset + CHUNK_TASK_LENGTH] + CHUNK_SIZE - 1) // CHUNK_SIZE
+    cost = zeros(I64, 1)
+    return _choose_persistent_profile(a.core_num, task_num, profile, plain, longest, residual,
+                                      uniform_chunks, a.workspace_slots, cost)
+
+
+def _persistent_plan_ratio(a, loads, jobs, metrics, uniform_chunks):
+    profile = _persistent_profile(a.batch, a.core_num, a.is_packed, a.query_heads, a.value_heads)
+    if profile == PERSISTENT_DISTRIBUTED_TAIL or not _can_rank_persistent_profile(profile):
+        return 1000000
+    plain = 0
+    for core in range(a.core_num):
+        plain = max(plain, _persistent_core_cost(loads[core], jobs[core]))
+    if plain < 1:
+        return 1000000
+    cost = zeros(I64, 1)
+    _choose_persistent_profile(a.core_num, a.batch * a.value_heads, profile, plain,
+                               metrics[0], metrics[1], uniform_chunks, a.workspace_slots, cost)
+    scaled = _route_add_cost(0, cost[0], 1000000)
+    if scaled < 0:
+        return 1000000
+    return scaled // plain
+
+
+def _write_persistent_waves(a, task_base, task_num, plan):
+    a.metadata[plan] = PERSISTENT_WAVES
+    cursor = plan + 1 + 2 * (a.core_num + 1)
+    for wave in range(2):
+        offsets = plan + 1 + wave * (a.core_num + 1)
+        for core in range(a.core_num):
+            a.metadata[offsets + core] = cursor
+            if wave == 0:
+                task = task_base + core * CHUNK_TASK_WORDS
+                _write_group(a, cursor, task, 1, 1, 0, 128)
+                cursor += PERSISTENT_GROUP_WORDS
+            elif core < 2 * (task_num - a.core_num):
+                task = task_base + (a.core_num + core // 2) * CHUNK_TASK_WORDS
+                _write_group(a, cursor, task, 1, 1, core % 2 * 64, 64)
+                cursor += PERSISTENT_GROUP_WORDS
+        a.metadata[offsets + a.core_num] = cursor
+
+
+def _write_persistent_plan(a, base, task_num, profile, plan):
+    a.metadata[plan] = profile
+    offsets = plan + 1
+    cursor = offsets + a.core_num + 1
+    for core in range(a.core_num):
+        a.metadata[offsets + core] = cursor
+        if profile == PERSISTENT_MQK and (a.value_heads != 12 or a.batch * 4 > a.core_num):
+            task = a.metadata[HEADER_WORDS + core]
+            while task != 0:
+                batch = a.metadata[task + CHUNK_TASK_BATCH]
+                head = a.metadata[task + CHUNK_TASK_VALUE_HEAD]
+                heads = 1
+                stride = a.core_num
+                next_task = a.metadata[task + CHUNK_TASK_NEXT]
+                if next_task != 0 and a.metadata[next_task + CHUNK_TASK_BATCH] == batch:
+                    second = a.metadata[next_task + CHUNK_TASK_VALUE_HEAD]
+                    stride = second - head
+                    if stride > 0:
+                        heads = 2
+                        next_task = a.metadata[next_task + CHUNK_TASK_NEXT]
+                        if (next_task != 0 and a.metadata[next_task + CHUNK_TASK_BATCH] == batch
+                                and a.metadata[next_task + CHUNK_TASK_VALUE_HEAD] == second + stride):
+                            heads = 3
+                            next_task = a.metadata[next_task + CHUNK_TASK_NEXT]
+                _write_group(a, cursor, task, heads, stride, 0, 128)
+                cursor += PERSISTENT_GROUP_WORDS
+                task = next_task
+        else:
+            heads = 3
+            if profile == PERSISTENT_ONE_STATE:
+                heads = 1
+            elif profile == PERSISTENT_TWO_STATES:
+                heads = 2
+            head_index = core * heads
+            value_start = 0
+            value_width = 128
+            if profile == PERSISTENT_VALUE_SLICED and core >= (a.batch - 1) * (a.value_heads // heads):
+                slice_core = core - (a.batch - 1) * (a.value_heads // heads)
+                head_index = (a.batch - 1) * a.value_heads + slice_core // 2 * heads
+                value_start = slice_core % 2 * 64
+                value_width = 64
+            if head_index < task_num:
+                _write_group(a, cursor, base + head_index * CHUNK_TASK_WORDS, heads, 1, value_start, value_width)
+                cursor += PERSISTENT_GROUP_WORDS
+    a.metadata[offsets + a.core_num] = cursor
 
 
 @aicpu_kernel
@@ -605,6 +823,8 @@ def flash_kda_dev_metadata_kernel(a: FlashKDAMetadataArgs):
     route_core_costs = zeros(I64, MAX_AIC_CORES)
     route_lpt_costs = zeros(I64, MAX_AIC_CORES)
     route_valid_rows = zeros(I64, MAX_AIC_CORES)
+    route_jobs = zeros(I64, MAX_AIC_CORES)
+    route_persistent_metrics = zeros(I64, 2)
     if a.metadata_word_capacity < HEADER_WORDS:
         return STATUS_OK
     a.metadata[HEADER_MAGIC] = MAGIC
@@ -655,7 +875,6 @@ def flash_kda_dev_metadata_kernel(a: FlashKDAMetadataArgs):
     uniform_chunk_num = 1
     uniform_storage = 1
     first_chunk_num = 0
-    route_max_chunk_num = 0
     route_total_chunk_num = 0
     route_peak_chunk_num = 0
     route_total_rows = 0
@@ -679,8 +898,6 @@ def flash_kda_dev_metadata_kernel(a: FlashKDAMetadataArgs):
                 first_chunk_num = current_chunk_num
             elif current_chunk_num != first_chunk_num:
                 uniform_chunk_num = 0
-            if current_chunk_num > route_max_chunk_num:
-                route_max_chunk_num = current_chunk_num
             if evaluate_route == 1:
                 if current_chunk_num > 9223372036854775807 // a.value_heads:
                     evaluate_route = 0
@@ -705,34 +922,50 @@ def flash_kda_dev_metadata_kernel(a: FlashKDAMetadataArgs):
         return STATUS_OK
     warped_plan = zeros(I64, 3)
     warped_time = -1
-    if a.template_kind == TEMPLATE_AUTO or a.template_kind == TEMPLATE_WARPED:
-        warped_time = _make_warped_plan(a, uniform_storage, warped_plan)
+    ordinary_warped_time = -1
+    uniform_warped = 0
+    continuous_warped = False
+    if a.template_kind == TEMPLATE_WARPED or evaluate_route == 1:
+        ordinary_warped_time = _make_warped_plan(a, uniform_storage, warped_plan)
+        warped_time = ordinary_warped_time
+        if ordinary_warped_time >= 0:
+            uniform_warped = 1
+        continuous_plan = zeros(I64, 3)
+        continuous_cost = _make_continuous_warped_plan(a, continuous_plan)
+        if continuous_cost >= 0 and (warped_time < 0 or continuous_cost < warped_time):
+            continuous_warped = True
+            warped_time = continuous_cost
+            warped_plan[0] = continuous_plan[0]
+            warped_plan[1] = continuous_plan[1]
+            warped_plan[2] = continuous_plan[2]
     warped_group_num = warped_plan[0]
     selected_template = a.template_kind
     if selected_template == TEMPLATE_AUTO:
         selected_template = TEMPLATE_STAGED
         if evaluate_route == 1:
             for core_idx in range(0, a.core_num):
-                if route_core_costs[core_idx] > route_peak_chunk_num:
-                    route_peak_chunk_num = route_core_costs[core_idx]
-            persistent_peak = _route_persistent_loads(a, uniform_chunk_num, route_lpt_costs, route_valid_rows)
-            selected_template = _select_route_from_model(a, route_peak_chunk_num, route_total_chunk_num, route_total_rows, route_query_rows, persistent_peak, route_valid_rows, 512, remaining_chunk_num, warped_time)
-    continuous_warped = False
-    if selected_template == TEMPLATE_WARPED:
-        # Preserve the calibrated AUTO decision. Upgrade the admitted single-sequence
-        # stream; an explicit warped request can also opt in to variable-length waves.
-        stream_fits = (a.batch == 1 and route_max_chunk_num >= PIPELINED_GROUP_CHUNKS
-                       and a.value_heads <= FOCUS_HEADS and a.core_num >= 2 * a.value_heads)
-        if stream_fits or (a.template_kind == TEMPLATE_WARPED and warped_group_num < 1):
-            continuous_plan = zeros(I64, 3)
-            if _make_continuous_warped_plan(a, continuous_plan) >= 0:
-                continuous_warped = True
-                warped_plan[0] = continuous_plan[0]
-                warped_plan[1] = continuous_plan[1]
-                warped_plan[2] = continuous_plan[2]
-                warped_group_num = continuous_plan[0]
-        if warped_group_num < 1:
-            selected_template = TEMPLATE_STAGED
+                route_peak_chunk_num = max(route_peak_chunk_num, route_core_costs[core_idx])
+            persistent_peak = _route_persistent_loads(a, uniform_chunk_num, route_lpt_costs,
+                                                      route_valid_rows, route_jobs, route_persistent_metrics)
+            persistent_ratio = _persistent_plan_ratio(a, route_lpt_costs, route_jobs, route_persistent_metrics, uniform_chunk_num)
+            selected_template = _select_route_from_model(
+                a, route_peak_chunk_num, route_total_chunk_num, route_total_rows, route_query_rows,
+                persistent_peak, route_valid_rows, 512, remaining_chunk_num, warped_time,
+                uniform_warped, persistent_ratio,
+            )
+            # The continuous path shares staged's score and state rounding.
+            # Preserve the persistent selection when it wins the original
+            # comparison. A ragged stream can otherwise change output bits.
+            if selected_template == TEMPLATE_WARPED and continuous_warped:
+                ordinary_template = _select_route_from_model(
+                    a, route_peak_chunk_num, route_total_chunk_num, route_total_rows, route_query_rows,
+                    persistent_peak, route_valid_rows, 512, remaining_chunk_num, ordinary_warped_time,
+                    uniform_warped, persistent_ratio,
+                )
+                if ordinary_template == TEMPLATE_PERSISTENT:
+                    selected_template = TEMPLATE_PERSISTENT
+    if selected_template == TEMPLATE_WARPED and warped_group_num < 1:
+        selected_template = TEMPLATE_STAGED
     a.metadata[HEADER_TEMPLATE] = selected_template
     if selected_template == TEMPLATE_WARPED:
         if a.metadata_word_capacity < WARPED_WORDS:
@@ -750,9 +983,7 @@ def flash_kda_dev_metadata_kernel(a: FlashKDAMetadataArgs):
         stream_count = 0
         total_groups = 0
         per_key = a.value_heads // a.query_heads
-        head_capacity = min(a.core_num - warped_plan[1], a.workspace_slots // (2 * warped_group_num))
-        if a.core_num == MAX_LAUNCH_CORES:
-            head_capacity = FOCUS_HEADS
+        head_capacity = _continuous_head_capacity(a.core_num, warped_plan[1], a.workspace_slots)
         for batch in range(a.batch):
             storage_batch = batch
             token_start = 0
@@ -860,6 +1091,23 @@ def flash_kda_dev_metadata_kernel(a: FlashKDAMetadataArgs):
                 chunk_core_costs[selected_core] += chunk_num
                 task_cursor += CHUNK_TASK_WORDS
         a.metadata[HEADER_CHUNK_TASK_NUM] = task_num
+        profile = _persistent_profile(a.batch, a.core_num, a.is_packed, a.query_heads, a.value_heads)
+        profile = _select_persistent_profile(a, task_base, task_num, chunk_core_costs, profile, uniform_chunk_num)
+        plan = used_words + a.batch
+        if profile == PERSISTENT_WAVES:
+            end = plan + 1 + 2 * (a.core_num + 1) + (2 * task_num - a.core_num) * PERSISTENT_GROUP_WORDS
+            if end <= a.metadata_word_capacity:
+                _write_persistent_waves(a, task_base, task_num, plan)
+                a.metadata[PERSISTENT_PLAN_OFFSET] = -plan
+        elif profile == PERSISTENT_DISTRIBUTED_TAIL:
+            if plan < a.metadata_word_capacity:
+                a.metadata[plan] = PERSISTENT_DISTRIBUTED_TAIL
+                a.metadata[PERSISTENT_PLAN_OFFSET] = plan
+        elif PERSISTENT_NORMAL < profile and profile < PERSISTENT_DISTRIBUTED_TAIL:
+            end = plan + a.core_num + 2 + PERSISTENT_GROUP_WORDS * max(task_num, a.core_num)
+            if end <= a.metadata_word_capacity:
+                _write_persistent_plan(a, task_base, task_num, profile, plan)
+                a.metadata[PERSISTENT_PLAN_OFFSET] = plan
         return STATUS_OK
     batch_num_per_set = a.workspace_slots // a.value_heads
     stage12_round_num = 0
@@ -1150,6 +1398,96 @@ def _decode_round(words: list[int], start: int, end: int, *, batch: int, value_h
     _validate_ranges(stage2_core_ranges, stage2_task_prefix[-1], 'stage2_core_ranges')
     return {'stage12_round_idx': stage12_round_idx, 'active_batch_num': active_batch_num, 'batch_idx': batch_idx, 'storage_batch_idx': storage_batch_idx, 'token_start': token_start, 'valid_seq_len': valid_seq_len, 'group_num': group_num, 'chunk_start_per_group': chunk_start_per_group, 'chunk_num_per_group': chunk_num_per_group, 'stage1_task_prefix': stage1_task_prefix, 'stage1_core_ranges': stage1_core_ranges, 'dv_splits_num': dv_splits_num, 'stage2_task_prefix': stage2_task_prefix, 'stage2_core_ranges': stage2_core_ranges}
 
+def _decode_persistent_waves(words, plan, header, task_offsets):
+    cores = header['core_num']
+    begin = plan + 1 + 2 * (cores + 1)
+    if begin > len(words) or words[plan] != PERSISTENT_WAVES:
+        raise ValueError('persistent wave plan is truncated or invalid')
+    full, half = [], []
+    cursor = begin
+    for wave, records in enumerate((full, half)):
+        table = plan + 1 + wave * (cores + 1)
+        width = 128 if wave == 0 else 64
+        for core in range(cores):
+            start, end = words[table + core:table + core + 2]
+            if start != cursor or end > len(words) or end - start not in (0, PERSISTENT_GROUP_WORDS):
+                raise ValueError('persistent wave descriptor offset is invalid')
+            if start == end:
+                continue
+            task, heads, stride, col, group_width = words[start:end]
+            if (task not in task_offsets or heads != 1 or stride != 1 or group_width != width
+                    or col not in range(0, 128, width)):
+                raise ValueError('persistent wave descriptor is invalid')
+            records.append(dict(task=task, heads=heads, head_stride=stride, value_start=col,
+                                value_width=width, chunk_start=0,
+                                chunk_count=(words[task + CHUNK_TASK_LENGTH] + 63) // 64))
+            cursor = end
+        if words[table + cores] != cursor:
+            raise ValueError('persistent wave descriptor table has an invalid end')
+    full_tasks = {record['task'] for record in full}
+    half_tasks = {(record['task'], record['value_start']) for record in half}
+    remaining = {(task, col) for task in task_offsets - full_tasks for col in (0, 64)}
+    if (len(full_tasks) != cores or len(half_tasks) != len(half) or not half
+            or half_tasks != remaining):
+        raise ValueError('persistent waves must cover each state and output slice exactly once')
+    header.update(persistent_profile=PERSISTENT_WAVES, persistent_waves_by_core=[full, half])
+    return cursor
+
+
+def _decode_persistent_plan(words, plan, header, offsets, jobs):
+    if plan < len(words) and words[plan] == PERSISTENT_DISTRIBUTED_TAIL:
+        if header['core_num'] != 32 or header['batch'] != 3 or header['value_heads'] != 12:
+            raise ValueError('persistent distributed-tail resources do not match the plan')
+        header['persistent_profile'] = PERSISTENT_DISTRIBUTED_TAIL
+        return plan + 1
+    cores = header['core_num']
+    begin = plan + cores + 2
+    if begin > len(words):
+        raise ValueError('persistent core table is truncated')
+    profile = words[plan]
+    if profile not in (PERSISTENT_ONE_STATE, PERSISTENT_TWO_STATES, PERSISTENT_VALUE_SLICED, PERSISTENT_MQK):
+        raise ValueError('persistent plan has an invalid resource profile')
+    table = words[plan + 1:begin]
+    if (table[0] != begin or table[-1] > len(words)
+            or any(b < a or (b - a) % PERSISTENT_GROUP_WORDS for a, b in zip(table, table[1:]))):
+        raise ValueError('persistent task-group offsets are invalid')
+    groups = []
+    halves = set()
+    for first, end in zip(table, table[1:]):
+        core_groups = []
+        for cursor in range(first, end, PERSISTENT_GROUP_WORDS):
+            task, heads, stride, start, width = words[cursor:cursor + PERSISTENT_GROUP_WORDS]
+            if task not in offsets or heads not in (1, 2, 3) or (heads > 1 and stride <= 0):
+                raise ValueError('persistent task group is invalid')
+            if (profile == PERSISTENT_ONE_STATE and heads != 1
+                    or profile == PERSISTENT_TWO_STATES and heads != 2
+                    or profile == PERSISTENT_VALUE_SLICED and heads != 3):
+                raise ValueError('persistent group does not fit its resource profile')
+            if ((start, width) != (0, 128)
+                    and (profile != PERSISTENT_VALUE_SLICED or width != 64 or start not in (0, 64))):
+                raise ValueError('persistent value slice is invalid')
+            batch = words[task + CHUNK_TASK_BATCH]
+            first_head = words[task + CHUNK_TASK_VALUE_HEAD]
+            for i in range(heads):
+                job = (batch, first_head + i * stride)
+                if job not in jobs:
+                    raise ValueError('persistent group references a missing head')
+                for half in range(start // 64, (start + width) // 64):
+                    key = (*job, half)
+                    if key in halves:
+                        raise ValueError('persistent group duplicates an output slice')
+                    halves.add(key)
+            core_groups.append(dict(task=task, heads=heads, head_stride=stride, value_start=start, value_width=width,
+                                    chunk_start=0, chunk_count=(words[task+CHUNK_TASK_LENGTH]+63)//64))
+        if profile != PERSISTENT_MQK and len(core_groups) > 1:
+            raise ValueError('persistent fixed-residency profile allows one group per core')
+        groups.append(core_groups)
+    if len(halves) != 2 * len(jobs):
+        raise ValueError('persistent groups do not cover all output slices')
+    header.update(persistent_profile=profile, persistent_groups_by_core=groups)
+    return table[-1]
+
+
 def decode_metadata(raw: Sequence[int]) -> dict[str, object]:
     """Decode and validate metadata for tests and diagnostics."""
     words = [int(value) for value in raw]
@@ -1180,9 +1518,7 @@ def decode_metadata(raw: Sequence[int]) -> dict[str, object]:
             raise ValueError('warped stream records are truncated')
         producers = words[WARPED_PRODUCER_CORES]
         consumers = header['core_num'] - producers
-        head_capacity = min(consumers, WORKSPACE_SLOTS // (2 * PIPELINED_GROUP_CHUNKS))
-        if header['core_num'] == MAX_LAUNCH_CORES:
-            head_capacity = min(head_capacity, FOCUS_HEADS)
+        head_capacity = _continuous_head_capacity(header['core_num'], producers, WORKSPACE_SLOTS)
         if (not 1 <= producers < header['core_num']
                 or consumers > WORKSPACE_SLOTS // PIPELINED_GROUP_CHUNKS
                 or words[WARPED_GROUP_CHUNKS] != PIPELINED_GROUP_CHUNKS
@@ -1262,7 +1598,9 @@ def decode_metadata(raw: Sequence[int]) -> dict[str, object]:
         task_num = words[HEADER_CHUNK_TASK_NUM]
         task_base = HEADER_WORDS + MAX_AIC_CORES
         used_words = task_base + CHUNK_TASK_WORDS * task_num
-        if header['stage12_round_num'] != 0 or task_num != header['batch'] * header['value_heads']:
+        plan = words[PERSISTENT_PLAN_OFFSET]
+        header['stage12_round_num'] = 0
+        if task_num != header['batch'] * header['value_heads']:
             raise ValueError('chunk metadata task count does not match its shape')
         if used_words > len(words):
             raise ValueError('chunk metadata tasks are truncated')
@@ -1297,6 +1635,13 @@ def decode_metadata(raw: Sequence[int]) -> dict[str, object]:
             tasks_by_core.append(tasks)
         if len(seen_jobs) != task_num:
             raise ValueError('chunk metadata does not cover every task')
+        if plan:
+            if abs(plan) != used_words + header['batch']:
+                raise ValueError('persistent plan offset does not follow the task records')
+            if plan < 0:
+                used_words = _decode_persistent_waves(words, -plan, header, seen_offsets)
+            else:
+                used_words = _decode_persistent_plan(words, plan, header, seen_offsets, seen_jobs)
         header.update(used_words=used_words, stage12_rounds=[], chunk_task_num=task_num, chunk_tasks_by_core=tasks_by_core)
         return header
     stage12_round_num = int(header['stage12_round_num'])
@@ -1349,6 +1694,97 @@ def _get_aicpu_kernel():
             _AICPU_COMPILED = compile_aicpu_kernel(flash_kda_dev_metadata_kernel, workdir=tempfile.mkdtemp(prefix='flash_kda_metadata_'), launch_mode='interface', npu_arch='dav-3510')
         return _AICPU_COMPILED
 
+@dataclass
+class _PreparedPlan:
+    owner: object
+    version: int
+    core_num: int
+    template: object
+    header: object = None
+    ready: object = None
+    persistent_profile: int = 0
+    resolve_profile: bool = False
+
+_PREPARED_PLANS = {}
+_PREPARED_PLAN_LOCK = threading.RLock()
+
+def remember_metadata_plan(metadata, stream, core_num, requested_template, persistent_profile=0, resolve_profile=False):
+    try:
+        version = metadata._version
+    except RuntimeError:
+        # Inference tensors cannot safely cache a mutation-sensitive plan.
+        return metadata
+    known = {'persistent': TEMPLATE_PERSISTENT, 'staged': TEMPLATE_STAGED}
+    selected = known.get(requested_template)
+    header = ready = None
+    if selected is None or resolve_profile:
+        with torch.npu.device(metadata.device), torch.npu.stream(stream):
+            if torch.npu.is_current_stream_capturing():
+                return metadata
+            header = torch.empty(HEADER_WORDS, dtype=torch.int32, pin_memory=True)
+            header.copy_(metadata[:HEADER_WORDS], non_blocking=True)
+            ready = torch.npu.Event()
+            ready.record(stream)
+    key = metadata._cdata
+    def discard(reference):
+        with _PREPARED_PLAN_LOCK:
+            current = _PREPARED_PLANS.get(key)
+            if current is not None and current.owner is reference:
+                del _PREPARED_PLANS[key]
+    reference = weakref.ref(metadata, discard)
+    with _PREPARED_PLAN_LOCK:
+        _PREPARED_PLANS[key] = _PreparedPlan(reference, version, core_num, selected, header, ready, persistent_profile, resolve_profile)
+    return metadata
+
+def prepared_template(metadata, core_num):
+    with _PREPARED_PLAN_LOCK:
+        plan = _PREPARED_PLANS.get(metadata._cdata)
+        if plan is None or plan.owner() is None or plan.core_num != core_num:
+            return None
+        try:
+            version = metadata._version
+        except RuntimeError:
+            return None
+        if version != plan.version:
+            return None
+        if plan.ready is not None:
+            if not plan.ready.query():
+                return None
+            words = plan.header.tolist()
+            valid = (words[HEADER_MAGIC] == MAGIC and words[HEADER_ABI_VERSION] == ABI_VERSION
+                     and words[HEADER_STATUS] == STATUS_OK and words[HEADER_CORE_NUM] == core_num)
+            plan.template = words[HEADER_TEMPLATE] if valid else 0
+            if plan.template == TEMPLATE_PERSISTENT and plan.resolve_profile:
+                offset = words[PERSISTENT_PLAN_OFFSET]
+                if offset < 0:
+                    plan.persistent_profile = PERSISTENT_WAVES
+                elif offset == 0:
+                    plan.persistent_profile = PERSISTENT_NORMAL
+            plan.header = plan.ready = None
+        return plan.template if plan.template in (
+            TEMPLATE_STAGED, TEMPLATE_PERSISTENT, TEMPLATE_WARPED,
+        ) else None
+
+
+
+def prepared_persistent_profile(metadata, core_num):
+    ready = None
+    with _PREPARED_PLAN_LOCK:
+        plan = _PREPARED_PLANS.get(metadata._cdata)
+        if plan is not None and plan.resolve_profile and plan.core_num == core_num and plan.owner() is metadata:
+            try:
+                if metadata._version == plan.version:
+                    ready = plan.ready
+            except RuntimeError:
+                pass
+    if ready is not None and not ready.query():
+        ready.synchronize()
+    with _PREPARED_PLAN_LOCK:
+        if prepared_template(metadata, core_num) == TEMPLATE_PERSISTENT:
+            return _PREPARED_PLANS[metadata._cdata].persistent_profile
+        return 0
+
+
 def flash_kda_dev_metadata(q: torch.Tensor, v: torch.Tensor, initial_state: torch.Tensor, layout_qkv: str, cu_seqlens: Optional[torch.Tensor]=None, *, template: str='auto') -> torch.Tensor:
     """Submit metadata asynchronously; consume it on this same stream.
 
@@ -1398,6 +1834,19 @@ def flash_kda_dev_metadata(q: torch.Tensor, v: torch.Tensor, initial_state: torc
         assert cu_seqlens.device == q.device, 'all inputs must be on the same device'
     core_num = _device_block_num(q)
     metadata_capacity = metadata_capacity_upper_bound(batch, storage_length, is_packed=is_packed, value_heads=n_v)
+    profile = _persistent_profile(batch, core_num, int(is_packed), n_qk, n_v)
+    if PERSISTENT_NORMAL < profile < PERSISTENT_DISTRIBUTED_TAIL:
+        task_num = batch * n_v
+        plan = HEADER_WORDS + MAX_AIC_CORES + CHUNK_TASK_WORDS * task_num + batch
+        metadata_capacity = max(metadata_capacity, plan + core_num + 2 + PERSISTENT_GROUP_WORDS * max(task_num, core_num))
+    task_num = batch * n_v
+    if profile == PERSISTENT_DISTRIBUTED_TAIL:
+        metadata_capacity = max(metadata_capacity, HEADER_WORDS + MAX_AIC_CORES
+                                + CHUNK_TASK_WORDS * task_num + batch + 1)
+    if profile in (PERSISTENT_TWO_STATES, PERSISTENT_WAVES) and 0 < 2 * (task_num - core_num) <= core_num:
+        plan = HEADER_WORDS + MAX_AIC_CORES + CHUNK_TASK_WORDS * task_num + batch
+        metadata_capacity = max(metadata_capacity, plan + 1 + 2 * (core_num + 1)
+                                + (2 * task_num - core_num) * PERSISTENT_GROUP_WORDS)
     with torch.inference_mode(False):
         metadata = torch.empty(metadata_capacity, dtype=torch.int32, device=q.device)
     route_parameters, calibration_enabled = _get_route_parameters(q.device)
@@ -1414,8 +1863,9 @@ def flash_kda_dev_metadata(q: torch.Tensor, v: torch.Tensor, initial_state: torc
         except Exception:
             stream.synchronize()
             raise
-    from .metadata_plan import remember_metadata_plan
-    return remember_metadata_plan(metadata, stream, core_num, template)
+    resolve_profile = profile != PERSISTENT_NORMAL and template in ('auto', 'persistent')
+    return remember_metadata_plan(metadata, stream, core_num, template, persistent_profile=profile,
+                                  resolve_profile=resolve_profile)
 
 def clear_metadata_caches():
     """Wait for used streams before releasing the metadata executable."""

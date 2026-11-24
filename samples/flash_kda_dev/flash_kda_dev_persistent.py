@@ -1,11 +1,10 @@
-from .prepared_access import load_prepared_fp32_tile
 'Persistent sequence scheduling with resident FP32 recurrent state for FlashKDA inference.'
 __all__ = []
 import os
 from functools import lru_cache
 from typing import Optional, Tuple
 import cannbotdsl
-from cannbotdsl import make_layout, PIPE, MemLoc, Tensor, aot, dtypes
+from cannbotdsl import ProfileSpec, make_layout, PIPE, MemLoc, Tensor, aot, dtypes
 from cannbotdsl.buffer import Buffer
 from cannbotdsl.lang import vf
 from cannbotdsl.lang.constexpr import const_expr, range_constexpr
@@ -23,7 +22,10 @@ from cannbotdsl.ring_buffer import RingBuffer
 from cannbotdsl.tensor import reinterpret, tile_slice
 import torch
 from .flash_kda_dev_metadata import ABI_VERSION, HEADER_ABI_VERSION, HEADER_BATCH, HEADER_CHUNK_TASK_NUM, HEADER_CORE_NUM, HEADER_MAGIC, HEADER_STATUS, HEADER_TEMPLATE, HEADER_WORDS, MAGIC, MAX_AIC_CORES, STATUS_OK, TEMPLATE_PERSISTENT, CHUNK_TASK_BATCH, CHUNK_TASK_LENGTH, CHUNK_TASK_NEXT, CHUNK_TASK_STORAGE_BATCH, CHUNK_TASK_TOKEN_START, CHUNK_TASK_VALUE_HEAD, CHUNK_TASK_WORDS
-from .flash_kda_dev_metadata import WORKSPACE_SLOTS
+from .flash_kda_dev_metadata import (
+    PERSISTENT_GROUP_WORDS, PERSISTENT_MQK, PERSISTENT_ONE_STATE,
+    PERSISTENT_PLAN_OFFSET, PERSISTENT_TWO_STATES, PERSISTENT_VALUE_SLICED, PERSISTENT_WAVES, WORKSPACE_SLOTS,
+)
 os.environ.setdefault('TORCH_DEVICE_BACKEND_AUTOLOAD', '0')
 CHUNK_SIZE = 64
 HALF_CHUNK_SIZE = CHUNK_SIZE // 2
@@ -66,6 +68,28 @@ def load_sequence_tile(dst, src, tile_idx, column_idx, sequence_length, has_tail
                 mem_copy(dst[:valid_rows, None], source_tile[:valid_rows, None])
     else:
         mem_copy(dst, source_tile)
+
+@jit
+def load_prepared_fp32_tile(dst, src, tile_idx, column_idx, sequence_length, has_tail):
+    rows, cols = dst.shape
+    source = tile_slice(src, (rows, cols), (tile_idx, column_idx))
+    if const_expr(has_tail):
+        first = tile_idx * rows
+        if first + rows <= sequence_length:
+            mem_copy(dst, source)
+        else:
+            with vf(mode='simd'):
+                for offset in range(0, rows * cols, 64):
+                    mask, _ = update_mask(rows * cols - offset, elem_bits=32)
+                    zero = vdups(0.0, dtypes.float32, mask=mask)
+                    vstore(dst, offset, zero, mask)
+                vmem_bar('vst_vld')
+            if first < sequence_length:
+                valid = sequence_length - first
+                mem_copy(dst[:valid, None], source[:valid, None])
+    else:
+        mem_copy(dst, source)
+
 
 class L2NormAndActivate:
     """Exchange Q/K L2 norms, activate gate/beta, and publish recurrent operands."""
@@ -1318,7 +1342,6 @@ def persistent_tail_head_count(q, v, state_in, metadata, scale, lower_bound, cor
             and batch == tail_batch and metadata[HEADER_BATCH] == batch
             and metadata[HEADER_CHUNK_TASK_NUM] == tasks
             and q.shape[1] == 12 and v.shape[1] == 12 and v.shape[0] == 1
-            and (total == 8192 or total == 16384 or total == 32768)
             and scale >= -0.125 and scale <= 0.125 and lower_bound >= -5.0
             and metadata.shape[0] >= task_base + tasks * CHUNK_TASK_WORDS):
         # The metadata builder assigns whole heads round-robin when all
@@ -1620,3 +1643,365 @@ def run_persistent_interleaved(q, k, v, g, beta, state_in, identity, norm_exchan
         task = next_group
     cube_sync_all()
     vec_sync_all()
+
+
+@jit
+def _run_planned_group(pre, state, cube, score, identity, q, k, v, g, beta,
+                       initial, final, out, exchange, metadata, group, block, bound,
+                       value_width: int, heads: int, check_full: bool, inverse_ahead: bool):
+    task = metadata[group]
+    stride = dtypes.int64(metadata[group + 2])
+    batch = metadata[task + CHUNK_TASK_BATCH]
+    storage = metadata[task + CHUNK_TASK_STORAGE_BATCH]
+    start = metadata[task + CHUNK_TASK_TOKEN_START]
+    length = dtypes.int64(metadata[task + CHUNK_TASK_LENGTH])
+    head = dtypes.int64(metadata[task + CHUNK_TASK_VALUE_HEAD])
+    stop = start + length
+    if const_expr(value_width == SUPPORTED_HEAD_DIM):
+        values = v[storage, None, start:stop, None]
+        initial_rows = initial[batch, None, None, None]
+        final_rows = final[batch, None, None, None]
+        output = out[storage, None, start:stop, None]
+    else:
+        value_start = dtypes.int64(metadata[group + 3])
+        value_stop = value_start + value_width
+        values = v[storage, None, start:stop, value_start:value_stop]
+        initial_rows = initial[batch, None, value_start:value_stop, None]
+        final_rows = final[batch, None, value_start:value_stop, None]
+        output = out[storage, None, start:stop, value_start:value_stop]
+    group_q = q[storage, None, start:stop, None]
+    group_k = k[storage, None, start:stop, None]
+    group_g = g[storage, None, start:stop, None]
+    group_beta = beta[storage, None, start:stop, None]
+    if const_expr(check_full):
+        _run_interleaved_metadata_group(pre, state, cube, score, group_q, group_k, values, group_g, group_beta,
+                                        initial_rows, final_rows, output, identity, exchange, block, head,
+                                        stride, length, bound, True, heads=heads)
+    else:
+        run_interleaved_head_group(pre, state, cube, score, group_q, group_k, values, group_g, group_beta,
+                                   initial_rows, final_rows, output, identity, exchange, block, head, stride,
+                                   length, bound, True, value_width, heads=heads, early_gate=True,
+                                   gate_after_qk_front=True, inverse_ahead=inverse_ahead)
+
+
+@kernel(profile=ProfileSpec(name="flash_kda_dev_planned", op_type="FlashKDADev"))
+class PlannedPersistent:
+    def __init__(self, profile, wave=0):
+        self.profile = profile
+        self.wave = wave
+        self.wave_width = SUPPORTED_HEAD_DIM if wave == 0 else D_HALF
+        self.states = 1 if profile in (PERSISTENT_ONE_STATE, PERSISTENT_WAVES) else (2 if profile == PERSISTENT_TWO_STATES else 3)
+        self.split_scores = self.states == 3
+        self.qk_slots = 1 if self.split_scores else 2
+
+    def __call__(self, q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor,
+                 initial: Tensor, final: Tensor, out: Tensor, identity: Tensor,
+                 exchange: Tensor, metadata: Tensor, scale: float, bound: float):
+        if (metadata[HEADER_MAGIC] == MAGIC and metadata[HEADER_ABI_VERSION] == ABI_VERSION
+                and metadata[HEADER_STATUS] == STATUS_OK and metadata[HEADER_CORE_NUM] == get_block_num()
+                and metadata[HEADER_TEMPLATE] == TEMPLATE_PERSISTENT):
+            plan = dtypes.int64(metadata[PERSISTENT_PLAN_OFFSET])
+            if const_expr(self.profile == PERSISTENT_WAVES):
+                plan = -plan
+            if plan > 0 and metadata[plan] == self.profile:
+                block, lane = get_block_idx(), get_subblock_id()
+                pre = L2NormAndActivate(lane, fused_pack=True, interleaved=True, gate_slots=2,
+                                        qk_slots=self.qk_slots, split_scores=self.split_scores)
+                pre.scale = scale
+                state = RecurrentStateUpdate(lane, pre.ub_operand_staging, resident_heads=self.states)
+                cube = ChunkMatmul()
+                score = GateWeightedScoresAndDiagonalInverse(lane, pre, split_scores=self.split_scores)
+                packed = cube.prepare_packed64_identity_l1(identity)
+                cube.zero_fp16_l1(cube.zero_l1)
+                table = plan + 1 + self.wave * (get_block_num() + 1)
+                group = dtypes.int64(metadata[table + block])
+                end = dtypes.int64(metadata[table + 1 + block])
+                if const_expr(self.profile == PERSISTENT_MQK):
+                    while group < end:
+                        heads = metadata[group + 1]
+                        if heads == 1:
+                            _run_planned_group(pre, state, cube, score, packed, q, k, v, g, beta, initial,
+                                               final, out, exchange, metadata, group, block, bound, 128, 1, True, True)
+                        elif heads == 2:
+                            _run_planned_group(pre, state, cube, score, packed, q, k, v, g, beta, initial,
+                                               final, out, exchange, metadata, group, block, bound, 128, 2, True, True)
+                        else:
+                            _run_planned_group(pre, state, cube, score, packed, q, k, v, g, beta, initial,
+                                               final, out, exchange, metadata, group, block, bound, 128, 3, True, True)
+                        group += PERSISTENT_GROUP_WORDS
+                elif group < end:
+                    if const_expr(self.profile == PERSISTENT_WAVES):
+                        _run_planned_group(pre, state, cube, score, packed, q, k, v, g, beta, initial,
+                                           final, out, exchange, metadata, group, block, bound, self.wave_width, 1,
+                                           False, False)
+                    elif const_expr(self.profile == PERSISTENT_VALUE_SLICED):
+                        if metadata[group + 4] == 64:
+                            _run_planned_group(pre, state, cube, score, packed, q, k, v, g, beta, initial,
+                                               final, out, exchange, metadata, group, block, bound, 64, 3, False, True)
+                        else:
+                            _run_planned_group(pre, state, cube, score, packed, q, k, v, g, beta, initial,
+                                               final, out, exchange, metadata, group, block, bound, 128, 3, False, True)
+                    else:
+                        _run_planned_group(pre, state, cube, score, packed, q, k, v, g, beta, initial,
+                                           final, out, exchange, metadata, group, block, bound, 128, self.states,
+                                           self.states == 1, self.states == 1)
+                cube_sync_all()
+                vec_sync_all()
+
+
+# Distributed tail preparation and consumption.
+PLANE_ELEMENTS = CHUNK_SIZE * DIAGONAL_BLOCK_SIZE
+HALF_PLANES = D_HALF // DIAGONAL_BLOCK_SIZE
+
+
+def _tail_record(metadata, heads):
+    return HEADER_WORDS + MAX_AIC_CORES + (metadata[HEADER_CHUNK_TASK_NUM] - heads) * CHUNK_TASK_WORDS
+
+
+def _matrix_tile(workspace, slot, columns):
+    return tile_slice(workspace, (CHUNK_SIZE, columns), (slot, 0))
+
+
+def _workspace_planes(workspace, slot, columns):
+    return _matrix_tile(workspace, slot, columns).view((columns // DIAGONAL_BLOCK_SIZE, PLANE_ELEMENTS))
+
+
+def _l1_planes(tensor, columns):
+    return reinterpret(tensor, layout=make_layout((columns // DIAGONAL_BLOCK_SIZE, PLANE_ELEMENTS)),
+                       data_format='nd')
+
+
+def _store_operand(workspace, slot, source, operand, subblock):
+    local = reinterpret(source,
+                        layout=make_layout((HALF_PLANES, PLANE_ELEMENTS),
+                                           stride=(source.physical_layout.stride[0], 1)),
+                        offset=operand * PLANE_ELEMENTS * 2, data_format='nd')
+    dest = _workspace_planes(workspace, slot, SUPPORTED_HEAD_DIM)
+    mem_copy(dest[subblock * HALF_PLANES:(subblock + 1) * HALF_PLANES, None], local)
+
+
+def _store_scores(workspace, slot, source, subblock):
+    # Scores are split by rows across the two AIVs.
+    half_plane = PLANE_ELEMENTS // 2
+    local = reinterpret(source,
+                        layout=make_layout((CHUNK_SIZE // DIAGONAL_BLOCK_SIZE, half_plane),
+                                           stride=(source.physical_layout.stride[0], 1)),
+                        data_format='nd')
+    dest = _workspace_planes(workspace, slot, CHUNK_SIZE)
+    mem_copy(dest[None, subblock * half_plane:(subblock + 1) * half_plane], local)
+
+
+@kernel(profile=ProfileSpec(name='flash_kda_dev_prepare_tail', op_type='FlashKDADev'))
+class PreparePersistentTail:
+    def __init__(self, batch):
+        self.batch = batch
+
+    def __call__(self, q: Tensor, k: Tensor, v: Tensor, gate: Tensor, beta: Tensor,
+                 state_in: Tensor, exchange: Tensor, kr: Tensor, gamma: Tensor, qd: Tensor,
+                 weights: Tensor, scores: Tensor, value: Tensor, inverse: Tensor,
+                 identity: Tensor, metadata: Tensor, scale: float, lower_bound: float):
+        core_num = get_block_num()
+        heads = persistent_tail_head_count(q, v, state_in, metadata, scale, lower_bound,
+                                           core_num, self.batch, kr.shape[0] // CHUNK_SIZE)
+        if heads > 0:
+            record = _tail_record(metadata, heads)
+            block = get_block_idx()
+            if const_expr(self.batch == 4):
+                # Two producers per head own contiguous chunks. The 16-head
+                # tail crosses a sequence boundary, so read each head's record.
+                record += block // 2 * CHUNK_TASK_WORDS
+            start = metadata[record + CHUNK_TASK_TOKEN_START]
+            length = dtypes.int64(metadata[record + CHUNK_TASK_LENGTH])
+            head_start = metadata[record + CHUNK_TASK_VALUE_HEAD]
+            stop = start + length
+            chunks = (length + CHUNK_SIZE - 1) // CHUNK_SIZE
+            if const_expr(self.batch == 4):
+                first_slot = block * chunks // 2
+                last_slot = (block + 1) * chunks // 2
+                slot_step = 1
+            else:
+                first_slot, last_slot, slot_step = block, heads * chunks, core_num
+            subblock = get_subblock_id()
+            preprocessing = L2NormAndActivate(
+                subblock, fused_pack=True, interleaved=True, gate_slots=2, weight_only=True)
+            preprocessing.scale = scale
+            preprocessing.has_tail = True
+            preprocessing.sequence_length = length
+            cube = ChunkMatmul()
+            score = GateWeightedScoresAndDiagonalInverse(subblock, preprocessing)
+            gamma_ub = Buffer(MemLoc.UB, dtypes.float32, make_layout((D_HALF, 1)))
+            inv_ub = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((2, PLANE_ELEMENTS)), depth=1)
+            packed_identity = cube.prepare_packed64_identity_l1(identity)
+            cube.zero_fp16_l1(cube.zero_l1)
+            # Each core retains its existing head/slot assignment. The next slot
+            # may advance by several chunks, so use the actual slot for prefetch.
+            if first_slot < last_slot:
+                if const_expr(self.batch == 4):
+                    first_head, first_chunk = head_start, first_slot % chunks
+                else:
+                    first_head, first_chunk = head_start + first_slot % heads, first_slot // heads
+                seq_q, seq_k = q[0, first_head, start:stop, None], k[0, first_head, start:stop, None]
+                seq_v = v[0, first_head, start:stop, None]
+                seq_g, seq_beta = gate[0, first_head, start:stop, None], beta[0, first_head, start:stop, None]
+                vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
+                preprocessing.load_chunk_inputs(seq_q, seq_k, seq_v, seq_g, seq_beta,
+                    first_chunk, preprocessing.ub_v_raw, first_chunk=True)
+                active_gate = preprocessing.compute_norms_and_activations(lower_bound, exchange, block, first_chunk)
+                next_slot = first_slot + slot_step
+                if const_expr(self.batch == 4):
+                    next_head, next_chunk = head_start, next_slot % chunks
+                else:
+                    next_head, next_chunk = head_start + next_slot % heads, next_slot // heads
+                if next_slot < last_slot:
+                    preprocessing.prefetch_gate_and_beta(gate[0, next_head, start:stop, None],
+                        beta[0, next_head, start:stop, None], next_chunk)
+                score.prepare_score_operands(preprocessing, q[0, next_head, start:stop, None],
+                    k[0, next_head, start:stop, None], next_chunk, next_slot < last_slot,
+                    True, active_gate, gamma_ub)
+                cube.compute_kkt_and_qkt(score, True)
+                preprocessing.prepare_value_operands()
+            for slot in range(first_slot, last_slot, slot_step):
+                preprocessing.acquire_recurrent_operands(SUPPORTED_HEAD_DIM)
+                next_slot = slot + slot_step
+                if const_expr(self.batch == 4):
+                    next_head, next_chunk = head_start, next_slot % chunks
+                else:
+                    next_head, next_chunk = head_start + next_slot % heads, next_slot // heads
+                if next_slot < last_slot:
+                    vec_sync_notify(PIPE.V, PIPE.MTE2, 6)
+                    preprocessing.load_chunk_inputs(q[0, next_head, start:stop, None],
+                        k[0, next_head, start:stop, None], v[0, next_head, start:stop, None],
+                        gate[0, next_head, start:stop, None], beta[0, next_head, start:stop, None],
+                        next_chunk, preprocessing.ub_v_raw, first_chunk=False)
+                packet = preprocessing.ub_recurrent_operands_nz
+                _store_operand(qd, slot, packet, Q_DECAYED_OPERAND_INDEX, subblock)
+                _store_operand(kr, slot, packet, K_RESTORED_OPERAND_INDEX, subblock)
+                _store_operand(value, slot, packet, V_BETA_OPERAND_INDEX, subblock)
+                mem_copy(tile_slice(gamma, (D_HALF, 1), (slot*2+subblock, 0)), gamma_ub)
+                score.apply_beta_and_mask_kkt(preprocessing, cube)
+                score.compute_diagonal_inverse16(cube, slot-first_slot)
+                score.mask_and_publish_causal_qkt(publish=False)
+                _store_scores(scores, slot, score.ub_mqk_nz, subblock)
+                cube.compose_chunk_inverse64(packed_identity, first_chunk=slot == first_slot)
+                if next_slot < last_slot:
+                    active_gate = preprocessing.compute_norms_and_activations(lower_bound, exchange, block, next_chunk)
+                    ahead_slot = next_slot + slot_step
+                    if const_expr(self.batch == 4):
+                        ahead_head, ahead_chunk = head_start, ahead_slot % chunks
+                    else:
+                        ahead_head, ahead_chunk = head_start + ahead_slot % heads, ahead_slot // heads
+                    if ahead_slot < last_slot:
+                        preprocessing.prefetch_gate_and_beta(gate[0, ahead_head, start:stop, None],
+                            beta[0, ahead_head, start:stop, None], ahead_chunk)
+                    score.prepare_score_operands(preprocessing, q[0, ahead_head, start:stop, None],
+                        k[0, ahead_head, start:stop, None], ahead_chunk, ahead_slot < last_slot,
+                        True, active_gate, gamma_ub)
+                    cube.compute_kkt_and_qkt(score, True)
+                inv_write = inv_ub.next_write()
+                for lane in range_constexpr(2):
+                    source = reinterpret(cube.resident_inv_l1,
+                        layout=make_layout((2, PLANE_ELEMENTS)),
+                        offset=lane*2*PLANE_ELEMENTS*2, data_format='nd')
+                    mem_copy(inv_write, source, copy_options(dst_subblock=lane))
+                dest = _workspace_planes(inverse, slot, CHUNK_SIZE)
+                mem_copy(dest[subblock*2:(subblock+1)*2, None], inv_ub.next_read())
+                inv_l0a = cube.load_inverse_to_l0a(cube.resident_inv_l1)
+                cube.compute_weight(inv_l0a, preprocessing.operand_tiles[K_DECAYED_BETA_OPERAND_INDEX])
+                mem_copy(_matrix_tile(weights, slot, SUPPORTED_HEAD_DIM), cube.l0c_o)
+                if next_slot < last_slot:
+                    preprocessing.prepare_value_operands()
+            cube_sync_all()
+            vec_sync_all()
+
+
+class _TailOperands:
+    def __init__(self, value_width):
+        self.value_width = value_width
+        self.q_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
+        self.k_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
+        self.value_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, value_width)), depth=2)
+        self.inv_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=2)
+        self.mqk_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=2)
+        self.weights_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
+        self.operand_tiles = None
+
+    def load(self, slot, qd, kr, value, inverse, weights, scores, value_start, gamma, gamma_ub, subblock):
+        width = self.value_width
+        mem_copy(_l1_planes(self.q_l1.next_write(), SUPPORTED_HEAD_DIM),
+                 _workspace_planes(qd, slot, SUPPORTED_HEAD_DIM))
+        mem_copy(_l1_planes(self.k_l1.next_write(), SUPPORTED_HEAD_DIM),
+                 _workspace_planes(kr, slot, SUPPORTED_HEAD_DIM))
+        value_planes = _workspace_planes(value, slot, SUPPORTED_HEAD_DIM)
+        begin = value_start // DIAGONAL_BLOCK_SIZE
+        mem_copy(_l1_planes(self.value_l1.next_write(), width),
+                 value_planes[begin:begin + width // DIAGONAL_BLOCK_SIZE, None])
+        mem_copy(_l1_planes(self.inv_l1.next_write(), CHUNK_SIZE), _workspace_planes(inverse, slot, CHUNK_SIZE))
+        mem_copy(self.weights_l1.next_write(), _matrix_tile(weights, slot, SUPPORTED_HEAD_DIM))
+        mem_copy(_l1_planes(self.mqk_l1.next_write(), CHUNK_SIZE), _workspace_planes(scores, slot, CHUNK_SIZE))
+        gamma_column = reinterpret(gamma_ub.next_write(), layout=make_layout((D_HALF, 1)), data_format='nd')
+        mem_copy(gamma_column, tile_slice(gamma, (D_HALF, 1), (slot * 2 + subblock, 0)))
+
+    def acquire(self):
+        self.operand_tiles = [self.q_l1.next_read(), self.k_l1.next_read(), None, self.value_l1.next_read()]
+
+
+@kernel(profile=ProfileSpec(name='flash_kda_dev_consume_tail', op_type='FlashKDADev'))
+class ConsumePersistentTail:
+    def __init__(self, batch):
+        self.batch = batch
+        self.value_width = {3: 16, 4: 64, 6: 32}[batch]
+
+    def __call__(self, q: Tensor, v: Tensor, kr: Tensor, gamma: Tensor, qd: Tensor, weights: Tensor,
+                 scores: Tensor, value: Tensor, inverse: Tensor, out: Tensor,
+                 initial: Tensor, final: Tensor, metadata: Tensor, scale: float, lower_bound: float):
+        heads = persistent_tail_head_count(q, v, initial, metadata, scale, lower_bound,
+                                           get_block_num(), self.batch, kr.shape[0] // CHUNK_SIZE)
+        if heads > 0:
+            width = self.value_width
+            splits = SUPPORTED_HEAD_DIM // width
+            block = get_block_idx()
+            subblock = get_subblock_id()
+            head_slot = block // splits
+            record = _tail_record(metadata, heads)
+            if const_expr(self.batch == 4):
+                record += head_slot * CHUNK_TASK_WORDS
+            start = metadata[record + CHUNK_TASK_TOKEN_START]
+            length = dtypes.int64(metadata[record + CHUNK_TASK_LENGTH])
+            batch = metadata[record + CHUNK_TASK_BATCH]
+            chunks = (length + CHUNK_SIZE - 1) // CHUNK_SIZE
+            head = metadata[record + CHUNK_TASK_VALUE_HEAD]
+            if const_expr(self.batch == 4):
+                first_slot = head_slot * chunks
+                slot_step = 1
+            else:
+                head += head_slot
+                first_slot = head_slot
+                slot_step = heads
+            value_start = block % splits * width
+            value_stop = value_start + width
+            seq_out = out[0, head, start:start + length, value_start:value_stop]
+            operands = _TailOperands(width)
+            cube = ChunkMatmul()
+            cube.w_l1 = operands.weights_l1
+            cube.has_tail = True
+            cube.sequence_length = length
+            state = RecurrentStateUpdate(subblock)
+            state_nz = state.snapshot_buffer(width)
+            state.load(initial[batch, head, value_start:value_stop, None], width, state_nz)
+            operands.load(first_slot, qd, kr, value, inverse, weights, scores,
+                          value_start, gamma, state.gamma_ub, subblock)
+            for chunk in range(chunks):
+                if chunk + 1 < chunks:
+                    operands.load(first_slot + (chunk + 1) * slot_step, qd, kr, value, inverse,
+                                  weights, scores, value_start, gamma, state.gamma_ub, subblock)
+                operands.acquire()
+                inv_l0a = cube.load_inverse_to_l0a(operands.inv_l1.next_read())
+                cube.compute_u_pre(inv_l0a, operands.operand_tiles[V_BETA_OPERAND_INDEX], width)
+                cube.compute_w_state_and_q_state(operands, state, width)
+                cube.compute_output_and_state_delta(operands, state, operands.mqk_l1, seq_out, chunk, width)
+                state.update_recurrent_state(state_nz, width)
+                if chunk + 1 < chunks:
+                    state.publish_state_snapshot(state_nz, width)
+            state.store(final[batch, head, value_start:value_stop, None], width)
+            cube_sync_all()
+            vec_sync_all()

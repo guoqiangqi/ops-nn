@@ -26,6 +26,14 @@ The unified Torch operator is `cannbotdsl_dev_flash_kda::flash_kda_dev`.
 The staged and persistent namespaces also register `flash_kda_dev` and share
 the same compiled entry. Select the desired route when producing metadata.
 
+## Source layout
+
+The public entry validates the prepared inputs and launches the selected
+template. Metadata owns the task plan and its host cache. The persistent,
+staged and warped files own their respective execution paths. Persistent
+resource profiles and the distributed tail share the persistent module.
+The legacy import modules forward to these implementations.
+
 ## TND with KDA Prolog
 
 Call KDA Prolog with `chunk_size=64` and pass its outputs to `flash_kda_dev`.
