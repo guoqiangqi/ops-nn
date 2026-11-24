@@ -113,167 +113,161 @@ __aicore__ inline uint32_t CalcScaleL1Size(Intf* self)
             totalScaleSize += scaleSize;
         }
     }
+#endif
+    return totalScaleSize;
+}
+
+template <class Intf>
+__aicore__ inline void InitScaleTque(Intf* self)
+{
+    uint32_t scaleSize = CalcScaleBufSize<Intf>(self);
+    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            self->ctx.pipe_.InitBuffer(self->ctx.scale0L1Que_, 1, scaleSize);
+        }
+    }
+#ifdef DTYPE_Y1
+    using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
+    if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.hasSecondOutput_) {
+            if (self->ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                self->ctx.pipe_.InitBuffer(self->ctx.scale1L1Que_, 1, scaleSize);
+            }
+        }
+    }
+#endif
+}
+
+template <class Intf>
+__aicore__ inline void InitScaleL1Tque(Intf* self, uint32_t scaleOffset)
+{
+    uint32_t scaleSize = CalcScaleBufSize<Intf>(self);
+    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            self->ctx.pipe_.InitBuffer(self->ctx.scale0L1Que_, Std::make_tuple(scaleOffset, scaleSize));
+            scaleOffset += scaleSize;
+        }
+    }
+#ifdef DTYPE_Y1
+    using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
+    if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.hasSecondOutput_ &&
+            self->ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            self->ctx.pipe_.InitBuffer(self->ctx.scale1L1Que_, Std::make_tuple(scaleOffset, scaleSize));
+        }
+    }
+#endif
+}
+
+template <class Intf>
+__aicore__ inline void InitL0TBuf(Intf* self)
+{
+    if (self->ctx.tiling_->cl0Pbuffer > 1) {
+        uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, l0cSize);
+    } else {
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
+    }
+    self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
+    self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
+}
+
+// UB→L1B 场景须严格保持原始 InitBuffer 调用顺序（b1UbPing/Pong 先于 AIC 侧分配），
+// 否则 AIV/AIC 两侧 B1 地址错位引发精度问题
+template <class Intf>
+__aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32_t aMatrixByteSize,
+                                          uint32_t bMatrixByteSize)
+{
+    self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
+    }
+    if ASCEND_IS_AIC_SCALAR {
+        self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+        InitL0TBuf<Intf>(self);
+        if (unlikely(hasBias)) {
+            InitBiasTque(self);
+        }
+        InitScaleTque(self);
+    }
+}
+
+// 普通场景（GM→L1B 直载）bank 分离布局，偏移 ONE_BLK_SIZE 对齐：
+//   bank0: A1-ping | B1-ping | bias | scale0/scale1；bank1: A1-pong | B1-pong
+//   bias/scale 溢出 bank0 时 pong 区顺延
+template <class Intf>
+__aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uint32_t aMatrixByteSize,
+                                             uint32_t bMatrixByteSize)
+{
+    bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
+    bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
+    constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
+    uint32_t aAligned = AlignUp(aMatrixByteSize, ONE_BLK_SIZE);
+    uint32_t bAligned = AlignUp(bMatrixByteSize, ONE_BLK_SIZE);
+    uint32_t biasSize = hasBias ? CalcBiasL1Size<Intf>(self) : 0;
+    uint32_t scaleSize = CalcScaleL1Size<Intf>(self);
+
+    uint32_t l1A1PingOffset = 0;
+    uint32_t l1B1PingOffset = aAligned;
+    uint32_t l1BiasOffset = l1B1PingOffset + bAligned;
+    uint32_t l1ScaleOffset = l1BiasOffset + biasSize;
+    uint32_t l1PongOffset = halfL1Size;
+    if (l1ScaleOffset + scaleSize > l1PongOffset) {
+        l1PongOffset = l1ScaleOffset + scaleSize;
+    }
+#ifdef __CCE_KT_TEST__
+    if (a1DoubleBuf || b1DoubleBuf) {
+        uint32_t pongEnd = l1PongOffset + (a1DoubleBuf ? aAligned : 0) + (b1DoubleBuf ? bAligned : 0);
+        ascendc_assert((pongEnd <= TOTAL_L1_SIZE), "bank-separated l1 layout exceeds limit");
+    } else {
+        ascendc_assert((l1ScaleOffset + scaleSize <= TOTAL_L1_SIZE), "bank-separated l1 layout exceeds limit");
+    }
+#endif
+
+    if ASCEND_IS_AIC_SCALAR {
+        if (unlikely(hasBias)) {
+            self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, Std::make_tuple(l1BiasOffset, biasSize));
+            self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
+        }
+        InitScaleL1Tque<Intf>(self, l1ScaleOffset);
+        if (a1DoubleBuf) {
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1A1PingOffset, aMatrixByteSize),
+                                       Std::make_tuple(l1PongOffset, aMatrixByteSize));
+        } else {
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1A1PingOffset, aMatrixByteSize));
+        }
+        if (b1DoubleBuf) {
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, Std::make_tuple(l1B1PingOffset, bMatrixByteSize),
+                                       Std::make_tuple(l1PongOffset + (a1DoubleBuf ? aAligned : 0), bMatrixByteSize));
+        } else {
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, Std::make_tuple(l1B1PingOffset, bMatrixByteSize));
+        }
+        InitL0TBuf<Intf>(self);
+    }
+}
+
+template <class Intf>
+__aicore__ inline void InitTque(Intf* self, const bool hasBias)
+{
+    uint32_t bMatrixByteSize = 0;
+    uint32_t aMatrixByteSize = 0;
+    CalcMatrixByteSize(self, aMatrixByteSize, bMatrixByteSize);
+#ifdef __CCE_KT_TEST__
+    uint32_t usedBufferSize = aMatrixByteSize * self->ctx.tiling_->al1Pbuffer +
+                              bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
+    ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
+#endif
+
+    // 路由须与 B1 搬运路径一致：fractal_z 直搬（loadB1FractalZ==1）走 inQueL1B_，不能进 b1UbPing 路径
     if (unlikely(self->ctx.vecGroupEnlarge_) || Intf::conv3dConfig.enableC04Flag) {
-        // V2 B1 直连窗口事件改为 V2 路径内惰性分配(见 ComputeForKIterV2): 本 Init 被
-        // conv3d_transpose_v2 等共享, 事件池按方向深度有限, 共享分配挤占其他算子的
-        // 事件配额(TransposeV2 fp32 精度回归根因)
-#endif
-        return totalScaleSize;
+        InitTqueForUbToL1B<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
+    } else {
+        InitTqueBankSeparated<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
     }
 
-    template <class Intf>
-    __aicore__ inline void InitScaleTque(Intf * self)
-    {
-        uint32_t scaleSize = CalcScaleBufSize<Intf>(self);
-        if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                self->ctx.pipe_.InitBuffer(self->ctx.scale0L1Que_, 1, scaleSize);
-            }
-        }
-#ifdef DTYPE_Y1
-        using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
-        if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (self->ctx.hasSecondOutput_) {
-                if (self->ctx.tiling_->quantMode1 ==
-                    static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                    self->ctx.pipe_.InitBuffer(self->ctx.scale1L1Que_, 1, scaleSize);
-                }
-            }
-        }
-#endif
-    }
-
-    template <class Intf>
-    __aicore__ inline void InitScaleL1Tque(Intf * self, uint32_t scaleOffset)
-    {
-        uint32_t scaleSize = CalcScaleBufSize<Intf>(self);
-        if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                self->ctx.pipe_.InitBuffer(self->ctx.scale0L1Que_, Std::make_tuple(scaleOffset, scaleSize));
-                scaleOffset += scaleSize;
-            }
-        }
-#ifdef DTYPE_Y1
-        using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
-        if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (self->ctx.hasSecondOutput_ &&
-                self->ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                self->ctx.pipe_.InitBuffer(self->ctx.scale1L1Que_, Std::make_tuple(scaleOffset, scaleSize));
-            }
-        }
-#endif
-    }
-
-    template <class Intf>
-    __aicore__ inline void InitL0TBuf(Intf * self)
-    {
-        if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, l0cSize);
-        } else {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
-        }
-        self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
-        self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-    }
-
-    // UB→L1B 场景须严格保持原始 InitBuffer 调用顺序（b1UbPing/Pong 先于 AIC 侧分配），
-    // 否则 AIV/AIC 两侧 B1 地址错位引发精度问题
-    template <class Intf>
-    __aicore__ inline void InitTqueForUbToL1B(Intf * self, const bool hasBias, uint32_t aMatrixByteSize,
-                                              uint32_t bMatrixByteSize)
-    {
-        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
-        if (self->ctx.tiling_->bl1Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
-        }
-        if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
-            InitL0TBuf<Intf>(self);
-            if (unlikely(hasBias)) {
-                InitBiasTque(self);
-            }
-            InitScaleTque(self);
-        }
-    }
-
-    // 普通场景（GM→L1B 直载）bank 分离布局，偏移 ONE_BLK_SIZE 对齐：
-    //   bank0: A1-ping | B1-ping | bias | scale0/scale1；bank1: A1-pong | B1-pong
-    //   bias/scale 溢出 bank0 时 pong 区顺延
-    template <class Intf>
-    __aicore__ inline void InitTqueBankSeparated(Intf * self, const bool hasBias, uint32_t aMatrixByteSize,
-                                                 uint32_t bMatrixByteSize)
-    {
-        bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
-        bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
-        constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
-        uint32_t aAligned = AlignUp(aMatrixByteSize, ONE_BLK_SIZE);
-        uint32_t bAligned = AlignUp(bMatrixByteSize, ONE_BLK_SIZE);
-        uint32_t biasSize = hasBias ? CalcBiasL1Size<Intf>(self) : 0;
-        uint32_t scaleSize = CalcScaleL1Size<Intf>(self);
-
-        uint32_t l1A1PingOffset = 0;
-        uint32_t l1B1PingOffset = aAligned;
-        uint32_t l1BiasOffset = l1B1PingOffset + bAligned;
-        uint32_t l1ScaleOffset = l1BiasOffset + biasSize;
-        uint32_t l1PongOffset = halfL1Size;
-        if (l1ScaleOffset + scaleSize > l1PongOffset) {
-            l1PongOffset = l1ScaleOffset + scaleSize;
-        }
-#ifdef __CCE_KT_TEST__
-        if (a1DoubleBuf || b1DoubleBuf) {
-            uint32_t pongEnd = l1PongOffset + (a1DoubleBuf ? aAligned : 0) + (b1DoubleBuf ? bAligned : 0);
-            ascendc_assert((pongEnd <= TOTAL_L1_SIZE), "bank-separated l1 layout exceeds limit");
-        } else {
-            ascendc_assert((l1ScaleOffset + scaleSize <= TOTAL_L1_SIZE), "bank-separated l1 layout exceeds limit");
-        }
-#endif
-
-        if ASCEND_IS_AIC_SCALAR {
-            if (unlikely(hasBias)) {
-                self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, Std::make_tuple(l1BiasOffset, biasSize));
-                self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
-            }
-            InitScaleL1Tque<Intf>(self, l1ScaleOffset);
-            if (a1DoubleBuf) {
-                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1A1PingOffset, aMatrixByteSize),
-                                           Std::make_tuple(l1PongOffset, aMatrixByteSize));
-            } else {
-                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1A1PingOffset, aMatrixByteSize));
-            }
-            if (b1DoubleBuf) {
-                self->ctx.pipe_.InitBuffer(
-                    self->ctx.inQueL1B_, Std::make_tuple(l1B1PingOffset, bMatrixByteSize),
-                    Std::make_tuple(l1PongOffset + (a1DoubleBuf ? aAligned : 0), bMatrixByteSize));
-            } else {
-                self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, Std::make_tuple(l1B1PingOffset, bMatrixByteSize));
-            }
-            InitL0TBuf<Intf>(self);
-        }
-    }
-
-    template <class Intf>
-    __aicore__ inline void InitTque(Intf * self, const bool hasBias)
-    {
-        uint32_t bMatrixByteSize = 0;
-        uint32_t aMatrixByteSize = 0;
-        CalcMatrixByteSize(self, aMatrixByteSize, bMatrixByteSize);
-#ifdef __CCE_KT_TEST__
-        uint32_t usedBufferSize = aMatrixByteSize * self->ctx.tiling_->al1Pbuffer +
-                                  bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
-        ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
-#endif
-
-        // 路由须与 B1 搬运路径一致：fractal_z 直搬（loadB1FractalZ==1）走 inQueL1B_，不能进 b1UbPing 路径
-        if (EnableVecGroupEnlarge(self) || Intf::conv3dConfig.enableC04Flag) {
-            InitTqueForUbToL1B<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
-        } else {
-            InitTqueBankSeparated<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
-        }
-
-        InitUbByteSize(self);
-    }
+    InitUbByteSize(self);
+}
 
 } // namespace Convolution3DBackpropFunc
 
