@@ -179,6 +179,7 @@ ge::graphStatus Conv3DBackpropFilterV2DLoadTiling::DoOpTiling()
     // SetAttrTiling 只覆盖 stride/pad/dilation/realGroup）；singleCoreCin/Ho/Cout 为
     // DoLibApiTiling 派生量（baseN/hkwk/C0 与 singleCoreK/wo）
     tilingData_.dwTiling.hf32Flag = runInfo_.hf32Flag; // 支持场景恒 1（cube_math_type==3）
+    // preAllocFlag 由基类 GetShapeAttrsInfo 按 IsSocVersion960 统一置位（覆盖全部 arch35 模板），本类不重复写
     return ge::GRAPH_SUCCESS;
 }
 

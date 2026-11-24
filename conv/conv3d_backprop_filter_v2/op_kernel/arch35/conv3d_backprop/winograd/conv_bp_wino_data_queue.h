@@ -83,7 +83,7 @@ __aicore__ inline void CopyK0UB2GM(const CopyK0Params& p, const AscendC::LocalTe
 
 template <typename T>
 __aicore__ inline void CopyK0GM2L1(const CopyK0Params& p, const AscendC::GlobalTensor<T>& gm,
-                                   const AscendC::LocalTensor<T>& l1, const Shape<T>& shape)
+                                   const AscendC::LocalTensor<T>& l1, const Shape<T>& shape, bool enablePreRead)
 {
     uint64_t gmOffset = shape.GetOffset(p.batchIdx, p.k1Idx, p.c1Idx);
 
@@ -93,7 +93,14 @@ __aicore__ inline void CopyK0GM2L1(const CopyK0Params& p, const AscendC::GlobalT
     params.srcGap = shape.k0 - params.blockLen;
     params.dstGap = 0;
 
+    // A6(9201/9202) GM→L1 MTE2 PreAllocation：4 参重载仅 A6 有函数体（非 A6 平台编译通过但
+    // 函数体为空、搬运不发生，不可裸调），非 A6 编译期回退 3 参；与 LoadL1 的
+    // Wait<MTE1_MTE2>→Set<MTE2_MTE1> 半区背压链兼容（ASW/DLoad 同构）
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    AscendC::DataCopy(l1, gm[gmOffset], params, enablePreRead);
+#else
     AscendC::DataCopy(l1, gm[gmOffset], params);
+#endif
 }
 
 template <typename T>

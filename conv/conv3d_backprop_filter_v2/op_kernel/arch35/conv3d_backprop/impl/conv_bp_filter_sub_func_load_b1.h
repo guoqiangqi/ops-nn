@@ -96,7 +96,8 @@ static __aicore__ inline void LoadToB1Dn2Nz(Intf* self, const uint32_t hiCopyLen
         dn2NzParams.dstNzMatrixStride = ShiftCeilChannelSize<Intf>(dn2NzParams.dValue, self->ctx.tiling_->k0) *
                                         dn2NzParams.nValue * self->ctx.tiling_->k0;
 
-        DataCopy(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], dn2NzParams);
+        DataCopyGm2L1PreAlloc(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], dn2NzParams,
+                              self->ctx.tiling_->preAllocFlag != 0);
     } else { // 切分出来的singleshapedi=1才可以，否则需要通过多条ND2NZ指令进行拼接
         Dn2NzParams dn2NzParams;
         dn2NzParams.dnNum = hiCopyLen;
@@ -110,7 +111,8 @@ static __aicore__ inline void LoadToB1Dn2Nz(Intf* self, const uint32_t hiCopyLen
         dn2NzParams.dstNzNStride = 1;
         dn2NzParams.dstNzMatrixStride = dn2NzParams.nValue * self->ctx.tiling_->k0;
 
-        DataCopy(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], dn2NzParams);
+        DataCopyGm2L1PreAlloc(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], dn2NzParams,
+                              self->ctx.tiling_->preAllocFlag != 0);
     }
 }
 
@@ -133,7 +135,8 @@ static __aicore__ inline void LoadToB1Nd2Nz(Intf* self, const uint32_t hiCopyLen
         nd2NzParams.dstNzMatrixStride = ShiftCeilChannelSize<Intf>(nd2NzParams.dValue, self->ctx.tiling_->k0) *
                                         nd2NzParams.nValue * self->ctx.tiling_->k0;
 
-        DataCopy(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], nd2NzParams);
+        DataCopyGm2L1PreAlloc(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], nd2NzParams,
+                              self->ctx.tiling_->preAllocFlag != 0);
     } else {
         Nd2NzParams nd2NzParams;
         nd2NzParams.ndNum = hiCopyLen;
@@ -147,7 +150,8 @@ static __aicore__ inline void LoadToB1Nd2Nz(Intf* self, const uint32_t hiCopyLen
         nd2NzParams.dstNzNStride = 1;
         nd2NzParams.dstNzMatrixStride = nd2NzParams.nValue * self->ctx.tiling_->k0;
 
-        DataCopy(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], nd2NzParams);
+        DataCopyGm2L1PreAlloc(useB1Buf, self->ctx.fmapGlobal_[out2B1SrcAddrOffset], nd2NzParams,
+                              self->ctx.tiling_->preAllocFlag != 0);
     }
 }
 
@@ -223,7 +227,8 @@ static __aicore__ inline void LoadToB1Dn2NzSplitKernelHW(Intf* self, const uint3
 
     uint32_t dstAddrOffset = 0;
     for (uint32_t i = 0; i < hiCopyLen; ++i) {
-        DataCopy(useB1Buf[dstAddrOffset], self->ctx.fmapGlobal_[out2B1SrcAddrOffset], dn2NzParams);
+        DataCopyGm2L1PreAlloc(useB1Buf[dstAddrOffset], self->ctx.fmapGlobal_[out2B1SrcAddrOffset], dn2NzParams,
+                              self->ctx.tiling_->preAllocFlag != 0);
 
         out2B1SrcAddrOffset += static_cast<uint64_t>(self->ctx.tiling_->wi) * self->ctx.tiling_->strideH;
         dstAddrOffset += self->ctx.load3d_.l1W * self->ctx.tiling_->k0;
@@ -249,7 +254,8 @@ static __aicore__ inline void LoadToB1Nd2NzSplitKernelHW(Intf* self, const uint3
     InitZeroValue(self, useB1Buf);
     uint32_t dstAddrOffset = 0;
     for (uint32_t i = 0; i < hiCopyLen; ++i) {
-        DataCopy(useB1Buf[dstAddrOffset], self->ctx.fmapGlobal_[out2B1SrcAddrOffset], nd2NzParams);
+        DataCopyGm2L1PreAlloc(useB1Buf[dstAddrOffset], self->ctx.fmapGlobal_[out2B1SrcAddrOffset], nd2NzParams,
+                              self->ctx.tiling_->preAllocFlag != 0);
         dstAddrOffset += self->ctx.load3d_.l1W * self->ctx.tiling_->k0;
         out2B1SrcAddrOffset += static_cast<uint64_t>(self->ctx.tiling_->wi) * self->ctx.tiling_->strideH *
                                self->ctx.tiling_->cin;

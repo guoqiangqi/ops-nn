@@ -234,7 +234,8 @@ static __aicore__ inline void LoadToA1Dn2NzBaseUseMEqualOne(Intf* self, const Ou
     uint64_t out2A1SrcAddrOffset = params.out2A1SrcAddr + kaStepIdx * self->ctx.kal1_;
 
     if (calCount > 0) {
-        DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], calCount);
+        DataCopyGm2L1PreAlloc(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], calCount,
+                              self->ctx.tiling_->preAllocFlag != 0);
     }
     if (tailCount > 0) {
         Dn2NzParams dn2NzParams;
@@ -247,7 +248,8 @@ static __aicore__ inline void LoadToA1Dn2NzBaseUseMEqualOne(Intf* self, const Ou
         dn2NzParams.dstNzNStride = 1;
         dn2NzParams.dstNzMatrixStride = 1;
         out2A1SrcAddrOffset = out2A1SrcAddrOffset + calCount;
-        DataCopy(useA1Buf[calCount], self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
+        DataCopyGm2L1PreAlloc(useA1Buf[calCount], self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams,
+                              self->ctx.tiling_->preAllocFlag != 0);
     }
     return;
 }
@@ -267,7 +269,8 @@ static __aicore__ inline void LoadToA1Nd2NzBaseUseMEqualOne(Intf* self, const Ou
     dn2NzParams.dstNzC0Stride = 1;
     dn2NzParams.dstNzNStride = 1;
     dn2NzParams.dstNzMatrixStride = 1;
-    DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
+    DataCopyGm2L1PreAlloc(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams,
+                          self->ctx.tiling_->preAllocFlag != 0);
 }
 
 template <class Intf>
@@ -311,16 +314,19 @@ static __aicore__ inline void LoadToA1ForTransFormat(Intf* self, uint64_t kaIdx,
                 // fp32 时，使用nd2nz实现DN规格，主要是将D轴变为HoWo，N轴变为Cout
                 Nd2NzParams nd2NzParams;
                 LoadToA1Fp32Nd2Nz<Intf>(self, kaIdx, params, kaStepIdx, nd2NzParams, a1Params);
-                DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], nd2NzParams);
+                DataCopyGm2L1PreAlloc(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], nd2NzParams,
+                                      self->ctx.tiling_->preAllocFlag != 0);
             } else {
                 Dn2NzParams dn2NzParams;
                 LoadToA1Fp32Dn2Nz<Intf>(self, kaIdx, params, kaStepIdx, dn2NzParams, a1Params);
-                DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
+                DataCopyGm2L1PreAlloc(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams,
+                                      self->ctx.tiling_->preAllocFlag != 0);
             }
         } else {
             Dn2NzParams dn2NzParams;
             LoadToA1Fp16Dn2Nz<Intf>(self, kaIdx, params, kaStepIdx, dn2NzParams, a1Params);
-            DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
+            DataCopyGm2L1PreAlloc(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams,
+                                  self->ctx.tiling_->preAllocFlag != 0);
         }
     } else {
         uint64_t offset = kaStepIdx * self->ctx.kal1_ * self->ctx.tiling_->cout;
@@ -334,17 +340,20 @@ static __aicore__ inline void LoadToA1ForTransFormat(Intf* self, uint64_t kaIdx,
                 // fp32 时，使用dn2nz实现ND规格，主要是将D轴变为HoWo，N轴变为Cout
                 Dn2NzParams dn2NzParams;
                 LoadToA1Fp32Dn2Nz<Intf>(self, kaIdx, params, kaStepIdx, dn2NzParams, a1Params);
-                DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams);
+                DataCopyGm2L1PreAlloc(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], dn2NzParams,
+                                      self->ctx.tiling_->preAllocFlag != 0);
             } else {
                 Nd2NzParams nd2NzParams;
                 LoadToA1Fp32Nd2Nz<Intf>(self, kaIdx, params, kaStepIdx, nd2NzParams, a1Params);
-                DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], nd2NzParams);
+                DataCopyGm2L1PreAlloc(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], nd2NzParams,
+                                      self->ctx.tiling_->preAllocFlag != 0);
             }
 
         } else {
             Nd2NzParams nd2NzParams;
             LoadToA1Fp16Nd2Nz<Intf>(self, kaIdx, params, kaStepIdx, nd2NzParams, a1Params);
-            DataCopy(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], nd2NzParams);
+            DataCopyGm2L1PreAlloc(useA1Buf, self->ctx.outBackPropGlobal_[out2A1SrcAddrOffset], nd2NzParams,
+                                  self->ctx.tiling_->preAllocFlag != 0);
         }
     }
 }

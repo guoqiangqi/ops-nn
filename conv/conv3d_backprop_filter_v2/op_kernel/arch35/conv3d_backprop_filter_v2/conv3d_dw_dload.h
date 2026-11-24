@@ -52,6 +52,7 @@ public:
         config_.tiling.singleShapeAligned16Cout = static_cast<uint16_t>(dw.baseM);
         config_.tiling.kl0HoWo = static_cast<uint16_t>(dw.baseK);
         config_.tiling.hf32Flag = dw.hf32Flag;
+        config_.tiling.preAllocFlag = dw.preAllocFlag != 0;
 
         fmap_ = reinterpret_cast<__gm__ SrcT*>(fmap);
         dy_ = reinterpret_cast<__gm__ SrcT*>(dy);

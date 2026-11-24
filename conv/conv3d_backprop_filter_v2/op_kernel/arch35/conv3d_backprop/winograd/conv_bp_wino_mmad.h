@@ -24,7 +24,9 @@ using namespace AscendC;
 template <typename T, typename TilingT>
 class WinoMMAD {
 public:
-    __aicore__ explicit WinoMMAD(bool hf32Flag) : hf32Flag_(hf32Flag) {}
+    __aicore__ explicit WinoMMAD(bool hf32Flag, bool preAllocFlag) : hf32Flag_(hf32Flag), preAllocFlag_(preAllocFlag)
+    {
+    }
 
     __aicore__ inline void Init()
     {
@@ -76,10 +78,10 @@ public:
 
         if constexpr (LoadTarget == BlockConfig::InputTensor::FMAP) {
             LocalTensor<T>& l1b = Std::get<1>(l1Buf);
-            NK1C1K0C0::CopyK0GM2L1(copyParams, gm, l1b, shape);
+            NK1C1K0C0::CopyK0GM2L1(copyParams, gm, l1b, shape, preAllocFlag_);
         } else {
             LocalTensor<T>& l1a = Std::get<0>(l1Buf);
-            NK1C1K0C0::CopyK0GM2L1(copyParams, gm, l1a, shape);
+            NK1C1K0C0::CopyK0GM2L1(copyParams, gm, l1a, shape, preAllocFlag_);
         }
 
         SetFlag<HardEvent::MTE2_MTE1>(mte2mte1.src2dst);
@@ -341,6 +343,8 @@ private:
     EventFlag mte1madFlag_[L0_BUF_CNT];
     uint8_t invBufIdx_ = 0;
     const bool hf32Flag_;
+    // A6(9201/9202) MTE2 PreAllocation 开关（host tiling preAllocFlag 传入）
+    const bool preAllocFlag_;
 };
 
 #endif // CONV_BP_WINO_MMAD_H
