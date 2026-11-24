@@ -160,7 +160,7 @@ aclnnStatus aclnnMatmulCompressDequant(
     <tr>
       <td>compressInfo</td>
       <td>Input</td>
-      <td>INT64 list containing tilingN and tilingK (obtained from msModelSlim's weight_compression module; they specify the basic compression block sizes along the K and N dimensions of the pre-compression shape (K, N)), followed by the original x2 dimensions in K, N order (compressInfo[2] is K and compressInfo[3] is N), and the compression-block traversal direction. tilingN and tilingK support only the value 8.</td>
+      <td>INT64 list containing tilingN and tilingK (obtained from msModelSlim's weight_compression module; they specify the basic compression block sizes along the N and K dimensions of the pre-compression shape (N, K)), followed by the original x2 dimensions in K, N order (compressInfo[2] is K and compressInfo[3] is N), and the compression-block traversal direction. tilingN and tilingK support only the value 8.</td>
       <td>-</td>
       <td>INT64</td>
       <td>-</td>
