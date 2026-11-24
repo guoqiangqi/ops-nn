@@ -356,8 +356,7 @@ static aclnnStatus Handle910DCase(const aclTensor* self, const aclIntArray* outp
     int64_t wValueRemainder = wiValue % (*outputSize)[1];
     // 仅 4 维整除走 MaxPool3D 捷径；3 维整除该捷径会 561103，一律走 AdaptiveMaxPool2d
     constexpr int64_t DIM_3D = 3;
-    bool ifTranMaxPool3D =
-        (inputDimNum != DIM_3D) && (hValueRemainder == 0 && wValueRemainder == 0);
+    bool ifTranMaxPool3D = (inputDimNum != DIM_3D) && (hValueRemainder == 0 && wValueRemainder == 0);
     const aclTensor* inputContiguousReshape = inputContiguous;
     if (inputDimNum == DIM_3D) {
         inputContiguousReshape = View3Das4D(inputContiguous, executor);
