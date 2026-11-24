@@ -88,22 +88,34 @@ class BroadcastGradientArgsAclnnSpec:
     def golden(x1, x2, y1, y2, **kwargs):
         return list(_tf_broadcast_gradient_args(_to_numpy(x1), _to_numpy(x2)))
 
-    def gen_input(input_shapes, input_dtypes, input_ranges, **kwargs):
+    @staticmethod
+    def customize_inputs(x1, x2, y1, y2, input_ranges=None, testcase_name="", **kwargs):
         """
-        ACLNN 输入生成：保证 x1/x2 满足广播规则。
-        input_shapes/dtypes/ranges 只包含纯输入张量（不含输出），
-        顺序为 [x1, x2]。
-        """
-        x1_shape, x2_shape = input_shapes[0], input_shapes[1]
-        x1_dtype, x2_dtype = input_dtypes[0], input_dtypes[1]
+        ACLNN 输入定制（TTK 约定钩子）。
 
-        testcase_name = kwargs.get("testcase_name", "")
-        x1_tuple, x2_tuple = generate_broadcastable_shapes(
-            x1_shape[0], x2_shape[0], testcase_name
-        )
-        x1_array = np.array(x1_tuple).astype(x1_dtype)
-        x2_array = np.array(x2_tuple).astype(x2_dtype)
-        return [x1_array, x2_array]
+        TTK 默认按 CSV input_data_ranges 随机生成 x1/x2 的"值"，其表示的 shape 对
+        违反广播规则，会触发 ACLNN_EXECUTE_FAILED/设备 vector core exception，
+        导致 aclnn 精度用例整批失效。此处按 x1/x2 的长度派生一对可广播的 shape
+        并原地回填（长度不变，可直接 copy_），使精度用例输入满足 README 的广播约束。
+        参数名与 aclnnBroadcastGradientArgsGetWorkspaceSize 签名一致（不含
+        workspaceSize/executor）；负例（空指针/非 1 维/越域 dtype）不做改写，
+        交由接口校验层按文档拒绝。
+        """
+        del input_ranges, kwargs
+        if x1 is None or x2 is None or y1 is None or y2 is None:
+            return None
+        if len(x1.shape) != 1 or len(x2.shape) != 1:
+            return None
+        x1_tuple, x2_tuple = generate_broadcastable_shapes(int(x1.shape[0]), int(x2.shape[0]), testcase_name)
+        if hasattr(x1, "copy_"):
+            # torch.Tensor（设备侧）：原地回填，返回 None 表示沿用原张量
+            import torch
+
+            x1.copy_(torch.tensor(x1_tuple, dtype=x1.dtype))
+            x2.copy_(torch.tensor(x2_tuple, dtype=x2.dtype))
+            return None
+        # numpy 兜底：返回替换数组
+        return np.array(x1_tuple, dtype=x1.dtype), np.array(x2_tuple, dtype=x2.dtype)
 
 
 def broadcast_gradient_args_golden(x1, x2, **kwargs):
