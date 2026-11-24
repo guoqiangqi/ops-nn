@@ -23,8 +23,12 @@ struct CheckerCase {
     ge::DataType weightDtype = ge::DT_INT4;
     ge::DataType scaleDtype = ge::DT_FLOAT16;
     ge::DataType offsetDtype = ge::DT_FLOAT16;
+    ge::DataType outputDtype = ge::DT_FLOAT16;
+    ge::DataType quantScaleDtype = ge::DT_UINT64;
     bool transB = false;
     bool hasOffset = true;
+    int64_t quantScaleSize = 0;
+    bool hasQuantOffset = false;
     std::vector<int64_t> offsetShapeOverride;
 };
 
@@ -65,6 +69,12 @@ ge::graphStatus RunChecker(const CheckerCase& c)
     gert::StorageShape offsetShape;
     offsetShape.MutableOriginShape() = MakeShape(offsetDims);
     offsetShape.MutableStorageShape() = MakeShape(offsetDims);
+    gert::StorageShape quantScaleShape;
+    quantScaleShape.MutableOriginShape() = MakeShape({c.quantScaleSize});
+    quantScaleShape.MutableStorageShape() = MakeShape({c.quantScaleSize});
+    gert::StorageShape quantOffsetShape;
+    quantOffsetShape.MutableOriginShape() = MakeShape({1});
+    quantOffsetShape.MutableStorageShape() = MakeShape({1});
     gert::StorageShape outputShape;
     outputShape.MutableOriginShape() = MakeShape({m, n});
     outputShape.MutableStorageShape() = MakeShape({m, n});
@@ -78,8 +88,9 @@ ge::graphStatus RunChecker(const CheckerCase& c)
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(7, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&xShape, &weightShape, &scaleShape, c.hasOffset ? &offsetShape : nullptr, nullptr,
-                                    nullptr, nullptr})
+                      .InputShapes({&xShape, &weightShape, &scaleShape, c.hasOffset ? &offsetShape : nullptr,
+                                    c.quantScaleSize > 0 ? &quantScaleShape : nullptr,
+                                    c.hasQuantOffset ? &quantOffsetShape : nullptr, nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&dummyCompileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -87,10 +98,10 @@ ge::graphStatus RunChecker(const CheckerCase& c)
                       .NodeInputTd(1, c.weightDtype, ge::FORMAT_ND, isInt4 ? ge::FORMAT_FRACTAL_NZ : ge::FORMAT_ND)
                       .NodeInputTd(2, c.scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, c.offsetDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, c.quantScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, c.outputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                                   {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(c.transB)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
@@ -143,5 +154,48 @@ TEST(WeightQuantBatchMatmulV2Checker4MmadS8S4Test, KeepsRejectingInt8Offset)
     c.weightDtype = ge::DT_INT8;
     c.scaleDtype = ge::DT_UINT64;
     c.offsetDtype = ge::DT_INT32;
+    EXPECT_EQ(RunChecker(c), ge::GRAPH_FAILED);
+}
+
+TEST(WeightQuantBatchMatmulV2Checker4MmadS8S4Test, AcceptsInt4Int8PerTensorAndPerChannelQuant)
+{
+    CheckerCase perTensor;
+    perTensor.outputDtype = ge::DT_INT8;
+    perTensor.quantScaleSize = 1;
+    EXPECT_EQ(RunChecker(perTensor), ge::GRAPH_SUCCESS);
+
+    CheckerCase perChannel;
+    perChannel.outputDtype = ge::DT_INT8;
+    perChannel.quantScaleSize = 64;
+    EXPECT_EQ(RunChecker(perChannel), ge::GRAPH_SUCCESS);
+}
+
+TEST(WeightQuantBatchMatmulV2Checker4MmadS8S4Test, RejectsInt4Int8WithoutQuantScale)
+{
+    CheckerCase c;
+    c.outputDtype = ge::DT_INT8;
+    EXPECT_EQ(RunChecker(c), ge::GRAPH_FAILED);
+}
+
+TEST(WeightQuantBatchMatmulV2Checker4MmadS8S4Test, RejectsInt4Int8WithInvalidQuantScale)
+{
+    CheckerCase wrongDtype;
+    wrongDtype.outputDtype = ge::DT_INT8;
+    wrongDtype.quantScaleSize = 1;
+    wrongDtype.quantScaleDtype = ge::DT_FLOAT;
+    EXPECT_EQ(RunChecker(wrongDtype), ge::GRAPH_FAILED);
+
+    CheckerCase wrongSize;
+    wrongSize.outputDtype = ge::DT_INT8;
+    wrongSize.quantScaleSize = 2;
+    EXPECT_EQ(RunChecker(wrongSize), ge::GRAPH_FAILED);
+}
+
+TEST(WeightQuantBatchMatmulV2Checker4MmadS8S4Test, RejectsSeparateQuantOffset)
+{
+    CheckerCase c;
+    c.outputDtype = ge::DT_INT8;
+    c.quantScaleSize = 1;
+    c.hasQuantOffset = true;
     EXPECT_EQ(RunChecker(c), ge::GRAPH_FAILED);
 }

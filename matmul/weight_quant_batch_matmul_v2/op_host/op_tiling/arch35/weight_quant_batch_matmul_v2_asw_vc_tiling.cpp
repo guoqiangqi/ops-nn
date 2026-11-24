@@ -13,7 +13,8 @@
  * \brief ASW-VC 模板 tiling：独立实现 baseM/baseN/baseK 搜索、L1/L0 预算、
  *        尾块与 batch 参数计算，差异点：
  *        1. B 侧反量化后为 fp16，L1/L0 估算口径与 ASW 的 aDtype 口径一致，无需修改；
- *        2. L1 预算不再为 per-channel scale 预留（scale 由 AIV 在 UB 消费）；
+ *        2. L1 预算不再为反量化 scale 预留（scale 由 AIV 在 UB 消费）；INT8 per-channel 输出量化
+ *           另为 quantScale 预留单 buffer；
  *        3. groupSize 写入 tiling data，供 AIV 按 group 定位 scale；
  *        4. NZ 场景尾块重切分（mTailCnt/nTailCnt）无法保证 n 方向 16 对齐（NZ n1 块边界），
  *           v1 固定 1x1 不重切，避免 NZ 偏移越界（性能优化项，见设计文档 5.2/第 6 节）。
@@ -97,6 +98,11 @@ bool WeightQuantBatchMatmulV2TilingASWVC::IsCapable()
         matmulInfoPtr_->antiQuantType != QuantType::PER_GROUP ||
         matmulInfoPtr_->antiQuantScaleDtype != ge::DT_FLOAT16) {
         OP_LOGI(opName_, "the ASW-VC template only supports A16W4 pergroup with FRACTAL_NZ weight and fp16 scale");
+        return false;
+    }
+    if (matmulInfoPtr_->cDtype == ge::DT_INT8 && matmulInfoPtr_->quantType != QuantType::PER_TENSOR &&
+        matmulInfoPtr_->quantType != QuantType::PER_CHANNEL) {
+        OP_LOGI(opName_, "the ASW-VC template requires per-tensor/per-channel quant scale for int8 output");
         return false;
     }
     const uint64_t weightC0 = matmulInfoPtr_->c0Size == 0UL ? CUBE_BLOCK : matmulInfoPtr_->c0Size;
@@ -472,7 +478,14 @@ std::pair<uint64_t, uint64_t> WeightQuantBatchMatmulV2TilingASWVC::CalcL1TensorS
 
 uint64_t WeightQuantBatchMatmulV2TilingASWVC::GetFixedL1Size() const
 {
-    return matmulInfoPtr_->hasBias ? runInfo_.baseN * ge::GetSizeByDataType(matmulInfoPtr_->biasDtype) * DB_SIZE : 0UL;
+    const uint64_t biasSize = matmulInfoPtr_->hasBias ?
+                                  runInfo_.baseN * ge::GetSizeByDataType(matmulInfoPtr_->biasDtype) * DB_SIZE :
+                                  0UL;
+    const uint64_t quantScaleSize = matmulInfoPtr_->cDtype == ge::DT_INT8 &&
+                                            matmulInfoPtr_->quantType == QuantType::PER_CHANNEL ?
+                                        runInfo_.baseN * sizeof(uint64_t) :
+                                        0UL;
+    return biasSize + quantScaleSize;
 }
 
 void WeightQuantBatchMatmulV2TilingASWVC::CalL1BufferNum()
@@ -684,7 +697,8 @@ uint64_t WeightQuantBatchMatmulV2TilingASWVC::GetTilingKey() const
     bool transA = matmulInfoPtr_->transA;
     bool transB = matmulInfoPtr_->transB;
     uint64_t antiquantType = static_cast<uint64_t>(matmulInfoPtr_->antiQuantType);
-    uint64_t quantType = static_cast<uint64_t>(QuantType::NONE);
+    uint64_t quantType = matmulInfoPtr_->cDtype == ge::DT_INT8 ? static_cast<uint64_t>(matmulInfoPtr_->quantType) :
+                                                                 static_cast<uint64_t>(QuantType::NONE);
     bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
     bool hasBias = matmulInfoPtr_->hasBias;
     bool isBiasFp32 = matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias;

@@ -25,6 +25,8 @@ constexpr uint64_t MAX_SHAPE_DIM = 65535UL;
 constexpr uint64_t MIN_GROUP_SIZE = 32UL;
 constexpr uint64_t MAX_INT32 = 2147483647UL;
 constexpr uint32_t ANTIQUANT_OFFSET_INDEX = 3;
+constexpr uint32_t QUANT_SCALE_INDEX = 4;
+constexpr uint32_t QUANT_OFFSET_INDEX = 5;
 constexpr uint32_t BIAS_INDEX = 6;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_BATCH_DIM_INDEX = 3;
@@ -54,9 +56,9 @@ ge::graphStatus WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckContext()
 /*
 The function is check the dtype limit:
     1. A16W8 (weight ND int8): x fp16, weight int8, scale uint64/int64, y fp16/int8
-    2. A16W4 pergroup (weight FRACTAL_NZ int4): x fp16, weight int4, scale/offset fp16, y fp16 only
+    2. A16W4 pergroup (weight FRACTAL_NZ int4): x fp16, weight int4, scale/offset fp16, y fp16/int8
     3. Bias dtype should be int32/fp16
-    4. quant params should be null
+    4. INT8 output requires uint64 quant_scale; quant_offset is encoded into quant_scale by fusion passes
 */
 bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckDtype()
 {
@@ -72,7 +74,7 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckDtype()
                     return false);
 
     if (inputParams_.bDtype == ge::DT_INT4) {
-        // A16W4 pergroup 场景（weight FRACTAL_NZ）：scale 为 fp16，y 不支持 int8（对齐 aclnn 层约束）
+        // A16W4 pergroup 场景（weight FRACTAL_NZ）：scale 为 fp16，输出量化由 quant_scale 承载
         OP_TILING_CHECK(
             inputParams_.antiQuantScaleDtype != ge::DT_FLOAT16,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -81,11 +83,18 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckDtype()
                 "the dtype of antiquantScale must be FLOAT16 when weight dtype is INT4"),
             return false);
         OP_TILING_CHECK(
-            inputParams_.cDtype != ge::DT_FLOAT16,
+            inputParams_.cDtype != ge::DT_FLOAT16 && inputParams_.cDtype != ge::DT_INT8,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                "the dtype of y must be FLOAT16 when weight dtype is INT4"),
+                "the dtype of y must be FLOAT16 or INT8 when weight dtype is INT4"),
             return false);
+        if (inputParams_.cDtype == ge::DT_INT8) {
+            auto quantScaleDesc = context_->GetOptionalInputDesc(QUANT_SCALE_INDEX);
+            OP_TILING_CHECK(
+                quantScaleDesc == nullptr || quantScaleDesc->GetDataType() != ge::DT_UINT64,
+                VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "INT8 output requires UINT64 quant_scale"),
+                return false);
+        }
         auto antiQuantOffsetDesc = context_->GetOptionalInputDesc(ANTIQUANT_OFFSET_INDEX);
         if (antiQuantOffsetDesc != nullptr) {
             auto antiQuantOffsetDtype = antiQuantOffsetDesc->GetDataType();
@@ -202,7 +211,7 @@ The function is check the shape limit:
     3. antiquant shape must be:
         per_channel: not trans_n: (1, n) or (n); trans_b: (n, 1) or (n)
         per_tensor: (1,)
-    4. quant shape must be empty tensor
+    4. INT4 INT8 output supports per-tensor/per-channel quant scale; other quant inputs must be empty
 */
 bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckShape()
 {
@@ -245,9 +254,22 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckShape()
     OP_TILING_CHECK(!CheckAntiQuantShape(antiQuantScaleShape, antiQuantOffsetShape),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Check antiquant shape failed"), return false);
     // check quant scale, quant offset
-    OP_TILING_CHECK(quantScaleShape != nullptr,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Quant scale should be nullptr"),
-                    return false);
+    const bool isInt4Quant = inputParams_.bDtype == ge::DT_INT4 && inputParams_.cDtype == ge::DT_INT8;
+    if (isInt4Quant) {
+        OP_TILING_CHECK(
+            quantScaleShape == nullptr || quantScaleShape->GetStorageShape().GetDimNum() != 1,
+            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "INT8 output requires a one-dimensional quant scale"),
+            return false);
+        const auto quantScaleSize = quantScaleShape->GetStorageShape().GetShapeSize();
+        OP_TILING_CHECK(quantScaleSize != 1 && quantScaleSize != static_cast<int64_t>(inputParams_.nSize),
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Quant scale size should be 1 or n size"),
+                        return false);
+        inputParams_.quantType = quantScaleSize == 1 ? QuantType::PER_TENSOR : QuantType::PER_CHANNEL;
+    } else {
+        OP_TILING_CHECK(quantScaleShape != nullptr,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Quant scale should be nullptr"),
+                        return false);
+    }
     OP_TILING_CHECK(quantOffsetShape != nullptr,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Quant offset should be nullptr"),
                     return false);

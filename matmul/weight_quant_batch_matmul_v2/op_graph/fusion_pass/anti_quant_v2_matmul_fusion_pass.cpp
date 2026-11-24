@@ -10,14 +10,51 @@
 
 /*!
  * \file anti_quant_v2_matmul_fusion_pass.cpp
- * \brief Fuse AscendAntiQuantV2 + MatMul into A16W4 per-group WeightQuantBatchMatmulV2.
+ * \brief AntiQuantV2MatMulFusionPass
  *
- * Non-transposed FRACTAL_NZ weights are passed through. ND weights and transposed constant weights
- * are packed into non-transposed FRACTAL_NZ constants. Transposed dynamic weights are not fused.
- * A following Add with an (N,) constant is folded into bias when it is the only MatMul consumer.
+ * Fusion pattern: fuse AscendAntiQuantV2 (+Transpose) + MatMul/BatchMatMul (+Add) (+AscendQuant[V2])
+ * into A16W4 per-group WeightQuantBatchMatmulV2.
+ *
+ * Supported weight scenarios:
+ *   1. Non-transposed FRACTAL_NZ weights are passed through, including dynamic weights.
+ *   2. ND/NCHW/NHWC constant weights are packed into non-transposed FRACTAL_NZ constants.
+ *   3. Transposed constant weights are packed into non-transposed FRACTAL_NZ constants;
+ *      transposed dynamic weights are not fused.
+ *
+ *                  int4_weight   antiquant_scale   [antiquant_offset]
+ *                       \              |                  /
+ *                        AscendAntiQuantV2 (per-group dequantization)
+ *                                   |
+ *                            (optional) Transpose
+ *                                   |
+ *         fp16_input ---------------+
+ *              \                   /
+ *               MatMul/MatMulV2/MatMulV3/BatchMatMul/BatchMatMulV2/BatchMatMulV3
+ *                                   |
+ *                        (optional) Add  --- const_bias(N,)
+ *                                   |
+ *                     (optional) AscendQuant[V2] --- scale [offset]
+ *                                   |
+ *                              out (fp16/int8)
+ *
+ *            -------->
+ *
+ * fp16_input   int4_weight   antiquant_scale(fp16)   [antiquant_offset(fp16)]   [bias]
+ *     \             |               |                       |                     /
+ *      WeightQuantBatchMatmulV2 (attrs: transpose_x, transpose_weight=false, group_size, dtype)
+ *                                   |
+ *                              out (fp16/int8)
+ *
+ * A following Add with an (N,) constant is folded into bias only when it is the sole MatMul consumer.
+ * INT8 output quantization is absorbed only when AscendQuant[V2] is the sole consumer and its scale/offset
+ * are readable constants or attributes. Quant scale and integer offset are encoded into quant_scale(uint64);
+ * unsupported quantization remains as an independent node after the FP16 fusion.
  */
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -34,6 +71,7 @@
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
+#include "securec.h"
 #include "version/ge-compiler_version.h"
 #include "anti_quant_v2_matmul_fusion_pass.h"
 
@@ -45,22 +83,35 @@ const char* const kAddType = "Add";
 const char* const kConstType = "Const";
 const char* const kTransposeType = "Transpose";
 const char* const kTransposeDType = "TransposeD";
+const char* const kQuantType = "AscendQuant";
+const char* const kQuantV2Type = "AscendQuantV2";
 
 constexpr int64_t kXPort = 0;
 constexpr int64_t kWeightPort = 1;
 constexpr int64_t kScalePort = 2;
 constexpr int64_t kOffsetPort = 3;
+constexpr int64_t kQuantScalePort = 4;
 constexpr int64_t kBiasPort = 6;
 constexpr int64_t kAntiWeightPort = 0;
 constexpr int64_t kAntiScalePort = 1;
 constexpr int64_t kAntiOffsetPort = 2;
 constexpr int64_t kMmBiasPort = 2;
+constexpr int64_t kQuantNodeScalePort = 1;
+constexpr int64_t kQuantNodeOffsetPort = 2;
 constexpr int64_t kNzBlock = 16;
 constexpr int64_t kMinGroupSize = 32;
 constexpr size_t kMinXDimNum = 2;
 constexpr size_t kMaxXDimNum = 6;
 constexpr size_t kWeightDimNum = 2;
 constexpr size_t kNzDimNum = 4;
+constexpr size_t kPerTensorParamSize = 1;
+constexpr uint32_t kDeqScaleMask = 0xFFFFE000U;
+constexpr uint64_t kQuantOffsetValueShift = 37UL;
+constexpr uint64_t kQuantOffsetValueMask = 0x00001FE000000000UL;
+constexpr uint64_t kQuantOffsetSignMask = 0x0000200000000000UL;
+constexpr uint64_t kQuantSignedFlagMask = 0x0000400000000000UL;
+constexpr float kQuantOffsetMin = -128.0F;
+constexpr float kQuantOffsetMax = 127.0F;
 
 struct FusionCtx {
     ge::GNodePtr nodeMatmul;
@@ -68,10 +119,13 @@ struct FusionCtx {
     ge::GNodePtr nodeXTranspose;
     ge::GNodePtr nodeWeightTranspose;
     ge::GNodePtr nodeAdd;
+    ge::GNodePtr nodeQuant;
     ge::GNodePtr nodeWeight;
     ge::GNodePtr nodeScale;
     ge::GNodePtr nodeOffset;
     ge::GNodePtr nodeAddBias;
+    ge::GNodePtr nodeQuantScale;
+    ge::GNodePtr nodeQuantOffset;
     ge::TensorDesc xDesc;
     ge::TensorDesc weightDesc;
     ge::TensorDesc outDesc;
@@ -80,6 +134,7 @@ struct FusionCtx {
     std::vector<uint16_t> offsetData;
     std::vector<uint16_t> biasData;
     std::vector<uint8_t> packedWeight;
+    std::vector<uint64_t> quantScaleData;
     int64_t kDim = 0;
     int64_t nDim = 0;
     int64_t groupSize = 0;
@@ -436,6 +491,177 @@ bool ReadFp16Const(const ge::GNodePtr& node, const std::vector<int64_t>& expecte
     return true;
 }
 
+float DecodeDeqScale(uint64_t encoded)
+{
+    const uint32_t bits = static_cast<uint32_t>(encoded);
+    float value = 0.0F;
+    if (memcpy_s(&value, sizeof(value), &bits, sizeof(bits)) != EOK) {
+        return 0.0F;
+    }
+    return value;
+}
+
+uint64_t EncodeDeqScale(float value)
+{
+    uint32_t bits = 0U;
+    if (memcpy_s(&bits, sizeof(bits), &value, sizeof(value)) != EOK) {
+        return 0UL;
+    }
+    return static_cast<uint64_t>(bits & kDeqScaleMask);
+}
+
+bool CheckQuantOffsetValue(float offset)
+{
+    return std::isfinite(offset) && offset == std::round(offset) && offset >= kQuantOffsetMin &&
+           offset <= kQuantOffsetMax;
+}
+
+uint64_t EncodeQuantScale(float scale, float offset)
+{
+    uint64_t encoded = EncodeDeqScale(scale);
+    if (offset == 0.0F) {
+        return encoded;
+    }
+    const auto offsetInt = static_cast<int64_t>(offset);
+    encoded |= (static_cast<uint64_t>(offsetInt) << kQuantOffsetValueShift) & kQuantOffsetValueMask;
+    if (offsetInt < 0) {
+        encoded |= kQuantOffsetSignMask;
+    }
+    return encoded | kQuantSignedFlagMask;
+}
+
+bool ReadConstFloats(const ge::GNodePtr& node, std::vector<float>& values)
+{
+    ge::Tensor tensor;
+    if (!GetConstTensor(node, tensor)) {
+        return false;
+    }
+    const auto dtype = tensor.GetTensorDesc().GetDataType();
+    if (dtype != ge::DT_FLOAT && dtype != ge::DT_UINT64) {
+        return false;
+    }
+    const size_t elementSize = dtype == ge::DT_UINT64 ? sizeof(uint64_t) : sizeof(float);
+    if (tensor.GetSize() == 0UL || tensor.GetSize() % elementSize != 0UL) {
+        return false;
+    }
+    const size_t elementNum = tensor.GetSize() / elementSize;
+    if (dtype == ge::DT_FLOAT) {
+        const auto* data = reinterpret_cast<const float*>(tensor.GetData());
+        values.assign(data, data + elementNum);
+    } else {
+        const auto* data = reinterpret_cast<const uint64_t*>(tensor.GetData());
+        values.resize(elementNum);
+        for (size_t i = 0; i < elementNum; ++i) {
+            values[i] = DecodeDeqScale(data[i]);
+        }
+    }
+    return true;
+}
+
+bool CheckQuantSemantics(const ge::GNode& node)
+{
+    bool sqrtMode = false;
+    (void)node.GetAttr(ge::AscendString("sqrt_mode"), sqrtMode);
+    if (sqrtMode) {
+        return false;
+    }
+    ge::AscendString roundMode;
+    if (node.GetAttr(ge::AscendString("round_mode"), roundMode) == ge::GRAPH_SUCCESS) {
+        std::string mode(roundMode.GetString());
+        std::transform(mode.begin(), mode.end(), mode.begin(), ::tolower);
+        return mode.empty() || mode == "round";
+    }
+    return true;
+}
+
+bool ReadV1QuantParams(const ge::GNode& quantNode, std::vector<float>& quantScale, std::vector<float>& quantOffset)
+{
+    float scale = 0.0F;
+    float offset = 0.0F;
+    if (quantNode.GetAttr(ge::AscendString("scale"), scale) != ge::GRAPH_SUCCESS ||
+        quantNode.GetAttr(ge::AscendString("offset"), offset) != ge::GRAPH_SUCCESS || !CheckQuantOffsetValue(offset)) {
+        return false;
+    }
+    quantScale = {scale};
+    quantOffset = {offset};
+    return true;
+}
+
+bool ReadV2QuantParams(const ge::GNodePtr& quantNode, int64_t nDim, std::vector<float>& quantScale,
+                       std::vector<float>& quantOffset)
+{
+    if (!ReadConstFloats(quantNode->GetInDataNodesAndPortIndexs(kQuantNodeScalePort).first, quantScale) ||
+        quantScale.empty() ||
+        (quantScale.size() != kPerTensorParamSize && static_cast<int64_t>(quantScale.size()) != nDim)) {
+        return false;
+    }
+    auto offsetNode = quantNode->GetInDataNodesAndPortIndexs(kQuantNodeOffsetPort).first;
+    if (offsetNode == nullptr) {
+        return true;
+    }
+    if (!ReadConstFloats(offsetNode, quantOffset) || quantOffset.empty() ||
+        (quantOffset.size() != kPerTensorParamSize && static_cast<int64_t>(quantOffset.size()) != nDim)) {
+        return false;
+    }
+    return std::all_of(quantOffset.begin(), quantOffset.end(), CheckQuantOffsetValue);
+}
+
+bool EncodeQuantParams(const std::vector<float>& quantScale, const std::vector<float>& quantOffset, int64_t nDim,
+                       std::vector<uint64_t>& result)
+{
+    if (quantScale.empty() ||
+        (quantScale.size() != kPerTensorParamSize && static_cast<int64_t>(quantScale.size()) != nDim) ||
+        (!quantOffset.empty() && quantOffset.size() != kPerTensorParamSize &&
+         static_cast<int64_t>(quantOffset.size()) != nDim)) {
+        return false;
+    }
+    const size_t resultSize = std::max(quantScale.size(), quantOffset.size());
+    result.resize(resultSize);
+    for (size_t i = 0; i < resultSize; ++i) {
+        const float scale = quantScale[i < quantScale.size() ? i : 0UL];
+        const float offset = quantOffset.empty() ? 0.0F : quantOffset[i < quantOffset.size() ? i : 0UL];
+        if (!std::isfinite(scale) || scale <= 0.0F || !CheckQuantOffsetValue(offset)) {
+            return false;
+        }
+        result[i] = EncodeQuantScale(scale, offset);
+    }
+    return true;
+}
+
+bool MatchQuantFusion(FusionCtx& ctx)
+{
+    const auto outputNode = ctx.nodeAdd != nullptr ? ctx.nodeAdd : ctx.nodeMatmul;
+    const auto consumers = outputNode->GetOutDataNodesAndPortIndexs(0);
+    if (consumers.size() != 1 || consumers.front().first == nullptr) {
+        return false;
+    }
+    auto quantNode = consumers.front().first;
+    const std::string type = GetNodeType(*quantNode);
+    if (type != kQuantType && type != kQuantV2Type) {
+        return false;
+    }
+    ge::TensorDesc quantOutDesc;
+    if (quantNode->GetOutputDesc(0, quantOutDesc) != ge::GRAPH_SUCCESS || quantOutDesc.GetDataType() != ge::DT_INT8 ||
+        quantOutDesc.GetOriginShape().GetDims() != ctx.outDesc.GetOriginShape().GetDims() ||
+        !CheckQuantSemantics(*quantNode)) {
+        return false;
+    }
+    std::vector<float> quantScale;
+    std::vector<float> quantOffset;
+    const bool paramsValid = type == kQuantType ? ReadV1QuantParams(*quantNode, quantScale, quantOffset) :
+                                                  ReadV2QuantParams(quantNode, ctx.nDim, quantScale, quantOffset);
+    if (!paramsValid || !EncodeQuantParams(quantScale, quantOffset, ctx.nDim, ctx.quantScaleData)) {
+        return false;
+    }
+    ctx.nodeQuant = quantNode;
+    if (type == kQuantV2Type) {
+        ctx.nodeQuantScale = quantNode->GetInDataNodesAndPortIndexs(kQuantNodeScalePort).first;
+        ctx.nodeQuantOffset = quantNode->GetInDataNodesAndPortIndexs(kQuantNodeOffsetPort).first;
+    }
+    ctx.outDesc = quantOutDesc;
+    return true;
+}
+
 uint8_t GetInt4(const uint8_t* data, size_t index)
 {
     const uint8_t value = data[index / 2];
@@ -607,6 +833,13 @@ ge::fusion::GraphUniqPtr BuildReplacementGraph(FusionCtx& ctx)
     if (ctx.hasOffset) {
         rOffset = builder.CreateConst(ctx.offsetData, scaleDims, ge::DT_FLOAT16, ge::FORMAT_ND);
     }
+    ge::es::EsTensorHolder rQuantScale(nullptr);
+    ge::TensorDesc quantScaleDesc;
+    if (ctx.nodeQuant != nullptr) {
+        const std::vector<int64_t> quantScaleDims{static_cast<int64_t>(ctx.quantScaleData.size())};
+        quantScaleDesc = MakeDesc(quantScaleDims, quantScaleDims, ge::DT_UINT64, ge::FORMAT_ND);
+        rQuantScale = builder.CreateConst(ctx.quantScaleData, quantScaleDims, ge::DT_UINT64, ge::FORMAT_ND);
+    }
 
     ge::es::EsTensorHolder rBias(nullptr);
     auto biasDesc = MakeDesc({ctx.nDim}, {ctx.nDim}, ge::DT_FLOAT16, ge::FORMAT_ND);
@@ -620,21 +853,25 @@ ge::fusion::GraphUniqPtr BuildReplacementGraph(FusionCtx& ctx)
     }
     if (rX.GetProducer() == nullptr || rWeight.GetProducer() == nullptr || rScale.GetProducer() == nullptr ||
         (ctx.hasOffset && rOffset.GetProducer() == nullptr) ||
+        (ctx.nodeQuant != nullptr && rQuantScale.GetProducer() == nullptr) ||
         ((ctx.nodeAdd != nullptr || ctx.hasExternalBias) && rBias.GetProducer() == nullptr)) {
         return nullptr;
     }
 
-    auto rOut = ge::es::WeightQuantBatchMatmulV2(rX, rWeight, rScale, rOffset, nullptr, nullptr, rBias, ctx.transposeX,
-                                                 false, ctx.groupSize);
+    const int64_t outputDtype = ctx.nodeQuant != nullptr ? static_cast<int64_t>(ge::DT_INT8) : -1;
+    auto rOut = ge::es::WeightQuantBatchMatmulV2(rX, rWeight, rScale, rOffset, rQuantScale, nullptr, rBias,
+                                                 ctx.transposeX, false, ctx.groupSize, outputDtype);
     auto* fusedNode = rOut.GetProducer();
     if (fusedNode == nullptr || !SetProducerDesc(rX, ctx.xDesc) ||
         !SetProducerDesc(rWeight, ctx.inlineWeight ? inlineWeightDesc : ctx.weightDesc) ||
         !SetProducerDesc(rScale, scaleDesc) || (ctx.hasOffset && !SetProducerDesc(rOffset, scaleDesc)) ||
+        (ctx.nodeQuant != nullptr && !SetProducerDesc(rQuantScale, quantScaleDesc)) ||
         ((ctx.nodeAdd != nullptr || ctx.hasExternalBias) && !SetProducerDesc(rBias, biasDesc)) ||
         !SetProducerDesc(rOut, ctx.outDesc) || !SetConsumerDesc(fusedNode, kXPort, ctx.xDesc) ||
         !SetConsumerDesc(fusedNode, kWeightPort, ctx.inlineWeight ? inlineWeightDesc : ctx.weightDesc) ||
         !SetConsumerDesc(fusedNode, kScalePort, scaleDesc) ||
         (ctx.hasOffset && !SetConsumerDesc(fusedNode, kOffsetPort, scaleDesc)) ||
+        (ctx.nodeQuant != nullptr && !SetConsumerDesc(fusedNode, kQuantScalePort, quantScaleDesc)) ||
         ((ctx.nodeAdd != nullptr || ctx.hasExternalBias) && !SetConsumerDesc(fusedNode, kBiasPort, biasDesc))) {
         return nullptr;
     }
@@ -667,8 +904,9 @@ std::unique_ptr<ge::fusion::SubgraphBoundary> BuildBoundary(const FusionCtx& ctx
             return nullptr;
         }
     }
-    ge::fusion::SubgraphOutput output = ctx.nodeAdd != nullptr ? ge::fusion::SubgraphOutput({*ctx.nodeAdd, 0}) :
-                                                                 ge::fusion::SubgraphOutput({*ctx.nodeMatmul, 0});
+    auto outputNode = ctx.nodeQuant != nullptr ? ctx.nodeQuant :
+                                                 (ctx.nodeAdd != nullptr ? ctx.nodeAdd : ctx.nodeMatmul);
+    ge::fusion::SubgraphOutput output({*outputNode, 0});
     if (boundary->AddOutput(0, std::move(output)) != ge::SUCCESS) {
         return nullptr;
     }
@@ -692,6 +930,7 @@ void AddOrphanConstToRemove(std::vector<ge::GNodePtr>& nodes, const ge::GNodePtr
 std::vector<ge::GNodePtr> CollectNodesToRemove(const FusionCtx& ctx)
 {
     std::vector<ge::GNodePtr> nodes;
+    AddNodeToRemove(nodes, ctx.nodeQuant);
     AddNodeToRemove(nodes, ctx.nodeAdd);
     AddNodeToRemove(nodes, ctx.nodeMatmul);
     AddNodeToRemove(nodes, ctx.nodeWeightTranspose);
@@ -700,6 +939,10 @@ std::vector<ge::GNodePtr> CollectNodesToRemove(const FusionCtx& ctx)
     AddOrphanConstToRemove(nodes, ctx.nodeScale);
     AddOrphanConstToRemove(nodes, ctx.nodeOffset);
     AddOrphanConstToRemove(nodes, ctx.nodeAddBias);
+    if (ctx.nodeQuant != nullptr) {
+        AddOrphanConstToRemove(nodes, ctx.nodeQuantScale);
+        AddOrphanConstToRemove(nodes, ctx.nodeQuantOffset);
+    }
     if (ctx.inlineWeight) {
         AddOrphanConstToRemove(nodes, ctx.nodeWeight);
     }
@@ -730,6 +973,7 @@ ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::GNode& m
         return ge::GRAPH_NOT_CHANGED;
     }
     try {
+        (void)MatchQuantFusion(ctx);
         if (!PrepareConstants(ctx)) {
             return ge::GRAPH_NOT_CHANGED;
         }

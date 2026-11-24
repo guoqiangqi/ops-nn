@@ -16,7 +16,8 @@
  *        B 非转置时 scale 为 [ceil(k/gs), n]，转置时为 [n, ceil(k/gs)]，antiquantOffset 为可选输入，
  *        形状/dtype 与 scale 一致，按 (w+offset)*scale 反量化）。单核内数据流：
  *        V 路径: GM(int4 NZ + fp16 scale) -> UB -> 反量化(F16) -> MTE3 -> L1(TSCM) B 区
- *        C 路径: GM(x) -> L1(Nd2Nz) -> L0(LoadData2D) -> Mmad(F16xF16) -> L0C -> Fixpipe(NoQuant) -> GM。
+ *        C 路径: GM(x) -> L1(Nd2Nz) -> L0(LoadData2D) -> Mmad(F16xF16) -> L0C -> Fixpipe -> GM。
+ *        输出支持 FP16（DEQF16）及 INT8（REQ8/VREQ8，quantScale 使用 uint64 编码）。
  *        A 侧流水 / L0C 乒乓 / bias / 尾块 / 多 batch 逻辑与 ASW kernel 一致；
  *        B 区"反量化写入(MTE3) <-> LoadData2D 读取(MTE1)"的就绪与复用由核内硬事件
  *        （MTE3_MTE1 / MTE1_MTE3）同步，参考 weight_nz_performance 的 CV 耦合写法。
@@ -228,6 +229,8 @@ class WeightQuantBatchMatmulV2ASWVCKernel {
     constexpr static uint16_t L0_MTE1_M_FLAG = 2;      // 2/3: L0双缓冲
     constexpr static uint16_t L0C_FIX_M_FLAG = 0;      // 0/1: L0C乒乓双缓冲
     constexpr static uint16_t L0C_M_FIX_FLAG = 0;      // 0/1: L0C乒乓双缓冲
+    constexpr static uint16_t QUANT_SCALE_FIX_MTE2_FLAG = 0;
+    constexpr static uint16_t QUANT_SCALE_MTE2_FIX_FLAG = 0;
     // bias BT(C2)单缓冲复用，等上一tile读取bias的Mmad完成后再覆写，避让L0的3/4号flag
     constexpr static uint16_t BIAS_BT_M_MTE1_FLAG = 5;
     // B 区（本核 V 流水反量化写入）核内同步 flag：MTE3 写完可读 / MTE1 读完可覆写
@@ -266,6 +269,7 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(BIAS_BT_M_MTE1_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG + 1);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(QUANT_SCALE_FIX_MTE2_FLAG);
     }
 
     __aicore__ inline ~WeightQuantBatchMatmulV2ASWVCKernel()
@@ -284,6 +288,7 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(BIAS_BT_M_MTE1_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG + 1);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(QUANT_SCALE_FIX_MTE2_FLAG);
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
@@ -299,6 +304,7 @@ private:
     __aicore__ inline void CopyInA2(uint64_t kL1Offset, uint64_t curK, uint64_t curK0, uint64_t l0BufId);
     __aicore__ inline void CopyInB2(uint64_t kL1Offset, uint64_t curK, uint64_t curK0, uint64_t l0BufId);
     __aicore__ inline void CopyInBiasBt();
+    __aicore__ inline void CopyQuantScaleL1();
     __aicore__ inline void MmadCompute(uint64_t curK0, uint64_t l0BufId, uint64_t l0cBufId, bool needBias,
                                        bool needCInit, bool isFinalAccum);
     __aicore__ inline void FixpipeOut(const AscendC::GlobalTensor<yType>& gm, uint64_t l0cBufId);
@@ -317,8 +323,7 @@ private:
     // scale/offset 共用搬运逻辑：非转置为 [G,N]，转置为 [N,G] 并转换为 UB group-major 布局
     __aicore__ inline void CopyScaleOffsetGmToUb(const GlobalTensor<scaleType>& paramGlobal,
                                                  const LocalTensor<scaleType>& ubParam, uint64_t kGmOffset,
-                                                 uint64_t curK, uint64_t nStart, uint64_t nLen, 
-                                                 uint64_t batchBOffset);
+                                                 uint64_t curK, uint64_t nStart, uint64_t nLen, uint64_t batchBOffset);
 
     uint32_t blockIdx_;
     const VCTiling* tiling_ = nullptr;
@@ -328,11 +333,13 @@ private:
     GlobalTensor<wType> wGlobal_;
     GlobalTensor<scaleType> scaleGlobal_;
     GlobalTensor<scaleType> offsetGlobal_;
+    GlobalTensor<uint64_t> quantScaleGlobal_;
     GlobalTensor<yType> cGlobal_;
     GlobalTensor<biasType> biasGlobal_;
     // 当前tile偏移后的GM地址
     GlobalTensor<xType> aTileGlobal_;
     GlobalTensor<biasType> biasTileGlobal_;
+    GlobalTensor<uint64_t> quantScaleTileGlobal_;
 
     uint64_t singleM_ = 1;
     uint64_t singleN_ = 1;
@@ -354,6 +361,8 @@ private:
     uint64_t bL1BufElems_ = 0;      // B单个L1 buffer的元素数（反量化后fp16，NZ布局）
     uint64_t bL1ByteOffset_ = 0;    // B在L1上的字节偏移
     uint64_t biasL1ByteOffset_ = 0;
+    uint64_t quantScaleL1ByteOffset_ = 0;
+    uint64_t quantScalar_ = 0;
     uint64_t l1LoopCnt_ = 0;
     uint64_t l0LoopCnt_ = 0;
     uint64_t l0cPingPong_ = 0; // L0C乒乓计数，每完成一个tile的搬出自增
@@ -368,6 +377,7 @@ private:
     AscendC::LocalTensor<xType> aL1_;
     AscendC::LocalTensor<dequantType> bL1_;
     AscendC::LocalTensor<biasType> biasL1_;
+    AscendC::LocalTensor<uint64_t> quantScaleL1_;
     LocalTensor<int8_t> ubWeightLowBit_; // int4 原文（NZ 块布局），双 buffer
     LocalTensor<scaleType> ubScale_;     // scale 行段，双 buffer
     LocalTensor<scaleType> ubOffset_;    // offset 行段（hasAntiQuantOffset 时分配），双 buffer
@@ -400,8 +410,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
             intriParams.srcStride = 0;
             for (uint64_t k1Idx = 0; k1Idx < kAlignCur / BLOCK_CUBE; ++k1Idx) {
                 gmOffset = batchOffset + (kGmOffset + k1Idx * weightC0_) * nAlignTotal_ + nStart * weightC0_;
-                const uint64_t ubOffset = 
-                    (vecLoopCnt_ & 1) * (nMax_ * kL1_ / 2) + k1Idx * nLen * ASWVC_BYTES_PER_KROW_INT4;
+                const uint64_t ubOffset = (vecLoopCnt_ & 1) * (nMax_ * kL1_ / 2) +
+                                          k1Idx * nLen * ASWVC_BYTES_PER_KROW_INT4;
                 DataCopyPad(ubWeightLowBit_[ubOffset].template ReinterpretCast<wType>(), wGlobal_[gmOffset],
                             intriParams, padParams);
             }
@@ -609,6 +619,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     if constexpr (hasAntiQuantOffset) {
         offsetGlobal_.SetGlobalBuffer((__gm__ scaleType*)antiquantOffset);
     }
+    if constexpr (AscendC::IsSameType<yType, int8_t>::value) {
+        quantScaleGlobal_.SetGlobalBuffer((__gm__ uint64_t*)quantScale);
+    }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     if (tiling_->l2CacheDisable == wqbmmv2_tiling::L2CacheMode::ALL_L2_CACHE_DISABLE ||
         tiling_->l2CacheDisable == wqbmmv2_tiling::L2CacheMode::B_L2_CACHE_DISABLE) {
@@ -637,6 +650,12 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     if (static_cast<bool>(tiling_->isBias)) {
         biasL1_ = AscendC::LocalTensor<biasType>(AscendC::TPosition::TSCM, biasL1ByteOffset_,
                                                  baseN_ * sizeof(biasType));
+    }
+    quantScaleL1ByteOffset_ = biasL1ByteOffset_ +
+                              (static_cast<bool>(tiling_->isBias) ? baseN_ * sizeof(biasType) : 0UL);
+    if constexpr (AscendC::IsSameType<yType, int8_t>::value && quantType == QuantType::PER_CHANNEL) {
+        quantScaleL1_ = AscendC::LocalTensor<uint64_t>(AscendC::TPosition::TSCM, quantScaleL1ByteOffset_,
+                                                       baseN_ * sizeof(uint64_t));
     }
     aL0_ = AscendC::LocalTensor<xType>(AscendC::TPosition::A2, 0, 64 * 1024);
     bL0_ = AscendC::LocalTensor<dequantType>(AscendC::TPosition::B2, 0, 64 * 1024);
@@ -729,6 +748,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetMMParaAndCompute()
 {
+    if constexpr (AscendC::IsSameType<yType, int8_t>::value) {
+        if constexpr (quantType == QuantType::PER_TENSOR) {
+            quantScalar_ = quantScaleGlobal_.GetValue(0);
+        } else {
+            quantScaleTileGlobal_ = quantScaleGlobal_[block_.params_.nIndex * baseN_];
+        }
+    }
     if (tiling_->isBias) {
         biasTileGlobal_ = biasGlobal_[block_.offset_.offsetBias];
         hasBias_ = true;
@@ -879,6 +905,17 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
+__aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyQuantScaleL1()
+{
+    AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(QUANT_SCALE_FIX_MTE2_FLAG);
+    AscendC::DataCopyPadParams padParams;
+    AscendC::DataCopyParams scaleParam{1, static_cast<uint16_t>(singleN_ * sizeof(uint64_t)), 0, 0};
+    AscendC::DataCopyPad(quantScaleL1_, quantScaleTileGlobal_, scaleParam, padParams);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(QUANT_SCALE_MTE2_FIX_FLAG);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(QUANT_SCALE_MTE2_FIX_FLAG);
+}
+
+LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::MmadCompute(
     uint64_t curK0, uint64_t l0BufId, uint64_t l0cBufId, bool needBias, bool needCInit, bool isFinalAccum)
 {
@@ -914,7 +951,16 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     fixpipeParams.mSize = singleM_;
     fixpipeParams.dstStride = tiling_->n;
     fixpipeParams.srcStride = CeilAlign(singleM_, BLOCK_CUBE_SIZE);
-    fixpipeParams.quantPre = QuantMode_t::DEQF16;
+    if constexpr (AscendC::IsSameType<yType, int8_t>::value) {
+        if constexpr (quantType == QuantType::PER_TENSOR) {
+            fixpipeParams.quantPre = QuantMode_t::REQ8;
+            fixpipeParams.deqScalar = quantScalar_;
+        } else {
+            fixpipeParams.quantPre = QuantMode_t::VREQ8;
+        }
+    } else {
+        fixpipeParams.quantPre = QuantMode_t::DEQF16;
+    }
     // L0C乒乓使能时用显式flag同步（unitFlag=0）；未使能时开启unitflag，硬件自动同步FIX->M
     fixpipeParams.unitFlag = enableL0cDb_ ? 0 : FINAL_ACCUMULATION;
     fixpipeParams.params = {1, 1, 1};
@@ -922,7 +968,11 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     // A16W16 路径：mmad 为 F16xF16，配对 shiftValue_ 补偿定点标度
     fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
 #endif
-    AscendC::Fixpipe(gm, cL0_[l0cBufId * HALF_L0C_ELEMS], fixpipeParams);
+    if constexpr (AscendC::IsSameType<yType, int8_t>::value && quantType == QuantType::PER_CHANNEL) {
+        AscendC::Fixpipe(gm, cL0_[l0cBufId * HALF_L0C_ELEMS], quantScaleL1_, fixpipeParams);
+    } else {
+        AscendC::Fixpipe(gm, cL0_[l0cBufId * HALF_L0C_ELEMS], fixpipeParams);
+    }
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
@@ -1003,7 +1053,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     const AscendC::GlobalTensor<yType>& gm)
 {
     uint64_t l0cBufId = enableL0cDb_ ? (l0cPingPong_ & 1) : 0;
+    if constexpr (AscendC::IsSameType<yType, int8_t>::value && quantType == QuantType::PER_CHANNEL) {
+        CopyQuantScaleL1();
+    }
     FixpipeOut(gm, l0cBufId);
+    if constexpr (AscendC::IsSameType<yType, int8_t>::value && quantType == QuantType::PER_CHANNEL) {
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(QUANT_SCALE_FIX_MTE2_FLAG);
+    }
     if (enableL0cDb_) {
         // 标记该半区L0C空闲，供两轮后的Iterate复用
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG + l0cBufId);

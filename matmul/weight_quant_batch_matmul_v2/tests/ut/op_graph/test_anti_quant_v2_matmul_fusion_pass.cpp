@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -44,6 +45,14 @@ struct Config {
     bool withAdd = false;
     bool withExternalBias = false;
     bool sqrtMode = false;
+    bool withQuant = false;
+    bool quantV2 = true;
+    bool quantPerChannel = false;
+    bool quantScaleConst = true;
+    bool withQuantOffset = false;
+    bool quantSqrtMode = false;
+    float quantOffset = 0.0F;
+    std::string quantRoundMode = "round";
     int64_t groups = GROUPS;
 };
 
@@ -193,6 +202,27 @@ GNode BuildAdd(Graph* graph)
         .Build();
 }
 
+GNode BuildQuant(Graph* graph, const Config& config)
+{
+    auto builder = es::CompliantNodeBuilder(graph);
+    builder.OpType(config.quantV2 ? "AscendQuantV2" : "AscendQuant").Name("output_quant");
+    if (config.quantV2) {
+        builder.IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                             {"scale", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                             {"offset", es::CompliantNodeBuilder::kEsIrInputOptional, ""}});
+    } else {
+        builder.IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}});
+    }
+    return builder.IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs(
+            {{"sqrt_mode", es::CompliantNodeBuilder::kEsAttrOptional, "Bool", es::CreateFrom(config.quantSqrtMode)},
+             {"round_mode", es::CompliantNodeBuilder::kEsAttrOptional, "String",
+              es::CreateFrom(AscendString(config.quantRoundMode.c_str()))},
+             {"dst_type", es::CompliantNodeBuilder::kEsAttrOptional, "Int",
+              es::CreateFrom(static_cast<int64_t>(DT_INT8))}})
+        .Build();
+}
+
 GNode BuildTransposeD(Graph* graph, const std::string& name)
 {
     return es::CompliantNodeBuilder(graph)
@@ -320,6 +350,36 @@ std::shared_ptr<Graph> BuildTestGraph(const Config& config)
         output = add;
     }
 
+    if (config.withQuant) {
+        auto quant = BuildQuant(rawGraph, config);
+        es::AddEdgeAndUpdatePeerDesc(*rawGraph, output, 0, quant, 0);
+        quant.UpdateInputDesc(0, MakeNd({M, N}, DT_FLOAT16));
+        if (config.quantV2) {
+            const int64_t paramSize = config.quantPerChannel ? N : 1;
+            std::vector<float> quantScaleValues(static_cast<size_t>(paramSize), 0.25F);
+            auto quantScale = config.quantScaleConst ?
+                                  builder.CreateConst(quantScaleValues, {paramSize}) :
+                                  builder.CreateInput(7, "quant_scale", DT_FLOAT, FORMAT_ND, {paramSize});
+            quantScale.GetProducer()->UpdateOutputDesc(0, MakeNd({paramSize}, DT_FLOAT));
+            es::AddEdgeAndUpdatePeerDesc(*rawGraph, *quantScale.GetProducer(), 0, quant, 1);
+            quant.UpdateInputDesc(1, MakeNd({paramSize}, DT_FLOAT));
+            if (config.withQuantOffset) {
+                std::vector<float> quantOffsetValues(static_cast<size_t>(paramSize), config.quantOffset);
+                auto quantOffset = builder.CreateConst(quantOffsetValues, {paramSize});
+                quantOffset.GetProducer()->UpdateOutputDesc(0, MakeNd({paramSize}, DT_FLOAT));
+                es::AddEdgeAndUpdatePeerDesc(*rawGraph, *quantOffset.GetProducer(), 0, quant, 2);
+                quant.UpdateInputDesc(2, MakeNd({paramSize}, DT_FLOAT));
+            }
+        } else {
+            float quantScaleValue = 0.25F;
+            float quantOffsetValue = config.quantOffset;
+            quant.SetAttr("scale", quantScaleValue);
+            quant.SetAttr("offset", quantOffsetValue);
+        }
+        quant.UpdateOutputDesc(0, MakeNd({M, N}, DT_INT8));
+        output = quant;
+    }
+
     auto graph = builder.BuildAndReset();
     EXPECT_NE(graph, nullptr);
     graph->SetOutputs({{output, 0}});
@@ -351,6 +411,22 @@ Tensor GetInputConst(const GNode& node, int64_t port)
     EXPECT_NE(input, nullptr);
     EXPECT_EQ(input->GetAttr(AscendString("value"), tensor), GRAPH_SUCCESS);
     return tensor;
+}
+
+uint64_t ExpectedQuantScale(float scale, float offset)
+{
+    uint32_t bits = 0U;
+    std::memcpy(&bits, &scale, sizeof(bits));
+    uint64_t result = static_cast<uint64_t>(bits & 0xFFFFE000U);
+    if (offset == 0.0F) {
+        return result;
+    }
+    const auto offsetInt = static_cast<int64_t>(offset);
+    result |= (static_cast<uint64_t>(offsetInt) << 37UL) & 0x00001FE000000000UL;
+    if (offsetInt < 0) {
+        result |= 0x0000200000000000UL;
+    }
+    return result | 0x0000400000000000UL;
 }
 
 class AntiQuantV2MatMulFusionPassTest : public testing::Test {
@@ -555,5 +631,112 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, PlatformWithoutS8S4DoesNotFuse)
     auto graph = BuildTestGraph(Config());
     EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
     EXPECT_FALSE(HasNode(graph, "WeightQuantBatchMatmulV2"));
+}
+
+TEST_F(AntiQuantV2MatMulFusionPassTest, QuantV2PerTensorOffsetAndAddFusion)
+{
+    Config config;
+    config.withAdd = true;
+    config.withQuant = true;
+    config.withQuantOffset = true;
+    config.quantOffset = -3.0F;
+    auto graph = BuildTestGraph(config);
+    ASSERT_EQ(pass.Run(graph, context), SUCCESS);
+    EXPECT_FALSE(HasNode(graph, "AscendQuantV2"));
+    EXPECT_FALSE(HasNode(graph, "Add"));
+    auto fused = FindNode(graph, "WeightQuantBatchMatmulV2");
+    TensorDesc outDesc;
+    ASSERT_EQ(fused.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetDataType(), DT_INT8);
+    int64_t dtype = -1;
+    EXPECT_EQ(fused.GetAttr(AscendString("dtype"), dtype), GRAPH_SUCCESS);
+    EXPECT_EQ(dtype, static_cast<int64_t>(DT_INT8));
+    auto quantScale = GetInputConst(fused, 4);
+    EXPECT_EQ(quantScale.GetTensorDesc().GetDataType(), DT_UINT64);
+    EXPECT_EQ(quantScale.GetTensorDesc().GetShape().GetDims(), (std::vector<int64_t>{1}));
+    ASSERT_EQ(quantScale.GetSize(), sizeof(uint64_t));
+    EXPECT_EQ(*reinterpret_cast<const uint64_t*>(quantScale.GetData()), ExpectedQuantScale(0.25F, -3.0F));
+    EXPECT_EQ(GetInputConst(fused, 6).GetTensorDesc().GetDataType(), DT_FLOAT16);
+}
+
+TEST_F(AntiQuantV2MatMulFusionPassTest, QuantV2PerChannelWithDynamicNzWeight)
+{
+    Config config;
+    config.weightFormat = FORMAT_FRACTAL_NZ;
+    config.constWeight = false;
+    config.withOffset = false;
+    config.withQuant = true;
+    config.quantPerChannel = true;
+    config.withQuantOffset = true;
+    config.quantOffset = 4.0F;
+    auto graph = BuildTestGraph(config);
+    ASSERT_EQ(pass.Run(graph, context), SUCCESS);
+    EXPECT_FALSE(HasNode(graph, "AscendQuantV2"));
+    auto fused = FindNode(graph, "WeightQuantBatchMatmulV2");
+    auto quantScale = GetInputConst(fused, 4);
+    EXPECT_EQ(quantScale.GetTensorDesc().GetShape().GetDims(), (std::vector<int64_t>{N}));
+    ASSERT_EQ(quantScale.GetSize(), static_cast<size_t>(N) * sizeof(uint64_t));
+    const auto* data = reinterpret_cast<const uint64_t*>(quantScale.GetData());
+    EXPECT_EQ(data[0], ExpectedQuantScale(0.25F, 4.0F));
+    EXPECT_EQ(data[N - 1], ExpectedQuantScale(0.25F, 4.0F));
+}
+
+TEST_F(AntiQuantV2MatMulFusionPassTest, QuantV1AttrFusion)
+{
+    Config config;
+    config.withQuant = true;
+    config.quantV2 = false;
+    auto graph = BuildTestGraph(config);
+    ASSERT_EQ(pass.Run(graph, context), SUCCESS);
+    EXPECT_FALSE(HasNode(graph, "AscendQuant"));
+    auto fused = FindNode(graph, "WeightQuantBatchMatmulV2");
+    auto quantScale = GetInputConst(fused, 4);
+    ASSERT_EQ(quantScale.GetSize(), sizeof(uint64_t));
+    EXPECT_EQ(*reinterpret_cast<const uint64_t*>(quantScale.GetData()), ExpectedQuantScale(0.25F, 0.0F));
+}
+
+TEST_F(AntiQuantV2MatMulFusionPassTest, QuantSqrtModeFallsBackToFp16)
+{
+    Config config;
+    config.withQuant = true;
+    config.quantSqrtMode = true;
+    auto graph = BuildTestGraph(config);
+    ASSERT_EQ(pass.Run(graph, context), SUCCESS);
+    EXPECT_TRUE(HasNode(graph, "AscendQuantV2"));
+    auto fused = FindNode(graph, "WeightQuantBatchMatmulV2");
+    TensorDesc outDesc;
+    ASSERT_EQ(fused.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(fused.GetInDataNodesAndPortIndexs(4).first, nullptr);
+}
+
+TEST_F(AntiQuantV2MatMulFusionPassTest, NonConstQuantScaleFallsBackToFp16)
+{
+    Config config;
+    config.withQuant = true;
+    config.quantScaleConst = false;
+    auto graph = BuildTestGraph(config);
+    ASSERT_EQ(pass.Run(graph, context), SUCCESS);
+    auto quant = FindNode(graph, "AscendQuantV2");
+    EXPECT_NE(quant.GetInDataNodesAndPortIndexs(1).first, nullptr);
+    auto fused = FindNode(graph, "WeightQuantBatchMatmulV2");
+    TensorDesc outDesc;
+    ASSERT_EQ(fused.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
+}
+
+TEST_F(AntiQuantV2MatMulFusionPassTest, NonIntegerQuantOffsetFallsBackToFp16)
+{
+    Config config;
+    config.withQuant = true;
+    config.withQuantOffset = true;
+    config.quantOffset = 1.5F;
+    auto graph = BuildTestGraph(config);
+    ASSERT_EQ(pass.Run(graph, context), SUCCESS);
+    EXPECT_TRUE(HasNode(graph, "AscendQuantV2"));
+    auto fused = FindNode(graph, "WeightQuantBatchMatmulV2");
+    TensorDesc outDesc;
+    ASSERT_EQ(fused.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
 }
 } // namespace
