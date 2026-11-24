@@ -80,7 +80,10 @@ void ToJson(nlohmann::json& j, const std::vector<TensorSpec>& result)
 }
 
 const std::vector<std::array<DtFmtSpec, END>> listWeightNZ = {
-    // 实现QbmmV3 a8w8场景常量折叠时，weight只保留NZ格式
+    // 实现QbmmV3 a8w8/a8w4场景常量折叠时，weight只保留NZ格式
+    // a8w4不再提供weightND形态：pergroup checker要求x2为FRACTAL_NZ，若常量信息库仍
+    // 提供INT4 ND，GE会直接选中ND而跳过const ND->NZ折叠，导致a8w4 pergroup常量权重
+    // 无法折叠（本迭代修改点，与a8w8行为对齐）。
     // {{[X1],             [X2],         [SCALE],          [OFFSET],        [BIAS],     [PERTOKEN_SCALE],    [Y]}}
     {{{INT8, ND, ND},
       {INT8, NZ, NZ},
@@ -105,34 +108,6 @@ const std::vector<std::array<DtFmtSpec, END>> listWeightNZ = {
       {FP16, ND, ND}}},
     {{{INT8, ND, ND},
       {INT8, NZ, NZ},
-      {INT64, ND, ND},
-      {FP32, ND, ND},
-      {INT32, ND, ND},
-      {FP32, ND, ND},
-      {INT8, ND, ND}}},
-    {{{INT8, ND, ND},
-      {INT4, ND, ND},
-      {UINT64, ND, ND},
-      {FP32, ND, ND},
-      {INT32, ND, ND},
-      {FP32, ND, ND},
-      {FP16, ND, ND}}},
-    {{{INT8, ND, ND},
-      {INT4, ND, ND},
-      {UINT64, ND, ND},
-      {FP32, ND, ND},
-      {INT32, ND, ND},
-      {FP32, ND, ND},
-      {INT8, ND, ND}}},
-    {{{INT8, ND, ND},
-      {INT4, ND, ND},
-      {INT64, ND, ND},
-      {FP32, ND, ND},
-      {INT32, ND, ND},
-      {FP32, ND, ND},
-      {FP16, ND, ND}}},
-    {{{INT8, ND, ND},
-      {INT4, ND, ND},
       {INT64, ND, ND},
       {FP32, ND, ND},
       {INT32, ND, ND},
