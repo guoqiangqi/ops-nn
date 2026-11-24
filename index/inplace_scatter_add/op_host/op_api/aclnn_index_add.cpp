@@ -15,6 +15,7 @@
 #include "index/common/op_api/index_put.h"
 #include "index/linear_index_v2/op_api/linear_index_v2.h"
 #include "inplace_scatter_add.h"
+#include "../inplace_scatter_add_arch22_limits.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/unsqueeze.h"
@@ -468,6 +469,12 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
     const aclTensor* indexAddOut = nullptr;
 
     if (inplaceScatterAddSupport(selfContiguous, dim, alpha)) {
+        Ops::NN::InplaceScatterAddArch22Geometry geometry;
+        if (!Ops::NN::CheckInplaceScatterAddArch22Geometry(selfContiguous->GetViewShape(),
+                                                           indexContiguous->GetViewShape(), "aclnnIndexAdd",
+                                                           "self, index", geometry)) {
+            return ACLNN_ERR_PARAM_INVALID;
+        }
         indexAddOut = l0op::InplaceScatterAddAiCore(selfContiguous, indexContiguous, sourceContiguous,
                                                     uniqueExecutor.get());
     } else if (useNewOp) {

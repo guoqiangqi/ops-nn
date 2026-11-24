@@ -14,11 +14,13 @@
  */
 
 #include "inplace_scatter_add_tiling.h"
+#include "../inplace_scatter_add_arch22_limits.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
 #include "log/log.h"
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
+#include <cinttypes>
 #include <vector>
 
 namespace optiling {
@@ -32,16 +34,15 @@ void ReportInplaceScatterAddTilingError(const char* opName, const char* reason)
     REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
 }
 } // namespace
-constexpr int32_t BYTE_BLOCK = 32;
 constexpr size_t SYS_WORK_SPACE_SIZE = 16 * 1024 * 1024;
 constexpr int32_t SMALL_TAIL = 128;
 constexpr int32_t BIT_MOVE = 2;
 
 struct TilingDataStructInplaceScatterAdd {
     uint32_t M = 0;
-    uint32_t N = 0;
+    uint64_t N = 0;
     uint32_t K = 0;
-    uint32_t NAligned = 0;
+    uint64_t NAligned = 0;
     uint32_t frontCoreNum = 0;
     uint32_t tailCoreNum = 0;
     uint32_t frontCoreIndicesNum = 0;
@@ -79,9 +80,9 @@ uint64_t InplaceScatterAddTilingOp::GetDTypeSize(ge::DataType dataType) const
 void InplaceScatterAddTilingOp::TilingDataPrint() const
 {
     OP_LOGD(context, "M: %d.", tilingData.M);
-    OP_LOGD(context, "N: %d.", tilingData.N);
+    OP_LOGD(context, "N: %" PRIu64 ".", tilingData.N);
     OP_LOGD(context, "K: %d.", tilingData.K);
-    OP_LOGD(context, "NAligned: %d.", tilingData.NAligned);
+    OP_LOGD(context, "NAligned: %" PRIu64 ".", tilingData.NAligned);
     OP_LOGD(context, "frontCoreNum: %d.", tilingData.frontCoreNum);
     OP_LOGD(context, "tailCoreNum: %d.", tilingData.tailCoreNum);
     OP_LOGD(context, "frontCoreIndicesNum: %d.", tilingData.frontCoreIndicesNum);
@@ -117,13 +118,19 @@ ge::graphStatus InplaceScatterAddTilingOp::Init()
         ReportInplaceScatterAddTilingError("InplaceScatterAdd", "tiling context is null");
         return ge::GRAPH_FAILED;
     }
-    const gert::StorageShape* var_shape = context->GetInputShape(0);
-    tilingData.M = var_shape->GetStorageShape().GetDim(0);
-    tilingData.N = 1;
-    for (uint32_t i = 1; i < var_shape->GetStorageShape().GetDimNum(); i++)
-        tilingData.N = tilingData.N * var_shape->GetStorageShape().GetDim(i);
-    const gert::StorageShape* indices_shape = context->GetInputShape(1);
-    tilingData.K = indices_shape->GetStorageShape().GetDim(0);
+    const auto* varShape = context->GetInputShape(0);
+    const auto* indicesShape = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
+    Ops::NN::InplaceScatterAddArch22Geometry geometry;
+    if (!Ops::NN::CheckInplaceScatterAddArch22Geometry(varShape->GetStorageShape(), indicesShape->GetStorageShape(),
+                                                       context->GetNodeName(), "var, indices", geometry)) {
+        return ge::GRAPH_FAILED;
+    }
+    tilingData.M = geometry.rows;
+    tilingData.N = geometry.tail;
+    tilingData.K = geometry.indices;
+    tilingData.NAligned = geometry.alignedTail;
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
@@ -142,9 +149,6 @@ ge::graphStatus InplaceScatterAddTilingOp::Init()
         tilingData.frontCoreNum = tilingData.K - tilingData.tailCoreIndicesNum * coreNum;
         tilingData.tailCoreNum = coreNum - tilingData.frontCoreNum;
     }
-
-    uint32_t alignedNum = BYTE_BLOCK / GetDTypeSize(context->GetInputDesc(0)->GetDataType());
-    tilingData.NAligned = ((tilingData.N + alignedNum - 1) / alignedNum) * alignedNum;
 
     if (tilingData.N > SMALL_TAIL) {
         tilingData.tilingKey = tilingData.tilingKey + 1;
