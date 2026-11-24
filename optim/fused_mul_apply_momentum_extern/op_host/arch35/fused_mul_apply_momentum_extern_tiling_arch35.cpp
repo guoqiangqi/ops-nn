@@ -19,6 +19,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_common/op_host/tiling_base_util.h"
 #include "graph/utils/type_utils.h"
 #include "../../op_kernel/arch35/fused_mul_apply_momentum_extern_tiling_data.h"
 #include "../../op_kernel/arch35/fused_mul_apply_momentum_extern_tiling_key.h"
@@ -27,6 +28,7 @@ namespace optiling {
 
 using Ops::Base::CeilAlign;
 using Ops::Base::CeilDiv;
+using Ops::Base::EnsureNotScalar;
 using Ops::Base::FloorAlign;
 using Ops::Base::FloorDiv;
 
@@ -65,57 +67,58 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
 
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* dim0, uint32_t* useNesterovSel)
 {
-    auto varShape = context->GetInputShape(IDX_VAR);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
-    auto accumShape = context->GetInputShape(IDX_ACCUM);
-    OP_CHECK_NULL_WITH_CONTEXT(context, accumShape);
-    auto x1Shape = context->GetInputShape(IDX_X1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
-    auto varCopyShape = context->GetInputShape(IDX_VAR_COPY);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varCopyShape);
+    auto varShapeInfo = context->GetInputShape(IDX_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varShapeInfo);
+    auto accumShapeInfo = context->GetInputShape(IDX_ACCUM);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumShapeInfo);
+    auto x1ShapeInfo = context->GetInputShape(IDX_X1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1ShapeInfo);
+    auto varCopyShapeInfo = context->GetInputShape(IDX_VAR_COPY);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varCopyShapeInfo);
 
-    OP_CHECK_IF(varShape->GetStorageShape().GetDimNum() == 0 || accumShape->GetStorageShape().GetDimNum() == 0 ||
-                    x1Shape->GetStorageShape().GetDimNum() == 0 || varCopyShape->GetStorageShape().GetDimNum() == 0,
-                OP_LOGE(context, "FusedMulApplyMomentumExtern: 0D scalar not supported, use [1] instead"),
-                return ge::GRAPH_FAILED);
+    // 与 TBE 参考实现一致：0D（rank-0）主张量归一化为 {1}（TBE 静态路径 ()=>(1,)），
+    // 按 1 元素处理；动态秩(-2) 在 DynamicRankSupportFlag(false) 下不应出现。
+    const gert::Shape varShape = EnsureNotScalar(varShapeInfo->GetStorageShape());
+    const gert::Shape accumShape = EnsureNotScalar(accumShapeInfo->GetStorageShape());
+    const gert::Shape x1Shape = EnsureNotScalar(x1ShapeInfo->GetStorageShape());
+    const gert::Shape varCopyShape = EnsureNotScalar(varCopyShapeInfo->GetStorageShape());
 
-    int64_t varSize = varShape->GetStorageShape().GetShapeSize();
-    int64_t accumSize = accumShape->GetStorageShape().GetShapeSize();
-    int64_t x1Size = x1Shape->GetStorageShape().GetShapeSize();
-    int64_t varCopySize = varCopyShape->GetStorageShape().GetShapeSize();
+    int64_t varSize = varShape.GetShapeSize();
+    int64_t accumSize = accumShape.GetShapeSize();
+    int64_t x1Size = x1Shape.GetShapeSize();
+    int64_t varCopySize = varCopyShape.GetShapeSize();
     // var/accum/x1/var_copy 四张量必须同 shape（逐元素运算，张量间无 broadcast）
     OP_CHECK_IF(accumSize != varSize || x1Size != varSize || varCopySize != varSize,
-                OP_LOGE(context,
-                        "FusedMulApplyMomentumExtern: var/accum/x1/var_copy shape size mismatch: "
-                        "var=%ld accum=%ld x1=%ld var_copy=%ld",
-                        varSize, accumSize, x1Size, varCopySize),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "var, accum, x1, var_copy",
+                                                          std::to_string(varSize).c_str(),
+                                                          "The shape size of var/accum/x1/var_copy must be equal"),
                 return ge::GRAPH_FAILED);
     *dim0 = varSize;
 
-    OP_CHECK_IF(varShape->GetStorageShape().GetDimNum() > 8,
-                OP_LOGE(context, "FusedMulApplyMomentumExtern: rank %zu exceeds max 8",
-                        varShape->GetStorageShape().GetDimNum()),
+    OP_CHECK_IF(varShape.GetDimNum() > 8,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "var",
+                                                         std::to_string(varShape.GetDimNum()).c_str(),
+                                                         "The rank of var must be <= 8"),
                 return ge::GRAPH_FAILED);
 
     // lr/momentum/x2 必须同 shape；允许 0D/多元素/动态，
     // 但拒绝空 scalar：kernel 固定读取第一个元素，空 tensor 会越界。
     constexpr size_t scalarIndices[] = {2, 4, 5}; // lr/momentum/x2
     const char* scalarNames[] = {"lr", "momentum", "x2"};
-    const gert::Shape* scalarShapes[3] = {nullptr, nullptr, nullptr};
+    gert::Shape scalarShapes[3];
     for (size_t i = 0; i < sizeof(scalarIndices) / sizeof(scalarIndices[0]); ++i) {
         auto scalarShape = context->GetInputShape(scalarIndices[i]);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
-        const auto& storage = scalarShape->GetStorageShape();
-        OP_CHECK_IF(storage.GetShapeSize() == 0,
-                    OP_LOGE(context, "FusedMulApplyMomentumExtern: %s must not be an empty scalar, got %s",
-                            scalarNames[i], Ops::Base::ToString(storage).c_str()),
+        scalarShapes[i] = EnsureNotScalar(scalarShape->GetStorageShape());
+        OP_CHECK_IF(scalarShapes[i].GetShapeSize() == 0,
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), scalarNames[i], "0",
+                                                              "The scalar must not be empty"),
                     return ge::GRAPH_FAILED);
-        scalarShapes[i] = &storage;
     }
-    OP_CHECK_IF(*scalarShapes[0] != *scalarShapes[1] || *scalarShapes[0] != *scalarShapes[2],
-                OP_LOGE(context, "FusedMulApplyMomentumExtern: lr/momentum/x2 shapes must be equal, got %s, %s, %s",
-                        Ops::Base::ToString(*scalarShapes[0]).c_str(), Ops::Base::ToString(*scalarShapes[1]).c_str(),
-                        Ops::Base::ToString(*scalarShapes[2]).c_str()),
+    OP_CHECK_IF(scalarShapes[0] != scalarShapes[1] || scalarShapes[0] != scalarShapes[2],
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "lr, momentum, x2",
+                                                       Ops::Base::ToString(scalarShapes[0]).c_str(),
+                                                       "The shapes of lr/momentum/x2 must be equal"),
                 return ge::GRAPH_FAILED);
 
     // dtype 校验：var 恒 FP32；accum/lr/x1/momentum/x2 须同 dtype（FP32/FP16）；
@@ -125,20 +128,21 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     ge::DataType varDtype = varDesc->GetDataType();
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
     OP_CHECK_IF(supportedDtype.count(varDtype) == 0,
-                OP_LOGE(context, "FusedMulApplyMomentumExtern: var dtype %d not supported", static_cast<int>(varDtype)),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "var",
+                                                      Ops::Base::ToString(varDtype).c_str(), "FLOAT or FLOAT16"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        varDtype != ge::DT_FLOAT,
-        OP_LOGE(context, "FusedMulApplyMomentumExtern: var must be FP32, got dtype %d", static_cast<int>(varDtype)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(varDtype != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "var",
+                                                      Ops::Base::ToString(varDtype).c_str(), "FLOAT"),
+                return ge::GRAPH_FAILED);
 
     auto accumDesc = context->GetInputDesc(IDX_ACCUM);
     OP_CHECK_NULL_WITH_CONTEXT(context, accumDesc);
     ge::DataType accumDtype = accumDesc->GetDataType();
-    OP_CHECK_IF(
-        supportedDtype.count(accumDtype) == 0,
-        OP_LOGE(context, "FusedMulApplyMomentumExtern: accum dtype %d not supported", static_cast<int>(accumDtype)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(supportedDtype.count(accumDtype) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "accum",
+                                                      Ops::Base::ToString(accumDtype).c_str(), "FLOAT or FLOAT16"),
+                return ge::GRAPH_FAILED);
 
     const char* sameDtypeInputs[] = {"lr", "x1", "momentum", "x2"};
     constexpr size_t sameDtypeIndices[] = {2, 3, 4, 5};
@@ -147,22 +151,24 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         auto dt = desc->GetDataType();
         OP_CHECK_IF(supportedDtype.count(dt) == 0,
-                    OP_LOGE(context, "FusedMulApplyMomentumExtern: %s dtype %d not supported", sameDtypeInputs[i],
-                            static_cast<int32_t>(dt)),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), sameDtypeInputs[i],
+                                                          Ops::Base::ToString(dt).c_str(), "FLOAT or FLOAT16"),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(dt != accumDtype,
-                    OP_LOGE(context, "FusedMulApplyMomentumExtern: %s dtype %d mismatch with accum dtype %d",
-                            sameDtypeInputs[i], static_cast<int32_t>(dt), static_cast<int32_t>(accumDtype)),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            dt != accumDtype,
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                context->GetNodeName(), "accum, " + std::string(sameDtypeInputs[i]), Ops::Base::ToString(dt).c_str(),
+                "The dtype of " + std::string(sameDtypeInputs[i]) + " must match the dtype of accum"),
+            return ge::GRAPH_FAILED);
     }
 
     auto varCopyDesc = context->GetInputDesc(IDX_VAR_COPY);
     OP_CHECK_NULL_WITH_CONTEXT(context, varCopyDesc);
     ge::DataType varCopyDtype = varCopyDesc->GetDataType();
-    OP_CHECK_IF(
-        varCopyDtype != ge::DT_FLOAT16,
-        OP_LOGE(context, "FusedMulApplyMomentumExtern: var_copy dtype %d must be FP16", static_cast<int>(varCopyDtype)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(varCopyDtype != ge::DT_FLOAT16,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "var_copy",
+                                                      Ops::Base::ToString(varCopyDtype).c_str(), "FLOAT16"),
+                return ge::GRAPH_FAILED);
 
     // 属性：use_nesterov（0=标准, 1=Nesterov，编译期特化 USE_NESTEROV 模板参数）；
     //       use_locking 读取但不参与 TilingKey/Data（无数值副作用）。
