@@ -60,6 +60,7 @@ static constexpr int64_t UB_BLOCK_BYTES = 32;
 static constexpr int64_t OFFSET_TYPE_BYTES = 8;       // ScatterDataCopy 偏移数组 int64, 每行 8B
 static constexpr int64_t SCATTER_DMA_MAX_BLOCK = 4095; // 单次离散搬运行数上限
 static constexpr int64_t MIN_ROWS_DMA = 12;           // 单次行数下限, 低于回退旧路径
+static constexpr int64_t DMA_MIN_ALEN_BYTES = 256;    // 实测劣化守卫: 小行段开销主导(000003 行 221B 退化 1.31x), 回退 Gather
 // 960 bank 消减: 组内 4bank x 256B 段式, 行距为 1KB 倍数时相位锁死同 bank, +256B 错到组内相邻 bank
 static constexpr int64_t BANK_CYCLE_BYTES = 1024;
 static constexpr int64_t BANK_AVOID_BYTES = 256;
@@ -264,6 +265,14 @@ bool ReverseSequenceBSATiling::DoDmaTiling()
     int64_t aLenBytes = inputData_.inputDim[DIM_A] * inputData_.xDtypeSize;
     if (aLenBytes < UB_BLOCK_BYTES) {
         // 行字节不足一个 block, 离散搬运碎片化, 回退旧路径
+        return false;
+    }
+    // 实测劣化守卫(960DT 262 例): 非 32B 对齐行 MTE 搬运低效(000003 行 221B 退化 1.31x), 回退旧路径
+    if (aLenBytes % UB_BLOCK_BYTES != 0) {
+        return false;
+    }
+    // 实测劣化守卫: 行 < 256B 段固定开销主导, 回退 Gather(256B+ 实测持平~收益: g14_b32 0.85x/b512 0.77x)
+    if (aLenBytes < DMA_MIN_ALEN_BYTES) {
         return false;
     }
     int64_t srcStrideBytes = Ops::Base::CeilAlign(aLenBytes, UB_BLOCK_BYTES);

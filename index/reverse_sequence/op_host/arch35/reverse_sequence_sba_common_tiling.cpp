@@ -52,6 +52,8 @@ static constexpr int64_t UB_BLOCK_BYTES = 32;
 static constexpr int64_t OFFSET_TYPE_BYTES = 8;        // ScatterDataCopy 偏移数组 int64, 每行 8B
 static constexpr int64_t SCATTER_DMA_MAX_BLOCK = 4095; // 单次离散搬运行数上限
 static constexpr int64_t MIN_ROWS_DMA = 12;             // 单次离散行数下限, 低于回退
+static constexpr int64_t DMA_MIN_ALEN_BYTES = 512;      // 实测劣化守卫: 小行核内串行往返开销主导, 回退
+static constexpr int64_t DMA_MIN_BASE_LOOPS = 16;       // 实测劣化守卫: 极欠核固定开销主导, 回退
 static constexpr int64_t DMA_UB_RESERVED_SIZE = 512;
 // 960 bank 消减: 组内 4bank x 256B 段式, 行距为 1KB 倍数时相位锁死同 bank, +256B 错到组内相邻 bank
 static constexpr int64_t BANK_CYCLE_BYTES = 1024;
@@ -79,6 +81,15 @@ bool ReverseSequenceSBACommonTiling::DoDmaTiling()
         // 行字节不足一个 block, 离散搬运碎片化
         return false;
     }
+    // 实测劣化守卫(960DT 262 例): 非 32B 对齐行 MTE 搬运低效(g17 组 2.35~2.64x 退化), 回退 SIMT
+    if (aLenBytes % UB_BLOCK_BYTES != 0) {
+        return false;
+    }
+    // 实测劣化守卫: 行 < 512B 时核内 bDim*2 次串行 VF->MTE3 往返开销主导, 带宽利用率仅 ~20%
+    // (acpw_000155 行 192B 退化 1.34x), 回退 SIMT; 段间流水落地后可下探
+    if (aLenBytes < DMA_MIN_ALEN_BYTES) {
+        return false;
+    }
     int64_t srcStrideBytes = Ops::Base::CeilAlign(aLenBytes, UB_BLOCK_BYTES);
     if (srcStrideBytes % BANK_CYCLE_BYTES == 0) {
         srcStrideBytes += BANK_AVOID_BYTES;
@@ -102,6 +113,11 @@ bool ReverseSequenceSBACommonTiling::DoDmaTiling()
     sLoop_ = Ops::Base::CeilDiv(inputData_.inputDim[DIM_S], rows);
     bLoop_ = 1;
     aLoop_ = 1;
+    // 实测劣化守卫: 极欠核小 shape 固定开销主导且串行往返碎化(g1/g3/g4 群 ~1.0~1.67x),
+    // 同时整批覆盖 bank pad 劣化例(totalLoop=12~15 的 1.11~1.32x); 满核与收益例(>=16)保留
+    if (a1Loop_ * sLoop_ < DMA_MIN_BASE_LOOPS) {
+        return false;
+    }
     int64_t totalLoop = a1Loop_ * sLoop_;
     blockFactor_ = totalLoop / static_cast<int64_t>(coreNum_);
     blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum_);
