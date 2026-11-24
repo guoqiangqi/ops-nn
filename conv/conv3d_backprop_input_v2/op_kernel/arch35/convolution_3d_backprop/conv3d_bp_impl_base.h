@@ -138,6 +138,9 @@ public:
         DEFINE_STUCT_FIELD(int32_t, curCinStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, curCoutStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, hoExpand_);
+        // NO_SPLIT 钳制常量: Hp/Wp/M 仅依赖 tiling 与 hoExpand_(每核常量),
+        // InitParams 算一次存此, UpdateL1ComputeInfo 每块只做钳制比较
+        DEFINE_STUCT_FIELD(uint64_t, noSplitClampM_);
 
         DEFINE_STUCT_FIELD(bool, enableSplitK_);
         DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);
