@@ -19,14 +19,16 @@
  *             源偏移=j*baseK*16（子块j行偏移，对照通用srcL12L0aOffset_=(kOffset*k0)*m0）
  *   B1→L0B（LoadData3D单命令，对照通用ExecuteMTE1L0b的kbIdx公式）：
  *             l1H=批窗口行数（与LoadIn实装行数严格一致）、l1W=wi、
- *             channelSize=Ceil(nLen,hk*wk*16)*16、kExtension=nLen按16填充（3510约束，垃圾列
- *             不被Mmad n=nLen消费）、kStartPt=0、mStartPt=批首%wo+j*baseK（与通用路径
+ *             channelSize=Ceil(nLen,hk*wk*16)*16、kExtension=N轴结构范围
+ *             Ceil(ciSlice,16)*16*hwK（3510 load3d的N轴按[cin16][hkwk][c0]结构单元组织，
+ *             与通用路径baseUseN_口径一致；pad通道垃圾列被Mmad消费进L0C，StoreOut按
+ *             nSize=ciSlice只写真实列）、kStartPt=0、mStartPt=批首%wo+j*baseK（与通用路径
  *             批首%wo+kbIdx*baseK公式同源的漂移项；串联类LCM(wo,16)批首钳位下漂移为0，
  *             角落场景批按行尾钳位）、mExtension=kLen按16填充
  *             （尾部窗读越l1H进相邻通道组垃圾，只读不写且Mmad k=kLen不消费）；
- *             repeat={0,1,0,Ceil(nLen,16)}
+ *             repeat={0,1,0,Ceil(nExt,16)}（dstStride按N轴16组数步进）
  *   Mmad：m=(mLen==1?16:mLen)（m==1硬件限制需补16，L0C多余列由fixpipe真实mSize截断）、
- *             n=nLen、k=kLen、cmatrixInitVal仅全核首子块为true；小块(m*n<2560)补PIPE_M同步
+ *             n=nExt、k=kLen、cmatrixInitVal仅全核首子块为true；小块(m*n<2560)补PIPE_M同步
  * 事件（批首Wait<MTE2_MTE1>由串联类执行一次；l0pp为当前L0半区索引，子块级乒乓）：
  *   装载(j)→[末子块]Set<MTE1_MTE2>(集释放，MTE1队列位于批内全部load之后)→
  *   Set/Wait<MTE1_M>(l0pp)→Mmad(j)→Set<M_MTE1>(l0pp，半区释放)
@@ -53,9 +55,13 @@ __aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t bSta
     const uint32_t kStart = bStart + j * ctx.cfg.baseK;
     const uint32_t kEnd = bStart + bKLen;
     const uint32_t kLen = (kStart + ctx.cfg.baseK <= kEnd) ? ctx.cfg.baseK : (kEnd - kStart);
-    // 3510 load3d硬约束：mExtension/kExtension按16填充（垃圾不被Mmad k/n消费）
+    // 3510 load3d硬约束：mExtension按16填充（垃圾不被Mmad k消费）
     const uint32_t mExt = CeilDivU64(kLen, SS_C0) * SS_C0;
-    const uint32_t kExt = CeilDivU64(ctx.nLen, SS_C0) * SS_C0;
+    // N轴结构范围：load3d的N轴（k轴）按[cin16][hkwk][c0]结构单元组织，范围为ciSlice按
+    // 16对齐×hwK（与通用路径InitStepNParams的baseUseN_口径一致）；尾n块ciSlice非16整倍时
+    // 若按nLen截断会破坏结构单元，tap/通道提取错位导致L0C列内容系统性错位
+    const uint32_t nExt = CeilDivU64(ctx.ciSlice, SS_C0) * SS_C0 * ctx.hwK;
+    const uint32_t kExt = nExt;
     // mLen==1需按m0补齐（mmad m==1硬件限制）；kStep=Ceil(mLen,16)对补齐前后一致
     const uint32_t mmadM = (ctx.mLen == 1) ? SS_C0 : ctx.mLen;
 
@@ -87,7 +93,7 @@ __aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t bSta
     load3d.padList[2] = static_cast<uint8_t>(bh.padUpClamp);
     load3d.padList[3] = SS_PAD_BOTTOM_COMPAT;
     load3d.channelSize = CeilDivU64(ctx.nLen, hkwk16) * SS_C0;
-    load3d.kExtension = kExt; // 16填充（3510约束）
+    load3d.kExtension = kExt; // N轴结构范围（3510约束）
     load3d.kStartPt = 0;
     load3d.mStartPt = static_cast<uint16_t>((bStart % ctx.cfg.wo) + j * ctx.cfg.baseK); // 批首漂移+子块偏移
     load3d.mExtension = mExt;                                                           // 16填充（3510约束）
@@ -101,7 +107,7 @@ __aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t bSta
     load3d.filterSizeH = false;
     load3d.enTranspose = false;
     load3d.fMatrixCtrl = false;
-    LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, static_cast<uint16_t>(CeilDivU64(ctx.nLen, SS_C0))};
+    LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, static_cast<uint16_t>(CeilDivU64(kExt, SS_C0))};
     SetLoadDataRepeatWithStride(repeatParam);
     LoadDataWithStride(ctx.l0b, ctx.l1b, load3d);
 
@@ -115,7 +121,7 @@ __aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t bSta
 
     MmadParams mmad = {};
     mmad.m = mmadM;
-    mmad.n = ctx.nLen;
+    mmad.n = nExt; // 结构范围全量累加，pad通道列由StoreOut按nSize=ciSlice截断
     mmad.k = kLen;
     mmad.unitFlag = 0;
     mmad.kDirectionAlign = 0;
@@ -123,7 +129,7 @@ __aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t bSta
     mmad.cmatrixInitVal = isFirstMmad;
     Mmad(ctx.l0c, ctx.l0a, ctx.l0b, mmad);
     isFirstMmad = false;
-    if (mmadM * ctx.nLen < SS_MMAD_BARRIER_THRESHOLD) {
+    if (mmadM * nExt < SS_MMAD_BARRIER_THRESHOLD) {
         PipeBarrier<PIPE_M>();
     }
 
