@@ -16,9 +16,12 @@
  */
 
 #include <iostream>
+#include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
+#include "tiling_context_faker.h"
+#include "tiling_case_executor.h"
 #include "test_cube_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -34,6 +37,14 @@ protected:
     static void SetUpTestCase() { std::cout << "ForeachNegTilingTest SetUp" << std::endl; }
     static void TearDownTestCase() { std::cout << "ForeachNegTilingTest TearDown" << std::endl; }
 };
+
+static uint32_t ExpectedTileElems(ge::DataType dt)
+{
+    const uint64_t storageBytes = (dt == ge::DT_FLOAT || dt == ge::DT_INT32) ? 4ULL : 2ULL;
+    const uint64_t bytesPerElement = 2ULL * (storageBytes + storageBytes);
+    const uint64_t alignElements = 32ULL / storageBytes;
+    return static_cast<uint32_t>(262144ULL / bytesPerElement / alignElements * alignElements);
+}
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)
 {
@@ -107,6 +118,14 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(ctx->GetTilingKey(), expectKey);
+    EXPECT_EQ(ctx->GetBlockDim(), 1U);
+    EXPECT_EQ(ctx->GetLocalMemorySize(), 262144U);
+    size_t* workspaceSizes = ctx->GetWorkspaceSizes(1);
+    ASSERT_NE(workspaceSizes, nullptr);
+    EXPECT_EQ(workspaceSizes[0], 32U);
+    const auto* tilingData = ctx->GetTilingData<ForeachFlatTilingData>();
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(tilingData->tileElems, ExpectedTileElems(dt));
 }
 
 static void DoEmptyListCase()
@@ -179,10 +198,49 @@ static void DoEmptyListCase()
     EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(ctx->GetBlockDim(), 1U);
     EXPECT_EQ(ctx->GetTilingKey(), 0U);
+    EXPECT_EQ(ctx->GetLocalMemorySize(), 262144U);
+    size_t* workspaceSizes = ctx->GetWorkspaceSizes(1);
+    ASSERT_NE(workspaceSizes, nullptr);
+    EXPECT_EQ(workspaceSizes[0], 32U);
     const auto* tilingData = ctx->GetTilingData<ForeachFlatTilingData>();
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(tilingData->tensorDataCountList[0], 0);
     EXPECT_EQ(tilingData->tensorEndOffsetList[0], -1);
+}
+
+static void DoListCase(const std::vector<gert::StorageShape>& xShapes, ge::DataType dt, uint32_t expectBlockDim,
+                       int64_t expectFirstCoreEndOffset)
+{
+    struct ForeachNegCompileInfo {
+    } ci;
+    std::vector<gert::TilingContextPara::TensorDescription> tensors;
+    for (const auto& shape : xShapes) {
+        tensors.emplace_back(shape, dt, ge::FORMAT_ND);
+    }
+    const uint32_t instanceNum = static_cast<uint32_t>(tensors.size());
+    gert::TilingContextPara tilingContextPara("ForeachNeg", tensors, tensors, {instanceNum}, {instanceNum}, &ci, 64,
+                                              262144, 4096);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(tilingContextPara, info));
+    EXPECT_EQ(info.tilingKey, 0U);
+    EXPECT_EQ(info.blockNum, expectBlockDim);
+    ASSERT_EQ(info.workspaceSizes.size(), 1U);
+    EXPECT_EQ(info.workspaceSizes[0], 32U);
+    ASSERT_GE(info.tilingDataSize, sizeof(ForeachFlatTilingData));
+    const auto* tilingData = reinterpret_cast<const ForeachFlatTilingData*>(info.tilingData.get());
+    for (size_t i = 0; i < xShapes.size(); ++i) {
+        EXPECT_EQ(tilingData->tensorDataCountList[i], xShapes[i].GetStorageShape().GetShapeSize());
+    }
+    EXPECT_EQ(tilingData->tensorEndOffsetList[0], expectFirstCoreEndOffset);
+}
+
+static void DoMicroListCase(uint32_t tensorNum, int64_t elementsPerTensor, uint32_t expectBlockDim)
+{
+    std::vector<gert::StorageShape> shapes;
+    for (uint32_t i = 0; i < tensorNum; ++i) {
+        shapes.emplace_back(gert::StorageShape{{elementsPerTensor}, {elementsPerTensor}});
+    }
+    DoListCase(shapes, ge::DT_FLOAT, expectBlockDim, elementsPerTensor - 1);
 }
 
 TEST_F(ForeachNegTilingTest, foreach_neg_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
@@ -194,3 +252,15 @@ TEST_F(ForeachNegTilingTest, foreach_neg_int32) { DoCase({4, 4}, ge::DT_INT32, 0
 TEST_F(ForeachNegTilingTest, foreach_neg_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 0); }
 
 TEST_F(ForeachNegTilingTest, foreach_neg_empty_list) { DoEmptyListCase(); }
+
+TEST_F(ForeachNegTilingTest, foreach_neg_micro_list_8x1) { DoMicroListCase(8, 1, 8); }
+
+TEST_F(ForeachNegTilingTest, foreach_neg_micro_list_5x100) { DoMicroListCase(5, 100, 5); }
+
+TEST_F(ForeachNegTilingTest, foreach_neg_micro_list_4x300) { DoMicroListCase(4, 300, 4); }
+
+TEST_F(ForeachNegTilingTest, foreach_neg_all_empty_tensors)
+{
+    std::vector<gert::StorageShape> shapes = {gert::StorageShape{{0}, {0}}, gert::StorageShape{{0}, {0}}};
+    DoListCase(shapes, ge::DT_FLOAT, 1, -1);
+}
