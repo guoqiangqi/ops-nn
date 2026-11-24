@@ -1253,6 +1253,7 @@ static bool CheckStrideTransposeConstraint(int64_t strideH, op::DataType dataTyp
 bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* input, const aclIntArray* stride5,
                                    int groups)
 {
+    return false;
     OP_LOGD("Enter CheckWeightPreTransposeEnable.");
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
