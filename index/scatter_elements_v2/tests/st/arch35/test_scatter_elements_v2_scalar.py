@@ -110,7 +110,17 @@ class ScatterApi:
             raise RuntimeError("aclCreateTensor failed")
         return handle
 
-    def __call__(self, source, axis, index, value, reduction="none", inplace=False, out=None, return_workspace=False):
+    def __call__(
+        self,
+        source,
+        axis,
+        index,
+        value,
+        reduction="none",
+        inplace=False,
+        out=None,
+        return_workspace=False,
+    ):
         self.set_deterministic(torch.are_deterministic_algorithms_enabled())
         tensor_value = isinstance(value, torch.Tensor)
         name = (
