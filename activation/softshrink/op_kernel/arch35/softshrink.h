@@ -42,10 +42,9 @@
  *     vector_func: Vectorized<scalar_t> → Vectorized<float> → 计算 → Vectorized<scalar_t>
  *   PyTorch CUDA 对 fp16 直接以 scalar_t 计算（不升精）；本实现按 CPU 升精路径对齐。
  *
- * NaN 行为说明：与 PyTorch 不一致——
- *   PyTorch CUDA 显式透传 NaN（at::_isnan(a) ? a : ...）；
- *   本实现中 (NaN > lambd) 和 (NaN < -lambd) 在 AscendC 上均为 false，
- *   NaN 会被静默置 0。此为已知差异，详见 benchmark_report.md。
+ * NaN 行为说明：与 PyTorch NaN 透传语义一致。
+ *   两次阈值 Compare 对 NaN 均为 false，主计算会得到 0；
+ *   随后用 Compare(x, x, NE) 识别 NaN，并把 NaN 位置恢复为原始输入。
  */
 #ifndef SOFTSHRINK_H
 #define SOFTSHRINK_H
@@ -194,6 +193,11 @@ __aicore__ inline void SoftShrink<T, BUFFER_MODE, NEED_UPCAST>::Compute(int64_t 
         AscendC::Select(tmpLocal, maskLocal, xAddLocal, tmpLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
                         alignedNum);
 
+        // NaN protection: x != x is true for NaN; restore the original NaN input.
+        AscendC::Compare(maskLocal, floatInLocal, floatInLocal, AscendC::CMPMODE::NE, alignedNum);
+        AscendC::Select(tmpLocal, maskLocal, floatInLocal, tmpLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                        alignedNum);
+
         // Cast fp32 result → IO_T output
         // 对 bfloat16_t 使用 CAST_RINT（round-to-nearest-even），对 half 使用 CAST_NONE（默认 RTNE）
         if constexpr (std::is_same<IO_T, bfloat16_t>::value) {
@@ -216,6 +220,11 @@ __aicore__ inline void SoftShrink<T, BUFFER_MODE, NEED_UPCAST>::Compute(int64_t 
         // Step 2: mask = (x < -lambd), out = mask ? (x + lambd) : tmp
         AscendC::Compare(maskLocal, inputLocal, negLambdLocal, AscendC::CMPMODE::LT, alignedNum);
         AscendC::Select(outputLocal, maskLocal, xAddLocal, tmpLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                        alignedNum);
+
+        // NaN protection: x != x is true for NaN; restore the original NaN input.
+        AscendC::Compare(maskLocal, inputLocal, inputLocal, AscendC::CMPMODE::NE, alignedNum);
+        AscendC::Select(outputLocal, maskLocal, inputLocal, outputLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
                         alignedNum);
     }
 
