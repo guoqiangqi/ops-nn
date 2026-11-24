@@ -74,9 +74,16 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
 
     // FP32累加器需要两个AIV分M, 使累加镜像+x3/输出staging能放进UB
     // mmad侧对b16改走两条单目的地fixpipe, 双AIV各处理M/2行
+    // dav9201/dav9202(AIC:AIV=1:1)没有第二个AIV可分: splitM强制0, L0C→UB走mmad的
+    // legacy单目的地通路(整块fixpipe), epilogue整块融合; 单AIV的全块UB预算由tiling侧
+    // GetMaxBaseWithLimit(min(l0C, ubSize*GetAivToAicRatio))在920x上自动收紧baseM/baseN兜底.
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    const uint8_t splitM = 0U;
+#else
     const uint8_t splitM = FullLoadMode == MAT_MUL_NO_FULL_LOAD ?
                                1U :
                                (AscendC::IsSameType<AccType, float>::value ? 1U : 0U);
+#endif
     // ubPitchGran恒0: 行距由AccType自然表达; 按1V2传16与bl1的c0写入错配会行错位.
     constexpr uint32_t ubPitchGran = 0U;
 
