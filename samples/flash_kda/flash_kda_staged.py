@@ -1626,6 +1626,7 @@ def _run_stage1_body(
     scale_value: float,
     lower_bound: float,
     direct_c3_nz: bool,
+    compact_inverse: bool = False,
 ):
     """Chunk Kimi Delta Attention Stage1。
 
@@ -1709,10 +1710,14 @@ def _run_stage1_body(
                 )
                 fourth_power, packed_inverse = stage1_matmul.neumann_diag_power4_update(second_power, packed_inverse)
                 packed_inverse = stage1_matmul.neumann_diag_power8_update(fourth_power, packed_inverse)
-                packed_inverse = stage1_matmul.compose_odd_even_lower16_to32_accum_full64(
-                    neumann_scratch, packed_inverse
-                )
-                stage1_matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
+                if const_expr(compact_inverse):
+                    packed_inverse = stage1_matmul.compose_diagonal32_for_compact_inverse(neumann_scratch, packed_inverse)
+                    stage1_matmul.compose_compact_left_lower_inverse(neumann_scratch, packed_inverse)
+                else:
+                    packed_inverse = stage1_matmul.compose_odd_even_lower16_to32_accum_full64(
+                        neumann_scratch, packed_inverse
+                    )
+                    stage1_matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
             vector.issue_beta_weighted_v(
                 gm_V, current_batch_index, current_value_head_index, current_chunk_index, current_valid_rows
             )
@@ -1872,8 +1877,12 @@ def _run_stage1_body(
             )
             fourth_power, packed_inverse = stage1_matmul.neumann_diag_power4_update(second_power, packed_inverse)
             packed_inverse = stage1_matmul.neumann_diag_power8_update(fourth_power, packed_inverse)
-            packed_inverse = stage1_matmul.compose_odd_even_lower16_to32_accum_full64(neumann_scratch, packed_inverse)
-            stage1_matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
+            if const_expr(compact_inverse):
+                packed_inverse = stage1_matmul.compose_diagonal32_for_compact_inverse(neumann_scratch, packed_inverse)
+                stage1_matmul.compose_compact_left_lower_inverse(neumann_scratch, packed_inverse)
+            else:
+                packed_inverse = stage1_matmul.compose_odd_even_lower16_to32_accum_full64(neumann_scratch, packed_inverse)
+                stage1_matmul.compose_odd_even_lower32_to64_accum_full64(neumann_scratch, packed_inverse)
             log_gamma_c_dhalf = vector.finish_mqk(gm_Mqk, workspace_task_index, subblock_idx, buffer_parity)
             vector.store_restored_state_inputs(
                 gm_k_restored, gm_gamma, workspace_task_index, log_gamma_c_dhalf, buffer_parity
@@ -3164,7 +3173,7 @@ def _run_warped_groups(
                     gm_A_log, gm_dt_bias, gm_q_decayed, gm_Mqk, gm_k_restored, gm_gamma,
                     gm_U, gm_w, gm_identity16, workspace_base, batch_count,
                     head_total, chunks_total, seq_len, 0, group_start, group_count,
-                    group_count, producer_core_num, task_start, task_end, scale_value, lower_bound, direct_c3_nz=False,
+                    group_count, producer_core_num, task_start, task_end, scale_value, lower_bound, direct_c3_nz=False, compact_inverse=True,
                 )
             _warped_pair_finish()
             if const_expr(not window_mode):
