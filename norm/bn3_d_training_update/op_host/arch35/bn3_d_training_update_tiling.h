@@ -96,13 +96,18 @@ inline int64_t StatPhaseBytes(const Bn3dTrainingUpdatePlatform& p)
 }
 
 // ======================= 周期展平路径(key 4000)的 UB 记账 =======================
-// 门限常量(设计 §10.3 v2 tier-1):通道数上界**按 layout 分治**——
-//   channel-last:保持 2(通道紧邻,旧路径 lane 利用率 = C/VL);
-//   channel-first:放宽到 4,并附加"内层游程 S < VL"判据(旧路径每单元只有 K·S 个元素、
-//     S 不满一个向量时固定开销主导;而 C=1/2 且大 S 的形状旧路径反而更快,必须挡在门外)。
-// 其余常量不变:最小元素数、展开倍数上界(L = m·VL <= 4·VL = 256)、每核期望瓦片数。
+// 门限常量(经受控 A/B 实测确定,见 .changwei/BN3DTrainingUpdate/tmp/gate_ab/):
+//   kFlatMaxChannelsLast  —— channel-last 在"小规模"一侧的通道数上限:旧路径 lane 利用率 = C/VL,
+//                            C <= 2 时 flat 恒优(v1/v2 全部既有收益都落在此分支)。
+//   kFlatLargeElements    —— channel-last 的**规模**分水岭:flat 有约 5 μs 的一次性开销
+//                            (周期表标量展开 + 流水启动),A/B 实测 total < 1 MiB 时旧路径更快
+//                            (15 条小用例慢 +1~7 μs);total >= 1 MiB 时放开 CL C>=3 的 39 条
+//                            全部变快(中位 ~7x,最大 3687x)且零回退 ⇒ 用规模替代"C<=2"挡大 C 的小形状。
+//   kFlatMaxChannelsFirst —— channel-first 的通道数上限;配合下方的 "S < VL":
+//                            A/B 实测 4 条 C=1 大 S 用例稳定变慢 12~23%(旧路径逐单元小但已能打满向量)。
 constexpr int64_t kFlatMaxChannelsLast = 2;
 constexpr int64_t kFlatMaxChannelsFirst = 4;
+constexpr int64_t kFlatLargeElements = 1 << 20;
 constexpr int64_t kFlatMinElements = 4096;
 constexpr int64_t kFlatMaxUnroll = 4;
 constexpr int64_t kFlatTilesPerCoreTarget = 4;

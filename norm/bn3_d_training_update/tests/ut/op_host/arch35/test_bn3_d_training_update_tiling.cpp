@@ -455,12 +455,13 @@ struct FlatGateCase {
 };
 } // namespace
 
-// 门限真值表(设计 §10.3 v2 tier-1):
+// 门限真值表(折中门限):
 //   进 4000 ⇔ C >= 1 && num > 0 && total = num·C >= 4096
-//          && ( channelLast ? C <= 2 : (C <= 4 && S < VL) )
-//          && unroll <= 4 && UB 可解,  其中 period = (C == 1) ? 1 : C·S
-// 覆盖:issue 7 条(v1)形态、§10.4 的 4 条新吸收形态、以及必须留在老路径的对照
-// (channel-last C >= 3、channel-first S >= VL 含 C=1 大 S、极小形状、空 tensor)。
+//          && ( channelLast ? (C <= 2 || total >= (1<<20))
+//                           : (C <= 4 && S < VL) )
+//          && 1 <= unroll <= 4 && UB 可解,  其中 period = (C == 1) ? 1 : C·S
+// 覆盖:issue 7 条(v1)形态、§10.4 的 4 条新吸收形态、由 A/B 实证放开/保留的大 C 与 CF 大 S 形态,
+// 以及必须留在老路径的对照(channel-last 大 C 且小规模、CF S >= VL、周期表超 4 块、total < 4096、空 tensor)。
 TEST_F(BN3DTrainingUpdateTilingTest, flat_gate_truth_table)
 {
     const FlatGateCase cases[] = {
@@ -472,39 +473,45 @@ TEST_F(BN3DTrainingUpdateTilingTest, flat_gate_truth_table)
         {{2, 169, 2, 5705, 2}, ge::FORMAT_NDHWC, ge::DT_FLOAT, 2, 4000, 2, 1, "L1_333 C=2 fp32"},
         {{1, 1, 271643, 2, 2}, ge::FORMAT_NDHWC, ge::DT_BF16, 2, 4000, 2, 1, "L1_096 C=2 bf16"},
         {{1608871, 2, 2, 2}, ge::FORMAT_NHWC, ge::DT_FLOAT16, 2, 4000, 2, 1, "L1_302 C=2 fp16"},
-        // ---- 走 4000:channel-first 的 C = 2 小游程(S < VL,P = C·S)----
+        // ---- 走 4000:channel-first 的 C = 2 小游程(P = C·S)----
         {{1272457, 2, 2, 2}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 2, 4000, 8, 1, "L1_038 C=2 S=4 m=1"},
         {{382737, 2, 2, 3, 2}, ge::FORMAT_NCDHW, ge::DT_FLOAT16, 2, 4000, 24, 3, "L1_378 C=2 S=12 m=3"},
         {{200000, 2, 2, 24}, ge::FORMAT_NCHW, ge::DT_FLOAT, 2, 4000, 96, 3, "CF C=2 S=48 m=3"},
-        // ---- 走 4000:v2 tier-1 新吸收的 4 条(S < VL、C <= 4)----
+        // ---- 走 4000:设计 §10.4 的 4 条新吸收形态 ----
         // §10.6 形态 1:C == 1 ⇒ 周期退化为 1,与 S 无关(S=9 非 2 的幂)
         {{515998, 1, 3, 3}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 1, 4000, 1, 1, "L1_520 C=1 S=9 P=1 m=1"},
-        // §10.6 形态 2:C = 3/4 且 m = 3(现网此前只验证过 C=2, P=24, m=3)
+        // §10.6 形态 2:C = 3/4 且 m = 3(此前只验证过 C=2, P=24, m=3)
         {{1790118, 3, 2, 2}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 3, 4000, 12, 3, "L1_505 C=3 S=4 P=12 m=3"},
         {{1314137, 4, 2, 2, 2}, ge::FORMAT_NCDHW, ge::DT_FLOAT16, 4, 4000, 32, 1, "L1_525 C=4 S=8 P=32 m=1"},
         {{508680, 4, 2, 6}, ge::FORMAT_NCHW, ge::DT_BF16, 4, 4000, 48, 3, "rangebound_180 C=4 S=12 P=48 m=3"},
         // C == 1 的 channel-first 也走"周期退化"路径(不再受 S 的整除性影响)
         {{200000, 1, 1, 3}, ge::FORMAT_NCHW, ge::DT_FLOAT, 1, 4000, 1, 1, "CF C=1 S=3 P=1 m=1"},
-        // ---- 边界(显式钉住三条判据的临界值)----
-        // S 判据是严格小于 VL:S = VL-1 吸收、S = VL 拒收(两侧都要钉)
+        // ---- 走 4000:channel-last 大 C 但规模 >= 1 MiB(A/B 实测 39 条全部变快,中位 ~7x)----
+        {{3, 622, 855, 3, 3}, ge::FORMAT_NDHWC, ge::DT_FLOAT16, 3, 4000, 3, 3, "L1_228 CL C=3 total=14.4Mi"},
+        {{1, 1, 7922520, 3}, ge::FORMAT_NHWC, ge::DT_FLOAT16, 3, 4000, 3, 3, "L1_303 CL C=3 total=23.8Mi"},
+        {{4, 64, 64, 64}, ge::FORMAT_NHWC, ge::DT_FLOAT16, 64, 4000, 64, 1, "CL C=64 total=1MiB 边界"},
+        // ---- 留在 3000:channel-last 大 C 且规模 < 1 MiB(flat 的一次性开销占主导)----
+        {{10, 10, 100, 3}, ge::FORMAT_NHWC, ge::DT_FLOAT16, 3, 3000, 0, 0, "CL C=3 total=30k < 1MiB"},
+        {{6144, 2, 2, 3}, ge::FORMAT_NHWC, ge::DT_FLOAT16, 3, 3000, 0, 0, "CL C=3 total=72k < 1MiB"},
+        {{2, 32, 64, 64}, ge::FORMAT_NHWC, ge::DT_FLOAT16, 64, 3000, 0, 0, "CL C=64 total=256k < 1MiB"},
+        // ---- 留在 2000:channel-first 的 S >= VL(实测 4 条 C=1 大 S 稳定变慢 12~23%)----
+        {{68, 1, 48, 57}, ge::FORMAT_NCHW, ge::DT_FLOAT, 1, 2000, 0, 0, "L1_013 CF C=1 S=2736 >= VL"},
+        {{14, 1, 19, 6, 11}, ge::FORMAT_NCDHW, ge::DT_FLOAT16, 1, 2000, 0, 0, "L1_071 CF C=1 S=1254 >= VL"},
+        {{200000, 2, 2, 48}, ge::FORMAT_NCHW, ge::DT_FLOAT, 2, 2000, 0, 0, "CF C=2 S=96 >= VL"},
+        {{200000, 2, 1, 128}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 2, 2000, 0, 0, "CF C=2 S=128 >= VL"},
+        // ---- 边界(判据的临界值)----
         {{1000, 1, 7, 9}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 1, 4000, 1, 1, "边界 S=63(=VL-1)吸收"},
         {{1000, 1, 8, 8}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 1, 2000, 0, 0, "边界 S=64(=VL)拒收"},
         // 规模下限是 total >= 4096:4095 拒收、4096 吸收
         {{1, 4095, 1, 1}, ge::FORMAT_NHWC, ge::DT_FLOAT16, 1, 3000, 0, 0, "边界 total=4095 拒收"},
         {{1, 4096, 1, 1}, ge::FORMAT_NHWC, ge::DT_FLOAT16, 1, 4000, 1, 1, "边界 total=4096 吸收"},
-        // ---- 留在 3000:channel-last C >= 3(tier-1 结构性隔离)----
-        {{2, 4, 5, 3}, ge::FORMAT_NHWC, ge::DT_FLOAT, 3, 3000, 0, 0, "CL C=3"},
-        {{3, 622, 855, 3, 3}, ge::FORMAT_NDHWC, ge::DT_FLOAT16, 3, 3000, 0, 0, "L1_228 C=3"},
-        {{6144, 2, 2, 3}, ge::FORMAT_NHWC, ge::DT_FLOAT16, 3, 3000, 0, 0, "CL C=3 大 num"},
-        // ---- 留在 2000:channel-first 的 S >= VL(旧路径已能打满向量,C=1/2 大 S 反而更快)----
-        {{2, 2, 2, 2, 1100599}, ge::FORMAT_NCDHW, ge::DT_FLOAT, 2, 2000, 0, 0, "L1_338 S=4.4M"},
-        {{3, 2, 2, 2, 7598411}, ge::FORMAT_NCDHW, ge::DT_FLOAT, 2, 2000, 0, 0, "L1_356 S=30.4M"},
-        {{200000, 2, 2, 48}, ge::FORMAT_NCHW, ge::DT_FLOAT, 2, 2000, 0, 0, "CF C=2 S=96 >= VL"},
-        {{200000, 2, 1, 128}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 2, 2000, 0, 0, "CF C=2 S=128 >= VL"},
-        {{14, 1, 19, 6, 11}, ge::FORMAT_NCDHW, ge::DT_FLOAT16, 1, 2000, 0, 0, "L1_071 C=1 S=1254 >= VL"},
-        // ---- 留在 2000:C >= 5 的 channel-first(S < VL 也不行)----
-        {{100000, 4, 10, 10}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 4, 2000, 0, 0, "CF C=4 S=100 >= VL"},
-        {{200000, 5, 2, 4}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 5, 2000, 0, 0, "CF C=5 超上界"},
+        // ---- 留在 3000:total < 4096(规模下限),与 layout 无关 ----
+        {{2, 4, 5, 3}, ge::FORMAT_NHWC, ge::DT_FLOAT, 3, 3000, 0, 0, "CL C=3 total=120"},
+        // ---- 留在 2000:周期表超过 kFlatMaxUnroll 个块 ----
+        {{2, 2, 2, 2, 1100599}, ge::FORMAT_NCDHW, ge::DT_FLOAT, 2, 2000, 0, 0, "L1_338 S=4.4M m 超界"},
+        {{3, 2, 2, 2, 7598411}, ge::FORMAT_NCDHW, ge::DT_FLOAT, 2, 2000, 0, 0, "L1_356 S=30.4M m 超界"},
+        {{100000, 4, 10, 10}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 4, 2000, 0, 0, "CF C=4 S=100 m=25 超界"},
+        {{200000, 5, 2, 4}, ge::FORMAT_NCHW, ge::DT_FLOAT16, 5, 2000, 0, 0, "CF C=5 S=8 m=5 超界"},
         // ---- 留在老路径:total < 4096 / C == 0 / 空 tensor ----
         {{1, 1, 1, 1}, ge::FORMAT_NHWC, ge::DT_FLOAT, 1, 3000, 0, 0, "total=1 极小"},
         {{2, 0, 4, 5}, ge::FORMAT_NCHW, ge::DT_FLOAT, 0, 2000, 0, 0, "C=0 CF"},

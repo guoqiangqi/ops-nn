@@ -525,14 +525,14 @@ ge::graphStatus Bn3dTrainingUpdateTiling::FillChannelLast()
 
 // ======================= 周期展平路径(key 4000) =======================
 
-// 4000 的唯一入口(设计 §10.3 v2 tier-1):
+// 4000 的唯一入口(折中门限 = v2 判据 + 用"规模"替代 channel-last 的 "C <= 2"):
 //   channelRun = channelLast ? 1 : S
 //   period     = (C == 1) ? 1 : C·channelRun    // C == 1 时通道恒为 0,周期退化为 1(与 S 无关)
 //   unroll     = period / gcd(period, VL)
 //   进 4000 ⇔ C >= 1 && num > 0 && total = num·C >= kFlatMinElements
-//            && ( channelLast ? C <= kFlatMaxChannelsLast
-//                             : (C <= kFlatMaxChannelsFirst && S < vlFp32) )   // CF 只看"内层游程"
-//            && unroll <= kFlatMaxUnroll && 一个 laneBlock 的瓦片装得进 UB
+//            && ( channelLast ? (C <= kFlatMaxChannelsLast || total >= kFlatLargeElements)
+//                             : (C <= kFlatMaxChannelsFirst && S < vlFp32) )
+//            && 1 <= unroll <= kFlatMaxUnroll && 一个 laneBlock 的瓦片装得进 UB
 bool Bn3dTrainingUpdateTiling::FlatPathGate()
 {
     flatPath_ = false;
@@ -550,10 +550,10 @@ bool Bn3dTrainingUpdateTiling::FlatPathGate()
     if (channelRun_ < 1) {
         return false; // S == 0 时 num_ == 0(已被上面的 num_ 判定拦下),此处仅避免除零
     }
-    // 通道数 / 内层游程:旧路径的病理是"有效 lane 或单元元素数塌陷",两种 layout 的判据不同。
-    // channel-last 的 lane 利用率就是 C/VL ⇒ 仍按 C 上界;channel-first 的单元是 K·S,
-    // S >= VL 时旧路径已能打满向量且并不慢(C=1/2 大 S 的 l1 用例实测反而快于 flat)⇒ 挡在门外。
-    const bool channelFits = channelLast_ ? (channel_ <= kFlatMaxChannelsLast) :
+    // 通道/规模判据(两种 layout 的分水岭不同,依据见 tiling.h 的常量注释与 A/B 实测):
+    //   channel-last  : 小 C 恒优;大 C 只在规模 >= kFlatLargeElements 时才比旧路径快;
+    //   channel-first : 旧路径的单元是 K·S,S >= VL 时已能打满向量(cpe 反而低于 flat)⇒ 挡在门外。
+    const bool channelFits = channelLast_ ? (channel_ <= kFlatMaxChannelsLast || total >= kFlatLargeElements) :
                                             (channel_ <= kFlatMaxChannelsFirst && spatial_ < plat_.vlFp32);
     if (!channelFits) {
         return false;
