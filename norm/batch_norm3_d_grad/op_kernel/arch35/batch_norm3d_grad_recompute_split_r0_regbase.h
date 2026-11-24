@@ -872,7 +872,6 @@ public:
         }
 
         uint16_t loopTimes = CeilDiv(r, VL_FP32);
-        float hRecipValue = 1.0f / (float)(r1Dim_ * r0Dim_);
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> meanValue;
@@ -883,21 +882,25 @@ public:
             MicroAPI::RegTensor<float> gammaValue;
             MicroAPI::RegTensor<float> dgammaValue;
             MicroAPI::RegTensor<float> dbetaValue;
-            MicroAPI::RegTensor<float> rstdMulSubDy;
+            MicroAPI::RegTensor<float> rValue;
             MicroAPI::MaskReg pregR;
             MicroAPI::RegTensor<float> dy;
             MicroAPI::RegTensor<float> mulDgamma;
-            MicroAPI::RegTensor<float> addDbeta;
-            MicroAPI::RegTensor<float> divH;
             MicroAPI::RegTensor<float> subDy;
             MicroAPI::RegTensor<float> dx;
             MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+            MicroAPI::Duplicate(rValue, static_cast<float>(r1Dim_ * r0Dim_), preg);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(meanValue, (__local_mem__ float*)(meanAddr));
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float*)(rstdAddr));
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(dgammaValue,
                                                                         (__local_mem__ float*)(dgammaAddr));
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(dbetaValue, (__local_mem__ float*)(dbetaAddr));
             LoadOneElement<WEIGHT_TYPE>(gammaAddr, gammaValue, preg, 0);
+            // 精度：逐通道用真除 r（乘 1/r 会多 1 ULP）；dx 按公式
+                            // (dy - dbeta/r - xhat*dgamma/r) 逐项相减，避免先合成大数再乘 1/r 的舍入放大。
+            MicroAPI::Div(dbetaValue, dbetaValue, rValue, preg);
+            MicroAPI::Div(dgammaValue, dgammaValue, rValue, preg);
+            MicroAPI::Mul(gammaValue, gammaValue, rstdValue, preg);
             uint32_t sregMask = r;
             for (uint16_t j = 0; j < loopTimes; j++) {
                 pregR = MicroAPI::UpdateMask<float>(sregMask);
@@ -906,11 +909,9 @@ public:
                 MicroAPI::Sub(xSubMean, xValue, meanValue, pregR);
                 MicroAPI::Mul(xHat, xSubMean, rstdValue, pregR);
                 MicroAPI::Mul(mulDgamma, xHat, dgammaValue, pregR);
-                MicroAPI::Add(addDbeta, mulDgamma, dbetaValue, preg);
-                MicroAPI::Muls(divH, addDbeta, hRecipValue, pregR);
-                MicroAPI::Sub(subDy, dy, divH, pregR);
-                MicroAPI::Mul(rstdMulSubDy, rstdValue, subDy, pregR);
-                MicroAPI::Mul(dx, gammaValue, rstdMulSubDy, pregR);
+                MicroAPI::Sub(subDy, dy, dbetaValue, pregR);
+                MicroAPI::Sub(subDy, subDy, mulDgamma, pregR);
+                MicroAPI::Mul(dx, subDy, gammaValue, pregR);
                 StoreOneTensor<DY_TYPE>(xDstAddr, dx, pregR, VL_FP32 * j);
             }
         }

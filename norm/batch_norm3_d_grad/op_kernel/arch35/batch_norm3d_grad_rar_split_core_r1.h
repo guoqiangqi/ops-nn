@@ -617,7 +617,10 @@ public:
 
                         MaskReg pregMask;
 
-                        RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX;
+                        RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX, regTmp;
+                        RegTensor<float> regRValue;
+                        AscendC::MicroAPI::Duplicate(
+                            regRValue, static_cast<float>(tilingData_->r1Dim * tilingData_->r0Dim), pregMaskAll);
 
                         for (uint16_t i = 0; i < curAInnerLen; i++) {
                             LoadsTensorForDtypeT<float>(meanAddr, regMean, pregMaskAll, i);
@@ -625,6 +628,11 @@ public:
                             LoadsTensorForDtypeT<float>(dbetaTmpAddr, regDbetaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<float>(dgammaTmpAddr, regDgammaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<WEIGHT_DTYPE>(gammaAddr, regGamma, pregMaskAll, i);
+                            // 精度：逐通道用真除 r（乘 1/r 会多 1 ULP）；dx 按公式
+                            // (dy - dbeta/r - xhat*dgamma/r) 逐项相减，避免先合成大数再乘 1/r 的舍入放大。
+                            Div(regDbetaTmp, regDbetaTmp, regRValue, pregMaskAll);
+                            Div(regDgammaTmp, regDgammaTmp, regRValue, pregMaskAll);
+                            Mul(regGamma, regGamma, regRstd, pregMaskAll);
 
                             uint32_t sreg = curR0Len;
                             for (uint16_t j = 0; j < loopNum; j++) { // r0
@@ -637,12 +645,10 @@ public:
 
                                     Sub(regX, regX, regMean, pregMask);
                                     Mul(regX, regX, regRstd, pregMask);
-                                    Mul(regX, regX, regDgammaTmp, pregMask);
-                                    Add(regX, regX, regDbetaTmp, pregMask);
-                                    Muls(regX, regX, hRecipVal_, pregMask);
-                                    Sub(regX, regDy, regX, pregMask);
-                                    Mul(regX, regX, regRstd, pregMask);
-                                    Mul(regX, regX, regGamma, pregMask);
+                                    Mul(regTmp, regX, regDgammaTmp, pregMask);
+                                    Sub(regDy, regDy, regDbetaTmp, pregMask);
+                                    Sub(regDy, regDy, regTmp, pregMask);
+                                    Mul(regX, regDy, regGamma, pregMask);
 
                                     StoreOneTensor<DY_DTYPE>(dxLocal, regX, pregMask, offset);
                                 }
