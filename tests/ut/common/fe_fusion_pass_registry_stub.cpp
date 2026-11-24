@@ -19,6 +19,16 @@
 #include <cstdlib>
 #include <map>
 
+namespace ut_stub_fe {
+
+std::vector<RegRecord>& GetRecords()
+{
+    static std::vector<RegRecord> records;
+    return records;
+}
+
+} // namespace ut_stub_fe
+
 namespace fe {
 
 FusionPassRegistrar::FusionPassRegistrar(const GraphFusionPassType& pass_type, const std::string& pass_name,
