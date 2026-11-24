@@ -103,6 +103,10 @@ private:
     __aicore__ inline void MergeChunkStats(int32_t count, LocalTensor<float>& maxUb);
     __aicore__ inline void ComputeLogProbChunk(LocalTensor<T1>& xUb, int32_t srcOff, int32_t elems, int32_t dstOff,
                                                LocalTensor<T1>& yUb, LocalTensor<float>& maxUb);
+    // labelS==0 小 C 回退路由：整行不跨 chunk（cLoopTimes<=1）时驻留/流式结构没有字节收益、每行固定开销更高，
+    // 回退基线三遍式实现（原语义/原 onceC_ 尺寸 UB 布局）。谓词只读运行期 tiling（C/cOnceNum/cLoopTimes），
+    // 不含 case/shape 白名单、SKU 或运行环境判断；不满足时一律走优化路径。
+    __aicore__ inline bool LegacySmallCRoute() const;
     __aicore__ inline int32_t TmpUbElems() const;
     __aicore__ inline int32_t ResidentCapElems() const;
     __aicore__ inline int32_t ResidentElems() const;
@@ -200,6 +204,7 @@ private:
     int32_t batchRows_ = 0;              // 本批行数（行间预取上界，Process 行循环内写入）
     event_t fillEvt_[FILL_EVT_NUM];      // 驻留填充组 MTE2->V 事件（每 FILL_GROUP_BLOCKS 块一组）
     event_t streamReuseEvt_[2];          // 流区 buffer 复用 MTE3->MTE2 事件（原地输出，行内 chunk 奇偶乒乓）
+    int32_t legacySmallC_ = 0;           // labelS==0 小 C 回退（Init 内按 tiling 求值，Process 只读）
     int32_t c_ = 0;
     int32_t blockIdx_ = 0;
     int32_t nLoopNum_ = 0;
@@ -269,18 +274,26 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     //（原地输出把 32KB 还给驻留区）、tmpUb 仅保留 ComputeNLast 需求、驻留前缀 RES 与折页统计槽；
     // labelS!=0 实例化保持原 onceC_ 尺寸路径逐字不变。
     if constexpr (labelS == 0) {
-        pipe_->InitBuffer(inputQueue_, bufferNum, STREAM_CHUNK_BYTES);
-        pipe_->InitBuffer(residentUb_, ResidentCapElems() * sizeof(T1));
-        pipe_->InitBuffer(chunkStatsUb_, 2 * MAX_STAT_CHUNKS * sizeof(float));
-        for (int32_t e = 0; e < FILL_EVT_NUM; e++) {
-            fillEvt_[e] = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
+        legacySmallC_ = LegacySmallCRoute() ? 1 : 0;
+        if (legacySmallC_ != 0) {
+            // 小 C 回退布局：与基线 Init 逐项一致（inputQueue bufferNum×onceC、outQueue 1×onceC），
+            // 不分配驻留区/折页统计槽/填充事件（三遍式路径不使用）。UB 总量由 host tiling 的 cOnceNum 保证。
+            pipe_->InitBuffer(inputQueue_, bufferNum, onceC_ * sizeof(T1));
+            pipe_->InitBuffer(outQueue_, 1, onceC_ * sizeof(float));
+        } else {
+            pipe_->InitBuffer(inputQueue_, bufferNum, STREAM_CHUNK_BYTES);
+            pipe_->InitBuffer(residentUb_, ResidentCapElems() * sizeof(T1));
+            pipe_->InitBuffer(chunkStatsUb_, 2 * MAX_STAT_CHUNKS * sizeof(float));
+            for (int32_t e = 0; e < FILL_EVT_NUM; e++) {
+                fillEvt_[e] = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
+            }
+            // MTE3->MTE2 事件池 6 个：v4.1 按单元写回置位；v3.1 回退路径复用其中前 3 个（运行期分支互斥）
+            for (int32_t e = 0; e < V41_EVT_LAG_UNITS; e++) {
+                wbEvt_[e] = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>());
+            }
+            streamReuseEvt_[0] = wbEvt_[0];
+            streamReuseEvt_[1] = wbEvt_[1];
         }
-        // MTE3->MTE2 事件池 6 个：v4.1 按单元写回置位；v3.1 回退路径复用其中前 3 个（运行期分支互斥）
-        for (int32_t e = 0; e < V41_EVT_LAG_UNITS; e++) {
-            wbEvt_[e] = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>());
-        }
-        streamReuseEvt_[0] = wbEvt_[0];
-        streamReuseEvt_[1] = wbEvt_[1];
     } else {
         pipe_->InitBuffer(inputQueue_, bufferNum, onceC_ * sizeof(T1));
         pipe_->InitBuffer(outQueue_, 1, onceC_ * sizeof(float));
@@ -294,7 +307,11 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
     pipe_->InitBuffer(maxUb_, ONE_BLOCK_SIZE);
     if constexpr (labelS == 0) {
-        pipe_->InitBuffer(tmpUb_, TmpUbElems() * sizeof(float)); // 仅 ComputeNLast + 折页尾段/合并 scratch
+        if (legacySmallC_ != 0) {
+            pipe_->InitBuffer(tmpUb_, onceC_ * sizeof(float)); // 三遍式 ComputeReduceTail/After 需要 onceC_ 暂存
+        } else {
+            pipe_->InitBuffer(tmpUb_, TmpUbElems() * sizeof(float)); // 仅 ComputeNLast + 折页尾段/合并 scratch
+        }
     } else {
         pipe_->InitBuffer(tmpUb_, onceC_ * sizeof(float));
     }
@@ -1989,6 +2006,20 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // RES_BYTES = align_down_512(UB_BUDGET − 2*STREAM_CHUNK_BYTES − TmpLastBytes − SMALL_BUF_RESERVE)，
 // bf16/fp16 @64 核 = 253,952 − 32,768 − 6,144 − 4,096 = 210,944B（=105,472 elems，68.10% 行）；
 // fp32 @64 核同字节口径 = 52,736 elems。推导内无 SKU/型号判断、无运行时环境读取。
+// labelS==0 小 C 回退谓词（纯运行期 tiling，无白名单）：cLoopTimes=CeilDiv(C, cOnceNum) 由 host tiling 给出，
+// cLoopTimes<=1 表示整行一次载入（行宽 <= cOnceNum），此时驻留前缀/流式分块没有 DRAM 字节收益（工作集通常已能被
+// L2 吸收），而每行的驻留填充/折页/事件簿记是纯新增开销 ⇒ 路由回基线三遍式。cLoopTimes>=2 的宽行仍走优化路径
+// （v4.1 行跨核切分或 v3.1 驻留+流式）。空/零形状由 schId=1 的 Empty 分支处理，到达本类时 c_/onceC_ 均为正。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline bool CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::LegacySmallCRoute() const
+{
+    if constexpr (labelS != 0) {
+        return false;
+    } else {
+        return cLoopTimes_ <= 1 && c_ > 0 && onceC_ > 0;
+    }
+}
+
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::TmpUbElems() const
 {
@@ -2356,11 +2387,15 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     LocalTensor<float> lossUb = lossUb_.Get<float>();
     LocalTensor<T1> lossUbT1 = lossUb_.Get<T1>();
     int32_t rowLoopNum = nLoopNum_;
+    bool legacySmallC = false;
     if constexpr (labelS == 0) {
-        if constexpr (reduction != 0) {
-            if (V41Eligible()) { // v4.1：行跨核切分（2 核/行、半行整驻留 12 槽环、pair-local tagged 8B）
-                RunHalfRowV41();
-                rowLoopNum = 0;
+        legacySmallC = legacySmallC_ != 0;
+        if (!legacySmallC) {
+            if constexpr (reduction != 0) {
+                if (V41Eligible()) { // v4.1：行跨核切分（2 核/行、半行整驻留 12 槽环、pair-local tagged 8B）
+                    RunHalfRowV41();
+                    rowLoopNum = 0;
+                }
             }
         }
     }
@@ -2371,25 +2406,37 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         DataCopyTarget(nOnceCore, nOffset, targetUb);
         targetInQueue_.EnQue(targetUb);
         targetUb = targetInQueue_.DeQue<T2>();
-        for (int32_t j = 0; j < nOnceCore; j++) {
-            if constexpr (labelS == 0) {
-                batchRows_ = nOnceCore; // 行间驻留预取的本批行数上界（仅传参，不改行循环迭代空间）
-            }
-            CleanMaxUb(maxUb);
-            if constexpr (labelS == 0) {
-                // 两遍式：pass1 在线 max+sumexp（x 第 1 遍 GM 读）→ 行尾 lse epilogue → pass2 logProb 输出（x 第 2 遍 GM 读）
-                ComputeOnlineMaxSum(nOffset, j, maxUb, tmpUb, sumUb);
-                ComputeLseEpilogue(j, maxUb);
-                ComputeLogProbOut(nOffset, j, maxUb);
+        if constexpr (labelS == 0) {
+            if (legacySmallC) {
+                // 小 C 回退：基线三遍式（ComputeMax → ReduceTail → ReduceAfter → SubAndLoss），
+                // 行循环体内无路由分支，函数体与基线逐字一致。
+                for (int32_t j = 0; j < nOnceCore; j++) {
+                    CleanMaxUb(maxUb);
+                    ComputeMax(nOffset, j, maxUb);
+                    ComputeReduceTail(nOffset, j, maxUb, tmpUb, sumUb);
+                    ComputeReduceAfter(nOffset, j, maxUb, tmpUb, sumUb);
+                    ComputeSoftAndSmooth(nOffset, j, maxUb, tmpUb, targetUb);
+                }
             } else {
+                batchRows_ = nOnceCore; // 行间驻留预取的本批行数上界（仅传参，不改行循环迭代空间）
+                for (int32_t j = 0; j < nOnceCore; j++) {
+                    CleanMaxUb(maxUb);
+                    // 两遍式：pass1 在线 max+sumexp（x 第 1 遍 GM 读）→ 行尾 lse epilogue → pass2 logProb 输出（x 第 2 遍 GM 读）
+                    ComputeOnlineMaxSum(nOffset, j, maxUb, tmpUb, sumUb);
+                    ComputeLseEpilogue(j, maxUb);
+                    ComputeLogProbOut(nOffset, j, maxUb);
+                }
+                // 三遍式的 ComputeSubAndLoss 已逐行写 loss，只有两遍式需要批 gather
+                GatherLossBatch(nOnceCore, nOffset, targetUb);
+            }
+        } else {
+            for (int32_t j = 0; j < nOnceCore; j++) {
+                CleanMaxUb(maxUb);
                 ComputeMax(nOffset, j, maxUb);
                 ComputeReduceTail(nOffset, j, maxUb, tmpUb, sumUb);
                 ComputeReduceAfter(nOffset, j, maxUb, tmpUb, sumUb);
                 ComputeSoftAndSmooth(nOffset, j, maxUb, tmpUb, targetUb);
             }
-        }
-        if constexpr (labelS == 0) {
-            GatherLossBatch(nOnceCore, nOffset, targetUb);
         }
         if constexpr (labelS != 0) {
             SToV();
