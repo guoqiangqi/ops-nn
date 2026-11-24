@@ -648,24 +648,28 @@ void DynamicQuantRegbaseTiling::IsCapableForFullLoad(const gert::TilingContext* 
     int64_t tempMBlockSize = 1;
     int64_t tempBatchBlockSize = 1;
     uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * PER_CHANNEL_RESERVED_FACTOR;
+    // 注意：以下两处 UB 估算必须全程用 int64 计算。
+    // 原式里 `sizeof(float)` 是 size_t（无符号），与 int64_t 相乘会把整个表达式提升为无符号，
+    // 一旦减出负数就会回绕成巨大的正数，导致 mLen 较大时（> 61184）被误判为"可全载"。
+    const int64_t maxUseUb = static_cast<int64_t>(maxUseUbSize);
+    const int64_t floatBufBytesPerN = static_cast<int64_t>(SUM_INPUT_OUTPUT_NUM) * USE_BUFFER_NUM * 4;
+    const int64_t xBytesPerElemsPerM = static_cast<int64_t>(USE_BUFFER_NUM) * 2;
+    const int64_t xOutBytesPerN = static_cast<int64_t>(USE_BUFFER_NUM) * 3;
     for (int32_t i = 1; i <= nMaxLoopNum; i++) {
         // maximum m blocksize in ub, buffers in ub are: x, y, scale, offset, smoothscale
         // db * (mMaxBlockSize * nBlockSize * (sizeof(half) + sizeof(int8)) + 4 * nBlockSize * sizeof(float) + mLen *
         // sizeof(half)) < maxUbSize
         tempNBlockSize = i * PER_CHANNEL_N_BASE_SIZE;
-        tempMBlockSize = (static_cast<int64_t>(maxUseUbSize) -
-                          SUM_INPUT_OUTPUT_NUM * USE_BUFFER_NUM * sizeof(float) * tempNBlockSize -
-                          USE_BUFFER_NUM * sizeof(int16_t) * mLen) /
-                         (USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) * tempNBlockSize);
+        tempMBlockSize = (maxUseUb - floatBufBytesPerN * tempNBlockSize - xBytesPerElemsPerM * mLen) /
+                         (xOutBytesPerN * tempNBlockSize);
         if (tempMBlockSize < mLen) {
             break;
         }
         iscapable = true;
         nBaseLoopNum = i;
         // try to load multiple batch each time
-        tempBatchBlockSize = (static_cast<int64_t>(maxUseUbSize) - USE_BUFFER_NUM * sizeof(int16_t) * mLen) /
-                             (tempNBlockSize * (mLen * USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) +
-                                                SUM_INPUT_OUTPUT_NUM * USE_BUFFER_NUM * sizeof(float)));
+        tempBatchBlockSize = (maxUseUb - xBytesPerElemsPerM * mLen) /
+                             (tempNBlockSize * (mLen * xOutBytesPerN + floatBufBytesPerN));
         batchBlockSize = tempBatchBlockSize > 0 ? tempBatchBlockSize : 1;
         batchBlockNum = Ops::Base::CeilDiv(static_cast<int64_t>(totalBatchLen), batchBlockSize);
         batchTailBlockSize = totalBatchLen - (batchBlockNum - 1) * batchBlockSize;
