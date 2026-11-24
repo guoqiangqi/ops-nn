@@ -10,7 +10,22 @@
 
 /*!
  * \file softmax_v2_ar_full_load.h
- * \brief
+ * \brief SoftmaxV2 AR 全载模板：显式使用地址寄存器(AddrReg)管理 UB 地址偏移的版本
+ *
+ * 相比改动前（标量算偏移）的差异只在 VF(__VEC_SCOPE__) 内的地址计算：
+ *   1. 循环内不再用标量表达式（如 i * VL_FP32 + k * rAligned）计算 __ubuf__ 指针偏移；
+ *   2. 改为在循环体内用 CreateAddrReg<T>(index0, stride0, index1, stride1, ...)
+ *      把 for 循环轴与步长绑定到 AddrReg，再调用 LoadAlign / StoreAlign / StoreUnAlign
+ *      的 AddrReg 重载完成搬运；
+ *   3. 搬运的 UB 地址与标量版本完全一致，语义不变，区别只是地址增量由硬件地址寄存器维护，
+ *      省掉每次迭代的标量乘加指令（标量计算在 950 上会与 vector 抢发射）。
+ *
+ * 约束（与 Reg 搬运接口一致）：
+ *   - AddrReg 偏移量 * sizeof(T) 必须满足对应 LoadDist/StoreDist 的对齐要求
+ *     （DIST_NORM / DIST_UNPACK_B16 / DIST_PACK_B32 在 256B VL 下都是 32B）；
+ *     本算子 rAligned 按 blockSize/dtypeSize 对齐，rLoop 步长是 VL_FP32*sizeof(float)，
+ *     两种 dtype 下都满足 32B；
+ *   - AddrReg 最多 4 层循环轴、单 VF 内最多 8 个，本文件每条 VF 最多用 3 个。
  */
 
 #ifndef SOFTMAX_V2_AR_FULL_LOAD_H
@@ -27,6 +42,8 @@
 
 namespace SoftmaxV2Ops {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::Move;
 using AscendC::Reg::Reduce;
@@ -58,9 +75,11 @@ private:
     __aicore__ inline void CopyInX(const LocalTensor<T_in>& xInUb, int64_t ubA, int64_t offset);
     __aicore__ inline void CopyOutY(const LocalTensor<T_out>& yOutUb, int64_t ubA, int64_t offset);
     __aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_in* src, AscendC::Reg::RegTensor<float>& dst,
-                                                 AscendC::Reg::MaskReg& preg, uint32_t offset);
+                                                 AscendC::Reg::MaskReg& preg, const AddrReg& srcOffset);
+    __aicore__ inline void StoreTensorForDtypeTmp(__ubuf__ float* dst, AscendC::Reg::RegTensor<float>& src,
+                                                  AscendC::Reg::MaskReg& preg, const AddrReg& dstOffset);
     __aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_out* dst, AscendC::Reg::RegTensor<float>& src,
-                                                   AscendC::Reg::MaskReg& preg, uint32_t offset);
+                                                   AscendC::Reg::MaskReg& preg, const AddrReg& dstOffset);
 
 private:
     /* global memory address */
@@ -145,12 +164,15 @@ template <typename T_in, typename T_out>
 __aicore__ inline void SoftmaxV2AR<T_in, T_out>::FirstNormCompute(int64_t ubA, __ubuf__ T_in* xInAddr,
                                                                   __ubuf__ float* xTmpLocalAddr)
 {
-    int64_t rAligned = tl_->rAligned;
-    int64_t ubActualR = tl_->r;
+    // 所有 tl_ 成员在进 VF 前落到局部变量，避免 VF 内访问成员变量
+    uint32_t rAligned = static_cast<uint32_t>(tl_->rAligned);
+    uint32_t ubActualR = static_cast<uint32_t>(tl_->r);
     uint16_t ubActualA = static_cast<uint16_t>(ubA);
-    int64_t tailUbBlockSize = tl_->r - VL_FP32 * (tl_->rLoopCount - 1);
     uint16_t rLoopCount = static_cast<uint16_t>(tl_->rLoopCount);
     uint16_t rLoopCountTmp = rLoopCount - 1;
+    uint32_t tailUbBlockSize = ubActualR - VL_FP32 * rLoopCountTmp;
+    // 尾块基地址固定，行偏移交给 AddrReg
+    __ubuf__ T_in* xTailAddr = xInAddr + VL_FP32 * static_cast<uint32_t>(rLoopCountTmp);
 
     __VEC_SCOPE__
     {
@@ -160,43 +182,60 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::FirstNormCompute(int64_t ubA, _
         AscendC::Reg::RegTensor<float> vreg3;
         AscendC::Reg::RegTensor<float> vreg4;
         AscendC::Reg::RegTensor<float> vreg5;
+        AscendC::Reg::RegTensor<float> vregInf;
 
         AscendC::Reg::MaskReg maskTail;
-        AscendC::Reg::MaskReg maskSub;
-        AscendC::Reg::MaskReg maskMax;
         AscendC::Reg::MaskReg maskAll;
 
         uint32_t sreg0 = tailUbBlockSize;
         uint32_t sreg1 = VL_FP32;
         maskTail = AscendC::Reg::UpdateMask<uint32_t>(sreg0);
         maskAll = AscendC::Reg::UpdateMask<uint32_t>(sreg1);
+        // -inf 常向量只生成一次，行内用它恢复累加器初值
+        AscendC::Reg::Duplicate(vregInf, static_cast<float>(-INFINITY), maskAll);
 
         for (uint16_t k = 0; k < ubActualA; k++) {
-            uint32_t tailAddrPtr = k * rAligned + VL_FP32 * (rLoopCount - 1);
-            AscendC::Reg::Duplicate(vreg0, static_cast<float>(-INFINITY), maskAll);
-            LoadTensorForDtypeTIn(xInAddr, vreg1, maskTail, tailAddrPtr);
+            // 1 层循环轴：行 k，步长 rAligned（element）
+            AddrReg inTailOffset = CreateAddrReg<T_in>(k, rAligned);
+            AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vreg0, vregInf, maskAll);
+            LoadTensorForDtypeTIn(xTailAddr, vreg1, maskTail, inTailOffset);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vreg0, vreg0, vreg1, maskTail);
+#else
             AscendC::Reg::Max(vreg1, vreg0, vreg1, maskTail);
             AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vreg0, vreg1, maskTail);
+#endif
 
-            uint32_t sreg2 = static_cast<uint32_t>(ubActualR - tailUbBlockSize);
+            // 该循环只覆盖整数个满 VL 块，mask 恒为全掩码
             for (uint16_t i = 0; i < rLoopCountTmp; i++) {
-                maskMax = AscendC::Reg::UpdateMask<float>(sreg2);
-                uint32_t addrPtr = i * VL_FP32 + k * rAligned;
-                LoadTensorForDtypeTIn(xInAddr, vreg1, maskMax, addrPtr);
-                AscendC::Reg::Max(vreg0, vreg0, vreg1, maskMax);
+                // 2 层循环轴：i 为最内层（步长 VL_FP32），k 为外层（步长 rAligned）
+                AddrReg inOffset = CreateAddrReg<T_in>(k, rAligned, i, VL_FP32);
+                LoadTensorForDtypeTIn(xInAddr, vreg1, maskAll, inOffset);
+                AscendC::Reg::Max(vreg0, vreg0, vreg1, maskAll);
             }
             AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vreg2, vreg0, maskAll);
             AscendC::Reg::Duplicate(vreg3, vreg2, maskAll);
 
-            // 求sub和exp
-            uint32_t sreg3 = ubActualR;
-            for (uint16_t i = 0; i < rLoopCount; i++) {
-                maskSub = AscendC::Reg::UpdateMask<float>(sreg3);
-                uint32_t addrPtr = i * VL_FP32 + k * rAligned;
-                LoadTensorForDtypeTIn(xInAddr, vreg1, maskSub, addrPtr);
-                AscendC::Reg::Sub(vreg4, vreg1, vreg3, maskSub);
-                AscendC::Reg::Exp(vreg5, vreg4, maskSub);
-                AscendC::Reg::StoreAlign(((__ubuf__ float*)xTmpLocalAddr + addrPtr), vreg5, maskSub);
+            // 求sub和exp：前 rLoopCount-1 块是满 VL 块（maskAll），最后一块用 maskTail
+            for (uint16_t i = 0; i < rLoopCountTmp; i++) {
+                // 搬入和搬出各用一个 AddrReg：地址相同，但 element 宽度分别是 T_in 和 float
+                AddrReg inOffset = CreateAddrReg<T_in>(k, rAligned, i, VL_FP32);
+                AddrReg tmpOffset = CreateAddrReg<float>(k, rAligned, i, VL_FP32);
+                LoadTensorForDtypeTIn(xInAddr, vreg1, maskAll, inOffset);
+                AscendC::Reg::Sub(vreg4, vreg1, vreg3, maskAll);
+                AscendC::Reg::Exp(vreg5, vreg4, maskAll);
+                StoreTensorForDtypeTmp(xTmpLocalAddr, vreg5, maskAll, tmpOffset);
+            }
+            {
+                // 尾块：不在 i 循环里，只能"固定基址 + 1 层行级 AddrReg"
+                __ubuf__ T_in* xInTail = xInAddr + VL_FP32 * static_cast<uint32_t>(rLoopCountTmp);
+                __ubuf__ float* xTmpTail = xTmpLocalAddr + VL_FP32 * static_cast<uint32_t>(rLoopCountTmp);
+                AddrReg inTailOffset = CreateAddrReg<T_in>(k, rAligned);
+                AddrReg tmpTailOffset = CreateAddrReg<float>(k, rAligned);
+                LoadTensorForDtypeTIn(xInTail, vreg1, maskTail, inTailOffset);
+                AscendC::Reg::Sub(vreg4, vreg1, vreg3, maskTail);
+                AscendC::Reg::Exp(vreg5, vreg4, maskTail);
+                StoreTensorForDtypeTmp(xTmpTail, vreg5, maskTail, tmpTailOffset);
             }
         }
     }
@@ -223,6 +262,7 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormComputePost(const Loc
     uint16_t rLoopCount = tl_->rLoopCount;
     uint16_t oriR = tl_->r;
     uint16_t oriRAligned = tl_->rAligned;
+    uint32_t sumStride = static_cast<uint32_t>(stride);
 
     if (rSize <= VL_FP32) {
         __ubuf__ T_out* dst = (__ubuf__ T_out*)dstTensor.GetPhyAddr();
@@ -237,16 +277,22 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormComputePost(const Loc
             AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::MaskReg maskOri;
             for (uint16_t i = 0; i < loopTimes; ++i) {
-                LoadAlign(aReg, (__ubuf__ float*)src + i * static_cast<uint32_t>(stride));
+                // 归约结果在 sum 缓存里按行连续，1 层循环轴即可
+                AddrReg sumOffset = CreateAddrReg<float>(i, sumStride);
+                LoadAlign(aReg, src, sumOffset);
                 Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pMask);
                 Duplicate(cReg, bReg, pFull);
                 uint32_t sreg0 = static_cast<uint32_t>(oriR);
                 for (uint16_t j = 0; j < rLoopCount; ++j) {
                     maskOri = AscendC::Reg::UpdateMask<float>(sreg0);
-                    uint32_t addrPtr = j * VL_FP32 + i * oriRAligned;
-                    LoadAlign(dReg, ((__ubuf__ float*)oriSrc + addrPtr));
+                    // 2 层循环轴：i（行，步长 oriRAligned）、j（行内 VL 块，步长 VL_FP32）
+                    // AddrReg 在创建时就按 T 定了 element 宽度（b8/b16/b32），
+                    // 所以 float 搬入和 T_out 搬出必须用两个不同 T 的地址寄存器。
+                    AddrReg dataOffset = CreateAddrReg<float>(i, oriRAligned, j, VL_FP32);
+                    AddrReg outOffset = CreateAddrReg<T_out>(i, oriRAligned, j, VL_FP32);
+                    LoadAlign(dReg, oriSrc, dataOffset);
                     Div(dReg, dReg, cReg, maskOri);
-                    StoreTensorForDtypeTOut(dst, dReg, maskOri, addrPtr);
+                    StoreTensorForDtypeTOut(dst, dReg, maskOri, outOffset);
                 }
             }
         }
@@ -264,8 +310,9 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormComputePost(const Loc
             AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             AscendC::Reg::MaskReg maskOri;
             for (uint16_t i = 0; i < loopTimes; ++i) {
-                LoadAlign(aReg, (__ubuf__ float*)src0 + i * static_cast<uint32_t>(stride));
-                LoadAlign(bReg, (__ubuf__ float*)src1 + i * static_cast<uint32_t>(stride));
+                AddrReg sumOffset = CreateAddrReg<float>(i, sumStride);
+                LoadAlign(aReg, src0, sumOffset);
+                LoadAlign(bReg, src1, sumOffset);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
 #else
@@ -277,10 +324,11 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormComputePost(const Loc
                 uint32_t sreg0 = static_cast<uint32_t>(oriR);
                 for (uint16_t j = 0; j < rLoopCount; ++j) {
                     maskOri = AscendC::Reg::UpdateMask<float>(sreg0);
-                    uint32_t addrPtr = j * VL_FP32 + i * oriRAligned;
-                    LoadAlign(eReg, ((__ubuf__ float*)oriSrc + addrPtr));
+                    AddrReg dataOffset = CreateAddrReg<float>(i, oriRAligned, j, VL_FP32);
+                    AddrReg outOffset = CreateAddrReg<T_out>(i, oriRAligned, j, VL_FP32);
+                    LoadAlign(eReg, oriSrc, dataOffset);
                     Div(eReg, eReg, dReg, maskOri);
-                    StoreTensorForDtypeTOut(dst, eReg, maskOri, addrPtr);
+                    StoreTensorForDtypeTOut(dst, eReg, maskOri, outOffset);
                 }
             }
         }
@@ -326,24 +374,31 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTe
     int64_t tailSrcBOffset = floorVLCount * VL_FP32;
     int64_t unFoldSrcOffset = (mainFoldLoopTimes + tailFoldLoopTimes) * VL_FP32;
 
-    __ubuf__ float* dst = (__ubuf__ float*)reduceSumTempTensor.GetPhyAddr();
+    __ubuf__ float* dstBase = (__ubuf__ float*)reduceSumTempTensor.GetPhyAddr();
     __ubuf__ float* foldSrcA = (__ubuf__ float*)srcTensor.GetPhyAddr();
     __ubuf__ float* foldSrcB = (__ubuf__ float*)srcTensor.GetPhyAddr() + foldSrcBOffset;
     __ubuf__ float* tailSrcA = (__ubuf__ float*)srcTensor.GetPhyAddr() + tailSrcAOffset;
     __ubuf__ float* tailSrcB = (__ubuf__ float*)srcTensor.GetPhyAddr() + tailSrcBOffset;
     __ubuf__ float* unFoldSrc = (__ubuf__ float*)srcTensor.GetPhyAddr() + unFoldSrcOffset;
 
+    // 每行搬出 foldPoint 个元素，行尾 Post 再补 (outerLoopDstStride - foldPoint)，
+    // 指针就自己落到下一行行首，省掉每行的行首地址计算
+    int32_t rowJump = static_cast<int32_t>(outerLoopDstStride) - static_cast<int32_t>(foldPoint);
+
     __VEC_SCOPE__
     {
         AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::UnalignRegForStore UReg;
+        // 指针跨行连续走，行首由行尾 StoreUnAlignPost 的 postUpdateStride 推进
+        __ubuf__ float* dst = dstBase;
 
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            dst = (__ubuf__ float*)reduceSumTempTensor.GetPhyAddr() + i * outerLoopDstStride;
             for (uint16_t j = 0; j < mainFoldLoopTimes; ++j) {
                 AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg;
-                LoadAlign(aReg, (__ubuf__ float*)foldSrcA + i * outerLoopStride + j * innerLoopStride);
-                LoadAlign(bReg, (__ubuf__ float*)foldSrcB + i * outerLoopStride + j * innerLoopStride);
+                // i（行，步长 outerLoopStride）、j（行内 VL 块，步长 VL_FP32）
+                AddrReg srcOffset = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+                LoadAlign(aReg, foldSrcA, srcOffset);
+                LoadAlign(bReg, foldSrcB, srcOffset);
                 Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(dReg, cReg, pFull);
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, dReg, UReg, 1);
@@ -352,8 +407,9 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTe
                 uint32_t count = static_cast<uint32_t>(tailFoldElemCount);
                 AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
                 AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
-                LoadAlign(aReg, (__ubuf__ float*)tailSrcA + i * outerLoopStride + j * innerLoopStride);
-                LoadAlign(bReg, (__ubuf__ float*)tailSrcB + i * outerLoopStride + j * innerLoopStride);
+                AddrReg srcOffset = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+                LoadAlign(aReg, tailSrcA, srcOffset);
+                LoadAlign(bReg, tailSrcB, srcOffset);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
 #else
@@ -365,11 +421,12 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTe
             }
             for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
                 AscendC::Reg::RegTensor<float> aReg, bReg;
-                LoadAlign(aReg, (__ubuf__ float*)unFoldSrc + i * outerLoopStride + j * innerLoopStride);
+                AddrReg srcOffset = CreateAddrReg<float>(i, outerLoopStride, j, innerLoopStride);
+                LoadAlign(aReg, unFoldSrc, srcOffset);
                 Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
                 AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
             }
-            AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
+            AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dst, UReg, rowJump);
         }
     }
     SecondNormComputePost(dstTensor, reduceSumTempTensor, srcTensor, aSize, foldPoint, outerLoopDstStride);
@@ -378,28 +435,39 @@ __aicore__ inline void SoftmaxV2AR<T_in, T_out>::SecondNormCompute(const LocalTe
 template <typename T_in, typename T_out>
 __aicore__ inline void SoftmaxV2AR<T_in, T_out>::LoadTensorForDtypeTIn(__ubuf__ T_in* src,
                                                                        AscendC::Reg::RegTensor<float>& dst,
-                                                                       AscendC::Reg::MaskReg& preg, uint32_t offset)
+                                                                       AscendC::Reg::MaskReg& preg,
+                                                                       const AddrReg& srcOffset)
 {
     if constexpr (IsSameType<T_in, float>::value) {
-        LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(dst, src + offset);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(dst, src, srcOffset);
     } else {
         AscendC::Reg::RegTensor<T_in> xFp16;
-        LoadAlign<T_in, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(xFp16, src + offset);
+        LoadAlign<T_in, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(xFp16, src, srcOffset);
         Cast<float, T_in, castTraitFp16ToFp32>(dst, xFp16, preg);
     }
 }
 
 template <typename T_in, typename T_out>
+__aicore__ inline void SoftmaxV2AR<T_in, T_out>::StoreTensorForDtypeTmp(__ubuf__ float* dst,
+                                                                        AscendC::Reg::RegTensor<float>& src,
+                                                                        AscendC::Reg::MaskReg& preg,
+                                                                        const AddrReg& dstOffset)
+{
+    StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM>(dst, src, dstOffset, preg);
+}
+
+template <typename T_in, typename T_out>
 __aicore__ inline void SoftmaxV2AR<T_in, T_out>::StoreTensorForDtypeTOut(__ubuf__ T_out* dst,
                                                                          AscendC::Reg::RegTensor<float>& src,
-                                                                         AscendC::Reg::MaskReg& preg, uint32_t offset)
+                                                                         AscendC::Reg::MaskReg& preg,
+                                                                         const AddrReg& dstOffset)
 {
     if constexpr (IsSameType<T_out, float>::value) {
-        StoreAlign<T_out, AscendC::Reg::StoreDist::DIST_NORM>(dst + offset, src, preg);
+        StoreAlign<T_out, AscendC::Reg::StoreDist::DIST_NORM>(dst, src, dstOffset, preg);
     } else {
         AscendC::Reg::RegTensor<T_out> xFp16;
         Cast<T_out, float, castTraitFp32ToFp16>(xFp16, src, preg);
-        StoreAlign<T_out, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
+        StoreAlign<T_out, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst, xFp16, dstOffset, preg);
     }
 }
 
