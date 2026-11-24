@@ -28,10 +28,8 @@
   out（输入梯度值）和gradOutput（上一层输出梯度）、output（Softmax正向输出）的关系可表示如下：
 
   $$
-  out = gradOutput \cdot output - \sum_{\mathrm{dim}}(gradOutput \cdot output)\cdot output
+  out = gradOutput \cdot output - sum(gradOutput \cdot output)\cdot output
   $$
-
-  其中，$\sum\limits_{\mathrm{dim}}$表示沿`dim`指定的轴进行求和。
 
 ## 函数原型
 
