@@ -175,7 +175,10 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
 ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::TilingForMenory()
 {
     auto tensor = tilingContext_->GetOptionalInputTensor(0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tensor);
+    OP_CHECK_IF(tensor == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(tilingContext_), "logits_max",
+                                                         "The input tensor is required in memory-saving mode"),
+                return ge::GRAPH_FAILED);
     uint32_t bt = static_cast<uint32_t>(tensor->GetStorageShape().GetDim(DIM_INDEX0));
     // bt=0会使usedCoreNum为0进而导致后续对coreNum取模除零
     OP_CHECK_IF(bt == 0,
