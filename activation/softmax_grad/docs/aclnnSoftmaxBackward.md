@@ -28,8 +28,10 @@
   out（输入梯度值）和gradOutput（上一层输出梯度）、output（Softmax正向输出）的关系可表示如下：
 
   $$
-  out = gradOutput \cdot output - sum(gradOutput \cdot output)\cdot output
+  out = gradOutput \cdot output - \sum_{\mathrm{dim}}(gradOutput \cdot output)\cdot output
   $$
+
+  其中，$\sum_{\mathrm{dim}}$表示沿`dim`指定的轴进行求和，并非对全部元素求和。
 
 ## 函数原型
 
@@ -113,7 +115,7 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>函数的输出是输入的梯度值。</td>
-      <td><ul><li>对输入进行求导后的结果，支持多种数据类型，不需要额外申请空间，其他数据类型（FP64、COMPLEX64等）通过自动cast能力支持，但会额外申请空间。</li><li>shape需要与gradOutput保持一致。</li></ul></td>
+      <td><ul><li>对输入进行求导后的结果，支持多种数据类型，不需要额外申请空间，其他数据类型（DOUBLE、COMPLEX64等）通过自动cast能力支持，但会额外申请空间。</li><li>shape需要与gradOutput保持一致。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
