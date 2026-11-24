@@ -2932,6 +2932,12 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_bank_layout_seg_planning_exac
         // 分段结果自洽：DB_ON × 段区 + A1 在双缓冲下精确落位放行
         EXPECT_TRUE(tiling.CheckSmallKernelL1Layout(16U, Ops::NN::Conv::DB_ON,
                                                     Ops::NN::Conv::DB_ON * tiling.CalcSmallKernelSegBufBytes(1)));
+
+        // 契约闭环：SetTilingData 须把 kValueSegment/bl1Pbuffer 写入 tilingData 供 kernel 消费
+        // （kernel 小核路径只读 tilingData 的 kValueSegment，读到 0 即按 B1 全载布局）。
+        tiling.SetTilingData(coreParams, l1Params, l0Params);
+        EXPECT_EQ(tiling.tilingData_.get_kValueSegment(), tiling.tilingRunInfo_.kValueSegment);
+        EXPECT_EQ(tiling.tilingData_.get_bl1Pbuffer(), l1Params.bl1Pbuffer);
     });
 }
 

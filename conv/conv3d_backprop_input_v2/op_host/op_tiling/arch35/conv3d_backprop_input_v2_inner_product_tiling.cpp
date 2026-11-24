@@ -1430,6 +1430,9 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
     tilingData_.set_enableSplitK(tilingRunInfo_.enableSplitK);
     tilingData_.set_kSegment(tilingRunInfo_.kSegment);
     tilingData_.set_kSegmentTail(tilingRunInfo_.kSegmentTail);
+    // 小核 B1 分段契约（conv3d_dx_small_kernel.h ComputeScalarTiling 只读 tilingData 的 kValueSegment，
+    // 0 = B1 全载驻留）；此处不写则 kernel 恒读到 0，分段计划退化为全载，B1 全载越过 L1 触发 AIC 异常。
+    tilingData_.set_kValueSegment(tilingRunInfo_.kValueSegment);
     tilingData_.set_useUbAccumForSplitK(tilingRunInfo_.useUbAccumForSplitK);
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
@@ -3524,7 +3527,8 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " enableFullLoad: " << static_cast<uint32_t>(tiling.get_enableFullLoad())
        << " enableSplitK: " << static_cast<uint32_t>(tiling.get_enableSplitK())
        << " useUbAccumForSplitK: " << static_cast<uint32_t>(tiling.get_useUbAccumForSplitK())
-       << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail();
+       << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail()
+       << " kValueSegment: " << tiling.get_kValueSegment();
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }
