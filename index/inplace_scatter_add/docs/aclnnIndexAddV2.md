@@ -277,7 +277,7 @@ aclnnStatus aclnnIndexAddV2(
 - 空Tensor
   - source为空Tensor时，接口将self拷贝至out（不进行累加）；self为空Tensor时，out为空Tensor。
 - 容量限制
-  - 算子32位快速路径要求计算涉及的元素规模不超过uint32表示域（2^32-1），超出时自动路由至64位实现，功能结果一致；实际可支持的张量规模上限取决于数据类型与Device内存。
+  - Atlas A2、A3 的 arch22 InplaceScatterAdd 路径用 64 位计算行长和偏移，一行放不进片上缓冲区时分块处理。输入和更新张量的字节数须可用有符号 64 位整数表示，行数和索引数量各不超过 2^31；实际容量还受可用设备内存限制。
 - 高性能模式（未启用确定性计算且mode=0）在进行累加时有以下额外限制：
   - dim取值为0或-2。
   - self数据类型为FLOAT、FLOAT16、INT32、INT16或BFLOAT16。
