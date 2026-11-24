@@ -95,7 +95,8 @@ private:
     __aicore__ inline void ComputeLseEpilogue(int32_t j, LocalTensor<float>& maxUb);
     __aicore__ inline void ComputeLogProbOut(int64_t nOffset, int32_t j, LocalTensor<float>& maxUb);
     __aicore__ inline void GatherLossBatch(int32_t nOnceCore, int64_t nOffset, LocalTensor<T2>& targetUb);
-    // labelS==0 行段 UB 驻留 v3：16KB 粒度滚动填充（行间预取）、GetRowMax running max + 单累加器折页统计、原地输出
+    // labelS==0 行段 UB 驻留 v3.1：24KB 粒度滚动填充（行间预取）、GetRowMax running max + 单累加器折页统计
+    // （驻留区按 STAT_GROUP_CHUNKS=2 个连续 chunk 为一个统计单元）、原地输出
     __aicore__ inline void FillResidentBlocks(int64_t rowBase, int32_t firstBlock, int32_t numBlocks);
     __aicore__ inline void EmitResidentFillQuota(int64_t nextRowBase, int32_t quota);
     __aicore__ inline void ChunkFoldStats(LocalTensor<T1>& xUb, int32_t off, int32_t elems, int32_t slot);
@@ -136,10 +137,11 @@ private:
     // 预算内 = inputQueue 2×STREAM_CHUNK_BYTES + tmpUb(ComputeNLast 口径 realCoreNum*3*32B) + 小缓冲预留
     // + 驻留前缀（RES，512B 对齐下取整）。推导只读 tiling 的 realCoreNum_ 与 sizeof(T1)，无 SKU/型号判断。
     static constexpr int32_t UB_BUDGET_BYTES = 253952;
-    static constexpr int32_t STREAM_CHUNK_BYTES = 16384;
+    static constexpr int32_t STREAM_CHUNK_BYTES = 24576; // v3.1 粒度 24KB（16KB×深度2 是 1:1 读写唯一低谷点）
     static constexpr int32_t SMALL_BUF_RESERVE_BYTES = 4096;
     static constexpr int32_t RES_ALIGN_BYTES = 512;
     static constexpr int32_t MAX_STAT_CHUNKS = VF_LEN_B32; // 折页统计槽数 = 行末合并批上限（64 对/批）
+    static constexpr int32_t STAT_GROUP_CHUNKS = 2;        // 驻留区统计单元 = 连续 2 个 chunk（residentUb_ 内连续）
     static constexpr int32_t FILL_GROUP_BLOCKS = 4;        // 驻留填充事件组粒度（RES 上界 14 块 → 4 组）
     static constexpr int32_t FILL_EVT_NUM = 4;
     TBuf<QuePosition::VECCALC> residentUb_;   // labelS==0 驻留前缀（贯穿 pass1 统计与 pass2 原地输出）
@@ -214,7 +216,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     lossGm_.SetGlobalBuffer((__gm__ T1*)loss);
     logProbGm_.SetGlobalBuffer((__gm__ T1*)logProb);
     ParserTilingData();
-    // labelS==0 行段 UB 驻留 v2 布局：流区 inputQueue 2×16KB（队列深度 2，950:0019 深度不占 UB）、无 outQueue
+    // labelS==0 行段 UB 驻留 v3.1 布局：流区 inputQueue 2×24KB（队列深度 2，950:0019 深度不占 UB）、无 outQueue
     //（原地输出把 32KB 还给驻留区）、tmpUb 仅保留 ComputeNLast 需求、驻留前缀 RES 与折页统计槽；
     // labelS!=0 实例化保持原 onceC_ 尺寸路径逐字不变。
     if constexpr (labelS == 0) {
@@ -1315,11 +1317,12 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-// labelS==0 pass1（v3 行段驻留）：驻留前缀 [0,RES)（RES=min(c_,ResidentCapElems())）按 STREAM_CHUNK_ELEMS
+// labelS==0 pass1（v3.1 行段驻留）：驻留前缀 [0,RES)（RES=min(c_,ResidentCapElems())）按 STREAM_CHUNK_ELEMS
 // 粒度滚动填充——行 j 的填充由行 j-1 的 pass2b 预取发出（residentIssuedRowBase_ 判重，未预取时本处补发），
-// 逐块等待 MTE2->V 后交 ChunkFoldStats 求 (m_run,s_k)：每 chunk 先 GetRowMax 并入行运行 max（native T1 粒度、
-// 跨 chunk 单调不减），再单累加器寄存器折页 Σexp(x−m_run)；流区 [RES,C) 按同一 chunk 粒度双缓冲恰好 1 遍
-// GM 读。行末按 <=MAX_STAT_CHUNKS 对一批 MergeChunkStats 合并出运行 (M,S)：M 写入 maxUb_、
+// 逐组等待 MTE2->V 后交 ChunkFoldStats 求 (m_run,s_k)：驻留区每 STAT_GROUP_CHUNKS 个连续 chunk 为一个统计单元
+// （residentUb_ 单块，构造上连续 ⇒ 单元内一次 GetRowMax 并入行运行 max、一次单累加器折页），流区保持单 chunk
+// （inputQueue_ 两 buffer 不假定物理相邻）双缓冲恰好 1 遍 GM 读。GetRowMax 为 native T1 粒度、跨单元单调不减，
+// 折页为单累加器 Σexp(x−m_run)。行末按 <=MAX_STAT_CHUNKS 对一批 MergeChunkStats 合并出运行 (M,S)：M 写入 maxUb_、
 // S=Σ_k s_k*exp(m_k−M) 写入 cacheStart_ 槽（pass2 输出读取同一槽），全程只写该运行槽与其前一槽之外的地址。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeOnlineMaxSum(
@@ -1350,12 +1353,14 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         residentIssuedBlocks_ = nResBlocks;
     }
     int32_t slots = 0;
-    for (int32_t k = 0; k < nResBlocks; k++) {
-        if (k % FILL_GROUP_BLOCKS == 0) { // 逐组 MTE2->V 等待：首块即可开工，行界暴露退化为首块延迟
-            WaitFlag<HardEvent::MTE2_V>(fillEvt_[k / FILL_GROUP_BLOCKS]);
+    for (int32_t g = 0; g < nResBlocks; g += STAT_GROUP_CHUNKS) { // 驻留区每 STAT_GROUP_CHUNKS 个连续 chunk 一个统计单元
+        if (g % FILL_GROUP_BLOCKS == 0) { // 逐组 MTE2->V 等待：首块即可开工，行界暴露退化为首块延迟
+            WaitFlag<HardEvent::MTE2_V>(fillEvt_[g / FILL_GROUP_BLOCKS]);
         }
-        int32_t off = k * chunkElems;
-        int32_t elems = resElems - off >= chunkElems ? chunkElems : resElems - off;
+        int32_t nGroupBlk = nResBlocks - g < STAT_GROUP_CHUNKS ? nResBlocks - g : STAT_GROUP_CHUNKS;
+        int32_t off = g * chunkElems;
+        int32_t groupElems = nGroupBlk * chunkElems;
+        int32_t elems = resElems - off >= groupElems ? groupElems : resElems - off;
         ChunkFoldStats(residentUb, off, elems, slots++);
         if (slots == MAX_STAT_CHUNKS) {
             MergeChunkStats(slots, maxUb);
