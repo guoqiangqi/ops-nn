@@ -14,15 +14,15 @@
  */
 #pragma once
 
-#include "matmul_v3_basic_streamk_tiling.h"
+#include "matmul_v3_base_tiling_advanced.h"
 
 namespace optiling {
 namespace matmul_v3_advanced {
 
-class MatMulV3UnderfilledOutputSplitKTiling : public MatMulV3BasicStreamKTiling {
+class MatMulV3UnderfilledOutputSplitKTiling : public MatMulV3BaseTiling {
 public:
     MatMulV3UnderfilledOutputSplitKTiling(gert::TilingContext* context, MatMulTilingCfg& cfg)
-        : MatMulV3BasicStreamKTiling(context, cfg) {};
+        : MatMulV3BaseTiling(context, cfg) {};
 
     ~MatMulV3UnderfilledOutputSplitKTiling() override = default;
 
@@ -32,6 +32,8 @@ protected:
     ge::graphStatus DoOpTiling() override;
 
     uint64_t GetTilingKey() const override;
+
+    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
     std::vector<size_t> GetWorkspaceSize() const override;
 };

@@ -156,6 +156,10 @@ ge::graphStatus MatMulV3UnderfilledOutputSplitKTiling::DoOpTiling()
     uint64_t outputTiles = GetOutputTileCount(args_);
     uint64_t splitCount = UNDERFILLED_AIC_NUM / outputTiles;
 
+    // The dedicated device kernel has a fixed template contract: it consumes only
+    // tilingData.m/n/k for shape dispatch and derives all GEMM geometry from
+    // compile-time constants. These runInfo_ fields are serialized by the shared
+    // tiling-data path and must not be treated as runtime-tunable kernel parameters.
     runInfo_.usedCoreNum = UNDERFILLED_AIC_NUM;
     runInfo_.singleCoreM = UNDERFILLED_BASE_M;
     runInfo_.singleCoreN = UNDERFILLED_BASE_N;
@@ -182,14 +186,17 @@ ge::graphStatus MatMulV3UnderfilledOutputSplitKTiling::DoOpTiling()
     runInfo_.mBaseTailSplitCnt = 1UL;
     runInfo_.nBaseTailSplitCnt = 1UL;
 
-    basicApi_ = false;
-    isSplitK_ = false;
     OP_LOGI(args_.opName,
             "MatMulV3 tiling enable state is UnderfilledOutputSplitK: M[%lu], N[%lu], K[%lu], outputTiles[%lu], "
             "splitCount[%lu], baseM[%lu], baseN[%lu], baseK[%lu], kL1[%lu], kPerSplit[%lu]",
             args_.mValue, args_.nValue, args_.kValue, outputTiles, splitCount, runInfo_.baseM, runInfo_.baseN,
             runInfo_.baseK, UNDERFILLED_KL1, runInfo_.singleCoreK);
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MatMulV3UnderfilledOutputSplitKTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetTilingDataImpl<MatMulV3BasicTilingData>(tiling);
 }
 
 std::vector<size_t> MatMulV3UnderfilledOutputSplitKTiling::GetWorkspaceSize() const
