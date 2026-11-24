@@ -76,3 +76,5 @@ PS：本项目功能和文档正在持续更新和完善中，欢迎您关注最
 - **问题反馈**：通过GitCode[【Issues】](https://gitcode.com/cann/ops-nn/issues)提交问题。
 - **社区互动**：通过GitCode[【讨论】](https://gitcode.com/cann/ops-nn/discussions)参与交流。
 - **技术专栏**：通过GitCode[【Wiki】](https://gitcode.com/cann/ops-nn/wiki)获取技术文章，如系列化教程、优秀实践等。
+
+<!-- ci-probe: verify ForeachMaximumScalar ASan reproduction on pristine master, revert after verification -->
