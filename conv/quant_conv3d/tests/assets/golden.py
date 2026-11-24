@@ -19,7 +19,7 @@ Based on quant_conv3d_def.cpp:
 Format and DataType support:
 - x: Format=NCDHW, DataType=INT8
 - filter: Format=NCDHW, DataType=INT8
-- scale: Format=ND, DataType=INT32/INT64 (存储FLOAT32二进制)
+- scale: Format=ND, DataType=INT32/INT64 (stores FLOAT32 bit patterns)
 - bias: Format=ND, DataType=INT32
 - offset: Format=ND, DataType=INT32
 - y(output): Format=NCDHW, DataType=INT8/INT32/FLOAT16/BF16/FLOAT
@@ -29,7 +29,17 @@ Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn, int8, int
 
 import numpy as np
 
-__golden__ = {"kernel": {"quant_conv3d": "quant_conv3d_golden"}}
+__golden__ = {
+    "kernel": {"quant_conv3d": "quant_conv3d_golden"},
+    # GEIR (GE graph mode) pathway: GE IR QuantConv3D has exactly the same attribute
+    # surface as the kernel mode (pads/round_mode/pad_mode and their defaults, scale
+    # carried in UINT64/INT64 bits) with the same numeric contract, so GEIR reuses the
+    # same kernel golden implementation.
+    "geir": {
+        "quant_conv3d": "quant_conv3d_golden",
+        "QuantConv3D": "quant_conv3d_golden",
+    },
+}
 
 NCDHW_FORMAT = "NCDHW"
 NDHWC_FORMAT = "NDHWC"
@@ -74,24 +84,60 @@ def process_formats(x, filter, input_formats):
     return x, filter
 
 
-def process_output_format(out, output_format, input_format):
+def process_output_format(out, output_format, input_format=None):
     """
     Process output format.
+
+    The computation (torch conv3d) is always done in NCDHW, so the output layout depends
+    **only on output_format**: an NDHWC target needs one NCDHW->NDHWC transpose, while an
+    NCDHW target stays as is.
+    (The original implementation also used input_format as a condition: output=NDHWC with
+    input=NDHWC did not transpose, while output=NCDHW with input=NDHWC transposed twice, so
+    both combinations were wrong.)
 
     Constraints:
     - y supports: NCDHW, NDHWC
     - when x is NCDHW, y is NCDHW
     - when x is NDHWC, y is NDHWC
+
+    Args:
+        out: output in the computation format (NCDHW)
+        output_format: target layout ("NCDHW" or "NDHWC")
+        input_format: kept for signature compatibility, no longer used
     """
-    if output_format == NDHWC_FORMAT and input_format == NCDHW_FORMAT:
+    if output_format == NDHWC_FORMAT:
         out = out.transpose((0, 2, 3, 4, 1))
-    elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
-        out = out.transpose((0, 4, 1, 2, 3))
 
     return out
 
 
+def _dtype_name_of(dtype_like):
+    """Normalize the output_dtypes value received by the golden into a dtype name string.
+
+    TTK may pass either the CSV string ("float16") or a numpy/ml_dtypes dtype object
+    (e.g. float8_e4m3fn resolved to a dtype), or even a torch.dtype / torch_npu int
+    code. The original implementation only looked up strings and silently fell back
+    to float32, leaving the output unrounded for the target dtype (1 ulp on fp8).
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {
+            256: "float32",
+            257: "float16",
+            258: "int8",
+            283: "bfloat16",
+            290: "hifloat8",
+            292: "float8_e4m3fn",
+        }.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
+    output_dtype = _dtype_name_of(output_dtype)
     dtype_map = {
         "float16": np.float16,
         "float32": np.float32,
@@ -363,7 +409,11 @@ def quant_conv3d_golden(
 
     x_np, filter_np = process_formats(x, filter, input_formats)
 
-    calc_dtype = np.float64 if x_dtype_str == "float32" else np.float32
+    # int8 is accumulated as integers; float32 represents integers only up to 2^24 exactly, so large tap counts / bias lose low bits
+    if x_dtype_str in ("float32", "int8", "uint8", "int16"):
+        calc_dtype = np.float64
+    else:
+        calc_dtype = np.float32
     x_np = x_np.astype(calc_dtype)
     filter_np = filter_np.astype(calc_dtype)
 
@@ -439,7 +489,7 @@ def quant_conv3d_golden(
     )
 
     scale_np = scale if isinstance(scale, np.ndarray) else np.array(scale)
-    # NPU fixpipe取bits[31:13]共19位作为fp32做dequant
+    # The NPU fixpipe takes bits[31:13] (19 bits) as the fp32 dequant value
     scale_f32 = np.bitwise_and(scale_np.astype(np.uint32), np.uint32(0xFFFFE000)).view(
         np.float32
     )
@@ -455,6 +505,43 @@ def quant_conv3d_golden(
 
 
 _FP8_COMPARE_DTYPES = ("float8_e5m2", "float8_e4m3fn", "float8_e8m0", "hifloat8")
+
+
+def _is_fp8_dtype(dtype):
+    """Whether this is an fp8/hifloat8 dtype family (must be aligned to the target dtype when comparing)."""
+    name = getattr(dtype, "name", None)
+    if isinstance(name, str):
+        return name in _FP8_COMPARE_DTYPES
+    return any(token in str(dtype) for token in _FP8_COMPARE_DTYPES)
+
+
+def _align_fp8_golden_for_compare(arrays):
+    """fp8/hif8 outputs: quantize the golden side to the real dtype of the NPU output
+    first, then upcast both sides to fp32 for the comparison.
+
+    Background: under Promote mode the golden inputs and output_dtypes are upcast to
+    fp32, so the golden returns unquantized exact values while the NPU output is already
+    quantized to fp8/hifloat8; one minimum-precision ulp can be 6.25%~12.5%, which sits
+    right on the rtol / max-abs-error limits of mix_tolerance and produces false
+    failures. The aclnn pathway golden casts by the real output dtype from
+    tensor_dtypes; the kernel/GEIR pathway does not receive an un-promoted dtype, so it
+    derives it from the device output tensor dtype (hook arguments are the NPU outputs
+    first and the goldens second, split in half) and aligns the golden before the
+    numeric comparison.
+    """
+    arrays = list(arrays)
+    half = len(arrays) // 2
+    for idx in range(half):
+        target = arrays[idx]
+        gi = half + idx
+        if target is None or gi >= len(arrays) or arrays[gi] is None:
+            continue
+        if not _is_fp8_dtype(target.dtype):
+            continue
+        golden = arrays[gi]
+        if not _is_fp8_dtype(golden.dtype) and golden.dtype != target.dtype:
+            arrays[gi] = np.asarray(golden).astype(target.dtype)
+    return [_upcast_fp8_for_compare(arr) for arr in arrays]
 
 
 def _upcast_fp8_for_compare(arr):
@@ -473,7 +560,16 @@ def _upcast_fp8_for_compare(arr):
 
 
 class QuantConv3DSpec:
-    """pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
+    """QuantConv3D test spec (the kernel and GEIR pathways share the same compute core).
+
+    The input/attribute surface of the GE IR QuantConv3D matches the kernel mode item by
+    item (x/filter/scale/bias/offset plus dtype/strides/pads/dilations/groups/data_format/
+    offset_x/round_mode/pad_mode, with the same defaults), so the golden points directly at
+    the kernel golden function itself (the same function object, not a copy); this class
+    used to carry only pre_compare, and after the golden attribute was added for the GEIR
+    pathway both kernel and GEIR resolve to the same implementation.
+
+    pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
 
     numpy raises DTypePromotionError inside np.isclose on fp8 arrays
     (fp8 has no common dtype with float16), which crashes the stock
@@ -481,9 +577,11 @@ class QuantConv3DSpec:
     before the standard compare; other dtypes pass through unchanged.
     """
 
+    golden = staticmethod(quant_conv3d_golden)
+
     @staticmethod
     def pre_compare(*arrays, **kwargs):
-        return [_upcast_fp8_for_compare(arr) for arr in arrays]
+        return _align_fp8_golden_for_compare(arrays)
 
 
-__spec__ = {"quant_conv3d": "QuantConv3DSpec"}
+__spec__ = {"quant_conv3d": "QuantConv3DSpec", "QuantConv3D": "QuantConv3DSpec"}

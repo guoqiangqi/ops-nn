@@ -39,7 +39,12 @@ import numpy as np
 __golden__ = {
     "kernel": {"conv3dv2": "conv3d_v2_golden", "conv3d_v2": "conv3d_v2_golden"},
     "e2e": {"aclnnConvolution": "aclnn_convolution_golden"},
+    # GEIR (GE graph mode) pathway: the operator IR is Conv3D, compute core conv3d_geir_golden
+    "geir": {"conv3d": "conv3d_geir_golden", "Conv3D": "conv3d_geir_golden"},
 }
+
+# GEIR pathway spec registration (op_name = GE graph mode operator name Conv3D / conv3d)
+__spec__ = {"conv3d": "Conv3DGeirSpec", "Conv3D": "Conv3DGeirSpec"}
 
 
 def aclnn_convolution_golden(
@@ -122,7 +127,33 @@ def simulate_hf32_precision(data):
     return data
 
 
+def _dtype_name_of(dtype_like):
+    """Normalize the output_dtypes value received by the golden into a dtype name string.
+
+    TTK may pass either the CSV string ("float16") or a numpy/ml_dtypes dtype object
+    (e.g. float8_e4m3fn resolved to a dtype), or even a torch.dtype / torch_npu int
+    code. The original implementation only looked up strings and silently fell back
+    to float32, leaving the output unrounded for the target dtype (1 ulp on fp8).
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {
+            256: "float32",
+            257: "float16",
+            258: "int8",
+            283: "bfloat16",
+            290: "hifloat8",
+            292: "float8_e4m3fn",
+        }.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version=None):
+    output_dtype = _dtype_name_of(output_dtype)
     dtype_map = {
         "float16": (np.float16, True),
         "float32": (np.float32, False),
@@ -558,6 +589,7 @@ def _process_conv3d_padding(
     dilation_d,
     dilation_h,
     dilation_w,
+    pad_value=0.0,
 ):
     """
     Process padding for conv3d operation.
@@ -624,7 +656,7 @@ def _process_conv3d_padding(
             (extra_pad_left, extra_pad_right),  # W dimension
         ),
         "constant",
-        constant_values=(0, 0),
+        constant_values=(pad_value, pad_value),
     )
 
     # Symmetric padding for torch.nn.functional.conv3d
@@ -809,3 +841,262 @@ def conv3d_v2_golden(
         out = process_output_format(out, output_format, input_format)
 
     return out
+
+
+# ---------------------------------------------------------------------------
+# GEIR pathway golden (GE graph mode)
+# ---------------------------------------------------------------------------
+# The GE IR is Conv3D (../../conv3d/op_graph/conv3d_proto.h); it is the previous
+# generation IR of the same operator as the kernel-path Conv3DV2, with the same
+# numeric contract (y = conv(x, filter) + bias); only attributes and defaults differ:
+#
+#   Conv3D   : x/filter/bias/offset_w; strides(REQUIRED) pads(REQUIRED) dilations
+#              groups data_format("NDHWC") offset_x; y also allows INT32; no scale/offset
+#   Conv3DV2 : x/filter/bias/scale/offset/offset_w; pads has a default; plus
+#              pad_mode("SPECIFIC") enable_hf32(false)
+#
+# The GEIR golden therefore uses conv3d_v2_golden as its only compute core and only
+# maps the GE attribute surface onto that core (scale/offset fixed to None, fills in
+# pad_mode/enable_hf32, resolves layouts with GE semantics) instead of re-implementing
+# the convolution. int8 is the only path the kernel core cannot cover: the GE IR
+# defines y=INT32 (conv3d_graph_infer.cpp), so this branch accumulates exactly in
+# float64 and casts the result back to INT32.
+
+GEIR_CONV3D_DEFAULT_DATA_FORMAT = "NDHWC"
+_GEIR_3D_LAYOUTS = ("NCDHW", "NDHWC")
+_GEIR_3D_FILTER_LAYOUTS = ("NCDHW", "NDHWC", "DHWCN")
+
+
+def _geir_fmt_at(formats, index):
+    """Return the layout name at index; "" when absent/empty."""
+    if isinstance(formats, (list, tuple)) and len(formats) > index:
+        layout = formats[index]
+        if layout:
+            return str(layout).upper()
+    return ""
+
+
+def _geir_conv3d_formats(kwargs, data_format):
+    """Normalize GEIR format metadata into what the kernel core expects,
+    (input_formats, output_formats).
+
+    The memory layout of GEIR tensors is declared by the CSV input_formats/output_formats.
+    When the declared value is not a layout (ND/absent) it is taken from the operator
+    data_format attribute and finally falls back to the GE IR default NDHWC. In Conv3D the
+    filter has no separate format attribute, so it is derived from data_format
+    (channels-last -> DHWCN).
+    """
+    input_formats = kwargs.get("input_formats") or ()
+    output_formats = kwargs.get("output_formats") or ()
+
+    data_fmt = _geir_fmt_at((data_format,), 0)
+    if data_fmt not in _GEIR_3D_LAYOUTS:
+        data_fmt = GEIR_CONV3D_DEFAULT_DATA_FORMAT
+
+    declared_fmt = _geir_fmt_at(input_formats, 0)
+    if declared_fmt not in _GEIR_3D_LAYOUTS:
+        declared_fmt = data_fmt
+
+    filter_fmt = _geir_fmt_at(input_formats, 1)
+    if filter_fmt not in _GEIR_3D_FILTER_LAYOUTS:
+        filter_fmt = "DHWCN" if data_fmt == "NDHWC" else "NCDHW"
+
+    out_fmt = _geir_fmt_at(output_formats, 0)
+    if out_fmt not in _GEIR_3D_LAYOUTS:
+        out_fmt = data_fmt
+
+    return (declared_fmt, filter_fmt), (out_fmt,)
+
+
+def _geir_dhw(values, layout):
+    """Map a 1/3/5-element stride/dilation list to (d, h, w); indexing follows the kernel core."""
+    if isinstance(values, (list, tuple)):
+        if len(values) == 5:
+            if layout == NDHWC_FORMAT:
+                return int(values[1]), int(values[2]), int(values[3])
+            return int(values[2]), int(values[3]), int(values[4])
+        if len(values) == 3:
+            return int(values[0]), int(values[1]), int(values[2])
+        return int(values[0]), int(values[0]), int(values[0])
+    return int(values), int(values), int(values)
+
+
+def _geir_conv3d_out_format(out, output_format):
+    """Cast the GE result back to the output layout (the computation is always done in NCDHW)."""
+    if output_format == NDHWC_FORMAT:
+        out = out.transpose((0, 2, 3, 4, 1))
+    return out
+
+
+def _geir_conv3d_int_golden(
+    x,
+    filter,
+    bias,
+    strides,
+    pads,
+    dilations,
+    groups,
+    input_formats,
+    output_formats,
+    output_dtype,
+    offset_x,
+):
+    """Exact accumulation branch for int8 (GE IR: y=INT32, see conv3d_graph_infer.cpp).
+
+    The Conv3DV2 kernel accepts int8 inputs but its golden core still accumulates in
+    float32, which loses low bits for large tap counts; this branch therefore accumulates
+    exactly in float64 and casts the result back to INT32.
+    """
+    layout, filter_layout = input_formats
+    if layout == NDHWC_FORMAT:
+        x = x.transpose(0, 4, 1, 2, 3)
+    if filter_layout == "DHWCN":
+        filter = filter.transpose(4, 3, 0, 1, 2)
+    elif filter_layout == NDHWC_FORMAT:
+        filter = filter.transpose(0, 4, 1, 2, 3)
+
+    stride_d, stride_h, stride_w = _geir_dhw(strides, layout)
+    dilation_d, dilation_h, dilation_w = _geir_dhw(dilations, layout)
+
+    input_pad, torch_pad = _process_conv3d_padding(
+        x,
+        pads,
+        "SPECIFIC",
+        filter.shape,
+        stride_d,
+        stride_h,
+        stride_w,
+        dilation_d,
+        dilation_h,
+        dilation_w,
+        pad_value=int(offset_x),
+    )
+
+    import torch
+    import torch.nn.functional as F
+
+    input_torch = torch.from_numpy(np.ascontiguousarray(input_pad, dtype=np.float64))
+    weight_torch = torch.from_numpy(np.ascontiguousarray(filter, dtype=np.float64))
+    bias_torch = (
+        torch.from_numpy(np.ascontiguousarray(bias, dtype=np.float64))
+        if bias is not None
+        else None
+    )
+
+    if offset_x != 0 and any(torch_pad):
+        pad_d, pad_h, pad_w = (int(v) for v in torch_pad)
+        input_torch = F.pad(
+            input_torch,
+            (pad_w, pad_w, pad_h, pad_h, pad_d, pad_d),
+            "constant",
+            float(offset_x),
+        )
+        conv_padding = 0
+    else:
+        conv_padding = torch_pad
+
+    out = F.conv3d(
+        input_torch,
+        weight_torch,
+        bias_torch,
+        stride=[stride_d, stride_h, stride_w],
+        padding=conv_padding,
+        dilation=[dilation_d, dilation_h, dilation_w],
+        groups=int(groups),
+    ).numpy()
+
+    out = convert_output_dtype(out, output_dtype, False)
+
+    return _geir_conv3d_out_format(out, output_formats[0])
+
+
+def conv3d_geir_golden(
+    x,
+    filter,
+    bias=None,
+    offset_w=None,
+    *,
+    strides,
+    pads=None,
+    dilations=None,
+    groups: int = 1,
+    data_format=None,
+    offset_x: int = 0,
+    **kwargs,
+):
+    """
+    GEIR golden for Conv3D (GE graph mode).
+    Parameters follow @conv3d_proto.h (REG_OP(Conv3D)) without outputs:
+    strides/pads are REQUIRED there, dilations/groups/data_format/offset_x have the
+    GE defaults filled below. All input Tensors are numpy.ndarray.
+    kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
+        input_formats, output_formats, input_ori_formats, output_ori_formats,
+        input_dtypes, output_dtypes.
+    """
+    input_formats, output_formats = _geir_conv3d_formats(kwargs, data_format)
+    output_dtypes = kwargs.get("output_dtypes") or [FP32_STR]
+    pads = [0, 0, 0, 0, 0, 0] if pads is None else pads
+    dilations = [1, 1, 1, 1, 1] if dilations is None else dilations
+
+    if x.dtype.name == "int8" or filter.dtype.name == "int8":
+        return _geir_conv3d_int_golden(
+            x,
+            filter,
+            bias,
+            strides,
+            pads,
+            dilations,
+            groups,
+            input_formats,
+            output_formats,
+            output_dtypes[0],
+            offset_x,
+        )
+
+    forwarded = dict(kwargs)
+    forwarded["input_formats"] = input_formats
+    forwarded["output_formats"] = output_formats
+    # The GE IR Conv3D has no pad_mode/enable_hf32 attributes: the Conv2DV2/Conv3DV2-style
+    # keys are popped first.
+    # Values declared in the CSV are honoured below; when absent the GE IR semantics
+    # (SPECIFIC / false) are used.
+    pad_mode = kwargs.get("pad_mode") or "SPECIFIC"
+    enable_hf32 = bool(kwargs.get("enable_hf32", False))
+    forwarded.pop("pad_mode", None)
+    forwarded.pop("enable_hf32", None)
+
+    return conv3d_v2_golden(
+        x,
+        filter,
+        bias,
+        None,
+        None,
+        offset_w,
+        strides=strides,
+        pads=pads,
+        dilations=dilations,
+        groups=groups,
+        data_format=input_formats[0],
+        offset_x=offset_x,
+        pad_mode=pad_mode,
+        enable_hf32=enable_hf32,
+        **forwarded,
+    )
+
+
+class Conv3DGeirSpec:
+    """Conv3D GEIR (GE graph mode) pathway spec: the compute core and the format/precision
+    handling are shared with the kernel pathway.
+
+    Registered names: CSV op_name is conv3d / Conv3D (the GE graph mode operator name),
+    see __spec__ / __golden__.
+    """
+
+    golden = staticmethod(conv3d_geir_golden)
+
+    # GEIR case tolerance: on Ascend950 an fp32 convolution runs on the cube at fp16
+    # precision (measured: the device output is bit-identical to multiplying inputs
+    # rounded to fp16, max abs error ~3e-4), so float32 uses isclose(rtol=atol=1e-3),
+    # matching the precision_tolerances declared by the operator repository ST cases;
+    # lower precision dtypes are left to the framework default.
+    tolerance = {"float32": {"standard": "isclose", "rtol": 0.001, "atol": 0.001}}
