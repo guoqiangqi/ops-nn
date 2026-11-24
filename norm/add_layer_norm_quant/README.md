@@ -69,7 +69,7 @@
       $$
 
       $$
-      y1 = round(y / outScales1)
+      y1 = round(tmp1 / outScales1)
       $$
 
     - 若scales1和scales2均存在，则y2和scale2输出有效。计算公式如下所示：
@@ -83,7 +83,7 @@
       $$
 
       $$
-      y1 = round(y / outScales1),\quad y2 = round(y / outScales2)
+      y1 = round(tmp1 / outScales1),\quad y2 = round(tmp2 / outScales2)
       $$
 
     其中row\_max代表对每行求最大值。
@@ -238,7 +238,12 @@
 
 ## 约束说明
 
-无
+以下约束适用于<term>Ascend 950PR&950DT系列产品</term>。
+
+- `quantMode`仅支持`static`和`dynamic`。`x1`、`x2`、有效的`y1`及`x`的shape相同，`gamma`与`beta`的shape相同；`bias`存在时，其shape须与`x1`或`gamma`相同。
+- **ACLNN接口**：`gamma`的shape须与`x1`的若干尾维一致。动态量化要求`x1`至少为2维、`gamma`为1维，有效的`outScales1`的shape为`x1`去掉最后一维；双路动态量化的`outScales2`与`outScales1`的shape相同。该接口的量化缩放、偏移输入存在时，其shape须与`gamma`相同。
+- **ACLNN接口的可选输入组合**：动态量化不接受`zeroPoints1`或`zeroPoints2`；`scales1`、`scales2`可全部省略、仅提供`scales1`或同时提供两者。静态量化必须提供`scales1`；单路时`zeroPoints1`可提供或省略，双路时两路偏移须同时提供或同时省略。各参数的完整约束参见[aclnnAddLayerNormQuant](docs/aclnnAddLayerNormQuant.md)。
+- **GE图模式与Kernel接口**：输入输出shape须符合[参数说明](#参数说明)及对应tiling校验，不能将上述ACLNN动态量化的`gamma`为1维要求直接用于其他接口。数据类型须按[算子注册](op_host/add_layer_norm_quant_def.cpp)中目标产品配置的同一位置元组组合使用，不能将各参数的数据类型列表独立做笛卡尔积；量化模式还须满足对应tiling的输入组合约束。
 
 ## 调用说明
 
