@@ -53,7 +53,7 @@ struct TilingCase {
     uint32_t coreCount = 64;
 };
 
-static void RunCase(TilingCase test, ge::graphStatus expectedStatus, uint64_t expectKey = 0,
+static void RunCase(const TilingCase& test, ge::graphStatus expectedStatus, uint64_t expectKey = 0,
                     const char* expectedError = nullptr, const char* expectedParam = nullptr,
                     const std::map<std::string, std::string>& expectedArgs = {})
 {
@@ -85,11 +85,11 @@ static void RunCase(TilingCase test, ge::graphStatus expectedStatus, uint64_t ex
     kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
     ASSERT_EQ(tilingParseFn(kh.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    std::vector<void*> inputShapes(test.tensorCount, &test.xShape);
+    std::vector<void*> inputShapes(test.tensorCount, const_cast<gert::StorageShape*>(&test.xShape));
     if (test.scalarCount != 0) {
-        inputShapes.push_back(&test.scalarShape);
+        inputShapes.push_back(const_cast<gert::StorageShape*>(&test.scalarShape));
     }
-    std::vector<gert::StorageShape*> outputShapes(test.outputCount, &test.yShape);
+    std::vector<gert::StorageShape*> outputShapes(test.outputCount, const_cast<gert::StorageShape*>(&test.yShape));
     auto param = gert::TilingData::CreateCap(4096);
     auto wsh = gert::ContinuousVector::Create<size_t>(4096);
     gert::TilingContextFaker faker;
