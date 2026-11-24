@@ -66,8 +66,8 @@ __global__ __aicore__ void foreach_pow_scalar(GM_ADDR x, GM_ADDR scalar, GM_ADDR
         op.Process(x, y);
         pipe.Destroy();
     } else if constexpr (schMode == static_cast<uint32_t>(ForeachPowScalarTilingKey::TILING_KEY_BF16)) {
-        ForeachFlatRegbase::FlatFlowKernel<bfloat16_t, float, ForeachFlatTilingData, 1,
-                                           PowPolicy<bfloat16_t, float>> op;
+        ForeachFlatRegbase::FlatFlowKernel<bfloat16_t, float, ForeachFlatTilingData, 1, PowPolicy<bfloat16_t, float>>
+            op;
         op.Init(&tilingData, &pipe);
         op.InitScalar(scalar);
         op.Process(x, y);

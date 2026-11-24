@@ -167,7 +167,7 @@ __aicore__ inline void PowStoreScalarFloat(Reg::RegTensor<float, Reg::RegTraitNu
  */
 template <typename T, int32_t MODE, bool ODD>
 __aicore__ inline void PowVF(__ubuf__ T* inAddr, __ubuf__ T* outAddr, int32_t sInt, float sFloat, int32_t nbits,
-                            uint32_t dataCount)
+                             uint32_t dataCount)
 {
     uint16_t repeatTimes = static_cast<uint16_t>((dataCount + POW_VL - 1) / POW_VL);
     uint32_t remain = dataCount;

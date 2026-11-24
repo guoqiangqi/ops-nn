@@ -5,7 +5,7 @@
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See the License for the specific language governing permissions and limitations under the License.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -52,8 +52,7 @@ constexpr SinhForm SINH_ACTIVE_FORM = SINH_FORM_TWO_EXP;
 // so no explicit overflow Select is emitted.
 constexpr bool SINH_EMIT_OVERFLOW_SELECT = false;
 
-static constexpr Reg::ExpSpecificMode SINH_EXP_MODE = {Reg::MaskMergeMode::ZEROING,
-                                                      ExpAlgo::PRECISION_1ULP_FTZ_TRUE};
+static constexpr Reg::ExpSpecificMode SINH_EXP_MODE = {Reg::MaskMergeMode::ZEROING, ExpAlgo::PRECISION_1ULP_FTZ_TRUE};
 static constexpr Reg::DivSpecificMode SINH_DIV_MODE = {Reg::MaskMergeMode::ZEROING, false,
                                                        DivAlgo::PRECISION_1ULP_FTZ_TRUE};
 
@@ -73,8 +72,7 @@ constexpr Reg::CastTrait SINH_CAST_FLOAT_TO_STORAGE = {
 
 template <typename T>
 __aicore__ inline void SinhStore(Reg::RegTensor<float, Reg::RegTraitNumOne>& src,
-                                 Reg::RegTensor<T, Reg::RegTraitNumOne>& storage, __ubuf__ T* dst,
-                                 Reg::MaskReg& mask)
+                                 Reg::RegTensor<T, Reg::RegTraitNumOne>& storage, __ubuf__ T* dst, Reg::MaskReg& mask)
 {
     if constexpr (IsSameType<T, float>::value) {
         Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM_B32>(dst, src, mask);
