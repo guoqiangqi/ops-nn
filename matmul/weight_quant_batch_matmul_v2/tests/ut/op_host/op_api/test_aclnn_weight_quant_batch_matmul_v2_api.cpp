@@ -3295,39 +3295,56 @@ static WeightQuantBatchMatmulV2TestParam MakeDav9201BlazeApiParam()
     return param;
 }
 
-TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, AntiquantLayoutsMatchDav3510)
+TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, AntiquantLayoutsFollowPlatform)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     for (auto arch : {Ops::Base::DAV_3510, NpuArch::DAV_9201, Ops::Base::DAV_9202}) {
         op::NpuArchManager archManager(arch);
         SCOPED_TRACE(static_cast<int>(arch));
         for (bool transB : {false, true}) {
+            const bool dav3510 = arch == Ops::Base::DAV_3510;
+            const bool useColumnShape = !dav3510 && transB;
+            const auto scaleLayout = dav3510 && transB ? TRANSPOSE_LAST_TWO_DIMS : CONTIGUOUS;
             auto param = MakeDav9201BlazeApiParam();
-            param.caseName = "B8 antiquantScale/Offset view parity";
+            param.caseName = "B8 antiquantScale/Offset view";
             param.x = {17, 97};
             param.weight = {97, 65};
             param.y = {17, 65};
             param.weightType = ACL_INT8;
             param.ctgsWeight = transB ? TRANSPOSE_LAST_TWO_DIMS : CONTIGUOUS;
             param.isAntiquantOffsetoptionalNotNull = true;
-            param.antiquantScale = param.antiquantOffsetoptional = {1, 65};
-            param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = param.ctgsWeight;
+            param.antiquantScale = {useColumnShape ? 65 : 1, useColumnShape ? 1 : 65};
+            param.antiquantOffsetoptional = param.antiquantScale;
+            param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = scaleLayout;
             param.expectRet = ACLNN_SUCCESS;
             TestOneParamCase(param);
 
-            param.ctgsAntiquantScale = NOT_CONTIGUOUS;
             param.expectRet = ACLNN_ERR_PARAM_INVALID;
-            TestOneParamCase(param);
-            param.ctgsAntiquantScale = param.ctgsWeight;
-            param.ctgsAntiquantOffsetOptional = NOT_CONTIGUOUS;
-            TestOneParamCase(param);
-            param.antiquantScale = param.antiquantOffsetoptional = {65, 1};
+            if (!useColumnShape) {
+                param.ctgsAntiquantScale = NOT_CONTIGUOUS;
+                TestOneParamCase(param);
+                param.ctgsAntiquantScale = scaleLayout;
+                param.ctgsAntiquantOffsetOptional = NOT_CONTIGUOUS;
+                TestOneParamCase(param);
+            }
+            param.antiquantScale = {useColumnShape ? 1 : 65, useColumnShape ? 65 : 1};
+            param.antiquantOffsetoptional = param.antiquantScale;
             param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = CONTIGUOUS;
             TestOneParamCase(param);
 
             param.antiquantScale = param.antiquantOffsetoptional = {65};
-            param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = NOT_CONTIGUOUS;
+            param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = dav3510 ? NOT_CONTIGUOUS : CONTIGUOUS;
             param.expectRet = ACLNN_SUCCESS;
+            TestOneParamCase(param);
+
+            param.caseName = "INT8 per-channel antiquantOffset shape mismatch";
+            param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = CONTIGUOUS;
+            param.antiquantOffsetoptional = {1};
+            param.expectRet = ACLNN_ERR_PARAM_INVALID;
+            TestOneParamCase(param);
+
+            param.caseName = "INT8 per-tensor antiquantOffset shape mismatch";
+            param.antiquantScale = {1, 1};
             TestOneParamCase(param);
         }
     }
@@ -3372,13 +3389,17 @@ TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, InvalidInputsMatchDav3510)
         param.expectRet = ACLNN_ERR_PARAM_INVALID;
         for (auto weightType : {ACL_FLOAT8_E4M3FN, ACL_HIFLOAT8}) {
             param.weightType = weightType;
-            param.antiquantScale = {1};
-            TestOneParamCase(param);
-            param.antiquantScale = param.antiquantOffsetoptional = {65};
-            param.isAntiquantOffsetoptionalNotNull = true;
-            TestOneParamCase(param);
-            param.isAntiquantOffsetoptionalNotNull = false;
+            if (arch == Ops::Base::DAV_3510) {
+                param.antiquantScale = {1};
+                TestOneParamCase(param);
+                param.antiquantScale = {65};
+                param.antiquantOffsetoptional = {65};
+                param.isAntiquantOffsetoptionalNotNull = true;
+                TestOneParamCase(param);
+                param.isAntiquantOffsetoptionalNotNull = false;
+            }
         }
+        param.antiquantScale = {65};
         param.isQuantScaleOptionalNotNull = true;
         TestOneParamCase(param);
         param.isQuantScaleOptionalNotNull = false;
@@ -3484,14 +3505,17 @@ TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, All56LegalCombinations)
                                 param.x = {17, 97};
                                 param.weight = {97, 65};
                                 param.y = {17, 65};
-                                param.antiquantScale = {1, scalar ? 1 : 65};
+                                const bool useColumnShape = transB && arch != Ops::Base::DAV_3510;
+                                const int64_t scaleN = scalar ? 1 : 65;
+                                param.antiquantScale = {useColumnShape ? scaleN : 1, useColumnShape ? 1 : scaleN};
                                 param.antiquantOffsetoptional = param.antiquantScale;
                                 param.biasOptional = {65};
                                 param.xType = param.yType = param.antiquantScaleType = param.antiquantOffsetType = x;
                                 param.weightType = w;
                                 param.biasOptionalType = bias == ACL_DT_UNDEFINED ? x : bias;
                                 param.ctgsWeight = transB ? TRANSPOSE_LAST_TWO_DIMS : CONTIGUOUS;
-                                param.ctgsAntiquantScale = param.ctgsAntiquantOffsetOptional = param.ctgsWeight;
+                                param.ctgsAntiquantScale = useColumnShape ? CONTIGUOUS : param.ctgsWeight;
+                                param.ctgsAntiquantOffsetOptional = param.ctgsAntiquantScale;
                                 param.isAntiquantOffsetoptionalNotNull = offset;
                                 param.isBiasOptionalNotNull = bias != ACL_DT_UNDEFINED;
                                 param.isQuantScaleOptionalNotNull = false;

@@ -193,22 +193,17 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
     // AS and ASW have different binary layouts. Explicit key registration overrides
     // the legacy default without registering two competing default structures.
     REGISTER_TILING_FOR_TILINGKEY("(TILING_KEY_VAR & 15) == 6 && ((TILING_KEY_VAR >> 8) & 15) == 0 && "
-                                  "(((TILING_KEY_VAR >> 12) & 15) == 2 || ((TILING_KEY_VAR >> 12) & 15) == 3)",
+                                  "((TILING_KEY_VAR >> 12) & 15) == 3",
                                   wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData);
 #if defined(WQBMMV2_DT_BLAZE_B8)
     if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_DAV9201 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
                   ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
-                  ((SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_TAIL_RESPLIT && TRANS_B &&
-                    ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
-                    TEMPLATE_CUSTOM >= WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
-                    TEMPLATE_CUSTOM <= WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_256_BUF_NUM_4) ||
-                   (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
-                    ((!TRANS_B && TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_256_BUF_NUM_2 &&
-                      (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR ||
-                       ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL)) ||
-                     (TRANS_B && TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_DEFAULT &&
-                      ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR)))) &&
+                  SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
+                  ((!TRANS_B && TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_256_BUF_NUM_2) ||
+                   (TRANS_B && TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_DEFAULT)) &&
+                  (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR ||
+                   ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL) &&
                   (AscendC::IsSameType<DTYPE_WEIGHT, int8_t>::value ||
                    (ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL && !HAS_ANTIQUANT_OFFSET && !IS_BIAS_FP32)) &&
                   API_CONSTEXPR == WQBMMV2_DEFAULT && !TRANS_A && !IS_WEIGHT_NZ && !HAS_BIAS &&

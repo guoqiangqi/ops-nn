@@ -144,40 +144,6 @@ static bool IsDav92Platform()
     return npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202;
 }
 
-static bool IsDav960BlazeB8Nd(const aclTensor* weight, const aclTensor* antiquantScale, int antiquantGroupSize)
-{
-    if (!IsDav92Platform() || weight->GetStorageFormat() != Format::FORMAT_ND || antiquantGroupSize != 0) {
-        return false;
-    }
-
-    const auto weightDtype = weight->GetDataType();
-    const auto scaleDtype = antiquantScale->GetDataType();
-    return (weightDtype == DataType::DT_FLOAT8_E4M3FN || weightDtype == DataType::DT_HIFLOAT8 ||
-            weightDtype == DataType::DT_INT8) &&
-           scaleDtype != DataType::DT_UINT64 && scaleDtype != DataType::DT_INT64 &&
-           scaleDtype != DataType::DT_FLOAT8_E8M0;
-}
-
-static bool HasEmptyViewDim(const aclTensor* tensor)
-{
-    const auto& shape = tensor->GetViewShape();
-    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        if (shape.GetDim(i) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool IsDav960BlazeB8Input(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
-                                 const aclTensor* y, int antiquantGroupSize)
-{
-    return IsDav960BlazeB8Nd(weight, antiquantScale, antiquantGroupSize) &&
-           x->GetViewShape().GetDimNum() == INPUT_DIM_WITHOUT_BATCH &&
-           weight->GetViewShape().GetDimNum() == INPUT_DIM_WITHOUT_BATCH && !HasEmptyViewDim(x) &&
-           !HasEmptyViewDim(weight) && !HasEmptyViewDim(y);
-}
-
 static inline const std::initializer_list<DataType>& GetXDtypeSupportList()
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
@@ -476,8 +442,7 @@ static bool CheckAntiquantParamShape(const aclTensor* weight, const aclTensor* a
     bool isWeightNk310P = weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
                           GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P;
     // 在DAV_9201 A16MxFP4、A16W8 per_channel、A16W4 per_channel、A16HiF4的NZ场景
-    // 以及存量A16W8 per_channel、A16W4 per_channel的ND场景，aclnn接口的scale是转置的
-    // Blaze B8 的 ACLNN view 使用 [1, N]，转置由 stride 表示。
+    // 以及A16W8 per_channel、A16W4 per_channel的ND场景，aclnn接口的scale是转置的
     bool a16MxFp4 = weight->GetDataType() == DataType::DT_FLOAT4_E2M1 &&
                     antiquantScale->GetDataType() == DataType::DT_FLOAT8_E8M0;
     bool a16w8PerChannel = (weight->GetDataType() == DataType::DT_INT8 ||
@@ -492,8 +457,7 @@ static bool CheckAntiquantParamShape(const aclTensor* weight, const aclTensor* a
                             (a16MxFp4 || a16w8PerChannel || (a16w4PerChannel && IsTransposeLastTwoDims(weight)) ||
                              a16Hif4)) ||
                            (weight->GetStorageFormat() == Format::FORMAT_ND && (a16w8PerChannel || a16w4PerChannel) &&
-                            IsTransposeLastTwoDims(weight) &&
-                            !IsDav960BlazeB8Nd(weight, antiquantScale, antiquantGroupSize))) &&
+                            IsTransposeLastTwoDims(weight))) &&
                           IsDav92Platform();
     bool isWeightNk = isWeightNk310P || isWeightNk9201;
     // 非per_group场景antiquantScale支持(1),(n),(1,n), 且group size应该为0
@@ -1003,7 +967,7 @@ static bool CheckValForWeightB4Nz9201(const aclTensor* weight, const aclTensor* 
 }
 
 static bool CheckValForWeightB8ND9201(const aclTensor* x, const aclTensor* weight, bool transposeWeight,
-                                      const aclTensor* antiquantScale)
+                                      const aclTensor* antiquantScale, int antiquantGroupSize)
 {
     if (weight->GetDataType() == DataType::DT_INT8) {
         if (antiquantScale->GetDataType() != x->GetDataType() && !transposeWeight) {
@@ -1023,9 +987,13 @@ static bool CheckValForWeightB8ND9201(const aclTensor* x, const aclTensor* weigh
         }
         return true;
     }
-    if (antiquantScale->GetDataType() != DataType::DT_UINT64) {
-        OP_LOGE_FOR_INVALID_DTYPE(kOpName, "antiquantScale", op::ToString(antiquantScale->GetDataType()).GetString(),
-                                  "UINT64");
+    const auto antiquantScaleDtype = antiquantScale->GetDataType();
+    // pt和pc场景下，如果antiquantScale和x类型一致，则通过
+    if (antiquantGroupSize == 0 && antiquantScaleDtype == x->GetDataType()) {
+        return true;
+    }
+    if (antiquantScaleDtype != DataType::DT_UINT64) {
+        OP_LOGE_FOR_INVALID_DTYPE(kOpName, "antiquantScale", op::ToString(antiquantScaleDtype).GetString(), "UINT64");
         return false;
     }
     int64_t kWeight = GetWeightK(weight);
@@ -1102,23 +1070,6 @@ static bool CheckValForWeightC016B89201(bool transposeWeight, int antiquantGroup
 static bool CheckValForWeightB89201(const aclTensor* x, const aclTensor* weight, int antiquantGroupSize,
                                     const aclTensor* antiquantScale, const aclTensor* antiquantOffsetOptional)
 {
-    if (IsDav960BlazeB8Nd(weight, antiquantScale, antiquantGroupSize)) {
-        constexpr int64_t maxDim = std::numeric_limits<int32_t>::max();
-        OP_CHECK(x->GetViewShape().GetDim(0) <= maxDim && GetWeightK(weight) <= maxDim && GetWeightN(weight) <= maxDim,
-                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "M/K/N", "out of range",
-                                                       "Blaze B8 tiling requires M, K, and N within INT32_MAX"),
-                 return false);
-        OP_CHECK(antiquantScale->GetDataType() == x->GetDataType(),
-                 OP_LOGE_FOR_INVALID_DTYPE(kOpName, "antiquantScale",
-                                           op::ToString(antiquantScale->GetDataType()).GetString(),
-                                           op::ToString(x->GetDataType()).GetString()),
-                 return false);
-        OP_CHECK(weight->GetDataType() == DataType::DT_INT8 || antiquantOffsetOptional == nullptr,
-                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantOffsetOptional", "not null",
-                                                       "E4M3FN and HIFLOAT8 weights do not support antiquantOffset"),
-                 return false);
-        return true;
-    }
     if (!IsDav92Platform() ||
         (weight->GetDataType() != DataType::DT_INT8 && weight->GetDataType() != DataType::DT_FLOAT8_E4M3FN)) {
         return true;
@@ -1128,7 +1079,7 @@ static bool CheckValForWeightB89201(const aclTensor* x, const aclTensor* weight,
     bool transposeWeight = IsTransposeLastTwoDims(weight);
     // ND 校验
     if (weight->GetStorageFormat() == Format::FORMAT_ND) {
-        return CheckValForWeightB8ND9201(x, weight, transposeWeight, antiquantScale);
+        return CheckValForWeightB8ND9201(x, weight, transposeWeight, antiquantScale, antiquantGroupSize);
     }
     // NZ 校验
     int64_t kWeight = GetWeightK(weight);
@@ -1264,8 +1215,7 @@ static bool CheckValForWeightFp4(const aclTensor* weight, const aclTensor* antiq
 static bool CheckValForWeightFp8Hif8(const aclTensor* weight, const aclTensor* antiquantScale, int antiquantGroupSize)
 {
     auto weightDtype = weight->GetDataType();
-    if ((weightDtype != DataType::DT_FLOAT8_E4M3FN && weightDtype != DataType::DT_HIFLOAT8) ||
-        (IsDav92Platform() && !IsDav960BlazeB8Nd(weight, antiquantScale, antiquantGroupSize))) {
+    if ((weightDtype != DataType::DT_FLOAT8_E4M3FN && weightDtype != DataType::DT_HIFLOAT8) || IsDav92Platform()) {
         return true;
     }
 
@@ -1743,9 +1693,9 @@ bool IsTransLastTwoDims(const aclTensor* tensor)
 
 static aclnnStatus AntiQuantScaleAndOffsetContiguousCheck(const aclTensor* antiquantScale,
                                                           const aclTensor* antiquantOffsetOptional,
-                                                          bool transposeWeight, bool useDav3510AntiquantLayout)
+                                                          bool transposeWeight)
 {
-    if (useDav3510AntiquantLayout || op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
         if (antiquantScale->GetViewShape().GetDimNum() == ANTIQUANT_DIM_MAX_VALUE &&
             !(antiquantScale->GetViewShape().GetDim(0) == 1 && antiquantScale->GetViewShape().GetDim(1) == 1)) {
             OP_CHECK((transposeWeight && IsTransLastTwoDims(antiquantScale)) ||
@@ -1784,7 +1734,7 @@ static aclnnStatus AntiQuantScaleAndOffsetContiguousCheck(const aclTensor* antiq
 }
 
 static aclnnStatus ContiguousCheck(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
-                                   const aclTensor* antiquantOffsetOptional, const aclTensor* y, int antiquantGroupSize)
+                                   const aclTensor* antiquantOffsetOptional, const aclTensor* y)
 {
     bool transposeX = IsTransposeLastTwoDims(x);
     OP_CHECK(transposeX || IsContiguous(x),
@@ -1805,9 +1755,8 @@ static aclnnStatus ContiguousCheck(const aclTensor* x, const aclTensor* weight, 
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "only support antiquantOffsetOptional tensor is contiguous."),
                  return ACLNN_ERR_PARAM_INVALID);
     } else {
-        const bool useDav3510AntiquantLayout = IsDav960BlazeB8Input(x, weight, antiquantScale, y, antiquantGroupSize);
         aclnnStatus antiQuantRes = AntiQuantScaleAndOffsetContiguousCheck(antiquantScale, antiquantOffsetOptional,
-                                                                          transposeWeight, useDav3510AntiquantLayout);
+                                                                          transposeWeight);
         CHECK_RET(antiQuantRes == ACLNN_SUCCESS, antiQuantRes);
     }
 
@@ -2196,10 +2145,7 @@ aclnnStatus CheckContiguous(const aclTensor*& x, const aclTensor*& weight, const
         if (!IsNzFormat(weight)) {
             CHECK_RET(TensorContiguousProcess(weight, transposeWeight, executor), ACLNN_ERR_INNER_NULLPTR);
         }
-        // Blaze NT uses the physical [N, 1] view for 2D parameters and a dense buffer for 1D parameters.
-        const bool blazeAntiquantMatrix = antiquantScale->GetViewShape().GetDimNum() == ANTIQUANT_DIM_MAX_VALUE &&
-                                          IsDav960BlazeB8Nd(weight, antiquantScale, antiquantGroupSize);
-        const bool transposeAntiQuant = transposeWeight && (!IsDav92Platform() || blazeAntiquantMatrix);
+        const bool transposeAntiQuant = !IsDav92Platform() && transposeWeight;
         CHECK_RET(TensorContiguousProcess(antiquantScale, transposeAntiQuant, executor), ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(TensorContiguousProcess(antiquantOffsetOptional, transposeAntiQuant, executor),
                   ACLNN_ERR_INNER_NULLPTR);
@@ -2241,11 +2187,6 @@ static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleTensor optiona
     res = BasicParamsScaleCheck(x, tensorWeight, antiquantScale, antiquantOffsetOptional, y);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
-    if (IsDav960BlazeB8Input(x, tensorWeight, antiquantScale, y, antiquantGroupSize)) {
-        CHECK_RET(IsFormatSupport(x, Format::FORMAT_ND, "x") && IsFormatSupport(y, Format::FORMAT_ND, "y") &&
-                      IsFormatSupport(biasOptional, Format::FORMAT_ND, "biasOptional"),
-                  ACLNN_ERR_PARAM_INVALID);
-    }
     res = BasicParamsBiasCheck(x, tensorWeight, antiquantScale, biasOptional);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
@@ -2297,7 +2238,7 @@ aclnnStatus AclnnWeightQuantBatchMatmulGetWorkspaceSizeCommonProcess(TupleTensor
     auto& transposeX = std::get<INDEX_TRANSPOSE_X_IN_ATTR_TUPLE>(attrs);
     auto& transposeWeight = std::get<INDEX_TRANSPOSE_WEIGHT_IN_ATTR_TUPLE>(attrs);
 
-    aclnnStatus res = ContiguousCheck(x, weight, antiquantScale, antiquantOffsetOptional, y, antiquantGroupSize);
+    aclnnStatus res = ContiguousCheck(x, weight, antiquantScale, antiquantOffsetOptional, y);
     CHECK_RET(res == ACLNN_SUCCESS, res);
 
     res = OptionalContiguousCheck(quantScaleOptional, quantOffsetOptional, biasOptional);

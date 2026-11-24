@@ -30,6 +30,7 @@ public:
         }
     };
     ~WeightQuantBatchMatmulV2TilingAS() override = default;
+    static bool Is920xA16W8Candidate(const gert::TilingContext* context);
 
 protected:
     std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams> tilingData_;

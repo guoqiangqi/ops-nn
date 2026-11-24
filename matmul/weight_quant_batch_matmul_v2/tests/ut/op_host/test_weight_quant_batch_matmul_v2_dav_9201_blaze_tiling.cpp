@@ -14,6 +14,7 @@
 #include "kernel_run_context_facker.h"
 #include "platform/platform_infos_def.h"
 #include "op_host/tiling_templates_registry.h"
+#include "matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_split_tiling.h"
 #include "matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_checker_for_920r1.h"
 #include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
@@ -102,7 +103,8 @@ BlazeB8Status CheckBlazeB8(const BlazeB8Contract& testCase)
         return BlazeB8Status::INVALID;
     }
     using Checker = optiling::WeightQuantBatchMatmulV2CheckerFor920R1;
-    if (!Checker::IsBlazeB8Candidate(context)) {
+    using AdaptiveSplit = optiling::weight_quant_batch_matmul_v2::WeightQuantBatchMatmulV2TilingAS;
+    if (!AdaptiveSplit::Is920xA16W8Candidate(context)) {
         return BlazeB8Status::NOT_CANDIDATE;
     }
     return Checker(context).Check() == ge::GRAPH_SUCCESS ? BlazeB8Status::VALID : BlazeB8Status::INVALID;
@@ -179,12 +181,6 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, LegacyFamiliesStayOutsideNewContract)
     c.weight.dtype = ge::DT_INT4;
     check(c);
     c = valid;
-    c.x.shape = {2, 17, 97};
-    check(c);
-    c = valid;
-    c.x.shape[0] = 0;
-    check(c);
-    c = valid;
     c.y.shape[0] = 0;
     check(c);
 }
@@ -193,9 +189,15 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, InvalidTargetAndN1F8)
 {
     auto c = ValidContract();
     c.scale.dtype = ge::DT_FLOAT;
-    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::NOT_CANDIDATE);
     c = ValidContract();
     ++c.x.shape[1];
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
+    c = ValidContract();
+    c.x.shape[0] = 0;
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
+    c = ValidContract();
+    c.x.shape = {2, 17, 97};
     EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
     for (auto w : {ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8}) {
         c = ValidContract();
@@ -206,7 +208,7 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, InvalidTargetAndN1F8)
         c.offset = c.scale;
         EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
         c.offset.shape = {0};
-        EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::VALID);
+        EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
         c.offset = {};
         c.x.dtype = c.y.dtype = c.scale.dtype = ge::DT_BF16;
         c.bias = {true, ge::DT_FLOAT, ge::FORMAT_ND, {65}};
@@ -221,13 +223,6 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, InvalidTargetAndN1F8)
 TEST(WeightQuantBatchMatmulV2Dav9201Blaze, PhysicalLayoutAndOptionalInputsMatchDav3510)
 {
     auto c = ValidContract();
-    c.offset = c.scale;
-    c.offset.shape = {1};
-    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
-    c.scale.shape = {1, 1};
-    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
-
-    c = ValidContract();
     c.transB = true;
     c.scale.shape = {65, 1};
     c.offset = c.scale;
@@ -400,7 +395,8 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, RealEntrySelectsBlazeForB8Modes)
                     const auto a6 = RunRoute(9201, true, false, type, false, 64, weight, transB, tensorScale, n);
                     ASSERT_EQ(a6.status, ge::GRAPH_SUCCESS);
                     EXPECT_EQ(a6.key & 0xF, 6U);
-                    EXPECT_EQ((a6.key >> 12) & 0xF, transB && (weight != ge::DT_INT8 || !tensorScale) ? 2U : 3U);
+                    EXPECT_EQ((a6.key >> 12) & 0xF, 3U);
+                    EXPECT_EQ((a6.key >> 16) & 0xF, transB ? 4U : 5U);
                     EXPECT_EQ((a6.key >> 24) & 0xF, weight == ge::DT_INT8 && tensorScale ? 1U : 2U);
                 }
             }
@@ -437,10 +433,9 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, RealEntryAll56OffsetBiasCombinations)
                             EXPECT_EQ(pr.blockDim, dt.blockDim);
                             EXPECT_EQ(pr.data, dt.data);
                             EXPECT_EQ(dt.key & 0xF, 6U);
+                            EXPECT_EQ((dt.key >> 12) & 0xF, 3U);
+                            EXPECT_EQ((dt.key >> 16) & 0xF, transB ? 4U : 5U);
                             EXPECT_EQ((dt.key >> 28) & 0xF, 0U);
-                            if (!transB) {
-                                EXPECT_EQ((dt.key >> 16) & 0xF, 5U);
-                            }
                             EXPECT_EQ((dt.key >> 32) & 1, static_cast<uint64_t>(offset));
                             EXPECT_EQ((dt.key >> 33) & 1, 0U); // Bias presence lives in AS data, not this bit.
                             EXPECT_EQ((dt.key >> 34) & 1, static_cast<uint64_t>(bias == ge::DT_FLOAT));
@@ -487,42 +482,44 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, TileBoundariesAndLargeDimensions)
     }
 }
 
-TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHostEmitsAllSupportedMte2Configs)
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtBasicTilingFitsMte2InputBuffers)
 {
     struct ShapeCase {
         int64_t m;
         int64_t n;
         int64_t k;
         bool scalar;
-        uint32_t custom;
-        uint64_t pitch;
-        uint64_t buffers;
     };
     const ShapeCase cases[] = {
-        {17, 4096, 1025, false, 0, 512, 2}, {17, 64, 1025, false, 1, 512, 4},  {1024, 64, 2049, false, 2, 1024, 2},
-        {17, 4096, 1024, false, 3, 256, 4}, {17, 4096, 1025, true, 4, 512, 2},
+        {17, 4096, 1025, false}, {17, 64, 1025, false},  {1024, 64, 2049, false},
+        {17, 8193, 1024, false}, {17, 4096, 1025, true},
     };
+    constexpr uint64_t pitch = 512;
+    constexpr uint64_t buffers = 2;
     for (const auto& c : cases) {
-        SCOPED_TRACE(c.custom);
+        SCOPED_TRACE(::testing::Message() << c.m << ',' << c.k << ',' << c.n << " PT=" << c.scalar);
         for (int32_t arch : {9201, 9202}) {
             SCOPED_TRACE(arch);
             const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, ge::DT_INT8, true, c.scalar, c.n,
                                          true, 376 * 1024, false, ge::DT_UNDEFINED, c.m, c.k);
             ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-            EXPECT_EQ((result.key >> 16) & 0xF, c.custom);
+            EXPECT_EQ(result.key, c.scalar ? 25440262U : 42217478U);
             wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams data{};
             ASSERT_EQ(result.data.size(), sizeof(data));
             std::memcpy(&data, result.data.data(), sizeof(data));
             EXPECT_EQ(data.matmulTiling.baseK, 64U);
             EXPECT_EQ(data.matmulTiling.stepKb, 4U);
             EXPECT_EQ(data.matmulTiling.depthB1, 8U);
+            EXPECT_EQ(data.aPreloadSize, 0U);
+            EXPECT_EQ(data.weightL2Cacheable, 1U);
             const uint64_t maxN = std::max(
                 {data.mainBlockL1Size, data.firstTailBlockL1Size, data.secondTailBlockL1Size});
             const uint64_t kb = static_cast<uint64_t>(data.matmulTiling.baseK) * data.matmulTiling.stepKb;
             ASSERT_GT(kb, 0U);
             EXPECT_LE(maxN, 128U);
-            EXPECT_LE(maxN * c.pitch, 174U * 1024U / c.buffers);
-            EXPECT_EQ(c.pitch % kb, 0U);
+            EXPECT_LE(maxN, static_cast<uint64_t>(data.matmulTiling.baseN));
+            EXPECT_LE(maxN * pitch, 174U * 1024U / buffers);
+            EXPECT_EQ(pitch % kb, 0U);
             EXPECT_EQ(data.mainBlockL1Size * data.mainBlockCount +
                           data.firstTailBlockL1Size * data.firstTailBlockCount +
                           data.secondTailBlockL1Size * data.secondTailBlockCount,
@@ -535,47 +532,41 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, CompileInfoOnlyAndInvalidResource)
 {
     for (int32_t arch : {9201, 9202}) {
         SCOPED_TRACE(arch);
-        const auto limited = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 47);
-        ASSERT_EQ(limited.status, ge::GRAPH_SUCCESS);
-        EXPECT_LE(limited.blockDim, 32U);
         EXPECT_NE(RunRoute(arch, true, false, ge::DT_FLOAT16, false, 64, ge::DT_INT8, false, false, 65, false).status,
                   ge::GRAPH_SUCCESS);
         const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 64, ge::DT_INT8, false, false, 65, false);
         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
         EXPECT_EQ(result.key & 0xF, 6U);
         EXPECT_NE(RunRoute(arch, true, true, ge::DT_FLOAT).status, ge::GRAPH_SUCCESS);
-        const auto onePair = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 1);
-        ASSERT_EQ(onePair.status, ge::GRAPH_SUCCESS);
-        EXPECT_EQ(onePair.blockDim, 1U);
         EXPECT_NE(RunRoute(arch, true, true, ge::DT_FLOAT16, false, 0).status, ge::GRAPH_SUCCESS);
     }
 }
 
-TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHif8KeepsCubeSplitAndTailSelector)
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHif8UsesBasicCubeSplitAndSelector)
 {
     for (int32_t arch : {9201, 9202}) {
         SCOPED_TRACE(arch);
         const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, ge::DT_HIFLOAT8, true, false, 64,
                                      true, 376 * 1024, false, ge::DT_FLOAT16, 18, 160);
         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-        EXPECT_EQ(result.key, 42147846U); // DAV_9201/9202 NT per-channel, tail-resplit, 256/4.
-        EXPECT_EQ(result.blockDim, 4U);
+        EXPECT_EQ(result.key, 42217478U); // DAV_9201/9202 NT per-channel, basic, 512/2.
+        EXPECT_EQ(result.blockDim, 1U);
         wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams data{};
         ASSERT_EQ(result.data.size(), sizeof(data));
         std::memcpy(&data, result.data.data(), sizeof(data));
         EXPECT_EQ(data.cubeNumBlocksM, 1U);
-        EXPECT_EQ(data.cubeNumBlocksN, 4U);
-        EXPECT_EQ(data.matmulTiling.baseN, 16U);
+        EXPECT_EQ(data.cubeNumBlocksN, 1U);
+        EXPECT_EQ(data.matmulTiling.baseN, 64U);
         EXPECT_EQ(data.matmulTiling.baseK, 64U);
         EXPECT_LE(data.matmulTiling.stepKa, data.matmulTiling.stepKb); // Blaze streams A in this case.
         EXPECT_EQ(data.matmulTiling.depthB1, 2U * data.matmulTiling.stepKb);
         EXPECT_EQ(data.mainBlockL1Size, 0U);
         EXPECT_EQ(data.mainBlockCount, 0U);
-        EXPECT_EQ(data.firstTailBlockL1Size, 16U);
-        EXPECT_EQ(data.firstTailBlockCount, 4U);
+        EXPECT_EQ(data.firstTailBlockL1Size, 64U);
+        EXPECT_EQ(data.firstTailBlockCount, 1U);
         EXPECT_EQ(data.secondTailBlockL1Size, 0U);
         EXPECT_EQ(data.secondTailBlockCount, 0U);
-        EXPECT_EQ(data.aPreloadSize, 768U); // ceil(18 * 160 / 4) aligned to 64 FP16 elements.
+        EXPECT_EQ(data.aPreloadSize, 0U);
     }
 }
 
@@ -614,12 +605,15 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, Int8NnPerGroupKeepsAswGeneral)
     }
 }
 
-TEST(WeightQuantBatchMatmulV2Dav9201Blaze, RealEntryRejectsHif8ScalarScaleWithMultipleChannels)
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, RealEntryRejectsFloat8ScalarScaleWithMultipleChannels)
 {
     for (int32_t arch : {9201, 9202}) {
         SCOPED_TRACE(arch);
-        const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, ge::DT_HIFLOAT8, false, true);
-        EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+        for (auto weightType : {ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8}) {
+            SCOPED_TRACE(weightType);
+            const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, weightType, false, true);
+            EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+        }
     }
 }
 

@@ -409,10 +409,6 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetPlatformInfo()
             platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
     }
 
-    if (isNpuArch92(static_cast<NpuArch>(compileInfoPtr_->npuArch))) {
-        compileInfoPtr_->l2Size = compileInfoPtr->l2Size;
-    }
-
     aicoreParams_.blockDim = 0;
     aicoreParams_.aicNum = compileInfoPtr->aicNum;
     aicoreParams_.ubSize = compileInfoPtr->ubSize;

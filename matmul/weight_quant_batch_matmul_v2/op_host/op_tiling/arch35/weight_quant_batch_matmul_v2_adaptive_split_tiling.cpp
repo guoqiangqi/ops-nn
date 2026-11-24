@@ -14,7 +14,6 @@
  */
 
 #include "weight_quant_batch_matmul_v2_adaptive_split_tiling.h"
-#include "weight_quant_batch_matmul_v2_checker_for_920r1.h"
 
 #include <array>
 
@@ -85,11 +84,33 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+bool WeightQuantBatchMatmulV2TilingAS::Is920xA16W8Candidate(const gert::TilingContext* context)
+{
+    const auto* weight = context->GetInputDesc(1);
+    const auto* antiquantScaleDesc = context->GetInputDesc(2);
+    if (weight == nullptr || antiquantScaleDesc == nullptr || GetInputStorageFormat(context, 1) != ge::FORMAT_ND) {
+        return false;
+    }
+
+    const auto weightDtype = weight->GetDataType();
+    const auto antiquantScaleDtype = antiquantScaleDesc->GetDataType();
+    if ((weightDtype != ge::DT_INT8 && weightDtype != ge::DT_FLOAT8_E4M3FN && weightDtype != ge::DT_HIFLOAT8) ||
+        antiquantScaleDtype != context->GetInputDesc(0)->GetDataType()) {
+        return false;
+    }
+    const auto* attrs = context->GetAttrs();
+    const auto* groupSize = attrs != nullptr && attrs->GetAttrNum() > 2 ? attrs->GetAttrPointer<int64_t>(2) : nullptr;
+    if (groupSize != nullptr && *groupSize != 0) {
+        return false;
+    }
+    return context->GetOutputShape(0)->GetStorageShape().GetShapeSize() > 0;
+}
+
 bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
 {
     isDav92_ = isNpuArch92(static_cast<NpuArch>(compileInfoPtr_->npuArch));
     if (isDav92_) {
-        const bool capable = WeightQuantBatchMatmulV2CheckerFor920R1::IsBlazeB8Candidate(context_);
+        const bool capable = Is920xA16W8Candidate(context_);
         if (capable) {
             OP_LOGI(opName_, "DAV_9201/DAV_9202 B8 ND uses Blaze adaptive split tiling");
         }
@@ -157,11 +178,6 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAS::DoOpTiling()
 {
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     OP_LOGE(opName_, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
-    if (isDav92_) {
-        // A launched Cube block owns one Vector block.
-        compileInfoPtr_->aicNum = std::min(compileInfoPtr_->aicNum, compileInfoPtr_->aivNum);
-        aicoreParams_.aicNum = compileInfoPtr_->aicNum;
-    }
     l1NMaxSize_ = isDav92_ && matmulInfoPtr_->transB ? 128UL : 256UL;
     tilingData_->mSize = matmulInfoPtr_->mSize;
     tilingData_->kSize = matmulInfoPtr_->kSize;
@@ -349,7 +365,7 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeHighPerfSceneCubeSplit()
 
 void WeightQuantBatchMatmulV2TilingAS::EnlargeBaseK(uint64_t l0aMaxBaseK)
 {
-    if (isDav92_ && matmulInfoPtr_->transB) {
+    if (isDav92_) {
         // 保留初始 baseK 和步长对应的 256 个 L1 K 元素。
         return;
     }
@@ -520,13 +536,16 @@ void WeightQuantBatchMatmulV2TilingAS::OptimizeMatmulTilingInA16W4Nz()
  */
 bool WeightQuantBatchMatmulV2TilingAS::CheckHighPerfScene() const
 {
+    if (isDav92_) {
+        return false;
+    }
+
     const bool a16w8w4NdHighPerfScene = matmulInfoPtr_->transB &&
                                         matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL;
     const bool a16MxFp4NdHighPerfScene = weightMxFp4Flag_ && matmulInfoPtr_->transB &&
                                          matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ;
 
-    // DAV_9201/DAV_9202 的输入已由 Host checker 校验，且仅接受 ND 八位权重。
-    const bool transACDtypeRestriction = isDav92_ || (!matmulInfoPtr_->transA && matmulInfoPtr_->cDtype != ge::DT_INT8);
+    const bool transACDtypeRestriction = !matmulInfoPtr_->transA && matmulInfoPtr_->cDtype != ge::DT_INT8;
 
     if (transACDtypeRestriction && (a16w8w4NdHighPerfScene || a16MxFp4NdHighPerfScene || IsWeight4Nz())) {
         OP_LOGD(opName_, "current shape match Adaptive tiling high perf scene.");
@@ -555,10 +574,7 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeTailResplitTiling()
     // step 2. 判定内轴(k)的核内切分规则
     SetInnerSize();
 
-    // 单 AIV 搬运完整 NT 权重块，保留 128 的 N 方向切块上限。
-    if (!isDav92_) {
-        RecalculateBaseBlockSize();
-    }
+    RecalculateBaseBlockSize();
 }
 
 void WeightQuantBatchMatmulV2TilingAS::ResplitTail()
