@@ -1,331 +1,166 @@
 #!/usr/bin/env python3
-"""K3.1 KDA prefill 调用示例：原版 FlashKDA 对比 KDA Prolog + ChunkFlashKDA。"""
-from __future__ import annotations
+"""K3.1 非 CP prefill 单文件调用示例（C64，默认 B1/N12/D128）。
 
-import argparse
-from dataclasses import dataclass
-from itertools import accumulate
-import json
-import os
-from pathlib import Path
-import sys
-from typing import TYPE_CHECKING
+使用前激活 NPU 环境并 source CANN set_env.sh，在空闲 NPU 上运行：
+  python kda_prefill_example.py --dsl-root /path/to/cannbot-dsl_8
+  python kda_prefill_example.py --dsl-root /path/to/cannbot-dsl_8 --lengths 8192
 
-if TYPE_CHECKING:
-    from torch import Tensor
-
-HIDDEN, HEAD_DIM, CONV_TAPS = 7168, 128, 4
-Q_SCALE = HEAD_DIM**-0.5
+仅依赖仓库及其运行环境，不依赖其他自测脚本。首次调用可能需要编译。
+接入模型时构造 PrefillInputs，循环外调用 prepare_metadata，再调用
+optimized_prefill；返回 KDA 输出、FP32 递推终态及原地写回的 Conv 状态池。
+完整原版调用作为精度参考。性能数据见配套 Excel。
+"""
+from dataclasses import dataclass, replace
+import math
 
 
 @dataclass
 class PrefillInputs:
-    """Packed TND 的单个 TP 分片；四个矩阵权重是 [in,out] 的 BF16 NZ。"""
-    hidden: Tensor
-    qkv_weight: Tensor
-    f_a_weight: Tensor
-    f_b_weight: Tensor
-    beta_weight: Tensor
-    conv_weight: Tensor          # BF16 [4, 3 * N * D]，Recipe 预排后的权重
-    conv_cache: Tensor           # BF16 [pool, 3 + next_n, 3 * N * D]
-    a_log: Tensor                # FP32 [N]
-    dt_bias: Tensor              # FP32 [N,D]
-    conv_slots: Tensor           # int32 [B]
-    conv_has_history: Tensor     # int32 [B]
-    cu_seqlens: Tensor           # int32 [B+1]
-    initial_state: Tensor        # FP32 [B,N,Dv,Dk]，本轮活动请求对应的状态
+    hidden: object                # BF16 ND [T,7168]
+    qkv_weight: object            # BF16 NZ [7168,3*N*128]
+    decay_a_weight: object        # BF16 NZ [7168,128]
+    decay_b_weight: object        # BF16 NZ [128,N*128]
+    beta_weight: object           # BF16 NZ [7168,N]
+    conv_weight: object           # BF16 ND [4,3*N*128]
+    conv_state: object            # BF16 ND [B+1,10,3*N*128]，槽0为空槽
+    a_log: object                 # FP32 [N]
+    dt_bias: object               # FP32 [N,128]
+    cache_indices: object         # INT32 [B]
+    cu_seqlens: object            # INT32 [B+1]
+    initial_state_mode: object    # INT32 [B]，0零历史，1读取已有Conv历史
+    recurrent_state: object       # FP32 [B,N,128,128]，独立于Conv历史标志
 
 
-def check_metadata(metadata, status_index, label):
-    status = int(metadata[status_index].item())
-    if status != 0:
-        raise RuntimeError(f"{label} metadata status={status}")
+@dataclass
+class PrefillMetadata:
+    original: object
+    prolog: object
+    dev: object
 
 
-def selected_template(metadata, index):
-    value = int(metadata[index].item())
-    return {1: "staged", 2: "persistent", 3: "warped"}.get(value, f"unknown({value})")
-
-
-def _recipe_conv_torch(qkv, conv_weight, conv_cache, conv_slots, cu_seqlens, conv_has_history):
-    """FP32 causal conv + SiLU, functionally matching causal_conv1d_fn(activation='silu').
-
-    Mirrors the kernel: history is the last ``K-1`` rows and the cache is a
-    tail-aligned rolling window of the last ``stateLen`` conv-input tokens (the
-    leading rows are the speculative ``next_n`` prefix, which is refreshed each
-    call, not preserved). Used when the ``cann_ops_transformer`` JIT extension
-    cannot be built (e.g. GCC 10 reports ``__cplusplus=201709`` under
-    ``-std=c++20``, which torch 2.14 headers reject).
-    """
+def prepare_metadata(inputs: PrefillInputs, template='auto') -> PrefillMetadata:
+    """B/S、cu_seqlens、cache_indices 或历史标志变化后，重新构建。"""
     import torch
-    import torch.nn.functional as F
-
-    state_len = conv_cache.shape[1]
-    history_len = CONV_TAPS - 1
-    history_offset = state_len - history_len
-    bounds = cu_seqlens.tolist()
-    mixed = torch.empty_like(qkv)
-    for request, (begin, end) in enumerate(zip(bounds[:-1], bounds[1:])):
-        length = end - begin
-        if length == 0:
-            continue
-        slot = int(conv_slots[request])
-        has_initial = int(conv_has_history[request])
-        history = (conv_cache[slot, history_offset:history_offset + history_len].clone()
-                   if slot > 0 and has_initial
-                   else torch.zeros((history_len, qkv.shape[1]), dtype=qkv.dtype, device=qkv.device))
-        padded = torch.cat((history, qkv[begin:end]), dim=0).float()
-        weight = conv_weight.float()
-        accumulator = torch.zeros((length, qkv.shape[1]), dtype=torch.float32, device=qkv.device)
-        for tap in range(CONV_TAPS):
-            accumulator = accumulator + padded[tap:tap + length] * weight[tap]
-        mixed[begin:end] = F.silu(accumulator).to(qkv.dtype)
-        if slot > 0:
-            combined = torch.cat([conv_cache[slot].clone(), qkv[begin:end]], dim=0)
-            conv_cache[slot] = combined[-state_len:]
-    return mixed
+    from ops.flash_kda_metadata import flash_kda_metadata
+    from ops.kda_prolog_metadata import kda_prolog_metadata
+    from ops.flash_kda_dev_metadata import flash_kda_dev_metadata
+    heads=inputs.a_log.numel()
+    stub=torch.empty((inputs.hidden.shape[0],heads,128),device=inputs.hidden.device,dtype=torch.bfloat16)
+    return PrefillMetadata(
+        flash_kda_metadata(stub,stub,inputs.recurrent_state,layout_qkv='TND',
+                           cu_seqlens=inputs.cu_seqlens,template=template),
+        kda_prolog_metadata(inputs.hidden,inputs.qkv_weight,inputs.conv_state,
+            inputs.cache_indices,inputs.cu_seqlens,inputs.initial_state_mode),
+        flash_kda_dev_metadata(stub,stub,inputs.recurrent_state,'TND',
+                              inputs.cu_seqlens,template=template))
 
 
-def original_prefill(data: PrefillInputs, lower_bound: float, routes=None):
-    """Recipe 非 CP 的原版前端，加 _8 仓的 samples/flash_kda。"""
+def original_prefill(inputs: PrefillInputs, metadata: PrefillMetadata, lower_bound=-5.):
+    """原版四个 MM、原生 Conv1D 和原版 FlashKDA；Conv 状态池原地写回。"""
     import torch
-    import cann_ops_transformer.ops  # noqa: F401  # 注册 Recipe 使用的 Conv1D。
-    from samples.flash_kda.flash_kda import flash_kda
-    from samples.flash_kda.flash_kda_metadata import HEADER_STATUS, HEADER_TEMPLATE, flash_kda_metadata
-
-    x = data.hidden
-    conv_cache = data.conv_cache.clone()
-    initial = data.initial_state.clone()
-
-    # 保留原版 BF16 的三个投影交接位置。Q/K 在 FlashKDA 内归一化。
-    qkv = x @ data.qkv_weight
-    raw_gate = ((x @ data.f_a_weight) @ data.f_b_weight).reshape(-1, data.a_log.numel(), HEAD_DIM).contiguous()
-    raw_beta = (x @ data.beta_weight).contiguous()
-    conv_backend = "network"
-    try:
-        mixed = torch.ops.cann_ops_transformer.causal_conv1d_fn(
-            x=qkv, conv_states=conv_cache, cache_indices=data.conv_slots,
-            weight=data.conv_weight, bias=None, query_start_loc=data.cu_seqlens,
-            has_initial_state=data.conv_has_history,
-        )
-    except RuntimeError:
-        # JIT build unavailable (GCC 10 vs torch 2.14 C++20 requirement): fall
-        # back to the FP32 torch reference so the kda_prolog path can still be
-        # validated end to end.
-        conv_backend = "torch-fallback"
-        mixed = _recipe_conv_torch(qkv, data.conv_weight, conv_cache,
-                                   data.conv_slots, data.cu_seqlens, data.conv_has_history)
-    if routes is not None:
-        routes["original_conv_backend"] = conv_backend
-    heads = data.a_log.numel()
-    q, k, v = (
-        part.reshape(-1, heads, HEAD_DIM).contiguous()
-        for part in mixed.split(heads * HEAD_DIM, dim=-1)
-    )
-    metadata = flash_kda_metadata(q, v, initial, layout_qkv="TND", cu_seqlens=data.cu_seqlens)
-    check_metadata(metadata, HEADER_STATUS, "FlashKDA")
-    if routes is not None:
-        routes["original"] = selected_template(metadata, HEADER_TEMPLATE)
-    output, final_state = flash_kda(
-        q, k, v, g=raw_gate, beta=raw_beta, scale=Q_SCALE,
-        initial_state=initial, A_log=data.a_log, dt_bias=data.dt_bias,
-        lower_bound=lower_bound, layout_qkv="TND", metadata=metadata,
-    )
-    return output, final_state, conv_cache
+    import cann_ops_transformer.ops
+    from ops.flash_kda import flash_kda
+    d=inputs
+    heads=d.a_log.numel()
+    qkv=d.hidden @ d.qkv_weight
+    mixed=torch.ops.cann_ops_transformer.causal_conv1d_fn(
+        x=qkv,weight=d.conv_weight,bias=None,conv_states=d.conv_state,
+        query_start_loc=d.cu_seqlens,cache_indices=d.cache_indices,
+        has_initial_state=d.initial_state_mode,activation='silu',
+        pad_slot_id=-1,null_block_id=0)
+    gate=((d.hidden @ d.decay_a_weight) @ d.decay_b_weight).reshape(-1,heads,128)
+    beta=d.hidden @ d.beta_weight
+    q,k,v=(part.reshape(-1,heads,128).contiguous() for part in mixed.split(heads*128,dim=-1))
+    out,state=flash_kda(q,k,v,g=gate,beta=beta,scale=1/math.sqrt(128),
+        initial_state=d.recurrent_state,A_log=d.a_log,dt_bias=d.dt_bias,
+        lower_bound=lower_bound,layout_qkv='TND',metadata=metadata.original)
+    return out,state,d.conv_state
 
 
-def prolog_prefill(data: PrefillInputs, lower_bound: float, chunk_size: int, routes=None):
-    """以当前 _8 的预处理输出契约调用 ChunkFlashKDA。"""
-    from samples.chunk_flash_kda.chunk_flash_kda import chunk_flash_kda
-    from samples.chunk_flash_kda.chunk_flash_kda_metadata import (
-        HEADER_STATUS as CHUNK_STATUS,
-        HEADER_TEMPLATE as CHUNK_TEMPLATE,
-        chunk_flash_kda_metadata,
-    )
-    from samples.kda_prolog.kda_prolog import kda_prolog
-    from samples.kda_prolog.kda_prolog_metadata import (
-        HEADER_STATUS as PROLOG_STATUS,
-        kda_prolog_metadata,
-    )
-
-    conv_cache = data.conv_cache.clone()
-    initial = data.initial_state.clone()
-    prolog_metadata = kda_prolog_metadata(
-        data.hidden, data.qkv_weight, conv_cache, data.conv_slots, data.cu_seqlens,
-        data.conv_has_history,
-    )
-    check_metadata(prolog_metadata, PROLOG_STATUS, "KDA Prolog")
-    q, k, v, gate_prefix, beta, conv_cache = kda_prolog(
-        data.hidden, data.qkv_weight, data.f_a_weight, data.f_b_weight,
-        data.beta_weight, data.conv_weight, conv_cache, data.a_log, data.dt_bias,
-        prolog_metadata,
-        cache_indices=data.conv_slots, cu_seqlens=data.cu_seqlens,
-        initial_state_mode=data.conv_has_history, lower_bound=lower_bound,
-    )
-    metadata = chunk_flash_kda_metadata(
-        q, v, initial, layout_qkv="TND", cu_seqlens=data.cu_seqlens, chunk_size=chunk_size,
-    )
-    check_metadata(metadata, CHUNK_STATUS, "ChunkFlashKDA")
-    if routes is not None:
-        routes["candidate"] = selected_template(metadata, CHUNK_TEMPLATE)
-    # 当前 Prolog 返回未缩放的归一化 Q，消费端应用一次 Recipe 的 scale。
-    output, final_state = chunk_flash_kda(
-        q, k, v, gate_prefix, beta, initial, layout_qkv="TND",
-        metadata=metadata, scale=Q_SCALE, chunk_size=chunk_size,
-    )
-    return output, final_state, conv_cache
-
-
-def make_inputs(lengths, heads, device, seed, continuation, conv_cache_rows=10):
-    import torch
-    import torch_npu
-
-    rng = torch.Generator().manual_seed(seed)
-    batch, width = len(lengths), heads * HEAD_DIM
-
-    def rand(shape, amplitude=1.0, dtype=torch.bfloat16):
-        return (torch.randn(shape, generator=rng) * amplitude).to(device=device, dtype=dtype)
-
-    def nz(shape, amplitude):
-        return torch_npu.npu_format_cast(rand(shape, amplitude), 29)
-
-    history = [int(continuation and (batch == 1 or i % 2 == 0)) for i in range(batch)]
-    initial = rand((batch, heads, HEAD_DIM, HEAD_DIM), 0.03, torch.float32)
-    initial *= torch.tensor(history, dtype=torch.float32, device=device).reshape(batch, 1, 1, 1)
-    return PrefillInputs(
-        hidden=rand((sum(lengths), HIDDEN), 0.6),
-        qkv_weight=nz((HIDDEN, 3 * width), HIDDEN**-0.5),
-        f_a_weight=nz((HIDDEN, HEAD_DIM), HIDDEN**-0.5),
-        f_b_weight=nz((HEAD_DIM, width), HEAD_DIM**-0.5),
-        beta_weight=nz((HIDDEN, heads), HIDDEN**-0.5),
-        conv_weight=rand((CONV_TAPS, 3 * width), 0.2),
-        conv_cache=rand((2 * batch + 2, 10, 3 * width), 0.1)[:, :conv_cache_rows].contiguous(),
-        a_log=torch.linspace(-1.0, 0.5, heads, dtype=torch.float32, device=device),
-        dt_bias=rand((heads, HEAD_DIM), 0.3, torch.float32),
-        conv_slots=torch.tensor(list(range(2 * batch, 0, -2)), dtype=torch.int32, device=device),
-        conv_has_history=torch.tensor(history, dtype=torch.int32, device=device),
-        cu_seqlens=torch.tensor([0, *accumulate(lengths)], dtype=torch.int32, device=device),
-        initial_state=initial,
-    )
-
-
-def compare(name, actual, original, atol, rtol):
-    import torch
-
-    actual, original = actual.detach().cpu(), original.detach().cpu()
-    result = {"tensor": name, "shape": list(actual.shape), "dtype": str(actual.dtype)}
-    if actual.shape != original.shape or actual.dtype != original.dtype:
-        return dict(result, passed=False, original_shape=list(original.shape), original_dtype=str(original.dtype))
-    a, ref = actual.float(), original.float()
-    finite = a.isfinite() & ref.isfinite()
-    delta = (a[finite] - ref[finite]).abs()
-    bad = int((~torch.isclose(a, ref, atol=atol, rtol=rtol) | ~finite).sum())
-    return dict(
-        result, passed=bad == 0, exact_values=torch.equal(actual, original),
-        max_abs=float(delta.max()) if delta.numel() else None, out_of_tolerance=bad,
-        original_nonfinite=int((~ref.isfinite()).sum()), candidate_nonfinite=int((~a.isfinite()).sum()),
-    )
-
-
-def check_cache_regions(data, actual, original, atol, rtol):
-    import torch
-
-    actual, original = actual.detach().cpu(), original.detach().cpu()
-    before = data.conv_cache.detach().cpu()
-    slots = data.conv_slots.detach().cpu().long()
-    unused = torch.ones(before.shape[0], dtype=torch.bool)
-    unused[slots] = False
-    original_active, actual_active = original[slots], actual[slots]
-    history = CONV_TAPS - 1
-    # History lives in the last K-1 rows (recipe causal_conv1d_fn offset); the
-    # leading rows are speculative next_n slots that must be preserved.
-    report = {
-        "active_history": compare("active_history", actual_active[:, -history:],
-                                  original_active[:, -history:], atol, rtol),
-        "inactive_slots": compare("inactive_slots", actual[unused], original[unused], atol, rtol),
-    }
-    if before.shape[1] > history:
-        report["active_reserved"] = compare("active_reserved", actual_active[:, :-history],
-                                            original_active[:, :-history], atol, rtol)
-    report["changed_elements_per_active_row"] = {
-        name: (cache != before[slots]).sum(dim=-1).tolist()
-        for name, cache in (("original", original_active), ("candidate", actual_active))
-    }
-    return report
-
-
-def measure(data, lower_bound, chunk_size, atol, rtol):
-    import torch
-
-    routes = {}
-    with torch.inference_mode():
-        original = original_prefill(data, lower_bound, routes)
-        candidate = prolog_prefill(data, lower_bound, chunk_size, routes)
-        torch.npu.synchronize()
-        checks = [
-            compare(name, actual, ref, atol, rtol)
-            for name, actual, ref in zip(
-                ("output", "final_state", "conv_cache"), candidate, original, strict=True,
-            )
-        ]
-        cache_regions = check_cache_regions(data, candidate[2], original[2], atol, rtol)
-    return dict(
-        passed=all(check["passed"] for check in checks), checks=checks, routes=routes,
-        conv_cache_rows=data.conv_cache.shape[1], conv_cache_shape=list(data.conv_cache.shape),
-        cache_regions=cache_regions,
-    )
+def optimized_prefill(inputs: PrefillInputs, metadata: PrefillMetadata, lower_bound=-5.):
+    """Prolog 输出归一化 Q/K、C64 gate 前缀和激活 beta，再调用最新 Dev。"""
+    from ops.kda_prolog import kda_prolog
+    from ops.flash_kda_dev import flash_kda_dev
+    d=inputs
+    q,k,v,prefix,beta,conv=kda_prolog(d.hidden,d.qkv_weight,d.decay_a_weight,
+        d.decay_b_weight,d.beta_weight,d.conv_weight,d.conv_state,d.a_log,d.dt_bias,
+        metadata=metadata.prolog,cache_indices=d.cache_indices,cu_seqlens=d.cu_seqlens,
+        initial_state_mode=d.initial_state_mode,lower_bound=lower_bound)
+    out,state=flash_kda_dev(q,k,v,prefix,beta,1/math.sqrt(128),d.recurrent_state,
+        d.a_log,d.dt_bias,lower_bound,'TND',metadata.dev)
+    return out,state,conv
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dsl-root", required=True, type=Path, help="cannbot-dsl_8 checkout")
-    parser.add_argument("--lengths", type=int, nargs="+", default=[129, 65])
-    parser.add_argument("--heads", type=int, default=6, help="每卡的头数")
-    parser.add_argument("--chunk-size", type=int, choices=(64,), default=64,
-                        help="gate 前缀 chunk（kda_prolog 固定 64，需与下游一致）")
-    parser.add_argument("--lower-bound", type=float, default=-5.0)
-    parser.add_argument("--conv-cache-rows", type=int, choices=(3, 10), default=10,
-                        help="3 行 Prefill 卷积历史，或 10 行 DSpark 共享缓存")
-    parser.add_argument("--continuation", action="store_true", help="部分请求使用已有 Conv 和递推初态")
-    parser.add_argument("--device", type=int, default=0, help="已分配卡内的逻辑 NPU ID")
-    parser.add_argument("--seed", type=int, default=20261117)
-    parser.add_argument("--atol", type=float, default=0.005)
-    parser.add_argument("--rtol", type=float, default=0.005)
-    parser.add_argument("--json", type=Path)
-    args = parser.parse_args()
-    if min(args.lengths) <= 0 or not 1 <= args.heads <= 96:
-        parser.error("需要非零序列长度和 1 至 96 个本地头")
-    if not -5 <= args.lower_bound <= 0 or not all(0 <= tol < float("inf") for tol in (args.atol, args.rtol)):
-        parser.error("lower_bound 必须在 [-5,0]，精度阈值必须有限且非负")
+    import argparse
+    import gc
+    import json
+    import os
+    from pathlib import Path
+    import sys
 
-    os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
+    parser=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--dsl-root',required=True,type=Path)
+    parser.add_argument('--lengths',nargs='+',type=int,default=[8192,16384,32768])
+    parser.add_argument('--device',type=int,default=0)
+    parser.add_argument('--seed',type=int,default=20261118)
+    args=parser.parse_args()
+    if min(args.lengths)<1:
+        parser.error('序列长度必须为正数')
+    root=args.dsl_root.resolve()
+    if not (root/'samples/flash_kda_dev/flash_kda_dev.py').is_file():
+        parser.error('--dsl-root 必须指向包含最新 FlashKDADev 的仓库')
+    os.environ.setdefault('TORCH_DEVICE_BACKEND_AUTOLOAD','0')
+    sys.path.insert(0,str(root))
     import torch
-    import torch_npu  # noqa: F401  # 注册 NPU 设备。
+    import torch_npu
 
-    root = args.dsl_root.resolve(strict=True)
-    if not (root / "samples/flash_kda/flash_kda.py").is_file():
-        parser.error("--dsl-root 应指向含 samples/flash_kda 的 _8 仓库根目录")
-    sys.path.insert(0, str(root))
-    device = f"npu:{args.device}"
-    torch.npu.set_device(device)
-    with torch.inference_mode():
-        data = make_inputs(args.lengths, args.heads, device, args.seed, args.continuation,
-                           args.conv_cache_rows)
+    torch.npu.set_device(args.device)
+    device='npu:%d'%args.device
+    stream=torch.npu.Stream()
+    torch.npu.set_stream_limit(stream,cube_num=32,vector_num=64)
+    with torch.inference_mode(),torch.npu.stream(stream):
+        for sequence in args.lengths:
+            torch.npu.manual_seed(args.seed)
+            def rand(shape,amplitude,dtype=torch.bfloat16):
+                return torch.randn(shape,device=device,dtype=dtype).mul_(amplitude)
+            def nz(shape,amplitude):
+                return torch_npu.npu_format_cast(rand(shape,amplitude),29)
+            data=PrefillInputs(
+                rand((sequence,7168),.6),nz((7168,4608),7168**-.5),
+                nz((7168,128),7168**-.5),nz((128,1536),128**-.5),
+                nz((7168,12),7168**-.5),rand((4,4608),.2),rand((2,10,4608),.1),
+                torch.linspace(-1,.5,12,device=device,dtype=torch.float32),
+                rand((12,128),.3,torch.float32),
+                torch.tensor([1],device=device,dtype=torch.int32),
+                torch.tensor([0,sequence],device=device,dtype=torch.int32),
+                torch.zeros(1,device=device,dtype=torch.int32),
+                torch.zeros((1,12,128,128),device=device,dtype=torch.float32))
+            print('运行 B=1 S=%d N=12 D=128，C64'%sequence,flush=True)
+            metadata=prepare_metadata(data)
+            reference=original_prefill(replace(data,conv_state=data.conv_state.clone()),metadata)
+            actual=optimized_prefill(replace(data,conv_state=data.conv_state.clone()),metadata)
+            torch.npu.synchronize()
+            checks={}
+            for label,observed,expected in (
+                ('output',actual[0],reference[0]),
+                ('final_state',actual[1],reference[1]),
+                ('committed_conv_history',actual[2][1,-3:],reference[2][1,-3:])):
+                assert torch.isfinite(observed).all() and torch.isfinite(expected).all(),label
+                torch.testing.assert_close(observed.float(),expected.float(),atol=.005,rtol=.005)
+                checks[label]=dict(passed=True,max_abs=float((observed.float()-expected.float()).abs().max().item()),
+                    bitwise_equal=bool(torch.equal(observed.contiguous().view(torch.uint8),
+                                                   expected.contiguous().view(torch.uint8))))
+            assert torch.equal(actual[2][:,:-3],data.conv_state[:,:-3])
+            assert torch.equal(actual[2][0],data.conv_state[0])
+            print(json.dumps(dict(B=1,S=sequence,N=12,D=128,C=64,checks=checks,
+                full_conv_cache_bitwise_equal=bool(torch.equal(actual[2].view(torch.uint8),reference[2].view(torch.uint8))),
+                note='原生Conv会更新活动窗口；PR70 Prolog只更新末3行并保留前7行，完整状态池差异单独披露。'),
+                ensure_ascii=False,indent=2),flush=True)
+            del data,metadata,reference,actual
+            gc.collect()
+            torch.npu.empty_cache()
 
-    result = dict(
-        reference="Recipe K3.1 non-CP prefill KDA with samples/flash_kda",
-        candidate="KDA Prolog + ChunkFlashKDA", lengths=args.lengths, heads=args.heads,
-        chunk_size=args.chunk_size, lower_bound=args.lower_bound, continuation=args.continuation,
-        seed=args.seed, atol=args.atol, rtol=args.rtol,
-        **measure(data, args.lower_bound, args.chunk_size, args.atol, args.rtol),
-    )
-    summary = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
-    print(summary)
-    if args.json:
-        args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(summary + "\n", encoding="utf-8")
-    return 0 if result["passed"] else 1
 
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+if __name__=='__main__':
+    main()
