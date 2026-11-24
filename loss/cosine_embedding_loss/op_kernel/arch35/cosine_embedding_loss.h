@@ -287,12 +287,12 @@ __simd_vf__ inline void AccumulateIntStreamVf(__ubuf__ int32_t* x1, __ubuf__ int
     }
 }
 
-__simd_callee__ inline void ComputeRepeatedPairPositiveLoss(AscendC::Reg::RegTensor<float>& loss,
-                                                             __ubuf__ float* x1, __ubuf__ float* x2, uint32_t pitch,
-                                                             AscendC::Reg::RegTensor<float>& norm1,
-                                                             AscendC::Reg::RegTensor<float>& norm2,
-                                                             AscendC::Reg::RegTensor<float>& one, float eps,
-                                                             AscendC::Reg::MaskReg& valid)
+__simd_callee__ inline void ComputeRepeatedPairPositiveLoss(AscendC::Reg::RegTensor<float>& loss, __ubuf__ float* x1,
+                                                            __ubuf__ float* x2, uint32_t pitch,
+                                                            AscendC::Reg::RegTensor<float>& norm1,
+                                                            AscendC::Reg::RegTensor<float>& norm2,
+                                                            AscendC::Reg::RegTensor<float>& one, float eps,
+                                                            AscendC::Reg::MaskReg& valid)
 {
     AscendC::Reg::RegTensor<float> a, b0, b1, inv1, inv2;
     LoadColumnVector(a, x1, valid);
@@ -317,10 +317,12 @@ __simd_callee__ inline void ComputeRepeatedPairPositiveLoss(AscendC::Reg::RegTen
 }
 
 template <typename T, typename TargetT, bool DenseTarget>
-__simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T* x2,
-    __ubuf__ TargetT* target, __ubuf__ float* constants, __ubuf__ float* output, uint32_t columns,
-    uint32_t x1Pitch, uint32_t pitch, uint32_t features, ColumnX2Layout layout,
-    bool negative, bool reduce, float margin, float eps, const X2ColumnGather gather, bool x2FeatureVaries)
+__simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T* x2, __ubuf__ TargetT* target,
+                                                     __ubuf__ float* constants, __ubuf__ float* output,
+                                                     uint32_t columns, uint32_t x1Pitch, uint32_t pitch,
+                                                     uint32_t features, ColumnX2Layout layout, bool negative,
+                                                     bool reduce, float margin, float eps, const X2ColumnGather gather,
+                                                     bool x2FeatureVaries)
 {
     AscendC::Reg::MaskReg all = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::RegTensor<float> zero, one, total, totalCorrection;
@@ -333,8 +335,8 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
     uint32_t remaining = columns;
     uint32_t phase = gather.phase;
     uint32_t groupBase = 0;
-    const bool stablePositive = IsSameType<T, float>::value && DenseTarget && reduce && features == 2 &&
-                                x1Pitch == 0 && layout == ColumnX2Layout::CONTIGUOUS;
+    const bool stablePositive = IsSameType<T, float>::value && DenseTarget && reduce && features == 2 && x1Pitch == 0 &&
+                                layout == ColumnX2Layout::CONTIGUOUS;
     const bool stableIntNone = IsSameType<T, int32_t>::value && !DenseTarget && !reduce && !negative &&
                                !x2FeatureVaries && layout == ColumnX2Layout::CONTIGUOUS;
     const uint32_t vectors = (columns + CEL_VF_LENGTH - 1) / CEL_VF_LENGTH;
@@ -432,8 +434,8 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
         if constexpr (DenseTarget && IsSameType<T, float>::value) {
             if (stablePositive) {
                 // Squared distance between normalized vectors avoids cancellation in 1 - cos.
-                ComputeRepeatedPairPositiveLoss(positiveLoss, x1 + laneBase, x2 + laneBase, pitch, aa, bb, one,
-                                                eps, valid);
+                ComputeRepeatedPairPositiveLoss(positiveLoss, x1 + laneBase, x2 + laneBase, pitch, aa, bb, one, eps,
+                                                valid);
             }
         }
         AscendC::Reg::Mul<float>(aa, aa, bb, valid);
@@ -1185,8 +1187,7 @@ private:
             partial = exactT;
         }
 
-        const bool splitCompensation =
-            IsSameType<X1T, float>::value && IsSameType<X2T, float>::value && td_->d == 1;
+        const bool splitCompensation = IsSameType<X1T, float>::value && IsSameType<X2T, float>::value && td_->d == 1;
         FinishReduction(partial, 0, -partialComp, splitCompensation);
         return true;
     }
