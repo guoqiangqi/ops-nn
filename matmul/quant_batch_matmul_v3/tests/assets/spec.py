@@ -1641,6 +1641,9 @@ class TorchNpuQuantMatmulTestSpec:
         # and the signed nine-bit offset carried by UINT64/INT64 scale.
         if output_dtype == 1 and _util.dtype_to_str(scale.dtype) in ("uint64", "int64"):
             scale_np, offset_np = _util.to_numpy(scale, offset)
+            if scale_np.size == 1 and offset_np is not None and offset_np.size > 1:
+                # The scalar scale encodes the first offset, as in the kernel golden.
+                offset_np = offset_np[:1]
             packed = _util.pack_u64_scale(_util.u64_to_deq_scale(scale_np), offset_np)
             _util.write_back(scale, packed.astype(scale_np.dtype))
 
