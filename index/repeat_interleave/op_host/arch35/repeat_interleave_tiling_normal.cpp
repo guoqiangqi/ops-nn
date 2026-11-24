@@ -240,6 +240,19 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::SplitRepeatSimtWithCumSumTilin
 
 ge::graphStatus RepeatInterleaveTilingKernelNorm::DoOpTiling()
 {
+    // 总输出元素数为 0（如 repeats 全为 0）：InferShape 已合法推导 y 为空输出；
+    // 跳过 simt/batch/CP 切分，只保留单核下发，kernel 侧以 totalRepeatSum==0 提前退出，
+    // 避免以 repeatsCount_=0 作除数（见 op_kernel/arch35/repeat_interleave_scalar.h Init）。
+    totalRepeatSum_ = isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_);
+    if (totalRepeatSum_ == 0) {
+        MergDim();
+        UseInt64();
+        GetUbFactor();
+        usedCoreNum_ = 1;
+        usedCoreNumBefore_ = 1;
+        return ge::GRAPH_SUCCESS;
+    }
+
     if (isSplitBatchSimt()) {
         return splitBatchSimtWithCumSumTiling();
     }

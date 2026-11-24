@@ -76,6 +76,38 @@ void ExpectFlattenShape(const std::vector<int64_t>& xDims, const std::vector<T>&
     ASSERT_EQ(outputShape->GetDimNum(), 1);
     EXPECT_EQ(outputShape->GetDim(0), expectedOutputSize);
 }
+
+template <typename T>
+void ExpectFlattenShapeFails(const std::vector<int64_t>& xDims, const std::vector<T>& repeats, ge::DataType repeatsDtype)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape xShape = {{}, {}};
+    for (int64_t dim : xDims) {
+        xShape.MutableStorageShape().AppendDim(dim);
+        xShape.MutableOriginShape().AppendDim(dim);
+    }
+    gert::StorageShape yShape = {{}, {}};
+    std::unique_ptr<uint8_t[]> repeatsTensorHolder;
+    auto repeatsTensor = CreateConstTensor(repeats, repeatsDtype, repeatsTensorHolder);
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, repeatsDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(optiling::REPEAT_INTERLEAVE_DEFAULT_AXIS)}})
+                      .InputShapes({&xShape, repeatsTensor})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    auto context = holder.template GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
+}
+
 } // namespace
 
 class RepeatInterleave : public testing::Test {
@@ -105,6 +137,61 @@ TEST_F(RepeatInterleave, RepeatInterleave_infershape_test)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_explicit_axis_zero_repeats)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape xShape = {{2, 3}, {2, 3}};
+    gert::StorageShape yShape = {{}, {}};
+    std::unique_ptr<uint8_t[]> repeatsTensorHolder;
+    auto repeatsTensor = CreateConstTensor<int32_t>({0}, ge::DT_INT32, repeatsTensorHolder);
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                      .InputShapes({&xShape, repeatsTensor})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    const auto* outputShape = context->GetOutputShape(0);
+    ASSERT_NE(outputShape, nullptr);
+    ASSERT_EQ(outputShape->GetDimNum(), 2);
+    ASSERT_EQ(outputShape->GetDim(0), 0);
+    ASSERT_EQ(outputShape->GetDim(1), 3);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_explicit_axis_negative_repeats_fails)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape xShape = {{2, 3}, {2, 3}};
+    gert::StorageShape yShape = {{}, {}};
+    std::unique_ptr<uint8_t[]> repeatsTensorHolder;
+    auto repeatsTensor = CreateConstTensor<int32_t>({-1}, ge::DT_INT32, repeatsTensorHolder);
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                      .InputShapes({&xShape, repeatsTensor})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
 }
 
 TEST_F(RepeatInterleave, RepeatInterleave_infershape_rejects_empty_flatten_input)
@@ -222,4 +309,31 @@ TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_vector_repeats_int3
 TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_vector_repeats_int64)
 {
     ExpectFlattenShape<int64_t>({2, 3}, {1, 2, 3, 4, 5, 6}, ge::DT_INT64, 21);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_zero_repeats)
+{
+    ExpectFlattenShape<int32_t>({2, 3}, {0}, ge::DT_INT32, 0);
+    ExpectFlattenShape<int64_t>({2, 3}, {0}, ge::DT_INT64, 0);
+    ExpectFlattenShape<int32_t>({1}, {0}, ge::DT_INT32, 0);
+    ExpectFlattenShape<int32_t>({2, 3}, {1, 0, 0, 0, 0, 0}, ge::DT_INT32, 1);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_negative_repeats_fails)
+{
+    ExpectFlattenShapeFails<int32_t>({2, 3}, {-1}, ge::DT_INT32);
+    ExpectFlattenShapeFails<int64_t>({2, 3}, {-1}, ge::DT_INT64);
+    ExpectFlattenShapeFails<int32_t>({2, 3}, {1, -1, 1, 1, 1, 1}, ge::DT_INT32);
+    ExpectFlattenShapeFails<int64_t>({2, 3}, {1, -1, 1, 1, 1, 1}, ge::DT_INT64);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_overflow_repeats_fails)
+{
+    ExpectFlattenShapeFails<int64_t>({2}, {9223372036854775807}, ge::DT_INT64);
+    ExpectFlattenShapeFails<int64_t>({2}, {4611686018427387904}, ge::DT_INT64);
+}
+
+TEST_F(RepeatInterleave, RepeatInterleave_infershape_flatten_max_repeats_boundary)
+{
+    ExpectFlattenShape<int64_t>({2}, {4611686018427387903}, ge::DT_INT64, 9223372036854775806);
 }

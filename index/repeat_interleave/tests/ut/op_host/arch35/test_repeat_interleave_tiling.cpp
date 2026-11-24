@@ -287,6 +287,63 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_None_test5)
     ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 600);
 }
 
+TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Zero_Axis_None)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = opsParamInfos.xDtype;
+    opsParamInfos.xShape = {{2, 3}, {2, 3}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{0}, {0}};
+    opsParamInfos.axis = 1000;
+    int32_t repeatsValue[1] = {0};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "64 1 1 1 0 0 0 0 10560 0 0 6 1 1 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Zero_Shape1_Axis_None)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = opsParamInfos.xDtype;
+    opsParamInfos.xShape = {{1}, {1}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{0}, {0}};
+    opsParamInfos.axis = 1000;
+    int32_t repeatsValue[1] = {0};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "64 1 1 1 0 0 0 0 10560 0 0 1 1 1 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Zero_Axis_0)
+{
+    OpsParamInfosRepeatInterleave opsParamInfos;
+    opsParamInfos.xDtype = ge::DT_INT32;
+    opsParamInfos.repeatsDtype = ge::DT_INT32;
+    opsParamInfos.yDtype = opsParamInfos.xDtype;
+    opsParamInfos.xShape = {{2, 3}, {2, 3}};
+    opsParamInfos.repeatsShape = {{1}, {1}};
+    opsParamInfos.yShape = {{0, 3}, {0, 3}};
+    opsParamInfos.axis = 0;
+    int32_t repeatsValue[1] = {0};
+
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
+
+    string expectTilingData = "64 1 1 1 0 0 0 0 10560 0 0 2 1 3 ";
+    ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors, ge::GRAPH_SUCCESS, 101);
+}
+
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_None_test6)
 {
     OpsParamInfosRepeatInterleave opsParamInfos;
