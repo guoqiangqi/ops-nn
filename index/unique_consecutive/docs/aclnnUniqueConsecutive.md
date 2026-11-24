@@ -273,7 +273,7 @@ aclnnStatus aclnnUniqueConsecutive(
 - 确定性计算：
   - aclnnUniqueConsecutive 默认确定性实现。
 - 性能：
-  - A2、A3 及训练系列产品上，当 self 在 dim 上的维度值超过 2 亿时，性能很差甚至是运行超时。
+  - A2、A3 系列产品上，当 self 在 dim 上的维度值超过 2 亿时，性能很差甚至是运行超时。
 
 ## 调用示例
 
@@ -393,7 +393,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnUniqueConsecutive第二段接口
   ret = aclnnUniqueConsecutive(workspaceAddr, workspaceSize, executor, stream);
