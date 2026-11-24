@@ -25,7 +25,10 @@ def _normalize_kwargs(input_data: InputDataset):
     kwargs = input_data.kwargs
     opt_raw = kwargs.get("optMode")
     if opt_raw is None:
-        return {"y2_zero": kwargs.get("scales2") is None and kwargs.get("smoothScale2") is None}
+        return {
+            "y2_zero": kwargs.get("scales2") is None
+            and kwargs.get("smoothScale2") is None
+        }
     opt = int(opt_raw)
     kwargs["smoothScale1"] = kwargs.get("smoothScale1") if (opt & 2) else None
     kwargs["smoothScale2"] = kwargs.get("smoothScale2") if (opt & 4) else None

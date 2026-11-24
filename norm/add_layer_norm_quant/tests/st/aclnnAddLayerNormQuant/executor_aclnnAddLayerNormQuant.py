@@ -104,8 +104,19 @@ def _quant_dynamic(y, sv, row, os_shape):
 
 
 def add_layer_norm_quant_golden(
-    x1, x2, gamma, beta, bias, scales1, scales2, zero_points1, zero_points2,
-    quant_mode, epsilon, div_mode, kt,
+    x1,
+    x2,
+    gamma,
+    beta,
+    bias,
+    scales1,
+    scales2,
+    zero_points1,
+    zero_points2,
+    quant_mode,
+    epsilon,
+    div_mode,
+    kt,
 ):
     """Return (y1, y2, x, out_scales1, out_scales2). Undefined outputs are
     returned as zeros and zeroed on the NPU path as well."""

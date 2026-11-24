@@ -29,7 +29,10 @@ def _normalize_kwargs(input_data: InputDataset):
     kwargs = input_data.kwargs
     opt_raw = kwargs.get("optMode")
     if opt_raw is None:
-        return {"y2_zero": kwargs.get("scales2") is None and kwargs.get("smoothScale2") is None}
+        return {
+            "y2_zero": kwargs.get("scales2") is None
+            and kwargs.get("smoothScale2") is None
+        }
     opt = int(opt_raw)
     kwargs["scales2"] = kwargs.get("scales2") if (opt & 2) else None
     kwargs["zeroPoints1"] = kwargs.get("zeroPoints1") if (opt & 8) else None
@@ -71,8 +74,18 @@ def _quant(y, sv, zv, div_mode):
 
 
 def add_rms_norm_quant_v2_golden(
-    x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, beta,
-    axis, epsilon, div_mode, kt,
+    x1,
+    x2,
+    gamma,
+    scales1,
+    scales2,
+    zero_points1,
+    zero_points2,
+    beta,
+    axis,
+    epsilon,
+    div_mode,
+    kt,
 ):
     """Return (y1, y2, x). rmsNormOut stays nullptr on A2/A3."""
     x = _add_inputs(x1, x2, kt)
