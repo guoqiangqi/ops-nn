@@ -55,7 +55,7 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnBinaryCrossEntropyBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBinaryCrossEntropyBackward”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnBinaryCrossEntropyBackwardGetWorkspaceSize(
     const aclTensor *gradOutput,
     const aclTensor *self,
@@ -67,7 +67,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackwardGetWorkspaceSize(
     aclOpExecutor  **executor)
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnBinaryCrossEntropyBackward(
     void             *workspace,
     uint64_t          workspaceSize,
@@ -104,7 +104,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <tr>
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
-      <td>网络反向传播前一步的梯度值。数据类型需要与其它参数一起转换到promotion类型。</td>
+      <td>网络反向传播前一步的梯度值。数据类型需要与其他参数一起转换到promotion类型。</td>
       <td>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>网络正向前一层的计算结果。</td>
-      <td>数据类型需要与其它参数一起转换到promotion类型。</td>
+      <td>数据类型需要与其他参数一起转换到promotion类型。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <tr>
       <td>target（aclTensor*）</td>
       <td>输入</td>
-      <td>样本的标签值。数据类型需要与其它参数一起转换到promotion类型。</td>
+      <td>样本的标签值。数据类型需要与其他参数一起转换到promotion类型。</td>
       <td>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>需要与self保持一致。</td>
@@ -212,8 +212,8 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>传入的gradOutput、self、target、out为空指针。</td>
       </tr>
       <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>gradOutput、self、target、weightOptional的数据类型不在支持的范围内。</td>
       </tr>
       <tr>

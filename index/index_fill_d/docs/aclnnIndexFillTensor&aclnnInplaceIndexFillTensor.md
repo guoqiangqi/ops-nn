@@ -25,7 +25,7 @@
 
 - 接口功能：沿输入self的给定轴dim，将index指定位置的值使用value进行替换。
 - 示例：
-输入self为:
+输入self为：
 
   &emsp;&emsp;[[1, 2, 3],
 
@@ -145,7 +145,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
         <td>index</td>
         <td>输入</td>
         <td>指定self在dim维度将要填充的下标。</td>
-        <td>其中的元素值小于self对应dim的维度大小。</td>
+        <td>其中的元素值小于self对应dim的维度大小。当index为空数组（数组长度为0）时，不填充任何位置，输出与输入一致。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -329,7 +329,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
         <td>index</td>
         <td>输入</td>
         <td>指定self在dim维度将要填充的下标。</td>
-        <td>其中的元素值小于selfRef对应的dim的维度大小。</td>
+        <td>其中的元素值小于selfRef对应的dim的维度大小。当index为空数组（数组长度为0）时，不填充任何位置，输出与输入一致。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>

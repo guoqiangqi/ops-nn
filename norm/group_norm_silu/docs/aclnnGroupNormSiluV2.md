@@ -168,7 +168,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>与self一致</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>meanOut（aclTensor*）</td>
@@ -178,7 +178,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>rstdOut（aclTensor*）</td>
@@ -188,7 +188,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>workspaceSize（uint64_t*）</td>
@@ -306,7 +306,7 @@ aclnnStatus aclnnGroupNormSiluV2(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <cinttypes>
 #include <iostream>
 #include <vector>

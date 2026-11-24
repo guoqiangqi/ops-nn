@@ -50,7 +50,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
 
 ## aclnnSoftMarginLossBackwardGetWorkspaceSize
 
-- **参数说明**
+- **参数说明：**
 
     <table class="tg" style="undefined;table-layout: fixed; width: 1547px"><colgroup>
     <col style="width: 217px">
@@ -118,7 +118,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
         <td class="tg-0pky">out（aclTensor*）</td>
         <td class="tg-0pky">输出</td>
         <td class="tg-0pky">计算输出。</td>
-        <td class="tg-0pky">shape为gradOutput，self，target的<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>结果。</td>
+        <td class="tg-0pky">shape为gradOutput、self、target的<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>结果。</td>
         <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
         <td class="tg-0pky">ND</td>
         <td class="tg-0pky">1-8</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
       </tr>
     </tbody></table>
 
-- **返回值**：
+- **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
@@ -225,14 +225,14 @@ aclnnStatus aclnnSoftMarginLossBackward(
       </tbody>
     </table>
 
-- **返回值**
+- **返回值：**
 
   **aclnnStatus**：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 支持动态shape与动态rank（DynamicShapeSupportFlag=true、DynamicRankSupportFlag=true），输入shape无需在编译期固定。
-- 空tensor：仍需满足参数校验和broadcast规则；self为空时接口直接返回成功。其他输入为空时不保证在ACLNN层直接短路，输出shape仍须符合broadcast结果。
+- 空tensor：完成参数、broadcast及输出shape校验后，若输出元素数为0，ACLNN直接成功返回，workspace为0，不再执行广播搬运或数值kernel。
 - 确定性计算：
   - aclnnSoftMarginLossBackward默认确定性实现。
 

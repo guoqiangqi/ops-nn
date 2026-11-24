@@ -194,8 +194,8 @@ aclnnStatus aclnnMv(
       <td>传入的self、vec或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>self,vec和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -267,7 +267,7 @@ aclnnStatus aclnnMv(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

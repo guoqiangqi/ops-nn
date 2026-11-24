@@ -91,20 +91,20 @@ static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 =
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST},
     {Ops::Base::DAV_3510, &IN_DTYPE_SUPPORT_LIST},
-    {NpuArch::DAV_9201, &IN_DTYPE_SUPPORT_LIST},
-    {NpuArch::DAV_9202, &IN_DTYPE_SUPPORT_LIST}};
+    {Ops::Base::DAV_9201, &IN_DTYPE_SUPPORT_LIST},
+    {Ops::Base::DAV_9202, &IN_DTYPE_SUPPORT_LIST}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST_INT},
     {Ops::Base::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_MX},
-    {NpuArch::DAV_9201, &OUT_DTYPE_SUPPORT_LIST_MX},
-    {NpuArch::DAV_9202, &OUT_DTYPE_SUPPORT_LIST_MX}};
+    {Ops::Base::DAV_9201, &OUT_DTYPE_SUPPORT_LIST_MX},
+    {Ops::Base::DAV_9202, &OUT_DTYPE_SUPPORT_LIST_MX}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST_INT},
     {Ops::Base::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_MX},
-    {NpuArch::DAV_9201, &SCALE_DTYPE_SUPPORT_LIST_MX},
-    {NpuArch::DAV_9202, &SCALE_DTYPE_SUPPORT_LIST_MX}};
+    {Ops::Base::DAV_9201, &SCALE_DTYPE_SUPPORT_LIST_MX},
+    {Ops::Base::DAV_9202, &SCALE_DTYPE_SUPPORT_LIST_MX}};
 
 static const std::initializer_list<op::DataType>& GetDtypeSupportList(
     const std::map<NpuArch, const std::initializer_list<op::DataType>*>& socSupportDtypes)
@@ -133,7 +133,7 @@ static bool CheckOutDtypeValid(const aclTensor* yOut)
         return true;
     }
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202) &&
+    if ((curArch == Ops::Base::DAV_9201 || curArch == Ops::Base::DAV_9202) &&
         std::find(OUT_DTYPE_SUPPORT_LIST_HIF4.begin(), OUT_DTYPE_SUPPORT_LIST_HIF4.end(), yDtype) !=
             OUT_DTYPE_SUPPORT_LIST_HIF4.end()) {
         return true;
@@ -143,7 +143,7 @@ static bool CheckOutDtypeValid(const aclTensor* yOut)
         fullListStr += op::ToString(dtype).GetString();
         fullListStr += ",";
     }
-    if (curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202) {
+    if (curArch == Ops::Base::DAV_9201 || curArch == Ops::Base::DAV_9202) {
         for (auto dtype : OUT_DTYPE_SUPPORT_LIST_HIF4) {
             fullListStr += op::ToString(dtype).GetString();
             fullListStr += ",";
@@ -629,9 +629,17 @@ static bool CheckTransValid(bool trans)
 static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const aclTensor* groupList,
                             int64_t groupListType, const aclTensor* yOut, const aclTensor* scaleOut)
 {
-    OP_CHECK(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950,
+    const auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    OP_CHECK(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 || npuArch == NpuArch::DAV_9201 ||
+                 npuArch == NpuArch::DAV_9202,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnRotateQuantV2GetWorkspaceSize", "groupList", "not nullptr",
-                                                   "groupList must be nullptr on platforms other than Ascend950"),
+                                                   "grouped quantization requires Ascend950, DAV_9201 or DAV_9202"),
+             return false);
+    OP_CHECK(std::find(OUT_DTYPE_SUPPORT_LIST_MX.begin(), OUT_DTYPE_SUPPORT_LIST_MX.end(), yOut->GetDataType()) !=
+                 OUT_DTYPE_SUPPORT_LIST_MX.end(),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 "aclnnRotateQuantV2GetWorkspaceSize", "yOut.dtype", op::ToString(yOut->GetDataType()).GetString(),
+                 "grouped quantization supports only FLOAT4_E2M1, FLOAT8_E4M3FN and FLOAT8_E5M2"),
              return false);
     const auto& xs = x->GetViewShape();
     const auto& rs = rotation->GetViewShape();

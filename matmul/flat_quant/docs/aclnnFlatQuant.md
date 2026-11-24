@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- **接口功能**：该融合算子为输入矩阵x一次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和pergroup量化方式，分别对应INT4和FLOAT4_E2M1量化输出类型。
+- **接口功能**：该融合算子为输入矩阵x依次进行两次小矩阵乘法，即右乘输入矩阵kroneckerP2，左乘输入矩阵kroneckerP1，然后针对矩阵乘的结果进行量化处理。目前支持pertoken和pergroup量化方式，分别对应INT4和FLOAT4_E2M1量化输出类型。
 
 - 矩阵乘计算公式：
 
@@ -32,7 +32,6 @@
      $$
      x' = x @ kroneckerP2
      $$
-
   2. kroneckerP1左乘x'：
 
      $$
@@ -48,39 +47,28 @@
      $$
      quantScale = [max(abs(x''[0,:,:])),max(abs(x''[1,:,:])),...,max(abs(x''[M-1,:,:]))]/(7 / clipRatio)
      $$
-
   2. 计算输出的out：
 
      $$
      out = x'' / quantScale
      $$
 
-  pergroup量化方式
+  pergroup量化方式：
 
-  1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式其中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
+  1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
 
-  2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
+  2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。emax为目标量化格式（FLOAT4_E2M1）最大正规数的指数位，取值为2（FLOAT4_E2M1的最大正规数为6.0，即1.5×2^2）。
 
-     $$
-     emax = max(e0,e1....e31)
-     $$
-
-  3. 计算出reduceMaxValue和sharedExp
+  3. 计算出sharedExp，即组内最大绝对值的指数减去emax
 
      $$
-     reduceMaxValue = log2(reduceMax(x2),groupSize=32)
+     sharedExp[M,N1*N2/32] = floor(log2(max(|e0|,|e1|,....,|e31|))) - emax
      $$
-
-     $$
-     sharedExp[M,N1*N2/32] = reduceMaxValue -emax
-     $$
-
   4. 计算quantScale
 
      $$
      quantScale[M,N1*N2/32] = 2 ^ {sharedExp[M,N1*N2/32]}
      $$
-
   5. 每groupsize共享一个quantScale，计算out
 
      $$
@@ -244,8 +232,8 @@ aclnnStatus aclnnFlatQuant(
       <td>传入参数中的必选输入（x、kroneckerP1、kroneckerP2）、必选输出（out、quantScale）是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>x、kroneckerP1、kroneckerP2、out、quantScale的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
