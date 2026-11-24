@@ -54,8 +54,8 @@ static aclnnStatus CheckParams(const aclTensorList* x)
     const auto& dtypeSupportList = GetDtypeSupportList();
     CHECK_RET(dtypeSupportList.size() != 0, ACLNN_ERR_PARAM_INVALID);
     if (x->Size() > MAX_TENSOR_COUNT) {
-        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "The tensor list x must contain at most 256 tensors.");
-        return ACLNN_ERR_INNER_TILING_ERROR;
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The tensor list x must contain at most 256 tensors.");
+        return ACLNN_ERR_PARAM_INVALID;
     }
     if (x->Size() == 0) {
         return ACLNN_SUCCESS;
