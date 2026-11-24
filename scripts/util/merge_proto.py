@@ -58,11 +58,17 @@ def match_op_proto_extend(file_path, ops):
     return results
 
 
-def merge_op_proto(protos_path, output_file):
+def merge_op_proto(protos_path, output_file, allowed=None):
     op_defs = []
     ops = []
     for proto_path in protos_path:
         print(f"proto_path: {proto_path}")
+        if allowed is not None:
+            for op_name, op_def in match_op_proto_extend(proto_path, ops):
+                if op_name in allowed and op_name not in ops:
+                    op_defs.append(op_def)
+                    ops.append(op_name)
+            continue
         if proto_path.endswith("_proto.h"):
             op_name, op_def = match_op_proto(proto_path)
             if op_def:
@@ -96,14 +102,18 @@ namespace ge{{
 
 def parse_args(argv):
     parser = argparse.ArgumentParser()
-    parser.add_argument("protos", nargs="+")
+    parser.add_argument("protos", nargs="*")
     parser.add_argument("--output-file", nargs=1, default=None)
+    parser.add_argument("--filter-ops", action="store_true")
+    parser.add_argument("--allow-op", action="append", default=[])
     return parser.parse_args(argv)
 
 
 if __name__ == "__main__":
-    args = parse_args(sys.argv)
+    args = parse_args(sys.argv[1:])
 
-    protos_path = list(dict.fromkeys(args.protos[1:]))
+    protos_path = list(dict.fromkeys(args.protos))
     output_file = args.output_file[0]
-    merge_op_proto(protos_path, output_file)
+    merge_op_proto(
+        protos_path, output_file, set(args.allow_op) if args.filter_ops else None
+    )
