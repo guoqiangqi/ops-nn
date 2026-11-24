@@ -159,7 +159,7 @@ aclnnStatus aclnnSituGluGroupQuant(
       <td>beta（double）</td>
       <td>输入</td>
       <td>gate支路的SiTU激活参数。</td>
-      <td>必须大于0。建议取值在[2^-10, 2^10]范围内。tanh采用两路实现（与situ_glu/situ_mx_quant算子及标准tanh.h参考同口径）：|gate/beta| &lt; 0.6用9阶多项式（无exp、无相消），≥0.6用sigmoid分解（饱和区）——不存在“极大beta配合小幅度输入时结果退化为0”的病态区间。</td>
+      <td>必须大于0。建议取值在[2^-10, 2^10]范围内。tanh采用两路实现（与situ_glu/situ_mx_quant算子及标准tanh.h参考同口径）：|gate/beta| &lt; 0.6用9阶多项式（无exp、无相消），≥0.6用sigmoid分解（饱和区）——不存在“极大beta配合小幅度输入时结果退化为0”的病态区间。<br><b>精度说明：</b>形参为double，但算子属性按float32存储，取值以截断到float32后的结果为准。截断后为0（约beta&lt;7e-46，即float32最小次正规数的一半）或溢出为inf（beta&gt;3.4e38）时按参数非法返回161002，不会静默按0处理；NaN同样按参数非法处理。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -169,7 +169,7 @@ aclnnStatus aclnnSituGluGroupQuant(
       <td>linearBeta（double）</td>
       <td>输入</td>
       <td>up支路的软限幅参数。</td>
-      <td>≤0禁用软限幅（up直通），>0启用（up幅度钳位在 ±linearBeta）。建议取值在[2^-10, 2^10]范围内。tanh同beta采用两路实现，无相消精度边界。</td>
+      <td>≤0禁用软限幅（up直通，含负值截断为-inf时仍按禁用处理），>0启用（up幅度钳位在±linearBeta）。建议取值在[2^-10, 2^10]范围内。tanh同beta采用两路实现，无相消精度边界。<br><b>精度说明：</b>同beta，按截断到float32后的值判定；启用时要求截断后仍为有限正值，正值截断后为0（约linearBeta&lt;7e-46）或溢出为inf时返回161002，不会静默退化为“禁用软限幅”；NaN既不属于禁用也不属于启用，按参数非法处理。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -394,7 +394,7 @@ aclnnStatus aclnnSituGluGroupQuant(
 ## 约束说明
 
 - x.shape[-1]必须为正偶数；EPR = x.shape[-1] / 2必须为32的倍数且在[128, 3072]区间内（越界场景对应原算子已知缺陷：EPR &lt; 128时y_scale静默丢失、EPR &gt; 3072时整行拷贝越界踩踏UB、EPR % 32 != 0时尾组垃圾，tiling防呆直接拒收）。
-- beta > 0。linearBeta ≤ 0禁用软限幅（up直通），> 0启用，任意取值合法。
+- beta > 0。linearBeta ≤0禁用软限幅（up直通，含负值截断为-inf），>0启用且要求截断到float32后仍为有限正值；NaN按参数非法处理。
 - axis当前仅支持 -1；quantMode仅支持0；dstType仅支持36（FLOAT8_E4M3FN）；roundModeOptional仅支持 "rint"；groupListType必须显式传1。非法值均被校验拒收。
 - weightOptional存在时元素个数必须等于x展开后的总行数，否则拒收。
 - x支持1-24维（y_scale比x多一维，受框架shape 25维上限约束，x上限为24维），不拒空Tensor（零长维度退化为0行计算）。
