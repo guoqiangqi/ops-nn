@@ -497,7 +497,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建normalizedShape aclIntArray
     norm = aclCreateIntArray(normData.data(), 1);
-    CHECK_RET(norm != nullptr, LOG_PRINT("aclCreate failed.\n"); return ACL_ERROR_FAILURE);
+    CHECK_RET(norm != nullptr, LOG_PRINT("aclCreateIntArray failed.\n"); return ACL_ERROR_FAILURE);
     // 创建mean aclTensor
     ret = CreateAclTensor(meanHostData, meanShape, &meanDeviceAddr, aclDataType::ACL_FLOAT, &mean);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -513,6 +513,7 @@ int main()
     // 创建outputMask aclBoolArray
     bool maskData[3] = {true, true, true};
     mask = aclCreateBoolArray(&(maskData[0]), 3);
+    CHECK_RET(mask != nullptr, LOG_PRINT("aclCreateBoolArray failed.\n"); return ACL_ERROR_FAILURE);
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, xShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
