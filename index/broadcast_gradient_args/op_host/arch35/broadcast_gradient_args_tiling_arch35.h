@@ -23,6 +23,7 @@ namespace optiling {
 struct BroadcastGradientArgsCompileInfo {
     int64_t coreNum = 0;
     int64_t ubSize = 0;
+    int64_t vRegSize = 0;
 };
 
 BEGIN_TILING_DATA_DEF(BroadcastGradientArgsTilingData)
