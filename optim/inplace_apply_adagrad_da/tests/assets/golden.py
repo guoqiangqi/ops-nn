@@ -153,8 +153,8 @@ class InplaceApplyAdagradDASpec:
 
 
 __spec__ = {"inplace_apply_adagrad_da": "InplaceApplyAdagradDASpec",
-    "tf.raw_ops.ApplyAdagradDA": "InplaceApplyAdagrdDATfSpec",
-    "tf.raw_ops.ResourceApplyAdagradDA": "InplaceApplyAdagrdDATfSpec",
+    "tf.raw_ops.ApplyAdagradDA": "InplaceApplyAdagradDATfSpec",
+    "tf.raw_ops.ResourceApplyAdagradDA": "InplaceApplyAdagradDATfSpec",
 }
 
 
@@ -177,7 +177,7 @@ def tf_golden(var, gradient_accumulator, gradient_squared_accumulator, grad, lr,
     return InplaceApplyAdagradDASpec._TFThirdParty()(*args)
 
 
-class InplaceApplyAdagrdDATfSpec:
+class InplaceApplyAdagradDATfSpec:
     golden = staticmethod(tf_golden)
     # TF 无 GPU kernel:第三方经远端执行时由 _TFThirdParty 内部 tf.device("/CPU:0") 强制 CPU
     third_party = {"tf": InplaceApplyAdagradDASpec._TFThirdParty}
