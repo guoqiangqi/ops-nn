@@ -179,6 +179,9 @@ ge::graphStatus Conv3DBackpropFilterV2DLoadTiling::DoOpTiling()
     // SetAttrTiling 只覆盖 stride/pad/dilation/realGroup）；singleCoreCin/Ho/Cout 为
     // DoLibApiTiling 派生量（baseN/hkwk/C0 与 singleCoreK/wo）
     tilingData_.dwTiling.hf32Flag = runInfo_.hf32Flag; // 支持场景恒 1（cube_math_type==3）
+    // PreAllocation 仅 A6 生效：9201/9202 开启，其余（3510 等也能进 DLoad）恒 0 回退 3 参路径；
+    // 参考 ASW 经验（单轮 L1 装载量 ~128KB 且 K 大时后轮 MTE2 抢占 ostd 反伤），保留 host 开关按 case 关闭
+    tilingData_.dwTiling.preAllocFlag = IsSocVersion960() ? 1U : 0U;
     return ge::GRAPH_SUCCESS;
 }
 
