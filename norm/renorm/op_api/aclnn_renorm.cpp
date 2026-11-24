@@ -21,6 +21,7 @@
 #include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 #include "op_api/op_api_def_nn.h"
+#include "op_api/aclnn_util.h"
 #include "opdev/tensor_view_utils.h"
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
@@ -124,10 +125,11 @@ static inline bool CheckNotNull(const aclTensor* self, const aclScalar* p, const
 static inline bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
     // 检查self的数据类型是否在renorm算子的输入支持列表内
-    const std::initializer_list<op::DataType> currentDtypeSupportList = GetCurrentPlatformInfo().GetSocVersion() >=
-                                                                                SocVersion::ASCEND910B ?
-                                                                            ASCEND910B_DTYPE_SUPPORT_LIST :
-                                                                            ASCEND910_DTYPE_SUPPORT_LIST;
+    const auto curNpuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    const std::initializer_list<op::DataType>& currentDtypeSupportList = (curNpuArch == NpuArch::DAV_2201 ||
+                                                                          Ops::NN::AclnnUtil::IsRegbase(curNpuArch)) ?
+                                                                             ASCEND910B_DTYPE_SUPPORT_LIST :
+                                                                             ASCEND910_DTYPE_SUPPORT_LIST;
     if (!CheckDtypeInList(self, "self", currentDtypeSupportList)) {
         return false;
     }
