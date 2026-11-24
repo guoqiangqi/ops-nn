@@ -113,6 +113,7 @@ struct alignas(8) QMMAQArch92TilingData {
 // and the largest (GELU/SiLU) scale repacking region within those regions.
 constexpr uint32_t ARCH92_MAX_TILE_ROWS = 128;
 constexpr uint32_t ARCH92_MAX_CUBE_TILE_COLUMNS = 256;
+constexpr uint32_t DAV9201_SIGMOID_N_ALIGN = 64;
 constexpr uint32_t ARCH92_MAX_TILE_BASE_K = 128;
 constexpr uint32_t ARCH92_EPILOGUE_UB_BYTES = 233 * 1024;
 #pragma pack(pop)

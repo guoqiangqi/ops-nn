@@ -83,7 +83,7 @@ template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
 {
     QuantBaseBlockCalculator calculator(this->inputParams_, this->compileInfo_, GetBatchCoreCnt(),
-                                        activationType_ == QMMAQ::ActivationAlg::SWIGLU);
+                                        GetMinBaseNAlignSize());
     if (!calculator.Compute(BaseBlockMode::DEFAULT)) {
         return false;
     }
@@ -105,13 +105,24 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
 }
 
 template <typename BaseT>
-uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t innerAlignSize) const
+uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetMinBaseNAlignSize() const
 {
     if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        // Scheduler tiles H=N/2; keep each main H tile aligned to a y_scale group.
+        // Each half of the tile starts on a paired yScale group.
         return SWIGLU_BASEN_ALIGN;
     }
-    return this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
+    if (activationType_ == QMMAQ::ActivationAlg::SIGMOID && this->compileInfo_.npuArch == Ops::Base::DAV_9201) {
+        return QMMAQ::DAV9201_SIGMOID_N_ALIGN;
+    }
+    return MX_BASEN_ALIGN;
+}
+
+template <typename BaseT>
+uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t innerAlignSize) const
+{
+    const uint64_t matmulAlign =
+        this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
+    return std::max(matmulAlign, GetMinBaseNAlignSize());
 }
 
 template <typename BaseT>
