@@ -252,10 +252,9 @@ static ge::graphStatus IndexFillTilingFunc(gert::TilingContext* context)
     const bool needsNonTailAxis = dtype == ge::DT_INT64 || dtype == ge::DT_BOOL || dtype == ge::DT_UINT8 ||
                                   dtype == ge::DT_INT8 || dtype == ge::DT_DOUBLE;
     if (needsNonTailAxis && rank > 1 && axis == rank - 1) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), "x", std::to_string(rank).c_str(),
-            "for 1-byte and 8-byte input dtypes with rank greater than 1, the dim to fill must not be the tail "
-            "dimension; use aclnnIndexFill or aclnnInplaceIndexFill for tail-axis filling");
+        OP_LOGE(context->GetNodeName(),
+                "IndexFill requires a non-tail dim for 1-byte and 8-byte inputs with rank greater than 1. "
+                "Use aclnnIndexFill or aclnnInplaceIndexFill for tail-axis filling.");
         return ge::GRAPH_FAILED;
     }
     IndexFillTilingOp tilingOp(context);
