@@ -94,23 +94,22 @@ __aicore__ inline void KernelAdvanceStep<T>::Process()
             seq_lens_ptr.SetValue(index, next_seq_len);
             input_positions_ptr.SetValue(index, next_input_pos);
 
-        int64_t block_index = next_input_pos / block_size; // 第几个q块
-        int64_t block_offset = next_input_pos % block_size;
-        // 行内列校验（0 ≤ block_index < stride，q 由 GM 数据驱动、host 侧无法校验）：
-        // 契约要求 max(seqLens)/blockSize < blockTablesStride；契约外（负值/越列/跨行
-        // 平坦下标）防御性写 0——块号与余数同时屏蔽（与 V2 qMask 掩码语义一致，兑现
-        // "越界防御性写 0"公开契约），行内蕴含平坦下标落在张量内、不发生 GM 越界读
-        const bool inRow = block_index >= 0 && block_index < block_tables_stride;
-        int64_t slot_num = 0;
-        if (inRow) {
-            const int64_t physical_block = block_tables_ptr.GetValue(block_tables_stride * index + block_index);
-            slot_num = physical_block * block_size + block_offset;
-        }
-        // Update slot_mapping
-        slot_mapping_ptr.SetValue(index, slot_num);
+            int64_t block_index = next_input_pos / block_size; // 第几个q块
+            int64_t block_offset = next_input_pos % block_size;
+            // 行内列校验（0 ≤ block_index < stride，q 由 GM 数据驱动、host 侧无法校验）：
+            // 契约要求 max(seqLens)/blockSize < blockTablesStride；契约外（负值/越列/跨行
+            // 平坦下标）防御性写 0——块号与余数同时屏蔽（与 V2 qMask 掩码语义一致，兑现
+            // "越界防御性写 0"公开契约），行内蕴含平坦下标落在张量内、不发生 GM 越界读
+            const bool inRow = block_index >= 0 && block_index < block_tables_stride;
+            int64_t slot_num = 0;
+            if (inRow) {
+                const int64_t physical_block = block_tables_ptr.GetValue(block_tables_stride * index + block_index);
+                slot_num = physical_block * block_size + block_offset;
+            }
+            // Update slot_mapping
+            slot_mapping_ptr.SetValue(index, slot_num);
         }
     }
-
 }
 } // namespace AdvanceStepNs
 #endif // ADVANCE_STEP_H
