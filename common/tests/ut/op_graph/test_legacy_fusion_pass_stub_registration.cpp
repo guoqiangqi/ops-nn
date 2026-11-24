@@ -239,13 +239,12 @@ TEST_P(LegacyFusionPassStubGateTest, VersionGateScenarios)
     const std::string version = std::to_string(param.first);
     const std::string expect = std::to_string(param.second);
 
-    setenv("LEGACY_STUB_UT_GE_VER", version.c_str(), 1);
-    unsetenv("LEGACY_STUB_UT_QUERY_FAIL");
-    setenv("LEGACY_STUB_UT_EXPECT_COUNT", expect.c_str(), 1);
-
     const pid_t pid = fork();
     ASSERT_GE(pid, 0);
     if (pid == 0) {
+        setenv("LEGACY_STUB_UT_GE_VER", version.c_str(), 1);
+        unsetenv("LEGACY_STUB_UT_QUERY_FAIL");
+        setenv("LEGACY_STUB_UT_EXPECT_COUNT", expect.c_str(), 1);
         const int fd = open("/dev/null", O_WRONLY);
         if (fd >= 0) {
             (void)dup2(fd, STDOUT_FILENO);
@@ -272,12 +271,11 @@ INSTANTIATE_TEST_SUITE_P(VersionGates, LegacyFusionPassStubGateTest,
 // 查询失败（弱符号返回错误码）场景：与版本不足同语义，全部不登记
 TEST(LegacyFusionPassStubGateTest, QueryFailRegistersNothing)
 {
-    setenv("LEGACY_STUB_UT_QUERY_FAIL", "1", 1);
-    setenv("LEGACY_STUB_UT_EXPECT_COUNT", "0", 1);
-
     const pid_t pid = fork();
     ASSERT_GE(pid, 0);
     if (pid == 0) {
+        setenv("LEGACY_STUB_UT_QUERY_FAIL", "1", 1);
+        setenv("LEGACY_STUB_UT_EXPECT_COUNT", "0", 1);
         const int fd = open("/dev/null", O_WRONLY);
         if (fd >= 0) {
             (void)dup2(fd, STDOUT_FILENO);
@@ -291,7 +289,6 @@ TEST(LegacyFusionPassStubGateTest, QueryFailRegistersNothing)
     ASSERT_EQ(waitpid(pid, &status, 0), pid);
     ASSERT_TRUE(WIFEXITED(status));
     EXPECT_EQ(WEXITSTATUS(status), 0) << "查询失败场景应不登记";
-    unsetenv("LEGACY_STUB_UT_QUERY_FAIL");
 }
 
 } // namespace
