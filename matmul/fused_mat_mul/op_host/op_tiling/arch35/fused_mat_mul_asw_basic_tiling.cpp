@@ -239,27 +239,6 @@ void FusedMatMulAswBasicApiTiling::UpdateBFullLoadDepth()
     runInfo_.singleCoreN = args_.nValue;
 }
 
-ge::graphStatus FusedMatMulAswBasicApiTiling::DoVectorOpTiling(const std::string& opType)
-{
-    OP_TILING_CHECK(MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS,
-                    CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul"),
-                    return ge::GRAPH_FAILED);
-    const bool isGelu = IsGeluOpType(opType);
-    const bool isSingleAiv = MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_) == NUM_ONE;
-    if (!isSingleAiv) {
-        if (isGelu && IsSmallNShape(args_, opType)) {
-            AdjustSmallNTiling(opType);
-        }
-        UpdateAswDepth();
-    }
-    fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
-    l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
-    if (!isGelu) {
-        l0C2Out_ = isSingleAiv ? MatMulV3L0C2Out::ND_FIXPIPE_1_1 : MatMulV3L0C2Out::ND_FIXPIPE_1_2;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
 {
     auto attrs = context_->GetAttrs();
@@ -273,8 +252,31 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
         runInfo_.splitKBase = args_.kValue;
         return status;
     }
-    if (IsGeluOpType(opType) || opType == "sigmoid") {
-        return DoVectorOpTiling(opType);
+    if (IsGeluOpType(opType)) {
+        OP_TILING_CHECK(MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS,
+                        CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul"),
+                        return ge::GRAPH_FAILED);
+        if (MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_) != NUM_ONE) {
+            if (IsSmallNShape(args_, opType)) {
+                AdjustSmallNTiling(opType);
+            }
+            UpdateAswDepth();
+        }
+        fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
+        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+        return ge::GRAPH_SUCCESS;
+    }
+    if (opType == "sigmoid") {
+        OP_TILING_CHECK(MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS,
+                        CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed for FusedMatMul sigmoid"),
+                        return ge::GRAPH_FAILED);
+        const bool isSingleAiv = MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_) == NUM_ONE;
+        if (!isSingleAiv) {
+            UpdateAswDepth();
+        }
+        fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
+        l0C2Out_ = isSingleAiv ? MatMulV3L0C2Out::ND_FIXPIPE_1_1 : MatMulV3L0C2Out::ND_FIXPIPE_1_2;
+        return ge::GRAPH_SUCCESS;
     }
     // 16cast32等支持基础API全载模板
     ge::graphStatus status = MatMulV3BasicAswtTiling::DoOpTiling();

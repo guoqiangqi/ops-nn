@@ -38,7 +38,6 @@ protected:
     bool CheckBatch() const;
 
 private:
-    ge::graphStatus DoVectorOpTiling(const std::string& opType);
     void AdjustSmallNTiling(std::string opType);
     void UpdateSmallNTailInfo(uint64_t tailCnt);
     void UpdateAswDepth();
