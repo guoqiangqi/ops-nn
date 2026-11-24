@@ -310,8 +310,8 @@ __aicore__ inline void BNInferGradKernel<T, RANK>::Process()
             // ⑦ balanced 有限时取 balanced（grads*scale 不溢出，且避免 scale/sqrt 下溢），
             //    否则取 original（Inf/NaN 与有限值比较均为 false）
             AscendC::Abs(buf_[UB3].Get<float>(), buf_[UB0].Get<float>(), count);
-            AscendC::CompareScalar(buf_[UB4].Get<uint8_t>(), buf_[UB3].Get<float>(), kFloatMax,
-                                   AscendC::CMPMODE::LE, count);
+            AscendC::CompareScalar(buf_[UB4].Get<uint8_t>(), buf_[UB3].Get<float>(), kFloatMax, AscendC::CMPMODE::LE,
+                                   count);
             AscendC::Select(buf_[UB3].Get<float>(), buf_[UB4].Get<uint8_t>(), buf_[UB0].Get<float>(),
                             buf_[UB1].Get<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
 
@@ -349,8 +349,8 @@ __aicore__ inline void BNInferGradKernel<T, RANK>::Process()
             AscendC::Div(buf_[UB3].Get<float>(), buf_[UB1].Get<float>(), buf_[UB4].Get<float>(), count);
             // ⑧ balanced 有限时取 balanced（grads*scale 不溢出，且避免 scale/sqrt 下溢），否则取 original
             AscendC::Abs(buf_[UB0].Get<float>(), buf_[UB3].Get<float>(), count);
-            AscendC::CompareScalar(buf_[UB1].Get<uint8_t>(), buf_[UB0].Get<float>(), kFloatMax,
-                                   AscendC::CMPMODE::LE, count);
+            AscendC::CompareScalar(buf_[UB1].Get<uint8_t>(), buf_[UB0].Get<float>(), kFloatMax, AscendC::CMPMODE::LE,
+                                   count);
             AscendC::Select(buf_[UB0].Get<float>(), buf_[UB1].Get<uint8_t>(), buf_[UB3].Get<float>(),
                             buf_[UB2].Get<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
 
