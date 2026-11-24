@@ -14,6 +14,8 @@
 #include <cstddef>
 
 namespace ScatterElementsV2LowMemory {
+constexpr uint32_t CACHE_OP_X_LOCAL_LENGTH = 40000;
+
 // API and tiling use different SocVersion enum types. Keep the supported
 // platforms identical at both gates of the shared arch22 implementation.
 template <typename SocVersion>

@@ -85,7 +85,7 @@ const size_t NO_TRANSPOSE_TASKS_MIN = 768;
 const uint32_t ALIGN_SIZE = 32;
 const uint32_t TILE_SIZE = 5;
 const uint32_t AGG_INDICES_NUM = 1024;
-const uint32_t CACHE_OP_X_LOCAL_LENGTH = 40000;
+using ScatterElementsV2LowMemory::CACHE_OP_X_LOCAL_LENGTH;
 const uint32_t CACHE_OP_X_LOCAL_LENGTH_REDUCE = 20480;
 const uint32_t CACHE_OP_INDICES_LOCAL_LENGTH = 2048;
 const uint32_t CACHE_OP_ALL_UB_SIZE = 16384 * 3 * SIZE_OF_FP32;
