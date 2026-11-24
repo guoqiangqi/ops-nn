@@ -124,6 +124,9 @@ protected:
     // 5、计算TilingKey
     uint64_t GetTilingKey() const override;
 
+    // 非切分路径是否需要修正 B1 的 W 窗口（!isSplitWo_ && b1NaturalW != wo），供 tilingData 下发
+    bool NeedWWindow() const;
+
     // 6、计算Workspace 大小
     ge::graphStatus GetWorkspaceSize() override;
 

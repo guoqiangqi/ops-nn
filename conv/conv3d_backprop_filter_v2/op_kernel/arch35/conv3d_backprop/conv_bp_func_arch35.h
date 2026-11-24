@@ -61,9 +61,6 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
     if ASCEND_IS_AIV {
         return;
     }
-
-    self->ctx.b1WWindow_ = self->ctx.isSplitWo_ || (self->ctx.needWWindow_ && self->ctx.curSingleCoreDk_ == 1);
-
     LocalTensor<typename Intf::SrcT> l0a;
     LocalTensor<typename Intf::SrcT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
@@ -196,6 +193,9 @@ struct SetSingleShape {
         InitStepMParams<Intf>(self);
         self->SetSingleShapeK(singleShapeK);
         InitStepNParams<Intf>(self);
+        // 只依赖 kernel 级常量与本次 single shape 的 curSingleCoreDk_，在此算一次，避免每次 Compute 重复判断
+        self->ctx.b1WWindow_ = self->ctx.isSplitWo_ ||
+                               (self->ctx.tiling_->needWWindow != 0 && self->ctx.curSingleCoreDk_ == 1);
         // 每次iterall之前都需将如下变量初始化赋值一次，否则会出现尾块精度问题
         self->ctx.head_ = 0;
         self->ctx.tail_ = 0;
