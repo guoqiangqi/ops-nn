@@ -94,6 +94,7 @@ cann_ops_nn.situ_glu_group_quant(
 - `weight`元素个数必须等于`x`展开后的总行数（防呆拒收）。
 - `beta`必须大于0；`linear_beta`任意取值合法（≤0禁用软限幅，>0启用）；`axis`/`quant_mode`/`dst_type`/`round_mode`/`group_list_type`当前仅支持默认合法值，非法值防呆拒收。**注意：`group_list_type`默认值为0（预留模式），按默认签名调用（即使不传`group_index`）也会被拒收，必须显式传`group_list_type=1`。**
 - 分组语义下padding行不写出，其内容为分配器残留，调用方不应读取。
+- 本算子同时支持Ascend 950与Ascend 350（两者共用arch35实现，支持情况相同）。
 
 ## 确定性计算
 
