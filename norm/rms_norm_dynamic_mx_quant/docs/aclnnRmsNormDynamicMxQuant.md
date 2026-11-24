@@ -76,7 +76,7 @@
 
     - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
     - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
-    - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$
+    - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$
 
 ## 函数原型
 
@@ -226,7 +226,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
     <tr>
       <td>mxscaleOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示每个分组对应的量化尺度，对应公式中的mxscale和Sb。</td>
+      <td>表示每个分组对应的量化尺度，在场景 1 中对应 mxscale，在场景 2 中对应块缩放因子 S<sub>ue8m0</sub><sup>b</sup>。</td>
       <td><ul><li>支持空Tensor。</li><li>沿x的尾轴每32个元素对应一个量化尺度，尺度数量向上取整后补齐为偶数，补齐位置填0。</li><li>shape为x.shape[:-1] + (ceil(ceil(x.shape[-1] / 32) / 2), 2)。</li><li>具体计算过程见约束说明。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
@@ -611,7 +611,9 @@ int main() {
 
   double epsilon = 1e-6;
   char roundMode[] = "rint";
-  bool outputRstd = true;  // 设置为true，输出有效的rstdOut
+  constexpr int64_t ocpScaleAlg = 0;
+  constexpr auto dstType = aclDataType::ACL_FLOAT8_E4M3FN;
+  bool outputRstd = true;
 
   // 创建x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
@@ -621,7 +623,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, releaseResources(); return ret);
 
   // 创建y aclTensor (FLOAT8_E4M3FN)
-  ret = CreateAclTensor(yHostData, xShape, &yDeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &y);
+  ret = CreateAclTensor(yHostData, xShape, &yDeviceAddr, dstType, &y);
   CHECK_RET(ret == ACL_SUCCESS, releaseResources(); return ret);
   // 创建mxscale aclTensor (FLOAT8_E8M0)
   ret = CreateAclTensor(mxscaleHostData, mxscaleShape, &mxscaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &mxscale);
@@ -635,7 +637,7 @@ int main() {
   aclOpExecutor* executor = nullptr;
   // 调用aclnnRmsNormDynamicMxQuant第一段接口
   ret = aclnnRmsNormDynamicMxQuantGetWorkspaceSize(
-      x, gamma, nullptr, epsilon, 0, roundMode, 36, outputRstd, y, mxscale, rstd, &workspaceSize, &executor);
+      x, gamma, nullptr, epsilon, ocpScaleAlg, roundMode, dstType, outputRstd, y, mxscale, rstd, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS,
       LOG_PRINT("aclnnRmsNormDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret); releaseResources(); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存

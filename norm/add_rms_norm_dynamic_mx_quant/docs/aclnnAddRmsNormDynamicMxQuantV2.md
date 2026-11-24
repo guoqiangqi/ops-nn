@@ -184,7 +184,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
     <tr>
       <td>beta（const aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的偏置项。对应公式中的beta。</td>
+      <td>表示标准化过程中的偏置项，对应公式中的 beta。传入空指针时不加偏置。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>如果提供，shape和数据类型需要与gamma保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
@@ -640,8 +640,6 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnAddRmsNormDynamicMxQuantV2第一段接口
-    // beta传入nullptr表示不使用偏置；x3Optional传入非空指针启用V2的 x = (x3Optional+x1)+x2 路径
-    // roundMode传入"rint"（FP8输出仅支持"rint"）；rstdOut传nullptr（outputRstd=false时可不传）
     ret = aclnnAddRmsNormDynamicMxQuantV2GetWorkspaceSize(
         x1, x2, gamma, nullptr, x3Optional, epsilon, 0, const_cast<char*>("rint"), 36, false, y, x, mxscale, nullptr, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
