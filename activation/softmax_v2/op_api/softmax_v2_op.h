@@ -14,7 +14,7 @@
 #include "opdev/fast_vector.h"
 namespace l0op {
 
-const aclTensor* SoftmaxV2(const aclTensor* self, int64_t dim, aclOpExecutor* executor);
+const aclTensor* SoftmaxV2(const aclTensor* self, int64_t dim, const aclTensor* out, aclOpExecutor* executor);
 
 }
 #endif // OP_API_OP_API_INC_LEVEL0_OP_SOFTMAX_OP_H_
