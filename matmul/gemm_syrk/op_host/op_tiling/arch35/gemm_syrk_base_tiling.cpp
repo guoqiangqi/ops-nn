@@ -130,13 +130,22 @@ uint64_t SearchBestBlock(uint64_t mValue, uint64_t kValue, uint64_t batchCnt, ui
 }
 } // namespace
 
+// Arch3510 (AIC:AIV = 1:2) and Arch9201/9202 (AIC:AIV = 1:1) share the SYRK_BASE tiling template.
 MM_REGISTER_TILING_TEMPLATE(GemmSyrk, GemmSyrkBaseTiling, DAV_3510, SYRK_BASE);
+MM_REGISTER_TILING_TEMPLATE(GemmSyrk, GemmSyrkBaseTiling, DAV_9201, SYRK_BASE);
+MM_REGISTER_TILING_TEMPLATE(GemmSyrk, GemmSyrkBaseTiling, DAV_9202, SYRK_BASE);
 
 bool GemmSyrkBaseTiling::IsCapable()
 {
+    // The CV pairing is queried from the runtime arch (no compile-time macro):
+    // Arch3510 requires AIC:AIV = 1:2, Arch9201/9202 require AIC:AIV = 1:1.
     // Capability probe: report nothing here. The facade reports a single
     // execution error when no registered strategy is capable.
-    return compileInfo_.aicNum != 0UL && compileInfo_.aivNum == compileInfo_.aicNum * NUM_TWO;
+    const uint64_t aivPerAic = (compileInfo_.npuArch == NpuArch::DAV_9201 ||
+                                compileInfo_.npuArch == NpuArch::DAV_9202) ?
+                                   1UL :
+                                   NUM_TWO;
+    return compileInfo_.aicNum != 0UL && compileInfo_.aivNum == compileInfo_.aicNum * aivPerAic;
 }
 
 ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
@@ -159,14 +168,40 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     // Symmetric square caps from the hardware budgets and the ASW basic runInfo.
     const uint64_t mAlign = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     const uint64_t nAlign = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
-    const uint64_t l0cBlockMax = SyrkFloorSqrt16(compileInfo_.l0CSize / NUM_TWO / sizeof(float));
+    // L0C accumulator slot budget: the syrk kernel runs a single L0C slot and
+    // is the sole L0C user in-kernel. Arch3510 keeps the conservative
+    // half-slot budget of the Blaze slot space (validated baseline, block
+    // <= 176); Arch9201/9202 budget the FULL L0C like the single-buffer
+    // (dbL0C == 1) path of the generic matmul domain, so the single-lane
+    // dual-image UB feasibility cap below becomes the binding constraint
+    // (block <= 192 for fp16/bf16, 176 for fp32 on the 384KB UB).
+    const uint64_t l0cBudget = (compileInfo_.npuArch == NpuArch::DAV_9201 ||
+                                compileInfo_.npuArch == NpuArch::DAV_9202) ?
+                                   compileInfo_.l0CSize :
+                                   compileInfo_.l0CSize / NUM_TWO;
+    const uint64_t l0cBlockMax = SyrkFloorSqrt16(l0cBudget / sizeof(float));
     const uint64_t kL1 = std::max<uint64_t>(runInfo_.baseK * runInfo_.stepKa, BASIC_BLOCK_SIZE_16);
     uint64_t l1BlockMax = compileInfo_.l1Size / DB_SIZE / (NUM_TWO * args_.aDtypeSize * kL1);
     l1BlockMax = (l1BlockMax / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
     uint64_t l0BlockMax = compileInfo_.l0ASize / NUM_TWO / args_.aDtypeSize / runInfo_.baseK;
     l0BlockMax = (l0BlockMax / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
+    // UB feasibility per CV pairing (runtime arch, no compile-time macro): an
+    // AIV lane hosts ONE fp32 accumulator image on the 1:2 pairing of
+    // Arch3510, BOTH images on the single lane of Arch9201/9202, plus a
+    // one-tile x3 staging floor. This is the BINDING constraint on
+    // Arch9201/9202 (192 for fp16/bf16, 176 for fp32 on the 384KB UB, which
+    // the dual-image single-lane design consumes by intent); on Arch3510 the
+    // half-slot L0C cap (176) binds first. It also guards a future L0C
+    // growth without matching UB growth from producing a block the kernel
+    // cannot host.
+    const uint64_t imagesPerLane = (compileInfo_.npuArch == NpuArch::DAV_9201 ||
+                                    compileInfo_.npuArch == NpuArch::DAV_9202) ?
+                                       NUM_TWO :
+                                       1UL;
+    const uint64_t ubBlockMax = SyrkFloorSqrt16(compileInfo_.ubSize /
+                                                (imagesPerLane * sizeof(float) + args_.aDtypeSize));
 
-    const uint64_t hardCap = std::min({mAlign, nAlign, l0cBlockMax, l1BlockMax, l0BlockMax});
+    const uint64_t hardCap = std::min({mAlign, nAlign, l0cBlockMax, l1BlockMax, l0BlockMax, ubBlockMax});
     const uint64_t coreBudget = std::min<uint64_t>(runInfo_.usedCoreNum, compileInfo_.aicNum);
     const uint64_t kL1Max = runInfo_.baseK *
                             std::min<uint64_t>({runInfo_.stepKa, runInfo_.stepKb, SYRK_MAX_K_L1_STAGES});
@@ -176,9 +211,9 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     const uint64_t syrkBase = SearchBestBlock(args_.mValue, args_.kValue, batchCnt, hardCap, coreBudget, kIters);
     OP_LOGI("GemmSyrk",
             "syrk clamp inputs: baseM=%lu baseN=%lu stepM=%lu stepN=%lu baseK=%lu kL1=%lu l0cBlockMax=%lu "
-            "l1BlockMax=%lu l0BlockMax=%lu coreBudget=%lu kIters=%lu -> baseBlock=%lu",
+            "l1BlockMax=%lu l0BlockMax=%lu ubBlockMax=%lu coreBudget=%lu kIters=%lu -> baseBlock=%lu",
             runInfo_.baseM, runInfo_.baseN, runInfo_.stepM, runInfo_.stepN, runInfo_.baseK, kL1, l0cBlockMax,
-            l1BlockMax, l0BlockMax, coreBudget, kIters, syrkBase);
+            l1BlockMax, l0BlockMax, ubBlockMax, coreBudget, kIters, syrkBase);
     runInfo_.baseM = syrkBase;
     runInfo_.baseN = syrkBase;
     return ge::GRAPH_SUCCESS;

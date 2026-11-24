@@ -10,7 +10,9 @@
 
 /*!
  * \file gemm_syrk.cpp
- * \brief GemmSyrk kernel entry (DAV_3510 / Ascend 950 & 350, Blaze MIX 1 AIC : 2 AIV).
+ * \brief GemmSyrk kernel entry (DAV_3510 / Ascend 950 & 350 and DAV_9201 /
+ * Ascend 960DT; Blaze MIX CV pairing 1 AIC : 2 AIV on Arch3510, 1 AIC : 1
+ * AIV on Arch9201/9202).
  *
  * TPL_TRANS selects the storage layout of a: false keeps the row-major
  * (..., m, k) ND view, true binds the transposed (..., k, m) storage through

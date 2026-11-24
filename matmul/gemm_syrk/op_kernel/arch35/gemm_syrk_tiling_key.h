@@ -11,10 +11,11 @@
 /* !
  * \file gemm_syrk_tiling_key.h
  * \brief GemmSyrk kernel template argument table. GemmSyrk has a single kernel
- * path (Blaze FmmWithScaleAdd syrk, MIX 1 AIC : 2 AIV), so the table carries
- * the kernel type selector, the transpose_x layout bit (a stored (..., k, m)
- * computes C = alpha * (a^T @ a) + beta * C via the DNExt GM view) and the
- * tiling struct binding.
+ * path (Blaze FmmWithScaleAdd syrk, MIX CV pairing: 1 AIC : 2 AIV on
+ * Arch3510, 1 AIC : 1 AIV on Arch9201/9202), so the table carries the kernel
+ * type selector, the transpose_x layout bit (a stored (..., k, m) computes
+ * C = alpha * (a^T @ a) + beta * C via the DNExt GM view) and the tiling
+ * struct binding.
  */
 
 #pragma once
@@ -33,7 +34,13 @@ ASCENDC_TPL_ARGS_DECL(GemmSyrk, // 算子OpType
 
 // 模板参数组合
 // 用于调用GET_TPL_TILING_KEY获取TilingKey时，接口内部校验TilingKey是否合法
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
-                                     ASCENDC_TPL_UINT_SEL(KERNEL_TYPE, ASCENDC_TPL_UI_LIST, SYRK_KERNEL_BASIC),
-                                     ASCENDC_TPL_BOOL_SEL(TRANS, SYRK_TRANS_FALSE, SYRK_TRANS_TRUE),
-                                     ASCENDC_TPL_TILING_STRUCT_SEL(GemmSyrkTilingData)));
+// 内核任务类型: Arch3510 为 MIX AIC:AIV=1:2; Arch9201/9202 为 MIX AIC:AIV=1:1（模板编译期选择，需按arch区分）
+ASCENDC_TPL_SEL(
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+#else
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
+#endif
+                         ASCENDC_TPL_UINT_SEL(KERNEL_TYPE, ASCENDC_TPL_UI_LIST, SYRK_KERNEL_BASIC),
+                         ASCENDC_TPL_BOOL_SEL(TRANS, SYRK_TRANS_FALSE, SYRK_TRANS_TRUE),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(GemmSyrkTilingData)));

@@ -7,6 +7,7 @@ English | [简体中文](./README.md)
 | Product | Support |
 | ---- | :----:|
 | Ascend 950PR&950DT products | √ |
+| Ascend 960DT&960PR products | √ |
 | Atlas A3 products | × |
 | Atlas A2 products | × |
 | Atlas 200I/500 A2 inference products | × |
@@ -28,14 +29,16 @@ English | [简体中文](./README.md)
 - When the transpose_x attribute is true, A is stored in the transposed (…, k, m) layout (the OP_T
   semantics of cublas syrk), and the operator computes C = α × (A<sup>T</sup> @ A) + β × C.
 
-- Implementation principle (based on the Blaze framework, MIX 1 AIC : 2 AIV):
+- Implementation principle (based on the Blaze framework, MIX cooperation; DAV_3510 pairs 1 AIC : 2 AIV,
+  DAV_9201/9202 pair 1 AIC : 1 AIV where the single AIV consumes both (i,j)/(j,i) fixpipe images in sequence):
   - Single data movement: uses the fractal duality NZ(X)(m,k) ≡ ZN(X<sup>T</sup>)(k,m) (byte-level equality);
     each A row block requires only one GM→L1 movement per k-chunk, and the same L1 copy feeds
     both cube inputs L0A and L0B at the same time, so the total movement volume is half of
     that of a general matrix multiplication combination;
   - Halved computation: only traverses the compact upper triangular slots (`BlockSchedulerSyrkTriangular`); each slot produces
-    C[i,j] with a single Mmad chain; AIV sub0 writes out (i,j) with the nz2nd fixpipe, and AIV sub1 writes out
-    the mirrored (j,i) with the nz2dn fixpipe (hardware transpose); there is no GM readback and no software transpose,
+    C[i,j] with a single Mmad chain; the nz2nd fixpipe writes out (i,j) and the nz2dn fixpipe (hardware transpose)
+    writes out the mirrored (j,i) (consumed by AIV sub0/sub1 on DAV_3510, both by sub0 on DAV_9201/9202);
+    there is no GM readback and no software transpose,
     and the cube computation volume is about half of that of a general matrix multiplication;
   - Special path: when k = 0 or α = 0, the aclnn layer routes the computation to element-wise C = β × C (`l0op::Muls`) and does not start the matmul kernel;
     when m or batch is 0, the operator directly returns success (no-op for empty tensors).
@@ -55,7 +58,9 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- Only the DAV_3510 (Ascend 950PR/Ascend 950DT) platform is supported, and `aivNum == aicNum * 2` (MIX 1:2) is required.
+- Only the DAV_3510 (Ascend 950PR/Ascend 950DT, `aivNum == aicNum * 2`, MIX 1:2) and
+  DAV_9201/9202 (Ascend 960DT/960PR, `aivNum == aicNum`, MIX 1:1) platforms are supported; the
+  core-pairing constraint is validated by the tiling layer against the runtime arch.
 - The data types of a and c must be the same (FLOAT16, BFLOAT16 or FLOAT), and only the ND format is supported.
   FLOAT inputs can use `cubeMathType=1/3` (HF32) or `2` (FP16), and do not support `0`;
   FLOAT16/BFLOAT16 inputs should use `cubeMathType=0`.
@@ -118,7 +123,7 @@ gemm_syrk/
 │       │                                  # (IsCapable + DoOpTiling: BMM ASW basic computation + syrk clamping)
 │       ├── compile_info / tiling_key
 │       └── gemm_syrk_tiling_registry.cpp  # tiling entry registration (950 dispatch + TilingParse)
-├── op_kernel/arch35/                     # Blaze kernel (MIX 1:2)
+├── op_kernel/arch35/                     # Blaze kernel (MIX CV pairing: 3510 1:2 / 9201 1:1)
 ├── examples/arch35/                      # aclnn invocation example
 └── tests/                                # UT/ST
 ```

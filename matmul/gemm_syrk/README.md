@@ -5,6 +5,7 @@
 | 产品 | 是否支持 |
 | ---- | :----:|
 | Ascend 950PR&950DT系列产品 | √ |
+| Ascend 960DT&960PR系列产品 | √ |
 | Atlas A3系列产品 | × |
 | Atlas A2系列产品 | × |
 | Atlas 200I/500 A2推理产品 | × |
@@ -25,14 +26,15 @@
 - transpose_x 属性为 true 时，A 以转置的 (…, k, m) 布局存储（cublas syrk
   的 OP_T 语义），计算 C = α × (A<sup>T</sup> @ A) + β × C。
 
-- 实现原理（基于 Blaze 框架，MIX 1 AIC : 2 AIV）：
+- 实现原理（基于 Blaze 框架，MIX 协作；DAV_3510 为 1 AIC : 2 AIV，DAV_9201/9202 为 1 AIC : 1 AIV，
+  后者由单 AIV 依次消费 (i,j)/(j,i) 两个 fixpipe 镜像）：
   - 单次搬运：利用分形对偶性 NZ(X)(m,k) ≡ ZN(X<sup>T</sup>)(k,m)（字节级相等），
     每个 A 行块每 k-chunk 仅一次 GM→L1 搬运，同一份 L1 镜像同时供给 L0A 与 L0B
     两个 cube 输入，总搬运量为通用矩阵乘组合的一半；
   - 计算减半：仅遍历紧凑上三角槽位（`BlockSchedulerSyrkTriangular`），每槽位单条
-    Mmad 链产出 C[i,j]，AIV sub0 以 nz2nd fixpipe 写出 (i,j)、AIV sub1 以
-    nz2dn fixpipe（硬件转置）写出镜像 (j,i)，无 GM 回读、无软件转置，
-    cube 计算量约为通用矩阵乘的一半；
+    Mmad 链产出 C[i,j]，nz2nd fixpipe 写出 (i,j)、nz2dn fixpipe（硬件转置）写出
+    镜像 (j,i)（DAV_3510 上分别由 AIV sub0/sub1 消费，DAV_9201/9202 上共用 sub0），
+    无 GM 回读、无软件转置，cube 计算量约为通用矩阵乘的一半；
   - HF32/FP16：FP32 输入可通过 `cubeMathType=1/3` 以 HF32（TF32 尾数）cube 模式运行，
     累加器与输出仍为 FP32；也可通过 `cubeMathType=2` 转为 FP16 计算后再转回 FP32 输出；
   - 特殊路径：k = 0 或 α = 0 时由 aclnn 层路由为逐元素C = β × C（`l0op::Muls`），不启动 matmul kernel；
@@ -53,7 +55,9 @@
 
 ## 约束说明
 
-- 仅支持 DAV_3510（Ascend 950PR/Ascend 950DT）平台，要求 `aivNum == aicNum * 2`（MIX 1:2）。
+- 仅支持 DAV_3510（Ascend 950PR/Ascend 950DT，要求 `aivNum == aicNum * 2`，MIX 1:2）与
+  DAV_9201/9202（Ascend 960DT/960PR，要求 `aivNum == aicNum`，MIX 1:1）平台，二者的核配比约束由
+  tiling 侧按运行时架构动态校验。
 - a 与 c 数据类型必须一致（FLOAT16、BFLOAT16 或 FLOAT），格式仅支持 ND；FLOAT 输入以
   HF32（TF32 尾数）或 FP16 精度运行，aclnn 接口可传 `cubeMathType=1/3`（HF32）或 `2`（FP16），
   不支持 `0`；FLOAT16/BFLOAT16 输入建议传 `cubeMathType=0`。
@@ -115,7 +119,7 @@ gemm_syrk/
 │       │                                  # （IsCapable + DoOpTiling：BMM ASW basic 计算 + syrk 钳制）
 │       ├── compile_info / tiling_key
 │       └── gemm_syrk_tiling_registry.cpp  # tiling 入口注册（950 分发 + TilingParse）
-├── op_kernel/arch35/                     # Blaze kernel（MIX 1:2）
+├── op_kernel/arch35/                     # Blaze kernel（MIX 协作：3510 1:2 / 9201 1:1）
 ├── examples/arch35/                      # aclnn 调用示例
 └── tests/                                # UT/ST
 ```

@@ -22,8 +22,11 @@ namespace gemm_syrk {
 namespace strategy {
 constexpr int32_t SYRK_BASE = 0;
 
+// Arch3510 (AIC:AIV = 1:2) and Arch9201/9202 (AIC:AIV = 1:1) share the SYRK_BASE strategy.
 const static std::map<NpuArch, std::vector<int32_t>> GemmSyrkPrioritiesMap = {
     {NpuArch::DAV_3510, {strategy::SYRK_BASE}},
+    {NpuArch::DAV_9201, {strategy::SYRK_BASE}},
+    {NpuArch::DAV_9202, {strategy::SYRK_BASE}},
 };
 
 inline std::vector<int32_t> GetGemmSyrkPriorities(NpuArch npuArch)
