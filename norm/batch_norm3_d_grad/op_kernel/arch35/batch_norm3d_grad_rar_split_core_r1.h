@@ -64,7 +64,7 @@ public:
         xGm_.SetGlobalBuffer((__gm__ DY_DTYPE*)(x) + dyOffset);
         dxGm_.SetGlobalBuffer((__gm__ DY_DTYPE*)(dx) + dyOffset);
 
-        hRecipVal_ = 1.0f / (float)(tilingData_->r1Dim * tilingData_->r0Dim);
+        countF_ = static_cast<float>(tilingData_->r1Dim * tilingData_->r0Dim);
     }
 
     __aicore__ inline void Stage0InitBuffer()
@@ -90,9 +90,9 @@ public:
         pipe_->InitBuffer(dbetaTmpOutQue_, BUFFER_NUM, meanSize);
         pipe_->InitBuffer(dgammaTmpOutQue_, BUFFER_NUM, meanSize);
 
-        // 核内reducesum结果block对齐存储
-        pipe_->InitBuffer(dbetaCacheBuffer_, meanSize * tilingData_->binAddCacheBufferCount);
-        pipe_->InitBuffer(dgammaCacheBuffer_, meanSize * tilingData_->binAddCacheBufferCount);
+        // 核内reducesum结果使用 (hi,lo) 两槽位做精确补偿累加
+        pipe_->InitBuffer(dbetaCacheBuffer_, meanSize * CONST_TWO);
+        pipe_->InitBuffer(dgammaCacheBuffer_, meanSize * CONST_TWO);
     }
 
     __aicore__ inline void Stage1InitBuffer()
@@ -178,6 +178,10 @@ public:
 
         dbetaMainTmpTensor_ = dbetaTmpOutQue_.template AllocTensor<float>();
         dgammaMainTmpTensor_ = dgammaTmpOutQue_.template AllocTensor<float>();
+        dbetaCacheTensor_ = dbetaCacheTensor;
+        dgammaCacheTensor_ = dgammaCacheTensor;
+        InitAccumulator(dbetaCacheTensor_, tilingData_->aInnerAlignedStg0);
+        InitAccumulator(dgammaCacheTensor_, tilingData_->aInnerAlignedStg0);
 
         int64_t r1OuterInCore = tilingData_->r1InnerOuterStg0;
         int64_t r1InerIncore = tilingData_->r1InnerInnerStg0;
@@ -229,26 +233,22 @@ public:
                 ProcessFoldBlock(meanLocal, rstdLocal, curAInnerLen, curR1LenFold, curR0LenFold, curR0AlignedLenFold,
                                  dyOffsetFold);
             }
-            int64_t cacheID = GetCacheID(basicBlockIdx);
-            UpdateCache(dbetaCacheTensor, dbetaMainTmpTensor_, cacheID, tilingData_->aInnerAlignedStg0,
-                        tilingData_->aInnerAlignedStg0);
-            UpdateCache(dgammaCacheTensor, dgammaMainTmpTensor_, cacheID, tilingData_->aInnerAlignedStg0,
-                        tilingData_->aInnerAlignedStg0);
+            // 块内 ReduceSum 的部分和用严格 TwoSum 累加进 (hi, lo)，取代原先未补偿的 binary-carry Add
+            AccumulateBlockExact(dbetaCacheTensor_, dbetaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
+            AccumulateBlockExact(dgammaCacheTensor_, dgammaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
         }
 
         if (basicLoop == 0) { // 直接输出到dbetaMainTmpTensor_，dgammaMainTmpTensor_
             int64_t dyOffset = aOffset * tilingData_->r0Dim;
             ProcessMainBlock(meanLocal, rstdLocal, curAInnerLen, r1TailIncore, tilingData_->r0TailStg0,
                              tilingData_->r0TailAlignedStg0, dyOffset);
-        } else {
-            // ub to ub copy
-            uint32_t resCacheId = isLastCore_ ? tilingData_->lastCoreBinAddResultCacheID :
-                                                tilingData_->binAddResultCacheID;
-            DataCopy(dbetaMainTmpTensor_, dbetaCacheTensor[resCacheId * tilingData_->aInnerAlignedStg0],
-                     tilingData_->aInnerAlignedStg0); // curAInnerLen < tilingData_->aInnerAlignedStg0
-            DataCopy(dgammaMainTmpTensor_, dgammaCacheTensor[resCacheId * tilingData_->aInnerAlignedStg0],
-                     tilingData_->aInnerAlignedStg0);
+            AccumulateBlockExact(dbetaCacheTensor_, dbetaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
+            AccumulateBlockExact(dgammaCacheTensor_, dgammaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
         }
+
+        // 整条归约只在这里做一次舍入
+        FinalizeAccumulator(dbetaCacheTensor_, dbetaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
+        FinalizeAccumulator(dgammaCacheTensor_, dgammaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
 
         dbetaTmpOutQue_.EnQue(dbetaMainTmpTensor_);
         dgammaTmpOutQue_.EnQue(dgammaMainTmpTensor_);
@@ -332,8 +332,9 @@ public:
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dgammaFoldTmpTensor, reduceInTmpTensor_[0],
                                                                       srcShape, false);
 
-        Add(dbetaMainTmpTensor_, dbetaMainTmpTensor_, dbetaFoldTmpTensor, tilingData_->aInnerAlignedStg0);
-        Add(dgammaMainTmpTensor_, dgammaMainTmpTensor_, dgammaFoldTmpTensor, tilingData_->aInnerAlignedStg0);
+        // fold 部分单独精确累加进 (hi, lo)，不再与 main 逐元素 Add（避免未记录舍入）
+        AccumulateBlockExact(dbetaCacheTensor_, dbetaFoldTmpTensor, tilingData_->aInnerAlignedStg0);
+        AccumulateBlockExact(dgammaCacheTensor_, dgammaFoldTmpTensor, tilingData_->aInnerAlignedStg0);
 
         dbetaTmpOutQue_.FreeTensor(dbetaFoldTmpTensor);
         dgammaTmpOutQue_.FreeTensor(dgammaFoldTmpTensor);
@@ -371,8 +372,9 @@ public:
                         LoadOneTensor<DY_DTYPE>(xLocal, regX, pregMask, offset);
 
                         Sub(regX, regX, regMean, pregMask);
-                        Mul(regX, regX, regDy, pregMask);
+                        // 乘序与 golden/契约/三方一致：((x-mean)*rstd)*dy
                         Mul(regX, regX, regRstd, pregMask);
+                        Mul(regX, regX, regDy, pregMask);
                         DataCopy((__local_mem__ float*)dgammaReduceTmpLocal + offset, regX, pregMask);
 
                         if constexpr (!IsSameType<DY_DTYPE, float>::value) {
@@ -405,6 +407,100 @@ public:
     __aicore__ inline int64_t GetCacheID(const int64_t idx)
     {
         return ScalarGetCountOfValue<1>(idx ^ (idx + CONST_ONE)) - CONST_ONE;
+    }
+
+    // ---- 核内块间精确补偿累加（hi/lo 两槽位）----
+    __aicore__ inline void InitAccumulator(const LocalTensor<float>& accTensor, uint32_t count)
+    {
+        uint16_t loopTimes = ops::CeilDiv(count, VL_FP32);
+        __local_mem__ float* accAddr = (__local_mem__ float*)accTensor.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            MicroAPI::MaskReg pMask;
+            uint32_t sreg = count;
+            MicroAPI::RegTensor<float> zeroReg;
+            for (uint16_t i = 0; i < loopTimes; ++i) {
+                pMask = MicroAPI::UpdateMask<float>(sreg);
+                MicroAPI::Duplicate(zeroReg, 0.0f, pMask);
+                DataCopy(accAddr + i * VL_FP32, zeroReg, pMask);
+                DataCopy(accAddr + tilingData_->aInnerAlignedStg0 + i * VL_FP32, zeroReg, pMask);
+            }
+        }
+    }
+
+    __aicore__ inline void AccumulateBlockExact(const LocalTensor<float>& accTensor,
+                                                const LocalTensor<float>& valTensor, uint32_t count)
+    {
+        uint16_t loopTimes = ops::CeilDiv(count, VL_FP32);
+        uint32_t stride = tilingData_->aInnerAlignedStg0;
+        __local_mem__ float* accAddr = (__local_mem__ float*)accTensor.GetPhyAddr();
+        __local_mem__ float* valAddr = (__local_mem__ float*)valTensor.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            MicroAPI::MaskReg pMask;
+            uint32_t sreg = count;
+            MicroAPI::RegTensor<float> hi, lo, val;
+            for (uint16_t i = 0; i < loopTimes; ++i) {
+                pMask = MicroAPI::UpdateMask<float>(sreg);
+                DataCopy(hi, accAddr + i * VL_FP32);
+                DataCopy(lo, accAddr + stride + i * VL_FP32);
+                DataCopy(val, valAddr + i * VL_FP32);
+                AccumulateWithError(hi, lo, val, pMask);
+                DataCopy(accAddr + i * VL_FP32, hi, pMask);
+                DataCopy(accAddr + stride + i * VL_FP32, lo, pMask);
+            }
+        }
+    }
+
+    __aicore__ inline void FinalizeAccumulator(const LocalTensor<float>& accTensor,
+                                               const LocalTensor<float>& dstTensor, uint32_t count)
+    {
+        uint16_t loopTimes = ops::CeilDiv(count, VL_FP32);
+        uint32_t stride = tilingData_->aInnerAlignedStg0;
+        __local_mem__ float* accAddr = (__local_mem__ float*)accTensor.GetPhyAddr();
+        __local_mem__ float* dstAddr = (__local_mem__ float*)dstTensor.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            MicroAPI::MaskReg pMask;
+            uint32_t sreg = count;
+            MicroAPI::RegTensor<float> hi, lo;
+            for (uint16_t i = 0; i < loopTimes; ++i) {
+                pMask = MicroAPI::UpdateMask<float>(sreg);
+                DataCopy(hi, accAddr + i * VL_FP32);
+                DataCopy(lo, accAddr + stride + i * VL_FP32);
+                ClampResidual(lo, pMask);
+                MicroAPI::Add<float, MicroAPI::MaskMergeMode::ZEROING>(hi, hi, lo, pMask);
+                DataCopy(dstAddr + i * VL_FP32, hi, pMask);
+            }
+        }
+    }
+
+    // stage1 核间行补偿求和：src 有 rowCount 行，行步长 stride，按列精确累加
+    __aicore__ inline void CompensatedRowSum(const LocalTensor<float>& dstTensor,
+                                             const LocalTensor<float>& srcTensor, uint16_t rowCount,
+                                             uint32_t stride, uint32_t count)
+    {
+        uint16_t loopTimes = ops::CeilDiv(count, VL_FP32);
+        __local_mem__ float* srcAddr = (__local_mem__ float*)srcTensor.GetPhyAddr();
+        __local_mem__ float* dstAddr = (__local_mem__ float*)dstTensor.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            MicroAPI::MaskReg pMask;
+            uint32_t sreg = count;
+            MicroAPI::RegTensor<float> hi, lo, val;
+            for (uint16_t i = 0; i < loopTimes; ++i) {
+                pMask = MicroAPI::UpdateMask<float>(sreg);
+                MicroAPI::Duplicate(hi, 0.0f, pMask);
+                MicroAPI::Duplicate(lo, 0.0f, pMask);
+                for (uint16_t r = 0; r < rowCount; ++r) {
+                    DataCopy(val, srcAddr + r * stride + i * VL_FP32);
+                    AccumulateWithError(hi, lo, val, pMask);
+                }
+                ClampResidual(lo, pMask);
+                MicroAPI::Add<float, MicroAPI::MaskMergeMode::ZEROING>(hi, hi, lo, pMask);
+                DataCopy(dstAddr + i * VL_FP32, hi, pMask);
+            }
+        }
     }
 
     __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
@@ -451,11 +547,13 @@ public:
             LocalTensor<float> dbetaTmpOutTensor = dbetaTmpOutQue_.AllocTensor<float>();
             LocalTensor<float> dgammaTmpOutTensor = dgammaTmpOutQue_.AllocTensor<float>();
 
-            uint32_t srcShape[2] = {static_cast<uint32_t>(tilingData_->usedCoreNums),
-                                    static_cast<uint32_t>(tilingData_->aInnerStg1)};
-
-            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(dbetaTmpOutTensor, dbetaTmpIn, srcShape, false);
-            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(dgammaTmpOutTensor, dgammaTmpIn, srcShape, false);
+            // 核间求和改为精确补偿，避免 ReduceSum 再丢一次精度
+            CompensatedRowSum(dbetaTmpOutTensor, dbetaTmpIn,
+                              static_cast<uint16_t>(tilingData_->usedCoreNums),
+                              static_cast<uint32_t>(tilingData_->aInnerStg1), curAInnerLen);
+            CompensatedRowSum(dgammaTmpOutTensor, dgammaTmpIn,
+                              static_cast<uint16_t>(tilingData_->usedCoreNums),
+                              static_cast<uint32_t>(tilingData_->aInnerStg1), curAInnerLen);
 
             dbetaTmpInQue_.FreeTensor(dbetaTmpIn);
             dgammaTmpInQue_.FreeTensor(dgammaTmpIn);
@@ -617,10 +715,8 @@ public:
 
                         MaskReg pregMask;
 
-                        RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX, regTmp;
-                        RegTensor<float> regRValue;
-                        AscendC::MicroAPI::Duplicate(
-                            regRValue, static_cast<float>(tilingData_->r1Dim * tilingData_->r0Dim), pregMaskAll);
+                        RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX;
+                        RegTensor<float> regCount, regDbetaOverR, regDgammaOverR;
 
                         for (uint16_t i = 0; i < curAInnerLen; i++) {
                             LoadsTensorForDtypeT<float>(meanAddr, regMean, pregMaskAll, i);
@@ -628,11 +724,10 @@ public:
                             LoadsTensorForDtypeT<float>(dbetaTmpAddr, regDbetaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<float>(dgammaTmpAddr, regDgammaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<WEIGHT_DTYPE>(gammaAddr, regGamma, pregMaskAll, i);
-                            // 精度：逐通道用真除 r（乘 1/r 会多 1 ULP）；dx 按公式
-                            // (dy - dbeta/r - xhat*dgamma/r) 逐项相减，避免先合成大数再乘 1/r 的舍入放大。
-                            Div(regDbetaTmp, regDbetaTmp, regRValue, pregMaskAll);
-                            Div(regDgammaTmp, regDgammaTmp, regRValue, pregMaskAll);
-                            Mul(regGamma, regGamma, regRstd, pregMaskAll);
+                            // dbeta/R、dgamma/R 用真除法逐项算，避免先在 1e7 量级合成再乘倒数
+                            MicroAPI::Duplicate(regCount, countF_, pregMaskAll);
+                            MicroAPI::Div(regDbetaOverR, regDbetaTmp, regCount, pregMaskAll);
+                            MicroAPI::Div(regDgammaOverR, regDgammaTmp, regCount, pregMaskAll);
 
                             uint32_t sreg = curR0Len;
                             for (uint16_t j = 0; j < loopNum; j++) { // r0
@@ -645,10 +740,12 @@ public:
 
                                     Sub(regX, regX, regMean, pregMask);
                                     Mul(regX, regX, regRstd, pregMask);
-                                    Mul(regTmp, regX, regDgammaTmp, pregMask);
-                                    Sub(regDy, regDy, regDbetaTmp, pregMask);
-                                    Sub(regDy, regDy, regTmp, pregMask);
-                                    Mul(regX, regDy, regGamma, pregMask);
+                                    Mul(regX, regX, regDgammaOverR, pregMask);
+                                    Sub(regDy, regDy, regDbetaOverR, pregMask);
+                                    Sub(regX, regDy, regX, pregMask);
+                                    // 与 golden/契约/三方一致：(...)*scale*rstd
+                                    Mul(regX, regX, regGamma, pregMask);
+                                    Mul(regX, regX, regRstd, pregMask);
 
                                     StoreOneTensor<DY_DTYPE>(dxLocal, regX, pregMask, offset);
                                 }
@@ -829,6 +926,8 @@ private:
     LocalTensor<float> reduceInTmpTensor_;
     LocalTensor<float> dbetaMainTmpTensor_;
     LocalTensor<float> dgammaMainTmpTensor_;
+    LocalTensor<float> dbetaCacheTensor_;
+    LocalTensor<float> dgammaCacheTensor_;
 
     TQue<QuePosition::VECIN, BUFFER_DEPTH> dbetaTmpInQue_;
     TQue<QuePosition::VECIN, BUFFER_DEPTH> dgammaTmpInQue_;
@@ -844,7 +943,7 @@ private:
 
     int64_t blkIdx_{0};
     int64_t reduceTmpBufOffset_{0};
-    float hRecipVal_{0};
+    float countF_{0.0f};
     bool isLastCore_{false};
 };
 } // namespace BatchNorm3DGrad

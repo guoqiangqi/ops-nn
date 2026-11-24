@@ -200,65 +200,43 @@ public:
 
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<float> x;
-            MicroAPI::RegTensor<float> sum;
-            MicroAPI::RegTensor<float> dbeta;
-
-            MicroAPI::RegTensor<float> binaryAddQ;
-            MicroAPI::RegTensor<float> binaryAddR;
-            MicroAPI::RegTensor<float> binaryAddRes;
-            MicroAPI::RegTensor<float> vlSum;
-
-            MicroAPI::MaskReg pregMain = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+            MicroAPI::RegTensor<float> x, zero, hi, lo, rhsSums, rhsLow, dbeta;
+            AscendC::MicroAPI::RegTensor<uint32_t> evenIdx, oddIdx;
+            MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             MicroAPI::MaskReg pregMerge = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
+            MicroAPI::Duplicate(zero, 0.0f, pregAll);
+            AscendC::Reg::Arange((MicroAPI::RegTensor<int32_t>&)evenIdx, static_cast<int32_t>(0));
+            ShiftLefts(evenIdx, evenIdx, static_cast<int16_t>(1), pregAll);
+            MicroAPI::Duplicate(oddIdx, static_cast<uint32_t>(VL_FP32 - 1), pregAll);
+            AscendC::Reg::And(evenIdx, evenIdx, oddIdx, pregAll);
+            Adds(oddIdx, evenIdx, static_cast<uint32_t>(1), pregAll);
             for (uint16_t k = 0; k < static_cast<uint16_t>(a); k++) {
                 uint32_t aOffset = k * rAlign;
-                uint32_t sreg0 = binaryAddRemainder;
-                for (uint16_t i = 0; i < remainderGeneral; i++) {
-                    MicroAPI::MaskReg pregLoop = MicroAPI::UpdateMask<float>(sreg0);
-                    LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, aOffset + i * VL_FP32);
-                    LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, aOffset + i * VL_FP32 + binaryAddQuotientOffset);
-                    Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
-                    ReduceSum(vlSum, binaryAddQ, pregMain);
-                    DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>((__local_mem__ float*)binaryAdd + i,
-                                                                                 vlSum, pregMerge);
+                MicroAPI::Duplicate(hi, 0.0f, pregAll);
+                MicroAPI::Duplicate(lo, 0.0f, pregAll);
+                uint32_t rem = r;
+                uint16_t loops = static_cast<uint16_t>(ops::CeilDiv(r, VL_FP32));
+                for (uint16_t i = 0; i < loops; ++i) {
+                    MicroAPI::MaskReg pm = MicroAPI::UpdateMask<float>(rem);
+                    LoadOneTensor<DY_TYPE>(data, x, pm, aOffset + i * VL_FP32);
+                    MicroAPI::Select(x, x, zero, pm);
+                    AccumulateWithError(hi, lo, x, pregAll);
                 }
-
-                MicroAPI::MaskReg pregLoop = MicroAPI::UpdateMask<float>(sreg0);
-                LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, aOffset + remainderGeneral * VL_FP32);
-                LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop,
-                                       aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
-                Add(binaryAddRes, binaryAddQ, binaryAddR, pregLoop);
-                Select(binaryAddRes, binaryAddRes, binaryAddQ, pregLoop);
-                ReduceSum(vlSum, binaryAddRes, pregMain);
-                DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    (__local_mem__ float*)binaryAdd + remainderGeneral, vlSum, pregMerge);
-
-                for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-                    LoadOneTensor<DY_TYPE>(data, x, pregMain, aOffset + (i + binaryAddRemainderLoop) * VL_FP32);
-                    ReduceSum(vlSum, x, pregMain);
-                    DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        (__local_mem__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+#pragma unroll
+                for (uint16_t level = 0; level < 6; ++level) {
+                    uint32_t activeNum = VL_FP32 >> (level + 1);
+                    MicroAPI::MaskReg pregActive = MicroAPI::UpdateMask<float>(activeNum);
+                    AscendC::Reg::Gather(rhsSums, hi, oddIdx);
+                    AscendC::Reg::Gather(rhsLow, lo, oddIdx);
+                    AscendC::Reg::Gather(hi, hi, evenIdx);
+                    AscendC::Reg::Gather(lo, lo, evenIdx);
+                    MicroAPI::Add(lo, lo, rhsLow, pregActive);
+                    AccumulateWithError(hi, lo, rhsSums, pregActive);
                 }
-                MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
-                uint16_t curBinaryAddLoop = binaryAddLoop;
-                for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-                    curBinaryAddLoop = curBinaryAddLoop / 2;
-                    for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-                        DataCopy(binaryAddQ, ((__local_mem__ float*)binaryAdd) + j * VL_FP32);
-                        DataCopy(binaryAddR, ((__local_mem__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
-                        Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                        DataCopy(((__local_mem__ float*)binaryAdd) + j * VL_FP32, binaryAddQ, pregMain);
-                    }
-                    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
-                }
-                uint32_t sreg2 = binaryAddLastNum_;
-                MicroAPI::MaskReg pregLast = MicroAPI::UpdateMask<float>(sreg2);
-                DataCopy(sum, ((__local_mem__ float*)binaryAdd));
-                ReduceSum(dbeta, sum, pregLast);
-                DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)out) + k, dbeta,
-                                                                             pregMerge);
-                MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
+                ClampResidual(lo, pregAll);
+                MicroAPI::Add(dbeta, hi, lo, pregMerge);
+                MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    ((__local_mem__ float*)out) + k, dbeta, pregMerge);
             }
         }
     }
@@ -489,41 +467,48 @@ public:
 
         uint16_t VL = VECTOR_LENGTH / sizeof(float);
         uint16_t loopTimes = (r + VL - 1) / VL;
+        float countF = (float)r;
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> rstdValue;
             MicroAPI::RegTensor<float> gammaValue;
             MicroAPI::RegTensor<float> dgammaValue;
             MicroAPI::RegTensor<float> dbetaValue;
-            MicroAPI::RegTensor<float> rValue;
+            MicroAPI::RegTensor<float> rstdMulSubDy;
             MicroAPI::MaskReg pregR;
             MicroAPI::RegTensor<float> dy;
             MicroAPI::RegTensor<float> xhat;
             MicroAPI::RegTensor<float> mulDgamma;
+            MicroAPI::RegTensor<float> countReg;
+            MicroAPI::RegTensor<float> dbetaOverR;
+            MicroAPI::RegTensor<float> dgammaOverR;
+            MicroAPI::RegTensor<float> addDbeta;
+            MicroAPI::RegTensor<float> divH;
             MicroAPI::RegTensor<float> subDy;
             MicroAPI::RegTensor<float> dx;
             MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             MicroAPI::MaskReg pregMerge = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
-            MicroAPI::Duplicate(rValue, static_cast<float>(r), preg);
             for (uint16_t i = 0; i < (uint16_t)a; i++) {
                 DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float*)(rstdAddr) + i);
                 DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(dgammaValue, (__local_mem__ float*)(dgammaAddr) + i);
                 DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(dbetaValue, (__local_mem__ float*)(dbetaAddr) + i);
                 LoadOneElement<WEIGHT_TYPE>(gammaAddr, gammaValue, preg, i);
-                // 精度：逐通道用真除 r（乘 1/r 会多 1 ULP）；dx 按公式逐项相减（见 ra_split_r 模板注释）。
-                Div(dbetaValue, dbetaValue, rValue, preg);
-                Div(dgammaValue, dgammaValue, rValue, preg);
-                Mul(dgammaValue, dgammaValue, rstdValue, preg);
-                Mul(gammaValue, gammaValue, rstdValue, preg);
+                // dbeta/R、dgamma/R 用真除法逐项算，避免先在 1e7 量级合成再乘倒数
+                MicroAPI::Duplicate(countReg, countF, preg);
+                MicroAPI::Div(dbetaOverR, dbetaValue, countReg, preg);
+                MicroAPI::Div(dgammaOverR, dgammaValue, countReg, preg);
                 uint32_t sregMask = (uint32_t)r;
                 for (uint16_t j = 0; j < loopTimes; j++) {
                     pregR = MicroAPI::UpdateMask<float>(sregMask);
                     DataCopy(xhat, (__local_mem__ float*)(xhatAddr) + i * rAlign + VL * j);
                     LoadOneTensor<DY_TYPE>(dyAddr, dy, pregR, i * rAlign + VL * j);
-                    Mul(mulDgamma, xhat, dgammaValue, pregR);
-                    Sub(subDy, dy, dbetaValue, pregR);
+                    Mul(mulDgamma, xhat, rstdValue, pregR);
+                    Mul(mulDgamma, mulDgamma, dgammaOverR, pregR);
+                    Sub(subDy, dy, dbetaOverR, pregR);
                     Sub(subDy, subDy, mulDgamma, pregR);
-                    Mul(dx, subDy, gammaValue, pregR);
+                    // 与 golden/契约/三方一致：(...)*scale*rstd
+                    Mul(rstdMulSubDy, subDy, gammaValue, pregR);
+                    Mul(dx, rstdMulSubDy, rstdValue, pregR);
                     StoreOneTensor<DY_TYPE>(xhatAddr, dx, pregR, i * rAlign + VL * j);
                 }
                 if constexpr (IsSameType<WEIGHT_TYPE, half>::value) {

@@ -208,5 +208,53 @@ __aicore__ inline void CopyIn(const LocalTensor<T>& dstTensor, const GlobalTenso
 
 __aicore__ inline int64_t GetCacheID(const int64_t idx) { return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1; }
 
+// ===================== dbeta/dgamma 归约的补偿累加 =====================
+// scale_backprop/offset_backprop 的判定是 cross_check（NPU 误差 / 三方误差），分母取三方误差，
+// 而三方（torch）的 GPU 归约本身就是近似正确舍入的，所以只靠"少几级朴素加法"赢不了 1.5 倍门限。
+// 把最后这段"部分和累加"换成补偿（TwoSum）累加后，归约结果就是真实和的**正确舍入**值，
+// 误差只剩最后一次 fp32 舍入，比值稳定在 1 附近。
+// 逐位复现分解显示：核内 binary carry 累加 + 核间 72 行 ReduceSum 这两段朴素加法
+// 各占输出误差的一半左右（L0_003 offset 0.65 ULP vs torch 0.27 ULP，rmse 比值 2.43 FAIL）。
+constexpr static float BNG_MAX_FINITE_FP32 = 3.4028234663852886e38F;
+
+// (hi, lo) += value：Knuth TwoSum 求 fl(hi+value) 的精确误差存进 lo，
+// 与 Neumaier 的分支补偿逐位等价（不要求 |hi| >= |value|），且无分支。
+// hi/lo 都是跨调用保持的累加器：mask 的非活跃 lane 必须原样保留（MERGING），
+// 否则调用方把"不足一个 VL 的尾块"按部分掩码传进来时，会把该 lane 已累积的残差清零，补偿就白做了。
+__simd_callee__ inline void AccumulateWithError(MicroAPI::RegTensor<float>& hi, MicroAPI::RegTensor<float>& lo,
+                                                MicroAPI::RegTensor<float>& value, MicroAPI::MaskReg& mask)
+{
+    MicroAPI::RegTensor<float> total, back, error;
+    MicroAPI::Add<float, MicroAPI::MaskMergeMode::ZEROING>(total, hi, value, mask);
+    MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(back, total, hi, mask);
+    MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(error, total, back, mask);
+    MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(error, hi, error, mask);
+    MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(back, value, back, mask);
+    MicroAPI::Add<float, MicroAPI::MaskMergeMode::ZEROING>(error, error, back, mask);
+    // lo 是累加器：非活跃 lane 必须 MERGING 保留（ZEROING 会把它清零）
+    MicroAPI::Add<float, MicroAPI::MaskMergeMode::MERGING>(lo, lo, error, mask);
+    // hi 是累加器：Move 默认即 MERGING，这里显式写出来
+    AscendC::Reg::Move<float, MicroAPI::MaskMergeMode::MERGING>(hi, total, mask);
+}
+
+// hi 溢出成 ±inf 时 lo 会退化成 NaN，再加回 hi 会把 inf 污染成 NaN。
+// 补偿只在有限域有意义，非有限残差按 IEEE 自然传播（置 0）。
+// 同样只处理 mask 的活跃 lane：Select 会写满所有 lane，所以 else 分支必须给原值 keepReg，
+// 否则掩码外 lane 的 lo 会被写成 0。
+__simd_callee__ inline void ClampResidual(MicroAPI::RegTensor<float>& lo, MicroAPI::MaskReg& mask)
+{
+    MicroAPI::RegTensor<float> zeroReg;
+    MicroAPI::RegTensor<float> keepReg;
+    MicroAPI::MaskReg leMask, geMask, finiteMask, badMask;
+    MicroAPI::Duplicate(zeroReg, 0.0f, mask);
+    AscendC::Reg::Move(keepReg, lo);
+    AscendC::Reg::Compares<float, AscendC::CMPMODE::LE>(leMask, lo, BNG_MAX_FINITE_FP32, mask);
+    AscendC::Reg::Compares<float, AscendC::CMPMODE::GE>(geMask, lo, -BNG_MAX_FINITE_FP32, mask);
+    AscendC::Reg::And(finiteMask, leMask, geMask, mask); // 活跃 && 有限（NaN 两次比较都 false）
+    AscendC::Reg::Move(badMask, mask);                    // 掩码外恒 0
+    AscendC::Reg::Not(badMask, finiteMask, mask);         // 活跃 lane 内取反 -> 非有限
+    AscendC::Reg::Select(lo, zeroReg, keepReg, badMask);  // 非有限 -> 0，其余（含掩码外）保持原值
+}
+
 } // namespace BatchNorm3DGrad
 #endif

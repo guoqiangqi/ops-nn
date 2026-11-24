@@ -56,7 +56,7 @@ public:
         binaryBlockCount = tilingData->binaryBlockCount;
         binaryTailBlock = tilingData->binaryTailBlock;
         cacheBufferCount = tilingData->cacheBufferCount;
-        reciprocal = tilingData->reciprocal;
+        countF_ = static_cast<float>(tilingData->baseTilingData.r1Dim);
         resultCacheId = GetCacheID(binaryFoldPoint - 1);
 
         // init gm tensor
@@ -324,8 +324,7 @@ public:
             AscendC::MicroAPI::MaskReg pMask;
             uint32_t count = factor;
             AscendC::MicroAPI::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
-            AscendC::MicroAPI::RegTensor<float> rValue;
-            AscendC::MicroAPI::Duplicate(rValue, static_cast<float>(rDim_));
+            AscendC::MicroAPI::RegTensor<float> countReg, dbetaOverR, dgammaOverR;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = AscendC::MicroAPI::UpdateMask<float>(count);
                 LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
@@ -333,28 +332,26 @@ public:
                 LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
-                // 精度：逐通道用真除 r（乘 1/r 会多 1 ULP）；dx 按公式
-                            // (dy - dbeta/r - xhat*dgamma/r) 逐项相减，避免先合成大数再乘 1/r 的舍入放大。
-                AscendC::MicroAPI::Div(dbetaReg, dbetaReg,
-                                                                                         rValue, pMask);
-                AscendC::MicroAPI::Div(dgammaReg, dgammaReg,
-                                                                                         rValue, pMask);
-                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg,
-                                                                                         rstdReg, pMask);
-                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(gammaReg, gammaReg,
-                                                                                         rstdReg, pMask);
+                // dbeta/R、dgamma/R 用真除法逐项算，避免先在 1e7 量级合成再乘倒数
+                AscendC::MicroAPI::Duplicate(countReg, countF_, pMask);
+                AscendC::MicroAPI::Div(dbetaOverR, dbetaReg, countReg, pMask);
+                AscendC::MicroAPI::Div(dgammaOverR, dgammaReg, countReg, pMask);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
                     AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg,
                                                                                              pMask);
-                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dxReg, xReg, dgammaReg,
+                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg,
                                                                                              pMask);
-                    AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaReg,
+                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR,
                                                                                              pMask);
-                    AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, dxReg, pMask);
+                    AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaOverR,
+                                                                                              pMask);
+                    AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
                     AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dxReg, dyReg, gammaReg,
+                                                                                             pMask);
+                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dxReg, dxReg, rstdReg,
                                                                                              pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
                 }
@@ -473,7 +470,7 @@ private:
     int64_t binaryTailBlock;
     int64_t cacheBufferCount;
     int64_t resultCacheId;
-    float reciprocal;
+    float countF_{0.0f};
 
     // global tensor
     GlobalTensor<DY_TYPE> dyGm_, xGm_, dxGm_;
