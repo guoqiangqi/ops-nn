@@ -147,7 +147,7 @@ private:
     int32_t residentIssuedBlocks_ = 0;   // 已发出的驻留填充块数（针对 residentIssuedRowBase_）
     int32_t batchRows_ = 0;              // 本批行数（行间预取上界，Process 行循环内写入）
     event_t fillEvt_[FILL_EVT_NUM];      // 驻留填充组 MTE2->V 事件（每 FILL_GROUP_BLOCKS 块一组）
-    event_t streamReuseEvt_[2];          // 流区 buffer 复用 MTE3->MTE2 事件（原地输出，按 chunk 奇偶乒乓）
+    event_t streamReuseEvt_[2];          // 流区 buffer 复用 MTE3->MTE2 事件（原地输出，行内 chunk 奇偶乒乓）
     int32_t c_ = 0;
     int32_t blockIdx_ = 0;
     int32_t nLoopNum_ = 0;
@@ -1364,7 +1364,10 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     const int32_t nChunks = (streamElems + chunkElems - 1) / chunkElems;
     if (nChunks > 0) {
         const int64_t streamBase = rowBase + resElems;
-        {
+        { // 跨行 buffer 复用：上一行 pass2b 的全部 MTE3 写回完成前不得重填（一次同步覆盖整行）
+            event_t eventIdStreamCross = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+            SetFlag<HardEvent::MTE3_MTE2>(eventIdStreamCross);
+            WaitFlag<HardEvent::MTE3_MTE2>(eventIdStreamCross);
             LocalTensor<T1> inputUB = inputQueue_.AllocTensor<T1>();
             DataCopyInputx(streamElems < chunkElems ? streamElems : chunkElems, streamBase, inputUB);
             inputQueue_.EnQue(inputUB);
@@ -1462,7 +1465,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     const int32_t nChunks = (streamElems + chunkElems - 1) / chunkElems;
     if (nChunks > 0) {
         const int64_t streamBase = rowBase + resElems;
-        {
+        { // 本行 buffer 的跨行复用已由 pass1 起点屏障覆盖（本行 pass1 读+首块 MTE3 之后无跨行写残留）
             LocalTensor<T1> inputUB = inputQueue_.AllocTensor<T1>();
             DataCopyInputx(streamElems < chunkElems ? streamElems : chunkElems, streamBase, inputUB);
             inputQueue_.EnQue(inputUB);
@@ -1473,7 +1476,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
             LocalTensor<T1> inputUB = inputQueue_.DeQue<T1>();
             ComputeLogProbChunk(inputUB, 0, elems, 0, inputUB, maxUb);
             if (ck + 1 < nChunks) {
-                if (ck >= 1) { // 流区 buffer 复用前显式 MTE3->MTE2（两拍前该 buffer 的写回必须已完成）
+                if (ck + 1 >= 2) { // 行内 buffer 复用前显式 MTE3->MTE2（chunk ck+1 与 ck-1 同 buffer）
                     WaitFlag<HardEvent::MTE3_MTE2>(streamReuseEvt_[(ck + 1) & 1]);
                 }
                 int32_t remain = streamElems - (ck + 1) * chunkElems;
@@ -1487,7 +1490,9 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
             VToMte3();
             LocalTensor<T1> yView = inputUB;
             DataCopyOut1(elems, streamBase + off, yView);
-            SetFlag<HardEvent::MTE3_MTE2>(streamReuseEvt_[ck & 1]);
+            if (ck + 2 < nChunks) { // 与行内 chunk ck+2 的 Wait 精确配对（避免残留 Set 累积饱和）
+                SetFlag<HardEvent::MTE3_MTE2>(streamReuseEvt_[ck & 1]);
+            }
             inputQueue_.FreeTensor(inputUB);
         }
     }
