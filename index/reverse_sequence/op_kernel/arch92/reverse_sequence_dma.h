@@ -57,9 +57,10 @@ private:
     TPipe* pipe_;
     const ReverseSequenceBSADmaTilingData* tilingData_;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DMA_BUFFER_NUM> dataQueue_;
-    // VECOUT 队列: VF 写 offset -> EnQue/DeQue 跨引擎同步由队列框架托管(对齐 scatter_nd/index_put_v2),
-    // 2 buffer 下 b/loop 维深度1流水由 Alloc 复用阻塞天然形成, 无需手写 V_MTE3/MTE3_V 事件
-    TQue<QuePosition::VECOUT, DMA_BUFFER_NUM> offsetQue_;
+    // 原版实测安全的同步模式: Gen(V) 与 ScatterDataCopy(MTE3 消费) 依赖显式
+    // V_MTE3/MTE3_V 事件(反汇编 8+ 处 flag, 11-23 包实跑 201/262 PASS);
+    // TQue 单位置队列在"V 生产 + 紧邻 EnQue/DeQue"上下文下不生成同步指令(实测 960 hang)
+    TQue<QuePosition::VECCALC, DMA_BUFFER_NUM> offsetQue_;
     GlobalTensor<T> xGm_;
     GlobalTensor<SeqType> seqGm_;
     GlobalTensor<T> yGm_;
@@ -144,9 +145,18 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::ScatterSeg(int6
                                                                             LocalTensor<T> srcLocal,
                                                                             LocalTensor<int64_t> offsetLocal)
 {
+    // 显式同步(原版实测安全模式): V 生成 offset 完成 -> MTE3 可读; MTE3 读完成 -> V 可覆写
+    event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventV2MT3);
+    WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
+
     ScatterParams scatterParams(static_cast<uint16_t>(segRows), static_cast<uint32_t>(tilingData_->aLenBytes),
                                 static_cast<uint32_t>(tilingData_->srcStrideBytes));
     ScatterDataCopy(yGm_, srcLocal, offsetLocal, scatterParams);
+
+    event_t eventMTE32V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventMTE32V);
+    WaitFlag<HardEvent::MTE3_V>(eventMTE32V);
 }
 
 template <typename T, typename SeqType>
@@ -165,9 +175,7 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::Process()
         endIdx = startIdx + tilingData_->blockFactor;
     }
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
-    // 段间流水(队列语义, 对齐 scatter_nd/index_put_v2): offset 走 VECOUT 队列,
-    // EnQue/DeQue 的 V->MTE3 同步与 buffer 复用的 MTE3 完成等待均由框架托管;
-    // 2 buffer 下 loop 维深度1流水由 Alloc 复用阻塞天然形成(无需手写事件)
+    // 段间流水 v3-b: 段合并(rev+pass 一次 scatter, 往返 8->4 次/b) + 原版显式同步模式
     for (int64_t loopIdx = startIdx; loopIdx < endIdx; loopIdx++) {
         int64_t bIdx = loopIdx / tilingData_->sLoop;
         int64_t sIdx = loopIdx % tilingData_->sLoop;
@@ -199,8 +207,6 @@ __aicore__ inline void ReverseSequenceBSAScatterDMA<T, SeqType>::Process()
         LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
         GenBsaMixedOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), seqLen, sStart, rows, revRows,
                               tilingData_->aLenBytes, baseBytes, vfLen);
-        offsetQue_.EnQue(offsetLocal);
-        offsetLocal = offsetQue_.DeQue<int64_t>();
         ScatterSeg(rows, xLocal, offsetLocal);
         offsetQue_.FreeTensor(offsetLocal);
         dataQueue_.FreeTensor(xLocal);
@@ -224,9 +230,10 @@ private:
     TPipe* pipe_;
     const ReverseSequenceSBADmaTilingData* tilingData_;
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DMA_BUFFER_NUM> dataQueue_;
-    // VECOUT 队列: VF 写 offset -> EnQue/DeQue 跨引擎同步由队列框架托管(对齐 scatter_nd/index_put_v2),
-    // 2 buffer 下 b/loop 维深度1流水由 Alloc 复用阻塞天然形成, 无需手写 V_MTE3/MTE3_V 事件
-    TQue<QuePosition::VECOUT, DMA_BUFFER_NUM> offsetQue_;
+    // 原版实测安全的同步模式: Gen(V) 与 ScatterDataCopy(MTE3 消费) 依赖显式
+    // V_MTE3/MTE3_V 事件(反汇编 8+ 处 flag, 11-23 包实跑 201/262 PASS);
+    // TQue 单位置队列在"V 生产 + 紧邻 EnQue/DeQue"上下文下不生成同步指令(实测 960 hang)
+    TQue<QuePosition::VECCALC, DMA_BUFFER_NUM> offsetQue_;
     GlobalTensor<T> xGm_;
     GlobalTensor<SeqType> seqGm_;
     GlobalTensor<T> yGm_;
@@ -319,9 +326,18 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::ScatterSeg(int6
                                                                             LocalTensor<T> srcLocal,
                                                                             LocalTensor<int64_t> offsetLocal)
 {
+    // 显式同步(原版实测安全模式): V 生成 offset 完成 -> MTE3 可读; MTE3 读完成 -> V 可覆写
+    event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventV2MT3);
+    WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
+
     ScatterParams scatterParams(static_cast<uint16_t>(segRows), static_cast<uint32_t>(tilingData_->aLenBytes),
                                 static_cast<uint32_t>(tilingData_->bDim * tilingData_->srcStrideBytes));
     ScatterDataCopy(yGm_, srcLocal, offsetLocal, scatterParams);
+
+    event_t eventMTE32V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventMTE32V);
+    WaitFlag<HardEvent::MTE3_V>(eventMTE32V);
 }
 
 template <typename T, typename SeqType>
@@ -371,9 +387,7 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::Process()
             }
             CopyIn((loopIdx + 1) / tilingData_->sLoop, nSStart, nRows);
         }
-        // 段间流水(队列语义, 对齐 scatter_nd/index_put_v2): offset 走 VECOUT 队列,
-        // EnQue/DeQue 的 V->MTE3 同步与 buffer 复用的 MTE3 完成等待均由框架托管;
-        // 2 buffer 下 b 维深度1流水由 Alloc 复用阻塞天然形成(无需手写事件)
+        // 段间流水 v3-b: 段合并(每 b 一次 scatter, 往返 8->4 次) + 原版显式同步模式(ScatterSeg 内)
         for (int64_t b = 0; b < tilingData_->bDim; b++) {
             int64_t seqLen = static_cast<int64_t>(seqGm_.GetValue(b));
             if (seqLen <= 1) {
@@ -393,8 +407,6 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::Process()
             // 段合并: rev+pass 拼一个 offset 数组, 一次 scatter 写出整段
             GenSbaMixedOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), seqLen, sStart, rows, revRows, b,
                                   tilingData_->bDim, tilingData_->aLenBytes, a1BaseBytes, vfLen);
-            offsetQue_.EnQue(offsetLocal);
-            offsetLocal = offsetQue_.DeQue<int64_t>();
             ScatterSeg(rows, xLocal[b * srcStrideElems], offsetLocal);
             offsetQue_.FreeTensor(offsetLocal);
         }
