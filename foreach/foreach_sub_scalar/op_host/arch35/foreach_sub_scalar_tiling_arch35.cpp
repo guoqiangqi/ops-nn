@@ -21,6 +21,8 @@
 #include "foreach/foreach_sub_scalar/op_kernel/arch35/foreach_sub_scalar_tiling_data.h"
 #include "foreach/foreach_sub_scalar/op_kernel/arch35/foreach_sub_scalar_tiling_key.h"
 
+#include "../../../foreach_utils/op_host/foreach_perf_flat_tiling.h"
+
 namespace optiling {
 
 using namespace Ops::NN::OpTiling;
@@ -226,6 +228,19 @@ static ge::graphStatus ForeachSubScalarTilingFunc(gert::TilingContext* context)
     }
 
     // 5. Fill tiling data
+    if (ForeachPerfFlat::IsTarget(context)) {
+        uint64_t key = 0;
+        if (dataType == ge::DT_FLOAT)
+            key = 0;
+        if (dataType == ge::DT_FLOAT16)
+            key = 1;
+        if (dataType == ge::DT_INT32)
+            key = 2;
+        if (dataType == ge::DT_BF16)
+            key = 3;
+        return ForeachPerfFlat::Build<1>(context, key);
+    }
+
     ForeachSubScalarTilingData* tiling = context->GetTilingData<ForeachSubScalarTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachSubScalarTilingData), 0, sizeof(ForeachSubScalarTilingData)) != EOK,

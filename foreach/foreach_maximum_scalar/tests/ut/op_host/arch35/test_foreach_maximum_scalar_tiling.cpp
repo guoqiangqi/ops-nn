@@ -53,7 +53,8 @@ struct TilingCase {
     uint32_t coreCount = 64;
 };
 
-static void RunCase(TilingCase test, ge::graphStatus expectedStatus, uint64_t expectKey = 0,
+// Borrow the fixture: the legacy faker consumes its shape addresses directly.
+static void RunCase(TilingCase& test, ge::graphStatus expectedStatus, uint64_t expectKey = 0,
                     const char* expectedError = nullptr, const char* expectedParam = nullptr,
                     const std::map<std::string, std::string>& expectedArgs = {})
 {

@@ -27,6 +27,8 @@
 
 #include <limits>
 
+#include "../../../foreach_utils/op_host/foreach_perf_flat_tiling.h"
+
 namespace optiling {
 
 using namespace Ops::NN::Optiling;
@@ -252,6 +254,25 @@ static ge::graphStatus ForeachMulListTilingFunc(gert::TilingContext* context)
 
     // 5. Calculate total elements and per-tensor sizes
     int64_t totalElements = 0;
+    if (ForeachPerfFlat::IsTarget(context)) {
+        uint64_t key = 0;
+        if (dataType == ge::DT_FLOAT)
+            key = 0;
+        if (dataType == ge::DT_FLOAT16)
+            key = 1;
+        if (dataType == ge::DT_BF16)
+            key = 2;
+        if (dataType == ge::DT_INT32)
+            key = 3;
+        if (dataType == ge::DT_INT16)
+            key = 4;
+        if (dataType == ge::DT_INT8)
+            key = 5;
+        if (dataType == ge::DT_UINT8)
+            key = 6;
+        return ForeachPerfFlat::Build<2>(context, key);
+    }
+
     ForeachMulListTilingData* tiling = context->GetTilingData<ForeachMulListTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachMulListTilingData), 0, sizeof(ForeachMulListTilingData)) != EOK,

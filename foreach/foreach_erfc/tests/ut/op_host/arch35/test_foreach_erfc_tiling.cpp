@@ -14,6 +14,10 @@
 #include <map>
 #include <vector>
 #include <gtest/gtest.h>
+#include "../../../../op_kernel/arch35/foreach_erfc_scalar_tiling.h"
+#include "../../../../../foreach_utils/op_kernel/arch35/foreach_flat_tiling_data.h"
+#include "tiling_context_faker.h"
+#include "tiling_case_executor.h"
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
@@ -276,4 +280,52 @@ TEST_F(ForeachErfcTilingTest, foreach_erfc_output_same_size_diff_dims_accepted)
 TEST_F(ForeachErfcTilingTest, foreach_erfc_dim_over_8_rejected)
 {
     RunTilingCase({{1, 1, 1, 1, 1, 1, 1, 1, 1}}, {{1, 1, 1, 1, 1, 1, 1, 1, 1}}, ge::DT_FLOAT, {ge::DT_FLOAT}, false);
+}
+
+TEST_F(ForeachErfcTilingTest, flat_scalar_list_launch_contract)
+{
+    const std::vector<gert::TilingContextPara::TensorDescription> tensors(3, {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND});
+    int compileInfo = 0;
+    gert::TilingContextPara context("ForeachErfc", tensors, tensors, {}, {3}, {3}, &compileInfo);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(context, info));
+    EXPECT_EQ(info.tilingKey, GET_TPL_TILING_KEY(FOREACH_ERFC_TPL_SCH_MODE_FP32));
+    EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(info.workspaceSizes, std::vector<int64_t>({0}));
+    ASSERT_EQ(info.tilingDataSize, sizeof(ForeachFlatTilingData));
+    const auto& data = *reinterpret_cast<const ForeachFlatTilingData*>(info.tilingData.get());
+    EXPECT_EQ(data.tileElems, (FOREACH_ERFC_SCALAR_FLAG | 3U));
+    for (size_t i = 0; i < 3; ++i) {
+        EXPECT_EQ(data.tensorDataCountList[i], 1);
+    }
+}
+
+TEST_F(ForeachErfcTilingTest, flat_empty_list_noop)
+{
+    int compileInfo = 0;
+    gert::TilingContextPara context("ForeachErfc", {}, {}, {}, {0}, {0}, &compileInfo);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(context, info));
+    EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(info.tilingKey, GET_TPL_TILING_KEY(FOREACH_ERFC_TPL_SCH_MODE_FP32));
+    EXPECT_EQ(info.workspaceSizes, std::vector<int64_t>({0}));
+    ASSERT_EQ(info.tilingDataSize, sizeof(ForeachFlatTilingData));
+    const auto& data = *reinterpret_cast<const ForeachFlatTilingData*>(info.tilingData.get());
+    EXPECT_GT(data.tileElems, 0U);
+    EXPECT_EQ(data.tensorEndOffsetList[0], -1);
+}
+
+TEST_F(ForeachErfcTilingTest, flat_zero_element_tensor_noop)
+{
+    const std::vector<gert::TilingContextPara::TensorDescription> tensors{{{{0}, {0}}, ge::DT_FLOAT, ge::FORMAT_ND}};
+    int compileInfo = 0;
+    gert::TilingContextPara context("ForeachErfc", tensors, tensors, {}, {1}, {1}, &compileInfo);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(context, info));
+    EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(info.workspaceSizes, std::vector<int64_t>({0}));
+    ASSERT_EQ(info.tilingDataSize, sizeof(ForeachFlatTilingData));
+    const auto& data = *reinterpret_cast<const ForeachFlatTilingData*>(info.tilingData.get());
+    EXPECT_EQ(data.tensorDataCountList[0], 0);
+    EXPECT_EQ(data.tensorEndOffsetList[0], -1);
 }
