@@ -206,8 +206,8 @@ def extract_ai_core_configs(file_path):
 # 分组数为初始经验值，需按实测编译耗时校准（与 ops-transformer 的 group_op_dict 同机制）。
 group_op_dict = {
     "ascend950": {
-        "lp_norm_v2": 8,
-        "quant_batch_matmul_v3": 8,
+        "lp_norm_v2": 4,
+        "quant_batch_matmul_v3": 4,
         "extend_conv2d": 2,
         "scatter_nd_add": 2,
     },
