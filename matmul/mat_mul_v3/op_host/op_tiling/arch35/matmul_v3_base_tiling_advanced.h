@@ -519,8 +519,46 @@ protected:
         iterbatchTilingBasicData.needNdDma = runInfo_.needNdDma;
         iterbatchTilingBasicData.l2CacheDisable = SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue,
                                                                     args_.nValue);
+        // 内轴 sliceK：A/B 视图最后一维被切片（行内连续 sliceK、行距=存储行距）→ 下发 sliceM=1/srcNdStride
+        uint64_t aRowStride = 1UL;
+        uint64_t bRowStride = 1UL;
+        const bool aSlice = IsKSliceView(context_, 0UL, aRowStride);
+        const bool bSlice = IsKSliceView(context_, 1UL, bRowStride);
+        if (aSlice || bSlice) {
+            // kernel 当前共享单一 srcNdStride：A/B 行距需一致，不一致则回退非 slice
+            const uint64_t rowStride = aSlice ? aRowStride : bRowStride;
+            if ((!aSlice || !bSlice || aRowStride == bRowStride) && rowStride > 1UL) {
+                iterbatchTilingBasicData.sliceM = 1;
+                iterbatchTilingBasicData.srcNdStride = static_cast<uint32_t>(rowStride);
+            }
+        }
         return ge::GRAPH_SUCCESS;
     };
+
+    // 内轴 sliceK 检测：视图最后一维（K）比存储短、内层 stride=1（行内连续）、行距>K
+    inline bool IsKSliceView(const gert::TilingContext* context, uint64_t idx, uint64_t& rowStride) const
+    {
+        if (context == nullptr || !context->InputIsView(idx)) {
+            return false;
+        }
+        auto viewShape = context->GetInputShape(idx)->GetOriginShape();
+        auto storageShape = context->GetInputShape(idx)->GetStorageShape();
+        auto viewStride = context->GetInputStride(idx);
+        if (viewStride == nullptr || viewShape.GetDimNum() < 2UL) {
+            return false;
+        }
+        const int64_t dimNum = viewShape.GetDimNum();
+        const int64_t kView = viewShape.GetDim(dimNum - 1);
+        const int64_t kStore = storageShape.GetDimNum() > 0 ? storageShape.GetDim(storageShape.GetDimNum() - 1) : kView;
+        if (kView >= kStore) {
+            return false; // 未切片
+        }
+        if (viewStride->GetStride(dimNum - 1) != 1) {
+            return false; // 内层须连续（sliceK 行内连续段）
+        }
+        rowStride = static_cast<uint64_t>(viewStride->GetStride(dimNum - 2));
+        return rowStride > static_cast<uint64_t>(kView);
+    }
 
     virtual ge::graphStatus GetTilingDataProcess(
         BatchMatMulV3MergeBatchBasicTilingData& mergebatchTilingBasicData) const
