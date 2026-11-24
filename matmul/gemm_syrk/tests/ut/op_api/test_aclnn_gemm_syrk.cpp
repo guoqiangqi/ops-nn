@@ -307,6 +307,32 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_reject_fill_mode_up)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
+// 拒绝: k 超过资料上界 INT32_MAX（此前只在 tiling 判，映射成 561000 内部错误）
+TEST_F(l2_gemm_syrk_test, gemm_syrk_reject_k_above_int32_max)
+{
+    auto a_desc = TensorDesc({64, 2147483648L}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto c_desc = TensorDesc({64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnGemmSyrk, INPUT(a_desc, c_desc, nullptr, nullptr), OUTPUT(), false, "full", 0);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 拒绝: batch 维度乘积超过 INT32_MAX（各维本身都在界内）
+TEST_F(l2_gemm_syrk_test, gemm_syrk_reject_batch_product_above_int32_max)
+{
+    auto a_desc = TensorDesc({70000, 70000, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto c_desc = TensorDesc({70000, 70000, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnGemmSyrk, INPUT(a_desc, c_desc, nullptr, nullptr), OUTPUT(), false, "full", 0);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
 // 拒绝: a 为空指针
 TEST_F(l2_gemm_syrk_test, gemm_syrk_reject_null_a)
 {
