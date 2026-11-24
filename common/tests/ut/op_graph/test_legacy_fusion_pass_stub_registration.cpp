@@ -183,7 +183,9 @@ TEST(LegacyFusionPassStubRegistration, BaselineEntriesMatchExpected)
 TEST(LegacyFusionPassStubRegistration, AllCreateFnAreNullptr)
 {
     for (const auto& record : ut_stub_fe::GetRecords()) {
-        EXPECT_EQ(record.create_fn, nullptr) << "工厂必须为 nullptr（创建由 REG_FUSION_PASS 承接）: " << record.name;
+        ASSERT_NE(record.create_fn, nullptr) << "注册期必须提供工厂函数: " << record.name;
+        EXPECT_EQ(record.create_fn(), nullptr)
+            << "工厂创建结果必须为 nullptr（创建由 REG_FUSION_PASS 承接）: " << record.name;
     }
 }
 
@@ -208,7 +210,8 @@ TEST(LegacyFusionPassStubRegistration, RegistryQueryConsistentWithRecords)
         const auto descMap = fe::FusionPassRegistry::GetInstance().GetPassDesc(
             static_cast<fe::GraphFusionPassType>(type));
         for (const auto& kv : descMap) {
-            EXPECT_EQ(kv.second.create_fn, nullptr) << kv.first;
+            ASSERT_NE(kv.second.create_fn, nullptr) << kv.first;
+            EXPECT_EQ(kv.second.create_fn(), nullptr) << kv.first;
         }
         totalByType += descMap.size();
     }
