@@ -31,7 +31,7 @@
   out = gradOutput \cdot output - \sum_{\mathrm{dim}}(gradOutput \cdot output)\cdot output
   $$
 
-  其中，$\sum_{\mathrm{dim}}$表示沿`dim`指定的轴进行求和，并非对全部元素求和。
+  其中，$\sum_{\mathrm{dim}}$表示沿`dim`指定的轴进行求和。
 
 ## 函数原型
 
