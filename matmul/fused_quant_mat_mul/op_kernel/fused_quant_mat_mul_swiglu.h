@@ -34,7 +34,8 @@ constexpr MatmulConfig SWIGLU_MM_CFG = GetMMConfig<cfgMode>(cfgParams);
 FUSED_SWIGLU_TEMPLATE_CLASS_PARAMS
 class FusedQuantMatmulSwiglu {
 public:
-    __aicore__ inline FusedQuantMatmulSwiglu() {}
+    __aicore__ inline FusedQuantMatmulSwiglu() { AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(OUT_BUF_FLAG); }
+    __aicore__ inline ~FusedQuantMatmulSwiglu() { AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(OUT_BUF_FLAG); }
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR deQuantScale, GM_ADDR quantScale, GM_ADDR y,
                                 GM_ADDR workSpace, const FusedQuantMatmulSwigluTilingData* tiling, TPipe* pipe);
     __aicore__ inline void Process();
@@ -54,6 +55,8 @@ protected:
     TQue<QuePosition::VECIN, 1> matmulRightOutQueue;
     TQue<QuePosition::VECIN, 1> quantScaleQueue;
     TBuf<TPosition::VECCALC> outBuf;
+
+    constexpr static uint16_t OUT_BUF_FLAG = 0;
 
     constexpr static AscendC::Reg::CastTrait castTraitHalf2Float = {
         AscendC::Reg::RegLayout::ZERO,
@@ -195,6 +198,7 @@ __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>
 FUSED_SWIGLU_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>::SwishCompute(uint32_t size)
 {
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(OUT_BUF_FLAG);
     auto buffer = matmulLeftOutQueue.DeQue<half>();
     auto swishRes = outBuf.Get<half>();
     uint32_t calSize = AscendC::VECTOR_REG_WIDTH / sizeof(float);
@@ -456,6 +460,7 @@ __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>
 
             CopyOut(xCurOffset, nOffset, curAicM, curAicN);
 
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(OUT_BUF_FLAG);
             nOffset += singleTimeN;
             matmulRightOutQueue.FreeTensor(rightResult);
             matmulLeftOutQueue.FreeTensor(leftResult);
