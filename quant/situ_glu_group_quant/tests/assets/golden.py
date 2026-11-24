@@ -76,6 +76,58 @@ def _to_torch(t):
     return torch.as_tensor(arr)
 
 
+_TANH_C1 = np.float32(-0.333327681)
+_TANH_C2 = np.float32(0.133152977)
+_TANH_C3 = np.float32(-0.0523039624)
+_TANH_C4 = np.float32(0.0157396831)
+_TANH_THRESHOLD = np.float32(0.6)
+_FLOAT_MAX = np.float32(3.402823466e+38)
+
+
+def _safe_reciprocal(value):
+    """Mirror kernel SafeReciprocal: clamp 1/value away from +-inf (subnormal
+    beta would otherwise make a legal zero input 0 * inf -> NaN; the tanh
+    sigmoid path then saturates exactly as the unclamped formula would)."""
+    with np.errstate(all="ignore"):
+        inv = np.float32(1.0) / np.float32(value)
+    if inv > _FLOAT_MAX:
+        return _FLOAT_MAX
+    if inv < -_FLOAT_MAX:
+        return -_FLOAT_MAX
+    return inv
+
+
+def _fma32(a, b, c):
+    """IEEE fp32 fused multiply-add, bit-exact: fp64 product of fp32 inputs is
+    exact (<=48 bits) and the fp64 sum rounds once on the final fp32 cast —
+    the same single rounding as the hardware FusedMulDstAdd."""
+    ad = a.double() if torch.is_tensor(a) else torch.tensor(float(np.float32(a))).double()
+    bd = b.double() if torch.is_tensor(b) else torch.tensor(float(np.float32(b))).double()
+    cd = c.double() if torch.is_tensor(c) else torch.tensor(float(np.float32(c))).double()
+    return (ad * bd + cd).float()
+
+
+def _two_path_tanh(x):
+    """Mirror kernel VFTanhTwoPathVf (tanh.h reference, as in situ_glu /
+    situ_mx_quant): |x| < 0.6 -> degree-9 polynomial, FMA Horner
+    x*(1 + c1*x^2 + c2*x^4 + c3*x^6 + c4*x^8) (bit-exact via _fma32);
+    |x| >= 0.6 -> sigmoid decomposition 2/(1+exp(-2x)) - 1. No cancellation
+    anywhere; the polynomial region is exp-free (replaces the recipes naive
+    exp-subtraction form whose beta-scale cancellation amplified ULP(beta)
+    noise and the hardware Exp approximation at tiny |gate/beta|)."""
+    x2 = x * x
+    p = x2 * _TANH_C4
+    p = p + _TANH_C3
+    p = _fma32(x2, p, _TANH_C2)
+    p = _fma32(x2, p, _TANH_C1)
+    p = p * x2
+    p = _fma32(x, p, x)
+    e = torch.exp(x * np.float32(-2.0))
+    t = np.float32(1.0) / (np.float32(1.0) + e)
+    t = t * np.float32(2.0) - np.float32(1.0)
+    return torch.where(torch.abs(x) >= _TANH_THRESHOLD, t, p)
+
+
 def _reference(x, group_index, beta, linear_beta, activate_left=False, weight=None):
     """Core reference. x: torch tensor on CPU of any rank; returns (y, y_scale)."""
     if not torch.is_tensor(x):
@@ -97,38 +149,42 @@ def _reference(x, group_index, beta, linear_beta, activate_left=False, weight=No
         gate = xf[:, epr:]
         up = xf[:, :epr]
 
-    # Activation mirrors the kernel instruction chain EXACTLY (SituActivationVF):
-    #   tmp = Exp(g * neg2OverBeta); tmp += 1
-    #   branch = beta / tmp; branch *= 2; branch += negBeta     (= 2*beta/(1+e) - beta)
-    #   sig = 1 + Exp(g * -1); branch = branch / sig            (DIV, not mul-recip)
+    # Activation mirrors the kernel instruction chain EXACTLY (SituActivationVF,
+    # two-path tanh caliber aligned with situ_glu / situ_mx_quant, i.e. the
+    # tanh.h reference):
+    #   x = g * invBeta;  tanh = VFTanhTwoPathVf(x):
+    #     |x| < 0.6:  degree-9 polynomial, FMA Horner (bit-exact via _fma32)
+    #     |x| >= 0.6: 2/(1+Exp(-2x)) - 1 (sigmoid decomposition)
+    #   sig = 1/(1+Exp(-g)); situ_a = (tanh * sig) * beta
     # Host scalars are fp32-rounded the same way the kernel computes them:
-    #   neg2OverBeta = fl32(-2.0 / fl32(beta)), negBeta = -fl32(beta)
-    # （sane 数据下与代数形态 beta*(2/(1+e)-1) 逐位一致；病态区间 |v|<<beta 的消除
-    #  放大下指令序形态才与设备同源——200 例门槛分型验证）
+    #   invBeta = SafeReciprocal(fl32(beta)) (clamped to +-FLOAT_MAX for
+    #   subnormal beta, preventing 0 * inf -> NaN)
+    # This replaces the recipes naive exp-subtraction form 2*beta/(1+e)-beta,
+    # whose beta-scale cancellation amplified ULP(beta) noise and the hardware
+    # Exp approximation into visible divergence at tiny |gate| (200-case menkan
+    # threshold-classification evidence: 44 FAILs, all in extreme beta x
+    # tiny-gate). The two-path form has no cancellation anywhere and the
+    # polynomial region (|x| < 0.6) is exp-free.
     # KNOWN LIMITATION: torch.exp is correctly rounded while the device Exp
-    # instruction is a hardware approximation; for inputs whose fp32 activation
-    # lands within a few e-8 of an e4m3 rounding midpoint (verified example:
-    # bench case c06/c07 element [25,553]) the exit cast can round one code
-    # apart. Both the port and the recipes original produce the SAME byte on
-    # device, so such elements are expected CPU golden vs NPU divergences.
+    # instruction is a hardware approximation; exp survives only in the tanh
+    # sigmoid region (|x| >= 0.6, tanh saturated — error impact negligible)
+    # and in sigmoid(gate) (~1e-7, unamplified). Residual divergence is
+    # boundary-straddle lottery only (expected CPU golden vs NPU divergences).
     b32 = np.float32(beta)
-    neg2OverBeta = np.float32(-2.0) / b32
-    negBeta = -b32
-    gt = 1.0 + torch.exp(gate * float(neg2OverBeta))
-    gb = (torch.full_like(gate, float(b32)) / gt * 2.0) + float(negBeta)
-    gb = gb / (1.0 + torch.exp(gate * -1.0))
+    inv_beta = _safe_reciprocal(b32)
+    tanh_g = _two_path_tanh(gate * float(inv_beta))
+    sig_g = np.float32(1.0) / (np.float32(1.0) + torch.exp(gate * np.float32(-1.0)))
+    gb = (tanh_g * sig_g) * float(b32)
 
     # linear_beta <= 0 disables the up-branch tanh soft-clamp: u = up
     # passthrough (kernel TPL_LINEAR_DISABLED caliber). Enabled path mirrors
-    # the kernel: ub = fl32(lb)/(1+Exp(u*neg2OverLb))*2 + (-fl32(lb))
+    # the kernel: ub = linearBeta * VFTanhTwoPathVf(up * invLinearBeta)
     if linear_beta <= 0:
         ub = up.reshape(rows, epr)
     else:
         a32 = np.float32(linear_beta)
-        neg2OverAlpha = np.float32(-2.0) / a32
-        negAlpha = -a32
-        ut = 1.0 + torch.exp(up * float(neg2OverAlpha))
-        ub = (torch.full_like(up, float(a32)) / ut * 2.0) + float(negAlpha)
+        inv_alpha = _safe_reciprocal(a32)
+        ub = _two_path_tanh(up * float(inv_alpha)) * float(a32)
 
     # weight scale is applied in fp32 BEFORE the single exit rounding to T
     act_f32 = gb.reshape(rows, epr) * ub.reshape(rows, epr)
