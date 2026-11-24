@@ -55,6 +55,11 @@ constexpr uint8_t SHIFT_VALUE_LEN = 58;
 constexpr uint32_t
     BIT16_GATHER_MAX_BUF_SIZE = 131072; // (65535 + 1) * sizeof(bfoat16), 16bit情况下 vgather index能取到的最大值为65535
 #endif
+// vselr scatter padding per (cout1, hkWk) NZ staging row: 16 elems = 1 * 32B block, rotating
+// scatter destinations by 1 bank per row to avoid 32B bank conflicts (same coprime effect
+// as the historical 17-block pad, less UB waste).
+constexpr uint32_t VSELR_SCATTER_PAD_ELEMS = 16;
+constexpr uint32_t VSELR_SCATTER_PAD_BLOCKS = 1; // the same padding in 32B blocks (DataCopyParams stride unit)
 
 static __aicore__ inline uint32_t Div16(uint32_t a) { return a >> SHIFT_BIT_4; }
 
@@ -171,15 +176,15 @@ __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const 
 }
 
 // ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
-__aicore__ inline bool EnableVecGroupEnlarge(const uint8_t groupMode, const Conv3DBackpropInputArch35TilingData* tiling)
+__aicore__ inline bool EnableVecGroupEnlarge(const Conv3DBackpropInputArch35TilingData* tiling)
 {
-    return groupMode == TPL_GROUP_MODE_ENLARGE && tiling->loadB1FractalZ == 0;
+    return tiling->enlarge > 1 && tiling->loadB1FractalZ == 0;
 }
 
 template <class Intf>
 __aicore__ inline bool EnableVecGroupEnlarge(Intf* self)
 {
-    return EnableVecGroupEnlarge(Intf::conv3dConfig.groupMode, self->ctx.tiling_);
+    return EnableVecGroupEnlarge(self->ctx.tiling_);
 }
 
 } // namespace Convolution3DBackpropFunc

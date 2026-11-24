@@ -184,7 +184,7 @@ aclnnStatus aclnnRepeatInterleaveIntWithDim(
         <td>self、out的数据类型不一样。</td>
       </tr>
       <tr>
-        <td>repeats不为自然数。</td>
+        <td>repeats 为负数，或 repeats 为 0 时 outputSize 或输出形状不符合要求。</td>
       </tr>
       <tr>
         <td>dim的值不在[-self的维度数量， self的维度数量-1]之间。</td>
@@ -243,7 +243,7 @@ aclnnStatus aclnnRepeatInterleaveIntWithDim(
 
 - 确定性计算：
   - aclnnRepeatInterleaveIntWithDim默认确定性实现。
-- 其他限制：在计算时需要满足要求：outputSize = self的dim维度的size * repeats的值。
+- 其他限制：outputSize = self的dim维度的size * repeats的值。
 
 ## 调用示例
 

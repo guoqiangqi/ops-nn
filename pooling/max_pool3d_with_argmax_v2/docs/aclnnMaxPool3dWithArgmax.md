@@ -44,7 +44,7 @@ $$
 \lfloor{\frac{W_{in}+2 \times padding[2] - dilation[2] \times (kernelSize[2] - 1) - 1}{stride[2]}}\rfloor + 1]
 $$
 
-  * out tensor的shape推导公式（默认ceilMode=true，即向上取整）：
+  * out tensor的shape推导公式（ceilMode=true，即向上取整）：
 
 $$
 [N, C, D_{out}, H_{out}, W_{out}]=[N,C,\lceil{\frac{D_{in}+2 \times padding[0] - dilation[0] \times (kernelSize[0] - 1) - 1}{stride[0]}}\rceil + 1,\\
@@ -233,8 +233,8 @@ aclnnStatus aclnnMaxPool3dWithArgmax(
       <td>传入的self、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="13">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>self的数据类型不在支持的范围内。</td>
     </tr>
     <tr>

@@ -193,7 +193,7 @@ aclnnStatus aclnnConvolution(
   <td>output（aclTensor*）</td>
   <td>输出</td>
   <td>表示卷积输出。</td>
-  <td><ul><li>支持空Tensor。</li><li>数据类型需要与input与weight推导之后的数据类型保持一致。</li><li>通道数等于weight第一维，其他维度≥0。</li></ul></td>
+  <td><ul><li>支持空Tensor。</li><li>数据类型需要与input、weight推导之后的数据类型保持一致。</li><li>通道数等于weight第一维，其他维度≥0。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN</td>
   <td>NCL、NCHW、NCDHW</td>
   <td>3-5</td>
@@ -431,7 +431,7 @@ aclnnStatus aclnnConvolution(
      <th scope="row">cubeMathType</th>
      <td>
         <ul>
-          <li>为0（KEEP_DTYPE）时，当输入是FLOAT暂不支持。</li>
+          <li>为0（KEEP_DTYPE）时，不做输入数据类型转换。</li>
           <li>为1（ALLOW_FP32_DOWN_PRECISION）时，当输入是FLOAT允许转换为HFLOAT32计算。</li>
           <li>为2（USE_FP16）时，当输入是BFLOAT16不支持该选项。</li>
           <li>为3（USE_HF32）时，当输入是FLOAT转换为HFLOAT32计算。</li>
@@ -439,7 +439,7 @@ aclnnStatus aclnnConvolution(
      </td>
      <td>
         <ul>
-          <li>为0(KEEP_DTYPE)时，当输入是FLOAT暂不支持。</li>
+          <li>为0(KEEP_DTYPE)时，不做输入数据类型转换。</li>
           <li>为1(ALLOW_FP32_DOWN_PRECISION)时，当输入是FLOAT允许转换为HFLOAT32计算。</li>
           <li>为2(USE_FP16)时，当输入是BFLOAT16不支持该选项。</li>
           <li>为3(USE_HF32)时，当输入是FLOAT转换为HFLOAT32计算。</li>

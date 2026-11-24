@@ -10,6 +10,7 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "graph/types.h"
+#include "util/shape_util.h"
 #include <vector>
 
 using namespace ge;
@@ -26,12 +27,14 @@ ge::graphStatus GlobalLpPoolInferShape(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // Handle unknown rank: output shape also unknown
-    if (xShape->GetDimNum() == static_cast<size_t>(UNKNOWN_DIM_NUM)) {
-        gert::Shape* yShape = context->GetOutputShape(0);
-        if (yShape != nullptr) {
-            yShape->SetDimNum(static_cast<size_t>(UNKNOWN_DIM_NUM));
+    // Unknown rank (-2): output rank is also unknown; the concrete rank is
+    // supplied at run time and re-enters the 4D/5D path in tiling.
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        gert::Shape* yUnknown = context->GetOutputShape(0);
+        if (yUnknown == nullptr) {
+            return ge::GRAPH_FAILED;
         }
+        Ops::Base::SetUnknownRank(*yUnknown);
         return ge::GRAPH_SUCCESS;
     }
 

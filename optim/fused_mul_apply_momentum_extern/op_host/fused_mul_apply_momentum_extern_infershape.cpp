@@ -53,45 +53,50 @@ static ge::graphStatus InferShape4FusedMulApplyMomentumExtern(gert::InferShapeCo
     const gert::Shape* varCopyShape = context->GetInputShape(IDX_VAR_COPY);
     OP_CHECK_NULL_WITH_CONTEXT(context, varCopyShape);
 
-    OP_CHECK_IF(varShape->GetDimNum() == 0 || accumShape->GetDimNum() == 0 || x1Shape->GetDimNum() == 0 ||
-                    varCopyShape->GetDimNum() == 0,
-                OP_LOGE(context, "FusedMulApplyMomentumExtern: 0D scalar not supported, use [1] instead"),
-                return ge::GRAPH_FAILED);
+    // 与 TBE 参考实现一致：0D（rank-0）主张量与标量均支持（TBE 静态路径把 0D 归一化为 (1,)，
+    // 运行时 tiling 同样 0D→{1} 按 1 元素处理）；动态秩(-2) 在 DynamicRankSupportFlag(false)
+    // 下不应出现，此处防御性透传 {-2}，由运行时 tiling 拒绝。
+    auto IsDynamicOrUnknown = [](const gert::Shape* shape) {
+        return shape == nullptr || Ops::Base::IsUnknownRank(*shape) || shape->GetDimNum() == 0;
+    };
+    if (IsDynamicOrUnknown(varShape) || IsDynamicOrUnknown(accumShape) || IsDynamicOrUnknown(x1Shape) ||
+        IsDynamicOrUnknown(varCopyShape)) {
+        gert::Shape* varOut = context->GetOutputShape(OUT_VAR);
+        OP_CHECK_NULL_WITH_CONTEXT(context, varOut);
+        gert::Shape* varCopyOut = context->GetOutputShape(OUT_VAR_COPY);
+        OP_CHECK_NULL_WITH_CONTEXT(context, varCopyOut);
+        gert::Shape* accumOut = context->GetOutputShape(OUT_ACCUM);
+        OP_CHECK_NULL_WITH_CONTEXT(context, accumOut);
+        *varOut = *varShape;
+        *varCopyOut = *varCopyShape;
+        *accumOut = *accumShape;
+        return ge::GRAPH_SUCCESS;
+    }
 
     // var/accum/x1/var_copy 四张量必须同 shape（逐元素运算，张量间无 broadcast）
     int64_t varSize = varShape->GetShapeSize();
     OP_CHECK_IF(accumShape->GetShapeSize() != varSize || x1Shape->GetShapeSize() != varSize ||
                     varCopyShape->GetShapeSize() != varSize,
-                OP_LOGE(context,
-                        "FusedMulApplyMomentumExtern: var/accum/x1/var_copy shape size mismatch: "
-                        "var=%ld accum=%ld x1=%ld var_copy=%ld",
-                        varSize, accumShape->GetShapeSize(), x1Shape->GetShapeSize(), varCopyShape->GetShapeSize()),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "var, accum, x1, var_copy",
+                                                          std::to_string(varSize).c_str(),
+                                                          "The shape size of var/accum/x1/var_copy must be equal"),
                 return ge::GRAPH_FAILED);
 
-    // lr/momentum/x2 为 shape={1} 标量（README 公开契约，不支持 0D/空/多元素）；
-    // kernel 仅读取首元素，故动态维(-1)/未知 rank(-2) 一律拒绝，
-    // 避免动态维运行时解析为多元素时静默忽略其余参数（正确用法：主 tensor 动态、标量保持 [1]）。
-    auto checkScalarShape = [context](const gert::Shape* shape, const char* name) -> ge::graphStatus {
-        if (shape->GetDimNum() == 1 && shape->GetDim(0) == 1) {
-            return ge::GRAPH_SUCCESS;
-        }
-        OP_LOGE(context,
-                "FusedMulApplyMomentumExtern: %s must be shape=[1] scalar (empty/0D/dynamic/multi-element not "
-                "supported), "
-                "got %s",
-                name, Ops::Base::ToString(*shape).c_str());
-        return ge::GRAPH_FAILED;
-    };
+    // lr/momentum/x2 必须同 shape；允许 0D/多元素/动态，
+    // 但拒绝空 scalar：kernel 固定读取第一个元素，空 tensor 会越界。
     const gert::Shape* lrShape = context->GetInputShape(IDX_LR);
     OP_CHECK_NULL_WITH_CONTEXT(context, lrShape);
     const gert::Shape* momentumShape = context->GetInputShape(IDX_MOMENTUM);
     OP_CHECK_NULL_WITH_CONTEXT(context, momentumShape);
     const gert::Shape* x2Shape = context->GetInputShape(IDX_X2);
     OP_CHECK_NULL_WITH_CONTEXT(context, x2Shape);
-    OP_CHECK_IF(checkScalarShape(lrShape, "lr") != ge::GRAPH_SUCCESS ||
-                    checkScalarShape(momentumShape, "momentum") != ge::GRAPH_SUCCESS ||
-                    checkScalarShape(x2Shape, "x2") != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "FusedMulApplyMomentumExtern: scalar shape validation failed"),
+    OP_CHECK_IF(*lrShape != *momentumShape || *lrShape != *x2Shape,
+                OP_LOGE(context, "FusedMulApplyMomentumExtern: lr/momentum/x2 shapes must be equal, got %s, %s, %s",
+                        Ops::Base::ToString(*lrShape).c_str(), Ops::Base::ToString(*momentumShape).c_str(),
+                        Ops::Base::ToString(*x2Shape).c_str()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(lrShape->GetShapeSize() == 0 || momentumShape->GetShapeSize() == 0 || x2Shape->GetShapeSize() == 0,
+                OP_LOGE(context, "FusedMulApplyMomentumExtern: lr/momentum/x2 must not be empty scalars"),
                 return ge::GRAPH_FAILED);
 
     gert::Shape* varOut = context->GetOutputShape(OUT_VAR);
