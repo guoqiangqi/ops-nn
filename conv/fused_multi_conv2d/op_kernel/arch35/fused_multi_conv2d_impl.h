@@ -1056,6 +1056,9 @@ protected:
     template <bool FIRST_SEGMENT>
     __aicore__ inline void ComputeFirstSegment(const MatrixTile& tile, int weightSegmentIndex)
     {
+        const uint16_t kTile = (uint16_t)tiling.tileK1;
+        const uint16_t kCout = (uint16_t)tiling.alignedCout1;
+        const bool kHasBias = tiling.hasBias1 != 0;
         if constexpr (SPECIALIZED) {
             if ((inputSlotSequence & 1) == 0) {
                 ComputeFirstSegmentSlots<FIRST_SEGMENT, 0>(tile, weightSegmentIndex);
@@ -1073,7 +1076,7 @@ protected:
         if constexpr (FIRST_SEGMENT) {
             const bool firstIsLast = (weightSegmentIndex == lastSegment) && (tiling.tilesPerChunk1 == 1);
             ComputeFirstKTile<true>(tile, globalKOffset, weightElementOffset,
-                                    firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
+                                    firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
             ++kTileIndex;
             globalKOffset += tiling.tileK1;
             weightElementOffset += weightTileElements;
@@ -1082,7 +1085,7 @@ protected:
         for (; kTileIndex < tiling.tilesPerChunk1; ++kTileIndex) {
             const bool lastKTile = (weightSegmentIndex == lastSegment) && (kTileIndex + 1 == tiling.tilesPerChunk1);
             ComputeFirstKTile<false>(tile, globalKOffset, weightElementOffset,
-                                     lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
+                                     lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
             globalKOffset += tiling.tileK1;
             weightElementOffset += weightTileElements;
         }
@@ -1092,6 +1095,9 @@ protected:
     template <bool FIRST_SEGMENT, int INPUT_SLOT>
     __aicore__ inline void ComputeFirstSegmentSlots(const MatrixTile& tile, int weightSegmentIndex)
     {
+        const uint16_t kTile = (uint16_t)tiling.tileK1;
+        const uint16_t kCout = (uint16_t)tiling.alignedCout1;
+        const bool kHasBias = tiling.hasBias1 != 0;
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK1;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot1Elems;
         const int weightTileElements = tiling.tileK1 * tiling.alignedCout1;
@@ -1101,7 +1107,7 @@ protected:
         if constexpr (FIRST_SEGMENT) {
             const bool firstIsLast = (weightSegmentIndex == lastSegment) && (tiling.tilesPerChunk1 == 1);
             ComputeFirstKTile<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset,
-                                                firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
+                                                firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
             ++kTileIndex;
             globalKOffset += tiling.tileK1;
             weightElementOffset += weightTileElements;
@@ -1111,14 +1117,14 @@ protected:
         // 偶数 tilesPerChunk 时末 K 块落在成对循环的第二步，flag 必须就地判定，否则漏翻转。
         for (; kTileIndex + 1 < tiling.tilesPerChunk1; kTileIndex += 2) {
             ComputeFirstKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
-                                                       UNIT_FLAG_ENABLE_ONLY);
+                                                       UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
             globalKOffset += tiling.tileK1;
             weightElementOffset += weightTileElements;
             const bool pairLast = (weightSegmentIndex == lastSegment) &&
                                  (kTileIndex + 2 == tiling.tilesPerChunk1);
             ComputeFirstKTile<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset,
                                                            pairLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                          UNIT_FLAG_ENABLE_ONLY);
+                                                                          UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
             globalKOffset += tiling.tileK1;
             weightElementOffset += weightTileElements;
         }
@@ -1126,7 +1132,7 @@ protected:
             const bool lastKTile = (weightSegmentIndex == lastSegment) && (kTileIndex + 1 == tiling.tilesPerChunk1);
             ComputeFirstKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
                                                        lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                   UNIT_FLAG_ENABLE_ONLY);
+                                                                   UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
         }
     }
 
@@ -1210,8 +1216,10 @@ protected:
     // 块，globalKOffset/weightElementOffset 分别定位输入 K 轴和 L0B 元素，unitFlag 为
     // L0C 读写声明（末块 WITH_FLIP 翻转为可读，硬件同步 Fixpipe）。
     template <bool FIRST_K, int INPUT_SLOT = -1>
+    // tileK/cout/hasBias 由调用方在 K 循环外从 tiling 拷到局部再传入：K 循环内的
+    // set_flag/wait_flag/Load3D 会让编译器认为内存被改写，tiling 字段每块被重新加载。
     __aicore__ inline void ComputeFirstKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset,
-                                             uint8_t unitFlag)
+                                             uint8_t unitFlag, uint16_t tileK, uint16_t cout, bool hasBias)
     {
         if constexpr (FIRST_K) {
             if (inputChunkStage == 1 && tile.tileIndex == 1) {
@@ -1259,14 +1267,14 @@ protected:
         // 硬件同步（2.7），槽序仅用于 DB 槽位选择。
         if constexpr (FIRST_K) {
             ++accumulatorSlotSequence;
-            if (tiling.hasBias1 != 0) {
+            if (hasBias) {
                 MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(0),
-                          tile.positionCount, tiling.tileK1, tiling.alignedCout1, fixShiftIn1, unitFlag);
+                          tile.positionCount, tileK, cout, fixShiftIn1, unitFlag);
                 return;
             }
         }
-        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK1,
-             tiling.alignedCout1, FIRST_K, fixShiftIn1, unitFlag);
+        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tileK,
+             cout, FIRST_K, fixShiftIn1, unitFlag);
     }
 
     // 将第一层完成块转为中间类型；tile 为累加块，NZ 通道跨距始终使用整个中间平面。
@@ -1562,6 +1570,9 @@ protected:
     template <bool FIRST_SEGMENT>
     __aicore__ inline void ComputeSecondSegment(const MatrixTile& tile, int weightSegmentIndex)
     {
+        const uint16_t kTile = (uint16_t)tiling.tileK2;
+        const uint16_t kCout = (uint16_t)tiling.alignedCout2;
+        const bool kHasBias = tiling.hasBias2 != 0;
         if constexpr (SPECIALIZED) {
             if ((inputSlotSequence & 1) == 0) {
                 ComputeSecondSegmentSlots<FIRST_SEGMENT, 0>(tile, weightSegmentIndex);
@@ -1579,7 +1590,7 @@ protected:
         if constexpr (FIRST_SEGMENT) {
             const bool firstIsLast = (weightSegmentIndex == lastSegment) && (tiling.tilesPerChunk2 == 1);
             ComputeSecondKTile<true>(tile, globalKOffset, weightElementOffset,
-                                     firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
+                                     firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
             ++kTileIndex;
             globalKOffset += tiling.tileK2;
             weightElementOffset += weightTileElements;
@@ -1587,7 +1598,7 @@ protected:
         for (; kTileIndex < tiling.tilesPerChunk2; ++kTileIndex) {
             const bool lastKTile = (weightSegmentIndex == lastSegment) && (kTileIndex + 1 == tiling.tilesPerChunk2);
             ComputeSecondKTile<false>(tile, globalKOffset, weightElementOffset,
-                                      lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY);
+                                      lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
             globalKOffset += tiling.tileK2;
             weightElementOffset += weightTileElements;
         }
@@ -1597,6 +1608,9 @@ protected:
     template <bool FIRST_SEGMENT, int INPUT_SLOT>
     __aicore__ inline void ComputeSecondSegmentSlots(const MatrixTile& tile, int weightSegmentIndex)
     {
+        const uint16_t kTile = (uint16_t)tiling.tileK2;
+        const uint16_t kCout = (uint16_t)tiling.alignedCout2;
+        const bool kHasBias = tiling.hasBias2 != 0;
         int globalKOffset = weightSegmentIndex * tiling.l0bChunkK2;
         int weightElementOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * tiling.l0bSlot2Elems;
         const int weightTileElements = tiling.tileK2 * tiling.alignedCout2;
@@ -1607,7 +1621,7 @@ protected:
             const bool firstIsLast = (weightSegmentIndex == lastSegment) && (tiling.tilesPerChunk2 == 1);
             ComputeSecondKTile<true, INPUT_SLOT>(tile, globalKOffset, weightElementOffset,
                                                  firstIsLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                  UNIT_FLAG_ENABLE_ONLY);
+                                                                  UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
             ++kTileIndex;
             globalKOffset += tiling.tileK2;
             weightElementOffset += weightTileElements;
@@ -1616,14 +1630,14 @@ protected:
         // 偶数 tilesPerChunk 时末 K 块落在成对循环的第二步，flag 必须就地判定，否则漏翻转。
         for (; kTileIndex + 1 < tiling.tilesPerChunk2; kTileIndex += 2) {
             ComputeSecondKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
-                                                        UNIT_FLAG_ENABLE_ONLY);
+                                                        UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
             globalKOffset += tiling.tileK2;
             weightElementOffset += weightTileElements;
             const bool pairLast = (weightSegmentIndex == lastSegment) &&
                                  (kTileIndex + 2 == tiling.tilesPerChunk2);
             ComputeSecondKTile<false, FIRST_ACCUM_SLOT ^ 1>(tile, globalKOffset, weightElementOffset,
                                                             pairLast ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                           UNIT_FLAG_ENABLE_ONLY);
+                                                                           UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
             globalKOffset += tiling.tileK2;
             weightElementOffset += weightTileElements;
         }
@@ -1631,7 +1645,7 @@ protected:
             const bool lastKTile = (weightSegmentIndex == lastSegment) && (kTileIndex + 1 == tiling.tilesPerChunk2);
             ComputeSecondKTile<false, FIRST_ACCUM_SLOT>(tile, globalKOffset, weightElementOffset,
                                                         lastKTile ? UNIT_FLAG_ENABLE_WITH_FLIP :
-                                                                        UNIT_FLAG_ENABLE_ONLY);
+                                                                        UNIT_FLAG_ENABLE_ONLY, kTile, kCout, kHasBias);
         }
     }
 
@@ -1641,7 +1655,7 @@ protected:
     // 块，globalKOffset/weightElementOffset 分别定位输入 K 轴和 L0B 元素。
     template <bool FIRST_K, int INPUT_SLOT = -1>
     __aicore__ inline void ComputeSecondKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset,
-                                              uint8_t unitFlag)
+                                              uint8_t unitFlag, uint16_t tileK, uint16_t cout, bool hasBias)
     {
         ReleasePreviousInputSlot<INPUT_SLOT>();
         inputL0AFree.template wait<INPUT_SLOT>();
@@ -1659,14 +1673,14 @@ protected:
         // L0C 读写由 unit flag 硬件同步（2.7）；槽序仅用于 DB 槽位选择。
         if constexpr (FIRST_K) {
             ++accumulatorSlotSequence;
-            if (tiling.hasBias2 != 0) {
+            if (hasBias) {
                 MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(1),
-                          tile.positionCount, tiling.tileK2, tiling.alignedCout2, fixShiftIn2, unitFlag);
+                          tile.positionCount, tileK, cout, fixShiftIn2, unitFlag);
                 return;
             }
         }
-        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK2,
-             tiling.alignedCout2, FIRST_K, fixShiftIn2, unitFlag);
+        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tileK,
+             cout, FIRST_K, fixShiftIn2, unitFlag);
     }
 
     // 转换并写回第二层结果；tile 为 M 块，runIndex 为行组，输出通道跨距为完整 H×W。
