@@ -26,7 +26,7 @@ Golden 实现与 op_kernel ProcessOneElement 逻辑严格对齐（float32 累加
 """
 
 import sys
-import os
+from pathlib import Path
 import numpy as np
 
 
@@ -41,6 +41,13 @@ def parse_pads(pads_str):
     if len(parts) != 2:
         raise ValueError(f"pads must have 2 elements, got {len(parts)}")
     return parts[0], parts[1]
+
+
+def clean_generated_bin_files(d_type):
+    for suffix in ("input", "golden", "output"):
+        file_path = Path(f"{d_type}_{suffix}_avg_pool1_d.bin")
+        if file_path.is_file():
+            file_path.unlink()
 
 
 def compute_l_out(L, ksize, strides, pad_left, pad_right, ceil_mode):
@@ -127,22 +134,29 @@ def gen_data_and_golden(
     d_type_dict = {"float32": np.float32, "float16": np.float16}
     np_type = d_type_dict[d_type]
     shape = parse_str_to_shape_list(shape_str)
+    if len(shape) < 2:
+        raise ValueError("shape must have at least 2 dimensions")
     size = int(np.prod(shape))
+    pad_left, pad_right = parse_pads(pads_str)
+    ksize = int(ksize)
+    strides = int(strides)
+    ceil_mode = bool(int(ceil_mode))
+    count_include_pad = bool(int(count_include_pad))
 
     # 随机数据 [-1, 1] 范围，适合 avg_pool1_d 除法运算
     tmp_input = np.random.uniform(-1.0, 1.0, size=size).reshape(shape).astype(np_type)
 
-    pad_left, pad_right = parse_pads(pads_str)
     tmp_golden = avg_pool1_d_golden_numpy(
         tmp_input,
-        int(ksize),
-        int(strides),
+        ksize,
+        strides,
         pad_left,
         pad_right,
-        bool(int(ceil_mode)),
-        bool(int(count_include_pad)),
+        ceil_mode,
+        count_include_pad,
     )
 
+    clean_generated_bin_files(d_type)
     tmp_input.astype(np_type).tofile(f"{d_type}_input_avg_pool1_d.bin")
     tmp_golden.astype(np_type).tofile(f"{d_type}_golden_avg_pool1_d.bin")
 
@@ -153,7 +167,6 @@ if __name__ == "__main__":
             "Param num must be 8: shape dtype ksize strides pads ceil_mode count_include_pad"
         )
         exit(1)
-    os.system("rm -rf *.bin")
     gen_data_and_golden(
         sys.argv[1],
         sys.argv[2],
