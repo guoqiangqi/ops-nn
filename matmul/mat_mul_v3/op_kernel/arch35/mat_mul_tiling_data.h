@@ -164,6 +164,7 @@ struct BatchMatMulV3IterBatchBasicTilingData {
     uint32_t batchX3 = 1;
     uint32_t needNdDma = 0;
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
+    uint32_t rowStride = 0; // 内轴 sliceK：行距（= 存储矩阵行距 k_stored）；0 表示连续
 };
 #pragma pack(pop)
 
