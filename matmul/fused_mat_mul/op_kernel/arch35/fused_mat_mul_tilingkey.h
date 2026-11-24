@@ -579,6 +579,19 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
                          FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL,
                          ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
+    // Batch add/mul: cmct mix kernel with one AIV per AIC on DAV_920x (basic api, OTF output).
+    // AL1/BL1 full-load batch add/mul templates stay gated to relu on DAV_920x for now
+    // (FusedMatMulBatchAsw{AL1,BL1}FullLoadBasicTiling::IsCapable); full-load follows later.
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+                         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC_LEVEL),
+                         ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS, F_B_TRANS,
+                                              F_AB_TRANS),
+                         ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_FOR_FUSED_BATCH),
+                         ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC),
+                         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD),
+                         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
+                         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
+                         FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL, ASCENDC_TPL_TILING_STRUCT_SEL(FusedMatMulTilingData)),
     // Stream-K uses one AIV per AIC on DAV_920x.
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
                          ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC_LEVEL),
