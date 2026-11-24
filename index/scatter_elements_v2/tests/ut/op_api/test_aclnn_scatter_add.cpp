@@ -142,7 +142,8 @@ TEST_F(l2_scatter_add_test_elements, case_10)
 TEST_F(l2_scatter_add_test_elements, empty_index_copies_self_for_all_index_types)
 {
     auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND)
-                         .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8}).Precision(0, 0);
+                         .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8})
+                         .Precision(0, 0);
     auto src_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0, 0);
     int64_t dim = 1;
