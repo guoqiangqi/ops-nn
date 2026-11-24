@@ -122,7 +122,7 @@ static ge::graphStatus ForeachCosTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // Ascend950 routes to the RegBase flat transport (arch35/foreach_cos_950.cpp). Every other SoC
+    // Ascend950 routes to the RegBase flat transport (arch35/foreach_cos_arch35.cpp). Every other SoC
     // keeps the baseline SIMT tiling body below, verbatim.
     auto socPlatformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, socPlatformInfo);

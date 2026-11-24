@@ -15,7 +15,7 @@ add_kernel_sources(
 # arch35: ascend950, ascend350
 add_kernel_sources(
     # ascend950 only: RegBase SIMD TU (one TU cannot mix SIMT and the Reg API)
-    KERNEL_SRC arch35/foreach_cos_950.cpp
+    KERNEL_SRC arch35/foreach_cos_arch35.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
 )
