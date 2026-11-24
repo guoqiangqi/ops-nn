@@ -116,6 +116,9 @@ TEST_F(EmbeddingDenseGradTest, embedding_dense_grad_scalar_grad_fails)
     embedding_dense_grad_op.SetAttr("padding_idx", -1);
     embedding_dense_grad_op.SetAttr("scale_grad_by_freq", false);
 
-    // The operator must reject the scalar shape; the wrapper maps callback failures to a GE status.
-    EXPECT_NE(embedding_dense_grad_op.InferShapeAndType(), ge::GRAPH_SUCCESS);
-}
+    // The operator must reject the scalar shape: drive the gert V2 callback registered by
+    // IMPL_OP_INFERSHAPE(EmbeddingDenseGrad) and expect its explicit GRAPH_FAILED.
+    Runtime2TestParam param;
+    param.attrs = {"num_weights", "padding_idx", "scale_grad_by_freq"};
+    EXPECT_EQ(InferShapeTest(embedding_dense_grad_op, param), ge::GRAPH_FAILED);
+    }
