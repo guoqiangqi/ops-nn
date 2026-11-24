@@ -71,6 +71,19 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
         CONV3D_DW_INPUT_RUN_OP(Conv3DDwDLoad<DTYPE_X>);
         return;
     }
+
+    if constexpr (conv3DDWTemplateId == TPL_DLOAD_STREAMK) {
+        // DLoad 核间切K模板（coreStreamK=2）：2 个 cube 核共块各算 batch 半区，块尾
+        // fixpipe 直接随路(atomic)累加，无 vector 核间累加、无 workspace
+        // （依赖上方 InitOutput 清零前置，与 STREAM_K 同款 AIV Fill + CrossCore 同步）
+        Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
+        opInitOutput.Init(y, &tilingData);
+        opInitOutput.Process();
+        opInitOutput.Destroy();
+        CONV3D_DW_INPUT_RUN_OP(Conv3DDwDLoad<DTYPE_X, true>);
+        return;
+    }
+
     Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
     opInitOutput.Init(y, &tilingData);
     opInitOutput.Process();
