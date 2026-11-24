@@ -866,8 +866,8 @@ bool ScatterElementsV2Tiling::CheckCacheOpXDim1Limit(const gert::Shape& inputSha
     const uint64_t scatterRowLength = (boundedFirstAxis || transposedBool) ? xDim0 : xDim1;
     bool supported = scatterRowLength <= maxXDim1;
     if (!supported) {
-        OP_LOGD(tilingContext, "cache-op disabled because scatter row(%lu) exceeds UB capacity(%lu).",
-                scatterRowLength, maxXDim1);
+        OP_LOGD(tilingContext, "cache-op disabled because scatter row(%lu) exceeds UB capacity(%lu).", scatterRowLength,
+                maxXDim1);
     }
 
     batchSize = savedBatchSize;

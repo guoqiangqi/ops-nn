@@ -308,10 +308,13 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* index, co
     return ACLNN_SUCCESS;
 }
 
+enum class ScatterUpdateKind { TENSOR, SCALAR };
+
 static aclnnStatus CheckParams2(const aclTensor* self, const aclTensor* index, const aclTensor* src,
-                                const aclTensor* out, int64_t dim, bool scalarUpdate = false)
+                                const aclTensor* out, int64_t dim,
+                                ScatterUpdateKind updateKind = ScatterUpdateKind::TENSOR)
 {
-    if (!scalarUpdate) {
+    if (updateKind == ScatterUpdateKind::TENSOR) {
         CHECK_RET(CheckTensorDim(self, index, src), ACLNN_ERR_PARAM_INVALID);
         CHECK_COND(CompareTensorShape(index, src), ACLNN_ERR_PARAM_INVALID,
                    "Expect index shape %s should be smaller than src shape %s in each dimension.",
@@ -351,7 +354,7 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
 
 static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, const aclTensor* index,
                                           const aclTensor* src, int64_t reduce, aclTensor* out, aclOpExecutor* executor,
-                                          bool includeSelf = true)
+                                          ScatterUpdateKind updateKind, bool includeSelf = true)
 {
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -359,7 +362,7 @@ static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, co
     const bool boolOverwrite = self->GetDataType() == op::DataType::DT_BOOL && reduce == REDUCE_NONE &&
                                ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion());
     if (boolOverwrite) {
-        ret = CheckParams2(self, index, src, out, dim, src->GetViewShape().GetDimNum() == 0);
+        ret = CheckParams2(self, index, src, out, dim, updateKind);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
 
@@ -973,7 +976,8 @@ static aclnnStatus ExecScatterGetWorkspaceSize(const aclTensor* self, int64_t di
                               includeSelf && l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
     aclnnStatus ret;
     if (supportNoTranspose) {
-        ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
+        ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(),
+                                     ScatterUpdateKind::TENSOR, includeSelf);
     } else {
         ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
     }
@@ -1025,7 +1029,8 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
         OP_CHECK(uniqueExecutor.get() != nullptr,
                  OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!"),
                  return ACLNN_ERR_INNER_CREATE_EXECUTOR);
-        auto ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
+        auto ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(),
+                                          ScatterUpdateKind::TENSOR, includeSelf);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         OP_LOGD("ScatterReduce bounded first-axis low-memory workspace: %lu.", *workspaceSize);
@@ -1140,7 +1145,8 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
         }
 
         if (supportNoTranspose) {
-            res = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
+            res = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(),
+                                         ScatterUpdateKind::SCALAR);
         } else {
             res = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
         }
