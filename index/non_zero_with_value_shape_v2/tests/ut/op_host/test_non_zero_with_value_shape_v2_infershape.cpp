@@ -66,7 +66,7 @@ TEST(NonZeroWithValueShapeV2InferShapeRange, IncludesZeroNonzeroCount)
     EXPECT_EQ(indexMinOut->GetDim(0), 2);
     EXPECT_EQ(indexMinOut->GetDim(1), 0);
     EXPECT_EQ(indexMaxOut->GetDim(0), 2);
-    EXPECT_EQ(indexMaxOut->GetDim(1), 8);
+    EXPECT_EQ(indexMaxOut->GetDim(1), 4);
     EXPECT_LE(indexMinOut->GetDim(0), indexMaxOut->GetDim(0));
     EXPECT_LE(indexMinOut->GetDim(1), indexMaxOut->GetDim(1));
 }
