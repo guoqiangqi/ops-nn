@@ -104,7 +104,7 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>dims（aclIntArray*）</td>
       <td>输入</td>
       <td>指定计算范数的维度。</td>
-      <td>不支持空指针。支持[-N, N-1]，且dims中的元素不能重复，N为self的维度。当dims为空数组（数组长度为0）时，表示对self的所有维度计算范数。</td>
+      <td>支持[-N, N-1]，且dims中的元素不能重复，N为self的维度。当dims为空数组（数组长度为0）时，表示对self的所有维度计算范数。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
