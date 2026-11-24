@@ -543,7 +543,8 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
 
-    // 内轴 sliceK 检测：视图最后一维（K）比存储短、内层 stride=1（行内连续）、行距>K
+    // 内轴 sliceK 检测：视图最后一维（K）被切片（行内连续、行距 > view K）。
+    // 注意：tiling 中 storageShape 可能被压成 1D，故仅用 viewShape/viewStride 判断，rowStride 取自 view stride。
     inline bool IsKSliceView(const gert::TilingContext* context, uint64_t idx, uint64_t& rowStride) const
     {
         if (context == nullptr || !context->InputIsView(idx)) {
@@ -554,26 +555,24 @@ protected:
             return false;
         }
         auto viewShape = context->GetInputShape(idx)->GetOriginShape();
-        auto storageShape = context->GetInputShape(idx)->GetStorageShape();
         auto viewStride = context->GetInputStride(idx);
-        if (viewStride == nullptr || viewShape.GetDimNum() < 2UL) {
-            return false;
-        }
         const int64_t dimNum = viewShape.GetDimNum();
-        const int64_t kView = viewShape.GetDim(dimNum - 1);
-        // 仅当 storage 保留原维度（非 1D 展开）时才可用其末维判断切片
-        int64_t kStore = kView;
-        if (storageShape.GetDimNum() == dimNum) {
-            kStore = storageShape.GetDim(dimNum - 1);
-        }
-        if (kView >= kStore) {
-            return false; // 未切片
+        if (viewStride == nullptr || dimNum < 2UL) {
+            return false;
         }
         if (viewStride->GetStride(dimNum - 1) != 1) {
             return false; // 内层须连续（sliceK 行内连续段）
         }
         rowStride = static_cast<uint64_t>(viewStride->GetStride(dimNum - 2));
-        return rowStride > static_cast<uint64_t>(kView);
+        if (rowStride <= static_cast<uint64_t>(viewShape.GetDim(dimNum - 1))) {
+            return false; // 行距 ≤ view K，未切片
+        }
+        // 排除 transpose-batch / M 轴非连续：sliceK 批内须按 row-major（批间间距 = m*行距）排布
+        if (dimNum >= 3UL &&
+            viewStride->GetStride(dimNum - 3) != viewShape.GetDim(dimNum - 2) * static_cast<int64_t>(rowStride)) {
+            return false;
+        }
+        return true;
     }
 
     virtual ge::graphStatus GetTilingDataProcess(
