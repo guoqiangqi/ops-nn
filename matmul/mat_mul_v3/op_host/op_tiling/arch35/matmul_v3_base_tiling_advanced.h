@@ -496,23 +496,6 @@ protected:
         tilingData.sliceM = sliceInfo.sliceM;
         tilingData.srcNdStride = sliceInfo.srcNdStride;
         tilingData.rowStride = sliceInfo.rowStride;
-        // 内轴 sliceK（与 M 轴 slice 完全独立）：A/B 视图最后一维均被切片 → 下发 K 行距 k_stored
-        {
-            uint64_t aRowStrideK = 1UL;
-            uint64_t bRowStrideK = 1UL;
-            const bool aSliceK = IsKSliceView(context_, 0UL, aRowStrideK);
-            const bool bSliceK = IsKSliceView(context_, 1UL, bRowStrideK);
-            // 同 IterBatch：两侧必须均为 K slice 且行距一致才使能（kernel 共享单一 rowStride）
-            if (aSliceK && bSliceK && aRowStrideK == bRowStrideK && aRowStrideK > 1UL) {
-                tilingData.rowStride = static_cast<uint32_t>(aRowStrideK);
-                OP_LOGI(context_, "[sliceK][basic] enable rowStride=%llu (aSlice=1 bSlice=1)",
-                        static_cast<unsigned long long>(aRowStrideK));
-            } else {
-                OP_LOGI(context_, "[sliceK][basic] fallback aSlice=%d bSlice=%d aRowStride=%llu bRowStride=%llu",
-                        static_cast<int>(aSliceK), static_cast<int>(bSliceK),
-                        static_cast<unsigned long long>(aRowStrideK), static_cast<unsigned long long>(bRowStrideK));
-            }
-        }
         tilingData.innerBatch = runInfo_.innerBatch;
         tilingData.splitM = runInfo_.splitM;
         tilingData.aswWindowLen = static_cast<uint8_t>(GetAswWindowLen());
