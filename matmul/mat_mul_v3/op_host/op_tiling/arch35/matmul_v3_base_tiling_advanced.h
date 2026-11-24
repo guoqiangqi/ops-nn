@@ -496,6 +496,19 @@ protected:
         tilingData.sliceM = sliceInfo.sliceM;
         tilingData.srcNdStride = sliceInfo.srcNdStride;
         tilingData.rowStride = sliceInfo.rowStride;
+        // 内轴 sliceK（与 M 轴 slice 完全独立）：A/B 视图最后一维被切片 → 下发 K 行距 k_stored
+        {
+            uint64_t aRowStrideK = 1UL;
+            uint64_t bRowStrideK = 1UL;
+            const bool aSliceK = IsKSliceView(context_, 0UL, aRowStrideK);
+            const bool bSliceK = IsKSliceView(context_, 1UL, bRowStrideK);
+            if (aSliceK || bSliceK) {
+                const uint64_t rowStrideK = aSliceK ? aRowStrideK : bRowStrideK;
+                if ((!aSliceK || !bSliceK || aRowStrideK == bRowStrideK) && rowStrideK > 1UL) {
+                    tilingData.rowStride = static_cast<uint32_t>(rowStrideK);
+                }
+            }
+        }
         tilingData.innerBatch = runInfo_.innerBatch;
         tilingData.splitM = runInfo_.splitM;
         tilingData.aswWindowLen = static_cast<uint8_t>(GetAswWindowLen());
