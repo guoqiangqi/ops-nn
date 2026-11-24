@@ -1827,8 +1827,9 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
                         const event_t wbEvt = g == 0 ? streamReuseEvt_[0] : (g == 1 ? streamReuseEvt_[1] : v4WbEvt2_);
                         SetFlag<HardEvent::MTE3_MTE2>(wbEvt);
                         if (g >= 1 && t + 1 < validRounds) { // 上一组写回完成 -> 填下一轮该组（不阻塞当前组）
+                            const int32_t kPrevEnd = g * V4_FILL_GROUP < tailChunk ? g * V4_FILL_GROUP : tailChunk;
                             WaitFlag<HardEvent::MTE3_MTE2>(g == 1 ? streamReuseEvt_[0] : streamReuseEvt_[1]);
-                            V4FillRange(t + 1, (g - 1) * V4_FILL_GROUP, k);
+                            V4FillRange(t + 1, (g - 1) * V4_FILL_GROUP, kPrevEnd); // 组 g-1 的 chunk 区间（不得用 k 作上界）
                             SetFlag<HardEvent::MTE2_V>(fillEvt_[g - 1]);
                         }
                     }
