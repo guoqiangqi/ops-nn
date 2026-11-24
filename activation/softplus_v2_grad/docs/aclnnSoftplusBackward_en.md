@@ -158,8 +158,17 @@ aclnnStatus aclnnSoftplusBackward(
     </tbody>
   </table>
 
+   <!-- npu="950" id1 -->
+   - <term>Ascend 950PR&950DT products</term>: gradOutput and gradInput support FLOAT, FLOAT16, DOUBLE, and BFLOAT16; self supports INT8, INT16, INT32, INT64, UINT8, BOOL, FLOAT16, FLOAT, DOUBLE, and BFLOAT16.
+   <!-- end id1 -->
+   <!-- npu="A3" id2 -->
+   - <term>Atlas A3 products</term>: gradOutput and gradInput support FLOAT, FLOAT16, DOUBLE, and BFLOAT16; self supports INT8, INT16, INT32, INT64, UINT8, BOOL, FLOAT16, FLOAT, DOUBLE, and BFLOAT16.
+   <!-- end id2 -->
+   <!-- npu="910b" id3 -->
+   - <term>Atlas A2 products</term>: gradOutput and gradInput support FLOAT, FLOAT16, DOUBLE, and BFLOAT16; self supports INT8, INT16, INT32, INT64, UINT8, BOOL, FLOAT16, FLOAT, DOUBLE, and BFLOAT16.
+   <!-- end id3 -->
    <!-- npu="910" id7 -->
-   - <term>Atlas training products</term>: The data type supports FLOAT, FLOAT16, and DOUBLE.
+   - <term>Atlas training products</term>: gradOutput and gradInput support FLOAT, FLOAT16, and DOUBLE; self supports INT8, INT16, INT32, INT64, UINT8, BOOL, FLOAT16, FLOAT, and DOUBLE.
    <!-- end id7 -->
 
 - **Return value**:
