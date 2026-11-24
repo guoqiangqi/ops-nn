@@ -65,6 +65,7 @@ Shapes3 MakeShapes3(const vector<int64_t>& logitsShape, int64_t targetElems, int
     s.gmax = gert::StorageShape({gmaxElems}, {gmaxElems});
     return s;
 }
+
 } // namespace
 
 class InplaceCrossEntropySumExpAndIndexLogitTilingArch35 : public testing::Test {
@@ -84,7 +85,8 @@ static CeTilingRunResult RunTiling(gert::StorageShape* logitsShape, gert::Storag
                                    gert::StorageShape* gmaxShape, ge::DataType logitsDtype, ge::DataType targetDtype,
                                    ge::DataType gmaxDtype, ge::DataType predictedDtype, ge::DataType sumexpDtype,
                                    ge::DataType expDtype, ge::DataType offsetDtype, ge::DataType maskDtype,
-                                   int64_t vocabStart, int64_t vocabEnd)
+                                   int64_t vocabStart, int64_t vocabEnd,
+                                   const std::vector<gert::StorageShape>& outShapeOverride = {})
 {
     CeTilingRunResult result;
     const std::string opType("InplaceCrossEntropySumExpAndIndexLogit");
@@ -138,7 +140,17 @@ static CeTilingRunResult RunTiling(gert::StorageShape* logitsShape, gert::Storag
     }
     auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
-    std::vector<gert::StorageShape> outShapes(5, gert::StorageShape({1}, {1}));
+    // 输出 shape 必须与用例一致：predicted/sum_exp/target_offset/target_mask 同 target，
+    // exp_logits 与 logits 同 shape（tiling 只校验前四个）。
+    std::vector<gert::StorageShape> outShapes;
+    if (!outShapeOverride.empty()) {
+        outShapes = outShapeOverride;
+    } else {
+        outShapes.reserve(5);
+        for (int i = 0; i < 5; ++i) {
+            outShapes.push_back(i == 2 ? *logitsShape : *targetShape);
+        }
+    }
     std::vector<gert::StorageShape*> outPtrs;
     for (auto& s : outShapes) {
         outPtrs.push_back(&s);
@@ -527,4 +539,27 @@ TEST_F(InplaceCrossEntropySumExpAndIndexLogitTilingArch35, inplace_globalmax_emp
         RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, 0, 32)
             .status,
         ge::GRAPH_FAILED);
+}
+
+// 输出 shape 必须与 target 一致：出参声明得更小会让 kernel 按 target 元素数写回 → 越界写
+TEST_F(InplaceCrossEntropySumExpAndIndexLogitTilingArch35, inplace_output_shape_smaller_than_target)
+{
+    auto shapes = MakeShapes3({4, 32}, 4, 4);
+    std::vector<gert::StorageShape> outs(5, gert::StorageShape({2}, {2}));
+    outs[2] = shapes.logits;
+    auto result = RunTiling(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
+                            ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, 0, 32, outs);
+    ASSERT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceCrossEntropySumExpAndIndexLogitTilingArch35, inplace_output_shape_equal_target)
+{
+    auto shapes = MakeShapes3({4, 32}, 4, 4);
+    std::vector<gert::StorageShape> outs;
+    for (int i = 0; i < 5; ++i) {
+        outs.push_back(i == 2 ? shapes.logits : shapes.target);
+    }
+    auto result = RunTiling(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
+                            ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, 0, 32, outs);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
 }
