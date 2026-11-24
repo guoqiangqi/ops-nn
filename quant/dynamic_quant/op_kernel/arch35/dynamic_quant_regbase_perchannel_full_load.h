@@ -376,12 +376,19 @@ DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>
         Reg::RegTensor<float> vregOutFp32;
         Reg::RegTensor<float> vregDiv;
         Reg::RegTensor<float> vregOffsetDivVal;
+        // scale 是每列一个常量，在 m 循环内不变。循环外求倒数，循环内用
+        // 「乘法 + Markstein 修正」得到与 0 ULP 除法逐位一致的结果。
+        Reg::RegTensor<float> vregScaleRecip;
+        Reg::RegTensor<float> vregNegScale;
+        Reg::RegTensor<float> vregQuot;
+        Reg::RegTensor<float> vregOne;
         Reg::MaskReg preg0;
         Reg::MaskReg pregAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
         Reg::MaskReg pregH = Reg::CreateMask<float, Reg::MaskPattern::H>();
         Reg::Duplicate<float>(vregMaxFactor, maxValue, pregAll);
 
         Reg::Duplicate<float>(vregOffsetDivVal, offsetDivValue, pregAll);
+        Reg::Duplicate<float>(vregOne, 1.0f, pregAll);
 
         for (uint16_t bIdx = 0; bIdx < baBlockSize; bIdx++) {
             uint32_t sregN = nSize;
@@ -406,6 +413,9 @@ DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>
                 Reg::Mul(vregOutScale, vregResult, vregOffsetDivVal, preg0);
                 Reg::Div<float, &divHighPrecisionMode>(vregDivScale, vregColMax, vregOutScale, preg0);
                 Reg::Sub<float>(vregOffset, vregMaxFactor, vregDivScale, preg0);
+                // 每列只做一次 0 ULP 除法，得到倒数与 -scale，供 m 循环内做 Markstein 修正除法
+                Reg::Div<float, &divHighPrecisionMode>(vregScaleRecip, vregOne, vregOutScale, preg0);
+                Reg::Muls(vregNegScale, vregOutScale, -1.0f, preg0);
 
                 for (uint16_t k = 0; k < mLoopNum; k++) {
                     auto addr = yAddr + i * REG_LEN + (k + bIdx * mLen_) * nSizeOut;
@@ -418,8 +428,11 @@ DynamicQuantRegbasePerChannnelFullLoad<xDtype, yDtype, hasSmooth, isSymmetrical>
                         Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                         Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
-                    Reg::Div<float, &divHighPrecisionMode>(vregDiv, vregInFp32, vregOutScale, preg0);
-                    Reg::Add<float>(vregOutFp32, vregDiv, vregOffset, preg0);
+                    // Markstein 修正除法：结果与 0 ULP 除法逐位一致
+                    Reg::Mul<float>(vregQuot, vregInFp32, vregScaleRecip, preg0);
+                    Reg::MulAddDst<float>(vregInFp32, vregQuot, vregNegScale, preg0);
+                    Reg::MulAddDst<float>(vregQuot, vregInFp32, vregScaleRecip, preg0);
+                    Reg::Add<float>(vregOutFp32, vregQuot, vregOffset, preg0);
 
                     CastToDstType<yDtype, yCopyDtype>(vregOutFp32, vregOut, preg0);
                     if constexpr (IsSameType<yDtype, int4b_t>::value) {
