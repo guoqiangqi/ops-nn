@@ -75,7 +75,7 @@ struct CentralizationTilingData {
     uint32_t largeTrailingOutputBufferBytes = 0;
     uint32_t largeTrailingCalcBufferBytes = 0;
     uint32_t largeTrailingMeanBufferBytes = 0;
-    // Consume the alignment gap before the 64-bit arrays; only kStridedSuffixPath reads this axis.
+    // Reduction axis used by the strided-suffix and interleaved-column paths.
     uint32_t stridedReduceAxis = 0;
     int64_t irregularKeepOuterIndexStrides[8] = {};
     int64_t irregularReduceOuterIndexStrides[8] = {};
