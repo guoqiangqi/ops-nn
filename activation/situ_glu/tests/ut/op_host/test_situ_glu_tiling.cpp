@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <cstring>
 #include <string>
 #include <vector>
 #include "tiling_context_faker.h"
@@ -20,6 +21,20 @@
 #include "../../../op_host/situ_glu_tiling.h"
 
 namespace {
+// Mirror of the serialized kernel ABI layout written by SaveToBuffer().
+// The host-side SituGluTilingData struct carries per-field reserve buffers, so its
+// sizeof() is much larger than the bytes actually serialized into the tiling buffer.
+struct SituGluTilingDataMirror {
+    int64_t coreNumAll;
+    int64_t dimBatchSize;
+    int64_t dim2H;
+    int64_t isLongH;
+    int64_t ubMaxPair;
+    float beta;
+    float linearBeta;
+    int64_t activateLeft;
+};
+
 struct TilingCase {
     const char* name;
     int64_t rows;
@@ -93,10 +108,10 @@ TEST_P(SituGluTilingTest, ValidatesInputsAndWritesTilingData)
     if (test.success) {
         ASSERT_NE(context->GetRawTilingData(), nullptr);
         EXPECT_GT(context->GetRawTilingData()->GetDataSize(), 0U);
-        ASSERT_GE(context->GetRawTilingData()->GetDataSize(), sizeof(optiling::SituGluTilingData));
-        const auto* rawTiling =
-            reinterpret_cast<const optiling::SituGluTilingData*>(context->GetRawTilingData()->GetData());
-        EXPECT_EQ(rawTiling->get_isLongH(), test.expectedIsLongH);
+        ASSERT_GE(context->GetRawTilingData()->GetDataSize(), sizeof(SituGluTilingDataMirror));
+        SituGluTilingDataMirror rawTiling{};
+        std::memcpy(&rawTiling, context->GetRawTilingData()->GetData(), sizeof(rawTiling));
+        EXPECT_EQ(rawTiling.isLongH, test.expectedIsLongH);
     }
 }
 
