@@ -95,7 +95,7 @@ private:
     __aicore__ inline void ComputeLseEpilogue(int32_t j, LocalTensor<float>& maxUb);
     __aicore__ inline void ComputeLogProbOut(int64_t nOffset, int32_t j, LocalTensor<float>& maxUb);
     __aicore__ inline void GatherLossBatch(int32_t nOnceCore, int64_t nOffset, LocalTensor<T2>& targetUb);
-    // labelS==0 行段 UB 驻留 v2：16KB 粒度滚动填充（行间预取）、chunk 寄存器折页统计、原地输出
+    // labelS==0 行段 UB 驻留 v3：16KB 粒度滚动填充（行间预取）、GetRowMax running max + 单累加器折页统计、原地输出
     __aicore__ inline void FillResidentBlocks(int64_t rowBase, int32_t firstBlock, int32_t numBlocks);
     __aicore__ inline void EmitResidentFillQuota(int64_t nextRowBase, int32_t quota);
     __aicore__ inline void ChunkFoldStats(LocalTensor<T1>& xUb, int32_t off, int32_t elems, int32_t slot);
@@ -132,6 +132,7 @@ private:
     TBuf<QuePosition::VECCALC> clearUb_;
     TBuf<QuePosition::VECCALC> weightUb_; // 此ub存放weight gather后的结果
     // labelS==0 行段 UB 驻留预算：950:0018 reported 253,952B 保守口径（0209 分配器上界 262,144B 不用于放宽），
+    // v3 折页统计不需要 exp fp32 scratch（UB 账与 v2 逐字节一致）。
     // 预算内 = inputQueue 2×STREAM_CHUNK_BYTES + tmpUb(ComputeNLast 口径 realCoreNum*3*32B) + 小缓冲预留
     // + 驻留前缀（RES，512B 对齐下取整）。推导只读 tiling 的 realCoreNum_ 与 sizeof(T1)，无 SKU/型号判断。
     static constexpr int32_t UB_BUDGET_BYTES = 253952;
@@ -1314,10 +1315,11 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-// labelS==0 pass1（v2 行段驻留）：驻留前缀 [0,RES)（RES=min(c_,ResidentCapElems())）按 STREAM_CHUNK_ELEMS
+// labelS==0 pass1（v3 行段驻留）：驻留前缀 [0,RES)（RES=min(c_,ResidentCapElems())）按 STREAM_CHUNK_ELEMS
 // 粒度滚动填充——行 j 的填充由行 j-1 的 pass2b 预取发出（residentIssuedRowBase_ 判重，未预取时本处补发），
-// 逐块等待 MTE2->V 后交 ChunkFoldStats 寄存器折页求 (m_k,s_k)；流区 [RES,C) 按同一 chunk 粒度双缓冲恰好
-// 1 遍 GM 读。行末按 <=MAX_STAT_CHUNKS 对一批 MergeChunkStats 合并出运行 (M,S)：M 写入 maxUb_、
+// 逐块等待 MTE2->V 后交 ChunkFoldStats 求 (m_run,s_k)：每 chunk 先 GetRowMax 并入行运行 max（native T1 粒度、
+// 跨 chunk 单调不减），再单累加器寄存器折页 Σexp(x−m_run)；流区 [RES,C) 按同一 chunk 粒度双缓冲恰好 1 遍
+// GM 读。行末按 <=MAX_STAT_CHUNKS 对一批 MergeChunkStats 合并出运行 (M,S)：M 写入 maxUb_、
 // S=Σ_k s_k*exp(m_k−M) 写入 cacheStart_ 槽（pass2 输出读取同一槽），全程只写该运行槽与其前一槽之外的地址。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeOnlineMaxSum(
@@ -1576,97 +1578,67 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     residentIssuedBlocks_ += n;
 }
 
-// labelS==0 chunk 统计（寄存器折页）：先归约出 chunk 内 m_k（满 VReg 段 + 尾段掩码 max 并用 MERGING 合入），
-// 再第二遍对满 VReg 段以双累加器折页 Σexp(x−m_k) 并树形合并，只把 (m_k,s_k) 两个 fp32 写入 chunkStats 槽
-// （m[slot] / s[MAX_STAT_CHUNKS+slot]，非 32B 对齐故用 vstu 单元素 Store）。两个 VEC 段之间的 m_k 经 32B
-// 对齐 scratch 传递：dav_3510 上同一 __VEC_SCOPE__ 内的 Store->Load 不保证读到刚写值（实测取到旧值），
-// 故 m_k 广播读取必须跨段（与 GetRowMax/ComputeSubExpTail 已验证的跨段 maxUb 传递同型）。
-// 不足 VF_LEN_B32 的尾段不经折页：m_k 已覆盖尾段，尾段 Σexp 转经已验证的 ComputeSubExpTail+ReduceSum
-// 路径（round3 掩码尾段教训），结果与折页和相加后写槽。
+// labelS==0 chunk 统计（v3 微基准胜者）：每 chunk 先以文件内既有 GetRowMax（native T1 粒度、行运行 max，
+// maxUb 跨 chunk 单调不减）把本 chunk 并入 m_run，再用单个 __VEC_SCOPE__ 对满 VReg 段做
+// UNPACK_B16+Cast+Sub(·−m_run)+Exp 折入**恰好 1 个**累加器寄存器，Reg::Reduce<SUM> 一次后把 (m_run,s_k)
+// 两个 fp32 写入 chunkStats 槽（m[slot] / s[MAX_STAT_CHUNKS+slot]，非 32B 对齐故用 vstu 单元素 Store）。
+// 折页循环体内无任何条件累加器选择（v2 的 if((t&1)) 双累加器形态经 round6 VEC-only 微基准实测使循环失去
+// 软件流水、慢 5.06x：47.125 vs 9.308us/行），且不需要 exp fp32 scratch（UB 账与 v2 逐字节一致）。
+// m_run 由 GetRowMax 落 maxUb_ 后跨 VEC 段读取（dav_3510 同一 __VEC_SCOPE__ 内 Store->Load 不保证读到
+// 刚写值，实测取到旧值），与锚已验证的 GetRowMax->ComputeSubExpTail 跨段 maxUb 传递同型。
+// 不足 VF_LEN_B32 的尾段不经折页：m_run 已覆盖尾段，尾段 Σexp 转经已验证的 ComputeSubExpTail+ReduceSum
+// 路径（round3 掩码尾段教训），结果加回 s 槽。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ChunkFoldStats(
     LocalTensor<T1>& xUb, int32_t off, int32_t elems, int32_t slot)
 {
     LocalTensor<float> statsUb = chunkStatsUb_.Get<float>();
     LocalTensor<float> tmpUb = tmpUb_.Get<float>();
+    LocalTensor<float> maxUb = maxUb_.Get<float>();
     auto statsAddr = (__ubuf__ float*)statsUb.GetPhyAddr();
     auto tmpAddr = (__ubuf__ float*)tmpUb.GetPhyAddr();
+    auto maxUbAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
     auto srcAddr = (__ubuf__ T1*)xUb.GetPhyAddr() + off;
     const int32_t nFull = elems / VF_LEN_B32;
     const int32_t tail = elems - nFull * VF_LEN_B32;
     const bool hasTail = tail > 0;
-    uint32_t tailCount = static_cast<uint32_t>(tail);
-    // 段 1：chunk 最大值 m_k（满 VReg 段 + 尾段掩码 max），落 32B 对齐 scratch 与统计槽
+    LocalTensor<T1> chunkView = xUb[off];
+    GetRowMax<T1>(elems, maxUb, chunkView); // 行运行最大值（native T1 粒度，跨 chunk 单调不减）
+    // 满 VReg 段单累加器折页 Σexp(x−m_run)：循环体内无 if/条件累加器（类型分派在循环外）
     __VEC_SCOPE__
     {
-        RegTensor<float> vMax, maxTail, srcRegFp32, mReg;
+        RegTensor<float> mBrc, srcRegFp32, subReg, expReg, acc0, sFold;
         RegTensor<T1> srcRegT1;
         MaskReg pAll = Reg::CreateMask<float, MaskPattern::ALL>();
         MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
-        AscendC::Reg::Duplicate(vMax, MIN_FP32);
-        for (uint16_t t = 0; t < (uint16_t)nFull; ++t) {
-            AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T1>(t, VF_LEN_B32);
-            if constexpr (sizeof(T1) == 2) {
-                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcRegT1, srcAddr, srcOffset);
-                AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegFp32, srcRegT1, pAll);
-            } else {
-                AscendC::Reg::LoadAlign((RegTensor<T1>&)srcRegFp32, srcAddr, srcOffset);
-            }
-            AscendC::Reg::Max(vMax, srcRegFp32, vMax, pAll);
-        }
-        if (hasTail) { // 尾段 max：掩码 Max 到临时寄存器后用 MERGING Move 合入（同 GetRowMax 已验证形态）
-            MaskReg pTail = UpdateMask<float>(tailCount);
-            if constexpr (sizeof(T1) == 2) {
-                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcRegT1,
-                                                                                     srcAddr + nFull * VF_LEN_B32);
-                AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegFp32, srcRegT1, pTail);
-            } else {
-                AscendC::Reg::LoadAlign((RegTensor<T1>&)srcRegFp32, srcAddr + nFull * VF_LEN_B32);
-            }
-            AscendC::Reg::Max(maxTail, vMax, srcRegFp32, pTail);
-            AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vMax, maxTail, pTail);
-        }
-        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(mReg, vMax, pAll);
-        AscendC::Reg::StoreAlign(tmpAddr, mReg, pOne);
-        AscendC::Reg::Store(statsAddr + slot, mReg, 1);
-    }
-    // 段 2：满 VReg 段双累加器折页 Σexp(x−m_k) + 树形合并，s_fold 落 scratch 与统计槽
-    __VEC_SCOPE__
-    {
-        RegTensor<float> mBrc, srcRegFp32, subReg, expReg, acc0, acc1, sumReg, sFold;
-        RegTensor<T1> srcRegT1;
-        MaskReg pAll = Reg::CreateMask<float, MaskPattern::ALL>();
-        MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mBrc, tmpAddr);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mBrc, maxUbAddr);
         AscendC::Reg::Duplicate(acc0, 0.0f);
-        AscendC::Reg::Duplicate(acc1, 0.0f);
-        for (uint16_t t = 0; t < (uint16_t)nFull; ++t) {
-            AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T1>(t, VF_LEN_B32);
-            if constexpr (sizeof(T1) == 2) {
+        if constexpr (sizeof(T1) == 2) {
+            for (uint16_t t = 0; t < (uint16_t)nFull; ++t) {
+                AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T1>(t, VF_LEN_B32);
                 AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcRegT1, srcAddr, srcOffset);
                 AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegFp32, srcRegT1, pAll);
-            } else {
-                AscendC::Reg::LoadAlign((RegTensor<T1>&)srcRegFp32, srcAddr, srcOffset);
-            }
-            AscendC::Reg::Sub(subReg, srcRegFp32, mBrc, pAll);
-            AscendC::Reg::Exp(expReg, subReg, pAll);
-            if ((t & 1) == 0) {
+                AscendC::Reg::Sub(subReg, srcRegFp32, mBrc, pAll);
+                AscendC::Reg::Exp(expReg, subReg, pAll);
                 AscendC::Reg::Add(acc0, acc0, expReg, pAll);
-            } else {
-                AscendC::Reg::Add(acc1, acc1, expReg, pAll);
+            }
+        } else {
+            for (uint16_t t = 0; t < (uint16_t)nFull; ++t) {
+                AddrReg srcOffset = AscendC::Reg::CreateAddrReg<T1>(t, VF_LEN_B32);
+                AscendC::Reg::LoadAlign((RegTensor<T1>&)srcRegFp32, srcAddr, srcOffset);
+                AscendC::Reg::Sub(subReg, srcRegFp32, mBrc, pAll);
+                AscendC::Reg::Exp(expReg, subReg, pAll);
+                AscendC::Reg::Add(acc0, acc0, expReg, pAll);
             }
         }
-        AscendC::Reg::Add(sumReg, acc0, acc1, pAll); // 双累加器树形合并
-        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sFold, sumReg, pAll);
-        AscendC::Reg::StoreAlign(tmpAddr + ONE_BLOCK_NUM_B32, sFold, pOne);
-        if (!hasTail) {
-            AscendC::Reg::Store(statsAddr + MAX_STAT_CHUNKS + slot, sFold, 1);
-        }
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sFold, acc0, pAll);
+        AscendC::Reg::Store(statsAddr + MAX_STAT_CHUNKS + slot, sFold, 1);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mBrc, maxUbAddr);
+        AscendC::Reg::Store(statsAddr + slot, mBrc, 1);
     }
-    if (hasTail) { // 尾段 [nFull*VF_LEN_B32, elems)：已验证路径求 Σexp(x−m_k)，与折页和相加后写槽
+    if (hasTail) { // 尾段 [nFull*VF_LEN_B32, elems)：已验证路径求 Σexp(x−m_run)，加回 s 槽
         const int32_t alignTail = (tail + ONE_BLOCK_NUM_B32 - 1) / ONE_BLOCK_NUM_B32 * ONE_BLOCK_NUM_B32;
         LocalTensor<T1> tailView = xUb[off + nFull * VF_LEN_B32];
-        LocalTensor<float> maxView = tmpUb[0];
         LocalTensor<float> expView = tmpUb[2 * ONE_BLOCK_NUM_B32];
         LocalTensor<float> tailSumView = tmpUb[11 * ONE_BLOCK_NUM_B32];
         // 先把 exp scratch 的 [0, alignTail) 清零：ComputeSubExpTail 以精确 tail 掩码写入，若按 alignTail
@@ -1679,7 +1651,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
             AscendC::Reg::Duplicate(zeroReg, 0.0f);
             AscendC::Reg::StoreAlign((__ubuf__ float*)expView.GetPhyAddr(), zeroReg, pAlign);
         }
-        ComputeSubExpTail<T1>(tailView, maxView, expView, tail, tail);
+        ComputeSubExpTail<T1>(tailView, maxUb, expView, tail, tail);
         uint32_t srcShape[2] = {1, static_cast<uint32_t>(alignTail)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(tailSumView, expView, srcShape, false);
         const uint32_t tailSumAddr = 11 * ONE_BLOCK_NUM_B32;
@@ -1688,7 +1660,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
             RegTensor<float> sFoldReg, sTailReg, sOutReg;
             MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sFoldReg,
-                                                                                 tmpAddr + ONE_BLOCK_NUM_B32);
+                                                                                 statsAddr + MAX_STAT_CHUNKS + slot);
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sTailReg,
                                                                                  tmpAddr + tailSumAddr);
             AscendC::Reg::Add(sOutReg, sFoldReg, sTailReg, pOne);
