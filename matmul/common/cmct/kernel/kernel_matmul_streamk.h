@@ -293,14 +293,6 @@ public:
     constexpr static uint16_t AIC_SYNC_AIV_FLAG = 8;
     constexpr static uint16_t FLAG_ID_MAX = 16;
 
-    __aicore__ inline void NotifyVector() const
-    {
-        CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
-        if (GetAicAivTaskRation() != 1U) {
-            CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
-        }
-    }
-
     struct EpilogueArgs {
         GM_ADDR cGmAddr{nullptr};
         GM_ADDR workspaceGmAddr{nullptr};
@@ -377,7 +369,10 @@ public:
             int64_t isHf32 = bs.GetHf32Flag();
 
             if (curBlockIdx >= bs.GetBlockNum(usedCoreNum_)) {
-                NotifyVector();
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+                if (GetAicAivTaskRation() != 1U) {
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
+                }
                 return;
             }
             if (isHf32) {
@@ -420,7 +415,10 @@ public:
                         bs.splitSingleKIdx_ == (bs.splitSingleKRound_ - 1));
                 }
                 if (tmpTileIdx + usedCoreNum_ >= tileNum) {
-                    NotifyVector();
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG);
+                    if (GetAicAivTaskRation() != 1U) {
+                        CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + FLAG_ID_MAX);
+                    }
                 }
             }
             SetMMLayoutTransform(false);
