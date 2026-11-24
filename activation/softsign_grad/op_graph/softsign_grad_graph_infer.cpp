@@ -17,15 +17,58 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "softsign_grad_proto.h"
+#include "nlohmann/json.hpp"
 
 #include <set>
 
 using namespace ge;
 
+namespace ge {
+IMPLEMT_VERIFIER(SoftsignGrad, VerifySoftsignGrad)
+{
+    if (op.GetInputsSize() < 2U) {
+        OP_LOGE("SoftsignGrad", "Cannot obtain the input descriptors for graph verification.");
+        return GRAPH_FAILED;
+    }
+
+    const auto gradients = op.GetInputDescByName("gradients");
+    const auto features = op.GetInputDescByName("features");
+    if (gradients.GetDataType() != features.GetDataType()) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "SoftsignGrad", "gradients, features",
+            Ops::Base::ToString(gradients.GetDataType()) + ", " + Ops::Base::ToString(features.GetDataType()),
+            "Both inputs must have the same data type");
+        return GRAPH_FAILED;
+    }
+    const auto gradientsDims = gradients.GetShape().GetDims();
+    const auto featuresDims = features.GetShape().GetDims();
+    if (gradientsDims == UNKNOWN_RANK || featuresDims == UNKNOWN_RANK) {
+        return GRAPH_SUCCESS;
+    }
+    if (gradientsDims.size() != featuresDims.size()) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "SoftsignGrad", "features", std::to_string(featuresDims.size()),
+            "The rank must match the rank of gradients (" + std::to_string(gradientsDims.size()) + ")");
+        return GRAPH_FAILED;
+    }
+    for (size_t i = 0; i < gradientsDims.size(); ++i) {
+        if (gradientsDims[i] != featuresDims[i] && gradientsDims[i] != UNKNOWN_DIM && featuresDims[i] != UNKNOWN_DIM) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                "SoftsignGrad", "gradients, features", nlohmann::json({gradientsDims, featuresDims}).dump(),
+                "Dimension " + std::to_string(i) + " must match in both inputs");
+            return GRAPH_FAILED;
+        }
+    }
+    return GRAPH_SUCCESS;
+}
+VERIFY_FUNC_REG(SoftsignGrad, VerifySoftsignGrad);
+} // namespace ge
+
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
 
-static ge::graphStatus InferDataType4SoftsignGrad(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataType4SoftsignGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4SoftsignGrad");
     auto gradients_dtype = context->GetInputDataType(IDX_0);
@@ -35,15 +78,17 @@ static ge::graphStatus InferDataType4SoftsignGrad(gert::InferDataTypeContext* co
     // float/double，本算子交付域为其子集，int32 等域外值两方均拒绝）
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
     if (supportedDtype.count(gradients_dtype) == 0) {
-        OP_LOGE("SoftsignGrad", "gradients dtype=%d not supported: only FP16/FP32/BF16",
-                static_cast<int>(gradients_dtype));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("SoftsignGrad", "gradients", Ops::Base::ToString(gradients_dtype),
+                                              "Supported data types are float16, float32 and bfloat16");
         return ge::GRAPH_FAILED;
     }
 
     // 双输入 dtype 一致：TF 标杆实测拒绝混合 dtype
     if (gradients_dtype != features_dtype) {
-        OP_LOGE("SoftsignGrad", "dtype mismatch: gradients=%d, features=%d", static_cast<int>(gradients_dtype),
-                static_cast<int>(features_dtype));
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "SoftsignGrad", "gradients, features",
+            Ops::Base::ToString(gradients_dtype) + ", " + Ops::Base::ToString(features_dtype),
+            "Both inputs must have the same data type");
         return ge::GRAPH_FAILED;
     }
 

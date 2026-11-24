@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include <iostream>
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
@@ -23,7 +24,8 @@ protected:
     static void TearDownTestCase() { std::cout << "InplaceApplyFtrlV2 InferShape Test TearDown" << std::endl; }
 };
 
-static void DoInferShapeTest(gert::StorageShape& inputShape, ge::graphStatus expectedStatus)
+static void DoInferShapeTest(gert::StorageShape& inputShape, ge::graphStatus expectedStatus,
+                             gert::StorageShape* gradShape = nullptr)
 {
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyFtrlV2");
     ASSERT_NE(opImpl, nullptr);
@@ -34,8 +36,8 @@ static void DoInferShapeTest(gert::StorageShape& inputShape, ge::graphStatus exp
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(9, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&inputShape, &inputShape, &inputShape, &inputShape, &inputShape, &inputShape,
-                                    &inputShape, &inputShape, &inputShape})
+                      .InputShapes({&inputShape, &inputShape, &inputShape, gradShape ? gradShape : &inputShape,
+                                    &inputShape, &inputShape, &inputShape, &inputShape, &inputShape})
                       .OutputShapes({&outVarShape, &outAccumShape, &outLinearShape})
                       .Build();
 
@@ -105,4 +107,17 @@ TEST_F(InplaceApplyFtrlV2InferShapeTest, infershape_reject_rank9_test)
 {
     gert::StorageShape rank9Shape = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
     DoInferShapeTest(rank9Shape, ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyFtrlV2InferShapeTest, reports_inconsistent_gradient_shape)
+{
+    gert::StorageShape varShape = {{8}, {8}};
+    gert::StorageShape gradShape = {{4}, {4}};
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    DoInferShapeTest(varShape, ge::GRAPH_FAILED, &gradShape);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0010");
+    EXPECT_NE(errors[0].error_message.find("var, accum, linear, grad"), std::string::npos) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("[4]"), std::string::npos) << errors[0].error_message;
 }

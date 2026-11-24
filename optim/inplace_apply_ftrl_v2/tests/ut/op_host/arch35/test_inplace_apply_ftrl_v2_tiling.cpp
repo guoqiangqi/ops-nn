@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include <iostream>
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
@@ -162,14 +163,38 @@ TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_rank9)
 {
     gert::StorageShape varShape = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
     gert::StorageShape scalarShape = {{1}, {1}};
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0012");
+    EXPECT_NE(errors[0].error_message.find("9"), std::string::npos) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("8"), std::string::npos) << errors[0].error_message;
 }
 
 TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_rank2_hyperparameter)
 {
     gert::StorageShape varShape = {{8}, {8}};
     gert::StorageShape scalarShape = {{1, 1}, {1, 1}};
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0012");
+    EXPECT_NE(errors[0].error_message.find("rank 2"), std::string::npos);
+}
+
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_vector_hyperparameter)
+{
+    gert::StorageShape varShape = {{8}, {8}};
+    gert::StorageShape scalarShape = {{2}, {2}};
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0012");
+    EXPECT_NE(errors[0].error_message.find("lr"), std::string::npos);
+    EXPECT_NE(errors[0].error_message.find("axis 0 of size 2"), std::string::npos);
 }
 
 TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_use_locking_true)
@@ -183,12 +208,24 @@ TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_non_nd_format)
 {
     gert::StorageShape varShape = {{8}, {8}};
     gert::StorageShape scalarShape = {{1}, {1}};
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED, false, ge::FORMAT_NCHW);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0035");
+    EXPECT_NE(errors[0].error_message.find("var"), std::string::npos) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("NCHW"), std::string::npos) << errors[0].error_message;
 }
 
 TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_output_dtype_mismatch)
 {
     gert::StorageShape varShape = {{8}, {8}};
     gert::StorageShape scalarShape = {{1}, {1}};
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED, false, ge::FORMAT_ND, ge::DT_FLOAT16);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0021");
+    EXPECT_NE(errors[0].error_message.find("input var, output var"), std::string::npos) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("FLOAT16"), std::string::npos) << errors[0].error_message;
 }

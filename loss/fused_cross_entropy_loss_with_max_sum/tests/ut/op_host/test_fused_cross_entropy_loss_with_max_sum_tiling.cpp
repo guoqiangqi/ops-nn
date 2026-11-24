@@ -17,6 +17,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "kernel_run_context_facker.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -36,7 +37,7 @@ protected:
     static void TearDownTestCase() { std::cout << "FusedCrossEntropyLossWithMaxSumTiling TearDown" << std::endl; }
 };
 
-TEST_F(FusedCrossEntropyLossWithMaxSumTiling, fused_cross_entropy_loss_with_max_sum_tiling_0)
+static void CheckFullTiling(int64_t rows)
 {
     std::string op_type("FusedCrossEntropyLossWithMaxSum");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -91,7 +92,7 @@ TEST_F(FusedCrossEntropyLossWithMaxSumTiling, fused_cross_entropy_loss_with_max_
     gert::StorageShape input_2 = {{1024}, {1024}};
     gert::StorageShape input_3 = {{1024}, {1024}};
     gert::StorageShape input_4 = {{1024}, {1024}};
-    gert::StorageShape input_5 = {{1024, 4096}, {1024, 4096}};
+    gert::StorageShape input_5 = {{rows, 4096}, {rows, 4096}};
 
     gert::StorageShape output_shape0 = {{1024}, {1024}};
     gert::StorageShape output_shape1 = {{1024, 4096}, {1024, 4096}};
@@ -123,14 +124,33 @@ TEST_F(FusedCrossEntropyLossWithMaxSumTiling, fused_cross_entropy_loss_with_max_
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
+    if (rows != 1024) {
+        (void)ErrorManager::GetInstance().GetRawErrorMessages();
+        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+        const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+        ASSERT_EQ(errors.size(), 1U);
+        EXPECT_EQ(errors[0].error_id, "EZ0009");
+        EXPECT_NE(errors[0].error_message.find("vocab_parallel_logits"), std::string::npos);
+        return;
+    }
+
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 0);
 }
 
-TEST_F(FusedCrossEntropyLossWithMaxSumTiling, fused_cross_entropy_loss_with_max_sum_tiling_3)
+TEST_F(FusedCrossEntropyLossWithMaxSumTiling, fused_cross_entropy_loss_with_max_sum_tiling_0)
+{
+    CheckFullTiling(1024);
+}
+
+TEST_F(FusedCrossEntropyLossWithMaxSumTiling, reports_mismatched_vocab_rows)
+{
+    CheckFullTiling(1023);
+}
+
+static void CheckMemoryTiling(int64_t rows)
 {
     std::string op_type("FusedCrossEntropyLossWithMaxSum");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -180,7 +200,7 @@ TEST_F(FusedCrossEntropyLossWithMaxSumTiling, fused_cross_entropy_loss_with_max_
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    gert::StorageShape input_0 = {{1024}, {1024}};
+    gert::StorageShape input_0 = {{rows}, {rows}};
     gert::StorageShape input_1 = {{1024}, {1024}};
     gert::StorageShape input_2 = {{1024}, {1024}};
     gert::StorageShape input_3 = {{1024}, {1024}};
@@ -221,9 +241,28 @@ TEST_F(FusedCrossEntropyLossWithMaxSumTiling, fused_cross_entropy_loss_with_max_
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
+    if (rows != 1024) {
+        (void)ErrorManager::GetInstance().GetRawErrorMessages();
+        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+        const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+        ASSERT_EQ(errors.size(), 1U);
+        EXPECT_EQ(errors[0].error_id, "EZ0009");
+        EXPECT_NE(errors[0].error_message.find("logits_max"), std::string::npos);
+        return;
+    }
+
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 3);
+}
+
+TEST_F(FusedCrossEntropyLossWithMaxSumTiling, fused_cross_entropy_loss_with_max_sum_tiling_3)
+{
+    CheckMemoryTiling(1024);
+}
+
+TEST_F(FusedCrossEntropyLossWithMaxSumTiling, reports_zero_logits_rows)
+{
+    CheckMemoryTiling(0);
 }
