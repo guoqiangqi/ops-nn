@@ -598,8 +598,8 @@ public:
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1LocalNext, fixpipeParams);
     }
 
-    __aicore__ inline void CopyOutWithoutQuant(const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset,
-                                               uint64_t baseM, uint64_t baseN)
+    __aicore__ inline void DoubleCopyOutDualSplitM(const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset,
+                                                   uint64_t baseM, uint64_t baseN)
     {
         AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
@@ -619,6 +619,7 @@ public:
         fixpipeParams.dstStride = need16Align ? Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>()) :
                                                 fixpipeParams.nSize;
         fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
+        // With one AIV, Fixpipe copies the whole tile without splitting M.
         fixpipeParams.dualDstCtl = GetAicAivTaskRation() == 1U ?
                                        0 :
                                        static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
@@ -638,7 +639,7 @@ public:
     {
         if constexpr (AscendC::IsSameType<C_T, float>::value) {
             // splitM不支持quantPre
-            CopyOutWithoutQuant(dstLocal, l0cOffset, baseM, baseN);
+            DoubleCopyOutDualSplitM(dstLocal, l0cOffset, baseM, baseN);
         } else {
             DoubleCopyOutTwoFixpipe(dstLocal, l0cOffset, baseM, baseN);
         }
