@@ -274,7 +274,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     auto calcNormalBytes = [&](int64_t rows) -> int64_t {
         int64_t dyQBytes = 2 * rows * alignedHiddenSize * dt;
         int64_t xQBytes = 2 * rows * dim2HA * dt;
-        int64_t dxOutQBytes = rows * dim2HA * dt;
+        int64_t dxOutQBytes = 2 * rows * dim2HA * dt;
         int64_t veccalcBytes = 0;
         if (dt < FP32_BYTES_HOST) {
             veccalcBytes += rows * alignedHiddenSize * FP32_BYTES_HOST;
@@ -298,7 +298,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
     int64_t dyQPerRow = 2 * alignedHiddenSize * dt;
     int64_t xQPerRow = 2 * dim2HA * dt;
-    int64_t dxOutQPerRow = dim2HA * dt;
+    int64_t dxOutQPerRow = 2 * dim2HA * dt;
     int64_t veccalcPerRow = 0;
     if (dt < FP32_BYTES_HOST) {
         veccalcPerRow += alignedHiddenSize * FP32_BYTES_HOST;

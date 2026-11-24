@@ -90,6 +90,8 @@ private:
     static __aicore__ inline float NumpyPairwiseSumVectorized(__ubuf__ float* dataAddr, int64_t count);
     static __aicore__ inline float NumpyPairwiseSumLeaf(__ubuf__ float* dataAddr, int64_t start, int64_t count);
     static __aicore__ inline float NumpyPairwiseSum(__ubuf__ float* dataAddr, int64_t count);
+    static __simd_vf__ inline void ComputeGradWeightSumVf(__ubuf__ float* dataAddr, __ubuf__ float* outputAddr,
+                                                          uint32_t elementCount, float rowMaskValue);
     template <HardEvent EVENT>
     static __aicore__ inline void Synchronize()
     {
@@ -105,6 +107,7 @@ private:
     static __aicore__ inline void SynchronizeMte3ToScalar() { Synchronize<HardEvent::MTE3_S>(); }
     static __aicore__ inline void SynchronizeMte2ToScalar() { Synchronize<HardEvent::MTE2_S>(); }
     static __aicore__ inline void SynchronizeMte3ToMte2() { Synchronize<HardEvent::MTE3_MTE2>(); }
+    static __aicore__ inline void SynchronizeVectorToMte3() { Synchronize<HardEvent::V_MTE3>(); }
     __aicore__ inline int64_t ComputeChunkElementCount(int64_t chunkOffset) const;
     __aicore__ inline int64_t GetScratchFloatOffset(int64_t rowIndex) const;
     __aicore__ inline void CopyWeightScalarIn(LocalTensor<float>& weightLocal, int64_t rowIndex);
@@ -162,7 +165,8 @@ private:
     TPipe pipe_;
     TQue<QuePosition::VECIN, 2> gradYQueue_, inputQueue_;
     TQue<QuePosition::VECIN, 1> weightQueue_, yOriginQueue_;
-    TQue<QuePosition::VECOUT, 1> gradXQueue_, gradWeightQueue_;
+    TQue<QuePosition::VECOUT, 2> gradXQueue_;
+    TQue<QuePosition::VECOUT, 1> gradWeightQueue_;
     TQue<QuePosition::VECOUT, 2> fastGradXQueue_;
     TBuf<TPosition::VECCALC> gradYFloatBuffer_, inputFloatBuffer_, yOriginFloatBuffer_, gradWeightPartialBuffer_;
     const SwigluGroupGradTilingData* tilingData_ = nullptr;
@@ -262,7 +266,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         int64_t gradWeightBytes = AlignUp(bufferRowCapacity_ * FP32_ELEMENT_BYTES, DATA_COPY_ALIGNMENT_BYTES);
         pipe_.InitBuffer(gradYQueue_, 2, gradYBytes);
         pipe_.InitBuffer(inputQueue_, 2, inputBytes);
-        pipe_.InitBuffer(gradXQueue_, 1, gradXBytes);
+        pipe_.InitBuffer(gradXQueue_, 2, gradXBytes);
         if constexpr (!IsSameType<DataType, float>::value) {
             pipe_.InitBuffer(gradYFloatBuffer_, gradYFloatBytes);
             pipe_.InitBuffer(inputFloatBuffer_, inputFloatBytes);
@@ -937,6 +941,34 @@ __aicore__ inline float SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS
 }
 
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
+__simd_vf__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN,
+                                            HAS_GROUP_INDEX>::ComputeGradWeightSumVf(__ubuf__ float* dataAddr,
+                                                                                    __ubuf__ float* outputAddr,
+                                                                                    uint32_t elementCount,
+                                                                                    float rowMaskValue)
+{
+    MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+    RegTensor<float> accumulator;
+    RegTensor<float> currentValues;
+    RegTensor<float> reducedSum;
+    Duplicate(accumulator, float(0.0), fullMask);
+    uint16_t repeatCount = static_cast<uint16_t>((elementCount + FP32_VECTOR_LENGTH - 1) / FP32_VECTOR_LENGTH);
+    for (uint16_t repeatIndex = 0; repeatIndex < repeatCount; repeatIndex++) {
+        uint32_t offset = repeatIndex * FP32_VECTOR_LENGTH;
+        uint32_t currentElementCount = (elementCount - offset > FP32_VECTOR_LENGTH) ? FP32_VECTOR_LENGTH :
+                                                                                          (elementCount - offset);
+        MaskReg activeMask = (currentElementCount == FP32_VECTOR_LENGTH) ? fullMask :
+                                                                          UpdateMask<float>(currentElementCount);
+        LoadAlign(currentValues, dataAddr + offset);
+        Add(accumulator, accumulator, currentValues, activeMask);
+    }
+    ReduceSum<float>(reducedSum, accumulator, fullMask);
+    MaskReg vl1Mask = CreateMask<float, MaskPattern::VL1>();
+    Muls(reducedSum, reducedSum, rowMaskValue, vl1Mask);
+    StoreAlign(outputAddr, reducedSum, vl1Mask);
+}
+
+template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
 template <bool COMPUTE_GRAD_WEIGHT>
 __simd_vf__ inline void
 SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_INDEX>::ProcessRowVf(
@@ -1374,12 +1406,6 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         }
     }
     gradXQueue_.FreeTensor(gradXLocal);
-    if constexpr (HAS_WEIGHT) {
-        LocalTensor<float> gradWeightLocal = gradWeightQueue_.DeQue<float>();
-        DataCopyExtParams gradWeightCopyParams = {1, static_cast<uint32_t>(rowCount * FP32_ELEMENT_BYTES), 0, 0, 0};
-        DataCopyPad(gradWeightGlobal_[globalRowOffset], gradWeightLocal, gradWeightCopyParams);
-        gradWeightQueue_.FreeTensor(gradWeightLocal);
-    }
 }
 
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
@@ -1534,15 +1560,29 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                     yOriginAddress ? yOriginAddress + row * alignedHiddenSize_ : nullptr, clampLimit_,
                     GetRowMaskValue(globalRow, validRowCount), hiddenSizeU32);
             }
+            // grad_x output is decoupled from the grad_weight reduction: enqueue
+            // and copy out immediately so MTE3 overlaps with the Vector reduce.
+            gradXQueue_.EnQue(gradXLocal);
+            CopyTileOut(gradXLocal, currentTileRows, globalRowOffset);
             if constexpr (HAS_WEIGHT) {
-                // gradWeight reduction reads products written by the Vector pipeline through Scalar.
-                SynchronizeVectorToScalar();
+                // Vector-pipeline reduction: Reg::ReduceSum keeps the entire
+                // grad_weight reduction on the Vector pipe, eliminating the
+                // V_S / S_MTE2 / S_V round-trips required by the Scalar path.
+                // The row mask is applied inside the VF via Muls so no Scalar
+                // round-trip is needed for GROUP_INDEX either.
                 for (int64_t row = 0; row < currentTileRows; row++) {
-                    gradWeightAddress[row] = MaskGradWeightValue(
-                        globalRowOffset + row, validRowCount,
-                        NumpyPairwiseSum(gradYAddress + row * alignedHiddenSize_, hiddenSize_));
+                    int64_t globalRow = globalRowOffset + row;
+                    ComputeGradWeightSumVf(gradYAddress + row * alignedHiddenSize_,
+                                           gradWeightAddress + row, static_cast<uint32_t>(hiddenSize_),
+                                           GetRowMaskValue(globalRow, validRowCount));
                 }
-                SynchronizeScalarToMte2();
+                SynchronizeVectorToMte3();
+                gradWeightQueue_.EnQue(gradWeightLocal);
+                LocalTensor<float> gradWeightOutLocal = gradWeightQueue_.DeQue<float>();
+                DataCopyExtParams gradWeightCopyParams = {1, static_cast<uint32_t>(currentTileRows * FP32_ELEMENT_BYTES),
+                                                          0, 0, 0};
+                DataCopyPad(gradWeightGlobal_[globalRowOffset], gradWeightOutLocal, gradWeightCopyParams);
+                gradWeightQueue_.FreeTensor(gradWeightOutLocal);
             }
             gradYQueue_.FreeTensor(gradYLocal);
             inputQueue_.FreeTensor(inputLocal);
@@ -1594,27 +1634,36 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                         GetRowMaskValue(globalRow, validRowCount), hiddenSizeU32);
                 }
             }
+            // grad_x output is decoupled from the grad_weight reduction so
+            // MTE3 overlaps with the Vector reduce. The float buffer reuse
+            // (inputFloatBuffer_ holds gradWeightProduct) is safe because the
+            // Vector reduce reads it before the next tile's CastTileToFloat
+            // rewrites it — both are Vector-pipe operations, no cross-pipe
+            // sync needed.
+            gradXQueue_.EnQue(gradXLocal);
+            CopyTileOut(gradXLocal, currentTileRows, globalRowOffset);
             if constexpr (HAS_WEIGHT) {
-                // gradWeight reduction reads products written by the Vector pipeline through Scalar.
-                SynchronizeVectorToScalar();
+                // Vector-pipeline reduction eliminates the V_S / S_V / S_MTE2
+                // round-trips required by the Scalar NumpyPairwiseSum path.
                 for (int64_t row = 0; row < currentTileRows; row++) {
+                    int64_t globalRow = globalRowOffset + row;
                     __ubuf__ float* gradWeightProductAddress = inputAddress + row * alignedDoubleHiddenSize_;
-                    float gradWeightValue = (hiddenSize_ == SIMD_REDUCTION_FAST_PATH_H) ?
-                                                NumpyPairwiseSumFast(gradWeightProductAddress) :
-                                                NumpyPairwiseSum(gradWeightProductAddress, hiddenSize_);
-                    gradWeightAddress[row] = MaskGradWeightValue(globalRowOffset + row, validRowCount, gradWeightValue);
+                    ComputeGradWeightSumVf(gradWeightProductAddress, gradWeightAddress + row,
+                                           static_cast<uint32_t>(hiddenSize_),
+                                           GetRowMaskValue(globalRow, validRowCount));
                 }
-                // Products live in inputFloatBuffer_, rewritten by the next tile's CastTileToFloat.
-                SynchronizeScalarToVector();
+                SynchronizeVectorToMte3();
+                gradWeightQueue_.EnQue(gradWeightLocal);
+                LocalTensor<float> gradWeightOutLocal = gradWeightQueue_.DeQue<float>();
+                DataCopyExtParams gradWeightCopyParams = {1, static_cast<uint32_t>(currentTileRows * FP32_ELEMENT_BYTES),
+                                                          0, 0, 0};
+                DataCopyPad(gradWeightGlobal_[globalRowOffset], gradWeightOutLocal, gradWeightCopyParams);
+                gradWeightQueue_.FreeTensor(gradWeightOutLocal);
             }
         }
-        gradXQueue_.EnQue(gradXLocal);
         if constexpr (HAS_WEIGHT) {
-            SynchronizeScalarToMte3();
-            gradWeightQueue_.EnQue(gradWeightLocal);
             weightQueue_.FreeTensor(weightLocal);
         }
-        CopyTileOut(gradXLocal, currentTileRows, globalRowOffset);
     }
 }
 
