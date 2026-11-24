@@ -549,6 +549,9 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                 Reg::Mul<float>(vregScale, vregSub, vregOffsetDivVal, preg0);
                 Reg::Div<float, &divHighPrecisionMode>(vregMaxDivScale, vregColMax, vregScale, preg0);
                 Reg::Sub<float>(vregOffset, vregOffsetVal, vregMaxDivScale, preg0);
+                // 每列只做一次 0 ULP 除法，得到倒数与 -scale，供 m 循环内做 Markstein 修正除法
+                Reg::Div<float, &divHighPrecisionMode>(vregScaleRecip, vregOne, vregScale, preg0);
+                Reg::Muls(vregNegScale, vregScale, -1.0f, preg0);
                 for (uint16_t j = 0; j < mLoopNum; j++) {
                     auto outAddr = yAddr + i * vl + j * nSizeOut;
                     Reg::LoadAlign<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(
@@ -560,8 +563,12 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelSplitM<xDtype, yDtype, hasS
                         Reg::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                         Reg::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                     }
-                    Reg::Div<float, &divHighPrecisionMode>(vregDiv, vregInFp32, vregScale, preg0);
-                    Reg::Add<float>(vregOutFp32, vregDiv, vregOffset, preg0);
+                    // Markstein 修正除法：q0 = x*recip，rem = x - q0*scale（FMA，单次舍入），q = q0 + rem*recip
+                    // 结果与 0 ULP 除法逐位一致，但把每元素的除法换成 1 次乘法 + 2 次 FMA
+                    Reg::Mul<float>(vregQuot, vregInFp32, vregScaleRecip, preg0);
+                    Reg::MulAddDst<float>(vregInFp32, vregQuot, vregNegScale, preg0);
+                    Reg::MulAddDst<float>(vregQuot, vregInFp32, vregScaleRecip, preg0);
+                    Reg::Add<float>(vregOutFp32, vregQuot, vregOffset, preg0);
                     // cast implement
                     CastToDstType<yDtype, yCopyDtype>(vregOutFp32, vregOut, preg0);
                     if constexpr (IsSameType<yDtype, int4b_t>::value) {
