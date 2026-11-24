@@ -42,22 +42,22 @@ struct InferResult {
     bool hasBatchVariance = false;
 };
 
-InferResult RunInferShape(InferCase testCase)
+InferResult RunInferShape(const InferCase& testCase)
 {
     std::vector<uint32_t> inputInstanceNum = {1U, testCase.hasGamma ? 1U : 0U, testCase.hasBeta ? 1U : 0U,
                                               testCase.hasMean ? 1U : 0U, testCase.hasVariance ? 1U : 0U};
-    std::vector<gert::Shape*> inputShapes = {&testCase.xShape};
+    std::vector<gert::Shape*> inputShapes = {const_cast<gert::Shape*>(&testCase.xShape)};
     if (testCase.hasGamma) {
-        inputShapes.push_back(&testCase.gammaShape);
+        inputShapes.push_back(const_cast<gert::Shape*>(&testCase.gammaShape));
     }
     if (testCase.hasBeta) {
-        inputShapes.push_back(&testCase.betaShape);
+        inputShapes.push_back(const_cast<gert::Shape*>(&testCase.betaShape));
     }
     if (testCase.hasMean) {
-        inputShapes.push_back(&testCase.meanShape);
+        inputShapes.push_back(const_cast<gert::Shape*>(&testCase.meanShape));
     }
     if (testCase.hasVariance) {
-        inputShapes.push_back(&testCase.varianceShape);
+        inputShapes.push_back(const_cast<gert::Shape*>(&testCase.varianceShape));
     }
 
     std::vector<uint32_t> outputInstanceNum = {1U, testCase.hasBatchMean ? 1U : 0U,
