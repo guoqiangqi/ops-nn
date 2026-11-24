@@ -47,7 +47,7 @@ constexpr size_t kAvgPool3DCeilModeIdx = 3;
 constexpr size_t kAvgPool3DDataFormatIdx = 6;
 constexpr size_t kAvgPool3DPaddingIdx = 7;
 
-// DHWCN
+// DHWCN and
 constexpr size_t kDDimDHWCNIdx = 0;
 constexpr size_t kHDimDHWCNIdx = 1;
 constexpr size_t kWDimDHWCNIdx = 2;
