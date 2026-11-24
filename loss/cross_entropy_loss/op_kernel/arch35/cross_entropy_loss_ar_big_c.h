@@ -1843,25 +1843,24 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
             }
         }
         if (hasRow && (((t + 1) % V4_LOSS_BATCH_ROUNDS == 0) || (t + 1 == validRounds))) { // loss 行批收尾
-            if ((blockIdx_ & 1) == (t & 1)) {
-                const int32_t bEnd = t + 1;
-                const int32_t bRounds = bEnd - batchStart;
+            // 每核只 gather 自己拥有（(c&1)==(t&1)）的行：两半核都要收批，否则丢一半行（sum 实测 0.502x）
+            const int32_t bEnd = t + 1;
+            const int32_t bRounds = bEnd - batchStart;
+            const int32_t firstOwnedPos = ((blockIdx_ & 1) ^ (batchStart & 1)) & 1;
+            const int32_t nOwned = firstOwnedPos < bRounds ? (bRounds - firstOwnedPos + 1) / 2 : 0;
+            if (nOwned > 0) {
                 const int64_t firstRow = static_cast<int64_t>(rowBegin) + batchStart;
                 LocalTensor<T2> targetUb = targetInQueue_.AllocTensor<T2>();
                 DataCopyTarget(bRounds, firstRow, targetUb); // 批内 target 连续（行号连续）
                 targetInQueue_.EnQue<T2>(targetUb);
                 targetUb = targetInQueue_.DeQue<T2>();
-                const int32_t firstOwnedPos = ((blockIdx_ & 1) ^ (batchStart & 1)) & 1;
-                const int32_t nOwned = firstOwnedPos < bRounds ? (bRounds - firstOwnedPos + 1) / 2 : 0;
-                if (nOwned > 0) {
-                    GatherLossV4(nOwned, firstOwnedPos, firstRow + firstOwnedPos, targetUb);
-                    ComputeMul(nOwned, targetUb, lossUb);
-                    ComputeReduceN(lossUb, nOwned);
-                }
+                GatherLossV4(nOwned, firstOwnedPos, firstRow + firstOwnedPos, targetUb);
+                ComputeMul(nOwned, targetUb, lossUb);
+                ComputeReduceN(lossUb, nOwned);
                 targetInQueue_.FreeTensor(targetUb);
-                lossIdx = 0;
             }
-            batchStart = t + 1;
+            batchStart = bEnd;
+            lossIdx = 0;
         }
     }
     if (active && validRounds > 0) { // 排空最后一轮已 Set 未 Wait 的写回组事件：Set/Wait 精确配对（组数<=3）
