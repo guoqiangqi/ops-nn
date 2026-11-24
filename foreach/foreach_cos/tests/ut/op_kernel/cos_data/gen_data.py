@@ -10,7 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import sys
-import os
+from pathlib import Path
 import numpy as np
 import re
 import tensorflow as tf
@@ -26,6 +26,18 @@ def parse_str_to_shape_list(shape_str):
     return shape_list
 
 
+def clean_generated_bin_files():
+    patterns = (
+        "*_input_t_foreach_cos_*.bin",
+        "*_golden_t_foreach_cos_*.bin",
+        "*_output_t_foreach_cos_*.bin",
+    )
+    for pattern in patterns:
+        for file_path in Path(".").glob(pattern):
+            if file_path.is_file():
+                file_path.unlink()
+
+
 def gen_data_and_golden(shape_str, d_type="float32"):
     d_type_dict = {
         "float32": np.float32,
@@ -39,6 +51,10 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "bfloat16_t": torch.bfloat16,
     }[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
+    if not shape_list:
+        raise ValueError(f"No valid shapes found in: {shape_str!r}")
+
+    clean_generated_bin_files()
     for index, shape in enumerate(shape_list):
         tmp_input = (np.random.rand(*shape) * 2 - 1).astype(np_type)
         tmp_golden = (
@@ -56,6 +72,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])
