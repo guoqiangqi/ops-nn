@@ -626,7 +626,7 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf* self)
     }
 }
 
-template <class Intf, bool hasBias>
+template <class Intf, bool hasBias, bool isGroupConv>
 static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
                                                     LocalTensor<typename Intf::SrcBT>& l0b,
                                                     LocalTensor<typename Intf::L0cT>& l0c, uint8_t& l0PingPongFlag)
@@ -637,7 +637,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     const bool strideDgtOne = strideD > 1;
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
          curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
-        if (EnableVecGroupEnlarge(self)) {
+        if (EnableVecGroupEnlarge<Intf, isGroupConv>(self)) {
             self->ctx.groupIterIdx_ = 0;
         }
 
@@ -648,11 +648,11 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         }
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
         if (self->ctx.kSCoutFullLoad_) {
-            ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                 l0PingPongFlag);
+            ComputeForKIter<Intf, hasBias, true, isGroupConv>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
+                                                              l0PingPongFlag);
         } else {
-            ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                  l0PingPongFlag);
+            ComputeForKIter<Intf, hasBias, false, isGroupConv>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx,
+                                                               isFirstDk, l0PingPongFlag);
         }
         isFirstDk = false;
     }
@@ -663,7 +663,7 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     }
 }
 
-template <class Intf>
+template <class Intf, bool isGroupConv>
 static __aicore__ inline void ComputeStart(Intf* self, LocalTensor<typename Intf::L0cT>& l0c)
 {
     if ASCEND_IS_AIC_SCALAR {
@@ -677,10 +677,10 @@ static __aicore__ inline void ComputeStart(Intf* self, LocalTensor<typename Intf
         }
     }
 
-    CrossCoreSetHead<Intf>(self);
+    CrossCoreSetHead<Intf, isGroupConv>(self);
 }
 
-template <class Intf>
+template <class Intf, bool isGroupConv>
 static __aicore__ inline void ComputeEnd(Intf* self, LocalTensor<typename Intf::L0cT>& l0c, uint8_t l0PingPongFlag)
 {
     if ASCEND_IS_AIC_SCALAR {
@@ -692,10 +692,10 @@ static __aicore__ inline void ComputeEnd(Intf* self, LocalTensor<typename Intf::
     }
 
     self->ctx.l0PingPongFlag_ = l0PingPongFlag;
-    CrossCoreWaitTail<Intf>(self);
+    CrossCoreWaitTail<Intf, isGroupConv>(self);
 }
 
-template <class Intf, bool hasBias>
+template <class Intf, bool hasBias, bool isGroupConv>
 static __aicore__ inline void NoNeedComputeHandle(Intf* self)
 {
     if (!hasBias) {
@@ -706,34 +706,46 @@ static __aicore__ inline void NoNeedComputeHandle(Intf* self)
     LocalTensor<typename Intf::SrcAT> l0a;
     LocalTensor<typename Intf::SrcBT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
-    ComputeStart<Intf>(self, l0c);
+    ComputeStart<Intf, isGroupConv>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     // 有bias场景 加bias再退出
     ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
     self->ctx.needComputeFlag_ = true;
     FreeFullLoadL1Tensor<Intf>(self);
-    ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
+    ComputeEnd<Intf, isGroupConv>(self, l0c, l0PingPongFlag);
 }
 
-template <class Intf, bool hasBias>
-static __aicore__ inline void Compute(Intf* self)
+template <class Intf, bool hasBias, bool isGroupConv>
+static __aicore__ inline void ComputeImpl(Intf* self)
 {
     if (!self->ctx.needComputeFlag_) {
-        NoNeedComputeHandle<Intf, hasBias>(self);
+        NoNeedComputeHandle<Intf, hasBias, isGroupConv>(self);
         return;
     }
 
     LocalTensor<typename Intf::SrcAT> l0a;
     LocalTensor<typename Intf::SrcBT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
-    ComputeStart<Intf>(self, l0c);
+    ComputeStart<Intf, isGroupConv>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
-        ComputeForNoTilingHWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
+        ComputeForNoTilingHWk<Intf, hasBias, isGroupConv>(self, l0a, l0b, l0c, l0PingPongFlag);
     } else {
-        ComputeForTilingHkWk<Intf, hasBias>(self, l0a, l0b, l0c, l0PingPongFlag);
+        ComputeForTilingHkWk<Intf, hasBias, isGroupConv>(self, l0a, l0b, l0c, l0PingPongFlag);
     }
-    ComputeEnd<Intf>(self, l0c, l0PingPongFlag);
+    ComputeEnd<Intf, isGroupConv>(self, l0c, l0PingPongFlag);
+}
+
+// hasBias 沿用既有模板分发写法；isGroupConv（enlarge > 1）仿照 kSCoutFullLoad_ 的分发方式，
+// 按 ctx 预计算布尔分发为编译期模板参数，非组卷积实例（groups=1）的 enlarge/EVGE 分支编译期整体剪枝。
+template <class Intf, bool hasBias>
+static __aicore__ inline void Compute(Intf* self)
+{
+    if (self->ctx.isGroupConv_) {
+        ComputeImpl<Intf, hasBias, true>(self);
+    } else {
+        ComputeImpl<Intf, hasBias, false>(self);
+    }
 }
 
 template <class Intf>
@@ -1012,6 +1024,7 @@ struct Init {
         // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
         self->ctx.tiling_ = &(tiling);
         self->ctx.isLocalW_ = self->ctx.tiling_->enableLocalW == 1;
+        self->ctx.isGroupConv_ = self->ctx.tiling_->enlarge > 1;
         self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
@@ -1142,10 +1155,10 @@ struct SetBatchCoreIdx {
     static __aicore__ inline void call(Intf* self, uint32_t batchCoreIdx) { self->ctx.curBatchCoreIdx_ = batchCoreIdx; }
 };
 
-template <class Intf>
+template <class Intf, bool isGroupConv>
 static __aicore__ inline void InitFirstIterState(Intf* self)
 {
-    if (EnableVecGroupEnlarge(self)) {
+    if (EnableVecGroupEnlarge<Intf, isGroupConv>(self)) {
         // 初始化 AIV transdata 迭代器。
         self->ctx.groupIterIdx_ = 0;
     }
@@ -1247,7 +1260,11 @@ struct Iterate {
             self->ctx.computeBiasOnce_ = false;
         }
         if (unlikely(self->ctx.isFirstIter_)) {
-            InitFirstIterState<Intf>(self);
+            if (self->ctx.isGroupConv_) {
+                InitFirstIterState<Intf, true>(self);
+            } else {
+                InitFirstIterState<Intf, false>(self);
+            }
         } else {
             if (ProcessKernelSplitIteration<Intf>(self, hasBias)) {
                 return true;

@@ -86,7 +86,7 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
     Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, kIdx, curDoutIdx, loadFlag);
 }
 
-template <class Intf, bool ksCoutFullLoad>
+template <class Intf, bool ksCoutFullLoad, bool isGroupConv>
 static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx)
 {
     bool loadFlag = false;
@@ -95,7 +95,8 @@ static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curK
     } else {
         loadFlag = (l0bKIdx == 0);
     }
-    Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curKdIdx, loadFlag);
+    Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad, isGroupConv>(self, kIdx, curKdIdx,
+                                                                                                 loadFlag);
 }
 
 template <class Intf, bool ksCoutFullLoad>
@@ -111,14 +112,14 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
                                                                                     curDoutIdx, l0aKIdx == 0);
 }
 
-template <class Intf, bool ksCoutFullLoad>
+template <class Intf, bool ksCoutFullLoad, bool isGroupConv>
 static __aicore__ inline void ComputeL1BPreLoad(Intf* self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx)
 {
     if (self->ctx.tiling_->bl1Pbuffer <= 1) {
         return;
     }
-    Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, self->ctx.curStepKb_ + kIdx,
-                                                                                    curKdIdx, l0bKIdx == 0);
+    Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad, isGroupConv>(
+        self, self->ctx.curStepKb_ + kIdx, curKdIdx, l0bKIdx == 0);
 }
 
 template <class Intf>
@@ -212,7 +213,7 @@ static __aicore__ inline void ComputeL0BForTBufData(Intf* self, uint32_t l0bKIdx
     }
 }
 
-template <class Intf, bool hasBias, bool ksCoutFullLoad>
+template <class Intf, bool hasBias, bool ksCoutFullLoad, bool isGroupConv>
 static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t curKdIdx, uint32_t curStepKb,
                                          LocalTensor<typename Intf::SrcBT>& l0b, uint64_t kIdx)
 {
@@ -224,7 +225,7 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
         UpdateLoadToB2ParamsK<Intf>(self, l0bKIdx);
     }
 
-    if (!EnableVecGroupEnlarge(self) && !Intf::conv3dConfig.enableC04Flag) {
+    if (!EnableVecGroupEnlarge<Intf, isGroupConv>(self) && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
@@ -234,7 +235,7 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
     }
 }
 
-template <class Intf, bool hasBias, bool ksCoutFullLoad>
+template <class Intf, bool hasBias, bool ksCoutFullLoad, bool isGroupConv>
 static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
                                               LocalTensor<typename Intf::SrcBT>& l0b,
                                               LocalTensor<typename Intf::L0cT>& l0c, uint64_t curInnerKdIdx,
@@ -247,9 +248,9 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
     for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
-        ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
+        ComputeL1B<Intf, ksCoutFullLoad, isGroupConv>(self, kIdx, curInnerKdIdx, l0bKIdx);
         ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
-        ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
+        ComputeL1BPreLoad<Intf, ksCoutFullLoad, isGroupConv>(self, kIdx, curInnerKdIdx, l0bKIdx);
         if (hasBias) {
             ComputeBTBias<Intf>(self);
         }
@@ -271,7 +272,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             }
         }
 
-        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+        ComputeL0B<Intf, hasBias, ksCoutFullLoad, isGroupConv>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
         if ASCEND_IS_AIC_SCALAR {
             SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);

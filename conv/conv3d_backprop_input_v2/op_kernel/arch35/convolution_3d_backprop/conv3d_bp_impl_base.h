@@ -160,6 +160,8 @@ public:
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
         DEFINE_STUCT_FIELD(bool, hasBias_);
         DEFINE_STUCT_FIELD(bool, computeBiasOnce_);
+        // enlarge > 1（组卷积放大模式）Init 期预计算，作为 Compute 子树编译期模板分发的运行时判据
+        DEFINE_STUCT_FIELD(bool, isGroupConv_);
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
         DEFINE_STUCT_FIELD(uint8_t, l0PingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);

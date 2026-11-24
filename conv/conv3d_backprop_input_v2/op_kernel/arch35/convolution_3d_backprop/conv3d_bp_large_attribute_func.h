@@ -49,7 +49,7 @@ static __aicore__ inline bool ComputeForWkLoop(Intf* self, uint32_t kwDilation, 
     return true;
 }
 
-template <class Intf, bool hasBias>
+template <class Intf, bool hasBias, bool isGroupConv>
 static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
                                                    LocalTensor<typename Intf::SrcBT>& l0b,
                                                    LocalTensor<typename Intf::L0cT>& l0c, uint8_t& l0PingPongFlag)
@@ -65,7 +65,7 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
     uint32_t curMStartPt = self->ctx.load3d_.mStartPt;
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
          curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
-        if (self->ctx.tiling_->enlarge > 1) {
+        if constexpr (isGroupConv) {
             self->ctx.groupIterIdx_ = 0;
         }
         int64_t curDoutIdx = 0;
@@ -102,8 +102,8 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
                 if (!ComputeForWkLoop<Intf>(self, kwDilation, woExpand, woStartIdx, curWkIdx)) {
                     continue;
                 }
-                ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDHWk,
-                                                      l0PingPongFlag);
+                ComputeForKIter<Intf, hasBias, false, isGroupConv>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx,
+                                                                   isFirstDHWk, l0PingPongFlag);
                 isFirstDHWk = false;
             }
             self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; // 计算一行Hk后需更新curHoIdx，且需要跳过空洞部分
