@@ -78,7 +78,8 @@ void ExpectFlattenShape(const std::vector<int64_t>& xDims, const std::vector<T>&
 }
 
 template <typename T>
-void ExpectFlattenShapeFails(const std::vector<int64_t>& xDims, const std::vector<T>& repeats, ge::DataType repeatsDtype)
+void ExpectFlattenShapeFails(const std::vector<int64_t>& xDims, const std::vector<T>& repeats,
+                             ge::DataType repeatsDtype)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
