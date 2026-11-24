@@ -1,4 +1,5 @@
 /**
+ * Copyright (c) 2025 Tianjin University Ltd.
  * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -79,7 +80,9 @@ uint32_t PlatformInfo::GetVectorCoreNum() const { return 0; }
 
 bool PlatformInfo::GetFftsPlusMode() const { return true; }
 
-fe::PlatFormInfos* PlatformInfo::GetPlatformInfos() const { return nullptr; }
+fe::PlatFormInfos* PlatformInfo::GetPlatformInfos() const { return platformInfos_; }
+
+void PlatformInfo::SetPlatformInfos(fe::PlatFormInfos* platformInfos) { platformInfos_ = platformInfos; }
 
 const PlatformInfo& GetCurrentPlatformInfo() { return *g_platformInfo; }
 

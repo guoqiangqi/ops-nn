@@ -16,6 +16,7 @@
                 <!--policyitem type="compatibility" name="GPL-2.0+" path="abc/.*" desc="Process that runs independently, invoked by the X process."/-->
                 <policyitem type="license" name="CANN-2.0" path=".*" desc=""/>
                 <policyitem type="copyright" name="Huawei Technologies Co., Ltd." path=".*" rule="may" group="defaultGroup" filefilter="copyrightPolicyFilter" desc=""/>
+                <policyitem type="copyright" name="Tianjin University Ltd." path="tests/ut/op_api/stub/opdev/platform[.]cpp" rule="may" group="defaultGroup" filefilter="copyrightPolicyFilter" desc="BSD-3-Clause-derived UT platform stub copyright attribution"/>
             </policy>
         </policylist>
         <filefilterlist>
