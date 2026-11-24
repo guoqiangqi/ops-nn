@@ -541,6 +541,10 @@ protected:
         if (context == nullptr || !context->InputIsView(idx)) {
             return false;
         }
+        // K 轴须位于最后一维：A 非转置时最后一维为 K，B 需转置（否则最后一维为 N，属 M/N 轴非连续）
+        if ((idx == 0UL && args_.isATrans) || (idx == 1UL && !args_.isBTrans)) {
+            return false;
+        }
         auto viewShape = context->GetInputShape(idx)->GetOriginShape();
         auto storageShape = context->GetInputShape(idx)->GetStorageShape();
         auto viewStride = context->GetInputStride(idx);
@@ -549,7 +553,11 @@ protected:
         }
         const int64_t dimNum = viewShape.GetDimNum();
         const int64_t kView = viewShape.GetDim(dimNum - 1);
-        const int64_t kStore = storageShape.GetDimNum() > 0 ? storageShape.GetDim(storageShape.GetDimNum() - 1) : kView;
+        // 仅当 storage 保留原维度（非 1D 展开）时才可用其末维判断切片
+        int64_t kStore = kView;
+        if (storageShape.GetDimNum() == dimNum) {
+            kStore = storageShape.GetDim(dimNum - 1);
+        }
         if (kView >= kStore) {
             return false; // 未切片
         }
