@@ -8,7 +8,7 @@
 
 """A2/A3 device ST. Source CANN, then run from the repository root:
 
-SCATTER_OPAPI_LIBRARY=/path/to/libcust_opapi.so python -m unittest \
+ASCEND_CUSTOM_OPP_PATH=/path/to/vendor SCATTER_OPAPI_LIBRARY=/path/to/libcust_opapi.so python -m unittest \
     index.scatter_elements_v2.tests.st.arch22.test_bool_scatter_value
 """
 
@@ -24,6 +24,26 @@ import unittest
 import torch
 
 from index.scatter_elements_v2.tests.st.arch35.test_scatter_elements_v2_scalar import ScatterApi
+
+
+# Expected scatter task on stock CANN 9.1.0 (910B2). Shapes identify tasks in msprof.
+# name, self shape, index shape, scatter axis, AICore
+ROUTE_CASES = [
+    ("47_rows", (47, 257), (47, 9), -1, False),
+    ("48_rows", (48, 257), (48, 9), -1, True),
+    ("scalar_out", (128, 67), (128, 23), -1, True),
+    ("tensor_out", (128, 69), (128, 23), -1, True),
+    ("tensor_inplace", (128, 71), (128, 23), -1, True),
+    ("strided_index", (128, 73), (128, 27), -1, True),
+    ("partial_rows", (128, 75), (64, 23), -1, True),
+    ("deterministic", (128, 79), (128, 23), -1, True),
+    ("bool_add", (128, 81), (128, 23), -1, False),
+    ("first", (4096, 4096), (2048, 4096), 0, True),
+    ("middle", (256, 512, 128), (256, 256, 128), 1, True),
+    ("first_single_index", (64, 100000), (1, 100000), 0, True),
+    ("first_wide", (512, 40000), (129, 40000), 0, True),
+    ("middle_wide", (64, 8, 40000), (64, 4, 40000), 1, True),
+]
 
 
 class BoolScatterValueTest(unittest.TestCase):
@@ -63,17 +83,57 @@ class BoolScatterValueTest(unittest.TestCase):
                 torch.testing.assert_close(out.cpu(), expected)
                 torch.testing.assert_close(source.cpu(), original)
 
-    def test_row_dispatch(self):
+    def test_separate_views_in_one_allocation(self):
+        storage = torch.zeros((2, 128, 67), dtype=torch.bool).npu()
+        source, out = storage.unbind()
+        index = torch.tensor([0, 66]).repeat(128, 1)
+        expected = torch.zeros((128, 67), dtype=torch.bool).scatter_(1, index, True)
+        self.scatter(source, 1, index.npu(), True, out=out)
+        torch.testing.assert_close(out.cpu(), expected)
+        self.assertFalse(source.cpu().any().item())
+
+    def test_dispatch_inputs(self):
+        for name, shape, index_shape, axis, _ in ROUTE_CASES:
+            with self.subTest(case=name):
+                source = torch.zeros(shape, dtype=torch.bool)
+                index = torch.randint(shape[axis], index_shape)
+                device_index = index.npu()
+                value, device_value = True, True
+                if name.startswith("tensor_"):
+                    # Unique destinations allow mixed BOOL updates to be checked element by element.
+                    index = torch.arange(index_shape[-1]).repeat(index_shape[0], 1)
+                    device_index = index.npu()
+                    value = index.remainder(2).bool()
+                    device_value = value.npu()
+                elif name == "strided_index":
+                    device_index = torch.stack((device_index, device_index), dim=-1)[..., 1]
+                if name == "bool_add":
+                    expected = source.clone().scatter_add_(axis, index, torch.ones_like(index, dtype=torch.bool))
+                else:
+                    expected = source.clone().scatter_(axis, index, value)
+                device_source = source.npu()
+                inplace = not name.endswith("_out")
+                reduction = "add" if name == "bool_add" else "none"
+                previous = torch.are_deterministic_algorithms_enabled()
+                try:
+                    torch.use_deterministic_algorithms(name == "deterministic")
+                    result = self.scatter(device_source, axis, device_index, device_value, reduction, inplace)
+                    torch.testing.assert_close(result.cpu(), expected)
+                    if not inplace:
+                        torch.testing.assert_close(device_source.cpu(), source)
+                finally:
+                    torch.use_deterministic_algorithms(previous)
+                    self.scatter.set_deterministic(previous)
+
+    def test_dispatch_profile(self):
         # Numerical results alone also pass when every shape runs on AI_CPU.
-        case = (
-            "index.scatter_elements_v2.tests.st.arch22.test_bool_scatter_value."
-            "BoolScatterValueTest.test_row_widths"
-        )
-        application = shlex.join([sys.executable, "-m", "unittest", case])
+        suite = "index.scatter_elements_v2.tests.st.arch22.test_bool_scatter_value.BoolScatterValueTest"
+        methods = ("test_row_widths", "test_first_axis_with_wide_suffix", "test_dispatch_inputs")
+        application = shlex.join([sys.executable, "-m", "unittest", *(f"{suite}.{method}" for method in methods)])
+        core, cpu = ("ScatterElementsV2", "MIX_AIV"), ("ScatterElements", "AI_CPU")
         expected = {
-            "128,39999": ("ScatterElementsV2", "MIX_AIV"),
-            "128,40000": ("ScatterElements", "AI_CPU"),
-            "128,40001": ("ScatterElements", "AI_CPU"),
+            "128,39999": core, "128,40000": cpu, "128,40001": cpu, "8,45000": cpu, "8,200,201": cpu,
+            **{",".join(map(str, shape)): core if aicore else cpu for _, shape, _, _, aicore in ROUTE_CASES},
         }
         observed = set()
         with tempfile.TemporaryDirectory() as directory:

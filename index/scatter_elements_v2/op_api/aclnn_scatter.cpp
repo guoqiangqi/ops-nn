@@ -357,6 +357,20 @@ static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, co
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    const bool boolOverwrite = self->GetDataType() == op::DataType::DT_BOOL && reduce == REDUCE_NONE &&
+                               ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion());
+    if (boolOverwrite) {
+        // The arch22 kernel reads one update per index, including scalar value calls.
+        if (src->GetViewShape().GetDimNum() == 0) {
+            auto shape = GetTensorShape(index, executor);
+            CHECK_RET(shape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            src = l0op::BroadcastTo(src, shape, executor);
+            CHECK_RET(src != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        ret = CheckParams2(self, index, src, out, dim);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+
     auto selfContiguous = l0op::Contiguous(self, executor);
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto indexContiguous = l0op::Contiguous(index, executor);
@@ -364,7 +378,7 @@ static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, co
     auto srcContiguous = l0op::Contiguous(src, executor);
     CHECK_RET(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto reduction = GetReduceStr(reduce);
-    auto isCopy = self->GetData() != out->GetData();
+    auto isCopy = boolOverwrite ? self != out : self->GetData() != out->GetData();
     if (isCopy) {
         auto selfCopy = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
         CHECK_RET(selfCopy != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -1072,42 +1086,6 @@ static aclnnStatus ExecScatterScalar(const aclTensor* self, int64_t dim, const a
     return ACLNN_SUCCESS;
 }
 
-// The arch22 cache kernel consumes one dense row per task and reads an
-// update for every index. Call only after broadcasting the scalar value.
-static bool CanScatterBoolValueByRow(const aclTensor* self, int64_t dim, const aclTensor* index,
-                                     int64_t reduce, const aclTensor* out)
-{
-    if (reduce != REDUCE_NONE || self->GetDataType() != op::DataType::DT_BOOL ||
-        !ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion()) ||
-        self != out) {
-        return false;
-    }
-    const auto& shape = self->GetViewShape();
-    const auto& indices = index->GetViewShape();
-    const auto rank = static_cast<int64_t>(shape.GetDimNum());
-    if (rank < 2 || shape.GetDimNum() > MAX_SUPPORT_DIMS_NUMS || indices.GetDimNum() != shape.GetDimNum() ||
-        (dim != -1 && dim != rank - 1) || shape[rank - 1] <= 0 ||
-        shape[rank - 1] >= ScatterElementsV2LowMemory::CACHE_OP_X_LOCAL_LENGTH ||
-        op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(index->GetStorageFormat()) ||
-        self->GetViewOffset() != 0 || index->GetViewOffset() != 0 ||
-        self->GetStorageShape().GetShapeSize() != shape.GetShapeSize() ||
-        index->GetStorageShape().GetShapeSize() != indices.GetShapeSize() ||
-        !op::IsContiguous(self) || !op::IsContiguous(index)) {
-        return false;
-    }
-    uint64_t rows = 1;
-    for (int64_t i = 0; i < rank - 1; ++i) {
-        if (shape[i] != indices[i] || shape[i] <= 0 ||
-            static_cast<uint64_t>(shape[i]) > std::numeric_limits<uint32_t>::max() / rows) {
-            return false;
-        }
-        rows *= shape[i];
-    }
-    // Each vector core processes complete rows. Avoid reserving the cache-op
-    // workspace for masks with fewer rows than available cores.
-    return rows >= GetCurrentPlatformInfo().GetVectorCoreNum();
-}
-
 static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* index,
                                                     const aclScalar* value, int64_t reduce, aclTensor* out,
                                                     uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -1167,11 +1145,6 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
             src = l0op::BroadcastTo(src, indexShape, uniqueExecutor.get());
             OP_CHECK(src != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "value broadcast failed!"),
                      return ACLNN_ERR_INNER_NULLPTR);
-            if (CanScatterBoolValueByRow(self, dim, index, reduce, out)) {
-                auto status = CheckParams2(self, index, src, out, dim);
-                CHECK_RET(status == ACLNN_SUCCESS, status);
-                supportNoTranspose = true;
-            }
         }
 
         if (supportNoTranspose) {
