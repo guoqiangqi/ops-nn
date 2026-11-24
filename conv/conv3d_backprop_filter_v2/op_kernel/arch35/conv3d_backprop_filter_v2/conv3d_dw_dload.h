@@ -24,7 +24,9 @@
 
 using namespace AscendC;
 
-template <typename SrcT>
+// kSplit2Core：DLoad 核间切K模式（coreStreamK=2，blockDim=2*totalCnt，2 个 cube 核共块
+// 各算 batch 半区，fixpipe 直接随路 atomic 累加到 GM；见 conv_bp_dload.h 串联类注释）
+template <typename SrcT, bool kSplit2Core = false>
 class Conv3DDwDLoad {
 public:
     __aicore__ inline void Init(GM_ADDR fmap, GM_ADDR dy, GM_ADDR y, GM_ADDR workspace,
@@ -70,7 +72,7 @@ public:
     }
 
 private:
-    BpDLoad::ConvBackpropFilterDLoad<SrcT> op_;
+    BpDLoad::ConvBackpropFilterDLoad<SrcT, kSplit2Core> op_;
     BpDLoad::DLoadConfig config_ = {};
 
     __gm__ SrcT* fmap_ = nullptr;
