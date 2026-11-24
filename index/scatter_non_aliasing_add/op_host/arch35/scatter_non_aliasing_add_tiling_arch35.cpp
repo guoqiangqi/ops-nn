@@ -186,12 +186,10 @@ static ge::graphStatus ScatterNonAliasingAddTilingFunc(gert::TilingContext* cont
     if (xDesc != nullptr) {
         dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(xDesc->GetDataType()));
     }
-    const bool prefetchUpdates =
-        (updateDataNum > 0) && (dtypeSize > 0) &&
-        (updateDataNum <= UPD_PREFETCH_BYTES_LIMIT / (dtypeSize * UPD_PREFETCH_CHUNK));
+    const bool prefetchUpdates = (updateDataNum > 0) && (dtypeSize > 0) &&
+                                 (updateDataNum <= UPD_PREFETCH_BYTES_LIMIT / (dtypeSize * UPD_PREFETCH_CHUNK));
     const int64_t tileBudget = prefetchUpdates ? UB_TILE_BUDGET_PREFETCH_BYTES : UB_TILE_BUDGET_BYTES;
-    tiling->useUbCache =
-        (perCoreElements > 0 && dtypeSize > 0 && perCoreElements <= tileBudget / dtypeSize) ? 1 : 0;
+    tiling->useUbCache = (perCoreElements > 0 && dtypeSize > 0 && perCoreElements <= tileBudget / dtypeSize) ? 1 : 0;
     tiling->prefetchUpdates = prefetchUpdates ? 1 : 0;
     for (int32_t k = 0; k < K && k < MAX_STRIDES; k++) {
         tiling->strides[k] = strides[k];

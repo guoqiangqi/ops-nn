@@ -43,7 +43,7 @@ constexpr int64_t SMALL_UPD_MAX = 2;
 // Small destination spaces: one thread owns a contiguous slot range and scans the
 // scatter stream once. Duplicates stay on one thread, so order is preserved.
 constexpr int64_t DEST_PARALLEL_MAX = 2048;
-constexpr uint32_t IDX_BUF_WORDS = 8 * 1024;  // 32KB index staging buffer for dest-parallel scan
+constexpr uint32_t IDX_BUF_WORDS = 8 * 1024;   // 32KB index staging buffer for dest-parallel scan
 constexpr uint32_t UPD_STAGE_WORDS = 8 * 1024; // 32KB update staging buffer for dest-parallel scan
 constexpr uint32_t WARP_SIZE = 32;
 
@@ -72,7 +72,8 @@ __simt_callee__ inline IDX_T ComputeScatterSlot(int32_t K, IDX_T i, __gm__ Index
 }
 
 template <typename T, typename IDX_T>
-__simt_callee__ inline void ScatterAddSliceGm(IDX_T offset, IDX_T i, IDX_T updateDataNum, __gm__ T* updates, __gm__ T* y)
+__simt_callee__ inline void ScatterAddSliceGm(IDX_T offset, IDX_T i, IDX_T updateDataNum, __gm__ T* updates,
+                                              __gm__ T* y)
 {
     for (IDX_T j = static_cast<IDX_T>(threadIdx.x); j < updateDataNum; j += static_cast<IDX_T>(blockDim.x)) {
         T yVal = y[offset + j];
@@ -159,8 +160,8 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterAd
             // bitmask filtering parallelizes the scan, replay keeps the serial semantics.
             const uint32_t offsetCap = static_cast<uint32_t>(OFFSET_BUF_WORDS * sizeof(uint32_t) / sizeof(IDX_T));
             const IDX_T chunkCap = static_cast<IDX_T>(threadNum) * static_cast<IDX_T>(MASK_WORD_BITS);
-            const IDX_T chunkSize =
-                (chunkCap < static_cast<IDX_T>(offsetCap)) ? chunkCap : static_cast<IDX_T>(offsetCap);
+            const IDX_T chunkSize = (chunkCap < static_cast<IDX_T>(offsetCap)) ? chunkCap :
+                                                                                 static_cast<IDX_T>(offsetCap);
             for (IDX_T chunkStart = 0; chunkStart < totalScat; chunkStart += chunkSize) {
                 const IDX_T chunkEnd = (chunkStart + chunkSize < totalScat) ? (chunkStart + chunkSize) : totalScat;
                 const bool useUpd = (updUb != nullptr) &&
@@ -191,36 +192,35 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterAd
 
                 const IDX_T remain = totalScat - chunkStart;
                 const IDX_T chunkRemain = (remain < chunkSize) ? remain : chunkSize;
-                const uint32_t wordCount =
-                    static_cast<uint32_t>((chunkRemain + MASK_WORD_BITS - 1) / MASK_WORD_BITS);
+                const uint32_t wordCount = static_cast<uint32_t>((chunkRemain + MASK_WORD_BITS - 1) / MASK_WORD_BITS);
                 // Small update slices only need one warp: replaying the same mask on all
                 // warps multiplies the (memory-latency bound) scan by the warp count.
                 const bool replayByOneWarp = (updateNum <= static_cast<IDX_T>(32));
                 if (!replayByOneWarp || static_cast<uint32_t>(threadIdx.x) < 32U) {
-                for (uint32_t w = 0U; w < wordCount; w++) {
-                    uint32_t pending = maskUb[w];
-                    while (pending != 0U) {
-                        const uint32_t b = Ctz32(pending);
-                        const uint32_t local = static_cast<uint32_t>(w) * MASK_WORD_BITS + b;
-                        const IDX_T i = chunkStart + static_cast<IDX_T>(local);
-                        const int64_t offset = static_cast<int64_t>(offsetsUb[local]);
-                        if (offset >= coreStart64 && offset < coreEnd64) {
-                            if (useUb != 0) {
-                                if (useUpd) {
-                                    ScatterAddSliceUbUd<T, IDX_T>(
-                                        static_cast<IDX_T>(offset - coreStart64),
-                                        static_cast<IDX_T>(i - chunkStart) * updateNum, updateNum, updUb, yUb);
+                    for (uint32_t w = 0U; w < wordCount; w++) {
+                        uint32_t pending = maskUb[w];
+                        while (pending != 0U) {
+                            const uint32_t b = Ctz32(pending);
+                            const uint32_t local = static_cast<uint32_t>(w) * MASK_WORD_BITS + b;
+                            const IDX_T i = chunkStart + static_cast<IDX_T>(local);
+                            const int64_t offset = static_cast<int64_t>(offsetsUb[local]);
+                            if (offset >= coreStart64 && offset < coreEnd64) {
+                                if (useUb != 0) {
+                                    if (useUpd) {
+                                        ScatterAddSliceUbUd<T, IDX_T>(static_cast<IDX_T>(offset - coreStart64),
+                                                                      static_cast<IDX_T>(i - chunkStart) * updateNum,
+                                                                      updateNum, updUb, yUb);
+                                    } else {
+                                        ScatterAddSliceUb<T, IDX_T>(static_cast<IDX_T>(offset - coreStart64), i,
+                                                                    updateNum, updates, yUb);
+                                    }
                                 } else {
-                                    ScatterAddSliceUb<T, IDX_T>(static_cast<IDX_T>(offset - coreStart64), i, updateNum,
-                                                                updates, yUb);
+                                    ScatterAddSliceGm<T, IDX_T>(static_cast<IDX_T>(offset), i, updateNum, updates, yGm);
                                 }
-                            } else {
-                                ScatterAddSliceGm<T, IDX_T>(static_cast<IDX_T>(offset), i, updateNum, updates, yGm);
                             }
+                            pending &= (pending - 1U);
                         }
-                        pending &= (pending - 1U);
                     }
-                }
                 }
                 asc_syncthreads();
             }
@@ -235,7 +235,6 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterAd
         }
     }
 }
-
 
 // Single-thread slice add: preserves accumulation order without replicating the
 // control loop on every SIMT thread.
@@ -321,14 +320,13 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterAd
         } else {
             const uint32_t offsetCap = static_cast<uint32_t>(OFFSET_BUF_WORDS * sizeof(uint32_t) / sizeof(IDX_T));
             const IDX_T chunkCap = static_cast<IDX_T>(threadNum) * static_cast<IDX_T>(MASK_WORD_BITS);
-            const IDX_T chunkSize =
-                (chunkCap < static_cast<IDX_T>(offsetCap)) ? chunkCap : static_cast<IDX_T>(offsetCap);
+            const IDX_T chunkSize = (chunkCap < static_cast<IDX_T>(offsetCap)) ? chunkCap :
+                                                                                 static_cast<IDX_T>(offsetCap);
             for (IDX_T chunkStart = 0; chunkStart < totalScat; chunkStart += chunkSize) {
                 const IDX_T chunkEnd = (chunkStart + chunkSize < totalScat) ? (chunkStart + chunkSize) : totalScat;
                 const IDX_T chunkRemain = chunkEnd - chunkStart;
-                const bool useUpd = (updUb != nullptr) &&
-                                    (chunkRemain * updateNum * static_cast<IDX_T>(sizeof(T)) <=
-                                     static_cast<IDX_T>(UPD_BUF_WORDS * sizeof(uint32_t)));
+                const bool useUpd = (updUb != nullptr) && (chunkRemain * updateNum * static_cast<IDX_T>(sizeof(T)) <=
+                                                           static_cast<IDX_T>(UPD_BUF_WORDS * sizeof(uint32_t)));
                 if (useUpd) {
                     const IDX_T updElems = chunkRemain * updateNum;
                     const IDX_T updBase = chunkStart * updateNum;
@@ -336,8 +334,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterAd
                         updUb[e] = updates[updBase + e];
                     }
                 }
-                const uint32_t wordCount =
-                    static_cast<uint32_t>((chunkRemain + MASK_WORD_BITS - 1) / MASK_WORD_BITS);
+                const uint32_t wordCount = static_cast<uint32_t>((chunkRemain + MASK_WORD_BITS - 1) / MASK_WORD_BITS);
                 for (uint32_t w = warpId; w < wordCount; w += warpNum) {
                     const uint32_t local = w * MASK_WORD_BITS + laneInWarp;
                     uint32_t inRange = 0U;
@@ -396,7 +393,6 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterAd
 
 #endif // __NPU_ARCH__ == 3510
 
-
 // Destination-parallel scan: each thread owns a contiguous destination-slot range
 // inside this core and walks scatters in ascending order. All threads read the same
 // index stream (warp-broadcast friendly), so the serial per-hit replay disappears.
@@ -432,8 +428,8 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterDe
     if (totalScat > 0) {
         const int64_t coreStartSlot = coreStart64 / static_cast<int64_t>(updateNum);
         const int64_t localSlots = localElems64 / static_cast<int64_t>(updateNum);
-        const int64_t slotsPerThread =
-            (localSlots + static_cast<int64_t>(threadNum) - 1) / static_cast<int64_t>(threadNum);
+        const int64_t slotsPerThread = (localSlots + static_cast<int64_t>(threadNum) - 1) /
+                                       static_cast<int64_t>(threadNum);
         const int64_t myStartSlot = coreStartSlot + static_cast<int64_t>(threadIdx.x) * slotsPerThread;
         int64_t myEndSlot = myStartSlot + slotsPerThread;
         const int64_t coreEndSlot = coreStartSlot + localSlots;
@@ -442,8 +438,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterDe
         }
         const bool active = (myStartSlot < myEndSlot);
         uint32_t idxChunk = IDX_BUF_WORDS * sizeof(uint32_t) / (sizeof(IndexT) * static_cast<uint32_t>(K));
-        const uint32_t updChunk =
-            UPD_STAGE_WORDS * sizeof(uint32_t) / (sizeof(T) * static_cast<uint32_t>(updateNum));
+        const uint32_t updChunk = UPD_STAGE_WORDS * sizeof(uint32_t) / (sizeof(T) * static_cast<uint32_t>(updateNum));
         if (updChunk < idxChunk) {
             idxChunk = updChunk;
         }
@@ -451,9 +446,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterDe
             idxChunk = 1U;
         }
         for (IDX_T chunkStart = 0; chunkStart < totalScat; chunkStart += static_cast<IDX_T>(idxChunk)) {
-            const IDX_T chunkEnd =
-                (chunkStart + static_cast<IDX_T>(idxChunk) < totalScat) ? (chunkStart + static_cast<IDX_T>(idxChunk)) :
-                                                                          totalScat;
+            const IDX_T chunkEnd = (chunkStart + static_cast<IDX_T>(idxChunk) < totalScat) ?
+                                       (chunkStart + static_cast<IDX_T>(idxChunk)) :
+                                       totalScat;
             const IDX_T chunkScats = chunkEnd - chunkStart;
             const IDX_T elems = chunkScats * static_cast<IDX_T>(K);
             const IDX_T gBase = chunkStart * static_cast<IDX_T>(K);
@@ -480,8 +475,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterDe
                         if (useUb != 0) {
                             const IDX_T localOffset = static_cast<IDX_T>(offset - coreStart64);
                             for (IDX_T j = 0; j < updateNum; j++) {
-                                yUb[localOffset + j] =
-                                    yUb[localOffset + j] + updStageUb[l * updateNum + j];
+                                yUb[localOffset + j] = yUb[localOffset + j] + updStageUb[l * updateNum + j];
                             }
                         } else {
                             for (IDX_T j = 0; j < updateNum; j++) {
@@ -505,8 +499,8 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterDe
 
 __aicore__ static inline bool UseDestParallel(const ScatterNonAliasingAddTilingData& tilingData)
 {
-    const int64_t maxIndice =
-        (tilingData.updateDataNum > 0) ? (tilingData.totalElements / tilingData.updateDataNum) : 0;
+    const int64_t maxIndice = (tilingData.updateDataNum > 0) ? (tilingData.totalElements / tilingData.updateDataNum) :
+                                                               0;
     return (tilingData.K > 0) && (tilingData.totalScatters > SERIAL_SCAN_MAX) && (tilingData.updateDataNum > 0) &&
            (tilingData.updateDataNum <= 2) && (maxIndice > 0) && (maxIndice <= DEST_PARALLEL_MAX);
 }
@@ -544,10 +538,10 @@ __aicore__ inline void ScatterDispatch(const ScatterNonAliasingAddTilingData& ti
 #else
     const bool smallUpd = false;
 #endif
-    const int64_t maxIndice =
-        (tilingData.updateDataNum > 0) ? (tilingData.totalElements / tilingData.updateDataNum) : 0;
-    const bool destParallel = (tilingData.totalScatters > SERIAL_SCAN_MAX) && (tilingData.updateDataNum > 0) && (tilingData.updateDataNum <= 2) && (maxIndice > 0) &&
-                              (maxIndice <= DEST_PARALLEL_MAX);
+    const int64_t maxIndice = (tilingData.updateDataNum > 0) ? (tilingData.totalElements / tilingData.updateDataNum) :
+                                                               0;
+    const bool destParallel = (tilingData.totalScatters > SERIAL_SCAN_MAX) && (tilingData.updateDataNum > 0) &&
+                              (tilingData.updateDataNum <= 2) && (maxIndice > 0) && (maxIndice <= DEST_PARALLEL_MAX);
     if (UseInt32Index(tilingData)) {
         if (destParallel) {
             asc_vf_call<OpScatterDestParallelSimtKernel<T, IndexT, int32_t>>(
