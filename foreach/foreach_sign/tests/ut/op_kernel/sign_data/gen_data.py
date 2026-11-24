@@ -25,16 +25,17 @@ def parse_str_to_shape_list(shape_str):
     return shape_list
 
 
-def clean_generated_bin_files(d_type):
-    patterns = (
-        f"{d_type}_input_t_foreach_sign_*.bin",
-        f"{d_type}_golden_t_foreach_sign_*.bin",
-        f"{d_type}_output_t_foreach_sign_*.bin",
-    )
-    for pattern in patterns:
-        for file_path in Path(".").glob(pattern):
-            if file_path.is_file():
-                file_path.unlink()
+def clean_generated_bin_files(d_type_dict):
+    for d_type in d_type_dict:
+        patterns = (
+            f"{d_type}_input_t_foreach_sign_*.bin",
+            f"{d_type}_golden_t_foreach_sign_*.bin",
+            f"{d_type}_output_t_foreach_sign_*.bin",
+        )
+        for pattern in patterns:
+            for file_path in Path(".").glob(pattern):
+                if file_path.is_file():
+                    file_path.unlink()
 
 
 def gen_data_and_golden(shape_str, d_type="float32"):
@@ -50,7 +51,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     shape_list = parse_str_to_shape_list(shape_str)
     if not shape_list:
         raise ValueError("No valid shapes found in shape_str")
-    clean_generated_bin_files(d_type)
+    clean_generated_bin_files(d_type_dict)
     for index, shape in enumerate(shape_list):
         tmp_input = np.random.rand(*shape) * 2 - 1
         tmp_golden = np.sign(tmp_input.astype(np_type))
