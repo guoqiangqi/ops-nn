@@ -40,8 +40,6 @@
 using namespace op;
 namespace {
 
-/* 不用 Ops::NN::AclnnUtil::IsRegbase(): 它还含 DAV_9201/DAV_9202/DAV_5162, 那三个 arch 上
- * SingleLayerLstm 没有注册内核。 */
 inline bool IsArch35() { return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510; }
 
 struct LstmDataParamsIn {
