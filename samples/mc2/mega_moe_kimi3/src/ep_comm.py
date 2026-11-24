@@ -19,9 +19,12 @@ from dataclasses import dataclass
 
 from cannbotdsl import CmpOp, const_expr, dtypes, jit, range_constexpr, range as dsl_range, vf
 from cannbotdsl.ops import reg as rr, scalar
-from cannbotdsl.ops.arch import get_block_idx, get_subblock_dim, get_subblock_id
+from cannbotdsl.ops.arch import get_block_idx, get_subblock_dim, get_subblock_id, is_aic
 
-from cannbotdsl.ops.sync import PIPE, cube_sync_notify, cube_sync_wait, dci, dcci_entire_out, vec_sync_all, vec_sync_notify, vec_sync_wait
+from cannbotdsl.ops.sync import (
+    PIPE, cube_busy_wait, cube_sync_notify, cube_sync_wait, dci, dcci_entire_out,
+    try_wait, vec_busy_wait, vec_sync_all, vec_sync_notify, vec_sync_wait,
+)
 from cannbotdsl.tensor import MemLoc, Tensor, make_layout, make_pointer, make_tensor
 from src.api082_compat import tile_view
 from cannbotdsl.types._numeric import Int32, Int64
@@ -66,17 +69,12 @@ PAYLOAD_BYTES = 480
 FLAG_BYTES = 32
 LIFECYCLE_SYNC_SITES = 4
 
-# Protocol state and polling limits.
+# Protocol states.
 STATUS_COMPLETE = 0x3F800000
 READY_WORD = -1
 READY_STATE = 1
 ACK_STATE = 2
 ERROR_STATE = 3
-# Bound volatile attempts because AIV get_system_cycle did not advance.
-PROTOCOL_WAIT_POLL_LIMIT = 1_048_576
-# Combine uses a larger finite budget for legitimately skewed large-BS GMM2.
-COMBINE_WAIT_POLL_LIMIT = 8_388_608
-COMBINE_RETURN_READY_TIMEOUT_ERROR = 4
 
 # Provider context ABI (host side).
 PROVIDER_MAX_RANKS = 1024
@@ -311,26 +309,14 @@ def publish_generation_cube(ptr, generation, *, event_id: int = 0):
 
 
 @jit
-def acquire_generation(ptr, expected, poll_limit, cmp=CmpOp.EQ):
-    """Poll one GM int32 generation with a finite budget."""
-    attempts = Int32(0)
-    if const_expr(cmp == CmpOp.GE):
-        matched = scalar.load_bypass(ptr) >= expected
+def acquire_generation(point, expected, cmp=CmpOp.EQ):
+    """Wait for a current generation or monotonic producer counter."""
+    wait_while = CmpOp.LT if cmp == CmpOp.GE else CmpOp.NE
+    expected = Int32(expected)
+    if is_aic():
+        cube_busy_wait(point, expected, cmp=wait_while, pause_nops=0)
     else:
-        matched = scalar.load_bypass(ptr) == expected
-    while attempts < Int32(poll_limit):
-        if matched:
-            attempts = Int32(poll_limit)
-        else:
-            if const_expr(cmp == CmpOp.GE):
-                matched = scalar.load_bypass(ptr) >= expected
-            else:
-                matched = scalar.load_bypass(ptr) == expected
-            attempts = attempts + 1
-    acquired = attempts != attempts
-    if matched:
-        acquired = attempts == attempts
-    return acquired
+        vec_busy_wait(point, expected, cmp=wait_while, pause_nops=0)
 
 
 @jit
@@ -354,9 +340,6 @@ class EpCommProtocolConfig:
     expert_hidden: int = 3584
     protocol_version: str = "g1g9-r4-v2-status-scan-fence"
     op_namespace: str = "mega_moe_g1g9_r4"
-    protocol_poll_limit: int = PROTOCOL_WAIT_POLL_LIMIT
-    combine_poll_limit: int = COMBINE_WAIT_POLL_LIMIT
-    wave_ready_poll_limit: int = 4_194_304
 
     def __post_init__(self):
         if self.active_experts != self.world_size * self.local_experts:
@@ -371,33 +354,17 @@ class EpCommProtocolConfig:
             raise ValueError("non-direct-compact protocols require expert_hidden 3584")
         if not 0 < self.world_size <= 128:
             raise ValueError("world_size must be in [1,128]")
-        for name, value in (
-            ("protocol_poll_limit", self.protocol_poll_limit),
-            ("combine_poll_limit", self.combine_poll_limit),
-            ("wave_ready_poll_limit", self.wave_ready_poll_limit),
-        ):
-            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-                raise ValueError(f"{name} must be a positive integer")
-
 
     @classmethod
     def for_topology(cls, *, world_size, router_experts=896, tokens=32, topk=16, expert_hidden=3584):
         if router_experts % world_size:
             raise ValueError("world_size must divide router_experts")
-        # Scale poll budgets with the work that can legitimately be in flight.
-        work_items = world_size * tokens * topk
-        protocol_poll_limit = max(PROTOCOL_WAIT_POLL_LIMIT, work_items * 16)
-        combine_poll_limit = max(COMBINE_WAIT_POLL_LIMIT, work_items * 128)
-        wave_ready_poll_limit = max(4_194_304, work_items * 64)
         return cls(
             router_experts=router_experts, active_experts=router_experts,
             world_size=world_size, local_experts=router_experts // world_size,
             tokens=tokens, topk=topk, expert_hidden=expert_hidden,
             protocol_version=f"mega-moe-direct-compact-ep{world_size}-v2-generation",
             op_namespace="mega_moe_kimi3",
-            protocol_poll_limit=protocol_poll_limit,
-            combine_poll_limit=combine_poll_limit,
-            wave_ready_poll_limit=wave_ready_poll_limit,
         )
 
     @property
@@ -463,18 +430,16 @@ def gm_i32(address, count):
 @jit
 def wait_status_complete(address):
     words = gm_i32(address, FLAG_BYTES // 4)
-    return bounded_wait_equal(words.ptr(0), Int32(STATUS_COMPLETE))
+    acquire_generation(words[0], Int32(STATUS_COMPLETE))
+    return False
 
 
 @jit
 def wait_status_count(address):
     """Acquire a status record and return its zero-or-positive route count."""
     words = gm_i32(address, FLAG_BYTES // 4)
-    timed_out = bounded_wait_equal(words.ptr(0), Int32(STATUS_COMPLETE))
-    count = words[1]
-    if timed_out:
-        count = Int32(-1)
-    return count
+    acquire_generation(words[0], Int32(STATUS_COMPLETE))
+    return words[1]
 
 
 @jit
@@ -526,48 +491,13 @@ def build_error_record(line_ub: Tensor, generation, producer, error_code):
 
 
 @jit
-def bounded_wait_equal(ptr, expected):
-    """Poll one GM int32 value a finite number of times; returns true on timeout."""
-    attempts = Int32(0)
-    matched = scalar.load_bypass(ptr) == expected
-    while attempts < Int32(PROTOCOL_WAIT_POLL_LIMIT):
-        if matched:
-            attempts = Int32(PROTOCOL_WAIT_POLL_LIMIT)
-        else:
-            matched = scalar.load_bypass(ptr) == expected
-            attempts = attempts + 1
-    timed_out = attempts == attempts
-    if matched:
-        timed_out = attempts != attempts
-    return timed_out
-
-
-@jit
-def bounded_wait_words_equal(words, expected, poll_limit=PROTOCOL_WAIT_POLL_LIMIT):
-    """Poll ``words[0]`` through a fresh DCache-bypass GM load."""
-    attempts = Int32(0)
-    matched = scalar.load_bypass(words.ptr(0)) == expected
-    while attempts < Int32(poll_limit):
-        if matched:
-            attempts = Int32(poll_limit)
-        else:
-            matched = scalar.load_bypass(words.ptr(0)) == expected
-            attempts = attempts + 1
-    timed_out = attempts == attempts
-    if matched:
-        timed_out = attempts != attempts
-    return timed_out
-
-
-@jit
-def wait_generation_words(words, generation, producer, slot, state=READY_STATE, poll_limit=PROTOCOL_WAIT_POLL_LIMIT, validate: bool = False,):
+def wait_generation_words(words, generation, producer, slot, state=READY_STATE, validate: bool = False):
     """Acquire a caller-rebound release view and validate its metadata."""
-    timed_out = bounded_wait_words_equal(words, generation, poll_limit=poll_limit)
+    acquire_generation(words[0], generation)
     if const_expr(not validate):
-        return timed_out
+        return False
     return (
-        timed_out
-        or scalar.load_bypass(words.ptr(0)) != generation
+        scalar.load_bypass(words.ptr(0)) != generation
         or scalar.load_bypass(words.ptr(1)) != Int32(state)
         or (producer >= 0 and scalar.load_bypass(words.ptr(2)) != producer)
         or scalar.load_bypass(words.ptr(3)) != slot
@@ -576,9 +506,10 @@ def wait_generation_words(words, generation, producer, slot, state=READY_STATE, 
 
 
 @jit
-def wait_generation_record(address, generation, producer, slot, state=READY_STATE, poll_limit=PROTOCOL_WAIT_POLL_LIMIT, validate: bool = False,):
+def wait_generation_record(address, generation, producer, slot, state=READY_STATE, validate: bool = False):
     """Acquire a release at an address which is static for this call site."""
-    return wait_generation_words(gm_i32(address, FLAG_BYTES // 4), generation, producer, slot, state=state, poll_limit=poll_limit, validate=validate,)
+    return wait_generation_words(gm_i32(address, FLAG_BYTES // 4), generation, producer, slot,
+                                 state=state, validate=validate)
 
 
 @jit
@@ -598,11 +529,8 @@ def pack_dispatch_tail(tail_ub: Tensor, scale: Tensor, origin, token, topk):
 @jit
 def wait_ready32(address):
     words = gm_i32(address, FLAG_BYTES // 4)
-    timed_out = Int32(0)
     for word in range_constexpr(FLAG_BYTES // 4):
-        if bounded_wait_equal(words.ptr(word), Int32(READY_WORD)):
-            timed_out = Int32(1)
-    return timed_out
+        acquire_generation(words[word], Int32(READY_WORD))
 
 
 @jit
@@ -614,11 +542,8 @@ def publish_512(peer_address, block_ub: Tensor):
 @jit
 def copy_payload_480_after_acquire(payload_ub: Tensor, block_address):
     """Acquire all ready words, then observe payload through GM->UB MTE2."""
-    timed_out = wait_ready32(block_address + PAYLOAD_BYTES)
-    if timed_out != 0:
-        fill_u8(payload_ub, PAYLOAD_BYTES, 0)
-    else:
-        mem_copy(payload_ub, gm_u8(block_address, PAYLOAD_BYTES))
+    wait_ready32(block_address + PAYLOAD_BYTES)
+    mem_copy(payload_ub, gm_u8(block_address, PAYLOAD_BYTES))
     vec_sync_all()
 
 
@@ -737,15 +662,13 @@ def _load_return_tile(inputs, ctx, error, sequence, *, token, k, nt, config, acc
         address = (accessor.peer_base(ctx, accessor.rank(ctx)) + Int64(config.layout.combine_offset) + Int64(slot) * config.layout.combine.stride)
         acquired = payload_ready
         if const_expr(not rank_join):
-            acquired = acquire_generation(gm_i32(address + Int64(config.expert_hidden * 2 + nt * 32), 8).ptr(0), sequence, config.combine_poll_limit,)
+            ready_address = address + Int64(config.expert_hidden * 2 + nt * 32)
+            acquire_generation(gm_i32(ready_address, 8)[0], sequence)
+            acquired = True
         incoming = inputs.produce()
         if acquired:
             mem_copy(incoming, gm_u8(address + Int64(nt * 512), 512).view(dtypes.bfloat16))
         else:
-            # A missing contribution is a protocol failure even when zero
-            # happens to match the numerical output. No hot-path barrier.
-            if const_expr(not rank_join):
-                scalar.vec_store_bypass(error.ptr(error_index), Int32(COMBINE_RETURN_READY_TIMEOUT_ERROR))
             _zero_bf16(incoming)
 
 
@@ -764,46 +687,23 @@ def _return_pair_address(ctx, token, k, config, accessor):
 
 
 @jit
-def _return_pair_ready_ptr(address, nt, config):
-    return gm_i32(address + Int64(config.expert_hidden * 2 + nt * 32), 8).ptr(0)
+def _return_pair_ready_point(address, nt, config):
+    return gm_i32(address + Int64(config.expert_hidden * 2 + nt * 32), 8)[0]
 
 
 @jit
-def _fill_return_pair(inputs, address, nt, ready0, ready1, error, error_index):
+def _fill_return_pair(inputs, address, nt):
     if get_subblock_dim() == 2:
-        both = Int32(1)
-        if not ready0:
-            both = Int32(0)
-            scalar.vec_store_bypass(error.ptr(error_index), Int32(COMBINE_RETURN_READY_TIMEOUT_ERROR))
-        if not ready1:
-            both = Int32(0)
-            scalar.vec_store_bypass(error.ptr(error_index), Int32(COMBINE_RETURN_READY_TIMEOUT_ERROR))
-        incoming = inputs.produce()
-        if both != 0:
-            mem_copy(incoming, gm_u8(address + Int64(nt * 512), 1024).view(dtypes.bfloat16))
-        else:
-            # Preserve the old per-N256 zero fallback for each missing half.
-            if ready0:
-                mem_copy(tile_view(incoming, (256,), (0,)),
-                         gm_u8(address + Int64(nt * 512), 512).view(dtypes.bfloat16))
-            else:
-                _zero_bf16(tile_view(incoming, (256,), (0,)))
-            if ready1:
-                mem_copy(tile_view(incoming, (256,), (1,)),
-                         gm_u8(address + Int64((nt + 1) * 512), 512).view(dtypes.bfloat16))
-            else:
-                _zero_bf16(tile_view(incoming, (256,), (1,)))
+        mem_copy(inputs.produce(), gm_u8(address + Int64(nt * 512), 1024).view(dtypes.bfloat16))
 
 
 @jit
-def _load_return_pair(inputs, ctx, error, sequence, *, token, k, nt, config, accessor, error_index):
+def _load_return_pair(inputs, ctx, sequence, *, token, k, nt, config, accessor):
     if get_subblock_dim() == 2:
         address = _return_pair_address(ctx, token, k, config, accessor)
-        ready0 = acquire_generation(_return_pair_ready_ptr(address, nt, config),
-                                    sequence, config.combine_poll_limit)
-        ready1 = acquire_generation(_return_pair_ready_ptr(address, nt + 1, config),
-                                    sequence, config.combine_poll_limit)
-        _fill_return_pair(inputs, address, nt, ready0, ready1, error, error_index)
+        acquire_generation(_return_pair_ready_point(address, nt, config), sequence)
+        acquire_generation(_return_pair_ready_point(address, nt + 1, config), sequence)
+        _fill_return_pair(inputs, address, nt)
 
 
 @jit
@@ -816,8 +716,8 @@ def receive_combine_token_pair(ctx, weights, combined, error, sequence, *, token
     result = Buffer(MemLoc.UB, (512,), dtypes.bfloat16)
     _zero_f32(accum, 512)
     for k in range_constexpr(min(2, config.topk)):
-        _load_return_pair(inputs, ctx, error, sequence, token=token, k=k, nt=nt,
-                          config=config, accessor=accessor, error_index=error_index)
+        _load_return_pair(inputs, ctx, sequence, token=token, k=k, nt=nt,
+                          config=config, accessor=accessor)
     if const_expr(advance_ready_first):
         advanced = Int32(0)
         for k in dsl_range(config.topk):
@@ -827,10 +727,10 @@ def receive_combine_token_pair(ctx, weights, combined, error, sequence, *, token
             advanced = Int32(0)
             if k + 2 < config.topk:
                 address = _return_pair_address(ctx, token, k + 2, config, accessor)
-                ptr0 = _return_pair_ready_ptr(address, nt, config)
-                ptr1 = _return_pair_ready_ptr(address, nt + 1, config)
-                ready0 = scalar.load_bypass(ptr0) == sequence
-                ready1 = scalar.load_bypass(ptr1) == sequence
+                point0 = _return_pair_ready_point(address, nt, config)
+                point1 = _return_pair_ready_point(address, nt + 1, config)
+                ready0 = try_wait(point0, Int32(sequence), cmp=CmpOp.EQ)
+                ready1 = try_wait(point1, Int32(sequence), cmp=CmpOp.EQ)
                 both_ready = Int32(0)
                 if ready0:
                     if ready1:
@@ -842,17 +742,17 @@ def receive_combine_token_pair(ctx, weights, combined, error, sequence, *, token
                     _accumulate_bf16(accum, incoming, weights[token, k + 1], 512)
                     advanced = Int32(1)
                     if not ready0:
-                        ready0 = acquire_generation(ptr0, sequence, config.combine_poll_limit)
+                        acquire_generation(point0, sequence)
                     if not ready1:
-                        ready1 = acquire_generation(ptr1, sequence, config.combine_poll_limit)
-                _fill_return_pair(inputs, address, nt, ready0, ready1, error, error_index)
+                        acquire_generation(point1, sequence)
+                _fill_return_pair(inputs, address, nt)
     else:
         for k in dsl_range(config.topk):
             incoming = inputs.consume()
             _accumulate_bf16(accum, incoming, weights[token, k], 512)
             if k + 2 < config.topk:
-                _load_return_pair(inputs, ctx, error, sequence, token=token, k=k + 2, nt=nt,
-                                  config=config, accessor=accessor, error_index=error_index)
+                _load_return_pair(inputs, ctx, sequence, token=token, k=k + 2, nt=nt,
+                          config=config, accessor=accessor)
     _narrow_bf16(result, accum, 512)
     vec_sync_notify(PIPE.V, PIPE.MTE3, 0)
     vec_sync_wait(PIPE.V, PIPE.MTE3, 0)

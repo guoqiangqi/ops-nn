@@ -87,18 +87,6 @@ _SHARED_A_CHUNKS = 4
 # Memory/register reservation.
 _MIN_SELF_REGISTERED_BYTES = 2 * 1024 * 1024
 
-# Shared protocol timeout codes (for diagnostics).
-SHARED_PROTOCOL_FATAL = 3
-SHARED_AG_READY_TIMEOUT = 31
-SHARED_AG_CONSUMED_TIMEOUT = 32
-SHARED_AG_PUBLISH_TIMEOUT = 33
-SHARED_AG_PULL_TIMEOUT = 34
-SHARED_RS_READY_TIMEOUT = 81
-SHARED_RS_CONSUMED_TIMEOUT = 82
-
-_SHARED_WAIT_ATTEMPTS = 4194304
-
-
 @jit
 def _reduce_scatter_aiv_grid_sync(barrier_flag_ids):
     """只同步所有 AIV，使 AIC 可以同时执行 latent_up。"""
@@ -478,15 +466,7 @@ def _stage_shared_all_gather_barrier(ctx, hidden: Tensor, gathered: Tensor, *, c
             address = ctx.commBufferAddrs[peer] + my_rank * 32
             scalar.vec_store_bypass(gm_i32(address, 8).ptr(0), sequence)
         for peer in dsl_range(rank_size):
-            acquired = acquire_generation(gm_i32(local_base + Int64(peer) * 32, 8).ptr(0), sequence, _SHARED_WAIT_ATTEMPTS, cmp=CmpOp.GE)
-            if not acquired:
-                if error is not None:
-                    # The returned acquire result must reach a GM side effect;
-                    # otherwise the frontend can erase the READY polling loop.
-                    scalar.vec_store_bypass(error.ptr(1), Int32(SHARED_AG_READY_TIMEOUT))
-                    scalar.vec_store_bypass(error.ptr(2), Int32(peer))
-                    scalar.vec_store_bypass(error.ptr(3), sequence)
-                    scalar.vec_store_bypass(error.ptr(0), Int32(SHARED_PROTOCOL_FATAL))
+            acquire_generation(gm_i32(local_base + Int64(peer) * 32, 8)[0], sequence, cmp=CmpOp.GE)
     vec_sync_block_arrive(PIPE.MTE3, _AG_BARRIER_BLOCK_FLAG, mode=0)
     vec_sync_block_wait(PIPE.S, _AG_BARRIER_BLOCK_FLAG, mode=0)
     for task in dsl_range(worker, rank_size * chunk_count, workers):
@@ -507,16 +487,6 @@ def stage_shared_all_gather(
     _stage_shared_all_gather_barrier(ctx, hidden, gathered, config=config, layout=layout, sequence=sequence, error=error)
     if synchronize:
         global_sync_all(flag_ids=barrier_flag_ids)
-
-
-@jit
-def _ag_report_timeout(error: Tensor, stage, owner, sequence):
-    """Observable fatal state; normal success path performs no error stores."""
-    if scalar.load_bypass(error.ptr(0)) == 0:
-        scalar.vec_store_bypass(error.ptr(1), stage)
-        scalar.vec_store_bypass(error.ptr(2), owner)
-        scalar.vec_store_bypass(error.ptr(3), sequence)
-        scalar.vec_store_bypass(error.ptr(0), Int32(SHARED_PROTOCOL_FATAL))
 
 
 def shared_all_gather_receive(ctx, layout: SharedExpertWindowLayout):
@@ -560,33 +530,15 @@ def stage_shared_all_gather_aiv0(
             vec_sync_wait(PIPE.MTE3, PIPE.S, _AG_COPY_READY_EVENT)
             scalar.atomic_add(destination_done.ptr(destination * _CACHE_LINE_I32), Int32(1))
             if chunk == 0:
-                outgoing_ready = acquire_generation(
-                    destination_done.ptr(destination * _CACHE_LINE_I32), Int32(groups),
-                    _SHARED_WAIT_ATTEMPTS, cmp=CmpOp.GE)
-                if outgoing_ready:
-                    address = ctx.commBufferAddrs[destination] + my_rank * 32
-                    scalar.vec_store_bypass(gm_i32(address, 8).ptr(0), sequence)
-                else:
-                    _ag_report_timeout(error, Int32(SHARED_AG_PUBLISH_TIMEOUT), Int32(destination), sequence)
+                acquire_generation(destination_done[destination * _CACHE_LINE_I32],
+                                   Int32(groups), cmp=CmpOp.GE)
+                address = ctx.commBufferAddrs[destination] + my_rank * 32
+                scalar.vec_store_bypass(gm_i32(address, 8).ptr(0), sequence)
         if worker == 0:
-            all_remote_ready = Int32(1)
             for peer in dsl_range(rank_size):
-                if all_remote_ready != 0:
-                    acquired = acquire_generation(
-                        gm_i32(local_base + Int64(peer) * 32, 8).ptr(0), sequence,
-                        _SHARED_WAIT_ATTEMPTS, cmp=CmpOp.EQ)
-                    if not acquired:
-                        _ag_report_timeout(error, Int32(SHARED_AG_READY_TIMEOUT), Int32(peer), sequence)
-                        all_remote_ready = Int32(0)
-            scalar.vec_store_bypass(remote_acquired.ptr(1), Int32(1) - all_remote_ready)
+                acquire_generation(gm_i32(local_base + Int64(peer) * 32, 8)[0], sequence)
             scalar.vec_store_bypass(remote_acquired.ptr(0), sequence)
-        released = acquire_generation(remote_acquired.ptr(0), sequence,
-            (rank_size + 2) * _SHARED_WAIT_ATTEMPTS, cmp=CmpOp.EQ)
-        if released:
-            if scalar.load_bypass(remote_acquired.ptr(1)) != 0:
-                _ag_report_timeout(error, Int32(SHARED_AG_PULL_TIMEOUT), Int32(worker), sequence)
-        else:
-            _ag_report_timeout(error, Int32(SHARED_AG_PULL_TIMEOUT), Int32(worker), sequence)
+        acquire_generation(remote_acquired[0], sequence)
 
 
 class _SharedAChunking:
