@@ -108,6 +108,7 @@ private:
     static __aicore__ inline void SynchronizeMte2ToScalar() { Synchronize<HardEvent::MTE2_S>(); }
     static __aicore__ inline void SynchronizeMte3ToMte2() { Synchronize<HardEvent::MTE3_MTE2>(); }
     static __aicore__ inline void SynchronizeVectorToMte3() { Synchronize<HardEvent::V_MTE3>(); }
+    static __aicore__ inline int64_t ExactTaskDivide(int64_t numerator, int64_t divisor, uint32_t reciprocal);
     __aicore__ inline int64_t ComputeChunkElementCount(int64_t chunkOffset) const;
     __aicore__ inline int64_t GetScratchFloatOffset(int64_t rowIndex) const;
     __aicore__ inline void CopyWeightScalarIn(LocalTensor<float>& weightLocal, int64_t rowIndex);
@@ -178,6 +179,7 @@ private:
     int64_t splitHiddenMode_ = 0;
     int64_t hiddenChunkSize_ = 0;
     int64_t chunksPerRow_ = 0;
+    uint32_t chunksPerRowReciprocal_ = 0;
     int64_t usedCoreNum_ = 1;
     float clampLimit_ = 0.0f;
     int64_t blockRowOffset_ = 0;
@@ -201,6 +203,11 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
     splitHiddenMode_ = tilingData->splitHiddenMode;
     hiddenChunkSize_ = tilingData->hiddenChunkSize;
     chunksPerRow_ = tilingData->chunksPerRow;
+    // Host-side reciprocal for the split-hidden task grid: floor(2^32 / chunksPerRow).
+    // Used by ExactTaskDivide to replace the per-task int64 division with a
+    // multiply-high plus remainder correction (bit-identical to integer division).
+    chunksPerRowReciprocal_ =
+        (chunksPerRow_ > 1) ? static_cast<uint32_t>((uint64_t{1} << 32) / static_cast<uint64_t>(chunksPerRow_)) : 0;
     if (tilingData->totalRows == 0 || tilingData->rowsPerTile == 0) {
         blockRowOffset_ = 0;
         blockRowCount_ = 0;
@@ -643,6 +650,27 @@ __aicore__ inline int64_t SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, H
     return (remaining > hiddenChunkSize_) ? hiddenChunkSize_ : remaining;
 }
 
+// Fast non-negative int64 division by the compile-time-stable task divisor
+// `chunksPerRow_`: floor(2^32 / divisor) is precomputed once in Init, then each
+// task uses multiply-high plus a remainder correction so the result matches
+// integer division bit-for-bit. Falls back to `/` for large numerators (>=2^32)
+// or degenerate divisors.
+template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
+__aicore__ inline int64_t SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN,
+                                              HAS_GROUP_INDEX>::ExactTaskDivide(int64_t numerator, int64_t divisor,
+                                                                                uint32_t reciprocal)
+{
+    if (divisor == 1) {
+        return numerator;
+    }
+    if (static_cast<uint64_t>(numerator) > 0xffffffffULL || reciprocal == 0) {
+        return numerator / divisor;
+    }
+    const uint64_t quotient = (static_cast<uint64_t>(numerator) * reciprocal) >> 32;
+    const uint64_t remainder = static_cast<uint64_t>(numerator) - quotient * static_cast<uint64_t>(divisor);
+    return static_cast<int64_t>(quotient + (remainder >= static_cast<uint64_t>(divisor)));
+}
+
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
 __aicore__ inline int64_t SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN,
                                               HAS_GROUP_INDEX>::GetScratchFloatOffset(int64_t rowIndex) const
@@ -957,8 +985,10 @@ __simd_vf__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS
         uint32_t offset = repeatIndex * FP32_VECTOR_LENGTH;
         uint32_t currentElementCount = (elementCount - offset > FP32_VECTOR_LENGTH) ? FP32_VECTOR_LENGTH :
                                                                                           (elementCount - offset);
-        MaskReg activeMask = (currentElementCount == FP32_VECTOR_LENGTH) ? fullMask :
-                                                                          UpdateMask<float>(currentElementCount);
+        // UpdateMask(count) already yields the all-ones mask when count reaches
+        // the vector length, so the fullMask fast branch is redundant; keeping a
+        // single unconditional UpdateMask removes a scalar branch from the VF.
+        MaskReg activeMask = UpdateMask<float>(currentElementCount);
         LoadAlign(currentValues, dataAddr + offset);
         Add(accumulator, accumulator, currentValues, activeMask);
     }
@@ -1004,11 +1034,9 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
         uint32_t offset = repeatIndex * FP32_VECTOR_LENGTH;
         uint32_t currentElementCount = (elementCount - offset > FP32_VECTOR_LENGTH) ? FP32_VECTOR_LENGTH :
                                                                                       (elementCount - offset);
-        if (currentElementCount == FP32_VECTOR_LENGTH) {
-            activeMask = fullMask;
-        } else {
-            activeMask = UpdateMask<float>(currentElementCount);
-        }
+        // UpdateMask(count) returns the all-ones mask at full vector length, so
+        // the branch is redundant and can be removed from the VF.
+        activeMask = UpdateMask<float>(currentElementCount);
         LoadAlign(gradY, gradYAddress + offset);
         LoadAlign(gate, gateAddress + offset);
         LoadAlign(up, upAddress + offset);
@@ -1083,11 +1111,9 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
         uint32_t offset = repeatIndex * FP32_VECTOR_LENGTH;
         uint32_t currentElementCount = (elementCount - offset > FP32_VECTOR_LENGTH) ? FP32_VECTOR_LENGTH :
                                                                                       (elementCount - offset);
-        if (currentElementCount == FP32_VECTOR_LENGTH) {
-            activeMask = fullMask;
-        } else {
-            activeMask = UpdateMask<float>(currentElementCount);
-        }
+        // UpdateMask(count) returns the all-ones mask at full vector length, so
+        // the branch is redundant and can be removed from the VF.
+        activeMask = UpdateMask<float>(currentElementCount);
         LoadAlign(gradY, gradYAddress + offset);
         if constexpr (HAS_Y_ORIGIN) {
             RegTensor<float> yOrigin;
@@ -1731,7 +1757,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
     }
     int64_t totalTasks = tilingData_->totalRows * chunksPerRow_;
     for (int64_t linearTask = GetBlockIdx(); linearTask < totalTasks; linearTask += usedCoreNum_) {
-        int64_t rowIndex = linearTask / chunksPerRow_;
+        int64_t rowIndex = ExactTaskDivide(linearTask, chunksPerRow_, chunksPerRowReciprocal_);
         int64_t taskIndex = linearTask - rowIndex * chunksPerRow_;
         int64_t taskOffset = 0;
         int64_t taskElementCount = 0;
@@ -1859,9 +1885,13 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         reservedHidden = hiddenSize_;
     }
     int64_t prefixChunksPerRow = (reservedHidden + hiddenChunkSize_ - 1) / hiddenChunkSize_;
+    uint32_t prefixChunksReciprocal = (prefixChunksPerRow > 1) ?
+                                          static_cast<uint32_t>((uint64_t{1} << 32) /
+                                                                static_cast<uint64_t>(prefixChunksPerRow)) :
+                                          0;
     int64_t totalPrefixTasks = tilingData_->totalRows * prefixChunksPerRow;
     for (int64_t linearTask = GetBlockIdx(); linearTask < totalPrefixTasks; linearTask += usedCoreNum_) {
-        int64_t rowIndex = linearTask / prefixChunksPerRow;
+        int64_t rowIndex = ExactTaskDivide(linearTask, prefixChunksPerRow, prefixChunksReciprocal);
         int64_t prefixChunkIndex = linearTask - rowIndex * prefixChunksPerRow;
         int64_t chunkOffset = prefixChunkIndex * hiddenChunkSize_;
         int64_t chunkElementCount = reservedHidden - chunkOffset;
@@ -1925,7 +1955,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
     (void)rowCount;
     int64_t totalTasks = tilingData_->totalRows * chunksPerRow_;
     for (int64_t taskIndex = GetBlockIdx(); taskIndex < totalTasks; taskIndex += usedCoreNum_) {
-        int64_t rowIndex = taskIndex / chunksPerRow_;
+        int64_t rowIndex = ExactTaskDivide(taskIndex, chunksPerRow_, chunksPerRowReciprocal_);
         int64_t chunkIndex = taskIndex - rowIndex * chunksPerRow_;
         int64_t chunkOffset = chunkIndex * hiddenChunkSize_;
         if (chunkOffset >= hiddenSize_) {
