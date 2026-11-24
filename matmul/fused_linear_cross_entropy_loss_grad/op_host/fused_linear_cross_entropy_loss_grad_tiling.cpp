@@ -632,9 +632,8 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     }
     auto rawTilingData = context->GetRawTilingData();
     OP_CHECK_IF(rawTilingData == nullptr,
-                Ops::NN::ReportMatmulTilingError(
-                    context->GetNodeName(),
-                    "[FusedLinearCrossEntropyLossGrad] Failed to get raw tiling data."),
+                Ops::NN::ReportMatmulTilingError(context->GetNodeName(),
+                                                 "[FusedLinearCrossEntropyLossGrad] Failed to get raw tiling data."),
                 return ge::GRAPH_FAILED);
     tiling.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(tiling.GetDataSize());
@@ -649,9 +648,8 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     size_t sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_IF(currentWorkspace == nullptr,
-                Ops::NN::ReportMatmulTilingError(
-                    context->GetNodeName(),
-                    "[FusedLinearCrossEntropyLossGrad] Failed to get workspace sizes."),
+                Ops::NN::ReportMatmulTilingError(context->GetNodeName(),
+                                                 "[FusedLinearCrossEntropyLossGrad] Failed to get workspace sizes."),
                 return ge::GRAPH_FAILED);
     currentWorkspace[0] = userWorkspaceByteSize + sysWorkspaceByteSize;
     OP_LOGD(context->GetNodeName(), "[FusedLinearCrossEntropyLossGrad] userWorkspaceByteSize=%lld totalWorkspace=%lld.",
