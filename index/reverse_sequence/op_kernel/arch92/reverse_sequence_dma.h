@@ -243,9 +243,8 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(int64_t a1Idx, int64_t sStart, int64_t rows, int64_t bStart, int64_t bCount);
-    __aicore__ inline void ScatterSeg(int64_t segRows, int64_t srcSegStrideBytes, LocalTensor<T> srcLocal,
-                                      LocalTensor<int64_t> offsetLocal);
+    __aicore__ inline void CopyIn(int64_t a1Idx, int64_t sStart, int64_t rows);
+    __aicore__ inline void ScatterSeg(int64_t segRows, LocalTensor<T> srcLocal, LocalTensor<int64_t> offsetLocal);
 
     TPipe* pipe_;
     const ReverseSequenceSBADmaTilingData* tilingData_;
@@ -311,34 +310,23 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::Init(GM_ADDR x,
 }
 
 template <typename T, typename SeqType>
-__aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::CopyIn(int64_t a1Idx, int64_t sStart, int64_t rows,
-                                                                        int64_t bStart, int64_t bCount)
+__aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::CopyIn(int64_t a1Idx, int64_t sStart, int64_t rows)
 {
     LocalTensor<T> xLocal = dataQueue_.AllocTensor<T>();
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
     DataCopyExtParams copyExtParams;
+    copyExtParams.blockCount = rows * tilingData_->bDim;
+    copyExtParams.blockLen = tilingData_->aLenBytes;
+    copyExtParams.srcStride = 0;
+    copyExtParams.dstStride = (tilingData_->srcStrideBytes - DmaCeilAlign32(tilingData_->aLenBytes)) / 32;
     int64_t gmOffset = a1Idx * tilingData_->sDim * tilingData_->bDim * tilingData_->aDim +
-                       sStart * tilingData_->bDim * tilingData_->aDim + bStart * tilingData_->aDim;
-    if (tilingData_->bLoop == 1) {
-        // 单段: (s,b) 行连续, UB 行距由 dstStride 撑开到 srcStrideBytes
-        copyExtParams.blockCount = rows * tilingData_->bDim;
-        copyExtParams.blockLen = tilingData_->aLenBytes;
-        copyExtParams.srcStride = 0;
-        copyExtParams.dstStride = (tilingData_->srcStrideBytes - DmaCeilAlign32(tilingData_->aLenBytes)) / 32;
-    } else {
-        // b 维拆核: 每行(s)只搬本段 bCount 个 b, 2D 跨行跳过其余 b。
-        // 拆核条件保证 srcStrideBytes == aLenBytes, UB 行距天然均匀, dstStride 为 0
-        copyExtParams.blockCount = rows;
-        copyExtParams.blockLen = bCount * tilingData_->aLenBytes;
-        copyExtParams.srcStride = (tilingData_->bDim - bCount) * tilingData_->aLenBytes / 32;
-        copyExtParams.dstStride = 0;
-    }
+                       sStart * tilingData_->bDim * tilingData_->aDim;
     DataCopyPad(xLocal, xGm_[gmOffset], copyExtParams, padParams);
     dataQueue_.EnQue<T>(xLocal);
 }
 
 template <typename T, typename SeqType>
-__aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::ScatterSeg(int64_t segRows, int64_t srcSegStrideBytes,
+__aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::ScatterSeg(int64_t segRows,
                                                                             LocalTensor<T> srcLocal,
                                                                             LocalTensor<int64_t> offsetLocal)
 {
@@ -347,7 +335,7 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::ScatterSeg(int6
     WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
 
     ScatterParams scatterParams(static_cast<uint16_t>(segRows), static_cast<uint32_t>(tilingData_->aLenBytes),
-                                static_cast<uint32_t>(srcSegStrideBytes));
+                                static_cast<uint32_t>(tilingData_->bDim * tilingData_->srcStrideBytes));
     ScatterDataCopy(yGm_, srcLocal, offsetLocal, scatterParams);
 
     event_t eventMTE32V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
@@ -373,30 +361,19 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::Process()
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int64_t);
     int64_t srcStrideElems = tilingData_->srcStrideBytes / sizeof(T);
     for (int64_t loopIdx = startIdx; loopIdx < endIdx; loopIdx++) {
-        int64_t bIdx = loopIdx % tilingData_->bLoop;
-        int64_t sIdx = (loopIdx / tilingData_->bLoop) % tilingData_->sLoop;
-        int64_t a1Idx = loopIdx / (tilingData_->bLoop * tilingData_->sLoop);
+        int64_t a1Idx = loopIdx / tilingData_->sLoop;
+        int64_t sIdx = loopIdx % tilingData_->sLoop;
         int64_t sStart = sIdx * tilingData_->ubFactorS;
         int64_t rows = tilingData_->ubFactorS;
         int64_t tail = tilingData_->sDim - sStart;
         if (rows > tail) {
             rows = tail;
         }
-        int64_t bStart = bIdx * tilingData_->bFactor;
-        int64_t bCount = tilingData_->bFactor;
-        int64_t bTail = tilingData_->bDim - bStart;
-        if (bCount > bTail) {
-            bCount = bTail;
-        }
-        // 拆核段内相邻 s 行距为 bCount 行, 单段时为 bDim 行
-        int64_t bSpan = tilingData_->bLoop == 1 ? tilingData_->bDim : bCount;
-        int64_t srcSegStrideBytes = bSpan * tilingData_->srcStrideBytes;
         int64_t a1BaseBytes = a1Idx * tilingData_->sDim * tilingData_->bDim * tilingData_->aLenBytes;
 
-        CopyIn(a1Idx, sStart, rows, bStart, bCount);
+        CopyIn(a1Idx, sStart, rows);
         LocalTensor<T> xLocal = dataQueue_.DeQue<T>();
-        for (int64_t localB = 0; localB < bCount; localB++) {
-            int64_t b = bStart + localB;
+        for (int64_t b = 0; b < tilingData_->bDim; b++) {
             int64_t seqLen = static_cast<int64_t>(seqGm_.GetValue(b));
             if (seqLen <= 1) {
                 seqLen = 0;
@@ -412,20 +389,20 @@ __aicore__ inline void ReverseSequenceSBAScatterDMA<T, SeqType>::Process()
                 revRows = rows;
             }
             int64_t passRows = rows - revRows;
-            LocalTensor<T> srcRev = xLocal[localB * srcStrideElems];
-            LocalTensor<T> srcPass = xLocal[(localB + revRows * bSpan) * srcStrideElems];
+            LocalTensor<T> srcRev = xLocal[b * srcStrideElems];
+            LocalTensor<T> srcPass = xLocal[(b + revRows * tilingData_->bDim) * srcStrideElems];
             if (revRows > 0) {
                 LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
                 GenSbaRevOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), seqLen, sStart, revRows, b,
                                     tilingData_->bDim, tilingData_->aLenBytes, a1BaseBytes, vfLen);
-                ScatterSeg(revRows, srcSegStrideBytes, srcRev, offsetLocal);
+                ScatterSeg(revRows, srcRev, offsetLocal);
                 offsetQue_.FreeTensor(offsetLocal);
             }
             if (passRows > 0) {
                 LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
                 GenSbaPassOffsetImpl((__ubuf__ int64_t*)offsetLocal.GetPhyAddr(), sStart + revRows, passRows, b,
                                      tilingData_->bDim, tilingData_->aLenBytes, a1BaseBytes, vfLen);
-                ScatterSeg(passRows, srcSegStrideBytes, srcPass, offsetLocal);
+                ScatterSeg(passRows, srcPass, offsetLocal);
                 offsetQue_.FreeTensor(offsetLocal);
             }
         }
