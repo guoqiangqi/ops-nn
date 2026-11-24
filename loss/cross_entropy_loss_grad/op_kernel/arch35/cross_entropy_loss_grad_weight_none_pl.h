@@ -53,7 +53,7 @@ private:
     LocalTensor<T1> xGradLocal;
     LocalTensor<float> fp32Buf4Local;
 
-    TQue<QuePosition::VECIN, 2> inQueLogProbPl_;
+    TQue<QuePosition::VECIN, 3> inQueLogProbPl_;
     TQue<QuePosition::VECOUT, 2> outQueXGradPl_;
     bool lowpPipeline = false;
 };
@@ -140,7 +140,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNonePl<T1, T2>::InitUBLowp()
     uint32_t inOutQueInputSize = MASK;
     inOutQueInputSize = this->alignNCNum > this->colLoopNumTail ? this->alignNCNum :
                                                                   AlignUp(this->colLoopNumTail, MASK);
-    this->pipe.InitBuffer(inQueLogProbPl_, 2, inOutQueInputSize * sizeof(T1)); // c, two physical buffers
+    this->pipe.InitBuffer(inQueLogProbPl_, 3, inOutQueInputSize * sizeof(T1)); // c, three physical buffers
     this->pipe.InitBuffer(outQueXGradPl_, 2, inOutQueInputSize * sizeof(T1));  // c, two physical buffers
     this->pipe.InitBuffer(this->inQueTarget_, BUFFER_NUM, this->targetSize);
     if (this->reduction == REDUCTION_NONE) {
@@ -347,16 +347,14 @@ __aicore__ inline void CrossEntropyLossGradWeightNonePl<T1, T2>::ProcessRowLowp(
                                                                                 float nllLossGradScalar,
                                                                                 uint64_t targetValue)
 {
-    /* cross-row stream: this row's first CopyIn is already in flight (issued by the caller) and the caller owns
-       the row-end CopyOut, so the chunk loop alone contains no waiting point between two rows */
     uint64_t chunkNum = this->colLoop + ((this->colLoopNumTail != 0) ? 1 : 0);
     uint64_t fixChunk = targetValue / this->alignColLoopNum;
     uint64_t fixLane = targetValue % this->alignColLoopNum;
 
     for (uint64_t cLoopIdx = 0; cLoopIdx < chunkNum; cLoopIdx++) {
         ComputeChunkLowp(ChunkLenLowp(cLoopIdx), nllLossGradScalar, cLoopIdx == fixChunk, fixLane);
-        if (cLoopIdx + 1 < chunkNum) {
-            CopyInLowp(nLoopIdx + peerLoopN, cLoopIdx + 1, ChunkLenLowp(cLoopIdx + 1));
+        if (cLoopIdx + 2 < chunkNum) {
+            CopyInLowp(nLoopIdx + peerLoopN, cLoopIdx + 2, ChunkLenLowp(cLoopIdx + 2));
         }
         if (cLoopIdx > 0) {
             CopyOutLowp(nLoopIdx + peerLoopN, cLoopIdx - 1, ChunkLenLowp(cLoopIdx - 1));
@@ -375,8 +373,11 @@ __aicore__ inline void CrossEntropyLossGradWeightNonePl<T1, T2>::ProcessPerCoreL
     /* targetCast is produced by the reduction VF above: one V->S handover serves all rows of this group, the
        per-row scalar/target reads below stay outside the chunk loop and no V<->S traffic remains inside it */
     this->PipeV2S();
-    /* cross-row prefetch prologue: row 0's first chunk is in flight before row 0's scalar reads */
+    /* two-chunk read-ahead prologue: row 0's first min(2, chunkNum) chunks are in flight before row 0's scalar reads */
     CopyInLowp(peerLoopNIdx, 0, ChunkLenLowp(0));
+    if (chunkNum > 1) {
+        CopyInLowp(peerLoopNIdx, 1, ChunkLenLowp(1));
+    }
     for (uint64_t nLoopIdx = 0; nLoopIdx < nLoopNum; nLoopIdx++) {
         float nllLossGradScalar = this->targetCast.GetValue(nLoopIdx);
         this->PipeS2V();
@@ -384,13 +385,16 @@ __aicore__ inline void CrossEntropyLossGradWeightNonePl<T1, T2>::ProcessPerCoreL
         assert((0 <= targetValue && targetValue < this->colVal), "target data %lu out of range[%d %d)!\n", targetValue,
                0, this->colVal);
         if (nLoopIdx > 0) {
-            /* the previous row's last CopyOut waits here, after this row's prefetch and scalar reads */
+            /* the previous row's last CopyOut waits here, after this row's scalar reads */
             CopyOutLowp(peerLoopNIdx + nLoopIdx - 1, chunkNum - 1, ChunkLenLowp(chunkNum - 1));
         }
         ProcessRowLowp(nLoopIdx, peerLoopNIdx, nllLossGradScalar, targetValue);
         if (nLoopIdx + 1 < nLoopNum) {
-            /* cross-row prefetch: next row's first CopyIn is issued before this row's last CopyOut */
+            /* cross-row read-ahead: the next row's first min(2, chunkNum) CopyIns are issued before this row's last CopyOut */
             CopyInLowp(peerLoopNIdx + nLoopIdx + 1, 0, ChunkLenLowp(0));
+            if (chunkNum > 1) {
+                CopyInLowp(peerLoopNIdx + nLoopIdx + 1, 1, ChunkLenLowp(1));
+            }
         }
     }
     CopyOutLowp(peerLoopNIdx + nLoopNum - 1, chunkNum - 1, ChunkLenLowp(chunkNum - 1));
