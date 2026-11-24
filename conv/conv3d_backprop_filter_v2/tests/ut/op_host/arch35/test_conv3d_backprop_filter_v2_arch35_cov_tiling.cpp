@@ -736,6 +736,7 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              "",
                              true,
                              true,
+                             {0, 0, 0, 0, 0}, // output_padding（DLoad 非转置卷积，恒 0）
                              "",
                              2,
                              32},
@@ -763,6 +764,7 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              "",
                              true,
                              true,
+                             {0, 0, 0, 0, 0}, // output_padding（DLoad 非转置卷积，恒 0）
                              DW_COV_CI_950_144CORE,
                              3,
                              144},
