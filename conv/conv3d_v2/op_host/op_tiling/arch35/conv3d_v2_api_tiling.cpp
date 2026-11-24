@@ -54,8 +54,8 @@ bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat
     const uint64_t k0 = static_cast<uint64_t>(CUBE_MKN_MAP.GetMKN(weightDtype, optiling::conv_ops_tiling::MKN_K_IDX));
     const uint64_t c0 = k0 > WEIGHT_5HD_TRANS_CHN ? k0 : WEIGHT_5HD_TRANS_CHN;
     const uint64_t alignHwByte = AlignB(kernelHxkernelW, k0) * dtypeSize;
-    return (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202) && groups == 1 &&
-           weightFormat == ConvFormat::NCDHW && outputFormat == ConvFormat::NCDHW &&
+    return (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202 || npuArch == Ops::Base::DAV_3510) &&
+           groups == 1 && weightFormat == ConvFormat::NCDHW && outputFormat == ConvFormat::NCDHW &&
            weightDtype != ConvDtype::FLOAT8_E4M3FN && !quantConvFlag && kernelHxkernelW >= WEIGHT_5HD_MIN_HW &&
            orgCo > WEIGHT_5HD_MIN_CHANNEL && orgCi > WEIGHT_5HD_MIN_CHANNEL &&
            c0 * alignHwByte <= ubSize / DOUBLE_BUFFER_NUM &&

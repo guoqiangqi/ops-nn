@@ -232,7 +232,15 @@ constexpr FixpipeConfig CFG_ROW_MAJOR_FIXED_POINT = {CO2Layout::ROW_MAJOR, false
 };
 constexpr FixpipeConfig CFG_ROW_MAJOR_UB = {CO2Layout::ROW_MAJOR, true};
 
-#if defined(__DAV_35_FAMILY__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
+// SPLIT_CORE(AIC/AIV 分单元编译)下按真实角色分发; 非 SPLIT 的 35 family(如 5162)
+// 与存量 AIC-only conv 场景保持原折叠行为。
+#if defined(SPLIT_CORE_CUBE)
+#define ASCEND_IS_AIC_CONV constexpr(true)
+#define ASCEND_IS_AIV_CONV constexpr(false)
+#elif defined(SPLIT_CORE_VEC)
+#define ASCEND_IS_AIC_CONV constexpr(false)
+#define ASCEND_IS_AIV_CONV constexpr(true)
+#elif defined(__DAV_35_FAMILY__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
 #define ASCEND_IS_AIC_CONV constexpr(true)
 #define ASCEND_IS_AIV_CONV constexpr(true)
 #else
