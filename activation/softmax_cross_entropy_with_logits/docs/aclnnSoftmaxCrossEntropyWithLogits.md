@@ -201,7 +201,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
     <tr>
       <td>workspace</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace存储地址。</td>
+      <td>在Device侧申请的workspace内存地址。</td>
     </tr>
     <tr>
       <td>workspaceSize</td>

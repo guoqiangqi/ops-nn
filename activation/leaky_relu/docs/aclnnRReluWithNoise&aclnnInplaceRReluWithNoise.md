@@ -193,7 +193,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
        <tr>
       <td>out（aclTensor*）</td>
       <td>输出</td>
-      <td>输出张量，公式中的out。</td>
+      <td>均匀分布U中的upper。</td>
       <td><ul><li>数据类型需要和self的数据类型保持一致。</li><li>shape需要和self的shape保持一致。</li><li>数据格式需要和self的数据格式类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>-</td>
