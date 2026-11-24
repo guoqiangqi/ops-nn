@@ -29,14 +29,24 @@ constexpr int64_t UP_SPLIT_R0_INDEX = 2;
 constexpr int64_t WEIGHT_INPUT_IDX = 1;
 
 constexpr int64_t DOUBLE_BUFFER_NUM = 2;
-constexpr int64_t MEAN_VAR_BUFFER_NUM = 2;
+// 逐通道 fp32 小缓冲个数（batchMean / batchMeanLow / batchVar / batchVarLow 四个队列各一份）
+constexpr int64_t MEAN_VAR_BUFFER_NUM = 4;
+// 双肢（y 合成 + rstd）额外需要的逐通道 fp32 缓冲：
+// 全局均值低位肢 / 有偏方差低位肢 / 无偏方差(out2) / rstd 高位肢 / rstd 低位肢
+constexpr int64_t DD_FP32_BUFFER_NUM = 5;
+// ubFactor 每元素需要的 fp32 逐 lane 缓冲个数：mean / M2 / mean 的 TwoSum 补偿残差 / count。
+// mean 的残差缓冲（kernel 侧 meanLowTbuf）是缺陷 2 的 mean 精度修复引入的，2→3 同步让出
+// 4 B/元素的 UB，kernel 与 tiling 的 ubFactor 口径必须一致，否则会 UB 越界。
+constexpr int64_t TMP_MEAN_VAR_BUFFER_NUM = 3;
+constexpr int64_t COUNT_BUFFER_NUM = 1;
 constexpr int64_t RUNNING_MEAN_VAR_BUFFER_DEFAULT_NUM = 2;
 constexpr int64_t BETA_GAMMA_BUFFER_NUM = 2;
 
 constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t WSP_RESERVED_SIZE = 16L * 1024L * 1024L;
-constexpr int64_t MEAN_AND_VAR_NODE_NUM = 2;
+// 每个核在 workspace 里占的 patternAAlign 行数：mean / var / mean-low / var-low
+constexpr int64_t MEAN_AND_VAR_NODE_NUM = 4;
 constexpr int64_t FIRST_VCADD_RESULT_MAX_NUM = 128;
 } // namespace
 
@@ -239,7 +249,8 @@ ge::graphStatus BatchNormExt2RARBlockSplitRTiling::DoOpTiling()
     if (useRunningMeanVar_) {
         runningMeanVarSize *= NUM_TWO;
     }
-    int64_t saveMeanVarSize = patternAAlign * static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM;
+    int64_t saveMeanVarSize = patternAAlign * static_cast<int64_t>(sizeof(float)) *
+                              (MEAN_VAR_BUFFER_NUM + DD_FP32_BUFFER_NUM);
     int64_t betaGammaSize = Ops::Base::CeilAlign(a_, blockSize_ / T2ElemSize) * T2ElemSize * BETA_GAMMA_BUFFER_NUM;
 
     int64_t blockDimAlignSize = Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.blockDim), fp32EleNumPerBlock) *
@@ -262,8 +273,8 @@ ge::graphStatus BatchNormExt2RARBlockSplitRTiling::DoOpTiling()
 
     int64_t xSizePerUbFactor = elemSize * DOUBLE_BUFFER_NUM;
     int64_t ySizePerUbFactor = elemSize * DOUBLE_BUFFER_NUM;
-    int64_t tmpMeanVarPerUbFactor = static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM;
-    int64_t countBuffer1PerUbFactor = static_cast<int64_t>(sizeof(float));
+    int64_t tmpMeanVarPerUbFactor = static_cast<int64_t>(sizeof(float)) * TMP_MEAN_VAR_BUFFER_NUM;
+    int64_t countBuffer1PerUbFactor = static_cast<int64_t>(sizeof(float)) * COUNT_BUFFER_NUM;
 
     OP_LOGI(context_->GetNodeName(), "BatchNormExt2RARBlockSplitRTiling DoOpTiling: xSizePerUbFactor is %lu !",
             xSizePerUbFactor);
@@ -360,6 +371,21 @@ ge::graphStatus BatchNormExt2RARBlockSplitRTiling::DoOpTiling()
                 OP_LOGI(context_->GetNodeName(), "BatchNormExt2RARBlockSplitRTiling BinaryAddTiling param invalid"),
                 return ge::GRAPH_PARAM_INVALID);
 
+    // 全局除数 R（及 R-1）的双肢：host 侧用 double 算 R，再取 fl32(R) 与精确余量。
+    // |R - fl32(R)| ≤ 1（R < 2^25 时），落 fp32 精确。
+    double rTotalD = static_cast<double>(r1_) * static_cast<double>(r0_);
+    float nHi = static_cast<float>(rTotalD);
+    float nLo = static_cast<float>(rTotalD - static_cast<double>(nHi));
+    double rMinusOneD = rTotalD - 1.0;
+    float nMinusOneHi = static_cast<float>(rMinusOneD);
+    float nMinusOneLo = static_cast<float>(rMinusOneD - static_cast<double>(nMinusOneHi));
+    batchNormTilingData.set_nHi(nHi);
+    batchNormTilingData.set_nLo(nLo);
+    batchNormTilingData.set_nMinusOneHi(nMinusOneHi);
+    batchNormTilingData.set_nMinusOneLo(nMinusOneLo);
+    OP_LOGI(context_->GetNodeName(), "RAR tiling divisor R=%.0f -> (%.9g, %.9g) ; R-1 -> (%.9g, %.9g)", rTotalD, nHi,
+            nLo, nMinusOneHi, nMinusOneLo);
+
     batchNormTilingData.set_patternAAlign(patternAAlign);
     batchNormTilingData.set_blockSplitAxis(blockSplitAxis);
     batchNormTilingData.set_formerBlockOuter(formerBlockOuter);
@@ -409,5 +435,9 @@ ge::graphStatus BatchNormExt2RARBlockSplitRTiling::PostTiling()
     return ret;
 }
 
-REGISTER_TILING_TEMPLATE("BatchNormExt2", BatchNormExt2RARBlockSplitRTiling, 40000);
+// 优先级：框架按数值升序尝试模板，WelfordReduce=30000。RAR 取 25000 才会真正生效，
+// 40000 时 Welford 胜出（安全基线）。round5 已定位并修复 out0(y) 根因：Process() 里的
+// NormalizeX(...) 调用在前几轮编辑中被误删，导致 y 完全没写（RAR 路径 y 全零、mare 饱和）。
+// 该调用已恢复，故 RAR 切到 25000 参与验证。
+REGISTER_TILING_TEMPLATE("BatchNormExt2", BatchNormExt2RARBlockSplitRTiling, 25000);
 } // namespace optiling
