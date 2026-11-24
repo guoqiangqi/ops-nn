@@ -392,7 +392,8 @@ protected:
         }
         // Release bias after full load.
         // Note: Currently only the bias full-load scenario exists.
-        if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
+        // Cores that skip all basic blocks (e.g. tail sub-kernel in split-H) never load bias, so they must not free it.
+        if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_ && this->biasFullLoaded_)) {
             this->dedx_.FreeBiasTensor();
         }
     }
