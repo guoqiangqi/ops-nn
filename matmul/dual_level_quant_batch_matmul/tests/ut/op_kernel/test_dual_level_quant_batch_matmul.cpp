@@ -177,14 +177,14 @@ TEST_F(TestDualLevelQuantBatchMatmul, blazeAdapterMapsSharedMmadAndEpilogue)
     EXPECT_EQ(params.mmadParams.scaleBGmAddr, addresses + 5);
     EXPECT_EQ(params.mmadParams.cGmAddr, addresses + 7);
     EXPECT_EQ(params.mmadParams.biasGmAddr, nullptr);
-    EXPECT_EQ(params.epilogueParams.x1Level0ScaleGmAddr, addresses + 2);
-    EXPECT_EQ(params.epilogueParams.x2Level0ScaleGmAddr, addresses + 4);
-    EXPECT_EQ(params.epilogueParams.yGmAddr, addresses + 7);
-    EXPECT_EQ(params.epilogueParams.biasGmAddr, nullptr);
+    EXPECT_EQ(params.epilogueParams.scaleA, reinterpret_cast<float*>(addresses + 2));
+    EXPECT_EQ(params.epilogueParams.scaleB, reinterpret_cast<float*>(addresses + 4));
+    EXPECT_EQ(params.epilogueParams.output, reinterpret_cast<DTYPE_Y*>(addresses + 7));
+    EXPECT_EQ(params.epilogueParams.bias, nullptr);
     tiling.hasBias = true;
     params = BlazeAdapter::MakeParams(tiling, addresses, addresses + 1, addresses + 2, addresses + 3,
                                       addresses + 4, addresses + 5, addresses + 6, addresses + 7);
-    EXPECT_EQ(params.epilogueParams.biasGmAddr, addresses + 6);
+    EXPECT_EQ(params.epilogueParams.bias, reinterpret_cast<float*>(addresses + 6));
     EXPECT_EQ(params.mmadParams.biasGmAddr, addresses + 6);
 }
 
