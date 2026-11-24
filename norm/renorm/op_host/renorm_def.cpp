@@ -13,6 +13,7 @@
  * \brief aicore info for renorm op
  */
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 
@@ -39,10 +40,11 @@ public:
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "renorm_apt");
-        // AICore().AddConfig 为 per-soc 注册点：ascend960dt/ascend960pr 复用 ascend950 的同一份配置
-        this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("ascend960dt", aicoreConfig);
-        this->AICore().AddConfig("ascend960pr", aicoreConfig);
+        // AddConfigByArch 为按 arch 注册点：ascend950/ascend350 共用 DAV_3510，ascend960dt/ascend960pr 为
+        // DAV_9201/DAV_9202
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
     }
 };
 
