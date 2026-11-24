@@ -68,6 +68,8 @@ struct Conv3DBpFilterV2TilingTestParam {
     uint32_t block_dim;
     uint64_t tiling_key;
     std::string tiling_data;
+    // 转置卷积 output_padding（origin format 顺序，NCDHW 下 index 4 为 W）；默认全 0
+    std::vector<int64_t> output_padding = {0, 0, 0, 0, 0};
 };
 
 class Conv3DBackpropFilterV2TilingRunTime3 : public testing::TestWithParam<Conv3DBpFilterV2TilingTestParam> {};
@@ -157,8 +159,8 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam& param)
                                   {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
                                   {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
                                   {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
-                                                         std::vector<int64_t>{0, 0, 0, 0, 0})},
+                                  {"output_padding",
+                                   Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
                                   {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
                       .NodeInputTd(0, param.dtype, param.fmap_ori_format, param.fmap_format)
                       .NodeInputTd(1, ge::DT_INT32, param.filter_ori_format, param.filter_format)
@@ -1431,6 +1433,47 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime3, tf_padding_same_recal_when_pads_neg
         "1 256 256 256 256 1 16 16 1 16 16 1 3 3 1 1 1 1 1 0 0 1 1 1 1 1 1 1 8 2 2 1 1 1 128 128 128 16 8 16 1 1 0 "
         "48 65536 0 1 1 128 8 512 1 32 128 128 128 1 0 16 0 1 0 0 0 "};
     TestOneParamCase(tfSameParam);
+}
+
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, needWWindow_true)
+{
+    // 转置卷积 dw：output_padding_w=1 且 dilation_w=2 > stride_w=1。
+    // host 形状校验按 (wi - op_w) 反推 wo=2；kernel 侧自然反推 b1NaturalW=3 != wo，
+    // 非切分路径应置 needWWindow=1 并走 B1 W 窗口修正。
+    Conv3DBpFilterV2TilingTestParam needWWindowParam = {
+        "needWWindow_true",
+        "3510",
+        "3510",
+        COMPILE_INFO_STR_950,
+        {1, 16, 1, 1, 7},
+        {1, 16, 1, 1, 7},
+        {16, 16, 1, 1, 3},
+        {16, 16, 1, 1, 3},
+        {1, 16, 1, 1, 2},
+        {1, 16, 1, 1, 2},
+        ge::FORMAT_NCDHW,
+        ge::FORMAT_NCDHW,
+        ge::FORMAT_NCDHW,
+        ge::FORMAT_NCDHW,
+        ge::FORMAT_NCDHW,
+        ge::FORMAT_NCDHW,
+        ge::DT_FLOAT16,
+        {1, 1, 1, 1, 1},
+        {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 2},
+        1,
+        "NCDHW",
+        "VALID",
+        1,
+        true,
+        true,
+        1,
+        0,
+        // 末尾两个值 1 0 对应 needWWindow=1、reserved=0
+        "1 16 16 16 16 1 1 2 1 1 7 1 1 3 1 1 1 1 1 0 0 0 0 0 0 1 1 2 16 2 2 2 2 2 16 16 48 16 16 16 1 1 0 896 256 "
+        "0 1 1 16 1 2 0 32 16 48 2 1 0 16 0 1 0 1 0 ",
+        {0, 0, 0, 0, 1}};
+    TestOneParamCase(needWWindowParam);
 }
 
 TEST(Conv3DBackpropFilterV2StreamKUnitTest, adjustStepKForL1FallbackWhenL1AlwaysInvalid)

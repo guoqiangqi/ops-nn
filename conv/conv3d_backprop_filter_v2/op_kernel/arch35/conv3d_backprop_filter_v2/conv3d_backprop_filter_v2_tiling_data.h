@@ -78,7 +78,9 @@ struct TConv3DDwTiling {
     uint64_t singleCoreCin = 1;
     uint64_t singleCoreBatchDout = 1;
     // host 计算的非切分 W 窗口修正标志（!isSplitWo_ && b1NaturalW != wo），kernel 直接消费
-    uint64_t needWWindow = 0;
+    // 语义上 1bit 即可；用两个 uint32 填满 8 字节尾槽，避免未初始化 padding 进入 tilingData 快照
+    uint32_t needWWindow = 0;
+    uint32_t reserved = 0;
 };
 
 struct Conv3DBackpropFilterV2TilingData {
