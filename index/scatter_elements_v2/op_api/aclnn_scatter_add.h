@@ -33,11 +33,12 @@ extern "C" {
  * 数据类型支持BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128, Atlas
  * 训练系列产品数据类型不支持BFLOAT16, 支持非连续的Tensor，数据格式支持ND,
  * @param [in] dim: host侧的num, 数据类型支持INT64。
- * @param [in] index: npu device侧的aclTensor，数据类型支持INT32, int64类型，dim反向的维度数量需要与src相同。
+ * @param [in] index: npu device侧的aclTensor。非空时支持INT32、INT64，维度数量与src相同。
+ * 空索引直接返回原张量并跳过进一步检查：将self复制到out，跳过index的数据类型和index、src的形状检查。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] src: npu
  * device侧的aclTensor，数据类型支持BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128,
- * Atlas 训练系列产品数据类型不支持BFLOAT16，dim反向的维度数量需要与src相同。
+ * Atlas 训练系列产品数据类型不支持BFLOAT16。index非空时，src的维度数量与index相同。
  * 支持非连续的Tensor，数据格式支持ND，且数据类型与self保持一致。
  * @param [in] out: npu device侧的aclTensor,
  * 数据类型支持BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128, Atlas
