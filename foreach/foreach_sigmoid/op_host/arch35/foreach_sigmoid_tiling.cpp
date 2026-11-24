@@ -26,6 +26,8 @@
 #include "foreach/foreach_sigmoid/op_kernel/arch35/foreach_sigmoid_tiling_data.h"
 #include "foreach/foreach_sigmoid/op_kernel/arch35/foreach_sigmoid_tiling_key.h"
 
+#include "../../../foreach_utils/op_host/foreach_perf_flat_tiling.h"
+
 namespace optiling {
 
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
@@ -176,10 +178,12 @@ static ge::graphStatus ForeachSigmoidTilingFunc(gert::TilingContext* context)
     }
 
     int64_t maxTensorElements = 0;
+    bool allScalarTensors = tensorNum > 0;
     for (int32_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
         maxTensorElements = std::max(maxTensorElements, shapePtr->GetStorageShape().GetShapeSize());
+        allScalarTensors = allScalarTensors && shapePtr->GetStorageShape().GetShapeSize() == 1;
     }
 
     int64_t perCoreElements = std::max(MIN_PER_CORE_ELEMENTS, Ops::Base::CeilDiv(maxTensorElements, maxCoreNum));
@@ -187,6 +191,30 @@ static ge::graphStatus ForeachSigmoidTilingFunc(gert::TilingContext* context)
     int32_t needCoreNum = static_cast<int32_t>(
         std::min(maxCoreNum, Ops::Base::CeilDiv(maxTensorElements, perCoreElements)));
     needCoreNum = std::max(1, needCoreNum);
+
+    if (ForeachPerfFlat::IsTarget(context)) {
+        uint64_t key = 0;
+        if (xDtype == ge::DT_FLOAT16)
+            key = 0;
+        if (xDtype == ge::DT_FLOAT)
+            key = 1;
+        if (xDtype == ge::DT_BF16)
+            key = 2;
+        auto result = ForeachPerfFlat::Build<1>(context, key);
+        if (result == ge::GRAPH_SUCCESS && allScalarTensors) {
+            auto td = context->GetTilingData<ForeachFlatTilingData>();
+            td->tensorStartList[0] = 0;
+            td->tensorEndList[0] = static_cast<uint16_t>(tensorNum - 1);
+            // Scalar mode needs only a count; the other modes retain tileElems.
+            td->tileElems = static_cast<uint32_t>(tensorNum);
+            context->SetBlockDim(1);
+            // The scalar SIMT route owns no dynamic UB; reserve its static shared memory.
+            if (context->SetLocalMemorySize(0) != ge::GRAPH_SUCCESS)
+                return ge::GRAPH_FAILED;
+            context->SetTilingKey(GET_TPL_TILING_KEY(FOREACH_SIGMOID_SCH_MODE_SCALARS));
+        }
+        return result;
+    }
 
     ForeachSigmoidTilingData* tiling = context->GetTilingData<ForeachSigmoidTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
