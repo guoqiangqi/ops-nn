@@ -59,26 +59,7 @@ bool FusedMatMulStreamKTiling::IsCapable()
         }
     }
 
-    if (!MatMulV3BasicStreamKTiling::IsCapable()) {
-        return false;
-    }
-    if (!isGelu || !isSingleAiv) {
-        return true;
-    }
-    // Recheck the tile selected by MM. GELU needs pure Stream-K and at least two K partials.
-    const uint64_t mCnt = ops::CeilDiv(args_.mValue, runInfo_.baseM);
-    const uint64_t nCnt = ops::CeilDiv(args_.nValue, runInfo_.baseN);
-    const uint64_t kCnt = runInfo_.tailInfo.kCnt;
-    if (mCnt * nCnt > compileInfo_.aicNum / NUM_TWO || kCnt < NUM_TWO) {
-        return false;
-    }
-    const uint64_t kAlign = !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_256 / args_.aDtypeSize :
-                                                                BASIC_BLOCK_SIZE_16;
-    if (ops::CeilAlign(ops::CeilDiv(args_.kValue, kCnt), kAlign) >= args_.kValue) {
-        return false;
-    }
-    const uint64_t rowElements = ops::CeilAlign(runInfo_.baseN, BASIC_BLOCK_SIZE_32);
-    return rowElements <= compileInfo_.ubSize / DATA_SIZE_FP32 / kCnt;
+    return MatMulV3BasicStreamKTiling::IsCapable();
 }
 
 ge::graphStatus FusedMatMulStreamKTiling::DoOpTiling()

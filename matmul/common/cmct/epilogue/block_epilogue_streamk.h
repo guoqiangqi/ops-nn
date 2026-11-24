@@ -183,8 +183,7 @@ public:
         auto inputAddr = reinterpret_cast<__ubuf__ float*>(inputTensor.GetPhyAddr());
         if constexpr (DispatchPolicy::fusedOpType == OP_TYPE_GELU_ERF) {
             constexpr float REQ_SQRT_TWO = 0.70710678F;
-            // Pure Stream-K always has at least two K partial buffers. All partials have already been reduced into the
-            // first buffer, so the second one can be reused as GELU scratch space.
+            // Reuse the second buffer after reduction. The UB capacity check includes this scratch buffer.
             AscendC::LocalTensor<float> tmpTensor = inputTensor[dataSize];
             auto tmpAddr = reinterpret_cast<__ubuf__ float*>(tmpTensor.GetPhyAddr());
             AscendC::Muls(tmpTensor, inputTensor, REQ_SQRT_TWO, dataSize);
@@ -201,24 +200,34 @@ public:
     {
         UpdateAivBasicIndex();
         UpdateAivBasicBlock();
-        mBurstBase_ = CeilAlign(CeilDiv(aivParams_.curML1InAiv, kCnt_ * AscendC::GetTaskRation()),
-                                CeilDiv(UB2GM_SRCGAP_UNIT, aivParams_.curAlignedNInAiv));
-        UpdateAivMte2Num();
         for (uint64_t index = 0; index < aivMte2Num_; ++index) {
             UpdateAivParams(index);
-            LocalTensor<float> ubAddTensor{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-            DataCopyExtParams dataCopyExtParams{static_cast<uint16_t>(copyGm2UbParams_.kCnt),
-                                                static_cast<uint32_t>(copyGm2UbParams_.burstLen * sizeof(float)),
-                                                static_cast<uint32_t>(copyGm2UbParams_.srcGap * sizeof(float)), 0, 0};
             if (copyGm2UbParams_.mBurst == 0) {
                 return;
             }
+            const uint64_t bufferCount = AscendC::Std::max(
+                copyGm2UbParams_.kCnt, DispatchPolicy::fusedOpType == OP_TYPE_GELU_ERF ? NUM_TWO : 1UL);
+            if (copyGm2UbParams_.burstLen > AscendC::TOTAL_UB_SIZE / sizeof(float) / bufferCount) {
+                ASCENDC_ASSERT(false, {
+                    KERNEL_LOG(KERNEL_ERROR, "Stream-K reduction and epilogue buffers exceed UB capacity.");
+                });
+                return;
+            }
+            LocalTensor<float> ubAddTensor{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(float)};
+            DataCopyExtParams dataCopyExtParams{static_cast<uint16_t>(copyGm2UbParams_.kCnt),
+                                                static_cast<uint32_t>(copyGm2UbParams_.burstLen * sizeof(float)),
+                                                static_cast<uint32_t>(copyGm2UbParams_.srcGap * sizeof(float)), 0, 0};
             DataCopyPad<float>(ubAddTensor, workspaceGlobal_[copyGm2UbParams_.offsetWorkspaceGM], dataCopyExtParams,
                                {false, 0, 0, 0});
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
 
-            ReduceKPartials(ubAddTensor);
+            for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
+                Add(ubAddTensor, ubAddTensor, ubAddTensor[i * copyGm2UbParams_.burstLen], copyGm2UbParams_.burstLen);
+                if constexpr (DispatchPolicy::enableGelu) {
+                    AscendC::PipeBarrier<PIPE_V>();
+                }
+            }
 
             if constexpr (DispatchPolicy::enableGelu) {
                 RunGelu(ubAddTensor, copyGm2UbParams_.burstLen);
@@ -235,7 +244,7 @@ public:
                 AscendC::Relu(ubAddTensor, ubAddTensor, copyGm2UbParams_.burstLen);
             }
             if constexpr (sizeof(OutType) == sizeof(half)) {
-                LocalTensor<OutType> ubCastDst{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+                LocalTensor<OutType> ubCastDst{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(OutType)};
                 Cast(ubCastDst, ubAddTensor, RoundMode::CAST_RINT, copyGm2UbParams_.burstLen);
                 if constexpr (DispatchPolicy::enableRelu && !AscendC::IsSameType<OutType, bfloat16_t>::value) {
                     // Relu not support bfloat16_t
@@ -254,11 +263,6 @@ public:
                                          PaddingMode::Normal :
                                          PaddingMode::Compact>(cGlobal_[copyUb2GmParams_.offsetCGm], ubAddTensor,
                                                                ub2gmExtParams);
-            }
-            if (UseGeluStaging()) {
-                // The next reduction stage reuses the same UB region.
-                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             }
         }
     }
@@ -306,6 +310,8 @@ public:
 
     __aicore__ inline void UpdateAivParams(uint64_t index)
     {
+        mBurstBase_ = CeilAlign(CeilDiv(aivParams_.curML1InAiv, kCnt_ * AscendC::GetTaskRation()),
+                                CeilDiv(UB2GM_SRCGAP_UNIT, aivParams_.curAlignedNInAiv));
         uint64_t mBurstCnt = CeilDiv(aivParams_.curML1InAiv, mBurstBase_);
         uint64_t mBurstTail = aivParams_.curML1InAiv - (mBurstCnt - 1) * mBurstBase_;
         if (aivParams_.kCntIndex >= mBurstCnt) {
@@ -315,19 +321,21 @@ public:
         }
 
         copyGm2UbParams_.kCnt = kCnt_;
-        const uint64_t stageCount = UseGeluStaging() ? aivMte2Num_ : 1UL;
-        const uint64_t stageRows = CeilDiv(copyGm2UbParams_.mBurstOri, stageCount);
-        const uint64_t stageOffset = index * stageRows;
-        const uint64_t rowOffset = aivParams_.kCntIndex * mBurstBase_ + stageOffset;
+        copyGm2UbParams_.mBurst = CeilDiv(copyGm2UbParams_.mBurstOri, aivMte2Num_);
         // Calculate init address of workspace for moving into UB.
         copyGm2UbParams_.offsetWorkspaceGM = aivParams_.indexParams * kCnt_ * baseM_ * alignBaseN_ +
-                                             rowOffset * aivParams_.curAlignedNInAiv;
+                                             (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) *
+                                                 aivParams_.curAlignedNInAiv;
         // Calculate init address of GM for moving out to GM.
-        copyUb2GmParams_.offsetCGm = aivParams_.nCntIndex * nL1_ + aivParams_.mCntIndex * mL1_ * n_ + rowOffset * n_ +
+        copyUb2GmParams_.offsetCGm = aivParams_.nCntIndex * nL1_ + aivParams_.mCntIndex * mL1_ * n_ +
+                                     (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) * n_ +
                                      aivParams_.bCntIndex * m_ * n_;
-        copyGm2UbParams_.mBurst = stageOffset < copyGm2UbParams_.mBurstOri ?
-                                      AscendC::Std::min(stageRows, copyGm2UbParams_.mBurstOri - stageOffset) :
-                                      0UL;
+        uint64_t singleCnt = 1;
+        if (index == singleCnt - 1) {
+            copyGm2UbParams_.mBurst = copyGm2UbParams_.mBurstOri - (singleCnt - 1) * copyGm2UbParams_.mBurst;
+        } else if (index >= singleCnt) {
+            copyGm2UbParams_.mBurst = 0;
+        }
         // datasize for moving in ub, align to 32B
         copyGm2UbParams_.burstLen = CeilAlign(copyGm2UbParams_.mBurst * aivParams_.curAlignedNInAiv, BLOCK_SIZE);
         // gap of src between cur burst and next burst
@@ -343,29 +351,6 @@ public:
     __aicore__ inline void operator()() { Run(); }
 
 private:
-    __aicore__ inline bool UseGeluStaging() const { return DispatchPolicy::enableGelu && GetAicAivTaskRation() == 1U; }
-
-    __aicore__ inline void UpdateAivMte2Num()
-    {
-        if (!UseGeluStaging()) {
-            return;
-        }
-        // The UB stage contains all K partials for the rows assigned to this AIV.
-        const uint64_t maxBurst = (AscendC::TOTAL_UB_SIZE / sizeof(float) / kCnt_ / BLOCK_SIZE) * BLOCK_SIZE;
-        const uint64_t maxRows = maxBurst / aivParams_.curAlignedNInAiv;
-        aivMte2Num_ = AscendC::Std::max(aivMte2Num_, CeilDiv(mBurstBase_, maxRows));
-    }
-
-    __aicore__ inline void ReduceKPartials(AscendC::LocalTensor<float>& tensor)
-    {
-        for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
-            Add(tensor, tensor, tensor[i * copyGm2UbParams_.burstLen], copyGm2UbParams_.burstLen);
-            if constexpr (DispatchPolicy::enableGelu) {
-                AscendC::PipeBarrier<PIPE_V>();
-            }
-        }
-    }
-
     uint64_t baseM_ = 0;
     uint64_t baseN_ = 0;
     uint64_t alignBaseN_ = 0;
