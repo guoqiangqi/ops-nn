@@ -68,6 +68,7 @@ bash build.sh --help
 | --opkernel_aicpu | 可选     | 编译AICPU二进制内核。                                                          |
 | --opkernel_aicpu_test | 可选 | 编译并执行AICPU算子内核单元测试。                                                        |
 | --no_force       | 可选     | 不强制编译依赖算子的内核，仅编译指定的算子。                                                          |
+| --ops_only | 可选 | 仅在自定义 RUN 中公开发布 `--ops` 指定的算子，保留构建所需的私有依赖。可与 `--no_force` 同时使用。 |
 | --torch_extension | 可选    | 仅编译torch_extension的whl安装包，支持配合--ops指定单个算子打包。                           |
 | --experimental   | 可选     | 编译experimental目录下的用户算子。                                                           |
 | --mssanitizer    | 可选     | 开启kernel侧mssanitizer内存检测功能，不可与--oom、--bisheng_flags同时使用。              |
