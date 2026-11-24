@@ -63,11 +63,10 @@ uint64_t FusedMatMulBatchAswBasicApiTiling::GetTilingKey() const
     const std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     // ScaleAdd单独设置tilingKey
     if (opType == "scale_add") {
-        const auto aivRatio = matmul_v3_advanced::MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_);
-        const auto outputMode = aivRatio == 1UL ? MAT_MUL_1V1_ND_ALIG_FIXPIPE : MAT_MUL_1V2_ND_ALIG_FIXPIPE;
+        const auto aivToAicRatio = matmul_v3_advanced::MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_);
+        const auto l0C2Out = aivToAicRatio == 1UL ? MAT_MUL_1V1_ND_ALIG_FIXPIPE : MAT_MUL_1V2_ND_ALIG_FIXPIPE;
         return GET_TPL_TILING_KEY(MAT_MUL_TENSOR_LEVEL, F_NO_TRANS, MAT_MUL_FOR_FUSED_BATCH, MAT_MUL_BASIC,
-                                  MAT_MUL_NO_FULL_LOAD, outputMode, F_OPTYPE_SCALE_ADD,
-                                  F_INNER_PRECISE_HIGH_PERFORMANCE);
+                                  MAT_MUL_NO_FULL_LOAD, l0C2Out, F_OPTYPE_SCALE_ADD, F_INNER_PRECISE_HIGH_PERFORMANCE);
     }
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
