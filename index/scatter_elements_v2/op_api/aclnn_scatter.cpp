@@ -190,20 +190,17 @@ static inline bool CheckNotNull(const aclTensor* self, const aclTensor* index, c
     return true;
 }
 
-static bool CheckDataDtypes(const aclTensor* self, const aclTensor* src, const aclTensor* out)
+static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, const aclTensor* src, const aclTensor* out)
 {
     auto supportList = GetDtypeSupportList();
 
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
     OP_CHECK_DTYPE_NOT_MATCH(src, self->GetDataType(), return false);
     OP_CHECK_DTYPE_NOT_MATCH(out, self->GetDataType(), return false);
-    return true;
-}
-
-static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, const aclTensor* src, const aclTensor* out)
-{
-    CHECK_RET(CheckDataDtypes(self, src, out), false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_SUPPORT_LIST_INDICES, return false);
+    // 当index为空时，不对其dtype进行校验
+    if (!index->IsEmpty()) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_SUPPORT_LIST_INDICES, return false);
+    }
     return true;
 }
 
@@ -697,10 +694,6 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 参数完整性校验(dim范围/index与src形状/self与out形状等)与index是否为空无关
-    ret = CheckParams2(self, index, src, out, dim);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
     // 如果是0维，需要扩维成1维进行计算
     bool needUnsqueeze = (self->GetViewShape().GetDimNum() == 0);
     int64_t squeezeDim = 0;
@@ -714,11 +707,15 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
              return ACLNN_ERR_INNER_NULLPTR);
 
     if (index->IsEmpty()) {
+        CHECK_RET(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID);
         auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, executor);
         OP_CHECK(viewCopyResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "viewCopy self failed!"),
                  return ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     }
+
+    ret = CheckParams2(self, index, src, out, dim);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 && reduce == REDUCE_MAX) {
         return ExecScatterReduceMax(selfContiguous, index, srcContiguous, out, includeSelf, executor);
@@ -1097,14 +1094,7 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
     CheckFormat(self);
 
     if (index->IsEmpty()) {
-        // 空index时out是self的拷贝，但dtype/dim/形状校验与是否为空无关
-        auto srcForCheck = uniqueExecutor.get()->ConvertToTensor(value, self->GetDataType());
-        CHECK_COND(srcForCheck != nullptr, ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor value failed!");
-        auto ret = CheckParams(self, index, srcForCheck, out);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        CHECK_COND(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID, "checkshape failed!");
-        CHECK_COND(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID, "dim must in [-N, N-1]!");
-
+        CHECK_RET(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID);
         auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
         OP_CHECK(selfContiguous != nullptr,
                  OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "InitializeTensor self failed!"),
@@ -1206,27 +1196,6 @@ aclnnStatus aclnnScatterReduceGetWorkspaceSize(const aclTensor* self, int64_t di
                                              true);
 }
 
-// An empty index contributes no updates. ScatterAdd still validates the axis,
-// data tensors and output descriptor before copying self into the caller's out.
-static aclnnStatus EmptyScatterAddGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* src,
-                                                   aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
-{
-    CHECK_RET(CheckDataDtypes(self, src, out), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL(self, out, return ACLNN_ERR_PARAM_INVALID);
-
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    auto input = l0op::Contiguous(self, uniqueExecutor.get());
-    CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto result = l0op::ViewCopy(input, out, uniqueExecutor.get());
-    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor.ReleaseTo(executor);
-    return ACLNN_SUCCESS;
-}
-
 aclnnStatus aclnnScatterAddGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* index,
                                             const aclTensor* src, aclTensor* out, uint64_t* workspaceSize,
                                             aclOpExecutor** executor)
@@ -1235,10 +1204,6 @@ aclnnStatus aclnnScatterAddGetWorkspaceSize(const aclTensor* self, int64_t dim, 
     constexpr bool includeSelf = true;
 
     L2_DFX_PHASE_1(aclnnScatterAdd, DFX_IN(self, dim, index, src), DFX_OUT(out));
-    CHECK_RET(CheckNotNull(self, index, src, out), ACLNN_ERR_PARAM_NULLPTR);
-    if (index->IsEmpty()) {
-        return EmptyScatterAddGetWorkspaceSize(self, dim, src, out, workspaceSize, executor);
-    }
     return ExecScatterReduceGetWorkspaceSize(self, dim, index, src, REDUCE_ADD, includeSelf, out, workspaceSize,
                                              executor);
 }

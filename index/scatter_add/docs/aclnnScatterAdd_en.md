@@ -225,7 +225,7 @@ aclnnStatus aclnnScatterAdd(
         <td>dim is outside the valid axis range for self, including when index is empty.</td>
       </tr>
       <tr>
-        <td>The shape of out differs from self, including when index is empty.</td>
+        <td>For a nonempty index, the shape of out differs from that of self.</td>
       </tr>
       <tr>
         <td>The shape of src or index is invalid for a nonempty index.</td>

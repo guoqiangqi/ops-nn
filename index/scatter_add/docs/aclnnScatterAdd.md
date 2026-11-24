@@ -223,7 +223,7 @@ aclnnStatus aclnnScatterAdd(
         <td>dim 超出 self 的合法轴范围，包括 index 为空的情况。</td>
       </tr>
       <tr>
-        <td>self 和 out 的 shape 不一致，包括 index 为空的情况。</td>
+        <td>index 非空时，self 和 out 的 shape 不一致。</td>
       </tr>
       <tr>
         <td>index 非空时，src 或 index 的 shape 不合法。</td>

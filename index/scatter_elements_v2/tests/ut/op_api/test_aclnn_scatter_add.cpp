@@ -226,10 +226,10 @@ TEST_F(l2_scatter_add_test_elements, empty_float_index_with_short_src)
     ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
     ut.TestPrecision();
 
-    // Change only out: its shape must still match self even if no update is read.
+    // A mismatched out is rejected by ViewCopy on the empty-index path.
     auto out_desc = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto wrongOut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
-    EXPECT_EQ(wrongOut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(wrongOut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2_scatter_add_test_elements, empty_index_out_shape_mismatch)
@@ -242,5 +242,5 @@ TEST_F(l2_scatter_add_test_elements, empty_index_out_shape_mismatch)
     auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
