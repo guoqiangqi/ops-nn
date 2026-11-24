@@ -183,6 +183,10 @@ static aclnnStatus CheckParams(const aclTensor* gradY, const aclTensor* x, const
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional must be provided when yOriginOptional is present.");
         return ACLNN_ERR_PARAM_INVALID;
     }
+    if (yOriginOptional == nullptr && gradWeightOutOptional != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional must be nullptr when yOriginOptional is absent.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     CHECK_RET(CheckNotNull(gradY, x, gradXOut, gradWeightOutOptional, weightOptional, yOriginOptional),
               ACLNN_ERR_PARAM_NULLPTR);
     if (clampLimit != -1.0f && !(clampLimit > 0.0f)) {

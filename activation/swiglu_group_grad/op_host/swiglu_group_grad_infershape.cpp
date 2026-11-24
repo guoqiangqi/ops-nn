@@ -76,6 +76,11 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
                 static_cast<int>(has_weight), static_cast<int>(has_y_origin));
         return ge::GRAPH_FAILED;
     }
+    if (!has_y_origin && context->GetOutputShape(GRAD_WEIGHT_INDEX) != nullptr) {
+        OP_LOGE(context->GetNodeName(),
+                "Invalid optional inputs: grad_weight output requires both weight and y_origin.");
+        return ge::GRAPH_FAILED;
+    }
 
     gert::Shape* grad_x_shape = context->GetOutputShape(GRAD_X_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context, grad_x_shape);

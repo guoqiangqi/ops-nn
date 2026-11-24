@@ -195,13 +195,6 @@ TEST_F(SwigluGroupGradTilingTest, tiling_all_optional_inputs)
     ExecuteTilingCase(testCase);
 }
 
-TEST_F(SwigluGroupGradTilingTest, tiling_weight_without_y_origin)
-{
-    TilingCase testCase;
-    testCase.hasWeight = true;
-    ExecuteTilingCase(testCase);
-}
-
 TEST_F(SwigluGroupGradTilingTest, tiling_regbase_path_with_weight_without_y_origin)
 {
     TilingCase testCase;
