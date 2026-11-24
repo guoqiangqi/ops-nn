@@ -15,6 +15,7 @@
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
 #include "../../../../../foreach_utils/op_host/foreach_tiling_common.h"
+#include "../../../../../foreach_utils/op_host/foreach_tiling_def.h"
 
 using namespace std;
 
@@ -50,6 +51,27 @@ static void DoCase(const gert::StorageShape& xShape, ge::DataType dt, uint32_t i
     gert::TilingContextPara tilingContextPara("ForeachSign", ins, outs, {/* attrs */}, {instanceNum}, {instanceNum},
                                               &compileInfo, 64, 262144, 4096);
     ExecuteTestCase(tilingContextPara, expectResult, expectKey, EMPTY_EXPECT_TILING_DATA, {0});
+}
+
+static void DoExecuteCase(const gert::StorageShape& xShape, ge::DataType dt, uint32_t instanceNum, uint64_t expectKey,
+                          uint32_t expectBlockDim)
+{
+    auto compileInfo = ForeachSignTilingTest::MakeCompileInfo();
+    const gert::TilingContextPara::TensorDescription desc(xShape, dt, ge::FORMAT_ND);
+    std::vector<gert::TilingContextPara::TensorDescription> ins(instanceNum, desc);
+    std::vector<gert::TilingContextPara::TensorDescription> outs(instanceNum, desc);
+    gert::TilingContextPara tilingContextPara("ForeachSign", ins, outs, {instanceNum}, {instanceNum}, &compileInfo, 64,
+                                              262144, 4096);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(tilingContextPara, info));
+    EXPECT_EQ(info.tilingKey, expectKey);
+    EXPECT_EQ(info.blockNum, expectBlockDim);
+    ASSERT_EQ(info.workspaceSizes.size(), 1U);
+    EXPECT_EQ(info.workspaceSizes[0], 0U);
+    optiling::ForeachSoloTilingDataRegbase tilingSchema;
+    EXPECT_EQ(info.tilingDataSize, tilingSchema.GetDataSize());
+    optiling::ForeachSoloTilingDataRegbase tilingData(info.tilingData.get());
+    EXPECT_EQ(tilingData.get_tensorDataCountList()[0], xShape.GetStorageShape().GetShapeSize());
 }
 
 static void DoMismatchCase(const std::vector<gert::StorageShape>& xShapes,
@@ -88,6 +110,48 @@ TEST_F(ForeachSignTilingTest, foreach_sign_empty_list)
 {
     // legacy contract: an empty tensor list succeeds with one idle core
     DoCase({{4}, {4}}, ge::DT_FLOAT, 0, 0);
+}
+
+TEST_F(ForeachSignTilingTest, foreach_sign_contract_float32)
+{
+    DoExecuteCase({{4, 4}, {4, 4}}, ge::DT_FLOAT, 1, 10002, 1);
+}
+
+TEST_F(ForeachSignTilingTest, foreach_sign_tensor_list_blockdim)
+{
+    DoExecuteCase({{1024}, {1024}}, ge::DT_FLOAT, 3, 10002, 3);
+}
+
+TEST_F(ForeachSignTilingTest, foreach_sign_all_empty_tensors)
+{
+    auto compileInfo = ForeachSignTilingTest::MakeCompileInfo();
+    const gert::TilingContextPara::TensorDescription desc(gert::StorageShape{{0}, {0}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    std::vector<gert::TilingContextPara::TensorDescription> ins(2, desc);
+    std::vector<gert::TilingContextPara::TensorDescription> outs(2, desc);
+    gert::TilingContextPara tilingContextPara("ForeachSign", ins, outs, {2}, {2}, &compileInfo, 64, 262144, 4096);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(tilingContextPara, info));
+    EXPECT_EQ(info.tilingKey, 10002U);
+    EXPECT_EQ(info.blockNum, 1U);
+    ASSERT_EQ(info.workspaceSizes.size(), 1U);
+    EXPECT_EQ(info.workspaceSizes[0], 0U);
+    optiling::ForeachSoloTilingDataRegbase tilingData(info.tilingData.get());
+    EXPECT_EQ(tilingData.get_tensorDataCountList()[0], 0);
+    EXPECT_EQ(tilingData.get_tensorDataCountList()[1], 0);
+    EXPECT_EQ(tilingData.get_tensorStartList()[0], 0);
+    EXPECT_EQ(tilingData.get_tensorEndList()[0], 0);
+    EXPECT_EQ(tilingData.get_tensorEndOffsetList()[0], -1);
+}
+
+TEST_F(ForeachSignTilingTest, foreach_sign_platform_invalid)
+{
+    auto compileInfo = ForeachSignTilingTest::MakeCompileInfo();
+    const gert::TilingContextPara::TensorDescription desc(gert::StorageShape{{4}, {4}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    std::vector<gert::TilingContextPara::TensorDescription> ins(1, desc);
+    std::vector<gert::TilingContextPara::TensorDescription> outs(1, desc);
+    gert::TilingContextPara tilingContextPara("ForeachSign", ins, outs, {1}, {1}, &compileInfo, 0, 0, 4096);
+    TilingInfo info;
+    EXPECT_FALSE(ExecuteTiling(tilingContextPara, info));
 }
 
 TEST_F(ForeachSignTilingTest, foreach_sign_unsupported_dtype)
