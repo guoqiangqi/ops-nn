@@ -1100,13 +1100,14 @@ bool Conv3DDWV2BasicBlockTilingArch35::NeedWWindow() const
     if (dwt.splitWo != dwt.wo) {
         return false;
     }
-    // 与 kernel 原 InitParams 中 b1NaturalW 的计算保持一致
+    // 与 kernel 原 InitParams 中 b1NaturalW 的计算保持一致：
+    // (wi + padL + padR - ((wk - 1) * dilationW + 1)) / strideW + 1
     const int64_t strideW = static_cast<int64_t>(dwt.strideW);
-    const int64_t strideKernelDilationW = (static_cast<int64_t>(dwt.wk) - 1) * static_cast<int64_t>(dwt.dilationW) + 1 -
-                                          strideW;
-    const int64_t b1WEff = static_cast<int64_t>(dwt.wi) + static_cast<int64_t>(dwt.padLeft) +
-                           static_cast<int64_t>(dwt.padRight);
-    const int64_t b1NaturalW = (b1WEff - strideKernelDilationW - strideW) / strideW + 1;
+    const int64_t b1NaturalW = (static_cast<int64_t>(dwt.wi) + static_cast<int64_t>(dwt.padLeft) +
+                                static_cast<int64_t>(dwt.padRight) -
+                                (static_cast<int64_t>(dwt.wk) - 1) * static_cast<int64_t>(dwt.dilationW) - 1) /
+                                   strideW +
+                               1;
     return b1NaturalW != static_cast<int64_t>(dwt.wo);
 }
 
