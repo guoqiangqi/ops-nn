@@ -107,20 +107,28 @@ private:
     __aicore__ inline int32_t ResidentCapElems() const;
     __aicore__ inline int32_t ResidentElems() const;
     __aicore__ inline int32_t StreamChunkElems() const;
-    // labelS==0 v4：行跨核切分（2 核/行、半行整驻留 8 槽环、每轮 SyncAll + no-cache 标量 (m,s) 交换）
-    __aicore__ inline bool V4Eligible() const;
-    __aicore__ inline int32_t V4RowNum() const;
-    __aicore__ inline int32_t V4Pairs() const;
-    __aicore__ inline int32_t V4Rounds() const;
-    __aicore__ inline int32_t V4ChunkElems() const;
-    __aicore__ inline int32_t V4ChunkLen(int32_t k) const;
-    __aicore__ inline int32_t V4SlotOf(int32_t round, int32_t k) const;
-    __aicore__ inline void V4FillChunk(int32_t round, int32_t k);
-    __aicore__ inline void V4FillRange(int32_t round, int32_t kFrom, int32_t kTo);
-    __aicore__ inline void V4MergeHalf(LocalTensor<float>& maxUb);
-    __aicore__ inline void GatherLossV4(int32_t nOwned, int32_t firstOwnedPos, int64_t firstOwnedRow,
-                                        LocalTensor<T2>& targetUb);
-    __aicore__ inline void RunHalfRowV4();
+    // labelS==0 v4.1：行跨核切分（2 核/行、半行整驻留 12 槽环、pair-local tagged 单 8B 交换、2-chunk 单元）
+    __aicore__ inline bool V41Eligible() const;
+    __aicore__ inline int32_t V41Rows() const;
+    __aicore__ inline int32_t V41Pairs() const;
+    __aicore__ inline int32_t V41Rounds() const;
+    __aicore__ inline int32_t V41ChunkElems() const;
+    __aicore__ inline int32_t V41ChunkLen(int32_t k) const;
+    __aicore__ inline int32_t V41SlotOf(int32_t chunk) const;
+    __aicore__ inline LocalTensor<T1> V41SlotTensor(int32_t slot, LocalTensor<T1>& resUb, LocalTensor<T1>& aux0,
+                                                    LocalTensor<T1>& aux1) const;
+    __aicore__ inline void V41FillUnit(int32_t g, LocalTensor<T1>& resUb, LocalTensor<T1>& aux0,
+                                       LocalTensor<T1>& aux1);
+    __aicore__ inline void V41StatsUnit(int32_t t, int32_t u, int32_t& slots, LocalTensor<T1>& resUb,
+                                        LocalTensor<T1>& aux0, LocalTensor<T1>& aux1);
+    __aicore__ inline void V41OutUnit(int32_t t, int32_t u, LocalTensor<float>& maxUb, LocalTensor<T1>& resUb,
+                                      LocalTensor<T1>& aux0, LocalTensor<T1>& aux1);
+    __aicore__ inline void V41Exchange(int32_t t, float mOwn, float sOwn, __gm__ uint64_t* myExch,
+                                       __gm__ uint64_t* partExch, LocalTensor<float>& statsUb);
+    __aicore__ inline void V41MergeHalf(LocalTensor<float>& maxUb);
+    __aicore__ inline void GatherLossV41(int32_t nOwned, int32_t firstOwnedPos, int64_t firstOwnedRow,
+                                         LocalTensor<T2>& targetUb);
+    __aicore__ inline void RunHalfRowV41();
 
 private:
     GlobalTensor<T1> inputGm_;
@@ -157,23 +165,29 @@ private:
     static constexpr int32_t MAX_STAT_CHUNKS = VF_LEN_B32; // 折页统计槽数 = 行末合并批上限（64 对/批）
     static constexpr int32_t STAT_GROUP_CHUNKS = 2;        // 驻留区统计单元 = 连续 2 个 chunk（residentUb_ 内连续）
     static constexpr int32_t FILL_GROUP_BLOCKS = 4;        // 驻留填充事件组粒度（RES 上界 14 块 → 4 组）
-    static constexpr int32_t FILL_EVT_NUM = 4;
+    static constexpr int32_t FILL_EVT_NUM = 6;
     TBuf<QuePosition::VECCALC> residentUb_;   // labelS==0 驻留前缀（贯穿 pass1 统计与 pass2 原地输出）
     TBuf<QuePosition::VECCALC> chunkStatsUb_; // labelS==0 折页统计槽：m[0..MAX-1] + s[MAX..2*MAX-1]
-    // labelS==0 v4 布局常量：residentUb_（@bf16 64 核 = 194,560B）当 8 槽环使用，槽宽 24,320B（8*24,320=194,560，
-    // 与 v3.1 的 STREAM_CHUNK_BYTES=24,576 并存不改）；半行 = c_/2 元素、nChunks=CeilDiv(halfBytes,24,320)<=7。
-    // 交换槽：(m,s) 8B no-cache 标量写/读，**128B 槽距**（DCache line=128B，独占一行；G0 实测 64B 槽距会因
-    // 两核共享一行而陈旧），基址让出 reduction 平面的 4B 槽（c*32 的整数倍）。
-    static constexpr int32_t V4_CHUNK_BYTES = 24320;
-    static constexpr int32_t V4_SLOTS = 8;
-    static constexpr int32_t V4_CHUNKS_MAX = 7;
-    static constexpr int32_t V4_MIN_HALF_BYTES = 65536;
-    static constexpr int32_t V4_FILL_GROUP = 2;        // chunk 填充/写回事件组粒度（组内 2 个 chunk）
-    static constexpr int32_t V4_LOSS_BATCH_ROUNDS = 64; // loss 收集批长（轮）
-    static constexpr int32_t V4_EXCH_BASE_FLOATS = 4;   // 交换槽基址（避开 reduction 平面 c*32 的 4B 槽）
-    static constexpr int32_t V4_EXCH_STRIDE_FLOATS = 32; // 128B 槽距（=1 条 DCache line，G0 实测 64B 槽距陈旧）
-    static constexpr int32_t V4_EXCH_SCRATCH = 72;       // 伙伴 (m,s) 落 chunkStats 尾部 32B（槽只用 [0,70]）
-    event_t v4WbEvt2_;                                   // v4 第 3 个写回组 MTE3->MTE2 事件
+    // labelS==0 v4.1 布局常量：12 槽全局环，槽宽 19,360B（12*19,360=232,320B = residentUb_ 10 槽 193,600B +
+    // inputQueue_ 2 槽 38,720B，v3.1 才用 inputQueue_，运行期互斥）；半行 = c_/2 元素、nChunks<=8（偶数，2-chunk 单元
+    // 与轮对齐）。交换槽：(m,s) 单条 8B 旁路写/读，**128B 槽距**（独占 1 条 DCache line；G0 实测 64B 槽距陈旧），
+    // tag 占 m 的 fp32 位型低 13 位（sizeof(T1)==2 时恒零），载荷与标志同一事务 ⇒ 无 DSB/无栅栏。
+    static constexpr int32_t V41_CHUNK_BYTES = 19360;
+    static constexpr int32_t V41_SLOTS = 12;
+    static constexpr int32_t V41_RESIDENT_SLOTS = 10;    // residentUb_ 内槽数（其余 2 槽取 inputQueue_ 两个 buffer）
+    static constexpr int32_t V41_CHUNKS_MAX = 8;         // 半行 chunk 数上限（须为偶数）
+    static constexpr int32_t V41_UNIT_CHUNKS = 2;        // 2-chunk 统计/输出单元
+    static constexpr int32_t V41_UNITS_PER_ROUND = 4;    // = V41_CHUNKS_MAX / V41_UNIT_CHUNKS
+    static constexpr int32_t V41_EVT_LAG_UNITS = 6;      // 槽复用相位：6 单元 = 12 chunk = 1.5 轮
+    static constexpr int32_t V41_FILL_LAG_UNITS = 5;     // 填充单元 g 在单元 g-5 的写回点发出（门禁事件为 g-6 的写回）
+    static constexpr int32_t V41_TAG_BITS = 13;
+    static constexpr uint32_t V41_TAG_MASK = 0x1FFFu;
+    static constexpr int32_t V41_MIN_HALF_BYTES = 65536;
+    static constexpr int32_t V41_LOSS_BATCH_ROUNDS = 64; // loss 收集批长（轮）
+    static constexpr int32_t V41_EXCH_BASE_FLOATS = 4;   // 交换槽基址（避开 reduction 平面 c*32 的 4B 槽）
+    static constexpr int32_t V41_EXCH_STRIDE_FLOATS = 32; // 128B 槽距（=1 条 DCache line）
+    static constexpr int32_t V41_EXCH_SCRATCH = 72;       // 伙伴 (m,s) 落 chunkStats 尾部 32B（槽只用 [0,70]）
+    event_t wbEvt_[V41_EVT_LAG_UNITS];                    // 单元写回 MTE3->MTE2 事件（6 个，与环相位同周期）
     int64_t residentIssuedRowBase_ = -1; // 驻留填充状态所属行基址（-1=无；!=rowBase 表示需由 pass1 补发）
     int32_t residentIssuedBlocks_ = 0;   // 已发出的驻留填充块数（针对 residentIssuedRowBase_）
     int32_t batchRows_ = 0;              // 本批行数（行间预取上界，Process 行循环内写入）
@@ -254,9 +268,12 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         for (int32_t e = 0; e < FILL_EVT_NUM; e++) {
             fillEvt_[e] = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
         }
-        streamReuseEvt_[0] = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>());
-        streamReuseEvt_[1] = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>());
-        v4WbEvt2_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>());
+        // MTE3->MTE2 事件池 6 个：v4.1 按单元写回置位；v3.1 回退路径复用其中前 3 个（运行期分支互斥）
+        for (int32_t e = 0; e < V41_EVT_LAG_UNITS; e++) {
+            wbEvt_[e] = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>());
+        }
+        streamReuseEvt_[0] = wbEvt_[0];
+        streamReuseEvt_[1] = wbEvt_[1];
     } else {
         pipe_->InitBuffer(inputQueue_, bufferNum, onceC_ * sizeof(T1));
         pipe_->InitBuffer(outQueue_, 1, onceC_ * sizeof(float));
@@ -1534,101 +1551,216 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-// ===== labelS==0 v4：行跨核切分（2 核/行、半行整驻留 8 槽环、每轮 SyncAll + no-cache 标量 (m,s) 交换）=====
-// 路由谓词（纯结构，无 case/shape 白名单）：labelS==0 && reduction!=0 && M=realCoreNum_>=2 &&
-// halfBytes=(c_/2)*sizeof(T1)>=65,536 && nChunks=CeilDiv(halfBytes,24,320)<=7 && 8 槽环不超过 residentUb_ 字节。
+// ===== labelS==0 v4.1：行跨核切分（2 核/行、半行整驻留 12 槽环、pair-local tagged 单 8B 交换、2-chunk 单元）=====
+// 路由谓词（纯结构，无 case/shape 白名单）：labelS==0 && reduction!=0 && sizeof(T1)==2（bf16/fp16 行 max 的 fp32
+// 位型低 13 位恒零，tag 可无损嵌入）&& c_ 为偶数（左右半元素数相同，槽序号/单元边界才对齐）&& M=realCoreNum_>=2 &&
+// halfBytes=(c_/2)*sizeof(T1)>=65,536 && nChunks=CeilDiv(halfBytes,19,360)<=8 且为偶数（2-chunk 单元与轮对齐）
+// && rounds=CeilDiv(N,M/2)<=8191（13-bit tag 不别名）&& 12 槽环容量 <= residentUb_ + inputQueue_ 字节。
 // 不满足 -> 既有 v3.1 逐行路径（同一 TilingKey 内运行期分支，函数体逐字不变）。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline bool CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V4Eligible() const
+__aicore__ inline bool CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41Eligible() const
 {
     if constexpr (labelS != 0 || reduction == 0) {
         return false;
     } else {
-        const int32_t halfBytes = (c_ / 2) * static_cast<int32_t>(sizeof(T1));
-        const int32_t nChunks = (halfBytes + V4_CHUNK_BYTES - 1) / V4_CHUNK_BYTES;
-        const int32_t resBytes = ResidentCapElems() * static_cast<int32_t>(sizeof(T1));
-        return realCoreNum_ >= 2 && halfBytes >= V4_MIN_HALF_BYTES && nChunks <= V4_CHUNKS_MAX &&
-               resBytes >= V4_SLOTS * V4_CHUNK_BYTES;
+        const int32_t rows = static_cast<int32_t>(tilingData_->realCoreNum * tilingData_->frontCoreNSize) +
+                             static_cast<int32_t>(tilingData_->frontCoreNum);
+        const int32_t pairs = (realCoreNum_ & ~1) >> 1;
+        const int32_t rounds = pairs > 0 ? (rows + pairs - 1) / pairs : 0;
+        const int32_t halfElems = (c_ / 2) + (c_ & 1); // 右半元素数（c_ 奇时比左半多 1，故须 c_ 为偶数才路由）
+        const int32_t halfBytes = halfElems * static_cast<int32_t>(sizeof(T1));
+        const int32_t nChunks = (halfBytes + V41_CHUNK_BYTES - 1) / V41_CHUNK_BYTES;
+        const int32_t ringBytes = ResidentCapElems() * static_cast<int32_t>(sizeof(T1)) + 2 * STREAM_CHUNK_BYTES;
+        return sizeof(T1) == 2 && c_ % 2 == 0 && realCoreNum_ >= 2 && halfBytes >= V41_MIN_HALF_BYTES &&
+               nChunks <= V41_CHUNKS_MAX && nChunks % V41_UNIT_CHUNKS == 0 && rounds > 0 &&
+               rounds <= (1 << V41_TAG_BITS) - 1 && ringBytes >= V41_SLOTS * V41_CHUNK_BYTES;
     }
 }
 
 // 行数由 tilingData 反推（N = realCoreNum*frontCoreNSize + frontCoreNum），不改 op_host/TilingData/TilingKey。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V4RowNum() const
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41Rows() const
 {
     return static_cast<int32_t>(tilingData_->realCoreNum * tilingData_->frontCoreNSize + tilingData_->frontCoreNum);
 }
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V4Pairs() const
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41Pairs() const
 {
-    return (realCoreNum_ & ~1) >> 1; // M'=M&~1：M 为奇数时最后一个 block 全程空转但参与全部栅栏
+    return (realCoreNum_ & ~1) >> 1; // M'=M&~1：M 为奇数时最后一个 block 不参与任何握手（进入前 return）
+}
+
+// pair p 拥有行块 [p*R, min((p+1)*R, N))：pair 的两核在每一轮处理同一行的左右半 ⇒ 轮数表达式相同。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41Rounds() const
+{
+    const int32_t pairs = V41Pairs();
+    return pairs > 0 ? (V41Rows() + pairs - 1) / pairs : 0;
 }
 
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V4Rounds() const
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41ChunkElems() const
 {
-    const int32_t pairs = V4Pairs();
-    return (V4RowNum() + pairs - 1) / pairs;
-}
-
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V4ChunkElems() const
-{
-    return V4_CHUNK_BYTES / static_cast<int32_t>(sizeof(T1));
+    return V41_CHUNK_BYTES / static_cast<int32_t>(sizeof(T1));
 }
 
 // 本核半行第 k 个 chunk 的元素数（左半 c_/2、右半 c_-c_/2；末 chunk 为剩余元素，DataCopyPad 逐块字节边界）
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V4ChunkLen(
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41ChunkLen(
     int32_t k) const
 {
     const int32_t elems = (blockIdx_ & 1) != 0 ? (c_ - (c_ >> 1)) : (c_ >> 1);
-    const int32_t chunkElems = V4ChunkElems();
+    const int32_t chunkElems = V41ChunkElems();
     const int32_t off = k * chunkElems;
     return elems - off >= chunkElems ? chunkElems : elems - off;
 }
 
-// 槽映射：chunk k<nChunks-1 固定 slot k；末 chunk 按轮次奇偶在 slot(nChunks-1) 与 slot(nChunks) 之间交替
-// （后者仅当 nChunks<=7 时存在，谓词已保证），使末 chunk 的跨轮填充不必等上一轮同一槽的写回。
+// 槽映射（全局 chunk 序号 i = t*nChunks + k）：slot(i) = 2*((i>>1) mod 6) + (i&1)，同一 2-chunk 单元的两槽恒相邻
+// （0..9 在 residentUb_ 内连续、10/11 为 inputQueue_ 两个 24,576B buffer），槽复用周期 = 12 chunk = 6 单元 = 1.5 轮。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V4SlotOf(
-    int32_t round, int32_t k) const
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41SlotOf(
+    int32_t chunk) const
 {
+    return 2 * ((chunk >> 1) % (V41_SLOTS / 2)) + (chunk & 1);
+}
+
+// 槽视图：slot<10 -> residentUb_[slot*chunkElems]；slot 10/11 -> inputQueue_ 的两个 24,576B buffer（不 EnQue/Free）
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline LocalTensor<T1> CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41SlotTensor(
+    int32_t slot, LocalTensor<T1>& resUb, LocalTensor<T1>& aux0, LocalTensor<T1>& aux1) const
+{
+    if (slot < V41_RESIDENT_SLOTS) {
+        return resUb[slot * V41ChunkElems()];
+    }
+    return slot == V41_RESIDENT_SLOTS ? aux0 : aux1;
+}
+
+// 填充单元 g（2 chunk）：先等该单元两槽上一次写回（单元 g-6，Set/Wait 相位差恒 6 单元），再发 2 个 GM->UB 块
+// （blockLen<=19,360B），最后 SetFlag<MTE2_V> 供本单元统计等待。冷启动前 6 单元无门禁（槽首次使用）。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41FillUnit(
+    int32_t g, LocalTensor<T1>& resUb, LocalTensor<T1>& aux0, LocalTensor<T1>& aux1)
+{
+    if (g >= V41_EVT_LAG_UNITS) {
+        WaitFlag<HardEvent::MTE3_MTE2>(wbEvt_[g % V41_EVT_LAG_UNITS]);
+    }
+    const int32_t chunkElems = V41ChunkElems();
     const int32_t elems = (blockIdx_ & 1) != 0 ? (c_ - (c_ >> 1)) : (c_ >> 1);
-    const int32_t nChunks = (elems + V4ChunkElems() - 1) / V4ChunkElems();
-    return k == nChunks - 1 ? (nChunks - 1 + (round & 1)) : k;
-}
-
-// 单 chunk 跨轮填充：GM(行 pair*R+round 的第 k 个 chunk) -> residentUb_[V4SlotOf(round,k)]，blockLen 逐块精确
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V4FillChunk(int32_t round,
-                                                                                                     int32_t k)
-{
-    LocalTensor<T1> residentUb = residentUb_.Get<T1>();
-    const int32_t chunkElems = V4ChunkElems();
+    const int32_t nChunks = (elems + chunkElems - 1) / chunkElems;
+    const int32_t unitsPerRound = nChunks / V41_UNIT_CHUNKS;
+    const int32_t t = g / unitsPerRound;
+    const int32_t u = g % unitsPerRound;
     const int64_t halfOff = (blockIdx_ & 1) != 0 ? static_cast<int64_t>(c_ >> 1) : 0;
-    const int64_t rowBase =
-        (static_cast<int64_t>(blockIdx_ >> 1) * static_cast<int64_t>(V4Rounds()) + round) * c_ + halfOff;
-    LocalTensor<T1> dst = residentUb[V4SlotOf(round, k) * chunkElems];
-    copyParams.blockLen = V4ChunkLen(k) * static_cast<int32_t>(sizeof(T1));
-    AscendC::DataCopyPad(dst, inputGm_[rowBase + static_cast<int64_t>(k) * chunkElems], copyParams, padParams_);
+    const int64_t rowBase = (static_cast<int64_t>((blockIdx_ >> 1) * V41Rounds()) + t) * c_ + halfOff;
+    for (int32_t k = V41_UNIT_CHUNKS * u; k < V41_UNIT_CHUNKS * (u + 1); k++) {
+        const int32_t i = t * nChunks + k; // 全局 chunk 序号
+        LocalTensor<T1> dst = V41SlotTensor(V41SlotOf(i), resUb, aux0, aux1);
+        copyParams.blockLen = V41ChunkLen(k) * static_cast<int32_t>(sizeof(T1));
+        AscendC::DataCopyPad(dst, inputGm_[rowBase + static_cast<int64_t>(k) * chunkElems], copyParams, padParams_);
+    }
+    SetFlag<HardEvent::MTE2_V>(fillEvt_[g % FILL_EVT_NUM]);
 }
 
+// phase1 单元：等本单元填充完成后按 2-chunk 连续段调用既有 ChunkFoldStats（槽 10/11 分属两个 buffer 时退化为两次
+// 单 chunk 调用），每单元 GetRowMax 1 次/段；行末 MergeChunkStats 不变。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V4FillRange(int32_t round,
-                                                                                                      int32_t kFrom,
-                                                                                                      int32_t kTo)
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41StatsUnit(
+    int32_t t, int32_t u, int32_t& slots, LocalTensor<T1>& resUb, LocalTensor<T1>& aux0, LocalTensor<T1>& aux1)
 {
-    for (int32_t k = kFrom; k < kTo; k++) { // 固定槽 chunk（末 chunk 走 V4FillChunk 单独发出）
-        V4FillChunk(round, k);
+    const int32_t chunkElems = V41ChunkElems();
+    const int32_t elems = (blockIdx_ & 1) != 0 ? (c_ - (c_ >> 1)) : (c_ >> 1);
+    const int32_t nChunks = (elems + chunkElems - 1) / chunkElems;
+    const int32_t unitsPerRound = nChunks / V41_UNIT_CHUNKS;
+    const int32_t g = t * unitsPerRound + u;
+    WaitFlag<HardEvent::MTE2_V>(fillEvt_[g % FILL_EVT_NUM]);
+    const int32_t i0 = 2 * g; // 单元首 chunk 的全局序号
+    const int32_t k0 = V41_UNIT_CHUNKS * u;
+    const int32_t slot0 = V41SlotOf(i0);
+    const bool pairContig = (k0 + 1 < nChunks) && (slot0 < V41_RESIDENT_SLOTS - 1);
+    LocalTensor<T1> xView = V41SlotTensor(slot0, resUb, aux0, aux1);
+    if (pairContig) {
+        ChunkFoldStats(xView, 0, V41ChunkLen(k0) + V41ChunkLen(k0 + 1), slots++);
+    } else {
+        ChunkFoldStats(xView, 0, V41ChunkLen(k0), slots++);
+        if (k0 + 1 < nChunks) {
+            LocalTensor<T1> xView1 = V41SlotTensor(V41SlotOf(i0 + 1), resUb, aux0, aux1);
+            ChunkFoldStats(xView1, 0, V41ChunkLen(k0 + 1), slots++);
+        }
     }
 }
 
-// 两半 (m,s) 合并：M=max(m0,m1)、S=s0*exp(m0-M)+s1*exp(m1-M)；M 写 maxUb_ lane0、S 写 cacheStart_ 槽 lane0
-// （与 v3.1 同槽，phase2 的 ComputeLogProbChunk 直接读取）。伙伴值由标量先落到 chunkStats 尾部 32B scratch。
+// phase2 单元：原地 (x−M)−logS 后 V->MTE3 + 一次连续（或两次）写回，随后 SetFlag<MTE3_MTE2>(wbEvt[g%6]) 释放槽。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V4MergeHalf(
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41OutUnit(
+    int32_t t, int32_t u, LocalTensor<float>& maxUb, LocalTensor<T1>& resUb, LocalTensor<T1>& aux0,
+    LocalTensor<T1>& aux1)
+{
+    const int32_t chunkElems = V41ChunkElems();
+    const int32_t elems = (blockIdx_ & 1) != 0 ? (c_ - (c_ >> 1)) : (c_ >> 1);
+    const int32_t nChunks = (elems + chunkElems - 1) / chunkElems;
+    const int32_t unitsPerRound = nChunks / V41_UNIT_CHUNKS;
+    const int32_t g = t * unitsPerRound + u;
+    const int32_t i0 = 2 * g;
+    const int32_t k0 = V41_UNIT_CHUNKS * u;
+    const int32_t slot0 = V41SlotOf(i0);
+    const int64_t halfOff = (blockIdx_ & 1) != 0 ? static_cast<int64_t>(c_ >> 1) : 0;
+    const int64_t rowBase = (static_cast<int64_t>((blockIdx_ >> 1) * V41Rounds()) + t) * c_ + halfOff;
+    LocalTensor<T1> yView = V41SlotTensor(slot0, resUb, aux0, aux1);
+    const bool pairContig = (k0 + 1 < nChunks) && (slot0 < V41_RESIDENT_SLOTS - 1);
+    if (pairContig) {
+        const int32_t twoLen = V41ChunkLen(k0) + V41ChunkLen(k0 + 1);
+        ComputeLogProbChunk(yView, 0, twoLen, 0, yView, maxUb); // (x-M)-logS，次序与 v3.1 一致
+        VToMte3();
+        DataCopyOut1(twoLen, rowBase + static_cast<int64_t>(k0) * chunkElems, yView);
+    } else {
+        const int32_t len0 = V41ChunkLen(k0);
+        ComputeLogProbChunk(yView, 0, len0, 0, yView, maxUb);
+        VToMte3();
+        DataCopyOut1(len0, rowBase + static_cast<int64_t>(k0) * chunkElems, yView);
+        if (k0 + 1 < nChunks) {
+            LocalTensor<T1> yView1 = V41SlotTensor(V41SlotOf(i0 + 1), resUb, aux0, aux1);
+            const int32_t len1 = V41ChunkLen(k0 + 1);
+            ComputeLogProbChunk(yView1, 0, len1, 0, yView1, maxUb);
+            VToMte3();
+            DataCopyOut1(len1, rowBase + static_cast<int64_t>(k0 + 1) * chunkElems, yView1);
+        }
+    }
+    SetFlag<HardEvent::MTE3_MTE2>(wbEvt_[g % V41_EVT_LAG_UNITS]);
+}
+
+// 跨核 (m,s) 交换（F5）：单条 8B 旁路写，tag=(t+1)&0x1FFF 嵌在 m 的 fp32 位型恒零低 13 位 ⇒ 载荷与标志同一事务，
+// 无 DSB/无栅栏/无 SyncAll；对端以 ld_dev 轮询同槽（2 槽按轮次奇偶乒乓 + 先生后读的反压保证不覆盖未消费值）。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41Exchange(
+    int32_t t, float mOwn, float sOwn, __gm__ uint64_t* myExch, __gm__ uint64_t* partExch,
+    LocalTensor<float>& statsUb)
+{
+    const uint32_t tag = (static_cast<uint32_t>(t) + 1u) & V41_TAG_MASK;
+    union {
+        float f[2];
+        uint64_t u;
+    } pack;
+    pack.f[0] = mOwn;
+    pack.f[1] = sOwn;
+    const uint64_t publish = (pack.u & ~static_cast<uint64_t>(V41_TAG_MASK)) | static_cast<uint64_t>(tag);
+    AscendC::WriteGmBypassDCache<uint64_t>(myExch + (t & 1), publish); // fire-and-forget，无 DSB
+    uint64_t v = 0;
+    do { // 轮询在循环体内（不得被提升出循环）
+        v = AscendC::ReadGmBypassDCache<uint64_t>(partExch + (t & 1));
+    } while ((v & static_cast<uint64_t>(V41_TAG_MASK)) != static_cast<uint64_t>(tag));
+    union {
+        uint32_t u;
+        float f;
+    } mPart, sPart;
+    mPart.u = static_cast<uint32_t>(v & 0xFFFFFFFFu) & ~V41_TAG_MASK; // m 按位掩码无损还原
+    sPart.u = static_cast<uint32_t>(v >> 32);                        // s 全 32 位透传
+    statsUb.SetValue(V41_EXCH_SCRATCH, mPart.f);
+    statsUb.SetValue(V41_EXCH_SCRATCH + 1, sPart.f);
+}
+
+// 两半 (m,s) 合并：M=max(m0,m1)、S=s0*exp(m0-M)+s1*exp(m1-M)；M->maxUb_ lane0、S->cacheStart_ 槽 lane0。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41MergeHalf(
     LocalTensor<float>& maxUb)
 {
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
@@ -1642,8 +1774,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
         AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mOwnR, maxUbAddr);
         AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sOwnR, sSlot);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mPartR, statsAddr + V4_EXCH_SCRATCH);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sPartR, statsAddr + V4_EXCH_SCRATCH + 1);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mPartR, statsAddr + V41_EXCH_SCRATCH);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sPartR, statsAddr + V41_EXCH_SCRATCH + 1);
         AscendC::Reg::Max(mMerged, mOwnR, mPartR, pOne);
         AscendC::Reg::Sub(dReg, mOwnR, mMerged, pOne);
         AscendC::Reg::Exp(eReg, dReg, pOne);
@@ -1657,11 +1789,11 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-// v4 行批标量段：target 已按批连续 DMA 到 targetUb（占用前 bRounds 个元素），本核拥有其中
+// v4.1 行批标量段：target 已按批连续 DMA 到 targetUb（占用前 bRounds 个元素），本核拥有其中
 // (firstOwnedPos + 2*jj) 位置的行；先紧凑前移成 [0,nOwned) 供 ComputeMul 的 ignore 掩码使用，再按
 // GatherLossBatch 同一语义求 loss = x[row,target] - lse（lse 已由 ComputeLseEpilogue 写入 lossUb[jj]）。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::GatherLossV4(
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::GatherLossV41(
     int32_t nOwned, int32_t firstOwnedPos, int64_t firstOwnedRow, LocalTensor<T2>& targetUb)
 {
     LocalTensor<float> lossUb = lossUb_.Get<float>();
@@ -1717,134 +1849,78 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     SToV();
 }
 
-// v4 主循环：round t 处理行 pair*R+t 的本半（core 2p 左半 / 2p+1 右半）。phase1 逐 chunk 折页统计得本半
-// (m,s) -> 8B no-cache 标量交换 -> SyncAll<true> -> VEC 合并整行 (M,S) -> phase2 原地写回；跨轮填充在 phase2
-// 按组预取（组 g 的填充在组 g+1 末尾发出，末组在 phase2 收尾发出），末 chunk 落交替槽。loss 拥有者按轮次
-// 奇偶 = 核奇偶判定（每行恰一次），每 64 轮一批 gather + ComputeMul + ComputeReduceN。
+// v4.1 主循环：round t 处理行 pair*R+t 的本半（core 2p 左半 / 2p+1 右半）。phase1 按 2-chunk 单元折页统计得本半
+// (m,s) -> 单条 8B 带 tag 旁路发布 -> 对端同槽轮询（无 SyncAll/DSB/栅栏）-> VEC 合并整行 (M,S) -> phase2 原地
+// 写回；填充按单元推进（单元 g 在单元 g-5 写回点发出，门禁为 g-6 的写回），环余量 = 12-8 = 4 chunk。
+// loss 拥有者按轮次奇偶 = 核奇偶判定（每行恰一次），每 64 轮一批 gather + ComputeMul + ComputeReduceN。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::RunHalfRowV4()
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::RunHalfRowV41()
 {
     LocalTensor<float> maxUb = maxUb_.Get<float>();
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
     LocalTensor<float> lossUb = lossUb_.Get<float>();
     LocalTensor<float> statsUb = chunkStatsUb_.Get<float>();
     LocalTensor<T1> residentUb = residentUb_.Get<T1>();
+    // 槽 10/11 借用 v4 路径未使用的 inputQueue_ 两个 24,576B buffer（不 EnQue/Free；与 v3.1 分支运行期互斥）
+    LocalTensor<T1> aux0 = inputQueue_.AllocTensor<T1>();
+    LocalTensor<T1> aux1 = inputQueue_.AllocTensor<T1>();
     auto sSlot = (__ubuf__ float*)cacheUb.GetPhyAddr() + cacheStart_ * ONE_BLOCK_NUM_B32;
     auto myExch = reinterpret_cast<__gm__ uint64_t*>(
-        workspaceGm_.GetPhyAddr(V4_EXCH_BASE_FLOATS + blockIdx_ * V4_EXCH_STRIDE_FLOATS));
+        workspaceGm_.GetPhyAddr(V41_EXCH_BASE_FLOATS + blockIdx_ * V41_EXCH_STRIDE_FLOATS));
     auto partExch = reinterpret_cast<__gm__ uint64_t*>(
-        workspaceGm_.GetPhyAddr(V4_EXCH_BASE_FLOATS + (blockIdx_ ^ 1) * V4_EXCH_STRIDE_FLOATS));
-    const int32_t rounds = V4Rounds();
+        workspaceGm_.GetPhyAddr(V41_EXCH_BASE_FLOATS + (blockIdx_ ^ 1) * V41_EXCH_STRIDE_FLOATS));
+    const int32_t rounds = V41Rounds();
     const int32_t rowBegin = (blockIdx_ >> 1) * rounds;
-    const int32_t elems = (blockIdx_ & 1) != 0 ? (c_ - (c_ >> 1)) : (c_ >> 1);
-    const int64_t halfOff = (blockIdx_ & 1) != 0 ? static_cast<int64_t>(c_ >> 1) : 0;
-    const int32_t chunkElems = V4ChunkElems();
-    const int32_t nChunks = (elems + chunkElems - 1) / chunkElems;
-    const int32_t tailChunk = nChunks - 1;
-    const int32_t tailGroup = nChunks / V4_FILL_GROUP;                          // 末 chunk 独占的事件组
-    const int32_t lastFixedGroup = tailChunk >= 1 ? (tailChunk - 1) / V4_FILL_GROUP : -1;
-    const int32_t rowNum = V4RowNum();
-    const int32_t lastRows = rowNum - rowBegin;
+    const int32_t lastRows = V41Rows() - rowBegin;
     const int32_t validRounds = lastRows <= 0 ? 0 : (lastRows < rounds ? lastRows : rounds);
-    const bool active = blockIdx_ < (realCoreNum_ & ~1); // M 为奇数时最后一个 block 全程空转但入全部栅栏
-    if (active && validRounds > 0) { // 冷启动：round 0 逐组填充 + 末 chunk 落交替槽（组内 MTE2 顺序完成语义覆盖）
-        for (int32_t g = 0; g <= lastFixedGroup; g++) {
-            const int32_t kEnd = (g + 1) * V4_FILL_GROUP < tailChunk ? (g + 1) * V4_FILL_GROUP : tailChunk;
-            V4FillRange(0, g * V4_FILL_GROUP, kEnd);
-            SetFlag<HardEvent::MTE2_V>(fillEvt_[g]);
-        }
-        V4FillChunk(0, tailChunk);
-        SetFlag<HardEvent::MTE2_V>(fillEvt_[tailGroup]);
+    if (validRounds <= 0) { // 无行 pair：进入任何填充/交换/轮询之前返回（不参与握手）
+        return;
+    }
+    const int32_t elems = (blockIdx_ & 1) != 0 ? (c_ - (c_ >> 1)) : (c_ >> 1);
+    const int32_t chunkElems = V41ChunkElems();
+    const int32_t nChunks = (elems + chunkElems - 1) / chunkElems;
+    const int32_t unitsPerRound = nChunks / V41_UNIT_CHUNKS;
+    const int32_t totalUnits = validRounds * unitsPerRound;
+    for (int32_t g = 0; g < V41_FILL_LAG_UNITS && g < totalUnits; g++) { // 冷启动：铺满 6 单元 = 12 chunk 环
+        V41FillUnit(g, residentUb, aux0, aux1);
     }
     int32_t lossIdx = 0;
     int32_t batchStart = 0;
-    for (int32_t t = 0; t < rounds; t++) {
-        const bool hasRow = active && (t < validRounds); // 空闲 block 跳过数据但不得跳过下面的 SyncAll
-        const int64_t rowBase = hasRow ? ((static_cast<int64_t>(rowBegin) + t) * c_ + halfOff) : 0;
-        if (hasRow) {
-            CleanMaxUb(maxUb); // 行运行 max 初值（合并写回本槽）
+    for (int32_t t = 0; t < validRounds; t++) {
+        CleanMaxUb(maxUb); // 行运行 max 初值（合并写回本槽）
+        {
+            __VEC_SCOPE__
             {
-                __VEC_SCOPE__
-                {
-                    RegTensor<float> initReg;
-                    MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
-                    AscendC::Reg::Duplicate(initReg, 0.0f);
-                    AscendC::Reg::StoreAlign(sSlot, initReg, pOne);
-                }
-            }
-            int32_t slots = 0;
-            for (int32_t k = 0; k < nChunks; k++) { // phase1：逐 chunk 等填充 + 折页统计（单元内 GetRowMax 1 次）
-                if (k == tailChunk) {
-                    WaitFlag<HardEvent::MTE2_V>(fillEvt_[tailGroup]);
-                } else if (k % V4_FILL_GROUP == 0) {
-                    WaitFlag<HardEvent::MTE2_V>(fillEvt_[k / V4_FILL_GROUP]);
-                }
-                LocalTensor<T1> xView = residentUb[V4SlotOf(t, k) * chunkElems];
-                ChunkFoldStats(xView, 0, V4ChunkLen(k), slots++);
-            }
-            MergeChunkStats(slots, maxUb); // 本半 (m,s)：M->maxUb_ lane0、S->cacheStart_ 槽 lane0
-            VToS();
-            const float mOwn = maxUb.GetValue(0);
-            const float sOwn = cacheUb.GetValue(cacheStart_ * ONE_BLOCK_NUM_B32);
-            union {
-                float f[2];
-                uint64_t u;
-            } pack;
-            pack.f[0] = mOwn;
-            pack.f[1] = sOwn;
-            AscendC::WriteGmBypassDCache<uint64_t>(myExch, pack.u); // no-cache 标量写 8B（槽距 64B）
-            DataSyncBarrier<MemDsbT::DDR>();
-        }
-        SyncAll<true>(); // 所有已启动 block 每轮恰好一次（空闲 block 不得跳过）
-        if (hasRow) {
-            union {
-                float f[2];
-                uint64_t u;
-            } part;
-            part.u = AscendC::ReadGmBypassDCache<uint64_t>(partExch); // no-cache 标量读伙伴 8B
-            statsUb.SetValue(V4_EXCH_SCRATCH, part.f[0]);
-            statsUb.SetValue(V4_EXCH_SCRATCH + 1, part.f[1]);
-            SToV();
-            V4MergeHalf(maxUb); // 整行 (M,S)：M=max、S=s0*exp(m0-M)+s1*exp(m1-M)
-            if ((blockIdx_ & 1) == (t & 1)) { // loss 拥有者（每行恰一次，两半核按轮次平衡）
-                ComputeLseEpilogue(lossIdx, maxUb);
-                lossIdx++;
-            }
-            if (t + 1 < validRounds) { // 末 chunk 跨轮填充：交替槽上一次写回已在上一轮栅栏前完成
-                V4FillChunk(t + 1, tailChunk);
-                SetFlag<HardEvent::MTE2_V>(fillEvt_[tailGroup]);
-            }
-            for (int32_t k = 0; k < nChunks; k++) { // phase2：原地输出 + 写回 + 跨轮分组填充
-                LocalTensor<T1> yView = residentUb[V4SlotOf(t, k) * chunkElems];
-                const int32_t len = V4ChunkLen(k);
-                ComputeLogProbChunk(yView, 0, len, 0, yView, maxUb); // (x-M)-logS，次序与 v3.1 一致
-                VToMte3();
-                DataCopyOut1(len, rowBase + static_cast<int64_t>(k) * chunkElems, yView);
-                if (k != tailChunk) {
-                    const bool groupEnd = (((k + 1) % V4_FILL_GROUP) == 0) || (k == tailChunk - 1);
-                    if (groupEnd) {
-                        const int32_t g = k / V4_FILL_GROUP;
-                        const event_t wbEvt = g == 0 ? streamReuseEvt_[0] : (g == 1 ? streamReuseEvt_[1] : v4WbEvt2_);
-                        SetFlag<HardEvent::MTE3_MTE2>(wbEvt);
-                        if (g >= 1 && t + 1 < validRounds) { // 上一组写回完成 -> 填下一轮该组（不阻塞当前组）
-                            const int32_t kPrevEnd = g * V4_FILL_GROUP < tailChunk ? g * V4_FILL_GROUP : tailChunk;
-                            WaitFlag<HardEvent::MTE3_MTE2>(g == 1 ? streamReuseEvt_[0] : streamReuseEvt_[1]);
-                            V4FillRange(t + 1, (g - 1) * V4_FILL_GROUP, kPrevEnd); // 组 g-1 的 chunk 区间（不得用 k 作上界）
-                            SetFlag<HardEvent::MTE2_V>(fillEvt_[g - 1]);
-                        }
-                    }
-                }
-            }
-            if (lastFixedGroup >= 0 && t + 1 < validRounds) { // 末固定组：末 chunk 写回后发出（距其写回已 1 chunk）
-                const event_t lastEvt = lastFixedGroup == 0 ? streamReuseEvt_[0] :
-                                        (lastFixedGroup == 1 ? streamReuseEvt_[1] : v4WbEvt2_);
-                WaitFlag<HardEvent::MTE3_MTE2>(lastEvt);
-                V4FillRange(t + 1, lastFixedGroup * V4_FILL_GROUP, tailChunk);
-                SetFlag<HardEvent::MTE2_V>(fillEvt_[lastFixedGroup]);
+                RegTensor<float> initReg;
+                MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+                AscendC::Reg::Duplicate(initReg, 0.0f);
+                AscendC::Reg::StoreAlign(sSlot, initReg, pOne);
             }
         }
-        if (hasRow && (((t + 1) % V4_LOSS_BATCH_ROUNDS == 0) || (t + 1 == validRounds))) { // loss 行批收尾
-            // 每核只 gather 自己拥有（(c&1)==(t&1)）的行：两半核都要收批，否则丢一半行（sum 实测 0.502x）
+        int32_t slots = 0;
+        for (int32_t u = 0; u < unitsPerRound; u++) { // phase1：逐 2-chunk 单元等填充 + 折页统计
+            V41StatsUnit(t, u, slots, residentUb, aux0, aux1);
+        }
+        MergeChunkStats(slots, maxUb); // 本半 (m,s)：M->maxUb_ lane0、S->cacheStart_ 槽 lane0
+        VToS();
+        const float mOwn = maxUb.GetValue(0);
+        const float sOwn = cacheUb.GetValue(cacheStart_ * ONE_BLOCK_NUM_B32);
+        V41Exchange(t, mOwn, sOwn, myExch, partExch, statsUb); // pair-local tagged 8B（无全局屏障）
+        SToV();
+        V41MergeHalf(maxUb); // 整行 (M,S)
+        if ((blockIdx_ & 1) == (t & 1)) { // loss 拥有者（每行恰一次，两半核按轮次平衡）
+            ComputeLseEpilogue(lossIdx, maxUb);
+            lossIdx++;
+        }
+        for (int32_t u = 0; u < unitsPerRound; u++) { // phase2：原地输出 + 写回 + 按 5 单元 lag 填下一环
+            V41OutUnit(t, u, maxUb, residentUb, aux0, aux1);
+            const int32_t nf = t * unitsPerRound + u + V41_FILL_LAG_UNITS;
+            if (nf < totalUnits) {
+                V41FillUnit(nf, residentUb, aux0, aux1);
+            }
+        }
+        if (((t + 1) % V41_LOSS_BATCH_ROUNDS == 0) || (t + 1 == validRounds)) { // loss 行批收尾
+            // 两半核各收自己拥有（(blockIdx&1)==(t&1)）的行：不按拥有者奇偶过滤（否则丢一半行）
             const int32_t bEnd = t + 1;
             const int32_t bRounds = bEnd - batchStart;
             const int32_t firstOwnedPos = ((blockIdx_ & 1) ^ (batchStart & 1)) & 1;
@@ -1855,7 +1931,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
                 DataCopyTarget(bRounds, firstRow, targetUb); // 批内 target 连续（行号连续）
                 targetInQueue_.EnQue<T2>(targetUb);
                 targetUb = targetInQueue_.DeQue<T2>();
-                GatherLossV4(nOwned, firstOwnedPos, firstRow + firstOwnedPos, targetUb);
+                GatherLossV41(nOwned, firstOwnedPos, firstRow + firstOwnedPos, targetUb);
                 ComputeMul(nOwned, targetUb, lossUb);
                 ComputeReduceN(lossUb, nOwned);
                 targetInQueue_.FreeTensor(targetUb);
@@ -1864,9 +1940,10 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
             lossIdx = 0;
         }
     }
-    if (active && validRounds > 0) { // 排空最后一轮已 Set 未 Wait 的写回组事件：Set/Wait 精确配对（组数<=3）
-        for (int32_t g = 0; g <= lastFixedGroup; g++) {
-            WaitFlag<HardEvent::MTE3_MTE2>(g == 0 ? streamReuseEvt_[0] : (g == 1 ? streamReuseEvt_[1] : v4WbEvt2_));
+    { // 排空：总 Set = totalUnits；填充路径已精确 Wait totalUnits-6 次，末 6 单元的事件在此配对
+        const int32_t drain = totalUnits < V41_EVT_LAG_UNITS ? totalUnits : V41_EVT_LAG_UNITS;
+        for (int32_t e = 0; e < drain; e++) {
+            WaitFlag<HardEvent::MTE3_MTE2>(wbEvt_[(totalUnits - drain + e) % V41_EVT_LAG_UNITS]);
         }
     }
     { // 交换读为 no-cache 标量 load：与后续 MTE3（DataCopyWorkspace）配对，避免旁路读写与收尾写交叉
@@ -2249,8 +2326,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     int32_t rowLoopNum = nLoopNum_;
     if constexpr (labelS == 0) {
         if constexpr (reduction != 0) {
-            if (V4Eligible()) { // v4：行跨核切分（2 核/行、半行整驻留）；谓词不满足走下方 v3.1 逐行路径
-                RunHalfRowV4();
+            if (V41Eligible()) { // v4.1：行跨核切分（2 核/行、半行整驻留 12 槽环、pair-local tagged 8B）
+                RunHalfRowV41();
                 rowLoopNum = 0;
             }
         }
