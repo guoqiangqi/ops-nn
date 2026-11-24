@@ -530,14 +530,6 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     uint64_t baseMNBufferLimit = runInfo.usedCoreNum == compileInfo.aicNum ?
                                      compileInfo.l0CSize :
                                      std::min(compileInfo.l0CSize, compileInfo.ubSize * GetAivToAicRatio(compileInfo));
-    if (args.ubScratchBytesPerColumn != 0UL) {
-        // A full accumulator tile and the epilogue scratch rows share the same UB.
-        const uint64_t maxTileN = std::min(ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16),
-                                           baseMNBufferLimit / DATA_SIZE_FP32 / BASIC_BLOCK_SIZE_16);
-        const uint64_t scratchBytes = maxTileN * args.ubScratchBytesPerColumn;
-        baseMNBufferLimit = std::min(baseMNBufferLimit,
-                                     compileInfo.ubSize - std::min(scratchBytes, compileInfo.ubSize));
-    }
 
     uint64_t batchNum = IsMatMulTiling(args, compileInfo.npuArch) ? 1UL : args.batchInfo->batchA;
     double l2CacheUsage = std::max(
