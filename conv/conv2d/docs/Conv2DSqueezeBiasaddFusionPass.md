@@ -35,6 +35,9 @@ Atlas A2系列产品
 Atlas A3系列产品
 <!-- end id5 -->
 
+<!-- npu="960" id8 -->
+Ascend 960PR&960DT系列产品
+<!-- end id8 -->
 <!-- npu="950" id7 -->
 Ascend 950PR&950DT系列产品
 <!-- end id7 -->

@@ -57,6 +57,9 @@ Atlas training products
 Atlas A2 products
 <!-- end id4 -->
 
+<!-- npu="960" id6 -->
+Ascend 960PR&960DT products
+<!-- end id6 -->
 <!-- npu="950" id5 -->
 Ascend 950PR&950DT products
 <!-- end id5 -->

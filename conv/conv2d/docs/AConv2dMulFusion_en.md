@@ -15,8 +15,11 @@ This fusion fuses Conv2d+Mul or Conv3d+Mul into one fused operator Conv.
 - When the Conv node is Conv2d:
     - The convolution output format supports only NCHW or NHWC.
     - The shape of the scale input must be 1D, and the dimension value must be 1 (scalar) or equal to the number C of convolution output channels.
-    <!-- npu="950" id8 -->
+    <!-- npu="950,960" id8 -->
     - When the output is in NCHW format, channel-wise scale (dimension value equal to C) is not supported. This constraint applies to the following product models:
+        <!-- npu="960" id9 -->
+        - Ascend 960PR&960DT products
+        <!-- end id9 -->
         <!-- npu="950" id6 -->
         - Ascend 950PR&950DT products
         <!-- end id6 -->
@@ -49,6 +52,9 @@ Atlas A2 products
 Atlas A3 products
 <!-- end id5 -->
 
+<!-- npu="960" id10 -->
+Ascend 960PR&960DT products
+<!-- end id10 -->
 <!-- npu="950" id7 -->
 Ascend 950PR&950DT products
 <!-- end id7 -->
