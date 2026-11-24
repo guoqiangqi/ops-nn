@@ -496,17 +496,15 @@ protected:
         tilingData.sliceM = sliceInfo.sliceM;
         tilingData.srcNdStride = sliceInfo.srcNdStride;
         tilingData.rowStride = sliceInfo.rowStride;
-        // 内轴 sliceK（与 M 轴 slice 完全独立）：A/B 视图最后一维被切片 → 下发 K 行距 k_stored
+        // 内轴 sliceK（与 M 轴 slice 完全独立）：A/B 视图最后一维均被切片 → 下发 K 行距 k_stored
         {
             uint64_t aRowStrideK = 1UL;
             uint64_t bRowStrideK = 1UL;
             const bool aSliceK = IsKSliceView(context_, 0UL, aRowStrideK);
             const bool bSliceK = IsKSliceView(context_, 1UL, bRowStrideK);
-            if (aSliceK || bSliceK) {
-                const uint64_t rowStrideK = aSliceK ? aRowStrideK : bRowStrideK;
-                if ((!aSliceK || !bSliceK || aRowStrideK == bRowStrideK) && rowStrideK > 1UL) {
-                    tilingData.rowStride = static_cast<uint32_t>(rowStrideK);
-                }
+            // 同 IterBatch：两侧必须均为 K slice 且行距一致才使能（kernel 共享单一 rowStride）
+            if (aSliceK && bSliceK && aRowStrideK == bRowStrideK && aRowStrideK > 1UL) {
+                tilingData.rowStride = static_cast<uint32_t>(aRowStrideK);
             }
         }
         tilingData.innerBatch = runInfo_.innerBatch;
@@ -532,17 +530,15 @@ protected:
         iterbatchTilingBasicData.needNdDma = runInfo_.needNdDma;
         iterbatchTilingBasicData.l2CacheDisable = SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue,
                                                                     args_.nValue);
-        // 内轴 sliceK：A/B 视图最后一维被切片（行内连续 sliceK、行距=存储行距）→ 下发 rowStride
+        // 内轴 sliceK：A/B 视图最后一维均被切片（行内连续 sliceK、行距=存储行距）→ 下发 rowStride
         uint64_t aRowStride = 1UL;
         uint64_t bRowStride = 1UL;
         const bool aSlice = IsKSliceView(context_, 0UL, aRowStride);
         const bool bSlice = IsKSliceView(context_, 1UL, bRowStride);
-        if (aSlice || bSlice) {
-            // kernel 当前共享单一 rowStride：A/B 行距需一致，不一致则回退非 slice
-            const uint64_t rowStride = aSlice ? aRowStride : bRowStride;
-            if ((!aSlice || !bSlice || aRowStride == bRowStride) && rowStride > 1UL) {
-                iterbatchTilingBasicData.rowStride = static_cast<uint32_t>(rowStride);
-            }
+        // kernel 共享单一 rowStride（同时用于 A/B 搬入）：必须两侧均为 K slice 且行距一致才使能，
+        // 否则回退非 slice（避免单边 slice 时把一侧行距套到另一连续张量上导致错位/OOB）。
+        if (aSlice && bSlice && aRowStride == bRowStride && aRowStride > 1UL) {
+            iterbatchTilingBasicData.rowStride = static_cast<uint32_t>(aRowStride);
         }
         return ge::GRAPH_SUCCESS;
     };
