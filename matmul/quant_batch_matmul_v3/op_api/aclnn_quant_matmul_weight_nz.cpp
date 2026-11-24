@@ -69,8 +69,20 @@ static op::Shape GetWeightNzShape(const aclTensor* input, bool transpose, bool i
     return weightNzShape;
 }
 
-static bool CheckWeightNzStorageShape(const op::Shape& nzShape, const op::Shape& storageShape)
+static bool CheckWeightNzStorageShape(const op::Shape& nzShape, const op::Shape& storageShape, bool comparePerDim)
 {
+    if (comparePerDim) {
+        // HIF4 NZ must match C0=64, penultimate=16 and the N1/K1 block counts exactly.
+        if (nzShape.GetDimNum() != storageShape.GetDimNum()) {
+            return false;
+        }
+        for (size_t i = 0; i < nzShape.GetDimNum(); ++i) {
+            if (nzShape.GetDim(i) != storageShape.GetDim(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
     uint64_t nzDimMultiply = 1;
     uint64_t nzDimNum = nzShape.GetDimNum();
     for (uint64_t i = 0; i < nzDimNum; i++) {
@@ -84,6 +96,27 @@ static bool CheckWeightNzStorageShape(const op::Shape& nzShape, const op::Shape&
     }
 
     return nzDimMultiply == storageDimMultiply;
+}
+
+static bool CheckHif4WeightNzView(const aclTensor* x2)
+{
+    if (x2->GetDataType() != Ops::NN::DT_HIFLOAT4) {
+        return true;
+    }
+    if (x2->GetViewOffset() != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "When the format of x2 is FRACTAL_NZ and the dtype of x2 is HIFLOAT4, the view offset of x2 must be "
+                "0, but is %ld.",
+                x2->GetViewOffset());
+        return false;
+    }
+    if (!quant_matmul_v4::IsWeightNzViewStridesContiguous(x2->GetViewShape(), x2->GetViewStrides())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "When the format of x2 is FRACTAL_NZ and the dtype of x2 is HIFLOAT4, the view strides of x2 must be "
+                "contiguous.");
+        return false;
+    }
+    return true;
 }
 
 static const aclTensor* SetTensorToNZFormat(const aclTensor* input, op::Shape& shape, aclOpExecutor* executor)
@@ -311,6 +344,11 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor* x1, const 
     auto ret = quant_matmul_v4::internal::CheckWeightNzParamsDAV3510(x1, x2, x1Scale, x2Scale, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    // HIF4 NZ view metadata must be validated before the transpose normalisation swaps the view shape.
+    if (!CheckHif4WeightNzView(x2)) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // 修改传入tensor的format和shape
     ret = preProcessTensor(x1, x2, x1Scale, x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -320,7 +358,7 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor* x1, const 
     }
 
     op::Shape weightNzShape = GetWeightNzShape(x2, transposeX2, isA8W4Float(x1, x2));
-    if (!CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
+    if (!CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape(), x2->GetDataType() == Ops::NN::DT_HIFLOAT4)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "x2'format only support NZ, but now x2's format is not NZ(Ascend affinity format). \
 aclnnCalculateMatmulWeightSizeV2 and aclnnTransMatmulWeight can be used to convert the input format from ND to Ascend \

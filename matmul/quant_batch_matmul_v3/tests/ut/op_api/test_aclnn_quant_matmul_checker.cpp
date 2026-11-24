@@ -175,6 +175,33 @@ TEST(QuantMatmulCheckerScaleNz, RejectsWrongPaddingOffsetAndNonContiguousScaleVi
     EXPECT_EQ(CheckScaleNzMetadata({16, 2, 16, 2}, {768, 3, 1}, 0), ACLNN_ERR_PARAM_INVALID);
 }
 
+aclnnStatus CheckMxWeightNzStorage(const std::vector<int64_t>& storage, const std::vector<int64_t>& strides = {},
+                                   int64_t offset = 0)
+{
+    auto x1 = ::TensorDesc({16, 128}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND).ToAclType();
+    auto x2 = ::TensorDesc({128, 256}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_FRACTAL_NZ, strides, offset, storage).ToAclType();
+    auto x1Scale = ::TensorDesc({16, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND).ToAclType();
+    auto x2Scale = ::TensorDesc({2, 256, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND).ToAclType();
+    auto out = ::TensorDesc({16, 256}, ACL_BF16, ACL_FORMAT_ND).ToAclType();
+    const int64_t groupSize = (1LL << 32) | (1LL << 16) | 32;
+    const int64_t interfaceType = 5;
+    const TupleQuant quant{x1Scale.get(), x2Scale.get(), nullptr,   nullptr,      nullptr,
+                           nullptr,       nullptr,       groupSize, interfaceType};
+    op::QuantMatmulCheckerForUT checker({x1.get(), x2.get()}, quant, {false, false}, out.get(), true,
+                                        "QuantMatmulCheckerWeightNz");
+    checker.Init();
+    return checker.CheckParams();
+}
+
+TEST(QuantMatmulCheckerWeightNz, MxValidatesStorageShapePerDim)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    EXPECT_EQ(CheckMxWeightNzStorage({8, 8, 16, 32}), ACLNN_SUCCESS);
+    EXPECT_EQ(CheckMxWeightNzStorage({8, 8, 8, 64}), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(CheckMxWeightNzStorage({8, 8, 16, 32}, {512, 2}, 0), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(CheckMxWeightNzStorage({8, 8, 16, 32}, {}, 1), ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_P(QuantMatmulCheckerTest, ValidatesMetadataAndGroupInference)
 {
     const auto& param = GetParam();

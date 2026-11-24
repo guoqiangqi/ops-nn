@@ -140,6 +140,14 @@ static inline bool isMx(const aclTensor* scale)
     return scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
+static inline bool isHif4(const aclTensor* scale)
+{
+    if (scale == nullptr) {
+        return false;
+    }
+    return scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE;
+}
+
 static inline bool isA8W4Msd(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
                              const aclTensor* pertokenScale)
 {
@@ -232,6 +240,63 @@ static inline bool IsScaleNzFormat(const aclTensor* tensor)
     const auto format = tensor->GetStorageFormat();
     const auto primaryFormat = static_cast<op::Format>(ge::GetPrimaryFormat(format));
     return primaryFormat == op::Format::FORMAT_FRACTAL_NZ || primaryFormat == op::Format::FORMAT_FRACTAL_NZ_C0_2;
+}
+
+// The logical view of a packed NZ weight is either row-major or a transposed (column-major)
+// contiguous view; reshape normalisation can also leave the strides of the swapped shape,
+// so the transposed layout of the swapped view is accepted as well.
+static inline bool IsWeightNzViewStridesContiguous(const op::Shape& shape, const op::Strides& strides)
+{
+    const auto dimNum = static_cast<int64_t>(shape.GetDimNum());
+    if (dimNum < 2) {
+        return false;
+    }
+    int64_t rowStride = 1;
+    bool rowMajor = true;
+    for (int64_t i = dimNum - 1; i >= 0; --i) {
+        const int64_t dim = shape.GetDim(i);
+        if (dim <= 0 || rowStride > INT64_MAX / dim || strides[i] != rowStride) {
+            rowMajor = false;
+            break;
+        }
+        rowStride *= dim;
+    }
+    if (rowMajor) {
+        return true;
+    }
+    auto isTransposedMajor = [&strides, dimNum](const op::Shape& candidate) {
+        if (candidate.GetDim(dimNum - 2) <= 0 || candidate.GetDim(dimNum - 1) <= 0 || strides[dimNum - 2] != 1 ||
+            strides[dimNum - 1] != candidate.GetDim(dimNum - 2)) {
+            return false;
+        }
+        int64_t stride = candidate.GetDim(dimNum - 1);
+        if (stride > INT64_MAX / candidate.GetDim(dimNum - 2)) {
+            return false;
+        }
+        stride *= candidate.GetDim(dimNum - 2);
+        for (int64_t i = dimNum - 3; i >= 0; --i) {
+            const int64_t dim = candidate.GetDim(i);
+            if (dim <= 0 || stride > INT64_MAX / dim || strides[i] != stride) {
+                return false;
+            }
+            stride *= dim;
+        }
+        return true;
+    };
+    if (isTransposedMajor(shape)) {
+        return true;
+    }
+    op::Shape swappedShape;
+    for (int64_t i = 0; i < dimNum; ++i) {
+        if (i == dimNum - 2) {
+            swappedShape.AppendDim(shape.GetDim(dimNum - 1));
+        } else if (i == dimNum - 1) {
+            swappedShape.AppendDim(shape.GetDim(dimNum - 2));
+        } else {
+            swappedShape.AppendDim(shape.GetDim(i));
+        }
+    }
+    return isTransposedMajor(swappedShape);
 }
 
 namespace internal {
