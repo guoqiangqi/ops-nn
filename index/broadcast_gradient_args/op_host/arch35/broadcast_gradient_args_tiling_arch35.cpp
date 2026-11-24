@@ -42,13 +42,20 @@ public:
                         return ge::GRAPH_FAILED);
             coreNum_ = compileInfoPtr->coreNum;
             ubSize_ = compileInfoPtr->ubSize;
+            vRegSize_ = compileInfoPtr->vRegSize;
         } else {
             auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
             coreNum_ = ascendcPlatform.GetCoreNumAiv();
             uint64_t ubSize = 0;
             ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
             ubSize_ = ubSize;
+            vRegSize_ = Ops::Base::GetVRegSize(context_);
         }
+        // 无 PlatformInfo 的回退路径依赖 tiling parse 阶段保存的 vRegSize；opbase 的 GetVRegSize 在
+        // PlatformInfo 缺失时返回 0，若未校验会让 FloorAlign(ubFactor, 0) 把 ubMaxRank 置 0、
+        // PERF 路径整体退化为 SCALAR
+        OP_CHECK_IF(vRegSize_ <= 0, OP_LOGE(context_->GetNodeName(), "vRegSize must be greater than 0."),
+                    return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -91,7 +98,11 @@ public:
         int64_t dtypeBytes = (x1Dtype == ge::DT_INT64) ? SIZE_INT64 : SIZE_INT32;
         int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
         int64_t ubFactor = (ubSize_ - UB_RESERVED_BYTE - FLAG_NODE_NUM * blockSize) / (IN_OUT_NODE_NUM * dtypeBytes);
-        int64_t ubMaxRank = Ops::Base::FloorAlign(ubFactor, 2 * (blockSize / SIZE_INT32));
+        // PERF kernel 以无掩码整宽 LoadAlign 按 VL 读取 x1/x2 子缓冲区，子缓冲区按 ubMaxRank 元素布置；
+        // ubMaxRank 必须按 VL（vRegSize/dtypeBytes）对齐，否则 maxRank 落在最后一个不完整 VL 段时，
+        // 满宽加载会越过子缓冲区末端至多 VL-1 个元素（邻接缓冲区越界读）。
+        // vRegSize_ 取自 PlatformInfo 或 tiling parse 保存的 CompileInfo，与 ubSize_ 同一路径
+        int64_t ubMaxRank = Ops::Base::FloorAlign(ubFactor, vRegSize_ / dtypeBytes);
         tiling_data_.set_x1Len(x1Len);
         tiling_data_.set_x2Len(x2Len);
         tiling_data_.set_maxRank(maxRank);
@@ -119,6 +130,7 @@ private:
     BroadcastGradientArgsTilingData tiling_data_;
     int64_t ubSize_ = 0;
     int64_t coreNum_ = 0;
+    int64_t vRegSize_ = 0;
 };
 
 // ########################################################################
@@ -156,7 +168,13 @@ ge::graphStatus TilingPrepare4BroadcastGradientArgs(gert::TilingParseContext* co
     compileInfo->ubSize = ubSize;
     OP_CHECK_IF(compileInfo->ubSize <= 0, OP_LOGE(context->GetNodeName(), "ubSize must be greater than 0."),
                 return ge::GRAPH_FAILED);
-    OP_LOGD(context->GetNodeName(), "coreNum: %ld, ubSize: %ld", compileInfo->coreNum, compileInfo->ubSize);
+    // 向量宽度与 ubSize 一并在 parse 阶段保存：运行期 TilingContext 缺少 PlatformInfo 时，
+    // Init 的 CompileInfo 回退路径仍能取得有效 vRegSize（opbase 的 GetVRegSize 此时返回 0）
+    compileInfo->vRegSize = Ops::Base::GetVRegSize(context);
+    OP_CHECK_IF(compileInfo->vRegSize <= 0, OP_LOGE(context->GetNodeName(), "vRegSize must be greater than 0."),
+                return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "coreNum: %ld, ubSize: %ld, vRegSize: %ld", compileInfo->coreNum,
+            compileInfo->ubSize, compileInfo->vRegSize);
     OP_LOGD(context->GetNodeName(), "TilingPrepare4BroadcastGradientArgs success.");
     return ge::GRAPH_SUCCESS;
 }
