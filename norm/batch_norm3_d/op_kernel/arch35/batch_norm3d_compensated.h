@@ -268,6 +268,11 @@ private:
         const uint32_t stride = stride_;
         const uint32_t width = channels_;
         const bool last = channelTiled_;
+        // Offsets are resolved outside __VEC_SCOPE__: keeping these conditional
+        // expressions inside the vector function trips a bisheng 9.2.0-beta.2
+        // backend bug (stack corruption in SelectionDAG::LegalizeTypes).
+        const int32_t hiSlot = stage == 0 ? 4 : (stage == 2 ? 2 : 0);
+        const int32_t loSlot = stage == 2 ? 3 : 1;
         __VEC_SCOPE__
         {
             auto full = CreateMask<float, MaskPattern::ALL>();
@@ -282,8 +287,8 @@ private:
             RegTensor<float> hi, lo, x, xl, tmp, th, tl, zero, down, meanHi, meanLo, rstdHi, rstdLo, gamma, beta,
                 reference;
             Duplicate(zero, 0.0f, full);
-            LoadAlign(hi, s + (stage == 0 ? 4 : stage == 2 ? 2 : 0) * WIDTH);
-            LoadAlign(lo, s + (stage == 2 ? 3 : 1) * WIDTH);
+            LoadAlign(hi, s + hiSlot * WIDTH);
+            LoadAlign(lo, s + loSlot * WIDTH);
             LoadAlign(down, s + 5 * WIDTH);
             LoadAlign(meanHi, s);
             LoadAlign(meanLo, s + WIDTH);
@@ -340,9 +345,9 @@ private:
                 }
             }
             if (stage < 3) {
-                StoreAlign(s + (stage == 0 ? 4 : stage == 2 ? 2 : 0) * WIDTH, hi, full);
+                StoreAlign(s + hiSlot * WIDTH, hi, full);
                 if (stage > 0) {
-                    StoreAlign(s + (stage == 2 ? 3 : 1) * WIDTH, lo, full);
+                    StoreAlign(s + loSlot * WIDTH, lo, full);
                 }
             }
         }
@@ -390,13 +395,17 @@ private:
         const float inverse = data_->invCount;
         const float inverseLow = data_->invCountLow;
         const float epsilon = data_->epsilon;
+        // Same reason as ComputeTile: resolve the slot offsets outside the
+        // vector function to avoid the bisheng 9.2.0-beta.2 backend crash.
+        const int32_t hiSlot = stage == 0 ? 4 : (stage == 2 ? 2 : 0);
+        const int32_t loSlot = stage == 2 ? 3 : 1;
         __VEC_SCOPE__
         {
             auto mask = CreateMask<float, MaskPattern::ALL>();
             RegTensor<float> hi, lo, rh, rl, zero, temp, down, up;
             Duplicate(zero, 0.0f, mask);
-            LoadAlign(hi, s + (stage == 0 ? 4 : stage == 2 ? 2 : 0) * WIDTH);
-            LoadAlign(lo, s + (stage == 2 ? 3 : 1) * WIDTH);
+            LoadAlign(hi, s + hiSlot * WIDTH);
+            LoadAlign(lo, s + loSlot * WIDTH);
             ReduceRows(hi, lo, period, stage == 0);
             if (stage == 0) {
                 MaskReg large;
