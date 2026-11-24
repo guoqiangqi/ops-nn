@@ -41,6 +41,21 @@ aclnnStatus InplaceCrossEntropySumExpAndIndexLogitCommonProcess(
     CHECK_COND(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR, "workspaceSize is nullptr.");
     CHECK_COND(executor != nullptr, ACLNN_ERR_PARAM_NULLPTR, "executor is nullptr.");
 
+    // 四个输出必须与 target 同 shape：出参声明得比 target 小会放行，kernel 仍按 target 元素数
+    // 写回 → 越界写显存。校验放在 aclnn 层，返回参数错误 161002（tiling 拒绝只能映射成 561000）。
+    const aclTensor* checkedOutputs[] = {predictedLogits, sumExpLogits, targetOffset, targetMask};
+    const char* checkedOutputNames[] = {"predictedLogits", "sumExpLogits", "targetOffset", "targetMask"};
+    const auto& targetViewShape = target->GetViewShape();
+    for (size_t i = 0; i < sizeof(checkedOutputs) / sizeof(checkedOutputs[0]); ++i) {
+        const auto& outViewShape = checkedOutputs[i]->GetViewShape();
+        bool sameAsTarget = (outViewShape.GetDimNum() == targetViewShape.GetDimNum());
+        for (size_t d = 0; sameAsTarget && d < outViewShape.GetDimNum(); ++d) {
+            sameAsTarget = (outViewShape.GetDim(d) == targetViewShape.GetDim(d));
+        }
+        CHECK_COND(sameAsTarget, ACLNN_ERR_PARAM_INVALID, "%s shape must equal target shape (output shape mismatch).",
+                   checkedOutputNames[i]);
+    }
+
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
