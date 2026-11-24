@@ -44,6 +44,15 @@ struct ConvolutionBackwardParams {
     const int8_t cubeMathType;
 };
 
+// transposed场景outputPadding按dimIdx(NCHW位置)取值。空间维布局(2D为2元素/3D为3元素)取dimIdx-2；
+// 2D场景4元素为[N,C,H,W]全维布局(与Conv2DTranspose/legacy BackpropFilter等def声明一致，N/C须为0)，
+// H/W按NCHW位置[dimIdx]取。checker形状校验与属性转换层共用本取值，保证两层索引一致。
+inline int64_t GetTransposedOutputPadding(const aclIntArray* outputPadding, int64_t dimIdx)
+{
+    const int64_t padIdx = (outputPadding->Size() == static_cast<uint64_t>(CONV2DINPUTDIM)) ? dimIdx : dimIdx - 2;
+    return (*outputPadding)[padIdx];
+}
+
 // Check if need to swap D and H dimensions for Conv3D backward
 bool NeedSwapDHForConv3DBackward(const ConvolutionBackwardInputTensor& inputTensor,
                                  const ConvolutionBackwardParams& params);
