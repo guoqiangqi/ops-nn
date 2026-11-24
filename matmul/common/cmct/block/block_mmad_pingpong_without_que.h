@@ -627,11 +627,51 @@ public:
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
     }
 
+    // dav9201/dav9202 pair one AIV per AIC: a single full-tile fixpipe feeds the only AIV's UB.
+    // Strides/quantPre mirror the dual-AIV variants so the epilogue UB layout stays unchanged.
+    __aicore__ inline void DoubleCopyOutSingleFixpipe(const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset,
+                                                      uint64_t baseM, uint64_t baseN)
+    {
+        AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
+        fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
+        fixpipeParams.mSize = baseM;
+        bool need16Align = false;
+        if constexpr (DispatchPolicy::enableGelu) {
+            need16Align = true;
+        } else if constexpr (DispatchPolicy::enableHighPrecision &&
+                             (DispatchPolicy::enableAdd || DispatchPolicy::enableMul)) {
+            need16Align = ((baseN & 0xF) > 0 && (baseN & 0xF) <= N_TAIL_ALIGN_THRESHOLD);
+        }
+        fixpipeParams.dstStride = need16Align ? Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>()) :
+                                                fixpipeParams.nSize;
+        fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
+        if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
+            fixpipeParams.quantPre = QuantMode_t::F322BF16;
+        } else if constexpr (AscendC::IsSameType<C_T, half>::value) {
+            fixpipeParams.quantPre = QuantMode_t::F322F16;
+        } else if constexpr (AscendC::IsSameType<C_T, float>::value) {
+            fixpipeParams.quantPre = QuantMode_t::NoQuant;
+        }
+        fixpipeParams.dualDstCtl = 0;
+        fixpipeParams.subBlockId = 0;
+        fixpipeParams.unitFlag = 0;
+        fixpipeParams.params.ndNum = 1;
+        fixpipeParams.params.srcNdStride = 1;
+        fixpipeParams.params.dstNdStride = 1;
+        AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
+    }
+
     // Fixpipe: copy L0C to UB of two aiv
     // 非随路quantPre走DUAL_DST_SPLIT_M单指令(性能优), 需要Quant走两条Fixpipe兼容
     __aicore__ inline void DoubleCopyOut(const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset, uint64_t baseM,
                                          uint64_t baseN)
     {
+        if (AscendC::GetTaskRation() == 1) {
+            DoubleCopyOutSingleFixpipe(dstLocal, l0cOffset, baseM, baseN);
+            return;
+        }
         if constexpr (AscendC::IsSameType<C_T, float>::value) {
             // splitM不支持quantPre
             DoubleCopyOutDualSplitM(dstLocal, l0cOffset, baseM, baseN);
