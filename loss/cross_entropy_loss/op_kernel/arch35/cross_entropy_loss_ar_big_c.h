@@ -1571,11 +1571,13 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     residentIssuedBlocks_ += n;
 }
 
-// labelS==0 chunk 统计（寄存器折页，单 __VEC_SCOPE__/chunk）：先归约出 chunk 内 m_k（满 VReg 段 + 尾段掩码
-// max 并用 MERGING 合入），再第二遍对满 VReg 段以双累加器折页 Σexp(x−m_k) 并树形合并，只把 (m_k,s_k) 两个
-// fp32 写入 chunkStats 槽（m[slot] / s[MAX_STAT_CHUNKS+slot]，非 32B 对齐故用 vstu 单元素 Store）。
-// 不足 VF_LEN_B32 的尾段不经折页：m_k 已覆盖尾段，尾段 Σexp 转经已验证的 ComputeSubExpTail+ReduceSum 路径
-//（round3 掩码尾段教训），结果与折页和相加后写槽。
+// labelS==0 chunk 统计（寄存器折页）：先归约出 chunk 内 m_k（满 VReg 段 + 尾段掩码 max 并用 MERGING 合入），
+// 再第二遍对满 VReg 段以双累加器折页 Σexp(x−m_k) 并树形合并，只把 (m_k,s_k) 两个 fp32 写入 chunkStats 槽
+// （m[slot] / s[MAX_STAT_CHUNKS+slot]，非 32B 对齐故用 vstu 单元素 Store）。两个 VEC 段之间的 m_k 经 32B
+// 对齐 scratch 传递：dav_3510 上同一 __VEC_SCOPE__ 内的 Store->Load 不保证读到刚写值（实测取到旧值），
+// 故 m_k 广播读取必须跨段（与 GetRowMax/ComputeSubExpTail 已验证的跨段 maxUb 传递同型）。
+// 不足 VF_LEN_B32 的尾段不经折页：m_k 已覆盖尾段，尾段 Σexp 转经已验证的 ComputeSubExpTail+ReduceSum
+// 路径（round3 掩码尾段教训），结果与折页和相加后写槽。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ChunkFoldStats(
     LocalTensor<T1>& xUb, int32_t off, int32_t elems, int32_t slot)
@@ -1589,9 +1591,10 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     const int32_t tail = elems - nFull * VF_LEN_B32;
     const bool hasTail = tail > 0;
     uint32_t tailCount = static_cast<uint32_t>(tail);
+    // 段 1：chunk 最大值 m_k（满 VReg 段 + 尾段掩码 max），落 32B 对齐 scratch 与统计槽
     __VEC_SCOPE__
     {
-        RegTensor<float> vMax, maxTail, srcRegFp32, mReg, mBrc, subReg, expReg, acc0, acc1, sumReg;
+        RegTensor<float> vMax, maxTail, srcRegFp32, mReg;
         RegTensor<T1> srcRegT1;
         MaskReg pAll = Reg::CreateMask<float, MaskPattern::ALL>();
         MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
@@ -1619,9 +1622,17 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
             AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vMax, maxTail, pTail);
         }
         AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(mReg, vMax, pAll);
-        AscendC::Reg::StoreAlign(tmpAddr, mReg, pOne); // m_k 落 32B 对齐 scratch（尾段路径与广播同源）
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mBrc, tmpAddr);
+        AscendC::Reg::StoreAlign(tmpAddr, mReg, pOne);
         AscendC::Reg::Store(statsAddr + slot, mReg, 1);
+    }
+    // 段 2：满 VReg 段双累加器折页 Σexp(x−m_k) + 树形合并，s_fold 落 scratch 与统计槽
+    __VEC_SCOPE__
+    {
+        RegTensor<float> mBrc, srcRegFp32, subReg, expReg, acc0, acc1, sumReg, sFold;
+        RegTensor<T1> srcRegT1;
+        MaskReg pAll = Reg::CreateMask<float, MaskPattern::ALL>();
+        MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mBrc, tmpAddr);
         AscendC::Reg::Duplicate(acc0, 0.0f);
         AscendC::Reg::Duplicate(acc1, 0.0f);
         for (uint16_t t = 0; t < (uint16_t)nFull; ++t) {
@@ -1641,10 +1652,10 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
             }
         }
         AscendC::Reg::Add(sumReg, acc0, acc1, pAll); // 双累加器树形合并
-        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(srcRegFp32, sumReg, pAll);
-        AscendC::Reg::StoreAlign(tmpAddr + ONE_BLOCK_NUM_B32, srcRegFp32, pOne); // s_fold 落 32B 对齐 scratch
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sFold, sumReg, pAll);
+        AscendC::Reg::StoreAlign(tmpAddr + ONE_BLOCK_NUM_B32, sFold, pOne);
         if (!hasTail) {
-            AscendC::Reg::Store(statsAddr + MAX_STAT_CHUNKS + slot, srcRegFp32, 1);
+            AscendC::Reg::Store(statsAddr + MAX_STAT_CHUNKS + slot, sFold, 1);
         }
     }
     if (hasTail) { // 尾段 [nFull*VF_LEN_B32, elems)：已验证路径求 Σexp(x−m_k)，与折页和相加后写槽
@@ -1656,13 +1667,15 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         ComputeSubExpTail<T1>(tailView, maxView, expView, tail, alignTail);
         uint32_t srcShape[2] = {1, static_cast<uint32_t>(alignTail)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(tailSumView, expView, srcShape, false);
+        const uint32_t tailSumAddr = 11 * ONE_BLOCK_NUM_B32;
         __VEC_SCOPE__
         {
             RegTensor<float> sFoldReg, sTailReg, sOutReg;
             MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sFoldReg, tmpAddr + ONE_BLOCK_NUM_B32);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sFoldReg,
+                                                                                 tmpAddr + ONE_BLOCK_NUM_B32);
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sTailReg,
-                                                                                 tmpAddr + 11 * ONE_BLOCK_NUM_B32);
+                                                                                 tmpAddr + tailSumAddr);
             AscendC::Reg::Add(sOutReg, sFoldReg, sTailReg, pOne);
             AscendC::Reg::Store(statsAddr + MAX_STAT_CHUNKS + slot, sOutReg, 1);
         }
@@ -1671,7 +1684,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 
 // labelS==0 行末统计合并（<=MAX_STAT_CHUNKS 对为一批，寄存器内完成）：M1=max_k m_k、
 // S1=Σ_k s_k*exp(m_k−M1)，再与运行 (M0,S0) 合并 M=max(M0,M1)、S=S0*exp(M0−M)+S1*exp(M1−M)；
-// M 写 maxUb_、S 写 cacheStart_ 槽。批数 = CeilDiv(总 chunk 数, MAX_STAT_CHUNKS)。
+// M 写 maxUb_、S 写 cacheStart_ 槽。批数 = CeilDiv(总 chunk 数, MAX_STAT_CHUNKS)。M1 的广播读取跨段
+// （段内 Store->Load 不保证可见），S1 只在 lane 0 使用故无需广播。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::MergeChunkStats(
     int32_t count, LocalTensor<float>& maxUb)
@@ -1683,24 +1697,33 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     auto tmpAddr = (__ubuf__ float*)tmpUb.GetPhyAddr();
     auto maxUbAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
     auto sSlot = (__ubuf__ float*)cacheUb.GetPhyAddr() + cacheStart_ * ONE_BLOCK_NUM_B32;
-    uint32_t countLanes = static_cast<uint32_t>(count);
+    uint32_t countLanes1 = static_cast<uint32_t>(count); // UpdateMask 为 POST_UPDATE，每次消费需独立副本
+    uint32_t countLanes2 = static_cast<uint32_t>(count);
+    {
+        // 段 1：批内最大值 M1
+        __VEC_SCOPE__
+        {
+            RegTensor<float> mReg, mBatch;
+            MaskReg pCount = UpdateMask<float>(countLanes1);
+            MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+            AscendC::Reg::LoadAlign(mReg, statsAddr);
+            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(mBatch, mReg, pCount);
+            AscendC::Reg::StoreAlign(tmpAddr + ONE_BLOCK_NUM_B32, mBatch, pOne);
+        }
+    }
     __VEC_SCOPE__
     {
-        RegTensor<float> mReg, sReg, mBatch, sBatch, mBrc, sBrc, m0Reg, s0Reg;
+        RegTensor<float> mReg, sReg, mBrc, m0Reg, s0Reg, sBatch;
         RegTensor<float> dReg, eReg, tReg, t2Reg, mMerged, sMerged;
-        MaskReg pCount = UpdateMask<float>(countLanes);
+        MaskReg pCount = UpdateMask<float>(countLanes2);
         MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mBrc, tmpAddr + ONE_BLOCK_NUM_B32);
         AscendC::Reg::LoadAlign(mReg, statsAddr);
         AscendC::Reg::LoadAlign(sReg, statsAddr + MAX_STAT_CHUNKS);
-        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(mBatch, mReg, pCount);
-        AscendC::Reg::StoreAlign(tmpAddr + ONE_BLOCK_NUM_B32, mBatch, pOne);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mBrc, tmpAddr + ONE_BLOCK_NUM_B32);
         AscendC::Reg::Sub(dReg, mReg, mBrc, pCount);
         AscendC::Reg::Exp(eReg, dReg, pCount);
         AscendC::Reg::Mul(tReg, sReg, eReg, pCount);
         AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sBatch, tReg, pCount);
-        AscendC::Reg::StoreAlign(tmpAddr + 2 * ONE_BLOCK_NUM_B32, sBatch, pOne);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sBrc, tmpAddr + 2 * ONE_BLOCK_NUM_B32);
         AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(m0Reg, maxUbAddr);
         AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(s0Reg, sSlot);
         AscendC::Reg::Max(mMerged, m0Reg, mBrc, pOne);
@@ -1709,7 +1732,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         AscendC::Reg::Mul(tReg, s0Reg, eReg, pOne);
         AscendC::Reg::Sub(dReg, mBrc, mMerged, pOne);
         AscendC::Reg::Exp(eReg, dReg, pOne);
-        AscendC::Reg::Mul(t2Reg, sBrc, eReg, pOne);
+        AscendC::Reg::Mul(t2Reg, sBatch, eReg, pOne); // S1 已在 lane 0，无需广播
         AscendC::Reg::Add(sMerged, tReg, t2Reg, pOne);
         AscendC::Reg::StoreAlign(maxUbAddr, mMerged, pOne);
         AscendC::Reg::StoreAlign(sSlot, sMerged, pOne);
