@@ -108,10 +108,8 @@ def single_tensor_adamw(
 
     exp_avg_sq.mul_(beta2).addcmul_(grad, grad, value=1 - beta2)
 
-    bias_correction1 = 1 - beta1**step_t
     bias_correction2 = 1 - beta2**step_t
 
-    _step_size = lr / bias_correction1
     bias_correction2_sqrt = math.sqrt(bias_correction2)
 
     if amsgrad:
