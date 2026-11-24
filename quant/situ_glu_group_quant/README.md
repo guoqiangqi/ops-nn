@@ -173,3 +173,7 @@ bash build.sh --pkg         --ops=situ_glu_group_quant --soc=ascend950   # 出�
 bash build.sh --run_example situ_glu_group_quant eager cust --soc=ascend950  # 上板 example（aclnn eager）
 bash build.sh --run_example situ_glu_group_quant graph --soc=ascend950       # 上板 example（C++ GE 图模式）
 bash build.sh --torch_extension --ops=situ_glu_group_quant                   # torch 扩展 whl
+# TTK 用例表（tests/st/arch35）：kernel / aclnn / e2e 三通路
+# kernel: ttk_kernel_situ_glu_group_quant_st.csv   aclnn: ttk_aclnn_situ_glu_group_quant_st.csv
+# e2e(torch): ttk_e2e_situ_glu_group_quant.csv（需先安装 torch 扩展 whl）
+#   python3 -m ttk e2e -i tests/st/arch35/ttk_e2e_situ_glu_group_quant.csv --plugin tests/assets/golden.py
