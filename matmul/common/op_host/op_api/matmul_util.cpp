@@ -63,6 +63,7 @@ static const uint64_t CACHELINE = 512;
 static const uint64_t NUM_TWO = 2;
 static const int64_t DIMS_TWO = 2;
 static const int64_t DIMS_THREE = 3;
+static const int64_t DIMS_FOUR = 4;
 static const int64_t HALF_ALIGN_UNIT = 256;
 static const int64_t ALIGN_UNIT = 512;
 static const int64_t M_DIM_SELF_IDX = 0;
@@ -177,8 +178,8 @@ static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2, bool t
 {
     op::Shape selfShape = self->GetViewShape();
     auto selfDims = selfShape.GetDimNum();
-    // isSlice场景允许3D(3D slice)或2D(2D slice2D), 非slice场景仅允许2D
-    if (selfDims != DIMS_TWO && !(isSlice && selfDims == DIMS_THREE)) {
+    // isSlice场景允许 3D/4D（内轴 sliceK 可带多 batch 维）或 2D；非 slice 场景仅允许 2D
+    if (selfDims != DIMS_TWO && !(isSlice && (selfDims == DIMS_THREE || selfDims == DIMS_FOUR))) {
         OP_CHECK_WRONG_DIMENSION(self, DIMS_TWO, return false);
     }
     OP_CHECK_WRONG_DIMENSION(mat2, DIMS_TWO, return false);
@@ -186,7 +187,8 @@ static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2, bool t
     int64_t selfKDim = selfShape.GetDim(K_DIM_SELF_IDX); // self固定不转置
     int64_t mat2KDim = transposeX2 ? mat2Shape.GetDim(K_DIM_SELF_IDX) : mat2Shape.GetDim(M_DIM_SELF_IDX);
     if (isSlice && selfDims > DIMS_TWO) {
-        selfKDim = selfShape.GetDim(OUTER_AXIS);
+        // 3D M轴 slice 与 4D 内轴 sliceK 的 K 均为最后一维
+        selfKDim = selfShape.GetDim(selfShape.GetDimNum() - 1);
     }
     if (mat2KDim != selfKDim) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different, self Kdim[%ld], mat2 Kdim[%ld].",
@@ -956,7 +958,8 @@ bool IsSliceNonContiguous(const aclTensor* self, const aclTensor* mat2, int8_t c
         return false;
     }
     int64_t dimNum = self->GetViewShape().GetDimNum();
-    if (dimNum != DIMS_TWO && dimNum != DIMS_THREE) { // only support 2D or 3D
+    // 支持 2D/3D 以及 4D（内轴 sliceK 带多 batch 维）
+    if (dimNum != DIMS_TWO && dimNum != DIMS_THREE && dimNum != DIMS_FOUR) {
         return false;
     }
     const auto& viewStrides = self->GetViewStrides();
