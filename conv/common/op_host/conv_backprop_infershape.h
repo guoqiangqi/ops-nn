@@ -16,6 +16,7 @@
 #ifndef OPS_CONV_BACKPROP_INFERSHAPE_H_
 #define OPS_CONV_BACKPROP_INFERSHAPE_H_
 
+#include <vector>
 #include <graph/utils/type_utils.h>
 #include <exe_graph/runtime/infer_shape_context.h>
 #include <exe_graph/runtime/infer_shape_range_context.h>
@@ -50,9 +51,28 @@ ge::graphStatus InferShapeForConvBackpropExtend3D(gert::InferShapeContext* conte
 ge::graphStatus SetOutputShapeDim(const gert::InferShapeContext* context, const gert::Tensor* const_tensor,
                                   gert::Shape* y_shape);
 int32_t GetConvBackpropIndex(ge::Format format);
-// geir通路的output_padding元素个数校验：属性总数不足def完整布局时该槽位非真实列表，跳过；个数不符按expected_list_size拦截
-ge::graphStatus CheckOutputPaddingListSize(gert::InferShapeContext* context, size_t output_padding_attr_idx,
-                                           size_t expected_list_size, size_t min_attr_num_for_layout);
+
+// 新旧模板属性列名集合(按def声明顺序)。模板增删属性只改集合，槽位与布局属性总数由集合推导。
+const std::vector<const char*> C2D_BP_FILTER_LAYOUT = {"strides", "pads",           "dilations",
+                                                       "groups",  "data_format",    "output_padding",
+                                                       "padding", "from_depthwise", "_op_impl_mode_enum"};
+const std::vector<const char*> C2D_BP_FILTER_V2_LAYOUT = {"strides",     "pads",    "dilations",      "groups",
+                                                          "data_format", "padding", "from_depthwise", "use_hf32"};
+const std::vector<const char*> C3D_BP_FILTER_LAYOUT = {
+    "strides", "pads", "dilations", "groups", "data_format", "output_padding", "padding", "_op_impl_mode_enum"};
+const std::vector<const char*> C3D_BP_FILTER_V2_LAYOUT = {
+    "strides",        "pads",    "dilations",          "groups",        "data_format", "enable_hf32",
+    "output_padding", "padding", "_op_impl_mode_enum", "from_depthwise"};
+
+struct BpParamIdx {
+    const std::vector<const char*>* layout = nullptr;
+    const std::vector<const char*>* fallbackLayout = nullptr;
+    int32_t outputPaddingSize = 0;
+};
+
+int32_t AttrIndexIn(const std::vector<const char*>& layout, const char* attrName);
+ge::graphStatus CheckOutputPaddingListSize(gert::InferShapeContext* context, const BpParamIdx& bpParamIdx);
+const bool* GetFromDepthwiseAttr(const gert::RuntimeAttrs* runtimeAttrs, const BpParamIdx& bpParamIdx);
 
 } // namespace Conv
 } // namespace NN
