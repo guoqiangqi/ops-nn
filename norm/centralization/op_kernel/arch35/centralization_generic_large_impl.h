@@ -47,7 +47,7 @@ __aicore__ inline void ProcessLargeRowParallel(uint32_t core, uint32_t cores)
     ProcessOutputBlocks(core, cores, true);
 }
 
-// Assign disjoint ranges of complete reduction segments to the cores of a group.
+// Boundary indices range from zero to irregularReduceChunks, inclusive; the last boundary is reduceSegmentCount.
 __aicore__ inline int64_t SuffixSegmentBoundary(int64_t part) const
 {
     const int64_t segments = tiling_->reduceSegmentCount;

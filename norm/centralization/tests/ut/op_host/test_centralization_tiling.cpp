@@ -530,6 +530,7 @@ TEST(CentralizationTiling, BatchesStridedReductionAlongLongestOuterAxis)
     EXPECT_EQ(r.td.stridedReduceAxis, 0U);
     EXPECT_EQ(r.td.irregularReduceSuffixElements, 3);
     EXPECT_GT(r.td.coresPerRow, 1);
+    EXPECT_EQ(r.blocks, r.td.groupCount * r.td.coresPerRow);
 
     auto inner = RunTiling({3, 2, 3001, 3, 3}, ge::DT_FLOAT, {0, 2, 4});
     ASSERT_TRUE(inner.ok);
@@ -540,6 +541,7 @@ TEST(CentralizationTiling, BatchesStridedReductionAlongLongestOuterAxis)
     ASSERT_TRUE(many.ok);
     EXPECT_EQ(many.td.largePath, Centralization::kStridedSuffixPath);
     EXPECT_EQ(many.td.coresPerRow, 1);
+    EXPECT_LT(many.blocks, many.td.groupCount);
     EXPECT_EQ(many.workspace, 0U);
 }
 
@@ -576,6 +578,8 @@ TEST(CentralizationTiling, SplitsSegmentsOutsideInterleavedColumnRange)
     ASSERT_TRUE(r.ok);
     EXPECT_EQ(r.td.irregularVectorizable, 1);
     EXPECT_GT(r.td.irregularReduceChunks, 1);
+    EXPECT_EQ(r.td.useReduceOffsetTable, 0);
+    EXPECT_EQ(r.td.reduceSegmentCount, 149);
     EXPECT_GE(r.td.irregularPartialStride, 2 * r.td.irregularVectorInnerCount);
     EXPECT_GT(r.workspace, 0U);
 }

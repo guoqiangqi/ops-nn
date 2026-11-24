@@ -38,6 +38,7 @@ __aicore__ inline void AccumulateIrregularVectorTile(int64_t keepBase, int64_t k
     const int64_t rowsPerBatch = Min(rowBudget, kMaxAbiRows);
     const int64_t segmentEnd = segEnd < 0 ? tiling_->reduceSegmentCount : segEnd;
     int64_t reduceCoords[8] = {};
+    // Vector tiles keep the last reduction dimension in the coordinate decoder. Each segment starts at row zero.
     int64_t currentReduceOffset = IrregularReduceOuterOffset(segBegin * lastDim, reduceCoords);
     for (int64_t r = segBegin; r < segmentEnd; ++r) {
         const int64_t reduceOffset = tiling_->useReduceOffsetTable != 0 ? tiling_->reduceSegmentOffsets[r] :

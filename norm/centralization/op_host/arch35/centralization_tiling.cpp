@@ -1092,8 +1092,8 @@ static bool CanInterleaveColumns(const CentralizationTilingData* tiling, size_t 
     return tiling->reduceStrides[axis] == groups * suffix && perBuffer >= 4096;
 }
 
-// Multiple parts of a group exchange their partials after one cross-core barrier.
-// When groups outnumber cores, each core finishes whole groups using only local memory.
+// For split groups, callers keep groups * parts <= coreNum so every launched core reaches SyncAll once.
+// With one part per group, cores can process several groups without a cross-core barrier.
 static void ConfigurePartitionedGroups(gert::TilingContext* context, CentralizationTilingData* tiling, int64_t coreNum,
                                        int64_t groups, int64_t parts, int64_t slotElements, size_t* workspace,
                                        uint32_t& blockDim)
