@@ -16,17 +16,9 @@ from cannbotdsl.tensor import MemLoc, Tensor
 from src.api082_compat import tile_view
 from cannbotdsl.types._numeric import Int32, Int64
 
-from src.ep_comm import PROTOCOL_WAIT_POLL_LIMIT, acquire_generation, gm_i32, gm_u8, wait_ep_peer_generation
+from src.ep_comm import acquire_generation, gm_i32, gm_u8, wait_ep_peer_generation
 from src.quantization import mx_quantize_row
 from src.routed import DISPATCH_PROTOCOL_FATAL, _compact_expert_indices, _fill_i32, _route_token
-
-
-@jit
-def _front_wait(control, index, target, error):
-    acquired = acquire_generation(control.ptr(index), target, PROTOCOL_WAIT_POLL_LIMIT, cmp=CmpOp.GE)
-    if not acquired:
-        scalar.vec_store_bypass(error.ptr(0), Int32(DISPATCH_PROTOCOL_FATAL))
-    return acquired
 
 
 @jit
@@ -106,31 +98,30 @@ class FrontVectorRoles:
     @jit
     def build_routes32(self, ctx, topk_ids, control, error, sequence, *, worker):
         """AIV1 workers publish stable compact route records."""
-        topk_ready = _front_wait(control, self.topk_done, Int32(self.config.tokens), error)
-        if topk_ready:
-            rank = self.dispatch.accessor.rank(ctx)
-            items = self.config.tokens * self.config.topk
-            ids = Buffer(MemLoc.UB, (items,), dtypes.int32)
-            compact = Buffer(MemLoc.UB, (self.dispatch.layout.compact_route_payload_bytes // 4,), dtypes.int32)
-            epoch = sequence % 128 + 128
-            vec_sync_notify(PIPE.S, PIPE.MTE2, 3)
-            vec_sync_wait(PIPE.S, PIPE.MTE2, 3)
-            mem_copy(ids, topk_ids.view((items,)))
-            vec_sync_notify(PIPE.MTE2, PIPE.V, 3)
-            vec_sync_wait(PIPE.MTE2, PIPE.V, 3)
-            for expert in dsl_range(worker, self.config.active_experts, self.workers):
-                _compact_expert_indices(ids, compact, expert, items)
-                vec_sync_all()
-                count = compact[0] // 4
-                dst = expert // self.config.local_experts
-                le = expert % self.config.local_experts
-                slot = le * self.config.world_size + rank
-                peer = self.dispatch.accessor.peer_base(ctx, dst)
-                address = peer + Int64(self.dispatch.layout.compact_routes_offset) + Int64(slot) * self.dispatch.layout.compact_route_stride
-                _fill_i32(compact, 1, (epoch - 256) * 16777216 + count)
-                vec_sync_all()
-                mem_copy(gm_i32(address, self.config.tokens + 1), reinterpret(compact, shape=(self.config.tokens + 1,)))
-                vec_sync_all()
+        acquire_generation(control[self.topk_done], Int32(self.config.tokens), cmp=CmpOp.GE)
+        rank = self.dispatch.accessor.rank(ctx)
+        items = self.config.tokens * self.config.topk
+        ids = Buffer(MemLoc.UB, (items,), dtypes.int32)
+        compact = Buffer(MemLoc.UB, (self.dispatch.layout.compact_route_payload_bytes // 4,), dtypes.int32)
+        epoch = sequence % 128 + 128
+        vec_sync_notify(PIPE.S, PIPE.MTE2, 3)
+        vec_sync_wait(PIPE.S, PIPE.MTE2, 3)
+        mem_copy(ids, topk_ids.view((items,)))
+        vec_sync_notify(PIPE.MTE2, PIPE.V, 3)
+        vec_sync_wait(PIPE.MTE2, PIPE.V, 3)
+        for expert in dsl_range(worker, self.config.active_experts, self.workers):
+            _compact_expert_indices(ids, compact, expert, items)
+            vec_sync_all()
+            count = compact[0] // 4
+            dst = expert // self.config.local_experts
+            le = expert % self.config.local_experts
+            slot = le * self.config.world_size + rank
+            peer = self.dispatch.accessor.peer_base(ctx, dst)
+            address = peer + Int64(self.dispatch.layout.compact_routes_offset) + Int64(slot) * self.dispatch.layout.compact_route_stride
+            _fill_i32(compact, 1, (epoch - 256) * 16777216 + count)
+            vec_sync_all()
+            mem_copy(gm_i32(address, self.config.tokens + 1), reinterpret(compact, shape=(self.config.tokens + 1,)))
+            vec_sync_all()
         # Every worker, including an idle sender, contributes exactly once.
         # This is a done count. Consumers additionally check the error flag.
         vec_sync_notify(PIPE.MTE3, PIPE.S, 3)
@@ -180,77 +171,51 @@ class FrontVectorRoles:
             if chunk == 0:
                 # A fixed owner avoids depending on atomic fetch-return.
                 # Other chunks never wait for this token's completion.
-                complete = _front_wait(control, token * 16, Int32(4), error)
-                if complete:
-                    scalar.vec_store_bypass(control.ptr(token * 16 + 8), sequence)
+                acquire_generation(control[token * 16], Int32(4), cmp=CmpOp.GE)
+                scalar.vec_store_bypass(control.ptr(token * 16 + 8), sequence)
 
     @jit
     def prepare_dispatch_counts32(self, ctx, groups, source_counts, control, error, sequence, *, worker):
         """Prepare only current-epoch route counts/prefix; no latent/payload read."""
-        route_ready = _front_wait(control, self.route_done, Int32(self.workers), error)
+        acquire_generation(control[self.route_done], Int32(self.workers), cmp=CmpOp.GE)
         # Prepare only epoch-validated counts/prefix while latent may still
         # be produced. An epoch header does NOT prove indices/payload ready.
         # The original payload join, complete peer handshake, finish32 and B1
         # still gate every route-index and q/scale consumer below.
-        if route_ready:
-            if scalar.load_bypass(error.ptr(0)) == 0:
-                local = self.dispatch.accessor.peer_base(ctx, self.dispatch.accessor.rank(ctx))
-                epoch = sequence % 128 + 128
-                groups_owned = Int32(0)
-                m = self.dispatch.ready_m
-                for expert in dsl_range(worker, self.config.local_experts, self.workers):
-                    rows = Int32(0)
-                    expert_ok = Int32(1)
-                    for source in dsl_range(self.config.world_size):
-                        slot = expert * self.config.world_size + source
-                        ptr = gm_i32(local + Int64(self.dispatch.layout.compact_routes_offset) + Int64(slot) * self.dispatch.layout.compact_route_stride, 1).ptr(0)
+        if scalar.load_bypass(error.ptr(0)) == 0:
+            local = self.dispatch.accessor.peer_base(ctx, self.dispatch.accessor.rank(ctx))
+            epoch = sequence % 128 + 128
+            groups_owned = Int32(0)
+            m = self.dispatch.ready_m
+            for expert in dsl_range(worker, self.config.local_experts, self.workers):
+                rows = Int32(0)
+                for source in dsl_range(self.config.world_size):
+                    slot = expert * self.config.world_size + source
+                    ptr = gm_i32(local + Int64(self.dispatch.layout.compact_routes_offset) + Int64(slot) * self.dispatch.layout.compact_route_stride, 1).ptr(0)
+                    word = scalar.load_bypass(ptr)
+                    while ((Int64(word) + 4294967296) // 16777216) != epoch:
                         word = scalar.load_bypass(ptr)
-                        attempts = Int32(0)
-                        while ((Int64(word) + 4294967296) // 16777216) != epoch and attempts < PROTOCOL_WAIT_POLL_LIMIT:
-                            word = scalar.load_bypass(ptr)
-                            attempts = attempts + 1
-                        if ((Int64(word) + 4294967296) // 16777216) != epoch:
-                            scalar.vec_store_bypass(error.ptr(0), Int32(DISPATCH_PROTOCOL_FATAL))
-                            expert_ok = Int32(0)
-                        count = Int32((Int64(word) + 4294967296) % 16777216)
-                        rows = rows + count
-                        scalar.vec_store_bypass(source_counts.ptr(slot), rows)
-                    if expert_ok != 0:
-                        scalar.vec_store_bypass(groups.ptr(expert), rows)
-                        groups_owned += (rows + m - 1) // m
-                if groups_owned != 0:
-                    # The existing finish vote retires this atomic before the
-                    # seed or Wave scheduler reads the aggregate.
-                    scalar.atomic_add(control.ptr(self.expert_m_groups), groups_owned)
-        ready = Int32(0)
-        if route_ready:
-            ready = Int32(1)
-        return ready
+                    count = Int32((Int64(word) + 4294967296) % 16777216)
+                    rows = rows + count
+                    scalar.vec_store_bypass(source_counts.ptr(slot), rows)
+                scalar.vec_store_bypass(groups.ptr(expert), rows)
+                groups_owned += (rows + m - 1) // m
+            if groups_owned != 0:
+                # The existing finish vote retires this atomic before the
+                # seed or Wave scheduler reads the aggregate.
+                scalar.atomic_add(control.ptr(self.expert_m_groups), groups_owned)
 
     @jit
-    def finish_dispatch32(self, ctx, groups, source_counts, control, error, sequence, *, worker, counts_ready):
+    def finish_dispatch32(self, ctx, groups, control, error, sequence, *, worker):
         """Keep payload/peer handshake, cleanup and final publication after Down."""
-        route_ready = counts_ready != 0
         if worker == 0:
-            payload_ok = Int32(1)
             for token in dsl_range(self.config.tokens):
-                acquired = _front_wait(control, token * 16 + 8, sequence, error)
-                if not acquired:
-                    payload_ok = Int32(0)
-            if payload_ok != 0:
-                scalar.vec_store_bypass(control.ptr(self.payload_join_ready), sequence)
-        payload_ready = _front_wait(control, self.payload_join_ready, sequence, error)
-        local_good = Int32(1)
-        if not route_ready:
-            local_good = Int32(0)
-        if not payload_ready:
-            local_good = Int32(0)
-        if scalar.load_bypass(error.ptr(0)) != 0:
-            local_good = Int32(0)
-        if local_good != 0:
+                acquire_generation(control[token * 16 + 8], sequence, cmp=CmpOp.GE)
+            scalar.vec_store_bypass(control.ptr(self.payload_join_ready), sequence)
+        acquire_generation(control[self.payload_join_ready], sequence, cmp=CmpOp.GE)
+        if scalar.load_bypass(error.ptr(0)) == 0:
             rank = self.dispatch.accessor.rank(ctx)
             local = self.dispatch.accessor.peer_base(ctx, rank)
-            epoch = sequence % 128 + 128
             for peer_rank in dsl_range(worker, self.config.world_size, self.workers):
                 peer = self.dispatch.accessor.peer_base(ctx, peer_rank)
                 scalar.vec_store_bypass(gm_i32(peer + Int64(self.dispatch.layout.route_handshake_offset) + Int64(rank) * 64, 1).ptr(0), sequence)
@@ -264,20 +229,15 @@ class FrontVectorRoles:
         vec_sync_all()
         dci()
         scalar.atomic_add(control.ptr(self.finish_done), Int32(1))
-        finished = _front_wait(control, self.finish_done, Int32(self.workers), error)
-        good = Int32(1)
-        if not finished:
-            good = Int32(0)
-        if scalar.load_bypass(error.ptr(0)) != 0:
-            good = Int32(0)
-        if good != 0:
+        acquire_generation(control[self.finish_done], Int32(self.workers), cmp=CmpOp.GE)
+        good = scalar.load_bypass(error.ptr(0)) == 0
+        if good:
             dci()
             vec_sync_notify(PIPE.S, PIPE.MTE2, 3)
             vec_sync_wait(PIPE.S, PIPE.MTE2, 3)
         else:
-            # A Finish_done waiter can time out just as another sees32. Any
-            # failed owner clears every group, rather than relying on uniform
-            # failure decisions to partition this cleanup. B1 is still kept.
+            # Preserve the error-path group clear. The caller retires every
+            # worker's metadata writes before Dispatch can read the groups.
             for failed_expert in dsl_range(self.config.local_experts):
                 scalar.vec_store_bypass(groups.ptr(failed_expert), Int32(0))
             dci()

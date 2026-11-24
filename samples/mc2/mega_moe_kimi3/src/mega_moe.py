@@ -428,10 +428,7 @@ class RoutedPriorityUnifiedPipeline:
             cube_sync_all()
             channel_rewind(reset_sync_id=False)
             # Shared GMM1 waits only for this launch's completed local gather.
-            gathered_ready = acquire_generation(shared_input_ready.ptr(0), Int32(self.config.block_dim), self.routed.wave_ready_poll_limit, cmp=CmpOp.GE)
-            if not gathered_ready:
-                scalar.cube_store_bypass(routed_error.ptr(1), Int32(35))
-                scalar.cube_store_bypass(routed_error.ptr(0), Int32(3))
+            acquire_generation(shared_input_ready[0], Int32(self.config.block_dim), cmp=CmpOp.GE)
             stage_shared_gate_up(shared_all_gather_receive(tp, self.shared_window), sw1, views.gate_up, config=self.shared, synchronize=False)
             # All shared GMM1 FIX producers must finish before any shared SiTU.
             # This C-only join does not wait for Dispatch or the V role tails.
@@ -461,7 +458,6 @@ class RoutedPriorityUnifiedPipeline:
             # One common callsite consumes both mirror endpoints, independently
             # in the two V instruction streams. V1 reaches it before V0's AG.
             vec_sync_intra_wait(PIPE.MTE2, _ROUTER_STREAMK_AIC_TO_AIV_FLAG)
-            route_counts_ready = Int32(0)
             if get_subblock_id() == 1:
                 self.front_roles.topk32(bias, self.routed.views(workspace).router_logits,
                                         self.routed.views(workspace).topk_weights,
@@ -471,7 +467,7 @@ class RoutedPriorityUnifiedPipeline:
                                                 control, routed_error, sequence, worker=worker)
                 # Scalar-only current-epoch prefix preparation needs no Down
                 # payload or private UB;keep the original drain/rewind below.
-                route_counts_ready = self.front_roles.prepare_dispatch_counts32(
+                self.front_roles.prepare_dispatch_counts32(
                     ep, self.routed.views(workspace).groups, self.routed.views(workspace).source_counts,
                     control, routed_error, sequence, worker=worker)
             # V0 waits before latent reads; V1 retires its mirror after routing.
@@ -487,22 +483,17 @@ class RoutedPriorityUnifiedPipeline:
                                                        control, routed_error, sequence, worker=worker)
                 # Every V1 publishes a vote only AFTER finish_dispatch32 returns;
                 # keep this GM wait on V, without adding C-side GM polling.
-                metadata_ready = acquire_generation(control.ptr(base + 96), Int32(self.config.block_dim), self.routed.wave_ready_poll_limit, cmp=CmpOp.GE)
-                if not metadata_ready:
-                    scalar.vec_store_bypass(routed_error.ptr(0), Int32(2))
+                acquire_generation(control[base + 96], Int32(self.config.block_dim), cmp=CmpOp.GE)
                 vec_sync_block_arrive(PIPE.MTE3, 13, mode=2)
             else:
                 self.front_roles.finish_dispatch32(
-                    ep, self.routed.views(workspace).groups, self.routed.views(workspace).source_counts,
-                    control, routed_error, sequence, worker=worker, counts_ready=route_counts_ready)
+                    ep, self.routed.views(workspace).groups, control, routed_error, sequence, worker=worker)
                 # finish_done is only a prefix-store count. This separate
                 # cache-line vote also retires every possible failed-owner
                 # group clear BEFORE C or another V1 may consume those groups.
                 vec_sync_all()
                 scalar.atomic_add(control.ptr(base + 96), Int32(1))
-                metadata_retired = acquire_generation(control.ptr(base + 96), Int32(self.config.block_dim), self.routed.wave_ready_poll_limit, cmp=CmpOp.GE)
-                if not metadata_retired:
-                    scalar.vec_store_bypass(routed_error.ptr(0), Int32(2))
+                acquire_generation(control[base + 96], Int32(self.config.block_dim), cmp=CmpOp.GE)
                 # Publish metadata before pulling rows. C and V0 may advance;
                 # this V1 still owns Dispatch, then shared SiTU and activation.
                 vec_sync_block_arrive(PIPE.MTE3, 13, mode=2)
@@ -542,9 +533,7 @@ class RoutedPriorityUnifiedPipeline:
         vec_sync_all()
         channel_rewind(reset_sync_id=False)
         if is_aic():
-            shared_ready = acquire_generation(shared_input_ready.ptr(8), Int32(self.config.block_dim), self.routed.wave_ready_poll_limit, cmp=CmpOp.GE)
-            if not shared_ready:
-                cube_sync_all()
+            acquire_generation(shared_input_ready[8], Int32(self.config.block_dim), cmp=CmpOp.GE)
 
         shared_down_tasks = shared_dense_output_tiles(self.shared.gathered_tokens, self.shared.hidden, self.shared.block_dim, self.shared.local_intermediate,)
         stage_shared_down_tiles(tp, views.activated, sw2, config=self.shared, layout=self.shared_window, task_begin=0, task_end=shared_down_tasks,)
@@ -579,12 +568,8 @@ class RoutedPriorityUnifiedPipeline:
         )
         # The routed result needs the Norm output and no shared-SRS output.
         if is_aic():
-            norm_ready = acquire_generation(norm_ready_count, Int32(self.config.tokens),
-                                            self.routed.wave_ready_poll_limit, cmp=CmpOp.GE)
-            if norm_ready:
-                self.routed.latent_up_aic(w_latent_up, w_latent_up_scale, workspace, prefetched_b=latent_up_b)
-            else:
-                scalar.cube_store_bypass(routed_error.ptr(0), Int32(3))
+            acquire_generation(shared_input_ready[12], Int32(self.config.tokens), cmp=CmpOp.GE)
+            self.routed.latent_up_aic(w_latent_up, w_latent_up_scale, workspace, prefetched_b=latent_up_b)
         routed_output = self.routed.views(workspace).routed_output
         _phase_boundary(reset_sync_id=False)
         stage_add_routed_shared(

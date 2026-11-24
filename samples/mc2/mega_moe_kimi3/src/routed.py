@@ -35,6 +35,7 @@ from cannbotdsl.ops.sync import (
     dci,
     dcci_entire_out,
     global_sync_all,
+    vec_busy_wait,
     vec_sync_all,
     vec_sync_block_arrive,
     vec_sync_block_wait,
@@ -48,10 +49,8 @@ from cannbotdsl.types._numeric import Int32, Int64
 
 from src.ep_comm import (
     ACK_STATE,
-    COMBINE_WAIT_POLL_LIMIT,
     ERROR_STATE,
     EpCommProtocolConfig,
-    PROTOCOL_WAIT_POLL_LIMIT,
     ProviderAddressCommAccessor,
     _accumulate_bf16,
     _narrow_bf16,
@@ -644,11 +643,9 @@ class EpDispatchStages:
         for peer_rank in dsl_range(worker, self.config.world_size, workers):
             peer = self.accessor.peer_base(ctx, peer_rank)
             scalar.vec_store_bypass(gm_i32(peer + Int64(self.layout.route_handshake_offset) + Int64(rank) * 64, 1).ptr(0), sequence)
-            ok = acquire_generation(
-                gm_i32(local + Int64(self.layout.route_handshake_offset) + Int64(peer_rank) * 64, 1).ptr(0), sequence,
-                PROTOCOL_WAIT_POLL_LIMIT, cmp=CmpOp.GE)
-            if not ok:
-                vec_sync_all()
+            acquire_generation(
+                gm_i32(local + Int64(self.layout.route_handshake_offset) + Int64(peer_rank) * 64, 1)[0],
+                sequence, cmp=CmpOp.GE)
         vec_sync_all()
         vec_sync_block_arrive(PIPE.MTE3, 14, mode=0)
         vec_sync_block_wait(PIPE.S, 14, mode=0)
@@ -658,12 +655,8 @@ class EpDispatchStages:
                 slot = expert * self.config.world_size + source
                 ptr = gm_i32(local + Int64(self.layout.compact_routes_offset) + Int64(slot) * self.layout.compact_route_stride, 1).ptr(0)
                 word = scalar.load_bypass(ptr)
-                attempts = Int32(0)
-                while ((Int64(word) + 4294967296) // 16777216) != epoch and attempts < PROTOCOL_WAIT_POLL_LIMIT:
+                while ((Int64(word) + 4294967296) // 16777216) != epoch:
                     word = scalar.load_bypass(ptr)
-                    attempts = attempts + 1
-                if ((Int64(word) + 4294967296) // 16777216) != epoch:
-                    vec_sync_all()
                 count = Int32((Int64(word) + 4294967296) % 16777216)
                 rows = rows + count
                 # Cumulative source ends give each route its deterministic row.
@@ -1098,7 +1091,6 @@ class ProductionRoutedStages:
         while config.latent % (tiles * 256):
             tiles -= 1
         self.combine_column_tiles = tiles
-        self.wave_ready_poll_limit = self.protocol.wave_ready_poll_limit
 
     def views(self, workspace):
         return _DirectWorkspaceViews(workspace, self.layout, self.down_plan, self.router_plan)
@@ -1216,10 +1208,7 @@ class ProductionRoutedStages:
         """FP8 MX Down after every AIV0 retires its entrance work."""
         views = self.views(workspace)
         if is_aic():
-            quant_ready = acquire_generation(views.hidden_quant_done.ptr(0), Int32(self.config.block_dim), self.wave_ready_poll_limit, cmp=CmpOp.GE)
-            if not quant_ready:
-                scalar.cube_store_bypass(views.error.ptr(1), Int32(36))
-                scalar.cube_store_bypass(views.error.ptr(0), Int32(3))
+            acquire_generation(views.hidden_quant_done[0], Int32(self.config.block_dim), cmp=CmpOp.GE)
         channel_rewind(reset_sync_id=False)
         self.latent_down_mx.run(views.hidden_q, views.hidden_scale, w_latent_down, w_latent_down_scale, views.routed_latent)
 
@@ -1331,10 +1320,7 @@ class ProductionRoutedStages:
                 self.gmm1.prefetch_full_b_scale(descale_w1, resources, expert, nt, concat_halves=True)
             if is_aic():
                 if index != last_ready_group:
-                    acquired = acquire_generation(views.dispatch_m_ready.ptr(index * 16), valid_m,
-                                                  self.wave_ready_poll_limit, cmp=CmpOp.GE)
-                    if not acquired:
-                        cube_sync_all()
+                    acquire_generation(views.dispatch_m_ready[index * 16], valid_m, cmp=CmpOp.GE)
                     last_ready_group = index
                 if pending == 15:
                     _aiv1_epilogue_event(PIPE.S, 27, True, False)
@@ -1394,10 +1380,8 @@ class ProductionRoutedStages:
                     packed_weight_l2 = Int32(4)
             if is_aic():
                 if row != last_input_row:
-                    acquired = acquire_generation(views.activation_m_ready.ptr(index * 16), Int32(2 * self.situ_quads_per_mgroup),
-                                                  self.wave_ready_poll_limit, cmp=CmpOp.GE)
-                    if not acquired:
-                        cube_sync_all()
+                    acquire_generation(views.activation_m_ready[index * 16],
+                                       Int32(2 * self.situ_quads_per_mgroup), cmp=CmpOp.GE)
                     last_input_row = row
                 if pending == 15:
                     _aiv1_epilogue_event(PIPE.S, 25, True, False)
@@ -1573,16 +1557,12 @@ class ProductionRoutedStages:
                         # The helper retires the output DMA before contributing.
                         scalar.atomic_add(views.combine_tile_done.ptr(token * 16), Int32(1))
                 if lane == 0:
-                    ready = Int32(1)
                     if const_expr(tiles > 1):
-                        ready = acquire_generation(views.combine_tile_done.ptr(token * 16), Int32(tiles),
-                                                   self.wave_ready_poll_limit, cmp=CmpOp.GE)
-                    if ready:
-                        self.rmsnorm_mxquant.run_token(views.combined, norm_weight, views.normed,
-                                                      views.normed_scale, token, self.config.norm_eps)
-                    else:
-                        scalar.vec_store_bypass(views.error.ptr(0), Int32(DISPATCH_PROTOCOL_FATAL))
-                    # Retire each owned token even if it reported an error.
+                        # The Combine/Norm consumer exists only on AIV.
+                        vec_busy_wait(views.combine_tile_done[token * 16], Int32(tiles),
+                                      cmp=CmpOp.LT, pause_nops=0)
+                    self.rmsnorm_mxquant.run_token(views.combined, norm_weight, views.normed,
+                                                  views.normed_scale, token, self.config.norm_eps)
                     # The caller drains its writes before contributing.
                     completed += Int32(1)
         return completed
