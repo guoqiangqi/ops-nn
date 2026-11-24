@@ -38,6 +38,7 @@ protected:
 namespace {
 struct ScatterTilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
+    uint64_t tilingKey = 0;
     ScatterNdUpdateRegBaseTilingData tilingData{};
 };
 
@@ -145,6 +146,7 @@ static ScatterTilingResult RunScatterNdUpdateTiling(const std::vector<int64_t>& 
     if (result.status != ge::GRAPH_SUCCESS) {
         return result;
     }
+    result.tilingKey = tilingContext->GetTilingKey();
     auto* tilingData = reinterpret_cast<const ScatterNdUpdateRegBaseTilingData*>(
         tilingContext->GetRawTilingData()->GetData());
     result.tilingData = *tilingData;
@@ -183,17 +185,42 @@ TEST_F(ScatterNdUpdateArch35TilingTest, Hif4ContiguousRank2UnitsConvertedToInt8)
     EXPECT_EQ(result.tilingData.indicesAxis, 6);
 }
 
-// 对照场景：同 shape 的 fp16 输入不做任何折半，验证非 hif4 路径不受影响
-TEST_F(ScatterNdUpdateArch35TilingTest, Float16ContiguousUnitsUnchanged)
+// 对照场景：同 shape 的 fp16 rank1 输入命中小 shape fast path，tiling 为紧凑 header
+TEST_F(ScatterNdUpdateArch35TilingTest, Float16ContiguousRank1HitsFastPath)
 {
     auto result = RunScatterNdUpdateTiling({4, 8}, ge::DT_FLOAT16, {3, 1}, ge::DT_INT32, {3, 8}, "9201");
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(result.tilingKey, SCATTER_ND_UPDATE_FAST_TILING_KEY);
+    auto* fastHeader = reinterpret_cast<const ScatterNdUpdateFastHeader*>(
+        reinterpret_cast<const char*>(&result.tilingData));
+    EXPECT_EQ(fastHeader->updateElems, 24U);  // 3 行 * afterAxis 8
+    EXPECT_EQ(fastHeader->afterAxis, 8U);
+    EXPECT_EQ(fastHeader->varRows, 4U);  // varInAxis = 32 / 8
+    EXPECT_EQ(fastHeader->divPow2, 1U);
+    EXPECT_EQ(fastHeader->divShift, 3U);
+}
+
+// 对照场景：rank2 索引不进 fast path，仍走原 tiling，fp16 单位不折半
+TEST_F(ScatterNdUpdateArch35TilingTest, Float16ContiguousRank2UnitsUnchanged)
+{
+    auto result = RunScatterNdUpdateTiling({4, 6, 8}, ge::DT_FLOAT16, {2, 3, 2}, ge::DT_INT32, {2, 3, 8}, "9201");
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, 100U);
     EXPECT_EQ(result.tilingData.afterAxis, 8);
-    EXPECT_EQ(result.tilingData.sliceSize, 8UL);
-    EXPECT_EQ(result.tilingData.outputStorageShapeSize, 32UL);
-    EXPECT_EQ(result.tilingData.strideList[0], 8UL);
-    EXPECT_EQ(result.tilingData.strideList[1], 1UL);
-    EXPECT_EQ(result.tilingData.varInAxis, 4);
+    EXPECT_EQ(result.tilingData.outputStorageShapeSize, 192UL);
+    EXPECT_EQ(result.tilingData.strideList[0], 48UL);
+    EXPECT_EQ(result.tilingData.strideList[1], 8UL);
+    EXPECT_EQ(result.tilingData.varInAxis, 24);
+}
+
+// 超过 fast path 元素上限（>4M）时回退原路径
+TEST_F(ScatterNdUpdateArch35TilingTest, OversizeUpdatesFallBackToOriginalPath)
+{
+    auto result = RunScatterNdUpdateTiling({5000000}, ge::DT_FLOAT, {4200000, 1}, ge::DT_INT64, {4200000}, "9201");
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, 100U);
+    EXPECT_EQ(result.tilingData.afterAxis, 1);
+    EXPECT_EQ(result.tilingData.varInAxis, 5000000);
 }
 
 // 960DT hif4 每行元素数为奇数时直接报错，不进行换算

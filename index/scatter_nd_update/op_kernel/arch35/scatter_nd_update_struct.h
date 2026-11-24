@@ -90,4 +90,22 @@ public:
     int64_t colIndicesLoopSize = 0;
     int64_t colIndicesTailNum = 0;
 };
+
+// TBE 预编译阶段只能解析数值宏（constexpr 变量会报“can not be processed as numeric
+// variables”且丢失该 tilingKey 的 kernelList 条目），与 gather_nd 的 #define 惯例保持一致
+#define SCATTER_ND_UPDATE_FAST_TILING_KEY 300UL
+
+// 小 shape（latency-bound）fast path 的紧凑 tiling header，只保留 kernel 必需标量，
+// host 直接写入 raw tiling data 首部，kernel 标量直读（单条 cache line）。
+class ScatterNdUpdateFastHeader {
+public:
+    uint32_t blockDim;      // ceil(updateElems / 128)，自适应核数
+    uint32_t updateElems;    // indicesAxis * afterAxis
+    uint32_t afterAxis;      // 索引后连续内层长度
+    uint32_t varRows;        // varInAxis 行边界
+    uint32_t divShift;        // afterAxis 为 2 的幂时的移位数
+    uint32_t divPow2;         // afterAxis 为 2 的幂时为 1
+    uint32_t reserved[2];
+};
+static_assert(sizeof(ScatterNdUpdateFastHeader) == 32, "fast header must fit one cache line");
 #endif

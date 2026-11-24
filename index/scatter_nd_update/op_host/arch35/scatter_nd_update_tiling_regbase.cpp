@@ -64,6 +64,8 @@ static constexpr int64_t MIN_INDICES_PER_CORE_FOR_SIMD_SORT = 64;
 static constexpr int64_t UB_AGLIN_VALUE = 32;
 static constexpr int64_t DETERMINISTIC_MIN_COL = 128;
 static constexpr int64_t MIN_INDICES_SIZE_FOR_COL = 1024;
+static constexpr uint64_t FAST_MIN_ELEMS_PER_CORE = 128;
+static constexpr uint64_t FAST_MAX_UPDATE_ELEMS = 4194304UL;
 
 static const std::set<ge::DataType> DETERMIN_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16};
 
@@ -995,6 +997,58 @@ void ScatterNdUpdateTiling::UpdateSimdSortDecision()
     }
 }
 
+// 小 shape（latency-bound）fast path 门控：仅 1-D 索引（indices 最后一维为 1）的非确定连续场景，
+// 且目标平台支持 SIMT。确定性模板、排序路径、PCIE 直通、非连续 var、hifloat4 与超限规模一律原路径。
+bool ScatterNdUpdateTiling::CanUseFast()
+{
+    if (isDeterminstic_ == 1 || isSimtWithSort_ == 1 || isPcieThrough_ == 1 || IsContiguous_ != 1) {
+        return false;
+    }
+    if (!Ops::NN::OpTiling::IsSimtSupported(context_)) {
+        return false;
+    }
+    if (rankSize_ != 1 || indiceShapeSize == 0UL || updateShapeSize == 0UL) {
+        return false;
+    }
+    if (varDtype_ == Ops::NN::DT_HIFLOAT4) {
+        return false;
+    }
+    if (varTypeSize_ != 1 && varTypeSize_ != 2 && varTypeSize_ != 4 && varTypeSize_ != 8) {
+        return false;
+    }
+    if (indiceDtype_ != ge::DT_INT32 && indiceDtype_ != ge::DT_INT64) {
+        return false;
+    }
+    if (updateShapeSize > FAST_MAX_UPDATE_ELEMS || outputStorageShapeSize_ >= static_cast<uint64_t>(INT32_MAX)) {
+        return false;
+    }
+    if (afterAxis_ < 1 || varInAxis_ < 1) {
+        return false;
+    }
+    return true;
+}
+
+void ScatterNdUpdateTiling::DoFastOpTiling()
+{
+    uint64_t need = Ops::Base::CeilDiv(updateShapeSize, FAST_MIN_ELEMS_PER_CORE);
+    fastBlockDim_ = static_cast<uint32_t>(std::min<uint64_t>(std::max<uint64_t>(need, 1UL), totalCoreNum_));
+    fastUpdateElems_ = static_cast<uint32_t>(updateShapeSize);
+    fastAfterAxis_ = static_cast<uint32_t>(afterAxis_);
+    fastVarRows_ = static_cast<uint32_t>(varInAxis_);
+    fastDivPow2_ = 0;
+    fastDivShift_ = 0;
+    uint32_t axis = fastAfterAxis_;
+    if (axis != 0U && (axis & (axis - 1U)) == 0U) {
+        uint32_t shift = 0;
+        while (axis > 1U) {
+            axis >>= 1U;
+            shift++;
+        }
+        fastDivShift_ = shift;
+        fastDivPow2_ = 1;
+    }
+}
+
 ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
 {
     if (outputStorageShapeSize_ < INT32_MAX) {
@@ -1011,6 +1065,12 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
             isSimdNonDeterminstic_ = 1;
             isSimtWithSort_ = 0;
         }
+    }
+
+    isFast_ = CanUseFast();
+    if (isFast_) {
+        DoFastOpTiling();
+        return ge::GRAPH_SUCCESS;
     }
 
     UpdateSimdSortDecision();
@@ -1048,6 +1108,9 @@ uint64_t ScatterNdUpdateTiling::GetTilingKey() const
 {
     uint64_t tilingKey = 0;
 
+    if (isFast_) {
+        return static_cast<uint64_t>(SCATTER_ND_UPDATE_FAST_TILING_KEY);
+    }
     if (indiceShapeSize < UINT32_MAX && updateShapeSize < UINT32_MAX && outputStorageShapeSize_ < INT32_MAX) {
         tilingKey = INPUT_ADDRESS_IN_INT32;
     } else {
@@ -1077,6 +1140,24 @@ ge::graphStatus ScatterNdUpdateTiling::PostTiling()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     workspaces[0] = workspaceSize;
+    if (isFast_) {
+        auto rawTilingData = context_->GetRawTilingData();
+        OP_CHECK_IF(rawTilingData->GetCapacity() < sizeof(ScatterNdUpdateFastHeader),
+                    OP_LOGE(opName, "raw tiling data capacity is not enough for fast header."),
+                    return ge::GRAPH_FAILED);
+        auto* fastHeader = reinterpret_cast<ScatterNdUpdateFastHeader*>(rawTilingData->GetData());
+        fastHeader->blockDim = fastBlockDim_;
+        fastHeader->updateElems = fastUpdateElems_;
+        fastHeader->afterAxis = fastAfterAxis_;
+        fastHeader->varRows = fastVarRows_;
+        fastHeader->divShift = fastDivShift_;
+        fastHeader->divPow2 = fastDivPow2_;
+        fastHeader->reserved[0] = 0;
+        fastHeader->reserved[1] = 0;
+        rawTilingData->SetDataSize(sizeof(ScatterNdUpdateFastHeader));
+        context_->SetBlockDim(fastBlockDim_);
+        return ge::GRAPH_SUCCESS;
+    }
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(blockNum);
     if (indiceShapeSize == 0UL || updateShapeSize == 0UL) {
@@ -1212,6 +1293,13 @@ void ScatterNdUpdateTiling::SetTilingData()
 void ScatterNdUpdateTiling::DumpTilingInfo()
 {
     std::ostringstream info;
+    info << "isFast: " << isFast_ << std::endl;
+    info << "fastBlockDim: " << fastBlockDim_ << std::endl;
+    info << "fastUpdateElems: " << fastUpdateElems_ << std::endl;
+    info << "fastAfterAxis: " << fastAfterAxis_ << std::endl;
+    info << "fastVarRows: " << fastVarRows_ << std::endl;
+    info << "fastDivShift: " << fastDivShift_ << std::endl;
+    info << "fastDivPow2: " << fastDivPow2_ << std::endl;
     info << "outputStorageShapeSize: " << outputStorageShapeSize_ << std::endl;
     info << "normCoreHandleIdx: " << normCoreHandleIdx_ << std::endl;
     info << "tailCoreHandleIdx: " << tailCoreHandleIdx_ << std::endl;
