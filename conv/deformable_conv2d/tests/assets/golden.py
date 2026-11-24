@@ -21,6 +21,8 @@ offsets 通道为 value-block 布局 ``[dx block | dy block | mask block]``，�
 
 __spec__ = {"deformable_conv2_d": "DeformableConv2DTestSpec"}
 
+__golden__ = {"geir": {"deformable_conv2_d": "deformable_conv2d_geir_golden"}}
+
 import numpy as np
 
 
@@ -196,3 +198,8 @@ class DeformableConv2DTestSpec:
         c_ok = x.shape[3] == int(w.shape[2])  # x.C == filter.C
         off_ok = off is None or (off.ndim == 4 and off.shape[3] == exp_off_c)
         return bool(c_ok and off_ok)
+
+
+def deformable_conv2d_geir_golden(x, w, *args, **kwargs):
+    """GEIR entry: same compute core as the kernel/aclnn pathway."""
+    return DeformableConv2DTestSpec.golden(x, w, *args, **kwargs)
