@@ -79,6 +79,15 @@ extern "C" {
 __attribute__((weak)) int32_t aclsysGetVersionNum(char* pkgName, int32_t* versionNum);
 }
 
+// UT 版本注入钩子（独立命名，弱符号）：UT stub 以强符号定义本钩子注入环境变量控制的版本号；
+// 产品/其它环境恒为 nullptr、跳过、走真实 aclsysGetVersionNum。不直接覆盖 aclsysGetVersionNum 的
+// 原因：UT 链接带 -Wl,--allow-multiple-definition（首个定义胜出），其它模块 UT（如
+// test_batch_matmul_to_mul_fusion_pass.cpp 硬编码 90100000 的同名 stub）会按链接顺序互相劫持，
+// 环境变量注入失效（首个 UT 链接实测踩坑）
+extern "C" {
+__attribute__((weak)) int32_t StubQueryGeCompilerVersionHook(char* pkgName, int32_t* versionNum);
+}
+
 namespace fe {
 
 constexpr int32_t kStubGeCompilerVersion900 = 90000000;
@@ -94,6 +103,14 @@ constexpr int32_t kStubVersionInvalid = -1;
 inline int32_t StubGetGeCompilerVersion()
 {
     static const int32_t version = []() {
+        // UT 注入钩子优先：版本由测试环境变量控制（产品/其它环境恒 nullptr，自然跳过）
+        if (StubQueryGeCompilerVersionHook != nullptr) {
+            int32_t hookVer = 0;
+            if (StubQueryGeCompilerVersionHook(const_cast<char*>("ge-compiler"), &hookVer) != kStubAclSuccess) {
+                return kStubVersionInvalid;
+            }
+            return hookVer;
+        }
         if (aclsysGetVersionNum == nullptr) {
             // 运行环境未提供该接口（弱符号未解析）：按查询失败处理，不登记、不报错
             return kStubVersionInvalid;
