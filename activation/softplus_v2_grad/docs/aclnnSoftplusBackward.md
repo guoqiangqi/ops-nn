@@ -156,8 +156,17 @@ aclnnStatus aclnnSoftplusBackward(
     </tbody>
   </table>
 
+   <!-- npu="950" id1 -->
+   - <term>Ascend 950PR&950DT系列产品</term>：gradOutput、gradInput支持FLOAT、FLOAT16、DOUBLE、BFLOAT16；self支持INT8、INT16、INT32、INT64、UINT8、BOOL、FLOAT16、FLOAT、DOUBLE、BFLOAT16。
+   <!-- end id1 -->
+   <!-- npu="A3" id2 -->
+   - <term>Atlas A3系列产品</term>：gradOutput、gradInput支持FLOAT、FLOAT16、DOUBLE、BFLOAT16；self支持INT8、INT16、INT32、INT64、UINT8、BOOL、FLOAT16、FLOAT、DOUBLE、BFLOAT16。
+   <!-- end id2 -->
+   <!-- npu="910b" id3 -->
+   - <term>Atlas A2系列产品</term>：gradOutput、gradInput支持FLOAT、FLOAT16、DOUBLE、BFLOAT16；self支持INT8、INT16、INT32、INT64、UINT8、BOOL、FLOAT16、FLOAT、DOUBLE、BFLOAT16。
+   <!-- end id3 -->
    <!-- npu="910" id7 -->
-   - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
+   - <term>Atlas训练系列产品</term>：gradOutput、gradInput支持FLOAT、FLOAT16、DOUBLE；self支持INT8、INT16、INT32、INT64、UINT8、BOOL、FLOAT16、FLOAT、DOUBLE。
    <!-- end id7 -->
 
 - **返回值**：
