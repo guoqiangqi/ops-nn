@@ -41,7 +41,7 @@ inline bool IsConstTensor(const gert::Tensor* input_tensor)
 
 template <typename T>
 static bool GetOutputAxisLen(const gert::Shape* xShape, const gert::Shape* repeatsShape,
-                                const gert::Tensor* repeatsInput, const int64_t axisAttr, int64_t* outLen,
+                             const gert::Tensor* repeatsInput, const int64_t axisAttr, int64_t* outLen,
                              int64_t* badIndex, int64_t* badValue)
 {
     int64_t repeatsSum = 0;
@@ -155,7 +155,7 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
         OP_LOGD(context->GetNodeName(), "InferShape4RepeatInterleave repeatsDtype is %s.",
                 Ops::Base::ToString(repeatsDtype).c_str());
         switch (repeatsDtype) {
-                        case DT_INT32:
+            case DT_INT32:
                 OP_CHECK_IF(repeatsInput->GetData<int32_t>() == nullptr,
                             OP_LOGE(context->GetNodeName(), "repeatsInput->GetData() is nullptr"),
                             return ge::GRAPH_FAILED);
@@ -191,7 +191,7 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
                     yShape->SetDim(flatten ? 0 : axisAttr, outAxisLen);
                 }
                 break;
-                        case DT_INT64:
+            case DT_INT64:
                 OP_CHECK_IF(repeatsInput->GetData<int64_t>() == nullptr,
                             OP_LOGE(context->GetNodeName(), "repeatsInput->GetData() is nullptr"),
                             return ge::GRAPH_FAILED);
