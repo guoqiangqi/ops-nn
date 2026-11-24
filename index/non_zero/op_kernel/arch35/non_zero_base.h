@@ -1646,7 +1646,7 @@ __aicore__ inline void NonZeroBase<T1, T2, TILING_KEY>::TransComputeOut4(int32_t
     } else if (tail <= (vfLenInt32 / DIM2)) {
         sreg2 = (uint32_t)vfLenInt32;
         sreg3 = (uint32_t)tail * DIM4 - vfLenInt32;
-    } else if (tail <= (vfLenInt32 * DIM3 / DIM4)) {
+    } else if (tail <= ((vfLenInt32 / DIM4) * DIM3)) {
         sreg2 = (uint32_t)vfLenInt32;
         sreg3 = (uint32_t)vfLenInt32;
         sreg4 = (uint32_t)tail * DIM4 - vfLenInt32 * DIM2;
