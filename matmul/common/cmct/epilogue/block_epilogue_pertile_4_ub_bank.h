@@ -152,9 +152,11 @@ public:
     __aicore__ inline auto GetL0c2UbPongTensor();
 
 private:
-    __aicore__ inline void ProcessAivSingleKPerTile(int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr);
+    __aicore__ inline void ProcessAivSingleKPerTile(int64_t x1ScaleOffset,
+                                                    const AscendC::GlobalTensor<X2ScaleType>& x2ScaleTile);
 
-    __aicore__ inline void ProcessAivSingleKPerBlock(int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr);
+    __aicore__ inline void ProcessAivSingleKPerBlock(int64_t x1ScaleOffset,
+                                                     const AscendC::GlobalTensor<X2ScaleType>& x2ScaleTile);
     // 按 cube 侧 ping-pong id 选择本次 K 循环的累加缓冲（cur/initial）与 L0C→UB 输入缓冲
     __aicore__ inline void GetMmAccBuffers(__ubuf__ CType*& mmAccCur, __ubuf__ CType*& mmAccInitial,
                                            __ubuf__ CType*& mmRes);
@@ -163,8 +165,11 @@ private:
     __aicore__ inline __ubuf__ T* CopyInX1Scale(uint64_t srcOffset, uint64_t m, uint64_t k);
     template <class T>
     __aicore__ inline T CopyInX1ScalePerblock(__gm__ T* src, uint64_t offset);
-    template <class T>
-    __aicore__ inline T CopyInX2Scale(__gm__ T* src, uint64_t offset);
+    // x2Scale 批量预取：每个 tile 按 X2_SCALE_UB_BATCH 个 K-group 一批从 GM 搬入 UB，
+    // chunk 循环内经 GetX2ScaleFromUb 用 LocalTensor::GetValue 从 UB 标量读取（替代逐 chunk 的 GM 标量读）
+    __aicore__ inline void CopyInX2ScaleUbBatch(const AscendC::GlobalTensor<X2ScaleType>& x2ScaleTile,
+                                                uint64_t kOffset);
+    __aicore__ inline X2ScaleType GetX2ScaleFromUb(uint64_t kOffset);
     template <class T>
     __aicore__ inline __ubuf__ T* GetX1ScaleUbAddrPerGroup(int64_t x1ScaleOffset, uint64_t kOffset, uint64_t kElem);
     template <bool isFirstKLoop>
@@ -217,6 +222,7 @@ private:
     AscendC::LocalTensor<CType> mmAddUbPong_;
     AscendC::LocalTensor<X1ScaleType> x1ScaleUbPing_;
     AscendC::LocalTensor<X1ScaleType> x1ScaleUbPong_;
+    AscendC::LocalTensor<X2ScaleType> x2ScaleUb_;
     AscendC::LocalTensor<BiasType> biasUbPing_;
     AscendC::LocalTensor<BiasType> biasUbPong_;
 
@@ -240,10 +246,14 @@ private:
     bool isPertile_ = false;
     bool isBias_ = false;
     uint64_t fp32NumPerVfLen_ = GetVRegSizeLocal() / sizeof(CType);
+    // x2Scale 每批预取的 K-group 个数，与 x1Scale 的 kCopySizeX1Scale_ 批粒度保持一致
+    static constexpr uint64_t X2_SCALE_UB_BATCH = 64;
 
     event_t eventIdV2Mte2[2] = {EVENT_ID0, EVENT_ID1};
     event_t eventIdV2Mte3[2] = {EVENT_ID0, EVENT_ID1};
     event_t eventIdMTE32V_ = EVENT_ID0;
+    // MTE2→S：x2ScaleUb_ 批搬运完成同步，批间顺序执行，单个 event id 足够
+    event_t eventIdMte2ToS_ = EVENT_ID0;
 };
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
@@ -296,6 +306,19 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
                 AscendC::TPosition::VECCALC, afterX1ScaleUbOffset + PER_BLOCK_SIZE * sizeof(BiasType), PER_BLOCK_SIZE);
         }
     }
+    // x2Scale UB 预取区：布局链最尾部。transB 时 K 维连续、逐元素紧密排布；
+    // 非 transB 时逐 K-group 一个 4B block，UB 侧每 block 对齐到 32B 槽（fp32 即 8 元素步长）
+    uint32_t x2ScaleUbOffset = x1ScaleUbOffset;
+    if (isPertile_) {
+        x2ScaleUbOffset += 2 * (params_->baseM * kCopySizeX1Scale_) * sizeof(X1ScaleType); // x1Scale ping/pong
+        if (params_->isBias == 1) {
+            x2ScaleUbOffset += 2 * PER_BLOCK_SIZE * sizeof(BiasType); // bias ping/pong
+        }
+    }
+    constexpr uint32_t x2ScaleSlotElems = transB ? 1U :
+                                                   static_cast<uint32_t>(AscendC::ONE_BLK_SIZE / sizeof(X2ScaleType));
+    x2ScaleUb_ = AscendC::LocalTensor<X2ScaleType>(AscendC::TPosition::VECCALC, x2ScaleUbOffset,
+                                                   X2_SCALE_UB_BATCH * x2ScaleSlotElems);
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
@@ -400,17 +423,40 @@ __aicore__ inline T BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC
         return src[offset];
     }
 }
+QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
+__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX2ScaleUbBatch(
+    const AscendC::GlobalTensor<X2ScaleType>& x2ScaleTile, uint64_t kOffset)
+{
+    const uint64_t batchTail = Min(X2_SCALE_UB_BATCH, scaleK_ - kOffset);
+    AscendC::DataCopyExtParams x2ScaleGm2UbParams;
+    AscendC::DataCopyPadExtParams<X2ScaleType> padParams;
+    if constexpr (transB) {
+        // scale 物理布局 (n1, k1)：本 tile 的 nGroup 固定、K 维连续，单 block 连续搬入，
+        // UB 内逐元素紧密排布
+        x2ScaleGm2UbParams.blockCount = 1;
+        x2ScaleGm2UbParams.blockLen = batchTail * sizeof(X2ScaleType);
+        AscendC::DataCopyPad(x2ScaleUb_, x2ScaleTile[kOffset], x2ScaleGm2UbParams, padParams);
+    } else {
+        // scale 物理布局 (k1, n1)：本 tile 的 nGroup 固定、沿 K 以 scaleN_ 为步长采样，逐 K-group
+        // 一个 4B block（srcStride 单位为字节，与 CopyInX1Scale 一致）；dstStride=0 下 UB 侧每个
+        // block 对齐到 32B 槽（与 CopyInX1Scale 的 32B 对齐行布局同理），读取端按槽步长索引
+        x2ScaleGm2UbParams.blockCount = batchTail;
+        x2ScaleGm2UbParams.blockLen = sizeof(X2ScaleType);
+        x2ScaleGm2UbParams.srcStride = (scaleN_ - 1) * sizeof(X2ScaleType);
+        AscendC::DataCopyPad(x2ScaleUb_, x2ScaleTile[kOffset * scaleN_], x2ScaleGm2UbParams, padParams);
+    }
+    // MTE2→S：搬运完成后 S pipe 才能按 GetValue 标量读取
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(eventIdMte2ToS_);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(eventIdMte2ToS_);
+}
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-template <class T>
-__aicore__ inline T BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX2Scale(
-    __gm__ T* src, uint64_t offset)
+__aicore__ inline auto BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetX2ScaleFromUb(
+    uint64_t kOffset) -> X2ScaleType
 {
-    if constexpr (transB) {
-        return src[offset];
-    } else {
-        return src[offset * scaleN_];
-    }
+    // transB：UB 内逐元素连续；非 transB：每个 scale 占一个 32B 槽（fp32 即 8 元素步长）
+    constexpr uint32_t slotStride = transB ? 1U : static_cast<uint32_t>(AscendC::ONE_BLK_SIZE / sizeof(X2ScaleType));
+    return x2ScaleUb_.GetValue(static_cast<uint32_t>((kOffset % X2_SCALE_UB_BATCH) * slotStride));
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
@@ -443,11 +489,13 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
     UpdatePerBlockUBParam();
     int64_t x1ScaleOffset = Get<X1SCALE_IDX>(blockCoord_);
     int64_t x2ScaleOffset = Get<X2SCALE_IDX>(blockCoord_);
-    __gm__ X2ScaleType* x2ScaleAddr = x2ScaleGlobal_ + x2ScaleOffset;
+    // GlobalTensor 切片（operator[]）作为批搬运源：裸 __gm__ 指针的下标是元素引用，
+    // 不能作为 DataCopyPad 的 src（要求 GlobalTensor）
+    AscendC::GlobalTensor<X2ScaleType> x2ScaleTile = x2ScaleGlobal_[static_cast<uint64_t>(x2ScaleOffset)];
     if (isPertile_) {
-        ProcessAivSingleKPerTile(x1ScaleOffset, x2ScaleAddr);
+        ProcessAivSingleKPerTile(x1ScaleOffset, x2ScaleTile);
     } else {
-        ProcessAivSingleKPerBlock(x1ScaleOffset, x2ScaleAddr);
+        ProcessAivSingleKPerBlock(x1ScaleOffset, x2ScaleTile);
     }
 }
 
@@ -485,14 +533,17 @@ BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetX
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void
 BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::ProcessAivSingleKPerTile(
-    int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr)
+    int64_t x1ScaleOffset, const AscendC::GlobalTensor<X2ScaleType>& x2ScaleTile)
 {
     const uint16_t x1ScaleKElem = Min(kCopySizeX1Scale_, scaleK_);
     uint64_t kElem;
     __ubuf__ X1ScaleType* x1ScaleUbAddr;
     X2ScaleType x2Scale;
     for (uint64_t kb = 0, kOffset = 0; kb < Get<MNK_K>(problemShape_); kb += params_->baseK, kOffset++) {
-        x2Scale = CopyInX2Scale<X2ScaleType>(x2ScaleAddr, kOffset);
+        if (kOffset % X2_SCALE_UB_BATCH == 0) {
+            CopyInX2ScaleUbBatch(x2ScaleTile, kOffset);
+        }
+        x2Scale = GetX2ScaleFromUb(kOffset);
         uint64_t x1ScaleKRem = kOffset % x1ScaleKElem;
         if (x1ScaleKRem == 0) {
             kElem = Min(static_cast<uint64_t>(x1ScaleKElem), scaleK_ - kOffset);
@@ -520,12 +571,15 @@ BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::Proc
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void
 BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::ProcessAivSingleKPerBlock(
-    int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr)
+    int64_t x1ScaleOffset, const AscendC::GlobalTensor<X2ScaleType>& x2ScaleTile)
 {
     auto x1ScaleAddr = x1ScaleGlobalPerblock_ + x1ScaleOffset;
     X2ScaleType x2Scale;
     for (uint64_t kb = 0, kOffset = 0; kb < Get<MNK_K>(problemShape_); kb += params_->baseK, kOffset++) {
-        x2Scale = CopyInX2Scale<X2ScaleType>(x2ScaleAddr, kOffset);
+        if (kOffset % X2_SCALE_UB_BATCH == 0) {
+            CopyInX2ScaleUbBatch(x2ScaleTile, kOffset);
+        }
+        x2Scale = GetX2ScaleFromUb(kOffset);
         X1ScaleType x1Scale = CopyInX1ScalePerblock(x1ScaleAddr, kOffset);
         X1ScaleType scaleMul = x1Scale * x2Scale;
         WaitForCube(crossPingPongID_);
