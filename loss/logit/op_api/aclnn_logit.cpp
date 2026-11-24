@@ -29,27 +29,22 @@ const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {DataType::DT_BF16,  
                                                             DataType::DT_FLOAT, DataType::DT_INT16,
                                                             DataType::DT_INT8,  DataType::DT_UINT8};
 
-bool CheckSocVersion()
+bool CheckNpuArch()
 {
-    switch (GetCurrentPlatformInfo().GetSocVersion()) {
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND950:
-            return true;
-        default:
-            if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201) {
-                return true;
-            }
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Logit only supports Ascend 910B, 910_93, 950 and 960DT.");
-            return false;
+    const auto curNpuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curNpuArch == NpuArch::DAV_2201 || curNpuArch == NpuArch::DAV_3510 ||
+        curNpuArch == NpuArch::DAV_9201) {
+        return true;
     }
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Logit only supports Ascend 910B, 910_93, 950/350 and 960DT.");
+    return false;
 }
 
 aclnnStatus CheckParams(const aclTensor* input, const aclTensor* out)
 {
     OP_CHECK_NULL(input, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_RET(CheckSocVersion(), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckNpuArch(), ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
 
     const auto inputDtype = input->GetDataType();
