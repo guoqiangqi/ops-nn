@@ -26,9 +26,10 @@ def parse_str_to_shape_list(shape_str):
     return shape_list
 
 
-def cleanup_generated_bin_files():
+def cleanup_generated_bin_files(d_type_dict):
+    dtype_pattern = "|".join(re.escape(d_type) for d_type in d_type_dict)
     output_pattern = re.compile(
-        r"(?:float32|float16|int32|bfloat16_t)_(?:input|golden)_t_foreach_pow\d+\.bin"
+        rf"(?:{dtype_pattern})_(?:input|golden|output)_t_foreach_pow\d+\.bin"
     )
     for file_name in os.listdir("."):
         if output_pattern.fullmatch(file_name):
@@ -55,7 +56,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             (index, tmp_input.astype(np_type), tmp_golden.astype(np_type))
         )
 
-    cleanup_generated_bin_files()
+    cleanup_generated_bin_files(d_type_dict)
     for index, tmp_input, tmp_golden in generated_data:
         tmp_input.tofile(f"{d_type}_input_t_foreach_pow{index}.bin")
         tmp_golden.tofile(f"{d_type}_golden_t_foreach_pow{index}.bin")
