@@ -250,8 +250,8 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
       <td>vocabParallelLogits、target、globalLogitsMax、predictedLogits、sumExpLogits、targetOffset、targetMask是空指针。</td>
   </tr>
   <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>vocabParallelLogits维度不是2或3。</td>
   </tr>
   <tr>
@@ -277,6 +277,9 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
   </tr>
   <tr>
       <td>N不在 [1, 32K] 范围或V_local不在 [16, 200K] 范围。</td>
+  </tr>
+  <tr>
+      <td>predictedLogits、sumExpLogits、targetOffset或targetMask的shape与target.shape不一致。</td>
   </tr>
   </tbody>
   </table>
