@@ -36,11 +36,12 @@
   self[i][j][index[i][j][k]] += src[i][j][k] # if dim == 2
   ```
 
-  The following requirements must be met during computation:
+  An empty index returns the original tensor and skips further index checks. When index has zero elements, self is copied to out without checking the index data type or the shapes of index and src. The axis must still be valid, self, src and out must have matching data types, and out must have the same shape as self.
+
+  A nonempty index must also satisfy the following requirements:
   - self, index, and src must have the same number of dimensions.
   - For each dimension d, index.size(d) <= src.size(d).
   - For each dimension d where d != dim, index.size(d) <= self.size(d).
-  - dim ranges from [-self.dim(), self.dim() - 1].
 
 - Example:
 
@@ -124,7 +125,7 @@ aclnnStatus aclnnScatterAdd(
         <td>self (aclTensor*)</td>
         <td>Input</td>
         <td>Input self in the formula. The target tensor of the scatter operation.</td>
-        <td>The number of dimensions must be the same as that of index and src.<br>The data type must be the same as that of src.</td>
+        <td>For a nonempty index, the rank must match index and src.<br>The data type must be the same as that of src.</td>
         <td>BFLOAT16, FLOAT16, FLOAT32, DOUBLE, INT64, INT32, INT16, INT8, UINT8, BOOL, COMPLEX64, COMPLEX128</td>
         <td>ND</td>
         <td>0-8</td>
@@ -134,7 +135,7 @@ aclnnStatus aclnnScatterAdd(
         <td>dim (int64_t)</td>
         <td>Input</td>
         <td>Input dim in the formula.</td>
-        <td>-</td>
+        <td>Ranges from [-self.dim(), self.dim() - 1]. For a scalar self, -1 and 0 are valid.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -144,8 +145,8 @@ aclnnStatus aclnnScatterAdd(
         <td>index (aclTensor*)</td>
         <td>Input</td>
         <td>Index input in the formula.</td>
-        <td>The number of dimensions must be the same as that of src.</td>
-        <td>INT32, INT64</td>
+        <td>For a nonempty index, the rank must match src.</td>
+        <td>INT32 or INT64 for a nonempty index. Unchecked for an empty index.</td>
         <td>ND</td>
         <td>-</td>
         <td>√</td>
@@ -154,7 +155,7 @@ aclnnStatus aclnnScatterAdd(
         <td>src (aclTensor*)</td>
         <td>Input</td>
         <td>Input src in the formula, which is the source tensor.</td>
-        <td>The number of dimensions must be the same as that of index.<br>The data type must be the same as that of self.</td>
+        <td>For a nonempty index, the rank must match index.<br>The data type must be the same as that of self.</td>
         <td>BFLOAT16, FLOAT16, FLOAT32, DOUBLE, INT64, INT32, INT16, INT8, UINT8, BOOL, COMPLEX64, COMPLEX128</td>
         <td>ND</td>
         <td>-</td>
@@ -216,15 +217,18 @@ aclnnStatus aclnnScatterAdd(
         <td>self, index, src, or out is a null pointer.</td>
       </tr>
       <tr>
-        <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="3">161002</td>
-        <td>The data type of self, index, src, or out is not supported.</td>
+        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="4">161002</td>
+        <td>The data type of self, src, out, or a nonempty index is not supported.</td>
       </tr>
       <tr>
-        <td>The shapes of self and out are inconsistent.</td>
+        <td>dim is outside the valid axis range for self, including when index is empty.</td>
       </tr>
       <tr>
-        <td>The shape of src or index is invalid.</td>
+        <td>For a nonempty index, the shape of out differs from that of self.</td>
+      </tr>
+      <tr>
+        <td>The shape of src or index is invalid for a nonempty index.</td>
       </tr>
     </tbody></table>
 

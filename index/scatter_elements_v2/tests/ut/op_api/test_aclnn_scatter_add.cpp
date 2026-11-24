@@ -139,76 +139,56 @@ TEST_F(l2_scatter_add_test_elements, case_10)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// 空index时index dtype仍需校验：非法dtype应返回ACLNN_ERR_PARAM_INVALID
-TEST_F(l2_scatter_add_test_elements, empty_index_dtype_invalid_float32)
+TEST_F(l2_scatter_add_test_elements, empty_index_copies_self_for_all_index_types)
 {
-    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND)
+                         .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8})
+                         .Precision(0, 0);
+    auto src_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0, 0);
     int64_t dim = 1;
+    for (auto dtype : {ACL_FLOAT, ACL_FLOAT16, ACL_BOOL, ACL_INT32, ACL_INT64}) {
+        SCOPED_TRACE(dtype);
+        auto index_desc = TensorDesc({0, 4}, dtype, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
+        uint64_t workspaceSize = 0;
+        ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+        ut.TestPrecision();
+    }
+}
+
+TEST_F(l2_scatter_add_test_elements, empty_index_requires_matching_data_types)
+{
+    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto index_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto src_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
+    auto src_desc = TensorDesc({0, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
+    int64_t dim = 0;
+    auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(self_desc));
     uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_scatter_add_test_elements, empty_index_dtype_invalid_float16)
+TEST_F(l2_scatter_add_test_elements, empty_self_and_float_index)
 {
-    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    int64_t dim = 1;
-    auto index_desc = TensorDesc({0, 4}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto src_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
+    auto data_desc = TensorDesc({0, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t dim = 0;
+    auto ut = OP_API_UT(aclnnScatterAdd, INPUT(data_desc, dim, data_desc, data_desc), OUTPUT(data_desc));
     uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-TEST_F(l2_scatter_add_test_elements, empty_index_dtype_invalid_bool)
-{
-    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    int64_t dim = 1;
-    auto index_desc = TensorDesc({0, 4}, ACL_BOOL, ACL_FORMAT_ND);
-    auto src_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
-    uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
-}
-
-// 空index + 合法dtype(INT64/INT32)仍应成功
-TEST_F(l2_scatter_add_test_elements, empty_index_dtype_valid_int64)
-{
-    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    int64_t dim = 1;
-    auto index_desc = TensorDesc({0, 4}, ACL_INT64, ACL_FORMAT_ND);
-    auto src_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
-    uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
     ut.TestPrecision();
 }
 
-TEST_F(l2_scatter_add_test_elements, empty_index_dtype_valid_int32)
+TEST_F(l2_scatter_add_test_elements, nonempty_index_rejects_float32)
 {
-    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    int64_t dim = 1;
-    auto index_desc = TensorDesc({0, 4}, ACL_INT32, ACL_FORMAT_ND);
-    auto src_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
-    auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
+    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto index_desc = TensorDesc({1, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto src_desc = TensorDesc({1, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t dim = 0;
+    auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(self_desc));
     uint64_t workspaceSize = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
-    ut.TestPrecision();
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
-// 空index时，形状/dim相关参数校验同样不能被跳过
 TEST_F(l2_scatter_add_test_elements, empty_index_dim_out_of_range)
 {
     auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
@@ -222,17 +202,35 @@ TEST_F(l2_scatter_add_test_elements, empty_index_dim_out_of_range)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_scatter_add_test_elements, empty_index_src_shape_mismatch)
+TEST_F(l2_scatter_add_test_elements, empty_index_skips_scatter_shape_checks)
 {
     auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
     int64_t dim = 1;
     auto index_desc = TensorDesc({0, 4}, ACL_INT64, ACL_FORMAT_ND);
-    auto src_desc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto src_desc = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND);
     auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
     auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    ASSERT_EQ(aclRet, ACL_SUCCESS);
+    ut.TestPrecision();
+}
+
+TEST_F(l2_scatter_add_test_elements, empty_float_index_with_short_src)
+{
+    auto self_desc = TensorDesc({2, 8}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto index_desc = TensorDesc({0, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto src_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t dim = 0;
+    auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(self_desc));
+    uint64_t workspaceSize = 0;
+    ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    ut.TestPrecision();
+
+    // A mismatched out is rejected by ViewCopy on the empty-index path.
+    auto out_desc = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto wrongOut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
+    EXPECT_EQ(wrongOut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_INNER_NULLPTR);
 }
 
 TEST_F(l2_scatter_add_test_elements, empty_index_out_shape_mismatch)
@@ -245,5 +243,5 @@ TEST_F(l2_scatter_add_test_elements, empty_index_out_shape_mismatch)
     auto ut = OP_API_UT(aclnnScatterAdd, INPUT(self_desc, dim, index_desc, src_desc), OUTPUT(out_desc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }

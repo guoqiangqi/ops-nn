@@ -34,11 +34,12 @@
   self[i][j][index[i][j][k]] += src[i][j][k] # 如果dim == 2
   ```
 
-  在计算时需要满足以下要求：
+  空索引直接返回原张量并跳过进一步检查。具体而言，index 元素数为 0 时，将 self 的值复制到 out，跳过 index 的数据类型检查和 index、src 的形状检查。dim 仍须合法，self、src 与 out 的数据类型仍须匹配，out 的形状须与 self 一致。
+
+  index 非空时还需满足以下要求：
   - self、index和src的维度数量必须相同。
   - 对于每一个维度d，有index.size(d) <= src.size(d)。
   - 对于每一个维度d，如果有d != dim，有index.size(d) <= self.size(d)。
-  - dim取值范围为[-self.dim(), self.dim() - 1]。
 
 - 示例：
 
@@ -122,7 +123,7 @@ aclnnStatus aclnnScatterAdd(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入self，scatter的目标张量。</td>
-        <td>维度数量需要与index和src相同。<br>数据类型与src的数据类型一致。</td>
+        <td>index 非空时，维度数量需要与index和src相同。<br>数据类型与src的数据类型一致。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>0-8</td>
@@ -132,7 +133,7 @@ aclnnStatus aclnnScatterAdd(
         <td>dim（int64_t）</td>
         <td>输入</td>
         <td>计算公式中的输入dim。</td>
-        <td>-</td>
+        <td>取值范围为[-self.dim(), self.dim() - 1]；零维 self 支持 -1 和 0。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -142,8 +143,8 @@ aclnnStatus aclnnScatterAdd(
         <td>index（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入index。</td>
-        <td>维度数量需要与src相同。</td>
-        <td>INT32、INT64</td>
+        <td>非空时，维度数量需要与src相同。</td>
+        <td>非空时为 INT32、INT64；为空时不检查。</td>
         <td>ND</td>
         <td>-</td>
         <td>√</td>
@@ -152,7 +153,7 @@ aclnnStatus aclnnScatterAdd(
         <td>src（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的输入src，源张量。</td>
-        <td>维度数量需要与index相同。<br>数据类型与self的数据类型一致。</td>
+        <td>index 非空时，维度数量需要与index相同。<br>数据类型与self的数据类型一致。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>-</td>
@@ -214,15 +215,18 @@ aclnnStatus aclnnScatterAdd(
         <td>传入的self、index、src或out是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="3">161002</td>
-        <td>self、index、src或out的数据类型不在支持的范围之内。</td>
+        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="4">161002</td>
+        <td>self、src、out 或非空 index 的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
-        <td>self和out的shape不一致。</td>
+        <td>dim 超出 self 的合法轴范围，包括 index 为空的情况。</td>
       </tr>
       <tr>
-        <td>src或index的shape不合法。</td>
+        <td>index 非空时，self 和 out 的 shape 不一致。</td>
+      </tr>
+      <tr>
+        <td>index 非空时，src 或 index 的 shape 不合法。</td>
       </tr>
     </tbody></table>
 

@@ -142,8 +142,8 @@ TEST_F(l2_inplace_scatter_value_test, l2_inplace_scatter_value_test_18)
                      -12, "int", 0);
 }
 
-// 空index时，aclnnInplaceScatterValue 的参数校验同样不能被跳过
-TEST_F(l2_inplace_scatter_value_test, empty_index_dtype_invalid_float32)
+// Empty indices of any dtype leave self unchanged.
+TEST_F(l2_inplace_scatter_value_test, empty_index_accepts_float32)
 {
     auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
     int64_t dim = 1;
@@ -151,7 +151,7 @@ TEST_F(l2_inplace_scatter_value_test, empty_index_dtype_invalid_float32)
     auto value = ScalarDesc(1.0f);
     auto ut = OP_API_UT(aclnnInplaceScatterValue, INPUT(self_desc, dim, index_desc, value, int64_t{0}), OUTPUT());
     uint64_t workspaceSize = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
 }
 
 TEST_F(l2_inplace_scatter_value_test, empty_index_dim_out_of_range)
