@@ -13,9 +13,12 @@ export BUILD_PATH="${BASE_PATH}/build"
 pr_file=$(realpath "${1:-pr_filelist.txt}")
 
 mkdir -p "${BUILD_PATH}"
-cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=TRUE -DPREPROCESS_ONLY=ON .. >/dev/null
+if ! (cd "${BUILD_PATH}" && rm -f CMakeCache.txt && cmake -DENABLE_EXPERIMENTAL=TRUE -DPREPROCESS_ONLY=ON .. >/dev/null); then
+    echo "[ERROR] Experimental CMake preconfiguration failed."
+    exit 1
+fi
 
-cd "${BASE_PATH}"
+cd "${BASE_PATH}" || exit 1
 {
     result=$(python3 ${BASE_PATH}/scripts/util/parse_compile_changed_files.py ${pr_file} TRUE)
 } || {
