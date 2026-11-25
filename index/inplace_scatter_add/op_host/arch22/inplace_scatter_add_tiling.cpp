@@ -14,13 +14,15 @@
  */
 
 #include "inplace_scatter_add_tiling.h"
-#include "../inplace_scatter_add_arch22_limits.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
 #include "log/log.h"
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
+#include <algorithm>
 #include <cinttypes>
+#include <limits>
+#include <string>
 #include <vector>
 
 namespace optiling {
@@ -34,6 +36,7 @@ void ReportInplaceScatterAddTilingError(const char* opName, const char* reason)
     REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
 }
 } // namespace
+constexpr int32_t BYTE_BLOCK = 32;
 constexpr size_t SYS_WORK_SPACE_SIZE = 16 * 1024 * 1024;
 constexpr int32_t SMALL_TAIL = 128;
 constexpr int32_t BIT_MOVE = 2;
@@ -122,15 +125,56 @@ ge::graphStatus InplaceScatterAddTilingOp::Init()
     const auto* indicesShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
-    Ops::NN::InplaceScatterAddArch22Geometry geometry;
-    if (!Ops::NN::CheckInplaceScatterAddArch22Geometry(varShape->GetStorageShape(), indicesShape->GetStorageShape(),
-                                                       context->GetNodeName(), "var, indices", geometry)) {
+    const auto& var = varShape->GetStorageShape();
+    const auto& indices = indicesShape->GetStorageShape();
+    const auto opName = context->GetNodeName();
+    if (var.GetDimNum() == 0 || indices.GetDimNum() != 1) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            opName, "var, indices",
+            (std::to_string(var.GetDimNum()) + ", " + std::to_string(indices.GetDimNum())).c_str(),
+            "expected a non-scalar input and one-dimensional indices (actual ranks shown)");
         return ge::GRAPH_FAILED;
     }
-    tilingData.M = geometry.rows;
-    tilingData.N = geometry.tail;
-    tilingData.K = geometry.indices;
-    tilingData.NAligned = geometry.alignedTail;
+    const auto rows = static_cast<uint64_t>(var.GetDim(0));
+    const auto count = static_cast<uint64_t>(indices.GetDim(0));
+    // Index values and source positions are stored as int32_t.
+    constexpr uint64_t maxRows = static_cast<uint64_t>(std::numeric_limits<int32_t>::max()) + 1;
+    if (rows > maxRows || count > maxRows) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "var, indices",
+                                               (std::to_string(rows) + ", " + std::to_string(count)).c_str(),
+                                               "row and index counts must be in [0, 2147483648]");
+        return ge::GRAPH_FAILED;
+    }
+
+    const uint64_t dtypeSize = GetDTypeSize(context->GetInputDesc(0)->GetDataType());
+    // Both supported var dtypes occupy four bytes per element.
+    constexpr uint64_t maxElements = std::numeric_limits<int64_t>::max() / sizeof(int32_t);
+    const uint64_t rowFactor = std::max({rows, count, uint64_t{1}});
+    uint64_t tail = 1;
+    for (size_t i = 1; i < var.GetDimNum(); ++i) {
+        if (var.GetDim(i) == 0) {
+            tail = 0;
+            break;
+        }
+    }
+    for (size_t i = 1; tail != 0 && i < var.GetDimNum(); ++i) {
+        const auto dim = static_cast<uint64_t>(var.GetDim(i));
+        if (dim > maxElements / rowFactor / tail) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                opName, "var, indices",
+                ("rows=" + std::to_string(rows) + ", indices=" + std::to_string(count) +
+                 ", partial tail=" + std::to_string(tail) + ", next dim=" + std::to_string(var.GetDim(i)))
+                    .c_str(),
+                "input and updates must fit in a signed 64-bit byte span");
+            return ge::GRAPH_FAILED;
+        }
+        tail *= dim;
+    }
+    tilingData.M = static_cast<uint32_t>(rows);
+    tilingData.N = tail;
+    tilingData.K = static_cast<uint32_t>(count);
+    const uint64_t alignedNum = BYTE_BLOCK / dtypeSize;
+    tilingData.NAligned = ((tail + alignedNum - 1) / alignedNum) * alignedNum;
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
@@ -156,7 +200,7 @@ ge::graphStatus InplaceScatterAddTilingOp::Init()
 
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-    tilingData.ubSize = static_cast<uint32_t>(ubSizePlatForm) / GetDTypeSize(context->GetInputDesc(0)->GetDataType());
+    tilingData.ubSize = static_cast<uint32_t>(ubSizePlatForm) / dtypeSize;
 
     size_t* currentWorkSpace = context->GetWorkspaceSizes(1);
     currentWorkSpace[0] = SYS_WORK_SPACE_SIZE;
