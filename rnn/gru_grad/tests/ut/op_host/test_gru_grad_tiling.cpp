@@ -56,12 +56,16 @@ private:
     error_message::ErrorManagerContext savedContext_;
 };
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct CapturedError {
     size_t count = 0;
     std::string code;
     std::vector<std::string> keys;
     std::vector<std::string> values;
 };
+} // namespace
 
 // EZ0010 由 third_party/opbase 的格式注册对象提供；单算子 UT 构建时该对象可能因静态库
 // 按需链接未被拉入。这里在用例内显式注册一次，避免改动公共 UT 配置或引入 weak 桩。

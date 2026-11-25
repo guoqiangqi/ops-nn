@@ -28,6 +28,9 @@ const char* kCompileInfo = R"({"hardware_info": {
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072
 }})";
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造/拷贝/析构函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingCase {
     gert::StorageShape shape;
     int64_t numBits;
@@ -38,6 +41,7 @@ struct TilingCase {
     int32_t blockTailFactor;
     int32_t baseLen;
 };
+} // namespace
 
 // min/max are per-tensor scalar inputs: the kernel unconditionally copies a
 // fixed 4-byte float from each of them, so any shape other than (1,) would

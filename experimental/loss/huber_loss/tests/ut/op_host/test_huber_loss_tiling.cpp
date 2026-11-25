@@ -45,6 +45,9 @@ gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
     return shape;
 }
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct Case {
     std::vector<int64_t> inputShape;
     std::vector<int64_t> targetShape;
@@ -57,6 +60,7 @@ struct Case {
     uint64_t coreNum = kCoreNum;
     uint64_t ubSize = kUbSize;
 };
+} // namespace
 
 gert::TilingContextPara BuildContext(const Case& c, gert::StorageShape& in, gert::StorageShape& tgt,
                                      gert::StorageShape& out)

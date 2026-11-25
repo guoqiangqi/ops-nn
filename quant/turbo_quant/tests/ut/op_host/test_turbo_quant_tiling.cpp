@@ -48,11 +48,15 @@ protected:
     static void TearDownTestCase() { std::cout << "TurboQuantTiling TearDown" << std::endl; }
 };
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingResult {
     ge::graphStatus status;
     uint32_t blockDim;
     uint32_t fields[TILING_FIELD_NUM];
 };
+} // namespace
 
 static TilingResult RunTiling(int64_t numTokens, int64_t headDim, int64_t centCount,
                               ge::DataType latentDtype = ge::DT_FLOAT, ge::DataType centroidsDtype = ge::DT_FLOAT,

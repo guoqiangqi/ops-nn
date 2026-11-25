@@ -193,11 +193,15 @@ SimdTilingResult RunSimdTiling(std::initializer_list<int64_t> xDims, std::initia
     return result;
 }
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造/拷贝/析构函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct PlatformResources {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
 };
+} // namespace
 
 ge::graphStatus RunTilingParse(const string& compileInfoString, optiling::IndexCompileInfo* compileInfo)
 {
