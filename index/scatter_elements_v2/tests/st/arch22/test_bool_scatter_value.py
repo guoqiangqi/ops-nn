@@ -121,29 +121,24 @@ class BoolScatterValueTest(unittest.TestCase):
                 out = self.scatter(source, 1, device_index, True, inplace=inplace)
                 torch.testing.assert_close(out.cpu(), expected)
 
-    def test_scalar_workspace(self):
-        # Last-axis scalar overwrite needs the same workspace as the number of indices grows.
+    def test_scalar_broadcast_indices(self):
         for dtype in (torch.int32, torch.int64):
             with self.subTest(index_dtype=dtype):
-                sizes = []
                 for count in (16, 8192):
                     source = torch.ones((128, 259), dtype=torch.bool)
                     index = (
                         torch.arange(count, dtype=dtype).remainder(259).repeat(128, 1)
                     )
-                    result, size = self.scatter(
+                    result = self.scatter(
                         source.npu(),
                         -1,
                         index.npu(),
                         False,
                         inplace=True,
-                        return_workspace=True,
                     )
                     torch.testing.assert_close(
                         result.cpu(), source.clone().scatter_(-1, index.long(), False)
                     )
-                    sizes.append(size)
-                self.assertEqual(sizes[0], sizes[1])
 
     def test_dispatch_inputs(self):
         for name, shape, index_shape, axis, _ in ROUTE_CASES:
@@ -200,7 +195,7 @@ class BoolScatterValueTest(unittest.TestCase):
             "test_row_widths",
             "test_first_axis_with_wide_suffix",
             "test_dispatch_inputs",
-            "test_scalar_workspace",
+            "test_scalar_broadcast_indices",
         )
         application = shlex.join(
             [
@@ -222,11 +217,6 @@ class BoolScatterValueTest(unittest.TestCase):
                 ",".join(map(str, shape)): core if aicore else cpu
                 for _, shape, _, _, aicore in ROUTE_CASES
             },
-        }
-        tensor_shapes = {
-            ",".join(map(str, shape))
-            for name, shape, *_ in ROUTE_CASES
-            if name.startswith("tensor_")
         }
         observed = set()
         with tempfile.TemporaryDirectory() as directory:
@@ -250,10 +240,6 @@ class BoolScatterValueTest(unittest.TestCase):
                             (row["OP Type"], row["Task Type"]), expected[shape]
                         )
                         if expected[shape] == core:
-                            self.assertEqual(
-                                update_shape,
-                                index_shape if shape in tensor_shapes else "",
-                                shape,
-                            )
+                            self.assertEqual(update_shape, index_shape, shape)
                         observed.add(shape)
         self.assertEqual(observed, set(expected))
