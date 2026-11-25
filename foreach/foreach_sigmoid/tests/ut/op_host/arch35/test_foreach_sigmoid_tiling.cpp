@@ -15,6 +15,7 @@
  * \brief arch35 (Ascend950) tiling UT for foreach_sigmoid
  */
 
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
@@ -144,12 +145,20 @@ TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_out_dtype_mismatch)
 
 TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_unsupported_dtype)
 {
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     DoCase({4, 4}, ge::DT_INT8, {4, 4}, ge::DT_INT8, ge::GRAPH_FAILED);
+    const auto reportedErrors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_FALSE(reportedErrors.empty());
+    EXPECT_EQ(reportedErrors.front().error_id, "EZ0019");
 }
 
 TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_dim_exceed)
 {
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     DoCase({2, 2, 2, 2, 2, 2, 2, 2, 2}, ge::DT_FLOAT, {2, 2, 2, 2, 2, 2, 2, 2, 2}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    const auto reportedErrors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_FALSE(reportedErrors.empty());
+    EXPECT_EQ(reportedErrors.front().error_id, "EZ0012");
 }
 
 TEST_F(ForeachSigmoidTilingTest, flat_scalar_list_launch_contract)

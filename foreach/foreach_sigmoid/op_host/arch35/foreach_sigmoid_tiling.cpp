@@ -70,10 +70,19 @@ static ge::graphStatus ValidateForeachSigmoid(gert::TilingContext* context, uint
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto inputDesc = context->GetDynamicInputDesc(0, i);
         // 校验 x 的 desc 非空
-        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x[%lu] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputDesc == nullptr,
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                context->GetNodeName(), "x",
+                ("the descriptor of tensor x[" + std::to_string(i) + "] is missing in the tiling context").c_str()),
+            return ge::GRAPH_FAILED);
         auto inputShape = context->GetDynamicInputShape(0, i);
         // 校验 x 的 shape 非空
-        OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context, "x[%lu] shape is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "x",
+                        ("the shape of tensor x[" + std::to_string(i) + "] is missing in the tiling context").c_str()),
+                    return ge::GRAPH_FAILED);
         ge::DataType inputDtype = inputDesc->GetDataType();
         // 校验 x 的 dtype 在支持范围内
         OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
@@ -116,10 +125,19 @@ static ge::graphStatus ValidateForeachSigmoid(gert::TilingContext* context, uint
 
         auto outputDesc = context->GetOutputDesc(i);
         // 校验 y 的 desc 非空
-        OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context, "y[%lu] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            outputDesc == nullptr,
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                context->GetNodeName(), "y",
+                ("the descriptor of tensor y[" + std::to_string(i) + "] is missing in the tiling context").c_str()),
+            return ge::GRAPH_FAILED);
         auto outputShape = context->GetOutputShape(i);
         // 校验 y 的 shape 非空
-        OP_CHECK_IF(outputShape == nullptr, OP_LOGE(context, "y[%lu] shape is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "y",
+                        ("the shape of tensor y[" + std::to_string(i) + "] is missing in the tiling context").c_str()),
+                    return ge::GRAPH_FAILED);
         // 校验 y 的 dtype 与 x 一致
         OP_CHECK_IF(
             outputDesc->GetDataType() != listDtype,
@@ -160,8 +178,8 @@ static ge::graphStatus ForeachSigmoidTilingFunc(gert::TilingContext* context)
     // 数量上限在窄化为 int32 前校验，避免大实例数截断绕过检查
     OP_CHECK_IF(
         instanceNum > static_cast<uint64_t>(MAX_TENSOR_COUNT),
-        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x", static_cast<int64_t>(instanceNum),
-                                      ("within the range [0, " + std::to_string(MAX_TENSOR_COUNT) + "]").c_str()),
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "x", std::to_string(instanceNum).c_str(),
+                                     ("within the range [0, " + std::to_string(MAX_TENSOR_COUNT) + "]").c_str()),
         return ge::GRAPH_FAILED);
     int32_t tensorNum = static_cast<int32_t>(instanceNum);
 
@@ -173,7 +191,12 @@ static ge::graphStatus ForeachSigmoidTilingFunc(gert::TilingContext* context)
     ge::DataType xDtype = ge::DT_FLOAT;
     if (tensorNum > 0) {
         auto xDesc = context->GetDynamicInputDesc(0, 0);
-        OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+        OP_CHECK_IF(xDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "x",
+                        "the desc of dynamic input 0 is missing in the tiling context; check that the graph node "
+                        "provides all inputs"),
+                    return ge::GRAPH_FAILED);
         xDtype = xDesc->GetDataType();
     }
 
@@ -181,7 +204,12 @@ static ge::graphStatus ForeachSigmoidTilingFunc(gert::TilingContext* context)
     bool allScalarTensors = tensorNum > 0;
     for (int32_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        OP_CHECK_IF(shapePtr == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "x",
+                        "the shape of dynamic input " + std::to_string(i) +
+                            " is missing in the tiling context; check that the graph node provides all inputs"),
+                    return ge::GRAPH_FAILED);
         maxTensorElements = std::max(maxTensorElements, shapePtr->GetStorageShape().GetShapeSize());
         allScalarTensors = allScalarTensors && shapePtr->GetStorageShape().GetShapeSize() == 1;
     }
@@ -227,7 +255,12 @@ static ge::graphStatus ForeachSigmoidTilingFunc(gert::TilingContext* context)
     // 逐实例填充元素数；输出 dtype/shape 已由 ValidateForeachSigmoid 严格校验
     for (int32_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        OP_CHECK_IF(shapePtr == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "x",
+                        "the shape of dynamic input " + std::to_string(i) +
+                            " is missing in the tiling context; check that the graph node provides all inputs"),
+                    return ge::GRAPH_FAILED);
         tiling->tensorElements[i] = shapePtr->GetStorageShape().GetShapeSize();
     }
 
@@ -239,7 +272,8 @@ static ge::graphStatus ForeachSigmoidTilingFunc(gert::TilingContext* context)
     } else if (xDtype == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_SIGMOID_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "Unsupported x dtype");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(xDtype),
+                                              "only DT_FLOAT, DT_FLOAT16 and DT_BF16 are supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

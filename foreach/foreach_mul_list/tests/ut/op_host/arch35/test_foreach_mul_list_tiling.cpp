@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
@@ -125,8 +126,12 @@ TEST_F(ForeachMulListTilingTest, foreach_mul_list_x1_x2_shape_mismatch)
 
 TEST_F(ForeachMulListTilingTest, foreach_mul_list_dtype_mismatch)
 {
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     // x2 的 dtype 与 x1 不一致，应在 ValidateForeachMulList 的 x2-dtype 校验处被拒绝。
     RunCase({4, 4}, {4, 4}, {4, 4}, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT, ge::GRAPH_FAILED, 0);
+    const auto reportedErrors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_FALSE(reportedErrors.empty());
+    EXPECT_EQ(reportedErrors.front().error_id, "EZ0020");
 }
 
 namespace {

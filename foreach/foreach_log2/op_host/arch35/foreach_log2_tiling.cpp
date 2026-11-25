@@ -249,25 +249,39 @@ static ge::graphStatus ForeachLog2FlatTilingFunc(gert::TilingContext* context)
     int64_t maxDataCount = 0;
     for (int32_t tensorIndex = 0; tensorIndex < tensorCount; ++tensorIndex) {
         auto inputShape = context->GetDynamicInputShape(INPUT_IDX_0, tensorIndex);
-        OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+        OP_CHECK_IF(inputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x",
+                                                             "the input shape is missing in the tiling context"),
+                    return ge::GRAPH_FAILED);
         const auto& inputStorageShape = inputShape->GetStorageShape();
         const int64_t dataCount = inputStorageShape.GetShapeSize();
         const auto& outputStorageShape = context->GetOutputShape(tensorIndex)->GetStorageShape();
         // Scalar storage can be normalized from () to (1,) by the framework.
         const bool scalarStorageEquivalent = dataCount == 1 && outputStorageShape.GetShapeSize() == 1;
         OP_CHECK_IF(outputStorageShape != inputStorageShape && !scalarStorageEquivalent,
-                    OP_LOGE(context, "y[%d] storage shape must match x[%d]", tensorIndex, tensorIndex),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "y", Ops::Base::ToString(outputStorageShape).c_str(),
+                        ("the storage shape of tensor y[" + std::to_string(tensorIndex) +
+                         "] must match the corresponding input shape " + Ops::Base::ToString(inputStorageShape))
+                            .c_str()),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(dataCount < 0 || totalDataCount > std::numeric_limits<int64_t>::max() - dataCount,
-                    OP_LOGE(context, "invalid or overflowing element count at tensor %d", tensorIndex),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            dataCount < 0 || totalDataCount > std::numeric_limits<int64_t>::max() - dataCount,
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x", std::to_string(dataCount).c_str(),
+                                                      ("the element count of tensor x[" + std::to_string(tensorIndex) +
+                                                       "] must be nonnegative and the total must fit in int64")
+                                                          .c_str()),
+            return ge::GRAPH_FAILED);
         tilingData->tensorDataCountList[tensorIndex] = dataCount;
         totalDataCount += dataCount;
         maxDataCount = std::max(maxDataCount, dataCount);
     }
 
     auto firstInputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, firstInputDesc);
+    OP_CHECK_IF(firstInputDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "x", "the descriptor of the first input is missing in the tiling context"),
+                return ge::GRAPH_FAILED);
     const ge::DataType dataType = firstInputDesc->GetDataType();
     const uint32_t storageBytes = (dataType == ge::DT_FLOAT) ? sizeof(float) : sizeof(uint16_t);
     // One double-buffered input queue plus one double-buffered output queue; tiles stay 32B aligned.
@@ -345,7 +359,8 @@ static ge::graphStatus ForeachLog2FlatTilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG2_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype for the foreach_log2 flat tiling");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(dataType),
+                                              "only DT_FLOAT, DT_FLOAT16 and DT_BF16 are supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);
@@ -383,7 +398,12 @@ static ge::graphStatus ForeachLog2TilingFunc(gert::TilingContext* context)
     ge::DataType dataType = ge::DT_FLOAT;
     if (tensorNum > 0) {
         auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        OP_CHECK_IF(inputDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "input1",
+                        "the desc of dynamic input 0 is missing in the tiling context; check that the graph node "
+                        "provides all inputs"),
+                    return ge::GRAPH_FAILED);
         dataType = inputDesc->GetDataType();
     }
 
@@ -398,7 +418,12 @@ static ge::graphStatus ForeachLog2TilingFunc(gert::TilingContext* context)
 
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        OP_CHECK_IF(shapePtr == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "input1",
+                        "the shape of dynamic input " + std::to_string(i) +
+                            " is missing in the tiling context; check that the graph node provides all inputs"),
+                    return ge::GRAPH_FAILED);
         auto storageShape = shapePtr->GetStorageShape();
         int64_t numel = storageShape.GetShapeSize();
         OP_CHECK_IF(totalElements > std::numeric_limits<int64_t>::max() - numel,
@@ -435,7 +460,8 @@ static ge::graphStatus ForeachLog2TilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG2_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_log2");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input1", Ops::Base::ToString(dataType),
+                                              "only DT_FLOAT, DT_FLOAT16 and DT_BF16 are supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

@@ -59,10 +59,19 @@ static ge::graphStatus ValidateForeachErfc(gert::TilingContext* context, int32_t
     for (int32_t i = 0; i < tensorNum; i++) {
         auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX, i);
         // 校验 x 的 desc 非空
-        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputDesc == nullptr,
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                context->GetNodeName(), "x",
+                ("the descriptor of tensor x[" + std::to_string(i) + "] is missing in the tiling context").c_str()),
+            return ge::GRAPH_FAILED);
         auto inputShape = context->GetDynamicInputShape(INPUT_IDX, i);
         // 校验 x 的 shape 非空
-        OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context, "x[%d] shape is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "x",
+                        ("the shape of tensor x[" + std::to_string(i) + "] is missing in the tiling context").c_str()),
+                    return ge::GRAPH_FAILED);
         const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
         // 校验 x 的维度不超过 8 维
         OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
@@ -81,9 +90,13 @@ static ge::graphStatus ValidateForeachErfc(gert::TilingContext* context, int32_t
                             .c_str()),
                     return ge::GRAPH_FAILED);
         for (size_t axis = 0; axis < inputStorageShape.GetDimNum(); ++axis) {
-            OP_CHECK_IF(inputStorageShape.GetDim(axis) < 0,
-                        OP_LOGE(context, "x[%d] has a negative dimension at axis %zu", i, axis),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                inputStorageShape.GetDim(axis) < 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "x", Ops::Base::ToString(inputStorageShape).c_str(),
+                    ("tensor x[" + std::to_string(i) + "] has a negative dimension at axis " + std::to_string(axis))
+                        .c_str()),
+                return ge::GRAPH_FAILED);
         }
         ge::DataType inputDtype = inputDesc->GetDataType();
         // 校验 x 的 dtype 在支持范围内
@@ -109,10 +122,19 @@ static ge::graphStatus ValidateForeachErfc(gert::TilingContext* context, int32_t
 
         auto outputDesc = context->GetOutputDesc(i);
         // 校验 y 的 desc 非空
-        OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context, "y[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            outputDesc == nullptr,
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                context->GetNodeName(), "y",
+                ("the descriptor of tensor y[" + std::to_string(i) + "] is missing in the tiling context").c_str()),
+            return ge::GRAPH_FAILED);
         auto outputShape = context->GetOutputShape(i);
         // 校验 y 的 shape 非空
-        OP_CHECK_IF(outputShape == nullptr, OP_LOGE(context, "y[%d] shape is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "y",
+                        ("the shape of tensor y[" + std::to_string(i) + "] is missing in the tiling context").c_str()),
+                    return ge::GRAPH_FAILED);
         // 校验 y 的 dtype 与 x 一致
         OP_CHECK_IF(
             outputDesc->GetDataType() != listDtype,
@@ -121,8 +143,13 @@ static ge::graphStatus ValidateForeachErfc(gert::TilingContext* context, int32_t
                 "The dtype of y must be the same as x"),
             return ge::GRAPH_FAILED);
         const gert::Shape& outputStorageShape = outputShape->GetStorageShape();
-        OP_CHECK_IF(outputStorageShape.GetDimNum() > MAX_DIM_NUM,
-                    OP_LOGE(context, "y[%d] rank exceeds %zu", i, MAX_DIM_NUM), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            outputStorageShape.GetDimNum() > MAX_DIM_NUM,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                context->GetNodeName(), "y", std::to_string(outputStorageShape.GetDimNum()).c_str(),
+                ("the rank of tensor y[" + std::to_string(i) + "] must not exceed " + std::to_string(MAX_DIM_NUM))
+                    .c_str()),
+            return ge::GRAPH_FAILED);
         // 校验 y 的 shape size 不小于对应位置的 x（与 arch22 公共校验口径一致：仅拒绝 y 小于 x）
         OP_CHECK_IF(inputStorageShape.GetShapeSize() > outputStorageShape.GetShapeSize(),
                     OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
@@ -168,7 +195,9 @@ static ge::graphStatus Tiling4ForeachErfc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, instances);
     const uint64_t tensorCount = instances->GetInstanceNum();
     OP_CHECK_IF(tensorCount > MAX_TENSOR_NUM_FOREACH_ERFC,
-                OP_LOGE(context, "tensor list count %lu exceeds %d", tensorCount, MAX_TENSOR_NUM_FOREACH_ERFC),
+                OP_LOGE_FOR_INVALID_LISTSIZE(
+                    context->GetNodeName(), "x", std::to_string(tensorCount).c_str(),
+                    ("within the range [0, " + std::to_string(MAX_TENSOR_NUM_FOREACH_ERFC) + "]").c_str()),
                 return ge::GRAPH_FAILED);
     if (ValidateForeachErfc(context, static_cast<int32_t>(tensorCount)) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
