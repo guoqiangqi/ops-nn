@@ -38,6 +38,12 @@ __global__ __aicore__ void cross_entropy_loss(GM_ADDR input, GM_ADDR target, GM_
         op.Init(input, target, weight, loss, log_prob, zloss, lse_for_zloss, usrWorkspace, &tilingData, &pipe);
         op.Process();
         return;
+    } else if constexpr (schId == 3) {
+        // host 路由：labelS==0 且 cLoopTimes<=1（整行一次载入）走独立的基线三遍式变体（无 v3.1/v4.1 代码）。
+        CrossEntropyLossBigC<DTYPE_INPUT, DTYPE_TARGET, reduction, isWeight, labelS, ignorex, 1> op;
+        op.Init(input, target, weight, loss, log_prob, zloss, lse_for_zloss, usrWorkspace, &tilingData, &pipe);
+        op.Process();
+        return;
     } else if constexpr (schId == 2) {
         CrossEntropyLossFullLoad<DTYPE_INPUT, DTYPE_TARGET, reduction, isWeight, labelS, ignorex> op;
         op.Init(input, target, weight, loss, log_prob, zloss, lse_for_zloss, usrWorkspace, &tilingData, &pipe);
