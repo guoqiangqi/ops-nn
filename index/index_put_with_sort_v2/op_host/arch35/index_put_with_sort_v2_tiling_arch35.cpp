@@ -208,10 +208,10 @@ ge::graphStatus IndexPutWithSortV2Tiling::GetShapeAttrsInfo()
     auto indexedSizesPtr = attrs->GetListInt(0); // CheckNull
     OP_CHECK_NULL_WITH_CONTEXT(context_, indexedSizesPtr);
     int64_t indexedSizesDimNum = indexedSizesPtr->GetSize(); // check和selfDimNum_是否一致
-    if (indexedSizesDimNum < 0 || indexedSizesDimNum > static_cast<int64_t>(MAX_DIM_NUM)) {
+    if (indexedSizesDimNum <= 0 || indexedSizesDimNum > static_cast<int64_t>(selfDimNum_)) {
         OP_LOGE_FOR_INVALID_LISTSIZE_WITH_REASON(context_->GetNodeName(), "indexed_sizes",
                                                  std::to_string(indexedSizesDimNum),
-                                                 "the size of indexed_sizes must be less than or equal to 8");
+                                                 "the size of indexed_sizes must be in [1, rank of self]");
         return ge::GRAPH_FAILED;
     }
     for (int64_t i = 0; i < indexedSizesDimNum; i++) {
