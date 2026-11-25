@@ -188,8 +188,17 @@ do
     do
         if [[ "$dir" == "$name" ]]; then
             echo "--------------------------------"
-            mkdir -p ${WORKSPACE}/single
-            cp build_out/cann-ops-nn-${name}_linux*.run ${WORKSPACE}/single/
+            mkdir -p "${WORKSPACE}/single"
+            package_pattern="build_out/cann-ops-nn-${name}_linux*.run"
+            package_files=(build_out/cann-ops-nn-"${name}"_linux*.run)
+            if [[ ! -f "${package_files[0]}" ]]; then
+                echo "${name} check pkg fail: package file not found (${package_pattern})"
+                exit 1
+            fi
+            if ! cp "${package_files[@]}" "${WORKSPACE}/single/"; then
+                echo "${name} check pkg fail: unable to copy package artifact"
+                exit 1
+            fi
             break
         fi
     done
