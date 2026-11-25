@@ -24,39 +24,23 @@ using namespace ApplyAdamWV2RegbaseOp;
 
 template <uint64_t schMode, uint64_t amsgrad>
 __global__ __aicore__ void apply_adam_w_v2(GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR grad, GM_ADDR step,
-                                           GM_ADDR max_grad_norm, GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out,
-                                           GM_ADDR max_grad_norm_out, GM_ADDR workspace, GM_ADDR tiling)
+                                           GM_ADDR max_grad_norm, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(ApplyAdamWV2RegbaseTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAdamWV2RegbaseTilingData, tilingData, tiling);
     TPipe pipe;
     if constexpr (static_cast<int>(amsgrad) == 0) {
-        if (max_grad_norm != nullptr) {
-            // mgn 在场：透传写出 Out3，保证独立输出缓冲下 mgn_out 与输入一致
-            ElementwiseSch<schMode, ApplyAdamWV2DAGMgn<DTYPE_VAR, DTYPE_GRAD, DTYPE_STEP, float>::OpDag> sch(
-                &(tilingData.elewiseTiling), &pipe);
-            sch.template SetVar<float, 0>(static_cast<float>(tilingData.lr));
-            sch.template SetVar<float, 1>(static_cast<float>(tilingData.beta1));
-            sch.template SetVar<float, 2>(static_cast<float>(tilingData.beta2));
-            sch.template SetVar<float, 3>(static_cast<float>(tilingData.weightDecay));
-            sch.template SetVar<float, 4>(static_cast<float>(tilingData.eps));
-            sch.template SetVar<float, 5>(static_cast<float>(tilingData.gt));
-            sch.Init(var, m, v, grad, step, max_grad_norm, var_out, m_out, v_out, max_grad_norm_out);
-            sch.Process();
-        } else {
-            // mgn 缺省（amsgrad=false 时合法）：不读 In5、不写 Out3
-            ElementwiseSch<schMode, ApplyAdamWV2DAG<DTYPE_VAR, DTYPE_GRAD, DTYPE_STEP, float>::OpDag> sch(
-                &(tilingData.elewiseTiling), &pipe);
-            sch.template SetVar<float, 0>(static_cast<float>(tilingData.lr));
-            sch.template SetVar<float, 1>(static_cast<float>(tilingData.beta1));
-            sch.template SetVar<float, 2>(static_cast<float>(tilingData.beta2));
-            sch.template SetVar<float, 3>(static_cast<float>(tilingData.weightDecay));
-            sch.template SetVar<float, 4>(static_cast<float>(tilingData.eps));
-            sch.template SetVar<float, 5>(static_cast<float>(tilingData.gt));
-            sch.Init(var, m, v, grad, step, var_out, m_out, v_out);
-            sch.Process();
-        }
+        ElementwiseSch<schMode, ApplyAdamWV2DAG<DTYPE_VAR, DTYPE_GRAD, DTYPE_STEP, float>::OpDag> sch(
+            &(tilingData.elewiseTiling), &pipe);
+        sch.template SetVar<float, 0>(static_cast<float>(tilingData.lr));
+        sch.template SetVar<float, 1>(static_cast<float>(tilingData.beta1));
+        sch.template SetVar<float, 2>(static_cast<float>(tilingData.beta2));
+        sch.template SetVar<float, 3>(static_cast<float>(tilingData.weightDecay));
+        sch.template SetVar<float, 4>(static_cast<float>(tilingData.eps));
+        sch.template SetVar<float, 5>(static_cast<float>(tilingData.gt));
+        sch.Init(var, m, v, grad, step, var, m, v);
+        sch.Process();
     } else if constexpr (static_cast<int>(amsgrad) == 1) {
         ElementwiseSch<schMode, ApplyAdamWV2AmsGradDAG<DTYPE_VAR, DTYPE_GRAD, DTYPE_STEP, float>::OpDag> sch(
             &(tilingData.elewiseTiling), &pipe);
@@ -66,7 +50,7 @@ __global__ __aicore__ void apply_adam_w_v2(GM_ADDR var, GM_ADDR m, GM_ADDR v, GM
         sch.template SetVar<float, 3>(static_cast<float>(tilingData.weightDecay));
         sch.template SetVar<float, 4>(static_cast<float>(tilingData.eps));
         sch.template SetVar<float, 5>(static_cast<float>(tilingData.gt));
-        sch.Init(var, m, v, grad, step, max_grad_norm, var_out, m_out, v_out, max_grad_norm_out);
+        sch.Init(var, m, v, grad, step, max_grad_norm, var, m, v, max_grad_norm);
         sch.Process();
     }
     return;

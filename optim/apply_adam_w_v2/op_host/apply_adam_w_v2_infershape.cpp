@@ -43,18 +43,7 @@ static ge::graphStatus InferShape4ApplyAdamWV2(gert::InferShapeContext* context)
         OP_LOGE(context, "The shape of max_grad_norm must be the same as that of var.");
         return ge::GRAPH_FAILED;
     }
-    gert::Shape* outVar = context->GetOutputShape(0);
-    gert::Shape* outM = context->GetOutputShape(1);
-    gert::Shape* outV = context->GetOutputShape(2);
-    gert::Shape* outMgn = context->GetOutputShape(3);
-    if (outVar == nullptr || outM == nullptr || outV == nullptr || outMgn == nullptr) {
-        OP_LOGE(context, "Get output shape failed, output shape must not be nullptr.");
-        return ge::GRAPH_FAILED;
-    }
-    *outVar = *varShape;
-    *outM = *varShape;
-    *outV = *varShape;
-    *outMgn = *varShape;
+    // 本算子为原地写回（无独立输出声明），InferShape 仅做输入合法性校验，不推导输出
     OP_LOGD(context, "End to do InferShape4ApplyAdamWV2");
     return GRAPH_SUCCESS;
 }
@@ -62,12 +51,14 @@ static ge::graphStatus InferShape4ApplyAdamWV2(gert::InferShapeContext* context)
 static graphStatus InferDataType4ApplyAdamWV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Begin to do InferDataType4ApplyAdamWV2");
+    // 原地算子无输出 dtype 推导，仅校验核心输入 dtype 一致性（m/v 与 var 同 dtype）
     auto varDtype = context->GetInputDataType(0);
-    auto gradDtype = context->GetInputDataType(3);
-    context->SetOutputDataType(0, varDtype);
-    context->SetOutputDataType(1, varDtype);
-    context->SetOutputDataType(2, varDtype);
-    context->SetOutputDataType(3, gradDtype);
+    auto mDtype = context->GetInputDataType(1);
+    auto vDtype = context->GetInputDataType(2);
+    if (mDtype != varDtype || vDtype != varDtype) {
+        OP_LOGE(context, "The dtypes of m and v must be the same as that of var.");
+        return ge::GRAPH_FAILED;
+    }
     return GRAPH_SUCCESS;
 }
 

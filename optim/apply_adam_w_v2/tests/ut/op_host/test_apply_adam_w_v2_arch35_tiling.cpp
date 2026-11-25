@@ -622,8 +622,10 @@ static ge::graphStatus RunApplyAdamWV2RegbaseNegCase(const std::vector<gert::Sto
 
     // 注意: TilingContextFaker 的移动构造只搬移 KernelRunContextHolder 基类状态, 因此所有设置
     // 必须在同一具名对象上顺序调用, 不能在 std::move 的临时对象链上设置 CompileInfo/PlatformInfo;
-    // 可选输入缺失场景须 IrInstanceNum 置 0 且 InputShapes 对应位传 nullptr(参照 fused_adamw 场景8),
-    // 否则 ComputeNodeInfo 声明与实际 tensor 数错位, platform 槽位读到垃圾指针;
+    // 可选输入缺失场景须 IrInstanceNum 保持全 1 且 InputShapes 对应位传 nullptr(实测结论):
+    // 若把 IrInstanceNum 对应位置 0, 会引起 ComputeNodeInfo 声明与实际 tensor 数错位,
+    // platform 槽位读到垃圾指针; 全 1 + nullptr shape 时 faker 对该槽位返回空 desc/shape,
+    // 正确命中可选输入缺失校验分支(neg_amsgrad_without_mgn 红转绿已实证);
     // OutputShapes 不接受 nullptr, 第 4 个输出(原地 mgn)复用 var 的 shape 指针
     gert::TilingContextFaker faker;
     faker.SetOpType(opType)

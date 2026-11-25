@@ -224,37 +224,18 @@ ge::graphStatus ApplyAdamWV2RegbaseTiling::DoNormTiling(ElewiseBaseTiling& eleBa
                                                         ge::DataType& gradDType, ge::DataType& stepDType)
 {
     ge::graphStatus ret = ge::GRAPH_FAILED;
-    // mgn 在场时 kernel 走 ApplyAdamWV2DAGMgn（6入4出，含 mgn 透传），UB 尺寸必须按该 DAG 计算，
-    // 否则 ElewiseSch 按 5入3出 的 Norm DAG 切 tiling 会 UB 溢出（VEC_ERROR）
-    bool mgnPresent = tilingContext_->GetOptionalInputDesc(OPTIONAL_INPUT_INDEX) != nullptr;
     if (varDType != ge::DT_FLOAT && stepDType == ge::DT_FLOAT) {
-        ret = mgnPresent ?
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAGMgn<half, half, float, float>::OpDag>(tiling_->elewiseTiling) :
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAG<half, half, float, float>::OpDag>(tiling_->elewiseTiling);
+        ret = eleBaseTiling.DoTiling<ApplyAdamWV2DAG<half, half, float, float>::OpDag>(tiling_->elewiseTiling);
     } else if (varDType != ge::DT_FLOAT && stepDType == ge::DT_INT64) {
-        ret = mgnPresent ?
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAGMgn<half, half, int64_t, float>::OpDag>(
-                      tiling_->elewiseTiling) :
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAG<half, half, int64_t, float>::OpDag>(tiling_->elewiseTiling);
+        ret = eleBaseTiling.DoTiling<ApplyAdamWV2DAG<half, half, int64_t, float>::OpDag>(tiling_->elewiseTiling);
     } else if (varDType == ge::DT_FLOAT && gradDType == ge::DT_FLOAT && stepDType == ge::DT_FLOAT) {
-        ret = mgnPresent ?
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAGMgn<float, float, float, float>::OpDag>(
-                      tiling_->elewiseTiling) :
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAG<float, float, float, float>::OpDag>(tiling_->elewiseTiling);
+        ret = eleBaseTiling.DoTiling<ApplyAdamWV2DAG<float, float, float, float>::OpDag>(tiling_->elewiseTiling);
     } else if (varDType == ge::DT_FLOAT && gradDType == ge::DT_FLOAT && stepDType == ge::DT_INT64) {
-        ret = mgnPresent ?
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAGMgn<float, float, int64_t, float>::OpDag>(
-                      tiling_->elewiseTiling) :
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAG<float, float, int64_t, float>::OpDag>(tiling_->elewiseTiling);
+        ret = eleBaseTiling.DoTiling<ApplyAdamWV2DAG<float, float, int64_t, float>::OpDag>(tiling_->elewiseTiling);
     } else if (varDType == ge::DT_FLOAT && gradDType != ge::DT_FLOAT && stepDType == ge::DT_FLOAT) {
-        ret = mgnPresent ?
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAGMgn<float, half, float, float>::OpDag>(tiling_->elewiseTiling) :
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAG<float, half, float, float>::OpDag>(tiling_->elewiseTiling);
+        ret = eleBaseTiling.DoTiling<ApplyAdamWV2DAG<float, half, float, float>::OpDag>(tiling_->elewiseTiling);
     } else if (varDType == ge::DT_FLOAT && gradDType != ge::DT_FLOAT && stepDType == ge::DT_INT64) {
-        ret = mgnPresent ?
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAGMgn<float, half, int64_t, float>::OpDag>(
-                      tiling_->elewiseTiling) :
-                  eleBaseTiling.DoTiling<ApplyAdamWV2DAG<float, half, int64_t, float>::OpDag>(tiling_->elewiseTiling);
+        ret = eleBaseTiling.DoTiling<ApplyAdamWV2DAG<float, half, int64_t, float>::OpDag>(tiling_->elewiseTiling);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(
             tilingContext_->GetNodeName(), "var, grad and step",
