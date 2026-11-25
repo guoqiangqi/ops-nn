@@ -27,6 +27,7 @@ log_error() {
 }
 
 usage() {
+    local exit_code="${1:-0}"
     cat <<EOF
 Usage: $(basename "$0") [--soc <soc_name>] <packages_dir> <output_dir>
 
@@ -44,7 +45,7 @@ Example:
   $(basename "$0") ./build_out ./merged_output
   $(basename "$0") --soc 910b ./build_out ./merged_output
 EOF
-    exit 0
+    exit "$exit_code"
 }
 
 remove_ascend_lower() {
@@ -61,16 +62,16 @@ parse_args() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --soc)
-                [[ $# -lt 2 ]] && { log_error "--soc requires a value"; usage; }
+                [[ $# -lt 2 ]] && { log_error "--soc requires a value"; usage 2; }
                 SOC=$(remove_ascend_lower "$2")
                 shift 2
                 ;;
             -h|--help)
-                usage
+                usage 0
                 ;;
             -*)
                 log_error "unknown option '$1'"
-                usage
+                usage 2
                 ;;
             *)
                 break
@@ -78,12 +79,12 @@ parse_args() {
         esac
     done
 
-    [[ $# -ne 2 ]] && usage
+    [[ $# -ne 2 ]] && usage 2
 
     PACKAGES_DIR="$1"
     OUTPUT_DIR="$2"
 
-    [[ ! -d "$PACKAGES_DIR" ]] && { log_error "packages_dir '$PACKAGES_DIR' does not exist"; exit 0; }
+    [[ ! -d "$PACKAGES_DIR" ]] && { log_error "packages_dir '$PACKAGES_DIR' does not exist"; exit 1; }
 
     PACKAGES_DIR=$(realpath "$PACKAGES_DIR")
     mkdir -p "$OUTPUT_DIR"
@@ -103,7 +104,7 @@ extract_packages() {
     shopt -u nullglob
     PKG_COUNT=${#PKGS[@]}
 
-    [[ $PKG_COUNT -eq 0 ]] && { log_error "no .tar.gz files found in '$PACKAGES_DIR'"; exit 0; }
+    [[ $PKG_COUNT -eq 0 ]] && { log_error "no .tar.gz files found in '$PACKAGES_DIR'"; exit 1; }
     echo "  Total packages: $PKG_COUNT"
 
     local njobs=$NJOBS
@@ -201,7 +202,7 @@ merge_packages() {
 
     if [[ ${#PKG_DIRS[@]} -eq 0 ]]; then
         log_error "no cann-ops-nn-static-* directories found after extraction"
-        exit 0
+        exit 1
     fi
 
     local VERSION
