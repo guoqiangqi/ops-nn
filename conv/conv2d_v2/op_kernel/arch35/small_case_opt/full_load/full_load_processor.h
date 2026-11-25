@@ -237,7 +237,7 @@ protected:
                                               uint32_t kTotalCur, const Load3DCtx& ctx, const L1Layout& l1Layout,
                                               bool& needLoadBias, uint32_t nOff, uint32_t curN, uint32_t& l0pp) const
     {
-        const uint32_t kL0Chunk = (isKernel1x1Ib && tiling.kL0 > 64u) ? 64u : tiling.kL0;
+        const uint32_t kL0Chunk = tiling.kL0;
         uint32_t kL0MaxIter = static_cast<uint32_t>(CeilDiv(kTotalCur, kL0Chunk));
         MmadParams mmadParams;
         const uint32_t innerBatch = isInnerBatchFlag ? blockCtx.curIb : 1;
