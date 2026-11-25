@@ -128,13 +128,6 @@ ge::graphStatus InplaceScatterAddTilingOp::Init()
     const auto& var = varShape->GetStorageShape();
     const auto& indices = indicesShape->GetStorageShape();
     const auto opName = context->GetNodeName();
-    if (var.GetDimNum() == 0 || indices.GetDimNum() != 1) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            opName, "var, indices",
-            (std::to_string(var.GetDimNum()) + ", " + std::to_string(indices.GetDimNum())).c_str(),
-            "expected a non-scalar input and one-dimensional indices (actual ranks shown)");
-        return ge::GRAPH_FAILED;
-    }
     const auto rows = static_cast<uint64_t>(var.GetDim(0));
     const auto count = static_cast<uint64_t>(indices.GetDim(0));
 
