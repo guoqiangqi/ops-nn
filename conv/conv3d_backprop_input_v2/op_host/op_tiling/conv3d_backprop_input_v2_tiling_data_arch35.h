@@ -84,6 +84,10 @@ TILING_DATA_FIELD_DEF(uint64_t, kSegmentTail);
 TILING_DATA_FIELD_DEF(bool, enableSplitK);
 TILING_DATA_FIELD_DEF(bool, useUbAccumForSplitK);
 TILING_DATA_FIELD_DEF(int8_t, offsetX);
+// 显式补齐 offsetX 后 1 字节隐式对齐间隙：kernel 侧 tiling 结构按 pack(1) 生成，
+// 隐式 padding 会造成 host/kernel 字段偏移错位（polyphase 尾字段读到错位垃圾值，
+// 导致 B1/L1 地址越界 AIC 263），必须保证两种对齐方式布局一致。
+TILING_DATA_FIELD_DEF(uint8_t, reservedKs);
 TILING_DATA_FIELD_DEF(uint32_t, kSCoutFullLoad);
 TILING_DATA_FIELD_DEF(uint32_t, kSUseWorkSpace);
 TILING_DATA_FIELD_DEF(uint8_t, fixedShiftVal);
@@ -99,6 +103,8 @@ TILING_DATA_FIELD_DEF(uint8_t, polyphaseStrategy);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseDense);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseDualAiv);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseBulkFilter);
+// 显式补齐 polyphase 尾字段后 1 字节隐式对齐间隙，理由同 reservedKs。
+TILING_DATA_FIELD_DEF(uint8_t, reservedPolyphase);
 // Polyphase(DirectDense/Phased) 维度与分核字段，kernel 按 tiling_->mDim 等读取。
 // 简化去重时被删除；置于结构尾部以免扰动 inner-product UT golden 的序列化前缀。
 TILING_DATA_FIELD_DEF(uint32_t, mDim);
@@ -107,6 +113,9 @@ TILING_DATA_FIELD_DEF(uint32_t, dDim);
 TILING_DATA_FIELD_DEF(uint32_t, groupDim);
 TILING_DATA_FIELD_DEF(uint32_t, singleCoreGroup);
 TILING_DATA_FIELD_DEF(uint64_t, kValueSegment);
+// 尾部补齐至 32 字节整数倍：kernel GET_TILING_DATA 拷贝按 32B 向量粒度读取，
+// 非整数倍会越界读 tiling 对象末尾（msSanitizer memcheck 报 illegal read）。
+TILING_DATA_FIELD_DEF_ARR(uint8_t, 8, reservedTail);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputArch35TilingData);
