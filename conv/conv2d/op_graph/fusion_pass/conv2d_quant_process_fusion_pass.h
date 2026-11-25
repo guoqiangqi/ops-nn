@@ -73,6 +73,7 @@ protected:
     bool ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode, ge::CustomPassContext& passContext) override;
 
     // BiasOptimizeQuantRollbackBase 覆写钩子（老 Conv2DQuantProcessFusionPass 的 conv2d 特化）
+    bool CheckOpSupported(const ge::GNode& node) const override;
     ge::Status GetQuantProcessMode(const ge::GNodePtr& quantNode, const ge::GNodePtr& cubeNode,
                                    ops::QuantProcessMode& quantProcessMode) override;
     ge::GNodePtr GetCubeNodeInputNode(const ge::GNodePtr& cubeNode) const override;
