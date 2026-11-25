@@ -273,20 +273,16 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
     mmAddUbPong_ = AscendC::LocalTensor<CType>(AscendC::TPosition::VECCALC, UB_BANK1_START_ADRR,
                                                elems * UB_SUB_BANK_NUM - UB_BANK1_START_ADRR / sizeof(CType));
 
+    kCopySizeX1Scale_ = 64; // 64: 9201/9202 UB 较大，一次搬64个基本块对应的x1scale 的数据量
     uint32_t afterAddOffset = elems * UbBank4Layout::bankNum * sizeof(CType) + UB_BANK3_START_ADRR;
     if constexpr (!AscendC::IsSameType<CType, YType>::value) {
         ubResPing_ = AscendC::LocalTensor<YType>(AscendC::TPosition::VECCALC, afterAddOffset, elems);
-        ubResPong_ = AscendC::LocalTensor<YType>(AscendC::TPosition::VECCALC, afterAddOffset + elems * sizeof(YType),
-                                                 elems);
-        kCopySizeX1Scale_ = 32; // 32: 当输出为fp16/bf16时，减小x1Scale的搬运量为ubResPing_/ubResPong_让出空间
-    } else {
-        kCopySizeX1Scale_ = 64; // 64: 9201/9202 UB 较大，一次搬64个基本块对应的x1scale 的数据量
+        ubResPong_ = ubResPing_[elems / QBMM_BUFFER_NUM];
     }
 
     isPertile_ = params_->groupSizeM == 1;
-    uint32_t x1ScaleUbOffset = (AscendC::IsSameType<CType, YType>::value) ?
-                                   afterAddOffset :
-                                   afterAddOffset + QBMM_BUFFER_NUM * elems * sizeof(YType);
+    uint32_t x1ScaleUbOffset = (AscendC::IsSameType<CType, YType>::value) ? afterAddOffset :
+                                                                            afterAddOffset + elems * sizeof(YType);
     if (isPertile_) {
         uint32_t x1ScaleElems = params_->baseM * kCopySizeX1Scale_;
         x1ScaleUbPing_ = AscendC::LocalTensor<X1ScaleType>(AscendC::TPosition::VECCALC, x1ScaleUbOffset, x1ScaleElems);
@@ -825,22 +821,25 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 
     auto ubRes = castPingPongID_ == 0 ? &ubResPing_ : &ubResPong_;
 
-    AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(castPingPongID_);
     if (nSize0 > 0) {
-        AscendC::Cast(*ubRes, mmAddUb, AscendC::RoundMode::CAST_RINT, nSize0, static_cast<uint16_t>(ubParams_.validM),
-                      castRepeatParam);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0);
+        AscendC::Cast(ubResPing_, mmAddUb, AscendC::RoundMode::CAST_RINT, nSize0,
+                      static_cast<uint16_t>(ubParams_.validM), castRepeatParam);
+        NotifyV2Mte3(0);
+        CopyOut(ubResPing_, ubParams_.validM, nSize0, 128 - nSize0, Get<MNK_N>(problemShape_) - nSize0,
+                ubParams_.offsetY);
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0);
     }
     if constexpr (ndNum == 2) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(1);
         // 第 2 个 ND：源偏移 1 个 bank 组（1KB），目标偏移每行第 64 个 YType（128B）处
-        AscendC::Cast((*ubRes)[64], mmAddUb[accNdStride], AscendC::RoundMode::CAST_RINT, nSize1,
+        AscendC::Cast(ubResPing_[64], mmAddUb[accNdStride], AscendC::RoundMode::CAST_RINT, nSize1,
                       static_cast<uint16_t>(ubParams_.validM), castRepeatParam);
+        NotifyV2Mte3(1);
+        CopyOut(ubResPing_[64], ubParams_.validM, nSize1, 128 - nSize1, Get<MNK_N>(problemShape_) - nSize1,
+                ubParams_.offsetY + ubParams_.validM * nSize0);
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(1);
     }
-
-    NotifyV2Mte3(castPingPongID_);
-    CopyOut(*ubRes, ubParams_.validM, ubParams_.validN, 128 - ubParams_.validN, // 128 表示base_n的最大值
-            Get<MNK_N>(problemShape_) - ubParams_.validN, ubParams_.offsetY);
-    AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(castPingPongID_);
-    castPingPongID_ = castPingPongID_ ^ 1;
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
