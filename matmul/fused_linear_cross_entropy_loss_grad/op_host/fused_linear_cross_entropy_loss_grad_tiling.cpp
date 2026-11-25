@@ -625,7 +625,7 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
 
 // Ascend 950 (DAV_3510) arch35 tiling entry, resolved at runtime via a weak symbol:
 // the arch35 translation unit is only built for ascend950, so on 910b/910_93
-// the weak reference resolves to null and the A2/3 path is untouched.
+// the weak reference resolves to null and the ascend910b/ascend910_93 path is untouched.
 ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext *context)
     __attribute__((weak));
 

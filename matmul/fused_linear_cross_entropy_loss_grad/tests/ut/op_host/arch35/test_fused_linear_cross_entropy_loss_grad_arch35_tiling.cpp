@@ -16,7 +16,7 @@
  * mainline tiling (GEMM grids, multi-core shrink invariants, vector layout,
  * workspace sizing); BT=0 / H=0 short-circuits; the full dtype/mode matrix
  * (8 combos); memSave fwd/stripe/wave tiling; and the runtime soc-dispatch
- * stub in the root tiling entry (NpuArch=3510 -> arch35, otherwise A2/3).
+ * stub in the root tiling entry (NpuArch=3510 -> arch35, otherwise ascend910b/ascend910_93).
  *
  * Only compiled for the ascend950 UT build (target_dir=arch35).
  * Lifetime note: TilingContext holds raw pointers into FlcegTilingEnv, so all
@@ -60,7 +60,7 @@ const string FLCEG_COMPILE_INFO_950 = R"({
 constexpr uint32_t FLCEG_EXPECTED_AIC = 32;  // Mocked core count (GetCoreNumAic)
 constexpr uint32_t FLCEG_EXPECTED_AIV = 64;  // GetCoreNumAiv
 constexpr uint64_t FLCEG_SYS_WORKSPACE = 16ULL * 1024ULL * 1024ULL;  // RESERVED_WORKSPACE(3510)
-constexpr uint64_t FLCEG_A23_HIGH_PERF_KEY = 100UL;  // A2/3 high-perf tiling key (fallback anchor)
+constexpr uint64_t FLCEG_FALLBACK_HIGH_PERF_KEY = 100UL;  // ascend910b/ascend910_93 high-perf tiling key (fallback anchor)
 
 // TPL dimension values (must match flceg_tiling_key.h)
 constexpr uint64_t FLCEG_MODE_HIGH_PERF_V = 0;
@@ -670,13 +670,13 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_succ
 }
 
 // 8. Runtime soc dispatch: NpuArch=3510 lets arch35 take over (discriminator: arch35 memSave
-//    KEY=4; without takeover the A2/3 MemFriendly path would set KEY=101 with a different layout)
+//    KEY=4; without takeover the ascend910b/ascend910_93 MemFriendly path would set KEY=101 with a different layout)
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_arch35_takes_over_on_3510)
 {
     constexpr int64_t bt = 8192;
     constexpr int64_t h = 4096;
     constexpr int64_t v = 19392;
-    FlcegTilingCase c{true,  // softmax absent -> memSave: arch35 sets KEY=4 (A2/3 MemFriendly is 101)
+    FlcegTilingCase c{true,  // softmax absent -> memSave: arch35 sets KEY=4 (ascend910b/ascend910_93 MemFriendly is 101)
         {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
         ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
 
@@ -687,16 +687,16 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_arch35_takes_o
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
     EXPECT_EQ(tilingFunc(env.ctx), ge::GRAPH_SUCCESS);  // arch35 takes over (memSave)
-    EXPECT_EQ(env.ctx->GetTilingKey(), 4UL);  // 4 = arch35 memSave KEY; 101 = A2/3 MemFriendly (no takeover)
+    EXPECT_EQ(env.ctx->GetTilingKey(), 4UL);  // 4 = arch35 memSave KEY; 101 = ascend910b/ascend910_93 MemFriendly (no takeover)
 }
 
-// 9. Runtime soc dispatch fallback: non-3510 platforms keep the A2/3 path untouched (high-perf KEY=100)
+// 9. Runtime soc dispatch fallback: non-3510 platforms keep the ascend910b/ascend910_93 path untouched (high-perf KEY=100)
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_falls_back_to_a23_on_non_3510)
 {
     constexpr int64_t bt = 8192;
     constexpr int64_t h = 4096;
     constexpr int64_t v = 19392;
-    FlcegTilingCase c{false,  // softmax present + known-good A2/3 dtype combo (fp16 x int32 x bool)
+    FlcegTilingCase c{false,  // softmax present + known-good ascend910b/ascend910_93 dtype combo (fp16 x int32 x bool)
         {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
         ge::DT_FLOAT16, ge::DT_INT32, ge::DT_BOOL, ge::GRAPH_SUCCESS};
 
@@ -706,9 +706,9 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_falls_back_to_
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
-    EXPECT_EQ(tilingFunc(env.ctx), ge::GRAPH_SUCCESS);  // existing A2/3 high-perf path
-    // A2/3 HighPerfTilingFunc keeps its existing tiling key (100) - fallback untouched
-    EXPECT_EQ(env.ctx->GetTilingKey(), FLCEG_A23_HIGH_PERF_KEY);
+    EXPECT_EQ(tilingFunc(env.ctx), ge::GRAPH_SUCCESS);  // existing ascend910b/ascend910_93 high-perf path
+    // ascend910b/ascend910_93 HighPerfTilingFunc keeps its existing tiling key (100) - fallback untouched
+    EXPECT_EQ(env.ctx->GetTilingKey(), FLCEG_FALLBACK_HIGH_PERF_KEY);
 }
 
 // 10. Upper-bound rejection for bt/v/h (> INT32_MAX) - GRAPH_FAILED before uint32 narrowing,
@@ -741,7 +741,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, upper_bound_rejects_oversize
 }
 
 // 11. targetMask DT_BOOL -> per-element semantics flag (maskIsBitmap=0), TilingKey unchanged
-//     (the 950 registration inherits the A2/3 8-signature set including the bool bin)
+//     (the 950 registration inherits the ascend910b/ascend910_93 8-signature set including the bool bin)
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, bool_target_mask_sets_per_element_flag)
 {
     constexpr int64_t bt = 8;

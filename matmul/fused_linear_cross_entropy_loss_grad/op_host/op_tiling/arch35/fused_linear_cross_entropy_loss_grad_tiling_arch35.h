@@ -22,7 +22,7 @@
 
 // Called by the runtime soc-dispatch stub in the root tiling entry (weak symbol).
 // Must stay inside namespace optiling to match the weak declaration, otherwise the
-// weak reference resolves to null and the stub silently falls back to the A2/3 path.
+// weak reference resolves to null and the stub silently falls back to the ascend910b/ascend910_93 path.
 namespace optiling {
 ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext *context);
 }  // namespace optiling

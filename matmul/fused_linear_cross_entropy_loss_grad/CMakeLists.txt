@@ -8,14 +8,14 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# Host sources: A2/A3 tiling at op_host/ root, Ascend 950 tiling under op_host/op_tiling/arch35/
+# Host sources: ascend910b/ascend910_93 tiling at op_host/ root, Ascend 950 tiling under op_host/op_tiling/arch35/
 # (auto-collected recursively by the build system). DEPENDENCIES stays last.
 add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
     DEPENDENCIES mat_mul_v3
 )
 
-# Kernel sources: A2/A3 use default root sources; Ascend 950 uses the isolated arch35/ source.
+# Kernel sources: ascend910b/ascend910_93 use default root sources; Ascend 950 uses the isolated arch35/ source.
 add_kernel_sources(
     COMPUTE_UNITS ascend910b ascend910_93
 )
@@ -25,7 +25,7 @@ add_kernel_sources(
     COMPUTE_UNITS ascend950
 )
 
-# A2/A3 kernel CPU-sim UT (standard path).
+# ascend910b/ascend910_93 kernel CPU-sim UT (standard path).
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(
         "ascend910B1"
