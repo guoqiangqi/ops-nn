@@ -478,10 +478,18 @@ static __aicore__ inline void CalcSplitK_(Intf* self, uint8_t& enAtomic,
 template <class Intf>
 static __aicore__ inline void PreIssueWindow0(Intf* self)
 {
+    return; // BISECT-DISABLE
+
     if ASCEND_IS_AIC_SCALAR {
-        if (self->ctx.kIter_ < KFAST_MIN_KITER || self->ctx.kSCoutFullLoad_) {
+        if (self->ctx.kIter_ < KFAST_MIN_KITER || self->ctx.kSCoutFullLoad_ || self->ctx.isLocalW_) {
+            // isLocalW_: localW 的 per-M块窗口状态(localWoStart_/localPad*)由块循环
+            // 内 UpdateLocalWLoadInfo 维护, Init 期无正确值, 预发射整体让位原路径
             return;
         }
+        // 块首迭代状态镜像(InitFirstIterState 同式): CalcA1 读 curHoIdx_/curDinIdx_,
+        // 种子只给零基, 正确值必须从 SetStartIdx 换入的块0起始字段派生
+        self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
+        self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_;
         UpdateL1ComputeInfo<Intf>(self);
         if (unlikely(!self->ctx.needComputeFlag_)) {
             return;

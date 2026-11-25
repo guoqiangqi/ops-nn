@@ -464,6 +464,12 @@ __aicore__ inline void InitPrologueSeed(Intf* self)
     self->ctx.realMSize_ = 0;
     self->ctx.computeBiasOnce_ = false;
     self->ctx.win0PreIssued_ = 0;
+    // Part2/Part3 全量清零: 参数计算链读的游标/簿记字段(curHoIdx_/curDinIdx_/
+    // localWoStart_ 等)正常流程由这里保证确定值; decache 等环境裸字段是
+    // 随机值, 预发射在 InitParams 之前读它们必须先有零基(块态字段随后由
+    // 预发射的 InitFirstIterState 镜像与 SetStartIdx 正确覆盖)
+    InitParamsPart2<Intf>(self);
+    InitParamsPart3<Intf>(self);
 }
 
 } // namespace Convolution3DBackpropFunc

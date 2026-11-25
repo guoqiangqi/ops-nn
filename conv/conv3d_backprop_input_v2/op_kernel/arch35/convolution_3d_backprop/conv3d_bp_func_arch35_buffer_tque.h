@@ -206,11 +206,6 @@ __aicore__ inline void InitTqueAB(Intf* self, const bool hasBias)
     uint32_t bMatrixByteSize = 0;
     uint32_t aMatrixByteSize = 0;
     CalcMatrixByteSize(self, aMatrixByteSize, bMatrixByteSize);
-    // 尺寸缓存(纯 tiling 常量): Rest 段直接读, 两段布局不再各自重算
-    self->ctx.l1AMatrixByteSize_ = aMatrixByteSize;
-    self->ctx.l1BMatrixByteSize_ = bMatrixByteSize;
-    self->ctx.l1BiasSize_ = hasBias ? CalcBiasL1Size<Intf>(self) : 0;
-    self->ctx.l1ScaleSize_ = CalcScaleL1Size<Intf>(self);
 #ifdef __CCE_KT_TEST__
     uint32_t usedBufferSize = aMatrixByteSize * self->ctx.tiling_->al1Pbuffer +
                               bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
@@ -221,8 +216,8 @@ __aicore__ inline void InitTqueAB(Intf* self, const bool hasBias)
     constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
     uint32_t aAligned = AlignUp(aMatrixByteSize, ONE_BLK_SIZE);
     uint32_t bAligned = AlignUp(bMatrixByteSize, ONE_BLK_SIZE);
-    uint32_t biasSize = self->ctx.l1BiasSize_;
-    uint32_t scaleSize = self->ctx.l1ScaleSize_;
+    uint32_t biasSize = hasBias ? CalcBiasL1Size<Intf>(self) : 0;
+    uint32_t scaleSize = CalcScaleL1Size<Intf>(self);
     uint32_t l1A1PingOffset = 0;
     uint32_t l1B1PingOffset = aAligned;
     uint32_t l1BiasOffset = l1B1PingOffset + bAligned;
@@ -273,10 +268,13 @@ __aicore__ inline void InitTqueRest(Intf* self, const bool hasBias)
         InitUbByteSize(self);
         return;
     }
-    uint32_t aAligned = AlignUp(self->ctx.l1AMatrixByteSize_, ONE_BLK_SIZE);
-    uint32_t bAligned = AlignUp(self->ctx.l1BMatrixByteSize_, ONE_BLK_SIZE);
-    uint32_t biasSize = self->ctx.l1BiasSize_;
-    uint32_t scaleSize = self->ctx.l1ScaleSize_;
+    uint32_t bMatrixByteSize = 0;
+    uint32_t aMatrixByteSize = 0;
+    CalcMatrixByteSize(self, aMatrixByteSize, bMatrixByteSize);
+    uint32_t aAligned = AlignUp(aMatrixByteSize, ONE_BLK_SIZE);
+    uint32_t bAligned = AlignUp(bMatrixByteSize, ONE_BLK_SIZE);
+    uint32_t biasSize = hasBias ? CalcBiasL1Size<Intf>(self) : 0;
+    uint32_t scaleSize = CalcScaleL1Size<Intf>(self);
     uint32_t l1B1PingOffset = aAligned;
     uint32_t l1BiasOffset = l1B1PingOffset + bAligned;
     uint32_t l1ScaleOffset = l1BiasOffset + biasSize;

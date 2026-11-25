@@ -185,12 +185,6 @@ public:
         // 前导窗口0预发射: A1/B1 窗口0已在 Init 期(InitTqueAB 之后)入队,
         // InitParams 结束时置位 a1HeadPreloaded_/b1HeadPreloaded_ 供 Phase3 跳过重发
         DEFINE_STUCT_FIELD(uint8_t, win0PreIssued_);
-        // L1 布局尺寸缓存(纯 tiling 常量): InitTqueAB 算一次, Rest 段直接读,
-        // 免除两段布局各自重算 CalcMatrixByteSize/CalcBiasL1Size/CalcScaleL1Size
-        DEFINE_STUCT_FIELD(uint32_t, l1AMatrixByteSize_);
-        DEFINE_STUCT_FIELD(uint32_t, l1BMatrixByteSize_);
-        DEFINE_STUCT_FIELD(uint32_t, l1BiasSize_);
-        DEFINE_STUCT_FIELD(uint32_t, l1ScaleSize_);
         DEFINE_STUCT_FIELD(uint8_t, xblkPreloadValid_);
         DEFINE_STUCT_FIELD(uint8_t, xblkAZeroInit_);
         DEFINE_STUCT_FIELD(uint8_t, xblkB1Ok_);
