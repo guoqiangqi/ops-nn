@@ -179,14 +179,13 @@ static ge::graphStatus ValidateModulateGradTilingInputs(gert::TilingContext* con
             return ge::GRAPH_SUCCESS;
         }
         if (inputEmpty) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                context->GetNodeName(), name, "non-empty", "optional input must be empty when input is empty");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), name, "non-empty",
+                                                   "optional input must be empty when input is empty");
             return ge::GRAPH_FAILED;
         }
         if (s.GetDimNum() != 2) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), name,
-                                                     std::to_string(s.GetDimNum()).c_str(),
-                                                     "optional input rank must be 2");
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                context->GetNodeName(), name, std::to_string(s.GetDimNum()).c_str(), "optional input rank must be 2");
             return ge::GRAPH_FAILED;
         }
         if (s.GetDim(0) < 0 || s.GetDim(1) < 0) {
@@ -212,8 +211,7 @@ static ge::graphStatus ValidateModulateGradTilingInputs(gert::TilingContext* con
     }
     const ge::DataType inputDtype = context->GetInputDesc(INPUT_INDEX)->GetDataType();
     if (inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16 && inputDtype != ge::DT_FLOAT) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
-                                              Ops::Base::ToString(inputDtype).c_str(),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input", Ops::Base::ToString(inputDtype).c_str(),
                                               "only FLOAT16, BF16 and FLOAT are supported");
         return ge::GRAPH_FAILED;
     }
@@ -348,9 +346,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
     const gert::Shape inputStorageShape = input_shape->GetStorageShape();
     if (inputStorageShape.GetDimNum() != 3) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "input",
-                                                 std::to_string(inputStorageShape.GetDimNum()).c_str(),
-                                                 "rank must be 3");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "input", std::to_string(inputStorageShape.GetDimNum()).c_str(), "rank must be 3");
         return ge::GRAPH_FAILED;
     }
     const uint64_t B = inputStorageShape.GetDim(0);

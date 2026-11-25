@@ -75,16 +75,15 @@ static ge::graphStatus InferShape4ThnnFusedGruCellGrad(gert::InferShapeContext* 
         const std::string gradHyDims = "(" + std::to_string(batchSize) + ", " + std::to_string(hiddenSize) + ")";
         const std::string storageDims = "(" + std::to_string(storageB) + ", " + std::to_string(storageH) + ")";
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "grad_hy, storage",
-                                              gradHyDims + ", " + storageDims,
-                                              "the batch dimensions must match");
+                                               gradHyDims + ", " + storageDims, "the batch dimensions must match");
         return GRAPH_FAILED;
     }
     if (hiddenSize != UNKNOWN_DIM && storageH != UNKNOWN_DIM && storageH != STORAGE_CNT_PER_HIDDEN * hiddenSize) {
         const std::string gradHyDims = "(" + std::to_string(batchSize) + ", " + std::to_string(hiddenSize) + ")";
         const std::string storageDims = "(" + std::to_string(storageB) + ", " + std::to_string(storageH) + ")";
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "grad_hy, storage",
-                                              gradHyDims + ", " + storageDims,
-                                              "storage second dimension must equal 5 times grad_hy second dimension");
+                                               gradHyDims + ", " + storageDims,
+                                               "storage second dimension must equal 5 times grad_hy second dimension");
         return GRAPH_FAILED;
     }
 

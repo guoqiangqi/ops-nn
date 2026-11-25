@@ -48,9 +48,8 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     auto predictShape = predictShapePtr->GetStorageShape();
 
     OP_CHECK_IF(predictShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "predict",
-                                                        std::to_string(predictShape.GetDimNum()).c_str(),
-                                                        "rank must be <= 8"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    nodeName, "predict", std::to_string(predictShape.GetDimNum()).c_str(), "rank must be <= 8"),
                 return ge::GRAPH_FAILED);
 
     int64_t totalElements = 1;
@@ -58,12 +57,11 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
         int64_t dim = predictShape.GetDim(i);
         OP_CHECK_IF(dim < 0,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "predict", std::to_string(dim).c_str(),
-                                                            "dimensions must be non-negative at tiling time"),
+                                                             "dimensions must be non-negative at tiling time"),
                     return ge::GRAPH_FAILED);
         if (dim != 0 && totalElements > std::numeric_limits<int64_t>::max() / dim) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                nodeName, "predict", Ops::Base::ToString(predictShape).c_str(),
-                "the total element count exceeds the supported int64 range");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "predict", Ops::Base::ToString(predictShape).c_str(),
+                                                  "the total element count exceeds the supported int64 range");
             return ge::GRAPH_FAILED;
         }
         totalElements *= dim;
@@ -118,18 +116,16 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     OP_CHECK_NULL_WITH_CONTEXT(context, targetShapePtr);
     auto targetShape = targetShapePtr->GetStorageShape();
     OP_CHECK_IF(targetShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "target",
-                                                        std::to_string(targetShape.GetDimNum()).c_str(),
-                                                        "rank must be <= 8"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    nodeName, "target", std::to_string(targetShape.GetDimNum()).c_str(), "rank must be <= 8"),
                 return ge::GRAPH_FAILED);
 
     auto doutShapePtr = context->GetInputShape(IDX_DOUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, doutShapePtr);
     auto doutShape = doutShapePtr->GetStorageShape();
     OP_CHECK_IF(doutShape.GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "dout",
-                                                        std::to_string(doutShape.GetDimNum()).c_str(),
-                                                        "rank must be <= 8"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    nodeName, "dout", std::to_string(doutShape.GetDimNum()).c_str(), "rank must be <= 8"),
                 return ge::GRAPH_FAILED);
 
     bool targetShapeEqual = (predictShape.GetDimNum() == targetShape.GetDimNum());
@@ -138,17 +134,15 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
             targetShapeEqual = false;
         }
     }
-    const std::string targetShapeReason =
-        "must exactly match predict shape " + Ops::Base::ToString(predictShape);
+    const std::string targetShapeReason = "must exactly match predict shape " + Ops::Base::ToString(predictShape);
     OP_CHECK_IF(!targetShapeEqual,
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "target",
-                                                      Ops::Base::ToString(targetShape).c_str(),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "target", Ops::Base::ToString(targetShape).c_str(),
                                                       targetShapeReason.c_str()),
                 return ge::GRAPH_FAILED);
     const auto predictElements = predictShape.GetShapeSize();
     const auto doutElements = doutShape.GetShapeSize();
-    const std::string doutSizeReason =
-        "element count must equal predict element count " + std::to_string(predictElements);
+    const std::string doutSizeReason = "element count must equal predict element count " +
+                                       std::to_string(predictElements);
     OP_CHECK_IF(predictElements != doutElements,
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName, "dout", std::to_string(doutElements).c_str(),
                                                           doutSizeReason.c_str()),

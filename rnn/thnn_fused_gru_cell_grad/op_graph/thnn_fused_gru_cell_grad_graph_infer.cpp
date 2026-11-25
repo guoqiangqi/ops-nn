@@ -48,11 +48,10 @@ static ge::graphStatus InferDataTypeThnnFusedGruCellGrad(gert::InferDataTypeCont
 
     // ── 双输入 dtype 一致校验（三组合内逐 IO 同 dtype）──
     if (gradHyDtype != storageDtype) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            context->GetNodeName(), "grad_hy, storage",
-            ge::TypeUtils::DataTypeToSerialString(gradHyDtype) + ", " +
-                ge::TypeUtils::DataTypeToSerialString(storageDtype),
-            "grad_hy and storage must have the same dtype");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "grad_hy, storage",
+                                               ge::TypeUtils::DataTypeToSerialString(gradHyDtype) + ", " +
+                                                   ge::TypeUtils::DataTypeToSerialString(storageDtype),
+                                               "grad_hy and storage must have the same dtype");
         return GRAPH_FAILED;
     }
 
@@ -64,11 +63,10 @@ static ge::graphStatus InferDataTypeThnnFusedGruCellGrad(gert::InferDataTypeCont
     for (size_t i = 0; i < OUTPUT_NUM; ++i) {
         const ge::DataType outDtype = context->GetOutputDataType(i);
         if (outDtype != ge::DT_UNDEFINED && outDtype != gradHyDtype) {
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                context->GetNodeName(), "grad_hy, output",
-                ge::TypeUtils::DataTypeToSerialString(gradHyDtype) + ", " +
-                    ge::TypeUtils::DataTypeToSerialString(outDtype),
-                "all outputs must have the same dtype as grad_hy");
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "grad_hy, output",
+                                                   ge::TypeUtils::DataTypeToSerialString(gradHyDtype) + ", " +
+                                                       ge::TypeUtils::DataTypeToSerialString(outDtype),
+                                                   "all outputs must have the same dtype as grad_hy");
             return GRAPH_FAILED;
         }
     }

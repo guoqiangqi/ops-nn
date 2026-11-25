@@ -176,23 +176,22 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, ThnnFusedGruCell
     const bool storageDtypeOk = (storageDtype == ge::DT_FLOAT) || (storageDtype == ge::DT_FLOAT16) ||
                                 (storageDtype == ge::DT_BF16);
     if (!gradHyDtypeOk) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            context->GetNodeName(), "grad_hy", ge::TypeUtils::DataTypeToSerialString(gradHyDtype),
-            "supported dtypes are FLOAT, FLOAT16, and BFLOAT16");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "grad_hy",
+                                              ge::TypeUtils::DataTypeToSerialString(gradHyDtype),
+                                              "supported dtypes are FLOAT, FLOAT16, and BFLOAT16");
         return ge::GRAPH_FAILED;
     }
     if (!storageDtypeOk) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            context->GetNodeName(), "storage", ge::TypeUtils::DataTypeToSerialString(storageDtype),
-            "supported dtypes are FLOAT, FLOAT16, and BFLOAT16");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "storage",
+                                              ge::TypeUtils::DataTypeToSerialString(storageDtype),
+                                              "supported dtypes are FLOAT, FLOAT16, and BFLOAT16");
         return ge::GRAPH_FAILED;
     }
     if (gradHyDtype != storageDtype) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            context->GetNodeName(), "grad_hy, storage",
-            ge::TypeUtils::DataTypeToSerialString(gradHyDtype) + ", " +
-                ge::TypeUtils::DataTypeToSerialString(storageDtype),
-            "grad_hy and storage must have the same dtype");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "grad_hy, storage",
+                                               ge::TypeUtils::DataTypeToSerialString(gradHyDtype) + ", " +
+                                                   ge::TypeUtils::DataTypeToSerialString(storageDtype),
+                                               "grad_hy and storage must have the same dtype");
         return ge::GRAPH_FAILED;
     }
     tiling.dtype = gradHyDtype;
@@ -202,38 +201,37 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, ThnnFusedGruCell
     const gert::Shape& gradHyDims = gradHyShape->GetStorageShape();
     const gert::Shape& storageDims = storageShape->GetStorageShape();
     if (gradHyDims.GetDimNum() != 2U) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), "grad_hy", std::to_string(gradHyDims.GetDimNum()), "rank must be 2");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "grad_hy",
+                                                 std::to_string(gradHyDims.GetDimNum()), "rank must be 2");
         return ge::GRAPH_FAILED;
     }
     if (storageDims.GetDimNum() != 2U) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), "storage", std::to_string(storageDims.GetDimNum()), "rank must be 2");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "storage",
+                                                 std::to_string(storageDims.GetDimNum()), "rank must be 2");
         return ge::GRAPH_FAILED;
     }
 
     // 校验 5：CheckShapeConsistency 型（非 broadcast）——storage.shape == (B, 5H)
     tiling.B = gradHyDims.GetDim(0);
     tiling.H = gradHyDims.GetDim(1);
-    if ((storageDims.GetDim(0) != tiling.B) ||
-        (storageDims.GetDim(1) != STORAGE_CNT_PER_HIDDEN * tiling.H)) {
+    if ((storageDims.GetDim(0) != tiling.B) || (storageDims.GetDim(1) != STORAGE_CNT_PER_HIDDEN * tiling.H)) {
         const std::string gradHyShape = "(" + std::to_string(tiling.B) + ", " + std::to_string(tiling.H) + ")";
         const std::string storageShapeText = "(" + std::to_string(storageDims.GetDim(0)) + ", " +
                                              std::to_string(storageDims.GetDim(1)) + ")";
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context->GetNodeName(), "grad_hy, storage", gradHyShape + ", " + storageShapeText,
-            "storage must have shape (B, 5H) when grad_hy has shape (B, H)");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "grad_hy, storage",
+                                               gradHyShape + ", " + storageShapeText,
+                                               "storage must have shape (B, 5H) when grad_hy has shape (B, H)");
         return ge::GRAPH_FAILED;
     }
 
     // 校验 6：动态 shape 未解析拒绝（tiling 阶段要求全维具体；-1 一律拒绝，
     // 否则切分计算静默产出垃圾值）
-    OP_CHECK_IF((tiling.B == ge::UNKNOWN_DIM) || (tiling.H == ge::UNKNOWN_DIM),
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context->GetNodeName(), "grad_hy",
-                    "(" + std::to_string(tiling.B) + ", " + std::to_string(tiling.H) + ")",
-                    "dimensions must be fully resolved before tiling"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (tiling.B == ge::UNKNOWN_DIM) || (tiling.H == ge::UNKNOWN_DIM),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "grad_hy",
+                                              "(" + std::to_string(tiling.B) + ", " + std::to_string(tiling.H) + ")",
+                                              "dimensions must be fully resolved before tiling"),
+        return ge::GRAPH_FAILED);
 
     OP_LOGI(context, "ThnnFusedGruCellGrad shapes: grad_hy (%ld, %ld), storage (%ld, %ld)", tiling.B, tiling.H,
             tiling.B, STORAGE_CNT_PER_HIDDEN * tiling.H);
@@ -257,11 +255,10 @@ ge::graphStatus ValidateOutputs(gert::TilingContext* context, const ThnnFusedGru
         OP_CHECK_NULL_WITH_CONTEXT(context, outDesc);
         const ge::DataType outDtype = outDesc->GetDataType();
         OP_CHECK_IF(outDtype != tiling.dtype,
-                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                        context->GetNodeName(), "grad_hy, output",
-                        std::to_string(static_cast<int32_t>(tiling.dtype)) + ", " +
-                            std::to_string(static_cast<int32_t>(outDtype)),
-                        "all outputs must have the same dtype as grad_hy"),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "grad_hy, output",
+                                                           std::to_string(static_cast<int32_t>(tiling.dtype)) + ", " +
+                                                               std::to_string(static_cast<int32_t>(outDtype)),
+                                                           "all outputs must have the same dtype as grad_hy"),
                     return ge::GRAPH_FAILED);
         const gert::StorageShape* outShape = context->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outShape);

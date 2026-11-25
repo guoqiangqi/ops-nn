@@ -84,29 +84,29 @@ static ge::graphStatus TilingFuncUpdateTensorDesc(gert::TilingContext* context)
     }
     const int64_t xRank = static_cast<int64_t>(xShape->GetStorageShape().GetDimNum());
     if (xRank > MAX_RANK_X) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            nodeName, "x", std::to_string(xRank).c_str(), "rank must not exceed 8.");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "x", std::to_string(xRank).c_str(),
+                                                 "rank must not exceed 8.");
         return ge::GRAPH_FAILED;
     }
     const int64_t shapeNum = static_cast<int64_t>(shapeAttr->GetSize());
     if (shapeNum < 1 || shapeNum > kMaxRank) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            nodeName, "shape", std::to_string(shapeNum).c_str(), "rank must be within [1, kMaxRank].");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "shape", std::to_string(shapeNum).c_str(),
+                                                 "rank must be within [1, kMaxRank].");
         return ge::GRAPH_FAILED;
     }
     const int64_t* shapeVals = shapeAttr->GetData();
     int64_t numel = 1;
     for (int64_t i = 0; i < shapeNum; i++) {
         if (shapeVals[i] < 0) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                nodeName, "shape", std::to_string(shapeVals[i]).c_str(), "all dimensions must be non-negative.");
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "shape", std::to_string(shapeVals[i]).c_str(),
+                                                     "all dimensions must be non-negative.");
             return ge::GRAPH_FAILED;
         }
         numel *= shapeVals[i];
     }
     if (numel < kDescSize) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            nodeName, "shape", std::to_string(numel).c_str(), "element count must be at least kDescSize.");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName, "shape", std::to_string(numel).c_str(),
+                                                  "element count must be at least kDescSize.");
         return ge::GRAPH_FAILED;
     }
     const int64_t yNumel = yShape->GetStorageShape().GetShapeSize();

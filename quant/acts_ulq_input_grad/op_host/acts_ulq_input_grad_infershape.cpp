@@ -87,11 +87,10 @@ static ge::graphStatus InferShape4ActsULQInputGrad(gert::InferShapeContext* cont
 
     // 分支 2：rank 范围校验（spec rank_range [0,8]，对应 error_codes.shape_mismatch 的「rank 越界」）
     const size_t yDimNum = yGradShape->GetDimNum();
-    OP_CHECK_IF(
-        yDimNum > MAX_RANK,
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "y_grad", std::to_string(yDimNum).c_str(),
-                                                 "rank must be in [0, 8]"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(yDimNum > MAX_RANK,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "y_grad",
+                                                         std::to_string(yDimNum).c_str(), "rank must be in [0, 8]"),
+                return ge::GRAPH_FAILED);
 
     // 分支 3：维数必须一致（对齐 A2 dim num 校验）
     OP_CHECK_IF(yDimNum != clampMinMaskShape->GetDimNum() || yDimNum != clampMaxMaskShape->GetDimNum(),
@@ -107,14 +106,14 @@ static ge::graphStatus InferShape4ActsULQInputGrad(gert::InferShapeContext* cont
                            HasUnknownDim(clampMaxMaskShape);
     if (!isDynamic) {
         OP_CHECK_IF(*yGradShape != *clampMinMaskShape,
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context->GetNodeName(), "clamp_min_mask", Ops::Base::ToString(*clampMinMaskShape).c_str(),
-                        "shape must match y_grad; broadcasting is not supported"),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "clamp_min_mask",
+                                                          Ops::Base::ToString(*clampMinMaskShape).c_str(),
+                                                          "shape must match y_grad; broadcasting is not supported"),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(*yGradShape != *clampMaxMaskShape,
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context->GetNodeName(), "clamp_max_mask", Ops::Base::ToString(*clampMaxMaskShape).c_str(),
-                        "shape must match y_grad; broadcasting is not supported"),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "clamp_max_mask",
+                                                          Ops::Base::ToString(*clampMaxMaskShape).c_str(),
+                                                          "shape must match y_grad; broadcasting is not supported"),
                     return ge::GRAPH_FAILED);
     }
 

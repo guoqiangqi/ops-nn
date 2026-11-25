@@ -132,11 +132,11 @@ static ge::graphStatus CheckDtypeCombination(gert::TilingContext* context, ge::D
 
     // 两掩码 dtype 必须一致
     OP_CHECK_IF(minMaskDesc->GetDataType() != maxMaskDesc->GetDataType(),
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context->GetNodeName(), "clamp_min_mask and clamp_max_mask",
-                    (Ops::Base::ToString(minMaskDesc->GetDataType()) + " and " +
-                     Ops::Base::ToString(maxMaskDesc->GetDataType())).c_str(),
-                    "both mask tensors must have the same dtype"),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "clamp_min_mask and clamp_max_mask",
+                                                       (Ops::Base::ToString(minMaskDesc->GetDataType()) + " and " +
+                                                        Ops::Base::ToString(maxMaskDesc->GetDataType()))
+                                                           .c_str(),
+                                                       "both mask tensors must have the same dtype"),
                 return ge::GRAPH_FAILED);
 
     // y_grad dtype 支持集：fp16 / fp32
@@ -290,7 +290,8 @@ static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
     // dtype 字节宽（bool 以 1B 计；fp16=2B、fp32=4B）
     int64_t yGradBytes = static_cast<int64_t>(ge::GetSizeByDataType(yGradDtype));
     int64_t maskBytes = static_cast<int64_t>(ge::GetSizeByDataType(maskDtype));
-    if (CalcTilingData(context, tiling, totalIdx, ubSize, availableCoreNum, yGradBytes, maskBytes) != ge::GRAPH_SUCCESS) {
+    if (CalcTilingData(context, tiling, totalIdx, ubSize, availableCoreNum, yGradBytes, maskBytes) !=
+        ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 

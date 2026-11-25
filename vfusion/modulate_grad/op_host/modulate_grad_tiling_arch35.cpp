@@ -36,9 +36,8 @@ ge::graphStatus ModulateGradTilingArch35(gert::TilingContext* context, bool isSc
 
     const gert::Shape inputStorageShape = input_shape->GetStorageShape();
     if (inputStorageShape.GetDimNum() != 3) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "input",
-                                                 std::to_string(inputStorageShape.GetDimNum()).c_str(),
-                                                 "rank must be 3");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "input", std::to_string(inputStorageShape.GetDimNum()).c_str(), "rank must be 3");
         return ge::GRAPH_FAILED;
     }
     const uint64_t B = inputStorageShape.GetDim(0);

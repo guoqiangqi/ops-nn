@@ -194,7 +194,7 @@ static ge::graphStatus ForeachBinaryOpTilingFunc(gert::TilingContext* context)
     const uint64_t dtypeIdx = GetDtypeIdx(dataType);
     OP_CHECK_IF(dtypeIdx == DTYPE_NUM,
                 OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x1[0]", Ops::Base::ToString(dataType),
-                                         "float16, float32, int32, or bfloat16"),
+                                          "float16, float32, int32, or bfloat16"),
                 return ge::GRAPH_FAILED);
 
     tilingData->tensorCount = static_cast<int32_t>(tensorNum);
