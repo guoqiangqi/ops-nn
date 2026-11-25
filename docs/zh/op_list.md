@@ -5640,6 +5640,16 @@
   </tr>
   <tr>
     <td>rnn</td>
+    <td><a href="../../rnn/dynamic_gru_v2_hidden_v2/README.md">dynamic_gru_v2_hidden_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算DynamicGRUV2的隐层半段：调用方预先算好输入侧门控，本算子沿时间维串行递推隐层贡献、三个门控与新隐状态，支持FLOAT32。</td>
+  </tr>
+  <tr>
+    <td>rnn</td>
     <td><a href="../../rnn/dynamic_rnn/README.md">dynamic_rnn</a></td>
     <td>✓</td>
     <td>✓</td>

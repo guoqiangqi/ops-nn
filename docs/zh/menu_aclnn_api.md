@@ -218,6 +218,7 @@
 - [aclnnFusedQuantMatmul](../../matmul/fused_quant_mat_mul/docs/aclnnFusedQuantMatmul.md)
 - [aclnnFusedQuantMatmulWeightNz](../../matmul/fused_quant_mat_mul/docs/aclnnFusedQuantMatmulWeightNz.md)
 - [aclnnFusedSgd](../../optim/fused_sgd/docs/aclnnFusedSgd.md)
+- [aclnnDynamicGRUV2HiddenV2](../../rnn/dynamic_gru_v2_hidden_v2/docs/aclnnDynamicGRUV2HiddenV2.md)
 - [aclnnGRU](../../rnn/gru/docs/aclnnGRU.md)
 - [aclnnGRUBackward](../../rnn/gru_grad/docs/aclnnGRUBackward.md)
 - [aclnnGather](../../index/gather_elements_v2/docs/aclnnGather.md)
