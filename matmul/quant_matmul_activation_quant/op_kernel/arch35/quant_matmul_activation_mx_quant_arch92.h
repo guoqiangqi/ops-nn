@@ -11,7 +11,11 @@
 #pragma once
 
 #include "blaze/epilogue/block/block_epilogue_gelu_mx_quant.h"
+#if __NPU_ARCH__ == 9201
+#include "quant_matmul_activation_sigmoid_mul_arch9201.h"
+#else
 #include "blaze/epilogue/block/block_epilogue_sigmoid_mul_mx_quant.h"
+#endif
 #include "blaze/epilogue/block/block_epilogue_swiglu_mx_quant.h"
 #include "blaze/epilogue/block/block_epilogue_swish_mx_quant.h"
 #include "blaze/gemm/utils/sync.h"
@@ -59,7 +63,7 @@ class QuantMatmulActivationMxQuantArch92 {
     using Silu = Epilogue::BlockEpilogueSwishMxQuant<OutType, float>;
     using SwiGlu = Epilogue::BlockEpilogueSwigluMxQuant<OutType, float, AscendC::fp8_e8m0_t>;
 #if __NPU_ARCH__ == 9201
-    using SigmoidMul = Epilogue::BlockEpilogueSigmoidMulMxQuant<OutType, float, bfloat16_t, SIGMOID_N_ALIGN>;
+    using SigmoidMul = SigmoidMulMxQuantArch9201<OutType>;
 #else
     using SigmoidMul = Epilogue::BlockEpilogueSigmoidMulMxQuant<OutType, float>;
 #endif
