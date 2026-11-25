@@ -78,10 +78,6 @@ __aicore__ inline int64_t CalcOutputOffset(const int64_t* effCoord, const int64_
     return offset; // 元素个数，gmOut_[] 的 index
 }
 
-// [D4-ablation] tanh 保持原 SUBSECTION_COMPENSATION 分段实现（分段点 0.55，实测 2 ULP），
-// 本轮消融：仅 sigmoid 除法走快速路径
-constexpr AscendC::TanhConfig THNN_TANH_SUBSECTION = {AscendC::TanhAlgo::SUBSECTION_COMPENSATION};
-
 // sigmoid 精度档（对齐 loss/sigmoid_focal_loss_grad 的官方用法）：
 // exp 用 1-ULP 档（默认 INTRINSIC 档精度较低，是近零相消场景的主要误差源）；
 // div 用 0-ULP 档并关闭 FTZ，次正规数正确处理，无需再做 2^23 预缩放。
@@ -440,9 +436,7 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
             // Add + r_hn → buf0 [buf1 freed] (n_sum in buf0)
             AscendC::Add(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(), buf_[B0].template Get<float>(),
                          cnt);
-            // Tanh: buf0→buf1 [ng32 in buf1, buf0 freed]
-            AscendC::Tanh<float, false, THNN_TANH_SUBSECTION>(buf_[B1].template Get<float>(),
-                                                              buf_[B0].template Get<float>(), cnt);
+            // TanhFixVF: buf0(x)→buf1(ng)（TanhFixVF 完整写出 ng，不需厂商 Tanh 预计算）
             {
                 uint32_t fixCnt = cnt;
                 uint16_t fixRep = static_cast<uint16_t>(AscendC::CeilDivision(static_cast<int32_t>(fixCnt), static_cast<int32_t>(VL)));
@@ -630,8 +624,6 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
                          cnt); // a = gi_n + b1_n（buf3 释放）
             AscendC::MulAddDst(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(),
                                buf_[B2].template Get<float>(), cnt); // n_sum = a + rg·hn（FMA 单次舍入）
-            AscendC::Tanh<float, false, THNN_TANH_SUBSECTION>(buf_[B1].template Get<float>(),
-                                                              buf_[B0].template Get<float>(), cnt);
             {
                 uint32_t fixCnt = cnt;
                 uint16_t fixRep = static_cast<uint16_t>(AscendC::CeilDivision(static_cast<int32_t>(fixCnt), static_cast<int32_t>(VL)));
@@ -827,9 +819,8 @@ __aicore__ inline uint16_t ThnnFusedGruCellKernel<T, RANK>::VFRepeatCount(uint32
     return static_cast<uint16_t>(rep);
 }
 
-// tanh 分段切点：|x|<0.60 CUDA 多项式；[0.60,0.80) B 形式；|x|≥0.80 A 形式。
+// tanh 分段切点：|x|<0.60 CUDA 多项式；|x|≥0.60 统一 1−2/(1+e^{2m}) + 饱和。
 constexpr float THNN_TANH_SWITCH = 0.60f;
-constexpr float THNN_TANH_FAR = 0.80f;
 constexpr float THNN_TANH_CLAMP = 20.0f;
 constexpr float THNN_TANH_SAT = 9.0109138f; // 竞品 tanhf 饱和门限（SASS FSETP）
 constexpr float THNN_TANH_POLY_C3 = 0.015747442841529846f;
@@ -837,29 +828,30 @@ constexpr float THNN_TANH_POLY_C2 = -0.052308063954114914f;
 constexpr float THNN_TANH_POLY_C1 = 0.1331535130739212f;
 constexpr float THNN_TANH_POLY_C0 = -0.33332768082618713f;
 
-// TanhFixVF：分段覆写 tanh。
-//   |x| < 0.60  → CUDA tanhf 同款 minimax 多项式 x + x·(x²·P(x²))（纯 FMA，逐位对齐竞品）
-//   |x| ∈ [0.60,0.80) → (e^{2m}−1)/(e^{2m}+1)，m=|x|（无近零相消）
-//   |x| ≥ 0.80 → 1−2u/(1+u)，u=e^{−2m}
+// TanhFixVF：分段 tanh（纯计算，不依赖厂商 Tanh 结果）。
+//   语义/系数与上一版逐位一致：小段 CUDA tanhf 多项式，大段 1−2/(1+e^{2m})，|x|≥9.0109138 饱和为 1。
+//   |x| < 0.60  → x + x·(x²·P(x²))（纯 FMA）
+//   |x| ≥ 0.60  → 1 − 2/(1 + e^{2m})，m=|x|
+// 与上一版的差异仅为寄存器/指令精简（数值序列不变）：
+//   ① 不再预载厂商 tanh 结果（两掩码互补穷尽，正确值完全由本函数给出；NaN 仍保持 NaN）
+//   ② 删除死代码 farMask（原 |x|≥0.80 分支已并入统一公式）与未用寄存器 uReg/mReg
+//   ③ 活跃 RegTensor 由 16 降到 9，降低向量寄存器溢出带来的 UB bank/resource 冲突
 // 多项式系数：c0 取自竞品 SASS 立即数，c1–c3 由 15 万点 GPU tanh 数据反解（逐位一致率 98–100%）。
 template <typename T>
-__simd_vf__ inline void TanhFixVF(__ubuf__ T* dstAddr, // 厂商 tanh 结果（就地修正）
-                                 __ubuf__ T* srcAddr, // 原始预激活值 x
+__simd_vf__ inline void TanhFixVF(__ubuf__ T* dstAddr, // dst: ng（本函数完整写出）
+                                 __ubuf__ T* srcAddr, // src: 原始预激活值 x
                                  uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
-    AscendC::Reg::RegTensor<T> xReg, magReg, yReg, pReg, qReg, tReg, smallReg, clampReg, uReg, eReg, sReg,
-        mReg, mBReg, negReg, curReg, oneReg;
-    AscendC::Reg::MaskReg mask, bigMask, farMask, smallMask, negMask, satMask;
+    AscendC::Reg::RegTensor<T> xReg, magReg, yReg, pReg, qReg, tReg, smallReg, bigReg, oneReg;
+    AscendC::Reg::MaskReg mask, bigMask, smallMask, negMask, satMask;
     AscendC::Reg::AddrReg aReg;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
         mask = AscendC::Reg::UpdateMask<T>(count);
         AscendC::Reg::LoadAlign(xReg, srcAddr, aReg);
-        AscendC::Reg::LoadAlign(curReg, dstAddr, aReg);
         AscendC::Reg::Duplicate(oneReg, 1.0f, mask);
         AscendC::Reg::Abs(magReg, xReg, mask);                                       // m = |x|
         AscendC::Reg::Compares<T, AscendC::CMPMODE::GE>(bigMask, magReg, THNN_TANH_SWITCH, mask);
-        AscendC::Reg::Compares<T, AscendC::CMPMODE::GE>(farMask, magReg, THNN_TANH_FAR, mask);
         AscendC::Reg::Compares<T, AscendC::CMPMODE::LT>(smallMask, magReg, THNN_TANH_SWITCH, mask);
         // 小段：P(y) = ((c3·y + c2)·y + c1)·y + c0，y = x²；结果 = x + x·(y·P)
         AscendC::Reg::Mul(yReg, xReg, xReg, mask);                                   // y = x²
@@ -873,24 +865,23 @@ __simd_vf__ inline void TanhFixVF(__ubuf__ T* dstAddr, // 厂商 tanh 结果（�
         AscendC::Reg::Mul(tReg, yReg, qReg, mask);                                   // t = y·P
         AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(smallReg, xReg, mask);
         AscendC::Reg::MulAddDst(smallReg, xReg, tReg, mask);                         // small = x + x·t
-        // |x| ≥ 0.60：与竞品同形 1 − 2/(1 + e^{2m})；|x| ≥ 9.0109138 饱和为 1
-        AscendC::Reg::Mins(clampReg, magReg, THNN_TANH_CLAMP, mask);
-        AscendC::Reg::Muls(tReg, clampReg, 2.0f, mask);
-        AscendC::Reg::Exp<T, &THNN_EXP_1ULP>(eReg, tReg, mask);                      // e^{2m}
-        AscendC::Reg::Adds(sReg, eReg, 1.0f, mask);                                  // 1+e^{2m}
-        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(qReg, oneReg, sReg, mask);              // 1/(1+e^{2m})
-        AscendC::Reg::Muls(qReg, qReg, -2.0f, mask);
-        AscendC::Reg::Adds(mBReg, qReg, 1.0f, mask);                                 // 1 − 2q
+        // 大段：1 − 2/(1 + e^{2m})；|x| ≥ 9.0109138 饱和为 1（yReg/pReg/tReg 复用为临时）
+        AscendC::Reg::Mins(yReg, magReg, THNN_TANH_CLAMP, mask);                     // clamp = min(m, 20)
+        AscendC::Reg::Muls(yReg, yReg, 2.0f, mask);                                  // 2m
+        AscendC::Reg::Exp<T, &THNN_EXP_1ULP>(yReg, yReg, mask);                      // e^{2m}
+        AscendC::Reg::Adds(yReg, yReg, 1.0f, mask);                                  // 1+e^{2m}
+        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(pReg, oneReg, yReg, mask);              // 1/(1+e^{2m})
+        AscendC::Reg::Muls(pReg, pReg, -2.0f, mask);
+        AscendC::Reg::Adds(bigReg, pReg, 1.0f, mask);                                // 1 − 2q
         AscendC::Reg::Compares<T, AscendC::CMPMODE::GE>(satMask, magReg, THNN_TANH_SAT, mask);
-        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(mBReg, oneReg, satMask);
-        // 符号还原（中/远段按 |x| 计算）
-        AscendC::Reg::Muls(negReg, mBReg, -1.0f, mask);
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(bigReg, oneReg, satMask);
+        // 符号还原（大段按 |x| 计算）
+        AscendC::Reg::Muls(tReg, bigReg, -1.0f, mask);
         AscendC::Reg::Compares<T, AscendC::CMPMODE::LT>(negMask, xReg, 0.0f, mask);
-        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(mBReg, negReg, negMask);
-        // 合并：先小段覆写，再大段覆写
-        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(curReg, smallReg, smallMask);
-        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(curReg, mBReg, bigMask);
-        AscendC::Reg::StoreAlign(dstAddr, curReg, aReg, mask);
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(bigReg, tReg, negMask);
+        // 合并：小段打底、大段按掩码覆写（两掩码互补穷尽）
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(smallReg, bigReg, bigMask);
+        AscendC::Reg::StoreAlign(dstAddr, smallReg, aReg, mask);
     }
 }
 
