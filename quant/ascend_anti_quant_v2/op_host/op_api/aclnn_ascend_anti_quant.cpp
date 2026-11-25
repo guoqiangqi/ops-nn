@@ -288,7 +288,8 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     // x的数据维度不能超过8
     OP_CHECK_MAX_DIM(x, MAX_DIM_LEN, return false);
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_9201 && npuArch != Ops::Base::DAV_9202) {
+    if (npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_5102 && npuArch != Ops::Base::DAV_9201 &&
+        npuArch != Ops::Base::DAV_9202) {
         if (scale->GetViewShape().GetDimNum() != 1) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dim num must be 1. scale:%zu", scale->GetViewShape().GetDimNum());
             return false;
