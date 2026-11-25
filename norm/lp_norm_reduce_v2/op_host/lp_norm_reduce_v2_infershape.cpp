@@ -21,6 +21,7 @@
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
 
+#include <string>
 #include <vector>
 
 using namespace ge;
@@ -45,7 +46,8 @@ static ge::graphStatus InferShape4LpNormReduceV2(gert::InferShapeContext* contex
     const int64_t dimNum = xShape->GetDimNum();
     // rank(x) ≤ 8 校验（shape_mismatch，DESIGN §8）
     OP_CHECK_IF(dimNum > MAX_RANK,
-        OP_LOGE(context, "LpNormReduceV2: rank of x must be in [0, 8], but got %ld.", dimNum),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
+            std::to_string(dimNum).c_str(), "rank of x must be in [0, 8]"),
         return ge::GRAPH_FAILED);
 
     // axes 归一化：空列表 → 全维度；负索引 → a + rank(x)（对齐 canndev InferShape4LpNorm）
@@ -56,18 +58,21 @@ static ge::graphStatus InferShape4LpNormReduceV2(gert::InferShapeContext* contex
         }
     } else {
         OP_CHECK_IF(static_cast<int64_t>(axes->GetSize()) > dimNum,
-            OP_LOGE(context, "LpNormReduceV2: axes size %zu must not exceed rank of x %ld.", axes->GetSize(), dimNum),
+            OP_LOGE_FOR_INVALID_LISTSIZE_WITH_REASON(context->GetNodeName(), "axes",
+                std::to_string(axes->GetSize()).c_str(), "axes size must not exceed rank of x"),
             return ge::GRAPH_FAILED);
         for (size_t i = 0; i < axes->GetSize(); i++) {
             const int64_t tmpAxes = (axes->GetData())[i];
             const int64_t realAxes = (tmpAxes < 0) ? (tmpAxes + dimNum) : tmpAxes;
             OP_CHECK_IF(realAxes < 0 || realAxes >= dimNum,
-                OP_LOGE(context, "LpNormReduceV2: axes[%zu] = %ld is out of range [-%ld, %ld) after normalize.",
-                    i, tmpAxes, dimNum, dimNum),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axes",
+                    std::to_string(tmpAxes).c_str(),
+                    "axis is out of range [-rank(x), rank(x)) after negative-index normalization"),
                 return ge::GRAPH_FAILED);
             for (size_t j = 0; j < newAxes.size(); j++) {
                 OP_CHECK_IF(newAxes[j] == realAxes,
-                    OP_LOGE(context, "LpNormReduceV2: axes has duplicate element %ld.", realAxes),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axes",
+                        std::to_string(realAxes).c_str(), "duplicate elements in axes are not allowed"),
                     return ge::GRAPH_FAILED);
             }
             newAxes.push_back(realAxes);
