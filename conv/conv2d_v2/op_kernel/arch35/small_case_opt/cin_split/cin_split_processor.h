@@ -46,6 +46,16 @@ struct CinState {
     // geometry and always keeps it on; fm-partload (tiling-sized buffers)
     // mirrors the tiling's pBufferFlag bit3 (AL1_DB) into it.
     bool al1Db;
+    // Deferred bias/scale (fm-partload): the L1 copy is issued after the first
+    // fmap chunk is queued, and the MTE2_FIX wait happens before the first Fixpipe.
+    GlobalTensor<typename BlockCtx::BiasT> biasGm;
+    GlobalTensor<uint64_t> scale0Gm;
+    GlobalTensor<uint64_t> scale1Gm;
+    GlobalTensor<float> reluWeight0Gm;
+    GlobalTensor<float> reluWeight1Gm;
+    bool deferBias = false;
+    bool needLoadBiasL1 = false;
+    bool fixParamPending = false;
 };
 
 // Prefetch target issued at the last cin block of a chunk:
@@ -280,6 +290,15 @@ struct CinSplitProcessor {
             PrefetchAl1Chunk(blockCtx, tiling, state, b0, 0, cin0, chunk.curHi, chunk.hiLoadOff, chunk.curWi,
                              chunk.wiLoadOff, loadWeight, kernelHxW);
         }
+        if (state.deferBias && state.needLoadBiasL1) {
+            // Bias/scale L1 copy after the first fmap/weight DMA is queued; only arm
+            // MTE2_FIX here, the wait is deferred to before the first Fixpipe.
+            loadBiasScale_(blockCtx, tiling, state.biasGm, state.scale0Gm, state.scale1Gm, state.reluWeight0Gm,
+                           state.reluWeight1Gm, state.l1);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            state.needLoadBiasL1 = false;
+            state.fixParamPending = true;
+        }
 
         for (uint32_t kl1 = 0; kl1 < cinBlocks; kl1++) {
             uint32_t cinOff = kl1 * state.cinL1;
@@ -501,6 +520,10 @@ struct CinSplitProcessor {
                 firstChunk = false;
                 firstCinPrefetched = hasNextChunk;
 
+                if (state.fixParamPending) {
+                    WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+                    state.fixParamPending = false;
+                }
                 copyOut_.template DoCopyOut<OutputT, 0>(blockCtx, tiling, y, cl0, state.l1, chunk.outOff, chunk.fpMSize,
                                                         chunk.curMAlign, curN, chunk.fpDnNum, chunk.fpDstDnStride, nOff,
                                                         groupCoutOff, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
