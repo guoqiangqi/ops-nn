@@ -11,6 +11,7 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
+#include "base/err_msg.h"
 #include "util/shape_util.h"
 #include <algorithm>
 
@@ -19,6 +20,11 @@ using namespace ge;
 namespace ops {
 
 static constexpr int64_t UNKNOWN_RANK_DIM_VALUE = -2LL;
+
+static const char* GetNodeNameSafe(gert::InferShapeContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "Dequantize" : context->GetNodeName();
+}
 
 static inline bool IsUnknownRank(const gert::Shape* shape)
 {
@@ -44,14 +50,21 @@ static bool BroadcastCompatible(const gert::Shape& a, const gert::Shape& b)
 static ge::graphStatus InferShape4Dequantize(gert::InferShapeContext* context)
 {
     const gert::Shape* x_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+    OP_CHECK_IF(x_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(context), "x"), return ge::GRAPH_FAILED);
     const gert::Shape* min_shape = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, min_shape);
+    OP_CHECK_IF(min_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(context), "min_range"),
+                return ge::GRAPH_FAILED);
     const gert::Shape* max_shape = context->GetInputShape(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, max_shape);
+    OP_CHECK_IF(max_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(context), "max_range"),
+                return ge::GRAPH_FAILED);
 
     gert::Shape* output_shape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
+    OP_CHECK_IF(
+        output_shape == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{GetNodeNameSafe(context),
+                                                            "GetOutputShape(0) is null; InferShape cannot continue"})),
+        return ge::GRAPH_FAILED);
 
     *output_shape = *x_shape;
 
@@ -67,18 +80,18 @@ static ge::graphStatus InferShape4Dequantize(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_CHECK_IF(
-        !BroadcastCompatible(*x_shape, *min_shape),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, min_range",
-                                               Ops::Base::ToString(*x_shape) + ", " + Ops::Base::ToString(*min_shape),
-                                               "min_range must be broadcast compatible with x"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        !BroadcastCompatible(*x_shape, *max_shape),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, max_range",
-                                               Ops::Base::ToString(*x_shape) + ", " + Ops::Base::ToString(*max_shape),
-                                               "max_range must be broadcast compatible with x"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!BroadcastCompatible(*x_shape, *min_shape),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    GetNodeNameSafe(context), "x, min_range",
+                    (Ops::Base::ToString(*x_shape) + ", " + Ops::Base::ToString(*min_shape)).c_str(),
+                    "the shapes of x and min_range must be broadcast compatible"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!BroadcastCompatible(*x_shape, *max_shape),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    GetNodeNameSafe(context), "x, max_range",
+                    (Ops::Base::ToString(*x_shape) + ", " + Ops::Base::ToString(*max_shape)).c_str(),
+                    "the shapes of x and max_range must be broadcast compatible"),
+                return ge::GRAPH_FAILED);
 
     OP_LOGI(context->GetNodeName(), "Dequantize output shape: %s.", Ops::Base::ToString(*output_shape).c_str());
     return ge::GRAPH_SUCCESS;
