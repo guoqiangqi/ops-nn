@@ -37,12 +37,19 @@ __aicore__ inline void InitMembershipOffsets(LocalTensor<uint32_t> scratch, int3
     InitVectorOffsets(scratch, int64_t(allocated) * Plan::kResidentRecordWords);
     if (initialize) {
         auto shifts = scratch[kPackingVector * kVectorStride + Plan::kPairWords * kVectorLanes];
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
         for (int32_t stage = kBasePrefixStages; stage < kExtendedPrefixStages; ++stage) {
-            for (int32_t i = 0; i < kVectorLanes; ++i) {
-                shifts.SetValue((stage + kExtendedShiftBias) * kVectorLanes + i,
-                                uint32_t((i >= (1 << stage) ? i - (1 << stage) : kVectorLanes) * Plan::kWordBytes));
-            }
+            const int32_t distance = 1 << stage;
+            auto table = shifts[(stage + kExtendedShiftBias) * kVectorLanes];
+            ArithProgression(table.ReinterpretCast<int32_t>(), -distance * Plan::kWordBytes, Plan::kWordBytes,
+                             kVectorLanes);
+            PipeBarrier<PIPE_V>();
+            Duplicate(table, uint32_t(kVectorLanes * Plan::kWordBytes),
+                      uint32_t(distance < kVectorLanes ? distance : kVectorLanes));
         }
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
     }
 }
 

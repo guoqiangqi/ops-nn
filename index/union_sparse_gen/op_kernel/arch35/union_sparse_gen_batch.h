@@ -81,11 +81,9 @@ __aicore__ inline uint32_t CompactBatchMembership(LocalTensor<uint32_t> unique, 
     for (uint32_t shift = 1; shift < Plan::kMinGroupWidth; shift *= 2) {
         BatchPredecessorOffsets(offsets, count, shift);
         Gather(other, blocks, offsets, 0U, count);
-        BatchVectorToScalar();
-        for (uint32_t i = 0; i < shift && i < count; ++i) {
-            other.SetValue(i, Plan::kInvalidSortKey);
-        }
-        BatchScalarToVector();
+        PipeBarrier<PIPE_V>();
+        Duplicate(other, Plan::kInvalidSortKey, shift < count ? shift : count);
+        PipeBarrier<PIPE_V>();
         Compare(mask, blocks.ReinterpretCast<int32_t>(), other.ReinterpretCast<int32_t>(), CMPMODE::EQ, count);
         PipeBarrier<PIPE_V>();
         Gather(other, unique, offsets, 0U, count);
@@ -115,4 +113,108 @@ __aicore__ inline uint32_t CompactBatchMembership(LocalTensor<uint32_t> unique, 
     GatherMask(other, unique, mask.ReinterpretCast<uint32_t>(), true, count, params, bitCount);
     BatchVectorToScalar();
     return uint32_t(kept);
+}
+
+template <bool Causal>
+__aicore__ inline void ExpandBatchMask(LocalTensor<uint32_t> output, LocalTensor<uint32_t> ids,
+                                       LocalTensor<uint32_t> members, uint32_t first, uint32_t count, int32_t yShift,
+                                       int32_t kvLen, int32_t causalBase, int32_t rows)
+{
+    auto* dst = (__local_mem__ int32_t*)output.GetPhyAddr();
+    auto* blockIds = (__local_mem__ int32_t*)ids.GetPhyAddr();
+    auto* bits = (__local_mem__ int32_t*)members.GetPhyAddr();
+    constexpr uint32_t lanes = AscendC::VECTOR_REG_WIDTH / sizeof(uint32_t);
+    uint32_t remaining = count;
+    const uint16_t repeats = uint16_t((count + lanes - 1) / lanes);
+    const int32_t tokenMask = (1 << yShift) - 1;
+    // Once every visible query is before token zero, all masks are empty.
+    // Clamping this base also prevents signed overflow for Q much larger than KV.
+    const int32_t base = causalBase < -rows ? -rows : causalBase;
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<int32_t> indices, rank, block, member, token, constant, zero, queryMask;
+        MicroAPI::RegTensor<int32_t> position, slot;
+        MicroAPI::MaskReg active, visible;
+        MicroAPI::Arange(indices, int32_t(first));
+        for (uint16_t repeat = 0; repeat < repeats; ++repeat) {
+            active = MicroAPI::UpdateMask<int32_t>(remaining);
+            MicroAPI::Duplicate(constant, yShift, active);
+            MicroAPI::ShiftRight(rank, indices, constant, active);
+            MicroAPI::DataCopyGather(block, blockIds, (MicroAPI::RegTensor<uint32_t>&)rank, active);
+            MicroAPI::DataCopyGather(member, bits, (MicroAPI::RegTensor<uint32_t>&)rank, active);
+            MicroAPI::ShiftLeft(block, block, constant, active);
+            MicroAPI::Duplicate(constant, tokenMask, active);
+            MicroAPI::And(token, indices, constant, active);
+            MicroAPI::Add(position, block, token, active);
+            MicroAPI::Compares<int32_t, CMPMODE::LT>(visible, position, kvLen, active);
+            if constexpr (Causal) {
+                MicroAPI::Mins(slot, position, base + rows, active);
+                MicroAPI::Adds(slot, slot, -base, active);
+                MicroAPI::Maxs(slot, slot, 0, active);
+                MicroAPI::Duplicate(queryMask, int32_t(0xff), active);
+                MicroAPI::ShiftLeft(queryMask, queryMask, slot, active);
+                MicroAPI::And(member, member, queryMask, active);
+            }
+            MicroAPI::Duplicate(zero, int32_t(0), active);
+            MicroAPI::Select(member, member, zero, visible);
+            MicroAPI::DataCopy(dst + repeat * lanes, member, active);
+            MicroAPI::Adds(indices, indices, int32_t(lanes), active);
+        }
+    }
+}
+
+template <bool Causal>
+__aicore__ inline void WriteVectorBatch(LocalTensor<uint32_t> ids, LocalTensor<uint32_t> members,
+                                        LocalTensor<uint32_t> temporary, int64_t work, uint32_t rank)
+{
+    auto state = extendedStateBuffer_.Get<int64_t>();
+    const int32_t kvLen = int32_t(state.GetValue(offsetof(UnionSparseGenA5GroupState, kvLen) / sizeof(int64_t)));
+    const int32_t qLen = int32_t(state.GetValue(offsetof(UnionSparseGenA5GroupState, qLen) / sizeof(int64_t)));
+    const int32_t local = int32_t(state.GetValue(offsetof(UnionSparseGenA5GroupState, local) / sizeof(int64_t)));
+    const int32_t rows = int32_t(
+        state.ReinterpretCast<int32_t>().GetValue(offsetof(UnionSparseGenA5GroupState, rows) / sizeof(int32_t)));
+    const uint32_t tile = uint32_t(plan_->radixCapacity);
+    const uint32_t capacity = uint32_t(tiling_->unionCapacity);
+    const uint32_t y = uint32_t(tiling_->blockY);
+    const int32_t yShift = __builtin_ctz(y);
+    GlobalTensor<uint32_t> indexOutput, maskOutput;
+    indexOutput.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t*>(unionIdx_) + work * capacity);
+    maskOutput.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t*>(exactMask_) + work * capacity * y);
+    if (rank != 0) {
+        SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        DataCopyPad(indexOutput, ids, DataCopyExtParams{1, rank * Plan::kWordBytes, 0, 0, 0});
+    }
+    // The key sort plane is dead after compaction. Reuse it for contiguous
+    // mask tiles; no additional UB or GM storage is required for larger Y.
+    for (uint32_t first = 0; first < rank * y; first += tile) {
+        const uint32_t count = rank * y - first < tile ? rank * y - first : tile;
+        ExpandBatchMask<Causal>(temporary, ids, members, first, count, yShift, kvLen, kvLen - qLen + local, rows);
+        SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        DataCopyPad(maskOutput[first], temporary, DataCopyExtParams{1, count * Plan::kWordBytes, 0, 0, 0});
+        SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
+    }
+    const uint32_t padding = capacity - rank;
+    if (padding != 0) {
+        Duplicate(temporary, uint32_t(-1), padding < tile ? padding : tile);
+        SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        for (uint32_t first = rank; first < capacity; first += tile) {
+            const uint32_t count = capacity - first < tile ? capacity - first : tile;
+            DataCopyPad(indexOutput[first], temporary, DataCopyExtParams{1, count * Plan::kWordBytes, 0, 0, 0});
+        }
+        SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
+        Duplicate(temporary, uint32_t(0), padding * y < tile ? padding * y : tile);
+        SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        for (uint32_t first = rank * y; first < capacity * y; first += tile) {
+            const uint32_t count = capacity * y - first < tile ? capacity * y - first : tile;
+            DataCopyPad(maskOutput[first], temporary, DataCopyExtParams{1, count * Plan::kWordBytes, 0, 0, 0});
+        }
+    }
+    SetFlag<HardEvent::MTE3_S>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE3_S>(EVENT_ID0);
 }

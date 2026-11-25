@@ -320,7 +320,7 @@ public:
             // A reserved table identifies an original cooperative plan. Keep its
             // parallel writer for underfilled launches with large mask rows.
             if (tiling_->isInputIdxSorted && tiling_->residualBlockMode == 0 && plan_->tableBlockCapacity == 0 &&
-                PreferOrderedOverlap(start)) {
+                OrderedWorkCanWin(count) && PreferOrderedOverlap(start, count)) {
                 LaunchWarpMergeWidth<Plan::kMinGroupWidth>(start, count);
                 PipeBarrier<PIPE_ALL>();
                 return;
@@ -344,14 +344,23 @@ public:
     }
 
 private:
-    __aicore__ inline bool PreferOrderedOverlap(int64_t start)
+    __aicore__ inline bool OrderedWorkCanWin(int64_t count) const
+    {
+        // Batch uses the whole core for one group; subgroup merging needs
+        // enough independent groups to hide its dependent cursor operations.
+        const int64_t work = (tiling_->topK + Plan::kOrderedKStep - 1) / Plan::kOrderedKStep;
+        const int64_t writer = tiling_->blockY == Plan::kWideBlockY && work > 1 ? 2 : 0;
+        return count >= Plan::kOrderedBaseGroups + work + writer;
+    }
+
+    __aicore__ inline bool PreferOrderedOverlap(int64_t start, int64_t count)
     {
         auto stateTensor = extendedStateBuffer_.Get<int64_t>();
         auto* state = reinterpret_cast<__ubuf__ UnionSparseGenA5GroupState*>(stateTensor.GetPhyAddr());
         asc_vf_call<SampleOrderedOverlap>(dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_,
                                           seqUsedKv_, state, start, tiling_->numGroups, tiling_->batchSize,
                                           tiling_->totalQ, tiling_->topK, tiling_->unionCapacity, tiling_->unionSize,
-                                          tiling_->blockY, tiling_->fixedKvSeqlen, tiling_->qSlotSize);
+                                          tiling_->blockY, tiling_->fixedKvSeqlen, tiling_->qSlotSize, count);
         PipeBarrier<PIPE_ALL>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -424,6 +433,7 @@ private:
         sortedBits.SetSize(n);
         auto temporary = extendedScratchBuffer_.Get<uint8_t>()[n * Plan::kRadixRecordBytes];
         temporary.SetSize(uint32_t(plan_->radixTmpBytes));
+        int32_t completedRank = -1;
         for (int64_t work = start; work < start + count; ++work) {
             asc_vf_call<
                 PrepareRadixMembership<OffsetT, Causal, Algorithm == UnionSparseGenA5Algorithm::BatchMembership>>(
@@ -433,7 +443,8 @@ private:
                 OffsetT(tiling_->numGroups), OffsetT(tiling_->batchSize), OffsetT(tiling_->totalQ),
                 OffsetT(tiling_->topK), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->unionSize),
                 OffsetT(tiling_->blockY), OffsetT(n), OffsetT(tiling_->fixedKvSeqlen), OffsetT(tiling_->qSlotSize),
-                tiling_->residualBlockMode != 0);
+                tiling_->residualBlockMode != 0, completedRank);
+            completedRank = -1;
             PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -453,6 +464,14 @@ private:
                     PipeBarrier<PIPE_ALL>();
                     const uint32_t rank = CompactBatchMembership(keys, sortedKeys, bits, sortedBits, sortCount);
                     PipeBarrier<PIPE_ALL>();
+                    if constexpr (sizeof(OffsetT) == sizeof(int32_t)) {
+                        if (rank <= tiling_->unionCapacity) {
+                            WriteVectorBatch<Causal>(bits, sortedBits, keys, work, rank);
+                            completedRank = int32_t(rank);
+                            PipeBarrier<PIPE_ALL>();
+                            continue;
+                        }
+                    }
                     asc_vf_call<WriteBatchMembership<OffsetT, Causal>>(
                         dim3(kThreadNum), reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()),
                         reinterpret_cast<__ubuf__ uint32_t*>(sortedBits.GetPhyAddr()), state, unionIdx_, unionCount_,
@@ -472,6 +491,12 @@ private:
                 reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, unionIdx_, unionCount_, exactMask_,
                 OffsetT(work), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->blockY));
             PipeBarrier<PIPE_ALL>();
+        }
+        if constexpr (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
+            if (completedRank >= 0) {
+                asc_vf_call<PublishBatchCount>(dim3(Plan::kWarpLanes), unionCount_, start + count - 1, completedRank);
+                PipeBarrier<PIPE_ALL>();
+            }
         }
     }
     template <typename OffsetT, bool Causal>
