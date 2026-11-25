@@ -109,7 +109,7 @@ private:
     // MUL_OUTPUT_UB_OFFSET            [164864, 230400)          64 KiB  BF16 B, then C in place
     // GROUP_MAX_UB_OFFSET             [230400, 232448)           2 KiB  Group max exponent or abs bits
     // SCALE_RECIPROCAL_UB_OFFSET      [232448, 234496)           2 KiB  BF16 scale reciprocal bits
-    // Total: 238592 bytes (233 KiB) per AIV.
+    // Total: 234496 bytes (229 KiB) per AIV.
     static constexpr uint64_t QUANT_OUTPUT_UB_OFFSET = static_cast<uint64_t>(MAX_TILE_ELEMENTS) * sizeof(DataTypeIn);
     static constexpr uint64_t QUANT_SCALE_UB_OFFSET = QUANT_OUTPUT_UB_OFFSET + MAX_TILE_ELEMENTS * sizeof(int8_t);
     static constexpr uint64_t MUL_OUTPUT_UB_OFFSET = QUANT_SCALE_UB_OFFSET +
@@ -216,8 +216,10 @@ __aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE
 }
 
 QMMAQ_9201_SIGMOID_MUL_CLASS_TEMPLATE_PARAMS
-__aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE_ARGS>::CopyMulInput(
-    uint16_t mSize, uint32_t nSize, uint32_t nAligned, uint64_t gmOffset)
+__aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE_ARGS>::CopyMulInput(uint16_t mSize,
+                                                                                                     uint32_t nSize,
+                                                                                                     uint32_t nAligned,
+                                                                                                     uint64_t gmOffset)
 {
     auto srcGmAddr = mulGmAddr_ + gmOffset;
     auto src = asc::te::make_tensor(asc::te::make_mem_ptr<asc::te::location::gm>(srcGmAddr),
@@ -299,8 +301,8 @@ __aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE
                                           static_cast<int64_t>(scaleCols));
     auto gmLayout = Gemm::MakeNDExtLayout(static_cast<int64_t>(rowCount), static_cast<int64_t>(scaleCols),
                                           static_cast<int64_t>(scaleRowStride_));
-    auto outUb = asc::te::make_tensor(
-        asc::te::make_mem_ptr<asc::te::location::ub, int8_t>(QUANT_SCALE_UB_OFFSET), ubLayout);
+    auto outUb = asc::te::make_tensor(asc::te::make_mem_ptr<asc::te::location::ub, int8_t>(QUANT_SCALE_UB_OFFSET),
+                                      ubLayout);
     auto outGm = asc::te::make_tensor(asc::te::make_mem_ptr<asc::te::location::gm>(quantScaleGmAddr_ + gmOffset),
                                       gmLayout);
     asc::te::copy(outGm, outUb);
