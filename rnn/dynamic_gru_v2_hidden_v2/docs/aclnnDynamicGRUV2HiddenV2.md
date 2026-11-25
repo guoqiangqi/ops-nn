@@ -382,7 +382,8 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
 ## 约束说明
 
 - `xWeightInput` 恒为 FLOAT32；`weightHidden` 为 FLOAT32 时 bias/init_h/输出同为 FLOAT32，为 FLOAT16 时同为 FLOAT16（FLOAT16 在 FP32 中间精度计算后舍回）。
-- `seqLengthOptional` 支持 INT32 长度表或 FLOAT16 逐元素掩码（shape 与输出一致）。
+- `seqLengthOptional` 支持 INT32 长度表或 FLOAT16 逐元素掩码（shape 与输出一致），与计算 dtype 相互独立；
+  op def 共声明 4 种实例组合：FLOAT32/FLOAT16 计算 × INT32 长度表/FLOAT16 掩码。
 - `direction=BIDIRECTIONAL` 不支持，需拆成 `UNIDIRECTIONAL` 与 `REDIRECTIONAL` 两次调用。
 - `cellDepth=1`、`keepProb=1.0`、`cellClip=-1.0`、`numProj=0`、`timeMajor=true`、`activation="tanh"`、`resetAfter=true`。
 - `T`、`B`、`H` 必须为正。

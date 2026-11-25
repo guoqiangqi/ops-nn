@@ -34,9 +34,11 @@
 `tr` 由 UB 预算反解：
 
 ```
-perRowBytes = 3*(3*HP)*4 + 6*HP*4
-tr = max(1, min(rowsPerCore, (UB - UB_RESERVE) / perRowBytes))
-chunks = ceil(rowsPerCore / tr)
+perRowBytes = (3*3*HP + 7*HP) * 4                      // xw/gates/tmp + h0/h1/r/z/n/mask/nTmp
+fixedBytes  = 2*3*HP*4 + AlignUp(3*HP, 16) * 2          // wRow/bias + halfTmp
+budget      = UB - UB_RESERVE - fixedBytes
+tr          = min(rowsPerCore, budget / perRowBytes)    // budget<=0 或 tr<1 时报错
+chunks      = ceil(rowsPerCore / tr)
 ```
 
 当前实现 UB 占用约 1.6KB（H=8, tr=1），H=128 时约 20KB，远低于 192KB。
@@ -84,6 +86,7 @@ chunks = ceil(rowsPerCore / tr)
 | `direction=REDIRECTIONAL` | 逆序计算、写回原时间槽 | ✅ 1.0e-7 |
 | `seq_length` int32 长度表 | `t >= len[b]` 冻结隐状态 | ✅ 1.2e-7 |
 | `seq_length` fp16 逐元素掩码 | `h = prev + (h_new - prev) * mask` | ✅ 8.4e-8 |
+| seq_length 形态 × 计算 dtype | 4 种实例组合（FP32/FP16 × INT32/FLOAT16） | ✅ 全部覆盖 |
 | 多 tile（B=40，`tileChunks>1`） | 多核 + 分块 | ✅ 9.6e-8 |
 | `H=13`（非 8 对齐） | padding 到 `HP=16` | ✅ 1.4e-7 |
 | `H=128` 大 hidden | tileRows/chunks 变化 | ✅ 2.3e-7 |
