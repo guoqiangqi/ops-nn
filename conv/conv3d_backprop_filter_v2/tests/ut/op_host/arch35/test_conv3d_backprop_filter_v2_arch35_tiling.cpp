@@ -1469,7 +1469,7 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime3, needWWindow_true)
         true,
         1,
         0,
-        // 末尾两个值 1 0 对应 needWWindow=1、reserved=0
+        // 末尾两个 int32 为 needWWindow(uint64) 的低/高 32 位：1 0
         "1 16 16 16 16 1 1 2 1 1 7 1 1 3 1 1 1 1 1 0 0 0 0 0 0 1 1 2 16 2 2 2 2 2 16 16 48 16 16 16 1 1 0 896 256 "
         "0 1 1 16 1 2 0 32 16 48 2 1 0 16 0 1 0 1 0 ",
         {0, 0, 0, 0, 1}};
