@@ -34,9 +34,9 @@ Atlas 200I/500 A2 inference products
 Atlas training products
 <!-- end id3 -->
 
-<!-- npu="960" id5 -->
-Ascend 960PR&960DT products
-<!-- end id5 -->
 <!-- npu="950" id4 -->
 Ascend 950PR&950DT products
 <!-- end id4 -->
+<!-- npu="960" id5 -->
+Ascend 960PR&960DT products
+<!-- end id5 -->

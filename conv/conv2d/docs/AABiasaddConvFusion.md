@@ -57,9 +57,9 @@ Atlas训练系列产品
 Atlas A2系列产品
 <!-- end id4 -->
 
-<!-- npu="960" id6 -->
-Ascend 960PR&960DT系列产品
-<!-- end id6 -->
 <!-- npu="950" id5 -->
 Ascend 950PR&950DT系列产品
 <!-- end id5 -->
+<!-- npu="960" id6 -->
+Ascend 960PR&960DT系列产品
+<!-- end id6 -->

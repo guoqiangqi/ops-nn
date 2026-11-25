@@ -14,12 +14,12 @@
   - Conv3d输出节点的任意一路输入节点为IFMR算子时不融合。
 <!-- npu="950,960" id8 -->
 - 仅支持动态shape场景，支持的数据类型为Fp32/BF16/FP16/HIFloat8（HIFloat8场景bias为Fp32）。该约束适用于如下产品型号：
-  <!-- npu="960" id9 -->
-  - Ascend 960PR&960DT系列产品
-  <!-- end id9 -->
   <!-- npu="950" id4 -->
   - Ascend 950PR&950DT系列产品
   <!-- end id4 -->
+  <!-- npu="960" id9 -->
+  - Ascend 960PR&960DT系列产品
+  <!-- end id9 -->
 <!-- end id8 -->
 <!-- npu="A3,910b" id5 -->
 - 仅支持静态shape场景，支持的数据类型为Fp32/BF16/FP16（BF16场景bias为Fp32），融合后的Conv3dV2不支持Hf32。该约束适用于如下产品型号：
@@ -41,9 +41,9 @@ Atlas A2系列产品
 Atlas A3系列产品
 <!-- end id3 -->
 
-<!-- npu="960" id10 -->
-Ascend 960PR&960DT系列产品
-<!-- end id10 -->
 <!-- npu="950" id1 -->
 Ascend 950PR&950DT系列产品
 <!-- end id1 -->
+<!-- npu="960" id10 -->
+Ascend 960PR&960DT系列产品
+<!-- end id10 -->
