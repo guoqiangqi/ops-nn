@@ -34,11 +34,16 @@
 
 - 示例：
 
-  ```text
+  ```python
   a = tensor([[1, 2, 3],
               [4, 5, 6]],dtype=float)
   b = tensor([1, 1, 1], dtype=float)
   c = mv(a, b)
+  ```
+
+  预期输出如下。
+
+  ```text
   c: tensor([6, 15],dtype=float)
   ```
 
@@ -267,7 +272,7 @@ aclnnStatus aclnnMv(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
