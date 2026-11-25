@@ -253,9 +253,7 @@ bool AdvanceStepTilingHelper::CheckInputOutputShape()
                 return false);
     this->blockTablesStride_ = this->blockTablesShape_->GetDim(1);
     OP_CHECK_IF(this->blockTablesStride_ < 1,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "block_tables",
-                                                         std::to_string(this->blockTablesStride_),
-                                                         "2nd dim must be positive, empty tensor is not supported."),
+                OP_LOGE(context_, "blockTables shape 2nd dim must be positive, empty tensor is not supported."),
                 return false);
     OP_LOGD(context_, "End CheckInputOutputShape");
     return true;

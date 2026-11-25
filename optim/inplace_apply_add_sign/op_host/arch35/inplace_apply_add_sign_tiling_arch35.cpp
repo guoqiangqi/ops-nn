@@ -108,9 +108,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     *totalElements = varShape.GetShapeSize();
 
     OP_CHECK_IF(varShape.GetDimNum() > MAX_RANK,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context->GetNodeName(), "var", std::to_string(varShape.GetDimNum()).c_str(),
-                    ("The rank of var must not exceed " + std::to_string(MAX_RANK) + ".").c_str()),
+                OP_LOGE(context, "InplaceApplyAddSign: var rank %zu exceeds max %u", varShape.GetDimNum(), MAX_RANK),
                 return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetInputDesc(0);
@@ -151,17 +149,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, mInput);
     auto mShape = EnsureNotScalar(mInput->GetStorageShape());
     OP_CHECK_IF(mShape.GetDimNum() > MAX_RANK,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context->GetNodeName(), "m", std::to_string(mShape.GetDimNum()).c_str(),
-                    ("The rank of m must not exceed " + std::to_string(MAX_RANK) + ".").c_str()),
+                OP_LOGE(context, "InplaceApplyAddSign: m rank %zu exceeds max %u", mShape.GetDimNum(), MAX_RANK),
                 return ge::GRAPH_FAILED);
     auto gradInput = context->GetInputShape(6);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradInput);
     auto gradShape = EnsureNotScalar(gradInput->GetStorageShape());
     OP_CHECK_IF(gradShape.GetDimNum() > MAX_RANK,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context->GetNodeName(), "grad", std::to_string(gradShape.GetDimNum()).c_str(),
-                    ("The rank of grad must not exceed " + std::to_string(MAX_RANK) + ".").c_str()),
+                OP_LOGE(context, "InplaceApplyAddSign: grad rank %zu exceeds max %u", gradShape.GetDimNum(), MAX_RANK),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
@@ -177,9 +171,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
         auto scalarShape = EnsureNotScalar(scalarInput->GetStorageShape());
         OP_CHECK_IF(scalarShape.GetShapeSize() != SCALAR_ELEM_COUNT,
-                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), scalarNames[i],
-                                                              std::to_string(scalarShape.GetShapeSize()).c_str(),
-                                                              "The input must be a scalar (shape size 1)."),
+                    OP_LOGE(context, "InplaceApplyAddSign: %s must be a scalar (shape_size=%ld), got %ld",
+                            scalarNames[i], static_cast<int64_t>(SCALAR_ELEM_COUNT), scalarShape.GetShapeSize()),
                     return ge::GRAPH_FAILED);
     }
 
@@ -287,11 +280,10 @@ static ge::graphStatus InplaceApplyAddSignTilingFunc(gert::TilingContext* contex
     CalcBlockTiling(tiling, totalElements, minDtypeBits, coreNum);
     CalcUbLoopInfo(tiling, totalElements);
 
-    OP_CHECK_IF(
-        totalElements > static_cast<int64_t>(UINT32_MAX),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "var", std::to_string(totalElements).c_str(),
-                                              "The total element count exceeds UINT32_MAX and is not supported."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(totalElements > static_cast<int64_t>(UINT32_MAX),
+                OP_LOGE(context, "InplaceApplyAddSign: totalElements(%ld) exceeds UINT32_MAX(%u), not supported",
+                        totalElements, UINT32_MAX),
+                return ge::GRAPH_FAILED);
     tiling->totalElements = static_cast<uint32_t>(totalElements);
     tiling->dtypeSize = static_cast<uint8_t>(dtypeSize);
 

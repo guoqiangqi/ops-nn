@@ -169,17 +169,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     for (int64_t i = 0; i < MAX_INPUT_SLOTS; i++) {
         in_shapes[i] = ShapeToVector(context->GetInputShape(static_cast<size_t>(i)));
         OP_CHECK_IF(in_shapes[i].size() > MAX_DIM_NUM,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context->GetNodeName(), ("input" + std::to_string(i)).c_str(),
-                        std::to_string(in_shapes[i].size()).c_str(),
-                        ("The dim num of input must not exceed " + std::to_string(MAX_DIM_NUM) + ".").c_str()),
+                    OP_LOGE(context, "LarsV2Update: input%d dim num %zu must be less than or equal to 8.",
+                            static_cast<int32_t>(i), in_shapes[i].size()),
                     return ge::GRAPH_FAILED);
         for (size_t d = 0; d < in_shapes[i].size(); d++) {
             OP_CHECK_IF(in_shapes[i][d] < 0,
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                            context->GetNodeName(), ("input" + std::to_string(i)).c_str(),
-                            std::to_string(in_shapes[i][d]).c_str(),
-                            ("Dim " + std::to_string(d) + " is negative; dimensions must be non-negative.").c_str()),
+                        OP_LOGE(context, "LarsV2Update: input%d dim%zu is negative (%lld).", static_cast<int32_t>(i), d,
+                                static_cast<long long>(in_shapes[i][d])),
                         return ge::GRAPH_FAILED);
         }
     }
@@ -210,9 +206,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
             numel *= in_shapes[i][d];
         }
         OP_CHECK_IF(numel != 1,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), ("input" + std::to_string(i)).c_str(),
-                                                          std::to_string(numel).c_str(),
-                                                          "The input must be a scalar (1 element)."),
+                    OP_LOGE(context, "LarsV2Update: input%d must be a scalar (1 element), got %lld elements.",
+                            static_cast<int32_t>(i), static_cast<long long>(numel)),
                     return ge::GRAPH_FAILED);
     }
 
