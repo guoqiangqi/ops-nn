@@ -125,7 +125,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf* self, MmadParams& mmad
         mmadParams.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
     }
 
-    uint64_t kStep = self->ctx.kL0Tail / Intf::k0;
+    uint64_t kStep = CeilDiv(self->ctx.kL0Tail, Intf::k0);
     LoadL0Module<Intf>(self, 0, currentKL0, 0, 0, kStep, mmadParams);
 
     if constexpr (Intf::preFusionFlag) {
@@ -420,7 +420,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreload(Intf* self, MmadParams& 
     SetFinalMmadParams(self, mmadParams, currentKL0);
 
     KStartPosition = (kIter % multiKBL1) * kStep;
-    kStep = self->ctx.kL0Tail / Intf::k0;
+    kStep = CeilDiv(self->ctx.kL0Tail, Intf::k0);
 
     ReduceKPreloadFmapIter(self, tempIters, updateIterByFmapTag, ddr2l0LoopKExactDivideMultiKAL1, kIter, multiKAL1);
     ReduceKPreloadWeightIter(self, tempIters, updateIterByFmapTag, ddr2l0LoopKExactDivideMultiKBL1, kIter, multiKBL1);
@@ -508,7 +508,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKFmapPreload(Intf* self, MmadPara
     SetFinalMmadParams(self, mmadParams, currentKL0);
 
     KStartPosition = (kIter % multiKBL1) * kStep;
-    kStep = self->ctx.kL0Tail / Intf::k0;
+    kStep = CeilDiv(self->ctx.kL0Tail, Intf::k0);
 
     LoadL0Module<Intf>(self, kIter, currentKL0, posK, KStartPosition, kStep, mmadParams);
 }
@@ -588,7 +588,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceKPreloadWithWeightFullloadL0(Intf
     SetFinalMmadParams(self, mmadParams, currentKL0);
 
     KStartPosition = (kIter % multiKBL1) * kStep;
-    kStep = self->ctx.kL0Tail / Intf::k0;
+    kStep = CeilDiv(self->ctx.kL0Tail, Intf::k0);
 
     LoadL0Module<Intf>(self, kIter, currentKL0, posK, KStartPosition, kStep, mmadParams);
 }
@@ -700,7 +700,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, MmadParams& mmadPar
     SetFinalMmadParams(self, mmadParams, currentKL0);
 
     KStartPosition = (kIter % multiKBL1) * kStep;
-    kStep = self->ctx.kL0Tail / Intf::k0;
+    kStep = CeilDiv(self->ctx.kL0Tail, Intf::k0);
 
     if (kIter == loadAkIter) {
         if constexpr (!Intf::preFusionFlag) {
@@ -844,7 +844,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceGroupOptFmapPreload(Intf* self, M
     SetFinalMmadParams(self, mmadParams, currentKL0);
 
     KStartPosition = (kIter % multiKBL1) * kStep;
-    kStep = self->ctx.kL0Tail / Intf::k0;
+    kStep = CeilDiv(self->ctx.kL0Tail, Intf::k0);
 
     LoadL0Module<Intf>(self, kIter, currentKL0, posK, KStartPosition, kStep, mmadParams);
 }
