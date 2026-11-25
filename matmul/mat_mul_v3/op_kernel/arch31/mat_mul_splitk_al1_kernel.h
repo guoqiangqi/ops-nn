@@ -100,8 +100,8 @@ public:
 private:
     using A_TYPE_A1 = MatmulType<TPosition::TSCM, CubeFormat::ND, half, false>;
     static constexpr uint64_t kAccumulationBufferCount = 2;
-    static constexpr uint64_t kChunkElements =
-        matmul_v3_arch31::kSplitKUbBytes / sizeof(half) / kAccumulationBufferCount;
+    static constexpr uint64_t kChunkElements = matmul_v3_arch31::kSplitKUbBytes / sizeof(half) /
+                                               kAccumulationBufferCount;
     static constexpr uint64_t kRepairChunkElements = 1024;
     static constexpr uint64_t kReduceWorkOffset = 32;
     static constexpr uint64_t kSecondRepairFloatChunkOffset = 2 * kRepairChunkElements;
@@ -176,8 +176,7 @@ private:
             uint32_t encoded = static_cast<uint32_t>(unbiased + kFp16ExponentBias) << kFp16FractionBits;
             encoded |= mantissa >> kFractionBitsDiscarded;
             const uint32_t remainder = mantissa & kNormalRemainderMask;
-            if (remainder > kNormalRoundingHalfway ||
-                (remainder == kNormalRoundingHalfway && (encoded & 1U) != 0U)) {
+            if (remainder > kNormalRoundingHalfway || (remainder == kNormalRoundingHalfway && (encoded & 1U) != 0U)) {
                 ++encoded;
             }
             return static_cast<uint16_t>(sign | (encoded >= kFp16InfinityBits ? kFp16InfinityBits : encoded));
