@@ -286,8 +286,23 @@ const aclTensor* GetMatMulResult(const aclTensor* mat, const aclTensor* vec, int
     auto mat2Casted = l0op::Cast(mat2, promoteType, executor);
     CHECK_RET(mat2Casted != nullptr, nullptr);
 
+    // 16bit同精度输入(FP16/FP16、BF16/BF16)且平台支持16进32出时，让mm直接输出FP32中间结果，
+    // 避免mm结果先舍入回16bit、再与后续alpha/beta标量运算叠加造成双重舍入，
+    // 与资料公式及精度标准的fp32中间计算、单次舍入语义保持一致；不支持的平台保持原行为不变。
+    const aclTensor* fp32Out = nullptr;
+    if (NeedEnableFp32Output(matCasted->GetDataType(), mat2Casted->GetDataType(), DataType::DT_FLOAT, cubeMathType)) {
+        int64_t mmOutM = matCasted->GetViewShape().GetDim(0);
+        int64_t mmOutN = mat2Casted->GetViewShape().GetDim(1);
+        op::Shape mmOutShape;
+        mmOutShape.SetDimNum(MATRIX_DIM);
+        mmOutShape.SetDim(0, mmOutM);
+        mmOutShape.SetDim(1, mmOutN);
+        fp32Out = executor->AllocTensor(mmOutShape, DataType::DT_FLOAT);
+        OP_CHECK_NULL(fp32Out, return nullptr);
+    }
+
     // 调用接口进行矩阵乘法运算
-    auto matMulOut = ExecMmOp(matCasted, mat2Casted, nullptr, cubeMathType, executor);
+    auto matMulOut = ExecMmOp(matCasted, mat2Casted, fp32Out, cubeMathType, executor);
     CHECK_RET(matMulOut != nullptr, nullptr);
     // 将矩阵乘结果转换为vec
     auto vecResult = l0op::SqueezeNd(matMulOut, vecToMatShape, executor);
