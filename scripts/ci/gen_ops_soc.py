@@ -205,24 +205,36 @@ def extract_ai_core_configs(file_path):
 # 拆模板分组字典：需要按 kernel 拆分到多台机器编译的大算子，对应 soc 下该算子的拆分组数。
 # 分组数为初始经验值，需按实测编译耗时校准（与 ops-transformer 的 group_op_dict 同机制）。
 group_op_dict = {
+    "ascend350": {
+        "lp_norm_v2": 5,
+        "quant_batch_matmul_v3": 5,
+    },
+    "ascend910b": {
+        "lp_norm_v2": 5,
+        "quant_batch_matmul_v3": 5,
+        "mat_mul_v3": 6,
+    },
     "ascend950": {
+        "lp_norm_v2": 5,
+        "quant_batch_matmul_v3": 5,
+        "extend_conv2d": 8,
+        "scatter_nd_add": 2,
+        "mat_mul_v3": 6,
+    },
+    "ascend960dt": {
+        "lp_norm_v2": 5,
+        "quant_batch_matmul_v3": 5,
+        "extend_conv2d": 8,
+        "scatter_nd_add": 2,
+        "scatter_update": 8,
+        "mat_mul_v3": 6,
+    },
+    "ascend960pr": {
         "lp_norm_v2": 5,
         "quant_batch_matmul_v3": 5,
         "extend_conv2d": 2,
         "scatter_nd_add": 2,
-    },
-    "ascend960dt": {
-        "lp_norm_v2": 8,
-        "quant_batch_matmul_v3": 8,
-        "extend_conv2d": 8,
-        "scatter_nd_add": 2,
         "scatter_update": 8,
-    },
-    "ascend960pr": {
-        "lp_norm_v2": 8,
-        "quant_batch_matmul_v3": 8,
-        "extend_conv2d": 2,
-        "scatter_nd_add": 2,
     },
 }
 
