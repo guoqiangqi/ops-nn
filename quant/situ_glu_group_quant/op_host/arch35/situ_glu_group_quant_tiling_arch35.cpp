@@ -64,9 +64,10 @@ constexpr int64_t QUANT_BLOCK_SIZE = 32;
 constexpr int64_t MIN_TILE_COLS = 128;
 // K-row batching (performance dimension, no tiling-key change): amortize the
 // per-row copy-descriptor / VF-call / queue-cycle fixed costs when EPR is
-// small. Gated to the region where the per-row path measurably under-performs
-// a 2-op chain (EPR <= 1024); larger EPR keeps the proven per-row pipeline.
-constexpr int64_t K_BATCH_EPR_MAX = 1024;
+// small. Gated to the region where the K-batch path measurably under-performs
+// the per-row pipeline (EPR <= 2048, widened from 1024 after the two-path
+// tanh register-ization); larger EPR keeps the proven per-row pipeline.
+constexpr int64_t K_BATCH_EPR_MAX = 2048;
 // Loose guard only (NOT a tuning knob): K itself is UB-budget driven — the
 // same "fill as much as fits" philosophy as situ_glu (ubMaxBatch) and
 // dynamic_mx_quant (ubFactor). Prevents pathological blockCount sizes only.
