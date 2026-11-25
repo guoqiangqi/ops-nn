@@ -1397,11 +1397,14 @@ inline bool TryPickOverlap(const ConvTilingInputs& inputs, int aicNum, int l1Bud
     } else if (ringFm2Qualifies) {
         winner = 1;
     }
-    if (winner >= 0 && bucketCost[2] >= 0 && bucketCost[2] * 8 <= bucketCost[winner] * 7) {
-        winner = 2; // fm1 需比 fm2 胜者好 ≥1/8 才取代
+    // fm1 取代已过门的 fm2 胜者：须同时满足精化门槛（fm1×7 ≤ refined×8）与
+    // ≥1/8 更优（fm1×8 ≤ fm2×7）；无 fm2 胜者时 fm1 按精化门槛兜底。
+    const bool fm1Qualifies = bucketCost[2] >= 0 && bucketCost[2] * 7 <= refinedBaseCost * 8;
+    if (winner >= 0 && fm1Qualifies && bucketCost[2] * 8 <= bucketCost[winner] * 7) {
+        winner = 2;
     }
-    if (winner < 0 && bucketCost[2] >= 0 && bucketCost[2] * 7 <= refinedBaseCost * 8) {
-        winner = 2; // 无 fm2 胜者时 fm1 按精化门槛兜底
+    if (winner < 0 && fm1Qualifies) {
+        winner = 2;
     }
     if (winner < 0) {
         return false;
