@@ -174,6 +174,12 @@ def _reference(x, group_index, beta, linear_beta, activate_left=False, weight=No
     inv_beta = _safe_reciprocal(b32)
     tanh_g = _two_path_tanh(gate * float(inv_beta))
     sig_g = np.float32(1.0) / (np.float32(1.0) + torch.exp(gate * np.float32(-1.0)))
+    # 硬件 FTZ 口径（onboard 实证）：除法产生的次正规结果在 NPU 被冲刷为 0。
+    # rangebound 用例 up=-inf × gate≈-87.5 时：exp(87.5)=1.0e38 有限 → CPU 得次正规
+    # sigmoid 9.98e-39 → act = tiny*(-inf) = +inf → 饱和 448；设备冲 0 →
+    # act = 0*(-inf) = NaN → CAST_RINT+SAT 的 NaN→+0。逐位对齐须同样冲刷
+    # 绝对值 < 2^-126（fp32 最小正规数）的次正规。
+    sig_g = torch.where(sig_g.abs() < np.float32(1.17549435e-38), torch.zeros_like(sig_g), sig_g)
     gb = (tanh_g * sig_g) * float(b32)
 
     # linear_beta <= 0 disables the up-branch tanh soft-clamp: u = up
