@@ -30,7 +30,7 @@
   * Reset gate $r_t= \sigma(W_{ir}x_t + b_{ir} + W_{hr}h_{t-1} + b_{hr})$
   * Update gate $z_t = \sigma(W_{iz}x_t + b_{iz} + W_{hz}h_{t-1} + b_{hz})$
   * Candidate hidden state $n_t = \tanh(W_{in}x_t + b_{in} + r_t \odot (W_{hn}h_{t-1} + b_{hn}))$
-  * where $h_n = W_{hn}h_{t-1} + b_{hn}$ is the intermediate value of the candidate hidden state (corresponding to input tensor h_n).  
+  * where $h_n = W_{hn}h_{t-1} + b_{hn}$ is the intermediate value of the candidate hidden state (corresponding to input tensor h_n).
   * Hidden state $h_t = (1-z) \odot n_t + z_t \odot h_{t-1}$
 * Backward computation formula:
   * $\text{ Total upstream gradient:} \quad dh_t = dy_t + dh_{next} \quad $($dy_t$ is the gradient from the upper layer, and $dh_{next}$ is the gradient passed back at time step t+1)
