@@ -7,15 +7,11 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include <algorithm>
 #include <array>
-#include <memory>
 #include <vector>
 #include "gtest/gtest.h"
-#include "experiment/metadef/common/util/error_manager/error_manager.h"
 
 #include "../../../op_host/op_api/aclnn_index_add.h"
-#include "../../../op_host/op_api/aclnn_index_add_v2.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
@@ -285,61 +281,4 @@ TEST_F(l2_index_add_test, case_index_put_stride_overflow_fallback)
     (void)setSysParamOpt(ACL_OPT_DETERMINISTIC, 0);
     ASSERT_EQ(setRet, ACL_SUCCESS);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-TEST_F(l2_index_add_test, arch22_scatter_add_rejects_unrepresentable_byte_span)
-{
-    float tensorData = 0.0f;
-    int32_t indexData = 0;
-    float alphaValue = 1.0f;
-    const int64_t indexShape[] = {1};
-    const int64_t indexStrides[] = {1};
-    const auto index = std::unique_ptr<aclTensor, decltype(&aclDestroyTensor)>(
-        aclCreateTensor(indexShape, 1, ACL_INT32, indexStrides, 0, ACL_FORMAT_ND, indexShape, 1, &indexData),
-        aclDestroyTensor);
-    const auto alpha = std::unique_ptr<aclScalar, decltype(&aclDestroyScalar)>(aclCreateScalar(&alphaValue, ACL_FLOAT),
-                                                                               aclDestroyScalar);
-    ASSERT_NE(index.get(), nullptr);
-    ASSERT_NE(alpha.get(), nullptr);
-
-    auto expectShapeError = [](const char* apiName, int64_t tail) {
-        auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
-        // The host-only UT has no runtime context for the pre-existing deterministic-mode query.
-        errors.erase(
-            std::remove_if(errors.begin(), errors.end(),
-                           [](const auto& error) { return error.error_id == "EE1018" || error.error_id == "EE1001"; }),
-            errors.end());
-        ASSERT_EQ(errors.size(), 1U);
-        EXPECT_EQ(errors[0].error_id, "EZ0010");
-        EXPECT_NE(errors[0].error_message.find(apiName), std::string::npos);
-        EXPECT_NE(errors[0].error_message.find("self, index"), std::string::npos);
-        EXPECT_NE(errors[0].error_message.find(std::to_string(tail)), std::string::npos);
-        EXPECT_NE(errors[0].error_message.find("signed 64-bit byte span"), std::string::npos);
-    };
-    for (const auto soc : {SocVersion::ASCEND910B, SocVersion::ASCEND910_93}) {
-        SocVersionManager platform(soc);
-        for (const int64_t tail : {INT64_C(1) << 61}) {
-            SCOPED_TRACE(tail);
-            const int64_t shape[] = {1, tail};
-            const int64_t strides[] = {tail, 1};
-            // The first-stage API must reject the metadata without accessing or allocating tensor storage.
-            const auto tensor = std::unique_ptr<aclTensor, decltype(&aclDestroyTensor)>(
-                aclCreateTensor(shape, 2, ACL_FLOAT, strides, 0, ACL_FORMAT_ND, shape, 2, &tensorData),
-                aclDestroyTensor);
-            ASSERT_NE(tensor.get(), nullptr);
-            uint64_t workspaceSize = 0;
-            aclOpExecutor* executor = nullptr;
-            (void)ErrorManager::GetInstance().GetRawErrorMessages();
-            EXPECT_EQ(aclnnIndexAddGetWorkspaceSize(tensor.get(), 0, index.get(), tensor.get(), alpha.get(),
-                                                    tensor.get(), &workspaceSize, &executor),
-                      ACLNN_ERR_PARAM_INVALID);
-            EXPECT_EQ(executor, nullptr);
-            expectShapeError("aclnnIndexAdd", tail);
-            EXPECT_EQ(aclnnIndexAddV2GetWorkspaceSize(tensor.get(), 0, index.get(), tensor.get(), alpha.get(), 0,
-                                                      tensor.get(), &workspaceSize, &executor),
-                      ACLNN_ERR_PARAM_INVALID);
-            EXPECT_EQ(executor, nullptr);
-            expectShapeError("aclnnIndexAddV2", tail);
-        }
-    }
 }

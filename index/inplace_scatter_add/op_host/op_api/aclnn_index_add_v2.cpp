@@ -16,7 +16,6 @@
 #include "aclnn_index_add_v2.h"
 #include "aclnn_index_add.h"
 #include "inplace_scatter_add.h"
-#include "../inplace_scatter_add_arch22_limits.h"
 #include "index/common/op_api/inplace_index_add.h"
 #include "level0/unsqueeze.h"
 #include "aclnn_kernels/cast.h"
@@ -188,14 +187,6 @@ static aclnnStatus UnDeterministicImpl(const aclTensor* selfContiguous, const in
         if (!IsAICoreSupport(selfContiguous, dim, indexContiguous)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Do not support mode == 0, please check!");
             return ACLNN_ERR_PARAM_INVALID;
-        }
-        if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
-            Ops::NN::InplaceScatterAddArch22Geometry geometry;
-            if (!Ops::NN::CheckInplaceScatterAddArch22Geometry(selfContiguous->GetViewShape(),
-                                                               indexContiguous->GetViewShape(), "aclnnIndexAddV2",
-                                                               "self, index", geometry)) {
-                return ACLNN_ERR_PARAM_INVALID;
-            }
         }
         const aclTensor* selfContiguousCast = nullptr;
         const aclTensor* sourceContiguousCast = nullptr;
