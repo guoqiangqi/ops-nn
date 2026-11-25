@@ -822,32 +822,39 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
                 return RJ_OK;
             }
         }
-        // P1-1 兜底一（ring 缩段）：段预算减半重选（段数增多、段 K 缩小 → 环区缩小），重试 ring 组合。
-        {
+        // 17.10 问题3 兜底一（ring 缩段逐级减半）：段预算逐级减半（slot/2、slot/4）重选，
+        // 每级取该预算下最大合法段（段数/MTE1 次数尽量少），缩段后补调 ConfigureOperandBuffers
+        // 保持 l0bSlot/l0bElems 紧致，再重试八档。
+        for (int level = 2; level <= 4; level *= 2) {
+            const int segmentBudget = L0B_SLOT_BYTES / level;
             int count1 = geometry.weightSegmentCount1, segK1 = geometry.weightSegmentK1;
             int count2 = geometry.weightSegmentCount2, segK2 = geometry.weightSegmentK2;
             const bool shrunk1 = PickL0bChunksIn(inputs.outputChannels1, geometry.reductionLength1,
-                                                 WeightElemBytes(inputs), geometry.tileK1, L0B_SLOT_BYTES / 2,
+                                                 WeightElemBytes(inputs), geometry.tileK1, segmentBudget,
                                                  count1, segK1, geometry.weightSegmentCount1);
             const bool shrunk2 = PickL0bChunksIn(inputs.outputChannels2, geometry.reductionLength2,
-                                                 WeightElemBytes(inputs), geometry.tileK2, L0B_SLOT_BYTES / 2,
+                                                 WeightElemBytes(inputs), geometry.tileK2, segmentBudget,
                                                  count2, segK2, geometry.weightSegmentCount2);
-            if (shrunk1 || shrunk2) {
-                geometry.weightSegmentCount1 = count1;
-                geometry.weightSegmentK1 = segK1;
-                geometry.weightSegmentCount2 = count2;
-                geometry.weightSegmentK2 = segK2;
-                geometry.kTilesPerWeightSegment1 = segK1 / geometry.tileK1;
-                geometry.kTilesPerWeightSegment2 = segK2 / geometry.tileK2;
-                geometry.l0bPingPong1 = 1;
-                geometry.l0bPingPong2 = 1;
-                for (const auto& t : tries) {
-                    if ((t.s1 != 0 && !canStageNow(1)) || (t.s2 != 0 && !canStageNow(2))) {
-                        continue;
-                    }
-                    if (tryLayout(t.s1, t.s2, 2, t.fmBufferCount)) {
-                        return RJ_OK;
-                    }
+            if (!shrunk1 && !shrunk2) {
+                continue; // 段已最小，无法再缩
+            }
+            geometry.weightSegmentCount1 = count1;
+            geometry.weightSegmentK1 = segK1;
+            geometry.weightSegmentCount2 = count2;
+            geometry.weightSegmentK2 = segK2;
+            geometry.kTilesPerWeightSegment1 = segK1 / geometry.tileK1;
+            geometry.kTilesPerWeightSegment2 = segK2 / geometry.tileK2;
+            geometry.l0bPingPong1 = 1;
+            geometry.l0bPingPong2 = 1;
+            if (ConfigureOperandBuffers(inputs, geometry) != RJ_OK) {
+                continue;
+            }
+            for (const auto& t : tries) {
+                if ((t.s1 != 0 && !canStageNow(1)) || (t.s2 != 0 && !canStageNow(2))) {
+                    continue;
+                }
+                if (tryLayout(t.s1, t.s2, 2, t.fmBufferCount)) {
+                    return RJ_OK;
                 }
             }
         }
@@ -905,14 +912,16 @@ inline int DeriveWith(const ConvTilingInputs& inputs, int hb, int nwseg, int l1B
         return RJ_OK;
     };
     status = attempt(0, 0);
-    // P1-1 兜底二（tileK 减半重建）：overlap 布局 L1 放不下时，tileK 减半重推
-    // （tileK 减半 → 段更小、环更小、A 槽更小），只对 overlap 布局启用。
-    if (status == RJ_L1 && overlapLayout) {
-        const int halfCap1 = geometry.tileK1 / 2;
-        const int halfCap2 = geometry.tileK2 / 2;
-        if (halfCap1 > 0 && halfCap2 > 0) {
-            status = attempt(halfCap1, halfCap2);
+    // 17.10 问题3 兜底二（tileK 逐级减半重建）：L1 放不下时 tileK 逐级减半（/2、/4…）重推
+    // （tileK 减半 → 段更小、环更小、A 槽更小）；常规与 overlap 路径均启用
+    // （原一次性减半仅 overlap，形状覆盖不足且常规路径无阶段三兜底）。
+    while (status == RJ_L1) {
+        const int cap1 = geometry.tileK1 / 2;
+        const int cap2 = geometry.tileK2 / 2;
+        if (cap1 <= 0 || cap2 <= 0) {
+            break;
         }
+        status = attempt(cap1, cap2);
     }
     if (status != RJ_OK) {
         return status;
@@ -1111,19 +1120,19 @@ inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPe
         residentWeightBytes += (long long)Align(geometry.inputs.outputChannels2, MMAD_M0) * geometry.reductionLength2 *
                                WeightElemBytes(geometry.inputs);
     }
-    long long bandCost = worst.cube + worst.mte1 + worst.mte2 + worst.fix + worst.scalar;
-    // v4.2 overlap 成本模型：只有真正形成 band 间重叠（每核 ≥2 个 band，overlapPipelined=true）
-    // 才打折；每核 1 个 band 时是纯串行，不打折。
-    // shared L0C：band 成本逼近 max(L1,L2)+边界项，近似取串行成本的 5/8；
-    // 非 shared L0C：去掉 band 间全排空，近似省 15%。
-    if (overlapPipelined && geometry.l0cSlotStride != 0 &&
-        geometry.l0cSlotStride == geometry.l0cSlotStride2) {
-        bandCost = bandCost * 5 / 8;
-    } else if (overlapPipelined) {
-        bandCost = bandCost - bandCost * 3 / 20;
+    // 17.10 问题1：旧 5/8、17/20 折减无物理依据（v4.3 起 overlap 候选多为 l0cStride=0/0，
+    // 不再有 shared L0C 前提），改为 pipeMax 四流水建模：首 band 全串行，
+    // 其后每 band 代价 = 四流水（cube/mte1/mte2/fix）最慢段 + scalar。
+    const long long serialBand = worst.cube + worst.mte1 + worst.mte2 + worst.fix + worst.scalar;
+    long long bandTotal = (long long)chunksPerCore * serialBand;
+    if (overlapPipelined && chunksPerCore >= 2) {
+        long long pipeMax = worst.cube;
+        pipeMax = worst.mte1 > pipeMax ? worst.mte1 : pipeMax;
+        pipeMax = worst.mte2 > pipeMax ? worst.mte2 : pipeMax;
+        pipeMax = worst.fix > pipeMax ? worst.fix : pipeMax;
+        bandTotal = (chunksPerCore - 1) * (pipeMax + worst.scalar) + serialBand;
     }
-    return (long long)chunksPerCore * bandCost +
-           residentWeightBytes / MTE2_COST_FACTOR + SCALAR_BASE_COST;
+    return bandTotal + residentWeightBytes / MTE2_COST_FACTOR + SCALAR_BASE_COST;
 }
 
 // 校验搜索输入并得到最终输出高宽；inputs 为卷积配置，outputHeight/outputWidth 接收尺寸。
@@ -1332,23 +1341,32 @@ inline int PickBandGeometry(const ConvTilingInputs& inputs, int aicNum, int l1Bu
     return rowChoice.height == 0 ? rowChoice.firstReject : DeriveWith(inputs, rowChoice.height, 1, l1Budget, geometry);
 }
 
-// v4.2 overlap 专属搜索（P0-2）：hb 全枚举，仅每核 ≥2 band 的 hb 参与；候选分
-// landed / ring+fm2 / ring+fm1 三类，各类取最优后与精华基础档（refinedBase）竞争：
-// landed 需 ≤ base×7/8（明确更优才切）；ring 类允许 ≤ base×8/7（容忍至多 1/7 劣化，
-// 换取环形的 L1 覆盖面与 band 间去屏障收益）。胜出写回 geometry 并返回 true。
+// v4.2 overlap 专属搜索（P0-2 / 17.10 问题2）：hb 全枚举，仅每核 ≥2 band 的 hb 参与。
+// 分类：bestLanded（双全载 + fm2）/ bestRingFm2（ring + fm2）/ bestFm1（fm1 桶，含 landed+fm1
+// 与 ring+fm1）。门槛：landed 用未精化基础档（cost×7 ≤ base×8）；ring+fm2 用精化基础档
+// （函数内部 RefineComputeTiles + PreferSharedAccumulatorSlots 后的 refinedBaseCost——
+// PickHb 未采纳 overlap 时即跑这两步，与未精化比较会在精化收益大的用例虚胜）；
+// fm1 无独立门槛，仅按 ≥1/8 更优（fm1×8 ≤ fm2 胜者×7）取代，对冲未建模的 fm 流水损失。
 inline bool TryPickOverlap(const ConvTilingInputs& inputs, int aicNum, int l1Budget,
-                           const ConvTilingGeometry& refinedBase, ConvTilingGeometry& geometry)
+                           const ConvTilingGeometry& unrefinedBase, ConvTilingGeometry& geometry)
 {
     int outputHeight = 0, outputWidth = 0;
     if (GetSearchOutputShape(inputs, outputHeight, outputWidth) != RJ_OK) {
         return false;
     }
-    const int baseActive = MinI(aicNum, MaxI(refinedBase.totalBandTasks, 1));
-    const int baseChunksPerCore = CeilDiv(refinedBase.totalBandTasks, baseActive);
-    const long long baseCost = CoreCostCycles(refinedBase, baseChunksPerCore, false);
+    const auto costOf = [&](const ConvTilingGeometry& candidate) -> long long {
+        const int active = MinI(aicNum, MaxI(candidate.totalBandTasks, 1));
+        const int chunksPerCore = CeilDiv(candidate.totalBandTasks, active);
+        return CoreCostCycles(candidate, chunksPerCore, false);
+    };
+    const long long unrefinedBaseCost = costOf(unrefinedBase);
+    ConvTilingGeometry refinedBase = unrefinedBase;
+    RefineComputeTiles(inputs, l1Budget, refinedBase);
+    PreferSharedAccumulatorSlots(inputs, aicNum, l1Budget, refinedBase);
+    const long long refinedBaseCost = costOf(refinedBase);
 
-    ConvTilingGeometry categoryBest[3];
-    long long categoryCost[3] = {-1, -1, -1};
+    ConvTilingGeometry bucketBest[3];
+    long long bucketCost[3] = {-1, -1, -1};
     ConvTilingGeometry probe;
     for (int hb = 1; hb <= outputHeight; ++hb) {
         if ((outputHeight % hb) != 0) {
@@ -1363,28 +1381,32 @@ inline bool TryPickOverlap(const ConvTilingInputs& inputs, int aicNum, int l1Bud
             continue; // 每核 1 band：无 band 间重叠收益
         }
         const long long cost = CoreCostCycles(probe, chunksPerCore, true);
-        const int category = (probe.weightRing1 == 0 && probe.weightRing2 == 0) ?
-                                 0 : (probe.fmBufferCount == 2 ? 1 : 2);
-        if (categoryCost[category] < 0 || cost < categoryCost[category]) {
-            categoryCost[category] = cost;
-            categoryBest[category] = probe;
+        const int bucket = (probe.fmBufferCount == 1) ? 2 :
+                           ((probe.weightRing1 == 0 && probe.weightRing2 == 0) ? 0 : 1);
+        if (bucketCost[bucket] < 0 || cost < bucketCost[bucket]) {
+            bucketCost[bucket] = cost;
+            bucketBest[bucket] = probe;
         }
     }
-    int chosen = -1;
-    for (int category = 0; category < 3; ++category) {
-        if (categoryCost[category] < 0) {
-            continue;
-        }
-        const bool qualifies = (category == 0) ? (categoryCost[category] * 8 <= baseCost * 7) :
-                                                 (categoryCost[category] * 7 <= baseCost * 8);
-        if (qualifies && (chosen < 0 || categoryCost[category] < categoryCost[chosen])) {
-            chosen = category;
-        }
+    // fm2 侧决胜：landed 与 ringFm2 各自过门槛后取优（landed ≤ ringFm2 时取 landed）。
+    const bool landedQualifies = bucketCost[0] >= 0 && bucketCost[0] * 7 <= unrefinedBaseCost * 8;
+    const bool ringFm2Qualifies = bucketCost[1] >= 0 && bucketCost[1] * 7 <= refinedBaseCost * 8;
+    int winner = -1;
+    if (landedQualifies && (!ringFm2Qualifies || bucketCost[0] <= bucketCost[1])) {
+        winner = 0;
+    } else if (ringFm2Qualifies) {
+        winner = 1;
     }
-    if (chosen < 0) {
+    if (winner >= 0 && bucketCost[2] >= 0 && bucketCost[2] * 8 <= bucketCost[winner] * 7) {
+        winner = 2; // fm1 需比 fm2 胜者好 ≥1/8 才取代
+    }
+    if (winner < 0 && bucketCost[2] >= 0 && bucketCost[2] * 7 <= refinedBaseCost * 8) {
+        winner = 2; // 无 fm2 胜者时 fm1 按精化门槛兜底
+    }
+    if (winner < 0) {
         return false;
     }
-    geometry = categoryBest[chosen];
+    geometry = bucketBest[winner];
     return true;
 }
 
@@ -1395,9 +1417,11 @@ inline int PickHb(const ConvTilingInputs& inputs, int aicNum, int l1Budget, Conv
 {
     const int status = PickBandGeometry(inputs, aicNum, l1Budget, geometry);
     if (status == RJ_OK) {
+        // 未精化基础档：landed 门槛的比较基准；精化基准由 TryPickOverlap 内部自行推导。
+        ConvTilingGeometry unrefinedBase = geometry;
         RefineComputeTiles(inputs, l1Budget, geometry);
         ConvTilingGeometry overlapGeometry;
-        if (TryPickOverlap(inputs, aicNum, l1Budget, geometry, overlapGeometry)) {
+        if (TryPickOverlap(inputs, aicNum, l1Budget, unrefinedBase, overlapGeometry)) {
             geometry = overlapGeometry;
             return RJ_OK;
         }
