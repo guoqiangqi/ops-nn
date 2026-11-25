@@ -363,3 +363,28 @@ TEST_F(IndexPutWithSortV2ImportTiling, simd_check_indexed_sizes_pattern_rejects_
     tiling.selfDimNum_ = 2;
     EXPECT_FALSE(tiling.CheckIndexedSizesPattern());
 }
+
+TEST_F(IndexPutWithSortV2ImportTiling, tiling_rejects_empty_indexed_sizes)
+{
+    gert::StorageShape selfShape = {{8, 128}, {8, 128}};
+    gert::StorageShape linearIndexShape = {{4}, {4}};
+    gert::StorageShape posIdxShape = {{4}, {4}};
+    gert::StorageShape valuesShape = {{4, 128}, {4, 128}};
+    gert::StorageShape outShape = {{8, 128}, {8, 128}};
+
+    EXPECT_EQ(RunIndexPutWithSortV2Tiling(selfShape, linearIndexShape, posIdxShape, valuesShape, outShape,
+                                          std::vector<int64_t>{}),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(IndexPutWithSortV2ImportTiling, tiling_rejects_indexed_sizes_longer_than_self_rank)
+{
+    gert::StorageShape selfShape = {{8, 128}, {8, 128}};
+    gert::StorageShape linearIndexShape = {{4}, {4}};
+    gert::StorageShape posIdxShape = {{4}, {4}};
+    gert::StorageShape valuesShape = {{4, 128}, {4, 128}};
+    gert::StorageShape outShape = {{8, 128}, {8, 128}};
+
+    EXPECT_EQ(RunIndexPutWithSortV2Tiling(selfShape, linearIndexShape, posIdxShape, valuesShape, outShape, {1, 0, 0}),
+              ge::GRAPH_FAILED);
+}

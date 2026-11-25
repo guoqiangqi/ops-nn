@@ -13,7 +13,6 @@
  */
 
 #include <limits>
-#include <string>
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_simd_tiling_arch35.h"
@@ -122,8 +121,7 @@ bool IndexPutWithSortV2SIMDTiling::IsCapable()
 bool IndexPutWithSortV2SIMDTiling::CheckIndexedSizesPattern()
 {
     if (selfDimNum_ == 0 || selfDimNum_ > MAX_DIM_NUM) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "self", std::to_string(selfDimNum_) + "D",
-                                                 "the rank of self must be in [1, 8]");
+        OP_LOGI(context_->GetNodeName(), "CheckIndexedSizesPattern: invalid selfDimNum_=%u", selfDimNum_);
         return false;
     }
     auto const inputShape = context_->GetInputShape(0);
