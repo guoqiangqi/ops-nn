@@ -461,6 +461,45 @@ public:
         }
     }
 
+    // fp32 输入：golden 元素项为 fp64 级，须元素项精确（TwoSum 减法误差 + 两次 TwoProduct），
+    // 误差肢独立累加、块尾一次性并入 (hi,lo)。fp16 输入的 golden 是 fp32 级，不走这里。
+    __aicore__ inline void AccumulateXSubMeanMulDyRangeExact(const __local_mem__ DY_TYPE* xAddr,
+                                                             const __local_mem__ DY_TYPE* dyAddr,
+                                                             MicroAPI::RegTensor<float>& meanValue,
+                                                             MicroAPI::RegTensor<float>& rstdValue,
+                                                             MicroAPI::RegTensor<float>& hi,
+                                                             MicroAPI::RegTensor<float>& lo, uint32_t len)
+    {
+        MicroAPI::RegTensor<float> xValue, dyValue, termErr, errAcc;
+        MicroAPI::MaskReg pregMain = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::Duplicate(errAcc, 0.0f, pregMain);
+        uint16_t fullTimes = len / VL_FP32;
+        for (uint16_t i = 0; i < fullTimes; i++) {
+            LoadOneTensor<DY_TYPE>(xAddr, xValue, pregMain, i * VL_FP32);
+            LoadOneTensor<DY_TYPE>(dyAddr, dyValue, pregMain, i * VL_FP32);
+            BatchNorm3DGrad::ExactTermXSubMeanRstdMulDy(xValue, termErr, xValue, meanValue, rstdValue, dyValue,
+                                                        pregMain);
+            AccumulateWithError(hi, lo, xValue, pregMain);
+            MicroAPI::Add<float, MicroAPI::MaskMergeMode::MERGING>(errAcc, errAcc, termErr, pregMain);
+        }
+        uint32_t tailLen = len - static_cast<uint32_t>(fullTimes) * VL_FP32;
+        if (tailLen > 0) {
+            MicroAPI::RegTensor<float> zeroReg;
+            MicroAPI::MaskReg pregTail = MicroAPI::UpdateMask<float>(tailLen);
+            MicroAPI::Duplicate(zeroReg, 0.0f, pregMain);
+            LoadOneTensor<DY_TYPE>(xAddr, xValue, pregTail, static_cast<uint32_t>(fullTimes) * VL_FP32);
+            LoadOneTensor<DY_TYPE>(dyAddr, dyValue, pregTail, static_cast<uint32_t>(fullTimes) * VL_FP32);
+            BatchNorm3DGrad::ExactTermXSubMeanRstdMulDy(xValue, termErr, xValue, meanValue, rstdValue, dyValue,
+                                                        pregTail);
+            MicroAPI::Select(xValue, xValue, zeroReg, pregTail);
+            MicroAPI::Select(termErr, termErr, zeroReg, pregTail);
+            AccumulateWithError(hi, lo, xValue, pregMain);
+            MicroAPI::Add<float, MicroAPI::MaskMergeMode::MERGING>(errAcc, errAcc, termErr, pregMain);
+        }
+        BatchNorm3DGrad::ClampResidual(errAcc, pregMain);  // 项含 inf 时误差肢为 NaN，钳 0 保持 inf 传播
+        AccumulateWithError(hi, lo, errAcc, pregMain);
+    }
+
     // 尾块：UB 里是"两半拼接"的（[0, ubRDimTailFactor_) 来自 offset1，[tailFactorAlign_, +tailLen) 来自 offset2），
     // 两段分别累加，元素不多算也不少算
     __aicore__ inline void CalcDbetaTailPre(LocalTensor<DY_TYPE>& dy, uint32_t tailLen)
@@ -524,9 +563,15 @@ public:
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float*)(rstdAddr));
             MicroAPI::DataCopy(hi, accAddr + ACC_DGAMMA_HI);
             MicroAPI::DataCopy(lo, accAddr + ACC_DGAMMA_LO);
-            AccumulateXSubMeanMulDyRange(xAddr, dyAddr, meanValue, rstdValue, hi, lo, ubRDimTailFactor_);
-            AccumulateXSubMeanMulDyRange(xAddr + tailFactorAlign_, dyAddr + tailFactorAlign_, meanValue, rstdValue, hi,
-                                         lo, tailLen);
+            if constexpr (IsSameType<DY_TYPE, float>::value) {
+                AccumulateXSubMeanMulDyRangeExact(xAddr, dyAddr, meanValue, rstdValue, hi, lo, ubRDimTailFactor_);
+                AccumulateXSubMeanMulDyRangeExact(xAddr + tailFactorAlign_, dyAddr + tailFactorAlign_, meanValue,
+                                                  rstdValue, hi, lo, tailLen);
+            } else {
+                AccumulateXSubMeanMulDyRange(xAddr, dyAddr, meanValue, rstdValue, hi, lo, ubRDimTailFactor_);
+                AccumulateXSubMeanMulDyRange(xAddr + tailFactorAlign_, dyAddr + tailFactorAlign_, meanValue,
+                                             rstdValue, hi, lo, tailLen);
+            }
             MicroAPI::DataCopy(accAddr + ACC_DGAMMA_HI, hi, pregMain);
             MicroAPI::DataCopy(accAddr + ACC_DGAMMA_LO, lo, pregMain);
         }
@@ -555,7 +600,11 @@ public:
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float*)(rstdAddr));
             MicroAPI::DataCopy(hi, accAddr + ACC_DGAMMA_HI);
             MicroAPI::DataCopy(lo, accAddr + ACC_DGAMMA_LO);
-            AccumulateXSubMeanMulDyRange(xAddr, dyAddr, meanValue, rstdValue, hi, lo, processR);
+            if constexpr (IsSameType<DY_TYPE, float>::value) {
+                AccumulateXSubMeanMulDyRangeExact(xAddr, dyAddr, meanValue, rstdValue, hi, lo, processR);
+            } else {
+                AccumulateXSubMeanMulDyRange(xAddr, dyAddr, meanValue, rstdValue, hi, lo, processR);
+            }
             MicroAPI::DataCopy(accAddr + ACC_DGAMMA_HI, hi, pregMain);
             MicroAPI::DataCopy(accAddr + ACC_DGAMMA_LO, lo, pregMain);
         }
@@ -633,6 +682,9 @@ public:
             MicroAPI::RegTensor<float> subDy;
             MicroAPI::RegTensor<float> dx;
             MicroAPI::RegTensor<float> countReg;
+            // dx 双浮点分子（fp32 路径）用寄存器
+            MicroAPI::RegTensor<float> s, bp, xe, e1, e2, xHatLo, tH, tE, q, b, be, corr, nLo, qb, bb, bbe, corrb, rem,
+                remb;
             MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             MicroAPI::Duplicate(countReg, countF, preg);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(meanValue, (__local_mem__ float*)(meanAddr));
@@ -646,16 +698,84 @@ public:
                 pregR = MicroAPI::UpdateMask<float>(sregMask);
                 LoadOneTensor<DY_TYPE>(xSrcAddr, xValue, pregR, VL_FP32 * j);
                 LoadOneTensor<DY_TYPE>(dyAddr, dy, pregR, VL_FP32 * j);
-                MicroAPI::Sub(xSubMean, xValue, meanValue, pregR);
-                MicroAPI::Mul(xHat, xSubMean, rstdValue, pregR);
-                MicroAPI::Mul(mulDgamma, xHat, dgammaValue, pregR);
-                // dx = (dy - doffset/R - xhat*dscale/R) * scale * rstd（真除法，与 golden/契约/三方同序）
-                MicroAPI::Div(divH, mulDgamma, countReg, pregR);
-                MicroAPI::Div(addDbeta, dbetaValue, countReg, pregR);
-                MicroAPI::Sub(subDy, dy, addDbeta, pregR);
-                MicroAPI::Sub(subDy, subDy, divH, pregR);
-                MicroAPI::Mul(dx, subDy, gammaValue, pregR);
-                MicroAPI::Mul(dx, dx, rstdValue, pregR);
+                if constexpr (IsSameType<DY_TYPE, float>::value) {
+                    // fp32 输入时 golden 的 dx 为 fp64 级：对消点项级舍入会吞掉结果，分子双浮点。
+                    // N = dy - dbeta/R - xhat*dgamma/R，逐步带精确误差；末两级乘保持输出档。
+                    // (xHat, xe) = exact((x-mean)*rstd)
+                    MicroAPI::Sub(s, xValue, meanValue, pregR);
+                    MicroAPI::Sub(bp, s, xValue, pregR);
+                    MicroAPI::Sub(xe, s, bp, pregR);
+                    MicroAPI::Sub(xe, xValue, xe, pregR);
+                    MicroAPI::Add(bp, meanValue, bp, pregR);
+                    MicroAPI::Neg(bp, bp, pregR);
+                    MicroAPI::Add(xe, xe, bp, pregR);                       // xe = 减法误差
+                    MicroAPI::Mul(xe, xe, rstdValue, pregR);                // xe 归一到 xhat 量纲
+                    MicroAPI::Mul(xHat, s, rstdValue, pregR);               // xHat = fl(s*rstd)
+                    AscendC::Reg::Move(e1, s);
+                    MicroAPI::Neg(e2, xHat, pregR);
+                    AscendC::Reg::FusedMulDstAdd(e1, rstdValue, e2, pregR); // e1 = s*rstd-xHat 精确
+                    MicroAPI::Add(xe, xe, e1, pregR);                       // xHat 的总精确误差
+                    AscendC::Reg::Move(xHatLo, xe);
+                    // (tH, tE) = xhat*dgamma 精确
+                    MicroAPI::Mul(tH, xHat, dgammaValue, pregR);
+                    AscendC::Reg::Move(tE, xHat);
+                    MicroAPI::Neg(e1, tH, pregR);
+                    AscendC::Reg::FusedMulDstAdd(tE, dgammaValue, e1, pregR); // tE = xhat*dgamma-tH
+                    MicroAPI::Mul(e1, xHatLo, dgammaValue, pregR);
+                    MicroAPI::Add(tE, tE, e1, pregR);                         // + xe*dgamma
+                    // divH = t/R 双浮点：q + corr
+                    MicroAPI::Div(q, tH, countReg, pregR);
+                    MicroAPI::Mul(b, q, countReg, pregR);
+                    AscendC::Reg::Move(be, q);
+                    MicroAPI::Neg(e1, b, pregR);
+                    AscendC::Reg::FusedMulDstAdd(be, countReg, e1, pregR);    // be = q*R-b 精确
+                    MicroAPI::Sub(rem, tH, b, pregR);
+                    MicroAPI::Sub(rem, rem, be, pregR);
+                    MicroAPI::Add(rem, rem, tE, pregR);
+                    MicroAPI::Div(corr, rem, countReg, pregR);
+                    // dbeta/R 双浮点：qb + corrb
+                    MicroAPI::Div(qb, dbetaValue, countReg, pregR);
+                    MicroAPI::Mul(bb, qb, countReg, pregR);
+                    AscendC::Reg::Move(bbe, qb);
+                    MicroAPI::Neg(e1, bb, pregR);
+                    AscendC::Reg::FusedMulDstAdd(bbe, countReg, e1, pregR);
+                    MicroAPI::Sub(remb, dbetaValue, bb, pregR);
+                    MicroAPI::Sub(remb, remb, bbe, pregR);
+                    MicroAPI::Div(corrb, remb, countReg, pregR);
+                    // N = (dy - qb) - q，TwoSum 逐步，lo 收全部修正
+                    MicroAPI::Neg(e1, qb, pregR);
+                    MicroAPI::Add(dx, dy, e1, pregR);                         // n1 = fl(dy-qb)
+                    MicroAPI::Sub(bp, dx, dy, pregR);
+                    MicroAPI::Sub(nLo, dx, bp, pregR);
+                    MicroAPI::Sub(nLo, dy, nLo, pregR);
+                    MicroAPI::Sub(bp, e1, bp, pregR);
+                    MicroAPI::Add(nLo, nLo, bp, pregR);                       // err(dy-qb)
+                    MicroAPI::Neg(e1, q, pregR);
+                    MicroAPI::Add(e2, dx, e1, pregR);                         // n2 = fl(n1-q)
+                    MicroAPI::Sub(bp, e2, dx, pregR);
+                    MicroAPI::Sub(b, e2, bp, pregR);
+                    MicroAPI::Sub(b, dx, b, pregR);
+                    MicroAPI::Sub(bp, e1, bp, pregR);
+                    MicroAPI::Add(b, b, bp, pregR);                           // err(n1-q)
+                    MicroAPI::Add(nLo, nLo, b, pregR);
+                    // N = dy - (qb+corrb) - (q+corr)：除法修正项是减不是加
+                    MicroAPI::Sub(nLo, nLo, corrb, pregR);
+                    MicroAPI::Sub(nLo, nLo, corr, pregR);                     // N = (n2=e2, nLo)
+                    MicroAPI::Add(dx, e2, nLo, pregR);                        // 双肢合一（结果档舍入）
+                    MicroAPI::Mul(dx, dx, gammaValue, pregR);
+                    MicroAPI::Mul(dx, dx, rstdValue, pregR);
+                } else {
+                    MicroAPI::Sub(xSubMean, xValue, meanValue, pregR);
+                    MicroAPI::Mul(xHat, xSubMean, rstdValue, pregR);
+                    MicroAPI::Mul(mulDgamma, xHat, dgammaValue, pregR);
+                    // dx = (dy - doffset/R - xhat*dscale/R) * scale * rstd（真除法，与 golden/契约/三方同序）
+                    MicroAPI::Div(divH, mulDgamma, countReg, pregR);
+                    MicroAPI::Div(addDbeta, dbetaValue, countReg, pregR);
+                    MicroAPI::Sub(subDy, dy, addDbeta, pregR);
+                    MicroAPI::Sub(subDy, subDy, divH, pregR);
+                    MicroAPI::Mul(dx, subDy, gammaValue, pregR);
+                    MicroAPI::Mul(dx, dx, rstdValue, pregR);
+                }
                 StoreOneTensor<DY_TYPE>(xDstAddr, dx, pregR, VL_FP32 * j);
             }
         }

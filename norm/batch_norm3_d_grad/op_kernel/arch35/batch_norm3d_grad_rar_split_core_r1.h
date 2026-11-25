@@ -94,8 +94,9 @@ public:
         pipe_->InitBuffer(meanInQue_, BUFFER_NUM, meanSize);
         pipe_->InitBuffer(rstdInQue_, BUFFER_NUM, meanSize);
 
-        pipe_->InitBuffer(dbetaTmpOutQue_, BUFFER_NUM, meanSize);
-        pipe_->InitBuffer(dgammaTmpOutQue_, BUFFER_NUM, meanSize);
+        // [hi|lo] 双肢各占 meanSize
+        pipe_->InitBuffer(dbetaTmpOutQue_, BUFFER_NUM, meanSize * CONST_TWO);
+        pipe_->InitBuffer(dgammaTmpOutQue_, BUFFER_NUM, meanSize * CONST_TWO);
 
         // 核内reducesum结果使用 (hi,lo) 两槽位做精确补偿累加
         pipe_->InitBuffer(dbetaCacheBuffer_, meanSize * CONST_TWO);
@@ -244,7 +245,11 @@ public:
             }
             // 块内 ReduceSum 的部分和用严格 TwoSum 累加进 (hi, lo)，取代原先未补偿的 binary-carry Add
             AccumulateBlockExact(dbetaCacheTensor_, dbetaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
+            AccumulateBlockExact(dbetaCacheTensor_, dbetaMainTmpTensor_[tilingData_->aInnerAlignedStg0],
+                                 tilingData_->aInnerAlignedStg0);
             AccumulateBlockExact(dgammaCacheTensor_, dgammaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
+            AccumulateBlockExact(dgammaCacheTensor_, dgammaMainTmpTensor_[tilingData_->aInnerAlignedStg0],
+                                 tilingData_->aInnerAlignedStg0);
         }
 
         if (basicLoop == 0) { // 直接输出到dbetaMainTmpTensor_，dgammaMainTmpTensor_
@@ -252,7 +257,11 @@ public:
             ProcessMainBlock(meanLocal, rstdLocal, curAInnerLen, r1TailIncore, tilingData_->r0TailStg0,
                              tilingData_->r0TailAlignedStg0, dyOffset);
             AccumulateBlockExact(dbetaCacheTensor_, dbetaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
+            AccumulateBlockExact(dbetaCacheTensor_, dbetaMainTmpTensor_[tilingData_->aInnerAlignedStg0],
+                                 tilingData_->aInnerAlignedStg0);
             AccumulateBlockExact(dgammaCacheTensor_, dgammaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
+            AccumulateBlockExact(dgammaCacheTensor_, dgammaMainTmpTensor_[tilingData_->aInnerAlignedStg0],
+                                 tilingData_->aInnerAlignedStg0);
         }
 
         // hi/lo 两肢直接落 GM，跨核合流前不舍入；唯一一次舍入在 stage1 末尾
@@ -281,23 +290,30 @@ public:
         }
 
         uint32_t fusedRLen = curR0AlignedLen * curR1Len;
-        uint32_t srcShape[2] = {curAInnerLen, fusedRLen};
 
-        // ReduceSum高阶api只输出A轴大小，按block补齐部分仍是0
-        Duplicate(dbetaMainTmpTensor_, float(0.0), tilingData_->aInnerAlignedStg0);
-        Duplicate(dgammaMainTmpTensor_, float(0.0), tilingData_->aInnerAlignedStg0);
+        // 块内补偿归约替代 AR ReduceSum 裸树：[hi|lo] 双肢写入 mainTmp 前后两半，
+        // 块级部分和即正确舍入，跨块由 AccumulateBlockExact 精确累加
+        Duplicate(dbetaMainTmpTensor_, float(0.0), tilingData_->aInnerAlignedStg0 * CONST_TWO);
+        Duplicate(dgammaMainTmpTensor_, float(0.0), tilingData_->aInnerAlignedStg0 * CONST_TWO);
 
+        __local_mem__ float* dbetaTerms;
         if constexpr (IsSameType<DY_DTYPE, float>::value) {
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dbetaMainTmpTensor_, dyTensor, srcShape,
-                                                                          false);
-            dyInQue_.FreeTensor(dyTensor);
+            dbetaTerms = (__local_mem__ float*)dyTensor.GetPhyAddr();
         } else {
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(
-                dbetaMainTmpTensor_, reduceInTmpTensor_[reduceTmpBufOffset_], srcShape, false);
+            dbetaTerms = (__local_mem__ float*)reduceInTmpTensor_.GetPhyAddr() + reduceTmpBufOffset_;
         }
-
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dgammaMainTmpTensor_, reduceInTmpTensor_[0],
-                                                                      srcShape, false);
+        __local_mem__ float* dgammaTerms = (__local_mem__ float*)reduceInTmpTensor_.GetPhyAddr();
+        CompensatedRowReduceHiLo(dbetaTerms, (__local_mem__ float*)dbetaMainTmpTensor_.GetPhyAddr(),
+                                 (__local_mem__ float*)dbetaMainTmpTensor_.GetPhyAddr() +
+                                     tilingData_->aInnerAlignedStg0,
+                                 curAInnerLen, fusedRLen, fusedRLen);
+        CompensatedRowReduceHiLo(dgammaTerms, (__local_mem__ float*)dgammaMainTmpTensor_.GetPhyAddr(),
+                                 (__local_mem__ float*)dgammaMainTmpTensor_.GetPhyAddr() +
+                                     tilingData_->aInnerAlignedStg0,
+                                 curAInnerLen, fusedRLen, fusedRLen);
+        if constexpr (IsSameType<DY_DTYPE, float>::value) {
+            dyInQue_.FreeTensor(dyTensor);
+        }
     }
 
     // fold cast fp32 加到main
@@ -320,30 +336,40 @@ public:
         }
 
         uint32_t fusedRLen = curR0AlignedLen * curR1Len;
-        uint32_t srcShape[2] = {curAInnerLen, fusedRLen};
 
         LocalTensor<float> dbetaFoldTmpTensor = dbetaTmpOutQue_.template AllocTensor<float>();
         LocalTensor<float> dgammaFoldTmpTensor = dgammaTmpOutQue_.template AllocTensor<float>();
 
-        // ReduceSum高阶api只输出A轴大小，按block补齐部分仍是0
-        Duplicate(dbetaFoldTmpTensor, float(0.0), tilingData_->aInnerAlignedStg0);
-        Duplicate(dgammaFoldTmpTensor, float(0.0), tilingData_->aInnerAlignedStg0);
+        // 块内补偿归约替代 AR ReduceSum 裸树：[hi|lo] 双肢写入 foldTmp 前后两半
+        Duplicate(dbetaFoldTmpTensor, float(0.0), tilingData_->aInnerAlignedStg0 * CONST_TWO);
+        Duplicate(dgammaFoldTmpTensor, float(0.0), tilingData_->aInnerAlignedStg0 * CONST_TWO);
 
+        __local_mem__ float* dbetaTerms;
         if constexpr (IsSameType<DY_DTYPE, float>::value) {
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dbetaFoldTmpTensor, dyTensor, srcShape,
-                                                                          false);
-            dyInQue_.FreeTensor(dyTensor);
+            dbetaTerms = (__local_mem__ float*)dyTensor.GetPhyAddr();
         } else {
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(
-                dbetaFoldTmpTensor, reduceInTmpTensor_[reduceTmpBufOffset_], srcShape, false);
+            dbetaTerms = (__local_mem__ float*)reduceInTmpTensor_.GetPhyAddr() + reduceTmpBufOffset_;
+        }
+        __local_mem__ float* dgammaTerms = (__local_mem__ float*)reduceInTmpTensor_.GetPhyAddr();
+        CompensatedRowReduceHiLo(dbetaTerms, (__local_mem__ float*)dbetaFoldTmpTensor.GetPhyAddr(),
+                                 (__local_mem__ float*)dbetaFoldTmpTensor.GetPhyAddr() +
+                                     tilingData_->aInnerAlignedStg0,
+                                 curAInnerLen, fusedRLen, fusedRLen);
+        CompensatedRowReduceHiLo(dgammaTerms, (__local_mem__ float*)dgammaFoldTmpTensor.GetPhyAddr(),
+                                 (__local_mem__ float*)dgammaFoldTmpTensor.GetPhyAddr() +
+                                     tilingData_->aInnerAlignedStg0,
+                                 curAInnerLen, fusedRLen, fusedRLen);
+        if constexpr (IsSameType<DY_DTYPE, float>::value) {
+            dyInQue_.FreeTensor(dyTensor);
         }
 
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dgammaFoldTmpTensor, reduceInTmpTensor_[0],
-                                                                      srcShape, false);
-
-        // fold 部分单独精确累加进 (hi, lo)，不再与 main 逐元素 Add（避免未记录舍入）
+        // fold 部分单独精确累加进 (hi, lo)：先 hi 肢后 lo 肢
         AccumulateBlockExact(dbetaCacheTensor_, dbetaFoldTmpTensor, tilingData_->aInnerAlignedStg0);
+        AccumulateBlockExact(dbetaCacheTensor_, dbetaFoldTmpTensor[tilingData_->aInnerAlignedStg0],
+                             tilingData_->aInnerAlignedStg0);
         AccumulateBlockExact(dgammaCacheTensor_, dgammaFoldTmpTensor, tilingData_->aInnerAlignedStg0);
+        AccumulateBlockExact(dgammaCacheTensor_, dgammaFoldTmpTensor[tilingData_->aInnerAlignedStg0],
+                             tilingData_->aInnerAlignedStg0);
 
         dbetaTmpOutQue_.FreeTensor(dbetaFoldTmpTensor);
         dgammaTmpOutQue_.FreeTensor(dgammaFoldTmpTensor);
@@ -746,10 +772,12 @@ public:
                             LoadsTensorForDtypeT<float>(dbetaTmpAddr, regDbetaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<float>(dgammaTmpAddr, regDgammaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<WEIGHT_DTYPE>(gammaAddr, regGamma, pregMaskAll, i);
-                            // dbeta/R、dgamma/R 用真除法逐项算，避免先在 1e7 量级合成再乘倒数
+                            // dbeta/R 用真除法逐项算，避免先在 1e7 量级合成再乘倒数
                             MicroAPI::Duplicate(regCount, countF_, pregMaskAll);
                             MicroAPI::Div(regDbetaOverR, regDbetaTmp, regCount, pregMaskAll);
-                            MicroAPI::Div(regDgammaOverR, regDgammaTmp, regCount, pregMaskAll);
+                            if constexpr (IsSameType<DY_DTYPE, float>::value) {
+                                MicroAPI::Div(regDgammaOverR, regDgammaTmp, regCount, pregMaskAll);
+                            }
 
                             uint32_t sreg = curR0Len;
                             for (uint16_t j = 0; j < loopNum; j++) { // r0
@@ -762,7 +790,13 @@ public:
 
                                     Sub(regX, regX, regMean, pregMask);
                                     Mul(regX, regX, regRstd, pregMask);
-                                    Mul(regX, regX, regDgammaOverR, pregMask);
+                                    if constexpr (IsSameType<DY_DTYPE, float>::value) {
+                                        Mul(regX, regX, regDgammaOverR, pregMask);
+                                    } else {
+                                        // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除
+                                        Mul(regX, regX, regDgammaTmp, pregMask);
+                                        MicroAPI::Div(regX, regX, regCount, pregMask);
+                                    }
                                     Sub(regDy, regDy, regDbetaOverR, pregMask);
                                     Sub(regX, regDy, regX, pregMask);
                                     // 与 golden/契约/三方一致：(...)*scale*rstd

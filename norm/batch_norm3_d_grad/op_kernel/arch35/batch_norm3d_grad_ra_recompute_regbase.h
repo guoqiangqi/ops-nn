@@ -332,10 +332,12 @@ public:
                 LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
-                // dbeta/R、dgamma/R 用真除法逐项算，避免先在 1e7 量级合成再乘倒数
+                // dbeta/R 用真除法逐项算，避免先在 1e7 量级合成再乘倒数
                 AscendC::MicroAPI::Duplicate(countReg, countF_, pMask);
                 AscendC::MicroAPI::Div(dbetaOverR, dbetaReg, countReg, pMask);
-                AscendC::MicroAPI::Div(dgammaOverR, dgammaReg, countReg, pMask);
+                if constexpr (IsSameType<DY_TYPE, float>::value) {
+                    AscendC::MicroAPI::Div(dgammaOverR, dgammaReg, countReg, pMask);
+                }
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
@@ -344,8 +346,16 @@ public:
                                                                                              pMask);
                     AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg,
                                                                                              pMask);
-                    AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR,
-                                                                                             pMask);
+                    if constexpr (IsSameType<DY_TYPE, float>::value) {
+                        AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg,
+                                                                                                 dgammaOverR, pMask);
+                    } else {
+                        // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除，逐项同序
+                        AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg,
+                                                                                                 pMask);
+                        AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, countReg,
+                                                                                                 pMask);
+                    }
                     AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaOverR,
                                                                                               pMask);
                     AscendC::MicroAPI::Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);

@@ -174,13 +174,16 @@ private:
         {
             MicroAPI::MaskReg pMask;
             uint32_t count = aLength;
-            MicroAPI::RegTensor<float> hi, lo, val;
+            MicroAPI::RegTensor<float> hi, lo, val, scaleDownReg;
+            MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+            MicroAPI::Duplicate(scaleDownReg, BNG_ACC_SCALE_DOWN, pregAll);
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 pMask = MicroAPI::UpdateMask<float>(count);
                 DataCopy(hi, accAddr + i * VL_FP32);
                 DataCopy(lo, accAddr + aFactorAlign_ + i * VL_FP32);
                 for (uint16_t j = 0; j < static_cast<uint16_t>(rLength); ++j) {
                     LoadOneTensor<DY_TYPE>(dyAddr, val, pMask, i * VL_FP32 + j * aFactorAlign_);
+                    MicroAPI::Mul(val, val, scaleDownReg, pMask); // 2^-32 缩放域：累加器永不溢出卡死符号
                     AccumulateWithError(hi, lo, val, pMask);
                 }
                 DataCopy(accAddr + i * VL_FP32, hi, pMask);
@@ -206,20 +209,41 @@ private:
             MicroAPI::MaskReg pMask;
             uint32_t count = aLength;
             MicroAPI::RegTensor<float> hi, lo, val, dyVal, meanReg, rstdReg;
+            MicroAPI::RegTensor<float> termErr, errAcc, scaleDownReg;
+            MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+            MicroAPI::Duplicate(scaleDownReg, BNG_ACC_SCALE_DOWN, pregAll);
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 pMask = MicroAPI::UpdateMask<float>(count);
                 LoadOneTensor<float>(meanAddr, meanReg, pMask, i * VL_FP32);
                 LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * VL_FP32);
                 DataCopy(hi, accAddr + i * VL_FP32);
                 DataCopy(lo, accAddr + aFactorAlign_ + i * VL_FP32);
-                for (uint16_t j = 0; j < static_cast<uint16_t>(rLength); ++j) {
-                    int32_t offset = i * VL_FP32 + j * aFactorAlign_;
-                    LoadOneTensor<DY_TYPE>(xAddr, val, pMask, offset);
-                    LoadOneTensor<DY_TYPE>(dyAddr, dyVal, pMask, offset);
-                    MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(val, val, meanReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(val, val, rstdReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(val, val, dyVal, pMask);
-                    AccumulateWithError(hi, lo, val, pMask);
+                if constexpr (IsSameType<DY_TYPE, float>::value) {
+                    // fp32 输入：golden 元素项为 fp64 级，须元素项精确（误差肢独立累加，逐 i 块并入）
+                    MicroAPI::Duplicate(errAcc, 0.0f, pregAll);
+                    for (uint16_t j = 0; j < static_cast<uint16_t>(rLength); ++j) {
+                        int32_t offset = i * VL_FP32 + j * aFactorAlign_;
+                        LoadOneTensor<DY_TYPE>(xAddr, val, pMask, offset);
+                        LoadOneTensor<DY_TYPE>(dyAddr, dyVal, pMask, offset);
+                        BatchNorm3DGrad::ExactTermXSubMeanRstdMulDy(val, termErr, val, meanReg, rstdReg, dyVal, pMask);
+                        MicroAPI::Mul(val, val, scaleDownReg, pMask);   // 项与误差肢同步入 2^-32 缩放域
+                        MicroAPI::Mul(termErr, termErr, scaleDownReg, pMask);
+                        AccumulateWithError(hi, lo, val, pMask);
+                        MicroAPI::Add<float, MicroAPI::MaskMergeMode::MERGING>(errAcc, errAcc, termErr, pMask);
+                    }
+                    BatchNorm3DGrad::ClampResidual(errAcc, pregAll);  // 项含 inf 时误差肢为 NaN，钳 0 保持 inf 传播
+                    AccumulateWithError(hi, lo, errAcc, pregAll);
+                } else {
+                    for (uint16_t j = 0; j < static_cast<uint16_t>(rLength); ++j) {
+                        int32_t offset = i * VL_FP32 + j * aFactorAlign_;
+                        LoadOneTensor<DY_TYPE>(xAddr, val, pMask, offset);
+                        LoadOneTensor<DY_TYPE>(dyAddr, dyVal, pMask, offset);
+                        MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(val, val, meanReg, pMask);
+                        MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(val, val, rstdReg, pMask);
+                        MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(val, val, dyVal, pMask);
+                        MicroAPI::Mul(val, val, scaleDownReg, pMask);   // 2^-32 缩放域
+                        AccumulateWithError(hi, lo, val, pMask);
+                    }
                 }
                 DataCopy(accAddr + i * VL_FP32, hi, pMask);
                 DataCopy(accAddr + aFactorAlign_ + i * VL_FP32, lo, pMask);
@@ -354,7 +378,9 @@ private:
         }
     }
 
-    // src 中 usedCoreNum 行（行步长 aFactorAlign_）按通道补偿归约成一行
+    // src 中 usedCoreNum 行（行步长 aFactorAlign_）按通道补偿归约成一行。
+    // 行值是核内的 2^-32 缩放域部分和（核内累加器因此永不溢出卡死符号），
+    // 合并后一次性按 2^32 放大回原域：真值超 fp32 域时在此以正确符号得 ±inf。
     __aicore__ inline void CompensatedRowSum(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
                                              uint32_t aLength)
     {
@@ -366,7 +392,9 @@ private:
         {
             MicroAPI::MaskReg pMask;
             uint32_t count = aLength;
-            MicroAPI::RegTensor<float> hi, lo, val;
+            MicroAPI::RegTensor<float> hi, lo, val, upReg;
+            MicroAPI::MaskReg pregAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+            MicroAPI::Duplicate(upReg, BNG_ACC_SCALE_UP, pregAll);
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 pMask = MicroAPI::UpdateMask<float>(count);
                 MicroAPI::Duplicate(hi, 0.0f, pMask);
@@ -377,6 +405,7 @@ private:
                 }
                 ClampResidual(lo, pMask);
                 MicroAPI::Add<float, MicroAPI::MaskMergeMode::ZEROING>(hi, hi, lo, pMask);
+                MicroAPI::Mul(hi, hi, upReg, pMask); // 放大回原域；真溢出在此以正确符号得 ±inf
                 DataCopy(dstAddr + i * VL_FP32, hi, pMask);
             }
         }
@@ -649,18 +678,26 @@ private:
                 LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
-                // dbeta/R 与 dgamma/R 用真除法（而非 fp32 倒数乘），每个 A 向量只算一次
+                // dbeta/R 用真除法（而非 fp32 倒数乘），每个 A 向量只算一次
                 MicroAPI::Duplicate(countReg, countF, pMask);
                 MicroAPI::Div(dbetaOverR, dbetaReg, countReg, pMask);
-                MicroAPI::Div(dgammaOverR, dgammaReg, countReg, pMask);
+                if constexpr (IsSameType<DY_TYPE, float>::value) {
+                    MicroAPI::Div(dgammaOverR, dgammaReg, countReg, pMask);
+                }
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
                     MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
                     MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR, pMask);
-                    // 逐项相减：dy - dbeta/R - xhat*(dgamma/R)，避免先在 1e7 量级合成再缩 R
+                    if constexpr (IsSameType<DY_TYPE, float>::value) {
+                        MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR, pMask);
+                    } else {
+                        // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除，逐项同序
+                        MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
+                        MicroAPI::Div<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, countReg, pMask);
+                    }
+                    // 逐项相减：dy - dbeta/R - (xhat*dgamma)/R，避免先在 1e7 量级合成再缩 R
                     MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaOverR, pMask);
                     MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
                     MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, dyReg, gammaReg, pMask);
@@ -709,12 +746,14 @@ private:
             LoadOneTensorBrcVL(gammaAddr, gammaReg, meanOffset);
             LoadOneTensorBrcVL(dbetaAddr, dbetaReg, meanOffset);
             LoadOneTensorBrcVL(dgammaAddr, dgammaReg, meanOffset);
-            // dbeta/R 与 dgamma/R 用真除法（而非 fp32 倒数乘），每次调用只算一次
+            // dbeta/R 用真除法（而非 fp32 倒数乘），每次调用只算一次
             uint32_t fullCount = rCount;
             pMask = MicroAPI::UpdateMask<float>(fullCount);
             MicroAPI::Duplicate(countReg, countF, pMask);
             MicroAPI::Div(dbetaOverR, dbetaReg, countReg, pMask);
-            MicroAPI::Div(dgammaOverR, dgammaReg, countReg, pMask);
+            if constexpr (IsSameType<DY_TYPE, float>::value) {
+                MicroAPI::Div(dgammaOverR, dgammaReg, countReg, pMask);
+            }
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 uint32_t offset = i * loopStride;
                 pMask = MicroAPI::UpdateMask<float>(rCount);
@@ -722,12 +761,24 @@ private:
                 LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
                 MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
                 MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR, pMask);
-                // 逐项相减：dy - dbeta/R - xhat*(dgamma/R)，避免先在 1e7 量级合成再缩 R
+                if constexpr (IsSameType<DY_TYPE, float>::value) {
+                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR, pMask);
+                } else {
+                    // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除，逐项同序
+                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
+                    MicroAPI::Div<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, countReg, pMask);
+                }
+                // 逐项相减：dy - dbeta/R - (xhat*dgamma)/R，避免先在 1e7 量级合成再缩 R
                 MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaOverR, pMask);
                 MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, rstdReg, dyReg, pMask);
-                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, dxReg, gammaReg, pMask);
+                if constexpr (IsSameType<DY_TYPE, float>::value) {
+                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, rstdReg, dyReg, pMask);
+                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, dxReg, gammaReg, pMask);
+                } else {
+                    // 与 golden/契约/三方一致：(...)*scale*rstd
+                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, dyReg, gammaReg, pMask);
+                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, dxReg, rstdReg, pMask);
+                }
                 StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
             }
         }
