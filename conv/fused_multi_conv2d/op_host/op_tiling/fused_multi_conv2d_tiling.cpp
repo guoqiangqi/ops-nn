@@ -244,7 +244,7 @@ struct ComputeTileChoice {
 // 选择 K 步长及 M 上限；reductionLength/kAlignment 为归约长度/粒度，inputBytes/weightBytes 为元素宽度，
 // outputChannels 为输出通道数，positions 为待划分的位置数。
 inline ComputeTileChoice PickCompactMTile(int reductionLength, int kAlignment, int inputBytes, int outputChannels,
-                                          int positions, int weightBytes, bool forcePingpong = false)
+                                          int positions, int weightBytes, bool forcePingpong = false, int maxTileK = 0)
 {
     ComputeTileChoice best;
     best.tileK = 0;
@@ -269,6 +269,9 @@ inline ComputeTileChoice PickCompactMTile(int reductionLength, int kAlignment, i
             continue;
         }
         if (tileK > tileKCap) {
+            continue;
+        }
+        if (maxTileK > 0 && tileK > maxTileK) {
             continue;
         }
 
@@ -641,7 +644,7 @@ inline int DeriveWindowGeometry(const ConvTilingInputs& inputs, int hb, int nwse
 // 选择两层的 K 步长和 M 上限；inputs/geometry 为输入及窗口几何，mRunMax 为第二层单次 M 范围。
 // forcepingpong 
 inline int SelectComputeTiles(const ConvTilingInputs& inputs, int mRunMax, ConvTilingGeometry& geometry,
-                              bool forcePingpong = false)
+                              bool forcePingpong = false, int tileKCap1 = 0, int tileKCap2 = 0)
 {
     const int weightBytes = WeightElemBytes(inputs);
     const int kBlock1 = MaxI(geometry.inputC0, geometry.weightC0);
@@ -652,10 +655,10 @@ inline int SelectComputeTiles(const ConvTilingInputs& inputs, int mRunMax, ConvT
     }
     const ComputeTileChoice tileChoice1 = PickCompactMTile(geometry.reductionLength1, kBlock1, inputs.inputElementBytes,
                                                            inputs.outputChannels1, geometry.intermediatePositionsMax,
-                                                           weightBytes, forcePingpong);
+                                                           weightBytes, forcePingpong, tileKCap1);
     const ComputeTileChoice tileChoice2 = PickCompactMTile(geometry.reductionLength2, kBlock2, MidElemBytes(inputs),
                                                            inputs.outputChannels2, mRunMax, weightBytes,
-                                                           forcePingpong);
+                                                           forcePingpong, tileKCap2);
     if (!tileChoice1.valid || !tileChoice2.valid) {
         return RJ_TILE_K;
     }
@@ -819,15 +822,43 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
                 return RJ_OK;
             }
         }
+        // P1-1 兜底一（ring 缩段）：段预算减半重选（段数增多、段 K 缩小 → 环区缩小），重试 ring 组合。
+        {
+            int count1 = geometry.weightSegmentCount1, segK1 = geometry.weightSegmentK1;
+            int count2 = geometry.weightSegmentCount2, segK2 = geometry.weightSegmentK2;
+            const bool shrunk1 = PickL0bChunksIn(inputs.outputChannels1, geometry.reductionLength1,
+                                                 WeightElemBytes(inputs), geometry.tileK1, L0B_SLOT_BYTES / 2,
+                                                 count1, segK1, geometry.weightSegmentCount1);
+            const bool shrunk2 = PickL0bChunksIn(inputs.outputChannels2, geometry.reductionLength2,
+                                                 WeightElemBytes(inputs), geometry.tileK2, L0B_SLOT_BYTES / 2,
+                                                 count2, segK2, geometry.weightSegmentCount2);
+            if (shrunk1 || shrunk2) {
+                geometry.weightSegmentCount1 = count1;
+                geometry.weightSegmentK1 = segK1;
+                geometry.weightSegmentCount2 = count2;
+                geometry.weightSegmentK2 = segK2;
+                geometry.kTilesPerWeightSegment1 = segK1 / geometry.tileK1;
+                geometry.kTilesPerWeightSegment2 = segK2 / geometry.tileK2;
+                geometry.l0bPingPong1 = 1;
+                geometry.l0bPingPong2 = 1;
+                for (const auto& t : tries) {
+                    if ((t.s1 != 0 && !canStageNow(1)) || (t.s2 != 0 && !canStageNow(2))) {
+                        continue;
+                    }
+                    if (tryLayout(t.s1, t.s2, 2, t.fmBufferCount)) {
+                        return RJ_OK;
+                    }
+                }
+            }
+        }
         return RJ_L1;
     }
 
-    // 常规布局优先级（v4）：全载 + 双缓冲 → 全载 + 单缓冲 → ring 降级。
-    // fm×2 与 mid×2 组合路由到 overlap 模板；fm×2 仅在 mid×1 之外的单缓冲阶段使用 fm=1。
+    // 常规布局（P0-2）：仅 mid×1/fm×1——mid×2 只能由 overlap 路径（overlapLayout=true，
+    // 两层强制 L0B 双槽）产出，避免非 overlap 模板收到 midBufferCount=2 的非法组合。
     struct LayoutTry { int s1, s2, midBufferCount, fmBufferCount; };
-    const LayoutTry fullLoad[] = {{0, 0, 2, 2}, {0, 0, 2, 1}, {0, 0, 1, 1}};
-    const LayoutTry ringDegrade[] = {{1, 0, 2, 2}, {0, 1, 2, 2}, {1, 1, 2, 2},
-                                    {1, 1, 2, 1}, {1, 1, 1, 1}};
+    const LayoutTry fullLoad[] = {{0, 0, 1, 1}};
+    const LayoutTry ringDegrade[] = {{1, 0, 1, 1}, {0, 1, 1, 1}, {1, 1, 1, 1}};
     for (const auto& t : fullLoad) {
         if (tryLayout(t.s1, t.s2, t.midBufferCount, t.fmBufferCount)) {
             return RJ_OK;
@@ -845,15 +876,15 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
 }
 
 // 推导一组完整候选；inputs 为卷积配置，hb/nwseg 为划分，l1Budget 为预算，geometry 接收结果。
-inline int DeriveWith(const ConvTilingInputs& inputs, int hb, int nwseg, int l1Budget, ConvTilingGeometry& geometry)
+inline int DeriveWith(const ConvTilingInputs& inputs, int hb, int nwseg, int l1Budget,
+                      ConvTilingGeometry& geometry, bool overlapLayout = false)
 {
     int status = ValidateDeriveInputs(inputs, hb);
     if (status != RJ_OK) {
         return status;
     }
-    // overlap 布局优先（强制两层 L0B 双槽、mid 双缓冲）；失败回退常规布局。
-    // 两步都从卷积几何重新推导，互不残留中间状态。
-    const auto attempt = [&](bool overlap) -> int {
+    // P0-2：单次推导——overlap 布局由调用方显式指定，不再做 overlap/常规双试回退。
+    const auto attempt = [&](int tileKCap1, int tileKCap2) -> int {
         int s = DeriveConvolutionGeometry(inputs, geometry);
         if (s != RJ_OK) {
             return s;
@@ -863,19 +894,25 @@ inline int DeriveWith(const ConvTilingInputs& inputs, int hb, int nwseg, int l1B
             return s;
         }
         const int mRunMax = (geometry.widthSegmentCount == 1) ? (hb * geometry.outputWidth2) : geometry.segmentWidth;
-        if ((s = SelectComputeTiles(inputs, mRunMax, geometry, overlap)) != RJ_OK ||
-            (s = SelectWeightSegments(inputs, geometry, overlap)) != RJ_OK ||
+        if ((s = SelectComputeTiles(inputs, mRunMax, geometry, overlapLayout, tileKCap1, tileKCap2)) != RJ_OK ||
+            (s = SelectWeightSegments(inputs, geometry, overlapLayout)) != RJ_OK ||
             (s = ValidateBandTiles(inputs, mRunMax, geometry)) != RJ_OK ||
             (s = ConfigureOperandBuffers(inputs, geometry)) != RJ_OK ||
             (s = ConfigureAccumulatorBuffers(inputs, geometry)) != RJ_OK ||
-            (s = SelectL1LayoutV4(inputs, l1Budget, geometry, overlap)) != RJ_OK) {
+            (s = SelectL1LayoutV4(inputs, l1Budget, geometry, overlapLayout)) != RJ_OK) {
             return s;
         }
         return RJ_OK;
     };
-    status = attempt(true);
-    if (status != RJ_OK) {
-        status = attempt(false);
+    status = attempt(0, 0);
+    // P1-1 兜底二（tileK 减半重建）：overlap 布局 L1 放不下时，tileK 减半重推
+    // （tileK 减半 → 段更小、环更小、A 槽更小），只对 overlap 布局启用。
+    if (status == RJ_L1 && overlapLayout) {
+        const int halfCap1 = geometry.tileK1 / 2;
+        const int halfCap2 = geometry.tileK2 / 2;
+        if (halfCap1 > 0 && halfCap2 > 0) {
+            status = attempt(halfCap1, halfCap2);
+        }
     }
     if (status != RJ_OK) {
         return status;
@@ -937,8 +974,8 @@ inline long long EstimateComputePairCost(const ConvTilingGeometry& geometry)
 inline void PreferSharedAccumulatorSlots(const ConvTilingInputs& inputs, int aicNum, int l1Budget,
                                          ConvTilingGeometry& geometry)
 {
-    if (geometry.midBufferCount == 2 || geometry.widthSegmentCount != 1 || geometry.weightRing1 != 0 ||
-        geometry.weightRing2 != 0 || geometry.totalBandTasks <= MaxI(aicNum, 1) ||
+    if (geometry.widthSegmentCount != 1 || geometry.weightRing1 != 0 || geometry.weightRing2 != 0 ||
+        geometry.totalBandTasks <= MaxI(aicNum, 1) ||
         (geometry.l0cSlotStride != 0 && geometry.l0cSlotStride == geometry.l0cSlotStride2)) {
         return;
     }
@@ -1118,6 +1155,154 @@ inline int GetSearchOutputShape(const ConvTilingInputs& inputs, int& outputHeigh
     return outputWidth <= 0 ? RJ_OUT_EMPTY : RJ_OK;
 }
 
+struct RowBandChoice {
+    int height = 0;             // 最佳完整行带高
+    long long cost = 0;         // 行覆盖代价
+    int stagedLayers = 3;       // 循环搬运权重的层数
+    int firstReject = RJ_NO_HB; // 首个有效候选失败原因
+};
+
+struct SearchCostBounds {
+    long long fullWidth[4] = {-1, -1, -1, -1};  // 各驻留等级的完整行带最小代价
+    long long splitWidth[4] = {-1, -1, -1, -1}; // 各驻留等级的切列最小代价
+};
+
+struct SearchPreference {
+    int stagedLayers = -1;   // 允许的权重循环层数
+    bool allowSplit = false; // 是否允许切列
+    long long cutoff = 0;    // 候选代价上界
+};
+
+struct SplitBandChoice {
+    int height = 0;        // 最佳行带高
+    int segments = 1;      // 最佳列段数
+    int chunksPerCore = 0; // 每核最多行带数
+};
+
+// 搜索完整行带；inputs 为输入，outputHeight/aicNum/l1Budget 为搜索约束，返回最优行带和失败原因。
+// P1-3：恢复保守偏好——stagedLayers 最少优先，rounds × intermediateRows 次级排名。
+inline RowBandChoice SearchFullWidthBands(const ConvTilingInputs& inputs, int outputHeight, int aicNum, int l1Budget)
+{
+    RowBandChoice best;
+    ConvTilingGeometry probe;
+    for (int hb = 1; hb <= outputHeight; ++hb) {
+        if ((outputHeight % hb) != 0) {
+            continue;
+        }
+        const int status = DeriveWith(inputs, hb, 1, l1Budget, probe);
+        if (status != RJ_OK) {
+            if (best.firstReject == RJ_NO_HB && status != RJ_HB_DIVIDE) {
+                best.firstReject = status;
+            }
+            continue;
+        }
+        const long long rounds = CeilDiv(probe.totalBandTasks, aicNum);
+        const long long cost = rounds * (long long)probe.intermediateRows;
+        const int stagedLayers = probe.weightRing1 + probe.weightRing2;
+        if (best.height == 0 || stagedLayers < best.stagedLayers ||
+            (stagedLayers == best.stagedLayers && (cost < best.cost || (cost == best.cost && hb > best.height)))) {
+            best.height = hb;
+            best.cost = cost;
+            best.stagedLayers = stagedLayers;
+        }
+    }
+    return best;
+}
+
+// 汇总两种列布局的最小代价；inputs 为卷积配置，outputHeight/maxSegments 为搜索范围，
+// aicNum/l1Budget 为资源，firstReject 记录首个失败。
+inline SearchCostBounds CollectSearchCosts(const ConvTilingInputs& inputs, int outputHeight, int maxSegments,
+                                           int aicNum, int l1Budget, int& firstReject)
+{
+    SearchCostBounds bounds;
+    ConvTilingGeometry probe;
+    for (int hb = 1; hb <= outputHeight; ++hb) {
+        if ((outputHeight % hb) != 0) {
+            continue;
+        }
+        for (int nw = 1; nw <= maxSegments; ++nw) {
+            const int status = DeriveWith(inputs, hb, nw, l1Budget, probe);
+            if (status != RJ_OK) {
+                if (firstReject == RJ_NO_HB && status != RJ_HB_DIVIDE && status != RJ_WSEG) {
+                    firstReject = status;
+                }
+                continue;
+            }
+            const int activeCores = MinI(aicNum, probe.totalBandTasks);
+            const int chunksPerCore = CeilDiv(probe.totalBandTasks, activeCores);
+            const long long cost = CoreCostCycles(probe, chunksPerCore, false);
+            const int stagedLayers = probe.weightRing1 + probe.weightRing2;
+            long long& minimum = nw == 1 ? bounds.fullWidth[stagedLayers] : bounds.splitWidth[stagedLayers];
+            if (minimum < 0 || cost < minimum) {
+                minimum = cost;
+            }
+        }
+    }
+    return bounds;
+}
+
+// 确定可接受的代价区间；bounds 为各驻留等级的最优代价，返回切列许可及阈值。
+// P1-3：恢复梯级 stagedLayers 选择 + 切列 20% 预制 + 2% cutoff。
+inline SearchPreference ChooseSearchPreference(const SearchCostBounds& bounds)
+{
+    SearchPreference preference;
+    for (int stage = 0; stage < 4; ++stage) {
+        if (bounds.fullWidth[stage] >= 0 || bounds.splitWidth[stage] >= 0) {
+            preference.stagedLayers = stage;
+            break;
+        }
+    }
+    if (preference.stagedLayers < 0) {
+        return preference;
+    }
+    const long long fullBest = bounds.fullWidth[preference.stagedLayers];
+    const long long splitBest = bounds.splitWidth[preference.stagedLayers];
+    // 切列至少降低 20% 代价才启用；随后允许 2% 区间内按任务均衡和较少切列择优。
+    preference.allowSplit = splitBest >= 0 && (fullBest < 0 || splitBest * 5 <= fullBest * 4);
+    long long minimumCost = fullBest >= 0 ? fullBest : -1;
+    if (preference.allowSplit && (minimumCost < 0 || splitBest < minimumCost)) {
+        minimumCost = splitBest;
+    }
+    preference.cutoff = minimumCost + minimumCost / 50;
+    return preference;
+}
+
+// 在代价区间内择优；inputs 为卷积配置，outputHeight/maxSegments 为搜索范围，
+// aicNum/l1Budget 为资源，preference 为代价及驻留筛选规则。
+// P1-3：恢复 stagedLayers 过滤 + cutoff + 均衡（chunksPerCore）排名。
+inline SplitBandChoice SearchSplitBands(const ConvTilingInputs& inputs, int outputHeight, int maxSegments, int aicNum,
+                                        int l1Budget, const SearchPreference& preference)
+{
+    SplitBandChoice best;
+    ConvTilingGeometry probe;
+    for (int hb = 1; hb <= outputHeight; ++hb) {
+        if ((outputHeight % hb) != 0) {
+            continue;
+        }
+        for (int nw = 1; nw <= maxSegments; ++nw) {
+            if (DeriveWith(inputs, hb, nw, l1Budget, probe) != RJ_OK ||
+                probe.weightRing1 + probe.weightRing2 != preference.stagedLayers ||
+                (nw > 1 && !preference.allowSplit)) {
+                continue;
+            }
+            const int chunksPerCore = CeilDiv(probe.totalBandTasks, MinI(aicNum, probe.totalBandTasks));
+            if (CoreCostCycles(probe, chunksPerCore, false) > preference.cutoff) {
+                continue;
+            }
+            if (best.height == 0 || chunksPerCore < best.chunksPerCore ||
+                (chunksPerCore == best.chunksPerCore &&
+                 (nw < best.segments || (nw == best.segments && hb > best.height)))) {
+                best.height = hb;
+                best.segments = nw;
+                best.chunksPerCore = chunksPerCore;
+            }
+        }
+    }
+    return best;
+}
+
+// 搜索行带高和列段数；inputs 为输入，aicNum/l1Budget 为资源，geometry 接收最终可执行几何。
+// P1-3：恢复全宽均衡捷径（板测保守基线）。
 inline int PickBandGeometry(const ConvTilingInputs& inputs, int aicNum, int l1Budget, ConvTilingGeometry& geometry)
 {
     if (aicNum <= 0) {
@@ -1128,68 +1313,94 @@ inline int PickBandGeometry(const ConvTilingInputs& inputs, int aicNum, int l1Bu
     if (status != RJ_OK) {
         return status;
     }
-    // 上移竞争（v4.2）：全部 (hb, nwseg) 候选在顶层统一派生一次，按 overlap 感知代价全局取优。
-    // 候选内 DeriveWith 已先试 overlap 布局再回退常规布局；切列候选仍需比整宽便宜 20% 才启用
-    // （部分回退修改5：保留切列改善阈值，删除深层 stagedLayers 排名/cutoff 机制）。
+    RowBandChoice rowChoice = SearchFullWidthBands(inputs, outputHeight, aicNum, l1Budget);
+    if (rowChoice.height != 0) {
+        const long long fullWidthTasks = (long long)inputs.batchSize * (outputHeight / rowChoice.height);
+        if (fullWidthTasks >= (long long)aicNum && fullWidthTasks % (long long)aicNum == 0) {
+            return DeriveWith(inputs, rowChoice.height, 1, l1Budget, geometry);
+        }
+    }
     const int maxSegments = MinI(aicNum, outputWidth);
-    int firstReject = RJ_NO_HB;
-    int bestHeight = 0, bestSegments = 1;
-    int fullHeight = 0;
-    long long fullCost = -1;
-    int splitHeight = 0, splitSegments = 1;
-    long long splitCost = -1;
+    const auto bounds = CollectSearchCosts(inputs, outputHeight, maxSegments, aicNum, l1Budget, rowChoice.firstReject);
+    const auto preference = ChooseSearchPreference(bounds);
+    const auto splitChoice = preference.stagedLayers >= 0 ?
+                                 SearchSplitBands(inputs, outputHeight, maxSegments, aicNum, l1Budget, preference) :
+                                 SplitBandChoice{};
+    if (splitChoice.height != 0) {
+        return DeriveWith(inputs, splitChoice.height, splitChoice.segments, l1Budget, geometry);
+    }
+    return rowChoice.height == 0 ? rowChoice.firstReject : DeriveWith(inputs, rowChoice.height, 1, l1Budget, geometry);
+}
+
+// v4.2 overlap 专属搜索（P0-2）：hb 全枚举，仅每核 ≥2 band 的 hb 参与；候选分
+// landed / ring+fm2 / ring+fm1 三类，各类取最优后与精华基础档（refinedBase）竞争：
+// landed 需 ≤ base×7/8（明确更优才切）；ring 类允许 ≤ base×8/7（容忍至多 1/7 劣化，
+// 换取环形的 L1 覆盖面与 band 间去屏障收益）。胜出写回 geometry 并返回 true。
+inline bool TryPickOverlap(const ConvTilingInputs& inputs, int aicNum, int l1Budget,
+                           const ConvTilingGeometry& refinedBase, ConvTilingGeometry& geometry)
+{
+    int outputHeight = 0, outputWidth = 0;
+    if (GetSearchOutputShape(inputs, outputHeight, outputWidth) != RJ_OK) {
+        return false;
+    }
+    const int baseActive = MinI(aicNum, MaxI(refinedBase.totalBandTasks, 1));
+    const int baseChunksPerCore = CeilDiv(refinedBase.totalBandTasks, baseActive);
+    const long long baseCost = CoreCostCycles(refinedBase, baseChunksPerCore, false);
+
+    ConvTilingGeometry categoryBest[3];
+    long long categoryCost[3] = {-1, -1, -1};
     ConvTilingGeometry probe;
     for (int hb = 1; hb <= outputHeight; ++hb) {
         if ((outputHeight % hb) != 0) {
             continue;
         }
-        for (int nw = 1; nw <= maxSegments; ++nw) {
-            const int st = DeriveWith(inputs, hb, nw, l1Budget, probe);
-            if (st != RJ_OK) {
-                if (firstReject == RJ_NO_HB && st != RJ_HB_DIVIDE && st != RJ_WSEG) {
-                    firstReject = st;
-                }
-                continue;
-            }
-            const int chunksPerCore = CeilDiv(probe.totalBandTasks, MinI(aicNum, probe.totalBandTasks));
-            const bool overlapPipelined = probe.midBufferCount == 2 && chunksPerCore > 1;
-            const long long cost = CoreCostCycles(probe, chunksPerCore, overlapPipelined);
-            if (nw == 1) {
-                if (fullCost < 0 || cost < fullCost ||
-                    (cost == fullCost && hb > fullHeight)) {
-                    fullHeight = hb;
-                    fullCost = cost;
-                }
-            } else {
-                if (splitCost < 0 || cost < splitCost ||
-                    (cost == splitCost && (nw < splitSegments ||
-                                           (nw == splitSegments && hb > splitHeight)))) {
-                    splitHeight = hb;
-                    splitSegments = nw;
-                    splitCost = cost;
-                }
-            }
+        if (DeriveWith(inputs, hb, 1, l1Budget, probe, true) != RJ_OK) {
+            continue;
+        }
+        const int active = MinI(aicNum, MaxI(probe.totalBandTasks, 1));
+        const int chunksPerCore = CeilDiv(probe.totalBandTasks, active);
+        if (chunksPerCore < 2) {
+            continue; // 每核 1 band：无 band 间重叠收益
+        }
+        const long long cost = CoreCostCycles(probe, chunksPerCore, true);
+        const int category = (probe.weightRing1 == 0 && probe.weightRing2 == 0) ?
+                                 0 : (probe.fmBufferCount == 2 ? 1 : 2);
+        if (categoryCost[category] < 0 || cost < categoryCost[category]) {
+            categoryCost[category] = cost;
+            categoryBest[category] = probe;
         }
     }
-    if (fullCost < 0 && splitCost < 0) {
-        return firstReject;
+    int chosen = -1;
+    for (int category = 0; category < 3; ++category) {
+        if (categoryCost[category] < 0) {
+            continue;
+        }
+        const bool qualifies = (category == 0) ? (categoryCost[category] * 8 <= baseCost * 7) :
+                                                 (categoryCost[category] * 7 <= baseCost * 8);
+        if (qualifies && (chosen < 0 || categoryCost[category] < categoryCost[chosen])) {
+            chosen = category;
+        }
     }
-    if (splitCost >= 0 && (fullCost < 0 || splitCost * 5 <= fullCost * 4)) {
-        bestHeight = splitHeight;
-        bestSegments = splitSegments;
-    } else {
-        bestHeight = fullHeight;
-        bestSegments = 1;
+    if (chosen < 0) {
+        return false;
     }
-    return DeriveWith(inputs, bestHeight, bestSegments, l1Budget, geometry);
+    geometry = categoryBest[chosen];
+    return true;
 }
 
 // 先确定行带和列段，再优化内部计算分块；inputs/aicNum/l1Budget 为输入及资源，geometry 接收结果。
+// P0-2：基础路径行为不变（Refine → PreferShared）；overlap 竞争胜出则直接采用 overlap 几何，
+// 不再跑 PreferShared（overlap 布局已定型）。
 inline int PickHb(const ConvTilingInputs& inputs, int aicNum, int l1Budget, ConvTilingGeometry& geometry)
 {
     const int status = PickBandGeometry(inputs, aicNum, l1Budget, geometry);
     if (status == RJ_OK) {
         RefineComputeTiles(inputs, l1Budget, geometry);
+        ConvTilingGeometry overlapGeometry;
+        if (TryPickOverlap(inputs, aicNum, l1Budget, geometry, overlapGeometry)) {
+            geometry = overlapGeometry;
+            return RJ_OK;
+        }
         PreferSharedAccumulatorSlots(inputs, aicNum, l1Budget, geometry);
     }
     return status;

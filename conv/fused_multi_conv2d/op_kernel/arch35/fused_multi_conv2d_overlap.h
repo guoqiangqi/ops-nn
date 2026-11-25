@@ -449,6 +449,13 @@ private:
                 }
                 SetFlag<HardEvent::MTE1_M>(b0 ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                 SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
+                            if constexpr (W1_RING) {
+                    // P0-1：tilesPerChunk==1 时块 0 即完整段，段末释放须在块 0 预装后立即触发，
+                    // 否则游标每 M 块滞后一段（末段永不释放，补装断供）。
+                    if (tiling.tilesPerChunk1 == 1) {
+                        ReleaseW1Segment();
+                    }
+                }
             }
 
             for (int kIdx = 0; kIdx < totalK1; ++kIdx) {
@@ -577,6 +584,12 @@ private:
                 }
                 SetFlag<HardEvent::MTE1_M>(b0 ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                 SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
+                            if constexpr (W2_RING) {
+                    // P0-1：tilesPerChunk==1 时块 0 即完整段，段末释放须在块 0 预装后立即触发。
+                    if (tiling.tilesPerChunk2 == 1) {
+                        ReleaseW2Segment();
+                    }
+                }
             }
 
             for (int kIdx = 0; kIdx < totalK2; ++kIdx) {
