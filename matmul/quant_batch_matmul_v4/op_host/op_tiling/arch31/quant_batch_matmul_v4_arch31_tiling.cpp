@@ -41,6 +41,8 @@ constexpr int64_t K_FRACTAL_ALIGN = 64;
 constexpr int64_t N_FRACTAL_ALIGN = 16;
 constexpr int64_t B_FRAC_K = 64;
 constexpr int64_t B_FRAC_N = 16;
+constexpr size_t X1_K_DIM_INDEX = 2;
+constexpr size_t Y_N_DIM_INDEX = 2;
 constexpr int32_t BYTES_PER_INT32 = 4;
 constexpr uint32_t BLOCK_DIM = 1U;
 constexpr int64_t UB_SIZE_BYTES = 131072;
@@ -141,7 +143,7 @@ ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context)
     int64_t kFromX1 = 0;
     if (x1Dims.GetDimNum() == 3U && x1Dims.GetDim(0) == 1) {
         m = x1Dims.GetDim(1);
-        kFromX1 = x1Dims.GetDim(2);
+        kFromX1 = x1Dims.GetDim(X1_K_DIM_INDEX);
     } else if (x1Dims.GetDimNum() == 2U) {
         m = x1Dims.GetDim(0);
         kFromX1 = x1Dims.GetDim(1);
@@ -220,7 +222,7 @@ ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context)
     int64_t yN = 0;
     if (yDims.GetDimNum() == 3U && yDims.GetDim(0) == 1) {
         yM = yDims.GetDim(1);
-        yN = yDims.GetDim(2);
+        yN = yDims.GetDim(Y_N_DIM_INDEX);
     } else if (yDims.GetDimNum() == 2U) {
         yM = yDims.GetDim(0);
         yN = yDims.GetDim(1);
