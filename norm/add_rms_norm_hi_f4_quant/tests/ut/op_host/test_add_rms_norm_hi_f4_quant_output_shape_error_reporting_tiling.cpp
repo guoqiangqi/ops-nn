@@ -55,6 +55,9 @@ struct ExposedCheckOutputShapeValue : optiling::AddRmsNormHiF4QuantRFullLoadTili
     }
 };
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct Cfg {
     gert::StorageShape* x1;
     gert::StorageShape* x2;
@@ -73,6 +76,7 @@ struct Cfg {
     ge::DataType scaleDtype;
     ge::DataType rstdDtype;
 };
+} // namespace
 
 gert::KernelRunContextHolder MakeAddHi4Context(const Cfg& cfg, optiling::AddRmsNormHiF4QuantCompileInfo* compileInfo)
 {

@@ -31,6 +31,9 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dimensions)
     return shape;
 }
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TestParam {
     const char* name;
     std::vector<int64_t> inputShape;
@@ -45,6 +48,7 @@ struct TestParam {
     uint64_t ub;
     bool success;
 };
+} // namespace
 
 const TestParam kCases[] = {
     {"none_float", {10}, {10}, {10}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 1.0f, "none", 4, 262144, true},

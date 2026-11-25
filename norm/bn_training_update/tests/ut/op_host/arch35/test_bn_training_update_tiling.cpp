@@ -60,6 +60,9 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
     return s;
 }
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingCase {
     std::vector<int64_t> xDims = {2, 3, 4, 5};
     int64_t channels = 3;
@@ -70,6 +73,7 @@ struct TilingCase {
     bool hasFactor = true;
     bool hasEpsilon = true;
 };
+} // namespace
 
 ge::graphStatus RunTiling(const TilingCase& c, uint64_t& tilingKey, int64_t* blockDim = nullptr,
                           int64_t* workspace = nullptr)

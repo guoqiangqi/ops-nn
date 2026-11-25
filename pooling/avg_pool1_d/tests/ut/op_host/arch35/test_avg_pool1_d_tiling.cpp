@@ -34,6 +34,9 @@ namespace {
 struct AvgPool1DCompileInfo {
 } compileInfo;
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingCaseInput {
     std::vector<int64_t> xShape;
     ge::DataType dt;
@@ -43,6 +46,7 @@ struct TilingCaseInput {
     bool ceilMode;
     bool countIncludePad;
 };
+} // namespace
 
 struct TilingCaseExpect {
     bool expectSuccess;

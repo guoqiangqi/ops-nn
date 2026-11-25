@@ -56,12 +56,16 @@ gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
     return shape;
 }
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingResult {
     ge::graphStatus status;
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
     GnTrainingUpdateTilingData<4> data{};
 };
+} // namespace
 
 // xNchw: [N,C,H,W]；nhwc=true 时按 [N,H,W,C] 传 xDims、统计量 [N,1,1,G,1]
 // hasAffine: 是否带 scale/offset；xDtype: x/y 的 dtype

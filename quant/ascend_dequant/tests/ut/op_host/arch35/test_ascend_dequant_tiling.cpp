@@ -318,6 +318,9 @@ struct OracleCase {
     ge::Format scaleFormat = ge::FORMAT_ND;
 };
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct OracleResult {
     bool ok = false;
     bool empty = false;
@@ -334,6 +337,7 @@ struct OracleResult {
     int64_t reluFlag = 0;
     int64_t outDtype = 0;
 };
+} // namespace
 
 // attr dtype -> y dtype (0 -> float32, 1 -> float16); DT_UNDEFINED when out of range.
 ge::DataType AttrOutputDtype(int64_t dtypeAttr)

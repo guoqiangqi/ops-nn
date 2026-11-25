@@ -26,10 +26,14 @@ constexpr size_t kFp32PerDataBlock = 8UL;
 constexpr size_t kDetWorkspaceBytes = (static_cast<size_t>(optiling::APPLY_CAME_PART3_MAX_SYNC_CORE_COUNT) + 1UL) *
                                       kFp32PerDataBlock * sizeof(int32_t);
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造/拷贝/析构函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingResult {
     TilingInfo info;
     optiling::ApplyCamePart3TilingData data;
 };
+} // namespace
 
 gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 {
