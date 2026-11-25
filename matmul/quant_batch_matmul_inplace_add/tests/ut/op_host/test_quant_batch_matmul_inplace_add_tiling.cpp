@@ -62,6 +62,8 @@ struct QuantBatchMatmulInplaceAddTilingTestParam {
     uint32_t expectBlockDim;
     ge::graphStatus expectTilingResult;
     uint64_t expectTilingKey;
+    int64_t yOverrideM = -1;
+    int64_t yOverrideN = -1;
 };
 
 struct QuantBatchMatmulInplaceAddTilingCsvLoadResult {
@@ -143,6 +145,13 @@ static QuantBatchMatmulInplaceAddTilingCsvLoadResult LoadParams()
         param.expectBlockDim = static_cast<uint32_t>(ParseIntOrDefault(cols[idx++], 0));
         param.expectTilingResult = ParseGraphStatus(cols[idx++]);
         param.expectTilingKey = static_cast<uint64_t>(ParseInt64OrDefault(cols[idx++], 0));
+        // optional y shape override columns (24, 25); -1 keeps (m, n)
+        if (cols.size() > idx) {
+            param.yOverrideM = ParseInt64OrDefault(cols[idx++], -1);
+        }
+        if (cols.size() > idx) {
+            param.yOverrideN = ParseInt64OrDefault(cols[idx++], -1);
+        }
         result.params.push_back(param);
     }
     if (result.params.empty()) {
@@ -245,8 +254,10 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam& pa
             x2ScaleShape.MutableStorageShape() = gert::Shape({groupNum, param.n, 2});
         }
     }
-    yInputShape.MutableOriginShape() = gert::Shape({param.m, param.n});
-    yInputShape.MutableStorageShape() = gert::Shape({param.m, param.n});
+    const int64_t yM = param.yOverrideM >= 0 ? param.yOverrideM : param.m;
+    const int64_t yN = param.yOverrideN >= 0 ? param.yOverrideN : param.n;
+    yInputShape.MutableOriginShape() = gert::Shape({yM, yN});
+    yInputShape.MutableStorageShape() = gert::Shape({yM, yN});
     if (param.x1Dtype == Ops::NN::DT_HIFLOAT4 && param.x2Dtype == Ops::NN::DT_HIFLOAT4) {
         x1ScaleShape.MutableOriginShape() = gert::Shape({k1, param.m, 1});
         x1ScaleShape.MutableStorageShape() = gert::Shape({k1, param.m, 1});

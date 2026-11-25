@@ -392,6 +392,17 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckParamsForMxQuant(const gert::
                                  expectedKDimValue, this->inputParams_.mSize)
                         .c_str()),
                 return false);
+
+    // groupsizeM N K [1 1 32]
+    OP_CHECK_IF(this->inputParams_.groupSizeM != 1ULL || this->inputParams_.groupSizeN != 1ULL ||
+                    this->inputParams_.groupSizeK != MXFP_GROUP_SIZE_K,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    this->inputParams_.opName, "groupSizeM groupSizeN groupSizeK",
+                    FormatString("[%lu, %lu, %lu]", this->inputParams_.groupSizeM, this->inputParams_.groupSizeN,
+                                 this->inputParams_.groupSizeK)
+                        .c_str(),
+                    "when the quantization mode is mx, the groupSizeM, groupSizeN, groupSizeK must be [1, 1, 32]"),
+                return false);
     return true;
 }
 
@@ -548,6 +559,24 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::AnalyzeInputs()
         !CheckShapeVaild(x1Shape, x2Shape)) {
         return false;
     }
+    const gert::StorageShape* yStorageShape = this->context_->GetInputShape(Y_INDEX);
+    OP_CHECK_IF(yStorageShape == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "y", "null", "y can not be null"),
+                return false);
+    auto& yShape = yStorageShape->GetStorageShape();
+    OP_CHECK_IF(yShape.GetDimNum() != Y_INPUT_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(this->inputParams_.opName, "y",
+                                                         FormatString("%zuD", yShape.GetDimNum()).c_str(),
+                                                         "the shape dim of y must be 2"),
+                return false);
+    OP_CHECK_IF(
+        static_cast<uint64_t>(yShape.GetDim(0)) != this->inputParams_.mSize ||
+            static_cast<uint64_t>(yShape.GetDim(1)) != this->inputParams_.nSize,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            this->inputParams_.opName, "y", FormatString("[%ld, %ld]", yShape.GetDim(0), yShape.GetDim(1)).c_str(),
+            FormatString("the shape of y must be [%lu, %lu]", this->inputParams_.mSize, this->inputParams_.nSize)
+                .c_str()),
+        return false);
     OP_LOGD(this->inputParams_.opName, "batchA: %lu, batchB: %lu, batchC: %lu, isPerTensor: %d, isPertoken: %d",
             this->inputParams_.batchA, this->inputParams_.batchB, this->inputParams_.batchC,
             static_cast<int>(this->inputParams_.isPerTensor), static_cast<int>(this->inputParams_.isPertoken));
