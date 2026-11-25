@@ -56,6 +56,25 @@ static constexpr float kBiasInt32 = 2147483648.0f;        // 2^(32-1)
 
 static int64_t GetMetadataBytes() { return kPhysNodes * kMetadataPerNode; }
 
+static const char* GetNodeNameSafe(gert::TilingContext* ctx)
+{
+    return (ctx == nullptr || ctx->GetNodeName() == nullptr) ? "Dequantize" : ctx->GetNodeName();
+}
+
+static const char* GetNodeNameSafe(gert::TilingParseContext* ctx)
+{
+    return (ctx == nullptr || ctx->GetNodeName() == nullptr) ? "Dequantize" : ctx->GetNodeName();
+}
+
+static ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+
 static bool IsSupportedMode(const std::string& mode)
 {
     return mode == kModeMinCombined || mode == kModeMinFirst || mode == kModeScaled;
@@ -66,23 +85,27 @@ static bool ValidateBroadcastRank(const std::vector<std::vector<int64_t>>& in_sh
                                   const char* op_name)
 {
     if (in_shapes.empty()) {
-        OP_LOGE(op_name, "CheckBroadcastShape failed: no input shapes");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(op_name, "x, min_range, max_range", "0",
+                                                 "no input shapes are available for broadcast check");
         return false;
     }
     const auto& x_shape = in_shapes[kXIndex];
     if (static_cast<int64_t>(x_shape.size()) != max_rank) {
-        OP_LOGE(op_name, "CheckBroadcastShape failed: x shape rank mismatch");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(op_name, kInputNames[kXIndex], std::to_string(x_shape.size()).c_str(),
+                                                 "the rank of x must be equal to the broadcast rank");
         return false;
     }
     for (size_t i = kMinIndex; i < in_shapes.size(); i++) {
         if (static_cast<int64_t>(in_shapes[i].size()) != max_rank) {
-            OP_LOGE(op_name, "CheckBroadcastShape failed: input %zu shape rank mismatch", i);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(op_name, kInputNames[i], std::to_string(in_shapes[i].size()).c_str(),
+                                                     "the rank of this input must be equal to the broadcast rank");
             return false;
         }
     }
     for (size_t i = 0; i < out_shapes.size(); i++) {
         if (static_cast<int64_t>(out_shapes[i].size()) != max_rank) {
-            OP_LOGE(op_name, "CheckBroadcastShape failed: output %zu shape rank mismatch", i);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(op_name, kOutputName, std::to_string(out_shapes[i].size()).c_str(),
+                                                     "the rank of output y must be equal to the broadcast rank");
             return false;
         }
     }
@@ -327,7 +350,8 @@ DequantizeTiling::DequantizeTiling(gert::TilingContext* ctx) : ctx_(ctx) {}
 ge::graphStatus DequantizeTiling::ValidateNodeInfo()
 {
     const auto* nodeInfo = ctx_->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, nodeInfo);
+    OP_CHECK_IF(nodeInfo == nullptr, ReportTilingFailure(GetNodeNameSafe(ctx_), "GetComputeNodeInfo is null"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(nodeInfo->GetInputsNum() != kInputNum,
                 OP_LOGE_FOR_INVALID_TENSORNUM(ctx_->GetNodeName(), "inputs", nodeInfo->GetInputsNum(),
                                               std::to_string(kInputNum)),
@@ -342,7 +366,8 @@ ge::graphStatus DequantizeTiling::ValidateNodeInfo()
 ge::graphStatus DequantizeTiling::ValidateCompileInfo()
 {
     auto compileInfo = static_cast<const DequantizeCompileInfo*>(ctx_->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr, ReportTilingFailure(GetNodeNameSafe(ctx_), "GetCompileInfo is null"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         compileInfo->coreNum == 0,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx_->GetNodeName(), "compileInfo.coreNum",
@@ -359,8 +384,8 @@ ge::graphStatus DequantizeTiling::ValidateCompileInfo()
 ge::graphStatus DequantizeTiling::ReadOneTensorShape(bool is_input, size_t index, std::vector<int64_t>& dims)
 {
     auto shape = is_input ? ctx_->GetInputShape(index) : ctx_->GetOutputShape(index);
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
     const char* name = is_input ? kInputNames[index] : kOutputName;
+    OP_CHECK_IF(shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(ctx_), name), return ge::GRAPH_FAILED);
     dims.clear();
     gert::Shape storageShape = shape->GetStorageShape();
     if (storageShape.GetDimNum() == 0) {
@@ -377,7 +402,8 @@ ge::graphStatus DequantizeTiling::ReadOneTensorShape(bool is_input, size_t index
         }
     }
     OP_CHECK_IF(dims.size() > static_cast<size_t>(kMaxRank),
-                OP_LOGE(ctx_->GetNodeName(), "%s rank %zu exceeds max rank %ld", name, dims.size(), kMaxRank),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(GetNodeNameSafe(ctx_), name, std::to_string(dims.size()).c_str(),
+                                                         ("rank must not exceed " + std::to_string(kMaxRank)).c_str()),
                 return ge::GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
@@ -401,7 +427,8 @@ ge::graphStatus DequantizeTiling::ReadAndValidateShapes()
                                                       "output shape must equal x shape"),
                 return ge::GRAPH_FAILED);
     auto xShape = ctx_->GetInputShape(kXIndex);
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, xShape);
+    OP_CHECK_IF(xShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(ctx_), kInputNames[kXIndex]),
+                return ge::GRAPH_FAILED);
     x_numel_ = xShape->GetStorageShape().GetShapeSize();
     return GRAPH_SUCCESS;
 }
@@ -409,7 +436,8 @@ ge::graphStatus DequantizeTiling::ReadAndValidateShapes()
 ge::graphStatus DequantizeTiling::ResolveInputDtype()
 {
     auto inputDesc = ctx_->GetInputDesc(kXIndex);
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(ctx_), kInputNames[kXIndex]),
+                return ge::GRAPH_FAILED);
     ge::DataType dtype = inputDesc->GetDataType();
     if (dtype == ge::DT_INT8) {
         dtype_x_ = XDtype::INT8;
@@ -429,7 +457,8 @@ ge::graphStatus DequantizeTiling::ValidateRangeDtypes()
 {
     for (size_t index = kMinIndex; index <= kMaxIndex; ++index) {
         auto rangeDesc = ctx_->GetInputDesc(index);
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, rangeDesc);
+        OP_CHECK_IF(rangeDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(ctx_), kInputNames[index]),
+                    return ge::GRAPH_FAILED);
         if (rangeDesc->GetDataType() != ge::DT_FLOAT) {
             OP_LOGE_FOR_INVALID_DTYPE(ctx_->GetNodeName(), kInputNames[index],
                                       Ops::Base::ToString(rangeDesc->GetDataType()).c_str(), "FLOAT32");
@@ -442,7 +471,8 @@ ge::graphStatus DequantizeTiling::ValidateRangeDtypes()
 ge::graphStatus DequantizeTiling::ValidateOutputDtype()
 {
     auto outputDesc = ctx_->GetOutputDesc(kYIndex);
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, outputDesc);
+    OP_CHECK_IF(outputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(ctx_), kOutputName),
+                return ge::GRAPH_FAILED);
     if (outputDesc->GetDataType() != ge::DT_FLOAT) {
         OP_LOGE_FOR_INVALID_DTYPE(ctx_->GetNodeName(), kOutputName,
                                   Ops::Base::ToString(outputDesc->GetDataType()).c_str(), "FLOAT32");
@@ -461,7 +491,9 @@ ge::graphStatus DequantizeTiling::ParseMode()
             mode_ = std::string(modeAttr);
         }
     }
-    OP_CHECK_IF(!IsSupportedMode(mode_), OP_LOGE(ctx_->GetNodeName(), "Unsupported mode %s", mode_.c_str()),
+    OP_CHECK_IF(!IsSupportedMode(mode_),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(GetNodeNameSafe(ctx_), "mode", mode_.c_str(),
+                                                      "mode must be one of MIN_COMBINED, MIN_FIRST, or SCALED"),
                 return ge::GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
@@ -527,8 +559,8 @@ ge::graphStatus DequantizeTiling::BuildAndValidateBroadcast()
         max_bro_shape_ = normal_input_shapes_[kXIndex];
     }
     rank_ = static_cast<int64_t>(max_bro_shape_.size());
-    OP_CHECK_IF(!CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_, ctx_->GetNodeName()),
-                OP_LOGE(ctx_->GetNodeName(), "check broadcast shape failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_, GetNodeNameSafe(ctx_)),
+                OP_LOGE_WITHOUT_REPORT(ctx_, "check broadcast shape failed"), return ge::GRAPH_FAILED);
     return GRAPH_SUCCESS;
 }
 
@@ -609,20 +641,20 @@ bool DequantizeTiling::PrepareSplit(DequantizeTilingData<R>* tiling, int64_t& pe
 {
     auto compileInfo = static_cast<const DequantizeCompileInfo*>(ctx_->GetCompileInfo());
     if (compileInfo == nullptr) {
-        OP_LOGE(ctx_->GetNodeName(), "PrepareSplit failed: compileInfo is nullptr");
+        ReportTilingFailure(GetNodeNameSafe(ctx_), "PrepareSplit failed: compileInfo is null");
         return false;
     }
     PerBufferLayout layout;
     if (!CalcPerBufferLayout(static_cast<int64_t>(compileInfo->ubSize), kPhysNodes, kOutputDtypeSize, layout)) {
-        OP_LOGE(ctx_->GetNodeName(), "PrepareSplit failed: invalid UB layout");
+        ReportTilingFailure(GetNodeNameSafe(ctx_), "PrepareSplit failed: invalid UB layout");
         return false;
     }
     if (!FindSplitAxis(max_bro_shape_, layout, tiling->split)) {
-        OP_LOGE(ctx_->GetNodeName(), "PrepareSplit failed: FindSplitAxis failed");
+        ReportTilingFailure(GetNodeNameSafe(ctx_), "PrepareSplit failed: FindSplitAxis failed");
         return false;
     }
     if (!MultiCoreSplit(max_bro_shape_, tiling->split, static_cast<int64_t>(compileInfo->coreNum), tiling->multicore)) {
-        OP_LOGE(ctx_->GetNodeName(), "PrepareSplit failed: MultiCoreSplit failed");
+        ReportTilingFailure(GetNodeNameSafe(ctx_), "PrepareSplit failed: MultiCoreSplit failed");
         return false;
     }
     per_buf_bytes = layout.bytes;
@@ -687,15 +719,18 @@ template <int64_t R>
 ge::graphStatus DequantizeTiling::DoTilingAndSet()
 {
     auto* tiling = ctx_->GetTilingData<DequantizeTilingData<R>>();
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
+    OP_CHECK_IF(tiling == nullptr, ReportTilingFailure(GetNodeNameSafe(ctx_), "GetTilingData is null"),
+                return ge::GRAPH_FAILED);
     int64_t per_buf_bytes = 0;
     if (x_numel_ == 0) {
         auto compileInfo = static_cast<const DequantizeCompileInfo*>(ctx_->GetCompileInfo());
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
+        OP_CHECK_IF(compileInfo == nullptr, ReportTilingFailure(GetNodeNameSafe(ctx_), "GetCompileInfo is null"),
+                    return ge::GRAPH_FAILED);
         PerBufferLayout layout;
         OP_CHECK_IF(
             !CalcPerBufferLayout(static_cast<int64_t>(compileInfo->ubSize), kPhysNodes, kOutputDtypeSize, layout),
-            OP_LOGE(ctx_->GetNodeName(), "empty tensor tiling failed: invalid UB layout"), return ge::GRAPH_FAILED);
+            ReportTilingFailure(GetNodeNameSafe(ctx_), "empty tensor tiling failed: invalid UB layout"),
+            return ge::GRAPH_FAILED);
         tiling->split = {0, 0, 1, 0};
         tiling->multicore = {1, 1, 1, 0};
         FillShapeAndStrideTiling(tiling);
@@ -773,7 +808,8 @@ static ge::graphStatus TilingFuncDequantize(gert::TilingContext* context)
     }
     constexpr uint32_t kSysWorkspaceSize = 0;
     size_t* workspaces = context->GetWorkspaceSizes(kWorkspaceNum);
-    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+    OP_CHECK_IF(workspaces == nullptr,
+                ReportTilingFailure(GetNodeNameSafe(context), "GetWorkspaceSizes is null"), return ge::GRAPH_FAILED);
     workspaces[0] = kSysWorkspaceSize;
     return GRAPH_SUCCESS;
 }
@@ -782,8 +818,13 @@ ge::graphStatus TilingPrepareForDequantize(gert::TilingParseContext* context)
 {
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     auto compileInfo = context->GetCompiledInfo<DequantizeCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(platformInfo == nullptr,
+                ReportTilingFailure(GetNodeNameSafe(context), "GetPlatformInfo is null; TilingParse cannot continue"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfo == nullptr,
+                ReportTilingFailure(GetNodeNameSafe(context),
+                                    "GetCompiledInfo is null; TilingParse cannot continue"),
+                return ge::GRAPH_FAILED);
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ap.GetCoreNumAiv();
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
