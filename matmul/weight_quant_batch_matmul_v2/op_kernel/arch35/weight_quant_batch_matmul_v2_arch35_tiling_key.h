@@ -88,14 +88,10 @@
 #endif
 
 // Only ordinary FP16/BF16 scale B8 ND binaries instantiate the DT Blaze adapter.
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-#define WQBMMV2_ARCH_960
-#endif
-
-#if defined(WQBMMV2_ARCH_960) && defined(A16) && defined(WEIGHT_ND) && defined(WEIGHT_B8_BRANCH) && \
-    defined(ORIG_DTYPE_ANTIQUANT_SCALE) && defined(ORIG_DTYPE_X) && defined(ORIG_DTYPE_Y) &&        \
-    (ORIG_DTYPE_ANTIQUANT_SCALE == ORIG_DTYPE_X) && (ORIG_DTYPE_Y == ORIG_DTYPE_X)
-#define WQBMMV2_DT_BLAZE_B8
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && defined(A16) && defined(WEIGHT_ND) && \
+    defined(WEIGHT_B8_BRANCH) && defined(ORIG_DTYPE_ANTIQUANT_SCALE) && defined(ORIG_DTYPE_X) &&                     \
+    defined(ORIG_DTYPE_Y) && (ORIG_DTYPE_ANTIQUANT_SCALE == ORIG_DTYPE_X) && (ORIG_DTYPE_Y == ORIG_DTYPE_X)
+#define WQBMMV2_DAV920X_A16B8
 #endif
 
 #define WQBMMV2_SOC_RESERVED 0 // 平台大类
@@ -657,7 +653,7 @@ ASCENDC_TPL_SEL(
 #endif
 
 // DAV_9201/DAV_9202 Blaze B8 uses AS data and 1 AIC : 1 AIV; ASW selectors below stay independent.
-#if !defined(__CCE_AICORE__) || (defined(WQBMMV2_DT_BLAZE_B8) && defined(WQBMMV2_S8))
+#if !defined(__CCE_AICORE__) || (defined(WQBMMV2_DAV920X_A16B8) && defined(WQBMMV2_S8))
         ASCENDC_TPL_ARGS_SEL(
             ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
             ASCENDC_TPL_UINT_SEL(SOC_VERSION_TYPE, ASCENDC_TPL_UI_LIST, WQBMMV2_SOC_DAV9201),
@@ -705,7 +701,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_BOOL_SEL(IS_WEIGHT_NZ, 0),
                          ASCENDC_TPL_TILING_STRUCT_SEL(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams)),
 #endif
-#if defined(__CCE_AICORE__) && defined(WQBMMV2_DT_BLAZE_B8) && defined(WEIGHT_F8_INPUT)
+#if defined(__CCE_AICORE__) && defined(WQBMMV2_DAV920X_A16B8) && defined(WEIGHT_F8_INPUT)
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
                          ASCENDC_TPL_UINT_SEL(SOC_VERSION_TYPE, ASCENDC_TPL_UI_LIST, WQBMMV2_SOC_DAV9201),
                          ASCENDC_TPL_UINT_SEL(SUB_SOC_VERSION_TYPE, ASCENDC_TPL_UI_LIST, WQBMMV2_DEFAULT),
@@ -740,8 +736,9 @@ ASCENDC_TPL_SEL(
 
 // Ordinary-scale FP8 is a new Blaze-only signature. Its scale must never be
 // interpreted as the UINT64 scale expected by the legacy FP8 ASW kernels.
-#if !defined(__CCE_AICORE__) || (defined(WQBMMV2_ARCH_960) && !(defined(WQBMMV2_DT_BLAZE_B8) && \
-                                                                defined(WEIGHT_F8_INPUT) && !defined(WQBMMV2_HIFP8)))
+#if !defined(__CCE_AICORE__) ||                                                 \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && \
+     !(defined(WQBMMV2_DAV920X_A16B8) && defined(WEIGHT_F8_INPUT) && !defined(WQBMMV2_HIFP8)))
 #if !defined(__CCE_AICORE__) || (defined(WEIGHT_ND))
 #if (defined(A16) && defined(WQBMMV2_HIFP8))
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),

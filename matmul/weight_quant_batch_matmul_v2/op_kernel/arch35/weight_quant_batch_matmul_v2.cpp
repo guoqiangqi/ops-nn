@@ -26,19 +26,17 @@
 #include "lib/matmul_intf.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
-#if defined(WQBMMV2_DT_BLAZE_B8)
-// The generic datamove header includes this padded copy primitive only on DAV_3510.
-#include "blaze/gemm/tile/arch35/copy_ub_to_l1.h"
+#if defined(WQBMMV2_DAV920X_A16B8)
 #include "weight_quant_batch_matmul_v2_blaze.h"
 #endif
-#if defined(WQBMMV2_ARCH_960)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window.h"
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_mix.h"
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_mx.h"
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_general.h"
 #endif
 
-#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !defined(WQBMMV2_ARCH_960)
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 #if defined(A16) && (defined(WQBMMV2_S4) || defined(FP4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
 #include "weight_quant_batch_matmul_v2_reg_base.h"
 #endif
@@ -125,7 +123,7 @@ constexpr MatmulConfig MM_CFG_MULTI_BATCH_NO_BATCH_OUT = GetMMConfig<configMode>
     } while (0)
 #endif
 
-#if defined(WQBMMV2_ARCH_960)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL_9201(templateClass, ...)                                                 \
     do {                                                                                                             \
         AscendC::TPipe tPipe;                                                                                        \
@@ -164,7 +162,14 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                                                         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
                                                         GM_ADDR tiling)
 {
-#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !defined(WQBMMV2_ARCH_960)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    GM_ADDR userWS = GetUserWorkspace(workspace);
+    if (userWS == nullptr) {
+        return;
+    }
+#endif
+
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
@@ -189,14 +194,9 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                                         HAS_ANTIQUANT_OFFSET, quantType);
 #endif
     }
-#elif defined(WQBMMV2_ARCH_960)
-    // AS and ASW have different binary layouts. Explicit key registration overrides
-    // the legacy default without registering two competing default structures.
-    REGISTER_TILING_FOR_TILINGKEY("(TILING_KEY_VAR & 15) == 6 && ((TILING_KEY_VAR >> 8) & 15) == 0 && "
-                                  "((TILING_KEY_VAR >> 12) & 15) == 3",
-                                  wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData);
-#if defined(WQBMMV2_DT_BLAZE_B8)
+#if defined(WQBMMV2_DAV920X_A16B8)
     if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_DAV9201 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
                   ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
                   SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
@@ -216,10 +216,6 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
     } else
 #endif
     {
-        GM_ADDR userWS = GetUserWorkspace(workspace);
-        if (userWS == nullptr) {
-            return;
-        }
         using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
         static constexpr WeightQuantBatchMatmulV2::QuantType
             AntiquantType = static_cast<WeightQuantBatchMatmulV2::QuantType>(ANTIQUANT_TYPE);

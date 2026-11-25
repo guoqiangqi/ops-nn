@@ -307,7 +307,6 @@ RouteResult RunRoute(int arch, bool supportS8S4, bool compileInfoPresent = true,
     compileInfo.aicNum = 32;
     compileInfo.aivNum = aivNum;
     compileInfo.ubSize = ubSize;
-    compileInfo.npuArch = arch;
     compileInfo.l1Size = 512 * 1024;
     compileInfo.l0aSize = compileInfo.l0bSize = 64 * 1024;
     compileInfo.l0cSize = 256 * 1024;
@@ -528,15 +527,12 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtBasicTilingFitsMte2InputBuffers)
     }
 }
 
-TEST(WeightQuantBatchMatmulV2Dav9201Blaze, CompileInfoOnlyAndInvalidResource)
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, InvalidPlatformInfoOrInputs)
 {
     for (int32_t arch : {9201, 9202}) {
         SCOPED_TRACE(arch);
         EXPECT_NE(RunRoute(arch, true, false, ge::DT_FLOAT16, false, 64, ge::DT_INT8, false, false, 65, false).status,
                   ge::GRAPH_SUCCESS);
-        const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 64, ge::DT_INT8, false, false, 65, false);
-        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-        EXPECT_EQ(result.key & 0xF, 6U);
         EXPECT_NE(RunRoute(arch, true, true, ge::DT_FLOAT).status, ge::GRAPH_SUCCESS);
         EXPECT_NE(RunRoute(arch, true, true, ge::DT_FLOAT16, false, 0).status, ge::GRAPH_SUCCESS);
     }

@@ -108,7 +108,8 @@ bool WeightQuantBatchMatmulV2TilingAS::Is920xA16W8Candidate(const gert::TilingCo
 
 bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
 {
-    isDav92_ = isNpuArch92(static_cast<NpuArch>(compileInfoPtr_->npuArch));
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    isDav92_ = platformInfoPtr != nullptr && isNpuArch92(PlatformAscendC(platformInfoPtr).GetCurNpuArch());
     if (isDav92_) {
         const bool capable = Is920xA16W8Candidate(context_);
         if (capable) {
