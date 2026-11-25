@@ -1825,13 +1825,16 @@ private:
         int64_t weightShapeL = weightShape[CONVTBC_L_INDEX];
         constexpr int64_t dilationValue = 1;
         if (!input.IsZeroTensor()) {
-            int64_t inputShapeValueAfterPad = (inputShapeL + padding[0] - dilationValue * (weightShapeL - 1) - 1);
+            // pads 为单边对称填充：Hout = H + 2 * pad - dilation * (K - 1) - 1 + 1，
+            // 因此判据里必须按两侧之和 2 * pads[0] 计算（#10061）。
+            int64_t inputShapeValueAfterPad = (inputShapeL + padding[0] * CONST_VALUE_TWO -
+                                               dilationValue * (weightShapeL - 1) - 1);
             if (inputShapeValueAfterPad < 0) {
                 std::string incorrectShapes = op::FVectorToString(input.shape) + ", " +
                                               op::FVectorToString(weight.shape) + ", " + op::FVectorToString(padding);
                 std::stringstream ss;
                 ss << "These parameters must meet the following condition: ";
-                ss << "x[" << std::to_string(CONVTBC_L_INDEX) << "] + pads[0] - 1 * (filter["
+                ss << "x[" << std::to_string(CONVTBC_L_INDEX) << "] + 2 * pads[0] - 1 * (filter["
                    << std::to_string(CONVTBC_L_INDEX) << "] - 1) - 1 >= 0";
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(entityName, "x, filter, pads", incorrectShapes, ss.str());
                 return ACLNN_ERR_PARAM_INVALID;
