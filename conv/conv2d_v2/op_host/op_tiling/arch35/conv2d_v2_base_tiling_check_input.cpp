@@ -594,6 +594,8 @@ ge::graphStatus Conv2dBaseTiling::CheckExtendScaleLegal()
 bool Conv2dBaseTiling::CheckScaleLegal(uint32_t scaleIndex, uint8_t& quantMode, const std::string& scaleType)
 {
     auto scaleDesc = context_->GetOptionalInputDesc(scaleIndex);
+    OP_CHECK_IF(scaleDesc == nullptr, OP_LOGE(context_->GetNodeType(), "AscendC: optional scale desc is nullptr."),
+                return false);
     auto scaleDtype = scaleDesc->GetDataType();
     if (scaleDtype != ge::DataType::DT_INT64 && scaleDtype != ge::DataType::DT_UINT64) {
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeType(), scaleType.c_str(), dtypeToStrTab.at(scaleDtype).c_str(),
@@ -606,7 +608,8 @@ bool Conv2dBaseTiling::CheckScaleLegal(uint32_t scaleIndex, uint8_t& quantMode, 
         return false;
     }
     auto scaleShapePtr = context_->GetOptionalInputShape(scaleIndex);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleShapePtr);
+    OP_CHECK_IF(scaleShapePtr == nullptr, OP_LOGE(context_->GetNodeType(), "AscendC: optional scale shape is nullptr."),
+                return false);
     if (scaleShapePtr->GetStorageShape().GetDimNum() != FORMAT_ND_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeType(), scaleType.c_str(),
                                      std::to_string(scaleShapePtr->GetStorageShape().GetDimNum()).c_str(),

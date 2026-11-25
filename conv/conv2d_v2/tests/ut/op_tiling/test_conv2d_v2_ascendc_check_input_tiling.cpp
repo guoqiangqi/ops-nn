@@ -893,6 +893,24 @@ TEST_F(TestConv2dCheckInputDirect, extend_scale_legal_scalar_quant)
     EXPECT_TRUE(sut.CheckScaleLegal(2, quantMode, "scale0"));
 }
 
+TEST_F(TestConv2dCheckInputDirect, extend_scale_legal_null_shape)
+{
+    std::vector<gert::StorageShape*> outShapes = {&output_};
+    std::vector<InputSpec> outDescs = {{ge::DT_FLOAT16, ge::FORMAT_NCHW}};
+    std::vector<gert::StorageShape*> inShapes = {&fmap_, &weight_, nullptr, nullptr};
+    std::vector<InputSpec> inDescs = {{ge::DT_FLOAT16, ge::FORMAT_NCHW},
+                                      {ge::DT_FLOAT16, ge::FORMAT_NCHW},
+                                      {ge::DT_INT64, ge::FORMAT_ND},
+                                      {ge::DT_FLOAT, ge::FORMAT_ND}};
+    auto holder = BuildGenericInputContext(compile_info_, platform_info_, inShapes, inDescs, outShapes, outDescs,
+                                           tilingData_.get(), ws_);
+    auto ctx = holder.GetContext<gert::TilingContext>();
+    optiling::conv_ops_tiling::Conv2dBaseTiling sut(ctx);
+    InitInputSut(sut, compile_info_, ctx);
+    uint8_t quantMode = 0;
+    EXPECT_FALSE(sut.CheckScaleLegal(2, quantMode, "scale0"));
+}
+
 TEST_F(TestConv2dCheckInputDirect, extend_dual_output_special)
 {
     std::vector<gert::StorageShape*> inShapes = {&fmap_, &weight_, &bias_, nullptr};
