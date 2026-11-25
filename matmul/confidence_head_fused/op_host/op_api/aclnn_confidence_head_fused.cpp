@@ -38,11 +38,11 @@ static inline bool CheckNotNull(const aclTensor* hidden, const aclTensor* weight
     return true;
 }
 
-static bool CheckSocVersion()
+static bool CheckNpuArch()
 {
-    auto soc = GetCurrentPlatformInfo().GetSocVersion();
-    if (soc != SocVersion::ASCEND950 && soc != SocVersion::ASCEND350) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ConfidenceHeadFused only supports Ascend950 and Ascend350.");
+    const auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ConfidenceHeadFused only supports DAV_3510, DAV_9201 and DAV_9202.");
         return false;
     }
     return true;
@@ -168,7 +168,7 @@ aclnnStatus CheckParams(const aclTensor* hidden, const aclTensor* weight, const 
                         const aclScalar* clampLowOptional, const aclScalar* clampHighOptional, const aclTensor* out)
 {
     CHECK_RET(CheckNotNull(hidden, weight, out), ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_RET(CheckSocVersion(), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckNpuArch(), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtypeValid(hidden, weight, markovEmbOptional, temperatureOptional, biasOptional, out),
               ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShapeValid(hidden, weight, markovEmbOptional, temperatureOptional, biasOptional, out),
