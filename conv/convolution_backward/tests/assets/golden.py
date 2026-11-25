@@ -106,8 +106,6 @@ def _compute_conv_backward(
     else:
         padding = orig_padding
     if isinstance(outputPadding, list) and len(outputPadding) == 2 * conv_dim:
-        # 4元素布局为[padH0,padH1,padW0,padW1](成对方向命名, 每对一个值), 与
-        # aclnn层GetTransposedOutputPadding一致取每对首个(即[0],[2]), 保证golden与被测实现同参
         outputPadding = [int(outputPadding[2 * i]) for i in range(conv_dim)]
 
     if isinstance(gradOutput, np.ndarray):
