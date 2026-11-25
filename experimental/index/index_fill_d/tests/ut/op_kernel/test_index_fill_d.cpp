@@ -65,9 +65,12 @@ TEST_F(IndexFillDTest, test_case_float32_1)
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
     uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
     auto releaseInputBuffers = [&]() {
-        if (x1 != nullptr) AscendC::GmFree(static_cast<void*>(x1));
-        if (x2 != nullptr) AscendC::GmFree(static_cast<void*>(x2));
-        if (x3 != nullptr) AscendC::GmFree(static_cast<void*>(x3));
+        if (x1 != nullptr)
+            AscendC::GmFree(static_cast<void*>(x1));
+        if (x2 != nullptr)
+            AscendC::GmFree(static_cast<void*>(x2));
+        if (x3 != nullptr)
+            AscendC::GmFree(static_cast<void*>(x3));
     };
     if (x1 == nullptr || x2 == nullptr || x3 == nullptr) {
         releaseInputBuffers();
