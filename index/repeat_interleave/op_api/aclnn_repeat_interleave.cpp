@@ -342,29 +342,73 @@ static bool HasNegativeStride(const aclTensor* t)
     return false;
 }
 
-// 非连续视图输入走 SIMT 路径的判定:
-// 1. SIMT kernel/tiling 仅存在于 RegBase 架构(含 Ascend950/350、Ascend960 A6 等), 其他 soc 回退物化路径;
-// 2. x 视图 stride 非连续; 3. 无零 stride(broadcast/expand 视图回退老路径);
-// 4. 维度不超过 4;
-static bool isSupportNCNonContiguousPath(const aclTensor* self, int64_t axis, int64_t outputSize)
+// 非连续视图输入的路由决策(仅 WithDim(tensor repeats) 接口, 其余接口一律 Contiguous 物化兜底):
+//   NC(NDDMA 直读) > SIMT(逐元素映射) > NONE(Contiguous 物化兜底)。
+// 公共前置: RegBase(本 op 部署面全为 RegBase 四 soc 且均有 NDDMA/SIMT kernel; A2/A3 未注册 aicore
+//   config 不会进入) + rank∈[1,4] + 非连续(IsContiguous 按 view stride 判定) + stride 元数据完整
+//   + 负/寻址维(size>1)零 stride 拒绝(broadcast/expand 回物化);
+// NC 专属: 非 BOOL(AI Core 存量模板 tiling 层声明支持 BOOL, SIMT 为原始字节拷贝, 而 NC 的 NDDMA
+//   bool 链路未真机验证, 故 BOOL 视图让出 SIMT) + stride<2^40 + slice 族判据(剔除 size==1 维后
+//   相邻维 stride[i] >= shape[i+1]*stride[i+1] 且整除, 即行主序可切片; 天然排除 transpose 与重叠
+//   as_strided);
+// SIMT 兜底: 全维无零 stride(size=1 维 stride 无意义, NC 接受而 SIMT 拒绝, 归入 SIMT 判定)。
+enum class NonContigViewRoute { NONE, NC, SIMT };
+
+static NonContigViewRoute ResolveNonContigViewRoute(const aclTensor* self)
 {
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        return false;
+        return NonContigViewRoute::NONE;
+    }
+    const int64_t dimNum = GetTensorDimNum(self);
+    if (dimNum < 1 || dimNum > REPEAT_INTERLEAVE_SIMT_MAX_DIM) {
+        return NonContigViewRoute::NONE;
     }
     if (op::IsContiguous(self)) {
-        return false;
+        return NonContigViewRoute::NONE; // 连续输入走存量路径
     }
-    int64_t dimNum = GetTensorDimNum(self);
-    if (dimNum < 1 || dimNum > REPEAT_INTERLEAVE_SIMT_MAX_DIM) {
-        return false;
+    const auto& viewShape = self->GetViewShape();
+    const auto& strides = self->GetViewStrides();
+    if (static_cast<int64_t>(strides.size()) != dimNum) {
+        return NonContigViewRoute::NONE;
     }
-    auto viewStrides = self->GetViewStrides();
-    for (int64_t i = 0; i < dimNum; i++) {
-        if (viewStrides[i] == 0) {
-            return false;
+    for (int64_t i = 0; i < dimNum; ++i) {
+        if (strides[i] < 0 || (viewShape.GetDim(i) > 1 && strides[i] == 0)) {
+            return NonContigViewRoute::NONE;
         }
     }
-    return true;
+    // NC 专属判据
+    if (self->GetDataType() != op::DataType::DT_BOOL) {
+        bool ncCapable = true;
+        for (int64_t i = 0; i < dimNum && ncCapable; ++i) {
+            ncCapable = strides[i] < (1LL << 40);
+        }
+        if (ncCapable) {
+            int64_t prevStride = 0;
+            bool hasPrev = false;
+            for (int64_t i = 0; i < dimNum && ncCapable; ++i) {
+                if (viewShape.GetDim(i) == 1) {
+                    continue;
+                }
+                const int64_t stride = strides[static_cast<size_t>(i)];
+                if (hasPrev && (prevStride < viewShape.GetDim(i) * stride || prevStride % stride != 0)) {
+                    ncCapable = false;
+                } else {
+                    prevStride = stride;
+                    hasPrev = true;
+                }
+            }
+            if (ncCapable) {
+                return NonContigViewRoute::NC;
+            }
+        }
+    }
+    // SIMT 兜底判据: 全维无零 stride
+    for (int64_t i = 0; i < dimNum; ++i) {
+        if (strides[i] == 0) {
+            return NonContigViewRoute::NONE;
+        }
+    }
+    return NonContigViewRoute::SIMT;
 }
 
 // 无dim, tensor repeats
@@ -602,64 +646,6 @@ aclnnStatus aclnnRepeatInterleaveGetWorkspaceSize(const aclTensor* self, const a
     return ACLNN_SUCCESS;
 }
 
-// 判定是否可走 NDDMA 非连续直读路径(跳过 Contiguous 物化, view 直达 kernel)。
-// 路由约定: 仅 slice / stride-slice 家族走 NC 直读; transpose / broadcast /
-// as_strided 等场景一律 Contiguous 物化兜底(物化侧由 ops-math l0op::Contiguous 按 stride
-// 模式识别路由到 Slice/StridedSlice/Transpose/BroadcastTo/AsStrided)。
-// tiling 侧(IsCapable/ValidateNcParams)仍支持任意正 stride 作为保底, 本门控只在 op_api 生效。
-// 当前仅覆盖 WithDim(tensor repeats) 场景, 其余接口一律 Contiguous 兜底。
-static bool IsNcDirectReadSupported(const aclTensor* x)
-{
-    // 本 op 部署面全为 RegBase(ascend950/350/960dt/960pr)且均存在 NDDMA 指令(经 ops-math Sort 内核
-    // NdDmaDci 同指令族构建佐证); A2/A3 等非 RegBase 架构 op 未注册 aicore config, 不会进入本路径,
-    // IsRegbase 门控即可覆盖, 无需逐架构枚举(tiling IsCapable/ValidateNcParams 与内核 __NPU_ARCH__
-    // 守卫仍保留精确白名单作正确性防御)
-    if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        return false;
-    }
-    if (x->GetViewShape() == x->GetStorageShape()) {
-        return false; // 连续输入走存量路径
-    }
-    const auto& viewShape = x->GetViewShape();
-    const int64_t dimNum = static_cast<int64_t>(viewShape.GetDimNum());
-    if (dimNum < 1 || dimNum > 4) {
-        return false; // NC 模型支持任意 repeat 轴(4D 抽象 outer/K/inner), 最高 4 维
-    }
-    if (x->GetDataType() == op::DataType::DT_BOOL) {
-        return false;
-    }
-    const auto& strides = x->GetViewStrides();
-    if (static_cast<int64_t>(strides.size()) != dimNum) {
-        return false;
-    }
-    for (int64_t i = 0; i < dimNum; ++i) {
-        // stride 非负且 < 2^40; size>1 的维不允许广播 stride
-        if (strides[i] < 0 || strides[i] >= (1LL << 40)) {
-            return false;
-        }
-        if (viewShape.GetDim(i) > 1 && strides[i] == 0) {
-            return false;
-        }
-    }
-    // slice / stride-slice 家族判据: 剔除 size==1 的维(stride 无意义)后, 相邻两维满足
-    // stride[i] >= shape[i+1] * stride[i+1] 且 stride[i] % stride[i+1] == 0,
-    // 即行主序可切片(允许空洞); 天然排除 transpose(非降序)与重叠 as_strided(间隔不足)。
-    int64_t prevStride = 0;
-    bool hasPrev = false;
-    for (int64_t i = 0; i < dimNum; ++i) {
-        if (viewShape.GetDim(i) == 1) {
-            continue;
-        }
-        const int64_t stride = strides[static_cast<size_t>(i)];
-        if (hasPrev && (prevStride < viewShape.GetDim(i) * stride || prevStride % stride != 0)) {
-            return false;
-        }
-        prevStride = stride;
-        hasPrev = true;
-    }
-    return true;
-}
-
 // 有dim, tensor repeats
 aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, const aclTensor* repeats, int64_t dim,
                                                          int64_t outputSize, aclTensor* out, uint64_t* workspaceSize,
@@ -690,14 +676,12 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
     int64_t selfDimNum = GetTensorDimNum(self);
     dim = WrapDim(dim, selfDimNum); // 将负数dim转为正数dim
 
-    // 非连续视图输入: 跳过 Contiguous 物化, 视图直传 SIMT kernel(tiling key 301~304)
-    bool isSupportNC = isSupportNCNonContiguousPath(self, dim, outputSize);
-    // NDDMA 直读: 满足条件时跳过 Contiguous 物化, view 直达 kernel。
+    // 非连续视图路由: NC(NDDMA 直读)/SIMT(逐元素映射) 跳过 Contiguous 物化, NONE 物化兜底。
     // 必须用 CreateView 显式声明视图: 直传原 tensor 会被框架按 storage shape 语义处理
     // (tiling 拿到的 shape 为 storage 且无 stride 元数据, 导致 NC 模板拒绝、
     //  存量模板 CheckShape 以 x=storage/y=view 语义错位而失败)。
-    const bool ncDirect = IsNcDirectReadSupported(self);
-    const bool passView = isSupportNC || ncDirect;
+    const NonContigViewRoute route = ResolveNonContigViewRoute(self);
+    const bool passView = route != NonContigViewRoute::NONE;
 
     const aclTensor* selfInput = nullptr;
     bool needCast = false;
@@ -709,7 +693,9 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
     } else {
         selfInput = InitializeTensor(self, uniqueExecutor.get());
         CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        needCast = selfInput->GetDataType() == op::DataType::DT_BOOL;
+        // RegBase 下 BOOL 由存量模板(tiling 支持集含 BOOL)/SIMT 原生处理, 不做 INT8 cast;
+        // 非 RegBase(910B 走 V2 kernel)保留 BOOL→INT8 cast
+        needCast = !Ops::NN::AclnnUtil::IsRegbase() && selfInput->GetDataType() == op::DataType::DT_BOOL;
         selfInput = CastIfNeeded(selfInput, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
         CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
@@ -855,7 +841,7 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
     auto repeatsTensor = IntToTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    bool needCast = selfInput->GetDataType() == op::DataType::DT_BOOL;
+    bool needCast = !Ops::NN::AclnnUtil::IsRegbase() && selfInput->GetDataType() == op::DataType::DT_BOOL;
     selfInput = CastIfNeeded(selfInput, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
     CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
