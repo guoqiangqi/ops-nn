@@ -28,7 +28,7 @@
   * 重置门 $r_t= \sigma(W_{ir}x_t + b_{ir} + W_{hr}h_{t-1} + b_{hr})$
   * 更新门 $z_t = \sigma(W_{iz}x_t + b_{iz} + W_{hz}h_{t-1} + b_{hz})$
   * 候选隐藏状态 $n_t = \tanh(W_{in}x_t + b_{in} + r_t \odot (W_{hn}h_{t-1} + b_{hn}))$
-  * 其中 $h_n = W_{hn}h_{t-1} + b_{hn}$ 为候选隐藏状态的中间值，对应输入张量 h_n。
+  * 其中 $h_n = W_{hn}h_{t-1} + b_{hn}$ 为候选隐藏状态的中间值，对应输入张量h_n。
   * 隐藏状态 $h_t = (1-z) \odot n_t + z_t \odot h_{t-1}$
 * 反向计算公式：
   * $\text{上游总梯度：} \quad dh_t = dy_t + dh_{next} \quad $($dy_t$为上层梯度，$dh_{next}$为t+1时刻传回的梯度)
