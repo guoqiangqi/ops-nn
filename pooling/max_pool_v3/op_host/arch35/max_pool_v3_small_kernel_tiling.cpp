@@ -40,6 +40,7 @@ static constexpr int64_t B64 = 8;
 static constexpr int64_t B32 = 4;
 static constexpr int64_t B8 = 1;
 static constexpr int64_t SINGLE_KERNEL_MAX_REG_NUM = 16;
+static constexpr int64_t GATHER_SINGLE_KERNEL_THREHOLD = 4;
 
 void MaxPoolV3SmallKernelTiling::InitializationVars()
 {
@@ -315,8 +316,15 @@ void MaxPoolV3SmallKernelTiling::DoBlockTiling()
 void MaxPoolV3SmallKernelTiling::CalcGatherMode()
 {
     int64_t max_reg_num = (dtypeSize == B64) ? SINGLE_KERNEL_MAX_REG_NUM / DIGIT_TWO : SINGLE_KERNEL_MAX_REG_NUM;
-    if (inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM] >= maxGatherScatterElm_ / DIGIT_TWO &&
-        inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM] <= max_reg_num * maxGatherScatterElm_) {
+    int64_t kernelElm = inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM];
+    bool gatherSingleKernel = kernelElm >= maxGatherScatterElm_ / DIGIT_TWO &&
+                              kernelElm <= max_reg_num * maxGatherScatterElm_;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    if (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_5162) {
+        gatherSingleKernel = kernelElm > GATHER_SINGLE_KERNEL_THREHOLD * maxGatherScatterElm_ &&
+                             kernelElm <= max_reg_num * maxGatherScatterElm_;
+    }
+    if (gatherSingleKernel) {
         gatherMode_ = GATHER_SINGLE_KERNEL;
     } else if (inputData.outShape[H_DIM] * inputData.outShape[W_DIM] <= maxGatherScatterElm_) {
         gatherMode_ = GATHER_MULTI_BATCH;
