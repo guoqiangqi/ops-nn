@@ -35,6 +35,10 @@ namespace NsFastGeluV2 {
 
 using namespace AscendC;
 
+// IEEE special values as floating-point constants (value-level, no bit patterns)
+static constexpr float POS_INF = __builtin_inff();
+static constexpr float QUIET_NAN = __builtin_nanf("");
+
 // Helper trait: compute type is float for half/bfloat16 (promote to FP32), T otherwise
 template <typename T>
 struct ComputeType {
@@ -73,6 +77,14 @@ private:
     TBuf<TPosition::VECCALC> tmpBuf1;
     TBuf<TPosition::VECCALC> tmpBuf2;
     TBuf<TPosition::VECCALC> tmpBuf3;
+    // Sign-channel buffers: 3 uint8 compare masks (1 byte per element) plus
+    // 3 fp32 constant tensors (+1.0 / -1.0 / NaN), prefilled once in Init.
+    TBuf<TPosition::VECCALC> maskBufZero;
+    TBuf<TPosition::VECCALC> maskBufInf;
+    TBuf<TPosition::VECCALC> maskBufPos;
+    TBuf<TPosition::VECCALC> sgnBufOne;
+    TBuf<TPosition::VECCALC> sgnBufNegOne;
+    TBuf<TPosition::VECCALC> sgnBufNan;
     // Additional buffers for FP16->FP32 cast (input cast and output cast)
     TBuf<TPosition::VECCALC> castInBuf;
     TBuf<TPosition::VECCALC> castOutBuf;
@@ -100,6 +112,17 @@ __aicore__ inline void FastGeluV2<T, BUFFER_MODE>::Init(GM_ADDR x, GM_ADDR y, co
     pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(CT));
     pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(CT));
     pipe.InitBuffer(tmpBuf3, ubLength_ * sizeof(CT));
+    // Sign-channel buffers; mirrors the per-element budget in the host tiling.
+    pipe.InitBuffer(maskBufZero, ubLength_);
+    pipe.InitBuffer(maskBufInf, ubLength_);
+    pipe.InitBuffer(maskBufPos, ubLength_);
+    pipe.InitBuffer(sgnBufOne, ubLength_ * sizeof(CT));
+    pipe.InitBuffer(sgnBufNegOne, ubLength_ * sizeof(CT));
+    pipe.InitBuffer(sgnBufNan, ubLength_ * sizeof(CT));
+    // Prefill the select-source constants once; every tile reuses them.
+    AscendC::Duplicate(sgnBufOne.Get<CT>(), (CT)1.0, ubLength_);
+    AscendC::Duplicate(sgnBufNegOne.Get<CT>(), (CT)-1.0, ubLength_);
+    AscendC::Duplicate(sgnBufNan.Get<CT>(), (CT)QUIET_NAN, ubLength_);
     if constexpr (NEED_CAST) {
         // Cast buffers: castInBuf holds FP32 input, castOutBuf holds FP32 output before cast back
         pipe.InitBuffer(castInBuf, ubLength_ * sizeof(CT));
@@ -166,12 +189,31 @@ __aicore__ inline void FastGeluV2<T, BUFFER_MODE>::Compute(int64_t currentNum)
     // Step 2a: abs_xeps = |x_eps|
     AscendC::Abs(tmp2, tmp1, currentNum);
 
-    // Step 2b: sgn_x = x_eps / abs_xeps
-    AscendC::Div(tmp1, tmp1, tmp2, currentNum);
-
-    // Step 2c: clamp sgn to [-1, 1] to handle inf/inf -> NaN
-    AscendC::Mins(tmp1, tmp1, (CT)1.0, currentNum);
-    AscendC::Maxs(tmp1, tmp1, (CT)(-1.0), currentNum);
+    // Step 2b: sgn_x = x_eps > 0 ? 1.0 : -1.0; x_eps in {+/-0, +/-inf, NaN} -> NaN.
+    // Value-level equivalent of x_eps/|x_eps| clamped to [-1, 1] (the Compare/Select
+    // paradigm, same shape as the official CopySignF): +/-0 and +/-inf map to NaN
+    // like 0/0 and inf/inf; a NaN input keeps the output NaN through the final
+    // x * bracket multiply, so it needs no explicit mask here. The special-value
+    // union is written as two chained NaN overrides because no element-wise
+    // boolean-merge API supports uint8 masks on this architecture.
+    // arch35 Compare/Select count mode requires count*sizeof(T) to be a multiple
+    // of 256 bytes, so these calls always run the full ubLength_ tile (the host
+    // tiling keeps ubFactor a multiple of 64 elements = 256B for fp32). Lanes
+    // past currentNum hold stale CopyIn data: comparing/selecting them is always
+    // legal and their results are never copied out (CopyOut moves currentNum).
+    uint32_t tileLength = static_cast<uint32_t>(ubLength_);
+    AscendC::LocalTensor<uint8_t> maskZero = maskBufZero.Get<uint8_t>();
+    AscendC::LocalTensor<uint8_t> maskInf = maskBufInf.Get<uint8_t>();
+    AscendC::LocalTensor<uint8_t> maskPos = maskBufPos.Get<uint8_t>();
+    AscendC::Compares(maskInf, tmp2, (CT)POS_INF, CMPMODE::EQ, tileLength); // |x_eps| == +inf
+    AscendC::Compares(maskZero, tmp2, (CT)0.0, CMPMODE::EQ, tileLength);    // |x_eps| == 0
+    AscendC::Compares(maskPos, tmp1, (CT)0.0, CMPMODE::GT, tileLength);     // x_eps > 0
+    AscendC::Select(tmp1, maskPos, sgnBufOne.Get<CT>(), sgnBufNegOne.Get<CT>(),
+                   SELMODE::VSEL_TENSOR_TENSOR_MODE, tileLength); // sgn = +/-1.0
+    AscendC::Select(tmp3, maskInf, sgnBufNan.Get<CT>(), tmp1,
+                   SELMODE::VSEL_TENSOR_TENSOR_MODE, tileLength); // +/-inf -> NaN
+    AscendC::Select(tmp1, maskZero, sgnBufNan.Get<CT>(), tmp3,
+                   SELMODE::VSEL_TENSOR_TENSOR_MODE, tileLength); // +/-0 -> NaN
 
     // Step 3: abs_x = |x|
     AscendC::Abs(tmp2, xCompute, currentNum);
@@ -204,7 +246,8 @@ __aicore__ inline void FastGeluV2<T, BUFFER_MODE>::Compute(int64_t currentNum)
     if constexpr (NEED_CAST) {
         AscendC::LocalTensor<CT> resultFloat = castOutBuf.Get<CT>();
         AscendC::Mul(resultFloat, xCompute, tmp3, currentNum);
-        AscendC::Cast(yLocal, resultFloat, AscendC::RoundMode::CAST_ROUND, currentNum);
+        // CAST_RINT: round-to-nearest-even, matches torch/numpy .to(float16)
+        AscendC::Cast(yLocal, resultFloat, AscendC::RoundMode::CAST_RINT, currentNum);
     } else {
         AscendC::Mul(yLocal, xCompute, tmp3, currentNum);
     }
