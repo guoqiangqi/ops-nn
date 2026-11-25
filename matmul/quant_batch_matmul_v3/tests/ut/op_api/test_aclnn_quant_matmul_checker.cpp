@@ -175,6 +175,45 @@ TEST(QuantMatmulCheckerScaleNz, RejectsWrongPaddingOffsetAndNonContiguousScaleVi
     EXPECT_EQ(CheckScaleNzMetadata({16, 2, 16, 2}, {768, 3, 1}, 0), ACLNN_ERR_PARAM_INVALID);
 }
 
+// Issue #9622: x2为FRACTAL_NZ且输入为FP8/FP4时，x2Scale为空进入dtype校验失败分支，
+// 报错日志需对x2Scale_判空输出"null"，校验函数平稳返回参数非法错误码，
+// 修复前该分支直接解引用空的x2Scale_导致SIGSEGV。
+TEST(QuantMatmulCheckerScaleNz, NullX2ScaleInFp8NzDtypeBranchReturnsCleanError)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto x1 = ::TensorDesc({16, 128}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND).ToAclType();
+    auto x2 = ::TensorDesc({128, 256}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_FRACTAL_NZ, {}, 0, {8, 8, 16, 32}).ToAclType();
+    // x1Scale非空且为FLOAT、x2Scale为空：命中CheckWeightNzDtype4Fp8E4M3的报错分支
+    auto x1Scale = ::TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
+    auto out = ::TensorDesc({16, 256}, ACL_BF16, ACL_FORMAT_ND).ToAclType();
+    const int64_t groupSize = 0;
+    const int64_t interfaceType = 5;
+    const TupleQuant quant{x1Scale.get(), nullptr, nullptr,   nullptr,      nullptr,
+                           nullptr,       nullptr, groupSize, interfaceType};
+    const TupleInput inputs{x1.get(), x2.get()};
+    op::QuantMatmulCheckerForUT checker(inputs, quant, {false, false}, out.get(), true,
+                                        "QuantMatmulCheckerNullX2Scale");
+    checker.Init();
+    EXPECT_EQ(checker.CheckParams(), ACLNN_ERR_PARAM_INVALID);
+}
+
+// 同族场景：FP4(FLOAT4_E2M1) NZ权重且x1Scale/x2Scale均为空，命中CheckWeightNzDtype4Fp4报错分支。
+TEST(QuantMatmulCheckerScaleNz, NullX2ScaleInFp4NzDtypeBranchReturnsCleanError)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto x1 = ::TensorDesc({16, 128}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND).ToAclType();
+    auto x2 = ::TensorDesc({128, 256}, ACL_FLOAT4_E2M1, ACL_FORMAT_FRACTAL_NZ, {}, 0, {8, 8, 16, 32}).ToAclType();
+    auto out = ::TensorDesc({16, 256}, ACL_BF16, ACL_FORMAT_ND).ToAclType();
+    const int64_t groupSize = 0;
+    const int64_t interfaceType = 5;
+    const TupleQuant quant{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, groupSize, interfaceType};
+    const TupleInput inputs{x1.get(), x2.get()};
+    op::QuantMatmulCheckerForUT checker(inputs, quant, {false, false}, out.get(), true,
+                                        "QuantMatmulCheckerNullX2ScaleFp4");
+    checker.Init();
+    EXPECT_EQ(checker.CheckParams(), ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_P(QuantMatmulCheckerTest, ValidatesMetadataAndGroupInference)
 {
     const auto& param = GetParam();
