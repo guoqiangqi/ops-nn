@@ -99,8 +99,8 @@ compile_cache = getattr(aot, "compile_cache", lru_cache(maxsize=1))
 @jit
 def _cast_vector_row(dst, src, row):
     cols = dst.shape[1]
-    src_stride = src.physical_stride[0]
-    dst_stride = dst.physical_stride[0]
+    src_stride = src.physical_layout.stride[0]
+    dst_stride = dst.physical_layout.stride[0]
     for col in range(0, cols, 64):
         mask, _ = reg_ops.update_mask(cols - col, elem_bits=32)
         if const_expr(src.dtype == dtypes.float32):
@@ -118,8 +118,8 @@ def _cast_vector_row(dst, src, row):
 def cast_tile(dst, src):
     """Convert a 2D tile while preserving physical row strides."""
     rows, cols = dst.shape
-    src_stride = src.physical_stride[0]
-    dst_stride = dst.physical_stride[0]
+    src_stride = src.physical_layout.stride[0]
+    dst_stride = dst.physical_layout.stride[0]
     with vf(mode="simd"):
         for row in range(rows):
             if const_expr(isinstance(cols, int) and cols == 1):
@@ -134,8 +134,8 @@ def cast_tile(dst, src):
 @jit
 def nd2nz_tile(dst, src, elem_bits: int = 16):
     rows, cols = src.shape
-    src_stride = src.physical_stride[0]
-    dst_stride = dst.physical_stride[0]
+    src_stride = src.physical_layout.stride[0]
+    dst_stride = dst.physical_layout.stride[0]
     n0 = 256 // elem_bits
     block_stride = dst_stride * elem_bits // 256
     with vf(mode="simd"):
@@ -1029,8 +1029,8 @@ class StageOneMatmul:
 
     def _load_beta_to_l0b(self, beta_channel):
         beta_read = beta_channel
-        l0b_slot = self.l0b_db.next_write(bare=True)
-        l0b_beta = l0b_slot.view(make_layout((beta_read.shape[1], beta_read.shape[0])), dtype=beta_read.dtype, data_format="nz")
+        l0b_slot = self.l0b_db.next_write()
+        l0b_beta = reinterpret(l0b_slot, layout=make_layout((beta_read.shape[1], beta_read.shape[0])), dtype=beta_read.dtype, data_format="nz")
         mem_copy(l0b_beta, beta_read.permute(1, 0))
         self.l0b_db.next_read()
         return l0b_beta
@@ -1100,7 +1100,7 @@ class StageOneVector:
 
     def store_shared_score_operand16(self, value, tile, row, mask):
         vstore_strided(self.ub_shared_score_nz, (tile * NEUMANN_BLOCK_SIZE + row) * 16, value, mask,
-                       block_stride=self.ub_shared_score_nz.physical_stride[0] // 16)
+                       block_stride=self.ub_shared_score_nz.physical_layout.stride[0] // 16)
 
     @jit
     def pack_shared_score_panel(self, q, k, gate, panel_idx: int):
@@ -2238,7 +2238,7 @@ class StageTwoVector:
     @jit
     def promote_chunk_operand_to_nz(self, source):
         destination = self.operand_nz_ub
-        dst_stride = destination.physical_stride[0]
+        dst_stride = destination.physical_layout.stride[0]
         with vf(mode="simd"):
             mask, _ = update_mask(VL, elem_bits=32)
             for row in dsl_range(0, HALF_CHUNK_SIZE, 1, unroll=4):

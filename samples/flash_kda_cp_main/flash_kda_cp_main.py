@@ -67,8 +67,8 @@ os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 def cast_tile(dst, src):
     """Convert a 2D f32/f16/bf16 tile while preserving physical row strides."""
     rows, cols = dst.shape
-    src_stride = src.physical_stride[0]
-    dst_stride = dst.physical_stride[0]
+    src_stride = src.physical_layout.stride[0]
+    dst_stride = dst.physical_layout.stride[0]
     with vf(mode="simd"):
         for row in range(rows):
             if const_expr(isinstance(cols, int) and cols == 1):
@@ -97,8 +97,8 @@ def cast_tile(dst, src):
 def nd2nz_tile(dst, src, elem_bits: int = 16):
     """Move a row-major tile into the NZ layout with raw vector stores."""
     rows, cols = src.shape
-    src_stride = src.physical_stride[0]
-    dst_stride = dst.physical_stride[0]
+    src_stride = src.physical_layout.stride[0]
+    dst_stride = dst.physical_layout.stride[0]
     n0 = 256 // elem_bits
     block_stride = dst_stride * elem_bits // 256
     with vf(mode="simd"):
@@ -116,6 +116,11 @@ SUPPORTED_HEAD_DIM = 128
 LOW_DTYPE = torch.bfloat16
 HIGH_DTYPE = torch.float32
 D_HALF = SUPPORTED_HEAD_DIM // 2
+_LONG_RECURRENCE_CHUNKS = 64
+
+
+def _cube_delta_enabled(dv_base: int, prefetch_wq: bool) -> bool:
+    return dv_base == 16 or dv_base == 64 or (dv_base == 32 and not prefetch_wq)
 
 # Ascend 9.x raw cache-control encodings used by the shared CP copy schedule.
 _L2_CACHE_LAST_USE = 1
@@ -165,11 +170,12 @@ def _chunk_matrix_tile(gm_tensor, batch_idx, head_idx, chunk_idx):
 
 @dataclasses.dataclass
 class _CPExecutionEntry:
+    identity: torch.Tensor
     launch_lock: threading.Lock = dataclasses.field(default_factory=threading.Lock)
 
 
 class _CPExecutionCache:
-    """Keep one launch lock per NPU stream and launch grid."""
+    """Keep identity storage and a launch lock per NPU stream and launch grid."""
 
     def __init__(self, max_entries: int = 16):
         self._max_entries = max_entries
@@ -191,7 +197,7 @@ class _CPExecutionCache:
         with self._lock:
             cached = self._entries.pop(key, None)
             if cached is None:
-                cached = _CPExecutionEntry()
+                cached = _CPExecutionEntry(identity=torch.eye(CHUNK_SIZE, dtype=torch.bfloat16, device=ref.device))
             self._entries[key] = cached
             while len(self._entries) > self._max_entries:
                 self._entries.popitem(last=False)
@@ -216,6 +222,8 @@ class Matmul:
     def __init__(self, *, dv_base: int, shared=None):
         self.dv_base = dv_base
         if shared is not None:
+            self.l1_identity = shared.l1_identity
+            self.l0a_identity = shared.l0a_identity
             self.l0a_chunk = shared.l0a_chunk
             self.l0a_kr_t = reinterpret(shared.l0a_kr_t, layout=make_layout((CHUNK_SIZE, dv_base)), data_format="zn")
             self.l0a_mqk = shared.l0a_mqk
@@ -235,6 +243,26 @@ class Matmul:
         self.l0c_u = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, dv_base)), depth=1).next_write()
         self.l0c_o = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((CHUNK_SIZE, dv_base)), depth=1).next_write()
         self.l0c_state = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((dv_base, SUPPORTED_HEAD_DIM)), depth=1).next_write()
+        self.l1_identity = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)))
+        self.l0a_identity = Buffer(MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)))
+
+    def initialize_identity(self, identity):
+        mem_copy(self.l1_identity, identity)
+        mem_copy(self.l0a_identity, self.l1_identity)
+
+    @jit
+    def load_raw_u(self, channel, gm_tile, position, valid_rows):
+        slot = reinterpret(channel.next_write(), layout=make_layout((CHUNK_SIZE, self.dv_base)), data_format="nz")
+        if valid_rows < CHUNK_SIZE:
+            cube_fill_l1_zero(slot, repeat=CHUNK_SIZE * self.dv_base // 16)
+            cube_sync_pipe(PIPE.MTE2)
+        source = tile_slice(gm_tile, (CHUNK_SIZE, self.dv_base), (0, position.dv_index))
+        mem_copy(_valid_rows_view(slot, valid_rows, self.dv_base), _valid_rows_view(source, valid_rows, self.dv_base))
+
+    def produce_delta_l1(self, delta):
+        matmul(self.l0c_u, self.l0a_identity, self.l0b_u, init=False)
+        destination = reinterpret(delta.next_write(), layout=make_layout((CHUNK_SIZE, self.dv_base)), data_format="nz")
+        mem_copy(destination, self.l0c_u)
 
     def load_q_decayed(self, q_decayed_l1, gm_tile, valid_rows):
         self._load_padded_chunk(q_decayed_l1, gm_tile, valid_rows)
@@ -246,12 +274,15 @@ class Matmul:
         mem_copy(self.l0a_chunk.next_write(), w_l1.next_read())
         mem_copy(self.l0a_chunk.next_write(), q_decayed_l1.next_read())
 
-    def compute_wq_state(self, w_l1, q_l1, prefetch_wq):
+    def compute_wq_state(self, w_l1, q_l1, prefetch_wq, raw_u):
         if const_expr(not prefetch_wq):
             self.prefetch_wq_operands(w_l1, q_l1)
         w_operand = self.l0a_chunk.next_read()
         q_operand = self.l0a_chunk.next_read()
         matmul(self.l0c_u, w_operand, self.l0b_state, init=True)
+        if const_expr(_cube_delta_enabled(self.dv_base, prefetch_wq)):
+            source = reinterpret(raw_u.next_read(), layout=make_layout((CHUNK_SIZE, self.dv_base)), data_format="nz")
+            mem_copy(self.l0b_u, source)
         matmul(self.l0c_o, q_operand, self.l0b_state, init=True)
 
     def load_k_restored_operand(self, k_restored_l1):
@@ -343,7 +374,7 @@ class Vector:
 
     def write_state_l1_snapshot(self, state_l1, subblock_idx):
         """Publish the accumulated state for the next Cube step."""
-        self._produce_state_l1(state_l1, subblock_idx)
+        self._produce_state_l1(state_l1, subblock_idx, prepared=True)
 
     @jit
     def scale_and_add_delta(self, tmp_delta, gamma_ub):
@@ -352,8 +383,10 @@ class Vector:
         ub_gamma = gamma_read
         ub_state = self.ub_state_fp32
         delta = tmp_delta
+        snapshot_stride = self.state_nz.physical_layout.stride[0]
         with vf(mode="simd"):
             mask, _ = update_mask(VL, elem_bits=32)
+            packed_mask, _ = update_mask(VL, elem_bits=16)
             gamma_vec = vload(ub_gamma, 0)
             for base in dsl_range(0, self.dv_base * self.half_dk, VL, unroll=4):
                 state_v = vload(ub_state, base)
@@ -361,6 +394,12 @@ class Vector:
                 state_scaled = vmul(state_v, gamma_vec, mask=mask)
                 state_next = vadd(state_scaled, delta_v, mask=mask)
                 vstore(ub_state, base, state_next, mask)
+                snapshot = vcast(state_next, dtypes.bfloat16, mask=mask)
+                words = reg_ops.vreinterpret_lanes(snapshot, dtypes.uint32)
+                packed = reg_ops.vpack(words, dtypes.uint16)
+                value = reg_ops.vreinterpret(packed, dtypes.bfloat16)
+                reg_ops.vstore_strided(self.state_nz, base // self.half_dk * 16, value, packed_mask,
+                                      block_stride=snapshot_stride // 16, repeat_stride=0)
 
     @jit
     def issue_u_rows(self, gm_u_tile, position, valid_rows):
@@ -466,13 +505,12 @@ class Vector:
         out_read = self.state_out
         mem_copy(gm_state_rows, out_read)
 
-    def _produce_state_l1(self, state_l1, subblock_idx):
+    def _produce_state_l1(self, state_l1, subblock_idx, prepared=False):
         ub_state = self.ub_state_fp32
         nd_slot = self.state_nd
-        cast_tile(nd_slot, ub_state)
-        nd_read = self.state_nd
-        nz_slot = self.state_nz
-        nd2nz_tile(nz_slot, nd_read)
+        if const_expr(not prepared):
+            cast_tile(nd_slot, ub_state)
+            nd2nz_tile(self.state_nz, nd_slot)
         nz_read = self.state_nz
         slot = reinterpret(state_l1.next_write(), layout=make_layout((self.dv_base, SUPPORTED_HEAD_DIM)), data_format="nz")
         state_l1_rows = tile_slice(slot, (self.dv_base, self.half_dk), (0, subblock_idx))
@@ -532,6 +570,8 @@ class _Resources:
             self.mqk_l1 = shared.mqk_l1
             self.state_l1 = shared.state_l1
             self.u_l1 = shared.u_l1
+            self.cube_u_l1 = shared.cube_u_l1
+            self.raw_u_l1 = shared.raw_u_l1
             self.gamma_ub = shared.gamma_ub
             self.matmul = Matmul(dv_base=dv_base, shared=shared.matmul)
             self.tmp_delta = reinterpret(shared.tmp_delta, layout=make_layout((dv_base, D_HALF)))
@@ -544,6 +584,8 @@ class _Resources:
         self.mqk_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=2)
         self.state_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((dv_base, SUPPORTED_HEAD_DIM)), depth=2, data_format='nz')
         self.u_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
+        self.cube_u_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
+        self.raw_u_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
         self.matmul = Matmul(dv_base=dv_base)
         self.gamma_ub = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((1, D_HALF)), depth=2)
         self.tmp_delta = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((dv_base, D_HALF)), depth=1).next_write()
@@ -591,7 +633,10 @@ def _initialize_recurrence(tensors, work, resources, position, prefetch_wq):
         )
         resources.vector.load_initial_state_and_write_l1(first_state_rows, resources.state_l1, position.subblock)
     resources.vector.load_gamma_row(resources.gamma_ub, first_decay_row, position.subblock)
-    resources.vector.issue_u_rows(first_u_tile_full, position, first_valid_rows)
+    if const_expr(_cube_delta_enabled(resources.matmul.dv_base, prefetch_wq)):
+        resources.matmul.load_raw_u(resources.raw_u_l1, first_u_tile_full, position, first_valid_rows)
+    else:
+        resources.vector.issue_u_rows(first_u_tile_full, position, first_valid_rows)
 
 
 @jit
@@ -607,7 +652,7 @@ def _run_chunks(tensors, work, resources, position, prefetch_wq):
             next_valid_rows = work.seq_len - (k + 1) * CHUNK_SIZE
         o_chunk = _o_head_chunk_tile(tensors.sequence.output, position, k, resources.matmul.dv_base, valid_rows)
         resources.matmul.load_state(resources.state_l1)
-        resources.matmul.compute_wq_state(resources.w_l1, resources.q_l1, prefetch_wq)
+        resources.matmul.compute_wq_state(resources.w_l1, resources.q_l1, prefetch_wq, resources.raw_u_l1)
         resources.matmul.load_k_restored_operand(resources.k_restored_l1)
         resources.matmul.load_mqk_operand(resources.mqk_l1)
         if chunk_id + 1 < work.group_count:
@@ -621,12 +666,17 @@ def _run_chunks(tensors, work, resources, position, prefetch_wq):
             next_u_tile_full = _sequence_head_chunk_tile(
                 tensors.sequence.u, position.storage_batch, position.head, k + 1
             )
-            resources.vector.issue_u_rows(next_u_tile_full, position, next_valid_rows)
-        resources.matmul.store_u_delta(resources.tmp_u_delta)
-
-        resources.vector.finish_u_delta_to_l1(resources.u_l1, resources.tmp_u_delta, position, valid_rows)
-
-        u_slot = resources.u_l1.next_read()
+            if const_expr(_cube_delta_enabled(resources.matmul.dv_base, prefetch_wq)):
+                resources.matmul.load_raw_u(resources.raw_u_l1, next_u_tile_full, position, next_valid_rows)
+            else:
+                resources.vector.issue_u_rows(next_u_tile_full, position, next_valid_rows)
+        if const_expr(_cube_delta_enabled(resources.matmul.dv_base, prefetch_wq)):
+            resources.matmul.produce_delta_l1(resources.cube_u_l1)
+            u_slot = resources.cube_u_l1.next_read()
+        else:
+            resources.matmul.store_u_delta(resources.tmp_u_delta)
+            resources.vector.finish_u_delta_to_l1(resources.u_l1, resources.tmp_u_delta, position, valid_rows)
+            u_slot = resources.u_l1.next_read()
         resources.matmul.update_state(u_slot)
         resources.matmul.store_state_delta(resources.tmp_delta)
 
@@ -662,9 +712,9 @@ def _run_flash_kda_cp_body(tensors, work, partition, shared_resources):
         for item in range(partition.item_start, partition.item_end):
             head_id, dv_idx = idx2crd(item, [partition.head_count, num_dv_base])
             position = _ChunkPosition(0, work.logical_batch, head_id, dv_idx, subblock_idx,
-                                      tensors.sequence.u.physical_stride[2] == SUPPORTED_HEAD_DIM)
+                                      tensors.sequence.u.physical_layout.stride[2] == SUPPORTED_HEAD_DIM)
             # Amortize the lookahead setup across a long continuous recurrence.
-            if work.group_count >= 64:
+            if work.group_count >= _LONG_RECURRENCE_CHUNKS:
                 _initialize_recurrence(tensors, work, resources, position, True)
                 _run_chunks(tensors, work, resources, position, True)
             else:
@@ -773,8 +823,7 @@ def _run_flash_kda_cp_round(tensors, schedule, dv_base, shared_resources):
 
 
 @jit
-def _run_flash_kda_cp_dynamic(tensors, schedule, dv_splits_num):
-    shared_resources = _Resources(SUPPORTED_HEAD_DIM)
+def _run_flash_kda_cp_dynamic(tensors, schedule, dv_splits_num, shared_resources):
     if dv_splits_num == 1:
         _rewind_split_branch()
         _run_flash_kda_cp_round(tensors, schedule, 128, shared_resources)
@@ -864,6 +913,21 @@ def _extend_main_round(gm_metadata, schedule, round_idx, round_num, block_idx):
     return next_round, tail_start_base, tail_num_base
 
 
+@jit
+def _round_needs_identity(gm_metadata, schedule, dv_splits_num):
+    needed = 0
+    if dv_splits_num == 2 or dv_splits_num == 8:
+        needed = 1
+    elif dv_splits_num == 4:
+        for batch in range(schedule.active_batch_num):
+            start = gm_metadata[schedule.chunk_start_base + batch]
+            end = (gm_metadata[schedule.tail_chunk_start_base + batch]
+                   + gm_metadata[schedule.tail_chunk_num_base + batch])
+            if end - start < _LONG_RECURRENCE_CHUNKS:
+                needed = 1
+    return needed
+
+
 @kernel(
     profile=cannbotdsl.ProfileSpec(
         name="flash_kda_cp_main",
@@ -891,6 +955,7 @@ class FlashKdaCpKernel:
         gm_state_in: Tensor,
         gm_state_out: Tensor,
         gm_metadata: Tensor,
+        gm_identity: Tensor,
         bn_total: int,
         seq_len: int,
     ):
@@ -910,6 +975,8 @@ class FlashKdaCpKernel:
             and metadata_core_num == block_num
             and metadata_batch * metadata_value_heads == bn_total
         ):
+            shared_resources = _Resources(SUPPORTED_HEAD_DIM)
+            identity_ready = 0
             round_num = gm_metadata[HEADER_ROUND_COUNT]
             next_round = 0
             for round_idx in range(0, round_num):
@@ -923,7 +990,12 @@ class FlashKdaCpKernel:
                     schedule = dataclasses.replace(
                         schedule, tail_chunk_start_base=tail_start_base, tail_chunk_num_base=tail_num_base,
                     )
-                    _run_flash_kda_cp_dynamic(tensors, schedule, dv_splits_num)
+                    if identity_ready == 0:
+                        if _round_needs_identity(gm_metadata, schedule, dv_splits_num) != 0:
+                            shared_resources.matmul.initialize_identity(gm_identity)
+                            cube_sync_all()
+                            identity_ready = 1
+                    _run_flash_kda_cp_dynamic(tensors, schedule, dv_splits_num, shared_resources)
                     if next_round < round_num:
                         _round_boundary_reset(ROUND_BOUNDARY_FLAG_ID)
 
@@ -951,12 +1023,13 @@ class FlashKDACP:
         state_in: Tensor,
         state_out: Tensor,
         metadata: Tensor,
+        identity: Tensor,
         batch_head_count: int,
         seq_len: int,
         core_num: int,
     ):
         op = FlashKdaCpKernel(self.head_dim)
-        op[core_num](kg, decay, qg, w, u, mqk, output, state_in, state_out, metadata, batch_head_count, seq_len)
+        op[core_num](kg, decay, qg, w, u, mqk, output, state_in, state_out, metadata, identity, batch_head_count, seq_len)
 
 
 def _device_block_num(ref: Optional[torch.Tensor] = None) -> int:
@@ -1039,6 +1112,7 @@ def _compile_cp_main_kernel():
         state_spec,
         state_spec,
         metadata_spec,
+        fake((CHUNK_SIZE, CHUNK_SIZE), dtypes.bfloat16),
         dtypes.int64,
         dtypes.int64,
         dtypes.int64,
@@ -1272,6 +1346,7 @@ def flash_kda_cp_main(
             local_initial_state,
             final_state,
             metadata,
+            execution.identity,
             shape.batch * shape.heads,
             shape.seq_len,
             block_num,

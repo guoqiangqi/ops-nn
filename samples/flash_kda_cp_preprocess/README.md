@@ -202,13 +202,13 @@ python -m pytest -q test/flash_kda_cp_preprocess/test_flash_kda_cp_preprocess.py
 
 ## 性能
 
-测量环境：Ascend 950 PR、CANN 9.2.0，32 AIC / 64 AIV。
-下表为独立 kernel 的 Task Duration，单位为 μs；四轮交错对照，每组预热 3 次、采样 8 次，取组中位数的中位数。
-每次预热和采样前完成 1 GiB 软件 L2 驱逐并同步；驱逐、metadata、Host 和外部 prefix scan 不计入耗时。
+测量环境：Ascend 950、CANN 9.2.0，32 AIC / 64 AIV。
+下表为独立 kernel 的 Task Duration 平均值，单位为 μs；预热 2 次，四组 ABBA 交错对照，每个版本采样 16 次。
+每次校验、预热和采样下发前完成 1 GiB 软件 L2 驱逐并同步；驱逐、metadata、Host 和外部 prefix scan 不计入耗时。
 
 | 布局 | B | S | Nv=Nqk | D | 耗时（μs） |
 |:---|--:|--:|--:|--:|--:|
-| BSND | 1 | 16384 | 6 | 128 | 1042.894 |
-| BSND | 1 | 16384 | 12 | 128 | 1967.678 |
-| BSND | 1 | 1024 | 96 | 128 | 1008.822 |
-| BNSD | 1 | 577 | 5 | 128 | 62.447 |
+| BSND | 1 | 16384 | 6 | 128 | 1008.397 |
+| BSND | 1 | 16384 | 12 | 128 | 1937.697 |
+| BSND | 1 | 1024 | 96 | 128 | 972.249 |
+| BNSD | 1 | 577 | 5 | 128 | 61.705 |
