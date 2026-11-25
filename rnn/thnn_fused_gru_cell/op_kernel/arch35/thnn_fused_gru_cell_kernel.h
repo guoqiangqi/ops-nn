@@ -133,7 +133,7 @@ class ThnnFusedGruCellKernel {
     AscendC::GlobalTensor<T> gmOut_[MAX_OUTPUT_SLOTS]; // 2 槽：hy / storage
     TBufT buf_[PHYS_NODES];                            // 3 fp32 工作缓冲（tileElems × sizeof(float) each）
     TBufT tBuf_; // T cast 缓冲（bf16/fp16 载入/转存，tileElems × sizeof(T)；fp32 不分配）
-    AscendC::MultiCopyParams<T, ND> nddmaParams_[MAX_INPUT_SLOTS]; // NDDMA 静态参数（Init 预计算）
+    AscendC::MultiCopyParams<T, ND> nddmaParams_[MAX_INPUT_SLOTS]{}; // NDDMA 静态参数（Init 预计算；值初始化兜底未显式赋值字段）
     int64_t nddmaOuterIters_[MAX_INPUT_SLOTS]; // >5 维逐段搬运迭代数（RANK=4 恒 1，模板形状保留）
     int64_t nddmaDims_;
 
