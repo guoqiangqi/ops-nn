@@ -25,12 +25,16 @@ struct MaxPool3DCompileInfo {
     uint64_t ubSize = 0;
 };
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     size_t dataSize = 0;
     uint32_t blockDim = 0;
     size_t workspaceSize = 0;
 };
+} // namespace
 
 void SetPlatformResources(fe::PlatFormInfos* platformInfo, std::map<std::string, std::string>& socInfos,
                           std::map<std::string, std::string>& aicoreSpec,

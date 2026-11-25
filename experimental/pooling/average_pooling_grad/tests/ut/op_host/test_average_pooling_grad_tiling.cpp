@@ -33,9 +33,11 @@ namespace {
 constexpr uint64_t TILING_KEY_TILED = 1U;
 constexpr uint64_t TILING_KEY_NO_OVERLAP = 2U;
 
-struct AveragePoolingGradCompileInfo {
-};
+struct AveragePoolingGradCompileInfo {};
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingCaseParam {
     ge::DataType dtype = ge::DT_FLOAT;
     std::array<int64_t, 4> origInputShape = {2, 1, 4, 6};
@@ -56,6 +58,7 @@ struct TilingCaseParam {
     uint32_t expectTotalElements = 48;
     uint32_t expectTileTaskNum = 2;
 };
+} // namespace
 
 static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 {
@@ -71,7 +74,7 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 }
 
 static gert::TilingContextPara BuildTilingContext(const TilingCaseParam& param,
-    AveragePoolingGradCompileInfo& compileInfo)
+                                                  AveragePoolingGradCompileInfo& compileInfo)
 {
     const std::vector<int64_t> origInputShapeTensorShape = {4};
     auto origInputStorageShape = MakeStorageShape(origInputShapeTensorShape);
@@ -81,7 +84,7 @@ static gert::TilingContextPara BuildTilingContext(const TilingCaseParam& param,
         "AveragePoolingGrad",
         {
             {origInputStorageShape, ge::DT_INT64, ge::FORMAT_ND, true,
-                const_cast<int64_t*>(param.origInputShape.data())},
+             const_cast<int64_t*>(param.origInputShape.data())},
             {gradOutputStorageShape, param.dtype, ge::FORMAT_ND},
         },
         {
@@ -100,10 +103,7 @@ static gert::TilingContextPara BuildTilingContext(const TilingCaseParam& param,
             {"count_include_pad", Ops::NN::AnyValue::CreateFrom<bool>(param.countIncludePad)},
             {"divisor_override", Ops::NN::AnyValue::CreateFrom<int64_t>(param.divisorOverride)},
         },
-        &compileInfo,
-        64,
-        262144,
-        4096);
+        &compileInfo, 64, 262144, 4096);
 }
 
 static void RunSuccessCase(const TilingCaseParam& param)
@@ -138,21 +138,12 @@ static void RunSuccessCase(const TilingCaseParam& param)
 
 class AveragePoolingGradTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "AveragePoolingGradTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "AveragePoolingGradTiling SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "AveragePoolingGradTiling TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "AveragePoolingGradTiling TearDown" << std::endl; }
 };
 
-TEST_F(AveragePoolingGradTiling, average_pooling_grad_float32_no_overlap_success)
-{
-    RunSuccessCase({});
-}
+TEST_F(AveragePoolingGradTiling, average_pooling_grad_float32_no_overlap_success) { RunSuccessCase({}); }
 
 TEST_F(AveragePoolingGradTiling, average_pooling_grad_float16_no_overlap_success)
 {

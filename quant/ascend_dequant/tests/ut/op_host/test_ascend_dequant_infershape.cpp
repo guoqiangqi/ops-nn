@@ -41,6 +41,9 @@ protected:
     static void TearDownTestCase() { std::cout << "AscendDequantInfershapeTest TearDown" << std::endl; }
 };
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct InferCase {
     std::vector<int64_t> xShape;
     std::vector<int64_t> scaleShape;
@@ -54,6 +57,7 @@ struct InferCase {
     ge::Format yFormat = ge::FORMAT_ND;
     ge::Format scaleFormat = ge::FORMAT_ND;
 };
+} // namespace
 
 ge::graphStatus RunInferShape(const InferCase& c, std::vector<int64_t>& outShape)
 {

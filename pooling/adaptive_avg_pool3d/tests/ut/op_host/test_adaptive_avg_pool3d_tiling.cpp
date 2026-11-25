@@ -24,6 +24,9 @@
 using namespace std;
 using namespace ge;
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct AdaptiveAvgPool3dTilingTestParam {
     string case_name;
 
@@ -37,6 +40,7 @@ struct AdaptiveAvgPool3dTilingTestParam {
     uint64_t expected_tiling_key;
     string expected_tiling_data;
 };
+} // namespace
 
 struct AdaptiveAvgPool3dCompileInfo {
     int32_t totalCoreNum = 0;

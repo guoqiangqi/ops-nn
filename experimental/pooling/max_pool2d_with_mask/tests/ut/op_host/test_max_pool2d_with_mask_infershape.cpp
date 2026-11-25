@@ -42,11 +42,15 @@ void ExpectShape(const gert::Shape& actual, std::initializer_list<int64_t> expec
     }
 }
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct InferResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     gert::Shape out;
     gert::Shape indices;
 };
+} // namespace
 
 InferResult InferShape(const gert::StorageShape& input, const std::vector<Attr>& attrs)
 {

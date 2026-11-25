@@ -45,12 +45,16 @@ struct QuantizeTilingDataUt {
     int64_t baseLen;
 };
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     uint64_t key = 0;
     uint32_t blockDim = 0;
     QuantizeTilingDataUt data{};
 };
+} // namespace
 
 TilingResult RunQuantizeTiling(gert::StorageShape x, gert::StorageShape scales, bool hasZp, gert::StorageShape zp,
                                ge::DataType xDt, ge::DataType yDt, int64_t axis, int64_t coreNum, uint64_t ubSize)

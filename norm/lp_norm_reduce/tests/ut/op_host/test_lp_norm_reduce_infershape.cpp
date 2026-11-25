@@ -68,6 +68,9 @@ TEST(LpNormReduceInferShape, DistinguishesEmptyReductionFromScalar)
     CheckShape({}, 2, {}, false, ge::GRAPH_SUCCESS, {});
 }
 
+// 匿名命名空间隔离：本仓多个 UT 文件定义同名不同布局结构体，全局作用域下其隐式
+// 构造函数为 weak 符号会被链接器串台（ODR），内部链接保证各 TU 用自身定义。
+namespace {
 struct ShapeCase {
     const char* name;
     std::vector<int64_t> input;
@@ -77,6 +80,7 @@ struct ShapeCase {
     ge::graphStatus expectedStatus;
     std::vector<int64_t> expectedShape;
 };
+} // namespace
 
 class LpNormReduceInferShapeCases : public testing::TestWithParam<ShapeCase> {};
 
