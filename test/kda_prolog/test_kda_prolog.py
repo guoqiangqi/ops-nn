@@ -96,12 +96,10 @@ def reference(inputs):
             accumulator = accumulator + padded[tap:tap + length] * a.weight[tap].float()
         result[begin:end] = F.silu(accumulator).to(torch.bfloat16)
         if slot > 0:
-            # The kernel keeps the K-1 history rows at the END of the cache row
-            # (offset = cache_length - (K-1)) and only rewrites those rows; the
-            # leading rows are preserved.
-            seed = a.state[slot, -3:] if a.initial[request] else torch.zeros_like(a.state[slot, -3:])
-            rolling = torch.cat([seed, raw[begin:end]], dim=0)
-            state[slot, -3:] = rolling[-3:]
+            # The cache is a tail-aligned FIFO of the last ``cache_length`` raw
+            # Conv input tokens: push the request tokens and keep the trailing
+            # window, matching causal_conv1d_fn.
+            state[slot] = torch.cat([state[slot].clone(), raw[begin:end]], dim=0)[-state.shape[1]:]
         for chunk in range(begin, end, a.chunk_size):
             stop = min(chunk + a.chunk_size, end)
             g[chunk:stop] = gate[chunk:stop].cumsum(0)

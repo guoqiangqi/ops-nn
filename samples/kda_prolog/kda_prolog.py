@@ -229,6 +229,7 @@ class Vector:
         else:
             self.gate = Buffer(MemLoc.UB, dtypes.float32, make_layout((VECTOR_ROWS, HEAD_DIM)))
         self.history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((3 * HALO_ROWS, HEAD_DIM)))
+        self.stage = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((TAIL_ROWS, HEAD_DIM)))
         self.weight = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((4, HEAD_DIM)))
         self.bias = Buffer(MemLoc.UB, dtypes.float32, make_layout((HEAD_DIM,)))
         self.alpha = Buffer(MemLoc.UB, dtypes.float32, make_layout((1,)))
@@ -414,9 +415,9 @@ def initialize_history_flags(conv, history_gm, flags, metadata, cache_length, co
         first = block * 1024
         count = min(1024, flags.shape[0] - first)
         mem_copy(flags[first:first + count,], zeros[0:count,])
-    # The recipe's causal_conv1d_fn keeps the K-1 history rows at the END of each
-    # cache row (offset = cache_length - (K-1)); the leading rows are speculative
-    # next_n slots that must be preserved.
+    # The recipe's causal_conv1d_fn reads only the K-1 history rows at the END of
+    # each cache row (offset = cache_length - (K-1)); the leading rows are the
+    # speculative next_n prefix of the FIFO window.
     history_start = cache_length - HALO_ROWS
     hist_stride = HALO_ROWS * 3 * heads * HEAD_DIM
     for task in range(get_block_idx(), metadata[HEADER_AUX_COUNT], get_block_num()):
@@ -507,10 +508,50 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
                     mem_copy(v[first:first + rows, head * HEAD_DIM:(head + 1) * HEAD_DIM], vector.output[0:rows, 0:HEAD_DIM],
                         options=copy_options(l2_cache_ctl=projection.output_l2))
     if head < heads and tile * M_TILE + valid == length and slot > 0:
-        history_start = cache_length - HALO_ROWS
-        mem_copy(state_slot(conv, slot, conv_stride0, cache_length, 3 * heads * HEAD_DIM)[history_start:history_start + HALO_ROWS, column:column + HEAD_DIM],
-            vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM],
-            options=copy_options(l2_cache_ctl=L2_KEEP))
+        # Conv cache is a tail-aligned FIFO of the last ``cache_length`` raw Conv
+        # input tokens (matching causal_conv1d_fn). Push ``length`` new tokens and
+        # keep the trailing window: the oldest rows survive from the previous cache
+        # only when the sequence is shorter than the window, the rest come from the
+        # tail of this sequence (last-tile result plus the preceding tile's tail).
+        tail_len = min(length, cache_length)
+        old_n = cache_length - tail_len
+        cur_n = min(valid, tail_len)
+        prev_n = tail_len - cur_n
+        seq_start = cache_length - cur_n
+        slot_view = state_slot(conv, slot, conv_stride0, cache_length, 3 * heads * HEAD_DIM)
+        if old_n > 0:
+            mem_copy(vector.stage[0:old_n, 0:HEAD_DIM],
+                slot_view[length:cache_length, column:column + HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_KEEP))
+            vec_sync_all()
+            mem_copy(slot_view[0:old_n, column:column + HEAD_DIM],
+                vector.stage[0:old_n, 0:HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_KEEP))
+        if prev_n > 0:
+            tail_view = state_slot(tail, tail_slot - 1, TAIL_ROWS * 3 * heads * HEAD_DIM, TAIL_ROWS, 3 * heads * HEAD_DIM)
+            mem_copy(vector.stage[0:prev_n, 0:HEAD_DIM],
+                tail_view[TAIL_ROWS - prev_n:TAIL_ROWS, column:column + HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_LAST))
+            mem_copy(slot_view[old_n:seq_start, column:column + HEAD_DIM],
+                vector.stage[0:prev_n, 0:HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_KEEP))
+        if cur_n > 0 and old_n > 0:
+            tail_scrub = state_slot(tail, tail_slot, TAIL_ROWS * 3 * heads * HEAD_DIM, TAIL_ROWS, 3 * heads * HEAD_DIM)
+            mem_copy(tail_scrub[0:TAIL_ROWS, publish_column:publish_column + head_count * HEAD_DIM],
+                result[0:TAIL_ROWS, 0:head_count * HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_LAST))
+            cube_sync_all()
+            mem_copy(vector.stage[0:cur_n, 0:HEAD_DIM],
+                tail_scrub[0:cur_n, column:column + HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_LAST))
+            vec_sync_all()
+            mem_copy(slot_view[seq_start:cache_length, column:column + HEAD_DIM],
+                vector.stage[0:cur_n, 0:HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_KEEP))
+        elif cur_n > 0 and get_subblock_id() == 0:
+            mem_copy(slot_view[seq_start:cache_length, publish_column:publish_column + head_count * HEAD_DIM],
+                result[valid - cur_n:valid, 0:head_count * HEAD_DIM],
+                options=copy_options(l2_cache_ctl=L2_KEEP))
 
 
 @jit

@@ -278,8 +278,10 @@ def check_case(case):
         slot = int(cpu.indices[batch])
         history = (expected_state[slot, -CONV_TAPS + 1:] if slot > 0 and cpu.initial[batch]
                    else torch.zeros_like(expected_state[slot, -CONV_TAPS + 1:]))
-        # The kernel keeps the K-1 history rows at the END of each cache row and
-        # only rewrites those rows; the leading rows are preserved.
+        # The cache is a tail-aligned FIFO of the last ``cache_length`` raw Conv
+        # input tokens: push the whole request and keep the trailing window.
+        old_cache = expected_state[slot].clone() if slot > 0 else None
+        raw_tail = torch.empty((0, 3 * projection), dtype=torch.bfloat16)
         for offset in range(0, length, REF_STEP):
             rows = min(REF_STEP, length - offset)
             x = dev.x[begin + offset:begin + offset + rows]
@@ -297,11 +299,10 @@ def check_case(case):
             for tap in range(1, CONV_TAPS):
                 accumulator = accumulator + padded[tap:tap + rows] * cpu.weight[tap].float()
             result = F.silu(accumulator).to(torch.bfloat16)
-            if slot > 0:
-                expected_state[slot, -CONV_TAPS + 1:] = padded[-CONV_TAPS + 1:].to(torch.bfloat16)
-                history = expected_state[slot, -CONV_TAPS + 1:]
-            else:
-                history = padded[-CONV_TAPS + 1:].to(torch.bfloat16)
+            history = padded[-CONV_TAPS + 1:].to(torch.bfloat16)
+            raw_tail = torch.cat([raw_tail, raw], dim=0)[-case.cache_length:]
+        if slot > 0:
+            expected_state[slot] = torch.cat([old_cache[length:case.cache_length], raw_tail], dim=0)
 
             g_ref = gate_ref.clone()
             for start in range(0, rows, chunk):

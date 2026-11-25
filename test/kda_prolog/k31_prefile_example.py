@@ -264,7 +264,7 @@ def check_cache_regions(data, actual, original, atol, rtol):
     original_active, actual_active = original[slots], actual[slots]
     history = CONV_TAPS - 1
     # History lives in the last K-1 rows (recipe causal_conv1d_fn offset); the
-    # leading rows are speculative next_n slots that must be preserved.
+    # leading rows are the speculative next_n prefix, refreshed each call.
     report = {
         "active_history": compare("active_history", actual_active[:, -history:],
                                   original_active[:, -history:], atol, rtol),

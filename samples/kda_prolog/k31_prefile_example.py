@@ -145,17 +145,16 @@ def main():
             for label,observed,expected in (
                 ('output',actual[0],reference[0]),
                 ('final_state',actual[1],reference[1]),
-                ('committed_conv_history',actual[2][1,-3:],reference[2][1,-3:])):
+                ('conv_cache',actual[2][1],reference[2][1])):
                 assert torch.isfinite(observed).all() and torch.isfinite(expected).all(),label
                 torch.testing.assert_close(observed.float(),expected.float(),atol=.005,rtol=.005)
                 checks[label]=dict(passed=True,max_abs=float((observed.float()-expected.float()).abs().max().item()),
                     bitwise_equal=bool(torch.equal(observed.contiguous().view(torch.uint8),
                                                    expected.contiguous().view(torch.uint8))))
-            assert torch.equal(actual[2][:,:-3],data.conv_state[:,:-3])
             assert torch.equal(actual[2][0],data.conv_state[0])
             print(json.dumps(dict(B=1,S=sequence,N=12,D=128,C=64,checks=checks,
                 full_conv_cache_bitwise_equal=bool(torch.equal(actual[2].view(torch.uint8),reference[2].view(torch.uint8))),
-                note='原生Conv会更新活动窗口；PR70 Prolog只更新末3行并保留前7行，完整状态池差异单独披露。'),
+                note='Prolog 与原生Conv一致，滑动窗口整体刷新全部 cache_length 行。'),
                 ensure_ascii=False,indent=2),flush=True)
             del data,metadata,reference,actual
             gc.collect()
