@@ -81,6 +81,11 @@ struct MakeUnsigned<int64_t> {
 };
 
 constexpr int64_t SMALL_MAP_MAX_AVG = 8;
+// TensorMap assigns a whole tensor to one SIMT lane and walks its elements
+// serially; it is only beneficial when every tensor is tiny. A single large
+// tensor (e.g. [2048, 0, ..., 0]) must not be pushed through it, otherwise the
+// work degenerates to one serial lane while the other lanes idle.
+constexpr int64_t SMALL_MAP_MAX_ELEMS = 8;
 
 template <typename T, typename S>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachMaximumScalarListTensorMap(
@@ -181,10 +186,14 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR scalars, GM_ADDR y,
         threads = THREAD_NUM;
     }
     bool allScalar = true;
+    int64_t maxElems = 0;
     for (int32_t t = 0; t < tilingData->tensorCount; ++t) {
-        if (tilingData->tensorElements[t] != 1) {
+        const int64_t count = tilingData->tensorElements[t];
+        if (count != 1) {
             allScalar = false;
-            break;
+        }
+        if (count > maxElems) {
+            maxElems = count;
         }
     }
     if (allScalar) {
@@ -196,7 +205,8 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR scalars, GM_ADDR y,
         }
         return;
     }
-    if (tilingData->totalElements <= static_cast<int64_t>(tilingData->tensorCount) * SMALL_MAP_MAX_AVG) {
+    if (maxElems <= SMALL_MAP_MAX_ELEMS &&
+        tilingData->totalElements <= static_cast<int64_t>(tilingData->tensorCount) * SMALL_MAP_MAX_AVG) {
         AscendC::Simt::VF_CALL<OpForeachMaximumScalarListTensorMap<T, S>>(
             AscendC::Simt::Dim3(threads), tilingData->tensorCount, x, scalars, y, tiling);
         return;
