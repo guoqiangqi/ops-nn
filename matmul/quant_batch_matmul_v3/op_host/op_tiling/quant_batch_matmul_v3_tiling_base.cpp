@@ -501,8 +501,7 @@ bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleSha
            (inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_INT4) &&
            (inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_FLOAT) &&
            IsX2PerGroupOutputDtype() && context_->GetOptionalInputShape(GetOffsetIdx()) == nullptr &&
-           !inputParams_.isPertoken && inputParams_.groupSizeM == 1UL && inputParams_.groupSizeN == 1UL &&
-           inputParams_.groupSizeK > 0UL &&
+           !inputParams_.isPertoken && inputParams_.groupSizeK > 0UL &&
            scaleGroupCnt == ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) && scaleN == inputParams_.nSize;
 }
 

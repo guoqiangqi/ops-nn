@@ -34,7 +34,10 @@ bool FusedQuantMatMulChecker::IsX2PerGroupCandidate() const
     // Early per-group detection for the dtype phase (isX2PerGroup is computed later by the
     // tiling base's SetQuantMode). Signals: PG group encoding [1, 1, G] with G != 0,
     // multi-dim scale, no x2Table. See QuantBatchMatmulV4Checker4MmadS8S4 for the v4 twin.
-    if (inputParams_.groupSizeK == 0UL || inputParams_.groupSizeM != 1UL || inputParams_.groupSizeN != 1UL) {
+    // X2 per-group only groups along K; the M/N segments of the group_size encoding carry
+    // no semantics on this route (amct annotates [0, 0, G], the legacy uint64 callers use
+    // [1, 1, G] - both accepted, matching the qbmmv3 checker after 91c96ee34a).
+    if (inputParams_.groupSizeK == 0UL) {
         return false;
     }
     if (context_->GetOptionalInputDesc(GetX2TableIdx()) != nullptr &&

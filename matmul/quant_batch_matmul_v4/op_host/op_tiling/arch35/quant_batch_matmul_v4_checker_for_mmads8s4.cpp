@@ -62,10 +62,13 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::IsX2PerGroupCandidate() const
 {
     // Early per-group detection for the dtype phase. The tiling base computes
     // isX2PerGroup only later (SetQuantMode inside AnalyzeInputs), while AnalyzeDtype
-    // already invokes CheckDtype. Signals used here: PG group encoding [1, 1, G] with
-    // G != 0, multi-dim scale, and no x2Table (which marks the LUT route whose encoding
-    // is [1, groupN, groupK]). Full shape/batch validation happens in CheckX2PerGroup.
-    if (inputParams_.groupSizeK == 0UL || inputParams_.groupSizeM != 1UL || inputParams_.groupSizeN != 1UL) {
+    // already invokes CheckDtype. Signals used here: PG group encoding with G != 0,
+    // multi-dim scale, and no x2Table (which marks the LUT route whose encoding
+    // is [1, groupN, groupK]). X2 per-group only groups along K; the M/N segments
+    // carry no semantics (amct annotates [0, 0, G], legacy uint64 callers use
+    // [1, 1, G] - both accepted, matching the qbmmv3 checker after 91c96ee34a).
+    // Full shape/batch validation happens in CheckX2PerGroup.
+    if (inputParams_.groupSizeK == 0UL) {
         return false;
     }
     if (context_->GetOptionalInputDesc(GetX2TableIdx()) != nullptr &&

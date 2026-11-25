@@ -298,15 +298,6 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
     // PG-specific group encoding: [groupM, groupN, groupK] = [1, 1, G], G % 64 == 0,
     // with G in [64, 65472]. Validate G before using it as the scale-group divisor.
     OP_TILING_CHECK(
-        inputParams_.groupSizeM != 1UL || inputParams_.groupSizeN != 1UL,
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            inputParams_.opName, "groupSizeM, groupSizeN, groupSizeK",
-            FormatString("%lu, %lu, %lu", inputParams_.groupSizeM, inputParams_.groupSizeN, inputParams_.groupSizeK)
-                .c_str(),
-            "for X2 Per-Group, [groupSizeM, groupSizeN, groupSizeK] must be [1, 1, G], "
-            "groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32"),
-        return false);
-    OP_TILING_CHECK(
         inputParams_.groupSizeK % X2PerGroupConfig::GROUP_ALIGN != 0UL ||
             inputParams_.groupSizeK < X2PerGroupConfig::MIN_GROUP_SIZE ||
             inputParams_.groupSizeK > X2PerGroupConfig::MAX_GROUP_SIZE,
