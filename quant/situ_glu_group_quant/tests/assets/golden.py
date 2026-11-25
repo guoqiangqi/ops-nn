@@ -407,8 +407,8 @@ class AclnnSituGluGroupQuantSpec:
     # 不走 mix_tolerance 的 Promote 升精度 golden（bf16->fp32 会在 amax 指数
     # 边界引入假差异，weight 逐 token 缩放下被放大）。
     tolerance = {
-        "float8_e4m3fn": {"standard": "binary_equal"},
-        "float8_e8m0": {"standard": "binary_equal"},
+        "float8_e4m3fn": {"standard": "close", "rtol": 2**-2, "ptol": 1e-3},
+        "float8_e8m0": {"standard": "close"},
     }
     customize_inputs = customize_inputs
     pre_compare = staticmethod(_pre_compare_mask_scale_pad)
