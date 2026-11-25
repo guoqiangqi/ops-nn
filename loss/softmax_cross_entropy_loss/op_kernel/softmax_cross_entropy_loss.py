@@ -144,9 +144,7 @@ def _update_stats_unpk(tile, max_tile, sum_tile, valid_cols):
     max_reg = vf.load_align(max_tile, 0)
     sum_reg = vf.load_align(sum_tile, 0)
     for inner in pl.range(0, valid_cols, VL):
-        active = valid_cols - inner
-        if active > VL:
-            active = VL
+        active = pl.min(VL, valid_cols - inner)
         prefix = vf.update_mask(active, dtype=FP32)
         expanded = vf.load_align(tile, inner, dist=pl.LoadDist.UNPK)
         values = vf.astype(expanded, prefix, dtype=FP32, layout=pl.CastLayout.ZERO)
@@ -426,9 +424,7 @@ def softmax_cross_entropy_loss(
             # ---- pass 1: streaming row max + rescaled exp sum ----
             _init_stats(max_tile, sum_tile)
             for chunk in pl.range(0, n_cols, CHUNK):
-                valid_cols = n_cols - chunk
-                if valid_cols > CHUNK:
-                    valid_cols = CHUNK
+                valid_cols = pl.min(CHUNK, n_cols - chunk)
                 pl.set_validshape(data_tile, [1, valid_cols])
                 pl.load(data_tile, x_t, [row, chunk])
                 if is_wide:
@@ -446,9 +442,7 @@ def softmax_cross_entropy_loss(
             else:
                 group = 2 * VL
             for off in pl.range(0, n_cols, group):
-                active = n_cols - off
-                if active > group:
-                    active = group
+                active = pl.min(group, n_cols - off)
                 pl.set_validshape(data_tile, [1, active])
                 pl.load(data_tile, x_t, [row, off])
                 if is_wide:
@@ -504,9 +498,7 @@ def softmax_cross_entropy_loss(
             if block_idx == 0:
                 _init_lane0(acc_loss_tile, acc_w_tile)
                 for base in pl.range(0, n_blocks, VL):
-                    active = n_blocks - base
-                    if active > VL:
-                        active = VL
+                    active = pl.min(VL, n_blocks - base)
                     pl.set_validshape(partial_tile, [1, active])
                     pl.load(partial_tile, ws_t, [0, tiling.ws_loss_offset + base])
                     _acc_partials(acc_loss_tile, partial_tile, active)
