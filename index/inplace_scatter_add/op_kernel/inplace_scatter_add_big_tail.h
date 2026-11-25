@@ -126,7 +126,7 @@ public:
         auto updatesLocal = this->allUbLocal[updatesUbStart];
         uint32_t leftUbSizeAligned = (leftUbSize / ASCENDC_SORT_NUMS) * ASCENDC_SORT_NUMS;
         uint64_t mteTimes = this->N / leftUbSizeAligned;
-        uint32_t mteLeft = this->N % leftUbSizeAligned;
+        uint32_t mteLeft = this->N - mteTimes * leftUbSizeAligned;
         for (uint32_t i = 0; i < indexNums; i++) {
             uint32_t indexValue = this->indicesLocal.GetValue(i);
             uint32_t posIdxValue = posIdxLocalTensor.GetValue(i);
