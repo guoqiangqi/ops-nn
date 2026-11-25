@@ -12,6 +12,7 @@
 #include <vector>
 #include <cstring>
 #include <cstddef>
+#include <limits>
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "ut_op_util.h"
@@ -727,6 +728,62 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_overflow_check)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// 非有限值与负值 epsilon 均须被 regbase tiling 拒绝：epsilon < 0 拦不住 NaN（比较恒假）与
+// +Inf（+Inf >= 0 为真）；与非 regbase 路径(Tiling4AddRmsNormCast)及 AddRmsNorm(#7397)口径一致。
+TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_epsilon_invalid_check)
+{
+    gert::StorageShape input_shape_x1 = {{2, 64}, {2, 64}};
+    gert::StorageShape input_shape_x2 = {{2, 64}, {2, 64}};
+    gert::StorageShape gamma_shape = {{64}, {64}};
+    gert::StorageShape out_shape_y = {{2, 64}, {2, 64}};
+    gert::StorageShape rstd_shape = {{2, 1}, {2, 1}};
+    gert::StorageShape out_shape_x = {{2, 64}, {2, 64}};
+
+    fe::PlatFormInfos platform_info;
+    ASSERT_TRUE(platform_info.Init());
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    platform_info.SetPlatformRes("version", soc_version_infos);
+    optiling::AddRmsNormCastCompileInfo compile_info{64, 245760, platform_ascendc::SocVersion::ASCEND950};
+
+    std::string op_type("AddRmsNormCast");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+
+    const float invalidEpsilons[] = {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                                     -std::numeric_limits<float>::infinity(), -1.0f};
+    for (float epsilon : invalidEpsilons) {
+        auto holder = gert::TilingContextFaker()
+                          .SetOpType(op_type)
+                          .NodeIoNum(3, 4)
+                          .IrInstanceNum({1, 1, 1})
+                          .InputShapes({&input_shape_x1, &input_shape_x2, &gamma_shape})
+                          .OutputShapes({&out_shape_y, &out_shape_y, &rstd_shape, &out_shape_x})
+                          .CompileInfo(&compile_info)
+                          .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                          .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)}})
+                          .TilingData(param.get())
+                          .Workspace(ws_size)
+                          .Build();
+
+        gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(tiling_context, nullptr);
+        SCOPED_TRACE(::testing::Message() << "epsilon is invalid, case " << epsilon);
+        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    }
 }
 // setschedulemode=1
 class AddRmsNormCastSingleNWorkspaceTiling : public AddRmsNormCastTiling,

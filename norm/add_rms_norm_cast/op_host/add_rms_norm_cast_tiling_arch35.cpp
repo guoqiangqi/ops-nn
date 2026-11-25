@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <cmath>
 #include <cstdint>
 
 #include "add_rms_norm_cast_tiling.h"
@@ -223,6 +224,13 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilon = attrs->GetFloat(EPS_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, epsilon);
+    // 与非 regbase 路径(Tiling4AddRmsNormCast)及 AddRmsNorm(#7397)口径保持一致：
+    // 用 !std::isfinite(epsilon) || epsilon < 0，NaN 与任何比较恒为假、+Inf >= 0 为真，
+    // 二者都会被 epsilon < 0 放行并污染全部输出；负值同样直接判错。
+    OP_CHECK_IF(!std::isfinite(*epsilon) || *epsilon < 0,
+                OP_LOGE_FOR_INVALID_VALUE(nodeName.c_str(), "epsilon", std::to_string(*epsilon).c_str(),
+                                          "a finite value greater than or equal to zero"),
+                return ge::GRAPH_FAILED);
     tilingParams.epsilon = *epsilon;
     tilingParams.needRun = true;
     // 全空输出由执行框架处理，不需要下发计算任务。
