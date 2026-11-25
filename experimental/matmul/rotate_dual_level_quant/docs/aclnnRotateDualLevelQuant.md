@@ -114,8 +114,14 @@ input\_max_{m,g}=\max_{j\in G[g]}|V_{m,j}|
 $$
 
 $$
-s_{0,m,g}=\operatorname{cast}_{\mathrm{FP32}}
-\left(\frac{input\_max_{m,g}}{C_{\mathrm{MAX}}}\right)
+\widehat{s}_{0,m,g}=\begin{cases}
+\mathrm{RN}_{32}(input\_max_{m,g}\cdot\mathrm{RN}_{32}(1/6)), & \mathrm{FP4\ E2M1}\\
+\mathrm{RN}_{32}(input\_max_{m,g}/C_{\mathrm{MAX}}), & \mathrm{FP8}
+\end{cases},\qquad
+s_{0,m,g}=\begin{cases}
+0, & \widehat{s}_{0,m,g}<2^{-126}\\
+\widehat{s}_{0,m,g}, & \text{其他}
+\end{cases}
 $$
 
 $$
@@ -125,6 +131,10 @@ $$
 
 `s0` 按 FLOAT32 类型写入 level0ScaleOut。V 除以对应的一级尺度后转换为 BF16，得到 temp，
 作为第二级量化的输入。
+其中 RN₃₂ 表示 FP32 最近偶数舍入。一级最大值仅统计有限的 BF16 绝对值，无有限值时取 0。
+FP4 一级尺度沿用 DynamicDualLevelMxQuant 的 FP32 倒数乘法。两种 FP8 的一级尺度直接按 FP32 除法计算。
+次正规一级尺度写为正零，归一化后恢复原输入零的符号。
+FP8 归一化使用正确舍入的 FP32 商，再按最近偶数舍入窄化到 BF16。
 一级分母由 yOut 的类型决定，FP8 场景使用对应类型的最大有限值：
 
 | yOut 数据类型 | 一级分母 CMAX | scaleAlg=0 使用的 emax |
@@ -164,6 +174,11 @@ $$
 s_{1,m,h}=2^{e_{m,h}}
 $$
 
+对于 FP4 E2M1 的有限正规块最大值 a，最小有效尺度为 2⁻¹²⁷。
+当 floor(log₂(a)) − 2 ≤ −127 时，有效 E8M0 码为 0，内部乘数为 2¹²⁷。
+若该块 BF16 最大绝对值的原始指数域为零（含全零块或仅有零和次正规数的块），则尺度码和内部乘数均为零。
+尾部对齐的填充字节由有效组数识别。
+
 emax 为上表中目标类型的最大正规数指数。该算法按指数选取尺度，不能保证所有小块均不发生饱和。
 
 **场景二：scaleAlg=1，仅支持 FLOAT8_E4M3FN 和 FLOAT8_E5M2。**
@@ -172,7 +187,7 @@ emax 为上表中目标类型的最大正规数指数。该算法按指数选取
 对常规有限正尺度，有：
 
 $$
-u_{m,h}=\operatorname{cast}_{\mathrm{FP32}}\left(\frac{a_{m,h}}{C_{\mathrm{MAX}}}\right),\qquad
+u_{m,h}=\mathrm{RN}_{32}(a_{m,h}\cdot\mathrm{RN}_{32}(1/C_{\mathrm{MAX}})),\qquad
 s_{1,m,h}=2^{\lceil\log_2(u_{m,h})\rceil}
 $$
 
@@ -180,15 +195,15 @@ $$
 
 **场景三：scaleAlg=2，仅支持 FLOAT4_E2M1。**
 
-dstTypeMax 必须为 `[6.0,12.0]` 内的有限值，分两类处理：
+ACLNN 先校验双精度 dstTypeMax 在 [6.0,12.0] 内且有限，再转为 FP32 分母 d。以下分派和计算均以 d 为准。
 
-- dstTypeMax 为 **6.0 或 7.0**：根据块最大值的 BF16 尾数字段选择共享指数。
+- d 为 **6.0 或 7.0**：根据块最大值的 BF16 尾数字段选择共享指数。
   对常规 BF16 正规数块最大值，写作 `a=2^p*(1+f)`，其中 `0<=f<1`，有：
 
   $$
   \delta=\begin{cases}
-  1,&\operatorname{dstTypeMax}=6.0\ \text{且}\ f>1/2\\
-  1,&\operatorname{dstTypeMax}=7.0\ \text{且}\ f>3/4\\
+  1,&d=6.0\ \text{且}\ f>1/2\\
+  1,&d=7.0\ \text{且}\ f>3/4\\
   0,&\text{其他情况}
   \end{cases}
   $$
@@ -199,12 +214,11 @@ dstTypeMax 必须为 `[6.0,12.0]` 内的有限值，分两类处理：
 
   等价地，BF16 的 7 位尾数字段分别大于 64 或 96 时，对共享指数加一。
 
-- dstTypeMax 为 `[6.0,12.0]` 内的其他值：先计算浮点尺度，再向上选择 E8M0 二次幂尺度。
+- d 为 [6.0,12.0] 内的其他值时，先直接计算正确舍入的 FP32 商，再选择 E8M0 二次幂尺度。
   对常规有限正规数尺度，有：
 
   $$
-  u_{m,h}=\operatorname{cast}_{\mathrm{FP32}}
-  \left(\frac{a_{m,h}}{\operatorname{dstTypeMax}}\right),\qquad
+  u_{m,h}=\mathrm{RN}_{32}(a_{m,h}/d),\qquad
   s_{1,m,h}=2^{\lceil\log_2(u_{m,h})\rceil}
   $$
 

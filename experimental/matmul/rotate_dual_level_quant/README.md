@@ -60,14 +60,28 @@ $$
 记每行第 g 个一级块为 `G[g]=[512*g,min(512*(g+1),N))`，计算：
 
 $$
-A_{m,g}=\max_{j\in G[g]}|z_{m,j}|,\qquad
-s_{0,m,g}=\operatorname{cast}_{\mathrm{FP32}}\left(\frac{A_{m,g}}{C_{\mathrm{MAX}}}\right)
+A_{m,g}=\max_{j\in G[g]}|z_{m,j}|
+$$
+
+$$
+\widehat{s}_{0,m,g}=\begin{cases}
+\mathrm{RN}_{32}(A_{m,g}\cdot\mathrm{RN}_{32}(1/6)), & \mathrm{FP4\ E2M1}\\
+\mathrm{RN}_{32}(A_{m,g}/C_{\mathrm{MAX}}), & \mathrm{FP8}
+\end{cases},\qquad
+s_{0,m,g}=\begin{cases}
+0, & \widehat{s}_{0,m,g}<2^{-126}\\
+\widehat{s}_{0,m,g}, & \text{其他}
+\end{cases}
 $$
 
 $$
 t_{m,j}=\operatorname{cast}_{\mathrm{BF16}}
 \left(\frac{z_{m,j}}{s_{0,m,g(j)}}\right),\qquad g(j)=\lfloor j/512\rfloor
 $$
+
+其中 RN₃₂ 表示 FP32 最近偶数舍入。一级最大值仅统计有限的 BF16 绝对值，无有限值时取 0。
+FP4 一级尺度沿用 DynamicDualLevelMxQuant 的 FP32 倒数乘法。两种 FP8 的一级尺度直接按 FP32 除法计算。
+次正规一级尺度写为正零，归一化后恢复原输入零的符号。
 
 s0 写入 level0_scale，t 作为第二级量化的输入。CMAX 由 y 的数据类型决定：
 
@@ -90,17 +104,22 @@ s0 写入 level0_scale，t 作为第二级量化的输入。CMAX 由 y 的数据
   e_{m,h}=\left\lfloor\log_2(a_{m,h})\right\rfloor-emax,\qquad s_{1,m,h}=2^{e_{m,h}}
   $$
 
+  对于 FP4 E2M1 的有限正规块最大值 a，最小有效尺度为 2⁻¹²⁷。
+  当 floor(log₂(a)) − 2 ≤ −127 时，有效 E8M0 码为 0，内部乘数为 2¹²⁷。
+  若该块 BF16 最大绝对值的原始指数域为零（含全零块或仅有零和次正规数的块），则尺度码和内部乘数均为零。
+  尾部对齐的填充字节由有效组数识别。
+
 - scale_alg=1，仅支持两种 FP8。先按目标类型最大有限值计算浮点尺度，
   在常规正规数范围内向上选择二次幂尺度：
 
   $$
-  u_{m,h}=\operatorname{cast}_{\mathrm{FP32}}\left(\frac{a_{m,h}}{C_{\mathrm{MAX}}}\right),\qquad
+  u_{m,h}=\mathrm{RN}_{32}(a_{m,h}\cdot\mathrm{RN}_{32}(1/C_{\mathrm{MAX}})),\qquad
   s_{1,m,h}=2^{\lceil\log_2(u_{m,h})\rceil}
   $$
 
 - scale_alg=2，仅支持 FLOAT4_E2M1，dst_type_max 为 `[6.0,12.0]` 内的有限值。
-  取 6.0 或 7.0 时，沿用 RotateQuantV2 的 BF16 尾数判定规则；
-  取其他值时，按 `a/dst_type_max` 的浮点尺度选择 E8M0 尺度。
+  将合法的 dst_type_max 转成 FP32 分母 d。d 为 6.0 或 7.0 时，沿用 RotateQuantV2 的 BF16 尾数判定规则；
+  d 取其他值时，先直接计算正确舍入的 FP32 商 a/d，再按该商选择 E8M0 尺度。
   常规正规数公式、尾数阈值和适用范围见[接口文档](docs/aclnnRotateDualLevelQuant.md)。
 
 选定 s1 后，执行最终类型转换：
@@ -329,6 +348,13 @@ ACLNN 先调用 `aclnnRotateDualLevelQuantGetWorkspaceSize` 获取 workspace 大
 再调用 `aclnnRotateDualLevelQuant`。
 
 算子位于 `experimental/matmul/rotate_dual_level_quant`，在项目根目录执行以下命令构建自定义算子包：
+
+若需联编本地两个仓库的修改，请在同一终端指定配套的 ops-tensor 源码目录，并检出其锁定的 Tensor API 子模块。例如，两个仓库平行放置时可以执行
+
+```bash
+export OPS_TENSOR_SOURCE_DIR="$(cd ../ops-tensor_dual_level_rotate_quant && pwd)"
+git -C "$OPS_TENSOR_SOURCE_DIR" submodule update --init -- include/tensor_api
+```
 
 ```bash
 bash build.sh --pkg --experimental --soc=ascend950 --ops=rotate_dual_level_quant --vendor_name=custom

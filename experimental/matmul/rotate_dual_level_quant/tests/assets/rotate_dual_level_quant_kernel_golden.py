@@ -11,8 +11,8 @@
 # ----------------------------------------------------------------------------
 """CPU reference: rotation -> BF16/clamp -> FP32 level0/BF16 -> MX level1.
 
-MX bit rules are shared in meaning with rotate_quant_kernel_golden.py; no NPU
-execution is used to generate expected outputs. FP4 is a logical one-byte NumPy
+MX encoding follows the dual-level operator's scale and reciprocal rules.
+No NPU execution is used to generate expected outputs. FP4 is a logical one-byte NumPy
 carrier here (the device stores two nibbles in each byte).
 """
 
@@ -258,8 +258,9 @@ def _mx_scale_and_reciprocal(group_max, mx_ele_dtype, scale_alg, dst_type_max):
     """Mirror ScaleOcpVf / ScaleDynVf / ScaleCublasVf in arch35/mx_quant.h.
 
     The reciprocal is a BF16 *bit pattern*, not generally 1 / decoded E8M0.
-    In particular, OCP/Dyn clear it for code 0 and special-case code 254;
-    cuBLAS retains the unsigned-subtraction result at both endpoints.
+    FP4 OCP clears the reciprocal for a zero source exponent. FP8 OCP and
+    the 6/7 dynamic rule clear it for a zero shared exponent. OCP/Dyn
+    special-case code 254; cuBLAS uses unsigned subtraction at both endpoints.
     """
     max_bits = group_max.astype(np_bfloat16).view(np.uint16)
     max_exp = max_bits & np.uint16(0x7F80)
@@ -278,17 +279,22 @@ def _mx_scale_and_reciprocal(group_max, mx_ele_dtype, scale_alg, dst_type_max):
         codes = np.where(finite, shared_bits >> 7, 255).astype(np.uint8)
         reciprocal = (0x7F00 - shared_bits).astype(np.uint16)
         reciprocal = np.where(finite, reciprocal, 0x7F81)
-        reciprocal = np.where(shared_bits != 0, reciprocal, 0)
+        exponent_for_zero = max_exp if scale_alg == 0 and mx_ele_dtype == "float4_e2m1" else shared_bits
+        reciprocal = np.where(exponent_for_zero != 0, reciprocal, 0)
         reciprocal = np.where(shared_bits == 0x7F00, 0x0040, reciprocal)
     else:
-        # Host computes invDstTypeMax in FP32. Replacing this multiply with
-        # division can change the exponent-round-up decision at a boundary.
+        # Configurable FP4 division and FP8 reciprocal multiplication have
+        # distinct FP32 rounding contracts at exponent boundaries.
         max_norm = {"float8_e4m3fn": 448, "float8_e5m2": 57344}.get(
             mx_ele_dtype, dst_type_max
         )
-        inv_max = np.float32(1) / np.float32(max_norm)
+        divisor = np.float32(max_norm)
         with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-            scaled_max = group_max.astype(np.float32) * inv_max
+            maximum = group_max.astype(np.float32)
+            if mx_ele_dtype == "float4_e2m1":
+                scaled_max = maximum / divisor
+            else:
+                scaled_max = maximum * (np.float32(1) / divisor)
         bits = scaled_max.view(np.uint32)
         exponent = bits >> 23
         mantissa = bits & 0x007FFFFF
@@ -411,9 +417,9 @@ def _apply_clamp(y_bf16, alpha):
 def level0_quantize(values, mx_ele_dtype):
     """One FP32 amax/CMAX scale per original row and 512 columns.
 
-    Match the level0 VF: ignore nonfinite values only in amax, multiply by an
-    FP32 reciprocal of CMAX, flush FP32 subnormal scales, divide original data
-    in FP32, narrow to BF16 (RNE), and restore original signed zeros.
+    Ignore nonfinite inputs only in amax. FP4 uses the rounded FP32 reciprocal
+    of 6. FP8 divides by CMAX in FP32. Flush subnormal scales, normalize the
+    original values, narrow to BF16 (RNE), and restore signed zeros.
     """
     values = _as_numpy(values).astype(np_bfloat16)
     n = values.shape[-1]
@@ -427,7 +433,11 @@ def level0_quantize(values, mx_ele_dtype):
         original = data[:, start:end]
         maximum = np.max(np.where(np.isfinite(original), np.abs(original), 0), axis=-1)
         with np.errstate(under="ignore"):
-            s0 = maximum * (np.float32(1) / np.float32(_MAX_VALUE[mx_ele_dtype]))
+            cmax = np.float32(_MAX_VALUE[mx_ele_dtype])
+            if mx_ele_dtype == "float4_e2m1":
+                s0 = maximum * (np.float32(1) / cmax)
+            else:
+                s0 = maximum / cmax
         s0 = np.where(s0 < np.finfo(np.float32).tiny, np.float32(0), s0)
         scale[:, block] = s0
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):

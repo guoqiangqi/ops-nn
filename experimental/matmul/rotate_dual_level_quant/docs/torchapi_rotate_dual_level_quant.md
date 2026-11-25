@@ -26,7 +26,7 @@ torch.ops.cann_ops_nn.rotate_dual_level_quant(
 | axis | -1 或 x 的尾轴正索引 |
 | round_mode | FP4 支持 rint/round/floor，FP8 仅支持 rint；None 按 rint 处理 |
 | scale_alg | 仅控制 level1：FP4 支持 0/2，FP8 支持 0/1；None 按 0 处理 |
-| dst_type_max | scale_alg=2 时为 `[6,12]` 内的有限值，否则为 0；None 按 0 处理 |
+| dst_type_max | scale_alg=2 时为 `[6,12]` 内的有限值，否则为 0；None 按 0 处理。校验后按 FP32 分母选择 6/7 或直接除法分支 |
 | transpose_y | 仅支持 False，None 按 False 处理 |
 | group_list | 同设备的可选 INT64 `(E,)` Tensor，`1≤E≤1024`；允许空组和仅覆盖 M 的连续前缀 |
 | group_list_type | 0 表示累计行数，1 表示各组行数；无 group_list 时也须为 0/1 |
