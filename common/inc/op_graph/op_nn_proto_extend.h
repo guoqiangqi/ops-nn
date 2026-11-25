@@ -2278,6 +2278,10 @@ currently supported.
     *@par Outputs:
     *var: A mutable Tensor. Has the same type as "var" . \n
 
+    *@attention Constraints:
+    *@li This operator will be deprecated on Ascend 950PR&950DT products in the future.
+    *    Replace it with the InplaceApplyAdagradDA operator.
+    *
     *@par Third-party framework compatibility
     *Compatible with the TensorFlow operator ApplyAdagradDA.
     */
