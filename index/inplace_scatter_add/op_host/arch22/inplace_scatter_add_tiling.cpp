@@ -19,10 +19,7 @@
 #include "log/log.h"
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
-#include <algorithm>
 #include <cinttypes>
-#include <limits>
-#include <string>
 #include <vector>
 
 namespace optiling {
@@ -121,45 +118,13 @@ ge::graphStatus InplaceScatterAddTilingOp::Init()
         ReportInplaceScatterAddTilingError("InplaceScatterAdd", "tiling context is null");
         return ge::GRAPH_FAILED;
     }
-    const auto* varShape = context->GetInputShape(0);
-    const auto* indicesShape = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
-    const auto& var = varShape->GetStorageShape();
-    const auto& indices = indicesShape->GetStorageShape();
-    const auto opName = context->GetNodeName();
-    const auto rows = static_cast<uint64_t>(var.GetDim(0));
-    const auto count = static_cast<uint64_t>(indices.GetDim(0));
-
-    const uint64_t dtypeSize = GetDTypeSize(context->GetInputDesc(0)->GetDataType());
-    // Both supported var dtypes occupy four bytes per element.
-    constexpr uint64_t maxElements = std::numeric_limits<int64_t>::max() / sizeof(int32_t);
-    const uint64_t rowFactor = std::max({rows, count, uint64_t{1}});
-    uint64_t tail = 1;
-    for (size_t i = 1; i < var.GetDimNum(); ++i) {
-        if (var.GetDim(i) == 0) {
-            tail = 0;
-            break;
-        }
-    }
-    for (size_t i = 1; tail != 0 && i < var.GetDimNum(); ++i) {
-        const auto dim = static_cast<uint64_t>(var.GetDim(i));
-        if (dim > maxElements / rowFactor / tail) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                opName, "var, indices",
-                ("rows=" + std::to_string(rows) + ", indices=" + std::to_string(count) +
-                 ", partial tail=" + std::to_string(tail) + ", next dim=" + std::to_string(var.GetDim(i)))
-                    .c_str(),
-                "input and updates must fit in a signed 64-bit byte span");
-            return ge::GRAPH_FAILED;
-        }
-        tail *= dim;
-    }
-    tilingData.M = static_cast<uint32_t>(rows);
-    tilingData.N = tail;
-    tilingData.K = static_cast<uint32_t>(count);
-    const uint64_t alignedNum = BYTE_BLOCK / dtypeSize;
-    tilingData.NAligned = ((tail + alignedNum - 1) / alignedNum) * alignedNum;
+    const gert::StorageShape* var_shape = context->GetInputShape(0);
+    tilingData.M = var_shape->GetStorageShape().GetDim(0);
+    tilingData.N = 1;
+    for (uint32_t i = 1; i < var_shape->GetStorageShape().GetDimNum(); i++)
+        tilingData.N = tilingData.N * var_shape->GetStorageShape().GetDim(i);
+    const gert::StorageShape* indices_shape = context->GetInputShape(1);
+    tilingData.K = indices_shape->GetStorageShape().GetDim(0);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
@@ -179,13 +144,16 @@ ge::graphStatus InplaceScatterAddTilingOp::Init()
         tilingData.tailCoreNum = coreNum - tilingData.frontCoreNum;
     }
 
+    uint32_t alignedNum = BYTE_BLOCK / GetDTypeSize(context->GetInputDesc(0)->GetDataType());
+    tilingData.NAligned = ((tilingData.N + alignedNum - 1) / alignedNum) * alignedNum;
+
     if (tilingData.N > SMALL_TAIL) {
         tilingData.tilingKey = tilingData.tilingKey + 1;
     }
 
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-    tilingData.ubSize = static_cast<uint32_t>(ubSizePlatForm) / dtypeSize;
+    tilingData.ubSize = static_cast<uint32_t>(ubSizePlatForm) / GetDTypeSize(context->GetInputDesc(0)->GetDataType());
 
     size_t* currentWorkSpace = context->GetWorkspaceSizes(1);
     currentWorkSpace[0] = SYS_WORK_SPACE_SIZE;
