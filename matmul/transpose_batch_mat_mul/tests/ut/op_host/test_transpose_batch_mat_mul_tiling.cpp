@@ -741,7 +741,7 @@ TEST(TransposeBatchMatMulEinsumTilingTest, Destructor)
 TEST(TransposeBatchMatMulGenSimplifiedKeyTest, ContextNull)
 {
     char key[128] = {0};
-    auto ret = optiling::transpose_batch_matmul::GenSimplifiedKey(nullptr, key);
+    auto ret = optiling::transpose_batch_mat_mul::GenSimplifiedKey(nullptr, key);
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
 
@@ -772,7 +772,7 @@ TEST(TransposeBatchMatMulGenSimplifiedKeyTest, KeyNull)
                  .Build();
     auto ctx = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(ctx, nullptr);
-    auto ret = optiling::transpose_batch_matmul::GenSimplifiedKey(ctx, nullptr);
+    auto ret = optiling::transpose_batch_mat_mul::GenSimplifiedKey(ctx, nullptr);
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
 
@@ -1102,6 +1102,20 @@ TEST(TransposeBatchMatMulBaseTilingTest, BiasNNotMatchWithMatchedBatch)
     EXPECT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_FAILED);
 }
 
+// Regression for RED-1: fp32 + permX2=[0,2,1] + N=1024 must not make baseK zero.
+// Before the fix CalcBaseMN produced baseN=1024, maxBaseK=8, FloorAlign(8,16)=0, and
+// DoCommonTiling divided by baseM*baseK (integer division by zero).
+TEST(TransposeBatchMatMulBaseTilingTest, Fp32TransposedX2BaseKNotZero)
+{
+    // perm_x1={0, 1, 2}, perm_x2={0, 2, 1}, perm_y={1, 0, 2}
+    BaseTilingContext c({32, 32, 64}, {32, 1024, 64}, {32, 32, 1024}, DT_FLOAT, {0, 1, 2}, {0, 2, 1}, {1, 0, 2});
+    using namespace optiling::transpose_batch_mat_mul;
+    TransposeBatchMatMulBaseTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
+    tiling.DoCommonTiling();
+    EXPECT_GT(tiling.runInfo_.baseK, 0UL);
+}
+
 // ================== Einsum mode tiling test ==================
 TEST(TransposeBatchMatMulEinsumTest, DoTilingEinsumMode)
 {
@@ -1208,7 +1222,7 @@ TEST(TransposeBatchMatMulGenSimplifiedKeyTest, ValidKey)
     auto ctx = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(ctx, nullptr);
     char key[128] = {0};
-    auto ret = optiling::transpose_batch_matmul::GenSimplifiedKey(ctx, key);
+    auto ret = optiling::transpose_batch_mat_mul::GenSimplifiedKey(ctx, key);
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
