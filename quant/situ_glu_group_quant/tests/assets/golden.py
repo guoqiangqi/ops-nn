@@ -81,26 +81,13 @@ _TANH_C2 = np.float32(0.133152977)
 _TANH_C3 = np.float32(-0.0523039624)
 _TANH_C4 = np.float32(0.0157396831)
 _TANH_THRESHOLD = np.float32(0.6)
-_FLOAT_MAX = np.float32(3.402823466e+38)
-
-
-def _safe_reciprocal(value):
-    """Mirror kernel SafeReciprocal: clamp 1/value away from +-inf (subnormal
-    beta would otherwise make a legal zero input 0 * inf -> NaN; the tanh
-    sigmoid path then saturates exactly as the unclamped formula would)."""
-    with np.errstate(all="ignore"):
-        inv = np.float32(1.0) / np.float32(value)
-    if inv > _FLOAT_MAX:
-        return _FLOAT_MAX
-    if inv < -_FLOAT_MAX:
-        return -_FLOAT_MAX
-    return inv
-
-
 def _fma32(a, b, c):
-    """IEEE fp32 fused multiply-add, bit-exact: fp64 product of fp32 inputs is
-    exact (<=48 bits) and the fp64 sum rounds once on the final fp32 cast —
-    the same single rounding as the hardware FusedMulDstAdd."""
+    """IEEE fp32 fused multiply-add emulation: fp64 product of fp32 inputs is
+    exact (<=48 bits); the fp64 sum is exact whenever operand exponents differ
+    by <=5 (Horner's tightly-bounded |x|<=0.6 value domain guarantees this),
+    so the final fp32 cast is the sole rounding — matching hardware
+    FusedMulDstAdd. (Theoretical double-rounding requires an exponent gap >5,
+    unreachable in this polynomial's value range.)"""
     ad = a.double() if torch.is_tensor(a) else torch.tensor(float(np.float32(a))).double()
     bd = b.double() if torch.is_tensor(b) else torch.tensor(float(np.float32(b))).double()
     cd = c.double() if torch.is_tensor(c) else torch.tensor(float(np.float32(c))).double()
@@ -171,7 +158,12 @@ def _reference(x, group_index, beta, linear_beta, activate_left=False, weight=No
     # and in sigmoid(gate) (~1e-7, unamplified). Residual divergence is
     # boundary-straddle lottery only (expected CPU golden vs NPU divergences).
     b32 = np.float32(beta)
-    inv_beta = _safe_reciprocal(b32)
+    # Plain reciprocal (kernel-aligned, situ_mx_quant caliber): subnormal beta
+    # overflows 1/beta to +-inf -> two-path sigmoid branch consumes it
+    # (tanh -> +-1); gate == 0 * inf = NaN -> exit cast NaN -> +0 (modeled
+    # below by nan_to_num).
+    with np.errstate(all="ignore"):
+        inv_beta = np.float32(1.0) / b32
     tanh_g = _two_path_tanh(gate * float(inv_beta))
     sig_g = np.float32(1.0) / (np.float32(1.0) + torch.exp(gate * np.float32(-1.0)))
     # 硬件 FTZ 口径（onboard 实证）：除法产生的次正规结果在 NPU 被冲刷为 0。
@@ -189,7 +181,8 @@ def _reference(x, group_index, beta, linear_beta, activate_left=False, weight=No
         ub = up.reshape(rows, epr)
     else:
         a32 = np.float32(linear_beta)
-        inv_alpha = _safe_reciprocal(a32)
+        with np.errstate(all="ignore"):
+            inv_alpha = np.float32(1.0) / a32
         ub = _two_path_tanh(up * float(inv_alpha)) * float(a32)
 
     # weight scale is applied in fp32 BEFORE the single exit rounding to T
@@ -403,9 +396,13 @@ class AclnnSituGluGroupQuantSpec:
         )
         return [y, mx]
 
-    # 逐位复刻参考（与原 recipes 算子 22 case 字节对拍验证）：量化输出按位比对，
-    # 不走 mix_tolerance 的 Promote 升精度 golden（bf16->fp32 会在 amax 指数
-    # 边界引入假差异，weight 逐 token 缩放下被放大）。
+    # 逐位复刻参考（与原 recipes 算子 22 case 字节对拍验证）；判比口径：
+    # e4m3fn 用 close（rtol=2^-2 吸收 ±1 码骑线元素，ptol=1e-3 容忍 0.1%
+    # 失配——两路口径下正常区间实测逐位一致，此容差仅兜底边界彩票）；
+    # e8m0 声明 close 但被 TTK _BIN_DTYPES 类别强制忽略，实际仍逐位
+    # binary_equal（声明保留作口径文档）。不走 mix_tolerance 的 Promote
+    # 升精度 golden（bf16->fp32 会在 amax 指数边界引入假差异，weight 逐
+    # token 缩放下被放大）。
     tolerance = {
         "float8_e4m3fn": {"standard": "close", "rtol": 2**-2, "ptol": 1e-3},
         "float8_e8m0": {"standard": "close"},
@@ -463,7 +460,7 @@ class SituGluGroupQuantE2ESpec(AclnnSituGluGroupQuantSpec):
             groupListType=group_list_type,
         )
 
-    # 判据与掩膜与 aclnn 同源（e4m3/e8m0 binary_equal + 奇 gc pad 掩膜）
+    # 判据与掩膜与 aclnn 同源（继承上方 close 口径 + 奇 gc pad 掩膜）
     tolerance = AclnnSituGluGroupQuantSpec.tolerance
     pre_compare = staticmethod(_pre_compare_mask_scale_pad)
     customize_inputs = staticmethod(customize_inputs_e2e)
