@@ -203,7 +203,7 @@ aclnnStatus aclnnAssertAsync(
     <tr>
       <td>workspace</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace内存地址。当前实现无需workspace，可传入nullptr。</td>
+      <td>在Device侧申请的workspace内存地址。若第一段接口aclnnAssertAsyncGetWorkspaceSize返回的workspaceSize非0，须按该大小申请Device内存并传入；仅当workspaceSize为0时，才允许传nullptr。workspaceSize非0却传nullptr时，第二段接口返回ACLNN_ERR_PARAM_NULLPTR（161001），断言不会执行。</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
