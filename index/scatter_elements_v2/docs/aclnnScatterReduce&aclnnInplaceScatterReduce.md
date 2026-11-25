@@ -520,9 +520,17 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-  - AI Core路径仅支持 `reduce=0(none)`、`reduce=1(add)` 和 `reduce=2(mul)`。
-  - 当 `reduce` 为1（add）或2（mul）时，仅支持 `includeSelf=true`。
-  - 默认非确定性实现。当 `reduce` 为0（none）或1（add）时，支持通过 `aclrtSetSysParamOpt` 开启确定性；当 `reduce` 为2（mul）时，不支持开启确定性。
+
+  | AI Core 规约模式 | `includeSelf=true` | `includeSelf=false` |
+  |---|---|---|
+  | `1 (add)` 求和 | 支持 | 支持 FP32 数据，索引为 INT32 或 INT64 |
+  | `2 (mul)` 乘积 | 支持 | 不支持 |
+  | `3 (max)` 最大值 | 支持首轴取最大值 | 支持首轴取最大值 |
+
+  - AI Core 路径还支持 `0 (none)` 替换写入。none 和 add 可通过 `aclrtSetSysParamOpt` 开启确定性，mul 仅支持默认的非确定性模式。
+  - 非空 add 输入取 `includeSelf=false` 时，令 `d` 为归一化后的轴。若 `d=0`，除首轴和末轴外，`self/index/src` 各维大小须相等。若 `d>0`，除轴 0 和轴 `d` 外，各维大小须相等。
+  - max 支持 FP32、FP16、BF16 数据和 INT64 索引。一维向量支持轴 0 或 -1，二维矩阵支持轴 0 或 -2，且 `src` 与 `self` 列数相同。`index` 与 `src` 须同形。索引非空时，`self` 和 `src` 的各维大小及各自元素总数均不超过 4294967295。
+  - max 按源顺序处理重复命中，NaN 传播，无穷按数值比较，正负零相等时保留先参与比较的零值符号。对于 add 和 max，未命中位置保留 `self` 原值，合法空索引保留整个 `self`。
 <!-- end id7 -->
 
 <!-- npu="A3,910b" id8 -->
@@ -540,6 +548,8 @@ aclnnStatus aclnnInplaceScatterReduce(
 <!-- end id8 -->
 
 ## 调用示例
+
+[ScatterReduce 可运行示例](../examples/test_aclnn_scatter_reduce.cpp)覆盖 FP32 add 和首轴 max 的两种 `includeSelf` 配置。
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 

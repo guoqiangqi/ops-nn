@@ -5,7 +5,7 @@
 ## Applicable Products
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT products</term>: Not supported
+- <term>Ascend 950PR&950DT products</term>: Supported
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 products</term>: Supported
@@ -522,9 +522,17 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>:
-  - The AI Core path supports only `reduce=0(none)`, `reduce=1(add)`, and `reduce=2(mul)`.
-  - When `reduce` is 1 (add) or 2 (mul), only `includeSelf=true` is supported.
-  - The implementation is nondeterministic by default. When `reduce` is 0 (none) or 1 (add), deterministic computation can be enabled through `aclrtSetSysParamOpt`; it cannot be enabled when `reduce` is 2 (mul).
+
+  | AI Core reduction | `includeSelf=true` | `includeSelf=false` |
+  |---|---|---|
+  | `1 (add)` | Supported | FP32 data with INT32 or INT64 indices |
+  | `2 (mul)` | Supported | Unsupported |
+  | `3 (max)` | First-axis max | First-axis max |
+
+  - The AI Core path also supports replacement with `0 (none)`. Deterministic execution can be enabled for none and add using `aclrtSetSysParamOpt`. Mul supports only the default nondeterministic mode.
+  - For nonempty add with `includeSelf=false`, let `d` be the normalized axis. The sizes of `self/index/src` must match on every axis except the first and last when `d=0`, or except axes 0 and `d` when `d>0`.
+  - Max supports FP32, FP16 and BF16 data with INT64 indices. Vectors support axis 0 or -1. Matrices support axis 0 or -2 and require equal column counts for `self` and `src`. The shapes of `index` and `src` must match. For nonempty indices, each dimension and the element count of each of `self` and `src` must be at most 4294967295.
+  - Max processes repeated updates in source order. NaN propagates, infinities compare by value, and equal signed zeros retain the sign of the first zero compared. For add and max, untouched positions retain `self`, including when `index` is empty.
 <!-- end id7 -->
 
 <!-- npu="A3,910b" id8 -->
@@ -542,6 +550,8 @@ aclnnStatus aclnnInplaceScatterReduce(
 <!-- end id8 -->
 
 ## Example
+
+The [runnable ScatterReduce example](../examples/test_aclnn_scatter_reduce.cpp) covers FP32 add and first-axis max with both values of `includeSelf`.
 
 The following sample code is for reference only. For details about compilation and execution, see [Compile and Run Samples](../../../docs/en/context/compile_and_run_sample.md).
 

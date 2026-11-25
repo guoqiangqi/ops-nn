@@ -218,7 +218,8 @@ int RunReduceCases(aclrtStream stream)
     std::string soc(socName);
     std::transform(soc.begin(), soc.end(), soc.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    const bool isAtlasA2OrA3 = soc.rfind("ascend910b", 0) == 0 || soc.rfind("ascend910_93", 0) == 0;
+    const bool supportsExtendedReduce = soc.rfind("ascend910b", 0) == 0 || soc.rfind("ascend910_93", 0) == 0 ||
+                                        soc.rfind("ascend950", 0) == 0;
 
     const std::vector<int64_t> indexHostData = {0, 1, 2, 1, 0, 1, 2, 0, 2, 2, 1, 0};
     const std::vector<ReduceCase> cases = {
@@ -253,8 +254,8 @@ int RunReduceCases(aclrtStream stream)
     };
 
     for (const auto& reduceCase : cases) {
-        if (!isAtlasA2OrA3 && (reduceCase.reduce == kReduceMax || !reduceCase.includeSelf)) {
-            LOG_PRINT("Skip %s on %s. This case requires Atlas A2/A3.\n", reduceCase.name.c_str(), socName);
+        if (!supportsExtendedReduce && (reduceCase.reduce == kReduceMax || !reduceCase.includeSelf)) {
+            LOG_PRINT("Skip %s on %s. This case requires Atlas A2/A3 or Ascend 950.\n", reduceCase.name.c_str(), socName);
             continue;
         }
         const auto ret = RunReduceCase(reduceCase, stream);

@@ -577,6 +577,12 @@ static bool IsMeetScatterAddShape(const op::Shape& selfShape, const op::Shape& i
     return true;
 }
 
+static bool SupportsFirstAxisMax()
+{
+    return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
+           GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
+}
+
 static aclTensor* ScatterReduceRowIndex(const aclTensor* index, aclOpExecutor* executor)
 {
     op::Shape shape;
@@ -687,6 +693,45 @@ static aclnnStatus CheckScatterReduceMaxParams(const aclTensor* self, const aclT
     return ACLNN_SUCCESS;
 }
 
+// Scatter into a private copy, including when index is a stride-zero view.
+static aclnnStatus ExecScatterSum950(const aclTensor* self, const aclTensor* index,
+                                    const aclTensor* src, int64_t axis, aclTensor* out, bool includeSelf,
+                                    aclOpExecutor* executor)
+{
+    const auto rank = static_cast<int64_t>(self->GetViewShape().GetDimNum());
+    axis = GetFinalDim(axis, rank);
+    const int64_t otherAxis = axis == 0 ? rank - 1 : 0;
+    for (int64_t d = 0; !includeSelf && d < rank; ++d) {
+        if (d != axis && d != otherAxis &&
+            (index->GetViewShape()[d] != self->GetViewShape()[d] ||
+             index->GetViewShape()[d] != src->GetViewShape()[d])) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "sum with include_self=false requires matching extent on axis %ld.", d);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    auto indices = InitializeTensor(index, executor);
+    auto copy = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
+    CHECK_RET(indices && copy, ACLNN_ERR_INNER_NULLPTR);
+    auto base = l0op::TensorMove(self, copy, executor);
+    CHECK_RET(base != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (!includeSelf) {
+        auto scalar = executor->AllocScalar(0.0f);
+        CHECK_RET(scalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto zeros = executor->ConvertToTensor(scalar, op::DataType::DT_FLOAT);
+        CHECK_RET(zeros != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        base = l0op::ScatterElementsNoTranspose(base, indices, zeros, axis, REDUCTION_NONE, executor);
+        CHECK_RET(base != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto result = l0op::ScatterElementsNoTranspose(base, indices, src, axis, REDUCTION_ADD, executor);
+    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (out->GetViewShape().GetDimNum() == 0) {
+        result = l0op::SqueezeNd(result, int64_t{0}, executor);
+        CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    CHECK_RET(l0op::ViewCopy(result, out, executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src,
                                    int64_t reduce, aclTensor* out, aclOpExecutor* executor, bool includeSelf = true)
 {
@@ -716,7 +761,12 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     ret = CheckParams2(self, index, src, out, dim);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 && reduce == REDUCE_MAX) {
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && reduce == REDUCE_ADD &&
+        self->GetDataType() == op::DataType::DT_FLOAT &&
+        (!includeSelf || (index->GetViewShape().GetDimNum() == 2 && index->GetViewStrides()[1] == 0))) {
+        return ExecScatterSum950(selfContiguous, index, srcContiguous, dim, out, includeSelf, executor);
+    }
+    if (SupportsFirstAxisMax() && reduce == REDUCE_MAX) {
         return ExecScatterReduceMax(selfContiguous, index, srcContiguous, out, includeSelf, executor);
     }
 
@@ -963,8 +1013,7 @@ static aclnnStatus ExecScatterGetWorkspaceSize(const aclTensor* self, int64_t di
     OP_CHECK(uniqueExecutor.get() != nullptr,
              OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!"),
              return ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    bool supportNoTranspose = !(GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 &&
-                                reduce == REDUCE_MAX) &&
+    bool supportNoTranspose = !(SupportsFirstAxisMax() && reduce == REDUCE_MAX) &&
                               includeSelf && l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
     aclnnStatus ret;
     if (supportNoTranspose) {
@@ -993,6 +1042,12 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
 {
     CHECK_COND(IsValidScatterReduce(reduce), ACLNN_ERR_PARAM_INVALID,
                "reduce must be one of [0(none), 1(add), 2(mul), 3(max), 4(min), 5(mean)].");
+
+    if (reduce == REDUCE_ADD && !includeSelf && self != nullptr &&
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        CHECK_COND(self->GetDataType() == op::DataType::DT_FLOAT, ACLNN_ERR_PARAM_INVALID,
+                   "ScatterReduce add with include_self=false on Ascend 950 requires FP32.");
+    }
 
     // The arch35 kernel reused on 960 always includes self in add/mul reductions.
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -1166,10 +1221,8 @@ aclnnStatus aclnnScatterReduceGetWorkspaceSize(const aclTensor* self, int64_t di
 
     L2_DFX_PHASE_1(aclnnScatterReduce, DFX_IN(self, dim, index, src, reduce, includeSelf), DFX_OUT(out));
 
-    // A2/A3 support FP32 sum and first-axis FP32/FP16/BF16 max.
-    // Each path validates its AI Core shape constraints before dispatch.
-    // 310P (NpuArch::DAV_2002) is not affected.
-    if (reduce == REDUCE_MAX && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+    // Validate first-axis max before the empty-index shortcut.
+    if (reduce == REDUCE_MAX && SupportsFirstAxisMax()) {
         auto status = CheckParams(self, index, src, out);
         CHECK_RET(status == ACLNN_SUCCESS, status);
         status = CheckScatterReduceMaxParams(self, index, src, out, dim);
@@ -1252,10 +1305,8 @@ aclnnStatus aclnnInplaceScatterReduceGetWorkspaceSize(aclTensor* selfRef, int64_
 
     L2_DFX_PHASE_1(aclnnInplaceScatterReduce, DFX_IN(selfRef, dim, index, src, reduce, includeSelf), DFX_OUT(selfRef));
 
-    // A2/A3 support FP32 sum and first-axis FP32/FP16/BF16 max.
-    // Each path validates its AI Core shape constraints before dispatch.
-    // 310P (NpuArch::DAV_2002) is not affected.
-    if (reduce == REDUCE_MAX && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+    // Validate first-axis max before the empty-index shortcut.
+    if (reduce == REDUCE_MAX && SupportsFirstAxisMax()) {
         auto status = CheckParams(selfRef, index, src, selfRef);
         CHECK_RET(status == ACLNN_SUCCESS, status);
         status = CheckScatterReduceMaxParams(selfRef, index, src, selfRef, dim);

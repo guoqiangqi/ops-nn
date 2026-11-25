@@ -30,6 +30,15 @@ namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 constexpr int16_t TILING_ARRAY_LEN = 7;
 
+BEGIN_TILING_DATA_DEF(ScatterElementsV2MaxTilingData)
+TILING_DATA_FIELD_DEF(uint32_t, rows);
+TILING_DATA_FIELD_DEF(uint32_t, edges);
+TILING_DATA_FIELD_DEF(uint32_t, columns);
+TILING_DATA_FIELD_DEF(uint32_t, indexColumns);
+TILING_DATA_FIELD_DEF(uint32_t, includeSelf);
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(ScatterElementsV2_4000000, ScatterElementsV2MaxTilingData)
+
 BEGIN_TILING_DATA_DEF(ScatterElementsV2SmallShapeTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, allAxis);
 TILING_DATA_FIELD_DEF(uint32_t, rank);

@@ -13,6 +13,7 @@
  * \brief scatter_elements_v2
  */
 #include "arch35/scatter_elements_v2_multi.h"
+#include "arch35/scatter_elements_v2_amax_simt.h"
 #include "arch35/scatter_elements_v2_deterministic.h"
 #include "arch35/scatter_elements_with_sorted.h"
 #include "arch35/scatter_elements_v2_small_shape.h"
@@ -186,6 +187,24 @@ __aicore__ inline void LaunchDeterministicAdd(const ScatterElementsV2AscTilingDa
 extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output,
                                                           GM_ADDR workspace, GM_ADDR tiling)
 {
+#if ORIG_DTYPE_INDICES == DT_INT64 && (ORIG_DTYPE_VAR == DT_FLOAT || ORIG_DTYPE_VAR == DT_FLOAT16 || ORIG_DTYPE_VAR == DT_BF16)
+    TILING_KEY_IS(4000000);
+#if TILING_KEY_VAR == 4000000
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    GET_TILING_DATA_WITH_STRUCT(ScatterElementsV2MaxTilingData, td, tiling);
+#if ORIG_DTYPE_VAR == DT_FLOAT
+    using MaxBits = uint32_t;
+    constexpr MaxBits infinity = 0x7f800000;
+#else
+    using MaxBits = uint16_t;
+    constexpr MaxBits infinity = ORIG_DTYPE_VAR == DT_FLOAT16 ? 0x7c00 : 0x7f80;
+#endif
+    asc_vf_call<ScatterFirstAxisMax<MaxBits, infinity>>(
+        dim3(256), reinterpret_cast<__gm__ MaxBits*>(var), reinterpret_cast<__gm__ const int64_t*>(indices),
+        reinterpret_cast<__gm__ const MaxBits*>(updates), td.rows, td.edges, td.columns, td.indexColumns, bool(td.includeSelf));
+    return;
+#endif
+#endif
     // Small non-deterministic none updates do not need queues, UB staging or cross-core synchronization.
 #if ORIG_DTYPE_INDICES == DT_INT32
 #if ORIG_DTYPE_VAR == DT_BOOL || ORIG_DTYPE_VAR == DT_INT8 || ORIG_DTYPE_VAR == DT_UINT8
