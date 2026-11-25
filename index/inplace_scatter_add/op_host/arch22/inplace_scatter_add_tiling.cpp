@@ -137,14 +137,6 @@ ge::graphStatus InplaceScatterAddTilingOp::Init()
     }
     const auto rows = static_cast<uint64_t>(var.GetDim(0));
     const auto count = static_cast<uint64_t>(indices.GetDim(0));
-    // Index values and source positions are stored as int32_t.
-    constexpr uint64_t maxRows = static_cast<uint64_t>(std::numeric_limits<int32_t>::max()) + 1;
-    if (rows > maxRows || count > maxRows) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "var, indices",
-                                               (std::to_string(rows) + ", " + std::to_string(count)).c_str(),
-                                               "row and index counts must be in [0, 2147483648]");
-        return ge::GRAPH_FAILED;
-    }
 
     const uint64_t dtypeSize = GetDTypeSize(context->GetInputDesc(0)->GetDataType());
     // Both supported var dtypes occupy four bytes per element.
