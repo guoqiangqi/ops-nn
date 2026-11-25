@@ -147,10 +147,26 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
 
     if (weightShape != nullptr) {
         inputData.isWeight = 1;
+        auto weightElementNum = weightShape->GetShapeSize();
+        if (weightElementNum != inputData.totalRows) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                context->GetNodeName(), "weight", std::to_string(weightElementNum).c_str(),
+                "The element num of weight must be equal to the product of grad_y leading dims.");
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    if (yOriginShape != nullptr) {
+        OP_CHECK_IF(weightShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "weight",
+                                                             "weight must be present when y_origin is present"),
+                    return ge::GRAPH_FAILED);
+        inputData.isYOrigin = 1;
+
         auto gradWeightOut = context->GetOutputShape(1);
         OP_CHECK_IF(gradWeightOut == nullptr,
                     OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "grad_weight",
-                                                             "grad_weight must be non-null when weight is present"),
+                                                             "grad_weight must be non-null when y_origin is present"),
                     return ge::GRAPH_FAILED);
         const gert::Shape& gradWeightShape = gradWeightOut->GetStorageShape();
         OP_CHECK_IF(gradWeightShape.GetDimNum() != weightShape->GetDimNum(),
@@ -167,12 +183,6 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
                             "grad_weight shape must match weight shape"),
                         return ge::GRAPH_FAILED);
         }
-        OP_CHECK_IF(yOriginShape == nullptr,
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "weight, y_origin",
-                                                             "y_origin must be present when weight is present"),
-                    return ge::GRAPH_FAILED);
-        inputData.isYOrigin = 1;
-
         OP_CHECK_IF(yOriginShape->GetDimNum() < 1,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "y_origin",
                                                              std::to_string(yOriginShape->GetDimNum()),
@@ -194,14 +204,6 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
                         std::to_string(yOriginTotalRows) + ", " + std::to_string(inputData.totalRows),
                         "y_origin outer numel must equal grad_y outer numel"),
                     return ge::GRAPH_FAILED);
-
-        auto weightElementNum = weightShape->GetShapeSize();
-        if (weightElementNum != inputData.totalRows) {
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                context->GetNodeName(), "weight", std::to_string(weightElementNum).c_str(),
-                "The element num of weight must be equal to the product of grad_y leading dims.");
-            return ge::GRAPH_FAILED;
-        }
     }
 
     if (groupIndexShape != nullptr) {
