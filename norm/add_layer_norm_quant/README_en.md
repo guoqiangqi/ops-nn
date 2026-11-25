@@ -71,7 +71,7 @@ English | [简体中文](./README.md)
       $$
 
       $$
-      y1 = round(y / outScales1)
+      y1 = round(tmp1 / outScales1)
       $$
 
     - If both scales1 and scales2 exist, the y2 and scale2 outputs are valid. The formula is as follows:
@@ -85,7 +85,7 @@ English | [简体中文](./README.md)
       $$
 
       $$
-      y1 = round(y / outScales1),\quad y2 = round(y / outScales2)
+      y1 = round(tmp1 / outScales1),\quad y2 = round(tmp2 / outScales2)
       $$
 
     row\_max denotes the maximum value of each row.
@@ -240,7 +240,13 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+The following constraints apply to the <term>Ascend 950PR&950DT series products</term>.
+
+- `quantMode` supports only `static` and `dynamic`. The shapes of `x1`, `x2`, valid `y1` and `x` must be the same; `gamma` and `beta` must share the same shape; when `bias` is present, its shape must match either `x1` or `gamma`.
+- **ACLNN interface**: The shape of `gamma` must be consistent with certain trailing dimensions of `x1`. Dynamic quantization requires `x1` to be at least 2-D and `gamma` to be 1-D; the shape of the valid `outScales1` is `x1` with the last dimension removed; in two-path dynamic quantization, `outScales2` shares the same shape as `outScales1`. When the quantization scale and offset inputs of this interface are present, their shapes must match `gamma`.
+- **Optional input combinations of the ACLNN interface**: Dynamic quantization does not accept `zeroPoints1` or `zeroPoints2`; `scales1` and `scales2` may both be omitted, only `scales1` provided, or both provided. Static quantization must provide `scales1`; for a single path, `zeroPoints1` may be provided or omitted; for dual paths, both offsets must be provided or omitted together. See [aclnnAddLayerNormQuant](docs/aclnnAddLayerNormQuant_en.md) for the complete constraints of each parameter.
+- **GE graph mode and Kernel interfaces**: Input and output shapes must conform to the [parameter description](#parameter-description) and the corresponding tiling validation; the 1-D `gamma` requirement of ACLNN dynamic quantization above must not be applied directly to other interfaces. Dynamic shapes marked with `-1` are supported for partially unknown dimensions within 1-8 dimensions, and the shapes of `y1` and `x` always follow `x1`. Unknown-rank (`-2`) propagation depends on the mode and path: when `quantMode` is "dynamic" and `x1` or `gamma` has unknown rank, only `outScale1` outputs unknown rank; in the two-path case (with `scales2` provided) `outScale2` then becomes unknown rank, but `y2` always follows `x1` (even when `x1` is known and only `gamma` is unknown); in the single-path case `y2`/`outScale2` are fixed to [1] (placeholders); when `quantMode` is "static", `outScale1`/`outScale2` are always [1], with two-path `y2` following `x1` and single-path `y2` fixed to [1]. Concrete shapes at execution time must still satisfy the [parameter description](#parameter-description) and tiling validation constraints. Data types must be used according to the same-position tuples configured for the target products in the [operator registration](op_host/add_layer_norm_quant_def.cpp); the data type lists of parameters must not be independently Cartesian-multiplied; the quantization mode must also satisfy the input combination constraints of the corresponding tiling.
+- **Input scale and resource boundary**: The total number of elements of a single input tensor should not exceed the INT32 index domain limit (2^31-1, i.e. 2147483647); this limit is a specification design constraint and its boundary behavior is not independently tested or promised. Execution failures caused by an insufficient device memory budget are resource boundaries and are not counted as operator numerical defects; oversized validation should be performed at executable scales.
 
 ## Invocation Description
 
