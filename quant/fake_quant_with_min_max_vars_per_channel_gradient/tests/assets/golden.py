@@ -143,6 +143,8 @@ class _TfCompetitor:
         # ships a GPU kernel, while the registered FakeQuant* op is CPU-only. Used when TF
         # sees a GPU so the third-party reference can actually run on device for the
         # three-way comparison (NPU vs GPU third party vs CPU golden).
+        if int(x.shape.rank) == 0:
+            x = tf.reshape(x, [1])
         q_min = tf.constant(1.0 if self.narrow_range else 0.0, tf.float32)
         q_max = tf.constant(float((1 << int(self.num_bits)) - 1), tf.float32)
         q_range = q_max - q_min
