@@ -199,7 +199,7 @@ TEST_F(ForeachLog10Arch35TilingTest, rejects_unsupported_input_dtype_single_erro
     TilingCase test;
     test.inputDt = ge::DT_DOUBLE;
     test.outputDt = ge::DT_DOUBLE;
-    RunCase(test, ge::GRAPH_FAILED, 0, kInternalErrorCode);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0020");
 }
 
 TEST_F(ForeachLog10Arch35TilingTest, rejects_excessive_rank_single_error)
@@ -207,7 +207,7 @@ TEST_F(ForeachLog10Arch35TilingTest, rejects_excessive_rank_single_error)
     TilingCase test;
     test.xDim = {1, 1, 1, 1, 1, 1, 1, 1, 1};
     test.yDim = test.xDim;
-    RunCase(test, ge::GRAPH_FAILED, 0, kInternalErrorCode);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0012");
 }
 
 TEST_F(ForeachLog10Arch35TilingTest, rejects_negative_dimension_single_error)
@@ -215,7 +215,7 @@ TEST_F(ForeachLog10Arch35TilingTest, rejects_negative_dimension_single_error)
     TilingCase test;
     test.xDim = {4, -1};
     test.yDim = test.xDim;
-    RunCase(test, ge::GRAPH_FAILED, 0, kInternalErrorCode);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0009");
 }
 
 TEST_F(ForeachLog10Arch35TilingTest, rejects_empty_tensorlist_single_error)
@@ -223,7 +223,7 @@ TEST_F(ForeachLog10Arch35TilingTest, rejects_empty_tensorlist_single_error)
     TilingCase test;
     test.tensorCount = 0;
     test.outputCount = 0;
-    RunCase(test, ge::GRAPH_FAILED, 0, kInternalErrorCode);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0025");
 }
 
 TEST_F(ForeachLog10Arch35TilingTest, rejects_mismatched_output_count_single_error)
@@ -231,5 +231,5 @@ TEST_F(ForeachLog10Arch35TilingTest, rejects_mismatched_output_count_single_erro
     TilingCase test;
     test.tensorCount = 2;
     test.outputCount = 1;
-    RunCase(test, ge::GRAPH_FAILED, 0, kInternalErrorCode);
+    RunCase(test, ge::GRAPH_FAILED, 0, "EZ0023");
 }
