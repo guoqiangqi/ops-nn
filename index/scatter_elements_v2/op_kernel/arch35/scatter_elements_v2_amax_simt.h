@@ -14,6 +14,8 @@
 #include "simt_api/asc_simt.h"
 
 namespace ScatterElements {
+constexpr uint32_t FIRST_AXIS_MAX_THREADS = 256;
+
 // Work in the IEEE representation so subnormals, NaN and signed zero survive narrowing.
 template <typename Bits, Bits Infinity>
 __simt_callee__ inline Bits OrderedMax(Bits current, Bits next)
@@ -35,7 +37,7 @@ __simt_callee__ inline Bits OrderedMax(Bits current, Bits next)
 // A lane owns one column. Exclusive ownership preserves source order across repeated
 // destinations and avoids atomics. Reverse seeding leaves the first source at each hit.
 template <typename Bits, Bits Infinity>
-__simt_vf__ __aicore__ LAUNCH_BOUND(256) inline void ScatterFirstAxisMax(
+__simt_vf__ __aicore__ LAUNCH_BOUND(FIRST_AXIS_MAX_THREADS) inline void ScatterFirstAxisMax(
     __gm__ Bits* data, __gm__ const int64_t* index, __gm__ const Bits* src,
     uint32_t rows, uint32_t edges, uint32_t columns, uint32_t indexColumns, bool includeSelf)
 {

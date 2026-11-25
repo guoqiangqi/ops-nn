@@ -15,6 +15,7 @@
 
 #include "op_common/op_host/util/op_const_def.h"
 #include "scatter_elements_v2_asc_tiling.h"
+#include <limits>
 #include <vector>
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
@@ -66,6 +67,9 @@ constexpr int64_t SORT_ADMIT_HALF_CORE_RATIO = 2;
 constexpr int64_t STATIC_UB_ESTIMATE = 512; // WithSorted SIMT strides/参数缓冲（SortLib tiling 预算扣除）
 
 // tilingKey 前缀（与 apt.cpp 的 TILING_KEY_IS 宏对表）
+constexpr uint64_t FIRST_AXIS_MAX_TILING_KEY = 4000000;
+constexpr int64_t FIRST_AXIS_MAX_THREADS = 256;
+constexpr int64_t ATTR_INCLUDE_SELF_IDX = 2;
 constexpr uint64_t SCAC_ELE_DETERM_KEY_BASE = 1000000; // 确定性模板前缀基值（1xxxxxx）
 constexpr uint64_t SCAC_ELE_SORT_KEY_PREFIX = 1000000; // 排序模板前缀提升步长（1xxxxxx → 2xxxxxx）
 
@@ -150,6 +154,9 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     auto it = SCAT_ELE_REDUCTION.find(reductionStr);
     bool reductionInValid = it == SCAT_ELE_REDUCTION.end();
     if (reductionInValid) {
+        if (reductionStr == "max") {
+            return ge::GRAPH_PARAM_INVALID; // Try the registered first-axis max template.
+        }
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "reduction", reductionStr.c_str(),
                                               "reduction must be in [none, add, mul]");
         return ge::GRAPH_FAILED;
@@ -961,5 +968,93 @@ void ScatterElementsV2AscTiling::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
+ge::graphStatus ScatterElementsV2MaxTiling::GetShapeAttrsInfo()
+{
+    auto attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    auto reduction = attrs->GetAttrPointer<char>(ATTR_REDUCTION_IDX);
+    if (reduction == nullptr || std::string(reduction) != "max") {
+        return ge::GRAPH_PARAM_INVALID;
+    }
+    auto data = context_->GetInputShape(DATA_IDX);
+    auto indices = context_->GetInputShape(INDICES_IDX);
+    auto updates = context_->GetInputShape(UPDATES_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, data);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indices);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, updates);
+    const auto& dst = data->GetStorageShape();
+    const auto& idx = indices->GetStorageShape();
+    const auto& src = updates->GetStorageShape();
+    const auto axis = attrs->GetAttrPointer<int64_t>(ATTR_AXIS_IDX);
+    const auto dtype = context_->GetInputDesc(DATA_IDX)->GetDataType();
+    if (axis == nullptr || *axis != 0 || dst.GetDimNum() != 2 || src.GetDimNum() != 2 ||
+        (idx.GetDimNum() != 1 && idx.GetDimNum() != 2) || idx[0] != src[0] || src[1] != dst[1] ||
+        (idx.GetDimNum() == 2 && idx[1] != src[1]) || src[1] <= 0 || src[0] <= 0 || dst[0] <= 0 ||
+        (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16) ||
+        context_->GetInputDesc(INDICES_IDX)->GetDataType() != ge::DT_INT64 ||
+        context_->GetInputDesc(UPDATES_IDX)->GetDataType() != dtype) {
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t maxRows = std::numeric_limits<uint32_t>::max() / src[1];
+    if (src[0] > maxRows || dst[0] > maxRows) {
+        return ge::GRAPH_FAILED;
+    }
+    auto includeSelf = attrs->GetAttrPointer<bool>(ATTR_INCLUDE_SELF_IDX);
+    tilingData_.set_rows(dst[0]);
+    tilingData_.set_edges(src[0]);
+    tilingData_.set_columns(src[1]);
+    tilingData_.set_indexColumns(idx.GetDimNum() == 1 ? 1 : src[1]);
+    tilingData_.set_includeSelf(includeSelf == nullptr || *includeSelf);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterElementsV2MaxTiling::GetPlatformInfo()
+{
+    auto compileInfo = static_cast<const ScatterElementsV2CompileInfoArch35*>(context_->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    totalCoreNum_ = compileInfo->totalCoreNum;
+    return totalCoreNum_ > 0 ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+}
+
+bool ScatterElementsV2MaxTiling::IsCapable()
+{
+    auto platform = context_->GetPlatformInfo();
+    return platform != nullptr &&
+           platform_ascendc::PlatformAscendC(platform).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
+ge::graphStatus ScatterElementsV2MaxTiling::DoOpTiling()
+{
+    const auto blocks = Ops::Base::CeilDiv<int64_t>(tilingData_.get_columns(), FIRST_AXIS_MAX_THREADS);
+    context_->SetBlockDim(std::min(totalCoreNum_, blocks));
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t ScatterElementsV2MaxTiling::GetTilingKey() const
+{
+    return FIRST_AXIS_MAX_TILING_KEY;
+}
+
+ge::graphStatus ScatterElementsV2MaxTiling::GetWorkspaceSize()
+{
+    auto workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    workspaces[0] = 0;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterElementsV2MaxTiling::PostTiling()
+{
+    auto raw = context_->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, raw);
+    if (raw->GetCapacity() < tilingData_.GetDataSize()) {
+        return ge::GRAPH_FAILED;
+    }
+    tilingData_.SaveToBuffer(raw->GetData(), raw->GetCapacity());
+    raw->SetDataSize(tilingData_.GetDataSize());
+    return ge::GRAPH_SUCCESS;
+}
+
 REGISTER_TILING_TEMPLATE("ScatterElementsV2", ScatterElementsV2AscTiling, 0);
+REGISTER_TILING_TEMPLATE("ScatterElementsV2", ScatterElementsV2MaxTiling, 1);
 } // namespace optiling

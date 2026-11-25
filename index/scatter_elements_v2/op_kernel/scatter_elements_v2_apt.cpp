@@ -20,6 +20,7 @@
 
 using namespace ScatterElements;
 
+#define SCAC_ELE_FIRST_AXIS_MAX_KEY 4000000
 #define SCAC_ELE_UINT32_IDX32_REDU_NONE_B8 1000001
 #define SCAC_ELE_UINT32_IDX32_REDU_NONE_B16 1000002
 #define SCAC_ELE_UINT32_IDX32_REDU_NONE_B32 1000004
@@ -188,8 +189,8 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
                                                           GM_ADDR workspace, GM_ADDR tiling)
 {
 #if ORIG_DTYPE_INDICES == DT_INT64 && (ORIG_DTYPE_VAR == DT_FLOAT || ORIG_DTYPE_VAR == DT_FLOAT16 || ORIG_DTYPE_VAR == DT_BF16)
-    TILING_KEY_IS(4000000);
-#if TILING_KEY_VAR == 4000000
+    TILING_KEY_IS(SCAC_ELE_FIRST_AXIS_MAX_KEY);
+#if TILING_KEY_VAR == SCAC_ELE_FIRST_AXIS_MAX_KEY
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     GET_TILING_DATA_WITH_STRUCT(ScatterElementsV2MaxTilingData, td, tiling);
 #if ORIG_DTYPE_VAR == DT_FLOAT
@@ -200,7 +201,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     constexpr MaxBits infinity = ORIG_DTYPE_VAR == DT_FLOAT16 ? 0x7c00 : 0x7f80;
 #endif
     asc_vf_call<ScatterFirstAxisMax<MaxBits, infinity>>(
-        dim3(256), reinterpret_cast<__gm__ MaxBits*>(var), reinterpret_cast<__gm__ const int64_t*>(indices),
+        dim3(FIRST_AXIS_MAX_THREADS), reinterpret_cast<__gm__ MaxBits*>(var), reinterpret_cast<__gm__ const int64_t*>(indices),
         reinterpret_cast<__gm__ const MaxBits*>(updates), td.rows, td.edges, td.columns, td.indexColumns, bool(td.includeSelf));
     return;
 #endif

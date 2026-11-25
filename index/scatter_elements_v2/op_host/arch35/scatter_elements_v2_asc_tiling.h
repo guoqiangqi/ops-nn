@@ -115,6 +115,25 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2AscTilingData)
 
+class ScatterElementsV2MaxTiling : public TilingBaseClass {
+public:
+    explicit ScatterElementsV2MaxTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetPlatformInfo() override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override { return ge::GRAPH_SUCCESS; }
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    ScatterElementsV2MaxTilingData tilingData_;
+    int64_t totalCoreNum_ = 0;
+};
+
 class ScatterElementsV2AscTiling : public TilingBaseClass {
 public:
     explicit ScatterElementsV2AscTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
