@@ -13,9 +13,10 @@
  * \brief fe 融合 pass 桩登记基线校验 UT：校验 legacy_fusion_pass.cc 的 68 条登记
  *        （名字/类型/attr 逐条对照基线表）、排除名单不登记，以及运行期版本门槛分层行为。
  *
- * 前置条件：构建 soc 含 ascend950 且构建环境 ge_compiler >= 9.0.0 时，注册代码经
- * graph_plugin 对象编入本 UT（common/src/op_graph/CMakeLists.txt 门控与产品一致）。
- * 单算子选择性构建（--ops=）下桩不编入（issue #9971），本 UT 同步不编入。
+ * 前置条件：构建 soc 含 ascend950 且构建环境 ge_compiler >= 9.3.0（GE_COMPILER_VERSION_NUM >=
+ * 90300000）时，注册代码经 graph_plugin 对象编入本 UT 且 68 条全量在编；9.0/9.1/9.2 编译环境因
+ * legacy_fusion_pass.cc 编译期分块仅编入 33/56/57 条，期望值口径不成立，本套件整体跳过
+ * （见下方宏守卫）。单算子选择性构建（--ops=）下由外层挂载点门控统一不挂载（issue #9971）。
  * 注册发生在静态初始化期（一次性），门槛分层场景通过 exec 自身 + 环境变量注入
  *（LEGACY_STUB_UT_GE_VER / LEGACY_STUB_UT_QUERY_FAIL，见 fe_fusion_pass_registry_stub.cpp）。
  */
@@ -32,6 +33,9 @@
 #include <utility>
 
 #include "fe_fusion_pass_registry_ut_stub.h"
+#include "version/ge-compiler_version.h"
+
+#if defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= 90300000
 
 namespace {
 
@@ -292,3 +296,13 @@ TEST(LegacyFusionPassStubGateTest, QueryFailRegistersNothing)
 }
 
 } // namespace
+
+#else
+// 基线/门槛期望值按 ge-compiler >= 9.3.0 的 68 条全量口径设定；低版本编译环境下
+// legacy_fusion_pass.cc 编译期分块裁剪（9.0/9.1/9.2 → 33/56/57 条），期望值不成立，整套跳过
+TEST(LegacyFusionPassStubRegistration, SkippedOnGeCompilerLt93)
+{
+    GTEST_SKIP() << "ge-compiler < 9.3.0: baseline expects 68 entries, compile-time blocks trimmed";
+}
+
+#endif // GE_COMPILER_VERSION_NUM >= 90300000
