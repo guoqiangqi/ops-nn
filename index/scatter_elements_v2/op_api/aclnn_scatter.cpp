@@ -355,7 +355,7 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
 static bool IsArch22BoolOverwrite(const aclTensor* self, int64_t reduce)
 {
     return self->GetDataType() == op::DataType::DT_BOOL && reduce == REDUCE_NONE &&
-           ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion());
+           GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201;
 }
 
 static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, const aclTensor* index,
