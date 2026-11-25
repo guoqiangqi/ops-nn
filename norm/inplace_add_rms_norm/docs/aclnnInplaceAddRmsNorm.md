@@ -117,7 +117,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>建议值为1e-6。</td>
+      <td>取值需要大于等于零，建议值为1e-6。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -126,7 +126,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示归一化后的标准差。对应公式中的`Rms(x)`。</td>
+      <td>表示归一化后的标准差的倒数。对应公式中的`1/Rms(x)`。</td>
       <td><ul><li>不支持空Tensor。</li><li>维度数与`x1Ref`保持一致，其中不需要norm的维度（`x1Ref`的维度减去`gamma`的维度后的前几维）与`x1Ref`对应维度保持一致，需要norm的维度（与`gamma`维度数相同的后几维）均为1。`rstdOut` shape与`x1Ref` shape、`gamma` shape关系举例：若`x1Ref` shape为(2,3,4,8)，`gamma` shape为(8)，则`rstdOut` shape为(2,3,4,1)；若`x1Ref` shape为(2,3,4,8)，`gamma` shape为(4,8)，则`rstdOut` shape为(2,3,1,1)。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>

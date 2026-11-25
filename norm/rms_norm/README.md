@@ -57,7 +57,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，对应公式中的eps。</li><li>默认值为1e-6。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，值需要大于等于零，对应公式中的eps。</li><li>默认值为1e-6。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
@@ -89,5 +89,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_rms_norm](examples/test_aclnn_rms_norm.cpp) | 通过[aclnnRmsNorm](docs/aclnnRmsNorm.md)接口方式调用RmsNorm算子。 |
-| 图模式 | [test_geir_rms_norm](examples/test_geir_rms_norm.cpp) | 通过[Ascend IR](docs/ascendir_RmsNorm.md)构图方式调用RmsNorm算子。 |
+| aclnn API  | [test_aclnn_rms_norm](examples/test_aclnn_rms_norm.cpp) | 通过[aclnnRmsNorm](docs/aclnnRmsNorm.md)接口方式调用RmsNorm算子。 |
+| GE图模式 | [test_geir_rms_norm](examples/test_geir_rms_norm.cpp) | 通过[Ascend IR](docs/ascendir_RmsNorm.md)构图方式调用RmsNorm算子。 |
