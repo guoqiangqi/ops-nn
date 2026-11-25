@@ -39,6 +39,7 @@ static gert::KernelRunContextHolder BuildConv2DTransposeContext(
     gert::StorageShape output_shape = {{}, {}};
     gert::InferShapeContextFaker faker;
     faker.NodeIoNum(3, 1)
+        .SetOpType("Conv2DTranspose")
         .IrInstanceNum({1, 1, 1})
         .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
@@ -178,6 +179,7 @@ static gert::KernelRunContextHolder BuildConv2DTransposePlaceholderContext(
 
     gert::InferShapeContextFaker faker;
     faker.NodeIoNum(3, 1)
+        .SetOpType("Conv2DTranspose")
         .IrInstanceNum({1, 1, 1})
         .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
@@ -347,7 +349,7 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderNonPositiveAttrFail)
     gert::StorageShape x_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     gert::StorageShape filter_shape = {{32, 64, 3, 3}, {32, 64, 3, 3}};
     EXPECT_EQ(
-        RunConv2DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCHW, {0, 1, 1, 1},
+        RunConv2DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCHW, {1, 1, 0, 1},
                                                 {0, 0, 0, 0}, {1, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}),
         ge::GRAPH_FAILED);
     auto errMsg = error_message::GetErrMgrErrorMessage();

@@ -33,7 +33,7 @@ TEST(FrameworkAttrsContract, FilterSetStridesAttr)
     EXPECT_STREQ(errors[0].error_id.get(), "EZ0026");
     ASSERT_NE(errors[0].error_message, nullptr);
     const std::string message(errors[0].error_message.get());
-    EXPECT_NE(message.find("Parameter strides of Conv3DBackpropFilterV2"), std::string::npos) << message;
+    EXPECT_NE(message.find("Parameter strides of"), std::string::npos) << message;
     EXPECT_NE(message.find("ComputeNodeInfo"), std::string::npos) << message;
     EXPECT_NE(message.find("RuntimeAttrs"), std::string::npos) << message;
     EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());

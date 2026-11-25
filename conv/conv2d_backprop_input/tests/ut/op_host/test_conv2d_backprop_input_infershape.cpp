@@ -55,6 +55,7 @@ static gert::KernelRunContextHolder BuildConv2DBackpropInputContext(
     gert::StorageShape output_shape = {{}, {}};
     gert::InferShapeContextFaker faker;
     faker.NodeIoNum(3, 1)
+        .SetOpType("Conv2DBackpropInput")
         .IrInstanceNum({1, 1, 1})
         .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_FLOAT16, filter_format, filter_format)
