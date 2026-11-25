@@ -371,7 +371,7 @@ aclnnStatus aclnnMatmulCompressDequant(
 
     ```python
     import numpy as np
-    data = np.fromfile('./deqScale_original.bin', dtype=np.int32).astype(np.int64)
+    data = np.fromfile('./data/deqScale_ori.bin', dtype=np.int32).astype(np.int64)
     data.tofile('./deqScale.bin')
     ```
 
@@ -508,10 +508,10 @@ int main(int argc, char* argv[]) {
   std::vector<int64_t> mat2CompressedShape = {wCompressedSize};
   std::vector<int64_t> indexShape = {indexSize};
   std::vector<int64_t> biasShape = {n};
-  std::vector<int64_t> deqScaleShape = {n};
+  std::vector<int64_t> deqScaleShape = {1, n};
   std::vector<int64_t> outputShape = {m, n};
 
-  std::vector<int64_t> compressInfoHostData = {8, 8, k, n, 1};
+  std::vector<int64_t> compressInfoHostData = {8, 8, n, k, 1};
 
   void* mat1DeviceAddr = nullptr;
   void* mat2CompressedDeviceAddr = nullptr;
@@ -549,7 +549,7 @@ int main(int argc, char* argv[]) {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create bias tensor failed. ERROR: %d\n", ret); return ret);
   // 创建deqScale aclTensor
   std::string deqScaleFilePath = rootPath + "deqScale.bin";
-  ret = CreateAclTensor(deqScaleFilePath, deqScaleShape, sizeof(int32_t), &deqScaleDeviceAddr, aclDataType::ACL_UINT64,
+  ret = CreateAclTensor(deqScaleFilePath, deqScaleShape, sizeof(int64_t), &deqScaleDeviceAddr, aclDataType::ACL_UINT64,
                         &deqScale);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create deqScale tensor failed. ERROR: %d\n", ret); return ret);
   // 创建compressInfo
@@ -564,7 +564,7 @@ int main(int argc, char* argv[]) {
   // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  // 调用aclnnMm第一段接口
+  // 调用aclnnMatmulCompressDequantGetWorkspaceSize第一段接口
   ret = aclnnMatmulCompressDequantGetWorkspaceSize(mat1, mat2Compressed, index, bias, deqScale, nullptr, offsetX, compressInfo, output, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMatmulCompressDequantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
@@ -583,7 +583,7 @@ int main(int argc, char* argv[]) {
 
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
   auto size = GetShapeSize(outputShape);
-  std::vector<float> resultData(size, 0);
+  std::vector<uint16_t> resultData(size, 0);
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outputDeviceAddr,
                     size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);

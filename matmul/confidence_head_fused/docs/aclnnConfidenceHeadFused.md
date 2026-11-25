@@ -350,12 +350,16 @@ struct DeviceTensor {
     int Create(const std::vector<T>& values, const std::vector<int64_t>& shape, aclDataType dtype)
     {
         size_t bytes = values.size() * sizeof(T);
+        // 调用aclrtMalloc申请device侧内存
         CHECK_RET(aclrtMalloc(&data, bytes, ACL_MEM_MALLOC_HUGE_FIRST));
+        // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
         CHECK_RET(aclrtMemcpy(data, bytes, values.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE));
+        // 计算连续tensor的strides
         std::vector<int64_t> strides(shape.size(), 1);
         for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
             strides[i] = strides[i + 1] * shape[i + 1];
         }
+        // 调用aclCreateTensor接口创建aclTensor
         tensor = aclCreateTensor(shape.data(), shape.size(), dtype, strides.data(), 0,
                                  ACL_FORMAT_ND, shape.data(), shape.size(), data);
         return tensor == nullptr ? 1 : 0;
@@ -369,6 +373,7 @@ struct Workspace {
 
 int main()
 {
+    // 1.（固定写法）device/stream初始化，参考acl API手册
     Runtime runtime;
     CHECK_RET(aclInit(nullptr));
     runtime.initialized = true;
@@ -376,22 +381,26 @@ int main()
     runtime.deviceSet = true;
     CHECK_RET(aclrtCreateStream(&runtime.stream));
 
+    // 2. 构造输入与输出，需要根据API的接口自定义构造
     DeviceTensor hidden, weight, markov, temperatureOptional, biasOptional, out;
-    CHECK_RET(hidden.Create(std::vector<uint16_t>(12, 0x3C00), {2, 3, 2}, ACL_FLOAT16));
-    CHECK_RET(weight.Create(std::vector<uint16_t>(3, 0x3800), {3}, ACL_FLOAT16));
-    CHECK_RET(markov.Create(std::vector<uint16_t>(6, 0x3C00), {2, 3, 1}, ACL_FLOAT16));
+    CHECK_RET(hidden.Create(std::vector<uint16_t>(12, 0x3C00), {2, 3, 2}, ACL_FLOAT16)); // float16_t用0x3C00表示int_16的1
+    CHECK_RET(weight.Create(std::vector<uint16_t>(3, 0x3800), {3}, ACL_FLOAT16)); // float16_t用0x3C00表示int_16的0.5
+    CHECK_RET(markov.Create(std::vector<uint16_t>(6, 0x3C00), {2, 3, 1}, ACL_FLOAT16)); // float16_t用0x3C00表示int_16的1
     CHECK_RET(temperatureOptional.Create(std::vector<float>{2.0f}, {1}, ACL_FLOAT));
     CHECK_RET(biasOptional.Create(std::vector<float>{-1.0f, 0.0f, 1.0f}, {3}, ACL_FLOAT));
     CHECK_RET(out.Create(std::vector<float>(6, 0.0f), {2, 3}, ACL_FLOAT));
 
+    // 3. 调用CANN算子库API，需要修改为具体的API名
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     CHECK_RET(aclnnConfidenceHeadFusedGetWorkspaceSize(hidden.tensor, weight.tensor, markov.tensor,
                  temperatureOptional.tensor, biasOptional.tensor, nullptr, nullptr, out.tensor, &workspaceSize, &executor));
+    // 根据第一段接口计算出的workspaceSize申请device内存
     Workspace workspace;
     if (workspaceSize != 0) {
         CHECK_RET(aclrtMalloc(&workspace.data, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST));
     }
+    // 调用aclnnAddmmWeightNz第二段接口
     auto status = aclnnConfidenceHeadFused(workspace.data, workspaceSize, executor, runtime.stream);
     // Synchronize before releasing device buffers, including the execution-error path.
     auto syncStatus = aclrtSynchronizeStream(runtime.stream);

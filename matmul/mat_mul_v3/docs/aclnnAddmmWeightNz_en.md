@@ -148,7 +148,7 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>out</td>
       <td>Output</td>
       <td>Represents the output matrix of Matrix Multiplication, that is, out in the formula.</td>
-      <td>The data type needs to be the same as the data type deduced from self and mat2 (See Also <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</td>
+      <td>The data type needs to be the same as the data type deduced from self, mat1, mat2 (See Also <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
