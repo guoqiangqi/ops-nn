@@ -65,7 +65,7 @@
   - $V$为`weight`的第0维，即词表大小。
   - $e_{y_i}$为长度为$V$的one-hot向量：仅第$y_i$个位置为1，其余为0。
   - $\alpha$为入参`alpha`，在Device侧按FLOAT32与loss/`dZ`相乘做归一化（$\alpha>0$）。
-  - $Z$、$\mathrm{logsumexp}$、$\mathrm{softmax}$与`loss`在Device侧按FLOAT32累加计算。
+  - $Z$的暂存精度依产品实现：Atlas A2系列产品先以输入数据类型（FLOAT16/BF16）暂存$Z$，再转换为FLOAT32参与$\mathrm{logsumexp}$、$\mathrm{softmax}$、`loss`及`maxOut`/`sumOut`的统计，因此FLOAT16输入时要求$|Z| \le 65504$，`maxOut`/`sumOut`的有效精度受输入数据类型限制；Ascend 950PR&950DT系列产品按FLOAT32暂存$Z$。
 
 ## 函数原型
 
