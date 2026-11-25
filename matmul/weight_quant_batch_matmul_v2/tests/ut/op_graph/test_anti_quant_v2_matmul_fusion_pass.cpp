@@ -53,6 +53,9 @@ struct Config {
     bool quantSqrtMode = false;
     float quantOffset = 0.0F;
     std::string quantRoundMode = "round";
+    int64_t quantAxis = -1;
+    bool quantInvalidParamShape = false;
+    int64_t mSize = M;
     int64_t groups = GROUPS;
 };
 
@@ -213,14 +216,19 @@ GNode BuildQuant(Graph* graph, const Config& config)
     } else {
         builder.IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}});
     }
-    return builder.IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs(
-            {{"sqrt_mode", es::CompliantNodeBuilder::kEsAttrOptional, "Bool", es::CreateFrom(config.quantSqrtMode)},
-             {"round_mode", es::CompliantNodeBuilder::kEsAttrOptional, "String",
-              es::CreateFrom(AscendString(config.quantRoundMode.c_str()))},
-             {"dst_type", es::CompliantNodeBuilder::kEsAttrOptional, "Int",
-              es::CreateFrom(static_cast<int64_t>(DT_INT8))}})
-        .Build();
+    auto quant = builder.IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .IrDefAttrs({{"sqrt_mode", es::CompliantNodeBuilder::kEsAttrOptional, "Bool",
+                                   es::CreateFrom(config.quantSqrtMode)},
+                                  {"round_mode", es::CompliantNodeBuilder::kEsAttrOptional, "String",
+                                   es::CreateFrom(AscendString(config.quantRoundMode.c_str()))},
+                                  {"dst_type", es::CompliantNodeBuilder::kEsAttrOptional, "Int",
+                                   es::CreateFrom(static_cast<int64_t>(DT_INT8))}})
+                     .Build();
+    if (config.quantV2) {
+        auto axis = config.quantAxis;
+        quant.SetAttr("axis", axis);
+    }
+    return quant;
 }
 
 GNode BuildTransposeD(Graph* graph, const std::string& name)
@@ -250,7 +258,8 @@ std::shared_ptr<Graph> BuildTestGraph(const Config& config)
 {
     es::EsGraphBuilder builder("anti_quant_v2_test");
     auto* rawGraph = builder.GetCGraphBuilder()->GetGraph();
-    const std::vector<int64_t> xDims = config.transposeX ? std::vector<int64_t>{K, M} : std::vector<int64_t>{M, K};
+    const std::vector<int64_t> xDims = config.transposeX ? std::vector<int64_t>{K, config.mSize} :
+                                                           std::vector<int64_t>{config.mSize, K};
     const std::vector<int64_t> weightOrigin = config.transposeWeight ? std::vector<int64_t>{N, K} :
                                                                        std::vector<int64_t>{K, N};
     const std::vector<int64_t> weightStorage = config.weightFormat == FORMAT_ND ?
@@ -308,8 +317,8 @@ std::shared_ptr<Graph> BuildTestGraph(const Config& config)
         es::AddEdgeAndUpdatePeerDesc(*rawGraph, transpose, 0, mm, 0);
         transpose.UpdateInputDesc(0, MakeNd(xDims, DT_FLOAT16));
         transpose.UpdateInputDesc(1, MakeNd({2}, DT_INT32));
-        transpose.UpdateOutputDesc(0, MakeNd({M, K}, DT_FLOAT16));
-        mm.UpdateInputDesc(0, MakeNd({M, K}, DT_FLOAT16));
+        transpose.UpdateOutputDesc(0, MakeNd({config.mSize, K}, DT_FLOAT16));
+        mm.UpdateInputDesc(0, MakeNd({config.mSize, K}, DT_FLOAT16));
     } else {
         es::AddEdgeAndUpdatePeerDesc(*rawGraph, *x.GetProducer(), 0, mm, 0);
         mm.UpdateInputDesc(0, MakeNd(xDims, DT_FLOAT16));
@@ -327,7 +336,7 @@ std::shared_ptr<Graph> BuildTestGraph(const Config& config)
         es::AddEdgeAndUpdatePeerDesc(*rawGraph, anti, 0, mm, 1);
     }
     mm.UpdateInputDesc(1, MakeNd(mmWeightDims, DT_FLOAT16));
-    mm.UpdateOutputDesc(0, MakeNd({M, N}, DT_FLOAT16));
+    mm.UpdateOutputDesc(0, MakeNd({config.mSize, N}, DT_FLOAT16));
 
     if (config.withExternalBias) {
         auto bias = builder.CreateInput(config.constWeight ? 1 : 2, "bias", DT_FLOAT16, FORMAT_ND, {N});
@@ -344,31 +353,33 @@ std::shared_ptr<Graph> BuildTestGraph(const Config& config)
         bias.GetProducer()->UpdateOutputDesc(0, MakeNd({N}, DT_FLOAT));
         es::AddEdgeAndUpdatePeerDesc(*rawGraph, mm, 0, add, 0);
         es::AddEdgeAndUpdatePeerDesc(*rawGraph, *bias.GetProducer(), 0, add, 1);
-        add.UpdateInputDesc(0, MakeNd({M, N}, DT_FLOAT16));
+        add.UpdateInputDesc(0, MakeNd({config.mSize, N}, DT_FLOAT16));
         add.UpdateInputDesc(1, MakeNd({N}, DT_FLOAT));
-        add.UpdateOutputDesc(0, MakeNd({M, N}, DT_FLOAT16));
+        add.UpdateOutputDesc(0, MakeNd({config.mSize, N}, DT_FLOAT16));
         output = add;
     }
 
     if (config.withQuant) {
         auto quant = BuildQuant(rawGraph, config);
         es::AddEdgeAndUpdatePeerDesc(*rawGraph, output, 0, quant, 0);
-        quant.UpdateInputDesc(0, MakeNd({M, N}, DT_FLOAT16));
+        quant.UpdateInputDesc(0, MakeNd({config.mSize, N}, DT_FLOAT16));
         if (config.quantV2) {
             const int64_t paramSize = config.quantPerChannel ? N : 1;
+            const std::vector<int64_t> paramDims = config.quantInvalidParamShape ? std::vector<int64_t>{paramSize, 1} :
+                                                                                   std::vector<int64_t>{paramSize};
             std::vector<float> quantScaleValues(static_cast<size_t>(paramSize), 0.25F);
             auto quantScale = config.quantScaleConst ?
-                                  builder.CreateConst(quantScaleValues, {paramSize}) :
-                                  builder.CreateInput(7, "quant_scale", DT_FLOAT, FORMAT_ND, {paramSize});
-            quantScale.GetProducer()->UpdateOutputDesc(0, MakeNd({paramSize}, DT_FLOAT));
+                                  builder.CreateConst(quantScaleValues, paramDims) :
+                                  builder.CreateInput(1, "quant_scale", DT_FLOAT, FORMAT_ND, {paramSize});
+            quantScale.GetProducer()->UpdateOutputDesc(0, MakeNd(paramDims, DT_FLOAT));
             es::AddEdgeAndUpdatePeerDesc(*rawGraph, *quantScale.GetProducer(), 0, quant, 1);
-            quant.UpdateInputDesc(1, MakeNd({paramSize}, DT_FLOAT));
+            quant.UpdateInputDesc(1, MakeNd(paramDims, DT_FLOAT));
             if (config.withQuantOffset) {
                 std::vector<float> quantOffsetValues(static_cast<size_t>(paramSize), config.quantOffset);
-                auto quantOffset = builder.CreateConst(quantOffsetValues, {paramSize});
-                quantOffset.GetProducer()->UpdateOutputDesc(0, MakeNd({paramSize}, DT_FLOAT));
+                auto quantOffset = builder.CreateConst(quantOffsetValues, paramDims);
+                quantOffset.GetProducer()->UpdateOutputDesc(0, MakeNd(paramDims, DT_FLOAT));
                 es::AddEdgeAndUpdatePeerDesc(*rawGraph, *quantOffset.GetProducer(), 0, quant, 2);
-                quant.UpdateInputDesc(2, MakeNd({paramSize}, DT_FLOAT));
+                quant.UpdateInputDesc(2, MakeNd(paramDims, DT_FLOAT));
             }
         } else {
             float quantScaleValue = 0.25F;
@@ -376,7 +387,7 @@ std::shared_ptr<Graph> BuildTestGraph(const Config& config)
             quant.SetAttr("scale", quantScaleValue);
             quant.SetAttr("offset", quantOffsetValue);
         }
-        quant.UpdateOutputDesc(0, MakeNd({M, N}, DT_INT8));
+        quant.UpdateOutputDesc(0, MakeNd({config.mSize, N}, DT_INT8));
         output = quant;
     }
 
@@ -738,5 +749,40 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, NonIntegerQuantOffsetFallsBackToFp16)
     TensorDesc outDesc;
     ASSERT_EQ(fused.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
     EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
+}
+
+TEST_F(AntiQuantV2MatMulFusionPassTest, NonLastAxisQuantFallsBackToFp16)
+{
+    Config config;
+    config.withQuant = true;
+    config.quantPerChannel = true;
+    config.quantAxis = 0;
+    config.mSize = N;
+    auto graph = BuildTestGraph(config);
+    ASSERT_EQ(pass.Run(graph, context), SUCCESS);
+    EXPECT_TRUE(HasNode(graph, "AscendQuantV2"));
+    auto fused = FindNode(graph, "WeightQuantBatchMatmulV2");
+    TensorDesc outDesc;
+    ASSERT_EQ(fused.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(fused.GetInDataNodesAndPortIndexs(4).first, nullptr);
+}
+
+TEST_F(AntiQuantV2MatMulFusionPassTest, NonLastAxisParamShapeFallsBackToFp16)
+{
+    Config config;
+    config.withQuant = true;
+    config.quantPerChannel = true;
+    config.quantInvalidParamShape = true;
+    config.quantAxis = -2;
+    config.mSize = N;
+    auto graph = BuildTestGraph(config);
+    ASSERT_EQ(pass.Run(graph, context), SUCCESS);
+    EXPECT_TRUE(HasNode(graph, "AscendQuantV2"));
+    auto fused = FindNode(graph, "WeightQuantBatchMatmulV2");
+    TensorDesc outDesc;
+    ASSERT_EQ(fused.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(fused.GetInDataNodesAndPortIndexs(4).first, nullptr);
 }
 } // namespace

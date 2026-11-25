@@ -98,6 +98,10 @@ static const std::initializer_list<DataType> DAV9201_WEIGHT_DTYPE_SUPPORT_LIST =
     DataType::DT_FLOAT4_E2M1, Ops::NN::DT_HIFLOAT4, DataType::DT_HIFLOAT8};
 static const std::initializer_list<DataType> DAV3510_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_FLOAT8_E8M0};
+static const std::initializer_list<DataType> DAV5102_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+static const std::initializer_list<DataType> DAV5102_X_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+static const std::initializer_list<DataType> DAV5102_WEIGHT_DTYPE_SUPPORT_LIST = {DataType::DT_INT4};
+static const std::initializer_list<DataType> DAV5102_Y_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_INT8};
 static const std::initializer_list<DataType> ASCEND310P_WEIGHT_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
 static const std::initializer_list<DataType> DAV9201_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_FLOAT8_E8M0, DataType::DT_UINT64, Ops::NN::DT_HIFLOAT4_SCALE};
@@ -128,6 +132,8 @@ static inline const std::initializer_list<DataType>& GetAntiQuantScaleDtypeSuppo
             return ASCEND310P_X_DTYPE_SUPPORT_LIST;
         case Ops::Base::DAV_3510:
             return DAV3510_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST;
+        case Ops::Base::DAV_5102:
+            return DAV5102_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST;
         case Ops::Base::DAV_9201:
             return DAV9201_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST;
         default: {
@@ -148,6 +154,8 @@ static inline const std::initializer_list<DataType>& GetXDtypeSupportList()
         case Ops::Base::DAV_3510:
         case Ops::Base::DAV_9201:
             return ASCEND910B_X_DTYPE_SUPPORT_LIST;
+        case Ops::Base::DAV_5102:
+            return DAV5102_X_DTYPE_SUPPORT_LIST;
         case NpuArch::DAV_2002:
             return ASCEND310P_X_DTYPE_SUPPORT_LIST;
         default: {
@@ -167,6 +175,8 @@ static inline const std::initializer_list<DataType>& GetYDtypeSupportList()
         case Ops::Base::DAV_3510:
         case Ops::Base::DAV_9201:
             return DAV3510_Y_DTYPE_SUPPORT_LIST;
+        case Ops::Base::DAV_5102:
+            return DAV5102_Y_DTYPE_SUPPORT_LIST;
         case NpuArch::DAV_2002:
             return ASCEND310P_Y_DTYPE_SUPPORT_LIST;
         default: {
@@ -185,6 +195,8 @@ static inline const std::initializer_list<DataType>& GetWeightDtypeSupportList()
             return ASCEND910B_WEIGHT_DTYPE_SUPPORT_LIST;
         case Ops::Base::DAV_3510:
             return DAV3510_WEIGHT_DTYPE_SUPPORT_LIST;
+        case Ops::Base::DAV_5102:
+            return DAV5102_WEIGHT_DTYPE_SUPPORT_LIST;
         case Ops::Base::DAV_9201:
             return DAV9201_WEIGHT_DTYPE_SUPPORT_LIST;
         case NpuArch::DAV_2002:
@@ -793,8 +805,8 @@ static bool CheckAntiquantTypeFor9201(const aclTensor* weight, const aclTensor* 
     return true;
 }
 
-static bool CheckValForWeightInt4Nz(const aclTensor* weight, bool transposeWeight, int antiquantGroupSize,
-                                    const aclTensor* antiquantScale)
+static bool CheckValForWeightInt4Nz(const aclTensor* x, const aclTensor* weight, bool transposeWeight,
+                                    int antiquantGroupSize, const aclTensor* antiquantScale)
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if ((npuArch == Ops::Base::DAV_9201) || (weight->GetDataType() != DataType::DT_INT4) ||
@@ -803,6 +815,16 @@ static bool CheckValForWeightInt4Nz(const aclTensor* weight, bool transposeWeigh
     }
     // per-group场景
     if (antiquantGroupSize > 0) {
+        bool transposeX = IsTransposeLastTwoDims(x);
+        if ((transposeX || transposeWeight) && npuArch != Ops::Base::DAV_5102) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "when weight's dtype is [int4], weight's format is [FRACTAL_NZ], and antiquantGroupSize is "
+                    "larger than 0, x and weight should not be transposed except on DAV_5102, "
+                    "actual x is [%s], weight is [%s].",
+                    (transposeX ? "transposed" : "not transposed"),
+                    (transposeWeight ? "transposed" : "not transposed"));
+            return false;
+        }
         if ((antiquantGroupSize != ANTIQUANT_GRP_SIZE128) && (antiquantGroupSize != ANTIQUANT_GRP_SIZE64) &&
             (npuArch != Ops::Base::DAV_3510)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -1233,7 +1255,7 @@ static bool CheckValForWeightFp8Hif8(const aclTensor* weight, const aclTensor* a
 static bool AdvancedParamsCheck(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
                                 int antiquantGroupSize, bool transposeWeight)
 {
-    return CheckValForWeightInt4Nz(weight, transposeWeight, antiquantGroupSize, antiquantScale) &&
+    return CheckValForWeightInt4Nz(x, weight, transposeWeight, antiquantGroupSize, antiquantScale) &&
            CheckValForWeightInt8Nz(x, weight, antiquantGroupSize, antiquantScale) &&
            CheckValForWeightFp4(weight, antiquantScale, antiquantGroupSize) &&
            CheckValForWeightFp8Hif8(weight, antiquantScale, antiquantGroupSize) &&
@@ -1248,6 +1270,7 @@ static aclnnStatus CheckSocValid()
     switch (npuArch) {
         case NpuArch::DAV_2201:
         case Ops::Base::DAV_3510:
+        case Ops::Base::DAV_5102:
         case Ops::Base::DAV_9201:
         case NpuArch::DAV_2002:
             break;

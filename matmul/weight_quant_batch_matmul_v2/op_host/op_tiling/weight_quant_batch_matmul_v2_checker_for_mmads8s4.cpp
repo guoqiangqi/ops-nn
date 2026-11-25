@@ -75,18 +75,17 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckDtype()
 
     if (inputParams_.bDtype == ge::DT_INT4) {
         // A16W4 pergroup 场景（weight FRACTAL_NZ）：scale 为 fp16，输出量化由 quant_scale 承载
-        OP_TILING_CHECK(
-            inputParams_.antiQuantScaleDtype != ge::DT_FLOAT16,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                inputParams_.opName, "antiquantScale",
-                ge::TypeUtils::DataTypeToSerialString(inputParams_.antiQuantScaleDtype).c_str(),
-                "the dtype of antiquantScale must be FLOAT16 when weight dtype is INT4"),
-            return false);
+        OP_TILING_CHECK(inputParams_.antiQuantScaleDtype != ge::DT_FLOAT16,
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "antiquantScale",
+                            ge::TypeUtils::DataTypeToSerialString(inputParams_.antiQuantScaleDtype).c_str(),
+                            "the dtype of antiquantScale must be FLOAT16 when weight dtype is INT4"),
+                        return false);
         OP_TILING_CHECK(
             inputParams_.cDtype != ge::DT_FLOAT16 && inputParams_.cDtype != ge::DT_INT8,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-                "the dtype of y must be FLOAT16 or INT8 when weight dtype is INT4"),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "y",
+                                                  ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
+                                                  "the dtype of y must be FLOAT16 or INT8 when weight dtype is INT4"),
             return false);
         if (inputParams_.cDtype == ge::DT_INT8) {
             auto quantScaleDesc = context_->GetOptionalInputDesc(QUANT_SCALE_INDEX);
@@ -98,20 +97,19 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckDtype()
         auto antiQuantOffsetDesc = context_->GetOptionalInputDesc(ANTIQUANT_OFFSET_INDEX);
         if (antiQuantOffsetDesc != nullptr) {
             auto antiQuantOffsetDtype = antiQuantOffsetDesc->GetDataType();
-            OP_TILING_CHECK(
-                antiQuantOffsetDtype != inputParams_.antiQuantScaleDtype,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    inputParams_.opName, "antiquantOffset",
-                    ge::TypeUtils::DataTypeToSerialString(antiQuantOffsetDtype).c_str(),
-                    "the dtype of antiquantOffset must be the same as antiquantScale"),
-                return false);
+            OP_TILING_CHECK(antiQuantOffsetDtype != inputParams_.antiQuantScaleDtype,
+                            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                                inputParams_.opName, "antiquantOffset",
+                                ge::TypeUtils::DataTypeToSerialString(antiQuantOffsetDtype).c_str(),
+                                "the dtype of antiquantOffset must be the same as antiquantScale"),
+                            return false);
         }
     } else {
         OP_TILING_CHECK(
             inputParams_.bDtype != ge::DT_INT8,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                inputParams_.opName, "weight", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                "the dtype of weight must be INT8 or INT4"),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "weight",
+                                                  ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
+                                                  "the dtype of weight must be INT8 or INT4"),
             return false);
 
         OP_TILING_CHECK(
@@ -174,18 +172,16 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckAttr()
         inputParams_.bFormat = GetInputStorageFormat(context_, 1);
         const bool unsupportedTrans = (inputParams_.transA || inputParams_.transB) &&
                                       (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || inputParams_.groupSize == 0);
-        OP_TILING_CHECK(
-            unsupportedTrans,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                inputParams_.opName, "transposeX/transposeWeight", "true",
-                "only INT4 FRACTAL_NZ per-group mode supports transposed x and weight"),
-            return false);
-        OP_TILING_CHECK(
-            inputParams_.groupSize == 0,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize",
-                                                  std::to_string(inputParams_.groupSize).c_str(),
-                                                  "the value of groupSize must be greater than 0 for INT4"),
-            return false);
+        OP_TILING_CHECK(unsupportedTrans,
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, "transposeX/transposeWeight", "true",
+                            "only INT4 FRACTAL_NZ per-group mode supports transposed x and weight"),
+                        return false);
+        OP_TILING_CHECK(inputParams_.groupSize == 0,
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize",
+                                                              std::to_string(inputParams_.groupSize).c_str(),
+                                                              "the value of groupSize must be greater than 0 for INT4"),
+                        return false);
     } else {
         OP_TILING_CHECK(inputParams_.groupSize != 0,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize",

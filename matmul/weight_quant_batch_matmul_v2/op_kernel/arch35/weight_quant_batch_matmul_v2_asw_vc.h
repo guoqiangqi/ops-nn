@@ -452,29 +452,41 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     const uint64_t groupNumTotal = CeilDivAsU32(tiling_->k, groupSize_);
     const uint64_t scaleBatchOffset = batchBOffset * nSize_ * groupNumTotal;
     const uint64_t ubBufOffset = (vecLoopCnt_ & 1) * scaleSingleElems_;
+    const uint64_t nValid = Min(nLen, nSize_ - nStart);
     DataCopyPadExtParams<scaleType> padParams;
     if constexpr (bTrans) {
         // GM 为 [N, G]，逐 group 将 N 向离散数据收拢为 UB 的 [groupCnt, nLen]
-        const uint64_t nValid = Min(nLen, nSize_ - nStart);
         const uint64_t gmBase = scaleBatchOffset + nStart * groupNumTotal + gLo;
         for (uint64_t groupIdx = 0; groupIdx < groupCnt; ++groupIdx) {
             const uint64_t ubRow = ubBufOffset + groupIdx * nLen;
             for (uint64_t n = 0; n < nValid; ++n) {
                 ubParam.SetValue(ubRow + n, paramGlobal.GetValue(gmBase + n * groupNumTotal + groupIdx));
             }
-            for (uint64_t n = nValid; n < nLen; ++n) {
-                ubParam.SetValue(ubRow + n, static_cast<scaleType>(0));
-            }
         }
     } else {
-        // GM 为 [G, N]，搬本 chunk 覆盖的 group 行段，UB 行内连续
+        // GM 为 [G, N]，仅搬有效列，避免对齐后的 nLen 造成尾块越界
         DataCopyExtParams intriParams;
-        intriParams.blockCount = static_cast<uint16_t>(groupCnt);
-        intriParams.blockLen = nLen * sizeof(scaleType);
-        intriParams.srcStride = (nSize_ - nLen) * sizeof(scaleType);
+        intriParams.blockLen = nValid * sizeof(scaleType);
+        intriParams.srcStride = (nSize_ - nValid) * sizeof(scaleType);
         intriParams.dstStride = 0;
         const uint64_t gmOffset = scaleBatchOffset + gLo * nSize_ + nStart;
-        DataCopyPad(ubParam[ubBufOffset], paramGlobal[gmOffset], intriParams, padParams);
+        if (nValid == nLen) {
+            intriParams.blockCount = static_cast<uint16_t>(groupCnt);
+            DataCopyPad(ubParam[ubBufOffset], paramGlobal[gmOffset], intriParams, padParams);
+        } else {
+            intriParams.blockCount = 1;
+            intriParams.srcStride = 0;
+            for (uint64_t groupIdx = 0; groupIdx < groupCnt; ++groupIdx) {
+                DataCopyPad(ubParam[ubBufOffset + groupIdx * nLen], paramGlobal[gmOffset + groupIdx * nSize_],
+                            intriParams, padParams);
+            }
+        }
+    }
+    for (uint64_t groupIdx = 0; groupIdx < groupCnt; ++groupIdx) {
+        const uint64_t ubRow = ubBufOffset + groupIdx * nLen;
+        for (uint64_t n = nValid; n < nLen; ++n) {
+            ubParam.SetValue(ubRow + n, static_cast<scaleType>(0));
+        }
     }
 }
 

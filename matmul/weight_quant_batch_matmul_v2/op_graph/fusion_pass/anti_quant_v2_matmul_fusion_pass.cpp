@@ -587,12 +587,36 @@ bool ReadV1QuantParams(const ge::GNode& quantNode, std::vector<float>& quantScal
     return true;
 }
 
+bool CheckQuantParamShape(const ge::GNodePtr& node, int64_t nDim)
+{
+    ge::Tensor tensor;
+    if (!GetConstTensor(node, tensor)) {
+        return false;
+    }
+    const auto dims = tensor.GetTensorDesc().GetShape().GetDims();
+    if (dims.empty() || (dims.back() != 1 && dims.back() != nDim)) {
+        return false;
+    }
+    return std::all_of(dims.begin(), dims.end() - 1, [](int64_t dim) { return dim == 1; });
+}
+
+bool CheckQuantAxis(const ge::GNode& quantNode, int64_t outRank, bool perChannel)
+{
+    if (!perChannel) {
+        return true;
+    }
+    int64_t axis = -1;
+    (void)quantNode.GetAttr(ge::AscendString("axis"), axis);
+    return axis == -1 || axis == outRank - 1;
+}
+
 bool ReadV2QuantParams(const ge::GNodePtr& quantNode, int64_t nDim, std::vector<float>& quantScale,
                        std::vector<float>& quantOffset)
 {
-    if (!ReadConstFloats(quantNode->GetInDataNodesAndPortIndexs(kQuantNodeScalePort).first, quantScale) ||
-        quantScale.empty() ||
-        (quantScale.size() != kPerTensorParamSize && static_cast<int64_t>(quantScale.size()) != nDim)) {
+    auto scaleNode = quantNode->GetInDataNodesAndPortIndexs(kQuantNodeScalePort).first;
+    if (!ReadConstFloats(scaleNode, quantScale) || quantScale.empty() ||
+        (quantScale.size() != kPerTensorParamSize && static_cast<int64_t>(quantScale.size()) != nDim) ||
+        !CheckQuantParamShape(scaleNode, nDim)) {
         return false;
     }
     auto offsetNode = quantNode->GetInDataNodesAndPortIndexs(kQuantNodeOffsetPort).first;
@@ -600,7 +624,8 @@ bool ReadV2QuantParams(const ge::GNodePtr& quantNode, int64_t nDim, std::vector<
         return true;
     }
     if (!ReadConstFloats(offsetNode, quantOffset) || quantOffset.empty() ||
-        (quantOffset.size() != kPerTensorParamSize && static_cast<int64_t>(quantOffset.size()) != nDim)) {
+        (quantOffset.size() != kPerTensorParamSize && static_cast<int64_t>(quantOffset.size()) != nDim) ||
+        !CheckQuantParamShape(offsetNode, nDim)) {
         return false;
     }
     return std::all_of(quantOffset.begin(), quantOffset.end(), CheckQuantOffsetValue);
@@ -650,7 +675,12 @@ bool MatchQuantFusion(FusionCtx& ctx)
     std::vector<float> quantOffset;
     const bool paramsValid = type == kQuantType ? ReadV1QuantParams(*quantNode, quantScale, quantOffset) :
                                                   ReadV2QuantParams(quantNode, ctx.nDim, quantScale, quantOffset);
-    if (!paramsValid || !EncodeQuantParams(quantScale, quantOffset, ctx.nDim, ctx.quantScaleData)) {
+    const bool perChannel = quantScale.size() > kPerTensorParamSize || quantOffset.size() > kPerTensorParamSize;
+    if (!paramsValid ||
+        (type == kQuantV2Type &&
+         !CheckQuantAxis(*quantNode, static_cast<int64_t>(quantOutDesc.GetOriginShape().GetDims().size()),
+                         perChannel)) ||
+        !EncodeQuantParams(quantScale, quantOffset, ctx.nDim, ctx.quantScaleData)) {
         return false;
     }
     ctx.nodeQuant = quantNode;

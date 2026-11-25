@@ -887,21 +887,41 @@ TEST_F(l2_weight_quant_batch_matmul_v2_cov_910b, int4_nd_transposed_k_odd_invali
     EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 0, y), ACLNN_ERR_PARAM_INVALID);
 }
 
-// INT4 NZ per-group supports transposed x
-TEST_F(l2_weight_quant_batch_matmul_v2_cov_910b, int4_nz_pergroup_transposed_x_success)
+// INT4 NZ per-group: x不允许转置
+TEST_F(l2_weight_quant_batch_matmul_v2_cov_910b, int4_nz_pergroup_transposed_x_invalid)
 {
     auto* x = MakeTensor({16, 128}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_TRANSPOSED);
     auto* weight = MakeTensor({128, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, LAYOUT_CONTIGUOUS, {2, 8, 16, 32});
     auto* scale = MakeTensor({2, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     auto* y = MakeTensor({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
-    EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 64, y), ACLNN_SUCCESS);
+    EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 64, y), ACLNN_ERR_PARAM_INVALID);
 }
 
-// INT4 NZ per-group supports transposed weight
-TEST_F(l2_weight_quant_batch_matmul_v2_cov_910b, int4_nz_pergroup_transposed_weight_success)
+// INT4 NZ per-group supports transposed weight only on MC62
+TEST_F(l2_weight_quant_batch_matmul_v2_cov_910b, int4_nz_pergroup_transposed_weight_invalid)
 {
     auto* x = MakeTensor({16, 128}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     auto* weight = MakeTensor({128, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, LAYOUT_TRANSPOSED, {2, 8, 16, 32});
+    auto* scale = MakeTensor({2, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    auto* y = MakeTensor({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 64, y), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_weight_quant_batch_matmul_v2_cov_910b, mc62_int4_nz_pergroup_transposed_x_success)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_5102);
+    auto* x = MakeTensor({16, 128}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_TRANSPOSED);
+    auto* weight = MakeTensor({128, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, LAYOUT_CONTIGUOUS, {4, 8, 16, 16});
+    auto* scale = MakeTensor({2, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    auto* y = MakeTensor({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 64, y), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_weight_quant_batch_matmul_v2_cov_910b, mc62_int4_nz_pergroup_transposed_weight_success)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_5102);
+    auto* x = MakeTensor({16, 128}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    auto* weight = MakeTensor({128, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, LAYOUT_TRANSPOSED, {8, 4, 16, 16});
     auto* scale = MakeTensor({2, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     auto* y = MakeTensor({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 64, y), ACLNN_SUCCESS);
