@@ -78,7 +78,10 @@ ge::graphStatus GruTilingOp::GetOpInfo()
         auto batchSizeShape = batchSizeTensor->GetStorageShape();
         gruParams_.timeStep = batchSizeShape.GetDim(0);
 
-        auto outputHShape = context_->GetOutputShape(1)->GetStorageShape(); //  [B,H]
+        auto outputHTensor = context_->GetOutputShape(1);
+        OP_CHECK_IF(outputHTensor == nullptr, OP_LOGE(context_->GetNodeName(), "output_h shape is null."),
+                    return ge::GRAPH_FAILED);
+        auto outputHShape = outputHTensor->GetStorageShape(); //  [B,H]
         gruParams_.batch = outputHShape.GetDim(0);
     } else {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
@@ -128,20 +131,25 @@ ge::graphStatus GruTilingOp::GetVectorTiling()
     gruParams_.nCnt = Ops::Base::CeilDiv(gruParams_.hiddenSize, gruParams_.singleCoreN);
     gruParams_.singleCoreNTail = gruParams_.hiddenSize - (gruParams_.nCnt - 1) * gruParams_.singleCoreN;
 
-    // 激活函数UB预留
+    // 激活函数UB预留: GetSigmoid/TanhMaxMinTmpSize 的 typeSize 语义是输入字节数,
+    // 这里必须传实际 dtype 的字节数(FP16=2/FP32=4), 不能用常量写死成 FP16
+    uint32_t sigmoidMaxSize = 0;
     uint32_t sigmoidMinSize = 0;
+    uint32_t tanhMaxSize = 0;
     uint32_t tanhMinSize = 0;
     std::vector<int64_t> dims = {MIN_BASE_SHAPE};
-    GetSigmoidMaxMinTmpSize(ge::Shape(dims), FP16_BYTES, false, sigmoidMinSize, sigmoidMinSize);
-    GetTanhMaxMinTmpSize(ge::Shape(dims), FP16_BYTES, false, tanhMinSize, tanhMinSize);
+    GetSigmoidMaxMinTmpSize(ge::Shape(dims), static_cast<uint32_t>(gruParams_.dataType), false, sigmoidMaxSize,
+                            sigmoidMinSize);
+    GetTanhMaxMinTmpSize(ge::Shape(dims), static_cast<uint32_t>(gruParams_.dataType), false, tanhMaxSize, tanhMinSize);
 
-    uint32_t act_need = std::max(sigmoidMinSize, tanhMinSize);
-    uint32_t multiple = (act_need + MIN_BASE_BUFFER - 1) / MIN_BASE_BUFFER;
+    // 预留 max/min 四者中的最大值，避免同一出参别名导致的只写不读
+    uint32_t actNeed = std::max(std::max(sigmoidMaxSize, sigmoidMinSize), std::max(tanhMaxSize, tanhMinSize));
+    uint32_t multiple = (actNeed + MIN_BASE_BUFFER - 1) / MIN_BASE_BUFFER;
 
     auto ubSplit = (gruParams_.dataType == 2 ? 6 : 5) + multiple;
-    auto BLOCK_SIZE = 32;
-    auto partUb = ((gruParams_.ubSize / ubSplit) + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE / 4;
-    auto calBlockSize = BLOCK_SIZE / gruParams_.dataType;
+    constexpr uint32_t blockSize = 32;
+    auto partUb = ((gruParams_.ubSize / ubSplit) + blockSize - 1) / blockSize * blockSize / 4;
+    auto calBlockSize = blockSize / gruParams_.dataType;
     partUb = partUb / calBlockSize * calBlockSize;
     auto singleCoreNAlign = Ops::Base::CeilDiv(gruParams_.singleCoreN, calBlockSize) * calBlockSize;
     gruParams_.baseN = singleCoreNAlign < partUb ? singleCoreNAlign : partUb;
@@ -285,8 +293,8 @@ void GruTilingOp::PrintTilingData()
     OP_LOGD(context_->GetNodeName(), "isBias is %ld.", gruParams_.isBias);
     OP_LOGD(context_->GetNodeName(), "isInith is %ld.", gruParams_.isInith);
     OP_LOGD(context_->GetNodeName(), "direction is %ld.", gruParams_.direction);
-    OP_LOGD(context_->GetNodeName(), "isTraining is %ld.", gruParams_.isTraining ? 1 : 0);
-    OP_LOGD(context_->GetNodeName(), "isSeqLength is %ld.", gruParams_.isSeqLength ? 1 : 0);
+    OP_LOGD(context_->GetNodeName(), "isTraining is %d.", gruParams_.isTraining ? 1 : 0);
+    OP_LOGD(context_->GetNodeName(), "isSeqLength is %d.", gruParams_.isSeqLength ? 1 : 0);
     OP_LOGD(context_->GetNodeName(), "singleCoreM is %ld.", gruParams_.singleCoreM);
     OP_LOGD(context_->GetNodeName(), "singleCoreMTail is %ld.", gruParams_.singleCoreMTail);
     OP_LOGD(context_->GetNodeName(), "singleCoreN is %ld.", gruParams_.singleCoreN);
@@ -302,7 +310,8 @@ void GruTilingOp::PrintTilingData()
 ge::graphStatus GruTilingOp::Init()
 {
     // set sync op batchmode
-    context_->SetScheduleMode(SCHEDULE_MODE);
+    OP_CHECK_IF(context_->SetScheduleMode(SCHEDULE_MODE) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "set schedule mode failed."), return ge::GRAPH_FAILED);
 
     auto dataType = context_->GetInputDesc(0)->GetDataType();
     gruParams_.dataType = dataType == ge::DT_FLOAT ? FP32_BYTES : FP16_BYTES;
@@ -365,6 +374,8 @@ ge::graphStatus GruTilingOp::DoTiling()
     int64_t workspaceSize = inputMMWorkspaceSize + hiddenMMWorkspaceSize;
 
     size_t* workspace_size = context_->GetWorkspaceSizes(1);
+    OP_CHECK_IF(workspace_size == nullptr, OP_LOGE(context_->GetNodeName(), "workspace size list is null."),
+                return ge::GRAPH_FAILED);
     *workspace_size = workspaceSize + sysWorkspaceByteSize;
 
     PrintTilingData();
