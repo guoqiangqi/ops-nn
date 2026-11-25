@@ -109,8 +109,7 @@ TEST_F(DynamicGruV2HiddenV2InferShape, no_optional)
     gert::StorageShape weight = {{4, 12}, {4, 12}};
     OutputShapes outputs;
 
-    auto holder =
-        BuildFaker(2U, {&xw, &weight}, outputs, kInputIrNoOpt, {ge::DT_FLOAT, ge::DT_FLOAT});
+    auto holder = BuildFaker(2U, {&xw, &weight}, outputs, kInputIrNoOpt, {ge::DT_FLOAT, ge::DT_FLOAT});
     auto context = holder.GetContext<gert::InferShapeContext>();
     ASSERT_EQ(inferShape_(context), ge::GRAPH_SUCCESS);
     ExpectOutputs(context, {5, 3, 4});
@@ -138,8 +137,7 @@ TEST_F(DynamicGruV2HiddenV2InferShape, negative_xw_rank)
     gert::StorageShape weight = {{8, 24}, {8, 24}};
     OutputShapes outputs;
 
-    auto holder =
-        BuildFaker(2U, {&xw, &weight}, outputs, kInputIrNoOpt, {ge::DT_FLOAT, ge::DT_FLOAT});
+    auto holder = BuildFaker(2U, {&xw, &weight}, outputs, kInputIrNoOpt, {ge::DT_FLOAT, ge::DT_FLOAT});
     auto context = holder.GetContext<gert::InferShapeContext>();
     EXPECT_EQ(inferShape_(context), ge::GRAPH_FAILED);
 }
@@ -151,8 +149,7 @@ TEST_F(DynamicGruV2HiddenV2InferShape, negative_weight_shape)
     gert::StorageShape weight = {{8, 25}, {8, 25}};
     OutputShapes outputs;
 
-    auto holder =
-        BuildFaker(2U, {&xw, &weight}, outputs, kInputIrNoOpt, {ge::DT_FLOAT, ge::DT_FLOAT});
+    auto holder = BuildFaker(2U, {&xw, &weight}, outputs, kInputIrNoOpt, {ge::DT_FLOAT, ge::DT_FLOAT});
     auto context = holder.GetContext<gert::InferShapeContext>();
     EXPECT_EQ(inferShape_(context), ge::GRAPH_FAILED);
 }

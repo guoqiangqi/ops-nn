@@ -34,10 +34,7 @@ namespace {
 constexpr int64_t ALIGN_FP32 = 8;  // 32B / 4
 constexpr int64_t ALIGN_FP16 = 16; // 32B / 2
 
-__aicore__ inline int64_t AlignUp(int64_t v, int64_t a)
-{
-    return (v + a - 1) / a * a;
-}
+__aicore__ inline int64_t AlignUp(int64_t v, int64_t a) { return (v + a - 1) / a * a; }
 
 // DataCopyExtParams.blockLen is in bytes (the legacy DataCopyParams is a block-count based interface);
 // padding is expressed in elements of the element type and only widens the UB row to 32B.
@@ -92,8 +89,7 @@ public:
 
     __aicore__ inline void Init(GM_ADDR xWeightInput, GM_ADDR weightHidden, GM_ADDR biasHidden, GM_ADDR seqLength,
                                 GM_ADDR initH, GM_ADDR y, GM_ADDR outputH, GM_ADDR update, GM_ADDR reset, GM_ADDR newG,
-                                GM_ADDR hiddenNew, GM_ADDR workspace,
-                                const DynamicGruV2HiddenV2TilingData* tiling)
+                                GM_ADDR hiddenNew, GM_ADDR workspace, const DynamicGruV2HiddenV2TilingData* tiling)
     {
         (void)workspace;
         td_ = tiling;
@@ -297,8 +293,8 @@ private:
         for (int64_t r = 0; r < tr; ++r) {
             int64_t base = (t * B_ + rowStart + r) * 3 * H_;
             for (int64_t g = 0; g < 3; ++g) {
-                CopyInRow(xw_[r * 3 * HP_ + g * HP_], xwGm_[base + g * H_],
-                          H_ * static_cast<int64_t>(sizeof(float)), HP_ - H_);
+                CopyInRow(xw_[r * 3 * HP_ + g * HP_], xwGm_[base + g * H_], H_ * static_cast<int64_t>(sizeof(float)),
+                          HP_ - H_);
             }
         }
         SyncM2toV();
@@ -352,8 +348,7 @@ private:
         int64_t base = k * 3 * H_;
         if constexpr (std::is_same_v<T, float>) {
             for (int64_t g = 0; g < 3; ++g) {
-                CopyInRow(wRow_[g * HP_], wGmF_[base + g * H_], H_ * static_cast<int64_t>(sizeof(float)),
-                          HP_ - H_);
+                CopyInRow(wRow_[g * HP_], wGmF_[base + g * H_], H_ * static_cast<int64_t>(sizeof(float)), HP_ - H_);
             }
         } else {
             for (int64_t g = 0; g < 3; ++g) {
@@ -482,8 +477,7 @@ private:
         }
     }
 
-    __aicore__ inline void StoreGateSlice(GlobalTensor<T>& gm, int64_t t, int64_t rowStart, int64_t tr,
-                                          int64_t gateIdx)
+    __aicore__ inline void StoreGateSlice(GlobalTensor<T>& gm, int64_t t, int64_t rowStart, int64_t tr, int64_t gateIdx)
     {
         for (int64_t r = 0; r < tr; ++r) {
             int64_t base = (t * B_ + rowStart + r) * H_;
@@ -544,10 +538,10 @@ private:
 };
 
 extern "C" __global__ __aicore__ void dynamic_gru_v2_hidden_v2(GM_ADDR xWeightInput, GM_ADDR weightHidden,
-                                                            GM_ADDR biasHidden, GM_ADDR seqLength, GM_ADDR initH,
-                                                            GM_ADDR y, GM_ADDR outputH, GM_ADDR update, GM_ADDR reset,
-                                                            GM_ADDR newG, GM_ADDR hiddenNew, GM_ADDR workspace,
-                                                            GM_ADDR tiling)
+                                                               GM_ADDR biasHidden, GM_ADDR seqLength, GM_ADDR initH,
+                                                               GM_ADDR y, GM_ADDR outputH, GM_ADDR update,
+                                                               GM_ADDR reset, GM_ADDR newG, GM_ADDR hiddenNew,
+                                                               GM_ADDR workspace, GM_ADDR tiling)
 {
     if (tiling == nullptr) {
         return;

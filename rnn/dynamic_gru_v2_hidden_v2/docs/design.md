@@ -99,9 +99,10 @@ chunks      = ceil(rowsPerCore / tr)
 
 ## 8. 接口契约
 
-- 输入：`x_weight_input (T,B,3H) FP32`、`weight_hidden (H,3H) FP32`，可选 `bias_hidden (3H,)`、
-  `seq_length (B,) INT32`、`init_h (1,B,H) 或 (B,H)`。
-- 输出：`y`、`output_h`、`update`、`reset`、`new`、`hidden_new`，均为 `(T,B,H) FP32`。
+- 输入：`x_weight_input (T,B,3H) FP32`、`weight_hidden (H,3H) FP32/FLOAT16`；可选 `bias_hidden (3H,)`、
+  `seq_length (B,) INT32 或 (T,B,H) FLOAT16`、`init_h (1,B,H) 或 (B,H)`。
+- 输出：`y`、`output_h`、`update`、`reset`、`new`、`hidden_new`，均为 `(T,B,H)`，dtype 与 `weight_hidden` 一致。
+- 实例：op def 声明 4 种组合——FLOAT32/FLOAT16 计算 × INT32/FLOAT16 seq_length。
 - 属性：`direction`、`cell_depth=1`、`keep_prob=1.0`、`cell_clip=-1.0`、`num_proj=0`、`time_major=true`、
   `activation="tanh"`、`gate_order ∈ {zrh,rzh}`、`reset_after=true`、`is_training`。
 - `direction=BIDIRECTIONAL` 不支持，由调用方拆成 `UNIDIRECTIONAL` + `REDIRECTIONAL` 两次调用。

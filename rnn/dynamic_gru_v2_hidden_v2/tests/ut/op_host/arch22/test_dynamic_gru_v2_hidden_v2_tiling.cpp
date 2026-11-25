@@ -38,9 +38,9 @@ using TensorDesc = gert::TilingContextPara::TensorDescription;
 using OpAttr = gert::TilingContextPara::OpAttr;
 
 std::vector<OpAttr> MakeAttrs(const std::string& direction = "UNIDIRECTIONAL", int64_t cellDepth = 1,
-                              double keepProb = 1.0, double cellClip = -1.0, int64_t numProj = 0,
-                              bool timeMajor = true, const std::string& activation = "tanh",
-                              const std::string& gateOrder = "zrh", bool resetAfter = true, bool isTraining = true)
+                              double keepProb = 1.0, double cellClip = -1.0, int64_t numProj = 0, bool timeMajor = true,
+                              const std::string& activation = "tanh", const std::string& gateOrder = "zrh",
+                              bool resetAfter = true, bool isTraining = true)
 {
     return {
         {"direction", Ops::NN::AnyValue::CreateFrom<std::string>(direction)},
@@ -98,8 +98,8 @@ void RunTiling(const CaseInputs& in, const std::vector<TensorDesc>& outputs, con
                ge::graphStatus expect, uint64_t expectKey, bool checkWs)
 {
     optiling::DynamicGruV2HiddenV2CompileInfo compileInfo;
-    gert::TilingContextPara para("DynamicGruV2HiddenV2", in.descs, outputs, attrs, in.instanceNum,
-                                 {1, 1, 1, 1, 1, 1}, &compileInfo, UT_CORE_NUM, UT_UB_SIZE, UT_TILING_DATA_SIZE);
+    gert::TilingContextPara para("DynamicGruV2HiddenV2", in.descs, outputs, attrs, in.instanceNum, {1, 1, 1, 1, 1, 1},
+                                 &compileInfo, UT_CORE_NUM, UT_UB_SIZE, UT_TILING_DATA_SIZE);
     if (checkWs) {
         ExecuteTestCase(para, expect, expectKey, EMPTY_EXPECT_TILING_DATA, kWs);
     } else {
@@ -125,8 +125,7 @@ TEST_F(DynamicGruV2HiddenV2Tiling, fp32_bias_init_h)
 TEST_F(DynamicGruV2HiddenV2Tiling, fp32_no_optional)
 {
     const int64_t T = 4, B = 2, H = 8;
-    RunTiling(BuildInputs(T, B, H, false, false, false), MakeOutputs(T, B, H), MakeAttrs(), ge::GRAPH_SUCCESS, 0,
-              true);
+    RunTiling(BuildInputs(T, B, H, false, false, false), MakeOutputs(T, B, H), MakeAttrs(), ge::GRAPH_SUCCESS, 0, true);
 }
 
 // 正例 3：REDIRECTIONAL 方向
@@ -164,8 +163,8 @@ TEST_F(DynamicGruV2HiddenV2Tiling, negative_bidirectional)
 TEST_F(DynamicGruV2HiddenV2Tiling, negative_cell_depth)
 {
     const int64_t T = 4, B = 2, H = 8;
-    RunTiling(BuildInputs(T, B, H, false, false, false), MakeOutputs(T, B, H),
-              MakeAttrs("UNIDIRECTIONAL", 2), ge::GRAPH_FAILED, 0, false);
+    RunTiling(BuildInputs(T, B, H, false, false, false), MakeOutputs(T, B, H), MakeAttrs("UNIDIRECTIONAL", 2),
+              ge::GRAPH_FAILED, 0, false);
 }
 
 // 负例 3：weight_hidden shape 非 [H, 3H]

@@ -40,10 +40,7 @@ ge::graphStatus ReportFail(const char* opName, const std::string& reason)
     return ge::GRAPH_FAILED;
 }
 
-int64_t AlignUp(int64_t v, int64_t a)
-{
-    return (v + a - 1) / a * a;
-}
+int64_t AlignUp(int64_t v, int64_t a) { return (v + a - 1) / a * a; }
 } // namespace
 
 class DynamicGruV2HiddenV2Tiling {
@@ -228,8 +225,7 @@ private:
         if (bias != nullptr) {
             auto biasShape = bias->GetStorageShape();
             OP_CHECK_IF(biasShape.GetDimNum() != 1 || biasShape.GetDim(0) != h3,
-                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, "bias_hidden",
-                                                              Ops::Base::ToString(biasShape),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, "bias_hidden", Ops::Base::ToString(biasShape),
                                                               "bias_hidden must be 1D [3H]."),
                         return ge::GRAPH_FAILED);
         }
@@ -243,25 +239,24 @@ private:
                         return ge::GRAPH_FAILED);
             auto seqShape = seq->GetStorageShape();
             if (seqDesc->GetDataType() == ge::DT_INT32) {
-                OP_CHECK_IF(seqShape.GetDimNum() != 1 || seqShape.GetDim(0) < tiling_.batch,
-                            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                                nodeName_, "seq_length", Ops::Base::ToString(seqShape),
-                                "an int32 seq_length must be 1D with at least B elements."),
-                            return ge::GRAPH_FAILED);
+                OP_CHECK_IF(
+                    seqShape.GetDimNum() != 1 || seqShape.GetDim(0) < tiling_.batch,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, "seq_length", Ops::Base::ToString(seqShape),
+                                                          "an int32 seq_length must be 1D with at least B elements."),
+                    return ge::GRAPH_FAILED);
                 tiling_.hasSeq = 1;
             } else if (seqDesc->GetDataType() == ge::DT_FLOAT16) {
-                OP_CHECK_IF(seqShape.GetDimNum() != 3 || seqShape.GetDim(0) != tiling_.timeStep ||
-                                seqShape.GetDim(1) != tiling_.batch || seqShape.GetDim(2) != tiling_.hiddenSize,
-                            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                                nodeName_, "seq_length", Ops::Base::ToString(seqShape),
-                                "a float16 seq_length mask must be [T, B, H]."),
-                            return ge::GRAPH_FAILED);
+                OP_CHECK_IF(
+                    seqShape.GetDimNum() != 3 || seqShape.GetDim(0) != tiling_.timeStep ||
+                        seqShape.GetDim(1) != tiling_.batch || seqShape.GetDim(2) != tiling_.hiddenSize,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, "seq_length", Ops::Base::ToString(seqShape),
+                                                          "a float16 seq_length mask must be [T, B, H]."),
+                    return ge::GRAPH_FAILED);
                 tiling_.hasSeq = 1;
                 tiling_.seqIsMask = 1;
             } else {
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    nodeName_, "seq_length",
-                    std::to_string(static_cast<int32_t>(seqDesc->GetDataType())).c_str(),
+                    nodeName_, "seq_length", std::to_string(static_cast<int32_t>(seqDesc->GetDataType())).c_str(),
                     "seq_length only supports INT32 or FLOAT16.");
                 return ge::GRAPH_FAILED;
             }
@@ -300,6 +295,7 @@ ge::graphStatus TilingPrepareForDynamicGruV2HiddenV2(gert::TilingParseContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(DynamicGruV2HiddenV2).Tiling(TilingForDynamicGruV2HiddenV2)
+IMPL_OP_OPTILING(DynamicGruV2HiddenV2)
+    .Tiling(TilingForDynamicGruV2HiddenV2)
     .TilingParse<DynamicGruV2HiddenV2CompileInfo>(TilingPrepareForDynamicGruV2HiddenV2);
 } // namespace optiling

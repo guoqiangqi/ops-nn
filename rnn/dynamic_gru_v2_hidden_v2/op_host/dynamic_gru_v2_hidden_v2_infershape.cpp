@@ -38,15 +38,9 @@ constexpr size_t RANK_2D = 2U;
 constexpr size_t RANK_3D = 3U;
 constexpr int64_t GATE_NUM = 3;
 
-bool IsKnownDim(int64_t dim)
-{
-    return dim >= 0;
-}
+bool IsKnownDim(int64_t dim) { return dim >= 0; }
 
-bool DimsCompatible(int64_t lhs, int64_t rhs)
-{
-    return lhs == rhs || !IsKnownDim(lhs) || !IsKnownDim(rhs);
-}
+bool DimsCompatible(int64_t lhs, int64_t rhs) { return lhs == rhs || !IsKnownDim(lhs) || !IsKnownDim(rhs); }
 
 const char* GetNodeName(const gert::InferShapeContext* context)
 {
@@ -147,8 +141,8 @@ static ge::graphStatus InferShapeForDynamicGruV2HiddenV2(gert::InferShapeContext
 
     // weight_hidden 必须是 [H, 3H]；未知 rank 时跳过。
     if (!Ops::Base::IsUnknownRank(*weight)) {
-        if (weight->GetDimNum() != RANK_2D ||
-            !DimsCompatible(weight->GetDim(0), hidden) || !DimsCompatible(weight->GetDim(1), gates)) {
+        if (weight->GetDimNum() != RANK_2D || !DimsCompatible(weight->GetDim(0), hidden) ||
+            !DimsCompatible(weight->GetDim(1), gates)) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "weight_hidden", Ops::Base::ToString(*weight),
                                                   "weight_hidden must be [H, 3H].");
             return ge::GRAPH_FAILED;
