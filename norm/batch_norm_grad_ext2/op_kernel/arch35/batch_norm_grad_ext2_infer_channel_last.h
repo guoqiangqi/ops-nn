@@ -48,11 +48,13 @@ using AscendC::MicroAPI::StoreDist;
 //   1（打开）      ：转置搬运后用 lane = R 的归约，通道退化成 lane 内串行循环（见
 //                   BatchNormGradExt2InferChannelLastRecompute::AccumulateRVecLanes）。
 //
-// 翻转方式：把下面这个常量改成 1，重新编包即可（tiling、接口、UB 账本、finalize 全不动）：
+// 翻转方式：把下面这个常量改成 1，重新编包即可（UB 账本、finalize、接口均不动）。
+// 打开后并非所有 shape 都走新路径：host 还会按 R/C 形状门控写 tiling_data 的 rVecEnable，
+// 只有 (R >= 750000) || (C >= 25) 才转置，R 短或通道少的 tile 仍走老路径：
 //   bash build.sh --opkernel --ops=batch_norm_grad_ext2 --soc=ascend950 -j32
 //   bash build.sh --ops=batch_norm_grad_ext2 --soc=ascend950 -j32 --vendor_name=batch_norm_grad_ext2
 // ---------------------------------------------------------------------------------------------
-static constexpr int32_t kRVecLanes = 1;
+static constexpr int32_t kRVecLanes = 0;
 
 // 转置后每个通道占用的 r 跨距（元素个数）。必须向上对齐到整向量：末段的整向量 load 不能带掩码
 // （见 LoadOneTensor），会读到 curRLen 之后的 [curRLen, rAlign) 区间，故这块也必须在缓冲区内。
@@ -541,8 +543,9 @@ public:
                                             uint16_t vlLoopNum)
     {
         if constexpr (kRVecLanes != 0) {
-            // 开关打开且转置缓冲区放得下时走 lane = R 的向量化路径；否则逐位沿用下面的老路径。
-            if (UseRVecLanes(curRLen, curALen)) {
+            // host 形状门控（tiling_data.h 的 rVecEnable：(R >= 750000) || (C >= 25)）。
+            // R 太短时每 tile 的转置 DMA + 跨 lane 归约固定开销摊不薄，逐位沿用下面的老路径。
+            if (tilingData_->rVecEnable != 0) {
                 ProcessMainBlockRVec(curRLen, curALen, gmOffset);
                 return;
             }
@@ -655,13 +658,8 @@ public:
     // 转置布局每个通道占 rAlign 个元素，缓冲区仍是 InitStage1 里按 binAddRFactorStg1 * aInnerStg1
     // 分配的那一块（dyLen，dy/x 各一块）。tiling 保证 curALen <= aInnerStg1 且
     // rAlign <= binAddRFactorStg1（host 侧 binAddRFactorStg1 恒为 128，见
-    // batch_norm_grad_ext2_tiling_infer_channel_last.cpp:DEFAULT_BIN_ADD_R_FACTOR），所以恒成立；
-    // 这里仍显式判一次，将来 tiling 改动会自动退回老路径，不会越界。
-    __aicore__ inline bool UseRVecLanes(const int64_t curRLen, const int64_t curALen) const
-    {
-        return curALen * RVecAlignLength(curRLen) <= tilingData_->binAddRFactorStg1 * tilingData_->aInnerStg1;
-    }
-
+    // batch_norm_grad_ext2_tiling_infer_channel_last.cpp:DEFAULT_BIN_ADD_R_FACTOR），所以恒不越界。
+    // 走哪条路径由 host 的 rVecEnable 决定（见 ProcessMainBlock）。
     __aicore__ inline void ProcessMainBlockRVec(const int64_t curRLen, const int64_t curALen, const int64_t gmOffset)
     {
         CopyInDyAndXTransposed(gmOffset, curRLen, curALen);

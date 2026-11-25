@@ -432,6 +432,7 @@ public:
         uint16_t VL = VL_FP32;
         uint16_t loopTimes = (xFactor + VL - 1) / VL;
         float hRecipValue = 1.0f / (float)r;
+        float hNegDelta = ExactDivisorNegDelta(static_cast<int64_t>(r)); // -(R - fl32(R))
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> rstdValue;
@@ -441,17 +442,14 @@ public:
             MicroAPI::RegTensor<float> dbetaValue;
             MicroAPI::MaskReg pregR;
             MicroAPI::RegTensor<float> dy, x, u, p, q, t, dx;
-            MicroAPI::RegTensor<float> rhiReg, rlo, negR, rCount, oneR, dbetaOverR, pMag;
+            MicroAPI::RegTensor<float> rhiReg, rlo, dbetaOverR, pMag;
             MicroAPI::MaskReg pFinite;
             MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             // 与 golden/torch 同构：dx = ((dy - dbeta/R) - (xhat*dgamma)/R) * gamma * rstd；
-            // 除法用 (rhi + rlo) 的 FMA 形式（单次舍入，等价真除法）。
+            // 除法用 (rhi + rlo) 的 FMA 形式（单次舍入，等价真除法），rlo 按**精确整数 R**
+            // 补残差（见 comp_sum.h：只修正到 fl32(R) 时整通道带 (R-fl32(R))/R 的同号偏差）。
             MicroAPI::Duplicate(rhiReg, hRecipValue, preg);
-            MicroAPI::Duplicate(rCount, static_cast<float>(r), preg);
-            MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(negR, rCount, -1.0f, preg);
-            MicroAPI::Duplicate(oneR, 1.0f, preg);
-            MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(oneR, negR, rhiReg, preg);
-            MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(rlo, oneR, rhiReg, preg);
+            CompExactDivisorReciprocalLo(rlo, rhiReg, static_cast<float>(r), hNegDelta, preg);
 
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float*)(rstdAddr));
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(meanValue, (__local_mem__ float*)(meanAddr));

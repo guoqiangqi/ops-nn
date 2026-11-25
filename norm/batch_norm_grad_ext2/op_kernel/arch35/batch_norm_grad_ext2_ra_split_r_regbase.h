@@ -78,7 +78,10 @@ public:
             dbetaSatWorkSpace_.SetGlobalBuffer((__gm__ float*)(workspace) + wsStride * DIGIT_FOUR);
             dgammaSatWorkSpace_.SetGlobalBuffer((__gm__ float*)(workspace) + wsStride * DIGIT_FIVE);
         }
-        reciprocal_ = 1.0f / (float)(tilingData_->rDim);
+        // fl32(1/R_exact) 由 host 在 tiling 里算好传入（aicore 函数禁止 double）。
+        // 不能现算 fl32(1/fl32(R))：R > 2^24 且不可表示时两者差 (R-fl32(R))/R，
+        // 会让整通道的 dscale/R 带同号偏差（见 comp_sum.h）。
+        reciprocal_ = tilingData_->reciprocal;
     }
 
     __aicore__ inline void Process()

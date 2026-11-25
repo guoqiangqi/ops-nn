@@ -70,6 +70,9 @@ public:
         dxGm_.SetGlobalBuffer((__gm__ DY_DTYPE*)(dx) + dyOffset);
 
         hRecipVal_ = 1.0f / (float)(tilingData_->r1Dim * tilingData_->r0Dim);
+        // 精确整数 R 与 fl32(R) 之差：供 Comp::CompExactDivisorReciprocalLo 把 rhi+rlo 从
+        // 「1/fl32(R)」修正成「1/R」（R <= 2^24 或 R 可精确表示时 Δ = 0，结果逐位不变）。
+        hNegDelta_ = Comp::ExactDivisorNegDelta(tilingData_->r1Dim * tilingData_->r0Dim);
     }
 
     __aicore__ inline void Stage0InitBuffer()
@@ -659,16 +662,15 @@ public:
 
                         RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX;
                         RegTensor<float> regU, regP, regQ, regT, regDx;
-                        RegTensor<float> rhiReg, rlo, negR, rCount, oneR, dbetaOverR, pMag;
+                        RegTensor<float> rhiReg, rlo, dbetaOverR, pMag;
                         MaskReg pFinite;
                         // 与 golden/torch 同构：dx = ((dy - dbeta/R) - (xhat*dgamma)/R) * gamma * rstd；
-                        // 除法用 (rhi + rlo) 的 FMA 形式（单次舍入，等价真除法）。
+                        // 除法用 (rhi + rlo) 的 FMA 形式（单次舍入，等价真除法），rlo 按**精确整数 R**
+                        // 补残差（见 comp_sum.h：只修正到 fl32(R) 时整通道会带 (R-fl32(R))/R 的同号偏差）。
                         Duplicate(rhiReg, hRecipVal_, pregMaskAll);
-                        Duplicate(rCount, static_cast<float>(tilingData_->r1Dim * tilingData_->r0Dim), pregMaskAll);
-                        Muls(negR, rCount, -1.0f, pregMaskAll);
-                        Duplicate(oneR, 1.0f, pregMaskAll);
-                        MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(oneR, negR, rhiReg, pregMaskAll);
-                        Mul<float, MicroAPI::MaskMergeMode::ZEROING>(rlo, oneR, rhiReg, pregMaskAll);
+                        Comp::CompExactDivisorReciprocalLo(rlo, rhiReg,
+                                                           static_cast<float>(tilingData_->r1Dim * tilingData_->r0Dim),
+                                                           hNegDelta_, pregMaskAll);
 
                         for (uint16_t i = 0; i < curAInnerLen; i++) {
                             LoadsTensorForDtypeT<float>(meanAddr, regMean, pregMaskAll, i);
@@ -901,6 +903,7 @@ private:
     int64_t blkIdx_{0};
     int64_t reduceTmpBufOffset_{0};
     float hRecipVal_{0};
+    float hNegDelta_{0}; // -(R - fl32(R))：把 1/fl32(R) 两字倒数修正到 1/R
     bool isLastCore_{false};
 };
 } // namespace BatchNormGradExt2

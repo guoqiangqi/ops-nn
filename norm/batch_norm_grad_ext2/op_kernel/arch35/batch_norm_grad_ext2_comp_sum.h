@@ -36,6 +36,82 @@ using AscendC::MicroAPI::RegTensor;
 static constexpr uint32_t COMP_VL_FP32 = platform::GetVRegSize() / sizeof(float);
 static constexpr float FP32_MAX_FINITE = 0x1.fffffep127f;
 
+// ---------------------------------------------------------------------------------------------
+// «除以精确整数 R» 的统一实现
+//
+// 归约长度 R = r1Dim * r0Dim 在 host 侧是 int64，设备侧却只有 fp32 常量。R > 2^24 且不能被
+// fp32 精确表示时 fl32(R) != R（例：26843545 -> 26843544），于是下面三种常见写法都把商整体
+// 偏了 (R - fl32(R))/R ≈ 0.3~1 ULP：
+//     * fl32(v) * fl32(1/R)                        （二次舍入 + 除数偏差）
+//     * Div(v, fl32(R))                            （单次舍入 + 除数偏差）
+//     * hi + lo 且 lo = (1 - fl32(R)*hi)*hi         （两字倒数，但倒数的是 fl32(R)）
+// 这个偏差对整条通道**同号**，在 dx 的 t = (dy - db/R) - xhat*(ds/R) 里被逐元素原样带出，
+// 不会随元素平均掉（RMSE 上是纯偏置），是 L1_065 rmse 比 3/8 draw 超线的根因。
+// 修法：把残差 v - q*R 用两次单次舍入 FMA 算出来（R 拆成 fl32(R) 与 Δ = R - fl32(R) 两段），
+// 再把商/倒数重新舍入到精确 R 上。R <= 2^24 或 R 可被 fp32 精确表示时 Δ = 0，
+// 修正项为 ±0，结果与改动前逐位一致。
+// ---------------------------------------------------------------------------------------------
+
+// Δ 的相反数：-(R - fl32(R))（R <= 2^53 时精确）。调用方在 Init() 里算一次，作为标量传入。
+__aicore__ inline float ExactDivisorNegDelta(int64_t rExact)
+{
+    return -static_cast<float>(rExact - static_cast<int64_t>(static_cast<float>(rExact)));
+}
+
+// 两字倒数：hi 由调用方给（既可以是 fl32(1/fl32(R))，也可以是 host 端正确舍入的 fl32(1/R)），
+// 本函数按精确 R 补残差字，使 hi + lo ≈ 1/R，相对误差 ~2^-48：
+//     lo = (1 - R*hi) * hi ≈ 1/R - hi
+// 相比 "lo = (1 - fl32(R)*hi)*hi" 只多 1 条每通道 FMA，元素内指令数完全不变。
+__aicore__ inline void CompExactDivisorReciprocalLo(RegTensor<float>& lo, RegTensor<float>& hi, float rCountVal,
+                                                    float negDeltaVal, MaskReg& mask)
+{
+    RegTensor<float> rCount, negR, negD, one;
+    MicroAPI::Duplicate(rCount, rCountVal, mask);
+    MicroAPI::Muls(negR, rCount, -1.0f, mask);
+    MicroAPI::Duplicate(negD, negDeltaVal, mask);
+    MicroAPI::Duplicate(one, 1.0f, mask);
+    // one = 1 - fl32(R)*hi - Δ*hi = 1 - R*hi（两条各自单次舍入的 FMA）
+    MicroAPI::MulAddDst<float, MaskMergeMode::ZEROING>(one, negR, hi, mask);
+    MicroAPI::MulAddDst<float, MaskMergeMode::ZEROING>(one, negD, hi, mask);
+    MicroAPI::Mul(lo, one, hi, mask);
+}
+
+// 两字商：c0 + c1 ≈ value / R，c0 = 正确舍入的 fl32(value/R)，c1 为其残差字。
+// value 是**整通道常量**（dscale / doffset），调用方在通道循环里算一次，元素内仍只有
+// 1 条 Mul（只用 c0）或 2 条 FMA（c0、c1）。
+// 非有限 value（归约饱和成 ±Inf/NaN）时 c0 回退到 value*recip（与旧倒数乘法逐位一致）、
+// c1 = 0：Div 的 Newton 细化里会出现 Inf-Inf / Inf*0，且 c0=Inf 时再叠加 c1 会变 NaN。
+// 注意 c0/c1 不能与 value 别名（函数内会二次读取 value）。
+__aicore__ inline void CompExactDivisorQuotient(RegTensor<float>& c0, RegTensor<float>& c1, RegTensor<float>& value,
+                                                float recipVal, float rCountVal, float negDeltaVal, MaskReg& mask)
+{
+    static constexpr AscendC::Reg::DivSpecificMode PRECISE_DIV = {MaskMergeMode::ZEROING, false,
+                                                                  AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+    RegTensor<float> rCount, negR, negD, raw, rem, corr, plain, magnitude, zeros;
+    MaskReg finite;
+    MicroAPI::Duplicate(rCount, rCountVal, mask);
+    MicroAPI::Muls(negR, rCount, -1.0f, mask);
+    MicroAPI::Duplicate(negD, negDeltaVal, mask);
+    MicroAPI::Muls(plain, value, recipVal, mask);
+    MicroAPI::Div<float, &PRECISE_DIV>(raw, value, rCount, mask);
+    // rem = value - raw*R（两次单次舍入 FMA，等价于精确残差）
+    MicroAPI::Muls(rem, value, 1.0f, mask);
+    MicroAPI::MulAddDst<float, MaskMergeMode::ZEROING>(rem, raw, negR, mask);
+    MicroAPI::MulAddDst<float, MaskMergeMode::ZEROING>(rem, raw, negD, mask);
+    MicroAPI::Muls(corr, rem, recipVal, mask);
+    MicroAPI::Add(c0, raw, corr, mask);
+    MicroAPI::Abs(magnitude, raw, mask);
+    MicroAPI::CompareScalar<float, AscendC::CMPMODE::LE>(finite, magnitude, FP32_MAX_FINITE, mask);
+    MicroAPI::Select(c0, c0, plain, finite);
+    // 第二字：c1 = (value - c0*R) / R
+    MicroAPI::Muls(rem, value, 1.0f, mask);
+    MicroAPI::MulAddDst<float, MaskMergeMode::ZEROING>(rem, c0, negR, mask);
+    MicroAPI::MulAddDst<float, MaskMergeMode::ZEROING>(rem, c0, negD, mask);
+    MicroAPI::Muls(c1, rem, recipVal, mask);
+    MicroAPI::Duplicate(zeros, 0.0f, mask);
+    MicroAPI::Select(c1, c1, zeros, finite);
+}
+
 // Set the residual to zero when it is non-finite (or would exceed the fp32 range).  The leading
 // value keeps IEEE NaN/Inf propagation; without this the residual could carry Inf/NaN into a
 // later compensated add and turn a finite (or infinite) result into NaN.

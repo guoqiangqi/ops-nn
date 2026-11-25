@@ -308,6 +308,7 @@ public:
         uint16_t VL = VECTOR_LENGTH / sizeof(float);
         uint16_t loopTimes = (r + VL - 1) / VL;
         float hRecipValue = 1.0f / (float)r;
+        float hNegDelta = ExactDivisorNegDelta(static_cast<int64_t>(r)); // -(R - fl32(R))
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> rstdValue;
@@ -318,7 +319,7 @@ public:
             MicroAPI::RegTensor<float> dy;
             MicroAPI::RegTensor<float> xhat;
             MicroAPI::RegTensor<float> u, p, q, t, dx;
-            MicroAPI::RegTensor<float> rhiReg, rlo, negR, rCount, oneR, dbetaOverR, pMag;
+            MicroAPI::RegTensor<float> rhiReg, rlo, dbetaOverR, pMag;
             MicroAPI::MaskReg pFinite;
             MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             MicroAPI::MaskReg pregMerge = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
@@ -326,13 +327,11 @@ public:
             //   dx = ((dy - dbeta/R) - (xhat*dgamma)/R) * gamma * rstd
             // 先算 (dbeta + xhat*dgamma) 再乘 1/R 会把 xhat*dgamma 的有效位丢到 ULP(dbeta) 上
             // （dbeta 是 R 项之和，远大于单项），近零 dx 元素的绝对误差因此放大数倍到上千倍。
-            // 除法用 (rhi + rlo) 的 FMA 形式，单次舍入，等价于 golden/三方使用的真除法。
+            // 除法用 (rhi + rlo) 的 FMA 形式，单次舍入，等价于 golden/三方使用的真除法；
+            // rlo 按**精确整数 R** 补残差（见 comp_sum.h：只修正到 fl32(R) 时整通道带
+            // (R-fl32(R))/R 的同号偏差）。
             Duplicate(rhiReg, hRecipValue, preg);
-            Duplicate(rCount, (float)r, preg);
-            Muls(negR, rCount, -1.0f, preg);
-            Duplicate(oneR, 1.0f, preg);
-            MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(oneR, negR, rhiReg, preg); // 1 - r*rhi
-            Mul(rlo, oneR, rhiReg, preg); // rlo = (1 - r*rhi) * rhi
+            CompExactDivisorReciprocalLo(rlo, rhiReg, static_cast<float>(r), hNegDelta, preg);
             for (uint16_t i = 0; i < (uint16_t)a; i++) {
                 DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float*)(rstdAddr) + i);
                 DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(dgammaValue, (__local_mem__ float*)(dgammaAddr) + i);

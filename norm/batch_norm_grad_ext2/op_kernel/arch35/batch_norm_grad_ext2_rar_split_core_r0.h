@@ -45,8 +45,13 @@ public:
     {
         blkIdx_ = GetBlockIdx();
         isLastCore_ = blkIdx_ == (tilingData_->usedCoreNums - 1) ? true : false;
-        hRecipVal_ = 1.0f / (float)(tilingData_->r1Dim * tilingData_->r0Dim);
-        hRecipDen_ = tilingData_->r1Dim * tilingData_->r0Dim; // 与 hRecipVal_ 同源，供 Div 用
+        hRecipDen_ = tilingData_->r1Dim * tilingData_->r0Dim; // 精确归约长度 R（int64）
+        // fl32(R) 在 R > 2^24 时不等于 R（本用例 26843545 -> 26843544），两者之差在这里一次算好，
+        // 供 stage2 把 dscale/R 的商从「除以 fl32(R)」还原成「除以精确 R」。
+        int64_t rLenExact = hRecipDen_;
+        float rLenFp32 = static_cast<float>(rLenExact);
+        hRecipVal_ = 1.0f / rLenFp32;
+        hNegDelta_ = -static_cast<float>(rLenExact - static_cast<int64_t>(rLenFp32)); // R <= 2^53 时精确
         r0BlockOffset_ = blkIdx_ * tilingData_->r0Inner;
 
         meanGm_.SetGlobalBuffer((__gm__ float*)(mean));
@@ -640,10 +645,7 @@ public:
                         MaskReg pregMask;
 
                         RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX;
-                        RegTensor<float> regDbPlain, regDbMag, regRCount;
-                        MaskReg dbFinite;
-                        static constexpr AscendC::Reg::DivSpecificMode PRECISE_DIV = {
-                            MaskMergeMode::ZEROING, false, AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+                        RegTensor<float> regDbOverR, regDbOverR1, regDgC0, regDgC1, regZero;
 
                         for (uint16_t i = 0; i < curAInnerLen; i++) {
                             LoadsTensorForDtypeT<float>(meanAddr, regMean, pregMaskAll, i);
@@ -651,20 +653,20 @@ public:
                             LoadsTensorForDtypeT<float>(dbetaTmpAddr, regDbetaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<float>(dgammaTmpAddr, regDgammaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<WEIGHT_DTYPE>(gammaAddr, regGamma, pregMaskAll, i);
-                            // 每通道一次：
-                            //  * dscale 预算 dscale*(1/R)（元素内 1 条 Mul）；
-                            //  * dofset/R 用**正确舍入的真除法**。倒数乘法 fl(db*(1/R)) 是二次舍入、
-                            //    带 ~1e-7 系统偏置，t 强相消时被放大：dump_s38 上 L1_034
-                            //    7.6e-3 -> 1.2e-7、L1_066 9.3e-2 -> 2.3e-7、L1_109 1.0 -> 7.8e-6。
-                            //    Div 对 ±Inf/NaN 的传播与 Mul(x,1/R) 不同（Newton 细化里会出现
-                            //    Inf-Inf / Inf*0），故非有限 lane 用 Select 回退到原倒数乘法。
-                            Muls(regDgammaTmp, regDgammaTmp, hRecipVal_, pregMaskAll);
-                            Muls(regDbPlain, regDbetaTmp, hRecipVal_, pregMaskAll);
-                            Duplicate(regRCount, static_cast<float>(hRecipDen_), pregMaskAll);
-                            Div<float, &PRECISE_DIV>(regDbetaTmp, regDbetaTmp, regRCount, pregMaskAll);
-                            Abs(regDbMag, regDbetaTmp, pregMaskAll);
-                            CompareScalar<float, CMPMODE::LE>(dbFinite, regDbMag, FP32_MAX_FINITE, pregMaskAll);
-                            Select(regDbetaTmp, regDbetaTmp, regDbPlain, dbFinite);
+                            // 每通道一次（A==1，摊到整条 R 上可忽略）。两个除法都按**精确整数 R**
+                            // 求商（comp_sum.h：fl32(R) != R 时除法/倒数乘法带整通道同号偏差，
+                            // 该偏差逐元素传出、不进 RMSE 平均，是 L1_065 偶发超线的根因）：
+                            //   * dofset/R 只用第一字 c0（元素内仍是 1 条 Sub）；
+                            //   * dscale/R 用 c0 + c1 两字（元素内 2 条 FMA，替换原 Mul+Sub）。
+                            // 非有限 lane 在 helper 内部回退到原倒数乘法，c1 置 0。
+                            Comp::CompExactDivisorQuotient(regDbOverR, regDbOverR1, regDbetaTmp, hRecipVal_,
+                                                           static_cast<float>(hRecipDen_), hNegDelta_, pregMaskAll);
+                            Comp::CompExactDivisorQuotient(regDgC0, regDgC1, regDgammaTmp, hRecipVal_,
+                                                           static_cast<float>(hRecipDen_), hNegDelta_, pregMaskAll);
+                            // MulAddDst 是 dst += a*b，而 t 里 dscale/R 这一项要**减**，取负存一次
+                            Duplicate(regZero, 0.0f, pregMaskAll);
+                            Sub(regDgC0, regZero, regDgC0, pregMaskAll);
+                            Sub(regDgC1, regZero, regDgC1, pregMaskAll);
 
                             uint32_t sreg = curR0Len;
                             for (uint16_t j = 0; j < loopNum; j++) { // r0
@@ -675,13 +677,16 @@ public:
                                     LoadOneTensor<DY_DTYPE>(dyLocal, regDy, pregMask, offset);
                                     LoadOneTensor<DY_DTYPE>(xLocal, regX, pregMask, offset);
 
-                                    Sub(regX, regX, regMean, pregMask);       // xhat = x - mean
-                                    Mul(regX, regX, regRstd, pregMask);       // xhat * rstd
-                                    Mul(regX, regX, regDgammaTmp, pregMask);  // p = xhat*dscale/R
-                                    Sub(regDy, regDy, regDbetaTmp, pregMask); // dy - dofset/R
-                                    Sub(regDy, regDy, regX, pregMask);        // t（拆成两次减法，8 -> 7 条）
-                                    Mul(regX, regDy, regRstd, pregMask);      // t * rstd
-                                    Mul(regX, regX, regGamma, pregMask);      // * scale
+                                    Sub(regX, regX, regMean, pregMask);      // xhat = x - mean
+                                    Mul(regX, regX, regRstd, pregMask);      // xhat * rstd
+                                    Sub(regDy, regDy, regDbOverR, pregMask); // dy - dofset/R
+                                    // t = (dy - dofset/R) - xhat*(dscale/R)。dscale/R 用两字常量
+                                    // （regDgC0/regDgC1 已取负），两条 MulAddDst 都是单次舍入；
+                                    // 连同上面的 Sub 仍是 3 条向量指令，与改动前的 Mul+Sub+Sub 同数。
+                                    MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(regDy, regX, regDgC0, pregMask);
+                                    MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(regDy, regX, regDgC1, pregMask);
+                                    Mul(regX, regDy, regRstd, pregMask); // t * rstd
+                                    Mul(regX, regX, regGamma, pregMask); // * scale
 
                                     StoreOneTensor<DY_DTYPE>(dxLocal, regX, pregMask, offset);
                                 }
@@ -874,6 +879,7 @@ private:
 
     int64_t blkIdx_{0};
     float hRecipVal_{0};
+    float hNegDelta_{0}; // -(R - fl32(R))，把「除以 fl32(R)」还原成「除以精确 R」
     int64_t hRecipDen_{0};
     bool isLastCore_{false};
     int64_t r0BlockOffset_{0};

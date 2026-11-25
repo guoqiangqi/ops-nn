@@ -30,6 +30,10 @@ constexpr int64_t CONST_TWO = 2;
 constexpr int64_t CONST_FOUR = 4;
 constexpr int64_t CONST_TEN = 10;
 constexpr int64_t CONST_TWELVE = 12;
+// 900000 R-vec 形状门控阈值（与 kernel infer_channel_last.h 的 kRVecLanes 配套）：
+// 转置 DMA 与跨 lane 归约是每个 tile 的固定开销，R 太短摊不薄，故只在 R 足够长或通道足够多时启用。
+constexpr int64_t RVEC_MIN_R_LEN = 750000;
+constexpr int64_t RVEC_MIN_CHANNEL = 25;
 
 class BatchNormGradExt2InferChannelLastTiling : public BatchNormGradExt2InferBase {
 public:
@@ -122,6 +126,13 @@ ge::graphStatus BatchNormGradExt2InferChannelLastTiling::DoOpTilingForStage0()
 
 ge::graphStatus BatchNormGradExt2InferChannelLastTiling::DoOpTilingForStage1()
 {
+    // R-vec 形状门控：R = r1Dim * r0Dim（每通道归约长度），C = aDim（通道数）。
+    // 本模板 IsCapable 已保证 r0Dim == 1，这里仍按折叠后的 R 计算，与 kernel 门控语义一致。
+    const int64_t rVecRLen = r1Dim * r0Dim;
+    tilingData_.rVecEnable = ((rVecRLen >= RVEC_MIN_R_LEN) || (aDim >= RVEC_MIN_CHANNEL)) ? 1 : 0;
+    OP_LOGI(context_->GetNodeName(), "InferChannelLast R-vec gate: R %ld, C %ld, rVecEnable %d.", rVecRLen, aDim,
+            tilingData_.rVecEnable);
+
     // 二分
     int64_t binAddRFactor = DEFAULT_BIN_ADD_R_FACTOR;
     int64_t binAddRLoop = r1Dim / binAddRFactor;

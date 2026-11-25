@@ -163,6 +163,10 @@ ge::graphStatus BatchNormGradExt2TilingRASplitR::PostTiling()
 {
     tilingData_.usedCoreNum = usedCoreNum_;
     tilingData_.rDim = r1Dim;
+    // fl32(1 / R_exact)：host 侧用 double 求倒数再舍入一次（aicore 侧禁止 double）。
+    // 不能写成 fl32(1/fl32(R))：R > 2^24 且不可表示时 fl32(R) != R，会让 dscale/R 整通道
+    // 带 (R-fl32(R))/R 的同号偏差（与 comp_sum.h 里两字商/两字倒数修的是同一类问题）。
+    tilingData_.reciprocal = static_cast<float>(1.0 / static_cast<double>(r1Dim));
     tilingData_.aDim = aDim;
     tilingData_.blockFactor = blockFactor_;
     tilingData_.tailBlockFactor = tailBlockFactor_;

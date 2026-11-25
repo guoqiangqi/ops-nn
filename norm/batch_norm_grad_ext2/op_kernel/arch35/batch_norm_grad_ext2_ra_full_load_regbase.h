@@ -246,22 +246,20 @@ public:
         __local_mem__ WEIGHT_TYPE* dgammaAddr = (__local_mem__ WEIGHT_TYPE*)dgamma.GetPhyAddr();
         __local_mem__ DY_TYPE* dxAddr = (__local_mem__ DY_TYPE*)dxLocal.GetPhyAddr();
         uint16_t outerLoop = static_cast<uint16_t>((factor + VL_FP32 - 1) / VL_FP32);
+        float hNegDelta = ExactDivisorNegDelta(rDim); // -(R - fl32(R))，rDim 即精确整数 R
 
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> meanReg, rstdReg, gammaReg, dbetaReg, dgammaReg;
             MicroAPI::RegTensor<float> dyReg, xReg, u, p, q, t, dxReg;
-            MicroAPI::RegTensor<float> rhiReg, rlo, negR, rCount, oneR, dbetaOverR, pMag;
+            MicroAPI::RegTensor<float> rhiReg, rlo, dbetaOverR, pMag;
             MicroAPI::MaskReg pFinite;
             MicroAPI::MaskReg all = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             // 与 golden/torch 同构：dx = ((dy - dbeta/R) - (xhat*dgamma)/R) * gamma * rstd；
-            // 除法用 (rhi + rlo) 的 FMA 形式（单次舍入，等价真除法），见 fixed-order 说明。
+            // 除法用 (rhi + rlo) 的 FMA 形式（单次舍入，等价真除法）；rlo 按**精确整数 R** 补残差
+            // （见 comp_sum.h：只修正到 fl32(R) 时整通道带 (R-fl32(R))/R 的同号偏差）。
             MicroAPI::Duplicate(rhiReg, reciprocal, all);
-            MicroAPI::Duplicate(rCount, static_cast<float>(rDim_), all);
-            MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(negR, rCount, -1.0f, all);
-            MicroAPI::Duplicate(oneR, 1.0f, all);
-            MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(oneR, negR, rhiReg, all);
-            MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(rlo, oneR, rhiReg, all);
+            CompExactDivisorReciprocalLo(rlo, rhiReg, static_cast<float>(rDim), hNegDelta, all);
             uint32_t count = static_cast<uint32_t>(factor);
             for (uint16_t i = 0; i < outerLoop; ++i) {
                 MicroAPI::MaskReg pMask = MicroAPI::UpdateMask<float>(count);

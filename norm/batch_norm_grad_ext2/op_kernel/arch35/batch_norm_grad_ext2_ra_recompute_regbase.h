@@ -59,6 +59,9 @@ public:
         binaryTailBlock = tilingData->binaryTailBlock;
         cacheBufferCount = tilingData->cacheBufferCount;
         reciprocal = tilingData->reciprocal;
+        // host 的 reciprocal 是 fl32(1/R)（double 除法后一次舍入）；这里补上精确整数 R 与
+        // fl32(R) 之差，供 CompExactDivisorReciprocalLo 把 rhi + rlo 修正到 1/R。
+        negDelta = ExactDivisorNegDelta(rDim_);
         resultCacheId = GetCacheID(binaryFoldPoint - 1);
 
         // init gm tensor
@@ -292,18 +295,15 @@ public:
             uint32_t count = factor;
             AscendC::MicroAPI::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
             AscendC::MicroAPI::RegTensor<float> u, p, q, t;
-            AscendC::MicroAPI::RegTensor<float> rhiReg, rlo, negR, rCount, oneR, dbetaOverR, pMag;
+            AscendC::MicroAPI::RegTensor<float> rhiReg, rlo, dbetaOverR, pMag;
             AscendC::MicroAPI::MaskReg pFinite;
             AscendC::MicroAPI::MaskReg
                 all = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
             // 与 golden/torch 同构：dx = ((dy - dbeta/R) - (xhat*dgamma)/R) * gamma * rstd；
-            // 除法用 (rhi + rlo) 的 FMA 形式（单次舍入，等价真除法）。
+            // 除法用 (rhi + rlo) 的 FMA 形式（单次舍入，等价真除法）；rlo 按**精确整数 R** 补残差
+            // （见 comp_sum.h：只修正到 fl32(R) 时整通道带 (R-fl32(R))/R 的同号偏差）。
             AscendC::MicroAPI::Duplicate(rhiReg, reciprocal, all);
-            AscendC::MicroAPI::Duplicate(rCount, static_cast<float>(rDim_), all);
-            AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(negR, rCount, -1.0f, all);
-            AscendC::MicroAPI::Duplicate(oneR, 1.0f, all);
-            AscendC::MicroAPI::MulAddDst<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(oneR, negR, rhiReg, all);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(rlo, oneR, rhiReg, all);
+            CompExactDivisorReciprocalLo(rlo, rhiReg, static_cast<float>(rDim_), negDelta, all);
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = AscendC::MicroAPI::UpdateMask<float>(count);
                 LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
@@ -453,6 +453,7 @@ private:
     int64_t cacheBufferCount;
     int64_t resultCacheId;
     float reciprocal;
+    float negDelta{0}; // -(R - fl32(R))：把 1/fl32(R) 两字倒数修正到 1/R
 
     // global tensor
     GlobalTensor<DY_TYPE> dyGm_, xGm_, dxGm_;
