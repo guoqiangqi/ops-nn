@@ -23,21 +23,72 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     if d_type == "float16":
         np_dtype = np.float16
         precision = 1 / 1000
+        item_size = np.dtype(np.float16).itemsize
     elif d_type == "float32":
         precision = 1 / 10000
+        item_size = np.dtype(np.float32).itemsize
     elif d_type == "bfloat16_t":
         np_dtype = np.uint16
         precision = 1 / 10
+        item_size = np.dtype(np.uint16).itemsize
     else:
-        precision = 1 / 10
+        print(f"FAILED! unsupported dtype: {d_type}")
+        return False
+
+    if not golden_file_lists or not output_file_lists:
+        print("FAILED!")
+        print(
+            f"no data files: golden {len(golden_file_lists)}, "
+            f"output {len(output_file_lists)}"
+        )
+        return False
+
+    if len(golden_file_lists) != len(output_file_lists):
+        print("FAILED!")
+        print(
+            f"file count mismatch: golden {len(golden_file_lists)}, "
+            f"output {len(output_file_lists)}"
+        )
+        return False
+
+    expected_output_names = {
+        os.path.basename(path).replace("golden", "output", 1)
+        for path in golden_file_lists
+    }
+    actual_output_names = {os.path.basename(path) for path in output_file_lists}
+    if expected_output_names != actual_output_names:
+        print("FAILED!")
+        print("output files do not match the golden files")
+        return False
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
+        pair_valid = True
+        for path in (gold, out):
+            file_size = os.path.getsize(path)
+            if file_size == 0 or file_size % item_size != 0:
+                print("FAILED!")
+                print(
+                    f"invalid data size for {os.path.basename(path)}: "
+                    f"{file_size} bytes (element size {item_size})"
+                )
+                data_same = False
+                pair_valid = False
+        if not pair_valid:
+            continue
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
         if d_type == "bfloat16_t":
             tmp_out = (tmp_out.astype(np.uint32) << 16).view(np.float32)
             tmp_gold = (tmp_gold.astype(np.uint32) << 16).view(np.float32)
+        if tmp_out.shape != tmp_gold.shape:
+            print("FAILED!")
+            print(
+                f"element count mismatch: output {tmp_out.shape}, "
+                f"golden {tmp_gold.shape}"
+            )
+            data_same = False
+            continue
         diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
         diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
@@ -51,8 +102,12 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
 
 def get_file_lists(dtype):
-    golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
-    output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
+    golden_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_golden*.bin"))
+    )
+    output_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_output*.bin"))
+    )
     return golden_file_lists, output_file_lists
 
 
