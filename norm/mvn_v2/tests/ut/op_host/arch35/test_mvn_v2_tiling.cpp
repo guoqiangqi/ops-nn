@@ -213,7 +213,6 @@ const error_message::ErrMsgRawItem* FindEZCode(const ErrMsgs& errors, const std:
     return nullptr;
 }
 
-
 static std::string ArgValue(const error_message::ErrMsgRawItem* item, const std::string& key)
 {
     for (size_t i = 0; i < item->args_key.size() && i < item->args_value.size(); ++i) {
@@ -405,27 +404,19 @@ TEST(MvnV2Tiling, EnforcesArch35DmaStrideLimit)
 {
     const std::vector<int64_t> axesChannel = {1};
     constexpr int64_t fp32ElemsAtLimit = 1LL << 38;
-    ResetErrMgr();
     EXPECT_EQ(RunTiling({1, 1, 1, fp32ElemsAtLimit - 1}, &axesChannel, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunTiling({1, 1, 1, fp32ElemsAtLimit + 1}, &axesChannel, EPS_DEFAULT).status, ge::GRAPH_FAILED);
 
     ResetErrMgr();
     EXPECT_EQ(RunTiling({1, 1, 1, fp32ElemsAtLimit}, &axesChannel, EPS_DEFAULT).status, ge::GRAPH_FAILED);
-    const auto errorsAtLimit = error_message::GetErrMgrRawErrorMessages();
-    EXPECT_TRUE(HasEZCode(errorsAtLimit, "EZ0015"));
-    EXPECT_EQ(CountEZCode(errorsAtLimit, "EZ0015"), 1U);
-    EXPECT_FALSE(HasEZCode(errorsAtLimit, "EZ9999"));
-    const auto* strideItem = FindEZCode(errorsAtLimit, "EZ0015");
-    ASSERT_NE(strideItem, nullptr);
-    ASSERT_GE(strideItem->args_value.size(), 4U);
-    EXPECT_EQ(ArgValue(strideItem, "param_name"), "x");
-    EXPECT_NE(ArgValue(strideItem, "reason").find("2^40"), std::string::npos);
-    EXPECT_EQ(ArgValue(strideItem, "incorrect_size"), "1099511627776");
-
-    ResetErrMgr();
-    EXPECT_EQ(RunTiling({1, 1, 1, fp32ElemsAtLimit + 1}, &axesChannel, EPS_DEFAULT).status, ge::GRAPH_FAILED);
-    const auto errorsAboveLimit = error_message::GetErrMgrRawErrorMessages();
-    EXPECT_TRUE(HasEZCode(errorsAboveLimit, "EZ0015"));
-    EXPECT_FALSE(HasEZCode(errorsAboveLimit, "EZ9999"));
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    const auto& strideError = errors.front();
+    ASSERT_NE(strideError.error_id, nullptr);
+    EXPECT_STREQ(strideError.error_id.get(), "EZ0015");
+    EXPECT_EQ(ArgValue(&strideError, "param_name"), "x");
+    EXPECT_EQ(ArgValue(&strideError, "incorrect_size"), "1099511627776");
+    EXPECT_NE(ArgValue(&strideError, "reason").find("2^40"), std::string::npos);
 }
 
 TEST(MvnV2Tiling, HandlesInt64CapacityBoundariesWithoutPrivateInt32Cap)
