@@ -110,9 +110,7 @@ class ScatterApi:
             raise RuntimeError("aclCreateTensor failed")
         return handle
 
-    def __call__(
-        self, source, axis, index, value, reduction="none", inplace=False, out=None
-    ):
+    def __call__(self, source, axis, index, value, reduction="none", inplace=False):
         self.set_deterministic(torch.are_deterministic_algorithms_enabled())
         tensor_value = isinstance(value, torch.Tensor)
         name = (
@@ -120,9 +118,7 @@ class ScatterApi:
             if tensor_value
             else ("aclnnInplaceScatterValue" if inplace else "aclnnScatterValue")
         )
-        result = source if inplace else out
-        if result is None:
-            result = torch.empty_like(source)
+        result = source if inplace else torch.empty_like(source)
         handles = [self.tensor(tensor) for tensor in (source, index, result)]
         if tensor_value:
             update = self.tensor(value)
