@@ -652,7 +652,8 @@ ASCENDC_TPL_SEL(
 #endif
 #endif
 
-// DAV_9201/DAV_9202 Blaze B8 uses AS data and 1 AIC : 1 AIV; ASW selectors below stay independent.
+// DAV_9201/DAV_9202 A16B8(weight ND INT8/FP8_E4M3FN/HIFP8) uses AS data and 1 AIC : 1 AIV; ASW selectors below stay
+// independent.
 #if !defined(__CCE_AICORE__) || (defined(WQBMMV2_DAV920X_A16B8) && defined(WQBMMV2_S8))
         ASCENDC_TPL_ARGS_SEL(
             ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
@@ -734,11 +735,9 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_TILING_STRUCT_SEL(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams)),
 #endif
 
-// Ordinary-scale FP8 is a new Blaze-only signature. Its scale must never be
-// interpreted as the UINT64 scale expected by the legacy FP8 ASW kernels.
-#if !defined(__CCE_AICORE__) ||                                                 \
-    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && \
-     !(defined(WQBMMV2_DAV920X_A16B8) && defined(WEIGHT_F8_INPUT) && !defined(WQBMMV2_HIFP8)))
+// E4M3FN ND with an FP16/BF16 scale uses Blaze selectors. Legacy E4M3FN ASW uses a UINT64 scale.
+#if !defined(__CCE_AICORE__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && \
+                                 !(defined(WQBMMV2_DAV920X_A16B8) && ORIG_DTYPE_WEIGHT == DT_FLOAT8_E4M3FN))
 #if !defined(__CCE_AICORE__) || (defined(WEIGHT_ND))
 #if (defined(A16) && defined(WQBMMV2_HIFP8))
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
