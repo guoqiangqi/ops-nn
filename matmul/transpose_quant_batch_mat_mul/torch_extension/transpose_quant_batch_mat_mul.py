@@ -62,30 +62,19 @@ _SUPPORTED_ACL_DTYPES = tuple(
 )
 
 # ScalarType slot -> DType enum (ACL code + _ACL_OFFSET). A torch.dtype passed to an `int?` arg
-# arrives as its ScalarType slot (dispatcher special case, works on torch 2.10): torch.int64 -> 4
-# must map to 256 + ACL_INT64 = 265, not raw ACL 4; unmapped small ints keep the +256 raw-ACL
-# reading. Mirrors the non-UNDEFINED entries of AT_ALL_SCALAR_TYPE_AND_ACL_DATATYPE_PAIR in
-# aclnn_common.h; update the table when the csrc macro changes.
+# arrives as its ScalarType slot (dispatcher special case, works on torch 2.10); only the slots
+# this op's dtype-override params consume (HIFP8 scale int64/uint64, MX scale e8m0, FP8 scale
+# fp32, FP8 inputs e5m2/e4m3fn) are mapped. All other small ints, incl. raw ACL 8/9/10/12 and
+# classic-dtype raw codes (0-3, 5, 7, 27, ...), keep the +256 raw-ACL-code reading.
 _FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM = {
-    0: _ACL_OFFSET + 5,    # Byte (uint8)   -> ACL_UINT8
-    1: _ACL_OFFSET + 3,    # Char (int8)    -> ACL_INT8
-    2: _ACL_OFFSET + 6,    # Short (int16)  -> ACL_INT16
-    3: _ACL_OFFSET + 4,    # Int (int32)    -> ACL_INT32
     4: _ACL_OFFSET + 9,    # Long (int64)   -> ACL_INT64
-    5: _ACL_OFFSET + 1,    # Half (fp16)    -> ACL_FLOAT16
     6: _ACL_OFFSET + 0,    # Float (fp32)   -> ACL_FLOAT
-    7: _ACL_OFFSET + 2,    # Double (fp64)  -> ACL_DOUBLE
-    # 8/9/10 (complex) unmapped: invalid for this op; raw ACL 9/10 (INT64/UINT64) stay reachable.
-    11: _ACL_OFFSET + 12,  # Bool           -> ACL_BOOL
-    15: _ACL_OFFSET + 27,  # BFloat16       -> ACL_BF16
     23: _ACL_OFFSET + 35,  # Float8_e5m2    -> ACL_FLOAT8_E5M2
     24: _ACL_OFFSET + 36,  # Float8_e4m3fn  -> ACL_FLOAT8_E4M3FN
-    27: _ACL_OFFSET + 7,   # UInt16         -> ACL_UINT16
-    28: _ACL_OFFSET + 8,   # UInt32         -> ACL_UINT32
     29: _ACL_OFFSET + 10,  # UInt64         -> ACL_UINT64    (HIFP8 scale)
     44: _ACL_OFFSET + 37,  # Float8_e8m0fnu -> ACL_FLOAT8_E8M0  (MX scale)
-    # Other slots are ACL_DT_UNDEFINED in csrc and stay unmapped, keeping the +256 raw-ACL
-    # reading for NPU private codes (HIFLOAT8=34, FP8=35/36, FP4=40, HIFP4/SCALE=42/43).
+    # 4/6 shadow raw ACL 4/6 (INT32/INT16), which no supported mode uses; new
+    # dtype-object scenarios need a matching row here.
 }
 
 
@@ -95,9 +84,11 @@ _SCALAR_TYPE_TO_DTYPE_ENUM = dict(_FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM)
 def _normalize_acl_dtype(dtype_code):
     """Accept the DType enum (ACL + 256), raw ACL codes, and torch dtypes.
 
-    Mirrors c10_npu::GetAclDataType: small values matching a torch ScalarType resolve through
-    the ScalarType table first; other small values keep the legacy +256 raw-ACL reading, which
-    keeps NPU private codes (hifloat8=34, fp8=35/36, fp4=40, hifp4=42/43, ...) reachable.
+    Small values are read as torch ScalarType slots when _FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM
+    covers them (currently 4/6/23/24/29/44), else fall back to the legacy +256 raw-ACL reading,
+    which keeps raw ACL 8/9/10 (UINT32/INT64/UINT64), 12 (BOOL) and NPU private codes
+    (hifloat8=34, fp8=35/36, fp4=40, hifp4=42/43, ...) reachable. Mapped slots 4/6 shadow
+    raw ACL 4/6 (INT32/INT16), which no supported mode uses.
     """
     if isinstance(dtype_code, int) and dtype_code < _ACL_OFFSET:
         mapped = _SCALAR_TYPE_TO_DTYPE_ENUM.get(dtype_code)

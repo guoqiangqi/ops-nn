@@ -128,7 +128,8 @@ if _TORCHAIR_AVAILABLE:
         )
 
     def _normalize_dtype_value(dtype_value):
-        """兼容传入原始ACL dtype编码（<256）的场景，与单算子模式保持一致。"""
+        """_resolve_dtype 查表未命中的小整数按原始 ACL 编码 +256 兜底。与单算子差异：单算子把
+        4/6 解释为 torch dtype 槽位（int64/float32），raw ACL 4/6（INT32/INT16，本算子无场景）被翻转。"""
         if isinstance(dtype_value, int) and dtype_value < 256:
             return dtype_value + 256
         return dtype_value
