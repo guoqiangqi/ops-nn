@@ -262,6 +262,75 @@ TEST_F(BNInferGradTilingTest, LargeShape_MultiCore)
     EXPECT_GE(info.blockNum, 1u);
 }
 
+// ---------------------------------------------------------------------------
+// C 维切分（MTE-bound 修复回归）：C×inner 超出单 buffer 时按 per_buf/inner 切 C，
+// 而不是退化为 C 内侧一维的小 tile（后者会生成海量微型 tile，固定开销主导）。
+// per_buf = (248KB/5 & ~31)/4 = 12696 个 fp32 元素。
+// ---------------------------------------------------------------------------
+template <int64_t R>
+static const BNInferGradTilingData<R>* DecodeTiling(const TilingInfo& info)
+{
+    EXPECT_GE(info.tilingDataSize, sizeof(BNInferGradTilingData<R>));
+    return reinterpret_cast<const BNInferGradTilingData<R>*>(info.tilingData.get());
+}
+
+TEST_F(BNInferGradTilingTest, Split_CSmallInner_357)
+{
+    // shape [54,1024,17]：C=1024, inner=17, C×inner=17408 > 12696 → 按 C 切分。
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({54, 1024, 17}, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, info));
+    const auto* td = DecodeTiling<4>(info);
+    // rank3→R4 前补 1 维，C 轴由 1 右移到 2
+    EXPECT_EQ(td->split.axis, 2);
+    EXPECT_EQ(td->split.a_i, 12696 / 17);         // 746
+    EXPECT_EQ(td->split.a_o, 2);                  // ceil(1024/746)
+    EXPECT_EQ(td->split.a_i_tail, 1024 % 746);    // 278
+    EXPECT_LE(td->split.a_i * 17, 12696);         // tile 不超 UB
+    EXPECT_EQ(td->multicore.total_tiles, 54 * 2); // 108（原病态 55296）
+    EXPECT_EQ(td->multicore.num_cores, 32);
+    EXPECT_EQ(info.blockNum, 32u);
+}
+
+TEST_F(BNInferGradTilingTest, Split_CSmallInner_Rank5_149)
+{
+    // shape [4977,512,3,6,3]：C=512, inner=3*6*3=54, C×inner=27648 > 12696 → 按 C 切分。
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({4977, 512, 3, 6, 3}, ge::DT_BF16, ge::GRAPH_SUCCESS, info));
+    const auto* td = DecodeTiling<8>(info);
+    // rank5→R8 前补 3 维，C 轴由 1 右移到 4
+    EXPECT_EQ(td->split.axis, 4);
+    EXPECT_EQ(td->split.a_i, 12696 / 54);     // 235
+    EXPECT_EQ(td->split.a_o, 3);              // ceil(512/235)
+    EXPECT_EQ(td->split.a_i_tail, 512 % 235); // 42
+    EXPECT_LE(td->split.a_i * 54, 12696);
+    EXPECT_EQ(td->multicore.total_tiles, 4977 * 3); // 14931（原病态 2548224）
+}
+
+TEST_F(BNInferGradTilingTest, Split_CWhole_GoesOuterAxis)
+{
+    // shape [8,16,17]：C×inner=16*17=272 ≤ 12696 → C 整体不切，切分轴落到最外层 N。
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({8, 16, 17}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info));
+    const auto* td = DecodeTiling<4>(info);
+    EXPECT_EQ(td->split.axis, 1); // N 轴（原 0 + delta 1）
+    EXPECT_EQ(td->split.a_i, 8);
+    EXPECT_EQ(td->split.a_o, 1);
+    EXPECT_EQ(td->multicore.total_tiles, 1);
+}
+
+TEST_F(BNInferGradTilingTest, Split_CInnermostOverflow)
+{
+    // shape [100,20000]：C 即最内轴且 C > per_buf → 直接按 per_buf 切 C。
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({100, 20000}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info));
+    const auto* td = DecodeTiling<4>(info);
+    EXPECT_EQ(td->split.axis, 3); // rank2→R4，C 轴 1 右移 2
+    EXPECT_EQ(td->split.a_i, 12696);
+    EXPECT_EQ(td->split.a_o, 2);                  // ceil(20000/12696)
+    EXPECT_EQ(td->split.a_i_tail, 20000 - 12696); // 7304
+    EXPECT_EQ(td->multicore.total_tiles, 100 * 2);
+}
+
 // epsilon 专项包装：其余参数取合法默认（fp32、NCHW、rank1 scale/var）
 static bool RunOneCaseEpsilon(const std::vector<int64_t>& gradsShape, float epsilon, ge::graphStatus expectStatus,
                               TilingInfo& info)
