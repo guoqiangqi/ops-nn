@@ -690,15 +690,22 @@ bool PrepareFusionMatch(const GraphPtr& graph, FusionMatch& match)
                       GetNodeName(match.matmul).c_str());
             return false;
         }
-        // The pergroup operator contract: non-transposed ND activations + NZ weights.
-        if (match.transposeA || match.x2Desc.GetFormat() != FORMAT_FRACTAL_NZ) {
+        // The pergroup operator contract: non-transposed activations. The x2 format gate is
+        // deliberately open: amct per-group graphs may still carry an ND weight here and the
+        // downstream info-library (OpSelectFormat const ND->NZ folding) converts it before
+        // tiling; rejecting ND at this point would block fusion for graphs that later pass.
+        if (match.transposeA) {
             OPS_LOG_I(PASS_NAME,
-                      "[MTQ_REJECT] node[%s] pergroup contract: transposeA=%d (need 0), x2 fmt=%d "
-                      "(need FRACTAL_NZ).",
+                      "[MTQ_REJECT] node[%s] pergroup contract: transposeA=%d (need 0); x2 fmt=%d is left "
+                      "to the info-library NZ conversion.",
                       GetNodeName(match.matmul).c_str(), static_cast<int32_t>(match.transposeA),
                       static_cast<int32_t>(match.x2Desc.GetFormat()));
             return false;
         }
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_PERGROUP] node[%s] pergroup accepts x2 fmt=%d (ND allowed; info-library folds "
+                  "const ND->NZ before tiling).",
+                  GetNodeName(match.matmul).c_str(), static_cast<int32_t>(match.x2Desc.GetFormat()));
     }
     if (!PrepareFusionDescriptors(match, outputType)) {
         OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] fusion descriptor preparation failed.",
