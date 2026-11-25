@@ -74,7 +74,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>epsilon</td>
       <td>Optional attribute</td>
-      <td><ul><li>The value added to the denominator to ensure numerical stability and prevent division-by-zero errors, corresponding to eps in the formula.</li><li>The default value is 1e-6.</li></ul></td>
+      <td><ul><li>The value added to the denominator to ensure numerical stability and prevent division-by-zero errors. It must be a finite value greater than or equal to zero, corresponding to eps in the formula.</li><li>The default value is 1e-6.</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
@@ -95,7 +95,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>rstd</td>
       <td>Output</td>
-      <td>The standard deviation of x, the output `Rms(x)` in the formula.</td>
+      <td>The reciprocal of the standard deviation of x, the output `1/Rms(x)` in the formula.</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>

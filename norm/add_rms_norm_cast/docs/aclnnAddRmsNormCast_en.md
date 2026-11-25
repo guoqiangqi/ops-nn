@@ -126,7 +126,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>epsilon (double)</td>
       <td>Input</td>
       <td>Value added to the denominator to ensure numerical stability. Refers to `epsilon` in the corresponding formula.</td>
-      <td>Recommended value: 1e-6.</td>
+      <td>The value must be a finite value greater than or equal to zero. Recommended value: 1e-6.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

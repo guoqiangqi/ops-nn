@@ -72,7 +72,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，对应公式中的eps。</li><li>默认值为1e-6。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，值需要为有限值且大于等于零，对应公式中的eps。</li><li>默认值为1e-6。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
@@ -93,7 +93,7 @@
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td>x的标准差，公式中的输出`Rms(x)`。</td>
+      <td>x的标准差倒数，公式中的输出`1/Rms(x)`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>

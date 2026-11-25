@@ -124,7 +124,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>建议值为1e-6。</td>
+      <td>取值需要为有限值且大于等于零，建议值为1e-6。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
