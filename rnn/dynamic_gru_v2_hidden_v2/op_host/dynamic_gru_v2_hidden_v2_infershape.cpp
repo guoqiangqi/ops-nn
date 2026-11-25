@@ -54,8 +54,9 @@ const char* GetNodeName(const gert::InferShapeContext* context)
     return name == nullptr ? "DynamicGruV2HiddenV2" : name;
 }
 
-// 校验可选输入；缺省（图端口未连接）时跳过。
-bool CheckOptionalShape(const gert::InferShapeContext* context, size_t irIndex)
+// 校验可选输入；缺省（图端口未连接）时跳过。已推导出的 T/B/H 用兼容比较（-1 视为未知）。
+bool CheckOptionalShape(const gert::InferShapeContext* context, size_t irIndex, int64_t timeStep, int64_t batch,
+                        int64_t hidden)
 {
     const gert::Shape* shape = context->GetOptionalInputShape(irIndex);
     if (shape == nullptr || Ops::Base::IsUnknownRank(*shape)) {
@@ -63,7 +64,7 @@ bool CheckOptionalShape(const gert::InferShapeContext* context, size_t irIndex)
     }
     const char* nodeName = GetNodeName(context);
     if (irIndex == BIAS_IDX) {
-        if (shape->GetDimNum() != 1U) {
+        if (shape->GetDimNum() != 1U || !DimsCompatible(shape->GetDim(0), hidden * GATE_NUM)) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "bias_hidden", Ops::Base::ToString(*shape),
                                                   "bias_hidden must be 1D [3H].");
             return false;
@@ -71,7 +72,16 @@ bool CheckOptionalShape(const gert::InferShapeContext* context, size_t irIndex)
         return true;
     }
     if (irIndex == SEQ_IDX) {
-        if (shape->GetDimNum() == 1U || shape->GetDimNum() == RANK_3D) {
+        if (shape->GetDimNum() == 1U) {
+            if (!DimsCompatible(shape->GetDim(0), batch)) {
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "seq_length", Ops::Base::ToString(*shape),
+                                                      "an int32 seq_length must be 1D with at least B elements.");
+                return false;
+            }
+            return true;
+        }
+        if (shape->GetDimNum() == RANK_3D && DimsCompatible(shape->GetDim(0), timeStep) &&
+            DimsCompatible(shape->GetDim(1), batch) && DimsCompatible(shape->GetDim(2), hidden)) {
             return true;
         }
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "seq_length", Ops::Base::ToString(*shape),
@@ -80,7 +90,12 @@ bool CheckOptionalShape(const gert::InferShapeContext* context, size_t irIndex)
         return false;
     }
     if (irIndex == INIT_IDX) {
-        if (shape->GetDimNum() == RANK_2D || shape->GetDimNum() == RANK_3D) {
+        if (shape->GetDimNum() == RANK_2D && DimsCompatible(shape->GetDim(0), batch) &&
+            DimsCompatible(shape->GetDim(1), hidden)) {
+            return true;
+        }
+        if (shape->GetDimNum() == RANK_3D && DimsCompatible(shape->GetDim(0), 1) &&
+            DimsCompatible(shape->GetDim(1), batch) && DimsCompatible(shape->GetDim(2), hidden)) {
             return true;
         }
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "init_h", Ops::Base::ToString(*shape),
@@ -141,7 +156,7 @@ static ge::graphStatus InferShapeForDynamicGruV2HiddenV2(gert::InferShapeContext
     }
 
     for (size_t idx : {BIAS_IDX, SEQ_IDX, INIT_IDX}) {
-        if (!CheckOptionalShape(context, idx)) {
+        if (!CheckOptionalShape(context, idx, timeStep, batch, hidden)) {
             return ge::GRAPH_FAILED;
         }
     }

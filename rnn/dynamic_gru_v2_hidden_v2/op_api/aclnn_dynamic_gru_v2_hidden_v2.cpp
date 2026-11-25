@@ -58,6 +58,8 @@ static bool CheckDType(const aclTensor* xw, const aclTensor* wh, const aclTensor
         OP_CHECK_DTYPE_NOT_MATCH(initH, computeType, return false);
     }
     if (seq != nullptr) {
+        // seq_length 的 dtype 与计算 dtype 相互独立；op def 已声明 4 种组合：
+        // FLOAT32/FLOAT16 计算 × INT32 长度表/FLOAT16 逐元素掩码。
         OP_CHECK_DTYPE_NOT_SUPPORT(seq, SEQ_DTYPES, return false);
     }
     return true;

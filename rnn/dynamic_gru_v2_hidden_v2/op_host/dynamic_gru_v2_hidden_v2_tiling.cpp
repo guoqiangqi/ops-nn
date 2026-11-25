@@ -93,7 +93,9 @@ public:
         if (CheckAttrs() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
-        CheckOptionalInputs();
+        if (CheckOptionalInputs() != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
 
         auto platformInfo = context_->GetPlatformInfo();
         OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
@@ -110,12 +112,21 @@ public:
         tiling_.rowsPerCore = (tiling_.batch + tiling_.usedCoreNum - 1) / tiling_.usedCoreNum;
 
         int64_t hp = AlignUp(tiling_.hiddenSize, ALIGN_FP32);
-        int64_t perRowBytes = 3 * (3 * hp) * sizeof(float) + 6 * hp * sizeof(float);
-        int64_t budget = ubBytes - UB_RESERVE_BYTES;
+        // 每行常驻：xw/gates/tmp 各 3*HP 个 float；h0/h1/r/z/n/mask/nTmp 各 HP 个 float
+        int64_t perRowBytes = (3 * 3 * hp + 7 * hp) * static_cast<int64_t>(sizeof(float));
+        // 与行数无关的固定缓冲：wRow/bias 各 3*HP 个 float；halfTmp 为 AlignUp(3*HP,16) 个 half
+        int64_t fixedBytes = (2 * 3 * hp) * static_cast<int64_t>(sizeof(float)) +
+                             AlignUp(3 * hp, ALIGN_FP16) * static_cast<int64_t>(sizeof(short));
+        int64_t budget = ubBytes - UB_RESERVE_BYTES - fixedBytes;
+        OP_CHECK_IF(budget <= 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "x_weight_input", Ops::Base::ToString(xwShape),
+                                                          "H is too large: fixed UB buffers exceed the budget."),
+                    return ge::GRAPH_FAILED);
         int64_t maxTileRows = budget / perRowBytes;
-        if (maxTileRows < 1) {
-            maxTileRows = 1;
-        }
+        OP_CHECK_IF(maxTileRows < 1,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, "x_weight_input", Ops::Base::ToString(xwShape),
+                                                          "H is too large: one tile row exceeds the UB budget."),
+                    return ge::GRAPH_FAILED);
         tiling_.tileRows = tiling_.rowsPerCore < maxTileRows ? tiling_.rowsPerCore : maxTileRows;
         tiling_.tileChunks = (tiling_.rowsPerCore + tiling_.tileRows - 1) / tiling_.tileRows;
 
@@ -209,26 +220,67 @@ private:
         return ge::GRAPH_SUCCESS;
     }
 
-    void CheckOptionalInputs()
+    ge::graphStatus CheckOptionalInputs()
     {
+        const int64_t h3 = 3 * tiling_.hiddenSize;
         auto bias = context_->GetOptionalInputShape(2);
         tiling_.hasBias = bias != nullptr ? 1 : 0;
+        if (bias != nullptr) {
+            auto biasShape = bias->GetStorageShape();
+            OP_CHECK_IF(biasShape.GetDimNum() != 1 || biasShape.GetDim(0) != h3,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, "bias_hidden",
+                                                              Ops::Base::ToString(biasShape),
+                                                              "bias_hidden must be 1D [3H]."),
+                        return ge::GRAPH_FAILED);
+        }
+
         auto seq = context_->GetOptionalInputShape(3);
         tiling_.hasSeq = 0;
         tiling_.seqIsMask = 0;
         if (seq != nullptr) {
             auto seqDesc = context_->GetOptionalInputDesc(3);
-            if (seqDesc != nullptr && seqDesc->GetDataType() == ge::DT_INT32) {
+            OP_CHECK_IF(seqDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(nodeName_, "seq_length"),
+                        return ge::GRAPH_FAILED);
+            auto seqShape = seq->GetStorageShape();
+            if (seqDesc->GetDataType() == ge::DT_INT32) {
+                OP_CHECK_IF(seqShape.GetDimNum() != 1 || seqShape.GetDim(0) < tiling_.batch,
+                            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                                nodeName_, "seq_length", Ops::Base::ToString(seqShape),
+                                "an int32 seq_length must be 1D with at least B elements."),
+                            return ge::GRAPH_FAILED);
                 tiling_.hasSeq = 1;
-                tiling_.seqIsMask = 0;
-            } else if (seqDesc != nullptr && seqDesc->GetDataType() == ge::DT_FLOAT16 &&
-                       seq->GetStorageShape().GetDimNum() == 3) {
+            } else if (seqDesc->GetDataType() == ge::DT_FLOAT16) {
+                OP_CHECK_IF(seqShape.GetDimNum() != 3 || seqShape.GetDim(0) != tiling_.timeStep ||
+                                seqShape.GetDim(1) != tiling_.batch || seqShape.GetDim(2) != tiling_.hiddenSize,
+                            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                                nodeName_, "seq_length", Ops::Base::ToString(seqShape),
+                                "a float16 seq_length mask must be [T, B, H]."),
+                            return ge::GRAPH_FAILED);
                 tiling_.hasSeq = 1;
                 tiling_.seqIsMask = 1;
+            } else {
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    nodeName_, "seq_length",
+                    std::to_string(static_cast<int32_t>(seqDesc->GetDataType())).c_str(),
+                    "seq_length only supports INT32 or FLOAT16.");
+                return ge::GRAPH_FAILED;
             }
         }
+
         auto initH = context_->GetOptionalInputShape(4);
         tiling_.hasInit = initH != nullptr ? 1 : 0;
+        if (initH != nullptr) {
+            auto initShape = initH->GetStorageShape();
+            const bool is3D = initShape.GetDimNum() == 3 && initShape.GetDim(0) == 1 &&
+                              initShape.GetDim(1) == tiling_.batch && initShape.GetDim(2) == tiling_.hiddenSize;
+            const bool is2D = initShape.GetDimNum() == 2 && initShape.GetDim(0) == tiling_.batch &&
+                              initShape.GetDim(1) == tiling_.hiddenSize;
+            OP_CHECK_IF(!is3D && !is2D,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, "init_h", Ops::Base::ToString(initShape),
+                                                              "init_h must be [1, B, H] or [B, H]."),
+                        return ge::GRAPH_FAILED);
+        }
+        return ge::GRAPH_SUCCESS;
     }
 
     gert::TilingContext* context_{nullptr};
