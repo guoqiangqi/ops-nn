@@ -14,6 +14,9 @@ The input data type only supports Fp32, BF16, FP16, HIFloat8 (in the HIFloat8 ca
 
 ## Applicable Products
 
+<!-- npu="960" id2 -->
+Ascend 960DT products
+<!-- end id2 -->
 <!-- npu="950" id1 -->
 Ascend 950PR&950DT products
 <!-- end id1 -->
