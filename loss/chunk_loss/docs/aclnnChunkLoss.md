@@ -317,7 +317,7 @@ aclnnStatus aclnnChunkLoss(
       <td>hidden、weight、labels、maxOut、sumOut或dH的shape不满足约束。</td>
     </tr>
     <tr>
-      <td>alpha不是有限数，或alpha小于等于0。</td>
+      <td>alpha不是有限数、alpha小于等于0，或alpha无法表示为FLOAT32（上溢为Inf或下溢为0）。</td>
     </tr>
   </tbody>
   </table>

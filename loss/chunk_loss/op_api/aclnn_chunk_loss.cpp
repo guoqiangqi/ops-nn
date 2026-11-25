@@ -96,7 +96,10 @@ aclnnStatus aclnnChunkLossGetWorkspaceSize(const aclTensor* hidden, const aclTen
     if (executor == nullptr) {
         return nullParam("executor");
     }
-    if (!std::isfinite(alpha) || alpha <= 0.0) {
+    // tiling 与 kernel 以 float 形式接收 alpha；无法用 FLOAT32 表示的 double 会在 tiling 侧
+    // 变成 Inf/0 并以内部错误码退出，因此在首段统一按参数非法拦截。
+    float alphaF = static_cast<float>(alpha);
+    if (!std::isfinite(alpha) || alpha <= 0.0 || !std::isfinite(alphaF) || alphaF <= 0.0f) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: alpha=%g must be finite and > 0", kApiName, alpha);
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -154,8 +157,8 @@ aclnnStatus aclnnChunkLossGetWorkspaceSize(const aclTensor* hidden, const aclTen
                   maxOutCont != nullptr && sumOutCont != nullptr && dHCont != nullptr,
               ACLNN_ERR_INNER_NULLPTR);
 
-    auto result = l0op::ChunkLoss(hiddenCont, weightCont, labelsCont, static_cast<float>(alpha), ignoreIndex, lossCont,
-                                  maxOutCont, sumOutCont, dHCont, exec);
+    auto result = l0op::ChunkLoss(hiddenCont, weightCont, labelsCont, alphaF, ignoreIndex, lossCont, maxOutCont,
+                                  sumOutCont, dHCont, exec);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     CHECK_RET(ViewCopyIfNeeded(lossCont, loss, exec) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
