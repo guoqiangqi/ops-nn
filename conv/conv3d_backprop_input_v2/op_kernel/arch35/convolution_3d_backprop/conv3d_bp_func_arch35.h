@@ -79,6 +79,48 @@ struct Init {
     }
 };
 
+// ---- Init 两段拆分: 前导软流水重排用 ----
+// Prologue 段: ctx 基础 + 参数种子 + A1/B1 队列初始化 — 之后可立即
+// 发射首窗搬运(PreIssueWindow0), MTE2 与后续标量重叠。
+template <class Intf>
+static __aicore__ inline void InitPrologue(Intf* self, const Conv3DBackpropInputArch35TilingData& tiling,
+                                           const bool hasBias, const bool hasSecondOutput = false)
+{
+    self->ctx.hasBias_ = hasBias;
+#ifdef DTYPE_Y1
+    self->ctx.hasSecondOutput_ = hasSecondOutput;
+#endif
+    self->ctx.tiling_ = &(tiling);
+    self->ctx.isLocalW_ = self->ctx.tiling_->enableLocalW == 1;
+    self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
+    if (self->ctx.tiling_->hf32Flag) {
+        SetHF32Mode(true);
+    }
+    CheckTiling<Intf>(self);
+    InitPrologueSeed<Intf>(self);
+    InitTqueAB<Intf>(self, hasBias);
+}
+
+// Rest 段: InitParams 大头 + 其余队列; 结束时落预发射标记(singleShape*
+// 重置保证块循环 SetSingleShape 的变更检测必然重派生 Part2 已清零的
+// mIter_/kIter_ 等)。
+template <class Intf>
+static __aicore__ inline void InitRest(Intf* self, const bool hasBias)
+{
+    InitParams<Intf>(self);
+    InitTqueRest<Intf>(self, hasBias);
+    // kernel拆分、切Dk、C04场景，Init()先空下一个CrossCoreSetFlag()来保证End()里下的CrossCoreWaitFlag()可以成对
+    CrossCoreSetHeadForMix<Intf>(self);
+    self->ctx.singleShapeM_ = 0;
+    self->ctx.singleShapeCin_ = 0;
+    self->ctx.singleShapeCout_ = 0;
+    self->ctx.singleShapeDin_ = 0;
+    if (unlikely(self->ctx.win0PreIssued_ != 0)) {
+        self->ctx.a1HeadPreloaded_ = 1;
+        self->ctx.b1HeadPreloaded_ = 1;
+    }
+}
+
 template <class Intf>
 struct FreeBiasTensor {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);

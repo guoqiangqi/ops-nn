@@ -397,6 +397,75 @@ __aicore__ inline void InitParams(Intf* self)
     InitParamsPart3<Intf>(self);
 }
 
+// ============================================================
+// 前导预发射种子 — 前导软流水重排的早期 ctx 状态:
+// 首条 A1/B1 DN2NZ 的发射点从"块循环+Iterate+K循环Phase3"提前到
+// Init 期(紧随 A1/B1 队列初始化), 其参数计算链读取的字段在此先行
+// 覆盖; InitParams 大头留给 MTE2 传输期执行, 稍后以相同值覆写(幂等)。
+// 只覆盖 NO_SPLIT 路径(预发射准入限定), KS 分支不进种子。
+// ============================================================
+template <class Intf>
+__aicore__ inline void InitPrologueSeed(Intf* self)
+{
+    InitSingleShapeParams<Intf>(self);
+    self->ctx.vecGroupEnlarge_ = EnableVecGroupEnlarge(self);
+    self->ctx.l0cPingPongFlag_ = 1;
+    self->ctx.isFirstIter_ = true;
+    self->ctx.curStepKa_ = self->ctx.tiling_->stepKa;
+    self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
+    self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
+    self->ctx.useUbAccumForSplitK_ = self->ctx.tiling_->useUbAccumForSplitK;
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+        RefreshHkWkDivisor<Intf>(self);
+        InitParamsForNormal<Intf>(self);
+    }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) || __DAV_35_FAMILY__
+    self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
+    self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
+    self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
+    self->ctx.diHiWi_ = self->ctx.tiling_->di * self->ctx.hiWi_;
+    self->ctx.realWoSize_ = self->ctx.tiling_->wo;
+    InitFullLoadFlag<Intf>(self);
+#endif
+    self->ctx.hoExpand_ = (self->ctx.tiling_->ho - 1) * self->ctx.tiling_->strideH + 1;
+    {
+        const uint32_t clampHd = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
+        const uint32_t clampWd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
+        const uint32_t clampBpDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown :
+                                                                                255;
+        const uint32_t clampHp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + clampBpDown;
+        const uint32_t clampWp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 +
+                                 self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
+        self->ctx.noSplitClampM_ = static_cast<uint64_t>(clampHp - clampHd + 1) * (clampWp - clampWd + 1);
+    }
+    self->ctx.strideDMulDout_ = static_cast<int64_t>(self->ctx.tiling_->dout) * self->ctx.tiling_->strideD;
+    self->ctx.strideDgtOne_ = self->ctx.tiling_->strideD > 1 ? 1 : 0;
+    self->ctx.kComputeDinIdx_ = static_cast<uint64_t>(-1);
+    // 游标/装载簿记字段从确定值出发(裸字段在 decache 下不清零):
+    // singleShape* 清零同时保证 InitRest 后块循环 SetSingleShape 的
+    // 变更检测必然触发(Part2 已把 mIter_/kIter_ 等清零, 须重派生)
+    self->ctx.singleShapeM_ = 0;
+    self->ctx.singleShapeCin_ = 0;
+    self->ctx.singleShapeCout_ = 0;
+    self->ctx.singleShapeDin_ = 0;
+    self->ctx.curMIdx_ = 0;
+    self->ctx.curNIdx_ = 0;
+    self->ctx.curDkIdx_ = 0;
+    self->ctx.curHkIdx_ = 0;
+    self->ctx.curWkIdx_ = 0;
+    self->ctx.curMStartIdx_ = 0;
+    self->ctx.curDinStartIdx_ = 0;
+    self->ctx.isLoadA1_ = true;
+    self->ctx.isLoadB1_ = true;
+    self->ctx.isFreeA1_ = false;
+    self->ctx.isFreeB1_ = false;
+    self->ctx.isLastKSegment_ = false;
+    self->ctx.needComputeFlag_ = true;
+    self->ctx.realMSize_ = 0;
+    self->ctx.computeBiasOnce_ = false;
+    self->ctx.win0PreIssued_ = 0;
+}
+
 } // namespace Convolution3DBackpropFunc
 
 #endif

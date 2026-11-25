@@ -460,6 +460,104 @@ static __aicore__ inline void CalcSplitK_(Intf* self, uint8_t& enAtomic,
     CalcInWorkspace<Intf>(self, output);
 }
 
+// ============================================================
+// 前导窗口0预发射 — 首条 A1/B1 DN2NZ 的发射点前移:
+// 原: tiling落地 → InitParams+InitTque+块循环+Iterate 前导(纯标量)
+//     → K循环 Phase3 才发首窗搬运
+// 新: tiling落地 → AB队列初始化 → [本函数] 发首窗搬运 → 其余 Init/
+//     块循环标量与 MTE2 传输重叠
+// 协议: 完全走队列路径(Alloc/EnQue), Phase3 经 a1HeadPreloaded_/
+// b1HeadPreloaded_ 标记跳过重发(与跨块预取同一消费协议); 窗口0无 WAR
+// (队列空载首窗), 不引入额外同步。
+// 前置条件(块类侧保证): 块0状态已按 CalBasicBlockCore j==0 同式换入
+// (SetBatchCoreIdx/SetSingleShape/SetStartIdx/CalBasicBlockOffset/
+// SetOutBackprop/SetWeight); InitPrologueSeed 已覆盖参数链读取的字段。
+// 本函数准入与 V2 热路径 v2Active 同源, 另加非 vecTrans(AIV 前置
+// 转置未完成时 GM 源不可用); 不满足时静默返回, 走原路径。
+// ============================================================
+template <class Intf>
+static __aicore__ inline void PreIssueWindow0(Intf* self)
+{
+    if ASCEND_IS_AIC_SCALAR {
+        if (self->ctx.kIter_ < KFAST_MIN_KITER || self->ctx.kSCoutFullLoad_) {
+            return;
+        }
+        UpdateL1ComputeInfo<Intf>(self);
+        if (unlikely(!self->ctx.needComputeFlag_)) {
+            return;
+        }
+        // 首个有效 kd: 与 ComputeForNoTilingHWk 的 dTmp 过滤同式
+        const int64_t strideDMulDout = self->ctx.strideDMulDout_;
+        const bool strideDgtOne = self->ctx.strideDgtOne_ != 0;
+        const uint32_t strideD = self->ctx.tiling_->strideD;
+        int64_t curDoutIdx = 0;
+        uint64_t firstKd = 0;
+        bool kdValid = false;
+        for (uint64_t kd = self->ctx.curDkIdx_; kd < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; kd++) {
+            int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - kd * self->ctx.tiling_->dilationD;
+            if (dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDMulDout) {
+                continue;
+            }
+            curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
+            firstKd = kd;
+            kdValid = true;
+            break;
+        }
+        if (unlikely(!kdValid)) {
+            return;
+        }
+        // ---- A1 窗口0参数(V2 Phase1 同式) ----
+        AscendC::Dn2NzParams dn2NzA;
+        uint64_t srcAOff0 = 0;
+        uint64_t dstAOff = 0;
+        bool needZeroInit = false;
+        const uint32_t curDoutIdxU32 = static_cast<uint32_t>(curDoutIdx);
+        if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+            Convolution3DBackpropFunc::CalcA1Dn2NzLoadParams<Intf, false>(self, 0, curDoutIdxU32, dn2NzA, srcAOff0,
+                                                                          dstAOff, needZeroInit);
+        } else {
+            AscendC::Nd2NzParams nd2NzA;
+            Convolution3DBackpropFunc::CalcA1Nd2NzLoadParams<Intf>(self, 0, curDoutIdxU32, nd2NzA, srcAOff0, dstAOff,
+                                                                   needZeroInit);
+            dn2NzA.dnNum = nd2NzA.ndNum;
+            dn2NzA.nValue = nd2NzA.nValue;
+            dn2NzA.dValue = nd2NzA.dValue;
+            dn2NzA.srcDnMatrixStride = nd2NzA.srcNdMatrixStride;
+            dn2NzA.srcDValue = nd2NzA.srcDValue;
+            dn2NzA.dstNzC0Stride = nd2NzA.dstNzC0Stride;
+            dn2NzA.dstNzNStride = nd2NzA.dstNzNStride;
+            dn2NzA.dstNzMatrixStride = nd2NzA.dstNzMatrixStride;
+        }
+        // ---- 窗口0尺寸(V2 Phase2 同式): coutIdx=0 ----
+        const uint32_t baseK = self->ctx.tiling_->baseK;
+        const uint32_t tailK = self->ctx.tailK_;
+        const uint32_t singleShapeCout = self->ctx.singleShapeCout_;
+        const uint32_t midCoutSizeA = DivHkWk<Intf>(self, self->ctx.curStepKa_ * baseK);
+        const uint32_t tailCoutSizeA = DivHkWk<Intf>(self, (self->ctx.stepKaTail - 1) * baseK + tailK);
+        const uint32_t szA0raw = (self->ctx.kIterStepKaTail == 0) ? tailCoutSizeA : midCoutSizeA;
+        const uint32_t initCoutSizeA = szA0raw < singleShapeCout ? szA0raw : singleShapeCout;
+        IssueA1LoadFast<Intf>(self, srcAOff0, initCoutSizeA, dn2NzA, dstAOff, needZeroInit);
+        // ---- B1 窗口0: 固定偏移(V2 Phase3 同式, 块首迭代 curNIdx_=0 → curCinIdx=0) ----
+        const uint32_t dkHkWk = static_cast<uint32_t>(self->ctx.dkHkWk_);
+        const uint64_t kdOff = firstKd * self->ctx.hkWk_;
+        uint64_t initBOff;
+        if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+            initBOff = kdOff;
+        } else {
+            initBOff = kdOff * self->ctx.tiling_->cinG;
+        }
+        const uint32_t midCoutSizeB = DivHkWk<Intf>(self, self->ctx.curStepKb_ * baseK);
+        const uint32_t tailCoutSizeB = DivHkWk<Intf>(self, (self->ctx.stepKbTail - 1) * baseK + tailK);
+        const uint32_t szB0raw = (self->ctx.kIterStepKbTail == 0) ? tailCoutSizeB : midCoutSizeB;
+        const uint32_t initCoutSizeB = szB0raw < singleShapeCout ? szB0raw : singleShapeCout;
+        IssueB1LoadFast<Intf>(self, initBOff, initCoutSizeB);
+        // ---- 快照 + 标记: Phase3 消费协议(值中性还原) ----
+        self->ctx.xblkLoad3d_ = self->ctx.load3d_;
+        self->ctx.xblkRealWoSize_ = self->ctx.realWoSize_;
+        self->ctx.win0PreIssued_ = 1;
+    }
+}
+
 } // namespace Convolution3DBackpropFunc
 
 #endif

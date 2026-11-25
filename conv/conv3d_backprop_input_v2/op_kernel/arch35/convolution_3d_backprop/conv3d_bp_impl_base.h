@@ -182,6 +182,9 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
         DEFINE_STUCT_FIELD(uint8_t, a1HeadPreloaded_);
         DEFINE_STUCT_FIELD(uint8_t, b1HeadPreloaded_);
+        // 前导窗口0预发射: A1/B1 窗口0已在 Init 期(InitTqueAB 之后)入队,
+        // InitParams 结束时置位 a1HeadPreloaded_/b1HeadPreloaded_ 供 Phase3 跳过重发
+        DEFINE_STUCT_FIELD(uint8_t, win0PreIssued_);
         DEFINE_STUCT_FIELD(uint8_t, xblkPreloadValid_);
         DEFINE_STUCT_FIELD(uint8_t, xblkAZeroInit_);
         DEFINE_STUCT_FIELD(uint8_t, xblkB1Ok_);

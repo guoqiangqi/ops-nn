@@ -92,11 +92,17 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) || __DAV_35_FAMILY__
         InitMixCoreBuffer(workSpace);
 #endif
+        // 前导软流水重排: Init 拆成 Prologue(种子+AB队列)与 Rest(InitParams
+        // 大头+其余队列)两段, 中间夹首窗预发射 — 首条 A1/B1 DN2NZ 的发射点
+        // 从"块循环+Iterate+K循环Phase3"前移到 Prologue 之后, MTE2 传输与
+        // Rest 段标量重叠(队列路径, 标记协议见 PreIssueWindow0)。
 #ifdef DTYPE_Y1
-        this->dedx_.Init(tilingData, this->hasBias_, this->hasSecondOutput_);
+        this->dedx_.InitPrologue(tilingData, this->hasBias_, this->hasSecondOutput_);
 #else
-        this->dedx_.Init(tilingData, this->hasBias_);
+        this->dedx_.InitPrologue(tilingData, this->hasBias_);
 #endif
+        this->PreIssueWindow0();
+        this->dedx_.InitRest(this->hasBias_);
     }
 
     __aicore__ inline void Process()
@@ -158,6 +164,44 @@ protected:
     {
         CrossCoreWaitVecTrans();
         this->dedx_.End();
+    }
+
+    // ---- 前导首窗预发射: 按块循环 j==0 的同式换入块0状态后调 ctx 级发射 ----
+    // 准入(模板): NO_SPLIT + GM_TO_L1 + 非C04 + xType(NCDHW/NDHWC) + 非int8;
+    // 准入(运行时): 非ENLARGE/非vecTrans(AIV前置转置未完成)/非splitK/非全载/
+    // group==1/无bias/双缓冲 — 与 V2 热路径 v2Active 同源外加 vecTrans/group 门。
+    // 不满足时静默跳过, 全流程走原路径(零行为变化)。
+    __aicore__ inline void PreIssueWindow0()
+    {
+        if ASCEND_IS_AIC_SCALAR {
+            if constexpr (b1Condition == TPL_GM_TO_L1 && kernelSplitMode == TPL_NO_SPLIT_KERNEL && !enableC04Flag &&
+                          !std::is_same<filterType, int8_t>::value &&
+                          (dedyFormat == FORMAT_NCDHW || dedyFormat == FORMAT_NDHWC || dedyFormat == FORMAT_NHWC)) {
+                if (!this->enableVecTrans_ && this->tiling_->group == 1 && !this->tiling_->enableSplitK &&
+                    !this->dedx_.ctx.curEnableFullLoad_ && !this->dedx_.ctx.vecGroupEnlarge_ && !this->hasBias_ &&
+                    this->tiling_->al1Pbuffer > 1 && this->tiling_->bl1Pbuffer > 1 &&
+                    this->tiling_->backpropPadLeft >= 0 && this->tiling_->backpropPadRight >= 0) {
+                    uint64_t blockIdx = GetAicBlockIdx();
+                    if (blockIdx >= this->usedCoreNum_) {
+                        return;
+                    }
+                    this->CalBasicBlockIdx(blockIdx);
+                    uint64_t mCoreUse = (this->mCoreIdx_ == this->mCnt_ - 1) ? this->mCoreTail_ : this->singleShapeM_;
+                    uint64_t nCoreUse = (this->nCoreIdx_ == this->nCnt_ - 1) ? this->nCoreTail_ : this->singleShapeN_;
+                    uint64_t dinCoreUse = (this->dCoreIdx_ == this->dinCnt_ - 1) ? this->dinCoreTail_ :
+                                                                                   this->singleShapeDin_;
+                    this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
+                    this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, dinCoreUse);
+                    this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_,
+                                            this->mCoreIdx_ * this->tiling_->singleCoreM,
+                                            this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
+                    this->CalBasicBlockOffset();
+                    this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+                    this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
+                    this->dedx_.PreIssueWindow0();
+                }
+            }
+        }
     }
 
     __aicore__ inline void CalBasicBlockCnt()

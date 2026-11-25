@@ -193,13 +193,24 @@ __aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32
     }
 }
 
-// 普通场景（GM→L1B 直载）bank 分离布局，偏移 ONE_BLK_SIZE 对齐：
-//   bank0: A1-ping | B1-ping | bias | scale0/scale1；bank1: A1-pong | B1-pong
-//   bias/scale 溢出 bank0 时 pong 区顺延
+// ---- InitTque 两段拆分: 前导软流水重排用 ----
+// AB 段仅初始化 inQueL1A_/inQueL1B_(显式 offset, 与 bias/scale 的
+// InitBuffer 调用顺序无关), 让首条 A1/B1 DN2NZ 的预发射紧随其后;
+// ENLARGE/C04 路径(走 ForUbToL1B, 有严格调用顺序约束)不拆, AB 段空转。
 template <class Intf>
-__aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uint32_t aMatrixByteSize,
-                                             uint32_t bMatrixByteSize)
+__aicore__ inline void InitTqueAB(Intf* self, const bool hasBias)
 {
+    if (unlikely(self->ctx.vecGroupEnlarge_) || Intf::conv3dConfig.enableC04Flag) {
+        return;
+    }
+    uint32_t bMatrixByteSize = 0;
+    uint32_t aMatrixByteSize = 0;
+    CalcMatrixByteSize(self, aMatrixByteSize, bMatrixByteSize);
+#ifdef __CCE_KT_TEST__
+    uint32_t usedBufferSize = aMatrixByteSize * self->ctx.tiling_->al1Pbuffer +
+                              bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
+    ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
+#endif
     bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
     bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
     constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
@@ -207,7 +218,6 @@ __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uin
     uint32_t bAligned = AlignUp(bMatrixByteSize, ONE_BLK_SIZE);
     uint32_t biasSize = hasBias ? CalcBiasL1Size<Intf>(self) : 0;
     uint32_t scaleSize = CalcScaleL1Size<Intf>(self);
-
     uint32_t l1A1PingOffset = 0;
     uint32_t l1B1PingOffset = aAligned;
     uint32_t l1BiasOffset = l1B1PingOffset + bAligned;
@@ -224,13 +234,7 @@ __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uin
         ascendc_assert((l1ScaleOffset + scaleSize <= TOTAL_L1_SIZE), "bank-separated l1 layout exceeds limit");
     }
 #endif
-
     if ASCEND_IS_AIC_SCALAR {
-        if (unlikely(hasBias)) {
-            self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, Std::make_tuple(l1BiasOffset, biasSize));
-            self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
-        }
-        InitScaleL1Tque<Intf>(self, l1ScaleOffset);
         if (a1DoubleBuf) {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1A1PingOffset, aMatrixByteSize),
                                        Std::make_tuple(l1PongOffset, aMatrixByteSize));
@@ -243,30 +247,53 @@ __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uin
         } else {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, Std::make_tuple(l1B1PingOffset, bMatrixByteSize));
         }
+    }
+}
+
+// Rest 段: bias/scale/L0 队列 + UB 尺寸; ENLARGE/C04 路径整体补齐
+// (含 A1, AB 段未动)。偏移数学与 AB 段同式(少量重算, 换取两段独立)。
+template <class Intf>
+__aicore__ inline void InitTqueRest(Intf* self, const bool hasBias)
+{
+    if (unlikely(self->ctx.vecGroupEnlarge_) || Intf::conv3dConfig.enableC04Flag) {
+        uint32_t bMatrixByteSize = 0;
+        uint32_t aMatrixByteSize = 0;
+        CalcMatrixByteSize(self, aMatrixByteSize, bMatrixByteSize);
+#ifdef __CCE_KT_TEST__
+        uint32_t usedBufferSize = aMatrixByteSize * self->ctx.tiling_->al1Pbuffer +
+                                  bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
+        ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
+#endif
+        InitTqueForUbToL1B<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
+        InitUbByteSize(self);
+        return;
+    }
+    uint32_t bMatrixByteSize = 0;
+    uint32_t aMatrixByteSize = 0;
+    CalcMatrixByteSize(self, aMatrixByteSize, bMatrixByteSize);
+    uint32_t aAligned = AlignUp(aMatrixByteSize, ONE_BLK_SIZE);
+    uint32_t bAligned = AlignUp(bMatrixByteSize, ONE_BLK_SIZE);
+    uint32_t biasSize = hasBias ? CalcBiasL1Size<Intf>(self) : 0;
+    uint32_t scaleSize = CalcScaleL1Size<Intf>(self);
+    uint32_t l1B1PingOffset = aAligned;
+    uint32_t l1BiasOffset = l1B1PingOffset + bAligned;
+    uint32_t l1ScaleOffset = l1BiasOffset + biasSize;
+    if ASCEND_IS_AIC_SCALAR {
+        if (unlikely(hasBias)) {
+            self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, Std::make_tuple(l1BiasOffset, biasSize));
+            self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
+        }
+        InitScaleL1Tque<Intf>(self, l1ScaleOffset);
         InitL0TBuf<Intf>(self);
     }
+    InitUbByteSize(self);
 }
 
 template <class Intf>
 __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 {
-    uint32_t bMatrixByteSize = 0;
-    uint32_t aMatrixByteSize = 0;
-    CalcMatrixByteSize(self, aMatrixByteSize, bMatrixByteSize);
-#ifdef __CCE_KT_TEST__
-    uint32_t usedBufferSize = aMatrixByteSize * self->ctx.tiling_->al1Pbuffer +
-                              bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
-    ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
-#endif
-
-    // 路由须与 B1 搬运路径一致：fractal_z 直搬（loadB1FractalZ==1）走 inQueL1B_，不能进 b1UbPing 路径
-    if (unlikely(self->ctx.vecGroupEnlarge_) || Intf::conv3dConfig.enableC04Flag) {
-        InitTqueForUbToL1B<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
-    } else {
-        InitTqueBankSeparated<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
-    }
-
-    InitUbByteSize(self);
+    InitTqueAB<Intf>(self, hasBias);
+    InitTqueRest<Intf>(self, hasBias);
 }
 
 } // namespace Convolution3DBackpropFunc
