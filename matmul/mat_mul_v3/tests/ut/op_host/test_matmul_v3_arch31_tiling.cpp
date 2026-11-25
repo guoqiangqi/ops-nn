@@ -13,7 +13,9 @@
 #include <gtest/gtest.h>
 
 #include "../../../op_host/op_tiling/arch31/matmul_v3_tiling.h"
+#include "../../../op_host/op_tiling/matmul_v3_compile_info.h"
 #include "../../../op_kernel/mat_mul_v3_tiling_data.h"
+#include "platform/platform_infos_def.h"
 #include "securec.h"
 #include "tiling_context_faker.h"
 
@@ -27,8 +29,21 @@ struct MatmulShape {
     bool hasBias = false;
 };
 
-gert::KernelRunContextHolder MakeContext(const MatmulShape& shape, const void* tilingData,
-                                         gert::ContinuousVector* workspace)
+class MatMulV3Arch31HostTiling : public testing::Test {
+protected:
+    void SetUp() override { ASSERT_TRUE(platformInfo_.Init()); }
+
+    gert::KernelRunContextHolder MakeContext(const MatmulShape& shape, const void* tilingData,
+                                             gert::ContinuousVector* workspace);
+    void ExpectTiling(const MatmulShape& shape, MatmulTilingData& plan);
+
+private:
+    fe::PlatFormInfos platformInfo_;
+    optiling::MatmulV3CompileInfo compileInfo_{};
+};
+
+gert::KernelRunContextHolder MatMulV3Arch31HostTiling::MakeContext(const MatmulShape& shape, const void* tilingData,
+                                                                   gert::ContinuousVector* workspace)
 {
     gert::Shape a{shape.m, shape.k};
     gert::Shape b = shape.transB ? gert::Shape{shape.n, shape.k} : gert::Shape{shape.k, shape.n};
@@ -52,6 +67,9 @@ gert::KernelRunContextHolder MakeContext(const MatmulShape& shape, const void* t
         .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .CompileInfo(&compileInfo_)
+        .PlatformInfo(&platformInfo_)
+        .DeterministicInfo(int32_t{0})
         .TilingData(tilingData)
         .Workspace(workspace);
     if (shape.hasBias) {
@@ -60,7 +78,7 @@ gert::KernelRunContextHolder MakeContext(const MatmulShape& shape, const void* t
     return faker.Build();
 }
 
-void ExpectTiling(const MatmulShape& shape, MatmulTilingData& plan)
+void MatMulV3Arch31HostTiling::ExpectTiling(const MatmulShape& shape, MatmulTilingData& plan)
 {
     auto tiling = gert::TilingData::CreateCap(sizeof(plan));
     auto workspace = gert::ContinuousVector::Create<size_t>(1);
@@ -87,7 +105,7 @@ void ExpectTiling(const MatmulShape& shape, MatmulTilingData& plan)
     EXPECT_EQ(sizes[0], 32U);
 }
 
-TEST(MatMulV3Arch31HostTiling, UsesSmallAndMediumBaseTiles)
+TEST_F(MatMulV3Arch31HostTiling, UsesSmallAndMediumBaseTiles)
 {
     MatmulTilingData plan{};
     ASSERT_NO_FATAL_FAILURE(ExpectTiling({32, 32, 64}, plan));
@@ -100,7 +118,7 @@ TEST(MatMulV3Arch31HostTiling, UsesSmallAndMediumBaseTiles)
     EXPECT_EQ(plan.matmulTiling.dbL0B, 2);
 }
 
-TEST(MatMulV3Arch31HostTiling, ChangesBaseNAtWideRowThreshold)
+TEST_F(MatMulV3Arch31HostTiling, ChangesBaseNAtWideRowThreshold)
 {
     constexpr int64_t kWideRowThreshold = 65535;
     MatmulTilingData plan{};
@@ -113,7 +131,7 @@ TEST(MatMulV3Arch31HostTiling, ChangesBaseNAtWideRowThreshold)
     EXPECT_EQ(plan.matmulTiling.singleCoreN, 32768);
 }
 
-TEST(MatMulV3Arch31HostTiling, LoadsFullKForSupportedLargeTiles)
+TEST_F(MatMulV3Arch31HostTiling, LoadsFullKForSupportedLargeTiles)
 {
     for (const int32_t k : {256, 512}) {
         SCOPED_TRACE(k);
@@ -130,7 +148,7 @@ TEST(MatMulV3Arch31HostTiling, LoadsFullKForSupportedLargeTiles)
     }
 }
 
-TEST(MatMulV3Arch31HostTiling, UsesBiasColumnTilesWithTransposedB)
+TEST_F(MatMulV3Arch31HostTiling, UsesBiasColumnTilesWithTransposedB)
 {
     MatmulTilingData plan{};
     ASSERT_NO_FATAL_FAILURE(ExpectTiling({128, 256, 192, true, true}, plan));
@@ -139,7 +157,7 @@ TEST(MatMulV3Arch31HostTiling, UsesBiasColumnTilesWithTransposedB)
     EXPECT_EQ(plan.matmulTiling.stepKb, 1);
 }
 
-TEST(MatMulV3Arch31HostTiling, RejectsInsufficientRawTilingCapacity)
+TEST_F(MatMulV3Arch31HostTiling, RejectsInsufficientRawTilingCapacity)
 {
     auto tiling = gert::TilingData::CreateCap(sizeof(MatmulTilingData) - 1);
     auto workspace = gert::ContinuousVector::Create<size_t>(1);
