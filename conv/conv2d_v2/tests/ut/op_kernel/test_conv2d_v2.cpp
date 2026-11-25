@@ -528,3 +528,31 @@ void TestInnerBatchMultiKernel()
 } // namespace
 
 TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_innerbatch_multi) { TestInnerBatchMultiKernel(); }
+
+namespace {
+// Weight-partload (SmallKernel=3) x InnerBatch fold compile/instantiation cover:
+// the shared NCHW UT never selects the FRACTAL_Z weight-partload key, so
+// instantiate the folded pipeline directly for both fold modes and both fmap
+// load modes (1x1 merged + MULTI).
+void ForceWeightPartloadInnerBatchInstantiation()
+{
+    using namespace small_conv;
+    auto s1 = &WeightPartloadPipeline<half, half, half, half, half, false, false, ConvFormat::FRACTAL_Z, false,
+                                      FmapLoadMode::SPLIT, false, Conv2DTilingData, 1>::operator();
+    auto f1 = &WeightPartloadPipeline<half, half, half, half, half, false, false, ConvFormat::FRACTAL_Z, false,
+                                      FmapLoadMode::FULL, false, Conv2DTilingData, 1>::operator();
+    auto s2 = &WeightPartloadPipeline<half, half, half, half, half, false, false, ConvFormat::FRACTAL_Z, false,
+                                      FmapLoadMode::SPLIT, false, Conv2DTilingData, 2>::operator();
+    auto f2 = &WeightPartloadPipeline<half, half, half, half, half, false, false, ConvFormat::FRACTAL_Z, false,
+                                      FmapLoadMode::FULL, false, Conv2DTilingData, 2>::operator();
+    (void)s1;
+    (void)f1;
+    (void)s2;
+    (void)f2;
+}
+} // namespace
+
+TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_weight_partload_innerbatch_instantiation)
+{
+    ForceWeightPartloadInnerBatchInstantiation();
+}
