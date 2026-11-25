@@ -348,10 +348,7 @@ inline int ValidateKnowledge(const CaseSignature& signature, const FlatGeom& fla
         flat.l0cElems < flat.l0cStride2 + l0c2) {
         return KB_L0C_OVERFLOW;
     }
-    // v4 计划4：midBufferCount=2（band 重叠）需要 shared L0C（无 band 间全排空）。
-    if (flat.midBufferCount == 2 && !(flat.l0cStride != 0 && flat.l0cStride == flat.l0cStride2)) {
-        return KB_MID_BUFFER_INVALID;
-    }
+    // v4.2：midBufferCount=2 的 overlap 模板自带 band 间事件同步，不再要求 shared L0C 槽。
     return KB_OK;
 }
 

@@ -113,14 +113,18 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
     // key 256+mask：mid 区双缓冲可容纳时由 host tiling 选择此路径。
     // conv1 band N+1 与 conv2 band N 并行，band 级 mid ping-pong 消除数据冒险。
     // 仅整宽专用路径（nwseg==1）、landed 权重（无 ring/CO_LOAD）。
-#define FC2D_OVERLAP_DISPATCH(key, mask)                                                                     \
+#define FC2D_OVERLAP_DISPATCH(key, w1ring, w2ring)                                                                  \
     if (TILING_KEY_IS(key)) {                                                                               \
-        FusedMultiConv2d::OverlapExecutor<FusedMultiConv2d::DefaultCfg, FusedMultiConv2dTilingData>           \
+        FusedMultiConv2d::OverlapExecutor<FusedMultiConv2d::DefaultCfg, w1ring, w2ring,                     \
+                                          FusedMultiConv2dTilingData>                                       \
             executor(x, filter1, bias1, filter2, bias2, dequantScale2, quantScale1, quantScale2, y,           \
                      tilingData);                                                                           \
         executor.Run();                                                                                     \
         return;                                                                                             \
     }
-    FC2D_OVERLAP_DISPATCH(256, 0)
+    FC2D_OVERLAP_DISPATCH(256, false, false)
+    FC2D_OVERLAP_DISPATCH(768, true, false)
+    FC2D_OVERLAP_DISPATCH(1280, false, true)
+    FC2D_OVERLAP_DISPATCH(1792, true, true)
 #undef FC2D_OVERLAP_DISPATCH
 }

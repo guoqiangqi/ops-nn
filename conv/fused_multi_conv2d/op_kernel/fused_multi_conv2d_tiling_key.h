@@ -29,6 +29,10 @@ constexpr uint32_t WEIGHT2_STAGED = 1U << 5;
 // 共载路径位：两层均分段、L0B 双槽且段内单块（tilesPerChunk==1）时启用——A+B 统一槽
 // 按 MMAD 粒度交替装载（2.2），K 循环内共载分支由编译期折叠。
 constexpr uint32_t CO_LOAD = 1U << 6;
+// overlap 键位：256 为基址，ring 位选择模板参数（256/768/1280/1792 四键）。
+constexpr uint32_t OVERLAP_BASE = 1U << 8;
+constexpr uint32_t OVERLAP_W1_RING = 1U << 9;
+constexpr uint32_t OVERLAP_W2_RING = 1U << 10;
 constexpr uint32_t PROFILE_COUNT = 128;
 
 // 编码整宽专用路径；profileMask 的位选择两层权重分段、L0C 双槽及环形不全载组合。
@@ -45,22 +49,18 @@ constexpr bool IsProfileWeightStrategy(int segments, int pingPong)
 template <typename Geometry>
 inline uint64_t SelectKey(const Geometry& geometry)
 {
-    // v4 计划第 4 点：midBufferCount=2（band 重叠）走独立 overlap 模板（key 256）。
+    // v4 计划第 4 点：midBufferCount=2（band 重叠）走独立 overlap 模板。
     if (geometry.midBufferCount == 2) {
-        return 256;
+        return OVERLAP_BASE | (geometry.w1Stage != 0 ? OVERLAP_W1_RING : 0U) |
+               (geometry.w2Stage != 0 ? OVERLAP_W2_RING : 0U);
     }
     if (geometry.nwseg != 1 || !IsProfileWeightStrategy(geometry.l0bChunks1, geometry.l0bPP1) ||
         !IsProfileWeightStrategy(geometry.l0bChunks2, geometry.l0bPP2)) {
         return GENERAL;
     }
-    // 共载位：两层均分段、L0B 双槽且段内单块时启用。shared L0C + midBufferCount=1 组合
-    // 在原 KernelExecutor 路径上仍需恰好 2 个共载槽 0 初始许可（Stage B 未修复），
-    // 该组合暂回退非共载模板。
     const uint32_t coLoad = (geometry.l0bChunks1 > 1 && geometry.l0bChunks2 > 1 &&
                              geometry.l0bPP1 != 0 && geometry.l0bPP2 != 0 &&
-                             geometry.tilesPerChunk1 == 1 && geometry.tilesPerChunk2 == 1 &&
-                             !(geometry.midBufferCount == 1 &&
-                               geometry.l0cStride != 0 && geometry.l0cStride == geometry.l0cStride2)) ?
+                             geometry.tilesPerChunk1 == 1 && geometry.tilesPerChunk2 == 1) ?
                                 CO_LOAD :
                                 0U;
     const uint32_t profileMask = (geometry.l0bChunks1 > 1 ? FIRST_SEGMENTED : 0U) |

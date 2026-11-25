@@ -29,7 +29,6 @@
 //       NEEDS_DEQ_TABLE / MID_IS_FP16 分支（VREQ8/VDEQF16/DEQF16 三路）
 // P4r fixShift 门控：按 C::CONV1_USES_FIX_SHIFT / CONV2_USES_FIX_SHIFT /
 //       MID_IS_FP16 链式条件，用 FIX_SHIFT_LEN_A16W16 常量
-
 #include "fused_multi_conv2d_tensorutils.h"
 #include "fused_multi_conv2d_geometry.h"
 #include "fused_multi_conv2d_common.h"
@@ -50,11 +49,19 @@ constexpr event_t OVL_L0A_RDY_A  = (event_t)3, OVL_L0A_RDY_B  = (event_t)4;
 constexpr event_t OVL_L0B_RDY_A  = (event_t)5, OVL_L0B_RDY_B  = (event_t)6;
 constexpr event_t OVL_MID_RDY_A  = (event_t)0, OVL_MID_RDY_B  = (event_t)1;
 constexpr event_t OVL_MID_FREE_A = (event_t)0, OVL_MID_FREE_B = (event_t)1;
-constexpr event_t OVL_INPUT_FREE = (event_t)0;
-constexpr event_t OVL_W_LANDED   = (event_t)0, OVL_INPUT_RDY  = (event_t)1;
+// v4.2：fm 双缓冲 A/B 许可与就绪（MTE1_MTE2 / MTE2_MTE1 各自独立命名空间）
+constexpr event_t OVL_INPUT_FREE_A = (event_t)0, OVL_INPUT_FREE_B = (event_t)1;
+constexpr event_t OVL_INPUT_RDY_A = (event_t)1, OVL_INPUT_RDY_B = (event_t)2;
+constexpr event_t OVL_W_LANDED = (event_t)0;
 constexpr event_t OVL_BT_RDY    = (event_t)7;
+// v4.2 ring 权重流事件（MTE2_MTE1 就绪 / MTE1_MTE2 空闲，与 W_LANDED/INPUT_RDY 共用命名空间）
+constexpr event_t OVL_W1_RDY_A = (event_t)3, OVL_W1_RDY_B = (event_t)4;
+constexpr event_t OVL_W2_RDY_A = (event_t)5, OVL_W2_RDY_B = (event_t)6;
+constexpr event_t OVL_W1_FREE_A = (event_t)2, OVL_W1_FREE_B = (event_t)3;
+constexpr event_t OVL_W2_FREE_A = (event_t)4, OVL_W2_FREE_B = (event_t)5;
 
-template <typename C, typename TilingT = FusedMultiConv2dTilingData>
+// v4.2 overlap 执行器：模板参 W1_RING/W2_RING 选择权重整套落位或环形逐段补装。
+template <typename C, bool W1_RING = false, bool W2_RING = false, typename TilingT = FusedMultiConv2dTilingData>
 class OverlapExecutor {
     using FmT = typename C::FmT;
     using WtT = typename C::WtT;
@@ -75,7 +82,8 @@ class OverlapExecutor {
     GlobalTensor<uint64_t> quant1Global;
     GlobalTensor<uint64_t> quant2Global;
     GlobalTensor<OutT> outputGlobal;
-    LocalTensor<FmT> inputL1;
+    LocalTensor<FmT> inputL1[2];
+    int fmDouble = 0;
     LocalTensor<MidT> midL1[2];
     LocalTensor<WtT> weight1L1;
     LocalTensor<WtT> weight2L1;
@@ -98,6 +106,12 @@ class OverlapExecutor {
     int fixPingpong = 0;
     int taskBegin, taskEnd;
     int l0SlotParity = 0;
+    // v4.2 ring 权重流记账（已发射段数 / 已释放段数 / 总段数；每个 M 块走一遍全部 K 段）。
+    int w1StreamSent = 0, w1SegCursor = 0, w1StreamTotal = 0;
+    int w2StreamSent = 0, w2SegCursor = 0, w2StreamTotal = 0;
+    // 当前 band 第一个段的全局序号（环槽奇偶按全局段序推进；band 尾按段数累加）。
+    int w1SegBase = 0;
+    int w2SegBase = 0;
 
     struct BandCtx {
         int outRow0, aMid, midReal, padT2, padB2;
@@ -107,6 +121,8 @@ class OverlapExecutor {
         int conv1TileN, conv1TileBase, conv1TileExtra;
         int conv2TileN, conv2TileBase, conv2TileExtra;
     } bandCtx[2];
+    // L0B 统一槽跨距：两层取较大者，槽 1 越过两层各自区域，避免层间互相覆写。
+    int l0bSlotStride = 0;
 
 public:
     __aicore__ inline OverlapExecutor(GM_ADDR x, GM_ADDR w1, GM_ADDR b1, GM_ADDR w2, GM_ADDR b2,
@@ -134,17 +150,28 @@ public:
             return;
         }
         Bootstrap();
+        // ring 层总段数 = 每 band 全部 M 块 × 每块 K 段（用于 Refill 终止判断）。
+        if constexpr (W1_RING || W2_RING) {
+            BandCtx probe;
+            for (int task = taskBegin; task < taskEnd; ++task) {
+                MakeBand(task, probe);
+                w1StreamTotal += probe.conv1TileN * tiling.l0bChunks1;
+                w2StreamTotal += probe.conv2TileN * tiling.l0bChunks2;
+            }
+        }
 
         MakeBand(taskBegin, bandCtx[0]);
-        LoadFmap(taskBegin, bandCtx[0]);
-        Conv1Band(taskBegin, bandCtx[0], 0);
+        LoadFmap(taskBegin, bandCtx[0], 0);
+        Conv1Band(taskBegin, bandCtx[0], 0, 0);
         fixPingpong++;
 
         for (int task = taskBegin + 1; task < taskEnd; ++task) {
             const int slot = fixPingpong & 1;
+            // fm 双缓冲：band 粒度窗口带 fmSlot 轮换；单缓冲恒 0。
+            const int fmSlot = fmDouble != 0 ? slot : 0;
             MakeBand(task, bandCtx[slot]);
-            PrefetchFmap(task, bandCtx[slot]);
-            Conv1Band(task, bandCtx[slot], slot);
+            LoadFmap(task, bandCtx[slot], fmSlot);
+            Conv1Band(task, bandCtx[slot], slot, fmSlot);
             Conv2Band(task - 1, bandCtx[slot ^ 1], slot ^ 1);
             fixPingpong++;
         }
@@ -158,10 +185,8 @@ private:
     {
         alignedCout1 = Geom::Align(tiling.cout1, MMAD_M0);
         alignedCout2 = Geom::Align(tiling.cout2, MMAD_M0);
-        midStride = tiling.midElems * (int)sizeof(MidT) /
-                    (tiling.midBufferCount > 1 ? tiling.midBufferCount : 1);
-        const int singleMidElems = tiling.midElems /
-                                   (tiling.midBufferCount > 1 ? tiling.midBufferCount : 1);
+        // mid 单槽字节跨度：tiling.midElems 为单槽元素数，槽 1 基址 = midAddr + 单槽字节数。
+        midStride = tiling.midElems * (int)sizeof(MidT);
         // P4r 修正：按 dtype-path 链式门控（同 impl.h InitGeometry 逻辑）
         fixShiftIn1 = C::CONV1_USES_FIX_SHIFT ? (int)tiling.fixedShift1 : 0;
         fixShiftIn2 = C::CONV2_USES_FIX_SHIFT ? (int)tiling.fixedShift2 : 0;
@@ -173,11 +198,20 @@ private:
 
     __aicore__ inline void InitLocalTensors()
     {
-        inputL1 = TensorAt<TPosition::A1, FmT>(tiling.fmAddr, tiling.fmElems);
-        midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems /
-                   (tiling.midBufferCount > 1 ? tiling.midBufferCount : 1));
-        midL1[1] = TensorAt<TPosition::A1, MidT>(tiling.midAddr + midStride, tiling.midElems /
-                   (tiling.midBufferCount > 1 ? tiling.midBufferCount : 1));
+        // fm 单槽视图（band 粒度窗口）；fm 双缓冲时 slot 1 基址按字节偏移。
+        inputL1[0] = TensorAt<TPosition::A1, FmT>(tiling.fmAddr, tiling.fmElems);
+        fmDouble = (tiling.fmBufferCount == 2) ? 1 : 0;
+        // L0B 统一槽跨距：两层取较大者。
+        l0bSlotStride = MaxI(tiling.l0bSlot1Elems, tiling.l0bSlot2Elems);
+        if (fmDouble != 0) {
+            // v4.2 精度修复：TensorAt 首参为字节地址，slot 1 基址 = fmAddr + fmElems × sizeof(FmT)
+            // （曾误写成 fmAddr + fmElems，把元素数当字节偏移，slot 1 落到槽 0 尾部）。
+            inputL1[1] = TensorAt<TPosition::A1, FmT>(tiling.fmAddr + tiling.fmElems * (int)sizeof(FmT),
+                                                      tiling.fmElems);
+        }
+        // mid 双槽视图：tiling.midElems 已是单槽元素数，槽 1 基址 = midAddr + 单槽字节数。
+        midL1[0] = TensorAt<TPosition::A1, MidT>(tiling.midAddr, tiling.midElems);
+        midL1[1] = TensorAt<TPosition::A1, MidT>(tiling.midAddr + midStride, tiling.midElems);
         weight1L1 = TensorAt<TPosition::A1, WtT>(tiling.w1Addr, tiling.w1Elems);
         weight2L1 = TensorAt<TPosition::A1, WtT>(tiling.w2Addr, tiling.w2Elems);
         // P2r 修正：bias/quant L1 视图
@@ -207,14 +241,76 @@ private:
         SetFlag<HardEvent::M_MTE1>(OVL_L0B_FREE_B);
         SetFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_A);
         SetFlag<HardEvent::MTE1_FIX>(OVL_MID_FREE_B);
-        SetFlag<HardEvent::MTE1_MTE2>(OVL_INPUT_FREE);
+        // fm 双缓冲：两槽各预置一个空闲许可；单缓冲只消费槽 A。
+        SetFlag<HardEvent::MTE1_MTE2>(OVL_INPUT_FREE_A);
+        if (fmDouble != 0) {
+            SetFlag<HardEvent::MTE1_MTE2>(OVL_INPUT_FREE_B);
+        }
+        // ring 层：两槽各预置一个空闲许可，Bootstrap 尾部据此预装两段。
+        if constexpr (W1_RING) {
+            SetFlag<HardEvent::MTE1_MTE2>(OVL_W1_FREE_A);
+            SetFlag<HardEvent::MTE1_MTE2>(OVL_W1_FREE_B);
+        }
+        if constexpr (W2_RING) {
+            SetFlag<HardEvent::MTE1_MTE2>(OVL_W2_FREE_A);
+            SetFlag<HardEvent::MTE1_MTE2>(OVL_W2_FREE_B);
+        }
+    }
+
+    // 补装一段第一层权重到环槽（MTE2 队列）：等该槽空闲许可 → GM2L1 → 发布就绪许可。
+    __aicore__ inline void RefillW1Ring()
+    {
+        if (w1StreamSent < w1StreamTotal) {
+            const int slot = w1StreamSent & 1;
+            WaitFlag<HardEvent::MTE1_MTE2>(slot ? OVL_W1_FREE_B : OVL_W1_FREE_A);
+            const int segment = w1StreamSent % tiling.l0bChunks1;
+            GM2L1(weight1L1[slot * tiling.w1SegElems], weight1Global[segment * tiling.w1SegElems], 1,
+                  tiling.w1SegElems * WEIGHT_BYTES / 32, 0, 0);
+            SetFlag<HardEvent::MTE2_MTE1>(slot ? OVL_W1_RDY_B : OVL_W1_RDY_A);
+            ++w1StreamSent;
+        }
+    }
+
+    // 补装一段第二层权重到环槽；语义同第一层。
+    __aicore__ inline void RefillW2Ring()
+    {
+        if (w2StreamSent < w2StreamTotal) {
+            const int slot = w2StreamSent & 1;
+            WaitFlag<HardEvent::MTE1_MTE2>(slot ? OVL_W2_FREE_B : OVL_W2_FREE_A);
+            const int segment = w2StreamSent % tiling.l0bChunks2;
+            GM2L1(weight2L1[slot * tiling.w2SegElems], weight2Global[segment * tiling.w2SegElems], 1,
+                  tiling.w2SegElems * WEIGHT_BYTES / 32, 0, 0);
+            SetFlag<HardEvent::MTE2_MTE1>(slot ? OVL_W2_RDY_B : OVL_W2_RDY_A);
+            ++w2StreamSent;
+        }
+    }
+
+    // 段末钩子（第一层）：须在该段末次 L0NZ2NZ 刚入队后调用——FREE 事件按 MTE1 队列序排于其后，
+    // MTE2 补装严格晚于该段全部 L1→L0B 拷贝；游标推进后立即补装，维持已发射领先消费 2 段。
+    __aicore__ inline void ReleaseW1Segment()
+    {
+        SetFlag<HardEvent::MTE1_MTE2>((w1SegCursor & 1) ? OVL_W1_FREE_B : OVL_W1_FREE_A);
+        ++w1SegCursor;
+        RefillW1Ring();
+    }
+
+    // 段末钩子（第二层）；语义同第一层。
+    __aicore__ inline void ReleaseW2Segment()
+    {
+        SetFlag<HardEvent::MTE1_MTE2>((w2SegCursor & 1) ? OVL_W2_FREE_B : OVL_W2_FREE_A);
+        ++w2SegCursor;
+        RefillW2Ring();
     }
 
     __aicore__ inline void Bootstrap()
     {
-        // 所有 GM2L1 先入队（权重 + bias + quant 表，MTE2 队列）
-        GM2L1(weight1L1, weight1Global, 1, tiling.w1Elems * WEIGHT_BYTES / 32, 0, 0);
-        GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
+        // 所有 GM2L1 先入队（权重 + bias + quant 表，MTE2 队列）；ring 层不整套落位。
+        if constexpr (!W1_RING) {
+            GM2L1(weight1L1, weight1Global, 1, tiling.w1Elems * WEIGHT_BYTES / 32, 0, 0);
+        }
+        if constexpr (!W2_RING) {
+            GM2L1(weight2L1, weight2Global, 1, tiling.w2Elems * WEIGHT_BYTES / 32, 0, 0);
+        }
         if (tiling.hasBias1 != 0) {
             GM2L1(bias1L1, bias1Global, 1, tiling.cout1 * (int)sizeof(BiasT) / 32, 0, 0);
         }
@@ -246,6 +342,15 @@ private:
         // BT_RDY：BT 写入完成（MTE1），M 队列首条 MMAD_BIAS 等 BT 就绪
         SetFlag<HardEvent::MTE1_M>(OVL_BT_RDY);
         WaitFlag<HardEvent::MTE1_M>(OVL_BT_RDY);
+        // ring 层预装两段（FREE 许可已预置，READY 供首个段首 L0NZ2NZ 等候）
+        if constexpr (W1_RING) {
+            RefillW1Ring();
+            RefillW1Ring();
+        }
+        if constexpr (W2_RING) {
+            RefillW2Ring();
+            RefillW2Ring();
+        }
         // 全同步
         PipeBarrier<PIPE_ALL>();
     }
@@ -295,30 +400,23 @@ private:
         b.conv2TileExtra = mRun2 % b.conv2TileN;
     }
 
-    __aicore__ inline void LoadFmap(int taskIdx, BandCtx& b)
+    // 装载一个 band 的 fm 窗口到 fmSlot（fm 双缓冲时按 band 轮换槽位）；无预取副本。
+    __aicore__ inline void LoadFmap(int taskIdx, BandCtx& b, int fmSlot)
     {
-        WaitFlag<HardEvent::MTE1_MTE2>(OVL_INPUT_FREE);
-        GM2L1_DN2NZ(inputL1,
+        WaitFlag<HardEvent::MTE1_MTE2>(fmSlot ? OVL_INPUT_FREE_B : OVL_INPUT_FREE_A);
+        GM2L1_DN2NZ(inputL1[fmSlot],
                     inputGlobal[(taskIdx / tiling.nchunk) * tiling.xPlane + b.xRow0 * tiling.win],
                     tiling.cin, b.xRows * tiling.win, tiling.hin * tiling.win, b.xRows * tiling.win);
-        SetFlag<HardEvent::MTE2_MTE1>(OVL_INPUT_RDY);
-    }
-
-    __aicore__ inline void PrefetchFmap(int taskIdx, BandCtx& b)
-    {
-        WaitFlag<HardEvent::MTE1_MTE2>(OVL_INPUT_FREE);
-        GM2L1_DN2NZ(inputL1,
-                    inputGlobal[(taskIdx / tiling.nchunk) * tiling.xPlane + b.xRow0 * tiling.win],
-                    tiling.cin, b.xRows * tiling.win, tiling.hin * tiling.win, b.xRows * tiling.win);
-        SetFlag<HardEvent::MTE2_MTE1>(OVL_INPUT_RDY);
+        SetFlag<HardEvent::MTE2_MTE1>(fmSlot ? OVL_INPUT_RDY_B : OVL_INPUT_RDY_A);
     }
 
     // ==== conv1：一个 band 全部 M 块（MMAD + fixpipe → mid[slot]） ====
-    __aicore__ inline void Conv1Band(int taskIdx, BandCtx& b, int slot)
+    // fmSlot 选择 fm 读槽；slot 为 mid 写槽。ring 层每段独立补装（W1_RING）。
+    __aicore__ inline void Conv1Band(int taskIdx, BandCtx& b, int slot, int fmSlot)
     {
         WaitFlag<HardEvent::MTE1_FIX>(slot ? OVL_MID_FREE_B : OVL_MID_FREE_A);
         // W_LANDED 已在 Bootstrap 中 Set+Wait 消费（MTE2 GM2L1 → MTE1 L1_TO_BT 屏障）
-        WaitFlag<HardEvent::MTE2_MTE1>(OVL_INPUT_RDY);
+        WaitFlag<HardEvent::MTE2_MTE1>(fmSlot ? OVL_INPUT_RDY_B : OVL_INPUT_RDY_A);
 
         LOAD3D_BEGIN<FmT>(load3dCtx1, b.xRows, b.wIn, tiling.cin, tiling.kh1, tiling.kw1,
                           b.padL1, b.padR1, b.padT1, b.padB1, tiling.stride1, tiling.stride1, 1, 1);
@@ -331,15 +429,25 @@ private:
             LOAD3D_PREPARE<FmT>(load3dCtx1, posStart, tiling.tileK1, posCount);
             LocalTensor<AccT> accum = accumulatorL0C;
 
-            // B5r 修正：块 0 预装（K 循环前插入）
+            // 块 0 预装（段 0 首块）；ring 层等段 0 就绪。
             {
                 const int s0 = l0SlotParity & 1;
+                const int b0 = (tiling.l0bSlot1Elems != 0) ? s0 : 0;
+                const int serial0 = w1SegBase + tileIdx * tiling.l0bChunks1;
+                if constexpr (W1_RING) {
+                    WaitFlag<HardEvent::MTE2_MTE1>((serial0 & 1) ? OVL_W1_RDY_B : OVL_W1_RDY_A);
+                }
                 WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
-                LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(s0), inputL1, 0);
-                WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
-                L0NZ2NZ(weightL0B[s0 * tiling.l0bSlot1Elems],
-                        weight1L1[0], alignedCout1, tiling.tileK1, alignedCout1, tiling.tileK1);
-                SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
+                LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(s0), inputL1[fmSlot], 0);
+                WaitFlag<HardEvent::M_MTE1>(b0 ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
+                if constexpr (W1_RING) {
+                    L0NZ2NZ(weightL0B[b0 * l0bSlotStride], weight1L1[(serial0 & 1) * tiling.w1SegElems],
+                            alignedCout1, tiling.tileK1, alignedCout1, tiling.tileK1);
+                } else {
+                    L0NZ2NZ(weightL0B[b0 * l0bSlotStride], weight1L1[0],
+                            alignedCout1, tiling.tileK1, alignedCout1, tiling.tileK1);
+                }
+                SetFlag<HardEvent::MTE1_M>(b0 ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                 SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
             }
 
@@ -351,37 +459,64 @@ private:
 
                 // 预装下一块
                 if (kIdx + 1 < totalK1) {
+                    const int nxtJ = kIdx + 1;
                     const int nxtSlot = (l0SlotParity + 1) & 1;
+                    const int nxtB = (tiling.l0bSlot1Elems != 0) ? nxtSlot : 0;
+                    if constexpr (W1_RING) {
+                        // 段首块：等该段环槽就绪。
+                        if (nxtJ % tiling.tilesPerChunk1 == 0) {
+                            const int serial = w1SegBase + tileIdx * tiling.l0bChunks1 +
+                                               nxtJ / tiling.tilesPerChunk1;
+                            WaitFlag<HardEvent::MTE2_MTE1>((serial & 1) ? OVL_W1_RDY_B : OVL_W1_RDY_A);
+                        }
+                    }
                     WaitFlag<HardEvent::M_MTE1>(nxtSlot ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
-                    LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(nxtSlot), inputL1, kOff + tiling.tileK1);
-                    WaitFlag<HardEvent::M_MTE1>(nxtSlot ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
-                    L0NZ2NZ(weightL0B[nxtSlot * tiling.l0bSlot1Elems],
-                            weight1L1[(kIdx + 1) * tiling.tileK1 * alignedCout1],
-                            alignedCout1, tiling.tileK1, alignedCout1, tiling.tileK1);
-                    SetFlag<HardEvent::MTE1_M>(nxtSlot ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
+                    LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(nxtSlot), inputL1[fmSlot],
+                                    kOff + tiling.tileK1);
+                    WaitFlag<HardEvent::M_MTE1>(nxtB ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
+                    if constexpr (W1_RING) {
+                        const int serial = w1SegBase + tileIdx * tiling.l0bChunks1 +
+                                           nxtJ / tiling.tilesPerChunk1;
+                        const int segInner = (nxtJ % tiling.tilesPerChunk1) * tiling.tileK1;
+                        L0NZ2NZ(weightL0B[nxtB * l0bSlotStride],
+                                weight1L1[(serial & 1) * tiling.w1SegElems + segInner * alignedCout1],
+                                alignedCout1, tiling.tileK1, alignedCout1, tiling.tileK1);
+                    } else {
+                        L0NZ2NZ(weightL0B[nxtB * l0bSlotStride],
+                                weight1L1[nxtJ * tiling.tileK1 * alignedCout1],
+                                alignedCout1, tiling.tileK1, alignedCout1, tiling.tileK1);
+                    }
+                    SetFlag<HardEvent::MTE1_M>(nxtB ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                     SetFlag<HardEvent::MTE1_M>(nxtSlot ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
+                    if constexpr (W1_RING) {
+                        // 段末钩子：该段末次 L0NZ2NZ 已入队，释放环槽并补装下一段。
+                        if (nxtJ % tiling.tilesPerChunk1 == tiling.tilesPerChunk1 - 1) {
+                            ReleaseW1Segment();
+                        }
+                    }
                 }
 
-                // MMAD 当前块
+                // MMAD 当前块（L0B 用统一槽跨度 b 槽；L0A 用 curSlot）
+                const int curB = (tiling.l0bSlot1Elems != 0) ? curSlot : 0;
                 WaitFlag<HardEvent::MTE1_M>(curSlot ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
-                WaitFlag<HardEvent::MTE1_M>(curSlot ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
+                WaitFlag<HardEvent::MTE1_M>(curB ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                 const bool lastK = (kIdx + 1 == totalK1);
                 const uint8_t unitFlag = lastK ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
                 // P2r 修正：首 K 块带 bias 用 MMAD_BIAS
                 if (kIdx == 0 && tiling.hasBias1 != 0) {
                     MMAD_BIAS(accum, inputL0A.get(curSlot),
-                              weightL0B[curSlot * tiling.l0bSlot1Elems],
+                              weightL0B[curB * l0bSlotStride],
                               biasTable.get(0),
                               posCount, tiling.tileK1, alignedCout1, fixShiftIn1, unitFlag);
                 } else {
                     MMAD(accum, inputL0A.get(curSlot),
-                         weightL0B[curSlot * tiling.l0bSlot1Elems],
+                         weightL0B[curB * l0bSlotStride],
                          posCount, tiling.tileK1, alignedCout1,
                          (kIdx == 0), fixShiftIn1, unitFlag);
                 }
 
                 SetFlag<HardEvent::M_MTE1>(curSlot ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
-                SetFlag<HardEvent::M_MTE1>(curSlot ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
+                SetFlag<HardEvent::M_MTE1>(curB ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
                 l0SlotParity++;
             }
 
@@ -398,8 +533,11 @@ private:
             }
         }
 
-        SetFlag<HardEvent::MTE1_MTE2>(OVL_INPUT_FREE);
+        SetFlag<HardEvent::MTE1_MTE2>(fmSlot ? OVL_INPUT_FREE_B : OVL_INPUT_FREE_A);
         SetFlag<HardEvent::FIX_MTE1>(slot ? OVL_MID_RDY_B : OVL_MID_RDY_A);
+        if constexpr (W1_RING) {
+            w1SegBase += b.conv1TileN * tiling.l0bChunks1;
+        }
     }
 
     // ==== conv2：一个 band 全部 M 块（读 mid[slot]，MMAD + fixpipe → GM） ====
@@ -419,15 +557,25 @@ private:
             LOAD3D_PREPARE<MidT>(load3dCtx2, posStart, tiling.tileK2, posCount);
             LocalTensor<AccT> accum = accumulatorL0C;
 
-            // B5r 修正：块 0 预装
+            // 块 0 预装（段 0 首块）；ring 层等段 0 就绪。
             {
                 const int s0 = l0SlotParity & 1;
+                const int b0 = (tiling.l0bSlot2Elems != 0) ? s0 : 0;
+                const int serial0 = w2SegBase + tileIdx * tiling.l0bChunks2;
+                if constexpr (W2_RING) {
+                    WaitFlag<HardEvent::MTE2_MTE1>((serial0 & 1) ? OVL_W2_RDY_B : OVL_W2_RDY_A);
+                }
                 WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
                 LOAD3D_RUN<MidT>(load3dCtx2, midL0A.get(s0), midL1[slot], 0);
-                WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
-                L0NZ2NZ(weightL0B[s0 * tiling.l0bSlot2Elems],
-                        weight2L1[0], alignedCout2, tiling.tileK2, alignedCout2, tiling.tileK2);
-                SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
+                WaitFlag<HardEvent::M_MTE1>(b0 ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
+                if constexpr (W2_RING) {
+                    L0NZ2NZ(weightL0B[b0 * l0bSlotStride], weight2L1[(serial0 & 1) * tiling.w2SegElems],
+                            alignedCout2, tiling.tileK2, alignedCout2, tiling.tileK2);
+                } else {
+                    L0NZ2NZ(weightL0B[b0 * l0bSlotStride], weight2L1[0],
+                            alignedCout2, tiling.tileK2, alignedCout2, tiling.tileK2);
+                }
+                SetFlag<HardEvent::MTE1_M>(b0 ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                 SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
             }
 
@@ -436,36 +584,62 @@ private:
                 const int curSlot = l0SlotParity & 1;
 
                 if (kIdx + 1 < totalK2) {
+                    const int nxtJ = kIdx + 1;
                     const int nxtSlot = (l0SlotParity + 1) & 1;
+                    const int nxtB = (tiling.l0bSlot2Elems != 0) ? nxtSlot : 0;
+                    if constexpr (W2_RING) {
+                        // 段首块：等该段环槽就绪。
+                        if (nxtJ % tiling.tilesPerChunk2 == 0) {
+                            const int serial = w2SegBase + tileIdx * tiling.l0bChunks2 +
+                                               nxtJ / tiling.tilesPerChunk2;
+                            WaitFlag<HardEvent::MTE2_MTE1>((serial & 1) ? OVL_W2_RDY_B : OVL_W2_RDY_A);
+                        }
+                    }
                     WaitFlag<HardEvent::M_MTE1>(nxtSlot ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
                     LOAD3D_RUN<MidT>(load3dCtx2, midL0A.get(nxtSlot), midL1[slot], kOff + tiling.tileK2);
-                    WaitFlag<HardEvent::M_MTE1>(nxtSlot ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
-                    L0NZ2NZ(weightL0B[nxtSlot * tiling.l0bSlot2Elems],
-                            weight2L1[(kIdx + 1) * tiling.tileK2 * alignedCout2],
-                            alignedCout2, tiling.tileK2, alignedCout2, tiling.tileK2);
-                    SetFlag<HardEvent::MTE1_M>(nxtSlot ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
+                    WaitFlag<HardEvent::M_MTE1>(nxtB ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
+                    if constexpr (W2_RING) {
+                        const int serial = w2SegBase + tileIdx * tiling.l0bChunks2 +
+                                           nxtJ / tiling.tilesPerChunk2;
+                        const int segInner = (nxtJ % tiling.tilesPerChunk2) * tiling.tileK2;
+                        L0NZ2NZ(weightL0B[nxtB * l0bSlotStride],
+                                weight2L1[(serial & 1) * tiling.w2SegElems + segInner * alignedCout2],
+                                alignedCout2, tiling.tileK2, alignedCout2, tiling.tileK2);
+                    } else {
+                        L0NZ2NZ(weightL0B[nxtB * l0bSlotStride],
+                                weight2L1[nxtJ * tiling.tileK2 * alignedCout2],
+                                alignedCout2, tiling.tileK2, alignedCout2, tiling.tileK2);
+                    }
+                    SetFlag<HardEvent::MTE1_M>(nxtB ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                     SetFlag<HardEvent::MTE1_M>(nxtSlot ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
+                    if constexpr (W2_RING) {
+                        // 段末钩子：该段末次 L0NZ2NZ 已入队，释放环槽并补装下一段。
+                        if (nxtJ % tiling.tilesPerChunk2 == tiling.tilesPerChunk2 - 1) {
+                            ReleaseW2Segment();
+                        }
+                    }
                 }
 
+                const int curB = (tiling.l0bSlot2Elems != 0) ? curSlot : 0;
                 WaitFlag<HardEvent::MTE1_M>(curSlot ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
-                WaitFlag<HardEvent::MTE1_M>(curSlot ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
+                WaitFlag<HardEvent::MTE1_M>(curB ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                 const bool lastK = (kIdx + 1 == totalK2);
                 const uint8_t unitFlag = lastK ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
                 // P2r 修正：首 K 块带 bias
                 if (kIdx == 0 && tiling.hasBias2 != 0) {
                     MMAD_BIAS(accum, midL0A.get(curSlot),
-                              weightL0B[curSlot * tiling.l0bSlot2Elems],
+                              weightL0B[curB * l0bSlotStride],
                               biasTable.get(1),
                               posCount, tiling.tileK2, alignedCout2, fixShiftIn2, unitFlag);
                 } else {
                     MMAD(accum, midL0A.get(curSlot),
-                         weightL0B[curSlot * tiling.l0bSlot2Elems],
+                         weightL0B[curB * l0bSlotStride],
                          posCount, tiling.tileK2, alignedCout2,
                          (kIdx == 0), fixShiftIn2, unitFlag);
                 }
 
                 SetFlag<HardEvent::M_MTE1>(curSlot ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
-                SetFlag<HardEvent::M_MTE1>(curSlot ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
+                SetFlag<HardEvent::M_MTE1>(curB ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
                 l0SlotParity++;
             }
 
@@ -487,6 +661,9 @@ private:
         }
 
         SetFlag<HardEvent::MTE1_FIX>(slot ? OVL_MID_FREE_B : OVL_MID_FREE_A);
+        if constexpr (W2_RING) {
+            w2SegBase += b.conv2TileN * tiling.l0bChunks2;
+        }
     }
 };
 

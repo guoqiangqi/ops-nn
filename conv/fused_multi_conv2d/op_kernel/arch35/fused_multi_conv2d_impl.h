@@ -450,12 +450,6 @@ protected:
     template <bool FIRST, bool LAST>
     __aicore__ inline bool BeginBand()
     {
-        // 非共享布局仍需排空；共享布局仅在权重区复用前等候上一 band 的 Cube。
-        if constexpr (!FIRST) {
-            if (!UsesSharedAccumulatorSlots()) {
-                PipeBarrier<PIPE_ALL>();
-            }
-        }
 
         MakeCurrentBand();
         if (currentBand.conv1Tile.n == 0) {
@@ -549,10 +543,9 @@ protected:
     template <bool FIRST>
     __aicore__ inline void PrepareFirstLayer()
     {
-        if (UsesSharedAccumulatorSlots()) {
-            // 两层 L0B 布局可能相互覆盖，需等旧 MMAD 读完权重；不等待尾部 Fixpipe。
-            bandComputeDone.wait();
-        }
+        //
+        // 两层 L0B 布局可能相互覆盖，需等旧 MMAD 读完权重；不等待尾部 Fixpipe。
+        bandComputeDone.wait();
         if constexpr (!SPECIALIZED) {
             SwitchAccumulatorSlots(tiling.l0cStride == 0 ? 1 : 2);
         }
@@ -1619,10 +1612,7 @@ protected:
         if (!UseCoLoadL0b()) {
             inputL0AFree.set();
         }
-
-        if (UsesSharedAccumulatorSlots()) {
-            bandComputeDone.set();
-        }
+        bandComputeDone.set();
 
         AdvanceChunk(tiling.nchunk, tiling.nwseg, batchIndex, rowBandIndex, columnSegmentIndex);
     }
