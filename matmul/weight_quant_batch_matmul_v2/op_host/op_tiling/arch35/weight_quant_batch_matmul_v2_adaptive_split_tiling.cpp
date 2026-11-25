@@ -92,18 +92,17 @@ bool WeightQuantBatchMatmulV2TilingAS::Is920xA16W8Candidate(const gert::TilingCo
         return false;
     }
 
-    const auto weightDtype = weight->GetDataType();
-    const auto antiquantScaleDtype = antiquantScaleDesc->GetDataType();
-    if ((weightDtype != ge::DT_INT8 && weightDtype != ge::DT_FLOAT8_E4M3FN && weightDtype != ge::DT_HIFLOAT8) ||
-        antiquantScaleDtype != context->GetInputDesc(0)->GetDataType()) {
-        return false;
-    }
     const auto* attrs = context->GetAttrs();
     const auto* groupSize = attrs != nullptr && attrs->GetAttrNum() > 2 ? attrs->GetAttrPointer<int64_t>(2) : nullptr;
     if (groupSize != nullptr && *groupSize != 0) {
         return false;
     }
-    return context->GetOutputShape(0)->GetStorageShape().GetShapeSize() > 0;
+
+    const auto weightDtype = weight->GetDataType();
+    const bool isSupportedWeightDtype =
+        weightDtype == ge::DT_INT8 || weightDtype == ge::DT_FLOAT8_E4M3FN || weightDtype == ge::DT_HIFLOAT8;
+    return isSupportedWeightDtype && antiquantScaleDesc->GetDataType() == context->GetInputDesc(0)->GetDataType() &&
+           context->GetOutputShape(0)->GetStorageShape().GetShapeSize() > 0;
 }
 
 bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
