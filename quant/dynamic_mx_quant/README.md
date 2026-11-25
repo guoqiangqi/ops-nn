@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y。在dst_type为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scale_alg的取值来指定计算mxscale的不同算法。
+- 算子功能：在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y。通过scale_alg选择量化尺度算法。当scale_alg=3时，使用FLOAT16/BFLOAT16输入、16元素块进行尾轴NVFP4量化，输出FLOAT4_E2M1和FLOAT8_E4M3FN尺度；详细限制参见[aclnnDynamicMxQuantV3](./docs/aclnnDynamicMxQuantV3.md)。
 
 ## 参数说明
 
@@ -37,7 +37,7 @@
       <td>x</td>
       <td>输入</td>
       <td>待量化数据。</td>
-      <td>FLOAT16、BFLOAT16</td>
+      <td>FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -76,6 +76,20 @@
       <td>ND</td>
     </tr>
     <tr>
+      <td>dst_type_max</td>
+      <td>可选属性</td>
+      <td>量化计算时使用的目标类型上限；NVFP4场景必须为0.0。</td>
+      <td>FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>max_low_bound</td>
+      <td>可选属性</td>
+      <td>scale_alg=1或3时最大绝对值的下界；NVFP4场景必须为有限非负值。</td>
+      <td>FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>输出</td>
       <td>输入x量化后的对应结果</td>
@@ -86,7 +100,7 @@
       <td>mxscale</td>
       <td>输出</td>
       <td>每个分组对应的量化尺度</td>
-      <td>FLOAT8_E8M0</td>
+      <td>FLOAT8_E8M0（scale_alg=0/1/2）；FLOAT8_E4M3FN（scale_alg=3）</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -105,3 +119,4 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_dynamic_mx_quant](./examples/arch35/test_aclnn_dynamic_mx_quant.cpp) | 通过[aclnnDynamicMxQuant](./docs/aclnnDynamicMxQuant.md)接口方式调用DynamicMxQuant算子。 |
+| aclnn V3调用 | [test_aclnn_dynamic_mx_quant_v3](./examples/arch35/test_aclnn_dynamic_mx_quant_v3.cpp) | 通过[aclnnDynamicMxQuantV3](./docs/aclnnDynamicMxQuantV3.md)接口调用，支持scale_alg=3（NVFP4）。 |
