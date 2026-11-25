@@ -3911,8 +3911,7 @@ static TilingTestParam dav9201_cases_params[] = {
      0,
      64,
      16781314UL,
-     // tiling_data golden: backfill from the first UT run (test prints "===== key === data" on success).
-     "",
+     "64 256 256 8192 128 64 256 128 64 128 1024 1 1 1 1 0 0 33686016 0 128 1 8192 0 1 2048 ",
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
@@ -3947,8 +3946,7 @@ static TilingTestParam dav9201_cases_params[] = {
      0,
      64,
      33558530UL,
-     // tiling_data golden: backfill from the first UT run (test prints "===== key === data" on success).
-     "",
+     "64 256 256 8192 128 64 256 128 64 128 1024 1 1 1 1 0 0 33686016 0 128 1 8192 0 1 2048 ",
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
      ge::DT_FLOAT16,
