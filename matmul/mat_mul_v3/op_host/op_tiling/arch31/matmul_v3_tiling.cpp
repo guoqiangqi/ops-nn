@@ -10,11 +10,11 @@
 #include "matmul_v3_tiling.h"
 
 #include <algorithm>
-#include <cstring>
 #include <limits>
 
 #include "../../../op_kernel/mat_mul_v3_tiling_data.h"
 #include "../../../op_kernel/arch31/mat_mul_v3_l1_policy.h"
+#include "securec.h"
 #include "tiling/platform/platform_ascendc.h"
 
 namespace optiling {
@@ -23,6 +23,18 @@ constexpr uint32_t kBlockDim = 1U;
 constexpr size_t kDefaultWorkspaceBytes = 32U;
 constexpr int64_t kDefaultOpImplMode = 1;
 constexpr int64_t kBiasTileColumns = 16;
+constexpr uint64_t kMatrixRank = 2U;
+constexpr size_t kOffsetXAttrIndex = 2U;
+constexpr size_t kBiasInputIndex = 2U;
+constexpr int32_t kSmallBaseTile = 32;
+constexpr int32_t kMediumBaseTile = 64;
+constexpr int32_t kLargeBaseMNTile = 128;
+constexpr int64_t kWideNd2NzRowThreshold = 65535;
+constexpr int64_t kSmallFullLoadK = 256;
+constexpr int64_t kLargeFullLoadK = 512;
+constexpr int32_t kL1BufferCount = 2;
+constexpr int32_t kL0ABBufferCount = 2;
+constexpr size_t kTilingAbiSizeBytes = 280U;
 // The Kirin9030 Matmul API path loses correctness when a single invocation spans
 // N >= 65536. Keep each invocation inside the largest device-verified range;
 // MatMulV3's outer N loop writes the tiles directly into the final output.
@@ -30,13 +42,13 @@ constexpr int64_t kMaxSingleCoreN = 32768;
 
 int32_t BaseMNSize(int64_t extent, int64_t otherExtent)
 {
-    if (extent >= 128 && otherExtent >= 128) {
-        return 128;
+    if (extent >= kLargeBaseMNTile && otherExtent >= kLargeBaseMNTile) {
+        return kLargeBaseMNTile;
     }
-    return extent >= 64 ? 64 : 32;
+    return extent >= kMediumBaseTile ? kMediumBaseTile : kSmallBaseTile;
 }
 
-int32_t BaseKSize(int64_t extent) { return extent >= 64 ? 64 : 32; }
+int32_t BaseKSize(int64_t extent) { return extent >= kMediumBaseTile ? kMediumBaseTile : kSmallBaseTile; }
 
 int32_t Al1StripRows(int64_t m, int64_t n, int64_t k, bool transB, bool hasBias)
 {
@@ -104,8 +116,8 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
     const auto* yDesc = context->GetOutputDesc(0);
     const auto* attrs = context->GetAttrs();
     if (x1Shape == nullptr || x2Shape == nullptr || x1Desc == nullptr || x2Desc == nullptr || yDesc == nullptr ||
-        attrs == nullptr || x1Shape->GetStorageShape().GetDimNum() != 2U ||
-        x2Shape->GetStorageShape().GetDimNum() != 2U || x1Desc->GetDataType() != ge::DT_FLOAT16 ||
+        attrs == nullptr || x1Shape->GetStorageShape().GetDimNum() != kMatrixRank ||
+        x2Shape->GetStorageShape().GetDimNum() != kMatrixRank || x1Desc->GetDataType() != ge::DT_FLOAT16 ||
         x2Desc->GetDataType() != ge::DT_FLOAT16 || yDesc->GetDataType() != ge::DT_FLOAT16 || !IsNd(x1Desc) ||
         !IsNd(x2Desc) || !IsNd(yDesc)) {
         return ge::GRAPH_FAILED;
@@ -113,7 +125,7 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
 
     const bool* transAAttr = attrs->GetAttrPointer<bool>(0);
     const bool* transBAttr = attrs->GetAttrPointer<bool>(1);
-    const int64_t* offsetXAttr = attrs->GetAttrPointer<int64_t>(2);
+    const int64_t* offsetXAttr = attrs->GetAttrPointer<int64_t>(kOffsetXAttrIndex);
     const int64_t* opImplModeAttr = attrs->GetAttrPointer<int64_t>(3);
     const bool transA = transAAttr != nullptr && *transAAttr;
     const bool transB = transBAttr != nullptr && *transBAttr;
@@ -134,8 +146,8 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    const auto* biasShape = context->GetOptionalInputShape(2);
-    const auto* biasDesc = context->GetOptionalInputDesc(2);
+    const auto* biasShape = context->GetOptionalInputShape(kBiasInputIndex);
+    const auto* biasDesc = context->GetOptionalInputDesc(kBiasInputIndex);
     const bool hasBias = biasShape != nullptr && biasDesc != nullptr;
     if (hasBias && (biasDesc->GetDataType() != ge::DT_FLOAT16 || !IsNd(biasDesc) ||
                     biasShape->GetStorageShape().GetDimNum() != 1U || biasShape->GetStorageShape().GetDim(0) != n)) {
@@ -154,29 +166,30 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
     plan.matmulTiling.singleCoreK = static_cast<int32_t>(k);
     plan.matmulTiling.baseM = BaseMNSize(m, n);
     plan.matmulTiling.baseN = BaseMNSize(n, m);
-    if (!hasBias && !transB && n >= 65535) {
+    if (!hasBias && !transB && n >= kWideNd2NzRowThreshold) {
         // The wide-row ND2NZ fallback copies each K row separately. Use the
         // largest B tile that still fits double-buffered 32 KiB L0B, halving
         // those row-copy calls for narrow-M large-N GEMV shapes.
-        plan.matmulTiling.baseN = 128;
+        plan.matmulTiling.baseN = kLargeBaseMNTile;
     }
     plan.matmulTiling.baseK = BaseKSize(k);
-    plan.matmulTiling.depthA1 = 2;
-    plan.matmulTiling.depthB1 = 2;
+    plan.matmulTiling.depthA1 = kL1BufferCount;
+    plan.matmulTiling.depthB1 = kL1BufferCount;
     plan.matmulTiling.stepM = 1;
     plan.matmulTiling.stepN = 1;
     plan.matmulTiling.isBias = hasBias ? 1 : 0;
     plan.matmulTiling.stepKa = 1;
     plan.matmulTiling.stepKb = 1;
-    if (!hasBias && plan.matmulTiling.baseM == 128 && plan.matmulTiling.baseN == 128 && (k == 256 || k == 512)) {
+    if (!hasBias && plan.matmulTiling.baseM == kLargeBaseMNTile && plan.matmulTiling.baseN == kLargeBaseMNTile &&
+        (k == kSmallFullLoadK || k == kLargeFullLoadK)) {
         const int32_t fullKSteps = static_cast<int32_t>(k / plan.matmulTiling.baseK);
         plan.matmulTiling.stepKa = fullKSteps;
         plan.matmulTiling.stepKb = fullKSteps;
-        plan.matmulTiling.depthA1 = 2 * fullKSteps;
-        plan.matmulTiling.depthB1 = 2 * fullKSteps;
+        plan.matmulTiling.depthA1 = kL1BufferCount * fullKSteps;
+        plan.matmulTiling.depthB1 = kL1BufferCount * fullKSteps;
     }
-    plan.matmulTiling.dbL0A = 2;
-    plan.matmulTiling.dbL0B = 2;
+    plan.matmulTiling.dbL0A = kL0ABBufferCount;
+    plan.matmulTiling.dbL0B = kL0ABBufferCount;
     plan.matmulTiling.dbL0C = 1;
     plan.matmulTiling.BatchNum = 1;
 
@@ -202,12 +215,14 @@ ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context)
     plan.matmulRunInfo.transB = transB ? 1U : 0U;
     plan.l2cacheUseInfo.l2CacheFlag = 1U;
 
-    static_assert(sizeof(plan) == 280U, "MatMulV3 Arch31 tiling ABI drift");
+    static_assert(sizeof(plan) == kTilingAbiSizeBytes, "MatMulV3 Arch31 tiling ABI drift");
     auto* raw = context->GetRawTilingData();
     if (raw == nullptr || raw->GetData() == nullptr || raw->GetCapacity() < sizeof(plan)) {
         return ge::GRAPH_FAILED;
     }
-    std::memcpy(raw->GetData(), &plan, sizeof(plan));
+    if (memcpy_s(raw->GetData(), raw->GetCapacity(), &plan, sizeof(plan)) != EOK) {
+        return ge::GRAPH_FAILED;
+    }
     raw->SetDataSize(sizeof(plan));
     size_t* workspace = context->GetWorkspaceSizes(1);
     if (workspace == nullptr) {

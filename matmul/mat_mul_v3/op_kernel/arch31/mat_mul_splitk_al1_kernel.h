@@ -99,8 +99,18 @@ public:
 
 private:
     using A_TYPE_A1 = MatmulType<TPosition::TSCM, CubeFormat::ND, half, false>;
-    static constexpr uint64_t kChunkElements = matmul_v3_arch31::kSplitKUbBytes / sizeof(half) / 2;
+    static constexpr uint64_t kAccumulationBufferCount = 2;
+    static constexpr uint64_t kChunkElements =
+        matmul_v3_arch31::kSplitKUbBytes / sizeof(half) / kAccumulationBufferCount;
     static constexpr uint64_t kRepairChunkElements = 1024;
+    static constexpr uint64_t kReduceWorkOffset = 32;
+    static constexpr uint64_t kSecondRepairFloatChunkOffset = 2 * kRepairChunkElements;
+    static constexpr uint64_t kRepairProductOffset = 3 * kRepairChunkElements;
+    static constexpr uint64_t kRepairReduceOffset = 4 * kRepairChunkElements;
+    static constexpr uint16_t kFp16SignMask = 0x8000U;
+    static constexpr uint16_t kFp16MagnitudeMask = 0x7FFFU;
+    static constexpr uint16_t kFp16MaxFiniteBits = 0x7BFFU;
+    static constexpr float kFp16MaxFiniteValue = 65504.0f;
 
     __aicore__ inline uint64_t CeilAlign(uint64_t value, uint64_t alignment) const
     {
@@ -129,35 +139,53 @@ private:
 
     __aicore__ inline uint16_t FloatToHalfBits(float value) const
     {
+        constexpr uint32_t kSignShiftToFp16 = 16U;
+        constexpr uint32_t kFp32FractionBits = 23U;
+        constexpr uint32_t kFp32ExponentMask = 0xFFU;
+        constexpr uint32_t kFp32FractionMask = 0x7FFFFFU;
+        constexpr uint32_t kFp32ImplicitLeadingBit = 0x800000U;
+        constexpr int32_t kFp32ExponentBias = 127;
+        constexpr int32_t kFp16ExponentBias = 15;
+        constexpr int32_t kFp16MaxNormalExponent = 15;
+        constexpr int32_t kFp16MinNormalExponent = -14;
+        constexpr int32_t kFp16HalfMinSubnormalExponent = -25;
+        constexpr uint32_t kFp16FractionBits = 10U;
+        constexpr uint32_t kFp16InfinityBits = 0x7C00U;
+        constexpr uint32_t kFp16QuietNaNBit = 0x0200U;
+        constexpr uint32_t kFractionBitsDiscarded = kFp32FractionBits - kFp16FractionBits;
+        constexpr uint32_t kNormalRemainderMask = (1U << kFractionBitsDiscarded) - 1U;
+        constexpr uint32_t kNormalRoundingHalfway = 1U << (kFractionBitsDiscarded - 1U);
+
         // The L311 cube FP16 store saturates overflow and flushes subnormals.
         // Encode RNE bits explicitly after FP32 strip accumulation.
         union FloatBits {
             float f;
             uint32_t u;
         } bits{value};
-        const uint16_t sign = static_cast<uint16_t>((bits.u >> 16U) & 0x8000U);
-        const uint32_t exponent = (bits.u >> 23U) & 0xFFU;
-        const uint32_t mantissa = bits.u & 0x7FFFFFU;
-        if (exponent == 0xFFU) {
-            return static_cast<uint16_t>(sign | 0x7C00U | (mantissa == 0U ? 0U : 0x0200U));
+        const uint16_t sign = static_cast<uint16_t>((bits.u >> kSignShiftToFp16) & kFp16SignMask);
+        const uint32_t exponent = (bits.u >> kFp32FractionBits) & kFp32ExponentMask;
+        const uint32_t mantissa = bits.u & kFp32FractionMask;
+        if (exponent == kFp32ExponentMask) {
+            return static_cast<uint16_t>(sign | kFp16InfinityBits | (mantissa == 0U ? 0U : kFp16QuietNaNBit));
         }
-        const int32_t unbiased = static_cast<int32_t>(exponent) - 127;
-        if (unbiased > 15) {
-            return static_cast<uint16_t>(sign | 0x7C00U);
+        const int32_t unbiased = static_cast<int32_t>(exponent) - kFp32ExponentBias;
+        if (unbiased > kFp16MaxNormalExponent) {
+            return static_cast<uint16_t>(sign | kFp16InfinityBits);
         }
-        if (unbiased >= -14) {
-            uint32_t encoded = static_cast<uint32_t>(unbiased + 15) << 10U;
-            encoded |= mantissa >> 13U;
-            const uint32_t remainder = mantissa & 0x1FFFU;
-            if (remainder > 0x1000U || (remainder == 0x1000U && (encoded & 1U) != 0U)) {
+        if (unbiased >= kFp16MinNormalExponent) {
+            uint32_t encoded = static_cast<uint32_t>(unbiased + kFp16ExponentBias) << kFp16FractionBits;
+            encoded |= mantissa >> kFractionBitsDiscarded;
+            const uint32_t remainder = mantissa & kNormalRemainderMask;
+            if (remainder > kNormalRoundingHalfway ||
+                (remainder == kNormalRoundingHalfway && (encoded & 1U) != 0U)) {
                 ++encoded;
             }
-            return static_cast<uint16_t>(sign | (encoded >= 0x7C00U ? 0x7C00U : encoded));
+            return static_cast<uint16_t>(sign | (encoded >= kFp16InfinityBits ? kFp16InfinityBits : encoded));
         }
-        if (unbiased < -25) {
+        if (unbiased < kFp16HalfMinSubnormalExponent) {
             return sign;
         }
-        const uint32_t significand = mantissa | 0x800000U;
+        const uint32_t significand = mantissa | kFp32ImplicitLeadingBit;
         const uint32_t shift = static_cast<uint32_t>(-unbiased - 1);
         uint32_t encoded = significand >> shift;
         const uint32_t remainderMask = (1U << shift) - 1U;
@@ -207,8 +235,8 @@ private:
             }
             for (uint64_t row = 0; row < m; ++row) {
                 const uint64_t outputOffset = row * n + column;
-                const uint16_t magnitude = cBitsGlobal_.GetValue(outputOffset) & 0x7FFFU;
-                if (magnitude != 0U && magnitude != 0x7BFFU) {
+                const uint16_t magnitude = cBitsGlobal_.GetValue(outputOffset) & kFp16MagnitudeMask;
+                if (magnitude != 0U && magnitude != kFp16MaxFiniteBits) {
                     continue;
                 }
                 cBitsGlobal_.SetValue(outputOffset, FloatToHalfBits(RecomputeDot(row, column, k)));
@@ -221,8 +249,8 @@ private:
         LocalTensor<half> values = addBuffer_.Get<half>();
         LocalTensor<float> floatBuffer = addBuffer_.Get<float>();
         LocalTensor<float> magnitudes = floatBuffer[kRepairChunkElements];
-        LocalTensor<float> reduce = floatBuffer[2 * kRepairChunkElements];
-        LocalTensor<float> work = reduce[32];
+        LocalTensor<float> reduce = floatBuffer[kSecondRepairFloatChunkOffset];
+        LocalTensor<float> work = reduce[kReduceWorkOffset];
         for (uint64_t offset = 0; offset < elements; offset += kRepairChunkElements) {
             const uint64_t count = Min(kRepairChunkElements, elements - offset);
             DataCopy(values, cGlobal_[offset], count);
@@ -237,7 +265,7 @@ private:
             }
             ReduceMax<float>(reduce, magnitudes, work, count, false);
             PipeBarrier<PIPE_ALL>();
-            if (reduce.GetValue(0) == 65504.0f) {
+            if (reduce.GetValue(0) == kFp16MaxFiniteValue) {
                 return true;
             }
         }
@@ -249,9 +277,9 @@ private:
         LocalTensor<half> halfBuffer = addBuffer_.Get<half>();
         LocalTensor<half> weightHalf = halfBuffer[kRepairChunkElements];
         LocalTensor<float> floatBuffer = addBuffer_.Get<float>();
-        LocalTensor<float> weightFloat = floatBuffer[2 * kRepairChunkElements];
-        LocalTensor<float> reduce = floatBuffer[4 * kRepairChunkElements];
-        LocalTensor<float> work = reduce[32];
+        LocalTensor<float> weightFloat = floatBuffer[kSecondRepairFloatChunkOffset];
+        LocalTensor<float> reduce = floatBuffer[kRepairReduceOffset];
+        LocalTensor<float> work = reduce[kReduceWorkOffset];
         for (uint64_t offset = 0; offset < k; offset += kRepairChunkElements) {
             const uint64_t count = Min(kRepairChunkElements, k - offset);
             DataCopy(weightHalf, bGlobal_[column * k + offset], count);
@@ -275,10 +303,10 @@ private:
         LocalTensor<half> rhsHalf = halfBuffer[kRepairChunkElements];
         LocalTensor<float> floatBuffer = addBuffer_.Get<float>();
         LocalTensor<float> lhsFloat = floatBuffer[kRepairChunkElements];
-        LocalTensor<float> rhsFloat = floatBuffer[2 * kRepairChunkElements];
-        LocalTensor<float> product = floatBuffer[3 * kRepairChunkElements];
-        LocalTensor<float> reduce = floatBuffer[4 * kRepairChunkElements];
-        LocalTensor<float> work = reduce[32];
+        LocalTensor<float> rhsFloat = floatBuffer[kSecondRepairFloatChunkOffset];
+        LocalTensor<float> product = floatBuffer[kRepairProductOffset];
+        LocalTensor<float> reduce = floatBuffer[kRepairReduceOffset];
+        LocalTensor<float> work = reduce[kReduceWorkOffset];
         float sum = 0.0f;
         for (uint64_t offset = 0; offset < k; offset += kRepairChunkElements) {
             const uint64_t count = Min(kRepairChunkElements, k - offset);
