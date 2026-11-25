@@ -142,6 +142,10 @@ protected:
     uint64_t tailCnt_ = 0;
     uint64_t calRound_ = 0;
     uint64_t usedCoreNum_ = 0;
+    // 索引链乘积缓存(Init 期常量, CalBasicBlockIdx 直读免重算)
+    uint64_t mnCnt_ = 0;
+    uint64_t depthMNCnt_ = 0;
+    uint64_t groupDepthMNCnt_ = 0;
     uint64_t preOffsetB_ = 0;
     uint8_t preEnableFullLoad = 0;
     uint8_t useUbAccumForSplitK_ = 0;
@@ -236,9 +240,14 @@ protected:
             this->dinCoreTail_ = 1;
         }
 
+        // 索引链乘积提升: mnCnt/depthMNCnt/groupDepthMNCnt 原为 CalBasicBlockIdx
+        // 每次调用重算(每块一遍), 全部为 init 期常量, 此处一次算好
+        this->mnCnt_ = this->mCnt_ * this->nCnt_;
+        this->depthMNCnt_ = this->dinCnt_ * this->mnCnt_;
+        this->groupDepthMNCnt_ = static_cast<uint64_t>(tiling->group) * this->depthMNCnt_;
+
         // 记录基本块的位置
-        this->totalCnt_ = static_cast<uint64_t>(tiling->batch) * static_cast<uint64_t>(tiling->group) * this->dinCnt_ *
-                          this->mCnt_ * this->nCnt_;
+        this->totalCnt_ = static_cast<uint64_t>(tiling->batch) * this->groupDepthMNCnt_;
 
         uint64_t blockNum = GetBlockNum();
         if (this->totalCnt_ < blockNum) {
@@ -270,17 +279,14 @@ protected:
     __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx)
     {
         const auto* tiling = this->tiling_;
-        uint64_t mnCnt = this->mCnt_ * this->nCnt_;
-        uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
         if (unlikely(tiling->group > 1)) {
-            uint64_t groupDepthMNCnt = static_cast<uint64_t>(tiling->group) * depthMNCnt;
-            this->batchCoreIdx_ = basicBlockIdx / groupDepthMNCnt;
-            basicBlockIdx -= this->batchCoreIdx_ * groupDepthMNCnt;
-            this->groupCoreIdx_ = basicBlockIdx / depthMNCnt;
-            basicBlockIdx -= this->groupCoreIdx_ * depthMNCnt;
+            this->batchCoreIdx_ = basicBlockIdx / this->groupDepthMNCnt_;
+            basicBlockIdx -= this->batchCoreIdx_ * this->groupDepthMNCnt_;
+            this->groupCoreIdx_ = basicBlockIdx / this->depthMNCnt_;
+            basicBlockIdx -= this->groupCoreIdx_ * this->depthMNCnt_;
         } else {
-            this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
-            basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
+            this->batchCoreIdx_ = basicBlockIdx / this->depthMNCnt_;
+            basicBlockIdx -= this->batchCoreIdx_ * this->depthMNCnt_;
         }
 
         if (this->loopDirect_ == LOOP_MDN) {
@@ -296,8 +302,8 @@ protected:
             this->nCoreIdx_ = basicBlockIdx;
         } else if (this->loopDirect_ == LOOP_DMN) {
             if (this->dinCnt_ > 1) {
-                this->dCoreIdx_ = basicBlockIdx / mnCnt;
-                basicBlockIdx -= this->dCoreIdx_ * mnCnt;
+                this->dCoreIdx_ = basicBlockIdx / this->mnCnt_;
+                basicBlockIdx -= this->dCoreIdx_ * this->mnCnt_;
             } else {
                 this->dCoreIdx_ = 0;
             }
@@ -306,8 +312,8 @@ protected:
             this->nCoreIdx_ = basicBlockIdx;
         } else if (this->loopDirect_ == LOOP_DNM) {
             if (this->dinCnt_ > 1) {
-                this->dCoreIdx_ = basicBlockIdx / mnCnt;
-                basicBlockIdx -= this->dCoreIdx_ * mnCnt;
+                this->dCoreIdx_ = basicBlockIdx / this->mnCnt_;
+                basicBlockIdx -= this->dCoreIdx_ * this->mnCnt_;
             } else {
                 this->dCoreIdx_ = 0;
             }
