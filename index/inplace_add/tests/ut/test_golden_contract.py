@@ -116,3 +116,74 @@ def test_e2e_uses_native_ttk_promote_path():
     assert "e2e" not in _G.__golden__
     assert set(_G.InplaceAddTensorFlowSpec.third_party) == {"torch"}
     assert set(_G.InplaceAddKernelSpec.third_party) == {"torch"}
+
+
+@pytest.mark.parametrize("dtype", [np.int64, np.uint8, np.float16, np.float32])
+def test_e2e_customizes_unique_rows_without_changing_values(dtype):
+    x = np.arange(24, dtype=dtype).reshape(6, 4)
+    v = np.ones((4, 4), dtype=dtype)
+    indices = np.full(4, -1, dtype=np.int32)
+    out_x, out_i, out_v = _G.InplaceAddTensorFlowSpec.customize_inputs(
+        x, indices, v, testcase_name="InplaceAdd_L0_001"
+    )
+    np.testing.assert_array_equal(out_x, x)
+    np.testing.assert_array_equal(out_v, v)
+    assert out_i.dtype == indices.dtype
+    assert out_i.shape == indices.shape
+    assert np.unique(out_i % x.shape[0]).size == indices.size
+    np.testing.assert_array_equal(indices, np.full(4, -1, dtype=np.int32))
+
+
+def test_e2e_input_hook_preserves_invalid_shapes_and_k_greater_than_n():
+    x = np.zeros((2, 3), dtype=np.float32)
+    for indices, v in [
+        (np.array([0], dtype=np.int32), np.ones((1, 4), dtype=np.float32)),
+        (np.array([0, 0, 0], dtype=np.int32), np.ones((3, 3), dtype=np.float32)),
+    ]:
+        outputs = _G.InplaceAddTensorFlowSpec.customize_inputs(x, indices, v)
+        for output, original in zip(outputs, (x, indices, v)):
+            assert output.shape == original.shape
+            np.testing.assert_array_equal(output, original)
+
+
+@pytest.mark.parametrize("dtype_name", ["complex32", "complex64"])
+@pytest.mark.parametrize(
+    "update_values",
+    [
+        [complex(np.inf, 2), complex(3, -np.inf)],
+        [complex(np.inf, np.inf), complex(-np.inf, -np.inf)],
+        [complex(np.nan, 2), complex(3, np.nan)],
+        [1 + 2j, -3 - 4j],
+    ],
+)
+def test_third_party_complex_updates_keep_components_independent(
+    dtype_name, update_values
+):
+    import torch
+
+    dtype = getattr(torch, dtype_name)
+    x = torch.tensor([[1 + 2j, 3 + 4j], [5 + 6j, 7 + 8j]], dtype=dtype)
+    v = torch.tensor([update_values], dtype=dtype)
+    before_x, before_v = x.clone(), v.clone()
+    indices = torch.tensor([-1], dtype=torch.int32)
+    output = _G._InplaceAddTorchCompose()(x, indices, v)[0]
+    expected = torch.view_as_real(before_x).clone()
+    expected[1] += torch.view_as_real(before_v[0])
+    assert output.dtype == dtype
+    torch.testing.assert_close(
+        torch.view_as_real(output), expected, rtol=0, atol=0, equal_nan=True
+    )
+    torch.testing.assert_close(x, before_x, rtol=0, atol=0)
+    torch.testing.assert_close(v, before_v, rtol=0, atol=0, equal_nan=True)
+
+
+def test_third_party_numpy_complex_updates_preserve_inputs():
+    x = np.array([[1 + 2j], [3 + 4j]], dtype=np.complex64)
+    v = np.array([[complex(np.inf, 1)]], dtype=np.complex64)
+    before_x, before_v = x.copy(), v.copy()
+    output = _G._InplaceAddTorchCompose()(x, np.array([-1], np.int32), v)[0]
+    np.testing.assert_array_equal(
+        output, np.array([[1 + 2j], [complex(np.inf, 5)]], dtype=np.complex64)
+    )
+    np.testing.assert_array_equal(x, before_x)
+    np.testing.assert_array_equal(v, before_v)

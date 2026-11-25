@@ -175,7 +175,16 @@ def _inplace_add_third_party_compute(x, indices, v):
     # torch.index_add returns an independent output, so cloning x or v first would
     # add copies that are not part of the competitor implementation.
     updates = updates.reshape((idx.numel(),) + tuple(y.shape[1:]))
-    y = torch.index_add(y, 0, idx.reshape(-1), updates)
+    if y.is_complex():
+        # Native complex index_add can propagate Inf/NaN into the other component.
+        # Real views keep the real and imaginary additions independent.
+        y = torch.view_as_complex(
+            torch.index_add(
+                torch.view_as_real(y), 0, idx.reshape(-1), torch.view_as_real(updates)
+            )
+        )
+    else:
+        y = torch.index_add(y, 0, idx.reshape(-1), updates)
     return _restore_inplace_add_output(y, result_dtype, return_torch)
 
 
@@ -329,6 +338,18 @@ def tensorflow_inplace_add_golden(x, i, v, name=None, **kwargs):
     return [_inplace_add_golden_compute(x_array, indices_array, v_array)]
 
 
+def tensorflow_inplace_add_inputs(x, i, v, name=None, **kwargs):
+    """Apply the shared numerical input contract to TensorFlow E2E cases.
+
+    TF tensors are immutable, so return the customized arrays for TTK to write
+    back into its input storage before constructing the execution tensors.
+    """
+    del name
+    return InplaceAddKernelSpec.customize_inputs(
+        _to_numpy_array(x), _to_numpy_array(i), _to_numpy_array(v), **kwargs
+    )
+
+
 class _InplaceAddTfTorchCompose:
     def __call__(self, x, i, v, **kwargs):
         return _InplaceAddTorchCompose.__call__(self, x, i, v, **kwargs)
@@ -340,6 +361,7 @@ class InplaceAddTensorFlowSpec:
     # Use TTK's native TF CPU fallback: it promotes the saved raw inputs before
     # invoking the API. Its custom E2E plugin path receives unpromoted tensors.
     golden = None
+    customize_inputs = staticmethod(tensorflow_inplace_add_inputs)
     third_party = {"torch": _InplaceAddTfTorchCompose}
     tolerance = _TOL
 

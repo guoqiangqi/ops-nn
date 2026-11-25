@@ -34,6 +34,7 @@ sys.path.insert(
 
 import matmul_golden_util as _util
 import qbmmv3_kernel_golden as _kernel
+import qbmmv3_scalenz_util as _scalenz
 
 
 # ============================================================================
@@ -70,7 +71,12 @@ def _kernel_qbmm(
     temp_kwargs = dict(kwargs)
     if out_dtype:
         temp_kwargs["output_dtypes"] = [out_dtype]
-    if scale_np is not None:
+    # uint8 e8m0 载体：e2e 侧已解码数值并给出 scale_dtype 提示，
+    # 此处优先使用提示，避免按 uint8 载体 dtype 误判量化模式。
+    hint = temp_kwargs.pop("scale_dtype_hint", None)
+    if hint:
+        temp_kwargs["scale_dtype"] = hint
+    elif scale_np is not None:
         temp_kwargs["scale_dtype"] = _util.dtype_to_str(scale_np.dtype)
     if out_shapes:
         temp_kwargs["output_shapes"] = out_shapes
@@ -111,6 +117,24 @@ def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale, **kwargs
         if tensor is None:
             continue
         cleaned = _util.sanitize_e8m0_scale(tensor, testcase_name)
+        if cleaned is not tensor:
+            _util.write_back(tensor, cleaned)
+
+    # 1b. uint8/int8 e8m0 carrier：raw 255 是 NaN，按 scale dtype 提示清洗。
+    # 只处理 scale/pertoken 槽，避免误清 x1/x2 的 fp4 uint8 数据。
+    for tensor, dtype_hint in (
+        (scale, kwargs.get("scale_dtype")),
+        (pertoken_scale, kwargs.get("pertoken_scale_dtype")),
+    ):
+        if tensor is None or dtype_hint is None:
+            continue
+        try:
+            is_e8m0 = int(dtype_hint) == 293
+        except (TypeError, ValueError):
+            is_e8m0 = str(dtype_hint) == "float8_e8m0"
+        if not is_e8m0:
+            continue
+        cleaned = _util.sanitize_e8m0_carrier(tensor, testcase_name)
         if cleaned is not tensor:
             _util.write_back(tensor, cleaned)
 
@@ -287,6 +311,17 @@ class AclnnQuantMatmulWeightNzTestSpec:
             x1, x2, x2Scale, x2Offset, bias, x1Scale
         )
 
+        formats = kwargs.get("tensor_formats", ())
+        is_mx = (
+            x2Scale is not None and _util.dtype_to_str(x2Scale.dtype) == "float8_e8m0"
+        )
+        if is_mx and _scalenz.is_nz(formats, 1):
+            x2_np = _scalenz.aclnn_mx_nz_to_nd(x2)
+        if is_mx and _scalenz.is_nz(formats, 3):
+            x2Scale_np = _scalenz.aclnn_mx_nz_to_nd(x2Scale, scale=True)
+            if transposeX2:
+                x2Scale_np = np.swapaxes(x2Scale_np, -3, -2)
+
         deq_scale, u64_offset = _util.decode_u64_scale(x2Scale_np)
         if u64_offset is not None and x2Offset_np is None:
             x2Offset_np = u64_offset
@@ -328,6 +363,17 @@ class AclnnQuantMatmulWeightNzTestSpec:
     ):
         # 对 x2Scale 和 x1Scale 做 E8M0 清洗 + UINT64 生成
         _customize_inputs_impl(x1, x2, x2Scale, x2Offset, bias, x1Scale, **kwargs)
+        if (
+            x2Scale is not None
+            and _util.dtype_to_str(x2Scale.dtype) == "float8_e8m0"
+            and _scalenz.is_nz(kwargs.get("tensor_formats", ()), 3)
+        ):
+            storage = _scalenz.storage_view(x2Scale)
+            cleaned = _util.sanitize_e8m0_scale(
+                storage, kwargs.get("testcase_name", "unknown")
+            )
+            if cleaned is not storage:
+                _util.write_back(storage, cleaned)
 
 
 __spec__ = {

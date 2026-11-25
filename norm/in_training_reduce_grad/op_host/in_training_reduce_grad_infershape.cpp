@@ -16,7 +16,7 @@
  *
  * pd_x.shape = x.shape（对齐 canndev runtime CopyShapeInput2OutputWithIdx），
  * 推导前按公开约束独立校验（InferShape 与 Tiling 双关口）：
- *   dy/x rank=4（NCHW/NHWC）、x 与 dy 同 shape、无零长维（含 H*W=0 空 Tensor）、
+ *   dy/x rank=4（NCHW/NHWC）、x 与 dy 同 shape、不支持任一维度为 0 的输入（含 H*W=0 空 Tensor）、
  *   通道张量（variance/mean/res_gamma/res_beta/gamma）符合 [N,C,1,1]/[N,1,1,C]、
  *   声明输出 shape 与推导结果一致；未知维（-1）与未知秩（-2）跳过对应比较。
  */
@@ -95,19 +95,6 @@ bool MatchesChannelPattern(const gert::Shape* param, const gert::Shape* dy)
     return false;
 }
 
-bool IsFullyKnown(const gert::Shape* shape)
-{
-    if (shape->GetDimNum() == 0) {
-        return false;
-    }
-    for (size_t i = 0; i < shape->GetDimNum(); ++i) {
-        if (!IsKnownDim(shape->GetDim(i))) {
-            return false;
-        }
-    }
-    return true;
-}
-
 } // namespace
 
 static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* context)
@@ -125,19 +112,30 @@ static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* 
     }
 
     if (dyShape->GetDimNum() != RANK_4D || (!IsUnknownRank(xShape) && xShape->GetDimNum() != RANK_4D)) {
-        OP_LOGE(context->GetNodeName(),
-                "INTrainingReduceGrad only supports 4D (NCHW/NHWC) inputs, dy rank=%zu, x rank=%zu.",
-                dyShape->GetDimNum(), xShape->GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                           "INTrainingReduceGrad"),
+            (dyShape->GetDimNum() != RANK_4D) ? "dy" : "x",
+            std::to_string((dyShape->GetDimNum() != RANK_4D) ? dyShape->GetDimNum() : xShape->GetDimNum()) + "D",
+            "only 4D (NCHW/NHWC) inputs are supported");
         return ge::GRAPH_FAILED;
     }
 
     if (HasZeroDim(dyShape) || (!IsUnknownRank(xShape) && HasZeroDim(xShape))) {
-        OP_LOGE(context->GetNodeName(), "INTrainingReduceGrad does not support empty tensor (dim value 0).");
+        const bool dyHasZero = HasZeroDim(dyShape);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                           "INTrainingReduceGrad"),
+            dyHasZero ? "dy" : "x", Ops::Base::ToString(dyHasZero ? *dyShape : *xShape),
+            "empty tensor (dim value 0) is not supported");
         return ge::GRAPH_FAILED;
     }
 
     if (!IsUnknownRank(xShape) && !KnownDimsEqual(xShape, dyShape)) {
-        OP_LOGE(context->GetNodeName(), "x shape must be the same as dy shape.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                           "INTrainingReduceGrad"),
+            "x", Ops::Base::ToString(*xShape), "shape of x must be the same as dy");
         return ge::GRAPH_FAILED;
     }
 
@@ -150,9 +148,12 @@ static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* 
         }
         if (paramShape->GetDimNum() != RANK_4D || !MatchesChannelPattern(paramShape, dyShape) ||
             HasZeroDim(paramShape)) {
-            OP_LOGE(context->GetNodeName(),
-                    "Input %zu must be a 4D channel tensor of [N,C,1,1] (NCHW) or [N,1,1,C] (NHWC) matching dy.",
-                    PARAM_INDEX_BEGIN + i);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                               "INTrainingReduceGrad"),
+                "channel tensor", Ops::Base::ToString(*paramShape),
+                std::string("input index ") + std::to_string(PARAM_INDEX_BEGIN + i) +
+                    " must be a 4D channel tensor of [N,C,1,1] (NCHW) or [N,1,1,C] (NHWC) matching dy");
             return ge::GRAPH_FAILED;
         }
         // 通道张量互一致性（README 约束五者 shape 必须一致）：逐张量各自匹配
@@ -161,16 +162,27 @@ static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* 
         if (channelRefShape == nullptr) {
             channelRefShape = paramShape;
         } else if (!KnownDimsEqual(paramShape, channelRefShape)) {
-            OP_LOGE(context->GetNodeName(),
-                    "Channel tensors (variance/mean/res_gamma/res_beta/gamma) must share the same shape: input %zu "
-                    "differs from input %zu.",
-                    PARAM_INDEX_BEGIN + i, PARAM_INDEX_BEGIN);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                               "INTrainingReduceGrad"),
+                "channel tensor,variance",
+                Ops::Base::ToString(*paramShape) + "," + Ops::Base::ToString(*channelRefShape),
+                std::string("input index ") + std::to_string(PARAM_INDEX_BEGIN + i) +
+                    " must share the same shape as variance");
             return ge::GRAPH_FAILED;
         }
     }
 
-    if (!IsUnknownRank(xShape) && IsFullyKnown(pdXShape) && !KnownDimsEqual(pdXShape, xShape)) {
-        OP_LOGE(context->GetNodeName(), "Declared pd_x shape must be the same as x shape.");
+    // 声明输出 shape 一致性校验：门控为「rank 已声明」（DimNum>0 且非 [-2]）——
+    // 部分未知但已知维冲突（如 pd_x=(2,-1,8,999) vs x=(2,4,8,34)）拒绝；
+    // 未预置（DimNum==0）或未知秩 [-2] 的声明输出跳过比较（合法透传语义）；
+    // KnownDimsEqual 对未知维（-1）按通配放行。
+    const bool pdRankDeclared = pdXShape->GetDimNum() != 0 && !IsUnknownRank(pdXShape);
+    if (!IsUnknownRank(xShape) && pdRankDeclared && !KnownDimsEqual(pdXShape, xShape)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                           "INTrainingReduceGrad"),
+            "pd_x", Ops::Base::ToString(*pdXShape), "declared shape of pd_x must be the same as x");
         return ge::GRAPH_FAILED;
     }
 

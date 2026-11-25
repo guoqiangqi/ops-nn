@@ -14,7 +14,6 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_log.h"
-#include "opdev/op_log.h"
 #include "log/log.h"
 #include "opdev/op_dfx.h"
 #include "opdev/common_types.h"
@@ -22,6 +21,7 @@
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -58,13 +58,13 @@ static const std::initializer_list<DataType> Y_DTYPE_SUPPORT_LIST = {op::DataTyp
                                                                      op::DataType::DT_INT4};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_X_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &X_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &X_DTYPE_SUPPORT_LIST}};
+    {Ops::Base::DAV_2201, &X_DTYPE_SUPPORT_LIST}, {Ops::Base::DAV_3510, &X_DTYPE_SUPPORT_LIST}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_GROUP_INDEX_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &GROUP_INDEX_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &GROUP_INDEX_DTYPE_SUPPORT_LIST}};
+    {Ops::Base::DAV_2201, &GROUP_INDEX_DTYPE_SUPPORT_LIST}, {Ops::Base::DAV_3510, &GROUP_INDEX_DTYPE_SUPPORT_LIST}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_Y_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &Y_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &Y_DTYPE_SUPPORT_LIST}};
+    {Ops::Base::DAV_2201, &Y_DTYPE_SUPPORT_LIST}, {Ops::Base::DAV_3510, &Y_DTYPE_SUPPORT_LIST}};
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList(
     const std::map<NpuArch, const std::initializer_list<op::DataType>*>& socSupportDtypes)
@@ -162,11 +162,12 @@ static bool CheckDim(const aclTensor* x, const aclTensor* scale, const aclTensor
     //  groupIndex(E)
     //  offset(1)
     if (offsetOptional != nullptr) {
-        OP_CHECK(
-            offsetOptional->GetViewShape().GetShapeSize() == 1,
-            OP_LOGE_FOR_INVALID_SHAPESIZE("aclnnGroupQuant", "offsetOptional",
-                                          std::to_string(offsetOptional->GetViewShape().GetShapeSize()).c_str(), "1"),
-            return false);
+        const auto offsetShape = offsetOptional->GetViewShape();
+        OP_CHECK(offsetShape.GetDimNum() == 0 || (offsetShape.GetDimNum() == 1 && offsetShape.GetDim(0) == 1),
+                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnGroupQuant", "offsetOptional",
+                                                          std::to_string(offsetShape.GetDimNum()).c_str(),
+                                                          "offsetOptional only supports scalar or shape [1]"),
+                 return false);
     }
 
     auto xShape = x->GetViewShape();

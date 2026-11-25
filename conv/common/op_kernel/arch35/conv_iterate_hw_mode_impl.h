@@ -156,6 +156,12 @@ __aicore__ inline void CalcGroupOptParamForHWMode(Intf* self)
                 self->ctx.kAL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) *
                                      self->ctx.convTilingData->kernelHxkernelW % self->ctx.convTilingData->kL0;
                 self->ctx.kAL0Tail = self->ctx.kAL0Tail == 0 ? self->ctx.convTilingData->kL0 : self->ctx.kAL0Tail;
+                // a16w8: re-calculate kL0Tail from the fmap-aligned K total, same
+                // source as ddr2l0LoopK; otherwise the tail L1->L0B load is shorter
+                // than the real remaining K and the Mmad reads residual pingpong
+                // weight at the end of the tail.
+                self->ctx.kL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) *
+                                    self->ctx.convTilingData->kernelHxkernelW % self->ctx.convTilingData->kL0;
                 // update A16W8 loopk iter num
                 self->ctx.ddr2l0LoopK = CeilDiv(
                     AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW,
@@ -236,7 +242,7 @@ __aicore__ inline bool IterateHWL1(Intf* self)
             CalcWoDirectionVar<Intf>(self);
         } else {
             CalcWoDirectionVar<Intf>(self);
-            if constexpr (Intf::iterateMFirstFlag && !Intf::hasNL0IterFlag) {
+            if (self->iterateMFirstRT && !Intf::hasNL0IterFlag) {
                 self->ctx.loadBL0Flag = false;
             }
             return true;
@@ -250,7 +256,7 @@ __aicore__ inline bool IterateHWL1(Intf* self)
             CalcHoDirectionVar<Intf>(self);
         } else {
             CalcHoDirectionVar<Intf>(self);
-            if constexpr (Intf::iterateMFirstFlag && !Intf::hasNL0IterFlag) {
+            if (self->iterateMFirstRT && !Intf::hasNL0IterFlag) {
                 self->ctx.loadBL0Flag = false;
             }
             return true;
@@ -376,10 +382,10 @@ __aicore__ inline bool IterateMFirstHWMode(Intf* self)
         self->ctx.vecId = (self->ctx.groupOptIter % VEC_NUM) * VEC_ID_MAX;
         CalcGroupOptParamForHWMode<Intf>(self);
         if (self->ctx.groupOptIter != self->ctx.singleGroupOpt) {
-            return true;
-        } else if (self->ctx.groupOptIter == self->ctx.singleGroupOpt - 1) {
-            if (self->ctx.updateSingleCoOpt == 0 && self->ctx.updateEnlarge != self->ctx.convTilingData->enlarge) {
-                return false;
+            if (self->ctx.groupOptIter == self->ctx.singleGroupOpt - 1) {
+                if (self->ctx.updateSingleCoOpt == 0 && self->ctx.updateEnlarge != self->ctx.convTilingData->enlarge) {
+                    return false;
+                }
             }
             return true;
         } else {

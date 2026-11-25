@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算。本接口相较于aclnnSwiGlu，新增了部分输入参数：groupIndex、alpha、limit、bias、interleaved，用于支持GPT-OSS模型使用的变体SwiGlu以及MoE模型使用的分组场景。
+- 接口功能：带截断的Swish门控线性单元激活函数，实现x的SwiGLU计算。本接口相较于aclnnSwiGlu，新增了部分输入参数：groupIndex、alpha、limit、bias、interleaved，用于支持GPT-OSS模型使用的变体SwiGLU以及MoE模型使用的分组场景。
 
 - 计算公式：
 
@@ -68,7 +68,7 @@
      $$
      B = x[ : , h : ]
      $$
-  4. 根据输入参数alpha、limit、bias进行变体SwiGlu计算，公式如下：
+  4. 根据输入参数alpha、limit、bias进行变体SwiGLU计算，公式如下：
 
      $$
      A = A.clamp(min=None, max=limit)
@@ -152,7 +152,7 @@ aclnnStatus aclnnClippedSwiglu(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入group_index，表示分组的情况。</td>
-      <td>支持空指针。不为空指针时，维度要求为1维，元素需大于等于0。第i个元素代表第i组需要处理x的batch数量。</td>
+      <td>支持空指针。不为空指针时，维度要求为1维，每个元素必须为大于等于0的整数，所有元素之和必须大于0，且必须小于等于x的shape中dim轴之前所有维度的乘积（即总行数）；当dim=0时，dim轴之前无维度，该乘积视为1，所有元素之和必须大于0且小于等于1。第i个元素代表第i组需要处理x的batch数量。</td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -171,7 +171,7 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>alpha（double）</td>
       <td>输入</td>
-      <td>公式中的输入alpha，表示变体SwiGlu使用的参数。</td>
+      <td>公式中的输入alpha，表示变体SwiGLU使用的参数。</td>
       <td>建议为1.702。</td>
       <td>-</td>
       <td>-</td>
@@ -181,7 +181,7 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>limit（double）</td>
       <td>输入</td>
-      <td>公式中的输入limit，表示变体SwiGlu使用的门限值。</td>
+      <td>公式中的输入limit，表示变体SwiGLU使用的门限值。</td>
       <td>必须大于0，建议为7.0。</td>
       <td>-</td>
       <td>-</td>
@@ -191,7 +191,7 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>bias（double）</td>
       <td>输入</td>
-      <td>公式中的输入bias，表示变体SwiGlu使用的偏差参数。</td>
+      <td>公式中的输入bias，表示变体SwiGLU使用的偏差参数。</td>
       <td>建议为1.0。</td>
       <td>-</td>
       <td>-</td>
@@ -275,11 +275,13 @@ aclnnStatus aclnnClippedSwiglu(
       <td>传入的x、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
       <td>输入或输出的参数维度不在支持的范围内。</td>
     </tr>
     <tr>
@@ -438,7 +440,7 @@ int main()
     std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-    int dim = -1;
+    int64_t dim = -1;
     float alpha = 1.702;
     float limit = 7.0;
     float bias = 1.0;
@@ -448,6 +450,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建groupIndex aclTensor
     ret = CreateAclTensor(groupIndexData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT64, &groupIndex);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);

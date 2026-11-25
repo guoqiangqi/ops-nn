@@ -147,6 +147,8 @@ void Conv2dBaseTiling::TranslateApiTiling(shared_ptr<tuningtiling::Conv2DV2Tunne
     tilingData_.set_offsetx(attrInfo_.offsetx);
     tilingData_.set_hf32Enable(convRepoTiling->hf32Enable);
     tilingData_.set_hf32TransMode(convRepoTiling->hf32TransMode);
+    // disContinuous derives from input view format, available in context: no need to store it in repo bank
+    tilingData_.set_disContinuous(flagInfo_.disContinuousFlag);
     tilingData_.set_roundMode(attrInfo_.roundMode);
     if (convRepoTiling->enlarge > 0) {
         tilingData_.set_enlarge(convRepoTiling->enlarge);
@@ -154,6 +156,7 @@ void Conv2dBaseTiling::TranslateApiTiling(shared_ptr<tuningtiling::Conv2DV2Tunne
         tilingData_.set_enlarge(optGroupInfo_.enlarge);
     }
     tilingData_.set_innerBatch(convRepoTiling->innerBatch);
+    RestoreKhConvTiling(convRepoTiling->khConv);
 }
 
 void Conv2dBaseTiling::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv2DV2TunnerTiling> convRepoTiling)
@@ -242,7 +245,13 @@ void Conv2dBaseTiling::SetUbTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling
                                                        convOpsConstParams_.k0,
                                                        convOpsConstParams_.n0,
                                                        dtypeMap.at(descInfo_.weightDtype)};
-        conv2dApiTiling_.GetWeightUBTiling(params);
+        if (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) {
+            params.orgCo = static_cast<uint64_t>(convRepoTiling->orgCo);
+            params.orgCi = static_cast<uint64_t>(convRepoTiling->orgCi);
+            conv2dApiTiling_.GetWeight5HDTiling(params);
+        } else {
+            conv2dApiTiling_.GetWeightUBTiling(params);
+        }
         tilingData_.set_bUbNStep(params.bUbNStep);
         tilingData_.set_bUbKStep(params.bUbKStep);
     } else {

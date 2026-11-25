@@ -136,8 +136,7 @@ def _compute(dy, x, rstd, mean, scale, gamma, beta):
     return [pd_x, pd_scale, pd_shift, pd_gamma, pd_beta]
 
 
-# 判据：kernel / geir 三方 cross_check L1（NPU 误差 / 竞品误差比值）。
-# aclnn/e2e 当前 TTK 不取用三方，tolerance 仅占位、不影响本地 golden 判定。
+# kernel、geir 和 aclnn 共用 L1 三方精度判据。
 _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
@@ -189,23 +188,81 @@ class AdaLayerNormGradKernelSpec:
     tolerance = _TOL
 
 
-class AdaLayerNormGradAclnnSpec:
-    """aclnn。golden 收【已 H2D 的 torch.Tensor】，直接返 Tensor。
+def _fill_affine(input, weight, bias, grad_weight_dtype, grad_bias_dtype):
+    dtype = next(
+        (t.dtype for t in (weight, bias) if isinstance(t, torch.Tensor)),
+        grad_weight_dtype or grad_bias_dtype or torch.float32,
+    )
+    if weight is None:
+        weight = torch.ones(input.shape[-1:], dtype=dtype, device=input.device)
+    if bias is None:
+        bias = torch.zeros(input.shape[-1:], dtype=dtype, device=input.device)
+    return weight, bias
 
-    参数名取自 op_host/op_api/aclnn_ada_layer_norm_backward.h：
-        gradOut / input / rstd / mean / scale / shift / weightOptional / biasOptional
-    对应 kernel 契约的 dy / x / rstd / mean / scale / gamma / beta。
-    """
 
-    def golden(
+class _AclnnCompose(_Compose):
+    def __call__(
+        self,
         gradOut,
         input,
         rstd,
         mean,
         scale,
-        shift,
         weightOptional=None,
         biasOptional=None,
+        xpu_output_dtypes=None,
+    ):
+        if xpu_output_dtypes is None:
+            if (
+                weightOptional is None
+                and biasOptional is None
+                and input.dtype != torch.float32
+            ):
+                raise ValueError(
+                    "ACLNN optional affine dtype requires TTK xpu_output_dtypes metadata"
+                )
+            output_types = [None] * 5
+        else:
+            output_types = [
+                _TORCH_DTYPE[d] if d is not None else None for d in xpu_output_dtypes
+            ]
+        _, _, _, grad_weight_dtype, grad_bias_dtype = output_types
+        weight, bias = _fill_affine(
+            input, weightOptional, biasOptional, grad_weight_dtype, grad_bias_dtype
+        )
+        outs = super().__call__(gradOut, input, rstd, mean, scale, weight, bias)
+        return [
+            out.to(dtype) if dtype is not None else out
+            for out, dtype in zip(outs, output_types)
+        ]
+
+
+class AdaLayerNormGradAclnnSpec:
+    """aclnn。golden 收【已 H2D 的 torch.Tensor】，直接返 Tensor。
+
+    参数名取自 op_host/op_api/aclnn_ada_layer_norm_backward.h：
+        gradOut / input / normalizedShape / rstd / mean / scale / shift /
+        weightOptional / biasOptional / gradInputOut / gradScaleOut /
+        gradShiftOut / gradWeightOut / gradBiasOut
+    对应 kernel 契约的 dy / x / rstd / mean / scale / gamma / beta。
+    签名须与 header 位置参数逐字对齐，否则会 TypeError（位置参数个数不符）。
+    """
+
+    def golden(
+        gradOut,
+        input,
+        normalizedShape=None,
+        rstd=None,
+        mean=None,
+        scale=None,
+        shift=None,
+        weightOptional=None,
+        biasOptional=None,
+        gradInputOut=None,
+        gradScaleOut=None,
+        gradShiftOut=None,
+        gradWeightOut=None,
+        gradBiasOut=None,
         **kwargs,
     ):
         # 与 aclnn C++ 一致：weight/bias 缺省时填 1/0（CreateContiguousTensorsAndComputeGrad
@@ -213,26 +270,76 @@ class AdaLayerNormGradAclnnSpec:
         # 即 C++ 的 gradWeightOut/gradBiasOut），否则回落入参 dtype。
         # shift 的值不进 kernel（l0op::AdaLayerNormGrad 的 OP_INPUT 仅 7 张量），
         # 仅参与 gradShift 输出的形状/校验，故此处不参与计算。
-        od = kwargs.get("output_dtypes") or []
-        od = [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
-
-        def _fill_dtype(idx):
-            return _TORCH_DTYPE.get(
-                od[idx] if idx < len(od) and od[idx] else None, input.dtype
+        # 调用约定守卫：TTK 须按 C header 顺序喂全部位置参数（实测 14 个）。只喂输入侧
+        # 会让 normalizedShape 错位收到张量，算错且无日志线索，这里显式拦掉。
+        if normalizedShape is not None and not isinstance(
+            normalizedShape, (list, tuple)
+        ):
+            raise TypeError(
+                "[aclnnAdaLayerNormBackward] golden expects positional args in C header order "
+                "(gradOut, input, normalizedShape, rstd, mean, scale, shift, weight*, bias*, "
+                "gradInputOut, gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut); "
+                f"got {type(normalizedShape).__name__} for normalizedShape"
             )
+        for _name, _arg in (
+            ("rstd", rstd),
+            ("mean", mean),
+            ("scale", scale),
+            ("shift", shift),
+        ):
+            if _arg is None:
+                raise TypeError(
+                    f"[aclnnAdaLayerNormBackward] golden requires non-null required input '{_name}'; "
+                    "the caller did not pass arguments in C header order"
+                )
 
-        if weightOptional is None:
-            weightOptional = torch.ones(
-                input.shape[-1:], dtype=_fill_dtype(3), device=input.device
-            )
-        if biasOptional is None:
-            biasOptional = torch.zeros(
-                input.shape[-1:], dtype=_fill_dtype(4), device=input.device
-            )
-        return _compute(gradOut, input, rstd, mean, scale, weightOptional, biasOptional)
+        # 输出 dtype 兜底：aclnn 通路不传 output_dtypes，只传 tensor_dtypes（长度=全部
+        # 张量），输出槽固定为末尾 5 项；序列形态的 dtype 项需先取元素再 str。
+        def _dtype_name(d):
+            if isinstance(d, (list, tuple)):
+                d = d[0] if d else None
+            return str(d) if d else None
 
-    # 【预留】TTK aclnn 通路当前不取用 third_party（仅 kernel/geir 取用）；写在此处不生效也无副作用。
-    third_party = {"torch": _Compose}
+        od = [_dtype_name(d) for d in (kwargs.get("output_dtypes") or [])]
+        if not od:
+            td = list(kwargs.get("tensor_dtypes") or [])
+            if len(td) < 5:
+                # 不足 5 项说明不是全张量 dtype 表，静默取尾会错位，显式报错。
+                raise ValueError(
+                    "[aclnnAdaLayerNormBackward] golden needs the full tensor dtype list "
+                    f"(>=5 entries; outputs are the last 5) but got {len(td)}: {td!r}"
+                )
+            od = [_dtype_name(d) for d in td[-5:]]
+
+        weightOptional, biasOptional = _fill_affine(
+            input,
+            weightOptional,
+            biasOptional,
+            gradWeightOut.dtype if isinstance(gradWeightOut, torch.Tensor) else None,
+            gradBiasOut.dtype if isinstance(gradBiasOut, torch.Tensor) else None,
+        )
+        # 先提升到计算精度再算（Promote 用 fp64，否则 fp32）：直接按 b16 算会在
+        # pd_gamma/pd_beta 的抵消处放大舍入误差而必然 FAIL。
+        operands = [gradOut, input, rstd, mean, scale, weightOptional, biasOptional]
+        compute = _compute_dtype(*operands)
+        outs = _compute(*[t.to(compute) for t in operands])
+        # 出口 cast 回输出张量自身 dtype（对应 C++ GenOutWithMask 的 Cast）：取
+        # mask.dtype 不依赖 tensor_dtypes 的槽位形态，兜底才回落 od。
+        masks = (gradInputOut, gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut)
+        cast_outs = []
+        for i, (out, mask) in enumerate(zip(outs, masks)):
+            if isinstance(mask, torch.Tensor):
+                cast_outs.append(out.to(mask.dtype))
+            elif i < len(od) and od[i] in _TORCH_DTYPE:
+                cast_outs.append(out.to(_TORCH_DTYPE[od[i]]))
+            else:
+                cast_outs.append(out)
+        # 输出张量为 None 时算子不产出，golden 按位返回 None，避免 NO_OUTPUT 误判。
+        # 全部输出均为 None 是合法用例状态（如 L2_exc_dtype_007），不得回填或报错。
+        return [o if m is not None else None for o, m in zip(cast_outs, masks)]
+
+    xpu_output_dtypes = True
+    third_party = {"torch": _AclnnCompose}
     tolerance = _TOL
 
 

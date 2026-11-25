@@ -17,6 +17,7 @@
  * @brief Shrink operator definition, declares inputs, outputs, attributes and operator configuration
  */
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class Shrink : public OpDef {
@@ -36,8 +37,10 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        this->Attr("lambd").Float(0.5f);
-        this->Attr("bias").Float(0.0f);
+        // 可选属性：与 shrink_proto.h 的 .ATTR(lambd, Float, 0.5) 默认值语义一致，
+        // 省略属性时按默认值执行（安装包 op-info 亦须记录为带默认的可选项）。
+        this->Attr("lambd").AttrType(OPTIONAL).Float(0.5f);
+        this->Attr("bias").AttrType(OPTIONAL).Float(0.0f);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
@@ -46,8 +49,8 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "shrink_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+            .ExtendCfgInfo("opFile.value", "shrink");
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
     }
 };
 OP_ADD(Shrink);

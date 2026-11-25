@@ -124,7 +124,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>输入</td>
     <td>表示标签，公式中的y。</td>
     <td>-</td>
-    <td>INT32、INT64</td>
+    <td>INT32<span><sup>2</sup></span>、INT64</td>
     <td>ND</td>
     <td>(N)<br>N与input第零维相等。数值范围为[0, C)，当指定了ignoreIndex时，target的值也可以等于ignoreIndex。</td>
     <td>√</td>
@@ -133,7 +133,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>weightOptional（aclTensor*）</td>
     <td>输入</td>
     <td>表示为每个类别指定的缩放权重，公式中的weight。</td>
-    <td>如果不给定，则不对target加权.</td>
+    <td>如果不给定，则不对target加权。</td>
     <td>FLOAT</td>
     <td>ND</td>
     <td>(C)</td>
@@ -252,6 +252,12 @@ aclnnStatus aclnnCrossEntropyLoss(
     </tbody>
     </table>
 
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    - 上表数据类型列中的角标 <span title="Atlas A3/A2 不支持"><sup>2</sup></span> 代表该系列不支持的数据类型
+    - target不支持INT32
+  <!-- end id7 -->
+
 - **返回值**
 
   返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -282,10 +288,10 @@ aclnnStatus aclnnCrossEntropyLoss(
       <tr>
         <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
         <td rowspan="2">561002</td>
-        <td>传入的input、target、weightOptional的shape不在支持范围内。</td>
+        <td>传入的input、target、weightOptional的shape不在支持范围内，或lossOut/zlossOut的shape与reductionOptional不自洽（reductionOptional为"none"时应与input第0维一致，否则应为[1]）。</td>
       </tr>
       <tr>
-        <td>传入的reductionOptional、labelSmoothing的值不在支持范围内。</td>
+        <td>传入的reductionOptional、labelSmoothing、ignoreIndex的值不在支持范围内。</td>
       </tr>
     </tbody>
     </table>
@@ -336,6 +342,10 @@ aclnnStatus aclnnCrossEntropyLoss(
 
   - target仅支持类标签索引，不支持概率输入。
   - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
+
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：当target为int32类型时，ignoreIndex取值不能大于2147483647，超出时返回参数校验失败。
+  <!-- end id8 -->
 
   - 确定性计算：
     - aclnnCrossEntropyLoss默认确定性实现。
@@ -510,7 +520,7 @@ int main() {
                 LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
                 return ret);
 
-    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改]
+    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
 
     auto size1 = GetShapeSize(lossOutShape);
     auto size2 = GetShapeSize(logProbOutShape);
