@@ -47,8 +47,7 @@ protected:
 static void RunThnnFusedGruCellTiling(const vector<TensorDesc>& inputs, const vector<TensorDesc>& outputs,
                                       const vector<uint32_t>& inputInstances, const vector<uint32_t>& outputInstances,
                                       ge::DataType dataType, ge::graphStatus expectStatus, uint64_t expectTilingKey,
-                                      bool verifyFields = true,
-                                      std::vector<ErrorManager::ErrorItem>* errors = nullptr)
+                                      bool verifyFields = true, std::vector<ErrorManager::ErrorItem>* errors = nullptr)
 {
     (void)dataType;
     // CompileInfo 由 TilingParse 产物口径预填（coreNum / ubSize），ReadPlatform 源①直接采纳

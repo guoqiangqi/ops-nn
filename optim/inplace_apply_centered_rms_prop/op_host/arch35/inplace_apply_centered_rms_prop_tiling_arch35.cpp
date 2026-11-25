@@ -116,7 +116,10 @@ static ge::graphStatus ReadScalarAsFp32(gert::TilingContext* context, int32_t in
         *value = static_cast<float>(Ops::Base::fp16_t(*data));
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(),
-                                  index == 4 ? "lr" : index == 5 ? "rho" : index == 6 ? "momentum" : "epsilon",
+                                  index == 4 ? "lr" :
+                                  index == 5 ? "rho" :
+                                  index == 6 ? "momentum" :
+                                               "epsilon",
                                   Ops::Base::ToString(dtype).c_str(), "FLOAT16, FLOAT");
         return ge::GRAPH_FAILED;
     }
@@ -161,12 +164,12 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     for (size_t i = 0; i < sizeof(tensorInputIndices) / sizeof(tensorInputIndices[0]); i++) {
         auto shape = context->GetInputShape(tensorInputIndices[i]);
         OP_CHECK_NULL_WITH_CONTEXT(context, shape);
-        OP_CHECK_IF(shape->GetStorageShape().GetDimNum() > MAX_TENSOR_RANK,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM(
-                        context->GetNodeName(), tensorInputNames[i],
-                        std::to_string(shape->GetStorageShape().GetDimNum()).c_str(),
-                        (std::string("not greater than ") + std::to_string(MAX_TENSOR_RANK)).c_str()),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            shape->GetStorageShape().GetDimNum() > MAX_TENSOR_RANK,
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), tensorInputNames[i],
+                                         std::to_string(shape->GetStorageShape().GetDimNum()).c_str(),
+                                         (std::string("not greater than ") + std::to_string(MAX_TENSOR_RANK)).c_str()),
+            return ge::GRAPH_FAILED);
         auto storageShape = EnsureNotScalar(shape->GetStorageShape());
         int64_t size = storageShape.GetShapeSize();
         OP_CHECK_IF(size != varSize,
@@ -214,18 +217,18 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto scalarShape = context->GetInputShape(scalarInputIndices[i]);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
         // rank 必须 ≤ 1（标量或仅含一个元素的一维张量）
-        OP_CHECK_IF(scalarShape->GetStorageShape().GetDimNum() > 1,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context->GetNodeName(), scalarInputNames[i],
-                        std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
-                        "rank must be 0 (scalar) or 1 (single-element tensor)"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            scalarShape->GetStorageShape().GetDimNum() > 1,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), scalarInputNames[i],
+                                                     std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
+                                                     "rank must be 0 (scalar) or 1 (single-element tensor)"),
+            return ge::GRAPH_FAILED);
         // 元素数必须为 1
         const int64_t scalarSize = EnsureNotScalar(scalarShape->GetStorageShape()).GetShapeSize();
         OP_CHECK_IF(scalarSize != 1,
-                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                        context->GetNodeName(), scalarInputNames[i], std::to_string(scalarSize).c_str(),
-                        "scalar input must contain exactly 1 element"),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), scalarInputNames[i],
+                                                              std::to_string(scalarSize).c_str(),
+                                                              "scalar input must contain exactly 1 element"),
                     return ge::GRAPH_FAILED);
         // dtype 必须与 var 一致（FP16/FP32）
         auto scalarDesc = context->GetInputDesc(scalarInputIndices[i]);

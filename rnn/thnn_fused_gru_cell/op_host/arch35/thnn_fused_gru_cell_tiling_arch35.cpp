@@ -557,8 +557,7 @@ private:
     ge::graphStatus ValidateChain()
     {
         const char* node = ctx_->GetNodeName();
-        static const char* const inputNames[] = {"input_gates", "hidden_gates", "hx", "input_bias",
-                                                 "hidden_bias"};
+        static const char* const inputNames[] = {"input_gates", "hidden_gates", "hx", "input_bias", "hidden_bias"};
         static const char* const outputNames[] = {"hy", "storage"};
 
         // 0) 空指针：必选输入 desc 非空；可选 bias 空指针 = 缺省，合法
@@ -573,8 +572,7 @@ private:
         const ge::DataType dtype = gatesDesc->GetDataType();
         dtype_ = dtype; // 缓存派发锚点 dtype（paddedHidden 行对齐填充口径）
         if (thnn_fused_gru_cell::SUPPORTED_DTYPES.find(dtype) == thnn_fused_gru_cell::SUPPORTED_DTYPES.end()) {
-            OP_LOGE_FOR_INVALID_DTYPE(node, "input_gates", Ops::Base::ToString(dtype).c_str(),
-                                      "FLOAT, FLOAT16, BF16");
+            OP_LOGE_FOR_INVALID_DTYPE(node, "input_gates", Ops::Base::ToString(dtype).c_str(), "FLOAT, FLOAT16, BF16");
             return ge::GRAPH_FAILED;
         }
         for (size_t idx : {thnn_fused_gru_cell::HIDDEN_GATES_IDX, thnn_fused_gru_cell::HX_IDX}) {
@@ -609,8 +607,8 @@ private:
             const auto* desc = ctx_->GetInputDesc(idx);
             if (thnn_fused_gru_cell::SUPPORTED_FORMATS.find(desc->GetStorageFormat()) ==
                 thnn_fused_gru_cell::SUPPORTED_FORMATS.end()) {
-                OP_LOGE_FOR_INVALID_FORMAT(node, inputNames[idx],
-                                           Ops::Base::ToString(desc->GetStorageFormat()).c_str(), "ND");
+                OP_LOGE_FOR_INVALID_FORMAT(node, inputNames[idx], Ops::Base::ToString(desc->GetStorageFormat()).c_str(),
+                                           "ND");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -622,8 +620,8 @@ private:
             const auto* desc = ctx_->GetOptionalInputDesc(idx);
             if (thnn_fused_gru_cell::SUPPORTED_FORMATS.find(desc->GetStorageFormat()) ==
                 thnn_fused_gru_cell::SUPPORTED_FORMATS.end()) {
-                OP_LOGE_FOR_INVALID_FORMAT(node, inputNames[idx],
-                                           Ops::Base::ToString(desc->GetStorageFormat()).c_str(), "ND");
+                OP_LOGE_FOR_INVALID_FORMAT(node, inputNames[idx], Ops::Base::ToString(desc->GetStorageFormat()).c_str(),
+                                           "ND");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -632,8 +630,8 @@ private:
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
             if (thnn_fused_gru_cell::SUPPORTED_FORMATS.find(desc->GetStorageFormat()) ==
                 thnn_fused_gru_cell::SUPPORTED_FORMATS.end()) {
-                OP_LOGE_FOR_INVALID_FORMAT(node, outputNames[i],
-                                           Ops::Base::ToString(desc->GetStorageFormat()).c_str(), "ND");
+                OP_LOGE_FOR_INVALID_FORMAT(node, outputNames[i], Ops::Base::ToString(desc->GetStorageFormat()).c_str(),
+                                           "ND");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -672,7 +670,8 @@ private:
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 node, "hidden_gates, input_gates",
                 (Arr2String(hiddenGates.data(), static_cast<int64_t>(hiddenGates.size())) + ", " +
-                 Arr2String(gates.data(), static_cast<int64_t>(gates.size()))).c_str(),
+                 Arr2String(gates.data(), static_cast<int64_t>(gates.size())))
+                    .c_str(),
                 "shape of hidden_gates must equal shape of input_gates");
             return ge::GRAPH_FAILED;
         }
@@ -688,7 +687,8 @@ private:
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 node, "input_gates, hx",
                 (Arr2String(gates.data(), static_cast<int64_t>(gates.size())) + ", " +
-                 Arr2String(hx.data(), static_cast<int64_t>(hx.size()))).c_str(),
+                 Arr2String(hx.data(), static_cast<int64_t>(hx.size())))
+                    .c_str(),
                 (std::string("shape[1] of input_gates must equal 3 * hx.shape[1] = ") +
                  std::to_string(thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden))
                     .c_str());
@@ -699,7 +699,8 @@ private:
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 node, "hx, input_gates",
                 (Arr2String(hx.data(), static_cast<int64_t>(hx.size())) + ", " +
-                 Arr2String(gates.data(), static_cast<int64_t>(gates.size()))).c_str(),
+                 Arr2String(gates.data(), static_cast<int64_t>(gates.size())))
+                    .c_str(),
                 (std::string("shape[0] of hx must equal input_gates.shape[0] = ") + std::to_string(batch)).c_str());
             return ge::GRAPH_FAILED;
         }

@@ -189,26 +189,25 @@ static ge::graphStatus CheckFormat(gert::TilingContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
         OP_CHECK_IF(
             inputDesc->GetOriginFormat() != ge::FORMAT_ND || inputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
-            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
-                context->GetNodeName(), InputName(inputIndex),
-                (Ops::Base::ToString(inputDesc->GetOriginFormat()) + "/" +
-                 Ops::Base::ToString(inputDesc->GetFormat().GetStorageFormat()))
-                    .c_str(),
-                "only FORMAT_ND is supported"),
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), InputName(inputIndex),
+                                                   (Ops::Base::ToString(inputDesc->GetOriginFormat()) + "/" +
+                                                    Ops::Base::ToString(inputDesc->GetFormat().GetStorageFormat()))
+                                                       .c_str(),
+                                                   "only FORMAT_ND is supported"),
             return ge::GRAPH_FAILED);
     }
     for (size_t outputIndex = 0; outputIndex < kOutputCount; ++outputIndex) {
         auto outputDesc = context->GetOutputDesc(outputIndex);
         OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
-        OP_CHECK_IF(outputDesc->GetOriginFormat() != ge::FORMAT_ND ||
-                        outputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
-                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
-                        context->GetNodeName(), OutputName(outputIndex),
-                        (Ops::Base::ToString(outputDesc->GetOriginFormat()) + "/" +
-                         Ops::Base::ToString(outputDesc->GetFormat().GetStorageFormat()))
-                            .c_str(),
-                        "only FORMAT_ND is supported"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            outputDesc->GetOriginFormat() != ge::FORMAT_ND ||
+                outputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), OutputName(outputIndex),
+                                                   (Ops::Base::ToString(outputDesc->GetOriginFormat()) + "/" +
+                                                    Ops::Base::ToString(outputDesc->GetFormat().GetStorageFormat()))
+                                                       .c_str(),
+                                                   "only FORMAT_ND is supported"),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -305,8 +304,8 @@ static ge::graphStatus GetShapeAndDataType(gert::TilingContext* context, int64_t
 
     OP_CHECK_IF(CheckShapeC1(context, varShape) != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "CheckShapeC1 failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckScalarsC3(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context, "CheckScalarsC3 failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckScalarsC3(context) != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "CheckScalarsC3 failed"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckDataTypeC2(context) != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context, "CheckDataTypeC2 failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckFormat(context) != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "CheckFormat failed"),
@@ -347,8 +346,7 @@ static ge::graphStatus InitTilingData(gert::TilingContext* context, int64_t tota
     tiling = context->GetTilingData<InplaceApplyAdadeltaTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "set tiling data error"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
     tiling->totalNum = totalNum;
     return ge::GRAPH_SUCCESS;
 }
@@ -364,8 +362,7 @@ static ge::graphStatus InplaceApplyAdadeltaTilingFunc(gert::TilingContext* conte
     int64_t totalNum = 0;
     ge::DataType dataType = ge::DT_FLOAT;
     OP_CHECK_IF(GetShapeAndDataType(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetShapeAndDataType error"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetShapeAndDataType error"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "SetWorkspace error"), return ge::GRAPH_FAILED);

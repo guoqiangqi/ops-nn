@@ -44,8 +44,7 @@ static ge::graphStatus InferDataType4InplaceApplyAdadelta(gert::InferDataTypeCon
         if (context->GetInputDataType(inputIndex) != varType) {
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 context->GetNodeName(), "var, input",
-                (Ops::Base::ToString(varType) + ", " +
-                 Ops::Base::ToString(context->GetInputDataType(inputIndex)))
+                (Ops::Base::ToString(varType) + ", " + Ops::Base::ToString(context->GetInputDataType(inputIndex)))
                     .c_str(),
                 "all inputs must have the same dtype as var");
             return ge::GRAPH_FAILED;

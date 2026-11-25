@@ -88,8 +88,8 @@ static std::string Int128ToString(__int128 value)
         return "0";
     }
     const bool negative = value < 0;
-    unsigned __int128 magnitude = negative ? static_cast<unsigned __int128>(-(value + 1)) + 1U
-                                           : static_cast<unsigned __int128>(value);
+    unsigned __int128 magnitude = negative ? static_cast<unsigned __int128>(-(value + 1)) + 1U :
+                                             static_cast<unsigned __int128>(value);
     std::string digits;
     while (magnitude != 0) {
         digits.push_back(static_cast<char>('0' + static_cast<int>(magnitude % 10)));
@@ -693,21 +693,20 @@ ge::graphStatus MVNV2Tiling::Run()
     auto* inputDesc = context->GetInputDesc(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
-    OP_CHECK_IF(
-        dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
-                                  ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "FLOAT16, FLOAT"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+                                          ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "FLOAT16, FLOAT"),
+                return ge::GRAPH_FAILED);
     auto* outputDesc = context->GetOutputDesc(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
-    OP_CHECK_IF(outputDesc->GetDataType() != dtype,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context->GetNodeName(), "y, x",
-                    (ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()) + ", " +
-                     ge::TypeUtils::DataTypeToSerialString(dtype))
-                        .c_str(),
-                    "output dtype must equal input dtype"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        outputDesc->GetDataType() != dtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "y, x",
+                                               (ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()) +
+                                                ", " + ge::TypeUtils::DataTypeToSerialString(dtype))
+                                                   .c_str(),
+                                               "output dtype must equal input dtype"),
+        return ge::GRAPH_FAILED);
     const auto* outputShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
     const gert::Shape& outputStorageShape = outputShape->GetStorageShape();
@@ -737,15 +736,15 @@ ge::graphStatus MVNV2Tiling::Run()
                 return ge::GRAPH_FAILED);
     ge::Format inputFormat = inputDesc->GetStorageFormat();
     OP_CHECK_IF(inputFormat != ge::FORMAT_ND && inputFormat != ge::FORMAT_NCHW,
-                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
-                    context->GetNodeName(), "x", ge::TypeUtils::FormatToSerialString(inputFormat).c_str(),
-                    "storage format of x must be FORMAT_NCHW or FORMAT_ND"),
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "x",
+                                                       ge::TypeUtils::FormatToSerialString(inputFormat).c_str(),
+                                                       "storage format of x must be FORMAT_NCHW or FORMAT_ND"),
                 return ge::GRAPH_FAILED);
     ge::Format outputFormat = outputDesc->GetStorageFormat();
     OP_CHECK_IF(outputFormat != ge::FORMAT_ND && outputFormat != ge::FORMAT_NCHW,
-                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
-                    context->GetNodeName(), "y", ge::TypeUtils::FormatToSerialString(outputFormat).c_str(),
-                    "storage format of y must be FORMAT_NCHW or FORMAT_ND"),
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "y",
+                                                       ge::TypeUtils::FormatToSerialString(outputFormat).c_str(),
+                                                       "storage format of y must be FORMAT_NCHW or FORMAT_ND"),
                 return ge::GRAPH_FAILED);
 
     double eps = DEFAULT_EPS;
@@ -780,8 +779,7 @@ ge::graphStatus MVNV2Tiling::Run()
         OP_CHECK_IF(axesVec[i] < 0 || axesVec[i] >= rank,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         context->GetNodeName(), "axes", std::to_string(axesVec[i]).c_str(),
-                        (std::string("axes elements must be in [0, ") + std::to_string(rank) +
-                         ") after normalization")
+                        (std::string("axes elements must be in [0, ") + std::to_string(rank) + ") after normalization")
                             .c_str()),
                     return ge::GRAPH_FAILED);
     }
@@ -955,13 +953,12 @@ ge::graphStatus MVNV2Tiling::Run()
         td->usedCoreNum = static_cast<int32_t>(std::min<int64_t>(workItems, coreNum));
     }
 
-    OP_CHECK_IF(
-        !mvn_v2_host::FitsUbBudget(td->preReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize,
-                                   static_cast<int64_t>(ubSize)),
-        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                               "MVNV2: UB plan exceeds capacity, pre=%ld, tmp=%ld, cache=%ld, ubSize=%lu.",
-                               td->preReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize, ubSize),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!mvn_v2_host::FitsUbBudget(td->preReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize,
+                                           static_cast<int64_t>(ubSize)),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                       "MVNV2: UB plan exceeds capacity, pre=%ld, tmp=%ld, cache=%ld, ubSize=%lu.",
+                                       td->preReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize, ubSize),
+                return ge::GRAPH_FAILED);
 
     context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));
 

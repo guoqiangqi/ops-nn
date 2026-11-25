@@ -96,8 +96,9 @@ static ge::graphStatus DoBroadcastTiling(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, outShapePtr);
     const gert::Shape& outShape = outShapePtr->GetStorageShape();
     if (!IsSoftplusGradRankSupported(outShape)) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "backprops", std::to_string(outShape.GetDimNum()).c_str(),
-                                     (std::string("not greater than ") + std::to_string(MAX_SOFTPLUS_GRAD_RANK)).c_str());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            context->GetNodeName(), "backprops", std::to_string(outShape.GetDimNum()).c_str(),
+            (std::string("not greater than ") + std::to_string(MAX_SOFTPLUS_GRAD_RANK)).c_str());
         return ge::GRAPH_FAILED;
     }
     for (uint32_t i = 0; i < context->GetComputeNodeInputNum(); i++) {
@@ -130,10 +131,10 @@ static ge::graphStatus DoBroadcastTiling(gert::TilingContext* context)
     // Only known positive dimensions participate in the int64 capacity check. Dynamic -1/-2 dimensions remain for
     // the shared dynamic-shape path instead of being converted to large unsigned values.
     if (!IsSoftplusGradKnownElementCountSupported(outShape)) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "backprops",
-                                                  (std::string("element count of backprops ") +
-                                                   Ops::Base::ToString(outShape) +
-                                                   " exceeds INT64_MAX (9223372036854775807)"));
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            context->GetNodeName(), "backprops",
+            (std::string("element count of backprops ") + Ops::Base::ToString(outShape) +
+             " exceeds INT64_MAX (9223372036854775807)"));
         return ge::GRAPH_FAILED;
     }
     Ops::Base::BroadcastBaseTiling<typename SoftplusGradDag<T>::OpDag> brcBaseTiling(context);

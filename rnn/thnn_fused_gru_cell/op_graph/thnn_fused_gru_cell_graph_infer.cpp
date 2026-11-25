@@ -55,26 +55,26 @@ static ge::graphStatus InferDataTypeForThnnFusedGruCell(gert::InferDataTypeConte
     // 在位输入必须与锚点同 dtype；可选 bias 为 DT_UNDEFINED 表示缺省（≡ 全零），不要求匹配
     for (const size_t idx : {HIDDEN_GATES_IDX, HX_IDX}) {
         const ge::DataType dtype = context->GetInputDataType(idx);
-        OP_CHECK_IF(dtype != anchorDataType,
-                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                        context->GetNodeName(),
-                        idx == HIDDEN_GATES_IDX ? "input_gates, hidden_gates" : "input_gates, hx",
-                        (Ops::Base::ToString(anchorDataType) + ", " + Ops::Base::ToString(dtype)).c_str(),
-                        "all in-place inputs must have the same dtype as input_gates"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            dtype != anchorDataType,
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                context->GetNodeName(), idx == HIDDEN_GATES_IDX ? "input_gates, hidden_gates" : "input_gates, hx",
+                (Ops::Base::ToString(anchorDataType) + ", " + Ops::Base::ToString(dtype)).c_str(),
+                "all in-place inputs must have the same dtype as input_gates"),
+            return ge::GRAPH_FAILED);
     }
     for (const size_t idx : {INPUT_BIAS_IDX, HIDDEN_BIAS_IDX}) {
         const ge::DataType biasDataType = context->GetInputDataType(idx);
         if (biasDataType == ge::DT_UNDEFINED) {
             continue;
         }
-        OP_CHECK_IF(biasDataType != anchorDataType,
-                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                        context->GetNodeName(),
-                        idx == INPUT_BIAS_IDX ? "input_gates, input_bias" : "input_gates, hidden_bias",
-                        (Ops::Base::ToString(anchorDataType) + ", " + Ops::Base::ToString(biasDataType)).c_str(),
-                        "bias inputs must have the same dtype as input_gates when present"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            biasDataType != anchorDataType,
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                context->GetNodeName(), idx == INPUT_BIAS_IDX ? "input_gates, input_bias" : "input_gates, hidden_bias",
+                (Ops::Base::ToString(anchorDataType) + ", " + Ops::Base::ToString(biasDataType)).c_str(),
+                "bias inputs must have the same dtype as input_gates when present"),
+            return ge::GRAPH_FAILED);
     }
 
     // 全部输出（hy, storage）继承锚点输入 dtype
