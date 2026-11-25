@@ -38,6 +38,11 @@ constexpr int64_t IO_BUF_NUM = 2;       // input + output 队列各 1 块
 constexpr int64_t TMP_BUF_FP32_NUM = 5; // FP16/BF16 路径 5 块 fp32 中间 buffer
 constexpr int64_t FP32_BUF_NUM_DB = 7;  // FP32 路径双缓冲总块数
 constexpr int64_t FP32_BUF_NUM_SB = 5;  // FP32 路径单缓冲总块数
+constexpr int64_t SGN_MASK_NUM = 3;     // sign 通道 uint8 掩码 buffer 数（每元素 1 字节）
+constexpr int64_t SGN_CONST_NUM = 3;    // sign 通道常数张量数（+1/-1/NaN，fp32 宽度）
+// sign 通道 Compare/Select 满趟调用要求 ubFactor 64 元素对齐（fp32 下 64*4B=256B，
+// 正卡 count 模式 256 字节对齐断言；尾块满跑由此保证安全）
+constexpr int64_t UB_FACTOR_ALIGN = 64;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -115,14 +120,16 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, FastGeluV2
     tiling->totalNum = totalIdx;
     tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
 
+    // sign 通道新增 buffer 的每元素字节数（3 个 uint8 掩码 + 3 个 fp32 常数张量）
+    const int64_t sgnBytesPerElement = SGN_MASK_NUM + SGN_CONST_NUM * FP32_BYTE_SIZE;
     int64_t bytesPerElement;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         int64_t ioBufNum = useDoubleBuffer ? IO_BUF_NUM * 2 : IO_BUF_NUM;
-        bytesPerElement = ioBufNum * FP16_BYTE_SIZE + TMP_BUF_FP32_NUM * FP32_BYTE_SIZE;
+        bytesPerElement = ioBufNum * FP16_BYTE_SIZE + TMP_BUF_FP32_NUM * FP32_BYTE_SIZE + sgnBytesPerElement;
     } else {
-        bytesPerElement = (useDoubleBuffer ? FP32_BUF_NUM_DB : FP32_BUF_NUM_SB) * FP32_BYTE_SIZE;
+        bytesPerElement = (useDoubleBuffer ? FP32_BUF_NUM_DB : FP32_BUF_NUM_SB) * FP32_BYTE_SIZE + sgnBytesPerElement;
     }
-    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElement), ubBlockSize);
+    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElement), UB_FACTOR_ALIGN);
 
     OP_CHECK_IF(
         tiling->ubFactor <= 0,
