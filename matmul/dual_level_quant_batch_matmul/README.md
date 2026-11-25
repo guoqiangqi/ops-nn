@@ -148,7 +148,7 @@ BlockEpilogue、BlockScheduler 和独立 QBMM Kernel，并将原 TilingData 映�
 
 外层 M/N 分块、尾窗切分和边缘块处理继续沿用 ASW tiling；计算侧复用 GMM 二级量化已有的
 BlockMmad 与 BlockEpilogue。开发时优先使用同级目录中的 `ops-tensor`，独立构建依赖
-`puxinhui/ops-tensor` 提交 `e0dfeb52c0553bd787d7bad5d063f7262049db4e`。
+`puxinhui/ops-tensor` 提交 `9304f1842e6d65c60fc493c4e0fb0eef58f90433`。
 
 | 调用方式      | 调用样例                 | 说明                                                         |
 |--------------|-------------------------|--------------------------------------------------------------|

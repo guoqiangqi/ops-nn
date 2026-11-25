@@ -23,8 +23,7 @@ namespace DualLevelQuantBatchMatmul::Arch35 {
 template <class AType, class BType, class OutType, class LayoutA, class LayoutB, class LayoutC>
 struct DualLevelQuantBatchMatmulBlaze {
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
-    using Policy = Blaze::Gemm::GroupedMatmulWithScaleMx<
-        0, false, Blaze::Gemm::KernelGroupedMmadWithDualLevelScaleMx>;
+    using Policy = Blaze::Gemm::QbmmDualLevelScaleMx;
     using Mmad = Blaze::Gemm::Block::BlockMmad<Policy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, float, LayoutC>;
     using Epilogue = Blaze::Epilogue::Block::BlockEpilogueDualLevelScale<OutType>;
     using Scheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, 0, LayoutA, LayoutB, AType>;

@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID e0dfeb52c0553bd787d7bad5d063f7262049db4e)
+set(OPTENSOR_TAG_ID 9304f1842e6d65c60fc493c4e0fb0eef58f90433)
 set(OPTENSOR_REPOSITORY "https://gitcode.com/puxinhui/ops-tensor.git")
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
