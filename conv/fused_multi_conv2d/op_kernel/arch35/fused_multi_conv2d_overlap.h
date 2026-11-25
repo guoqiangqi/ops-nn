@@ -415,8 +415,7 @@ private:
     __aicore__ inline void Conv1Band(int taskIdx, BandCtx& b, int slot, int fmSlot)
     {
         WaitFlag<HardEvent::MTE1_FIX>(slot ? OVL_MID_FREE_B : OVL_MID_FREE_A);
-        // W_LANDED 已在 Bootstrap 中 Set+Wait 消费（MTE2 GM2L1 → MTE1 L1_TO_BT 屏障）
-        WaitFlag<HardEvent::MTE2_MTE1>(fmSlot ? OVL_INPUT_RDY_B : OVL_INPUT_RDY_A);
+        // W_LANDED 已在 Bootstrap 中 Set+Wait 消费（MTE2 GM2L1 → MTE1 L1_TO_BT 屏障）。
 
         LOAD3D_BEGIN<FmT>(load3dCtx1, b.xRows, b.wIn, tiling.cin, tiling.kh1, tiling.kw1,
                           b.padL1, b.padR1, b.padT1, b.padB1, tiling.stride1, tiling.stride1, 1, 1);
@@ -437,8 +436,8 @@ private:
                 if constexpr (W1_RING) {
                     WaitFlag<HardEvent::MTE2_MTE1>((serial0 & 1) ? OVL_W1_RDY_B : OVL_W1_RDY_A);
                 }
-                WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
-                LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(s0), inputL1[fmSlot], 0);
+                // 流水优化点1：B 先装——权重整套已落 L1（ring 段由 W1_RDY 等候），
+                // 除首次外不等 MTE2；A 后装，fm 可能仍在 MTE2 途中，装前才等 INPUT_RDY。
                 WaitFlag<HardEvent::M_MTE1>(b0 ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
                 if constexpr (W1_RING) {
                     L0NZ2NZ(weightL0B[b0 * l0bSlotStride], weight1L1[(serial0 & 1) * tiling.w1SegElems],
@@ -448,14 +447,20 @@ private:
                             alignedCout1, tiling.tileK1, alignedCout1, tiling.tileK1);
                 }
                 SetFlag<HardEvent::MTE1_M>(b0 ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
-                SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
-                            if constexpr (W1_RING) {
-                    // P0-1：tilesPerChunk==1 时块 0 即完整段，段末释放须在块 0 预装后立即触发，
+                if constexpr (W1_RING) {
+                    // P0-1：tilesPerChunk==1 时块 0 即完整段，段末释放须紧跟块 0 的 L0NZ2NZ，
                     // 否则游标每 M 块滞后一段（末段永不释放，补装断供）。
                     if (tiling.tilesPerChunk1 == 1) {
                         ReleaseW1Segment();
                     }
                 }
+                if (tileIdx == 0) {
+                    // fm 就绪许可每 band 仅一次（首个 M 块消费；后续 M 块 fm 已在 L1）。
+                    WaitFlag<HardEvent::MTE2_MTE1>(fmSlot ? OVL_INPUT_RDY_B : OVL_INPUT_RDY_A);
+                }
+                WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
+                LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(s0), inputL1[fmSlot], 0);
+                SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
             }
 
             for (int kIdx = 0; kIdx < totalK1; ++kIdx) {
@@ -477,9 +482,6 @@ private:
                             WaitFlag<HardEvent::MTE2_MTE1>((serial & 1) ? OVL_W1_RDY_B : OVL_W1_RDY_A);
                         }
                     }
-                    WaitFlag<HardEvent::M_MTE1>(nxtSlot ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
-                    LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(nxtSlot), inputL1[fmSlot],
-                                    kOff + tiling.tileK1);
                     WaitFlag<HardEvent::M_MTE1>(nxtB ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
                     if constexpr (W1_RING) {
                         const int serial = w1SegBase + tileIdx * tiling.l0bChunks1 +
@@ -494,13 +496,17 @@ private:
                                 alignedCout1, tiling.tileK1, alignedCout1, tiling.tileK1);
                     }
                     SetFlag<HardEvent::MTE1_M>(nxtB ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
-                    SetFlag<HardEvent::MTE1_M>(nxtSlot ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
                     if constexpr (W1_RING) {
                         // 段末钩子：该段末次 L0NZ2NZ 已入队，释放环槽并补装下一段。
                         if (nxtJ % tiling.tilesPerChunk1 == tiling.tilesPerChunk1 - 1) {
                             ReleaseW1Segment();
                         }
                     }
+                    // A 后装（流水优化点1）：fm 已在 L1，无 MTE2 等待。
+                    WaitFlag<HardEvent::M_MTE1>(nxtSlot ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
+                    LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(nxtSlot), inputL1[fmSlot],
+                                    kOff + tiling.tileK1);
+                    SetFlag<HardEvent::MTE1_M>(nxtSlot ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
                 }
 
                 // MMAD 当前块（L0B 用统一槽跨度 b 槽；L0A 用 curSlot）
@@ -550,8 +556,6 @@ private:
     // ==== conv2：一个 band 全部 M 块（读 mid[slot]，MMAD + fixpipe → GM） ====
     __aicore__ inline void Conv2Band(int taskIdx, BandCtx& b, int slot)
     {
-        WaitFlag<HardEvent::FIX_MTE1>(slot ? OVL_MID_RDY_B : OVL_MID_RDY_A);
-
         LOAD3D_BEGIN<MidT>(load3dCtx2, b.midReal, b.wSub, tiling.cout1, tiling.kh2, tiling.kw2,
                            b.padL2, b.padR2, b.padT2, b.padB2, tiling.stride2, tiling.stride2, 1, 1);
 
@@ -572,8 +576,8 @@ private:
                 if constexpr (W2_RING) {
                     WaitFlag<HardEvent::MTE2_MTE1>((serial0 & 1) ? OVL_W2_RDY_B : OVL_W2_RDY_A);
                 }
-                WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
-                LOAD3D_RUN<MidT>(load3dCtx2, midL0A.get(s0), midL1[slot], 0);
+                // 流水优化点1：B 先装——权重在 L1 已就绪（ring 段由 W2_RDY 等候）；
+                // A 后装，mid 由 FIX 管道落 L1，装前才等 MID_RDY。
                 WaitFlag<HardEvent::M_MTE1>(b0 ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
                 if constexpr (W2_RING) {
                     L0NZ2NZ(weightL0B[b0 * l0bSlotStride], weight2L1[(serial0 & 1) * tiling.w2SegElems],
@@ -583,13 +587,19 @@ private:
                             alignedCout2, tiling.tileK2, alignedCout2, tiling.tileK2);
                 }
                 SetFlag<HardEvent::MTE1_M>(b0 ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
-                SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
-                            if constexpr (W2_RING) {
-                    // P0-1：tilesPerChunk==1 时块 0 即完整段，段末释放须在块 0 预装后立即触发。
+                if constexpr (W2_RING) {
+                    // P0-1：tilesPerChunk==1 时块 0 即完整段，段末释放须紧跟块 0 的 L0NZ2NZ。
                     if (tiling.tilesPerChunk2 == 1) {
                         ReleaseW2Segment();
                     }
                 }
+                if (tileIdx == 0) {
+                    // mid 就绪许可每 band 仅一次（首个 M 块消费；后续 M 块 mid 已在 L1）。
+                    WaitFlag<HardEvent::FIX_MTE1>(slot ? OVL_MID_RDY_B : OVL_MID_RDY_A);
+                }
+                WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
+                LOAD3D_RUN<MidT>(load3dCtx2, midL0A.get(s0), midL1[slot], 0);
+                SetFlag<HardEvent::MTE1_M>(s0 ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
             }
 
             for (int kIdx = 0; kIdx < totalK2; ++kIdx) {
@@ -608,8 +618,6 @@ private:
                             WaitFlag<HardEvent::MTE2_MTE1>((serial & 1) ? OVL_W2_RDY_B : OVL_W2_RDY_A);
                         }
                     }
-                    WaitFlag<HardEvent::M_MTE1>(nxtSlot ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
-                    LOAD3D_RUN<MidT>(load3dCtx2, midL0A.get(nxtSlot), midL1[slot], kOff + tiling.tileK2);
                     WaitFlag<HardEvent::M_MTE1>(nxtB ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
                     if constexpr (W2_RING) {
                         const int serial = w2SegBase + tileIdx * tiling.l0bChunks2 +
@@ -624,13 +632,16 @@ private:
                                 alignedCout2, tiling.tileK2, alignedCout2, tiling.tileK2);
                     }
                     SetFlag<HardEvent::MTE1_M>(nxtB ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
-                    SetFlag<HardEvent::MTE1_M>(nxtSlot ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
                     if constexpr (W2_RING) {
                         // 段末钩子：该段末次 L0NZ2NZ 已入队，释放环槽并补装下一段。
                         if (nxtJ % tiling.tilesPerChunk2 == tiling.tilesPerChunk2 - 1) {
                             ReleaseW2Segment();
                         }
                     }
+                    // A 后装（流水优化点1）：mid 已在 L1，无 FIX 等待。
+                    WaitFlag<HardEvent::M_MTE1>(nxtSlot ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
+                    LOAD3D_RUN<MidT>(load3dCtx2, midL0A.get(nxtSlot), midL1[slot], kOff + tiling.tileK2);
+                    SetFlag<HardEvent::MTE1_M>(nxtSlot ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);
                 }
 
                 const int curB = (tiling.l0bSlot2Elems != 0) ? curSlot : 0;

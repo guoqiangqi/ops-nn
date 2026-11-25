@@ -522,6 +522,25 @@ inline void Flatten(const ConvTilingGeometry& geometry, int chunksPerCore, FlatG
     flat.midBufferCount = geometry.midBufferCount;
 }
 
+// 流水优化点2：权重轮换（ring）成本门槛。开启条件：一次权重装入 L1（LoadB→L1）所支持的
+// n 轮（LoadL0→L0B + 矩阵乘累加）总耗时不低于权重载入 L1 本身的耗时，否则不开 ring（纯白搬）。
+// n = 段内 K 分块数（每段装载恰好服务一个 M 块的 tilesPerChunk 轮 L0 装载与累加）。
+inline bool RingLoadWorthwhile(int outputChannels, int segmentK, int tileK, int positions, int weightBytes,
+                               int inputBytes)
+{
+    const int rounds = (tileK > 0) ? segmentK / tileK : 0;
+    if (rounds <= 0) {
+        return false;
+    }
+    const int alignedChannels = Align(outputChannels, MMAD_M0);
+    const long long loadCycles = (long long)alignedChannels * segmentK * weightBytes / MTE2_COST_FACTOR;
+    const int cubeKFactor = (inputBytes == 2) ? 16 : 32;
+    const long long roundCycles =
+        (long long)alignedChannels * tileK * weightBytes / MTE1_COST_FACTOR +
+        (long long)(Align(positions, MMAD_M0) / MMAD_M0) * (alignedChannels / MMAD_M0) * (tileK / cubeKFactor);
+    return rounds * roundCycles >= loadCycles;
+}
+
 // 分配 L1 字节地址；inputs 为通道配置，geometry 为缓冲大小及输出地址，
 // xBytes/midBytes/weightBytes/biasBytes 分别为输入/中间/权重/偏置元素宽度。
 inline void LayOutL1(const ConvTilingInputs& inputs, ConvTilingGeometry& geometry, int xBytes, int midBytes,
@@ -774,6 +793,15 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
     const int w2Ring = 2 * Align(inputs.outputChannels2, MMAD_M0) * geometry.weightSegmentK2;
     const int w1CanStage = (geometry.weightSegmentCount1 > 1) && (w1Ring < w1Full);
     const int w2CanStage = (geometry.weightSegmentCount2 > 1) && (w2Ring < w2Full);
+    // 流水优化点2：ring 开启成本门槛（一次段装载支持的 n 轮 L0+MMAD 耗时 ≥ 段装载耗时）。
+    const auto ringWorthwhile = [&](int layer) -> bool {
+        if (layer == 1) {
+            return RingLoadWorthwhile(inputs.outputChannels1, geometry.weightSegmentK1, geometry.tileK1,
+                                      geometry.tileMMax1, WeightElemBytes(inputs), inputs.inputElementBytes);
+        }
+        return RingLoadWorthwhile(inputs.outputChannels2, geometry.weightSegmentK2, geometry.tileK2,
+                                  geometry.tileMMax2, WeightElemBytes(inputs), MidElemBytes(inputs));
+    };
 
     // 单次布局尝试：设置 geometry 字段并检查 L1 预算。
     // midElems 为单槽元素数（行×列×cout1；双缓冲时按 32B 对齐，保证槽 1 基址对齐）；
@@ -812,7 +840,7 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
             const int count = (layer == 1) ? geometry.weightSegmentCount1 : geometry.weightSegmentCount2;
             const int segK = (layer == 1) ? geometry.weightSegmentK1 : geometry.weightSegmentK2;
             const int cout = (layer == 1) ? inputs.outputChannels1 : inputs.outputChannels2;
-            return count > 1 && 2 * Align(cout, MMAD_M0) * segK < full;
+            return count > 1 && 2 * Align(cout, MMAD_M0) * segK < full && ringWorthwhile(layer);
         };
         for (const auto& t : tries) {
             if ((t.s1 != 0 && !canStageNow(1)) || (t.s2 != 0 && !canStageNow(2))) {
@@ -872,7 +900,8 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
         }
     }
     for (const auto& t : ringDegrade) {
-        if ((t.s1 != 0 && !w1CanStage) || (t.s2 != 0 && !w2CanStage)) {
+        if ((t.s1 != 0 && (!w1CanStage || !ringWorthwhile(1))) ||
+            (t.s2 != 0 && (!w2CanStage || !ringWorthwhile(2)))) {
             continue;
         }
         if (tryLayout(t.s1, t.s2, t.midBufferCount, t.fmBufferCount)) {
