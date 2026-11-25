@@ -44,8 +44,8 @@
 //     API 可用性可能不同），桩单独复刻弱符号探测
 // 白名单说明（对照 opbase 仓 scripts/fusion_config/fusion_pass/config/support_fusion_pass.json，
 // 实际生效以部署环境 OPP 白名单为准）：68 个中 64 个在 3510(ascend950) 名单内、正常生效；
-// 其余 4 个（仅 5102 名单的 Conv2DTransposeWeightTransFusionPass，及名单暂未收录的
-// QuantBatchMatmulV3TransposeLimitFusionPass、WeightQuantBatchMatmulV2TransposeNZFusionPass、FIXPIPEFUSIONPASS）
+// 其余 3 个（仅 5102 名单的 Conv2DTransposeWeightTransFusionPass，及名单暂未收录的
+// QuantBatchMatmulV3TransposeLimitFusionPass、WeightQuantBatchMatmulV2TransposeNZFusionPass）
 // fe 会 force close 跳过，待白名单侧补录后生效，故保留登记
 
 // ===== 编译门槛 9.0 组（22 个）：实现无编译守卫或守卫为 90000000 =====
