@@ -160,13 +160,6 @@ TEST_P(L2ForeachSubScalarInplaceTest, maximum_list_length)
     ExpectWorkspaceStatus(TensorListDesc(256, x), scalar, ACLNN_SUCCESS);
 }
 
-TEST_P(L2ForeachSubScalarInplaceTest, excessive_list_length)
-{
-    auto x = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto scalar = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
-    ExpectWorkspaceStatus(TensorListDesc(257, x), scalar, ACLNN_ERR_INNER_TILING_ERROR);
-}
-
 TEST_P(L2ForeachSubScalarInplaceTest, null_list)
 {
     auto scalar = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
@@ -221,7 +214,7 @@ TEST_P(L2ForeachSubScalarInplaceTest, mixed_dtypes)
     auto x0 = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
     auto x1 = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto scalar = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
-    ExpectWorkspaceStatus(TensorListDesc({x0, x1}), scalar, ACLNN_ERR_INNER_TILING_ERROR);
+    ExpectWorkspaceStatus(TensorListDesc({x0, x1}), scalar, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_P(L2ForeachSubScalarInplaceTest, scalar_dtype_mismatch)
@@ -235,7 +228,7 @@ TEST_P(L2ForeachSubScalarInplaceTest, scalar_count_not_one)
 {
     auto x = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
     auto scalar = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
-    ExpectWorkspaceStatus(TensorListDesc({x}), scalar, ACLNN_ERR_INNER_TILING_ERROR);
+    ExpectWorkspaceStatus(TensorListDesc({x}), scalar, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_P(L2ForeachSubScalarInplaceTest, private_format)
@@ -249,7 +242,7 @@ TEST_P(L2ForeachSubScalarInplaceTest, excessive_rank)
 {
     auto x = TensorDesc(std::vector<int64_t>(9, 1), ACL_FLOAT, ACL_FORMAT_ND);
     auto scalar = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
-    ExpectWorkspaceStatus(TensorListDesc({x}), scalar, ACLNN_ERR_INNER_TILING_ERROR);
+    ExpectWorkspaceStatus(TensorListDesc({x}), scalar, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 该算子仅交付 ascend950/ascend350（regbase）平台，SocVersion 与 NpuArch 的映射见下方 arch 测试

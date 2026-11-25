@@ -32,8 +32,6 @@ using namespace op;
 extern "C" {
 #endif
 
-static constexpr uint64_t MAX_TENSOR_COUNT = 256;
-
 static const std::initializer_list<DataType> TENSOR_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
                                                                           DataType::DT_BF16};
 
@@ -175,23 +173,23 @@ static inline aclnnStatus CheckShape(const aclTensorList* x1, const aclTensorLis
     if (scalarsDim > MAX_SUPPORT_DIMS_NUMS) {
         const std::string reason = ("The rank of scalars must not exceed " + std::to_string(MAX_SUPPORT_DIMS_NUMS) +
                                     ".");
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
         REPORT_PREDEFINED_ERR_MSG("EZ0012",
                                   (std::vector<const char*>{"param_name", "op_name", "incorrect_dim", "reason"}),
                                   (std::vector<const char*>{"scalars", "aclnnForeachAddcdivList",
                                                             (std::to_string(scalarsDim)).c_str(), reason.c_str()}));
-        return ACLNN_ERR_INNER_TILING_ERROR;
+        return ACLNN_ERR_PARAM_INVALID;
     }
     const int64_t scalarsSize = scalars->GetViewShape().GetShapeSize();
     if (static_cast<uint64_t>(scalarsSize) != x1->Size()) {
         const std::string reason = ("The element count of scalars must be equal to the size of x1; scalars=" +
                                     std::to_string(scalarsSize) + ", x1=" + std::to_string(x1->Size()) + ".");
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
         REPORT_PREDEFINED_ERR_MSG("EZ0038",
                                   (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "reason"}),
                                   (std::vector<const char*>{"scalars", "aclnnForeachAddcdivList",
                                                             (std::to_string(scalarsSize)).c_str(), reason.c_str()}));
-        return ACLNN_ERR_INNER_TILING_ERROR;
+        return ACLNN_ERR_PARAM_INVALID;
     }
 
     const aclTensorList* addcdivListInputs[] = {x1, x2, x3, out};
@@ -204,12 +202,12 @@ static inline aclnnStatus CheckShape(const aclTensorList* x1, const aclTensorLis
                 const std::string reason = ("The rank of " + std::string(addcdivListInputNames[listIdx]) + "[" +
                                             std::to_string(i) + "] must not exceed " +
                                             std::to_string(MAX_SUPPORT_DIMS_NUMS) + ".");
-                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
                 REPORT_PREDEFINED_ERR_MSG(
                     "EZ0012", (std::vector<const char*>{"param_name", "op_name", "incorrect_dim", "reason"}),
                     (std::vector<const char*>{addcdivListInputNames[listIdx], "aclnnForeachAddcdivList",
                                               (std::to_string(tensorDim)).c_str(), reason.c_str()}));
-                return ACLNN_ERR_INNER_TILING_ERROR;
+                return ACLNN_ERR_PARAM_INVALID;
             }
         }
     }
@@ -225,12 +223,12 @@ static inline aclnnStatus CheckShape(const aclTensorList* x1, const aclTensorLis
                 const std::string reason = ("The shape of " + std::string(addcdivListInputNames[listIdx]) + "[" +
                                             std::to_string(i) + "] must be the same as that of x1[" +
                                             std::to_string(i) + "].");
-                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
                 REPORT_PREDEFINED_ERR_MSG(
                     "EZ0010", (std::vector<const char*>{"param_names", "op_name", "incorrect_shapes", "reason"}),
                     (std::vector<const char*>{("x1, " + std::string(addcdivListInputNames[listIdx])).c_str(),
                                               "aclnnForeachAddcdivList", incorrect.c_str(), reason.c_str()}));
-                return ACLNN_ERR_INNER_TILING_ERROR;
+                return ACLNN_ERR_PARAM_INVALID;
             }
         }
     }
@@ -271,24 +269,18 @@ static inline aclnnStatus CheckParams(const aclTensorList* x1, const aclTensorLi
     CHECK_RET(CheckTensorListNotNull(x3, "x3"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 单个 Tensor 列表中 Tensor 的数量不超过 256 个
-    if (x1->Size() > MAX_TENSOR_COUNT) {
-        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "The tensor list must contain at most 256 tensors.");
-        return ACLNN_ERR_INNER_TILING_ERROR;
-    }
-
-    // 空 TensorList 无需后续校验
+    // 空 TensorList 无需后续校验；单个列表的 Tensor 数量上限由 tiling 侧校验
     if (x1->Size() == 0) {
         return ACLNN_SUCCESS;
     }
 
-    // 4. 检查输入的数据类型是否在API支持的数据类型范围之内
+    // 3. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto ret = CheckDtypeValid(x1, x2, x3, scalars, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    // 5. 检查shape是否满足约束
+    // 4. 检查shape是否满足约束
     ret = CheckShape(x1, x2, x3, scalars, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    // 6. 检查Format是否满足约束
+    // 5. 检查Format是否满足约束
     ret = CheckFormat(x1, x2, x3, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     return ACLNN_SUCCESS;

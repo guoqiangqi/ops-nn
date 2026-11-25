@@ -136,14 +136,6 @@ TEST_P(L2ForeachAddcdivListTest, maximum_list_length)
                           TensorListDesc(256, x), ACLNN_SUCCESS);
 }
 
-TEST_P(L2ForeachAddcdivListTest, excessive_list_length)
-{
-    auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto scalars = TensorDesc({257}, ACL_FLOAT, ACL_FORMAT_ND);
-    ExpectWorkspaceStatus(TensorListDesc(257, x), TensorListDesc(257, x), TensorListDesc(257, x), scalars,
-                          TensorListDesc(257, x), ACLNN_ERR_INNER_TILING_ERROR);
-}
-
 TEST_P(L2ForeachAddcdivListTest, null_list)
 {
     uint64_t workspaceSize = 0;
@@ -222,7 +214,7 @@ TEST_P(L2ForeachAddcdivListTest, out_shape_mismatch)
     auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
     auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
     ExpectWorkspaceStatus(TensorListDesc({x}), TensorListDesc({x}), TensorListDesc({x}), scalars, TensorListDesc({out}),
-                          ACLNN_ERR_INNER_TILING_ERROR);
+                          ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_P(L2ForeachAddcdivListTest, scalars_count_mismatch)
@@ -230,7 +222,7 @@ TEST_P(L2ForeachAddcdivListTest, scalars_count_mismatch)
     auto x = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto scalars = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
     ExpectWorkspaceStatus(TensorListDesc({x}), TensorListDesc({x}), TensorListDesc({x}), scalars, TensorListDesc({x}),
-                          ACLNN_ERR_INNER_TILING_ERROR);
+                          ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_P(L2ForeachAddcdivListTest, list_size_mismatch)
@@ -254,7 +246,7 @@ TEST_P(L2ForeachAddcdivListTest, excessive_rank)
     auto x = TensorDesc(std::vector<int64_t>(9, 1), ACL_FLOAT, ACL_FORMAT_ND);
     auto scalars = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
     ExpectWorkspaceStatus(TensorListDesc({x}), TensorListDesc({x}), TensorListDesc({x}), scalars, TensorListDesc({x}),
-                          ACLNN_ERR_INNER_TILING_ERROR);
+                          ACLNN_ERR_PARAM_INVALID);
 }
 
 INSTANTIATE_TEST_SUITE_P(A2A3And950, L2ForeachAddcdivListTest,

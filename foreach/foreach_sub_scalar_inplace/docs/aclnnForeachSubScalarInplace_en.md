@@ -151,16 +151,14 @@ aclnnStatus aclnnForeachSubScalarInplace(
       <td>xRef or scalar is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>The data type of xRef or scalar is not within the supported range.</td>
     </tr>
     <tr>
       <td>xRef contains a null Tensor.</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
       <td>Tensors in xRef have inconsistent data types.</td>
     </tr>
     <tr>

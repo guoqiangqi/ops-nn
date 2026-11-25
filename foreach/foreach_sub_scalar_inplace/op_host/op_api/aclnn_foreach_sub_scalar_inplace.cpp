@@ -28,7 +28,6 @@
 
 using namespace op;
 
-static constexpr uint64_t MAX_TENSOR_COUNT = 256;
 static const std::initializer_list<DataType> TENSOR_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
                                                                           DataType::DT_INT32, DataType::DT_BF16};
 static const std::initializer_list<DataType> EMPTY_LIST = {};
@@ -104,10 +103,6 @@ static aclnnStatus CheckParams(const aclTensorList* xRef, const aclTensor* scala
                                   (std::vector<const char*>{"ForeachSubScalarInplace", "AiCore", reason.c_str()}));
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (xRef->Size() > MAX_TENSOR_COUNT) {
-        OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "The tensor list xRef must contain at most 256 tensors.");
-        return ACLNN_ERR_INNER_TILING_ERROR;
-    }
     if (xRef->Size() == 0) {
         return ACLNN_SUCCESS;
     }
@@ -117,23 +112,23 @@ static aclnnStatus CheckParams(const aclTensorList* xRef, const aclTensor* scala
     if (scalarDim > MAX_SUPPORT_DIMS_NUMS) {
         const std::string reason = ("The rank of scalar must not exceed " + std::to_string(MAX_SUPPORT_DIMS_NUMS) +
                                     ".");
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
         REPORT_PREDEFINED_ERR_MSG("EZ0012",
                                   (std::vector<const char*>{"param_name", "op_name", "incorrect_dim", "reason"}),
                                   (std::vector<const char*>{"scalar", "aclnnForeachSubScalarInplace",
                                                             (std::to_string(scalarDim)).c_str(), reason.c_str()}));
-        return ACLNN_ERR_INNER_TILING_ERROR;
+        return ACLNN_ERR_PARAM_INVALID;
     }
     const int64_t scalarSize = scalar->GetViewShape().GetShapeSize();
     if (scalarSize != 1) {
         const std::string reason = ("The element count of scalar must be 1, but got " + std::to_string(scalarSize) +
                                     ".");
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
         REPORT_PREDEFINED_ERR_MSG("EZ0014",
                                   (std::vector<const char*>{"param_name", "op_name", "incorrect_size", "correct_size"}),
                                   (std::vector<const char*>{"scalar", "aclnnForeachSubScalarInplace",
                                                             (std::to_string(scalarSize)).c_str(), "1"}));
-        return ACLNN_ERR_INNER_TILING_ERROR;
+        return ACLNN_ERR_PARAM_INVALID;
     }
     if (IsPrivateFormat(scalar->GetStorageFormat())) {
         const std::string reason = "Private formats are not supported for scalar.";
@@ -177,23 +172,23 @@ static aclnnStatus CheckParams(const aclTensorList* xRef, const aclTensor* scala
         if (tensorDtype != subScalarInplaceDtype) {
             const std::string reason = ("The dtypes of all tensors in xRef must be the same, but xRef[" +
                                         std::to_string(i) + "] is inconsistent with xRef[0].");
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
             REPORT_PREDEFINED_ERR_MSG(
                 "EZ0021", (std::vector<const char*>{"param_names", "op_name", "incorrect_dtypes", "reason"}),
                 (std::vector<const char*>{"xRef", "aclnnForeachSubScalarInplace", op::ToString(tensorDtype).GetString(),
                                           reason.c_str()}));
-            return ACLNN_ERR_INNER_TILING_ERROR;
+            return ACLNN_ERR_PARAM_INVALID;
         }
         const auto tensorDim = tensor->GetViewShape().GetDimNum();
         if (tensorDim > MAX_SUPPORT_DIMS_NUMS) {
             const std::string reason = ("The rank of xRef[" + std::to_string(i) + "] must not exceed " +
                                         std::to_string(MAX_SUPPORT_DIMS_NUMS) + ".");
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_TILING_ERROR, "%s", reason.c_str());
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
             REPORT_PREDEFINED_ERR_MSG("EZ0012",
                                       (std::vector<const char*>{"param_name", "op_name", "incorrect_dim", "reason"}),
                                       (std::vector<const char*>{"xRef", "aclnnForeachSubScalarInplace",
                                                                 (std::to_string(tensorDim)).c_str(), reason.c_str()}));
-            return ACLNN_ERR_INNER_TILING_ERROR;
+            return ACLNN_ERR_PARAM_INVALID;
         }
         if (IsPrivateFormat(tensor->GetStorageFormat())) {
             const std::string reason = "Private formats are not supported for xRef.";

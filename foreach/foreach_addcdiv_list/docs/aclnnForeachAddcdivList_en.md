@@ -130,7 +130,7 @@ aclnnStatus aclnnForeachAddcdivList(
       <td>out (aclTensorList*)</td>
       <td>Output</td>
       <td>Indicates the output tensor list of the mixed operation. Corresponds to `y` in the corresponding formula.</td>
-      <td><ul><li>Supports empty tensors.</li><li>The data types of all tensors in this parameter must be consistent.</li><li>The data type and data format must be consistent with input parameter `x1`, and the shape size must be greater than or equal to that of input parameter `x1`.</li></ul></td>
+      <td><ul><li>Supports empty tensors.</li><li>The data types of all tensors in this parameter must be consistent.</li><li>The data type and data format must be consistent with input parameter `x1`, the shape must be the same as that of input parameter `x1`, and the tensorList length (number of tensors) of out must be the same as that of x1. For details, see <a href="#constraints">Constraints</a>.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -184,8 +184,8 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>The passed-in x1, x2, x3, scalars, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="9">161002</td>
       <td>The data type of x1, x2, x3, scalars, or out is not within the supported range.</td>
     </tr>
     <tr>
@@ -195,8 +195,6 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>There is a null pointer Tensor in x1, x2, x3, or out.</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="5">561002</td>
       <td>The shape of x1, x2, x3, or out does not meet the constraints.</td>
     </tr>
     <tr>
@@ -211,7 +209,14 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     <tr>
       <td>The dimensions of scalars exceed 8.</td>
     </tr>
+    <tr>
+      <td>The number of tensors in out is inconsistent with that in x1.</td>
+    </tr>
   </tbody></table>
+
+  > NOTE:
+  >
+  > For all products, the tensorList length (number of tensors) of x1, x2, x3, and out must be the same. If they are inconsistent, the returned code and error code are 'ACLNN_ERR_PARAM_INVALID and 161002'.
 
 ## aclnnForeachAddcdivList
 
@@ -260,6 +265,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 - Deterministic computation:
   - aclnnForeachAddcdivList defaults to a deterministic implementation.
+- For all products, the tensorList length (number of tensors) of x1, x2, x3, and out must be the same. If they are inconsistent, the API returns `ACLNN_ERR_PARAM_INVALID` (161002).
 
 ## Example
 
