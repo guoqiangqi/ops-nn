@@ -1212,15 +1212,29 @@ static bool CheckValForWeightFp4(const aclTensor* weight, const aclTensor* antiq
     return true;
 }
 
-static bool CheckValForWeightFp8Hif8(const aclTensor* weight, const aclTensor* antiquantScale, int antiquantGroupSize)
+static bool CheckValForWeightFp8Hif8(const aclTensor* weight, const aclTensor* antiquantScale,
+                                     const aclTensor* antiquantOffsetOptional, int antiquantGroupSize)
 {
-    auto weightDtype = weight->GetDataType();
-    if ((weightDtype != DataType::DT_FLOAT8_E4M3FN && weightDtype != DataType::DT_HIFLOAT8) || IsDav92Platform()) {
+    const auto weightDtype = weight->GetDataType();
+    if (weightDtype != DataType::DT_FLOAT8_E4M3FN && weightDtype != DataType::DT_HIFLOAT8) {
         return true;
     }
 
+    const auto antiquantScaleDtype = antiquantScale->GetDataType();
+    if (IsDav92Platform()) {
+        if (weight->GetStorageFormat() != Format::FORMAT_ND || antiquantGroupSize != 0 ||
+            (antiquantScaleDtype != DataType::DT_FLOAT16 && antiquantScaleDtype != DataType::DT_BF16)) {
+            return true;
+        }
+        OP_CHECK(antiquantOffsetOptional == nullptr,
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantOffsetOptional", "not null",
+                                                       "E4M3FN and HIFLOAT8 ND weights with FP16 or BF16 per-channel "
+                                                       "antiquantScale do not support antiquantOffset"),
+                 return false);
+    }
+
     // MX not supported
-    if (antiquantScale->GetDataType() == DataType::DT_FLOAT8_E8M0) {
+    if (antiquantScaleDtype == DataType::DT_FLOAT8_E8M0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantScale", "DT_FLOAT8_E8M0",
                                               "When the dtype of weight is FP8_E4M3FN or HIFLOAT8, "
                                               "only perchannel quantization is supported, MX mode is not supported");
@@ -1248,12 +1262,12 @@ static bool CheckValForWeightFp8Hif8(const aclTensor* weight, const aclTensor* a
 }
 
 static bool AdvancedParamsCheck(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
-                                int antiquantGroupSize, bool transposeWeight)
+                                const aclTensor* antiquantOffsetOptional, int antiquantGroupSize, bool transposeWeight)
 {
     return CheckValForWeightInt4Nz(x, weight, transposeWeight, antiquantGroupSize, antiquantScale) &&
            CheckValForWeightInt8Nz(x, weight, antiquantGroupSize, antiquantScale) &&
            CheckValForWeightFp4(weight, antiquantScale, antiquantGroupSize) &&
-           CheckValForWeightFp8Hif8(weight, antiquantScale, antiquantGroupSize) &&
+           CheckValForWeightFp8Hif8(weight, antiquantScale, antiquantOffsetOptional, antiquantGroupSize) &&
            CheckValForA16Hif4Nz9201(weight, transposeWeight, antiquantGroupSize, antiquantScale) &&
            CheckAntiquantTypeFor9201(weight, antiquantScale, antiquantGroupSize);
 }
@@ -2209,7 +2223,8 @@ static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleTensor optiona
         tensorWeight, antiquantScale, tensorQuantScaleOptional, quantOffsetOptional, transposeWeight);
     CHECK_RET(advanceCheckRes, ACLNN_ERR_PARAM_INVALID);
 
-    advanceCheckRes = AdvancedParamsCheck(x, tensorWeight, antiquantScale, antiquantGroupSize, transposeWeight) &&
+    advanceCheckRes = AdvancedParamsCheck(x, tensorWeight, antiquantScale, antiquantOffsetOptional, antiquantGroupSize,
+                                          transposeWeight) &&
                       CheckValForWeightB4Nz9201(tensorWeight, antiquantScale, antiquantOffsetOptional,
                                                 antiquantGroupSize) &&
                       CheckValForWeightB89201(x, tensorWeight, antiquantGroupSize, antiquantScale,

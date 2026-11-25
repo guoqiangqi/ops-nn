@@ -3388,8 +3388,11 @@ TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, InvalidInputsMatchDav3510)
         param.y = {17, 65};
         param.expectRet = ACLNN_ERR_PARAM_INVALID;
         for (auto weightType : {ACL_FLOAT8_E4M3FN, ACL_HIFLOAT8}) {
+            SCOPED_TRACE(weightType);
             param.weightType = weightType;
-            if (arch == Ops::Base::DAV_3510) {
+            for (bool transB : {false, true}) {
+                SCOPED_TRACE(transB);
+                param.ctgsWeight = transB ? TRANSPOSE_LAST_TWO_DIMS : CONTIGUOUS;
                 param.antiquantScale = {1};
                 TestOneParamCase(param);
                 param.antiquantScale = {65};
@@ -3399,6 +3402,7 @@ TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, InvalidInputsMatchDav3510)
                 param.isAntiquantOffsetoptionalNotNull = false;
             }
         }
+        param.ctgsWeight = CONTIGUOUS;
         param.antiquantScale = {65};
         param.isQuantScaleOptionalNotNull = true;
         TestOneParamCase(param);
@@ -3453,6 +3457,8 @@ TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, Int8Fp32BiasAndN1F8)
         param.weight = {97, 1};
         param.y = {17, 1};
         param.antiquantScale = {1};
+        TestOneParamCase(param);
+        param.weightType = ACL_HIFLOAT8;
         TestOneParamCase(param);
     }
 }
