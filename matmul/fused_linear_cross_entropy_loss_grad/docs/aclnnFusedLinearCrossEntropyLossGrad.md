@@ -401,29 +401,26 @@ $$
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-本示例为精简版，重点展示 aclnn 两段式调用核心流程（GetWorkspaceSize → 申请 workspace → 执行 → Sync）与两种模式的输入构造差异。完整可编译工程（含词汇表并行语义的随机数据构造、CPU FP64 golden 精度自校验与双模式对比执行）见算子仓 `examples/test_aclnn_fused_linear_cross_entropy_loss_grad.cpp`，该示例已在 Ascend 950PR 上 NPU 实测通过（高性能/省显存两种模式 inputGradOut、weightGradOut 共 4 项输出精度校验 ratio=1.0）。
-
-**两种模式的输入构造说明**：
-
-- 高性能模式：`softmaxOptional` 传入有效的 softmax 中间结果（shape [BT,V]，上游 `aclnnFusedCrossEntropyLossWithMaxSum` 的输出），`logitsMaxOptional`/`sumExpLogitsOptional` 传 `nullptr`（传入非 nullptr 时被忽略，不报错）。
-- 省显存模式：`softmaxOptional` 传 `nullptr`，`logitsMaxOptional`/`sumExpLogitsOptional` 传入全局 all-reduce 结果（shape [BT]，上游 `aclnnFusedLinearOnlineMaxSum` 的输出），算子内部重算 `input·weight^T` 重建 softmax，省去 [BT,V] 中间量的显存。
-- 两种模式在相同数学输入下输出等价。另注意 `targetMask` 为 UINT8 位图（LSB-first，shape 长度为 (BT+7)/8，bit=1 表示目标词越出本卡词汇表分片）。
-
 ```c++
-#include <cstdint>
-#include <cstdio>
+#include <iostream>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_fused_linear_cross_entropy_loss_grad.h"
 
 #define CHECK_RET(cond, return_expr) \
-    do {                              \
-        if (!(cond)) {                \
-            return_expr;              \
-        }                             \
+    do                               \
+    {                                \
+        if (!(cond))                 \
+        {                            \
+            return_expr;             \
+        }                            \
     } while (0)
 
-#define LOG_PRINT(message, ...) printf(message, ##__VA_ARGS__)
+#define LOG_PRINT(message, ...)         \
+    do                                  \
+    {                                   \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
 
 int64_t GetShapeSize(const std::vector<int64_t> &shape)
 {
@@ -434,185 +431,201 @@ int64_t GetShapeSize(const std::vector<int64_t> &shape)
     return shapeSize;
 }
 
-// 创建 device 侧连续 ND tensor：host 数据经 aclrtMemcpy 拷入后由 aclCreateTensor 包装
+int Init(int32_t deviceId, aclrtStream *stream)
+{
+    // 固定写法，资源初始化
+    auto ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtCreateStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    return 0;
+}
+
+template <typename T>
+std::vector<T> GenZeroVector(const std::vector<int64_t>& shape) {
+    // 1. 计算总元素数量
+    size_t total = 1;
+    for (auto dim : shape) {
+        total *= dim;
+    }
+
+    // 2. 填充0
+    std::vector<T> vec(total);
+    for (auto& elem : vec) {
+        elem = 0;
+    }
+    return vec;
+}
+
 template <typename T>
 int CreateAclTensor(const std::vector<T> &hostData, const std::vector<int64_t> &shape, void **deviceAddr,
                     aclDataType dataType, aclTensor **tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
+    // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+    // 计算连续tensor的strides
     std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
+    for (int64_t i = shape.size() - 2; i >= 0; i--) {
         strides[i] = shape[i + 1] * strides[i + 1];
     }
+
+    // 调用aclCreateTensor接口创建aclTensor
     *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                               shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
-// 单模式执行一次完整的两段式调用：
-//   useSoftmax=true  → 高性能模式（softmaxOptional 有效）
-//   useSoftmax=false → 省显存模式（softmaxOptional 为 nullptr，由 logitsMax/sumExp 重建 softmax）
-bool RunMode(bool useSoftmax, int64_t BT, int64_t V, int64_t H, aclrtStream stream)
+template <typename T>
+int CreateEmptyAclTensor(const std::vector<int64_t> &shape, void **deviceAddr,
+                         aclDataType dataType, aclTensor **tensor)
 {
-    const std::vector<int64_t> gradShape = {BT};
-    const std::vector<int64_t> inputShape = {BT, H};
-    const std::vector<int64_t> weightShape = {V, H};
-    const std::vector<int64_t> targetMaskShape = {(BT + 7) / 8};
-    const std::vector<int64_t> maskedTargetShape = {BT};
-    const std::vector<int64_t> softmaxShape = {BT, V};
-    const std::vector<int64_t> inputGradOutShape = {BT, H};
-    const std::vector<int64_t> weightGradOutShape = {V, H};
+    auto size = GetShapeSize(shape) * sizeof(T);
+    // 调用aclrtMalloc申请device侧内存
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 
-    // host 数据以 0 填充示意；完整示例按 2 卡词汇表并行语义构造自洽数据并附 CPU FP64 golden 校验，
-    // 见 examples/test_aclnn_fused_linear_cross_entropy_loss_grad.cpp
-    std::vector<float> gradData(BT, 0.0f);                 // FLOAT32
-    std::vector<uint16_t> inputData(BT * H, 0);            // BFLOAT16（uint16_t 位模式，FLOAT16 同理）
-    std::vector<uint16_t> weightData(V * H, 0);            // BFLOAT16
-    std::vector<uint8_t> targetMaskData((BT + 7) / 8, 0);  // UINT8 位图，bit=1 表示目标词越出本卡分片
-    std::vector<int32_t> maskedTargetData(BT, 0);          // INT32（INT64 同理）
-    std::vector<float> softmaxData(BT * V, 0.0f);          // 仅高性能模式使用
-    std::vector<float> logitsMaxData(BT, 0.0f);            // 仅省显存模式使用
-    std::vector<float> sumExpLogitsData(BT, 0.0f);         // 仅省显存模式使用
+    // 计算连续tensor的strides
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
 
-    void *gradAddr = nullptr;
-    void *inputAddr = nullptr;
-    void *weightAddr = nullptr;
-    void *targetMaskAddr = nullptr;
-    void *maskedTargetAddr = nullptr;
-    void *softmaxAddr = nullptr;
-    void *logitsMaxAddr = nullptr;
-    void *sumExpLogitsAddr = nullptr;
-    void *inputGradOutAddr = nullptr;
-    void *weightGradOutAddr = nullptr;
+    // 调用aclCreateTensor接口创建aclTensor
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
+    return 0;
+}
+
+int main()
+{
+    // 1.（固定写法）device/stream初始化，参考acl对外接口列表
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+    // 2. 构造输入与输出，需要根据API的接口自定义构造
+    int64_t BT = 1024;
+    int64_t V = 1024;
+    int64_t H = 1024;
+    std::vector<int64_t> gradShape = {BT};
+    std::vector<int64_t> inputShape = {BT, H};
+    std::vector<int64_t> weightShape = {V, H};
+    std::vector<int64_t> targetMaskShape = {BT};
+    std::vector<int64_t> maskedTargetShape = {BT};
+    std::vector<int64_t> softmaxOptionalShape = {BT, V};
+    std::vector<int64_t> inputGradOutShape = {BT, H};
+    std::vector<int64_t> weightGradOutShape = {V, H};
+    void *gradDeviceAddr = nullptr;
+    void *inputDeviceAddr = nullptr;
+    void *weightDeviceAddr = nullptr;
+    void *targetMaskDeviceAddr = nullptr;
+    void *maskedTargetDeviceAddr = nullptr;
+    void *softmaxOptionalDeviceAddr = nullptr;
+    void *inputGradOutDeviceAddr = nullptr;
+    void *weightGradOutDeviceAddr = nullptr;
     aclTensor *grad = nullptr;
     aclTensor *input = nullptr;
     aclTensor *weight = nullptr;
     aclTensor *targetMask = nullptr;
     aclTensor *maskedTarget = nullptr;
+    float labelSmoothing = 0.0;
     aclTensor *logitsMaxOptional = nullptr;
     aclTensor *sumExpLogitsOptional = nullptr;
     aclTensor *softmaxOptional = nullptr;
     aclTensor *inputGradOut = nullptr;
     aclTensor *weightGradOut = nullptr;
-    float labelSmoothing = 0.0f;  // 目前仅支持 0
+    // 创建aclTensor
+    auto gradData = GenZeroVector<int32_t>(gradShape);
+    ret = CreateAclTensor<int32_t>(gradData, gradShape, &gradDeviceAddr, aclDataType::ACL_FLOAT, &grad);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    auto inputData = GenZeroVector<int16_t>(inputShape);
+    ret = CreateAclTensor<int16_t>(inputData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT16, &input);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    auto weightData = GenZeroVector<int16_t>(weightShape);
+    ret = CreateAclTensor<int16_t>(weightData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT16, &weight);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    auto targetMaskData = GenZeroVector<int8_t>(targetMaskShape);
+    ret = CreateAclTensor<int8_t>(targetMaskData, targetMaskShape, &targetMaskDeviceAddr, aclDataType::ACL_UINT8, &targetMask);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    auto maskedTargetData = GenZeroVector<int32_t>(maskedTargetShape);
+    ret = CreateAclTensor<int32_t>(maskedTargetData, maskedTargetShape, &maskedTargetDeviceAddr, aclDataType::ACL_INT32, &maskedTarget);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    auto softmaxOptionalData = GenZeroVector<int32_t>(softmaxOptionalShape);
+    ret = CreateAclTensor<int32_t>(softmaxOptionalData, softmaxOptionalShape, &softmaxOptionalDeviceAddr, aclDataType::ACL_FLOAT, &softmaxOptional);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    auto inputGradOutData = GenZeroVector<int16_t>(inputGradOutShape);
+    ret = CreateAclTensor<int16_t>(inputGradOutData, inputGradOutShape, &inputGradOutDeviceAddr, aclDataType::ACL_FLOAT16, &inputGradOut);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    auto weightGradOutData = GenZeroVector<int16_t>(weightGradOutShape);
+    ret = CreateAclTensor<int16_t>(weightGradOutData, weightGradOutShape, &weightGradOutDeviceAddr, aclDataType::ACL_FLOAT16, &weightGradOut);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    int rc = 0;
-    rc |= CreateAclTensor(gradData, gradShape, &gradAddr, aclDataType::ACL_FLOAT, &grad);
-    rc |= CreateAclTensor(inputData, inputShape, &inputAddr, aclDataType::ACL_BF16, &input);
-    rc |= CreateAclTensor(weightData, weightShape, &weightAddr, aclDataType::ACL_BF16, &weight);
-    rc |= CreateAclTensor(targetMaskData, targetMaskShape, &targetMaskAddr, aclDataType::ACL_UINT8, &targetMask);
-    rc |= CreateAclTensor(maskedTargetData, maskedTargetShape, &maskedTargetAddr, aclDataType::ACL_INT32,
-                          &maskedTarget);
-    // 输出 tensor（分配 device 内存，初值 0）
-    rc |= CreateAclTensor(std::vector<uint16_t>(BT * H, 0), inputGradOutShape, &inputGradOutAddr,
-                          aclDataType::ACL_BF16, &inputGradOut);
-    rc |= CreateAclTensor(std::vector<uint16_t>(V * H, 0), weightGradOutShape, &weightGradOutAddr,
-                          aclDataType::ACL_BF16, &weightGradOut);
-    if (useSoftmax) {
-        // 高性能模式：softmaxOptional 有效；logitsMax/sumExp 保持 nullptr（传入也会被忽略，不报错）
-        rc |= CreateAclTensor(softmaxData, softmaxShape, &softmaxAddr, aclDataType::ACL_FLOAT, &softmaxOptional);
-    } else {
-        // 省显存模式：softmaxOptional 为 nullptr，由 logitsMax/sumExp（全局 all-reduce 结果）重建 softmax
-        rc |= CreateAclTensor(logitsMaxData, maskedTargetShape, &logitsMaxAddr, aclDataType::ACL_FLOAT,
-                              &logitsMaxOptional);
-        rc |= CreateAclTensor(sumExpLogitsData, maskedTargetShape, &sumExpLogitsAddr, aclDataType::ACL_FLOAT,
-                              &sumExpLogitsOptional);
-    }
-    if (rc != 0) {
-        LOG_PRINT("create acl tensors failed\n");
-        return false;
-    }
-
-    // ----------------------- aclnn 两段式调用核心 -----------------------
-    // 第一段：获取 workspace 大小与执行器
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
-    aclOpExecutor *executor = nullptr;
-    auto ret = aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(grad, input, weight, targetMask, maskedTarget,
-                                                                     labelSmoothing, logitsMaxOptional,
-                                                                     sumExpLogitsOptional, softmaxOptional,
-                                                                     inputGradOut, weightGradOut, &workspaceSize,
-                                                                     &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return false);
-
-    // 按第一段返回的 workspaceSize 申请 device 侧 workspace
+    aclOpExecutor *executor;
+    // 调用aclnnFusedLinearCrossEntropyLossGrad第一段接口
+    ret = aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(grad, input, weight, targetMask, maskedTarget, labelSmoothing, logitsMaxOptional, sumExpLogitsOptional, softmaxOptional, inputGradOut, weightGradOut, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    // 根据第一段接口计算出的workspaceSize申请device内存
     void *workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return false);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
-
-    // 第二段：执行计算
+    // 调用aclnnFusedLinearCrossEntropyLossGrad第二段接口
     ret = aclnnFusedLinearCrossEntropyLossGrad(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedLinearCrossEntropyLossGrad failed. ERROR: %d\n", ret);
-              return false);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedLinearCrossEntropyLossGrad failed. ERROR: %d\n", ret); return ret);
 
-    // 同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return false);
-    // ---------------------------------------------------------------------
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    // 拷回输出（BFLOAT16 以 uint16_t 位模式读取）
-    std::vector<uint16_t> inputGradHost(BT * H);
-    std::vector<uint16_t> weightGradHost(V * H);
-    ret = aclrtMemcpy(inputGradHost.data(), inputGradHost.size() * sizeof(uint16_t), inputGradOutAddr,
-                      inputGradHost.size() * sizeof(uint16_t), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy inputGradOut failed. ERROR: %d\n", ret); return false);
-    ret = aclrtMemcpy(weightGradHost.data(), weightGradHost.size() * sizeof(uint16_t), weightGradOutAddr,
-                      weightGradHost.size() * sizeof(uint16_t), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy weightGradOut failed. ERROR: %d\n", ret); return false);
-    LOG_PRINT("  mode=%s done, inputGradOut[0] bits=0x%04x\n",
-              useSoftmax ? "high-performance" : "memory-saving", static_cast<unsigned>(inputGradHost[0]));
+    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    // inputGradOut
+    auto size = GetShapeSize(inputGradOutShape);
+    std::vector<aclFloat16> resultData(size, 0);
+    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), inputGradOutDeviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    for (int64_t i = 0; i < 16; i++) {
+        LOG_PRINT("result[%ld] is: %f\n", i, aclFloat16ToFloat(resultData[i]));
+    }
 
-    // 释放资源（可选指针为 nullptr 时跳过）
-    for (aclTensor *t : {grad, input, weight, targetMask, maskedTarget, logitsMaxOptional, sumExpLogitsOptional,
-                         softmaxOptional, inputGradOut, weightGradOut}) {
-        if (t != nullptr) {
-            aclDestroyTensor(t);
-        }
-    }
-    for (void *a : {gradAddr, inputAddr, weightAddr, targetMaskAddr, maskedTargetAddr, logitsMaxAddr,
-                    sumExpLogitsAddr, softmaxAddr, inputGradOutAddr, weightGradOutAddr}) {
-        if (a != nullptr) {
-            aclrtFree(a);
-        }
-    }
-    if (workspaceSize > 0 && workspaceAddr != nullptr) {
+    // 6. 释放aclTensor，需要根据具体API的接口定义修改
+    aclDestroyTensor(grad);
+    aclDestroyTensor(input);
+    aclDestroyTensor(weight);
+    aclDestroyTensor(targetMask);
+    aclDestroyTensor(maskedTarget);
+    aclDestroyTensor(softmaxOptional);
+    aclDestroyTensor(inputGradOut);
+    aclDestroyTensor(weightGradOut);
+
+    // 7. 释放Device资源，需要根据具体API的接口定义修改
+    aclrtFree(gradDeviceAddr);
+    aclrtFree(inputDeviceAddr);
+    aclrtFree(weightDeviceAddr);
+    aclrtFree(targetMaskDeviceAddr);
+    aclrtFree(maskedTargetDeviceAddr);
+    aclrtFree(softmaxOptionalDeviceAddr);
+    aclrtFree(inputGradOutDeviceAddr);
+    aclrtFree(weightGradOutDeviceAddr);
+    if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }
-    return true;
-}
-
-int main()
-{
-    // 示例规模：V 不小于 128；BT/H 任意（BT=0 空 tensor 亦支持）
-    constexpr int64_t BT = 128;
-    constexpr int64_t V = 512;
-    constexpr int64_t H = 256;
-
-    // 1. device/stream 初始化
-    int32_t deviceId = 0;
-    aclrtStream stream = nullptr;
-    auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtCreateStream(&stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
-
-    // 2. 两种模式依次执行（相同数学输入下输出等价）
-    LOG_PRINT("[1/2] 高性能模式 (softmaxOptional != nullptr)\n");
-    bool passHighPerf = RunMode(true, BT, V, H, stream);
-    LOG_PRINT("[2/2] 省显存模式 (softmaxOptional == nullptr)\n");
-    bool passMemSave = RunMode(false, BT, V, H, stream);
-
-    // 3. 释放 device/stream 资源
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return (passHighPerf && passMemSave) ? 0 : 1;
+
+    return 0;
 }
 ```
