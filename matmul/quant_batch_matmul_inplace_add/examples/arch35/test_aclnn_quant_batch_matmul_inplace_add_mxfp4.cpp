@@ -176,9 +176,10 @@ int AclnnQuantBatchMatmulInplaceAddMxfp4Demo(aclrtStream stream)
 
 int main(int argc, char* argv[])
 {
-    CHECK_RET(argc <= 2, LOG_PRINT("Usage: %s [deviceId]\n", argv[0]); return 1);
+    constexpr int kDeviceIdArgc = 2;
+    CHECK_RET(argc <= kDeviceIdArgc, LOG_PRINT("Usage: %s [deviceId]\n", argv[0]); return 1);
     int32_t deviceId = 0;
-    if (argc == 2) {
+    if (argc == kDeviceIdArgc) {
         char* end = nullptr;
         const long value = std::strtol(argv[1], &end, 10);
         CHECK_RET(end != argv[1] && *end == '\0' && value >= 0 && value <= INT32_MAX,

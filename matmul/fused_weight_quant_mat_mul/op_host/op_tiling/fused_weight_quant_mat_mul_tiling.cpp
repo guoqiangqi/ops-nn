@@ -106,7 +106,7 @@ static ge::graphStatus FusedWeightQuantMatMulTilingFunc(gert::TilingContext* con
     platform_ascendc::SocVersion socVersion;
     bool supportMmadS8S4 = false;
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "FusedWeightQuantMatMul", "tilingContext is null");
-    auto compileInfoPtr = reinterpret_cast<const FusedWeightQuantMatMulCompileInfo*>(context->GetCompileInfo());
+    auto compileInfoPtr = context->GetCompileInfo<FusedWeightQuantMatMulCompileInfo>();
     if (compileInfoPtr == nullptr) {
         auto platformInfoPtr = context->GetPlatformInfo();
         OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");

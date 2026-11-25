@@ -17,6 +17,9 @@ namespace {
 constexpr int64_t ALIGN_NUM = 2;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t DEFAULT_SCALE_ALG = 0;
+constexpr int64_t MIN_TENSOR_DIM = 2;
+constexpr int64_t MAX_TENSOR_DIM = 6;
+constexpr int64_t SWIGLU_BRANCH_COUNT = 2;
 static const size_t OFFSET_32_BITS = 32;
 static const size_t OFFSET_16_BITS = 16;
 static const uint64_t GROUP_MAX = 65535UL;
@@ -43,7 +46,7 @@ int64_t CheckAndGetGroupSize(at::IntArrayRef groupSizes)
 
 static bool IsTransposeLastTwoDims(const at::Tensor& tensor)
 {
-    if (tensor.dim() < 2 || tensor.dim() > 6) {
+    if (tensor.dim() < MIN_TENSOR_DIM || tensor.dim() > MAX_TENSOR_DIM) {
         return false;
     }
     int64_t dim1 = tensor.dim() - 1;
@@ -80,7 +83,8 @@ std::tuple<at::Tensor, at::Tensor> QuantMatmulActivationQuant(
     auto x2DimNum = x2.dim();
     // Keep only the preconditions needed to inspect shapes and construct
     // output tensors here; ACLNN/tiling owns the operator contract checks.
-    TORCH_CHECK(x1DimNum >= 2 && x2DimNum >= 2, "x1 and x2 must have at least two dimensions");
+    TORCH_CHECK(x1DimNum >= MIN_TENSOR_DIM && x2DimNum >= MIN_TENSOR_DIM,
+                "x1 and x2 must have at least two dimensions");
     TORCH_CHECK(x1.device().type() == at::kPrivateUse1 && x2.device() == x1.device() && x2Scale.device() == x1.device(),
                 "x1, x2 and x2_scale must be on the same NPU device");
     TORCH_CHECK(!x1Scale.has_value() || !x1Scale->defined() || x1Scale->device() == x1.device(),
@@ -90,7 +94,8 @@ std::tuple<at::Tensor, at::Tensor> QuantMatmulActivationQuant(
 
     TORCH_CHECK(!x3.has_value() || !x3->defined() || x3->device() == x1.device(),
                 "x3 must be on the same NPU device as x1");
-    TORCH_CHECK(!x3.has_value() || !x3->defined() || (x1DimNum == 2 && x2DimNum == 2 && x3->dim() == 2),
+    TORCH_CHECK(!x3.has_value() || !x3->defined() ||
+                    (x1DimNum == MIN_TENSOR_DIM && x2DimNum == MIN_TENSOR_DIM && x3->dim() == MIN_TENSOR_DIM),
                 "x1, x2 and x3 must have 2D logical shapes when x3 is provided; batch is not supported");
     int64_t x1Rows = x1.size(x1DimNum - 2);
     int64_t x2Cols = x2.size(x2DimNum - 1);
@@ -123,7 +128,7 @@ std::tuple<at::Tensor, at::Tensor> QuantMatmulActivationQuant(
         // The ACLNN checker/tiling layer validates the SwiGLU N alignment and
         // transpose restrictions.  The bridge only needs the post-epilogue
         // width to allocate y and y_scale before dispatch.
-        n /= 2;
+        n /= SWIGLU_BRANCH_COUNT;
     }
 
     c10::SmallVector<int64_t, op_infer::SIZE> outputSize;
@@ -208,19 +213,16 @@ std::tuple<at::Tensor, at::Tensor> QuantMatmulActivationQuant(
     std::string activationTypeString(activationType.data(), activationType.size());
     std::string quantModeString(quantMode.data(), quantMode.size());
     std::string roundModeString(roundMode.data(), roundMode.size());
-    char* activationTypePtr = activationTypeString.data();
-    char* quantModePtr = quantModeString.data();
-    char* roundModePtr = roundModeString.data();
 
     bool isX2Nz = at_npu::native::get_npu_format(x2) == static_cast<int64_t>(ACL_FORMAT_FRACTAL_NZ);
     if (isX2Nz) {
         ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNzV2, x1Wrapper, x2Wrapper, x1ScaleWrapper, x2ScaleWrapper, bias,
-                  x3, transposeX1, transposeX2, groupSize, activationTypePtr, quantModePtr, roundModePtr, scaleAlgValue,
-                  dstTypeMax, outputWrapper, scaleWrapper);
+                  x3, transposeX1, transposeX2, groupSize, activationTypeString.data(), quantModeString.data(),
+                  roundModeString.data(), scaleAlgValue, dstTypeMax, outputWrapper, scaleWrapper);
     } else {
         ACLNN_CMD(aclnnQuantMatmulActivationQuantV2, x1Wrapper, x2Wrapper, x1ScaleWrapper, x2ScaleWrapper, bias, x3,
-                  transposeX1, transposeX2, groupSize, activationTypePtr, quantModePtr, roundModePtr, scaleAlgValue,
-                  dstTypeMax, outputWrapper, scaleWrapper);
+                  transposeX1, transposeX2, groupSize, activationTypeString.data(), quantModeString.data(),
+                  roundModeString.data(), scaleAlgValue, dstTypeMax, outputWrapper, scaleWrapper);
     }
 
     return std::make_tuple(output, scale);

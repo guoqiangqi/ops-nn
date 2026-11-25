@@ -283,7 +283,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckInputShapeRange(const gert::S
 
     const size_t rank = std::max(x1ShapeLen, x2ShapeLen);
     uint64_t batchCount = 1UL;
-    for (size_t i = 0; i + 2 < rank; ++i) {
+    for (size_t i = 0; i + MATRIX_RANK < rank; ++i) {
         const size_t offsetA = rank - x1ShapeLen;
         const size_t offsetB = rank - x2ShapeLen;
         const uint64_t batchDim = static_cast<uint64_t>(
@@ -935,7 +935,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckBiasAndOutputShapes(const ger
                                  static_cast<unsigned long long>(MXFP_MULTI_BASE_SIZE))
                         .c_str()),
                 return false);
-    for (size_t i = 0; i + 2 < rank; ++i) {
+    for (size_t i = 0; i + MATRIX_RANK < rank; ++i) {
         const size_t offsetA = rank - x1Shape.GetDimNum();
         const size_t offsetB = rank - x2Shape.GetDimNum();
         const int64_t batchDim = std::max(i < offsetA ? 1 : x1Shape.GetDim(i - offsetA),
@@ -971,7 +971,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckBiasAndOutputShapes(const ger
 }
 
 template <typename BaseT>
-void QuantMatmulActivationQuantHelper<BaseT>::SetQuantParams(QMMAQ::QMMAQTilingData& tilingData)
+void QuantMatmulActivationQuantHelper<BaseT>::SetQuantParams(QMMAQ::QMMAQTilingData& tilingData) const
 {
     tilingData.activationType = activationType_;
     tilingData.scaleAlg = scaleAlg_;
@@ -988,7 +988,7 @@ uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetBatchCoreCnt() const
 // Project the host calculator result onto the fields consumed by this operator.
 template <typename BaseT>
 ge::graphStatus QuantMatmulActivationQuantHelper<BaseT>::CopyMatmulTilingData(
-    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src, QMMAQ::QMMAQTilingData& dst)
+    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& src, QMMAQ::QMMAQTilingData& dst) const
 {
     const auto& matmul = src.matmulTiling;
     const auto& window = src.adaptiveSlidingWin;
@@ -1022,7 +1022,7 @@ ge::graphStatus QuantMatmulActivationQuantHelper<BaseT>::CopyMatmulTilingData(
 
 template <typename BaseT>
 void QuantMatmulActivationQuantHelper<BaseT>::CopyBatchTilingData(
-    const DequantBmm::QuantBatchMatmulV3BasicAPIDataParams& src, QMMAQ::QMMAQTilingData& dst)
+    const DequantBmm::QuantBatchMatmulV3BasicAPIDataParams& src, QMMAQ::QMMAQTilingData& dst) const
 {
     dst.batchA1 = src.batchA1;
     dst.batchA2 = src.batchA2;

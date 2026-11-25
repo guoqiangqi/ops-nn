@@ -1164,6 +1164,10 @@ matmul-c@ops-nn:
       test_code:
         - ops/ops-nn/matmul/addmv/tests/
         - ops/ops-nn/matmul/addmv/examples/
+        - ops/ops-nn/matmul/batch_mat_mul/tests/
+        - ops/ops-nn/matmul/batch_mat_mul/examples/
+        - ops/ops-nn/matmul/batch_mat_mul_v2/tests/
+        - ops/ops-nn/matmul/batch_mat_mul_v2/examples/
         - ops/ops-nn/matmul/batch_mat_mul_v3/tests/
         - ops/ops-nn/matmul/batch_mat_mul_v3/examples/
         - ops/ops-nn/matmul/batch_matmul_quant/tests/
@@ -1182,6 +1186,8 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/gemm_syrk/examples/
         - ops/ops-nn/matmul/gemm_v2/tests/
         - ops/ops-nn/matmul/gemm_v2/examples/
+        - ops/ops-nn/matmul/mat_mul/tests/
+        - ops/ops-nn/matmul/mat_mul/examples/
         - ops/ops-nn/matmul/mat_mul_v2/tests/
         - ops/ops-nn/matmul/mat_mul_v2/examples/
         - ops/ops-nn/matmul/mat_mul_v3/tests/

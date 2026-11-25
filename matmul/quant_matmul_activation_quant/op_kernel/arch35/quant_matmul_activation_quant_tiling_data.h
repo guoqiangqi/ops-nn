@@ -39,8 +39,10 @@ enum class MxQuantRoundMode : uint8_t {
     ROUND = 2,
 };
 
+constexpr uint32_t TILING_ALIGN = 8;
+
 #pragma pack(push, 8)
-struct alignas(8) QMMAQTilingData {
+struct alignas(TILING_ALIGN) QMMAQTilingData {
     uint32_t batchA1 = 1;
     uint32_t batchA2 = 1;
     uint32_t batchA3 = 1;
@@ -79,7 +81,7 @@ struct alignas(8) QMMAQTilingData {
     MxQuantRoundMode roundMode = MxQuantRoundMode::RINT;
 };
 
-struct alignas(8) QMMAQWithoutBatchTilingData {
+struct alignas(TILING_ALIGN) QMMAQWithoutBatchTilingData {
     uint32_t m = 0;
     uint32_t n = 0;
     uint32_t k = 0;

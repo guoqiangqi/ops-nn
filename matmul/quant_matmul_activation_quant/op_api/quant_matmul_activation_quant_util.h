@@ -72,6 +72,15 @@ constexpr size_t MX_SCALE_MIN_RANK = 3;
 constexpr int64_t BATCH_INFER_FAILED = -1L;
 // two FLOAT4_E2M1 nibbles are packed into one byte
 constexpr int64_t FP4_PACK_RATIO = 2L;
+constexpr uint32_t BIAS_1D_RANK = 1U;
+constexpr uint32_t BIAS_3D_RANK = 3U;
+constexpr uint32_t RANK_4D = 4U;
+constexpr uint32_t RANK_5D = 5U;
+constexpr size_t BIAS_N_DIM_INDEX = 2;
+// scaleAlg: 0=OCP, 1=BLAS, 2=FP4 dynamic dtype range
+constexpr int64_t SCALE_ALG_OCP = 0;
+constexpr int64_t SCALE_ALG_BLAS = 1;
+constexpr int64_t SCALE_ALG_DYN_DTYPE_RANGE = 2;
 // scaleAlg=2 (FP4 dynamic dtype range): 0 keeps the dtype default, otherwise [6, 12]
 constexpr float DST_TYPE_MAX_DISABLED = 0.0F;
 constexpr float DST_TYPE_MAX_MIN = 6.0F;
@@ -444,12 +453,12 @@ static inline aclnnStatus CheckBiasShape(const QuantMatmulActivationQuantParams&
 
     auto biasDimNum = params.bias->GetViewShape().GetDimNum();
     auto outDimNum = params.y->GetViewShape().GetDimNum();
-    if (biasDimNum != 1 && biasDimNum != 3) {
+    if (biasDimNum != BIAS_1D_RANK && biasDimNum != BIAS_3D_RANK) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(apiName, "bias", FormatString("%zuD", biasDimNum).c_str(),
                                                  "the rank of bias must be 1 or 3");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (biasDimNum == 1) {
+    if (biasDimNum == BIAS_1D_RANK) {
         if (params.bias->GetViewShape().GetDim(0) != nDim) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 apiName, "bias", op::ToString(params.bias->GetViewShape()).GetString(),
@@ -457,7 +466,8 @@ static inline aclnnStatus CheckBiasShape(const QuantMatmulActivationQuantParams&
             return ACLNN_ERR_PARAM_INVALID;
         }
     } else {
-        if (outDimNum == 2 || outDimNum == 4 || outDimNum == 5 || outDimNum == 6) {
+        if (outDimNum == MIN_MATRIX_RANK || outDimNum == RANK_4D || outDimNum == RANK_5D ||
+            outDimNum == MAX_MATRIX_RANK) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                 apiName, "bias", FormatString("%zuD", biasDimNum).c_str(),
                 FormatString("when output rank is %zu, only 1D bias is supported, but got 3D", outDimNum).c_str());
@@ -469,7 +479,7 @@ static inline aclnnStatus CheckBiasShape(const QuantMatmulActivationQuantParams&
                                                   "the 2nd dimension of bias must be 1");
             return ACLNN_ERR_PARAM_INVALID;
         }
-        if (params.bias->GetViewShape().GetDim(2) != nDim) {
+        if (params.bias->GetViewShape().GetDim(BIAS_N_DIM_INDEX) != nDim) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 apiName, "bias", op::ToString(params.bias->GetViewShape()).GetString(),
                 FormatString("the 3rd dimension of bias must be %lld", static_cast<long long>(nDim)).c_str());
@@ -650,7 +660,8 @@ static inline aclnnStatus CheckAttributes(const QuantMatmulActivationQuantParams
                             ge::GetPrimaryFormat(params.x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
     const bool isFp8OnlyActivation = activationType == "swiglu" || activationType == "silu" ||
                                      activationType == "sigmoid";
-    if (isFp8OnlyActivation && ((params.transposeX1 && isWeightNz) || (params.scaleAlg != 0 && params.scaleAlg != 1) ||
+    if (isFp8OnlyActivation && ((params.transposeX1 && isWeightNz) ||
+                                (params.scaleAlg != SCALE_ALG_OCP && params.scaleAlg != SCALE_ALG_BLAS) ||
                                 (params.roundMode != nullptr && std::string(params.roundMode) != "rint"))) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "activation constraints", "unsupported",
                                               "SwiGLU, SiLU and sigmoid MX require transposeX1=false for WeightNZ, "
@@ -678,19 +689,19 @@ static inline aclnnStatus CheckAttributes(const QuantMatmulActivationQuantParams
     }
     bool isMxFp4 = IsMxFp4Input(params.x1, params.x2, params.y, params.yScale);
     if (isMxFp4) {
-        if (params.scaleAlg != 0 && params.scaleAlg != 2) {
+        if (params.scaleAlg != SCALE_ALG_OCP && params.scaleAlg != SCALE_ALG_DYN_DTYPE_RANGE) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "scaleAlg", std::to_string(params.scaleAlg),
                                                   "when the dtypes of x1, x2 and y are FP4, scaleAlg must be 0 or 2");
             return ACLNN_ERR_PARAM_INVALID;
         }
     } else {
-        if (params.scaleAlg != 0 && params.scaleAlg != 1) {
+        if (params.scaleAlg != SCALE_ALG_OCP && params.scaleAlg != SCALE_ALG_BLAS) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "scaleAlg", std::to_string(params.scaleAlg),
                                                   "when the dtypes of x1 and x2 are not FP4, scaleAlg must be 0 or 1");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
-    if (params.scaleAlg == 2) {
+    if (params.scaleAlg == SCALE_ALG_DYN_DTYPE_RANGE) {
         if (params.dstTypeMax != DST_TYPE_MAX_DISABLED &&
             !(params.dstTypeMax >= DST_TYPE_MAX_MIN && params.dstTypeMax <= DST_TYPE_MAX_MAX)) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "dstTypeMax", std::to_string(params.dstTypeMax),
@@ -846,7 +857,7 @@ static inline aclnnStatus CheckOutputShape(const QuantMatmulActivationQuantParam
                 .c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    for (int64_t i = 0; i < expectedRank - 2; ++i) {
+    for (int64_t i = 0; i < expectedRank - static_cast<int64_t>(MATRIX_DIM_COUNT); ++i) {
         const int64_t x1Index = i - (expectedRank - static_cast<int64_t>(x1View.GetDimNum()));
         const int64_t x2Index = i - (expectedRank - static_cast<int64_t>(x2View.GetDimNum()));
         const int64_t batchDim = std::max(x1Index >= 0 ? x1View.GetDim(x1Index) : 1,

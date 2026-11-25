@@ -111,8 +111,10 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         }
     }
 
-    const int64_t outputM = transposeX1 ? x1Shape->GetDim(x1Rank - 1) : x1Shape->GetDim(x1Rank - 2);
-    const int64_t matmulN = transposeX2 ? x2Shape->GetDim(x2Rank - 2) : x2Shape->GetDim(x2Rank - 1);
+    const int64_t outputM =
+        transposeX1 ? x1Shape->GetDim(x1Rank - 1) : x1Shape->GetDim(x1Rank - QUANT_MATMUL_MIN_SHAPE_SIZE);
+    const int64_t matmulN =
+        transposeX2 ? x2Shape->GetDim(x2Rank - QUANT_MATMUL_MIN_SHAPE_SIZE) : x2Shape->GetDim(x2Rank - 1);
     const int64_t outputN = isSwiglu && matmulN != UNKNOWN_DIM ? matmulN / SWIGLU_BRANCH_COUNT : matmulN;
 
     yShape->SetDimNum(yRank);
@@ -120,7 +122,7 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     // batch 维从右对齐，x1/x2 的 batch 维度数各自不同，不足的补 1
     const size_t x1Offset = yRank - x1Rank;
     const size_t x2Offset = yRank - x2Rank;
-    for (size_t i = 0; i < yRank - 2; ++i) {
+    for (size_t i = 0; i < yRank - QUANT_MATMUL_MIN_SHAPE_SIZE; ++i) {
         const int64_t x1BatchDim = i < x1Offset ? 1 : x1Shape->GetDim(i - x1Offset);
         const int64_t x2BatchDim = i < x2Offset ? 1 : x2Shape->GetDim(i - x2Offset);
         int64_t batchDim;
@@ -143,7 +145,7 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         yShape->SetDim(i, batchDim);
     }
 
-    yShape->SetDim(yRank - 2, outputM);
+    yShape->SetDim(yRank - QUANT_MATMUL_MIN_SHAPE_SIZE, outputM);
     yShape->SetDim(yRank - 1, outputN);
 
     OP_LOGD(opName, "Output y shape: %s", Ops::Base::ToString(*yShape).c_str());

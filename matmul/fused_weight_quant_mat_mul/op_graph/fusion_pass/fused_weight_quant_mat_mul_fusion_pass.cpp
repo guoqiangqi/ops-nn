@@ -516,13 +516,18 @@ static bool ReadConstFloats(const ge::GNodePtr& node, std::vector<float>& values
     }
     size_t elemNum = tensor.GetSize() / elemSize;
     if (dtype == ge::DT_FLOAT) {
-        const float* ptr = reinterpret_cast<const float*>(tensor.GetData());
-        values.assign(ptr, ptr + elemNum);
+        values.resize(elemNum);
+        if (memcpy_s(values.data(), values.size() * sizeof(float), tensor.GetData(), elemNum * sizeof(float)) != EOK) {
+            return false;
+        }
     } else {
-        const uint64_t* ptr = reinterpret_cast<const uint64_t*>(tensor.GetData());
+        std::vector<uint64_t> raw(elemNum);
+        if (memcpy_s(raw.data(), raw.size() * sizeof(uint64_t), tensor.GetData(), elemNum * sizeof(uint64_t)) != EOK) {
+            return false;
+        }
         values.resize(elemNum);
         for (size_t i = 0; i < elemNum; i++) {
-            values[i] = DecodeDeqScale(ptr[i]);
+            values[i] = DecodeDeqScale(raw[i]);
         }
     }
     return true;

@@ -19,6 +19,7 @@
 #endif
 
 namespace QMMIA {
+constexpr uint32_t TILING_ALIGN = 8;
 #pragma pack(push, 8)
 struct QuantBatchMatmulV3BasicAPIDataParams {
     uint32_t batchA = 0;
@@ -88,7 +89,7 @@ struct QbmmiaTilingData {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct alignas(8) QbmmiaWithoutBatchTilingData {
+struct alignas(TILING_ALIGN) QbmmiaWithoutBatchTilingData {
     uint32_t m = 0;
     uint32_t n = 0;
     uint32_t k = 0;

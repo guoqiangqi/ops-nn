@@ -494,7 +494,7 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
 
     // MXFP4 packing requires even m and n (each byte holds two E2M1 elements).
     if (IsMx4Input(params.x1, params.x2)) {
-        if (shapeInfo.mDim % 2 != 0 || shapeInfo.nDim % 2 != 0) {
+        if (shapeInfo.mDim % MXFP_MULTI_BASE_SIZE != 0 || shapeInfo.nDim % MXFP_MULTI_BASE_SIZE != 0) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "M, N",
                 FormatString("%ld, %ld", shapeInfo.mDim, shapeInfo.nDim).c_str(),
@@ -515,7 +515,8 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     // Require M*K > 2 and N*K > 2 only for non-empty inputs.
     // Preserve empty-tensor behavior; division avoids element-count overflow.
     if (IsMx4Input(params.x1, params.x2) && shapeInfo.mDim > 0 && shapeInfo.nDim > 0 && shapeInfo.kDim > 0 &&
-        (shapeInfo.mDim <= 2 / shapeInfo.kDim || shapeInfo.nDim <= 2 / shapeInfo.kDim)) {
+        (shapeInfo.mDim <= MXFP_MULTI_BASE_SIZE / shapeInfo.kDim ||
+         shapeInfo.nDim <= MXFP_MULTI_BASE_SIZE / shapeInfo.kDim)) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "M, K, N",
             FormatString("%ld, %ld, %ld", shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim).c_str(),

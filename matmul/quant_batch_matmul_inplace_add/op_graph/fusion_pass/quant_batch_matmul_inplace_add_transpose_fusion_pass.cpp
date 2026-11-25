@@ -36,7 +36,7 @@ constexpr int32_t MAX_DETERMINISTIC = 1;
 constexpr int32_t MAX_DETERMINISTIC_LEVEL = 3;
 constexpr std::array<int64_t, 2> INPUT_PORTS = {X1_PORT, X1_SCALE_PORT};
 constexpr int32_t TARGET_VERSION = 90100000;
-using TransposeNodes = std::array<GNodePtr, 2>;
+using TransposeNodes = std::array<GNodePtr, MATRIX_RANK>;
 
 bool IsTargetVersion()
 {
