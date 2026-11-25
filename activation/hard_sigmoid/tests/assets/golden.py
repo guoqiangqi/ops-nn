@@ -87,7 +87,9 @@ _ONNX_DEFAULT_BETA = 0.5
 def _to_torch_tensor(x):
     if isinstance(x, torch.Tensor):
         return x
-    array = np.ascontiguousarray(x)
+    array = np.asarray(x)
+    if array.ndim > 0:
+        array = np.ascontiguousarray(array)
     if array.dtype.name == "bfloat16":
         return torch.from_numpy(array.view(np.uint16)).view(torch.bfloat16)
     return torch.from_numpy(array)
