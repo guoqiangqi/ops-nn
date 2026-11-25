@@ -72,4 +72,4 @@ __aicore__ inline void AddExample<T>::Process()
 }
 
 } // namespace NsAddExample
-#endif // ADD_EXAMPLE_H
+#endif // __ADD_EXAMPLE_H__
