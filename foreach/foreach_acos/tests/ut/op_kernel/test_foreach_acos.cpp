@@ -38,10 +38,9 @@ TEST_F(foreach_acos_test, test_case_float_1)
     system("cp -rf "
            "../../../../foreach/foreach_acos/tests/ut/op_kernel/acos_data ./");
     system("chmod -R 755 ./acos_data/");
-    ASSERT_EQ(
-        std::system("cd ./acos_data/ && "
-                    "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'"),
-        0);
+    ASSERT_EQ(std::system("cd ./acos_data/ && "
+                          "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -74,10 +73,9 @@ TEST_F(foreach_acos_test, test_case_float16_2)
     system("cp -rf "
            "../../../../foreach/foreach_acos/tests/ut/op_kernel/acos_data ./");
     system("chmod -R 755 ./acos_data/");
-    ASSERT_EQ(
-        std::system("cd ./acos_data/ && "
-                    "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'"),
-        0);
+    ASSERT_EQ(std::system("cd ./acos_data/ && "
+                          "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -110,10 +108,9 @@ TEST_F(foreach_acos_test, test_case_bfloat16_3)
     system("cp -rf "
            "../../../../foreach/foreach_acos/tests/ut/op_kernel/acos_data ./");
     system("chmod -R 755 ./acos_data/");
-    ASSERT_EQ(
-        std::system("cd ./acos_data/ && "
-                    "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'"),
-        0);
+    ASSERT_EQ(std::system("cd ./acos_data/ && "
+                          "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
