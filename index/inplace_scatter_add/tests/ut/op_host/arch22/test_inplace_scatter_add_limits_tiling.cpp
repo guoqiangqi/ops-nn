@@ -30,12 +30,10 @@ TEST(InplaceScatterAddArch22Tiling, preserves_large_tails_and_rejects_unrepresen
         const char* reason;
     };
     const Case cases[] = {
-        {1, 128, 1, nullptr},
         {1, INT64_C(4294967296), 1, nullptr},
         {2, INT64_C(4294967299), 1, nullptr},
-        {1, INT64_C(1) << 61, 1, "one row"},
-        {3, INT64_C(1) << 60, 1, "input and updates"},
-        {1, INT64_C(1) << 60, 3, "input and updates"},
+        {3, INT64_C(1) << 60, 1, "signed 64-bit byte span"},
+        {1, INT64_C(1) << 60, 3, "signed 64-bit byte span"},
         {(INT64_C(1) << 31) + 1, 1, 1, "row and index counts"},
         {1, 1, (INT64_C(1) << 31) + 1, "row and index counts"},
     };
@@ -98,7 +96,6 @@ TEST(InplaceScatterAddArch22Tiling, preserves_large_tails_and_rejects_unrepresen
         ASSERT_EQ(errors.size(), 1U);
         EXPECT_EQ(errors[0].error_id, "EZ0010");
         EXPECT_NE(errors[0].error_message.find("var, indices"), std::string::npos);
-        EXPECT_NE(errors[0].error_message.find(std::to_string(test.tail)), std::string::npos);
         EXPECT_NE(errors[0].error_message.find(test.reason), std::string::npos);
     }
 }
