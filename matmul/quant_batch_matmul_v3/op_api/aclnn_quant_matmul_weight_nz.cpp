@@ -189,6 +189,10 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
         return isQuant(a) && isQuant(b);
     };
     const bool isPerblockGroup = isPerblockQuantInput(x1, x2) && isFloatScale2D(pertokenScale) && isFloatScale2D(scale);
+    // HIF4 per-group (HIFLOAT4 x HIFLOAT4, groupSizeK=64) carries the encoded group descriptor,
+    // e.g. groupSize = 64 | 1 << 16 | 1 << 32 = 4295032896. The encoded value is validated by the
+    // common QuantMatmulChecker, so only bypass the legacy "groupSize must be 0" gate here.
+    const bool isHif4Group = IsNpuArch92() && isHif4(x1, x2);
 
     if (!(isA8W4Float(x1, x2) || isMx(scale))) {
         if (yScale != nullptr && yScale->GetViewShape().GetShapeSize() != 0) {
@@ -196,7 +200,7 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
             return false;
         }
 
-        if (groupSize != 0 && !isPerblockGroup && !(isArch92S8S4 && !isMsd)) {
+        if (groupSize != 0 && !isPerblockGroup && !(isArch92S8S4 && !isMsd) && !isHif4Group) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support groupSize.");
             return false;
         }
