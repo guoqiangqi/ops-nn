@@ -263,8 +263,6 @@ aclnnStatus aclnnIndexAdd(
   - The index value is expected to fall within the range [0, self.shape[dim]). The first-phase API does not validate the index value range: negative indices are silently skipped by the kernel-side guard (not accumulated), and out-of-bounds indices result in undefined behavior (an execution-time exception may be triggered when the InplaceIndexAdd path is used).
 - Empty tensor
   - When source is an empty tensor, the API copies self to out (no accumulation is performed); when self is an empty tensor, out is an empty tensor.
-- Capacity limit
-  - On Atlas A2 and A3, the arch22 InplaceScatterAdd path uses 64-bit row lengths and offsets. A row that does not fit in the on-chip buffer is processed in chunks. The input and updates must each fit in a signed 64-bit byte span, and row and index counts must not exceed 2^31. Actual capacity also depends on available device memory.
 
 ## Example
 

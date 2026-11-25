@@ -70,7 +70,6 @@
 - updates形状约束：updates的第0维须等于indices的元素个数，其余维度与var除第0维外的对应维度一致；违反该约束的输入在tiling阶段被拒绝。
 - indices取值范围：期望取值范围为[0, var.dim[0])；取值范围不做校验，负值索引被kernel守卫静默跳过（不参与累加），越界索引行为未定义。
 - 空Tensor支持：updates为空Tensor时输出等于var（不进行累加）；var为空Tensor时输出为空Tensor。
-- 张量规模：Atlas A2、A3 的 arch22 InplaceScatterAdd 路径用 64 位计算行长和偏移，一行放不进片上缓冲区时分块处理。输入和更新张量的字节数须可用有符号 64 位整数表示，行数和索引数量各不超过 2^31；实际容量还受可用设备内存限制。
 - kernel直调边界：kernel直调（不经aclnn第一段校验）时的边界错误码不作承诺，输入域合法性由调用方或aclnn接口第一段校验保证。
 
 ## 调用说明
