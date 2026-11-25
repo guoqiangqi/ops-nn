@@ -18,6 +18,7 @@
 #include "cross_entropy_loss_grad_tiling_data.h"
 #include "cross_entropy_loss_grad_weight_not_none.h"
 #include "cross_entropy_loss_grad_weight_none.h"
+#include "cross_entropy_loss_grad_weight_none_pl.h"
 #include "cross_entropy_loss_grad_full_load.h"
 
 using namespace AscendC;
@@ -34,10 +35,10 @@ __global__ __aicore__ void cross_entropy_loss_grad(GM_ADDR grad_loss, GM_ADDR lo
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
 
     if constexpr (schId == 0 && isWeight == 0) {
-        CrossEntropyLossGradWeightNone<DTYPE_GRAD_LOSS, DTYPE_TARGET> CrossEntropyLossGradWeightNoneOp;
-        CrossEntropyLossGradWeightNoneOp.Init(grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss, x_grad,
-                                              workspace, tilingData);
-        CrossEntropyLossGradWeightNoneOp.Process();
+        CrossEntropyLossGradWeightNonePl<DTYPE_GRAD_LOSS, DTYPE_TARGET> CrossEntropyLossGradWeightNonePlOp;
+        CrossEntropyLossGradWeightNonePlOp.Init(grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss, x_grad,
+                                                workspace, tilingData);
+        CrossEntropyLossGradWeightNonePlOp.Process();
     } else if constexpr (schId == 0 && isWeight == 1) {
         CrossEntropyLossGradWeightNotNone<DTYPE_GRAD_LOSS, DTYPE_TARGET> CrossEntropyLossGradWeightNotNoneOp;
         CrossEntropyLossGradWeightNotNoneOp.Init(grad_loss, log_prob, target, weight, grad_zloss, lse_for_zloss, x_grad,

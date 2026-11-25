@@ -21,7 +21,7 @@
 #define CROSS_ENTROPY_LOSS_MODE_2 2
 
 #define CROSS_ENTROPY_LOSS_TPL_KEY_DECL()                                                                     \
-    ASCENDC_TPL_UINT_DECL(schId, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, 0, 1, 2),                             \
+    ASCENDC_TPL_UINT_DECL(schId, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, 0, 1, 2, 3),                             \
         ASCENDC_TPL_UINT_DECL(reduction, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, CROSS_ENTROPY_LOSS_MODE_0, 1, \
                               CROSS_ENTROPY_LOSS_MODE_2),                                                     \
         ASCENDC_TPL_UINT_DECL(isWeight, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, CROSS_ENTROPY_LOSS_MODE_0, 1), \
@@ -35,6 +35,13 @@
         ASCENDC_TPL_UINT_SEL(labelS, ASCENDC_TPL_UI_LIST, 0, 1),                               \
         ASCENDC_TPL_UINT_SEL(ignorex, ASCENDC_TPL_UI_LIST, 0, 1)
 
+#define CROSS_ENTROPY_LOSS_TPL_SMALL_C_KEY_SEL()                                                 \
+    ASCENDC_TPL_UINT_SEL(schId, ASCENDC_TPL_UI_LIST, 3),                                          \
+        ASCENDC_TPL_UINT_SEL(reduction, ASCENDC_TPL_UI_LIST, 0, 1, CROSS_ENTROPY_LOSS_MODE_2),    \
+        ASCENDC_TPL_UINT_SEL(isWeight, ASCENDC_TPL_UI_LIST, 0, 1),                                \
+        ASCENDC_TPL_UINT_SEL(labelS, ASCENDC_TPL_UI_LIST, 0),                                     \
+        ASCENDC_TPL_UINT_SEL(ignorex, ASCENDC_TPL_UI_LIST, 0, 1)
+
 #define CROSS_ENTROPY_LOSS_TPL_EMPTY_KEY_SEL()                                                                        \
     ASCENDC_TPL_UINT_SEL(schId, ASCENDC_TPL_UI_LIST, 1),                                                              \
         ASCENDC_TPL_UINT_SEL(reduction, ASCENDC_TPL_UI_LIST, 0, 1, CROSS_ENTROPY_LOSS_MODE_2),                        \
@@ -44,5 +51,6 @@
 ASCENDC_TPL_ARGS_DECL(CrossEntropyLoss, CROSS_ENTROPY_LOSS_TPL_KEY_DECL());
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(CROSS_ENTROPY_LOSS_TPL_NO_EMPTY_KEY_SEL()),
-                ASCENDC_TPL_ARGS_SEL(CROSS_ENTROPY_LOSS_TPL_EMPTY_KEY_SEL()));
+                ASCENDC_TPL_ARGS_SEL(CROSS_ENTROPY_LOSS_TPL_EMPTY_KEY_SEL()),
+                ASCENDC_TPL_ARGS_SEL(CROSS_ENTROPY_LOSS_TPL_SMALL_C_KEY_SEL()));
 #endif
