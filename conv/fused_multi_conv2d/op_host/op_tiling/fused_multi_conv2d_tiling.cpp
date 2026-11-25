@@ -1022,7 +1022,27 @@ inline long long EstimateBandFixCost(const ConvTilingGeometry& geometry, const B
     return cost;
 }
 
-// 估算最忙核心的候选代价；geometry 为候选几何，chunksPerCore 为每核最多处理的行带数。
+// 一次性的 L0B 首次填充暴露：resident 整装要等整套权重，ping/pong 只需等第一段。
+inline long long FirstWeightFillCycles(const ConvTilingGeometry& geometry)
+{
+    const int cout1A = Align(geometry.inputs.outputChannels1, MMAD_M0);
+    const int cout2A = Align(geometry.inputs.outputChannels2, MMAD_M0);
+    const int weightBytes = WeightElemBytes(geometry.inputs);
+    long long bytes = 0;
+    if (geometry.weightRing1 == 0) {
+        bytes += (long long)cout1A * geometry.weightSegmentK1 * weightBytes *
+                 (geometry.l0bPingPong1 != 0 ? 1 : geometry.weightSegmentCount1);
+    }
+    if (geometry.weightRing2 == 0) {
+        bytes += (long long)cout2A * geometry.weightSegmentK2 * weightBytes *
+                 (geometry.l0bPingPong2 != 0 ? 1 : geometry.weightSegmentCount2);
+    }
+    return bytes / MTE1_COST_FACTOR;
+}
+
+// 估算最忙核心的关键流水代价；geometry 为候选几何，chunksPerCore 为每核最多处理的行带数。
+// 内核是流水线：稳态时间由最忙的一条流水决定，而不是五条流水之和。一次性暴露
+// （首次 L0B 权重填充、L0C 单槽时每个 M 块尾部排空）直接叠加到关键路径上。
 inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPerCore)
 {
     FlatGeom flat;
@@ -1030,7 +1050,7 @@ inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPe
     const int bands[3] = {0, geometry.heightBandCount / 2, geometry.heightBandCount - 1};
     const int segments[3] = {0, geometry.widthSegmentCount / 2, geometry.widthSegmentCount - 1};
     BandCost worst;
-    // 对首、中、尾窗口分别取各流水代价上界，避免边界裁剪低估最忙核心。
+    int fixOpsMax = 1;
     for (int bandIndex : bands) {
         for (int segmentIndex : segments) {
             if (bandIndex < 0 || segmentIndex < 0) {
@@ -1048,6 +1068,8 @@ inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPe
             worst.mte2 = mte2 > worst.mte2 ? mte2 : worst.mte2;
             worst.fix = fix > worst.fix ? fix : worst.fix;
             worst.scalar = scalar > worst.scalar ? scalar : worst.scalar;
+            const int bandFixOps = band.conv1Tile.n + band.nRun * band.conv2Tile.n;
+            fixOpsMax = bandFixOps > fixOpsMax ? bandFixOps : fixOpsMax;
         }
     }
     long long residentWeightBytes = 0;
@@ -1059,8 +1081,21 @@ inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPe
         residentWeightBytes += (long long)Align(geometry.inputs.outputChannels2, MMAD_M0) * geometry.reductionLength2 *
                                WeightElemBytes(geometry.inputs);
     }
-    return (long long)chunksPerCore * (worst.cube + worst.mte1 + worst.mte2 + worst.fix + worst.scalar) +
-           residentWeightBytes / MTE2_COST_FACTOR + SCALAR_BASE_COST;
+    const long long cube = (long long)chunksPerCore * worst.cube;
+    const long long mte1 = (long long)chunksPerCore * worst.mte1;
+    const long long mte2 = (long long)chunksPerCore * worst.mte2 + residentWeightBytes / MTE2_COST_FACTOR;
+    const long long fix = (long long)chunksPerCore * worst.fix;
+    const long long scalar = (long long)chunksPerCore * worst.scalar + SCALAR_BASE_COST;
+    long long critical = cube > mte1 ? cube : mte1;
+    critical = critical > mte2 ? critical : mte2;
+    critical = critical > fix ? critical : fix;
+    critical = critical > scalar ? critical : scalar;
+    // 一次性暴露：首次 L0B 权重填充；L0C 单槽时最后一块 Fixpipe 无法与下一个 MMAD 重叠。
+    long long exposed = FirstWeightFillCycles(geometry);
+    if (geometry.l0cSlotStride == 0 || geometry.l0cSlotStride2 == 0) {
+        exposed += worst.fix / (long long)fixOpsMax;
+    }
+    return critical + exposed;
 }
 
 struct RowBandChoice {
