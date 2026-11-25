@@ -207,6 +207,12 @@ ge::graphStatus BatchNormGradExt2InferChannelLastTiling::DoOpTilingForStage1()
     tilingData_.aTailStg1 = aTail;
     tilingData_.aOuterPerCoreStg1 = aOuterPerCore;
     tilingData_.usedCoreNumsStg1 = usedCoreNums;
+    // aDim < VL（A 在一个向量内）时 dgamma/dbeta 走 kernel 侧的 R 轴多核切分
+    // （infer_channel_last.h 的 …RSplit），它按 GetBlockNum() 重新切 R，需要把全部核都启动起来：
+    // blockDim = max(usedCoreNumsStg1, dx 的 usedCoreNums)，这里直接取满核数。
+    if (aDim < vlFp32_) {
+        tilingData_.usedCoreNumsStg1 = static_cast<int64_t>(aicoreParams_.numBlocks);
+    }
 
     tilingData_.enableDx = static_cast<int32_t>(enableDx);
     tilingData_.enableDgamma = static_cast<int32_t>(enableDgamma);
@@ -259,6 +265,13 @@ ge::graphStatus BatchNormGradExt2InferChannelLastTiling::PostTiling()
 {
     context_->SetBlockDim(
         static_cast<uint32_t>(std::max(tilingData_.usedCoreNumsStg1, tilingData_.dxTilingData.usedCoreNums)));
+    // aDim < VL 时 dgamma/dbeta 走 kernel 侧 R 轴多核切分（…RSplit），它的跨核合并用 SyncAll：
+    // SyncAll 要求所有 block 同时启动（batch mode），否则先到的核可能读不到后到核的 partial。
+    if (aDim < vlFp32_) {
+        auto ret = context_->SetScheduleMode(1);
+        OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "SetScheduleMode batch mode failed."), return ret);
+    }
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workspaceSize_;

@@ -652,15 +652,18 @@ private:
             __local_mem__ float* dgammaAddr = (__local_mem__ float*)dgammaTensor.GetPhyAddr();
             MicroAPI::MaskReg pMask;
             uint32_t count = aLength;
-            MicroAPI::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
-            // dofset/R 与 (xhat*dscale)/R 用**正确舍入的真除法**（单次舍入），不用倒数乘法：
-            // fl(db * fl(1/R)) 是二次舍入、带 ~1e-7 的系统偏置，在 t 强相消时被放大
+            MicroAPI::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dxResid, dbetaReg, dgammaReg;
+            MicroAPI::RegTensor<float> qbReg, qbLoReg, qsReg, qsLoReg;
+            // doffset/R 与 dscale/R 走 CompRQuotient（golden/torch 语义：R<=2^24 只留 fp32 商，
+            // R>2^24 带残差字）。元素内 t = (dy - qb) - xhat*qs 全程 dd，收尾只舍一次。
+            // 旧写法 fl(db*fl(1/R)) 是二次舍入、带 ~1e-7 的系统偏置，在 t 强相消时被放大
             // （L1_530：mare 8.29e-2 -> 3.35e-7；L1_424：4.87e-4 -> 6.0e-6）。
-            static constexpr AscendC::Reg::DivSpecificMode PRECISE_DIV = {MicroAPI::MaskMergeMode::ZEROING, false,
-                                                                          AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
-            MicroAPI::RegTensor<float> rCntReg, dbetaPlainReg, dbetaMagReg;
-            MicroAPI::MaskReg dbetaFinite;
-            MicroAPI::Duplicate(rCntReg, static_cast<float>(tilingData_->rDim), pMask);
+            const float hNegDelta = Comp::ExactDivisorNegDelta(tilingData_->rDim);
+            const bool useTailWord = tilingData_->rDim > (1L << 24);
+            MicroAPI::RegTensor<float> rhiReg, rloReg;
+            MicroAPI::MaskReg mAllMask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
+            MicroAPI::Duplicate(rhiReg, reciprocal, mAllMask);
+            CompExactDivisorReciprocalLo(rloReg, rhiReg, static_cast<float>(tilingData_->rDim), hNegDelta, mAllMask);
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = MicroAPI::UpdateMask<float>(count);
                 LoadOneTensor<float>(meanAddr, meanReg, pMask, i * VL_FP32);
@@ -668,29 +671,21 @@ private:
                 LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * VL_FP32);
                 LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * VL_FP32);
                 LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * VL_FP32);
-                // 每通道一次：dofset/R 用**正确舍入的真除法**（每通道 1 次，摊到元素上代价为 0），
-                // 但 Div<PRECISION_0ULP> 对 ±Inf/NaN 的传播与 Mul(x, 1/R) 不同（其 Newton 细化里
-                // 会出现 Inf-Inf / Inf*0），因此非有限 lane 用 Select 回退到原倒数乘法。
-                // dscale 仍走"通道层预除 1/R"，元素内指令数与改动前完全一致。
-                MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, reciprocal, pMask);
-                MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(dbetaPlainReg, dbetaReg, reciprocal,
-                                                                               pMask);
-                MicroAPI::Div<float, &PRECISE_DIV>(dbetaReg, dbetaReg, rCntReg, pMask);
-                MicroAPI::Abs(dbetaMagReg, dbetaReg, pMask);
-                MicroAPI::CompareScalar<float, AscendC::CMPMODE::LE>(dbetaFinite, dbetaMagReg, FP32_MAX_FINITE, pMask);
-                MicroAPI::Select(dbetaReg, dbetaReg, dbetaPlainReg, dbetaFinite);
+                // 每通道一次（摊到元素上代价为 0）；非有限 value 时函数内部回退到 value*recip、
+                // 第二字清零，与旧的倒数乘法逐位一致。
+                CompRQuotientPair(qbReg, qbLoReg, dbetaReg, rhiReg, rloReg, pMask);
+                CompRQuotientPair(qsReg, qsLoReg, dgammaReg, rhiReg, rloReg, pMask);
+                if (!useTailWord) {
+                    MicroAPI::Duplicate(qbLoReg, 0.0f, pMask);
+                    MicroAPI::Duplicate(qsLoReg, 0.0f, pMask);
+                }
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * VL_FP32 + j * aFactorAlign_;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
-                    MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
-                    MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, rstdReg, dyReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, dxReg, gammaReg, pMask);
-                    StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
+                    Comp::CompTrainDxPair(dxReg, dxResid, dyReg, xReg, meanReg, rstdReg, gammaReg, qbReg, qbLoReg,
+                                          qsReg, qsLoReg, pMask);
+                    StoreDxSingleRounded<DY_TYPE>(dxAddr, dxReg, dxResid, pMask, offset);
                 }
             }
         }
@@ -726,39 +721,34 @@ private:
             __local_mem__ float* dbetaAddr = (__local_mem__ float*)dbetaTensor.GetPhyAddr();
             __local_mem__ float* dgammaAddr = (__local_mem__ float*)dgammaTensor.GetPhyAddr();
             MicroAPI::MaskReg pMask;
-            MicroAPI::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
-            static constexpr AscendC::Reg::DivSpecificMode PRECISE_DIV = {MicroAPI::MaskMergeMode::ZEROING, false,
-                                                                          AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
-            MicroAPI::RegTensor<float> rCntReg, dbetaPlainReg, dbetaMagReg;
-            MicroAPI::MaskReg dbetaFinite;
+            MicroAPI::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dxResid, dbetaReg, dgammaReg;
+            MicroAPI::RegTensor<float> qbReg, qbLoReg, qsReg, qsLoReg;
             LoadOneTensorBrcVL(meanAddr, meanReg, meanOffset);
             LoadOneTensorBrcVL(rstdAddr, rstdReg, meanOffset);
             LoadOneTensorBrcVL(gammaAddr, gammaReg, meanOffset);
             LoadOneTensorBrcVL(dbetaAddr, dbetaReg, meanOffset);
             LoadOneTensorBrcVL(dgammaAddr, dgammaReg, meanOffset);
-            // 与 CalDxVF 完全相同：dofset/R 走带守卫的真除法（每通道一次），dscale 走通道层预除 1/R
+            // 与 CalDxVF 完全相同：doffset/R、dscale/R 各取一次精确两字商（每通道一次）。
             MicroAPI::MaskReg mAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::Duplicate(rCntReg, static_cast<float>(tilingData_->rDim), mAll);
-            MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, reciprocal, mAll);
-            MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(dbetaPlainReg, dbetaReg, reciprocal, mAll);
-            MicroAPI::Div<float, &PRECISE_DIV>(dbetaReg, dbetaReg, rCntReg, mAll);
-            MicroAPI::Abs(dbetaMagReg, dbetaReg, mAll);
-            MicroAPI::CompareScalar<float, AscendC::CMPMODE::LE>(dbetaFinite, dbetaMagReg, FP32_MAX_FINITE, mAll);
-            MicroAPI::Select(dbetaReg, dbetaReg, dbetaPlainReg, dbetaFinite);
+            const float hNegDelta = Comp::ExactDivisorNegDelta(tilingData_->rDim);
+            const bool useTailWord = tilingData_->rDim > (1L << 24);
+            MicroAPI::RegTensor<float> rhiReg, rloReg;
+            MicroAPI::Duplicate(rhiReg, reciprocal, mAll);
+            CompExactDivisorReciprocalLo(rloReg, rhiReg, static_cast<float>(tilingData_->rDim), hNegDelta, mAll);
+            CompRQuotientPair(qbReg, qbLoReg, dbetaReg, rhiReg, rloReg, mAll);
+            CompRQuotientPair(qsReg, qsLoReg, dgammaReg, rhiReg, rloReg, mAll);
+            if (!useTailWord) {
+                MicroAPI::Duplicate(qbLoReg, 0.0f, mAll);
+                MicroAPI::Duplicate(qsLoReg, 0.0f, mAll);
+            }
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 uint32_t offset = i * loopStride;
                 pMask = MicroAPI::UpdateMask<float>(rCount);
                 LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
                 LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
-                // 元素内与改动前完全一致（指令数不变）
-                MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaReg, pMask);
-                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
-                MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, rstdReg, dyReg, pMask);
-                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, dxReg, gammaReg, pMask);
-                StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
+                Comp::CompTrainDxPair(dxReg, dxResid, dyReg, xReg, meanReg, rstdReg, gammaReg, qbReg, qbLoReg, qsReg,
+                                      qsLoReg, pMask);
+                StoreDxSingleRounded<DY_TYPE>(dxAddr, dxReg, dxResid, pMask, offset);
             }
         }
         dyInQue_.FreeTensor(dyTensor);

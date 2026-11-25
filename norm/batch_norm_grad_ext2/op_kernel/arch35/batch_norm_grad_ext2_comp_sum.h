@@ -373,6 +373,140 @@ __aicore__ inline void CompAddProductWide(RegTensor<float>& hi, RegTensor<float>
     CompAddPairWide<T>(hi, lo, lo2, ph, pl, mask);
 }
 
+// dx = (a * b) * c 的"精确值 + 单次舍入"辅助：输出
+//   base  = fl32(fl32(a*b) * c)              （= 现在的两次 Mul 结果，逐位不变）
+//   resid = 精确值 (a*b*c) − base            （FMA 残差，相对误差 ~2^-48，只用于定中点方向）
+// 配合 common.h 的 StoreDxSingleRounded 使用：golden 是 fp64 算完"只舍一次"到 fp16，
+// 两次舍入只在 fp32 值恰好落在 fp16 网格中点时差 1 ULP（L1_469 实测 1660/30985416 全部命中中点）。
+template <typename T = float>
+__aicore__ inline void MulChain3Residual(RegTensor<float>& base, RegTensor<float>& resid, RegTensor<float>& a,
+                                         RegTensor<float>& b, RegTensor<float>& c, MaskReg& mask)
+{
+    RegTensor<float> p, e1, r1, r2;
+    TwoProdExact(p, e1, a, b, mask); // p + e1 == a*b（精确）
+    MicroAPI::Mul<float, MaskMergeMode::ZEROING>(base, p, c, mask);
+    MicroAPI::Muls<float, float, MaskMergeMode::ZEROING>(r1, base, -1.0f, mask);
+    MicroAPI::MulAddDst<float, MaskMergeMode::ZEROING>(r1, p, c, mask); // r1 = p*c - base（精确）
+    MicroAPI::Mul<float, MaskMergeMode::ZEROING>(r2, e1, c, mask);
+    MicroAPI::Add<float, MaskMergeMode::ZEROING>(resid, r1, r2, mask);
+}
+
+// "除以 R" 的 golden/torch 同款语义——判据是**逐位对拍**出来的，不是猜的：
+//
+//   golden 的 `doffset32 / reduce_count`（reduce_count = float(r_dim)）在 numpy 里按
+//   **value-based casting** 决定精度：
+//     * R <= 2^24（能精确放进 fp32）：标量被当作 fp32 → 商只舍入到 fp32；
+//     * R >  2^24（放不进 fp32）：标量提升到 float64 → 商用真 R、几乎是精确值。
+//   逐位证据（L0_007，R=44132）：用 fp32 商复算 → 与 golden 0/2,956,844 差；用精确两字商
+//   → 1199 个元素差 1 个 fp16 ULP。反过来（L1_109，R=26843545）：只给 fp32 商 → 千万 ULP 级
+//   偏差（商整体偏 (R-fl32(R))/R）。
+//   所以两个区间的算法不同：R > 2^24 要带残差字，R <= 2^24 必须只留第一字。
+//
+// 实现：统一用 CompExactDivisorQuotient 求 (c0, c1) = value/R_true 的两字商（c0 = 正确舍入的
+// fl32(value/R)），再按 useTailWord = (R > 2^24) 决定是否保留残差字。
+__aicore__ inline void CompRQuotientPair(RegTensor<float>& c0, RegTensor<float>& c1, RegTensor<float>& value,
+                                         RegTensor<float>& rhi, RegTensor<float>& rlo, MaskReg& mask)
+{
+    // 只用 3 个 scratch：本函数在 50000000 的通道循环里逐通道内联，寄存器很紧。
+    // 不用 Div：乘法在 ±Inf/NaN 上保持原有语义，不需要 Newton 细化的非有限回退分支。
+    RegTensor<float> e, tmp;
+    MicroAPI::Mul<float, MaskMergeMode::ZEROING>(c0, value, rhi, mask);
+    MicroAPI::Muls<float, float, MaskMergeMode::ZEROING>(e, c0, -1.0f, mask);
+    MicroAPI::MulAddDst<float, MaskMergeMode::ZEROING>(e, value, rhi, mask); // e = value*rhi - c0（精确）
+    MicroAPI::Mul<float, MaskMergeMode::ZEROING>(tmp, value, rlo, mask);
+    MicroAPI::Add<float, MaskMergeMode::ZEROING>(e, e, tmp, mask); // e ≈ value/R - c0
+    // value 非有限时 e 里会出现 Inf-Inf；先清零再 TwoSum，否则 c0 会被污染成 NaN
+    // （L1_rangebound_highpre_330：dscale/dofset 饱和成 ±Inf）。
+    SanitizeInLowWord<half>(c0, e, mask);
+    TwoSum(tmp, c1, c0, e, mask); // (tmp, c1) = c0 + e 精确
+    MicroAPI::Muls<float, float, MaskMergeMode::ZEROING>(c0, tmp, 1.0f, mask);
+}
+
+// ---------------------------------------------------------------------------------------------
+// training 的 dx：`dx = ((dy - doffset/R) - ((x-mean)*rstd)*(dscale/R)) * scale * rstd`
+// 全部用双 fp32（dd）算，输出精确值的两字表示，交给 common.h 的 StoreDxSingleRounded 落盘
+// （与 golden「fp64 算完只舍入一次」对齐；fp32 单链的 6~8 次舍入会在 fp16 网格中点处差 1 ULP，
+// 而判据 rmse 是**比值**，竞品不差就判 FAIL：L1_071 / L1_121 / L1_014 都是这个形态）。
+//
+//   qb = (qbH, qbL) = doffset/R 的两字商、qs = (qsH, qsL) = dscale/R 的两字商，
+//   由调用方在通道层用 CompExactDivisorQuotient 算一次（元素内零成本）。
+//   非有限输入沿用 MulExactOrPlain / TwoSum 的既有守卫（饱和时退化为普通 fp32 语义）。
+// 代价：每元素约 45 条向量指令（只在 training 的 dx 段；性能集的 198 条全是推理，不受影响）。
+// ---------------------------------------------------------------------------------------------
+__aicore__ inline void CompTrainDxPairCore(RegTensor<float>& dxHi, RegTensor<float>& dxLo, RegTensor<float>& dy,
+                                           RegTensor<float>& xcH, RegTensor<float>& xcL, RegTensor<float>& rstd,
+                                           RegTensor<float>& gamma, RegTensor<float>& qbH, RegTensor<float>& qbL,
+                                           RegTensor<float>& qsH, RegTensor<float>& qsL, MaskReg& mask)
+{
+    // 只用 4 个 scratch：RAFULLLOAD 的实例化在寄存器上很紧，多留临时量会溢出栈帧
+    // （scbzi 立即数 [-512,511] 越界）。累加统一走 CompAddPair / CompAdd（自带残差守卫）。
+    RegTensor<float> s0, s1, s2, s3, qH, qL, tH, tL, mag;
+    MaskReg finite;
+    // q = ((xcH + xcL) * rstd) * qs
+    MulExactOrPlain(s0, s1, xcH, rstd, mask); // (s0, s1) = xcH * rstd（精确）
+    MicroAPI::Mul<float, MaskMergeMode::ZEROING>(s2, xcL, rstd, mask);
+    MicroAPI::Add<float, MaskMergeMode::ZEROING>(s1, s1, s2, mask); // xh 的低字
+    MulExactOrPlain(qH, qL, s0, qsH, mask);                         // (qH, qL) = xhH * qsH
+    MulExactOrPlain(s2, s3, s0, qsL, mask);                         // (s2, s3) = xhH * qsL
+    MicroAPI::Mul<float, MaskMergeMode::ZEROING>(s0, s1, qsH, mask); // ≈ xhL * qsH
+    // 主字非有限（饱和成 ±Inf，或被乘数是 0 时的 0*Inf）时，残差项一律清零：否则 NaN 会经
+    // CompAddPair 污染 hi，把 golden 的 ±Inf 变成 NaN（L1_rangebound_highpre_330）。
+    MicroAPI::Abs(mag, qH, mask);
+    MicroAPI::CompareScalar<float, AscendC::CMPMODE::LE>(finite, mag, FP32_MAX_FINITE, mask);
+    MicroAPI::Duplicate(mag, 0.0f, mask);
+    MicroAPI::Select(qL, qL, mag, finite);
+    MicroAPI::Select(s0, s0, mag, finite);
+    MicroAPI::Select(s2, s2, mag, finite);
+    MicroAPI::Select(s3, s3, mag, finite);
+    CompAddPair<float>(qH, qL, s2, s3, mask);
+    CompAdd<float>(qH, qL, s0, mask);
+    SanitizeInLowWord<half>(qH, qL, mask);
+    // t = (dy - qb) - q
+    MicroAPI::Muls<float, float, MaskMergeMode::ZEROING>(s0, qbH, -1.0f, mask);
+    MicroAPI::Muls<float, float, MaskMergeMode::ZEROING>(s1, qbL, -1.0f, mask);
+    MicroAPI::Muls<float, float, MaskMergeMode::ZEROING>(tH, dy, 1.0f, mask);
+    MicroAPI::Duplicate(tL, 0.0f, mask);
+    CompAddPair<float>(tH, tL, s0, s1, mask); // t = dy - qb
+    MicroAPI::Muls<float, float, MaskMergeMode::ZEROING>(s0, qH, -1.0f, mask);
+    MicroAPI::Muls<float, float, MaskMergeMode::ZEROING>(s1, qL, -1.0f, mask);
+    CompAddPair<float>(tH, tL, s0, s1, mask);
+    SanitizeInLowWord<half>(tH, tL, mask);
+    // p = t * gamma，dx = p * rstd
+    MulExactOrPlain(s0, s1, tH, gamma, mask);
+    MicroAPI::Mul<float, MaskMergeMode::ZEROING>(s2, tL, gamma, mask);
+    SanitizeInLowWord<half>(s0, s2, mask);
+    MicroAPI::Add<float, MaskMergeMode::ZEROING>(s1, s1, s2, mask);
+    MulExactOrPlain(dxHi, dxLo, s0, rstd, mask);
+    MicroAPI::Mul<float, MaskMergeMode::ZEROING>(s2, s1, rstd, mask);
+    SanitizeInLowWord<half>(dxHi, s2, mask);
+    MicroAPI::Add<float, MaskMergeMode::ZEROING>(dxLo, dxLo, s2, mask);
+}
+
+// 由原始 x / mean 进：先取 (x - mean) 的精确两字，再走上面的核心。
+__aicore__ inline void CompTrainDxPair(RegTensor<float>& dxHi, RegTensor<float>& dxLo, RegTensor<float>& dy,
+                                       RegTensor<float>& x, RegTensor<float>& mean, RegTensor<float>& rstd,
+                                       RegTensor<float>& gamma, RegTensor<float>& qbH, RegTensor<float>& qbL,
+                                       RegTensor<float>& qsH, RegTensor<float>& qsL, MaskReg& mask)
+{
+    RegTensor<float> neg, xcH, xcL;
+    MicroAPI::Muls<float, float, MaskMergeMode::ZEROING>(neg, mean, -1.0f, mask);
+    TwoSumElem<float>(xcH, xcL, x, neg, mask);
+    CompTrainDxPairCore(dxHi, dxLo, dy, xcH, xcL, rstd, gamma, qbH, qbL, qsH, qsL, mask);
+}
+
+// 数据流里已经物化过 (x - mean)（RARFullLoad 把 xhat 存在 UB 里）时的入口：只有一个 fp32，
+// 残差字置 0（该模板的上一趟已经把 x-mean 舍入过一次，dd 链从这里往后精确）。
+__aicore__ inline void CompTrainDxPairFromXc(RegTensor<float>& dxHi, RegTensor<float>& dxLo, RegTensor<float>& dy,
+                                             RegTensor<float>& xc, RegTensor<float>& rstd,
+                                             RegTensor<float>& gamma, RegTensor<float>& qbH,
+                                             RegTensor<float>& qbL, RegTensor<float>& qsH,
+                                             RegTensor<float>& qsL, MaskReg& mask)
+{
+    RegTensor<float> xcL;
+    MicroAPI::Duplicate(xcL, 0.0f, mask);
+    CompTrainDxPairCore(dxHi, dxLo, dy, xc, xcL, rstd, gamma, qbH, qbL, qsH, qsL, mask);
+}
+
 // Clamp a reduction length (in elements) to the vector width: the lane-parallel accumulation
 // reuses lane l for elements l, l + VL, l + 2*VL, ..., so at most min(len, VL) lanes ever hold
 // data.  Takes int64 so the callers' `r1Dim * r0Dim` cannot overflow on the way in.

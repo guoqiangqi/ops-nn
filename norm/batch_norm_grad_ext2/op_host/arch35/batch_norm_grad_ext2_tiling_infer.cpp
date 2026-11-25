@@ -23,11 +23,15 @@ using namespace ge;
 
 namespace optiling {
 static constexpr int64_t TWO = 2;
+static constexpr int64_t FOUR = 4;
 
 static constexpr uint64_t BNG_RAR_RECOMPUTE_SPLIT_R1_INFER = 1;
 static constexpr uint64_t BNG_RAR_RECOMPUTE_SPLIT_R0_INFER = 2;
 static constexpr int ULONG_BIT_LEN = 64;
 static constexpr int64_t BNG_PER_CORE_PROCESS_MIN_UB_SIZE = 1024;
+// 与 kernel batch_norm_grad_ext2_infer.h 的 RS_MAX_A_DIM / RS_MIN_R1 保持一致
+static constexpr int64_t RS_MAX_A_DIM = 8;
+static constexpr int64_t RS_MIN_R1 = 16;
 
 class BatchNormGradExt2InferTiling : public BatchNormGradExt2InferBase {
 public:
@@ -63,6 +67,7 @@ private:
     void DoBinaryAddTiling(BatchNormGradExt2BinaryAddTilingData& tilingData, int64_t quotient);
 
     int64_t onceProcUbNeed{0}; // A轴上执行一次，需要占用的ub大小
+    bool rSplitMode{false};    // dgamma/dbeta 按 R1 跨核切分（kernel: useRSplit_）
     uint64_t binaryAddBufSize{0};
     uint64_t subTilingKey{0};
     int64_t r1Factor{0};
@@ -250,11 +255,29 @@ ge::graphStatus BatchNormGradExt2InferTiling::DoOpTilingForStage1()
         // R0可全载，核内切R1
         subTilingKey = BNG_RAR_RECOMPUTE_SPLIT_R1_INFER;
     }
+    // R（= r1Dim*r0Dim）很短、A 比 R 长时（如 C=1035140, R=16），dgamma/dbeta 的旧路径是逐通道串行
+    // （每通道一次 4B 搬入/搬出 + 累加器初始化/finalize），实测被延迟打死（MBU 2.3%）。这种形状统一
+    // 交给 SplitR0 模板里的"lane = 通道"实现（kernel：BatchNormGradExt2InferDgammaDbetaSplitR0 的
+    // useChannelLane_ 分支），按 64 通道一批处理。
+    if (r1Dim * r0Dim <= static_cast<int64_t>(vlFp32_) && aDim >= r1Dim * r0Dim) {
+        subTilingKey = BNG_RAR_RECOMPUTE_SPLIT_R0_INFER;
+    }
+    // A 很短而 R1 很长时（NCHW/NCDHW 小通道形状，如 L1_191 NCHW 128x2x8709x2：r1=128, a=2, r0=17418），
+    // dgamma/dbeta 的旧路径按 A 切核，只有 aDim 个核有活（2/72），其余核空闲，2.2M 元素逐 lane 累加
+    // ≈1ms。改为按 r1 切核：blockNum 提到满核数，每核处理 r1 的一段、全部通道，把每核每通道 4 个 dd
+    // 字（s0hi/s0lo/s1hi/s1lo，workspace 已按该口径预留）落盘，SyncAll 后 0 号核补偿合并 + finalize
+    // （kernel：同文件的 useRSplit_ 分支，条件必须与 kernel 侧完全一致）。
+    rSplitMode = enableDgamma && enableDbeta && (aDim <= RS_MAX_A_DIM) &&
+                 (aDim < static_cast<int64_t>(aicoreParams_.numBlocks)) &&
+                 (r1Dim >= RS_MIN_R1) && (aDim * FOUR <= static_cast<int64_t>(aicoreParams_.numBlocks));
+    if (rSplitMode) {
+        subTilingKey = BNG_RAR_RECOMPUTE_SPLIT_R0_INFER;
+    }
 
     onceProcUbNeed = INT64_MAX;
     int64_t minADimPerCore = std::max(1L, Ops::Base::CeilDiv(BNG_PER_CORE_PROCESS_MIN_UB_SIZE, onceProcUbNeed));
-    int64_t blockNum = aicoreParams_.numBlocks;
-    if (static_cast<int64_t>(minADimPerCore * aicoreParams_.numBlocks) > aDim) {
+    int64_t blockNum = rSplitMode ? static_cast<int64_t>(aicoreParams_.numBlocks) : aicoreParams_.numBlocks;
+    if (!rSplitMode && static_cast<int64_t>(minADimPerCore * aicoreParams_.numBlocks) > aDim) {
         // 每个核最少要处理 BNG_PER_CORE_PROCESS_MIN_UB_SIZE, minADimPerCore向上取整不可能是0
         blockNum = aDim / minADimPerCore;
         if (blockNum == 0) {
@@ -334,6 +357,14 @@ uint64_t BatchNormGradExt2InferTiling::GetTilingKey() const { return TILINGKEY_I
 ge::graphStatus BatchNormGradExt2InferTiling::PostTiling()
 {
     context_->SetBlockDim(std::max(usedCoreNums_, tilingData_.blockNum));
+    // rSplit 路径用 SyncAll 做跨核 partial 合并，必须 batch mode，否则 barrier 形同虚设
+    // （结果是随运行漂移的脏值）。
+    if (rSplitMode) {
+        auto ret = context_->SetScheduleMode(1);
+        OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(context_, "SetScheduleMode(batch) failed for R1-split infer tiling."),
+                    return ret);
+    }
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workspaceSize_;

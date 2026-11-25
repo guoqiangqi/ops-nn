@@ -65,34 +65,6 @@ __aicore__ inline int64_t RVecAlignLength(int64_t rLen)
     return ops::CeilDiv(rLen, vl) * vl;
 }
 
-// 转置搬运（NDDMA loop mode）：GM 上 [rowSize][srcRowStride] 的子块 -> UB 上 [colSize][dstStride]，
-// 即   dst[c * dstStride + r] == src[r * srcRowStride + c]。
-//
-// 参数用法抄自现成范式 norm/layer_norm_grad/op_kernel/arch35/layer_norm_grad_base.h:1025-1040 的
-// CopyInTranspose<T>(dstTensor, srcTensor, rowSize, colSize, dstStride)：
-//   loop0（内层，源侧连续的一段）: loopSize=colSize, loopSrcStride=1,        loopDstStride=dstStride
-//   loop1（外层，逐行）          : loopSize=rowSize, loopSrcStride=<行跨距>, loopDstStride=1
-// 与 layer_norm 的唯一差别：那里的 tile 覆盖整行，源行跨距恰好等于 colSize；本算子的 tile 是 A 轴上
-// 的一段，源行跨距是完整的 aDimStg1，所以把行跨距显式做成形参（其余逐字段一致）。
-// 源/目标跨距都是元素单位（见 kernel_utils_base.h:513 CheckGmMemOverflowNddma 的
-// maxOffset = Σ srcStride_i * (size_i - 1) 再乘 sizeof(T)）。
-template <typename T>
-__aicore__ inline void CopyInTransposeTile(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor,
-                                           int64_t rowSize, int64_t colSize, int64_t srcRowStride, int64_t dstStride)
-{
-    static constexpr uint32_t CONST_TWO_DIM = 2;
-    static constexpr NdDmaConfig config = {false};
-    NdDmaLoopInfo<CONST_TWO_DIM> copyLoopInfo;
-    copyLoopInfo.loopSrcStride[0] = 1;
-    copyLoopInfo.loopSrcStride[1] = static_cast<uint32_t>(srcRowStride);
-    copyLoopInfo.loopDstStride[0] = static_cast<uint32_t>(dstStride);
-    copyLoopInfo.loopDstStride[1] = 1;
-    copyLoopInfo.loopSize[0] = static_cast<uint32_t>(colSize);
-    copyLoopInfo.loopSize[1] = static_cast<uint32_t>(rowSize);
-    NdDmaParams<T, CONST_TWO_DIM> params = {copyLoopInfo, 0};
-    DataCopy<T, CONST_TWO_DIM, config>(dstTensor, srcTensor, params);
-}
-
 template <typename T1, typename T2>
 class BatchNormGradExt2InferChannelLastDx {
     static constexpr int32_t BUFFER_NUM = 2;
@@ -248,6 +220,7 @@ private:
             RegTensor<float> gamma;
             RegTensor<float> runningVar;
             RegTensor<float> dx;
+            RegTensor<float> dxResid;
             RegTensor<float> invstd;
 
             MaskReg pregMaskFp32 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
@@ -274,11 +247,12 @@ private:
                     // 乘法顺序与 golden（fp64 单次舍入的 dy*scale*rstd）一致：先乘 scale 再乘 rstd。
                     // 反过来写（先乘 rstd）会在 scale<1、rstd>1 时让 dy*rstd 先溢出成 +-Inf，
                     // 而精确结果仍然有限（rangebound_highpre_331：约 1e7 个元素被误判为 -Inf）。
-                    Mul(dx, dy, gamma, pregMaskFp32);
-                    Mul(dx, dx, invstd, pregMaskFp32);
+                    // MulChain3Residual 同时给出 fp32 结果与 FMA 残差，收尾时按"只舍一次"落盘
+                    // （fp16 输出下，两次舍入只在 fp32 值恰好落在 fp16 中点时与 golden 差 1 ULP）。
+                    Comp::MulChain3Residual<float>(dx, dxResid, dy, gamma, invstd, pregMaskFp32);
 
                     // copy out
-                    StoreOneTensor<T1>(dxLocal, dx, pregMaskFp32, dyOffset);
+                    StoreDxSingleRounded<T1>(dxLocal, dx, dxResid, pregMaskFp32, dyOffset);
                 }
             }
         }
@@ -913,6 +887,506 @@ private:
     GlobalTensor<T2> dgammaGm_;
 };
 
+// ================================================================================================
+// 900000（infer channel last）dgamma/dbeta 的 R 轴多核切分实现（aDim < VL_FP32 时启用）。
+//
+// 旧实现按 A（通道）轴切核：每核只拿 8 个通道、向量只有 8/64 条 lane 有效，A = 2~29 的形状在
+// 72 核机器上只用 1~4 个核（aOuter = ceil(A/8)），dgamma/dbeta 因此比 dx 慢一个数量级。
+// L1_008（A=29, R=141984）dgamma/dbeta 约 4.4ms；L1_202（A=2, R=5.46M）整例 22.5ms。
+//
+// 本实现把并行度放到 R（行）轴上：
+//   * 每核负责一段连续的 R 行，全部 aDim 个通道一起归约；
+//   * UB 内用 NDDMA 转置成 [channel][rAlign]，lane = R（64 条 lane 全用满），每个通道的 R 段仍走
+//     同一套三字补偿累加（CompAddWide / CompAddProductWide / CompAddScaled），逐元素算子与旧实现
+//     完全一致；
+//   * 块内先 CompFoldLo2 -> CompReduceLanes 收 lane0，再并入该核的 (hi, lo, lo2) 累加器；
+//   * 每核把 6 个分量（dbHi/dbLo、dgHi/dgLo、satS0/satS1）写到 workspace[word][core][channel]；
+//   * SyncAll 后 0 号核跨核补偿合并（CompAddPairWide）并 Finalize
+//     （dgamma = rstd * (S1 - mean * S0)，dbeta = S0，单次舍入）。
+//
+// 只改了归约的划分与 lane 方向，语义仍是"精确累加 + 单次舍入"：核内与跨核两级都是三字/两字补偿，
+// 最终结果的差异只来自 ~2^-70 相对量级的残差分组（不进入 fp32 尾数）。
+//
+// 为什么参数在 kernel 侧推导而不是用 tiling 字段：本算子包与 CANN 内置算子同类型时，tiling 由内置
+// 算子包先注册并生效（kernel 却是 vendor 的），因此 kernel 只能依赖两版 tiling 都一定正确的字段
+// （aDimStg1、dx 阶段的 B 轴切分、enable*、workspace 公式），切分参数在本文件内重新推导。
+// ================================================================================================
+static constexpr int64_t RS_PARTIAL_WORDS = 6; // dbHi dbLo dgHi dgLo satS0 satS1
+static constexpr int64_t RS_UB_BUDGET = 180 * 1024;
+static constexpr int64_t RS_MAX_TILE_ROWS = 1024;
+
+template <typename T1, typename T2>
+class BatchNormGradExt2InferChannelLastRSplit {
+    static constexpr int32_t BUFFER_NUM = 2;
+    static constexpr uint16_t VECTOR_LENGTH = platform::GetVRegSize();
+    static constexpr uint16_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
+    static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
+
+public:
+    __aicore__ inline BatchNormGradExt2InferChannelLastRSplit() = default;
+
+    __aicore__ inline BatchNormGradExt2InferChannelLastRSplit(
+        TPipe* pipeIn, const BatchNormGradExt2InferChannelLastTilingData* tilingDataIn)
+    {
+        pipe_ = pipeIn;
+        tilingData_ = tilingDataIn;
+    }
+
+    __aicore__ inline void Process(GM_ADDR dy, GM_ADDR x, GM_ADDR saveMean, GM_ADDR runningVar, GM_ADDR dgamma,
+                                   GM_ADDR dbeta, GM_ADDR usrWorkspace)
+    {
+        blockIdx_ = static_cast<int64_t>(GetBlockIdx());
+        dyGm_.SetGlobalBuffer((__gm__ T1*)dy);
+        xGm_.SetGlobalBuffer((__gm__ T1*)x);
+        meanGm_.SetGlobalBuffer((__gm__ float*)saveMean);
+        varGm_.SetGlobalBuffer((__gm__ float*)runningVar);
+        dgammaGm_.SetGlobalBuffer((__gm__ float*)dgamma);
+        dbetaGm_.SetGlobalBuffer((__gm__ float*)dbeta);
+        wsGm_.SetGlobalBuffer((__gm__ float*)usrWorkspace);
+
+        ComputePlan();
+        if (rows_ > 0) {
+            InitAccumBuffers();
+            Accumulate();
+            StorePartials();
+        }
+        PipeBarrier<PIPE_ALL>();
+        // 所有 block 都必须参与（blockDim 由 tiling 决定，可能大于本实现实际启用的核数）。
+        SyncAll();
+        if (blockIdx_ == 0) {
+            pipe_->Reset();
+            InitReduceBuffers();
+            ReduceAndFinalize();
+        }
+    }
+
+private:
+    __aicore__ inline void ComputePlan()
+    {
+        aDim_ = tilingData_->aDimStg1;
+        if (aDim_ < 1) {
+            aDim_ = 1;
+        }
+        // R = R1 * R0（本模板已保证 r0Dim == 1），由 dx 阶段的 B 轴切分反推：
+        // bOuter 个块，前 bOuter-1 块各 tileBlockBLen 行，最后一块 tileBlockBTail 行。
+        const int64_t bOuter = tilingData_->dxTilingData.bOuter;
+        rTotal_ = (bOuter - 1) * tilingData_->dxTilingData.tileBlockBLen + tilingData_->dxTilingData.tileBlockBTail;
+        if (rTotal_ < 0) {
+            rTotal_ = 0;
+        }
+        blockNum_ = static_cast<int64_t>(GetBlockNum());
+
+        // workspace 预算与 GetWorkspaceSize 一致（blockNum * aDim * 4 个字）。本实现每核每通道需要
+        // RS_PARTIAL_WORDS 个字，故最多可用 blockNum * 4 / 6 个核（72 核 -> 48 核）。
+        int64_t rCores = (blockNum_ * 4) / RS_PARTIAL_WORDS;
+        if (rCores > blockNum_) {
+            rCores = blockNum_;
+        }
+        if (rCores < 1) {
+            rCores = 1;
+        }
+        rCores_ = rCores;
+        rowsPerCore_ = (rTotal_ + rCores - 1) / rCores;
+        if (rowsPerCore_ < 1) {
+            rowsPerCore_ = 1;
+        }
+        rBegin_ = blockIdx_ * rowsPerCore_;
+        rows_ = 0;
+        if (rBegin_ < rTotal_) {
+            rows_ = rTotal_ - rBegin_;
+            if (rows_ > rowsPerCore_) {
+                rows_ = rowsPerCore_;
+            }
+        }
+        // 有 R 任务的核数：rTotal < rCores * rowsPerCore 时尾部若干核没有数据（不写 workspace），
+        // 0 号核跨核合并时只能读这些核的 partial。
+        activeCores_ = (rTotal_ + rowsPerCore_ - 1) / rowsPerCore_;
+        if (activeCores_ > rCores_) {
+            activeCores_ = rCores_;
+        }
+        if (activeCores_ < 1) {
+            activeCores_ = 1;
+        }
+        // 32B 对齐（UB 上的向量/搬运都按 32B 取址）
+        aDimAligned_ = ops::CeilAlign(aDim_, static_cast<int64_t>(BLOCK_SIZE) / static_cast<int64_t>(sizeof(float)));
+        aDimPad64_ = ops::CeilAlign(aDim_, static_cast<int64_t>(VL_FP32));
+        aDimPad_ = ops::CeilAlign(aDim_, static_cast<int64_t>(BLOCK_SIZE) / static_cast<int64_t>(sizeof(float)));
+    }
+
+    __aicore__ inline void InitAccumBuffers()
+    {
+        // dy/x 两路、各 BUFFER_NUM 个 buffer
+        const int64_t bytesPerRow = static_cast<int64_t>(BUFFER_NUM) * 2 * aDim_ * sizeof(T1);
+        int64_t rowsMax = (RS_UB_BUDGET * 85 / 100) / bytesPerRow;
+        int64_t rChunk = rowsMax / VL_FP32 * VL_FP32;
+        if (rChunk > RS_MAX_TILE_ROWS) {
+            rChunk = RS_MAX_TILE_ROWS;
+        }
+        if (rChunk < VL_FP32) {
+            rChunk = VL_FP32;
+        }
+        rChunk_ = rChunk;
+        const int64_t tileBytes = rChunk_ * aDim_ * sizeof(T1);
+        pipe_->InitBuffer(dyQueue_, BUFFER_NUM, tileBytes);
+        pipe_->InitBuffer(xQueue_, BUFFER_NUM, tileBytes);
+        // 核内持久累加器：[word][channel]，word = dbHi/dbLo/dbLo2/dgHi/dgLo/dgLo2/satS0/satS1。
+        // fp16 不使用 sat 两个字（归约不会饱和），但它俩保持在 0，跨核/最终汇总时按 0 处理。
+        compAccLen_ = ops::CeilAlign(8 * aDimAligned_, static_cast<int64_t>(VL_FP32));
+        pipe_->InitBuffer(compAccBuf_, compAccLen_ * sizeof(float));
+        pipe_->InitBuffer(partOutQueue_, 1, compAccLen_ * sizeof(float));
+        __local_mem__ float* base = (__local_mem__ float*)compAccBuf_.Get<float>().GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            RegTensor<float> zero;
+            MaskReg all = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::MicroAPI::Duplicate(zero, 0.0f, all);
+            for (uint16_t i = 0; i < static_cast<uint16_t>(compAccLen_ / VL_FP32); ++i) {
+                AscendC::MicroAPI::DataCopy(base + i * VL_FP32, zero, all);
+            }
+        }
+    }
+
+    __aicore__ inline void Accumulate()
+    {
+        int64_t done = 0;
+        while (done < rows_) {
+            int64_t curRows = rows_ - done;
+            if (curRows > rChunk_) {
+                curRows = rChunk_;
+            }
+            const int64_t gmOffset = (rBegin_ + done) * aDim_;
+            const int64_t rAlign = ops::CeilAlign(curRows, static_cast<int64_t>(VL_FP32));
+
+            LocalTensor<T1> dy = dyQueue_.AllocTensor<T1>();
+            CopyInTransposeTile<T1>(dy, dyGm_[gmOffset], curRows, aDim_, aDim_, rAlign);
+            dyQueue_.EnQue(dy);
+            LocalTensor<T1> x = xQueue_.AllocTensor<T1>();
+            CopyInTransposeTile<T1>(x, xGm_[gmOffset], curRows, aDim_, aDim_, rAlign);
+            xQueue_.EnQue(x);
+
+            ComputeTile(curRows, rAlign);
+            done += curRows;
+        }
+    }
+
+    __aicore__ inline void ComputeTile(int64_t curRows, int64_t rAlignIn)
+    {
+        LocalTensor<T1> dyT = dyQueue_.DeQue<T1>();
+        LocalTensor<T1> xT = xQueue_.DeQue<T1>();
+        __local_mem__ T1* dy = (__local_mem__ T1*)dyT.GetPhyAddr();
+        __local_mem__ T1* x = (__local_mem__ T1*)xT.GetPhyAddr();
+        LocalTensor<float> accT = compAccBuf_.Get<float>();
+        __local_mem__ float* acc = (__local_mem__ float*)accT.GetPhyAddr();
+
+        const uint32_t rAlign = static_cast<uint32_t>(rAlignIn);
+        const uint16_t chunkNum = static_cast<uint16_t>((curRows + VL_FP32 - 1) / VL_FP32);
+        const uint32_t laneCount = Comp::CompLaneBound(curRows);
+        const uint16_t aDim = static_cast<uint16_t>(aDim_);
+        const uint32_t aDimAligned = static_cast<uint32_t>(aDimAligned_);
+        const uint32_t dbHi = 0;
+        const uint32_t dbLo = 1 * aDimAligned;
+        const uint32_t dbLo2 = 2 * aDimAligned;
+        const uint32_t dgHi = 3 * aDimAligned;
+        const uint32_t dgLo = 4 * aDimAligned;
+        const uint32_t dgLo2 = 5 * aDimAligned;
+        const uint32_t sat0 = 6 * aDimAligned;
+        const uint32_t sat1 = 7 * aDimAligned;
+
+        __VEC_SCOPE__
+        {
+            MaskReg all = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            MaskReg one = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::VL1>();
+            MaskReg pregMask;
+            RegTensor<float> dyReg, xReg, prodHi;
+            RegTensor<float> s0Hi, s0Lo, s0Lo2, s1Hi, s1Lo, s1Lo2, satS0, satS1, satRed;
+            RegTensor<float> accHi, accLo, accLo2;
+
+            for (uint16_t c = 0; c < aDim; ++c) {
+                const uint32_t cOffset = static_cast<uint32_t>(c) * rAlign;
+                AscendC::MicroAPI::Duplicate(s0Hi, 0.0f, all);
+                AscendC::MicroAPI::Duplicate(s0Lo, 0.0f, all);
+                AscendC::MicroAPI::Duplicate(s0Lo2, 0.0f, all);
+                if constexpr (IsSameType<T1, float>::value) {
+                    AscendC::MicroAPI::Duplicate(satS0, 0.0f, all);
+                }
+                AscendC::MicroAPI::Duplicate(s1Hi, 0.0f, all);
+                AscendC::MicroAPI::Duplicate(s1Lo, 0.0f, all);
+                AscendC::MicroAPI::Duplicate(s1Lo2, 0.0f, all);
+                if constexpr (IsSameType<T1, float>::value) {
+                    AscendC::MicroAPI::Duplicate(satS1, 0.0f, all);
+                }
+
+                uint32_t sreg = static_cast<uint32_t>(curRows);
+                for (uint16_t j = 0; j < chunkNum; ++j) {
+                    pregMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
+                    const uint32_t offset = cOffset + static_cast<uint32_t>(j) * VL_FP32;
+                    LoadOneTensor<T1>(dy, dyReg, pregMask, offset);
+                    Comp::CompAddWide<T1>(s0Hi, s0Lo, s0Lo2, dyReg, pregMask);
+                    LoadOneTensor<T1>(x, xReg, pregMask, offset);
+                    if constexpr (IsSameType<T1, float>::value) {
+                        Comp::CompAddProductWide<T1>(s1Hi, s1Lo, s1Lo2, xReg, dyReg, pregMask);
+                        Comp::CompAddScaled(satS0, satS1, xReg, dyReg, pregMask);
+                    } else {
+                        MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(prodHi, xReg, dyReg, pregMask);
+                        Comp::CompAddWide<T1>(s1Hi, s1Lo, s1Lo2, prodHi, pregMask);
+                    }
+                }
+
+                // dbeta 链：块内 lane 归约到 lane0 后并入本核持久累加器
+                Comp::CompFoldLo2(s0Lo, s0Lo2, all);
+                Comp::CompReduceLanes(s0Hi, s0Lo, all, laneCount);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(accHi, acc + dbHi + c);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(accLo, acc + dbLo + c);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(accLo2, acc + dbLo2 + c);
+                Comp::CompAddPairWide<T1>(accHi, accLo, accLo2, s0Hi, s0Lo, one);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    acc + dbHi + c, accHi, one);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    acc + dbLo + c, accLo, one);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    acc + dbLo2 + c, accLo2, one);
+                if constexpr (IsSameType<T1, float>::value) {
+                    MicroAPI::ReduceSum(satRed, satS0, all);
+                    AccumulateScalarChannel(acc + sat0 + c, satRed, one);
+                }
+
+                // dgamma 链
+                Comp::CompFoldLo2(s1Lo, s1Lo2, all);
+                Comp::CompReduceLanes(s1Hi, s1Lo, all, laneCount);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(accHi, acc + dgHi + c);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(accLo, acc + dgLo + c);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(accLo2, acc + dgLo2 + c);
+                Comp::CompAddPairWide<T1>(accHi, accLo, accLo2, s1Hi, s1Lo, one);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    acc + dgHi + c, accHi, one);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    acc + dgLo + c, accLo, one);
+                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                    acc + dgLo2 + c, accLo2, one);
+                if constexpr (IsSameType<T1, float>::value) {
+                    MicroAPI::ReduceSum(satRed, satS1, all);
+                    AccumulateScalarChannel(acc + sat1 + c, satRed, one);
+                }
+            }
+        }
+
+        dyQueue_.FreeTensor(dyT);
+        xQueue_.FreeTensor(xT);
+    }
+
+    // 逐通道标量累加：acc += lane0(value)
+    __aicore__ inline void AccumulateScalarChannel(__local_mem__ float* addr, RegTensor<float>& laneValue, MaskReg& one)
+    {
+        RegTensor<float> acc;
+        MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(acc, addr);
+        MicroAPI::Add<float, MicroAPI::MaskMergeMode::MERGING>(acc, acc, laneValue, one);
+        MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(addr, acc, one);
+    }
+
+    // 本核结果写到 workspace[word][core][channel]；lo2 先折回 lo（跨核合并走两字补偿）。
+    // 落盘走 VECOUT 队列：FreeTensor 保证 MTE3 已经把数据写进 GM，SyncAll 之后别的核才读得到。
+    __aicore__ inline void StorePartials()
+    {
+        LocalTensor<float> accT = compAccBuf_.Get<float>();
+        __local_mem__ float* acc = (__local_mem__ float*)accT.GetPhyAddr();
+        const uint32_t aDim = static_cast<uint32_t>(aDim_);
+        const uint32_t aDimAligned = static_cast<uint32_t>(aDimAligned_);
+        LocalTensor<float> outT = partOutQueue_.AllocTensor<float>();
+        __local_mem__ float* out = (__local_mem__ float*)outT.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            MaskReg one = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::VL1>();
+            MaskReg copyMask;
+            uint32_t copyLen = aDimAligned;
+            copyMask = AscendC::MicroAPI::UpdateMask<float>(copyLen);
+            RegTensor<float> lo, lo2, val;
+            for (uint16_t c = 0; c < static_cast<uint16_t>(aDim); ++c) {
+                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(lo, acc + 1 * aDimAligned + c);
+                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(lo2, acc + 2 * aDimAligned + c);
+                Comp::CompFoldLo2(lo, lo2, one);
+                MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(acc + 1 * aDimAligned + c, lo,
+                                                                                      one);
+                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(lo, acc + 4 * aDimAligned + c);
+                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(lo2, acc + 5 * aDimAligned + c);
+                Comp::CompFoldLo2(lo, lo2, one);
+                MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(acc + 4 * aDimAligned + c, lo,
+                                                                                      one);
+            }
+            // 8 个 word 整块搬到队列 buffer（每段 32B 对齐）
+            for (uint16_t w = 0; w < 8; ++w) {
+                const uint32_t off = static_cast<uint32_t>(w) * aDimAligned;
+                MicroAPI::DataCopy(val, acc + off);
+                MicroAPI::DataCopy(out + off, val, copyMask);
+            }
+        }
+        partOutQueue_.EnQue(outT);
+        outT = partOutQueue_.DeQue<float>();
+        out = (__local_mem__ float*)outT.GetPhyAddr();
+        const int64_t wsStride = rCores_ * aDim_;
+        const int64_t wordSrc[RS_PARTIAL_WORDS] = {0, 1, 3, 4, 6, 7};
+        DataCopyExtParams params;
+        params.blockCount = 1;
+        params.blockLen = static_cast<uint32_t>(aDim_ * sizeof(float));
+        params.srcStride = 0;
+        params.dstStride = 0;
+        (void)out;
+        for (int64_t w = 0; w < RS_PARTIAL_WORDS; ++w) {
+            DataCopyPad(wsGm_[w * wsStride + blockIdx_ * aDim_], outT[wordSrc[w] * aDimAligned_], params);
+        }
+        partOutQueue_.FreeTensor(outT);
+    }
+
+    __aicore__ inline void InitReduceBuffers()
+    {
+        // UB 里每核一行，行距按 32B 对齐（DataCopyPad 目的块天然按 32B 补齐）
+        aDimPad_ = ops::CeilAlign(aDim_ * static_cast<int64_t>(sizeof(float)), BLOCK_SIZE) / sizeof(float);
+        // 末尾多留一个向量：reduce 里的整向量 DataCopy 会跨过最后一行的尾部（掩码掉，但地址要合法）
+        pipe_->InitBuffer(partBuf_, (RS_PARTIAL_WORDS * rCores_ * aDimPad_ + VL_FP32) * sizeof(float));
+        pipe_->InitBuffer(meanBuf_, aDimPad64_ * sizeof(float));
+        pipe_->InitBuffer(varBuf_, aDimPad64_ * sizeof(float));
+        pipe_->InitBuffer(dgammaBuf_, aDimPad64_ * sizeof(float));
+        pipe_->InitBuffer(dbetaBuf_, aDimPad64_ * sizeof(float));
+    }
+
+    __aicore__ inline void ReduceAndFinalize()
+    {
+        LocalTensor<float> partT = partBuf_.Get<float>();
+        DataCopyExtParams partParams;
+        partParams.blockCount = static_cast<uint16_t>(rCores_);
+        partParams.blockLen = static_cast<uint32_t>(aDim_ * sizeof(float));
+        partParams.srcStride = 0; // GM 上 [core][channel] 连续
+        partParams.dstStride =
+            static_cast<uint32_t>((aDimPad_ * static_cast<int64_t>(sizeof(float)) - partParams.blockLen) / BLOCK_SIZE);
+        DataCopyPadExtParams<float> partPadParams;
+        partPadParams.isPad = false;
+        for (int64_t w = 0; w < RS_PARTIAL_WORDS; ++w) {
+            DataCopyPad(partT[w * rCores_ * aDimPad_], wsGm_[w * rCores_ * aDim_], partParams, partPadParams);
+        }
+
+        LocalTensor<float> meanT = meanBuf_.Get<float>();
+        LocalTensor<float> varT = varBuf_.Get<float>();
+        LocalTensor<float> dgammaT = dgammaBuf_.Get<float>();
+        LocalTensor<float> dbetaT = dbetaBuf_.Get<float>();
+        DataCopyExtParams smallParams;
+        smallParams.blockCount = 1;
+        smallParams.blockLen = static_cast<uint32_t>(aDim_ * sizeof(float));
+        smallParams.srcStride = 0;
+        smallParams.dstStride = 0;
+        DataCopyPadExtParams<float> padParams;
+        padParams.isPad = false;
+        DataCopyPad(meanT, meanGm_, smallParams, padParams);
+        DataCopyPad(varT, varGm_, smallParams, padParams);
+        PipeBarrier<PIPE_ALL>();
+
+        __local_mem__ float* meanPtr = (__local_mem__ float*)meanT.GetPhyAddr();
+        __local_mem__ float* varPtr = (__local_mem__ float*)varT.GetPhyAddr();
+        __local_mem__ float* dgammaPtr = (__local_mem__ float*)dgammaT.GetPhyAddr();
+        __local_mem__ float* dbetaPtr = (__local_mem__ float*)dbetaT.GetPhyAddr();
+        __local_mem__ float* part = (__local_mem__ float*)partT.GetPhyAddr();
+
+        // rstd = fl32(1 / fl32(sqrt(fl32(var + eps))))，与 golden 的 _rstd_infer_fp32 逐位一致
+        Comp::RstdExactF32Ub(varPtr, static_cast<uint32_t>(aDim_), tilingData_->dxTilingData.epsilon);
+
+        const uint32_t aDimPad = static_cast<uint32_t>(aDimPad_);
+        uint32_t rCores = static_cast<uint32_t>(activeCores_);
+        uint32_t curALen = static_cast<uint32_t>(aDim_);
+        const uint32_t wordStride = static_cast<uint32_t>(rCores_ * aDimPad_);
+        const uint32_t iDbHi = 0;
+        const uint32_t iDbLo = wordStride;
+        const uint32_t iDgHi = 2 * wordStride;
+        const uint32_t iDgLo = 3 * wordStride;
+        const uint32_t iSat0 = 4 * wordStride;
+        const uint32_t iSat1 = 5 * wordStride;
+
+        __VEC_SCOPE__
+        {
+            MaskReg pregMask = AscendC::MicroAPI::UpdateMask<float>(curALen);
+            MaskReg all = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            RegTensor<float> hi0, lo0, lo20, hi1, lo1, lo21, ph, pl, sat0, sat1;
+            RegTensor<float> meanReg, rstdReg, dgOut, dbOut;
+
+            AscendC::MicroAPI::DataCopy(hi0, part + iDbHi);
+            AscendC::MicroAPI::DataCopy(lo0, part + iDbLo);
+            AscendC::MicroAPI::Duplicate(lo20, 0.0f, all);
+            AscendC::MicroAPI::DataCopy(hi1, part + iDgHi);
+            AscendC::MicroAPI::DataCopy(lo1, part + iDgLo);
+            AscendC::MicroAPI::Duplicate(lo21, 0.0f, all);
+            AscendC::MicroAPI::DataCopy(sat0, part + iSat0);
+            AscendC::MicroAPI::DataCopy(sat1, part + iSat1);
+
+            for (uint16_t i = 1; i < static_cast<uint16_t>(rCores); ++i) {
+                AscendC::MicroAPI::DataCopy(ph, part + iDbHi + i * aDimPad);
+                AscendC::MicroAPI::DataCopy(pl, part + iDbLo + i * aDimPad);
+                Comp::CompAddPairWide<float>(hi0, lo0, lo20, ph, pl, pregMask);
+                AscendC::MicroAPI::DataCopy(ph, part + iDgHi + i * aDimPad);
+                AscendC::MicroAPI::DataCopy(pl, part + iDgLo + i * aDimPad);
+                Comp::CompAddPairWide<float>(hi1, lo1, lo21, ph, pl, pregMask);
+                AscendC::MicroAPI::DataCopy(ph, part + iSat0 + i * aDimPad);
+                AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(sat0, sat0, ph, pregMask);
+                AscendC::MicroAPI::DataCopy(ph, part + iSat1 + i * aDimPad);
+                AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(sat1, sat1, ph, pregMask);
+            }
+            Comp::CompFoldLo2(lo0, lo20, pregMask);
+            Comp::CompFoldLo2(lo1, lo21, pregMask);
+
+            LoadOneTensor<float>(meanPtr, meanReg, pregMask, 0);
+            LoadOneTensor<float>(varPtr, rstdReg, pregMask, 0);
+            if constexpr (IsSameType<T1, float>::value) {
+                Comp::CompFinalizeDgammaDbetaSat(hi1, lo1, hi0, lo0, sat0, sat1, meanReg, rstdReg, pregMask, dgOut,
+                                                 dbOut);
+            } else {
+                Comp::CompFinalizeDgammaDbeta(hi1, lo1, hi0, lo0, meanReg, rstdReg, pregMask, dgOut, dbOut);
+            }
+            StoreOneTensor<float>(dgammaPtr, dgOut, pregMask, 0);
+            StoreOneTensor<float>(dbetaPtr, dbOut, pregMask, 0);
+        }
+        PipeBarrier<PIPE_ALL>();
+
+        DataCopyPad(dgammaGm_, dgammaT, smallParams);
+        DataCopyPad(dbetaGm_, dbetaT, smallParams);
+    }
+
+private:
+    const BatchNormGradExt2InferChannelLastTilingData* tilingData_{nullptr};
+    TPipe* pipe_{nullptr};
+
+    GlobalTensor<T1> dyGm_;
+    GlobalTensor<T1> xGm_;
+    GlobalTensor<float> meanGm_;
+    GlobalTensor<float> varGm_;
+    GlobalTensor<float> dgammaGm_;
+    GlobalTensor<float> dbetaGm_;
+    GlobalTensor<float> wsGm_;
+
+    TQue<QuePosition::VECIN, BUFFER_NUM> dyQueue_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> xQueue_;
+    // workspace partial 必须经 VECOUT 队列出队再写 GM：队列的 DeQue/FreeTensor 保证 MTE3 完成，
+    // 否则 SyncAll 之后 0 号核读到的可能还是未落地的旧值（race：结果随运行变化）。
+    TQue<QuePosition::VECOUT, 1> partOutQueue_;
+
+    TBuf<TPosition::VECCALC> compAccBuf_;
+    TBuf<TPosition::VECCALC> partBuf_;
+    TBuf<TPosition::VECCALC> meanBuf_;
+    TBuf<TPosition::VECCALC> varBuf_;
+    TBuf<TPosition::VECCALC> dgammaBuf_;
+    TBuf<TPosition::VECCALC> dbetaBuf_;
+
+    int64_t blockIdx_{0};
+    int64_t blockNum_{1};
+    int64_t aDim_{1};
+    int64_t aDimAligned_{8};
+    int64_t aDimPad_{8};
+    int64_t aDimPad64_{64};
+    int64_t rTotal_{0};
+    int64_t rCores_{1};
+    int64_t activeCores_{1};
+    int64_t rowsPerCore_{0};
+    int64_t rBegin_{0};
+    int64_t rows_{0};
+    int64_t rChunk_{0};
+    int64_t compAccLen_{0};
+};
+
 template <typename T1, typename T2>
 class BatchNormGradExt2InferChannelLast {
     static constexpr int32_t BUFFER_NUM = 2;
@@ -946,9 +1420,16 @@ public:
             pipe_->Reset();
         }
         if (enableDgamma && enableDbeta) {
-            BatchNormGradExt2InferChannelLastRecompute<T1, T2, BUFFER_NUM, true, true> opDgammaDbeta(pipe_,
-                                                                                                     tilingData_);
-            opDgammaDbeta.Process(dy, x, save_mean, runningVar, dgamma, dbeta, usrWorkspace);
+            // A 在一个向量内（aDim < 64）时走 R 轴多核切分实现：旧实现按 A 轴切核，小通道形状只能
+            // 用 1~4 个核、lane 利用率 3%~45%，dgamma/dbeta 会慢一个数量级。
+            if (tilingData_->aDimStg1 < static_cast<int64_t>(VL_FP32)) {
+                BatchNormGradExt2InferChannelLastRSplit<T1, T2> opDgammaDbetaRSplit(pipe_, tilingData_);
+                opDgammaDbetaRSplit.Process(dy, x, save_mean, runningVar, dgamma, dbeta, usrWorkspace);
+            } else {
+                BatchNormGradExt2InferChannelLastRecompute<T1, T2, BUFFER_NUM, true, true> opDgammaDbeta(pipe_,
+                                                                                                        tilingData_);
+                opDgammaDbeta.Process(dy, x, save_mean, runningVar, dgamma, dbeta, usrWorkspace);
+            }
         } else if (enableDgamma && !enableDbeta) {
             BatchNormGradExt2InferChannelLastRecompute<T1, T2, BUFFER_NUM, true, false> opDgammaDbeta(pipe_,
                                                                                                       tilingData_);

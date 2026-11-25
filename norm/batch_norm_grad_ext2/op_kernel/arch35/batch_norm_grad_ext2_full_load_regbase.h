@@ -318,45 +318,39 @@ public:
             MicroAPI::MaskReg pregR;
             MicroAPI::RegTensor<float> dy;
             MicroAPI::RegTensor<float> xhat;
-            MicroAPI::RegTensor<float> u, p, q, t, dx;
-            MicroAPI::RegTensor<float> rhiReg, rlo, dbetaOverR, pMag;
-            MicroAPI::MaskReg pFinite;
+            MicroAPI::RegTensor<float> dx, dxResid;
+            MicroAPI::RegTensor<float> qbReg, qbLoReg, qsReg, qsLoReg;
             MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             MicroAPI::MaskReg pregMerge = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
             // 与 golden/torch 同构的 dx 结合次序：
-            //   dx = ((dy - dbeta/R) - (xhat*dgamma)/R) * gamma * rstd
-            // 先算 (dbeta + xhat*dgamma) 再乘 1/R 会把 xhat*dgamma 的有效位丢到 ULP(dbeta) 上
-            // （dbeta 是 R 项之和，远大于单项），近零 dx 元素的绝对误差因此放大数倍到上千倍。
-            // 除法用 (rhi + rlo) 的 FMA 形式，单次舍入，等价于 golden/三方使用的真除法；
-            // rlo 按**精确整数 R** 补残差（见 comp_sum.h：只修正到 fl32(R) 时整通道带
-            // (R-fl32(R))/R 的同号偏差）。
-            Duplicate(rhiReg, hRecipValue, preg);
-            CompExactDivisorReciprocalLo(rlo, rhiReg, static_cast<float>(r), hNegDelta, preg);
+            //   dx = ((dy - dbeta/R) - ((x-mean)*rstd)*(dgamma/R)) * gamma * rstd
+            // 两个除法取**精确两字商**（按精确整数 R 补残差），t 与后两个乘积全程 dd，收尾只舍入一次
+            // （comp_sum.h CompTrainDxPairFromXc + common.h StoreDxSingleRounded）：fp32 单链的多次
+            // 舍入会在 fp16 网格中点处与 golden 差 1 ULP，是 L1_014 rmse 假红的根因。
+            const bool useTailWord = static_cast<int64_t>(r) > (1L << 24);
+            MicroAPI::RegTensor<float> rhiReg, rloReg;
+            MicroAPI::Duplicate(rhiReg, hRecipValue, preg);
+            CompExactDivisorReciprocalLo(rloReg, rhiReg, static_cast<float>(r), hNegDelta, preg);
             for (uint16_t i = 0; i < (uint16_t)a; i++) {
                 DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float*)(rstdAddr) + i);
                 DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(dgammaValue, (__local_mem__ float*)(dgammaAddr) + i);
                 DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(dbetaValue, (__local_mem__ float*)(dbetaAddr) + i);
                 LoadOneElement<WEIGHT_TYPE>(gammaAddr, gammaValue, preg, i);
-                // dbeta/R 与通道相关，放在通道循环里算（单次舍入）
-                Mul(dbetaOverR, dbetaValue, rlo, preg);
-                MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(dbetaOverR, dbetaValue, rhiReg, preg);
+                // doffset/R、dscale/R 每通道一次；非有限 value 时函数内部回退到 value*recip
+                CompRQuotientPair(qbReg, qbLoReg, dbetaValue, rhiReg, rloReg, preg);
+                CompRQuotientPair(qsReg, qsLoReg, dgammaValue, rhiReg, rloReg, preg);
+                if (!useTailWord) {
+                    MicroAPI::Duplicate(qbLoReg, 0.0f, preg);
+                    MicroAPI::Duplicate(qsLoReg, 0.0f, preg);
+                }
                 uint32_t sregMask = (uint32_t)r;
                 for (uint16_t j = 0; j < loopTimes; j++) {
                     pregR = MicroAPI::UpdateMask<float>(sregMask);
                     DataCopy(xhat, (__local_mem__ float*)(xhatAddr) + i * rAlign + VL * j);
                     LoadOneTensor<DY_TYPE>(dyAddr, dy, pregR, i * rAlign + VL * j);
-                    Sub(u, dy, dbetaOverR, pregR);
-                    Mul(p, xhat, rstdValue, pregR); // (x - mean) * rstd
-                    Mul(p, p, dgammaValue, pregR);  // * dgamma
-                    MicroAPI::Abs(pMag, p, pregR);
-                    MicroAPI::CompareScalar<float, CMPMODE::LE>(pFinite, pMag, FP32_MAX_FINITE, pregR);
-                    MicroAPI::Mul<float, MaskMergeMode::ZEROING>(q, p, rlo, pFinite);
-                    MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(q, p, rhiReg,
-                                                                                 pregR); // q = p / r，单次舍入
-                    Sub(t, u, q, pregR);
-                    Mul(t, t, gammaValue, pregR);
-                    Mul(dx, t, rstdValue, pregR);
-                    StoreOneTensor<DY_TYPE>(xhatAddr, dx, pregR, i * rAlign + VL * j);
+                    CompTrainDxPairFromXc(dx, dxResid, dy, xhat, rstdValue, gammaValue, qbReg, qbLoReg, qsReg,
+                                          qsLoReg, pregR);
+                    StoreDxSingleRounded<DY_TYPE>(xhatAddr, dx, dxResid, pregR, i * rAlign + VL * j);
                 }
                 if constexpr (IsSameType<WEIGHT_TYPE, half>::value) {
                     StoreOneElement<WEIGHT_TYPE>(dbetaAddr, dbetaValue, pregMerge, i);
