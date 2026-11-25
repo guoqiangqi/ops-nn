@@ -325,19 +325,18 @@ inline bool PickL0bChunksIn(int outputChannels, int reductionLength, int weightB
 inline bool PickL0bChunks(int outputChannels, int reductionLength, int weightBytes, int tileK, int& segmentCount,
                           int& segmentK, int& pingPong)
 {
-    // 整套权重能放入 L0B 时只搬入一次，无需为 ping/pong 拆段。
-    if ((long long)Align(outputChannels, MMAD_M0) * reductionLength * weightBytes <= L0B_BYTES) {
-        segmentCount = 1;
-        segmentK = reductionLength;
-        pingPong = 0;
-        return true;
-    }
+    // 优先 ping/pong：即使整套权重能装进 L0B，也按“单槽不超过半个 L0B”拆段，
+    // 使下一段的 B 装载与当前段 MMAD 重叠（L0A/L0B/L0C 三路都走双缓冲）。
+    // 只能装成一段（例如第二层权重很小）时，SelectWeightSegments 会把 pingPong 归零，
+    // 仍走整套常驻；只有拆段不可行时才退回整套常驻。
     if (PickL0bChunksIn(outputChannels, reductionLength, weightBytes, tileK, L0B_SLOT_BYTES, segmentCount, segmentK)) {
         pingPong = 1;
         return true;
     }
+    segmentCount = 1;
+    segmentK = reductionLength;
     pingPong = 0;
-    return PickL0bChunksIn(outputChannels, reductionLength, weightBytes, tileK, L0B_BYTES, segmentCount, segmentK);
+    return (long long)Align(outputChannels, MMAD_M0) * reductionLength * weightBytes <= L0B_BYTES;
 }
 
 // 估算一层分块的计算、搬运和调度代价；tiles 为实际 M 划分，tileK 为 K 步长，
@@ -2102,7 +2101,9 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     // 知识库优先:命中即跳过在线分块搜索;未命中走原路径(行为与此前完全一致)。
-    if (TrySaveFromKnowledgeBank(context, tensors, inputs, executionAttrs, platformInfo)) {
+    // FC2D_FORCE_PP 置位时跳过知识库,用在线分块验证“优先 ping/pong”的新选择。
+    if (std::getenv("FC2D_FORCE_PP") == nullptr &&
+        TrySaveFromKnowledgeBank(context, tensors, inputs, executionAttrs, platformInfo)) {
         return ge::GRAPH_SUCCESS;
     }
     if (!SelectConvolutionGeometry(inputs, platformInfo, context->GetNodeName(), geometry) ||
