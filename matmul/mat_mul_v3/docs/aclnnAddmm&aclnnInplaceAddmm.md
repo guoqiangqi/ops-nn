@@ -132,7 +132,7 @@ aclnnStatus aclnnInplaceAddmm(
     </tr>
       <tr><td>mat1@mat2的结果需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</td></tr>
       <tr><td>在mat1不转置的情况下各个维度表示：（m，k）。</td></tr>
-      <tr><td>在mat1转置的情况下各个维度表示：（k，m）。</td></tr>
+      <tr><td>当mat1以转置视图（通过非连续stride实现，本接口无转置形参）传入时，其视图shape各维度表示：（k，m）。</td></tr>
     <tr>
       <td rowspan="5">mat2</td>
       <td rowspan="5">输入</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnInplaceAddmm(
       <tr><td>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</td></tr>
       <tr><td>mat1@mat2的结果需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</td></tr>
       <tr><td>在mat2不转置的情况下各个维度表示：（k，n）。</td></tr>
-      <tr><td>在mat2转置的情况下各个维度表示：（n，k）。</td></tr>
+      <tr><td>当mat2以转置视图（通过非连续stride实现，本接口无转置形参）传入时，其视图shape各维度表示：（n，k）。</td></tr>
     <tr>
       <td>beta(β)</td>
       <td>输入</td>
@@ -225,8 +225,8 @@ aclnnStatus aclnnInplaceAddmm(
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+    - cubeMathType=2，当输入数据类型为BFLOAT16时，计算结果精度异常（相对cubeMathType=0明显偏差），请勿使用该组合，如需BF16标准精度请使用cubeMathType=0；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算；当输入为其他数据类型时该选项不生效，按输入数据类型计算。
     - cubeMathType=4，当self、mat1和mat2均为FLOAT16或均为BFLOAT16时，矩阵乘与bias相加过程使用FLOAT32中间结果计算，支持self相对矩阵乘结果进行broadcast，输出数据类型由out指定；当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算。
   <!-- end id8 -->
   <!-- npu="950" id9 -->
@@ -441,8 +441,8 @@ aclnnStatus aclnnInplaceAddmm(
   <!-- npu="A3,910b" id11 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
-    - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
-    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+    - cubeMathType=2，当输入数据类型为BFLOAT16时，计算结果精度异常（相对cubeMathType=0明显偏差），请勿使用该组合，如需BF16标准精度请使用cubeMathType=0；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算；当输入为其他数据类型时该选项不生效，按输入数据类型计算。
     - cubeMathType=4，当selfRef、mat1和mat2均为FLOAT16或均为BFLOAT16时，矩阵乘与bias相加过程使用FLOAT32中间结果计算；当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
@@ -544,6 +544,9 @@ aclnnStatus aclnnInplaceAddmm(
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnAddmm&aclnnInplaceAddmm默认确定性实现。
 
   <!-- end id14 -->
+  <!-- npu="A3,910b" id17 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：aclnnAddmm&aclnnInplaceAddmm默认确定性实现。
+  <!-- end id17 -->
 
 <!-- npu="950" id15 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
@@ -559,6 +562,10 @@ aclnnStatus aclnnInplaceAddmm(
       - self的shape为[1, n]且alpha=1、beta=1时，self直接作为MatMul的bias输入，加法在MatMul内部完成。
 
 <!-- end id15 -->
+- 边界值说明：
+  - 当K为0（mat1与mat2在Reduce轴上的长度为0）时，矩阵乘结果为空，输出为β×self按out的形状broadcast后的结果。
+  - 当α为0时，矩阵乘结果不参与计算（不读取mat1@mat2的数值），输出为β×self按out的形状broadcast后的结果；当β为0时，self不参与计算（不读取self的数值），输出为α×(mat1@mat2)按out的形状broadcast后的结果；当α与β均为0时，输出为全0。被跳过输入中的NaN、Inf不影响输出结果。
+
 - 计算一致性说明
 
   <!-- npu="910,310p" id16 -->
