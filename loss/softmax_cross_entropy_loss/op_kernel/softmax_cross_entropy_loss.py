@@ -1,9 +1,9 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software and you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You should not use this file except in compliance with the License.
+# Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
@@ -111,9 +111,7 @@ def _update_stats_f32(tile, max_tile, sum_tile, valid_cols):
     max_reg = vf.load_align(max_tile, 0)
     sum_reg = vf.load_align(sum_tile, 0)
     for inner in pl.range(0, valid_cols, VL):
-        active = valid_cols - inner
-        if active > VL:
-            active = VL
+        active = pl.min(VL, valid_cols - inner)
         prefix = vf.update_mask(active, dtype=FP32)
         values = vf.load_align(tile, inner)
         max_broadcast = vf.full(max_reg, all_lanes)
@@ -213,9 +211,7 @@ def _emit_logprob_unpk(tile, lse_tile, active):
     lse_reg = vf.load_align(lse_tile, 0)
     lse_broadcast = vf.full(lse_reg, all_lanes)
 
-    active_a = active
-    if active_a > VL:
-        active_a = VL
+    active_a = pl.min(active, VL)
     active_b = active - active_a
     mask_a = vf.update_mask(active_a, dtype=FP32)
     mask_b = vf.update_mask(active_b, dtype=FP32)
@@ -227,10 +223,10 @@ def _emit_logprob_unpk(tile, lse_tile, active):
 
     lp_a = vf.sub(values_a, lse_broadcast, all_lanes)
     lp_b = vf.sub(values_b, lse_broadcast, all_lanes)
-    narrow_a = vf.astype(lp_a, mask_a, dtype=io_dtype, layout=pl.CastLayout.ZERO)
-    narrow_b = vf.astype(lp_b, mask_b, dtype=io_dtype, layout=pl.CastLayout.ZERO)
+    narrow_a = vf.astype(lp_a, mask_a, dtype=io_dtype, layout=pl.CastLayout.ZERO)  # noqa: F821  (datatype-key injected)
+    narrow_b = vf.astype(lp_b, mask_b, dtype=io_dtype, layout=pl.CastLayout.ZERO)  # noqa: F821  (datatype-key injected)
     packed, packed_aux = vf.de_interleave(narrow_a, narrow_b)
-    out_mask = vf.update_mask(active, dtype=io_dtype)
+    out_mask = vf.update_mask(active, dtype=io_dtype)  # noqa: F821  (datatype-key injected)
     vf.store_align(tile, packed, out_mask, 0)
 
 
@@ -250,13 +246,13 @@ def _row_loss_f32(elem_tile, lse_tile, target, weight):
 def _row_loss_narrow(io_tile, lse_tile, target, weight):
     """Same scalar, narrowed into the io-dtype staging tile (lane 0)."""
     first_lane = vf.update_mask(1, dtype=FP32)
-    all16 = vf.create_mask(pattern=pl.MaskPattern.ALL, dtype=io_dtype)
+    all16 = vf.create_mask(pattern=pl.MaskPattern.ALL, dtype=io_dtype)  # noqa: F821  (datatype-key injected)
     lse_reg = vf.load_align(lse_tile, 0)
     target_reg = vf.full(target, first_lane, dtype=FP32)
     weight_reg = vf.full(weight, first_lane, dtype=FP32)
     diff = vf.sub(lse_reg, target_reg, first_lane)
     elem = vf.mul(diff, weight_reg, first_lane)
-    narrow = vf.astype(elem, first_lane, dtype=io_dtype, layout=pl.CastLayout.ZERO)
+    narrow = vf.astype(elem, first_lane, dtype=io_dtype, layout=pl.CastLayout.ZERO)  # noqa: F821  (datatype-key injected)
     vf.store_align(io_tile, narrow, all16, dist=pl.StoreDist.NORM_B16)
 
 
@@ -281,9 +277,9 @@ def _row_accumulate(elem_tile, lse_tile, acc_loss_tile, acc_w_tile, target, weig
 @pl.vector_function
 def _store_zero_lane0(io_tile):
     first_lane = vf.update_mask(1, dtype=FP32)
-    all16 = vf.create_mask(pattern=pl.MaskPattern.ALL, dtype=io_dtype)
+    all16 = vf.create_mask(pattern=pl.MaskPattern.ALL, dtype=io_dtype)  # noqa: F821  (datatype-key injected)
     zeros = vf.full(0.0, first_lane)
-    narrow = vf.astype(zeros, first_lane, dtype=io_dtype, layout=pl.CastLayout.ZERO)
+    narrow = vf.astype(zeros, first_lane, dtype=io_dtype, layout=pl.CastLayout.ZERO)  # noqa: F821  (datatype-key injected)
     vf.store_align(io_tile, narrow, all16, dist=pl.StoreDist.NORM_B16)
 
 
@@ -313,14 +309,14 @@ def _acc_partials(acc_tile, partial_tile, active):
 def _finalize(acc_loss_tile, acc_w_tile, io_tile, is_mean):
     """loss = is_mean ? total/wtotal : total; narrowed into io staging lane0."""
     first_lane = vf.update_mask(1, dtype=FP32)
-    all16 = vf.create_mask(pattern=pl.MaskPattern.ALL, dtype=io_dtype)
+    all16 = vf.create_mask(pattern=pl.MaskPattern.ALL, dtype=io_dtype)  # noqa: F821  (datatype-key injected)
     total = vf.load_align(acc_loss_tile, 0)
     if is_mean:
         wtotal = vf.load_align(acc_w_tile, 0)
         result = vf.div(total, wtotal, first_lane)
     else:
         result = total
-    narrow = vf.astype(result, first_lane, dtype=io_dtype, layout=pl.CastLayout.ZERO)
+    narrow = vf.astype(result, first_lane, dtype=io_dtype, layout=pl.CastLayout.ZERO)  # noqa: F821  (datatype-key injected)
     vf.store_align(io_tile, narrow, all16, dist=pl.StoreDist.NORM_B16)
 
 
@@ -344,9 +340,9 @@ def _finalize_f32(acc_loss_tile, acc_w_tile, io_tile, is_mean):
     auto_mutex=True,
     tiling_key=SoftmaxCrossEntropyLossTilingKey,
     datatype={
-        "scores": "io_dtype",
-        "loss": "io_dtype",
-        "log_prop": "io_dtype",
+        "scores": "io_dtype",  # noqa: F821  (datatype-key injected)
+        "loss": "io_dtype",  # noqa: F821  (datatype-key injected)
+        "log_prop": "io_dtype",  # noqa: F821  (datatype-key injected)
     },
 )
 def softmax_cross_entropy_loss(
@@ -362,7 +358,7 @@ def softmax_cross_entropy_loss(
     n_cols = tiling.n_cols
     ignore_index = tiling.ignore_index
 
-    x_t = pl.make_tensor(scores, [n_rows, n_cols], [n_cols, 1], dtype=io_dtype)
+    x_t = pl.make_tensor(scores, [n_rows, n_cols], [n_cols, 1], dtype=io_dtype)  # noqa: F821  (datatype-key injected)
     # labels dtype rides on the tiling key (LabelsInt64), not the datatype schema:
     # configure-time codegen specializes datatype vars to FP16, which cannot
     # index; the key keeps label arithmetic integer in every specialization.
@@ -371,29 +367,36 @@ def softmax_cross_entropy_loss(
     else:
         label_tensor_dtype = pl.DT_INT32
     labels_t = pl.make_tensor(labels, [n_rows], [1], dtype=label_tensor_dtype)
-    loss_t = pl.make_tensor(loss, [n_rows], [1], dtype=io_dtype)
-    log_prob_t = pl.make_tensor(log_prop, [n_rows, n_cols], [n_cols, 1], dtype=io_dtype)
-    ws_t = pl.make_tensor(workspace, [1, tiling.ws_size], [tiling.ws_size, 1], dtype=FP32)
+    loss_t = pl.make_tensor(loss, [n_rows], [1], dtype=io_dtype)  # noqa: F821  (datatype-key injected)
+    log_prob_t = pl.make_tensor(log_prop, [n_rows, n_cols], [n_cols, 1], dtype=io_dtype)  # noqa: F821  (datatype-key injected)
+    ws_t = pl.make_tensor(
+        workspace, [1, tiling.ws_size], [tiling.ws_size, 1], dtype=FP32
+    )
     if HasWeights == 1:  # noqa: F821  (injected by the tiling key)
-        weights_t = pl.make_tensor(weights, [n_cols], [1], dtype=io_dtype)
+        weights_t = pl.make_tensor(weights, [n_cols], [1], dtype=io_dtype)  # noqa: F821  (datatype-key injected)
 
-    is_wide = io_dtype == pl.DT_FP32  # FP32: plain loads; FP16/BF16: UNPK widen
+    # FP32: plain loads; FP16/BF16: UNPK widen
+    is_wide = io_dtype == pl.DT_FP32  # noqa: F821  (datatype-key injected)
 
     # NOTE: each tile is its own single-slot group (portable across pypto versions:
     # multi-slot groups only support next()/current(), not constant slot indexing).
     data_type = pl.TileType(
         shape=[1, CHUNK],
-        dtype=io_dtype,
+        dtype=io_dtype,  # noqa: F821  (datatype-key injected)
         target_memory=pl.MemorySpace.Vec,
         valid_shape=[-1, -1],
     )
-    stats_type = pl.TileType(shape=[1, VL], dtype=FP32, target_memory=pl.MemorySpace.Vec)
+    stats_type = pl.TileType(
+        shape=[1, VL], dtype=FP32, target_memory=pl.MemorySpace.Vec
+    )
     if is_wide:
         io_type = stats_type
     else:
         # 16-bit staging tile: [1, 2*VL] io values = same 256-byte footprint
         io_type = pl.TileType(
-            shape=[1, 2 * VL], dtype=io_dtype, target_memory=pl.MemorySpace.Vec
+            shape=[1, 2 * VL],
+            dtype=io_dtype,  # noqa: F821  (datatype-key injected)
+            target_memory=pl.MemorySpace.Vec,
         )
     data_group = pl.make_tile_group(type=data_type, addrs=[0x0000], mutex_ids=[0])
     max_group = pl.make_tile_group(type=stats_type, addrs=[0x11000], mutex_ids=[1])
@@ -491,7 +494,9 @@ def softmax_cross_entropy_loss(
             pl.set_validshape(acc_loss_tile, [1, 1])
             pl.store(ws_t, acc_loss_tile, [0, tiling.ws_loss_offset + block_idx])
             pl.set_validshape(acc_w_tile, [1, 1])
-            pl.store(ws_t, acc_w_tile, [0, tiling.ws_loss_offset + n_blocks + block_idx])
+            pl.store(
+                ws_t, acc_w_tile, [0, tiling.ws_loss_offset + n_blocks + block_idx]
+            )
 
             pl.system.bar_all()
             pl.system.sync_all(core_type=pl.SyncCoreType.AIV_ONLY)
@@ -505,15 +510,23 @@ def softmax_cross_entropy_loss(
                     pl.set_validshape(partial_tile, [1, active])
                     pl.load(partial_tile, ws_t, [0, tiling.ws_loss_offset + base])
                     _acc_partials(acc_loss_tile, partial_tile, active)
-                    pl.load(partial_tile, ws_t, [0, tiling.ws_loss_offset + n_blocks + base])
+                    pl.load(
+                        partial_tile, ws_t, [0, tiling.ws_loss_offset + n_blocks + base]
+                    )
                     _acc_partials(acc_w_tile, partial_tile, active)
                 if is_wide:
                     _finalize_f32(
-                        acc_loss_tile, acc_w_tile, io_tile, Reduction == 2  # noqa: F821
+                        acc_loss_tile,
+                        acc_w_tile,
+                        io_tile,
+                        Reduction == 2,  # noqa: F821
                     )
                 else:
                     _finalize(
-                        acc_loss_tile, acc_w_tile, io_tile, Reduction == 2  # noqa: F821
+                        acc_loss_tile,
+                        acc_w_tile,
+                        io_tile,
+                        Reduction == 2,  # noqa: F821
                     )
                 pl.set_validshape(io_tile, [1, 1])
                 pl.store(loss_t, io_tile, [0])
