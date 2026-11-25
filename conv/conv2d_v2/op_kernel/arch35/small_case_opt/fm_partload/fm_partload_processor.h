@@ -39,7 +39,6 @@ struct FmPartloadProcessor {
     SetupGmTool<BlockCtx, TilingData> setupGm_;
     SetupFmapGmBatchTool<BlockCtx, TilingData> setupFmapGmBatch_;
     LoadWeightL1Tool<BlockCtx, TilingData> loadWeight_;
-    LoadBiasScaleL1Tool<BlockCtx, TilingData> loadBiasScale_;
 
     // FM-partload uses the host-decided kAL1 to derive cinL1 (one fmap L1 buffer
     // sized by aL1SpaceSize), unlike the cin-split heuristic.
@@ -138,49 +137,48 @@ private:
                 continue;
             }
             blockCtx.actualCo = groupPlan.actualCo;
-            GlobalTensor<BiasT> biasGm;
             GlobalTensor<OutputT> outputGm;
             GlobalTensor<Output1T> output1Gm;
-            GlobalTensor<uint64_t> scale0Gm, scale1Gm;
-            GlobalTensor<float> reluWeight0Gm, reluWeight1Gm;
             setupGm_(blockCtx, tiling, x, filter, bias, y, ep, groupIter, groupPlan.groupCoutOff,
-                     groupPlan.groupChanOff, scheme_.OutBaseOff(blockCtx, tiling), state.fmapGm, state.filterGm, biasGm,
-                     outputGm, output1Gm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
+                     groupPlan.groupChanOff, scheme_.OutBaseOff(blockCtx, tiling), state.fmapGm, state.filterGm,
+                     state.biasGm, outputGm, output1Gm, state.scale0Gm, state.scale1Gm, state.reluWeight0Gm,
+                     state.reluWeight1Gm);
             // Per-group N stride for the shared LoadWeightL1Block addressing.
             state.n1Total = static_cast<uint32_t>(AlignB(blockCtx.groupCoutStep, GN0)) / GN0;
 
             if (tiling.hasBias) {
                 WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
             }
-            WaitFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
-            loadBiasScale_(blockCtx, tiling, biasGm, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, state.l1);
+            // Defer the bias/scale L1 copy to just after the first fmap chunk is
+            // queued (RunChunkCinBlocks); only arm MTE2_FIX there and wait before the
+            // first Fixpipe so the copy overlaps the MMAD loop. The scale/relu L1
+            // write-after-read guard (EVT_GROUP_SCALE_DONE) is waited at the deferred
+            // site too.
+            state.deferBias = true;
+            state.needLoadBiasL1 = true;
+            state.fixParamPending = false;
             LocalTensor<WeightT> bl1Full(TPosition::B1, state.l1.bl1OffBytes, state.l1.bl1ElemCount);
             WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
             loadWeight_(blockCtx, tiling, state.filterGm, bl1Full);
 
             SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
             WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-            // Gate every later Fixpipe on the bias/scale/relu L1 copy. Legacy
-            // behaviour armed this whenever the (single) bias load ran, regardless
-            // of hasBias — vector quant/relu must be covered too.
-            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-            WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
 
             uint32_t kL0 = static_cast<uint32_t>(tiling.kL0);
             uint32_t kL0Iters = static_cast<uint32_t>(CeilDiv(blockCtx.kTotalFmap, kL0));
             if constexpr (OneBatch) {
                 // BatchOne key: fmapGm is already based at batchStart (SetupGmTool) and
                 // curBatchIdx was set by the scheduler; skip the loop and the re-base.
-                base_.ProcessOneBatch(blockCtx, tiling, state, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, kL0,
-                                      kL0Iters, y, y1, x, groupPlan.groupCoutOff, groupPlan.groupChanOff, 0, false,
-                                      needLoadBias);
+                base_.ProcessOneBatch(blockCtx, tiling, state, state.scale0Gm, state.scale1Gm, state.reluWeight0Gm,
+                                      state.reluWeight1Gm, kL0, kL0Iters, y, y1, x, groupPlan.groupCoutOff,
+                                      groupPlan.groupChanOff, 0, false, needLoadBias);
             } else {
                 for (uint32_t batchIdx = 0; batchIdx < blockCtx.singleCoreBatch; batchIdx++) {
                     blockCtx.curBatchIdx = blockCtx.batchStart + batchIdx;
                     setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, state.fmapGm);
-                    base_.ProcessOneBatch(blockCtx, tiling, state, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
-                                          kL0, kL0Iters, y, y1, x, groupPlan.groupCoutOff, groupPlan.groupChanOff,
-                                          batchIdx, false, needLoadBias);
+                    base_.ProcessOneBatch(blockCtx, tiling, state, state.scale0Gm, state.scale1Gm, state.reluWeight0Gm,
+                                          state.reluWeight1Gm, kL0, kL0Iters, y, y1, x, groupPlan.groupCoutOff,
+                                          groupPlan.groupChanOff, batchIdx, false, needLoadBias);
                 }
             }
             if (tiling.hasBias && tiling.nL0 < tiling.nBL1) {
