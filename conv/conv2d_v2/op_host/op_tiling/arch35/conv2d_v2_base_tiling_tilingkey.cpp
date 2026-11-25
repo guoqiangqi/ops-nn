@@ -220,8 +220,13 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     // ORI group is not supported on 3510 (all group convs arrive as OPT fweights).
     bool groupPartloadOk = flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV ||
                            (flagInfo_.mSplitModeFlag && flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV);
+    // InnerBatch fold is emitted only by the M-mode NORMAL-conv algorithms; the
+    // weight-partload kernel folds the group into M just like the full-load path.
+    bool innerBatchPartloadOk = tilingData_.get_innerBatch() == 1 ||
+                                (flagInfo_.mSplitModeFlag &&
+                                 flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV);
     bool weightPartloadOk = !weightFull && groupPartloadOk && IsWeightNZFormat(descInfo_.weightFormat) && dtypePairOk &&
-                            kSplitOk && fixpParamOk && biasParamOk && fmapCopyOk && tilingData_.get_innerBatch() == 1;
+                            kSplitOk && fixpParamOk && biasParamOk && fmapCopyOk && innerBatchPartloadOk;
     if (weightPartloadOk) {
         return CONV_SMALL_KERNEL_WEIGHT_PARTLOAD;
     }
