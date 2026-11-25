@@ -988,17 +988,32 @@ ge::graphStatus ScatterElementsV2MaxTiling::GetShapeAttrsInfo()
     const auto& idx = indices->GetStorageShape();
     const auto& src = updates->GetStorageShape();
     const auto axis = attrs->GetAttrPointer<int64_t>(ATTR_AXIS_IDX);
-    const auto dtype = context_->GetInputDesc(DATA_IDX)->GetDataType();
-    if (axis == nullptr || *axis != 0 || dst.GetDimNum() != 2 || src.GetDimNum() != 2 ||
+    OP_CHECK_NULL_WITH_CONTEXT(context_, axis);
+    auto dataDesc = context_->GetInputDesc(DATA_IDX);
+    auto indicesDesc = context_->GetInputDesc(INDICES_IDX);
+    auto updatesDesc = context_->GetInputDesc(UPDATES_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dataDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, updatesDesc);
+    const auto dtype = dataDesc->GetDataType();
+    if ((dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16) ||
+        indicesDesc->GetDataType() != ge::DT_INT64 || updatesDesc->GetDataType() != dtype) {
+        OP_LOGE(context_->GetNodeName(), "First-axis max requires FP32/FP16/BF16 data and updates of the same type "
+                "and INT64 indices. Got data=%d, updates=%d, indices=%d.",
+                dtype, updatesDesc->GetDataType(), indicesDesc->GetDataType());
+        return ge::GRAPH_FAILED;
+    }
+    if (*axis != 0 || dst.GetDimNum() != 2 || src.GetDimNum() != 2 ||
         (idx.GetDimNum() != 1 && idx.GetDimNum() != 2) || idx[0] != src[0] || src[1] != dst[1] ||
-        (idx.GetDimNum() == 2 && idx[1] != src[1]) || src[1] <= 0 || src[0] <= 0 || dst[0] <= 0 ||
-        (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16) ||
-        context_->GetInputDesc(INDICES_IDX)->GetDataType() != ge::DT_INT64 ||
-        context_->GetInputDesc(UPDATES_IDX)->GetDataType() != dtype) {
+        (idx.GetDimNum() == 2 && idx[1] != src[1]) || src[1] <= 0 || src[0] <= 0 || dst[0] <= 0) {
+        OP_LOGE(context_->GetNodeName(), "First-axis max requires axis 0, nonempty data [R,C], updates [E,C] "
+                "and indices [E] or [E,C]. Got axis=%ld.", *axis);
         return ge::GRAPH_FAILED;
     }
     const int64_t maxRows = std::numeric_limits<uint32_t>::max() / src[1];
     if (src[0] > maxRows || dst[0] > maxRows) {
+        OP_LOGE(context_->GetNodeName(), "First-axis max exceeds the uint32 element limit: "
+                "data rows=%ld, update rows=%ld, columns=%ld.", dst[0], src[0], src[1]);
         return ge::GRAPH_FAILED;
     }
     auto includeSelf = attrs->GetAttrPointer<bool>(ATTR_INCLUDE_SELF_IDX);
@@ -1015,7 +1030,11 @@ ge::graphStatus ScatterElementsV2MaxTiling::GetPlatformInfo()
     auto compileInfo = static_cast<const ScatterElementsV2CompileInfoArch35*>(context_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     totalCoreNum_ = compileInfo->totalCoreNum;
-    return totalCoreNum_ > 0 ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+    if (totalCoreNum_ <= 0) {
+        OP_LOGE(context_->GetNodeName(), "First-axis max requires at least one vector core.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 bool ScatterElementsV2MaxTiling::IsCapable()
@@ -1060,6 +1079,7 @@ ge::graphStatus ScatterElementsV2MaxTiling::PostTiling()
     auto raw = context_->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(context_, raw);
     if (raw->GetCapacity() < tilingData_.GetDataSize()) {
+        OP_LOGE(context_->GetNodeName(), "Tiling buffer is too small for first-axis max.");
         return ge::GRAPH_FAILED;
     }
     tilingData_.SaveToBuffer(raw->GetData(), raw->GetCapacity());

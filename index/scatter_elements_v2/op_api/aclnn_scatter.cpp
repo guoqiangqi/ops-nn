@@ -564,7 +564,7 @@ static bool IsMeetScatterAddShape(const op::Shape& selfShape, const op::Shape& i
 {
     int64_t varDimNums = static_cast<int64_t>(selfShape.GetDimNum());
     // scatterElement要求输入3个shape维度相等，scatterAdd要求update.shape = indicesShape + varShape[1:]
-    if (dim != 0 || (static_cast<int32_t>(updatesShape.GetDim(0)) != static_cast<int32_t>(indexShape.GetDim(0)))) {
+    if (dim != 0 || updatesShape.GetDim(0) != indexShape.GetDim(0)) {
         return false;
     }
 
@@ -761,10 +761,10 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     ret = CheckParams2(self, index, src, out, dim);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && reduce == REDUCE_ADD &&
-        self->GetDataType() == op::DataType::DT_FLOAT &&
-        (!includeSelf || (index->GetViewShape().GetDimNum() == 2 && index->GetViewStrides()[1] == 0))) {
-        return ExecScatterSum950(selfContiguous, index, srcContiguous, dim, out, includeSelf, executor);
+    const bool sum950 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+                        reduce == REDUCE_ADD && self->GetDataType() == op::DataType::DT_FLOAT;
+    if (sum950 && !includeSelf) {
+        return ExecScatterSum950(selfContiguous, index, srcContiguous, dim, out, false, executor);
     }
     if (SupportsFirstAxisMax() && reduce == REDUCE_MAX) {
         return ExecScatterReduceMax(selfContiguous, index, srcContiguous, out, includeSelf, executor);
@@ -835,18 +835,24 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         return ACLNN_SUCCESS;
     }
 
+    const bool broadcastSum950 = sum950 && selfDimNum == TWO_DIM && strides[1] == 0;
     bool expandFlagRegbase = scatterAddRegbaseSupport && selfDimNum == TWO_DIM && dimFinal != 1 &&
                              strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 &&
                              shape.GetDimNum() == 1;
-    if (expandFlagRegbase &&
+    if ((expandFlagRegbase || broadcastSum950) &&
         IsMeetScatterAddShape(selfContiguous->GetViewShape(), indexShape, srcContiguous->GetViewShape(), dimFinal)) {
         OP_LOGD("Use AICORE for ScatterAdd.");
-        op::Shape newViewShape;
-        newViewShape.SetDimNum(dimFinal + 1);
-        newViewShape[0] = indexShape[0];
-        auto indexTmp = executor->CreateView(index, newViewShape, index->GetViewOffset());
+        auto rowIndex = ScatterReduceRowIndex(index, executor);
+        CHECK_RET(rowIndex != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const auto* indexTmp = l0op::Contiguous(rowIndex, executor);
         CHECK_RET(indexTmp != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        indexTmp->SetDataType(index->GetDataType());
+        if (broadcastSum950) {
+            // ScatterAdd writes its first input. Keep self and aliased updates intact until writeback.
+            auto copy = executor->AllocTensor(selfContiguous->GetViewShape(), selfType);
+            CHECK_RET(copy != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            selfContiguous = l0op::TensorMove(selfContiguous, copy, executor);
+            CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
 
         const aclTensor* scatterRes = nullptr;
         if (IsUseScatterAddWithSorted(selfContiguous, indexTmp, srcContiguous)) {
@@ -885,6 +891,10 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
                  return ACLNN_ERR_INNER_NULLPTR);
 
         return ACLNN_SUCCESS;
+    }
+
+    if (broadcastSum950) {
+        return ExecScatterSum950(selfContiguous, index, srcContiguous, dim, out, true, executor);
     }
 
     bool idxNeedBoardCast = false;
@@ -1043,9 +1053,11 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
     CHECK_COND(IsValidScatterReduce(reduce), ACLNN_ERR_PARAM_INVALID,
                "reduce must be one of [0(none), 1(add), 2(mul), 3(max), 4(min), 5(mean)].");
 
-    if (reduce == REDUCE_ADD && !includeSelf && self != nullptr &&
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        CHECK_COND(self->GetDataType() == op::DataType::DT_FLOAT, ACLNN_ERR_PARAM_INVALID,
+    if (!includeSelf && GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+        CHECK_COND(reduce != REDUCE_MUL, ACLNN_ERR_PARAM_INVALID,
+                   "ScatterReduce mul on Ascend 950 requires include_self=true.");
+        CHECK_COND(reduce != REDUCE_ADD || self == nullptr || self->GetDataType() == op::DataType::DT_FLOAT,
+                   ACLNN_ERR_PARAM_INVALID,
                    "ScatterReduce add with include_self=false on Ascend 950 requires FP32.");
     }
 

@@ -53,7 +53,7 @@ def tensor(arr, dtype, cleanup, view=None):
     return P(handle), addr
 
 
-def execute(x, dtype, axis, ids, src, mode, include, inplace, stream, view=None, invalid=False):
+def execute(x, dtype, axis, ids, src, mode, include, inplace, stream, view=None, invalid=False, workspace_sizes=None):
     with ExitStack() as cleanup:
         h, data = tensor(x, dtype, cleanup)
         ix, _ = tensor(ids, 9 if ids.dtype == np.int64 else 3, cleanup, view)
@@ -70,6 +70,8 @@ def execute(x, dtype, axis, ids, src, mode, include, inplace, stream, view=None,
             assert code == 161002, (name, code)
             return
         check(code)
+        if workspace_sizes is not None:
+            workspace_sizes.append(size.value)
         ws = device_alloc(size.value, cleanup) if size.value else P()
         check(getattr(ops, name)(ws, size, executor, stream))
         check(acl.aclrtSynchronizeStream(stream))
@@ -118,7 +120,24 @@ def check_parallel_max(stream):
     print("24 parallel max cases passed bitwise", flush=True)
 
 
+def check_broadcast_sum(stream):
+    rows, edges = 512, 4096
+    row_ids = np.arange(edges, dtype=np.int64) % rows
+    for inplace in (False, True):
+        sizes = []
+        for columns in (16, 512):
+            x = np.full((rows, columns), 3, dtype=np.float32)
+            src = np.ones((edges, columns), dtype=np.float32)
+            index = np.broadcast_to(row_ids[:, None], src.shape)
+            result = execute(x, 0, 0, row_ids, src, 1, True, inplace, stream, index, workspace_sizes=sizes)
+            np.testing.assert_array_equal(result, 3 + edges // rows)
+        # Allow a wider private output copy, while rejecting an edges-by-columns INT64 index allocation.
+        assert sizes[1] - sizes[0] <= x.nbytes, sizes
+    print("Broadcast sum values and workspace growth passed for both entry points", flush=True)
+
+
 def run(stream):
+    check_broadcast_sum(stream)
     rng = np.random.default_rng(318)
     count = 0
     for mode, dtype, include, inplace, layout, empty in itertools.product(
@@ -181,7 +200,9 @@ def run(stream):
         execute(np.ones((3,4,5),np.float32),0,0,np.ones((2,2,5),np.int64),
                 np.ones((2,4,5),np.float32),1,False,inplace,stream,invalid=True)
         execute(x.astype(np.float16),1,0,ids,src.astype(np.float16),1,False,inplace,stream,invalid=True)
-    print("10 invalid-parameter cases passed",flush=True)
+        execute(x,0,0,ids,src,2,False,inplace,stream,invalid=True)
+        execute(x,0,0,ids[:0],src[:0],2,False,inplace,stream,invalid=True)
+    print("14 invalid-parameter cases passed",flush=True)
 
     # Unique destinations make none and mul exact and independent of update order.
     ids = np.array([[2,0,1,2],[1,2,0,0]],dtype=np.int64)
