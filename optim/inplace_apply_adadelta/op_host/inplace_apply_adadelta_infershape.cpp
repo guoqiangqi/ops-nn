@@ -59,6 +59,11 @@ static bool ShapeEqual(const gert::Shape& lhs, const gert::Shape& rhs)
     return true;
 }
 
+static std::string OriginAndStorage(const gert::Shape& origin, const gert::Shape& storage)
+{
+    return Ops::Base::ToString(origin) + " (origin) / " + Ops::Base::ToString(storage) + " (storage)";
+}
+
 static ge::graphStatus InferShape4InplaceApplyAdadelta(gert::InferShapeContext* context)
 {
     const gert::Shape* inputShape = context->GetInputShape(INPUT_VAR_INDEX);
@@ -79,7 +84,8 @@ static ge::graphStatus InferShape4InplaceApplyAdadelta(gert::InferShapeContext* 
             !ShapeEqual(var->GetStorageShape(), input->GetStorageShape())) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 context->GetNodeName(), (std::string("var, ") + MAIN_NAMES[i]).c_str(),
-                (Ops::Base::ToString(var->GetOriginShape()) + ", " + Ops::Base::ToString(input->GetOriginShape()))
+                (OriginAndStorage(var->GetOriginShape(), var->GetStorageShape()) + ", " +
+                 OriginAndStorage(input->GetOriginShape(), input->GetStorageShape()))
                     .c_str(),
                 "origin and storage shapes must be the same as var");
             return ge::GRAPH_FAILED;
