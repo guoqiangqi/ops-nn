@@ -163,7 +163,10 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputShape()
 
     // check mask
     auto maskShapePtr = context->GetInputShape(INPUT_MASK_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, maskShapePtr);
+    OP_CHECK_IF(maskShapePtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "mask", "mask shape is unavailable from tiling context"),
+                return ge::GRAPH_FAILED);
     auto maskShape = maskShapePtr->GetStorageShape();
     int64_t maskDimNum = maskShape.GetDimNum();
     OP_CHECK_IF((maskDimNum != DIM_NUM),
@@ -227,7 +230,10 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputDtype()
                 return ge::GRAPH_FAILED);
 
     auto inputMask = context->GetInputDesc(INPUT_MASK_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputMask);
+    OP_CHECK_IF(inputMask == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "mask", "mask tensor descriptor is unavailable from tiling context"),
+                return ge::GRAPH_FAILED);
     auto maskDtype = inputMask->GetDataType();
     OP_CHECK_IF((maskDtype != ge::DT_BOOL),
                 OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "mask", Ops::Base::ToString(maskDtype).c_str(),

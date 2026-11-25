@@ -639,19 +639,21 @@ private:
         }
 
         // 3) 维度上限：全部 IO rank ≤ MAX_RANK=8
-        for (const auto& dims : rawInputShapes_) {
+        for (size_t idx = 0; idx < rawInputShapes_.size(); ++idx) {
+            const auto& dims = rawInputShapes_[idx];
             if (static_cast<int64_t>(dims.size()) > thnn_fused_gru_cell::MAX_RANK) {
-                OP_LOGE_FOR_INVALID_SHAPEDIM(
-                    node, "input", std::to_string(dims.size()).c_str(),
-                    (std::string("not greater than ") + std::to_string(thnn_fused_gru_cell::MAX_RANK)).c_str());
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    node, inputNames[idx], std::to_string(dims.size()).c_str(),
+                    (std::string("rank must not exceed ") + std::to_string(thnn_fused_gru_cell::MAX_RANK)).c_str());
                 return ge::GRAPH_FAILED;
             }
         }
-        for (const auto& dims : rawOutputShapes_) {
+        for (size_t idx = 0; idx < rawOutputShapes_.size(); ++idx) {
+            const auto& dims = rawOutputShapes_[idx];
             if (static_cast<int64_t>(dims.size()) > thnn_fused_gru_cell::MAX_RANK) {
-                OP_LOGE_FOR_INVALID_SHAPEDIM(
-                    node, "output", std::to_string(dims.size()).c_str(),
-                    (std::string("not greater than ") + std::to_string(thnn_fused_gru_cell::MAX_RANK)).c_str());
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    node, outputNames[idx], std::to_string(dims.size()).c_str(),
+                    (std::string("rank must not exceed ") + std::to_string(thnn_fused_gru_cell::MAX_RANK)).c_str());
                 return ge::GRAPH_FAILED;
             }
         }
@@ -667,8 +669,11 @@ private:
         }
         // hidden_gates.shape == input_gates.shape
         if (hiddenGates != gates) {
-            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(node, "hidden_gates",
-                                                     "hidden_gates must have the same shape as input_gates");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                node, "hidden_gates, input_gates",
+                (Arr2String(hiddenGates.data(), static_cast<int64_t>(hiddenGates.size())) + ", " +
+                 Arr2String(gates.data(), static_cast<int64_t>(gates.size()))).c_str(),
+                "shape of hidden_gates must equal shape of input_gates");
             return ge::GRAPH_FAILED;
         }
         // rank(hx) == 2
@@ -680,17 +685,21 @@ private:
         const int64_t hidden = hx[1];
         // input_gates.shape[1] == 3 * hx.shape[1]（门控三等分与 hx 对齐）
         if (gates[1] != thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                node, "input_gates", std::to_string(gates[1]).c_str(),
-                (std::string("shape[1] must equal 3 * hx.shape[1] = ") +
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                node, "input_gates, hx",
+                (Arr2String(gates.data(), static_cast<int64_t>(gates.size())) + ", " +
+                 Arr2String(hx.data(), static_cast<int64_t>(hx.size()))).c_str(),
+                (std::string("shape[1] of input_gates must equal 3 * hx.shape[1] = ") +
                  std::to_string(thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden))
                     .c_str());
             return ge::GRAPH_FAILED;
         }
         // hx.shape[0] == input_gates.shape[0]（batch 维一致）
         if (hx[0] != batch) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                node, "hx", std::to_string(hx[0]).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                node, "hx, input_gates",
+                (Arr2String(hx.data(), static_cast<int64_t>(hx.size())) + ", " +
+                 Arr2String(gates.data(), static_cast<int64_t>(gates.size()))).c_str(),
                 (std::string("shape[0] of hx must equal input_gates.shape[0] = ") + std::to_string(batch)).c_str());
             return ge::GRAPH_FAILED;
         }
@@ -703,9 +712,10 @@ private:
             const std::vector<int64_t>& bias = rawInputShapes_[idx];
             if (bias.size() != 1 ||
                 thnn_fused_gru_cell::Numel(bias) != thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden) {
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    node, idx == thnn_fused_gru_cell::INPUT_BIAS_IDX ? "input_bias" : "hidden_bias",
-                    (std::string("must be rank-1 with numel equal to 3 * H = ") +
+                const char* biasName = idx == thnn_fused_gru_cell::INPUT_BIAS_IDX ? "input_bias" : "hidden_bias";
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    node, biasName, Arr2String(bias.data(), static_cast<int64_t>(bias.size())).c_str(),
+                    (std::string("bias must be rank-1 with numel equal to 3 * H = ") +
                      std::to_string(thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden))
                         .c_str());
                 return ge::GRAPH_FAILED;
