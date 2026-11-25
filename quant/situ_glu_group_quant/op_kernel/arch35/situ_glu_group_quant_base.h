@@ -95,23 +95,6 @@ constexpr float kTanhC2 = 0.133152977f;
 constexpr float kTanhC3 = -0.0523039624f;
 constexpr float kTanhC4 = 0.0157396831f;
 constexpr float kTanhThreshold = 0.6f;
-constexpr float FLOAT_MAX = 3.402823466e+38F;
-
-// 1/beta or 1/linear_beta can overflow to +-inf when beta/linear_beta is
-// subnormal (e.g. 1e-45). A later 0 * inf would turn a legal zero input into
-// NaN, so clamp the reciprocal to the largest finite float; the tanh sigmoid
-// path then saturates exactly as the unclamped formula would.
-__aicore__ inline float SafeReciprocal(float value)
-{
-    const float inv = 1.0f / value;
-    if (inv > FLOAT_MAX) {
-        return FLOAT_MAX;
-    }
-    if (inv < -FLOAT_MAX) {
-        return -FLOAT_MAX;
-    }
-    return inv;
-}
 
 // Two-path tanh(x) (tanh.h reference, register form as in situ_mx_quant):
 //   |x| < 0.6:  degree-9 polynomial, FMA Horner
@@ -504,14 +487,15 @@ private:
 
         // --- SiTU activation -> act (bf16/fp16), two-path tanh caliber ---
         const uint32_t count = static_cast<uint32_t>(kEff * epr_);
-        // SafeReciprocal clamps 1/beta away from +-inf for subnormal beta so a
-        // later 0 * inf cannot turn a legal zero input into NaN (the tanh
-        // sigmoid path then saturates exactly as the unclamped formula would).
-        const float invBeta = SafeReciprocal(tiling_->beta);
+        // Plain reciprocal, aligned with situ_mx_quant (axis_last.h:110):
+        // a subnormal beta overflows 1/beta to +-inf, which the two-path
+        // sigmoid branch consumes naturally (exp(-+inf) -> 0/inf, tanh -> +-1);
+        // gate == 0 * inf = NaN falls through to the exit CAST (NaN -> +0).
+        const float invBeta = 1.0f / tiling_->beta;
         // Disabled instance: the up-chain coefficients are compile-time
         // eliminated (never reach the VF); zeroed here so 1/linearBeta never
         // divides by zero when linear_beta <= 0.
-        const float invLinearBeta = kLinearDisabled ? 0.0f : SafeReciprocal(tiling_->linearBeta);
+        const float invLinearBeta = kLinearDisabled ? 0.0f : 1.0f / tiling_->linearBeta;
         const float linearBetaArg = kLinearDisabled ? 0.0f : tiling_->linearBeta;
         if constexpr (hasWeight) {
             // ONE unified weighted VF for every EPR: per-row tail-masked tiles
