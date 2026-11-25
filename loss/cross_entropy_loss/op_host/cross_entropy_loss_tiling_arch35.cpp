@@ -354,6 +354,13 @@ void CrossEntropyLossRegbaseTiling::GetTilingKey()
     } else {
         schId = static_cast<uint64_t>(0);
         ComputeNotAllC(); // 具体计算非全载模板的tilingdata值
+
+        // labelS==0 且整行一次载入（cLoopTimes<=1）：host 侧路由到 schId=3 的基线三遍式独立变体。
+        // 谓词与 kernel 的 LegacySmallCRoute 严格一致（C>0、cOnceNum>0、cLoopTimes<=1），无 case/shape 白名单。
+        if (labelS == static_cast<uint64_t>(0) && BaseTiling_.C > 0 && BaseTiling_.cOnceNum > 0 &&
+            BaseTiling_.cLoopTimes <= 1) {
+            schId = static_cast<uint64_t>(3);
+        }
     }
     OP_LOGI(context_, "schId is %lu, reduction is %lu, isWeight is %lu, labelS is %lu, ignorex is %lu", schId,
             reduction, isWeight, labelS, ignorex);

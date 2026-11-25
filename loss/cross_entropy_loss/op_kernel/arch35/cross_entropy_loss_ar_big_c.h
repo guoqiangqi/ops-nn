@@ -45,7 +45,7 @@ constexpr static CastTrait castB32ToB16 = {AscendC::Reg::RegLayout::ZERO, Ascend
 constexpr static CastTrait castB16ToB32 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
                                            AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly = 0>
 class CrossEntropyLossBigC {
 public:
     __aicore__ inline CrossEntropyLossBigC(){};
@@ -107,6 +107,13 @@ private:
     // 回退基线三遍式实现（原语义/原 onceC_ 尺寸 UB 布局）。谓词只读运行期 tiling（C/cOnceNum/cLoopTimes），
     // 不含 case/shape 白名单、SKU 或运行环境判断；不满足时一律走优化路径。
     __aicore__ inline bool LegacySmallCRoute() const;
+    // 行循环体（批内）：legacy = 基线三遍式；optimized = labelS==0 两遍式。抽成函数使 constexpr 变体
+    // （legacyOnly=1，host 路由到 schId=3）的行循环内没有任何路由分支。
+    __aicore__ inline void RunLegacyRows(int64_t nOffset, int32_t nOnceCore, LocalTensor<float>& maxUb,
+                                         LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb,
+                                         LocalTensor<T2>& targetUb);
+    __aicore__ inline void RunOptimizedRows(int64_t nOffset, int32_t nOnceCore, LocalTensor<float>& maxUb,
+                                            LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb);
     __aicore__ inline int32_t TmpUbElems() const;
     __aicore__ inline int32_t ResidentCapElems() const;
     __aicore__ inline int32_t ResidentElems() const;
@@ -227,8 +234,8 @@ private:
     DataCopyExtParams copyParams{1, 32, 0, 0, 0};
 };
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ParserTilingData()
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ParserTilingData()
 {
     c_ = tilingData_->C;
     if (blockIdx_ < tilingData_->frontCoreNum) {
@@ -254,8 +261,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     labelc_ = tilingData_->labelSmoothC;
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::Init(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::Init(
     GM_ADDR input, GM_ADDR target, GM_ADDR weight, GM_ADDR loss, GM_ADDR logProb, GM_ADDR zloss, GM_ADDR lseForZloss,
     GM_ADDR workspace, const CrossEntropyLossRegBaseTilingData* __restrict tilingData, TPipe* pipe)
 {
@@ -274,8 +281,13 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     //（原地输出把 32KB 还给驻留区）、tmpUb 仅保留 ComputeNLast 需求、驻留前缀 RES 与折页统计槽；
     // labelS!=0 实例化保持原 onceC_ 尺寸路径逐字不变。
     if constexpr (labelS == 0) {
-        legacySmallC_ = LegacySmallCRoute() ? 1 : 0;
-        if (legacySmallC_ != 0) {
+        if constexpr (legacyOnly != 0) {
+            // schId=3（host 路由的小 C 变体）：只含基线三遍式布局，编译期不再保留任何运行期路由分支。
+            legacySmallC_ = 1;
+            pipe_->InitBuffer(inputQueue_, bufferNum, onceC_ * sizeof(T1));
+            pipe_->InitBuffer(outQueue_, 1, onceC_ * sizeof(float));
+        } else if (LegacySmallCRoute()) {
+            legacySmallC_ = 1;
             // 小 C 回退布局：与基线 Init 逐项一致（inputQueue bufferNum×onceC、outQueue 1×onceC），
             // 不分配驻留区/折页统计槽/填充事件（三遍式路径不使用）。UB 总量由 host tiling 的 cOnceNum 保证。
             pipe_->InitBuffer(inputQueue_, bufferNum, onceC_ * sizeof(T1));
@@ -307,7 +319,9 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
     pipe_->InitBuffer(maxUb_, ONE_BLOCK_SIZE);
     if constexpr (labelS == 0) {
-        if (legacySmallC_ != 0) {
+        if constexpr (legacyOnly != 0) {
+            pipe_->InitBuffer(tmpUb_, onceC_ * sizeof(float)); // 三遍式 ComputeReduceTail/After 需要 onceC_ 暂存
+        } else if (legacySmallC_ != 0) {
             pipe_->InitBuffer(tmpUb_, onceC_ * sizeof(float)); // 三遍式 ComputeReduceTail/After 需要 onceC_ 暂存
         } else {
             pipe_->InitBuffer(tmpUb_, TmpUbElems() * sizeof(float)); // 仅 ComputeNLast + 折页尾段/合并 scratch
@@ -568,8 +582,8 @@ __aicore__ inline void UpdateCache(LocalTensor<float>& srcUb, LocalTensor<float>
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeSubLast(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeSubLast(
     LocalTensor<T1>& inputUB, LocalTensor<float>& tmpUb, LocalTensor<float>& maxUb, LocalTensor<float>& cacheUb,
     int32_t onceC)
 {
@@ -606,8 +620,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::GatherLoss(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::GatherLoss(
     int32_t j, int32_t kk, int32_t onceC, LocalTensor<float>& yLocal, LocalTensor<T2>& targetUb)
 {
     LocalTensor<float> lossUb = lossUb_.Get<float>();
@@ -637,8 +651,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     SToV();
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeMul(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeMul(
     int32_t nSize, LocalTensor<T2>& targetUb, LocalTensor<float>& lossUb)
 {
     auto targetUbAddr = (__ubuf__ T2*)targetUb.GetPhyAddr();
@@ -740,8 +754,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::DataCopyTarget(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::DataCopyTarget(
     int32_t nOnceCore, int64_t nOffset, LocalTensor<T2>& targetUb)
 {
     copyParams.blockLen = nOnceCore * sizeof(T2);
@@ -749,23 +763,23 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     AscendC::DataCopyPad(targetUb, targetGm_[nOffset], copyParams, padParams1);
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::DataCopyInputx(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::DataCopyInputx(
     int32_t onceC, int64_t offset, LocalTensor<T1>& inputUB)
 {
     copyParams.blockLen = onceC * sizeof(T1);
     AscendC::DataCopyPad(inputUB, inputGm_[offset], copyParams, padParams_);
 }
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::DataCopyWeight(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::DataCopyWeight(
     int32_t onceC, int64_t offset, LocalTensor<float>& inputUB)
 {
     copyParams.blockLen = onceC * sizeof(float);
     AscendC::DataCopyPad(inputUB, weightGm_[offset], copyParams, padParamsF_);
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeReduceTail(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeReduceTail(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb)
 {
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
@@ -797,8 +811,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeReduceAfter(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeReduceAfter(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb)
 {
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
@@ -819,16 +833,16 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::DataCopyOut1(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::DataCopyOut1(
     int32_t onceC, int64_t offset, LocalTensor<T1>& yLocal)
 {
     copyParams.blockLen = onceC * sizeof(T1);
     DataCopyPad(logProbGm_[offset], yLocal, copyParams);
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeSubAndLoss(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeSubAndLoss(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<T2>& targetUb)
 {
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
@@ -875,8 +889,8 @@ __aicore__ inline void CleanRUb(LocalTensor<float>& clearUb)
         AscendC::Reg::StoreAlign(clearUbAddr, srcReg0, preg);
     }
 }
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::DataCopyOut0(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::DataCopyOut0(
     int32_t nOnceCore, int64_t nOffset, LocalTensor<T1>& lossUbB16)
 {
     VToMte3();
@@ -896,8 +910,8 @@ __aicore__ inline void ReduceSumOne(MaskReg& preg, MaskReg& preg2, __ubuf__ floa
     AscendC::Reg::Add(srcRegLoss, srcRegLossSum, regClean, preg2);
     AscendC::Reg::StoreAlign(clearAddr, srcRegLoss, preg2);
 }
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeReduceN(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeReduceN(
     LocalTensor<float>& lossUb, int32_t nOnce)
 {
     LocalTensor<float> clearUb = clearUb_.Get<float>();
@@ -929,8 +943,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         }
     }
 }
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::DataCopyWorkspace(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::DataCopyWorkspace(
     int32_t offset)
 {
     LocalTensor<float> clearUb = clearUb_.Get<float>();
@@ -1022,8 +1036,8 @@ __aicore__ inline void VfAllSum(int32_t size, LocalTensor<float>& allReduceUb, L
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ReductionSum(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ReductionSum(
     LocalTensor<float>& clearUb, LocalTensor<T1>& cleanUbT1)
 {
     auto srcAddr = (__ubuf__ float*)clearUb.GetPhyAddr();
@@ -1054,8 +1068,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ReductionMean(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ReductionMean(
     LocalTensor<float>& clearUb, LocalTensor<T1>& cleanUbB16)
 {
     auto srcAddr = (__ubuf__ float*)clearUb.GetPhyAddr();
@@ -1095,8 +1109,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeMulAfterSum(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeMulAfterSum(
     LocalTensor<float>& cleanUb, LocalTensor<T1>& cleanUbB16)
 {
     if constexpr (reduction == 2 && labelS != 0) {
@@ -1118,8 +1132,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeNLast(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeNLast(
     LocalTensor<float>& tmpUb)
 {
     if (blockIdx_ == 0) {
@@ -1143,8 +1157,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         ComputeMulAfterSum(cleanUb, cleanUbT1);
     }
 }
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeSubSmooth(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeSubSmooth(
     LocalTensor<T1>& inputUB, LocalTensor<float>& tmpUb, LocalTensor<float>& weightUb, LocalTensor<float>& outUb,
     int32_t onceC)
 {
@@ -1214,8 +1228,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeEfSoftmaxTail(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeEfSoftmaxTail(
     int64_t nOffset, int32_t j, LocalTensor<float>& tmpUb, LocalTensor<float>& tmpUb1, LocalTensor<T2>& targetUb)
 {
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
@@ -1286,8 +1300,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         UpdateCache(sumUb, cacheUb, ll);
     }
 }
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeEfSoftmaxAfter(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeEfSoftmaxAfter(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<T2>& targetUb)
 {
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
@@ -1330,8 +1344,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeMulAdd(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeMulAdd(
     LocalTensor<float>& lossUb, LocalTensor<float>& smoothUb, LocalTensor<T1>& lossUbT1, int32_t nOnceCore)
 {
     auto lossAddr = (__ubuf__ float*)lossUb.GetPhyAddr();
@@ -1371,8 +1385,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeMax(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeMax(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb)
 {
     for (int32_t k = 0; k < cLoopTimes_; k++) {
@@ -1394,8 +1408,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // （inputQueue_ 两 buffer 不假定物理相邻）双缓冲恰好 1 遍 GM 读。GetRowMax 为 native T1 粒度、跨单元单调不减，
 // 折页为单累加器 Σexp(x−m_run)。行末按 <=MAX_STAT_CHUNKS 对一批 MergeChunkStats 合并出运行 (M,S)：M 写入 maxUb_、
 // S=Σ_k s_k*exp(m_k−M) 写入 cacheStart_ 槽（pass2 输出读取同一槽），全程只写该运行槽与其前一槽之外的地址。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeOnlineMaxSum(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeOnlineMaxSum(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb)
 {
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
@@ -1474,8 +1488,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 
 // labelS==0 行尾 epilogue：S 已就位于 cacheStart_ 槽（供 pass2 的 ComputeSubLast 广播读取），
 // 此处仅向 lossUb[j] 暂存该行 lse = m + log(S)，供行批末尾标量段 gather 使用。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeLseEpilogue(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeLseEpilogue(
     int32_t j, LocalTensor<float>& maxUb)
 {
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
@@ -1503,8 +1517,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // 驻留区填充前的 MTE3->MTE2 等待 -> pass2b 流区 [RES,C) 重读 GM（第 2 遍）原地重算写回输入 buffer 并按
 // chunk 写回，buffer 复用前以 MTE3->MTE2 乒乓事件隔离；pass2b 循环体内按配额（2 块/迭代）发出行 j+1 的
 // 驻留填充（行间流水，预取行号受本批行数 batchRows_ 约束）。输出内存序 [0,C) 升序连续保持。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeLogProbOut(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeLogProbOut(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb)
 {
     const int64_t rowBase = (nOffset + j) * c_;
@@ -1581,8 +1595,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // halfBytes=(c_/2)*sizeof(T1)>=65,536 && nChunks=CeilDiv(halfBytes,19,360)<=8 且为偶数（2-chunk 单元与轮对齐）
 // && rounds=CeilDiv(N,M/2)<=8191（13-bit tag 不别名）&& 12 槽环容量 <= residentUb_ + inputQueue_ 字节。
 // 不满足 -> 既有 v3.1 逐行路径（同一 TilingKey 内运行期分支，函数体逐字不变）。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline bool CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41Eligible() const
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline bool CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41Eligible() const
 {
     if constexpr (labelS != 0 || reduction == 0) {
         return false;
@@ -1602,35 +1616,35 @@ __aicore__ inline bool CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 }
 
 // 行数由 tilingData 反推（N = realCoreNum*frontCoreNSize + frontCoreNum），不改 op_host/TilingData/TilingKey。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41Rows() const
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41Rows() const
 {
     return static_cast<int32_t>(tilingData_->realCoreNum * tilingData_->frontCoreNSize + tilingData_->frontCoreNum);
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41Pairs() const
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41Pairs() const
 {
     return (realCoreNum_ & ~1) >> 1; // M'=M&~1：M 为奇数时最后一个 block 不参与任何握手（进入前 return）
 }
 
 // pair p 拥有行块 [p*R, min((p+1)*R, N))：pair 的两核在每一轮处理同一行的左右半 ⇒ 轮数表达式相同。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41Rounds() const
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41Rounds() const
 {
     const int32_t pairs = V41Pairs();
     return pairs > 0 ? (V41Rows() + pairs - 1) / pairs : 0;
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41ChunkElems() const
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41ChunkElems() const
 {
     return V41_CHUNK_BYTES / static_cast<int32_t>(sizeof(T1));
 }
 
 // 本核半行第 k 个 chunk 的元素数（左半 c_/2、右半 c_-c_/2；末 chunk 为剩余元素，DataCopyPad 逐块字节边界）
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41ChunkLen(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41ChunkLen(
     int32_t k) const
 {
     const int32_t off = k * v41ChunkElems_;
@@ -1639,16 +1653,16 @@ __aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labe
 
 // 槽映射（全局 chunk 序号 i = t*nChunks + k）：slot(i) = 2*((i>>1) mod 6) + (i&1)，同一 2-chunk 单元的两槽恒相邻
 // （0..9 在 residentUb_ 内连续、10/11 为 inputQueue_ 两个 24,576B buffer），槽复用周期 = 12 chunk = 6 单元 = 1.5 轮。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41SlotOf(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41SlotOf(
     int32_t chunk) const
 {
     return 2 * ((chunk >> 1) % (V41_SLOTS / 2)) + (chunk & 1);
 }
 
 // 槽视图：slot<10 -> residentUb_[slot*chunkElems]；slot 10/11 -> inputQueue_ 的两个 24,576B buffer（不 EnQue/Free）
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline LocalTensor<T1> CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41SlotTensor(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline LocalTensor<T1> CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41SlotTensor(
     int32_t slot, LocalTensor<T1>& resUb, LocalTensor<T1>& aux0, LocalTensor<T1>& aux1) const
 {
     if (slot < V41_RESIDENT_SLOTS) {
@@ -1659,8 +1673,8 @@ __aicore__ inline LocalTensor<T1> CrossEntropyLossBigC<T1, T2, reduction, isWeig
 
 // 填充单元 g（2 chunk）：先等该单元两槽上一次写回（单元 g-6，Set/Wait 相位差恒 6 单元），再发 2 个 GM->UB 块
 // （blockLen<=19,360B），最后 SetFlag<MTE2_V> 供本单元统计等待。冷启动前 6 单元无门禁（槽首次使用）。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41FillUnit(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41FillUnit(
     int32_t g, LocalTensor<T1>& resUb, LocalTensor<T1>& aux0, LocalTensor<T1>& aux1)
 {
     if (g >= V41_EVT_LAG_UNITS) {
@@ -1680,8 +1694,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 
 // phase1 单元：等本单元填充完成后按 2-chunk 连续段调用既有 ChunkFoldStats（槽 10/11 分属两个 buffer 时退化为两次
 // 单 chunk 调用），每单元 GetRowMax 1 次/段；行末 MergeChunkStats 不变。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41StatsUnit(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41StatsUnit(
     int32_t t, int32_t u, int32_t& slots, LocalTensor<T1>& resUb, LocalTensor<T1>& aux0, LocalTensor<T1>& aux1)
 {
     const int32_t g = t * v41UnitsPerRound_ + u;
@@ -1703,8 +1717,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 }
 
 // phase2 单元：原地 (x−M)−logS 后 V->MTE3 + 一次连续（或两次）写回，随后 SetFlag<MTE3_MTE2>(wbEvt[g%6]) 释放槽。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41OutUnit(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41OutUnit(
     int32_t t, int32_t u, int32_t totalUnits, LocalTensor<float>& maxUb, LocalTensor<T1>& resUb,
     LocalTensor<T1>& aux0, LocalTensor<T1>& aux1)
 {
@@ -1740,8 +1754,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 
 // 跨核 (m,s) 交换（F5）：单条 8B 旁路写，tag=(t+1)&0x1FFF 嵌在 m 的 fp32 位型恒零低 13 位 ⇒ 载荷与标志同一事务，
 // 无 DSB/无栅栏/无 SyncAll；对端以 ld_dev 轮询同槽（2 槽按轮次奇偶乒乓 + 先生后读的反压保证不覆盖未消费值）。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41Exchange(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41Exchange(
     int32_t t, float mOwn, float sOwn, __gm__ uint64_t* myExch, __gm__ uint64_t* partExch,
     LocalTensor<float>& statsUb)
 {
@@ -1769,8 +1783,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 }
 
 // 两半 (m,s) 合并：M=max(m0,m1)、S=s0*exp(m0-M)+s1*exp(m1-M)；M->maxUb_ lane0、S->cacheStart_ 槽 lane0。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::V41MergeHalf(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::V41MergeHalf(
     LocalTensor<float>& maxUb)
 {
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
@@ -1802,8 +1816,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // v4.2 行批标量段：x[row,target] 已由 owner 轮摊平读入 chunkStatsUb_[V41_XSCRATCH+jj]（GM bf16/fp16 原值->fp32，
 // 与 GatherLossBatch 同一取数口径）；此处只做 UB 标量段——紧凑化 target 供 ComputeMul 的 ignore 掩码使用，
 // 并按 GatherLossBatch 同一语义求 loss = x - lse（lse 已由 ComputeLseEpilogue 写入 lossUb[jj]）。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::GatherLossV41(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::GatherLossV41(
     int32_t nOwned, int32_t firstOwnedPos, LocalTensor<T2>& targetUb)
 {
     LocalTensor<float> lossUb = lossUb_.Get<float>();
@@ -1841,8 +1855,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // 写回；填充按单元推进（单元 g 在单元 g-5 写回点发出，门禁为 g-6 的写回），环余量 = 12-8 = 4 chunk。
 // loss 拥有者按轮次奇偶 = 核奇偶判定（每行恰一次）：x[row,target] 的 GM 标量读摊到 owner 轮的既有 VToS 之前，
 // 批末只做 UB 标量段；target 索引 DMA 提前一批（批首发、批末预取）。每 64 轮一批 ComputeMul + ComputeReduceN。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::RunHalfRowV41()
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::RunHalfRowV41()
 {
     LocalTensor<float> maxUb = maxUb_.Get<float>();
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
@@ -2010,8 +2024,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // cLoopTimes<=1 表示整行一次载入（行宽 <= cOnceNum），此时驻留前缀/流式分块没有 DRAM 字节收益（工作集通常已能被
 // L2 吸收），而每行的驻留填充/折页/事件簿记是纯新增开销 ⇒ 路由回基线三遍式。cLoopTimes>=2 的宽行仍走优化路径
 // （v4.1 行跨核切分或 v3.1 驻留+流式）。空/零形状由 schId=1 的 Empty 分支处理，到达本类时 c_/onceC_ 均为正。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline bool CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::LegacySmallCRoute() const
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline bool CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::LegacySmallCRoute() const
 {
     if constexpr (labelS != 0) {
         return false;
@@ -2020,16 +2034,16 @@ __aicore__ inline bool CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::TmpUbElems() const
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::TmpUbElems() const
 {
     const int32_t nlastElems = realCoreNum_ * CONST_3 * ONE_BLOCK_NUM_B32; // ComputeNLast 复用需求
     const int32_t floorElems = 128; // 折页尾段 exp 暂存(<=80) + 行末合并 scratch 下限
     return nlastElems > floorElems ? nlastElems : floorElems;
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ResidentCapElems() const
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ResidentCapElems() const
 {
     const int32_t capBytes = UB_BUDGET_BYTES - 2 * STREAM_CHUNK_BYTES - TmpUbElems() * static_cast<int32_t>(sizeof(float)) -
                              SMALL_BUF_RESERVE_BYTES;
@@ -2037,15 +2051,15 @@ __aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labe
     return resBytes / static_cast<int32_t>(sizeof(T1));
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ResidentElems() const
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ResidentElems() const
 {
     const int32_t cap = ResidentCapElems();
     return c_ < cap ? c_ : cap; // c_<=RES 时整行驻留（小 C 功能用例 pass2 零 GM 重读）
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::StreamChunkElems() const
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::StreamChunkElems() const
 {
     return STREAM_CHUNK_BYTES / static_cast<int32_t>(sizeof(T1));
 }
@@ -2053,8 +2067,8 @@ __aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labe
 // labelS==0 驻留前缀滚动填充：按 STREAM_CHUNK_ELEMS 粒度逐块 GM->UB（每块 blockLen<=STREAM_CHUNK_BYTES，
 // 末块为剩余元素*sizeof(T1) 且更小），目的地 residentUb_[off] 互不相同故无需写前排空；每满 FILL_GROUP_BLOCKS
 // 块（或末块）后 SetFlag<MTE2_V>，供 pass1 按组等待（组内块由 MTE2 顺序完成语义覆盖）。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::FillResidentBlocks(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::FillResidentBlocks(
     int64_t rowBase, int32_t firstBlock, int32_t numBlocks)
 {
     LocalTensor<T1> residentUb = residentUb_.Get<T1>();
@@ -2075,8 +2089,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 
 // labelS==0 行间流水：行 j 的 pass2b 流区循环体内按配额（2 块/迭代）发出行 j+1 的驻留填充，使其与行 j
 // pass2 余部 + 行 j+1 pass1 前段重叠；块序全局递增（0..CeilDiv(RES,CHUNK)-1），pass1 据此续发剩余块。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::EmitResidentFillQuota(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::EmitResidentFillQuota(
     int64_t nextRowBase, int32_t quota)
 {
     const int32_t chunkElems = StreamChunkElems();
@@ -2104,8 +2118,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // 刚写值，实测取到旧值），与锚已验证的 GetRowMax->ComputeSubExpTail 跨段 maxUb 传递同型。
 // 不足 VF_LEN_B32 的尾段不经折页：m_run 已覆盖尾段，尾段 Σexp 转经已验证的 ComputeSubExpTail+ReduceSum
 // 路径（round3 掩码尾段教训），结果加回 s 槽。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ChunkFoldStats(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ChunkFoldStats(
     LocalTensor<T1>& xUb, int32_t off, int32_t elems, int32_t slot)
 {
     LocalTensor<float> statsUb = chunkStatsUb_.Get<float>();
@@ -2189,8 +2203,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // S1=Σ_k s_k*exp(m_k−M1)，再与运行 (M0,S0) 合并 M=max(M0,M1)、S=S0*exp(M0−M)+S1*exp(M1−M)；
 // M 写 maxUb_、S 写 cacheStart_ 槽。批数 = CeilDiv(总 chunk 数, MAX_STAT_CHUNKS)。M1 的广播读取跨段
 // （段内 Store->Load 不保证可见），S1 只在 lane 0 使用故无需广播。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::MergeChunkStats(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::MergeChunkStats(
     int32_t count, LocalTensor<float>& maxUb)
 {
     LocalTensor<float> statsUb = chunkStatsUb_.Get<float>();
@@ -2245,8 +2259,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // labelS==0 chunk 原地输出：逐元素 (x−M)−log(S)（次序与冻结 ComputeSubLast 一致：先减行 max 再减 logS），
 // b16 在寄存器内 Cast(RINT) 后以 DIST_PACK_B32 折叠写回该 chunk 输入所在 UB 区（dstOff 与 srcOff 同址即
 // 原地），fp32 直接写回；逐元素读后写不改变语义与输出内存序。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeLogProbChunk(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeLogProbChunk(
     LocalTensor<T1>& xUb, int32_t srcOff, int32_t elems, int32_t dstOff, LocalTensor<T1>& yUb,
     LocalTensor<float>& maxUb)
 {
@@ -2294,8 +2308,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 // labelS==0 行批末尾单次标量段：一次 VToS 读 targetUb 与 lossUb 中暂存的各行 lse，每行一次 inputGm_ 标量读
 // x[row,t_j]，得 loss = x - lse 后写回 lossUb；weight/ignore 权重同段写回 weightUb；一次 SToV 返回向量域。
 // 取代旧 GatherLoss 的每(行,块) VToS/SToV 对。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::GatherLossBatch(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::GatherLossBatch(
     int32_t nOnceCore, int64_t nOffset, LocalTensor<T2>& targetUb)
 {
     LocalTensor<float> lossUb = lossUb_.Get<float>();
@@ -2351,8 +2365,8 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     SToV();
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeSoftAndSmooth(
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::ComputeSoftAndSmooth(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<T2>& targetUb)
 {
     if constexpr (labelS == 0) {
@@ -2371,8 +2385,37 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::Process()
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::RunLegacyRows(
+    int64_t nOffset, int32_t nOnceCore, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb,
+    LocalTensor<float>& sumUb, LocalTensor<T2>& targetUb)
+{
+    // 基线三遍式行体（ComputeMax → ReduceTail → ReduceAfter → SubAndLoss），与基线 43312e178 逐字一致。
+    for (int32_t j = 0; j < nOnceCore; j++) {
+        CleanMaxUb(maxUb);
+        ComputeMax(nOffset, j, maxUb);
+        ComputeReduceTail(nOffset, j, maxUb, tmpUb, sumUb);
+        ComputeReduceAfter(nOffset, j, maxUb, tmpUb, sumUb);
+        ComputeSoftAndSmooth(nOffset, j, maxUb, tmpUb, targetUb);
+    }
+}
+
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::RunOptimizedRows(
+    int64_t nOffset, int32_t nOnceCore, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb,
+    LocalTensor<float>& sumUb)
+{
+    // labelS==0 两遍式行体：pass1 在线 max+sumexp → 行尾 lse epilogue → pass2 logProb 输出。
+    for (int32_t j = 0; j < nOnceCore; j++) {
+        CleanMaxUb(maxUb);
+        ComputeOnlineMaxSum(nOffset, j, maxUb, tmpUb, sumUb);
+        ComputeLseEpilogue(j, maxUb);
+        ComputeLogProbOut(nOffset, j, maxUb);
+    }
+}
+
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex, uint64_t legacyOnly>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex, legacyOnly>::Process()
 {
     if (blockIdx_ > realCoreNum_) {
         return;
@@ -2389,12 +2432,14 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     int32_t rowLoopNum = nLoopNum_;
     bool legacySmallC = false;
     if constexpr (labelS == 0) {
-        legacySmallC = legacySmallC_ != 0;
-        if (!legacySmallC) {
-            if constexpr (reduction != 0) {
-                if (V41Eligible()) { // v4.1：行跨核切分（2 核/行、半行整驻留 12 槽环、pair-local tagged 8B）
-                    RunHalfRowV41();
-                    rowLoopNum = 0;
+        if constexpr (legacyOnly == 0) { // legacyOnly 变体不含 v3.1/v4.1 代码，编译期排除
+            legacySmallC = legacySmallC_ != 0;
+            if (!legacySmallC) {
+                if constexpr (reduction != 0) {
+                    if (V41Eligible()) { // v4.1：行跨核切分（2 核/行、半行整驻留 12 槽环、pair-local tagged 8B）
+                        RunHalfRowV41();
+                        rowLoopNum = 0;
+                    }
                 }
             }
         }
@@ -2407,36 +2452,18 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         targetInQueue_.EnQue(targetUb);
         targetUb = targetInQueue_.DeQue<T2>();
         if constexpr (labelS == 0) {
-            if (legacySmallC) {
-                // 小 C 回退：基线三遍式（ComputeMax → ReduceTail → ReduceAfter → SubAndLoss），
-                // 行循环体内无路由分支，函数体与基线逐字一致。
-                for (int32_t j = 0; j < nOnceCore; j++) {
-                    CleanMaxUb(maxUb);
-                    ComputeMax(nOffset, j, maxUb);
-                    ComputeReduceTail(nOffset, j, maxUb, tmpUb, sumUb);
-                    ComputeReduceAfter(nOffset, j, maxUb, tmpUb, sumUb);
-                    ComputeSoftAndSmooth(nOffset, j, maxUb, tmpUb, targetUb);
-                }
+            if constexpr (legacyOnly != 0) {
+                RunLegacyRows(nOffset, nOnceCore, maxUb, tmpUb, sumUb, targetUb);
+            } else if (legacySmallC) {
+                RunLegacyRows(nOffset, nOnceCore, maxUb, tmpUb, sumUb, targetUb);
             } else {
                 batchRows_ = nOnceCore; // 行间驻留预取的本批行数上界（仅传参，不改行循环迭代空间）
-                for (int32_t j = 0; j < nOnceCore; j++) {
-                    CleanMaxUb(maxUb);
-                    // 两遍式：pass1 在线 max+sumexp（x 第 1 遍 GM 读）→ 行尾 lse epilogue → pass2 logProb 输出（x 第 2 遍 GM 读）
-                    ComputeOnlineMaxSum(nOffset, j, maxUb, tmpUb, sumUb);
-                    ComputeLseEpilogue(j, maxUb);
-                    ComputeLogProbOut(nOffset, j, maxUb);
-                }
+                RunOptimizedRows(nOffset, nOnceCore, maxUb, tmpUb, sumUb);
                 // 三遍式的 ComputeSubAndLoss 已逐行写 loss，只有两遍式需要批 gather
                 GatherLossBatch(nOnceCore, nOffset, targetUb);
             }
         } else {
-            for (int32_t j = 0; j < nOnceCore; j++) {
-                CleanMaxUb(maxUb);
-                ComputeMax(nOffset, j, maxUb);
-                ComputeReduceTail(nOffset, j, maxUb, tmpUb, sumUb);
-                ComputeReduceAfter(nOffset, j, maxUb, tmpUb, sumUb);
-                ComputeSoftAndSmooth(nOffset, j, maxUb, tmpUb, targetUb);
-            }
+            RunLegacyRows(nOffset, nOnceCore, maxUb, tmpUb, sumUb, targetUb);
         }
         if constexpr (labelS != 0) {
             SToV();
