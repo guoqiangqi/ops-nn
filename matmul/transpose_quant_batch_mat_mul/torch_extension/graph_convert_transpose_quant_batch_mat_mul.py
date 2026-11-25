@@ -138,8 +138,19 @@ if _TORCHAIR_AVAILABLE:
     _HIFP4_ACL_CODES = (42, 298)
     _HIFP4_SCALE_ACL_CODES = (43, 299)
 
+    # torch.dtype 进图后被强转为 ScalarType 槽位值（torch.uint64 -> 29）；本表把 torchair
+    # 值表未收录、会被其原样返回的槽位直接映射到 GE dtype，供 _resolve_dtype 优先命中。
+    _SCALAR_SLOT_TO_GE_DTYPE = {
+        29: DataType.DT_UINT64,       # UInt64         (HIFP8 scale)
+        44: DataType.DT_FLOAT8_E8M0,  # Float8_e8m0fnu (MX scale)
+    }
+
     def _resolve_dtype(tensor, dtype_override):
         if dtype_override is not None:
+            if isinstance(dtype_override, int):
+                slot_ge_dtype = _SCALAR_SLOT_TO_GE_DTYPE.get(dtype_override)
+                if slot_ge_dtype is not None:
+                    return slot_ge_dtype
             normalized = _normalize_dtype_value(dtype_override)
             if normalized in _HIFP4_ACL_CODES:
                 if _HIFLOAT4_GE_DTYPE is None:

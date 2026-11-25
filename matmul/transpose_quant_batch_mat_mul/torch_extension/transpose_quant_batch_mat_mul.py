@@ -61,17 +61,11 @@ _SUPPORTED_ACL_DTYPES = tuple(
     )
 )
 
-# ScalarType slot -> torch_npu DType enum (ACL code + _ACL_OFFSET). Mirrors the
-# non-UNDEFINED entries of AT_ALL_SCALAR_TYPE_AND_ACL_DATATYPE_PAIR in
-# aclnn_common.h, minus the complex slots (see below). The dispatcher coerces a
-# torch.dtype passed to an `int?` schema arg to its ScalarType slot through a
-# pybind/IValue special case (torch.dtype has no __index__/__int__, verified on
-# torch 2.10), which then needs this table to reach the right DType enum (e.g.
-# torch.int64 -> 4 -> 256 + ACL_INT64 = 265). Slots are hardcoded because
-# torch.dtype cannot be probed at runtime; their numbers are stable via the
-# append-only enum: 0-15 since torch 1.x, 23/24 since fp8, 27-29 since
-# uint16/32/64, 44 since float8_e8m0fnu. When the csrc macro gains new
-# non-UNDEFINED slots (torch header bump), update this table to match.
+# ScalarType slot -> DType enum (ACL code + _ACL_OFFSET). A torch.dtype passed to an `int?` arg
+# arrives as its ScalarType slot (dispatcher special case, works on torch 2.10): torch.int64 -> 4
+# must map to 256 + ACL_INT64 = 265, not raw ACL 4; unmapped small ints keep the +256 raw-ACL
+# reading. Mirrors the non-UNDEFINED entries of AT_ALL_SCALAR_TYPE_AND_ACL_DATATYPE_PAIR in
+# aclnn_common.h; update the table when the csrc macro changes.
 _FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM = {
     0: _ACL_OFFSET + 5,    # Byte (uint8)   -> ACL_UINT8
     1: _ACL_OFFSET + 3,    # Char (int8)    -> ACL_INT8
@@ -81,8 +75,7 @@ _FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM = {
     5: _ACL_OFFSET + 1,    # Half (fp16)    -> ACL_FLOAT16
     6: _ACL_OFFSET + 0,    # Float (fp32)   -> ACL_FLOAT
     7: _ACL_OFFSET + 2,    # Double (fp64)  -> ACL_DOUBLE
-    # 8/9/10 (complex) unmapped so raw ACL 9/10 (ACL_INT64/ACL_UINT64) stay
-    # reachable as legacy raw-code overrides; complex is invalid for this op.
+    # 8/9/10 (complex) unmapped: invalid for this op; raw ACL 9/10 (INT64/UINT64) stay reachable.
     11: _ACL_OFFSET + 12,  # Bool           -> ACL_BOOL
     15: _ACL_OFFSET + 27,  # BFloat16       -> ACL_BF16
     23: _ACL_OFFSET + 35,  # Float8_e5m2    -> ACL_FLOAT8_E5M2
@@ -91,9 +84,8 @@ _FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM = {
     28: _ACL_OFFSET + 8,   # UInt32         -> ACL_UINT32
     29: _ACL_OFFSET + 10,  # UInt64         -> ACL_UINT64    (HIFP8 scale)
     44: _ACL_OFFSET + 37,  # Float8_e8m0fnu -> ACL_FLOAT8_E8M0  (MX scale)
-    # All other slots (QInt8/QUInt8/QInt32, Bits*, fnuz, UInt1-7/Int1-7) map
-    # to ACL_DT_UNDEFINED in csrc and stay unmapped: such values keep the +256
-    # raw-ACL reading (34=HIFLOAT8, 35/36=FP8, 40=FP4, 42/43=HIFP4/SCALE, ...).
+    # Other slots are ACL_DT_UNDEFINED in csrc and stay unmapped, keeping the +256 raw-ACL
+    # reading for NPU private codes (HIFLOAT8=34, FP8=35/36, FP4=40, HIFP4/SCALE=42/43).
 }
 
 
@@ -101,14 +93,11 @@ _SCALAR_TYPE_TO_DTYPE_ENUM = dict(_FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM)
 
 
 def _normalize_acl_dtype(dtype_code):
-    """Accept the DType enum code (ACL + 256), raw ACL codes, and torch dtypes.
+    """Accept the DType enum (ACL + 256), raw ACL codes, and torch dtypes.
 
-    Mirrors c10_npu::GetAclDataType (and GetAclDataType in aclnn_common.h):
-    values below _ACL_OFFSET that match a torch ScalarType resolve through the
-    torch dtype table first; other small values keep the legacy raw-ACL-code
-    reading (ACL + 256). NPU private types (hifloat8=34, float8_e5m2=35, ...)
-    land on ScalarType slots torch does not expose, so the raw-ACL back door
-    keeps working for them.
+    Mirrors c10_npu::GetAclDataType: small values matching a torch ScalarType resolve through
+    the ScalarType table first; other small values keep the legacy +256 raw-ACL reading, which
+    keeps NPU private codes (hifloat8=34, fp8=35/36, fp4=40, hifp4=42/43, ...) reachable.
     """
     if isinstance(dtype_code, int) and dtype_code < _ACL_OFFSET:
         mapped = _SCALAR_TYPE_TO_DTYPE_ENUM.get(dtype_code)
@@ -301,7 +290,7 @@ transpose_quant_batch_mat_mul_builder._ensure_initialized()
 
 
 @impl(get_as_library(), transpose_quant_batch_mat_mul_builder.name, "PrivateUse1")
-def _transpose_quant_batch_mat_mul_npu(
+def transpose_quant_batch_mat_mul(
     x1: torch.Tensor,
     x2: torch.Tensor,
     *,
