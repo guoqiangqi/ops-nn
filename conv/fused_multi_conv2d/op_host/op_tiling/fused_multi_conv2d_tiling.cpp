@@ -919,8 +919,11 @@ inline long long EstimateComputePairCost(const ConvTilingGeometry& geometry)
 inline void PreferSharedAccumulatorSlots(const ConvTilingInputs& inputs, int aicNum, int l1Budget,
                                          ConvTilingGeometry& geometry)
 {
+    // 优先 L0C 双槽：只要当前不是“两层共用同一 L0C 槽”，就用半个 L0C 重新推一遍
+    // tileM（tileM×cout 减半），使两层都能 ping/pong；只有每个核只剩一个 band 时
+    // 原先也会跳过，但这里也正是最需要双缓冲的场景，故不再提前返回。
+    (void)aicNum;
     if (geometry.widthSegmentCount != 1 || geometry.weightRing1 != 0 || geometry.weightRing2 != 0 ||
-        geometry.totalBandTasks <= MaxI(aicNum, 1) ||
         (geometry.l0cSlotStride != 0 && geometry.l0cSlotStride == geometry.l0cSlotStride2)) {
         return;
     }
