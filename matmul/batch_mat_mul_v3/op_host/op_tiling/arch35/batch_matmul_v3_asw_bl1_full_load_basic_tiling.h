@@ -35,7 +35,7 @@ protected:
         uint32_t baseK = 0;
         uint32_t kL1 = 0;
     };
-    double ResidentImportCost(uint64_t panelM, uint64_t kL1) const;
+    double StreamImportCost(uint64_t panelM, uint64_t kL1) const;
     BL1BatchPlan SearchModelPlan() const;
     bool SelectBL1BatchPlan(BL1BatchPlan& result) const;
     bool HasAswOperandReload() const;

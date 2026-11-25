@@ -16,8 +16,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <iterator>
+#include <limits>
+#include <numeric>
 #include <tuple>
 
 #include "batch_matmul_v3_asw_bl1_full_load_basic_tiling.h"
@@ -33,15 +34,65 @@ namespace batch_matmul_v3_advanced {
 using namespace strategy;
 
 namespace {
-constexpr uint64_t MIN_RESIDENT_BYTES = 16384;
-constexpr uint64_t MIN_STREAM_TRANSFER_BYTES = 16384;
+constexpr uint64_t MIN_RESIDENT_BYTES = 16UL * matmul_v3_advanced::KB_SIZE;
+constexpr uint64_t MIN_STREAM_TRANSFER_BYTES = 16UL * matmul_v3_advanced::KB_SIZE;
 constexpr uint64_t MIN_STREAM_K_ELEMENTS = ALIGN_128 / DATA_SIZE_FP16;
 constexpr uint64_t MAX_STREAM_K_STEPS = 4;
-constexpr uint64_t STREAM_ALIGNMENT_ELEMENTS = ALIGN_128 / DATA_SIZE_FP16;
+constexpr uint64_t RESIDENT_STREAM_ALIGNMENT_BYTES = matmul_v3_advanced::BASIC_BLOCK_K_256_BYTE;
+constexpr uint64_t STREAM_ALIGNMENT_ELEMENTS = RESIDENT_STREAM_ALIGNMENT_BYTES / DATA_SIZE_FP16;
 constexpr double MIN_RESIDENT_BATCH_BALANCE = 0.8;
 
+// 流式侧每个 L1 槽预留 64 KiB，避免驻留矩阵挤小普通流式分片。
+constexpr uint64_t MIN_STREAM_L1_BYTES_PER_SLOT = 64UL * matmul_v3_advanced::KB_SIZE;
+
+inline bool HasResidentL1Budget(uint64_t l1Bytes, uint64_t residentSlotBytes)
+{
+    // 驻留侧和流式侧各用双槽，residentSlotBytes 是单个驻留槽的对齐后大小。
+    constexpr uint64_t streamReserveBytes =
+        matmul_v3_advanced::DB_SIZE * MIN_STREAM_L1_BYTES_PER_SLOT;
+    return l1Bytes >= streamReserveBytes &&
+           residentSlotBytes <= (l1Bytes - streamReserveBytes) / matmul_v3_advanced::DB_SIZE;
+}
+
+// 按 256 B 对齐粒度估算流式搬移效率，假定跨边界的数据不复用。
+inline double StreamAlignmentEfficiency(uint64_t rowBytes, uint64_t pitchBytes, uint64_t firstRow,
+                                        uint64_t rowCount, uint64_t rowsPerBatch, uint64_t batchCount)
+{
+    constexpr uint64_t alignment = RESIDENT_STREAM_ALIGNMENT_BYTES;
+    const uint64_t pitch = pitchBytes % alignment;
+    const uint64_t paddingBytes = (alignment - rowBytes % alignment) % alignment;
+    const uint64_t alignedBytes = rowBytes + paddingBytes;
+    if (pitch == 0) {
+        return static_cast<double>(rowBytes) / alignedBytes;
+    }
+
+    const uint64_t strideGcd = std::gcd(pitch, alignment);
+    const uint64_t rowPeriod = alignment / strideGcd;
+    const uint64_t batchStep = pitch * (rowsPerBatch % alignment) % alignment;
+    const uint64_t batchPeriod = alignment / std::gcd(batchStep, alignment);
+    // 完整周期内每种偏移出现一次，只统计需多覆盖一个对齐单元的行。
+    const uint64_t extraPerPeriod = (alignment - 1) / strideGcd - paddingBytes / strideGcd;
+    const uint64_t remainingRows = rowCount % rowPeriod;
+    double extraRows = static_cast<double>(rowCount / rowPeriod * extraPerPeriod);
+    if (remainingRows != 0) {
+        // 余下行的起始偏移随 batch 变化，只遍历一个 batch 周期。
+        uint64_t weightedTailExtraRows = 0;
+        for (uint64_t b = 0; b < std::min(batchCount, batchPeriod); ++b) {
+            uint64_t offset = (pitch * (firstRow % alignment) + b * batchStep) % alignment;
+            uint64_t tailExtraRows = 0;
+            for (uint64_t r = 0; r < remainingRows; ++r) {
+                tailExtraRows += offset > paddingBytes;
+                offset = (offset + pitch) % alignment;
+            }
+            weightedTailExtraRows += tailExtraRows * (batchCount / batchPeriod + (b < batchCount % batchPeriod));
+        }
+        extraRows += static_cast<double>(weightedTailExtraRows) / batchCount;
+    }
+    return rowBytes / (alignedBytes + extraRows * alignment / rowCount);
+}
+
 // 按分片字节数和连续内轴宽度插值得到相对搬移效率。
-inline double ResidentImportEfficiency(uint64_t bytes, uint64_t rowBytes)
+inline double StreamImportEfficiency(uint64_t bytes, uint64_t rowBytes)
 {
     constexpr uint64_t IMPORT_SIZE_BYTES[] = {4096, 8192, 16384, 65536};
     constexpr uint64_t IMPORT_D_VALUES_BYTES[2] = {128, 256};
@@ -81,7 +132,7 @@ struct ResidentScore {
 
     bool IsBetterThan(const ResidentScore& other) const
     {
-        // GM→L1 搬入成本按各分片的字节数 / 搬移效率求和。成本相同时，依次减少 MMAD 和流式搬移次数。
+        // 先比较流式搬入成本，再比较 MMAD 和流式搬移次数。
         const auto work = std::tie(importCost, mmads, copies);
         const auto otherWork = std::tie(other.importCost, other.mmads, other.copies);
         if (work != otherWork) {
@@ -129,14 +180,15 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTilin
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTiling, DAV_RESV, BL1_FULL_LOAD_BASIC);
 
 // 转置仅改变连续内轴的选择，NN/NT/TN/TT 复用同一套枚举与计分。
-double BatchMatMulV3AswBL1FullLoadBasicTiling::ResidentImportCost(uint64_t panelM, uint64_t kL1) const
+double BatchMatMulV3AswBL1FullLoadBasicTiling::StreamImportCost(uint64_t panelM, uint64_t kL1) const
 {
     const uint64_t mValue = args_.mValue;
     const uint64_t kValue = args_.kValue;
-    const uint64_t residentBytes = DATA_SIZE_FP16 * args_.nValue * kValue;
-    const uint64_t residentInner = args_.isBTrans ? args_.kValue : args_.nValue;
-    // 每个 batch 的 B 完整搬入一次，A 按普通块和尾块分别累计。
-    double cost = residentBytes / ResidentImportEfficiency(residentBytes, DATA_SIZE_FP16 * residentInner);
+    // 驻留侧成本对所有候选相同，不参与评分，避免累加舍入影响同分排序。
+    const bool streamKInner = !args_.isATrans;
+    const uint64_t pitchBytes = DATA_SIZE_FP16 * (streamKInner ? kValue : mValue);
+    const uint64_t rowsPerBatch = streamKInner ? mValue : kValue;
+    double cost = 0.0;
     const uint64_t panelLengths[] = {panelM, mValue % panelM};
     const uint64_t panelCounts[] = {mValue / panelM, mValue % panelM != 0};
     const uint64_t kLengths[] = {kL1, kValue % kL1};
@@ -148,8 +200,13 @@ double BatchMatMulV3AswBL1FullLoadBasicTiling::ResidentImportCost(uint64_t panel
                 continue;
             }
             const uint64_t bytes = DATA_SIZE_FP16 * panelLengths[i] * kLengths[j];
-            const uint64_t inner = !args_.isATrans ? kLengths[j] : panelLengths[i];
-            cost += panelCounts[i] * kCounts[j] * bytes / ResidentImportEfficiency(bytes, DATA_SIZE_FP16 * inner);
+            const uint64_t rowBytes = DATA_SIZE_FP16 * (streamKInner ? kLengths[j] : panelLengths[i]);
+            const uint64_t rowCount = streamKInner ? panelCounts[i] * panelLengths[i] : kCounts[j] * kLengths[j];
+            const uint64_t firstRow = streamKInner ? i * panelCounts[0] * panelM : j * kCounts[0] * kL1;
+            const double alignmentEfficiency =
+                StreamAlignmentEfficiency(rowBytes, pitchBytes, firstRow, rowCount, rowsPerBatch, batchInfo_->batchC);
+            cost += panelCounts[i] * kCounts[j] * bytes /
+                    (StreamImportEfficiency(bytes, rowBytes) * alignmentEfficiency);
         }
     }
     return cost;
@@ -170,7 +227,7 @@ BatchMatMulV3AswBL1FullLoadBasicTiling::BL1BatchPlan BatchMatMulV3AswBL1FullLoad
     const uint64_t maxPanel = ops::FloorAlign(
         std::min(ops::CeilAlign(mValue, BASIC_BLOCK_SIZE_16), compileInfo_.l0CSize / (DATA_SIZE_FP32 * nAlignedValue)),
         BASIC_BLOCK_SIZE_16);
-    // 普通分片按实际连续内轴对齐；整轴不足128B时仅允许覆盖它的单一尾块。
+    // 沿连续内轴切普通块；整轴不足对齐宽度时用一块覆盖。
     const uint64_t panelStep = !streamKInner && mValue >= STREAM_ALIGNMENT_ELEMENTS ? STREAM_ALIGNMENT_ELEMENTS :
                                                                                       BASIC_BLOCK_SIZE_16;
     const uint64_t firstPanel = !streamKInner && mValue < STREAM_ALIGNMENT_ELEMENTS ?
@@ -187,7 +244,7 @@ BatchMatMulV3AswBL1FullLoadBasicTiling::BL1BatchPlan BatchMatMulV3AswBL1FullLoad
             const uint64_t maxStep = std::min(MAX_STREAM_K_STEPS, maxKL1 / baseK);
             for (uint64_t step = 1; step <= maxStep; ++step) {
                 const uint64_t kL1 = baseK * step;
-                // K为连续内轴时，128B对齐已覆盖普通K块的最小长度要求。
+                // K 为连续内轴时检查块宽对齐，否则只限制普通 K 块的最小长度。
                 const bool validKFragment = streamKInner ? IsStreamAligned(kL1, kValue) :
                                                            (kL1 >= MIN_STREAM_K_ELEMENTS || kL1 >= kValue);
                 if (!validKFragment ||
@@ -197,7 +254,7 @@ BatchMatMulV3AswBL1FullLoadBasicTiling::BL1BatchPlan BatchMatMulV3AswBL1FullLoad
                 const uint64_t panels = ops::CeilDiv(mValue, panelM);
                 // panelM 同时是 baseM；每个 panel 按 baseK 计算，按 kL1 搬入。
                 const ResidentScore score{
-                    ResidentImportCost(panelM, kL1), panels * ops::CeilDiv(kValue, baseK),
+                    StreamImportCost(panelM, kL1), panels * ops::CeilDiv(kValue, baseK),
                     panels * ops::CeilDiv(kValue, kL1),
                     2 * DATA_SIZE_FP32 * panelM * nAlignedValue <= compileInfo_.l0CSize ? 2UL : 1UL, panelM};
                 if (score.IsBetterThan(bestScore)) {
@@ -221,7 +278,8 @@ bool BatchMatMulV3AswBL1FullLoadBasicTiling::SelectBL1BatchPlan(BL1BatchPlan& re
     }
     const uint64_t residentBytes = DATA_SIZE_FP16 * ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16) *
                                    ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
-    if (DATA_SIZE_FP16 * args_.nValue * args_.kValue < MIN_RESIDENT_BYTES || residentBytes >= compileInfo_.l1Size / 2) {
+    if (DATA_SIZE_FP16 * args_.nValue * args_.kValue < MIN_RESIDENT_BYTES ||
+        !HasResidentL1Budget(compileInfo_.l1Size, residentBytes)) {
         return false;
     }
     result = SearchModelPlan();
@@ -395,6 +453,8 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::GetTilingData(TilingResu
         // GM 中相邻 batch 的步长按实际元素数计算，L1 的对齐补齐不计入。
         data->residentBatchStride = args_.kValue * args_.nValue;
         data->matMulTilingData.rowStride = args_.isATrans ? 1 : args_.kValue;
+        // 驻留侧由 L1 复用，双侧绕过 L2 可降低这批用例的整体搬移耗时。
+        data->matMulTilingData.l2CacheDisable = L2CacheMode::ALL_L2_CACHE_DISABLE;
     }
     return status;
 }
