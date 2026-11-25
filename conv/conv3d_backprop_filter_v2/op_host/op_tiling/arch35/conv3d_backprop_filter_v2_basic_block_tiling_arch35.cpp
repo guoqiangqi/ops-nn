@@ -1127,7 +1127,8 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
     // 非切分 W 窗口修正标志随 tilingData 下发，kernel 侧直接消费
     tilingData_.dwTiling.needWWindow = NeedWWindow() ? 1U : 0U;
     size_t tilingData_size = sizeof(conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData);
-    OP_LOGD(opName_, "needWWindow: %lu, final tiling data size: %zu", tilingData_.dwTiling.needWWindow, tilingData_size);
+    OP_LOGD(opName_, "needWWindow: %lu, final tiling data size: %zu", tilingData_.dwTiling.needWWindow,
+            tilingData_size);
 
     OP_TILING_CHECK(tilingData_size % sizeof(uint64_t) != 0,
                     CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", tilingData_size),
