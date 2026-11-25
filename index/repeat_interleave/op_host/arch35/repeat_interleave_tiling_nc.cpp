@@ -22,7 +22,7 @@ namespace optiling {
 static constexpr uint32_t INDEX_X_INPUT = 0;
 static constexpr uint32_t INDEX_REPEATS_INPUT = 1;
 static constexpr int64_t AXIS_DEFAULT_VALUE = 1000;
-static constexpr int64_t NC_UB_ALIGN = 32;
+static constexpr int64_t NC_UB_ALIGN = 32; // 去掉NC
 static constexpr int64_t NC_CACHELINE_SIZE = 128;
 // UB 预留: TPipe/对齐余量, 不参与三块缓冲的分配
 static constexpr int64_t NC_UB_RESERVED_BYTES = 2 * 1024;
@@ -85,7 +85,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::GetShapeAttrsInfo()
     return ret;
 }
 
-ge::graphStatus RepeatInterleaveTilingKernelNc::ParseViewInfo()
+ge::graphStatus RepeatInterleaveTilingKernelNc::ParseViewInfo() // 多余，直接用基类
 {
     // 视图 shape / stride / storage / offset
     auto xShapePtr = context_->GetRequiredInputShape(INDEX_X_INPUT);
@@ -95,7 +95,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ParseViewInfo()
     if (viewDimNum_ < 1 || viewDimNum_ > NC_DIM_NUM) {
         OP_LOGE(context_->GetNodeName(), "nc: view rank %ld is not in [1, %ld]", viewDimNum_, NC_DIM_NUM);
         return ge::GRAPH_FAILED;
-    }
+    } // 放到iscapable
     auto inputStride = context_->GetInputStride(INDEX_X_INPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputStride);
     if (static_cast<int64_t>(inputStride->GetDimNum()) != viewDimNum_) {
@@ -110,9 +110,9 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ParseViewInfo()
         viewShape_[i] = i < viewDimNum_ ? viewShape.GetDim(i) : 1;
         viewStride_[i] = i < viewDimNum_ ? viewStride_[i] : 0;
     }
-    storageSize_ = static_cast<int64_t>(xShapePtr->GetStorageShape().GetShapeSize());
+    storageSize_ = static_cast<int64_t>(xShapePtr->GetStorageShape().GetShapeSize()); // 多余
     int64_t inputOffset = context_->GetInputOffset(INDEX_X_INPUT);
-    viewOffset_ = inputOffset > 0 ? inputOffset : 0;
+    viewOffset_ = inputOffset > 0 ? inputOffset : 0; // 113-115多余
 
     // 逻辑输入 shape 取视图 shape, 供基类 CheckShape 使用
     inputShape_ = viewShape;
@@ -161,39 +161,39 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
         curArch != NpuArch::DAV_9202) {
         OP_LOGE(context_->GetNodeName(), "nc: non-contiguous input is only supported on dav-3510/5102/9201/9202.");
         return ge::GRAPH_FAILED;
-    }
+    } // 多余
     // repeat 轴可为任意维; CheckShape 已保证 axis 在 [0, rank) 内
     if (axis_ < 0 || axis_ >= viewDimNum_) {
         OP_LOGE(context_->GetNodeName(), "nc: axis %ld is out of [0, %ld)", axis_, viewDimNum_);
         return ge::GRAPH_FAILED;
-    }
+    } // 多余
     if (inputDtype_ == ge::DT_BOOL) {
         OP_LOGE(context_->GetNodeName(), "nc: bool input is not supported.");
         return ge::GRAPH_FAILED;
-    }
+    } // 先注释测一下
     if (repeatDtype_ != ge::DT_INT32 && repeatDtype_ != ge::DT_INT64) {
         OP_LOGE(context_->GetNodeName(), "nc: repeats dtype must be int32/int64.");
         return ge::GRAPH_FAILED;
-    }
+    } // 多余checkdtype有
 
     if (outerCount_ <= 0 || axisLen_ <= 0 || rowElemCount_ <= 0) {
         OP_LOGE(context_->GetNodeName(), "nc: invalid shape, outerCount=%ld axisLen=%ld inner=%ld", outerCount_,
                 axisLen_, rowElemCount_);
         return ge::GRAPH_FAILED;
-    }
+    } // 不保留
 
     // stride: 非负且 < 2^40; 参与寻址的维 stride 非 0(不做 broadcast)
     for (int64_t i = 0; i < NC_DIM_NUM; ++i) {
         if (viewStride_[i] < 0 || viewStride_[i] >= NC_STRIDE_LIMIT) {
             OP_LOGE(context_->GetNodeName(), "nc: stride[%ld]=%ld is out of [0, 2^40)", i, viewStride_[i]);
             return ge::GRAPH_FAILED;
-        }
+        } // 放到iscapable中
     }
     for (int64_t i = 0; i < NC_DIM_NUM; ++i) {
         if (viewShape_[i] > 1 && viewStride_[i] == 0) {
             OP_LOGE(context_->GetNodeName(), "nc: broadcast stride on dim %ld is not supported.", i);
             return ge::GRAPH_FAILED;
-        }
+        } // 保留到函数里  放到iscapable中  先做，返回true再看上面的条件
     }
 
     // 越界校验: view 范围内可访问到的最大地址
@@ -205,7 +205,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
         OP_LOGE(context_->GetNodeName(), "nc: view access exceeds storage, maxAddr=%ld storage=%ld offset=%ld", maxAddr,
                 storageSize_, viewOffset_);
         return ge::GRAPH_FAILED;
-    }
+    } // 200-208多余
 
     // repeats 只按 repeat 轴坐标索引, 长度必须为 1(标量) 或 axisLen
     totalOutAxis_ = yShape_.GetDim(axis_);
@@ -221,7 +221,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
         if (repeatShape_.GetDim(0) != axisLen_) {
             OP_LOGE(context_->GetNodeName(), "nc: repeats length %ld mismatch K %ld", repeatShape_.GetDim(0), axisLen_);
             return ge::GRAPH_FAILED;
-        }
+        } // 211-225多余
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -294,29 +294,30 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
     if (!RowIsWideEnoughToSplit(elemBytes)) {
         desiredColTileNum_ = 1;
     }
-    int64_t targetTileSize = CeilDivNc(rowElemCount_, desiredColTileNum_);
+    int64_t targetTileSize = CeilDivNc(rowElemCount_, desiredColTileNum_); // 282-297行切块，粗切
 
     // repeats 缓冲按需分配: 标量只需一个最小块; tensor 按固定字节预算分块
     if (repeatScalarValue_ > -1) {
         repeatCapacity_ = NC_UB_ALIGN;
     } else {
-        int64_t repeatChunkElems = std::max<int64_t>(NC_UB_ALIGN, NC_REPEAT_CHUNK_BYTES / repeatElemBytes);
+        int64_t repeatChunkElems = std::max<int64_t>(
+            NC_UB_ALIGN, NC_REPEAT_CHUNK_BYTES / repeatElemBytes); // 直接等于NC_REPEAT_CHUNK_BYTES / repeatElemBytes
         repeatCapacity_ = std::min(axisLen_, repeatChunkElems);
         repeatCapacity_ = CeilDivNc(repeatCapacity_, NC_UB_ALIGN) * NC_UB_ALIGN;
     }
     int64_t repeatBytes = repeatCapacity_ * repeatElemBytes;
 
     // xIn/xOut 双缓冲, 且 xOut 至少要能放下一份完整填充: 4 * maxFill * sizeof(T)
-    int64_t availableBytes = ubBytes - repeatBytes;
+    int64_t availableBytes = ubBytes - repeatBytes; // ubBytes->ubSize
     int64_t minFillBytes = 4 * elemBytes * NC_UB_ALIGN;
     if (availableBytes < minFillBytes) {
         availableBytes = minFillBytes;
-    }
+    } // 多余
     maxFillElems_ = availableBytes / (4 * elemBytes);
-    maxFillElems_ = maxFillElems_ / NC_UB_ALIGN * NC_UB_ALIGN;
+    maxFillElems_ = maxFillElems_ / NC_UB_ALIGN * NC_UB_ALIGN; // maxFillElems_：ub一次往进搬最多搬多少个元素
     if (maxFillElems_ < NC_UB_ALIGN) {
         maxFillElems_ = NC_UB_ALIGN;
-    }
+    } // 多余
 
     if (tailDimNum_ == 0) {
         // 每行仅 1 个元素
@@ -324,7 +325,8 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
         copyBlockSize_ = 1;
         dmaLevel_ = 1;
         return;
-    }
+    } // 多余
+    //  310-327 UB空间分配  给repeat一个固定值，其余空间均分给xIn/xOut   抽出来：getmaxinputelement
 
     // 后缀块: suffixProd[i] = 第 i 维及其内层所有尾轴的元素数(该维走一步在行内跨越的元素数)
     int64_t suffixProd[NC_TAIL_DIM_NUM] = {0, 0, 0};
@@ -354,10 +356,11 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
     }
     // 块长取 alignUnitSize 的整数倍(保证窗口对齐), 且不超过一行;
     // 实际填充还会被 tile 边界和部分维边界截断(kernel 侧统一处理)
-    copyBlockSize_ = (maxFillElems_ / alignUnitSize_) * alignUnitSize_;
+    copyBlockSize_ = (maxFillElems_ / alignUnitSize_) * alignUnitSize_; // maxFillElems_->maxUbElems
     if (copyBlockSize_ > rowElemCount_) {
         copyBlockSize_ = rowElemCount_;
-    }
+    } //
+    // 加tile块个数向上对齐unitsize
 
     // 列切分后单次填充小于整行, 写回走 LoopMode 部分行路径, 填充起点/终点必须 32B 对齐.
     // 边界由 rowElemCount(行)/colTileElemCount(tile)/段边界决定, 任一无法对齐时放弃列切分,
@@ -372,7 +375,7 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
     }
     if (!writeAlignable) {
         desiredColTileNum_ = 1;
-    }
+    } // GM上数据不要求32B对齐，只有在ub上寻址或分配空间时需要32b对齐
 }
 
 void RepeatInterleaveTilingKernelNc::ComputeBufferSizes()
@@ -387,33 +390,33 @@ void RepeatInterleaveTilingKernelNc::ComputeBufferSizes()
     }
     if (copyBlockSize_ < 1) {
         copyBlockSize_ = 1;
-    }
+    } // 387-392去掉
     xInCapacity_ = CeilDivNc(copyBlockSize_, NC_UB_ALIGN) * NC_UB_ALIGN;
     if (xInCapacity_ > maxFillElems_) {
         xInCapacity_ = maxFillElems_;
-    }
+    } // 保留分析
 
     // xOut 拿剩余空间, 但不超过单次展开份数上限所能用到的容量
     int64_t remainBytes = ubBytes - 2 * xInCapacity_ * elemBytes - repeatCapacity_ * repeatElemBytes;
     if (remainBytes < 2 * xInCapacity_ * elemBytes) {
         remainBytes = 2 * xInCapacity_ * elemBytes;
-    }
+    } // 分析
     int64_t xOutCapacity = remainBytes / (2 * elemBytes) / NC_UB_ALIGN * NC_UB_ALIGN;
     int64_t maxUseful = NC_MAX_COPIES_PER_LOOP * copyBlockSize_ / NC_UB_ALIGN * NC_UB_ALIGN;
     if (xOutCapacity > maxUseful) {
         xOutCapacity = maxUseful;
-    }
+    } // 404-407去掉
     if (xOutCapacity < xInCapacity_) {
         xOutCapacity = xInCapacity_;
-    }
+    } // 394-396  copyblock在计算时是否已经考虑过在对齐的情况下不超过 1/4 ub预算，如果考虑了就去掉
     xOutCapacity_ = std::max<int64_t>(xOutCapacity, NC_UB_ALIGN);
 }
 
-void RepeatInterleaveTilingKernelNc::ComputeCoreSplit()
+void RepeatInterleaveTilingKernelNc::ComputeCoreSplit() // 去掉
 {
     // 列切: 行数不足以占满核时, 把每行再切成多个 tile; tile 边界必须是 alignUnitSize 的整数倍,
     // 且列切分走 LoopMode 部分行写回, 边界同时必须是 writeAlignElems(32B)的整数倍
-    if (desiredColTileNum_ <= 1) {
+    if (desiredColTileNum_ <= 1) { // 多余
         colTileNum_ = 1;
         colTileElemCount_ = rowElemCount_;
     } else {
@@ -428,7 +431,7 @@ void RepeatInterleaveTilingKernelNc::ComputeCoreSplit()
         colTileNum_ = std::max<int64_t>(1, CeilDivNc(rowElemCount_, colTileElemCount_));
     }
     usedCoreNum_ = rowGroupNum_ * colTileNum_;
-}
+} //
 
 ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
 {
@@ -438,7 +441,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
     auto ret = ValidateNcParams();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
-    }
+    } // 多余
     ComputeRowGroup();
     ComputeFillPlan();
     ComputeCoreSplit();
