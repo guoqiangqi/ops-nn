@@ -61,9 +61,11 @@ _TOLERANCE = {
     "int8": {"standard": "quant"},
     "int4": {"standard": "quant"},
     "int32": {"standard": "quant", "packed_dtype": "int4"},
-    "float8_e4m3fn": {"standard": "requant"},
-    "float8_e5m2": {"standard": "requant"},
-    "hifloat8": {"standard": "requant"},
+    # requant 是 CLI 专用别名，写进 Spec.tolerance 会 InvalidSpecError；
+    # close 走 CLI 同款判据，hifloat8 由 dtype 轴默认路由回 requant。
+    "float8_e4m3fn": {"standard": "close"},
+    "float8_e5m2": {"standard": "close"},
+    "hifloat8": {"standard": "close"},
     "float16": {"standard": "stat_rel_err"},
     "bfloat16": {"standard": "stat_rel_err"},
     "float32": {"standard": "stat_rel_err"},
