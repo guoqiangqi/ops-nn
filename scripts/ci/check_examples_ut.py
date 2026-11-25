@@ -119,20 +119,30 @@ def has_aclnn_entry(op_path: str) -> bool:
     """判断算子是否暴露aclnn接口（examples检测前置条件）。
 
     op_api目录存在aclnn_*文件，或CMakeLists声明ACLNNTYPE aclnn/aclnn_inner视为有aclnn入口；
-    两者皆无的算子不扫描examples。
+    同时兼容op_host/op_api和op_host/CMakeLists的旧目录结构。
     """
-    op_api_dir = os.path.join(op_path, "op_api")
-    if os.path.isdir(op_api_dir):
-        for entry in os.listdir(op_api_dir):
-            if entry.startswith("aclnn_"):
-                return True
-    try:
-        with open(
-            os.path.join(op_path, "CMakeLists.txt"), encoding="utf-8", errors="ignore"
-        ) as file:
-            return bool(ACLNN_TYPE_RE.search(file.read()))
-    except OSError:
-        return False
+    op_api_dirs = (
+        os.path.join(op_path, "op_api"),
+        os.path.join(op_path, "op_host", "op_api"),
+    )
+    for op_api_dir in op_api_dirs:
+        if os.path.isdir(op_api_dir):
+            for entry in os.listdir(op_api_dir):
+                if entry.startswith("aclnn_"):
+                    return True
+
+    cmake_files = (
+        os.path.join(op_path, "CMakeLists.txt"),
+        os.path.join(op_path, "op_host", "CMakeLists.txt"),
+    )
+    for cmake_path in cmake_files:
+        try:
+            with open(cmake_path, encoding="utf-8", errors="ignore") as file:
+                if ACLNN_TYPE_RE.search(file.read()):
+                    return True
+        except OSError:
+            continue
+    return False
 
 
 def check_op(op_path: str) -> Optional[OpIssue]:
