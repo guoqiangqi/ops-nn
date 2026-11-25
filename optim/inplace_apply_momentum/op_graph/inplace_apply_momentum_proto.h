@@ -41,13 +41,14 @@ namespace ge {
  *
  * @par Attributes:
  * @li use_nesterov: An optional bool. Defaults to "False".
- *     If "True", the tensor passed to compute grad will be
- *     var - lr * momentum * accum, so in the end, the var you get is actually
- *     var - lr * momentum * accum.
+ *     If "True", var is updated by var -= lr * (grad + momentum * accum),
+ *     where accum is the updated value accum = accum * momentum + grad;
+ *     otherwise var is updated by var -= lr * accum.
  *
  * @li use_locking: An optional bool. Defaults to "False".
- *     If "True", updating of the "var", "ms", and "mom" tensors is protected by a lock;
- *     otherwise the behavior is undefined, but may exhibit less contention.
+ *     Kept for compatibility with the TensorFlow operator ApplyMomentum;
+ *     the current implementation does not read this attribute and behaves
+ *     identically regardless of its value.
  *
  * @par Outputs:
  * var: A mutable tensor. Has the same type as input "var".

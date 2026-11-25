@@ -71,7 +71,7 @@
     <td>lr</td>
     <td>输入</td>
     <td>学习率，标量（0维或元素数为1）。</td>
-    <td>FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -85,22 +85,8 @@
     <td>momentum</td>
     <td>输入</td>
     <td>动量系数，标量（0维或元素数为1）。</td>
-    <td>FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
-  </tr>
-  <tr>
-    <td>use_nesterov</td>
-    <td>属性</td>
-    <td><ul><li>是否使用Nesterov动量。</li><li>默认值为False。</li></ul></td>
-    <td>Bool</td>
-    <td>-</td>
-  </tr>
-  <tr>
-    <td>use_locking</td>
-    <td>属性</td>
-    <td><ul><li>是否使用锁机制保护更新操作。</li><li>默认值为False。</li></ul></td>
-    <td>Bool</td>
-    <td>-</td>
   </tr>
   <tr>
     <td>var</td>
@@ -116,13 +102,28 @@
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
+  <tr>
+    <td>use_nesterov</td>
+    <td>属性</td>
+    <td><ul><li>是否使用Nesterov动量。</li><li>默认值为False。</li></ul></td>
+    <td>Bool</td>
+    <td>-</td>
+  </tr>
+  <tr>
+    <td>use_locking</td>
+    <td>属性</td>
+    <td><ul><li>保留属性，当前实现不读取，取值不影响计算结果。</li><li>默认值为False。</li></ul></td>
+    <td>Bool</td>
+    <td>-</td>
+  </tr>
 </tbody></table>
 
 ## 约束说明
 
 - var、accum、grad必须具有相同的数据类型和形状。
 - lr、momentum为标量Tensor（0维或元素数为1），数据类型与var一致。
-- FP16/BF16输入的中间计算统一提升至FP32执行，输出前还原至原始数据类型。
+- var、accum、grad的维度数不能超过8。
+- var、accum、grad的元素总数不超过4294967295（2^32-1）。
 
 ## 调用说明
 
