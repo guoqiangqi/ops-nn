@@ -44,8 +44,10 @@ static ge::graphStatus DualLevelQuantBatchMatmulTilingFunc(gert::TilingContext* 
     auto* compileInfoPtr = reinterpret_cast<const DualLevelQuantBatchMatmulCompileInfo*>(context->GetCompileInfo());
     OPS_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     NpuArch npuArch = compileInfoPtr->npuArch;
-    if (npuArch != Ops::Base::DAV_3510 && npuArch != NpuArch::DAV_9201) {
-        OP_LOGE(context->GetNodeName(), "Platform not supported, only supports dav3510 and dav9201 platforms");
+    if (npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_9201) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "platform",
+                                              std::to_string(static_cast<int32_t>(npuArch)).c_str(),
+                                              "the platform must be dav3510 or dav9201");
         return ge::GRAPH_FAILED;
     }
     return TilingRegistry::GetInstance().DoTilingImpl(context);
@@ -70,7 +72,7 @@ static ge::graphStatus TilingParseForDualLevelQuantBatchMatmul(gert::TilingParse
         OP_LOGE_IF(compileInfoPtr->aivNum != CORE_RATIO * compileInfoPtr->aicNum, ge::GRAPH_FAILED,
                    context->GetNodeName(), "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.",
                    compileInfoPtr->aicNum, compileInfoPtr->aivNum);
-    } else if (compileInfoPtr->npuArch == NpuArch::DAV_9201) {
+    } else if (compileInfoPtr->npuArch == Ops::Base::DAV_9201) {
         OP_LOGE_IF(compileInfoPtr->aivNum != compileInfoPtr->aicNum, ge::GRAPH_FAILED, context->GetNodeName(),
                    "aicNum:aivNum should be 1:1, actual aicNum: %u, aivNum: %u.", compileInfoPtr->aicNum,
                    compileInfoPtr->aivNum);

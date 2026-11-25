@@ -566,6 +566,7 @@ def qbmmv3_kernel_compute(
     transpose_x1,
     transpose_x2,
     group_size,
+    force_scale_gen=False,
     **kwargs,
 ):
     """
@@ -658,14 +659,18 @@ def qbmmv3_kernel_compute(
     else:
         matmul_out = np.matmul(_operand_to_fp32(x1), _operand_to_fp32(x2))
 
-    if y_dtype == "int8":
-        if offset is not None:
-            offset = np.asarray(offset, dtype=np.float32)
-            if x2_scale.shape[-1] < offset.shape[-1]:
-                offset = offset[0]
-        return [compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype)]
     if y_dtype == "int32":
         return [compute_int32(matmul_out, bias, bias_dtype)]
+
+    do_scale_gen = force_scale_gen or _util.needs_scale_generate(
+        x1_dtype, x2_scale, bias_dtype, scale_dtype
+    )
+    if y_dtype == "int8":
+        if do_scale_gen:
+            x2_scale = _util.scale_generate(x2_scale)
+        if offset is not None:
+            offset = np.asarray(offset, dtype=np.float32)
+        return [compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype)]
 
     is_bias_vec = bias_dtype in FLOAT_BIAS_DTYPE and (
         is_int_x1 or (x1_dtype in PERBLOCK_INPUT_DTYPE and pertoken_scale is not None)
@@ -680,7 +685,7 @@ def qbmmv3_kernel_compute(
             x2_scale,
             bias,
             bias_dtype,
-            _util.needs_scale_generate(x1_dtype, x2_scale, bias_dtype, scale_dtype),
+            do_scale_gen,
             is_bias_vec,
             y_dtype,
             pertoken_scale=x1_scale if quant_mode.endswith("-doublescale") else None,
@@ -766,6 +771,10 @@ def _customize_hif4_scales(*scales):
             scale.view(np.uint32)[...] = words
 
 
+def _is_e8m0_dtype_hint(dtype_hint):
+    return dtype_hint == 293 or str(dtype_hint) in ("293", "float8_e8m0")
+
+
 def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale,
                            y_scale=None, **kwargs):
     """ACLNN 模式的 customize_inputs 核心逻辑（in-place 修改）。
@@ -783,6 +792,17 @@ def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale,
         if tensor is None:
             continue
         cleaned = _util.sanitize_e8m0_scale(tensor, testcase_name)
+        if cleaned is not tensor:
+            _util.write_back(tensor, cleaned)
+
+    # Only scale slots can use an E8M0 byte carrier. FP4 data uses bytes too.
+    for tensor, dtype_hint in (
+        (scale, kwargs.get("scale_dtype")),
+        (pertoken_scale, kwargs.get("pertoken_scale_dtype")),
+    ):
+        if tensor is None or not _is_e8m0_dtype_hint(dtype_hint):
+            continue
+        cleaned = _util.sanitize_e8m0_carrier(tensor, testcase_name)
         if cleaned is not tensor:
             _util.write_back(tensor, cleaned)
 
@@ -1225,7 +1245,7 @@ _FP4_LUT = np.array(
 )
 
 
-def _decode_fp4_carrier(arr, dtype_code, axis, expect_dim):
+def _decode_fp4_carrier(arr, dtype_code, axis, expect_dim=None, *, force_packed=False):
     """uint8 载体 fp4 解码为 float32（x1_dtype/x2_dtype 属性=296 时生效）。
 
     两种载体约定（按 scale 逻辑维自动判定）：
@@ -1236,7 +1256,7 @@ def _decode_fp4_carrier(arr, dtype_code, axis, expect_dim):
     if arr is None or dtype_code != _ACL_FLOAT4_E2M1 or arr.dtype != np.uint8:
         return arr
     ax = axis % arr.ndim
-    if expect_dim is not None and arr.shape[ax] * 2 == expect_dim:
+    if force_packed or arr.shape[ax] * 2 == expect_dim:
         lo = _FP4_LUT[arr & 0x0F]
         hi = _FP4_LUT[arr >> 4]
         stacked = np.stack([lo, hi], axis=ax + 1)
@@ -1382,6 +1402,7 @@ class TorchNpuQuantMatmulTestSpec:
         scale_dtype=None,
         group_sizes=None,
         y_scale=None,
+        fp4_packed_lastdim=None,
         **kwargs,
     ):
         # 1. 方向契约：e2e 通路交付的是逻辑视图值（转置语义已体现在视图数值排布中，
@@ -1425,10 +1446,11 @@ class TorchNpuQuantMatmulTestSpec:
             x1_np = np.ascontiguousarray(x1_np).view(_util.np_hif8)
         if x2_dtype == 290:
             x2_np = np.ascontiguousarray(x2_np).view(_util.np_hif8)
-        if (
+        int4_carrier = (
             _util.dtype_to_str(x1_np.dtype) == "int32"
             and _util.dtype_to_str(x2_np.dtype) == "int32"
-        ):
+        )
+        if int4_carrier:
             x1_np = _util.unpack_int32_to_int4(x1_np, -1)
             # A transposed int32 carrier packs eight K elements per word;
             # its logical view is (..., K/8, N), not (..., K, N/8).
@@ -1437,24 +1459,35 @@ class TorchNpuQuantMatmulTestSpec:
             else:
                 x2_np = _util.unpack_int32_to_int4(x2_np, -1)
 
-        # fp4 uint8 载体解码（x1_dtype/x2_dtype=296），逻辑 M/N 从 scale 获取。
-        packed = _fp4_axes_and_k(
-            x1, x2, x1_np, x2_np, x1_dtype, x2_dtype, pertoken_np, scale_np
-        )
-        if packed is not None:
-            m_expect = None
-            n_expect = None
-            if pertoken_np is not None and pertoken_np.ndim >= 2:
-                m_expect = pertoken_np.shape[-3 if pertoken_np.ndim >= 3 else -2]
-            if scale_np is not None and scale_np.ndim >= 2:
-                n_expect = scale_np.shape[-2 if scale_np.ndim >= 3 else -1]
-            a_axis, b_axis, logical_k = packed
-            x1_np = _decode_fp4_carrier(
-                x1_np, x1_dtype, a_axis, m_expect if a_axis == -2 else logical_k
+        # Preserve MX dispatch when E8M0 scale values are decoded to float32.
+        declared_scale_dtype = None
+        if scale_np is not None and _is_e8m0_dtype_hint(scale_dtype):
+            scale_np = _util.e8m0_to_float(scale_np)
+            declared_scale_dtype = "float8_e8m0"
+        if pertoken_np is not None and _is_e8m0_dtype_hint(pertoken_scale_dtype):
+            pertoken_np = _util.e8m0_to_float(pertoken_np)
+
+        if fp4_packed_lastdim:
+            x1_np = _decode_fp4_carrier(x1_np, x1_dtype, -1, force_packed=True)
+            x2_np = _decode_fp4_carrier(x2_np, x2_dtype, -1, force_packed=True)
+        else:
+            packed = _fp4_axes_and_k(
+                x1, x2, x1_np, x2_np, x1_dtype, x2_dtype, pertoken_np, scale_np
             )
-            x2_np = _decode_fp4_carrier(
-                x2_np, x2_dtype, b_axis, n_expect if b_axis == -1 else logical_k
-            )
+            if packed is not None:
+                m_expect = None
+                n_expect = None
+                if pertoken_np is not None and pertoken_np.ndim >= 2:
+                    m_expect = pertoken_np.shape[-3 if pertoken_np.ndim >= 3 else -2]
+                if scale_np is not None and scale_np.ndim >= 2:
+                    n_expect = scale_np.shape[-2 if scale_np.ndim >= 3 else -1]
+                a_axis, b_axis, logical_k = packed
+                x1_np = _decode_fp4_carrier(
+                    x1_np, x1_dtype, a_axis, m_expect if a_axis == -2 else logical_k
+                )
+                x2_np = _decode_fp4_carrier(
+                    x2_np, x2_dtype, b_axis, n_expect if b_axis == -1 else logical_k
+                )
 
         if y_scale is not None:
             (y_scale_np,) = _util.to_numpy(y_scale)
@@ -1474,8 +1507,12 @@ class TorchNpuQuantMatmulTestSpec:
             )
 
         deq_scale, u64_offset = _util.decode_u64_scale(scale_np)
-        if u64_offset is not None and offset_np is None:
-            offset_np = u64_offset
+        if u64_offset is not None:
+            if offset_np is None:
+                offset_np = u64_offset
+            elif out_dtype == "int8" and u64_offset.size == 1 and offset_np.size > 1:
+                # Match the single offset encoded by customize_inputs for packed scalar scale.
+                offset_np = offset_np.reshape(-1)[:1]
 
         # 从 x1/x2 shape 推断 output shape（用于 determine_quant_mode 的 M/N）
         out_shapes = ((x1_np.shape[-2], x2_np.shape[-1]),) if x1_np.ndim >= 2 else ()
@@ -1492,6 +1529,8 @@ class TorchNpuQuantMatmulTestSpec:
             group_size=group_size,
             out_dtype=out_dtype,
             out_shapes=out_shapes,
+            declared_scale_dtype=declared_scale_dtype,
+            force_scale_gen=int4_carrier,
             **kwargs,
         )
 
@@ -1526,15 +1565,16 @@ class TorchNpuQuantMatmulTestSpec:
             _customize_hif4_scales(scale, pertoken_scale)
             return
         _customize_inputs_impl(
-            x1, x2, scale, offset, bias, pertoken_scale, y_scale=y_scale, **kwargs
+            x1, x2, scale, offset, bias, pertoken_scale, y_scale=y_scale,
+            scale_dtype=scale_dtype, pertoken_scale_dtype=pertoken_scale_dtype, **kwargs,
         )
         # INT8 output uses requantization parameters, including the enable bit
         # and the signed nine-bit offset carried by UINT64/INT64 scale.
         if output_dtype == 1 and _util.dtype_to_str(scale.dtype) in ("uint64", "int64"):
             scale_np, offset_np = _util.to_numpy(scale, offset)
             if scale_np.size == 1 and offset_np is not None and offset_np.size > 1:
-                # The scalar scale encodes the first offset, as in the kernel golden.
-                offset_np = offset_np[:1]
+                # The scalar scale has space for a single offset.
+                offset_np = offset_np.reshape(-1)[:1]
             packed = _util.pack_u64_scale(_util.u64_to_deq_scale(scale_np), offset_np)
             _util.write_back(scale, packed.astype(scale_np.dtype))
 

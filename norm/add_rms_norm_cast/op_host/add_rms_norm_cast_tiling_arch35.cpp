@@ -53,8 +53,16 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::CheckDtypeVaild(ge::DataType& srcDt
             return ge::GRAPH_SUCCESS;
         }
     }
-    OP_LOGE(nodeName.c_str(), "Dtype check invalid, %s dtype is %s, not in supportDtypeList.", srcName.c_str(),
-            Ops::Base::ToString(srcDtype).c_str());
+    std::string supportedDtypes;
+    for (const auto& supportedDtype : supportDtypeList) {
+        if (!supportedDtypes.empty()) {
+            supportedDtypes.append(", ");
+        }
+        supportedDtypes.append(Ops::Base::ToString(supportedDtype));
+    }
+    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+        nodeName.c_str(), srcName, Ops::Base::ToString(srcDtype),
+        "The dtype of " + srcName + " is not in the supported dtype list; supported dtypes are " + supportedDtypes);
     return ge::GRAPH_FAILED;
 }
 
@@ -133,9 +141,17 @@ bool AddRmsNormCastRegbaseTiling::CheckInputDtype()
     std::vector<ge::DataType> supportedXGammaDtypes = {ge::DataType::DT_FLOAT16, ge::DataType::DT_BF16,
                                                        ge::DataType::DT_FLOAT};
 
-    ge::DataType x1Dtype = context_->GetInputTensor(X1_INDEX)->GetDataType();
-    ge::DataType x2Dtype = context_->GetInputTensor(X2_INDEX)->GetDataType();
-    ge::DataType gammaDtype = context_->GetInputTensor(GAMMA_INDEX)->GetDataType();
+    // x1/x2/gamma 为普通设备输入，图模式下 tiling 阶段不携带 host 侧 tensor，
+    // dtype 只能从编译期 desc 读取，不得使用 GetInputTensor。
+    const auto* x1Desc = context_->GetInputDesc(X1_INDEX);
+    const auto* x2Desc = context_->GetInputDesc(X2_INDEX);
+    const auto* gammaDesc = context_->GetInputDesc(GAMMA_INDEX);
+    OP_CHECK_IF((nullptr == x1Desc) || (nullptr == x2Desc) || (nullptr == gammaDesc),
+                OP_LOGE(nodeName.c_str(), "The input desc of x1, x2 or gamma is null."), return false);
+
+    ge::DataType x1Dtype = x1Desc->GetDataType();
+    ge::DataType x2Dtype = x2Desc->GetDataType();
+    ge::DataType gammaDtype = gammaDesc->GetDataType();
     if ((x1Dtype != x2Dtype) || (x1Dtype != gammaDtype)) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName.c_str(), "x1, x2 and gamma",
                                                (Ops::Base::ToString(x1Dtype) + ", " + Ops::Base::ToString(x2Dtype) +
@@ -144,6 +160,9 @@ bool AddRmsNormCastRegbaseTiling::CheckInputDtype()
                                                "The dtypes of x1, x2 and gamma should be the same");
         return false;
     }
+
+    // x1/x2/gamma 一致，仅需按白名单校验 x1，避免非法 dtype 进入后续对齐派生（如 xDtypeSize）。
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckDtypeVaild(x1Dtype, supportedXGammaDtypes, "x1"), , return false);
 
     return true;
 }
@@ -188,7 +207,10 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     tilingParams.numN = numN;
 
     // Set input dtype
-    auto xDataType = context_->GetInputTensor(X1_INDEX)->GetDataType();
+    // 图模式下 tiling 阶段 GetInputTensor 对设备输入恒为空，dtype 从编译期 desc 读取。
+    const auto* x1Desc = context_->GetInputDesc(X1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
+    auto xDataType = x1Desc->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
     tilingParams.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
     tilingParams.b32BlockNum = tilingParams.ubBlockSize / sizeof(float);
@@ -218,11 +240,13 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::GetShapeAttrsInfo()
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormCastRegbaseTiling GetShapeAttrsInfo.");
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(nodeName.c_str(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(nodeName.c_str(), "The input shape dim is invalid."),
+    OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(nodeName.c_str(), "The input shape relationship is invalid."),
+    OP_CHECK_IF(!CheckInputShapeValue(),
+                OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input shape relationship is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE(nodeName.c_str(), "The input dtype is invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputDtype(), OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "The input dtype is invalid."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(nodeName.c_str(), "Set input shape failed."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

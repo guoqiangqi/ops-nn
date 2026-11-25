@@ -45,6 +45,17 @@ constexpr char const* kAttrSingleOp = "_is_single_op";
 constexpr char const* kAttrOutDtype = "dequantouttype";
 constexpr char const* kAttrOffset = "offset";
 constexpr char const* kSetQuantOffsetScaleOp = "SetQuantOffsetScale";
+
+bool IsDav5162Arch()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+        ge::GRAPH_SUCCESS) {
+        return false;
+    }
+    return platformInfo.str_info.short_soc_version == "Ascend5162";
+}
 // the SetM1Dequant host op packs the requant zero point into M1 bits[45:37] as a 9-bit
 // two's-complement field: it reads the "offset" attr as a float, converts it to an int and
 // shifts it left by 37, so a negative zero point must be pre-encoded with the 9-bit mask
@@ -174,6 +185,9 @@ bool Conv2DTransposeFixpipeFusionPass::GetNodeDesc(const GNode& node)
     if (hasBias) {
         OP_CHECK_IF(node.GetInputDesc(BIAS_INDEX, biasDesc) != GRAPH_SUCCESS,
                     OP_LOGE(GetNodeType().GetString(), "Get bias desc failed"), return false);
+        if (IsDav5162Arch() && biasDesc.GetDataType() == ge::DT_FLOAT) {
+            biasDesc.SetDataType(ge::DT_FLOAT16);
+        }
     }
 
     return true;
@@ -684,6 +698,7 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::PostCubeFusionImpl(ge::Gr
     // find engine", so every post-creation check is derived from the selected passes and the
     // original graph before the graph is changed
     if (!CheckPostCubePassesPrepared(convTransposeNode, postCubeUtils.m_matchpasses_)) {
+        postCubeUtils.ResetNotSupportPostCubeFusionAttr();
         OP_LOGW(GetNodeType().GetString(), "PostCube case not supported before creation, skip this node.");
         return PostCubeFusionResult::kSkipNode;
     }
@@ -1410,12 +1425,12 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
         OP_CHECK_IF(!GetNodeAttrs(node), OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed."), return FAILED);
 
         // mark the multiple output ability on the conv2dtranspose node before the postcube
-        // fusion so that PostCubeUtils creates one FixPipe branch per output path (migrated
-        // from the updated fixpipe pass, the cube vector fuse soc provides the ability)
-        if (IsCubeVectorFusePlatform()) {
-            PostCubeComm::SetPostCubeAbilityAttr(std::make_shared<GNode>(node),
-                                                 PostCubeAbilityType::SupportMultipleOutput);
-        }
+        // fusion so that PostCubeUtils creates one FixPipe branch per output path: without the
+        // ability attr PostCubeUtils silently prunes the multi-consumer branches at the DFS
+        // stage, the pre-creation skip checks in CheckPostCubePassesPrepared never see the
+        // postcube/other consumers and the plain conversion below would change the conv output
+        // dtype (int32 -> int8) while the unfolded consumers still expect the original dtype
+        PostCubeComm::SetPostCubeAbilityAttr(std::make_shared<GNode>(node), PostCubeAbilityType::SupportMultipleOutput);
 
         // A16W8 weight trans scenario flag, the RearrangeA16W8WeightFzOp host node is rebuilt in
         // Replacement when the flag is set
