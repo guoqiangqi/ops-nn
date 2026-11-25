@@ -394,20 +394,26 @@ static ge::graphStatus CheckOutputShape(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
     }
 
-    // zlossOut为预留输出、不参与计算：reduction不为none时元素个数必须为1；
-    // reduction为none时允许为1（图模式推导口径）或N（与lossOut一致）
+    // zlossOut为预留输出、不参与计算：
+    // - numel==0 表示调用方不需要此输出（如op-plugin return_zloss=False），跳过校验；
+    // - reduction不为none时元素个数必须为1；
+    // - reduction为none时允许为1（图模式推导口径）或N（与lossOut一致）
     auto zlossOut = context->GetOutputShape(OUTPUT_ZLOSS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, zlossOut);
     int64_t zlossNum = 0;
-    if (!isReductionNone && GetOutputShapeNum(zlossOut->GetStorageShape(), zlossNum)) {
-        OP_CHECK_IF(zlossNum != static_cast<int64_t>(NUM_1),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                        context->GetNodeName(), "zlossOut",
-                        (std::to_string(zlossNum) + " and " + std::to_string(NUM_1)).c_str(),
-                        ("The element num of zlossOut should be 1 when reduction is not none, but got " +
-                         std::to_string(zlossNum) + ".")
-                            .c_str()),
-                    return ge::GRAPH_FAILED);
+    if (GetOutputShapeNum(zlossOut->GetStorageShape(), zlossNum)) {
+        if (zlossNum == 0) {
+            // 预留输出，不参与计算，无需校验
+        } else if (!isReductionNone) {
+            OP_CHECK_IF(zlossNum != static_cast<int64_t>(NUM_1),
+                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                            context->GetNodeName(), "zlossOut",
+                            (std::to_string(zlossNum) + " and " + std::to_string(NUM_1)).c_str(),
+                            ("The element num of zlossOut should be 1 when reduction is not none, but got " +
+                             std::to_string(zlossNum) + ".")
+                                .c_str()),
+                        return ge::GRAPH_FAILED);
+        }
     }
     return ge::GRAPH_SUCCESS;
 }
