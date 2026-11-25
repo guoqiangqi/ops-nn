@@ -146,8 +146,7 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& total
         auto scalarStorageShape = scalarShape->GetStorageShape();
         if (!scalarStorageShape.IsScalar() && scalarStorageShape.GetShapeSize() != SCALAR_ELEM_SIZE) {
             const char* names[] = {nullptr, nullptr, "lr", "l1", "l2"};
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, names[i],
-                                                  Ops::Base::ToString(scalarStorageShape.GetStorageShape()).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, names[i], Ops::Base::ToString(scalarStorageShape).c_str(),
                                                   "the tensor must be scalar or contain exactly one element");
             return ge::GRAPH_FAILED;
         }

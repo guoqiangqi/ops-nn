@@ -15,6 +15,7 @@
 #include <securec.h>
 #include <string>
 
+#include "graph/utils/type_utils.h"
 #include "ascendc/host_api/tiling/template_argument.h" // GET_TPL_TILING_KEY（读 struct.h 的 g_tilingDeclareParams）
 #include "exe_graph/runtime/tiling_context.h"
 #include "graph/types.h"                          // ge::UNKNOWN_DIM
