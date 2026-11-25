@@ -1016,7 +1016,10 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
         CalculateCoreNum(context);
         CalculateTilingData();
     } else {
-        CalculateTilingDataForPerChannel(context);
+        if (CalculateTilingDataForPerChannel(context) != ge::GRAPH_SUCCESS) {
+            OP_LOGE_WITHOUT_REPORT(context, "RunFusionKernelTiling CalculateTilingDataForPerChannel failed.");
+            return ge::GRAPH_FAILED;
+        }
     }
     SetTilingData(context);
     PrintTilingData(context);
