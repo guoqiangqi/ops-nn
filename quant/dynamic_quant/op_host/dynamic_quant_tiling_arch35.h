@@ -42,8 +42,9 @@ private:
     void PrintTilingData(gert::TilingContext* context) const;
 
     void IsCapableForFullLoad(const gert::TilingContext* context);
-    void IsCapableForRecompute(const gert::TilingContext* context);
-    void IsCapableForSplitM(gert::TilingContext* context);
+    ge::graphStatus IsCapableForRecompute(const gert::TilingContext* context);
+    ge::graphStatus IsCapableForSplitM(gert::TilingContext* context);
+    ge::graphStatus CheckPerChannelUbBudget(const gert::TilingContext* context) const;
     void SetTilingDataForPerChannel(gert::TilingContext* context) const;
     void PrintTilingDataForPerChannel(gert::TilingContext* context) const;
     void CalculateTilingData();
