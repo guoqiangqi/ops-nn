@@ -142,6 +142,8 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
+    // 9202: Blaze for both MX (MXFP8/MXFP4) and HIF4.
+    // Host base block search limits baseM/baseN by half L0A/B, so no kernel split needed.
     const bool supportsBlaze = npuArch == Ops::Base::DAV_3510 || npuArch == NpuArch::DAV_9201 ||
                                npuArch == NpuArch::DAV_9202;
     return IsTensorApiEnabled() && supportsBlaze ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
@@ -156,6 +158,16 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
 {
+    // Host tiling code never receives __NPU_ARCH__ (a ccec kernel-side macro); the arch must come
+    // from compileInfo_.npuArch at runtime.
+    // 9202 Blaze: always type 0/1. The wrapper uses L0C DB DispatchPolicy,
+    // and mL0/nL0 in TilingData controls M/N split at kernel level.
+    if (compileInfo_.npuArch == NpuArch::DAV_9202) {
+        if (isAFullLoad_) {
+            return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
+        }
+        return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
+    }
     if (isAFullLoad_ && useMxL0CPingpong_) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
     }
@@ -272,7 +284,8 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
     MxL0TilePlan plan{};
     if (mxL0CPingpongEligibility_.explicitPlan) {
         plan = SelectMxL0TilePlan(cube.baseM, cube.baseN, cube.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize,
-                                  compileInfo_.l0cSize, inputParams_.transA, inputParams_.transB);
+                                  compileInfo_.l0cSize, inputParams_.transA, inputParams_.transB,
+                                  compileInfo_.npuArch == NpuArch::DAV_9202);
     }
     tilingData_.adaptiveSlidingWin.mL0 = static_cast<uint16_t>(plan.mL0);
     tilingData_.adaptiveSlidingWin.nL0 = static_cast<uint16_t>(plan.nL0);
@@ -289,7 +302,7 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling() { return
 // Native MX, FP32 accumulation. Input dtype determines L0 capacity and transpose alignment.
 AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL0TilePlan(
     uint64_t baseM, uint64_t baseN, uint64_t kL1, uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes, bool transA,
-    bool transB) const
+    bool transB, bool cmctParity) const
 {
     constexpr uint64_t MAX_TILE_DIM = std::numeric_limits<uint16_t>::max();
     constexpr uint64_t MIN_COMPUTE_K = 128;
@@ -307,26 +320,53 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
     const uint64_t l0bElements = GetShapeWithDataType(l0bBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM,
                                                       inputParams_.bDtype);
     // Prefer no split, then split N, then split M.
-    const uint64_t splitFactors[][2] = {{1, 1}, {1, 2}, {2, 1}};
-    for (const auto& split : splitFactors) {
-        if (baseM % split[0] != 0 || baseN % split[1] != 0) {
-            continue;
-        }
-        const uint64_t m = baseM / split[0];
-        const uint64_t n = baseN / split[1];
-        if (m > MMAD_DIM_LIMIT || n > MMAD_DIM_LIMIT || m % mAlign != 0 || n % nAlign != 0 ||
-            m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
-            continue;
-        }
-        uint64_t k = std::min({MMAD_DIM_LIMIT, l0aElements / m, l0bElements / n,
-                               std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF)});
-        k = k / qmmv3_tiling_const::MXFP_DIVISOR_SIZE * qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
-        while (k != 0 && kL1 % k != 0) {
-            k -= qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
-        }
-        // Avoid excessively small compute K; this is a performance threshold.
-        if (k != 0 && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K)) {
-            return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
+    uint64_t splitFactors[3][2] = {{1, 1}, {1, 2}, {2, 1}};
+    if (cmctParity && baseM > baseN) {
+        // DAV_9202 mirrors the CMCT kernel: the longer dimension is split first.
+        splitFactors[1][0] = 2;
+        splitFactors[1][1] = 1;
+        splitFactors[2][0] = 1;
+        splitFactors[2][1] = 2;
+    }
+    // The natural compute-K budget when no L0 capacity squeezes it.
+    const uint64_t kCap = std::min(MMAD_DIM_LIMIT,
+                                   std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF));
+    // DAV_9202 keeps the search's compute K (the tile splits instead of shrinking K), so the first
+    // pass only accepts candidates whose K is unsqueezed; the second pass keeps the legacy fallback.
+    for (uint32_t pass = 0; pass < (cmctParity ? 2U : 1U); ++pass) {
+        for (const auto& split : splitFactors) {
+            if (baseM % split[0] != 0 || baseN % split[1] != 0) {
+                continue;
+            }
+            uint64_t m = baseM / split[0];
+            uint64_t n = baseN / split[1];
+            if (cmctParity) {
+                // DAV_9202 mirrors the CMCT split point: the first half is ceiled up to the alignment
+                // boundary so asymmetric tiles (e.g. 96 -> 64 + 32) stay splittable; the remainder keeps
+                // the alignment because the full dim is alignment-checked below.
+                if (split[0] == 2 && baseM % mAlign == 0 && baseM > mAlign) {
+                    m = ops::CeilAlign(ops::CeilDiv(baseM, 2UL), mAlign);
+                }
+                if (split[1] == 2 && baseN % nAlign == 0 && baseN > nAlign) {
+                    n = ops::CeilAlign(ops::CeilDiv(baseN, 2UL), nAlign);
+                }
+            }
+            if (m > MMAD_DIM_LIMIT || n > MMAD_DIM_LIMIT || m % mAlign != 0 || n % nAlign != 0 ||
+                m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
+                continue;
+            }
+            uint64_t k = std::min(
+                {MMAD_DIM_LIMIT, l0aElements / m, l0bElements / n,
+                 std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF)});
+            k = k / qmmv3_tiling_const::MXFP_DIVISOR_SIZE * qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
+            while (k != 0 && kL1 % k != 0) {
+                k -= qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
+            }
+            // Avoid excessively small compute K; this is a performance threshold.
+            if (k != 0 && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K) &&
+                (pass != 0 || !cmctParity || k == kCap)) {
+                return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
+            }
         }
     }
     return {};

@@ -160,8 +160,15 @@ void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecif
 MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch,
                                                      bool tensorApiEnabled)
 {
-    if (npuArch != Ops::Base::DAV_3510 || !tensorApiEnabled || !IsMxBasicApiCapable(inputParams)) {
+    if ((npuArch != Ops::Base::DAV_3510 && npuArch != NpuArch::DAV_9202) || !tensorApiEnabled ||
+        !IsMxBasicApiCapable(inputParams)) {
         return {};
+    }
+
+    // 9202: enable explicit L0 tile plan (Host computes mL0/nL0 split points for the
+    // Blaze L0C DB BlockMmad). No legacy tail path — that is 3510-specific.
+    if (npuArch == NpuArch::DAV_9202) {
+        return {true, false};
     }
 
     // The legacy tail path has additional gates and also controls the original scale window adjustment.

@@ -42,8 +42,8 @@ __aicore__ inline void QbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR s
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout,
                                                                                 bLayout, AType>;
 
-    // 定义MMAD类型
-    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false>;
+    // 定义MMAD类型: L0C DB template (has M/N split loop with mL0/nL0 as step)
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, false>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType,
                                                     QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout, BiasType,
                                                     cLayout>;
@@ -58,7 +58,7 @@ __aicore__ inline void QbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR s
     const DequantBmm::SlidingWindowParams& slidingWindowParams = quantBmmTilingData.adaptiveSlidingWin;
     MatmulKernel{}(
         Params{{matmulTiling.m, matmulTiling.n, matmulTiling.k, dataParams.batchC},
-               {aGM, bGM, cGM, bias, perTokenScale, scale}, // gm addr
+               {aGM, bGM, cGM, bias, perTokenScale, scale, slidingWindowParams.mL0, slidingWindowParams.nL0},
                {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
                {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
                 slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt,
@@ -84,8 +84,8 @@ __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR bG
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout,
                                                                                 bLayout, AType>;
 
-    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false,
-                                                          Blaze::Gemm::KernelMmadWithScaleMxWithoutBatch>;
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMxL0CPingpong<FULL_LOAD_MODE, false,
+                                                                     Blaze::Gemm::KernelMmadWithScaleMxWithoutBatch>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType,
                                                     QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout, BiasType,
                                                     cLayout>;
@@ -98,7 +98,7 @@ __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR bG
 
     MatmulKernel{}(
         Params{{quantBmmTilingData.m, quantBmmTilingData.n, quantBmmTilingData.k, 1L},
-               {aGM, bGM, cGM, bias, perTokenScale, scale},
+               {aGM, bGM, cGM, bias, perTokenScale, scale, quantBmmTilingData.mL0, quantBmmTilingData.nL0},
                {quantBmmTilingData.kBL1, quantBmmTilingData.scaleKL1, quantBmmTilingData.nBufferNum},
                {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.mTailTile,
                 quantBmmTilingData.nTailTile, quantBmmTilingData.mBaseTailSplitCnt,
