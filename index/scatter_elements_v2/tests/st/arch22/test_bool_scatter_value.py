@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import torch
 
@@ -99,7 +100,11 @@ class BoolScatterValueTest(unittest.TestCase):
         source, out = storage.unbind()
         index = torch.tensor([0, 66]).repeat(128, 1)
         expected = torch.zeros((128, 67), dtype=torch.bool).scatter_(1, index, True)
-        self.scatter(source, 1, index.npu(), True, out=out)
+        device_index = index.npu()
+        # Supply the sibling view where the ACLNN test helper allocates its output.
+        with patch.object(torch, "empty_like", return_value=out):
+            result = self.scatter(source, 1, device_index, True)
+        self.assertIs(result, out)
         torch.testing.assert_close(out.cpu(), expected)
         self.assertFalse(source.cpu().any().item())
 
