@@ -27,9 +27,8 @@ namespace l0op {
 OP_TYPE_REGISTER(DynamicGruV2HiddenV2);
 
 // named null tuple: OP_CHECK's return_expr cannot contain commas (the preprocessor would split it)
-static const auto gruHiddenNullptrInner =
-    std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*>(nullptr, nullptr, nullptr,
-                                                                                     nullptr, nullptr, nullptr);
+static const auto gruHiddenNullptrInner = std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*,
+                                                     aclTensor*>(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 
 const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*> DynamicGruV2HiddenV2(
     const aclTensor* xWeightInput, const aclTensor* weightHidden, const aclTensor* biasHidden,
@@ -49,11 +48,12 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, acl
         // host tiling reads them back through GetAttrPointer<float> without a dtype/slot mismatch.
         OP_ATTR(direction, cellDepth, static_cast<float>(keepProb), static_cast<float>(cellClip), numProj, timeMajor,
                 activation, gateOrder, resetAfter, isTraining));
-    OP_CHECK(ret == ACLNN_SUCCESS,
-            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
-                                   "DynamicGruV2HiddenV2 ADD_TO_LAUNCHER_LIST_AICORE failed; propagate the lower-layer "
-                                   "first error."),
-            return gruHiddenNullptrInner);
+    OP_CHECK(
+        ret == ACLNN_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                               "DynamicGruV2HiddenV2 ADD_TO_LAUNCHER_LIST_AICORE failed; propagate the lower-layer "
+                               "first error."),
+        return gruHiddenNullptrInner);
 
     return std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*>(
         yOut, outputHOut, updateOut, resetOut, newOut, hiddenNewOut);
