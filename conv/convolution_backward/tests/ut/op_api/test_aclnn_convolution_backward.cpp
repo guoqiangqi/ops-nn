@@ -1247,7 +1247,7 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv2DBackpropInputV2_WhiteCa
     bool transposed = false;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({4, 320, 80, 80}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradWeight = TensorDesc({320, 320, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradBias = TensorDesc({320}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -1788,7 +1788,7 @@ TEST_F(convolution_backward_test, ascend950_test_ConvBackward_transposed_empty)
 //   bool transposed = false;
 //   auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
 //   int groups = 1;
-//   auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+//   auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
 //   auto gradInput = TensorDesc({1, 128, 225, 225}, ACL_FLOAT16, ACL_FORMAT_NCHW);
 //   auto gradWeight = TensorDesc({256, 128, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
 //   auto gradBias = TensorDesc({256}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -1851,7 +1851,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackpropInputV2_OpenSoraP
     bool transposed = false;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 128, 4, 64, 64}, ACL_BF16, ACL_FORMAT_NCDHW);
     auto gradWeight = TensorDesc({256, 128, 1, 1, 1}, ACL_BF16, ACL_FORMAT_NCDHW);
     auto gradBias = TensorDesc({256}, ACL_BF16, ACL_FORMAT_ND);
@@ -1944,7 +1944,7 @@ TEST_F(convolution_backward_test, ascend950_test_ConvBackward_transpose_empty_er
 //     bool transposed = false;
 //     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0});
 //     int groups = 1;
-//     auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+//     auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
 //     auto gradInput = TensorDesc({4, 128, 73}, ACL_FLOAT16, ACL_FORMAT_NCL);
 //     auto gradWeight = TensorDesc({272, 128, 73}, ACL_FLOAT16, ACL_FORMAT_NCL);
 //     auto gradBias = TensorDesc({272}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -2895,7 +2895,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackwardW1B1FmNDxByMm)
     bool transposed = false;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 4, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto gradWeight = TensorDesc({6, 4, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto gradBias = TensorDesc({6}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -3021,7 +3021,7 @@ TEST_F(convolution_backward_test, ascend910B2_test_ConvBackward_post_dilation_pa
     bool transposed = false;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 4, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCHW);
     auto gradWeight = TensorDesc({4, 4, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCHW);
     auto gradBias = TensorDesc({4}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -3120,7 +3120,7 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv3DBackward_vec_dtype_mism
     bool transposed = false;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 16, 2, 10, 10}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto gradWeight = TensorDesc({16, 16, 1, 3, 3}, ACL_BF16, ACL_FORMAT_NCDHW);
     auto gradBias = TensorDesc({16}, ACL_BF16, ACL_FORMAT_ND);
@@ -3153,7 +3153,7 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv3DTransposeBackward_dx_on
     bool transposed = true;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 16, 1, 7, 7}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto gradWeight = TensorDesc({16, 16, 1, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -3186,7 +3186,7 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv2DTransposeBackward_Fp32_
     bool transposed = true;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 16, 7, 7}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradWeight = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradBias = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -3219,7 +3219,7 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv2DTransposeBackward_Fp32_
     bool transposed = true;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 16, 7, 7}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradWeight = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradBias = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -3252,7 +3252,7 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv2DTransposeBackward_Bf16_
     bool transposed = true;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 16, 7, 7}, ACL_BF16, ACL_FORMAT_NCHW);
     auto gradWeight = TensorDesc({16, 16, 3, 3}, ACL_BF16, ACL_FORMAT_NCHW);
     auto gradBias = TensorDesc({16}, ACL_BF16, ACL_FORMAT_ND);
@@ -3318,7 +3318,7 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv3DBackward_vec_l1_estimat
     bool transposed = false;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 16, 2, 10, 16}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto gradWeight = TensorDesc({16, 16, 1, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -3352,7 +3352,7 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv3DBackwardDxByMm_FmEqKern
     bool transposed = false;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 16, 2, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto gradWeight = TensorDesc({16, 16, 2, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
     auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -3661,7 +3661,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Hif8_dx
     bool transposed = true;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto gradWeight = TensorDesc({16, 16, 1, 3, 3}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto gradBias = TensorDesc({16}, ACL_HIFLOAT8, ACL_FORMAT_ND);
@@ -3695,7 +3695,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Hif8_dx
     bool transposed = true;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto gradWeight = TensorDesc({16, 16, 1, 3, 3}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto gradBias = TensorDesc({16}, ACL_HIFLOAT8, ACL_FORMAT_ND);
@@ -3729,7 +3729,7 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DTransposeBackward_Hif8_dx
     bool transposed = true;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     int groups = 1;
-    auto output_mask = BoolArrayDesc(vector<bool>{false, false, true});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, false, false});
     auto gradInput = TensorDesc({1, 16, 1, 7, 7}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto gradWeight = TensorDesc({16, 16, 1, 3, 3}, ACL_HIFLOAT8, ACL_FORMAT_NCDHW);
     auto gradBias = TensorDesc({16}, ACL_HIFLOAT8, ACL_FORMAT_ND);
