@@ -179,11 +179,11 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2GetWorkspaceSize(
     aclTensor* newOut, aclTensor* hiddenNewOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    L2_DFX_PHASE_1(aclnnDynamicGRUV2HiddenV2,
-                   DFX_IN(xWeightInput, weightHidden, biasHiddenOptional, seqLengthOptional, initHOptional, direction,
-                          cellDepth, keepProb, cellClip, numProj, timeMajor, activation, gateOrder, resetAfter,
-                          isTraining),
-                   DFX_OUT(yOut, outputHOut, updateOut, resetOut, newOut, hiddenNewOut));
+    L2_DFX_PHASE_1(
+        aclnnDynamicGRUV2HiddenV2,
+        DFX_IN(xWeightInput, weightHidden, biasHiddenOptional, seqLengthOptional, initHOptional, direction, cellDepth,
+               keepProb, cellClip, numProj, timeMajor, activation, gateOrder, resetAfter, isTraining),
+        DFX_OUT(yOut, outputHOut, updateOut, resetOut, newOut, hiddenNewOut));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     OP_CHECK_NULL(yOut, return ACLNN_ERR_PARAM_NULLPTR);
@@ -199,9 +199,9 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2GetWorkspaceSize(
     OP_CHECK_NULL(gateOrder, return ACLNN_ERR_PARAM_NULLPTR);
 
     CHECK_RET(CheckPlatform(), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckAttrs(direction, cellDepth, keepProb, cellClip, numProj, timeMajor, activation, gateOrder,
-                         resetAfter),
-              ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(
+        CheckAttrs(direction, cellDepth, keepProb, cellClip, numProj, timeMajor, activation, gateOrder, resetAfter),
+        ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDType(xWeightInput, weightHidden, biasHiddenOptional, seqLengthOptional, initHOptional, yOut,
                          outputHOut, updateOut, resetOut, newOut, hiddenNewOut),
               ACLNN_ERR_PARAM_INVALID);
@@ -230,8 +230,8 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2GetWorkspaceSize(
     }
 
     auto outs = l0op::DynamicGruV2HiddenV2(xw, wh, bias, seq, initH, direction, cellDepth, keepProb, cellClip, numProj,
-                                         timeMajor, activation, gateOrder, resetAfter, isTraining, yOut, outputHOut,
-                                         updateOut, resetOut, newOut, hiddenNewOut, uniqueExecutor.get());
+                                           timeMajor, activation, gateOrder, resetAfter, isTraining, yOut, outputHOut,
+                                           updateOut, resetOut, newOut, hiddenNewOut, uniqueExecutor.get());
     OP_CHECK(std::get<0>(outs) != nullptr,
              OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
                                     "l0op::DynamicGruV2HiddenV2 failed; propagate the lower-layer first error."),
@@ -243,7 +243,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2GetWorkspaceSize(
 }
 
 aclnnStatus aclnnDynamicGRUV2HiddenV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                    aclrtStream stream)
+                                      aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnDynamicGRUV2HiddenV2);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

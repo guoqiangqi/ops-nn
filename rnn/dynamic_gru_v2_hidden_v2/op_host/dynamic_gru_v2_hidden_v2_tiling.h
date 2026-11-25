@@ -19,8 +19,7 @@
 #include "register/op_impl_registry.h"
 
 namespace optiling {
-struct DynamicGruV2HiddenV2CompileInfo {
-};
+struct DynamicGruV2HiddenV2CompileInfo {};
 
 ge::graphStatus TilingForDynamicGruV2HiddenV2(gert::TilingContext* context);
 

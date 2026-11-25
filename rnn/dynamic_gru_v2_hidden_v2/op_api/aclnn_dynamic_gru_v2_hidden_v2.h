@@ -73,7 +73,7 @@ ACLNN_API aclnnStatus aclnnDynamicGRUV2HiddenV2GetWorkspaceSize(
  * @return aclnnStatus 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnDynamicGRUV2HiddenV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                              aclrtStream stream);
+                                                aclrtStream stream);
 
 #ifdef __cplusplus
 }
