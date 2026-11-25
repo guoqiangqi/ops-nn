@@ -14,6 +14,7 @@
  */
 
 #include <array>
+#include <cstdlib>
 #include <vector>
 #include <iostream>
 #include <string>
@@ -34,10 +35,11 @@ protected:
 TEST_F(foreach_exp_test, test_case_float_1)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./");
-    system("chmod -R 755 ./exp_data/");
-    system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./exp_data/"), 0);
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -61,16 +63,17 @@ TEST_F(foreach_exp_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./exp_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_exp_test, test_case_float16_2)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./");
-    system("chmod -R 755 ./exp_data/");
-    system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./exp_data/"), 0);
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float16'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -94,16 +97,17 @@ TEST_F(foreach_exp_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./exp_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_exp_test, test_case_bfloat16_3)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./");
-    system("chmod -R 755 ./exp_data/");
-    system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./exp_data/"), 0);
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'bfloat16_t'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -127,16 +131,17 @@ TEST_F(foreach_exp_test, test_case_bfloat16_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./exp_data/ && python3 compare_data.py 'bfloat16_t'");
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
 }
 
 TEST_F(foreach_exp_test, test_case_int16_4)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./");
-    system("chmod -R 755 ./exp_data/");
-    system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int16'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./exp_data/"), 0);
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int16'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -160,16 +165,17 @@ TEST_F(foreach_exp_test, test_case_int16_4)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./exp_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_exp_test, test_case_int8_5)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./");
-    system("chmod -R 755 ./exp_data/");
-    system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int8'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./exp_data/"), 0);
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'int8'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -193,16 +199,17 @@ TEST_F(foreach_exp_test, test_case_int8_5)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./exp_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_exp_test, test_case_uint8_6)
 {
     std::vector<std::vector<uint64_t>> shapeInfos = {{128, 64}, {16, 128}, {32, 128}};
-    system("cp -rf "
-           "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./");
-    system("chmod -R 755 ./exp_data/");
-    system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'uint8'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../foreach/foreach_exp/tests/ut/op_kernel/exp_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./exp_data/"), 0);
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'uint8'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -226,5 +233,5 @@ TEST_F(foreach_exp_test, test_case_uint8_6)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./exp_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(std::system("cd ./exp_data/ && python3 compare_data.py 'float32'"), 0);
 }
