@@ -7,6 +7,7 @@ English | [简体中文](./README.md)
 | Product | Support |
 | :--- | :---: |
 | <term>Ascend 950PR&950DT products</term> | √ |
+| Ascend 960DT/960PR | √ |
 | <term>Atlas A3 products</term> | × |
 | <term>Atlas A2 products</term> | × |
 | <term>Atlas 200I/500 A2 inference products</term> | × |
