@@ -59,12 +59,6 @@ def golden_grad_layer(
     dx = dgi_all @ w_ih
     dh_prev = grad_h
     dw_ih = dgi_all.T @ x_all
-    print("~" * 20, flush=True)
-    print(dgi_all, flush=True)
-    print("~" * 20, flush=True)
-    print(x_all, flush=True)
-    print("~" * 20, flush=True)
-    print(dw_ih, flush=True)
     dw_hh = dgh_all.T @ hp_all
 
     def sequential_sum(tensor, dim=0):
