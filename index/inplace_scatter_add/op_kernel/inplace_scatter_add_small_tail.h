@@ -96,8 +96,10 @@ public:
                     updatesLocal[iPosIdxValue * this->NAligned], this->NAligned);
                 this->PIPE_V_S(); // this is high performance
             } else {
-                DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
-                            copyParams);
+                if (IsValidScatterIndex(preIndexValue, this->M)) {
+                    DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
+                                copyParams);
+                }
                 pre = i;
                 preIndexValue = iIndexValue;
                 prePosIdxValue = iPosIdxValue;
@@ -108,9 +110,11 @@ public:
         uint32_t lastIndexValue = this->indicesLocal.GetValue(last);
         uint32_t lastPosIdxValue = posIdxLocal.GetValue(last);
         if (lastIndexValue == preIndexValue) {
-            DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
-                        copyParams);
-        } else {
+            if (IsValidScatterIndex(preIndexValue, this->M)) {
+                DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
+                            copyParams);
+            }
+        } else if (IsValidScatterIndex(lastIndexValue, this->M)) {
             DataCopyPad(this->varGm[lastIndexValue * this->N], updatesLocal[lastPosIdxValue * this->NAligned],
                         copyParams);
         }
