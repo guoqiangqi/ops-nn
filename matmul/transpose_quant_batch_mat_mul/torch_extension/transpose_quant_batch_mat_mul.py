@@ -61,50 +61,44 @@ _SUPPORTED_ACL_DTYPES = tuple(
     )
 )
 
+# ScalarType slot -> torch_npu DType enum (ACL code + _ACL_OFFSET). Mirrors the
+# non-UNDEFINED entries of AT_ALL_SCALAR_TYPE_AND_ACL_DATATYPE_PAIR in
+# aclnn_common.h, minus the complex slots (see below). The dispatcher coerces a
+# torch.dtype passed to an `int?` schema arg to its ScalarType slot through a
+# pybind/IValue special case (torch.dtype has no __index__/__int__, verified on
+# torch 2.10), which then needs this table to reach the right DType enum (e.g.
+# torch.int64 -> 4 -> 256 + ACL_INT64 = 265). Slots are hardcoded because
+# torch.dtype cannot be probed at runtime; their numbers are stable via the
+# append-only enum: 0-15 since torch 1.x, 23/24 since fp8, 27-29 since
+# uint16/32/64, 44 since float8_e8m0fnu. When the csrc macro gains new
+# non-UNDEFINED slots (torch header bump), update this table to match.
+_FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM = {
+    0: _ACL_OFFSET + 5,    # Byte (uint8)   -> ACL_UINT8
+    1: _ACL_OFFSET + 3,    # Char (int8)    -> ACL_INT8
+    2: _ACL_OFFSET + 6,    # Short (int16)  -> ACL_INT16
+    3: _ACL_OFFSET + 4,    # Int (int32)    -> ACL_INT32
+    4: _ACL_OFFSET + 9,    # Long (int64)   -> ACL_INT64
+    5: _ACL_OFFSET + 1,    # Half (fp16)    -> ACL_FLOAT16
+    6: _ACL_OFFSET + 0,    # Float (fp32)   -> ACL_FLOAT
+    7: _ACL_OFFSET + 2,    # Double (fp64)  -> ACL_DOUBLE
+    # 8/9/10 (complex) unmapped so raw ACL 9/10 (ACL_INT64/ACL_UINT64) stay
+    # reachable as legacy raw-code overrides; complex is invalid for this op.
+    11: _ACL_OFFSET + 12,  # Bool           -> ACL_BOOL
+    15: _ACL_OFFSET + 27,  # BFloat16       -> ACL_BF16
+    23: _ACL_OFFSET + 35,  # Float8_e5m2    -> ACL_FLOAT8_E5M2
+    24: _ACL_OFFSET + 36,  # Float8_e4m3fn  -> ACL_FLOAT8_E4M3FN
+    27: _ACL_OFFSET + 7,   # UInt16         -> ACL_UINT16
+    28: _ACL_OFFSET + 8,   # UInt32         -> ACL_UINT32
+    29: _ACL_OFFSET + 10,  # UInt64         -> ACL_UINT64    (HIFP8 scale)
+    44: _ACL_OFFSET + 37,  # Float8_e8m0fnu -> ACL_FLOAT8_E8M0  (MX scale)
+    # All other slots (QInt8/QUInt8/QInt32, Bits*, fnuz, UInt1-7/Int1-7) map
+    # to ACL_DT_UNDEFINED in csrc and stay unmapped: such values keep the +256
+    # raw-ACL reading (34=HIFLOAT8, 35/36=FP8, 40=FP4, 42/43=HIFP4/SCALE, ...).
+}
 
-def _build_scalar_type_map():
-    """torch dtype -> torch_npu DType enum (ACL code + _ACL_OFFSET).
 
-    Mirrors kATenScalarTypeToAclDataTypeTable in aclnn_common.h. The dispatcher
-    coerces a torch.dtype passed to an `int?` schema arg to its ScalarType value
-    via **index** (e.g. torch.int64 -> 4), so those values must translate to the
-    matching DType enum (e.g. 4 -> 256 + ACL_INT64 = 265) instead of being
-    mistaken for raw ACL codes (4 == ACL_INT32). Keys are resolved from the
-    running torch so the ScalarType numbering always matches. Complex dtypes are
-    deliberately left out: their ScalarType slots (9/10) collide with raw
-    ACL_INT64/ACL_UINT64, which stay reachable as raw codes; complex overrides
-    are invalid for this op anyway.
-    """
-    dtype_to_acl_code = {
-        "uint8": 5,
-        "int8": 3,
-        "int16": 6,
-        "int32": 4,
-        "int64": 9,
-        "float16": 1,
-        "float32": 0,
-        "float64": 2,
-        "bool": 12,
-        "bfloat16": 27,
-        "uint16": 7,
-        "uint32": 8,
-        "uint64": 10,
-        "float8_e5m2": 35,
-        "float8_e4m3fn": 36,
-        "float8_e8m0fnu": 37,
-    }
-    scalar_type_map = {}
-    for name, acl_code in dtype_to_acl_code.items():
-        dtype = getattr(torch, name, None)
-        if not isinstance(dtype, torch.dtype):
-            continue
-        try:
-            scalar_type_map[int(dtype)] = _ACL_OFFSET + acl_code
-        except TypeError:
-            continue
-    return scalar_type_map
+_SCALAR_TYPE_TO_DTYPE_ENUM = dict(_FROZEN_SCALAR_TYPE_TO_DTYPE_ENUM)
 
-_SCALAR_TYPE_TO_DTYPE_ENUM = _build_scalar_type_map()
 
 def _normalize_acl_dtype(dtype_code):
     """Accept the DType enum code (ACL + 256), raw ACL codes, and torch dtypes.
@@ -307,7 +301,7 @@ transpose_quant_batch_mat_mul_builder._ensure_initialized()
 
 
 @impl(get_as_library(), transpose_quant_batch_mat_mul_builder.name, "PrivateUse1")
-def transpose_quant_batch_mat_mul(
+def _transpose_quant_batch_mat_mul_npu(
     x1: torch.Tensor,
     x2: torch.Tensor,
     *,
