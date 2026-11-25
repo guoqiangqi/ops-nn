@@ -303,9 +303,9 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
         if (!valid) {
             static const char* scalarNames[kScalarInputCount] = {"beta1_power", "beta2_power", "lr",
                                                                  "beta1",       "beta2",       "epsilon"};
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), scalarNames[i - kScalarInputFirst],
-                                                     std::to_string(scalarRank),
-                                                     "scalar input must be rank-0 or shape [1].");
+            OP_LOGE(context->GetNodeName(),
+                    "Scalar input %s (index %zu) must be rank-0 or shape [1], got rank %zu (shape_mismatch).",
+                    scalarNames[i - kScalarInputFirst], i, scalarRank);
             return ge::GRAPH_FAILED;
         }
     }
@@ -320,8 +320,8 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
     // here as well, so the tiling path rejects it even if InferShape is bypassed.
     const size_t varRank = varShape->GetStorageShape().GetDimNum();
     if (varRank > kMaxTensorRank) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "var", std::to_string(varRank),
-                                                 "rank must be within [0, 8].");
+        OP_LOGE(context->GetNodeName(), "Tensor rank %zu exceeds max rank %zu (spec.yaml rank_range [0, 8]).", varRank,
+                kMaxTensorRank);
         return ge::GRAPH_FAILED;
     }
 
@@ -335,12 +335,10 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
     constexpr int64_t kInt64Max = INT64_MAX;
     const int64_t maxDim0 = (kInt64Max - kMinTilingBits + 1) / dp.dtypeBits;
     if (dim0 > maxDim0) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "var", std::to_string(dim0),
-                                                  "element count exceeds the int64 representable bound "
-                                                  "(max " +
-                                                      std::to_string(maxDim0) +
-                                                      " elements) "
-                                                      "for the tiling arithmetic; rejected.");
+        OP_LOGE(context->GetNodeName(),
+                "Tensor element count %ld exceeds the int64 representable bound for the tiling arithmetic "
+                "(max %ld elements at dtypeBits %ld); rejected.",
+                static_cast<long>(dim0), static_cast<long>(maxDim0), static_cast<long>(dp.dtypeBits));
         return ge::GRAPH_FAILED;
     }
 
