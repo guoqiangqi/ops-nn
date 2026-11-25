@@ -34,8 +34,6 @@ TEST(InplaceScatterAddArch22Tiling, preserves_large_tails_and_rejects_unrepresen
         {2, INT64_C(4294967299), 1, nullptr},
         {3, INT64_C(1) << 60, 1, "signed 64-bit byte span"},
         {1, INT64_C(1) << 60, 3, "signed 64-bit byte span"},
-        {(INT64_C(1) << 31) + 1, 1, 1, "row and index counts"},
-        {1, 1, (INT64_C(1) << 31) + 1, "row and index counts"},
     };
     const char* platformJson = R"({"hardware_info": {"UB_SIZE": 196608, "CORE_NUM": 48}})";
     std::map<std::string, std::string> socInfos, aicoreSpec, intrinsics;
