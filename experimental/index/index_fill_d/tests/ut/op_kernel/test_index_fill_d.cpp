@@ -62,11 +62,37 @@ TEST_F(IndexFillDTest, test_case_float32_1)
     std::string x3_fileName = "./index_fill_d_data/float32_input3_t_index_fill_d.bin";
 
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
-    ReadFile(x1_fileName, inputByteSize, x1, inputByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
-    ReadFile(x2_fileName, inputByteSize, x2, inputByteSize);
     uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
-    ReadFile(x3_fileName, inputByteSize, x3, inputByteSize);
+    auto releaseInputBuffers = [&]() {
+        if (x1 != nullptr) AscendC::GmFree(static_cast<void*>(x1));
+        if (x2 != nullptr) AscendC::GmFree(static_cast<void*>(x2));
+        if (x3 != nullptr) AscendC::GmFree(static_cast<void*>(x3));
+    };
+    if (x1 == nullptr || x2 == nullptr || x3 == nullptr) {
+        releaseInputBuffers();
+        ADD_FAILURE() << "Failed to allocate GM input buffers.";
+        return;
+    }
+
+    size_t x1FileSize = inputByteSize;
+    if (!ReadFile(x1_fileName, x1FileSize, x1, inputByteSize) || x1FileSize != inputByteSize) {
+        releaseInputBuffers();
+        ADD_FAILURE() << "Failed to read complete input file: " << x1_fileName;
+        return;
+    }
+    size_t x2FileSize = inputByteSize;
+    if (!ReadFile(x2_fileName, x2FileSize, x2, inputByteSize) || x2FileSize != inputByteSize) {
+        releaseInputBuffers();
+        ADD_FAILURE() << "Failed to read complete input file: " << x2_fileName;
+        return;
+    }
+    size_t x3FileSize = inputByteSize;
+    if (!ReadFile(x3_fileName, x3FileSize, x3, inputByteSize) || x3FileSize != inputByteSize) {
+        releaseInputBuffers();
+        ADD_FAILURE() << "Failed to read complete input file: " << x3_fileName;
+        return;
+    }
     size_t outputByteSize = dataCount * sizeof(float);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(CeilAlign(outputByteSize, 256));
 
