@@ -91,27 +91,14 @@ static void ResetErrMgr()
     (void)error_message::GetErrMgrRawErrorMessages();
 }
 
-using ErrMsgs = std::vector<error_message::ErrMsgRawItem>;
-
-static bool HasEZCode(const ErrMsgs& errors, const std::string& code)
+static std::string ArgValue(const error_message::ErrMsgRawItem* item, const std::string& key)
 {
-    for (const auto& e : errors) {
-        if (e.error_id != nullptr && code == e.error_id.get()) {
-            return true;
+    for (size_t i = 0; i < item->args_key.size() && i < item->args_value.size(); ++i) {
+        if (item->args_key[i] != nullptr && key == item->args_key[i].get()) {
+            return item->args_value[i] != nullptr ? item->args_value[i].get() : "";
         }
     }
-    return false;
-}
-
-static size_t CountEZCode(const ErrMsgs& errors, const std::string& code)
-{
-    size_t count = 0;
-    for (const auto& e : errors) {
-        if (e.error_id != nullptr && code == e.error_id.get()) {
-            ++count;
-        }
-    }
-    return count;
+    return "";
 }
 
 class TestInplaceApplyAdadeltaTiling : public testing::Test {
@@ -597,9 +584,11 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c1_reports_single_
         /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
     const auto errors = error_message::GetErrMgrRawErrorMessages();
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
-    EXPECT_TRUE(HasEZCode(errors, "EZ0010"));
-    EXPECT_EQ(CountEZCode(errors, "EZ0010"), 1U);
-    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0010");
+    EXPECT_EQ(ArgValue(&errors[0], "param_names"), "var, accum");
+    EXPECT_NE(ArgValue(&errors[0], "incorrect_shapes").find("[1024]"), std::string::npos);
 }
 
 TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c3_reports_single_ez0011)
@@ -610,9 +599,12 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c3_reports_single_
         /*lr=*/{2}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
     const auto errors = error_message::GetErrMgrRawErrorMessages();
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
-    EXPECT_TRUE(HasEZCode(errors, "EZ0011"));
-    EXPECT_EQ(CountEZCode(errors, "EZ0011"), 1U);
-    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0011");
+    EXPECT_EQ(ArgValue(&errors[0], "param_name"), "lr");
+    EXPECT_EQ(ArgValue(&errors[0], "incorrect_dim"), "1");
+    EXPECT_EQ(ArgValue(&errors[0], "correct_dim"), "0");
 }
 
 TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_reports_single_ez0021)
@@ -621,15 +613,17 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_reports_single_
     auto result = DoInplaceApplyAdadeltaDtypeMismatchCase(1);
     const auto errors = error_message::GetErrMgrRawErrorMessages();
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
-    EXPECT_TRUE(HasEZCode(errors, "EZ0021"));
-    EXPECT_EQ(CountEZCode(errors, "EZ0021"), 1U);
-    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0021");
+    EXPECT_EQ(ArgValue(&errors[0], "param_names"), "var, accum");
+    EXPECT_NE(ArgValue(&errors[0], "incorrect_dtypes").find("FLOAT16"), std::string::npos);
 }
 
 TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_format_reports_single_ez0035)
 {
     ResetErrMgr();
-    std::array<ge::Format, 7> originFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    std::array<ge::Format, 7> originFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,  ge::FORMAT_ND,
                                                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_NCHW};
     std::array<ge::Format, 7> storageFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
@@ -640,7 +634,9 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_format_reports_sin
         &storageFormats);
     const auto errors = error_message::GetErrMgrRawErrorMessages();
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
-    EXPECT_TRUE(HasEZCode(errors, "EZ0035"));
-    EXPECT_EQ(CountEZCode(errors, "EZ0035"), 1U);
-    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0035");
+    EXPECT_EQ(ArgValue(&errors[0], "param_name"), "grad");
+    EXPECT_NE(ArgValue(&errors[0], "incorrect_format").find("NCHW"), std::string::npos);
 }

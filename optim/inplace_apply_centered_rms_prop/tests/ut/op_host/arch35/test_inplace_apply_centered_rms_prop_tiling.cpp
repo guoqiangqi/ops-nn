@@ -80,41 +80,6 @@ static void ResetErrMgr()
     (void)error_message::GetErrMgrRawErrorMessages();
 }
 
-using ErrMsgs = std::vector<error_message::ErrMsgRawItem>;
-
-static bool HasEZCode(const ErrMsgs& errors, const std::string& code)
-{
-    for (const auto& e : errors) {
-        if (e.error_id != nullptr && code == e.error_id.get()) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static size_t CountEZCode(const ErrMsgs& errors, const std::string& code)
-{
-    size_t count = 0;
-    for (const auto& e : errors) {
-        if (e.error_id != nullptr && code == e.error_id.get()) {
-            ++count;
-        }
-    }
-    return count;
-}
-
-
-static const error_message::ErrMsgRawItem* FindEZCode(const ErrMsgs& errors, const std::string& code)
-{
-    for (const auto& e : errors) {
-        if (e.error_id != nullptr && code == e.error_id.get()) {
-            return &e;
-        }
-    }
-    return nullptr;
-}
-
-
 static std::string ArgValue(const error_message::ErrMsgRawItem* item, const std::string& key)
 {
     for (size_t i = 0; i < item->args_key.size() && i < item->args_value.size(); ++i) {
@@ -207,15 +172,12 @@ TEST_F(TestInplaceApplyCenteredRMSPropTiling, centered_scalar_rank_gt1_reports_e
     const auto status = DoCenteredTilingCase({2048}, {1, 1}, ge::DT_FLOAT);
     const auto errors = error_message::GetErrMgrRawErrorMessages();
     EXPECT_EQ(status, ge::GRAPH_FAILED);
-    EXPECT_TRUE(HasEZCode(errors, "EZ0012"));
-    EXPECT_EQ(CountEZCode(errors, "EZ0012"), 1U);
-    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
-    const auto* item = FindEZCode(errors, "EZ0012");
-    ASSERT_NE(item, nullptr);
-    ASSERT_GE(item->args_value.size(), 4U);
-    EXPECT_EQ(ArgValue(item, "param_name"), "lr");
-    EXPECT_EQ(ArgValue(item, "incorrect_dim"), "2");
-    EXPECT_NE(ArgValue(item, "reason").find("rank must be 0 (scalar) or 1"), std::string::npos);
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0012");
+    EXPECT_EQ(ArgValue(&errors[0], "param_name"), "lr");
+    EXPECT_EQ(ArgValue(&errors[0], "incorrect_dim"), "2");
+    EXPECT_NE(ArgValue(&errors[0], "reason").find("rank must be 0 (scalar) or 1"), std::string::npos);
 }
 
 // lr rank 1 with two elements -> EZ0015.
@@ -225,15 +187,12 @@ TEST_F(TestInplaceApplyCenteredRMSPropTiling, centered_scalar_size_ne1_reports_e
     const auto status = DoCenteredTilingCase({2048}, {2}, ge::DT_FLOAT);
     const auto errors = error_message::GetErrMgrRawErrorMessages();
     EXPECT_EQ(status, ge::GRAPH_FAILED);
-    EXPECT_TRUE(HasEZCode(errors, "EZ0015"));
-    EXPECT_EQ(CountEZCode(errors, "EZ0015"), 1U);
-    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
-    const auto* item = FindEZCode(errors, "EZ0015");
-    ASSERT_NE(item, nullptr);
-    ASSERT_GE(item->args_value.size(), 4U);
-    EXPECT_EQ(ArgValue(item, "param_name"), "lr");
-    EXPECT_EQ(ArgValue(item, "incorrect_size"), "2");
-    EXPECT_NE(ArgValue(item, "reason").find("must contain exactly 1 element"), std::string::npos);
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0015");
+    EXPECT_EQ(ArgValue(&errors[0], "param_name"), "lr");
+    EXPECT_EQ(ArgValue(&errors[0], "incorrect_size"), "2");
+    EXPECT_NE(ArgValue(&errors[0], "reason").find("must contain exactly 1 element"), std::string::npos);
 }
 
 // lr dtype differs from var dtype -> EZ0021 (parameter relationship).
@@ -243,13 +202,10 @@ TEST_F(TestInplaceApplyCenteredRMSPropTiling, centered_scalar_dtype_mismatch_rep
     const auto status = DoCenteredTilingCase({2048}, {1}, ge::DT_FLOAT16);
     const auto errors = error_message::GetErrMgrRawErrorMessages();
     EXPECT_EQ(status, ge::GRAPH_FAILED);
-    EXPECT_TRUE(HasEZCode(errors, "EZ0021"));
-    EXPECT_EQ(CountEZCode(errors, "EZ0021"), 1U);
-    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
-    const auto* item = FindEZCode(errors, "EZ0021");
-    ASSERT_NE(item, nullptr);
-    ASSERT_GE(item->args_value.size(), 4U);
-    EXPECT_EQ(ArgValue(item, "param_names"), "var, lr");
-    EXPECT_NE(ArgValue(item, "incorrect_dtypes").find("FLOAT16"), std::string::npos);
-    EXPECT_NE(ArgValue(item, "reason").find("must equal dtype of var"), std::string::npos);
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0021");
+    EXPECT_EQ(ArgValue(&errors[0], "param_names"), "var, lr");
+    EXPECT_NE(ArgValue(&errors[0], "incorrect_dtypes").find("FLOAT16"), std::string::npos);
+    EXPECT_NE(ArgValue(&errors[0], "reason").find("must equal dtype of var"), std::string::npos);
 }
