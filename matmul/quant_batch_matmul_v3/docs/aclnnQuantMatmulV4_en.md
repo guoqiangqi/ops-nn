@@ -1221,7 +1221,7 @@ NZ format x2 (transposeX2=true).
       }
       // Call the second-phase API of aclnnPermute.
       ret = aclnnPermute(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnPermuteGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnPermute failed. ERROR: %d\n", ret); return ret);
 
       workspaceSize = 0;
       // Call the first-phase API of aclnnTransMatmulWeight.

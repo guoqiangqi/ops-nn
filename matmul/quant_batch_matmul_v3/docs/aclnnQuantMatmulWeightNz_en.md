@@ -1773,7 +1773,7 @@ The example code is for reference only. For details about compilation and execut
       // x2 is already in fp4_e2m1 ND format. Use NpuFormatCast to convert it to fp4 NZ format.
       // Use ACL_FLOAT8_E4M3FN to infer C0=32, which is consistent with the Ascend-affine format of fp4.
       aclDataType additionalDtype = aclDataType::ACL_FLOAT8_E4M3FN;
-      ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+      ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
                 return ret);
 
