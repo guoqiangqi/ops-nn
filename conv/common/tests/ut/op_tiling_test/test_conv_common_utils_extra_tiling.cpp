@@ -246,7 +246,7 @@ TEST_F(ConvCommonUtilsTest, DebugUtilTensorInfoAndAttrVector)
     EXPECT_TRUE(GetAttrVector(context, 5, 4, "pads").empty());
 }
 
-// GetAttrVector错误路径：attr不存在上报EZ0026，attr列表长度不符上报EZ0015
+// GetAttrVector错误路径：attr不存在上报EZ0026，attr列表长度不符上报EZ0009
 TEST_F(ConvCommonUtilsTest, DebugUtilGetAttrVectorErrorCodes)
 {
     // 锚定 opbase log.cpp.o：预定义码注册表（REG_FORMAT_ERROR_MSG）随该符号链接进本测试二进制。
@@ -288,13 +288,13 @@ TEST_F(ConvCommonUtilsTest, DebugUtilGetAttrVectorErrorCodes)
     EXPECT_NE(std::string(errors[0].error_message.get()).find("Parameter pads of Conv2DV2"), std::string::npos)
         << errors[0].error_message.get();
 
-    // 列表长度不符：EZ0015 + "Parameter strides"
+    // 列表长度不符：EZ0009 + "Parameter strides"
     (void)error_message::GetErrMgrRawErrorMessages();
     EXPECT_TRUE(GetAttrVector(context, 0, 3, "strides").empty());
     errors = error_message::GetErrMgrRawErrorMessages();
     ASSERT_EQ(errors.size(), 1U);
     ASSERT_NE(errors[0].error_id, nullptr);
-    EXPECT_STREQ(errors[0].error_id.get(), "EZ0015");
+    EXPECT_STREQ(errors[0].error_id.get(), "EZ0009");
     ASSERT_NE(errors[0].error_message, nullptr);
     EXPECT_NE(std::string(errors[0].error_message.get()).find("Parameter strides of Conv2DV2"), std::string::npos)
         << errors[0].error_message.get();
