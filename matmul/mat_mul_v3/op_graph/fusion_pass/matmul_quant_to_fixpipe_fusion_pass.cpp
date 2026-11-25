@@ -17,6 +17,7 @@
 #include <utility>
 #include "securec.h"
 #include "acl/acl_rt.h"
+#include "common/inc/error_util.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
@@ -143,6 +144,13 @@ std::string GetNodeName(const GNode& node)
     AscendString name;
     (void)node.GetName(name);
     return name.GetString() == nullptr ? "" : name.GetString();
+}
+
+// A short type-string helper for rejection logs.
+std::string NodeTypeOf(const GNode& node)
+{
+    AscendString type;
+    return node.GetType(type) == GRAPH_SUCCESS && type.GetString() != nullptr ? type.GetString() : "";
 }
 
 std::pair<GNodePtr, int32_t> GetInputSource(const GNode& node, int64_t port)
@@ -297,38 +305,80 @@ bool ReadMatmulDescriptors(FusionMatch& match)
         match.matmul.GetInputDesc(0, match.x1Desc) != GRAPH_SUCCESS ||
         match.matmul.GetInputDesc(1, match.x2Desc) != GRAPH_SUCCESS ||
         match.matmul.GetOutputDesc(0, match.outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] desc read failed: inputsSize=%zu (max 3).",
+                  GetNodeName(match.matmul).c_str(), match.matmul.GetInputsSize());
         return false;
     }
     const auto x1Type = match.x1Desc.GetDataType();
     if ((x1Type != DT_INT8 && x1Type != DT_FLOAT16 && x1Type != DT_FLOAT) || match.x2Desc.GetDataType() != DT_INT8) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] dtype mismatch: x1 dtype=%d (need INT8/FP16/FP32), x2 dtype=%d (need INT8).",
+                  GetNodeName(match.matmul).c_str(), static_cast<int32_t>(x1Type),
+                  static_cast<int32_t>(match.x2Desc.GetDataType()));
         return false;
     }
     match.isWeightOnly = x1Type != DT_INT8;
     if (match.isWeightOnly) {
-        return IsSupportedDataFormat(match.x1Desc.GetFormat()) && IsSupportedDataFormat(match.x2Desc.GetFormat());
+        if (!IsSupportedDataFormat(match.x1Desc.GetFormat()) || !IsSupportedDataFormat(match.x2Desc.GetFormat())) {
+            OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] weight-only format unsupported: x1 fmt=%d, x2 fmt=%d.",
+                      GetNodeName(match.matmul).c_str(),
+                      static_cast<int32_t>(match.x1Desc.GetFormat()),
+                      static_cast<int32_t>(match.x2Desc.GetFormat()));
+            return false;
+        }
+        return true;
     }
-    return IsSupportedDataFormat(match.x1Desc.GetFormat()) &&
-           (IsSupportedDataFormat(match.x2Desc.GetFormat()) || match.x2Desc.GetFormat() == FORMAT_FRACTAL_NZ);
+    if (!IsSupportedDataFormat(match.x1Desc.GetFormat()) ||
+        (!IsSupportedDataFormat(match.x2Desc.GetFormat()) && match.x2Desc.GetFormat() != FORMAT_FRACTAL_NZ)) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] format unsupported: x1 fmt=%d, x2 fmt=%d.",
+                  GetNodeName(match.matmul).c_str(), static_cast<int32_t>(match.x1Desc.GetFormat()),
+                  static_cast<int32_t>(match.x2Desc.GetFormat()));
+        return false;
+    }
+    return true;
 }
 
 bool ReadOutputDataType(const FusionMatch& match, DataType& outputType)
 {
     TensorDesc outputDesc;
     if (match.outputNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] output desc read failed.",
+                  GetNodeName(match.matmul).c_str());
         return false;
     }
     outputType = outputDesc.GetDataType();
     if (match.isThreeNodePattern) {
-        return outputType == DT_INT8;
+        if (outputType != DT_INT8) {
+            OPS_LOG_I(PASS_NAME,
+                      "[MTQ_REJECT] node[%s] three-node pattern requires INT8 output, got dtype=%d (tail node[%s]).",
+                      GetNodeName(match.matmul).c_str(), static_cast<int32_t>(outputType),
+                      GetNodeName(match.outputNode).c_str());
+            return false;
+        }
+        return true;
     }
-    return outputType == DT_INT8 || outputType == DT_FLOAT16 || outputType == DT_FLOAT;
+    if (outputType != DT_INT8 && outputType != DT_FLOAT16 && outputType != DT_FLOAT) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] two-node pattern output dtype=%d (need INT8/FP16/FP32).",
+                  GetNodeName(match.matmul).c_str(), static_cast<int32_t>(outputType));
+        return false;
+    }
+    return true;
 }
 
 bool ReadTransposeAttributes(FusionMatch& match)
 {
     const bool isBatchMatmul = IsNodeType(match.matmul, "BatchMatMul") || IsNodeType(match.matmul, "BatchMatMulV2");
-    return match.matmul.GetAttr(isBatchMatmul ? "adj_x1" : "transpose_x1", match.transposeA) == GRAPH_SUCCESS &&
-           match.matmul.GetAttr(isBatchMatmul ? "adj_x2" : "transpose_x2", match.transposeB) == GRAPH_SUCCESS;
+    const bool ok = match.matmul.GetAttr(isBatchMatmul ? "adj_x1" : "transpose_x1", match.transposeA) == GRAPH_SUCCESS &&
+                    match.matmul.GetAttr(isBatchMatmul ? "adj_x2" : "transpose_x2", match.transposeB) == GRAPH_SUCCESS;
+    if (!ok) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] transpose attr read failed (type=%s, isBatch=%d).",
+                  GetNodeName(match.matmul).c_str(), NodeTypeOf(match.matmul).c_str(),
+                  static_cast<int32_t>(isBatchMatmul));
+        return false;
+    }
+    return true;
 }
 
 // ===================== 1952 X2 per-group recognition (shared with pass2) =====================
@@ -340,25 +390,41 @@ bool ReadTransposeAttributes(FusionMatch& match)
 // UINT64 per-group route stays a single-operator capability that amct no longer emits).
 bool ReadPergroupScale(const FusionMatch& match, TensorDesc& scaleDesc, int64_t& groupSize)
 {
-    if (match.dequantOrRequant.GetInputDesc(SCALE_INPUT, scaleDesc) != GRAPH_SUCCESS ||
-        scaleDesc.GetDataType() != DT_FLOAT) {
+    if (match.dequantOrRequant.GetInputDesc(SCALE_INPUT, scaleDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_PERGROUP] node[%s] deq_scale desc read failed (dequant node[%s]).",
+                  GetNodeName(match.matmul).c_str(), GetNodeName(match.dequantOrRequant).c_str());
+        return false;
+    }
+    if (scaleDesc.GetDataType() != DT_FLOAT) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_PERGROUP] node[%s] deq_scale dtype=%d (need DT_FLOAT=3); multi-dim UINT64 is not fused.",
+                  GetNodeName(match.matmul).c_str(), static_cast<int32_t>(scaleDesc.GetDataType()));
         return false;
     }
     const auto& shape = scaleDesc.GetShape().GetDims();
     if (shape.size() < 2) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_PERGROUP] node[%s] deq_scale rank=%zu < 2 (not pergroup).",
+                  GetNodeName(match.matmul).c_str(), shape.size());
         return false;
     }
     // K comes from x1's inner axis (MxK when not transposed).
     const auto& x1Dims = match.x1Desc.GetShape().GetDims();
     if (x1Dims.size() < 2) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_PERGROUP] node[%s] x1 rank=%zu < 2.",
+                  GetNodeName(match.matmul).c_str(), x1Dims.size());
         return false;
     }
     const int64_t k = match.transposeA ? x1Dims[x1Dims.size() - 2] : x1Dims.back();
     const int64_t groupCnt = shape[shape.size() - 2];
     if (k <= 0 || groupCnt <= 0 || k % groupCnt != 0) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_PERGROUP] node[%s] K=%ld not divisible by groupCnt=%ld (scale dims n-2).",
+                  GetNodeName(match.matmul).c_str(), k, groupCnt);
         return false;
     }
     groupSize = k / groupCnt;
+    OPS_LOG_I(PASS_NAME, "[MTQ_PERGROUP] node[%s] pergroup recognized: G=%ld, groupCnt=%ld, K=%ld.",
+              GetNodeName(match.matmul).c_str(), groupSize, groupCnt, k);
     return true;
 }
 
@@ -475,16 +541,26 @@ bool ReadAddBiasConst(const GraphPtr& graph, const GNode& addNode, const GNode& 
 bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
 {
     if (!IsNodeType(match.addNode, "Add")) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] bias-add node[%s] is not an Add.",
+                  GetNodeName(match.matmul).c_str(), GetNodeName(match.addNode).c_str());
         return false;
     }
     TensorDesc addOutDesc;
     if (match.addNode.GetOutputDesc(0, addOutDesc) != GRAPH_SUCCESS ||
         (addOutDesc.GetDataType() != DT_FLOAT && addOutDesc.GetDataType() != DT_FLOAT16)) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] bias-add output dtype=%d (need FP32/FP16).",
+                  GetNodeName(match.matmul).c_str(),
+                  addOutDesc.GetDataType() == DT_UNDEFINED ? -1 : static_cast<int32_t>(addOutDesc.GetDataType()));
         return false;
     }
     Tensor weights;
     int64_t biasPort = -1;
     if (!ReadAddBiasConst(graph, match.addNode, match.dequantOrRequant, weights, biasPort)) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] bias-add const read failed (bias must be a Const feeding the Add, "
+                  "one input from Dequant).",
+                  GetNodeName(match.matmul).c_str());
         return false;
     }
     const int64_t n = match.x2Desc.GetShape().GetDims().empty() ?
@@ -494,6 +570,10 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
                                match.x2Desc.GetShape().GetDims().back());
     const auto& weightShape = weights.GetTensorDesc().GetShape().GetDims();
     if (weightShape.size() != 1 || weightShape[0] != n) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] bias shape mismatch: bias rank=%zu dim0=%ld, need 1-D [n=%ld].",
+                  GetNodeName(match.matmul).c_str(), weightShape.size(),
+                  weightShape.empty() ? -1 : weightShape[0], n);
         return false;
     }
     const size_t count = weights.GetSize() / sizeof(float);
@@ -508,10 +588,15 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
     } else if (weights.GetTensorDesc().GetDataType() == DT_FLOAT) {
         std::memcpy(match.addBiasRaw.data(), weights.GetData(), count * sizeof(float));
     } else {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] bias const dtype=%d (need FP32/FP16).",
+                  GetNodeName(match.matmul).c_str(),
+                  static_cast<int32_t>(weights.GetTensorDesc().GetDataType()));
         return false;
     }
     for (float value : match.addBiasRaw) {
         if (!std::isfinite(value)) {
+            OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] bias contains non-finite value.",
+                      GetNodeName(match.matmul).c_str());
             return false;
         }
     }
@@ -548,12 +633,20 @@ bool PrepareFusionDescriptors(FusionMatch& match, DataType outputType)
 
 bool PrepareFusionMatch(const GraphPtr& graph, FusionMatch& match)
 {
-    if (!ReadMatmulDescriptors(match) || !PlatformSupportsFusion(match.isWeightOnly || match.isThreeNodePattern)) {
+    if (!ReadMatmulDescriptors(match)) {
+        return false; // reason logged in ReadMatmulDescriptors
+    }
+    if (!PlatformSupportsFusion(match.isWeightOnly || match.isThreeNodePattern)) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] platform lacks fusion intrinsics (weightOnly=%d threeNode=%d; "
+                  "three-node/pergroup needs Intrinsic_mmad s8s4).",
+                  GetNodeName(match.matmul).c_str(), static_cast<int32_t>(match.isWeightOnly),
+                  static_cast<int32_t>(match.isThreeNodePattern));
         return false;
     }
     DataType outputType = DT_UNDEFINED;
     if (!ReadOutputDataType(match, outputType) || !ReadTransposeAttributes(match)) {
-        return false;
+        return false; // reason logged inside
     }
     // Pergroup recognition precedes everything else: it changes both the scale handling
     // (direct pass-through, no UINT64 re-encoding) and the three-node target operator.
@@ -564,13 +657,17 @@ bool PrepareFusionMatch(const GraphPtr& graph, FusionMatch& match)
         // Add absorption is scoped to the pergroup route (amct keeps the bias there; the
         // perchannel FixPipe contract has no FP16 bias carrier). Rejecting the _add match
         // lets the no-Add two-node variant fuse MatMul+Dequant with the Add kept outside.
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] has Add but is not pergroup (deq_scale 1-D) - Add absorption is "
+                  "pergroup-only; the no-Add two-node variant takes over.",
+                  GetNodeName(match.matmul).c_str());
         return false;
     }
     if (match.hasAdd && !IsValidBiasAdd(graph, match)) {
         // The Add does not qualify as a bias (non-const / wrong shape / wrong dtype):
         // reject this match for the same reason - the matched subgraph contains the Add,
         // so fusing without it would silently drop the bias.
-        return false;
+        return false; // reason logged in IsValidBiasAdd
     }
     if (match.isThreeNodePattern) {
         if (match.isPergroup) {
@@ -581,25 +678,51 @@ bool PrepareFusionMatch(const GraphPtr& graph, FusionMatch& match)
             if (match.outputNode.GetAttr("scale", quantScale) != GRAPH_SUCCESS ||
                 match.outputNode.GetAttr("offset", quantOffset) != GRAPH_SUCCESS || !std::isfinite(quantScale) ||
                 quantScale <= 0.0f || quantOffset != 0.0f) {
+                OPS_LOG_I(PASS_NAME,
+                          "[MTQ_REJECT] node[%s] pergroup requant attr invalid: quant scale=%f (need >0 finite), "
+                          "offset=%f (need 0).",
+                          GetNodeName(match.matmul).c_str(), quantScale, quantOffset);
                 return false;
             }
         } else if (!EncodeScale(graph, match)) {
+            OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] non-pergroup EncodeScale failed.",
+                      GetNodeName(match.matmul).c_str());
             return false;
         }
     } else if (match.dequantOrRequant.GetInputDesc(SCALE_INPUT, match.scaleDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] two-node scale desc read failed.",
+                  GetNodeName(match.matmul).c_str());
         return false;
     }
     if (match.isPergroup) {
         // Weight-only x pergroup has no carrier (WQBMMV2 lacks the pergroup route).
         if (match.isWeightOnly) {
+            OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] pergroup x weight-only has no carrier (WQBMMV2).",
+                      GetNodeName(match.matmul).c_str());
             return false;
         }
         // The pergroup operator contract: non-transposed ND activations + NZ weights.
         if (match.transposeA || match.x2Desc.GetFormat() != FORMAT_FRACTAL_NZ) {
+            OPS_LOG_I(PASS_NAME,
+                      "[MTQ_REJECT] node[%s] pergroup contract: transposeA=%d (need 0), x2 fmt=%d "
+                      "(need FRACTAL_NZ).",
+                      GetNodeName(match.matmul).c_str(), static_cast<int32_t>(match.transposeA),
+                      static_cast<int32_t>(match.x2Desc.GetFormat()));
             return false;
         }
     }
-    return PrepareFusionDescriptors(match, outputType);
+    if (!PrepareFusionDescriptors(match, outputType)) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] fusion descriptor preparation failed.",
+                  GetNodeName(match.matmul).c_str());
+        return false;
+    }
+    OPS_LOG_I(PASS_NAME,
+              "[MTQ_MATCH] node[%s] fusion accepted: pergroup=%d threeNode=%d hasAdd=%d weightOnly=%d "
+              "groupSize=%ld.",
+              GetNodeName(match.matmul).c_str(), static_cast<int32_t>(match.isPergroup),
+              static_cast<int32_t>(match.isThreeNodePattern), static_cast<int32_t>(match.hasAdd),
+              static_cast<int32_t>(match.isWeightOnly), match.pergroupSize);
+    return true;
 }
 
 // Execution and compilation attributes are inherited by the public rewriter.
@@ -680,7 +803,14 @@ bool ReadFusionInputs(FusionMatch& match, FusionInputs& inputs)
     int32_t biasIndex = -1;
     const bool hasBiasSlot = match.matmul.GetInputIndexByName("bias", biasIndex) == GRAPH_SUCCESS &&
                              biasIndex == BIAS_INPUT;
-    return inputs.x1.first && inputs.x2.first && inputs.scale.first && (hasBiasSlot || inputs.bias.first);
+    if (!inputs.x1.first || !inputs.x2.first || !inputs.scale.first || (!hasBiasSlot && !inputs.bias.first)) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] boundary inputs incomplete: x1=%d x2=%d scale=%d bias=%d biasSlot=%d.",
+                  GetNodeName(match.matmul).c_str(), inputs.x1.first != nullptr, inputs.x2.first != nullptr,
+                  inputs.scale.first != nullptr, inputs.bias.first != nullptr, static_cast<int32_t>(hasBiasSlot));
+        return false;
+    }
+    return true;
 }
 
 GNode CreateFusedMatmul(const GraphPtr& graph, const FusionMatch& match)
@@ -895,6 +1025,8 @@ bool MatmulQuantToFixpipeFusionPass::HasRequiredPublicApis() { return PublicOrig
 ge::Status MatmulQuantToFixpipeFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& context)
 {
     if (!IsTargetVersion()) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] pass not invoked: GE runtime version < 9.2.0 or origin-dtype API unavailable.");
         return ge::GRAPH_NOT_CHANGED;
     }
     return Fuse(graph, context);
@@ -1035,11 +1167,21 @@ bool MatmulQuantToFixpipeFusionPass::MeetRequirements(const std::unique_ptr<ge::
 {
     auto match = ReadPatternMatch(result);
     if (!match || !state_ || !state_->graph) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] pattern match decode failed (missing captured tensors or pass state).");
         return false;
     }
     const auto users = match->matmul.GetOutDataNodesAndPortIndexs(0);
+    if (users.size() != 1) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] matmul output has %zu consumers (need single consumer).",
+                  GetNodeName(match->matmul).c_str(), users.size());
+        return false;
+    }
     FusionInputs inputs;
-    return users.size() == 1 && ReadFusionInputs(*match, inputs) && PrepareFusionMatch(state_->graph, *match);
+    if (!ReadFusionInputs(*match, inputs) || !PrepareFusionMatch(state_->graph, *match)) {
+        return false; // reason logged inside
+    }
+    return true;
 }
 
 ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
