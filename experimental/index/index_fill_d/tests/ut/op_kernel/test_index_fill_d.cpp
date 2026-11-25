@@ -64,44 +64,58 @@ TEST_F(IndexFillDTest, test_case_float32_1)
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
     uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
-    auto releaseInputBuffers = [&]() {
+    uint8_t* y = nullptr;
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = nullptr;
+    auto releaseBuffers = [&]() {
         if (x1 != nullptr)
             AscendC::GmFree(static_cast<void*>(x1));
         if (x2 != nullptr)
             AscendC::GmFree(static_cast<void*>(x2));
         if (x3 != nullptr)
             AscendC::GmFree(static_cast<void*>(x3));
+        if (y != nullptr)
+            AscendC::GmFree(static_cast<void*>(y));
+        if (workspace != nullptr)
+            AscendC::GmFree(static_cast<void*>(workspace));
+        if (tiling != nullptr)
+            AscendC::GmFree(static_cast<void*>(tiling));
     };
     if (x1 == nullptr || x2 == nullptr || x3 == nullptr) {
-        releaseInputBuffers();
+        releaseBuffers();
         ADD_FAILURE() << "Failed to allocate GM input buffers.";
         return;
     }
 
     size_t x1FileSize = inputByteSize;
     if (!ReadFile(x1_fileName, x1FileSize, x1, inputByteSize) || x1FileSize != inputByteSize) {
-        releaseInputBuffers();
+        releaseBuffers();
         ADD_FAILURE() << "Failed to read complete input file: " << x1_fileName;
         return;
     }
     size_t x2FileSize = inputByteSize;
     if (!ReadFile(x2_fileName, x2FileSize, x2, inputByteSize) || x2FileSize != inputByteSize) {
-        releaseInputBuffers();
+        releaseBuffers();
         ADD_FAILURE() << "Failed to read complete input file: " << x2_fileName;
         return;
     }
     size_t x3FileSize = inputByteSize;
     if (!ReadFile(x3_fileName, x3FileSize, x3, inputByteSize) || x3FileSize != inputByteSize) {
-        releaseInputBuffers();
+        releaseBuffers();
         ADD_FAILURE() << "Failed to read complete input file: " << x3_fileName;
         return;
     }
     size_t outputByteSize = dataCount * sizeof(float);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(CeilAlign(outputByteSize, 256));
+    y = (uint8_t*)AscendC::GmAlloc(CeilAlign(outputByteSize, 256));
 
     size_t workspaceSize = 16 * 1024 * 1024;
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(IndexFillDTilingData));
+    workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
+    tiling = (uint8_t*)AscendC::GmAlloc(sizeof(IndexFillDTilingData));
+    if (y == nullptr || workspace == nullptr || tiling == nullptr) {
+        releaseBuffers();
+        ADD_FAILURE() << "Failed to allocate GM output, workspace, or tiling buffer.";
+        return;
+    }
 
     IndexFillDTilingData* tilingData = reinterpret_cast<IndexFillDTilingData*>(tiling);
 
@@ -121,12 +135,10 @@ TEST_F(IndexFillDTest, test_case_float32_1)
     std::string fileName = "./index_fill_d_data/float32_output_t_index_fill_d.bin";
     WriteFile(fileName, y, outputByteSize);
 
-    AscendC::GmFree((void*)(x1));
-    AscendC::GmFree((void*)(x2));
-    AscendC::GmFree((void*)(x3));
-    AscendC::GmFree((void*)(y));
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
+    releaseBuffers();
 
-    system("cd ./index_fill_d_data/ && python3 compare_data.py 'float32'");
+    int compareStatus = system("cd ./index_fill_d_data/ && python3 compare_data.py 'float32'");
+    if (compareStatus != 0) {
+        ADD_FAILURE() << "compare_data.py failed with status " << compareStatus;
+    }
 }
