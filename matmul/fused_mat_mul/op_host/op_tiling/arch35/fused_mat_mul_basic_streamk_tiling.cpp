@@ -36,7 +36,9 @@ bool FusedMatMulStreamKTiling::IsCapable()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     if ((compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) &&
-        opType != "relu" && opType != "16cast32") {
+        opType != "relu" && opType != "16cast32" && opType != "add" && opType != "mul") {
+        // dav9201/dav9202: MM add/mul runs the Blaze stream-k epilogue (FuseAndOut), whose
+        // aivMte2Num_/kCnt grouping is GetTaskRation-adaptive (ratio == 1 degenerates cleanly).
         return false;
     }
     // Only the op types in FusedOpTypeSupportStreamK support Stream-K.
@@ -51,7 +53,8 @@ bool FusedMatMulStreamKTiling::IsCapable()
         uint64_t mCnt = (args_.mValue + BASIC_BLOCK_SIZE_256 - 1) / BASIC_BLOCK_SIZE_256;
         uint64_t nCnt = (args_.nValue + BASIC_BLOCK_SIZE_256 - 1) / BASIC_BLOCK_SIZE_256;
         uint64_t totalMNCnt = mCnt * nCnt;
-        // Pure SK requires totalMNCnt <= aicNum / 2
+        // Pure SK requires totalMNCnt <= aicNum / 2 (each MN tile gets >= 2 K-splits;
+        // the /2 factor is the K-split depth, not the AIC:AIV ratio — keep as-is on 920x)
         // If totalMNCnt > aicNum / 2, will generate DP tiles that cannot do mul and add fusion
         if (totalMNCnt > compileInfo_.aicNum / NUM_TWO) {
             return false;
