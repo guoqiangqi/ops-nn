@@ -27,7 +27,7 @@ if __package__:
         _CheckpointPool, _ConvPool, _MXQKVWeight, _QKWorkspace,
     )
     from .mega_recurrent_kda_mc2_schedule import (
-        HEAD_STREAM_MIN_ROWS, HEAD_STREAM_ROWS, S4ParallelSchedule, S4TP8Stage, TP8S8Dispatch,
+        HEAD_STREAM_MIN_ROWS, HEAD_STREAM_ROWS, S4ParallelSchedule, S4ShortRowConcurrentProjection, S4TP8Stage, TP8S8Dispatch,
         _tp8_plan, _tp8_plan_s4, _tp8_prefer_streamed_main,
     )
 else:
@@ -40,7 +40,7 @@ else:
         _CheckpointPool, _ConvPool, _MXQKVWeight, _QKWorkspace,
     )
     from mega_recurrent_kda_mc2_schedule import (
-        HEAD_STREAM_MIN_ROWS, HEAD_STREAM_ROWS, S4ParallelSchedule, S4TP8Stage, TP8S8Dispatch,
+        HEAD_STREAM_MIN_ROWS, HEAD_STREAM_ROWS, S4ParallelSchedule, S4ShortRowConcurrentProjection, S4TP8Stage, TP8S8Dispatch,
         _tp8_plan, _tp8_plan_s4, _tp8_prefer_streamed_main,
     )
 
@@ -69,6 +69,7 @@ class TP8MC2Producer:
         else:
             self.stage = S4TP8Stage()
             self.parallel = S4ParallelSchedule()
+            self.short = S4ShortRowConcurrentProjection()
 
     @kernel(profile=cannbotdsl.ProfileSpec(
         name='mega_recurrent_kda_mc2_tp8',
@@ -107,6 +108,11 @@ class TP8MC2Producer:
                 wbeta, wz, gamma, wo, alog, bias, initial, u, rk, rd, conv, indices, accepted, wc,
                 scale, lower, eps, main_rows, width, policy, selector,
                 packed_gated=packed_gated, publication=publication, mc2_publish_rows=publish_rows)
+        elif selector == 4:
+            # Latest TP8 S4 B1..B4: retain the concurrent QKV/auxiliary producer.
+            self.short.execute(out,q,k,v,decay,gate,beta,fa,x,wqkv,wz,wa,wb,wbeta,
+                gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,scale,lower,eps,
+                packed_gated=packed_gated,publication=publication)
         elif selector == 1:
             # The B1/B2 S4 path uses raw BF16 beta and its full-row projection.
             self.parallel.execute(out,q,k,v,decay,gate,raw_beta,fa,norm,x,wqkv,wa,wb,

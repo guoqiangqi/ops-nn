@@ -28,9 +28,9 @@ else:
         TP8_HEADS, TP8_TP_DEGREE, _mega_workspace_views, _pack_conv_weights, _physical_span,
     )
 if __package__:
-    from .mega_recurrent_kda_mc2_schedule import VALID_CORES, TP4TPOptimizedKernel, TP4VariableLengthKDAKernel, TP8S4OptimizedKernel, MC2CompactTP8Kernel, TP8VariableLengthKDAKernel, TP16TPOptimizedKernel, TP16VariableLengthKDAKernel, _preactivate_decay, _tp4_plan, _tp4_plan_s4, _tp8_plan, _tp8_plan_s4, _tp8_s8_schedule_selector, _tp16_plan, _tp16_plan_s4
+    from .mega_recurrent_kda_mc2_schedule import TP8ProjectionPipelineKernel, VALID_CORES, TP4TPOptimizedKernel, TP4VariableLengthKDAKernel, TP8S4OptimizedKernel, MC2CompactTP8Kernel, TP8VariableLengthKDAKernel, TP16TPOptimizedKernel, TP16VariableLengthKDAKernel, _preactivate_decay, _tp4_plan, _tp4_plan_s4, _tp8_plan, _tp8_plan_s4, _tp8_s8_schedule_selector, _tp16_plan, _tp16_plan_s4
 else:
-    from mega_recurrent_kda_mc2_schedule import VALID_CORES, TP4TPOptimizedKernel, TP4VariableLengthKDAKernel, TP8S4OptimizedKernel, MC2CompactTP8Kernel, TP8VariableLengthKDAKernel, TP16TPOptimizedKernel, TP16VariableLengthKDAKernel, _preactivate_decay, _tp4_plan, _tp4_plan_s4, _tp8_plan, _tp8_plan_s4, _tp8_s8_schedule_selector, _tp16_plan, _tp16_plan_s4
+    from mega_recurrent_kda_mc2_schedule import TP8ProjectionPipelineKernel, VALID_CORES, TP4TPOptimizedKernel, TP4VariableLengthKDAKernel, TP8S4OptimizedKernel, MC2CompactTP8Kernel, TP8VariableLengthKDAKernel, TP16TPOptimizedKernel, TP16VariableLengthKDAKernel, _preactivate_decay, _tp4_plan, _tp4_plan_s4, _tp8_plan, _tp8_plan_s4, _tp8_s8_schedule_selector, _tp16_plan, _tp16_plan_s4
 
 
 SUPPORTED_HEAD_COUNTS = (TP16_HEADS, TP8_HEADS, TP4_HEADS)
@@ -567,7 +567,7 @@ def _make_implementation_lookup():
             elif heads == TP8_HEADS:
                 impl = _TPImplementation(
                     TP8_HEADS, TP8_TP_DEGREE, _tp8_plan, _tp8_plan_s4,
-                    MC2CompactTP8Kernel, TP8VariableLengthKDAKernel,
+                    TP8ProjectionPipelineKernel, TP8VariableLengthKDAKernel,
                 )
             elif heads == TP16_HEADS:
                 impl = _TPImplementation(

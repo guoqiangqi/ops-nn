@@ -963,9 +963,9 @@ def _validate_mega_mc2_package(staged_ops: Path) -> None:
     operator_path = f'operators/{_MEGA_MC2_OPERATOR}'
     operator = json.loads(checked(f'{operator_path}/operator.json').read_text(encoding='utf-8'))
     variants = operator['variants']
-    if (operator['name'] != _MEGA_MC2_OPERATOR or not isinstance(variants, dict) or len(variants) != 9
-            or set(operator['artifacts']) != set(variants) or operator['requests'] != 9):
-        raise RuntimeError('MegaKDA MC2 requires BF16, E4M3 and E5M2 Native producers for S4, S8 and compact S8')
+    if (operator['name'] != _MEGA_MC2_OPERATOR or not isinstance(variants, dict) or len(variants) != 12
+            or set(operator['artifacts']) != set(variants) or operator['requests'] != 12):
+        raise RuntimeError('MegaKDA MC2 requires BF16, E4M3 and E5M2 Native producers for staged S4/S8 and compact S4/S8')
     for key, entry in variants.items():
         if not re.fullmatch(r'[0-9a-f]{64}', key):
             raise RuntimeError('Invalid MegaKDA MC2 Native binary key')

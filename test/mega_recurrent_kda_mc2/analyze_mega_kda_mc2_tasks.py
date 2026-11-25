@@ -27,13 +27,16 @@ TEN_CALL_GRAPH = 'ten_calls_one_graph'
 COMPACT_B1_S8 = 'compact_b1_s8'
 COMPACT_B4_S8 = 'compact_b4_s8_rank_major'
 INLINE_B4_S8 = 'compact_b4_s8_single_base_inline_finish'
+INLINE_S4_SHAPES = {f'compact_b{b}_s4_inline_finish': (b, 4) for b in range(1, 9)}
+INLINE_COMPACT_SHAPES = {INLINE_B4_S8: (4, 8), **INLINE_S4_SHAPES,
+    'compact_b3_s8_single_base_inline_finish': (3,8), 'compact_b5_s8_two_pass_inline_finish': (5,8)}
 LAST_DATA_INLINE_B3_S8 = 'staged_b3_s8_last_data_inline_finish'
 COMPACT_S8_SHAPES = {COMPACT_B1_S8: (1, 8), COMPACT_B4_S8: (4, 8), INLINE_B4_S8: (4, 8)}
 EARLY_B4_S8 = 'headstream_b4_s8_m128_p128'
 BACKEND_B4_S8 = 'headstream_b4_s8_m256_p128'
 PAIRED_B4_S8 = 'headstream_b4_s8_partial_m128_pair2data_p128'
 PRELAUNCH_B4_S8 = 'headstream_b4_s8_m256_prelaunch_single'
-MC2_LAYOUT_SHAPES = {**COMPACT_S8_SHAPES, EARLY_B4_S8: (4, 8), BACKEND_B4_S8: (4, 8), LAST_DATA_INLINE_B3_S8: (3, 8),
+MC2_LAYOUT_SHAPES = {**COMPACT_S8_SHAPES, **INLINE_COMPACT_SHAPES, EARLY_B4_S8: (4, 8), BACKEND_B4_S8: (4, 8), LAST_DATA_INLINE_B3_S8: (3, 8),
                      PRELAUNCH_B4_S8: (4, 8), PAIRED_B4_S8: (4, 8)}
 PRELAUNCH_B4_PUBLICATION = {'rows': 256, 'count': 1, 'chunks_per_publication': 4,
                            'data_tasks_per_call': 1, 'chunk_bytes': 114688}
@@ -182,7 +185,7 @@ def _scope(tasks, path, mb, label, *, mc2_ccu_layout=None):
             raise RuntimeError(f'{label}: prelaunch B4 requires one complete CCU task on a stream distinct from MIX')
         if _task_start(ccu[0]) >= _task_end(mix):
             raise RuntimeError(f'{label}: publication-waiting CCU must start before the producer exits its done wait')
-    elif path != STANDALONE_RS and mc2_ccu_layout == INLINE_B4_S8:
+    elif path != STANDALONE_RS and mc2_ccu_layout in INLINE_COMPACT_SHAPES:
         if len(ccu) != 1 or _stream(ccu[0]) != _stream(mix):
             raise RuntimeError(f'{label}: inline reader finish requires one complete CCU task on the MIX caller stream')
         if _task_start(ccu[0]) < _task_end(mix) - TOL_US:
@@ -265,7 +268,7 @@ def _ten_call_scopes(tasks, path, mb, label, *, mc2_ccu_layout=None):
             if sorted(streams.values()) != [CALLS]:
                 raise RuntimeError(f'{label}: prelaunch B4 requires {CALLS} complete CCU tasks on one data stream: {dict(streams)}')
             logical_calls = [[mix, ccu] for mix, ccu in zip(mixes, ccus)]
-        elif mc2_ccu_layout == INLINE_B4_S8:
+        elif mc2_ccu_layout in INLINE_COMPACT_SHAPES:
             if sorted(streams.values()) != [CALLS]:
                 raise RuntimeError(f'{label}: inline reader finish requires {CALLS} complete CCU launches on one caller stream: {dict(streams)}')
             logical_calls = [[mix, ccu] for mix, ccu in zip(mixes, ccus)]
@@ -679,14 +682,43 @@ def _last_data_inline_resource_evidence(root, rank):
             'instruction_gate': 'RegisterEnd completed before the probe queried this plan'}
 
 
-def _compact_b4_resources(root, rank):
+def _compact_s4_resources(root, rank, mb):
+    path = root / f'ccu_compact_s4_resources_rank_{rank}.json'
+    raw = path.read_bytes()
+    record = json.loads(raw)
+    expected = {'rank': rank, 'producer_ready_in_data': False, 'peer_sources_prepared': True,
+                'reader_barrier_inline': True, 'last_data_reader_barrier_inline': False,
+                'data_fanout':14*mb, 'data_iterations':1, 'data_iteration_bytes':57344*mb,
+                'publication_rows':128, 'publication_count':(mb+3)//4, 'chunks_per_publication':4,
+                'chunk_bytes':57344, 'instructions_checked_during_registration':True,
+                'capacity_kind':'instance_reserved_total_not_remaining'}
+    if (any(record.get(k) != v or type(record.get(k)) is not type(v) for k,v in expected.items())
+            or not isinstance(record.get('peer_sources_epoch'),str) or not record['peer_sources_epoch']):
+        raise ValueError(f'{path}: inconsistent S4 inline registration evidence')
+    names = ('loop','buffer','variable','address','event','mission','instruction')
+    cap,ctl,data,combined = (record.get(k,{}) for k in ('capacity','control_request','data_request','combined_concurrent_request'))
+    for counts in (cap,ctl,data,combined):
+        if (not isinstance(counts,dict) or set(counts) != set(names)
+                or any(type(counts[k]) is not int or counts[k]<0 for k in names)):
+            raise ValueError(f'{path}: invalid CCU resource counts')
+    if (any(data[k] != v for k,v in (('loop',14*mb),('buffer',112*mb),('event',14*mb),('mission',1)))
+            or any(combined[k] != ctl[k]+data[k] for k in names)
+            or any(combined[k] > cap[k] for k in names[:-1])):
+        raise ValueError(f'{path}: inconsistent or exceeded S4 inline resource budget')
+    return {'rank':rank,'path':str(path),'sha256':hashlib.sha256(raw).hexdigest(),
+            'data_request':data,'combined_concurrent_request':combined}
+
+
+def _compact_b4_resources(root, rank, mb=4):
+    assert mb in (3,4,5)
+    fanout,iterations=(70,2) if mb==5 else (28*mb,1)
     path = root / f'ccu_compact_resources_rank_{rank}.json'
     raw = path.read_bytes()
     record = json.loads(raw)
     expected = {'rank': rank, 'producer_ready_in_data': False, 'peer_sources_prepared': True,
                 'reader_barrier_inline': True, 'last_data_reader_barrier_inline': False,
-                'data_fanout': 112, 'data_iterations': 1, 'data_iteration_bytes': 458752,
-                'publication_rows': 64, 'publication_count': 4, 'chunks_per_publication': 1,
+                'data_fanout': fanout, 'data_iterations': iterations, 'data_iteration_bytes': fanout*4096,
+                'publication_rows': 64, 'publication_count': mb, 'chunks_per_publication': 1,
                 'chunk_bytes': 114688, 'instructions_checked_during_registration': True,
                 'capacity_kind': 'instance_reserved_total_not_remaining'}
     if (any(record.get(k) != v or type(record.get(k)) is not type(v) for k,v in expected.items())
@@ -699,7 +731,7 @@ def _compact_b4_resources(root, rank):
         if (not isinstance(counts, dict) or set(counts) != set(names)
                 or any(type(counts[k]) is not int or counts[k] < 0 for k in names)):
             raise ValueError(f'{path}: invalid CCU resource counts')
-    if (any(data[k] != v for k,v in (('loop',112),('buffer',896),('event',112),('mission',1)))
+    if (any(data[k] != v for k,v in (('loop',fanout),('buffer',8*fanout),('event',fanout),('mission',1)))
             or any(combined[k] != ctl[k] + data[k] for k in names)
             or any(combined[k] > cap[k] for k in names[:-1])):
         raise ValueError(f'{path}: changed or exceeded compact B4 resource geometry')
@@ -816,8 +848,10 @@ def parse_case(root):
             inline_resources.append(_paired_b4_resources(root, rank))
         if mc2_ccu_layout == PRELAUNCH_B4_S8:
             inline_resources.append(_prelaunch_b4_resources(root, rank))
-        if mc2_ccu_layout == INLINE_B4_S8:
-            inline_resources.append(_compact_b4_resources(root, rank))
+        if mc2_ccu_layout in INLINE_COMPACT_SHAPES and sequence == 8:
+            inline_resources.append(_compact_b4_resources(root, rank, mb))
+        if mc2_ccu_layout in INLINE_S4_SHAPES:
+            inline_resources.append(_compact_s4_resources(root, rank, mb))
         if mc2_ccu_layout in (EARLY_B4_S8, BACKEND_B4_S8):
             _check_early_b4_resources(root / f'ccu_publication_resources_rank_{rank}.json')
         selections.append(_rank_rs_evidence(root, rank, shape, qkv_format, candidate=candidate))
@@ -867,7 +901,7 @@ def parse_case(root):
                                         'Ready + four Data + Finish; two M128 publications, not four publications'
                                         if mc2_ccu_layout in (EARLY_B4_S8, BACKEND_B4_S8) else
                                         'one single-base data/inline-reader-barrier task after MIX'
-                                        if mc2_ccu_layout == INLINE_B4_S8 else
+                                        if mc2_ccu_layout in INLINE_COMPACT_SHAPES else
                                         'both MC2 paths run data and finish after MIX'
                                         if mc2_ccu_layout in COMPACT_S8_SHAPES else None),
             'graph_diagnostics': ('block graph envelope and submit latency divided by ten calls'

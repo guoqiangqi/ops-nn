@@ -601,8 +601,13 @@ class OutputProjectionStage:
         l0c_depth: int = 1,
         row_capacity: int = 64,
         num_heads: int,
-        allow_tail: bool = False):
+        allow_tail: bool = False,
+        prefetch_k0: bool = False):
         self.allow_tail = bool(allow_tail)
+        self.prefetch_k0 = bool(prefetch_k0)
+        if self.prefetch_k0:
+            assert not resident_input and not resident_weight and tiles_per_core == 1 and row_count == 64 and num_heads == 12 and kc == 256
+            self.first_b = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((tile_width, kc)))
         self.num_heads = int(num_heads)
         self.tiles_per_core = int(tiles_per_core)
         self.tile_width = int(tile_width)
@@ -643,6 +648,12 @@ class OutputProjectionStage:
                     (get_block_idx(), 0)), options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
 
     @jit
+    def prefetch_first_weight(self, weight):
+        if get_block_idx() < ceil_div(weight.shape[0], self.tile_width):
+            mem_copy(self.first_b, tile_slice(weight, (self.tile_width, self.kc), (get_block_idx(), 0)),
+                options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
+
+    @jit
     def project(self, out_gm: Tensor, gated_workspace_gm: Tensor, weight_gm: Tensor, k_tiles: int, row_tile: int):
         """计算分配给各 AIC 的输出分块。"""
         gated_workspace_gm = _qk_data(gated_workspace_gm)
@@ -669,7 +680,32 @@ class OutputProjectionStage:
                 output_tile = first_tile + local_tile
             if output_tile < tile_count:
                 accumulator = self.l0c.next_write().reinterpret(layout=make_layout(self.l0c_shape), data_format="nz")
-                for kc_idx in range(k_tiles * TILE // self.kc):
+                if const_expr(self.prefetch_k0):
+                    if const_expr(self.resident_input):
+                        a_panel = tile_slice(resident_a, (self.row_capacity, self.kc), (0, 0))
+                    else:
+                        a_panel = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
+                        if const_expr(self.allow_tail):
+                            mem_copy(a_panel[0:valid, None], gated_wave[None, 0 * self.kc: (0 + 1) * self.kc],
+                                options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+                        else:
+                            mem_copy(a_panel, tile_slice(gated_wave, (self.row_capacity, self.kc), (0, 0)),
+                                options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+                    if const_expr(self.resident_weight):
+                        b_panel = tile_slice(self.b_l1, (self.tile_width, self.kc), (local_tile, 0))
+                    else:
+                        b_panel = self.first_b
+                    for ks_idx in range(self.kc // self.ks):
+                        l0a_slot = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
+                        l0a_slot_source_6 = tile_slice(a_panel, (self.row_capacity, self.ks), (0, ks_idx))
+                        l0a_slot = l0a_slot[tuple(map(slice, l0a_slot_source_6.shape))]
+                        mem_copy(l0a_slot, l0a_slot_source_6)
+                        l0b_slot = self.l0b.next_write()
+                        l0b_slot_source_15 = tile_slice(b_panel, (self.tile_width, self.ks), (0, ks_idx))
+                        l0b_slot = l0b_slot[tuple(map(slice, l0b_slot_source_15.shape))]
+                        mem_copy(l0b_slot, l0b_slot_source_15)
+                        matmul(accumulator, l0a_slot, l0b_slot, init=0 == 0 and ks_idx == 0)
+                for kc_idx in range(1 if const_expr(self.prefetch_k0) else 0, k_tiles * TILE // self.kc):
                     if const_expr(self.resident_input):
                         a_panel = tile_slice(resident_a, (self.row_capacity, self.kc), (0, kc_idx))
                     else:
@@ -708,6 +744,7 @@ class OutputProjectionStage:
                 else:
                     mem_copy(tile_slice(out_wave, (self.row_capacity, self.tile_width), (0, output_tile)), accumulator,
                         options=copy_options(l2_cache_ctl=self.store_l2_cache_ctl))
+
 
 
 class RecurrentStage(RecurrentKDAStage):
@@ -1578,7 +1615,8 @@ class TP8TPScheduleBackendOperations:
         if self.publish_rows == 256 and resident:
             kc = 128
         output = OutputProjectionStage(256, self.publish_rows, kc=kc, tiles_per_core=1, resident_weight=resident,
-            row_capacity=self.publish_rows, num_heads=self.num_heads, allow_tail=self.config.ragged_output)
+            row_capacity=self.publish_rows, num_heads=self.num_heads, allow_tail=self.config.ragged_output,
+            prefetch_k0=self.publish_rows == 64 and self.num_heads == 12 and kc == 256)
         output.prefetch_weight(wo)
         recurrent.load_gate_params(alog, bias)
         output_gate.load_gamma(gamma)
@@ -1606,6 +1644,9 @@ class TP8TPScheduleBackendOperations:
             if const_expr(self.config.ragged_output):
                 if after == total:
                     ready_after = ceil_div(after, jobs)
+            if const_expr(output.prefetch_k0):
+                if ready_after > ready_before:
+                    output.prefetch_first_weight(wo)
             publish_vector_grid_to_cube(3, 4, ack_flag=5)
             for chunk in range(ready_before, ready_after):
                 if const_expr(packed_gated is None):
@@ -1614,6 +1655,7 @@ class TP8TPScheduleBackendOperations:
                     output.project(out, packed_gated, wo, self.num_heads, chunk)
                     publication.publish(chunk)
             onchip_rewind(reset_sync_id=True)
+
 
 
 def publish_batch_group_vector_grid_to_cube(vector_flag: int, cube_flag: int):
@@ -1799,15 +1841,15 @@ class GridScheduleBackendOperations:
         output_gate_stage = OutputGateStage()
         if const_expr(self.block_num == 8):
             output_projection_stage = _TiledOutputProjectionStage(self.output_tile_width, chunk_rows, kc=384,
-                tiles_per_core=self.output_tiles_per_core, row_capacity=64, resident_input=True, resident_weight=False,
+                tiles_per_core=self.output_tiles_per_core, row_capacity=getattr(self,'output_row_capacity',64), resident_input=True, resident_weight=False,
                 tile_stride=1, l0c_depth=2)
         elif const_expr(self.block_num == 16 or self.block_num == 24):
             output_projection_stage = _TiledOutputProjectionStage(self.output_tile_width, chunk_rows, kc=384,
-                tiles_per_core=self.output_tiles_per_core, row_capacity=64, resident_input=False,
+                tiles_per_core=self.output_tiles_per_core, row_capacity=getattr(self,'output_row_capacity',64), resident_input=False,
                 resident_weight=False, tile_stride=self.block_num, l0c_depth=2)
         else:
             output_projection_stage = _TiledOutputProjectionStage(self.output_tile_width, chunk_rows, kc=384,
-                tiles_per_core=self.output_tiles_per_core, row_capacity=64, resident_input=False, resident_weight=True,
+                tiles_per_core=self.output_tiles_per_core, row_capacity=getattr(self,'output_row_capacity',64), resident_input=False, resident_weight=True,
                 tile_stride=1, l0c_depth=1)
         output_projection_stage.prefetch_weight(o_proj_weight_gm)
         recurrent_stage.load_gate_params(a_log_gm, dt_bias_gm)
@@ -2076,3 +2118,45 @@ def _s4_prefetch_backend(out,q,k,v,decay,gate,beta,gamma,wo,alog,bias,initial,u,
                     publication.publish(chunk)
             cube_sync_all()
     global_sync_all()
+
+
+class PartialWindowGateProjection(_DelayedGateProjection):
+    """Preserve K128 arithmetic while permitting a partial M128 row tile."""
+
+    @jit
+    def _accumulate_panel(self, accumulator, a_l1_slot, b_l1_slot, first_k, init):
+        for ks in range(PROJECTION_KC // PROJECTION_KS):
+            a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+            b = self.l0b.next_write()
+            mem_copy(a, tile_slice(a_l1_slot, (128, PROJECTION_KS), (0, ks))[0:self.row_count, None])
+            mem_copy(b, tile_slice(b_l1_slot, (TILE, PROJECTION_KS), (0, first_k + ks)))
+            matmul(accumulator, a, b, init=init and ks == 0)
+
+
+class PartialWindowHeadStreamOutput(_HeadStreamOutput):
+    """Accumulate complete two-head panels over the active rows of one M256 window."""
+
+    def __init__(self, rows):
+        OutputProjectionStage.__init__(self, 224, rows, kc=256,
+            tiles_per_core=1, resident_weight=False, row_capacity=256, num_heads=TP8_HEADS)
+        self.accumulator = self.l0c.next_write().reinterpret(
+            layout=make_layout((rows, 224)), data_format="nz")
+
+    @jit
+    def accumulate_panel(self, q, panel, chunk):
+        rows = self.row_count
+        a = self.a_l1.next_write().reinterpret(layout=make_layout((256, 256)), data_format="nz")
+        mem_copy(a[0:rows, None], _qk_data(q)[0:rows, panel * 256:(panel + 1) * 256],
+            options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+        b = self.b_l1.next_read()
+        for ks in range(4):
+            la = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+            lb = self.l0b.next_write()
+            mem_copy(la, tile_slice(a, (256, 64), (0, ks))[0:rows, None])
+            mem_copy(lb, tile_slice(b, (224, 64), (0, ks)))
+            matmul(self.accumulator, la, lb, init=panel == 0 and ks == 0)
+
+    @jit
+    def finish(self, out, chunk):
+        mem_copy(out[0:self.row_count, get_block_idx() * 224:(get_block_idx() + 1) * 224],
+            self.accumulator, options=copy_options(l2_cache_ctl=self.store_l2_cache_ctl))

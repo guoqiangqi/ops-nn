@@ -63,7 +63,7 @@ def candidate_native_evidence(candidate, report_path, qkv_format):
     operator = 'mega_recurrent_kda_mc2'
     inventory = native / 'operators' / operator / 'operator.json'
     variants = json.loads(inventory.read_text(encoding='utf-8'))['variants']
-    if not isinstance(variants, dict) or len(variants) != 9:
+    if not isinstance(variants, dict) or len(variants) != 12:
         raise RuntimeError(f'Incomplete MegaKDA MC2 Native inventory: {inventory}')
     report = json.loads(report_path.read_text(encoding='utf-8'))
     if report['events_dropped']:
@@ -805,8 +805,8 @@ def main(args):
                 assert [resource[k] for k in ('publication_rows','publication_count','chunks_per_publication','chunk_bytes')] == [256,1,4,114688]
                 with (args.output_dir / f'ccu_prelaunch_resources_rank_{rank}.json').open('x') as out:
                     json.dump(resource, out, indent=2)
-            elif mc2_ccu_layout == 'compact_b4_s8_single_base_inline_finish':
-                assert (MB, S) == (4, 8)
+            elif S == 4 and mc2_ccu_layout == f'compact_b{MB}_s4_inline_finish':
+                assert 1 <= MB <= 8
                 binding = candidate_module._BINDINGS[group_key]
                 query = binding.lib.mc2_column_resources
                 query.argtypes = [ctypes.c_void_p]
@@ -816,8 +816,26 @@ def main(args):
                 assert resource['peer_sources_prepared'] is True and resource['peer_sources_epoch']
                 assert resource['reader_barrier_inline'] is True
                 assert resource['last_data_reader_barrier_inline'] is False
-                assert [resource[k] for k in ('data_fanout','data_iterations','data_iteration_bytes')] == [112,1,458752]
-                assert [resource[k] for k in ('publication_rows','publication_count','chunks_per_publication','chunk_bytes')] == [64,4,1,114688]
+                assert [resource[k] for k in ('data_fanout','data_iterations','data_iteration_bytes')] == [14*MB,1,57344*MB]
+                assert [resource[k] for k in ('publication_rows','publication_count','chunks_per_publication','chunk_bytes')] == [128,(MB+3)//4,4,57344]
+                for k in ('loop','buffer','variable','address','event','mission'):
+                    assert resource['control_request'][k]+resource['data_request'][k] == resource['combined_concurrent_request'][k] <= resource['capacity'][k]
+                with (args.output_dir / f'ccu_compact_s4_resources_rank_{rank}.json').open('x') as out:
+                    json.dump(resource, out, indent=2)
+            elif mc2_ccu_layout in ('compact_b3_s8_single_base_inline_finish','compact_b4_s8_single_base_inline_finish','compact_b5_s8_two_pass_inline_finish'):
+                assert S == 8 and MB in (3,4,5)
+                fanout,iterations=(70,2) if MB==5 else (28*MB,1)
+                binding = candidate_module._BINDINGS[group_key]
+                query = binding.lib.mc2_column_resources
+                query.argtypes = [ctypes.c_void_p]
+                query.restype = ctypes.c_char_p
+                resource = json.loads(query(binding.plan))
+                assert resource['producer_ready_in_data'] is False
+                assert resource['peer_sources_prepared'] is True and resource['peer_sources_epoch']
+                assert resource['reader_barrier_inline'] is True
+                assert resource['last_data_reader_barrier_inline'] is False
+                assert [resource[k] for k in ('data_fanout','data_iterations','data_iteration_bytes')] == [fanout,iterations,fanout*4096]
+                assert [resource[k] for k in ('publication_rows','publication_count','chunks_per_publication','chunk_bytes')] == [64,MB,1,114688]
                 with (args.output_dir / f'ccu_compact_resources_rank_{rank}.json').open('x') as out:
                     json.dump(resource, out, indent=2)
             elif (MB, S) == (4, 8):
