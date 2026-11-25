@@ -41,7 +41,7 @@ constexpr int32_t kRadixPlanes = 4, kCompactPlanes = 2;
 constexpr int32_t kBatchMinK = 64, kBatchMaxRecords = 8192;
 constexpr int32_t kBatchRecordAlignment = 64;
 constexpr int32_t kOrderedBaseGroups = 2, kOrderedKStep = 128;
-constexpr int32_t kOrderedProbeGroups = 3;
+constexpr int32_t kBatchVectorMaskTiles = 16;
 constexpr uint32_t kBatchLogicalLimit = 1U << 27;
 constexpr uint32_t kBatchInvalidKey = 0x7FFFFFFFU;
 constexpr int32_t kRadixRecordBytes = kRadixPlanes * kWordBytes;

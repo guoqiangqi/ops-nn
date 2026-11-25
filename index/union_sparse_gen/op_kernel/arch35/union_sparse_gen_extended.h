@@ -199,54 +199,47 @@ __simt_callee__ __aicore__ inline int32_t ExtendedPrefix(int32_t value, __ubuf__
     return s->prefix[warp] + inclusive - value;
 }
 
-// Check complete common prefixes in dispersed groups. A final differing tail
+// Check the complete common prefix of the first assigned group. A differing tail
 // or one extra entry is allowed; neither is removed from the actual merge.
 // Selection affects performance only: both backends compute the complete union.
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void SampleOrderedOverlap(
     __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __ubuf__ UnionSparseGenA5GroupState* s, int64_t work, int64_t groups, int64_t batch,
-    int64_t totalQ, int64_t topK, int64_t capacity, int64_t width, int64_t y, int64_t fixedKvSeqlen, int64_t qSlotSize,
-    int64_t workCount)
+    int64_t totalQ, int64_t topK, int64_t capacity, int64_t width, int64_t y, int64_t fixedKvSeqlen, int64_t qSlotSize)
 {
-    for (int32_t probe = 0; probe < Plan::kOrderedProbeGroups; ++probe) {
-        const int64_t offset = probe * (workCount - 1) / (Plan::kOrderedProbeGroups - 1);
-        LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work + offset, groups, batch, totalQ, topK, capacity,
-                          width, y, fixedKvSeqlen, qSlotSize, false);
-        if (threadIdx.x == 0) {
-            int32_t minimum = s->counts[0], maximum = minimum;
-            for (int32_t row = 1; row < s->rows; ++row) {
-                minimum = s->counts[row] < minimum ? s->counts[row] : minimum;
-                maximum = s->counts[row] > maximum ? s->counts[row] : maximum;
-            }
-            s->prefix[0] = 0;
-            s->prefix[1] = minimum - (minimum == maximum ? 1 : 0);
-            s->rank = s->rows > 1 && minimum >= 2 && maximum - minimum <= 1;
+    LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
+                      fixedKvSeqlen, qSlotSize, false);
+    if (threadIdx.x == 0) {
+        int32_t minimum = s->counts[0], maximum = minimum;
+        for (int32_t row = 1; row < s->rows; ++row) {
+            minimum = s->counts[row] < minimum ? s->counts[row] : minimum;
+            maximum = s->counts[row] > maximum ? s->counts[row] : maximum;
         }
-        asc_syncthreads();
-        if (s->rank == 0) {
-            return;
-        }
-        bool different = false;
-        for (int32_t column = threadIdx.x; column < s->prefix[1]; column += kThreadNum) {
-            const int64_t base = (s->head * totalQ + s->qStart) * topK + column;
-            const int32_t first = input[base];
-            for (int32_t row = 1; row < s->rows; ++row) {
-                different = different || input[base + row * topK] != first;
-            }
-        }
-        const uint32_t mismatches = asc_ballot(different);
-        if ((threadIdx.x & Plan::kWarpLaneMask) == 0 && mismatches != 0) {
-            asc_atomic_or(s->prefix, 1);
-        }
-        asc_syncthreads();
-        if (threadIdx.x == 0) {
-            s->rank = s->prefix[0] == 0;
-        }
-        asc_syncthreads();
-        if (s->rank == 0) {
-            return;
+        s->prefix[0] = 0;
+        s->prefix[1] = minimum - (minimum == maximum ? 1 : 0);
+        s->rank = s->rows > 1 && minimum >= 2 && maximum - minimum <= 1;
+    }
+    asc_syncthreads();
+    if (s->rank == 0) {
+        return;
+    }
+    bool different = false;
+    for (int32_t column = threadIdx.x; column < s->prefix[1]; column += kThreadNum) {
+        const int64_t base = (s->head * totalQ + s->qStart) * topK + column;
+        const int32_t first = input[base];
+        for (int32_t row = 1; row < s->rows; ++row) {
+            different = different || input[base + row * topK] != first;
         }
     }
+    const uint32_t mismatches = asc_ballot(different);
+    if ((threadIdx.x & Plan::kWarpLaneMask) == 0 && mismatches != 0) {
+        asc_atomic_or(s->prefix, 1);
+    }
+    asc_syncthreads();
+    if (threadIdx.x == 0) {
+        s->rank = s->prefix[0] == 0;
+    }
+    asc_syncthreads();
 }
 
 template <typename OffsetT, bool Causal, bool Batch = false>

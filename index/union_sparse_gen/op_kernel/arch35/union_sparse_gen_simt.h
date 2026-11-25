@@ -320,7 +320,7 @@ public:
             // A reserved table identifies an original cooperative plan. Keep its
             // parallel writer for underfilled launches with large mask rows.
             if (tiling_->isInputIdxSorted && tiling_->residualBlockMode == 0 && plan_->tableBlockCapacity == 0 &&
-                OrderedWorkCanWin(count) && PreferOrderedOverlap(start, count)) {
+                OrderedWorkCanWin(count) && PreferOrderedOverlap(start)) {
                 LaunchWarpMergeWidth<Plan::kMinGroupWidth>(start, count);
                 PipeBarrier<PIPE_ALL>();
                 return;
@@ -353,14 +353,14 @@ private:
         return count >= Plan::kOrderedBaseGroups + work + writer;
     }
 
-    __aicore__ inline bool PreferOrderedOverlap(int64_t start, int64_t count)
+    __aicore__ inline bool PreferOrderedOverlap(int64_t start)
     {
         auto stateTensor = extendedStateBuffer_.Get<int64_t>();
         auto* state = reinterpret_cast<__ubuf__ UnionSparseGenA5GroupState*>(stateTensor.GetPhyAddr());
         asc_vf_call<SampleOrderedOverlap>(dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_,
                                           seqUsedKv_, state, start, tiling_->numGroups, tiling_->batchSize,
                                           tiling_->totalQ, tiling_->topK, tiling_->unionCapacity, tiling_->unionSize,
-                                          tiling_->blockY, tiling_->fixedKvSeqlen, tiling_->qSlotSize, count);
+                                          tiling_->blockY, tiling_->fixedKvSeqlen, tiling_->qSlotSize);
         PipeBarrier<PIPE_ALL>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -465,7 +465,8 @@ private:
                     const uint32_t rank = CompactBatchMembership(keys, sortedKeys, bits, sortedBits, sortCount);
                     PipeBarrier<PIPE_ALL>();
                     if constexpr (sizeof(OffsetT) == sizeof(int32_t)) {
-                        if (rank <= tiling_->unionCapacity) {
+                        if (rank <= tiling_->unionCapacity &&
+                            int64_t(rank) * tiling_->blockY <= plan_->radixCapacity * Plan::kBatchVectorMaskTiles) {
                             WriteVectorBatch<Causal>(bits, sortedBits, keys, work, rank);
                             completedRank = int32_t(rank);
                             PipeBarrier<PIPE_ALL>();
