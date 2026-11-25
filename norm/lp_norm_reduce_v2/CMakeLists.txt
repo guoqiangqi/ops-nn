@@ -9,8 +9,9 @@
 # See the License for the specific language governing permissions and limitations under the License.
 # ----------------------------------------------------------------------------------------------------------
 
-set(SUPPORT_COMPUTE_UNIT "ascend950")
-set(SUPPORT_TILING_DIR "arch35")
+set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350" "ascend960dt" "ascend960pr")
+# 每种芯片对应的 tiling 目录（350/960DT/960PR 与 950 同属 DAV_3510 家族，复用 arch35）
+set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35" "arch35")
 
 add_modules_sources(
     HOSTNAME ${OPHOST_NAME}
@@ -53,5 +54,5 @@ endif()
 
 add_kernel_sources(
     KERNEL_SRC lp_norm_reduce_v2.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend950 ascend350 ascend960dt ascend960pr
 )

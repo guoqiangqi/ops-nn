@@ -15,7 +15,7 @@
  *
  * 与 LpNormReduce（V1）的核心差异：属性 p 为 **Float**（默认 2.0，IEEE 754，
  * 支持 ±inf 与任意有限浮点，勿回退 V1 的 Int 哨兵口径）。
- * 单架构交付：仅注册 ascend950（950PR / 950DT 同 DAV_3510），不注册 910b。
+ * 多 soc 交付：ascend950/350/960DT/960PR（同 DAV_3510/arch35，复用同一 AICore 配置），不注册 910b。
  */
 
 #include "register/op_def_registry.h"
@@ -43,7 +43,7 @@ public:
         this->Attr("keepdim").AttrType(OPTIONAL).Bool(false);                         // 是否保留被归约维度
         this->Attr("epsilon").AttrType(OPTIONAL).Float(static_cast<float>(1e-12));    // 预留参数，不参与计算
 
-        // 仅注册 ascend950 AICore 配置（单架构交付，DESIGN §1.1）
+        // ascend950/350/960DT/960PR 同属 DAV_3510（arch35），复用同一 AICore 配置
         OpAICoreConfig aicoreConfig950;
         aicoreConfig950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -53,6 +53,9 @@ public:
             .PrecisionReduceFlag(false)
             .ExtendCfgInfo("opFile.value", "lp_norm_reduce_v2"); // kernel 文件绑定：op_kernel/lp_norm_reduce_v2.cpp
         this->AICore().AddConfig("ascend950", aicoreConfig950);
+        this->AICore().AddConfig("ascend350", aicoreConfig950);
+        this->AICore().AddConfig("ascend960dt", aicoreConfig950);
+        this->AICore().AddConfig("ascend960pr", aicoreConfig950);
     }
 };
 OP_ADD(LpNormReduceV2); // 添加算子信息库

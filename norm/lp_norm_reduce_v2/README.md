@@ -63,7 +63,7 @@
 ## 构建与测试
 
 ```bash
-# 编译算子（本算子仅注册ascend950，需指定soc）
+# 编译算子（支持 ascend950/ascend350/ascend960dt/ascend960pr，需指定 soc）
 bash build.sh --ops=lp_norm_reduce_v2 --soc=ascend950
 
 # 运行UT（op_host infershape/tiling + op_graph inferdtype，编译后自动执行）
