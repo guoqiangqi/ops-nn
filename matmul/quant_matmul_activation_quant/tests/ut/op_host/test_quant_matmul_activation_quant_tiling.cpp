@@ -390,14 +390,9 @@ TEST(QuantMatmulActivationQuantTilingData, Dav9201SigmoidChecksFinalTileDimensio
         ge::graphStatus expected;
     };
     const TileCase cases[] = {
-        {128, 256, 1, ge::GRAPH_SUCCESS},
-        {128, 64, 1, ge::GRAPH_SUCCESS},
-        {129, 256, 1, ge::GRAPH_FAILED},
-        {128, 320, 1, ge::GRAPH_FAILED},
-        {128, 96, 1, ge::GRAPH_FAILED},
-        {128, 64, 2, ge::GRAPH_FAILED},
-        {0, 64, 1, ge::GRAPH_FAILED},
-        {128, 0, 1, ge::GRAPH_FAILED},
+        {128, 256, 1, ge::GRAPH_SUCCESS}, {128, 64, 1, ge::GRAPH_SUCCESS}, {129, 256, 1, ge::GRAPH_FAILED},
+        {128, 320, 1, ge::GRAPH_FAILED},  {128, 96, 1, ge::GRAPH_FAILED},  {128, 64, 2, ge::GRAPH_FAILED},
+        {0, 64, 1, ge::GRAPH_FAILED},     {128, 0, 1, ge::GRAPH_FAILED},
     };
     for (const auto& test : cases) {
         tiling.tilingData_.baseM = test.baseM;

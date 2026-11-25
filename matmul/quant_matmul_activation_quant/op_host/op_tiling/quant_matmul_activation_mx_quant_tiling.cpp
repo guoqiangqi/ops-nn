@@ -172,14 +172,13 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
         const uint64_t baseM = tilingData_.baseM;
         const uint64_t paddedBaseN = ops::CeilAlign(static_cast<uint64_t>(tilingData_.baseN), baseNAlign);
         // The sigmoid epilogue lays out its UB buffers for at most 128 rows by 256 padded columns.
-        OP_TILING_CHECK(
-            baseM == 0UL || baseM > QMMAQ::ARCH92_MAX_TILE_ROWS || paddedBaseN == 0UL ||
-                paddedBaseN > QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS,
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                inputParams_.opName, "baseM and padded baseN",
-                (std::to_string(baseM) + ", " + std::to_string(paddedBaseN)).c_str(),
-                "The tile exceeds the fixed SigmoidMul UB layout or has an empty dimension."),
-            return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(baseM == 0UL || baseM > QMMAQ::ARCH92_MAX_TILE_ROWS || paddedBaseN == 0UL ||
+                            paddedBaseN > QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS,
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "baseM and padded baseN",
+                            (std::to_string(baseM) + ", " + std::to_string(paddedBaseN)).c_str(),
+                            "The tile exceeds the fixed SigmoidMul UB layout or has an empty dimension."),
+                        return ge::GRAPH_FAILED);
     }
 
     if (!isSwiglu && tilingData_.nTailTile != 0U) {

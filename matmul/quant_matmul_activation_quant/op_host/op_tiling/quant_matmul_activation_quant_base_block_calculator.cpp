@@ -31,8 +31,9 @@ QuantBaseBlockCalculator::QuantBaseBlockCalculator(const QuantBatchMatmulInfo& i
 
 uint64_t QuantBaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
-    const uint64_t matmulAlign =
-        this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
+    const uint64_t matmulAlign = this->inputParams_.transB ?
+                                     MX_BASEN_ALIGN :
+                                     GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
     return std::max(matmulAlign, minBaseNAlign_);
 }
 
