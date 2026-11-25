@@ -304,12 +304,12 @@ static ge::graphStatus GetShapeAndDataType(gert::TilingContext* context, int64_t
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
 
     OP_CHECK_IF(CheckShapeC1(context, varShape) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "CheckShapeC1 failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckScalarsC3(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckScalarsC3 failed"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckDataTypeC2(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckDataTypeC2 failed"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckFormat(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckFormat failed"),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "CheckShapeC1 failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckScalarsC3(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "CheckScalarsC3 failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckDataTypeC2(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "CheckDataTypeC2 failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckFormat(context) != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "CheckFormat failed"),
                 return ge::GRAPH_FAILED);
 
     totalNum = varShape->GetStorageShape().GetShapeSize();
@@ -347,7 +347,8 @@ static ge::graphStatus InitTilingData(gert::TilingContext* context, int64_t tota
     tiling = context->GetTilingData<InplaceApplyAdadeltaTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK,
-                OP_LOGE(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "set tiling data error"),
+                return ge::GRAPH_FAILED);
     tiling->totalNum = totalNum;
     return ge::GRAPH_SUCCESS;
 }
@@ -358,19 +359,20 @@ static ge::graphStatus InplaceApplyAdadeltaTilingFunc(gert::TilingContext* conte
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalNum = 0;
     ge::DataType dataType = ge::DT_FLOAT;
     OP_CHECK_IF(GetShapeAndDataType(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "GetShapeAndDataType error"), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "SetWorkspace error"),
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetShapeAndDataType error"),
                 return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "SetWorkspace error"), return ge::GRAPH_FAILED);
 
     InplaceApplyAdadeltaTilingData* tiling = nullptr;
     OP_CHECK_IF(InitTilingData(context, totalNum, tiling) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "InitTilingData error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "InitTilingData error"), return ge::GRAPH_FAILED);
 
     if (totalNum == 0) {
         return HandleEmptyTensor(context, tiling);
@@ -382,7 +384,6 @@ static ge::graphStatus InplaceApplyAdadeltaTilingFunc(gert::TilingContext* conte
     int64_t usedCoreNum = ComputeSplit(tiling, dataType, ubSize, coreNum, ubBlockSize, bufferMode);
     OP_CHECK_IF(tiling->ubFactor <= 0, OP_LOGE(context->GetNodeName(), "ubFactor must be > 0"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(usedCoreNum <= 0, OP_LOGE(context->GetNodeName(), "usedCoreNum must be > 0"), return ge::GRAPH_FAILED);
 
     // Optional use_locking attr (informational only; kernel does not enforce locking)
     tiling->useLocking = ParseUseLocking(context);

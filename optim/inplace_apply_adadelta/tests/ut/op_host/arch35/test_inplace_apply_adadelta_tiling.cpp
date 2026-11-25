@@ -74,10 +74,45 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
 using namespace ge;
+
+static void ResetErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    // INTERNAL_MODE records against a work stream; the default id 0 is invalid,
+    // so bind a stable non-zero id before observing the tiling call.
+    auto context = error_message::GetErrMgrContext();
+    context.work_stream_id = 1U;
+    error_message::SetErrMgrContext(context);
+    (void)error_message::GetErrMgrRawErrorMessages();
+}
+
+using ErrMsgs = std::vector<error_message::ErrMsgRawItem>;
+
+static bool HasEZCode(const ErrMsgs& errors, const std::string& code)
+{
+    for (const auto& e : errors) {
+        if (e.error_id != nullptr && code == e.error_id.get()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static size_t CountEZCode(const ErrMsgs& errors, const std::string& code)
+{
+    size_t count = 0;
+    for (const auto& e : errors) {
+        if (e.error_id != nullptr && code == e.error_id.get()) {
+            ++count;
+        }
+    }
+    return count;
+}
 
 class TestInplaceApplyAdadeltaTiling : public testing::Test {
 protected:
@@ -547,4 +582,65 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_grad_origin_format
         /*useLocking=*/false, /*normalizeVarRankZeroStorage=*/false, /*inputDtypes=*/nullptr, &originFormats,
         &storageFormats);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+// =====================================================================
+// First-report regression: the inner constraint helpers report exactly one
+// formal code; the outer GetShapeAndDataType wrapper only logs (no second
+// EZ9999).
+// =====================================================================
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c1_reports_single_ez0010)
+{
+    ResetErrMgr();
+    auto result = DoInplaceApplyAdadeltaTilingCase(
+        /*var=*/{2048}, /*accum=*/{1024}, /*accum_update=*/{2048},
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(HasEZCode(errors, "EZ0010"));
+    EXPECT_EQ(CountEZCode(errors, "EZ0010"), 1U);
+    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c3_reports_single_ez0011)
+{
+    ResetErrMgr();
+    auto result = DoInplaceApplyAdadeltaTilingCase(
+        /*var=*/{2048}, /*accum=*/{2048}, /*accum_update=*/{2048},
+        /*lr=*/{2}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{2048}, ge::DT_FLOAT, ge::FORMAT_ND, /*useLocking=*/false);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(HasEZCode(errors, "EZ0011"));
+    EXPECT_EQ(CountEZCode(errors, "EZ0011"), 1U);
+    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_reports_single_ez0021)
+{
+    ResetErrMgr();
+    auto result = DoInplaceApplyAdadeltaDtypeMismatchCase(1);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(HasEZCode(errors, "EZ0021"));
+    EXPECT_EQ(CountEZCode(errors, "EZ0021"), 1U);
+    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
+}
+
+TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_format_reports_single_ez0035)
+{
+    ResetErrMgr();
+    std::array<ge::Format, 7> originFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                               ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_NCHW};
+    std::array<ge::Format, 7> storageFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    auto result = DoInplaceApplyAdadeltaTilingCase(
+        /*var=*/{1, 1, 1, 4}, /*accum=*/{1, 1, 1, 4}, /*accum_update=*/{1, 1, 1, 4},
+        /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{1, 1, 1, 4}, ge::DT_FLOAT, ge::FORMAT_ND,
+        /*useLocking=*/false, /*normalizeVarRankZeroStorage=*/false, /*inputDtypes=*/nullptr, &originFormats,
+        &storageFormats);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_TRUE(HasEZCode(errors, "EZ0035"));
+    EXPECT_EQ(CountEZCode(errors, "EZ0035"), 1U);
+    EXPECT_FALSE(HasEZCode(errors, "EZ9999"));
 }

@@ -122,7 +122,7 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputShape()
     auto yGradShape = yGradShapePtr->GetStorageShape();
     int64_t yGradDimNum = yGradShape.GetDimNum();
     OP_CHECK_IF((yGradDimNum != DIM_NUM),
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "y_grad", std::to_string(yGradDimNum).c_str(),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "yGrad", std::to_string(yGradDimNum).c_str(),
                                              std::to_string(DIM_NUM).c_str()),
                 return ge::GRAPH_FAILED);
     batch = yGradShape.GetDim(DIM_0);
@@ -131,8 +131,8 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputShape()
     headDim = yGradShape.GetDim(DIM_3);
     OP_CHECK_IF((batch <= 0 || channel <= 0 || seqLength <= 0 || headDim <= 0),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "y_grad", Ops::Base::ToString(yGradShape).c_str(),
-                    "all dimensions of y_grad must be greater than 0"),
+                    context->GetNodeName(), "yGrad", Ops::Base::ToString(yGradShape).c_str(),
+                    "all dimensions of yGrad must be greater than 0"),
                 return ge::GRAPH_FAILED);
 
     auto PlatformInfo = context->GetPlatformInfo();
@@ -144,8 +144,8 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputShape()
 
     OP_CHECK_IF((headDim > lastDimLimit),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context->GetNodeName(), "y_grad", std::to_string(headDim).c_str(),
-                    (std::string("last dimension of y_grad must be less than or equal to ") +
+                    context->GetNodeName(), "yGrad", std::to_string(headDim).c_str(),
+                    (std::string("last dimension of yGrad must be less than or equal to ") +
                      std::to_string(lastDimLimit))
                         .c_str()),
                 return ge::GRAPH_FAILED);
@@ -156,9 +156,9 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputShape()
     auto yShape = yShapePtr->GetStorageShape();
     OP_CHECK_IF((yShape != yGradShape),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "y, y_grad",
+                    context->GetNodeName(), "y, yGrad",
                     (Ops::Base::ToString(yShape) + ", " + Ops::Base::ToString(yGradShape)).c_str(),
-                    "shape of y must be the same as shape of y_grad"),
+                    "shape of y must be the same as shape of yGrad"),
                 return ge::GRAPH_FAILED);
 
     // check mask
@@ -179,9 +179,9 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputShape()
     OP_CHECK_IF(
         (seqLength != maskSeqLength || headDim != maskHeadDim),
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context->GetNodeName(), "mask, y_grad",
+            context->GetNodeName(), "mask, yGrad",
             (Ops::Base::ToString(maskShape) + ", " + Ops::Base::ToString(yGradShape)).c_str(),
-            "the last two dims of mask must be equal to the last two dims of y_grad"),
+            "the last two dims of mask must be equal to the last two dims of yGrad"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF((maskBatch <= 0 || maskChannel <= 0),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "mask",
@@ -190,9 +190,9 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputShape()
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(((batch != maskBatch && maskBatch != 1) || (channel != maskChannel && maskChannel != 1)),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "mask, y_grad",
+                    context->GetNodeName(), "mask, yGrad",
                     (Ops::Base::ToString(maskShape) + ", " + Ops::Base::ToString(yGradShape)).c_str(),
-                    "mask shape must be broadcastable to y_grad shape"),
+                    "mask shape must be broadcastable to yGrad shape"),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -204,7 +204,7 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputDtype()
     OP_CHECK_NULL_WITH_CONTEXT(context, inputYGrad);
     auto yGradDtype = inputYGrad->GetDataType();
     OP_CHECK_IF((yGradDtype != ge::DT_FLOAT16 && yGradDtype != ge::DT_FLOAT && yGradDtype != ge::DT_BF16),
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y_grad", Ops::Base::ToString(yGradDtype).c_str(),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "yGrad", Ops::Base::ToString(yGradDtype).c_str(),
                                           "FLOAT16, FLOAT, BF16"),
                 return ge::GRAPH_FAILED);
 
@@ -221,9 +221,9 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::CheckInputDtype()
     auto yDtype = inputY->GetDataType();
     OP_CHECK_IF((yDtype != yGradDtype),
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context->GetNodeName(), "y, y_grad",
+                    context->GetNodeName(), "y, yGrad",
                     (Ops::Base::ToString(yDtype) + ", " + Ops::Base::ToString(yGradDtype)).c_str(),
-                    "dtype of y must be the same as dtype of y_grad"),
+                    "dtype of y must be the same as dtype of yGrad"),
                 return ge::GRAPH_FAILED);
 
     auto inputMask = context->GetInputDesc(INPUT_MASK_IDX);
@@ -384,7 +384,8 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::DoTiling()
     OP_CHECK_IF((CheckInputDtype() != ge::GRAPH_SUCCESS), OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "InputDtype is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((CheckCoreInfo() != ge::GRAPH_SUCCESS),
-                OP_LOGE(context->GetNodeName(), "CoreNum or ubSize is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "CoreNum or ubSize is invalid."),
+                return ge::GRAPH_FAILED);
 
     CalcTilingParams();
 

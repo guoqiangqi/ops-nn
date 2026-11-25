@@ -82,6 +82,26 @@ constexpr int64_t TILE_A_SMALL_R_ROWS = 64;
 constexpr int64_t TILE_A_SMALL_R_STAT_SLOTS = 12;
 constexpr uint64_t DMA_STRIDE_LIMIT_BYTES = 1ULL << 40;
 
+static std::string Int128ToString(__int128 value)
+{
+    if (value == 0) {
+        return "0";
+    }
+    const bool negative = value < 0;
+    unsigned __int128 magnitude = negative ? static_cast<unsigned __int128>(-(value + 1)) + 1U
+                                           : static_cast<unsigned __int128>(value);
+    std::string digits;
+    while (magnitude != 0) {
+        digits.push_back(static_cast<char>('0' + static_cast<int>(magnitude % 10)));
+        magnitude /= 10;
+    }
+    if (negative) {
+        digits.push_back('-');
+    }
+    std::reverse(digits.begin(), digits.end());
+    return digits;
+}
+
 namespace mvn_v2_host {
 
 inline int64_t ElemBytes(ge::DataType dt) { return (dt == ge::DT_FLOAT) ? 4 : 2; }
@@ -625,7 +645,11 @@ static ge::graphStatus ReadXShape(gert::TilingContext* ctx, int64_t shape[MAX_IN
                         (std::string("dim[") + std::to_string(d) + "] of x must be non-negative").c_str()),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(dim > 0 && numel > std::numeric_limits<int64_t>::max() / dim,
-                    OP_LOGE(ctx->GetNodeName(), "MVNV2: input shape product overflows INT64 at dim[%d]=%ld.", d, dim),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        ctx->GetNodeName(), "x", Ops::Base::ToString(s).c_str(),
+                        (std::string("product of dims must be representable by INT64 (overflow at dim ") +
+                         std::to_string(d) + ")")
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         numel *= dim;
         shape[d] = dim;
@@ -803,9 +827,12 @@ ge::graphStatus MVNV2Tiling::Run()
     const int32_t lastAIdx = mvn_v2_host::LastAIdx(fuse.axisNum);
     const __int128 rowStrideBytes = static_cast<__int128>(fuse.axisShape[lastAIdx]) * mvn_v2_host::ElemBytes(dtype);
     OP_CHECK_IF(rowStrideBytes >= static_cast<__int128>(DMA_STRIDE_LIMIT_BYTES),
-                OP_LOGE(context->GetNodeName(),
-                        "MVNV2: DMA row stride for axis size %ld and element size %ld must be less than 2^40 bytes.",
-                        fuse.axisShape[lastAIdx], mvn_v2_host::ElemBytes(dtype)),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context->GetNodeName(), "x", Int128ToString(rowStrideBytes).c_str(),
+                    (std::string("DMA row stride must be less than 2^40 bytes (axis index ") +
+                     std::to_string(lastAIdx) + ", axis size " + std::to_string(fuse.axisShape[lastAIdx]) +
+                     ", element bytes " + std::to_string(mvn_v2_host::ElemBytes(dtype)) + ")")
+                        .c_str()),
                 return ge::GRAPH_FAILED);
 
     mvn_v2_host::UbSplitResult sp;
@@ -878,8 +905,9 @@ ge::graphStatus MVNV2Tiling::Run()
         tilingRet = mvn_v2_host::ComputeBranch0Tiling(in, *td);
     }
     if (tilingRet != 0) {
-        OP_LOGE(context->GetNodeName(), "MVNV2: ComputeBranchTiling failed (isTailR=%d useGroup=%d ret=%d)",
-                fuse.isTailR, useGroup, tilingRet);
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "MVNV2: ComputeBranchTiling failed (isTailR=%d useGroup=%d ret=%d)", fuse.isTailR,
+                               useGroup, tilingRet);
         return ge::GRAPH_FAILED;
     }
 
@@ -930,8 +958,9 @@ ge::graphStatus MVNV2Tiling::Run()
     OP_CHECK_IF(
         !mvn_v2_host::FitsUbBudget(td->preReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize,
                                    static_cast<int64_t>(ubSize)),
-        OP_LOGE(context->GetNodeName(), "MVNV2: UB plan exceeds capacity, pre=%ld, tmp=%ld, cache=%ld, ubSize=%lu.",
-                td->preReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize, ubSize),
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                               "MVNV2: UB plan exceeds capacity, pre=%ld, tmp=%ld, cache=%ld, ubSize=%lu.",
+                               td->preReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize, ubSize),
         return ge::GRAPH_FAILED);
 
     context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));

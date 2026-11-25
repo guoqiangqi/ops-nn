@@ -557,6 +557,9 @@ private:
     ge::graphStatus ValidateChain()
     {
         const char* node = ctx_->GetNodeName();
+        static const char* const inputNames[] = {"input_gates", "hidden_gates", "hx", "input_bias",
+                                                 "hidden_bias"};
+        static const char* const outputNames[] = {"hy", "storage"};
 
         // 0) 空指针：必选输入 desc 非空；可选 bias 空指针 = 缺省，合法
         const auto* gatesDesc = ctx_->GetInputDesc(thnn_fused_gru_cell::INPUT_GATES_IDX);
@@ -570,14 +573,17 @@ private:
         const ge::DataType dtype = gatesDesc->GetDataType();
         dtype_ = dtype; // 缓存派发锚点 dtype（paddedHidden 行对齐填充口径）
         if (thnn_fused_gru_cell::SUPPORTED_DTYPES.find(dtype) == thnn_fused_gru_cell::SUPPORTED_DTYPES.end()) {
-            OP_LOGE(node, "dtype_not_supported: input_gates dtype(%d) not in {bfloat16, float16, float}",
-                    static_cast<int>(dtype));
+            OP_LOGE_FOR_INVALID_DTYPE(node, "input_gates", Ops::Base::ToString(dtype).c_str(),
+                                      "FLOAT, FLOAT16, BF16");
             return ge::GRAPH_FAILED;
         }
-        for (const auto* desc : {hgDesc, hxDesc}) {
+        for (size_t idx : {thnn_fused_gru_cell::HIDDEN_GATES_IDX, thnn_fused_gru_cell::HX_IDX}) {
+            const auto* desc = ctx_->GetInputDesc(idx);
             if (desc->GetDataType() != dtype) {
-                OP_LOGE(node, "dtype_not_supported: in-place input dtype(%d) != input_gates dtype(%d)",
-                        static_cast<int>(desc->GetDataType()), static_cast<int>(dtype));
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    node, (std::string("input_gates, ") + inputNames[idx]).c_str(),
+                    (Ops::Base::ToString(dtype) + ", " + Ops::Base::ToString(desc->GetDataType())).c_str(),
+                    "all in-place inputs must have the same dtype as input_gates");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -589,19 +595,22 @@ private:
             const auto* desc = ctx_->GetOptionalInputDesc(idx);
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
             if (desc->GetDataType() != dtype) {
-                OP_LOGE(node, "dtype_not_supported: bias input(%lu) dtype(%d) != input_gates dtype(%d)",
-                        static_cast<unsigned long>(idx), static_cast<int>(desc->GetDataType()),
-                        static_cast<int>(dtype));
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    node, (std::string("input_gates, ") + inputNames[idx]).c_str(),
+                    (Ops::Base::ToString(dtype) + ", " + Ops::Base::ToString(desc->GetDataType())).c_str(),
+                    "bias inputs must have the same dtype as input_gates when present");
                 return ge::GRAPH_FAILED;
             }
         }
 
         // 2) format：全部输入 + 输出 storage format ∈ {ND}
-        for (const auto* desc : {gatesDesc, hgDesc, hxDesc}) {
+        for (size_t idx : {thnn_fused_gru_cell::INPUT_GATES_IDX, thnn_fused_gru_cell::HIDDEN_GATES_IDX,
+                           thnn_fused_gru_cell::HX_IDX}) {
+            const auto* desc = ctx_->GetInputDesc(idx);
             if (thnn_fused_gru_cell::SUPPORTED_FORMATS.find(desc->GetStorageFormat()) ==
                 thnn_fused_gru_cell::SUPPORTED_FORMATS.end()) {
-                OP_LOGE(node, "format_not_supported: input storage format(%d) != FORMAT_ND",
-                        static_cast<int>(desc->GetStorageFormat()));
+                OP_LOGE_FOR_INVALID_FORMAT(node, inputNames[idx],
+                                           Ops::Base::ToString(desc->GetStorageFormat()).c_str(), "ND");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -613,8 +622,8 @@ private:
             const auto* desc = ctx_->GetOptionalInputDesc(idx);
             if (thnn_fused_gru_cell::SUPPORTED_FORMATS.find(desc->GetStorageFormat()) ==
                 thnn_fused_gru_cell::SUPPORTED_FORMATS.end()) {
-                OP_LOGE(node, "format_not_supported: bias input(%lu) storage format(%d) != FORMAT_ND",
-                        static_cast<unsigned long>(idx), static_cast<int>(desc->GetStorageFormat()));
+                OP_LOGE_FOR_INVALID_FORMAT(node, inputNames[idx],
+                                           Ops::Base::ToString(desc->GetStorageFormat()).c_str(), "ND");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -623,8 +632,8 @@ private:
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
             if (thnn_fused_gru_cell::SUPPORTED_FORMATS.find(desc->GetStorageFormat()) ==
                 thnn_fused_gru_cell::SUPPORTED_FORMATS.end()) {
-                OP_LOGE(node, "format_not_supported: output(%lu) storage format(%d) != FORMAT_ND",
-                        static_cast<unsigned long>(i), static_cast<int>(desc->GetStorageFormat()));
+                OP_LOGE_FOR_INVALID_FORMAT(node, outputNames[i],
+                                           Ops::Base::ToString(desc->GetStorageFormat()).c_str(), "ND");
                 return ge::GRAPH_FAILED;
             }
         }
