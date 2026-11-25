@@ -587,8 +587,8 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, yDtypeHifloat8Fail)
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
 
     auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
-                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_HIFLOAT8, {2, 64, 18, 18, 18},
-                                       FORMAT_NCDHW);
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_HIFLOAT8,
+                                       {2, 64, 18, 18, 18}, FORMAT_NCDHW);
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DTransposeToV2FusionPass pass({AscendString("Conv3DTranspose")});

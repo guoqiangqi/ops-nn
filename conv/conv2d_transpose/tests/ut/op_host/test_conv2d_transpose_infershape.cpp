@@ -289,10 +289,9 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderFilterFormatFail)
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     gert::StorageShape filter_shape = {{32, 64, 3, 3}, {32, 64, 3, 3}};
-    EXPECT_EQ(
-        RunConv2DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_ND, {1, 1, 1, 1},
-                                                {0, 0, 0, 0}, {1, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}),
-        ge::GRAPH_FAILED);
+    EXPECT_EQ(RunConv2DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_ND, {1, 1, 1, 1},
+                                                      {0, 0, 0, 0}, {1, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}),
+              ge::GRAPH_FAILED);
     auto errMsg = error_message::GetErrMgrErrorMessage();
     ASSERT_NE(errMsg, nullptr);
     const std::string message = errMsg.get();
@@ -327,16 +326,14 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderAttrListSizeFail)
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     gert::StorageShape filter_shape = {{32, 64, 3, 3}, {32, 64, 3, 3}};
-    EXPECT_EQ(
-        RunConv2DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCHW, {1, 1, 1},
-                                                {0, 0, 0, 0}, {1, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}),
-        ge::GRAPH_FAILED);
+    EXPECT_EQ(RunConv2DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCHW, {1, 1, 1},
+                                                      {0, 0, 0, 0}, {1, 1, 1, 1}, {0, 0, 0, 0}, {0, 0, 0, 0}),
+              ge::GRAPH_FAILED);
     auto errMsg = error_message::GetErrMgrErrorMessage();
     ASSERT_NE(errMsg, nullptr);
     const std::string message = errMsg.get();
     EXPECT_NE(message.find("EZ0026"), std::string::npos) << message;
-    EXPECT_NE(message.find("Parameter strides, pads, dilations, output_padding of Conv2DTranspose"),
-              std::string::npos)
+    EXPECT_NE(message.find("Parameter strides, pads, dilations, output_padding of Conv2DTranspose"), std::string::npos)
         << message;
 }
 

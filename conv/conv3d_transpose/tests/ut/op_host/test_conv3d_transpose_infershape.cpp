@@ -182,10 +182,10 @@ TEST_F(Conv3DTransposeRuntimeInferShape, zeroPlaceholderXFormatFail)
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 16, 4, 8, 8}, {2, 16, 4, 8, 8}};
     gert::StorageShape filter_shape = {{8, 16, 3, 3, 3}, {8, 16, 3, 3, 3}};
-    EXPECT_EQ(RunConv3DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_ND,
-                                                      ge::FORMAT_NCDHW, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
-                                                      {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0}),
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(
+        RunConv3DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_ND, ge::FORMAT_NCDHW,
+                                                {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0}),
+        ge::GRAPH_FAILED);
     auto errMsg = error_message::GetErrMgrErrorMessage();
     ASSERT_NE(errMsg, nullptr);
     const std::string message = errMsg.get();
@@ -201,10 +201,10 @@ TEST_F(Conv3DTransposeRuntimeInferShape, zeroPlaceholderFilterFormatFail)
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{2, 16, 4, 8, 8}, {2, 16, 4, 8, 8}};
     gert::StorageShape filter_shape = {{8, 16, 3, 3, 3}, {8, 16, 3, 3, 3}};
-    EXPECT_EQ(RunConv3DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW,
-                                                      ge::FORMAT_ND, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
-                                                      {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0}),
-              ge::GRAPH_FAILED);
+    EXPECT_EQ(
+        RunConv3DTransposePlaceholderInferShape(tensor_holder, x_shape, filter_shape, ge::FORMAT_NCDHW, ge::FORMAT_ND,
+                                                {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0}),
+        ge::GRAPH_FAILED);
     auto errMsg = error_message::GetErrMgrErrorMessage();
     ASSERT_NE(errMsg, nullptr);
     const std::string message = errMsg.get();

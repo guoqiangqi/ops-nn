@@ -127,8 +127,8 @@ static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeCo
     if (dyHNew != dyH || dyWNew != dyW) {
         if (filterH < 0 || filterW < 0) {
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    context->GetNodeName(), "filter", "h=" + std::to_string(filterH) + ", w=" + std::to_string(filterW),
-                    "The filter shape h and w must be positive when input_size is const and out_backprop shape is static.");
+                context->GetNodeName(), "filter", "h=" + std::to_string(filterH) + ", w=" + std::to_string(filterW),
+                "The filter shape h and w must be positive when input_size is const and out_backprop shape is static.");
         } else {
             OP_LOGE(context->GetNodeName(),
                     "the output Hout=%ld or Wout=%ld is not equal with the Hout'=%ld or Wout'=%ld which is calculated "
