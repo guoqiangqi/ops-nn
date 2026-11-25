@@ -1494,7 +1494,7 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Fp8E4M3() const
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName_, FormatString("%s, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
             FormatString("%s, %s", x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetDataType()).GetString(),
-                         op::ToString(x2Scale_->GetDataType()).GetString())
+                         x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetDataType()).GetString())
                 .c_str(),
             "when the format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, x1Scale and x2Scale must be "
             "FLOAT8_E8M0 for mx quantization, or both be FLOAT for G-B/B-B/K-C/K-T quantization, or x1Scale must be "
@@ -1511,7 +1511,7 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Fp4() const
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName_, FormatString("%s, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
             FormatString("%s, %s", x1Scale_ == nullptr ? "null" : op::ToString(x1Scale_->GetDataType()).GetString(),
-                         op::ToString(x2Scale_->GetDataType()).GetString())
+                         x2Scale_ == nullptr ? "null" : op::ToString(x2Scale_->GetDataType()).GetString())
                 .c_str(),
             "when the format of x2 is FRACTAL_NZ and input dtype is FLOAT4_E2M1, the dtypes of x1Scale and x2Scale "
             "must be FLOAT8_E8M0");
