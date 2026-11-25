@@ -12,6 +12,6 @@
 # arch35 (dav_3510)
 add_kernel_sources(
     KERNEL_SRC arch35/avg_pool1_d.cpp
-    COMPUTE_UNITS dav_3510
+    COMPUTE_UNITS dav_3510 dav_9201
     AUTO_SYNC false
 )
