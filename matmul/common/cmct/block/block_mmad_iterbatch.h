@@ -425,7 +425,7 @@ public:
         fixpipeParams.params.srcNdStride = Align(mInGM, AscendC::BLOCK_CUBE) * Align(nInGM, AscendC::BLOCK_CUBE) /
                                            AscendC::BLOCK_CUBE;
         fixpipeParams.params.dstNdStride = mInGM * Align(nInGM, AscendC::BLOCK_CUBE);
-        fixpipeParams.subBlockId = (l0CEventID_ & 0x1);
+        fixpipeParams.subBlockId = AscendC::GetTaskRation() > 1 ? (l0CEventID_ & 0x1) : 0;
         if constexpr (DispatchPolicy::enableRelu) {
             fixpipeParams.reluEn = 1;
         } else {
@@ -551,12 +551,16 @@ public:
 
                     AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0CEventID_ & 0x1);
                     if constexpr (DispatchPolicy::enableSync == MatMulL0C2Out::ND_FIXPIPE_1_2) {
+                        // dav9201/dav9202 pair one AIV per AIC: every L0C slot feeds the single AIV,
+                        // keep all cross-core flags in the AIV0 region (no AIV1 flag region exists).
+                        const int64_t aivFlagRegion = AscendC::GetTaskRation() > 1 ?
+                                                          static_cast<int64_t>((l0CEventID_ & 0x1) * FLAG_ID_MAX) :
+                                                          0;
                         if (l0CEventID_ > 1) {
-                            AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
-                                (l0CEventID_ & 0x1) * FLAG_ID_MAX + SYNC_OFFSET);
+                            AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(aivFlagRegion + SYNC_OFFSET);
                         }
                         CopyOut(cTensor, l0c_[l0COffset_ * (l0CEventID_ & 0x1)], curML0, curNL0, curIterBatchL0);
-                        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>((l0CEventID_ & 0x1) * FLAG_ID_MAX);
+                        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(aivFlagRegion);
                     } else {
                         uint64_t offsetCGMOfCopyOut = iter1 * mainIterBatchL0 * m_ * n_ + iterML0 * baseM * n_ +
                                                       iterNL0 * baseN;

@@ -27,6 +27,10 @@ using namespace strategy;
 
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulMergeBatchBasicApiTiling, DAV_3510,
                             MERGE_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulMergeBatchBasicApiTiling, DAV_9201,
+                            MERGE_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulMergeBatchBasicApiTiling, DAV_9202,
+                            MERGE_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
 
 bool FusedMatMulMergeBatchBasicApiTiling::IsCapable()
 {
