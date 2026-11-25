@@ -82,11 +82,14 @@ private:
         LocalTensor<float> g32 = tmpF32_.template Get<float>();
         Cast(g32, gLocal, RoundMode::CAST_NONE, d_);
         inQueX_.FreeTensor(gLocal);
+        // tanh(g) = σ(2g) − σ(−2g)（σ(x)−σ(−x) 恒等式，零点附近无相消）
+        // 2σ(2g)−1 在 |g|<~1e-7 时 FP32 相消为 0，丢失小 gate 的有效贡献
         LocalTensor<float> t32 = tanhF32_.template Get<float>();
-        Muls(t32, g32, 2.0f, d_);
-        Sigmoid(sgF32_.template Get<float>(), t32, d_);   // σ(2g)（不原地）
-        Muls(t32, sgF32_.template Get<float>(), 2.0f, d_);
-        Adds(t32, t32, -1.0f, d_);        // tanh(g) = 2σ(2g) − 1
+        Muls(t32, g32, 2.0f, d_);                                  // t32 = 2g
+        Sigmoid(sgF32_.template Get<float>(), t32, d_);           // σ(2g)
+        Muls(t32, g32, -2.0f, d_);                                 // t32 = −2g
+        Sigmoid(g32, t32, d_);                                     // g32 = σ(−2g)
+        Sub(t32, sgF32_.template Get<float>(), g32, d_);          // tanh(g) = σ(2g) − σ(−2g)
         // bf16 舍入点 1（复现 torch.tanh 输出口径）
         Cast(tanhB16_.template Get<bfloat16_t>(), t32, RoundMode::CAST_RINT, d_);
         Cast(t32, tanhB16_.template Get<bfloat16_t>(), RoundMode::CAST_NONE, d_);
