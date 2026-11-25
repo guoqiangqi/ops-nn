@@ -252,7 +252,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>2-6</td>
-        <td>✓</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
@@ -412,7 +412,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNz(
 
 x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>

@@ -63,7 +63,7 @@ aclnnStatus aclnnPreluBackwardGetWorkspaceSize(
 ```Cpp
 aclnnStatus aclnnPreluBackward(
   void*            workspace,
-  uint64_t         workspace_size,
+  uint64_t         workspaceSize,
   aclOpExecutor*   executor,
   aclrtStream      stream)
 ```
@@ -207,13 +207,13 @@ aclnnStatus aclnnPreluBackward(
       <td>gradOutput、self、weight、gradInput、gradWeight大于8维。</td>
     </tr>
     <tr>
-      <td>weight的元素个数不等于self的通道数或者1。</td>
+      <td>self维度大于1时，weight的元素个数不等于self的通道数；self维度不大于1时，weight的元素个数不等于1。</td>
     </tr>
     <tr>
       <td>weight的元素个数为1时，gradWeight的shape与weight不相同。</td>
     </tr>
     <tr>
-      <td>gradOutput和self的shape不满足条件broadcast关系条件。</td>
+      <td>gradOutput和self的shape不满足broadcast关系，或广播后的shape与self的shape不一致。</td>
     </tr>
   </tbody></table>
 

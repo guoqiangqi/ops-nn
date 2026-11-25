@@ -65,7 +65,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Output tensor list of the power-of-x computation, corresponding to `y` in the formula. The data types of all tensors in this parameter stay consistent. The data type and data format are consistent with those of the input parameter `x`, and the shape size is greater than or equal to the shape size of the input parameter `x`.</td>
+      <td>Output tensor list of the power-of-x computation, corresponding to `y` in the formula. The data types of all tensors in this parameter stay consistent. The data type and data format are consistent with those of the input parameter `x`, and the shape is the same as that of the tensor at the corresponding position in input parameter `x`.</td>
       <td>FLOAT32, FLOAT16, INT32, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -82,4 +82,4 @@ English | [简体中文](./README.md)
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | [test_aclnn_foreach_pow_scalar_and_tensor](examples/test_aclnn_foreach_pow_scalar_and_tensor.cpp) | Calls the ForeachPowScalarAndTensor operator through the [aclnnForeachPowScalarAndTensor](docs/aclnnForeachPowScalarAndTensor_en.md) interface. |
-| GE graph mode | -  | Calls the ForeachPowScalarAndTensor operator by constructing a graph through the [operator IR](op_graph/foreach_pow_scalar_and_tensor_proto.h).         |
+| GE graph mode | [test_geir_foreach_pow_scalar_and_tensor](examples/test_geir_foreach_pow_scalar_and_tensor.cpp) | Calls the ForeachPowScalarAndTensor operator by constructing a graph through the [operator IR](op_graph/foreach_pow_scalar_and_tensor_proto.h).         |

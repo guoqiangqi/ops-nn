@@ -7,6 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <algorithm>
+#include <cctype>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -119,7 +121,7 @@ int RunReduceCase(const ReduceCase& reduceCase, aclrtStream stream)
 {
     const std::vector<int64_t> selfShape = {4, 4};
     const std::vector<int64_t> indexShape = {3, 4};
-    const std::vector<int64_t> srcShape = {4, 4};
+    const std::vector<int64_t> srcShape = reduceCase.reduce == kReduceMax ? indexShape : selfShape;
     const std::vector<int64_t> outShape = {4, 4};
     const int64_t dim = 0;
 
@@ -209,16 +211,16 @@ int RunReduceCase(const ReduceCase& reduceCase, aclrtStream stream)
     return matchesExpected ? 0 : 1;
 }
 
-int main()
+int RunReduceCases(aclrtStream stream)
 {
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    const char* socName = aclrtGetSocName();
+    CHECK_RET(socName != nullptr, LOG_PRINT("aclrtGetSocName failed.\n"); return 1);
+    std::string soc(socName);
+    std::transform(soc.begin(), soc.end(), soc.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    const bool isAtlasA2OrA3 = soc.rfind("ascend910b", 0) == 0 || soc.rfind("ascend910_93", 0) == 0;
 
     const std::vector<int64_t> indexHostData = {0, 1, 2, 1, 0, 1, 2, 0, 2, 2, 1, 0};
-    // FP32 sum supports both include_self values on Atlas A2/A3.
-    // Other reductions (none/max/min/mean/mul) are intercepted at the API level.
     const std::vector<ReduceCase> cases = {
         {"scatter_reduce_add",
          kReduceAdd,
@@ -234,20 +236,43 @@ int main()
          indexHostData,
          {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
          {4, 3, 3, 18, 3, 6, 10, 3, 8, 9, 8, 3, 3, 3, 3, 3}},
+        {"scatter_reduce_max",
+         kReduceMax,
+         true,
+         std::vector<float>(16, 3),
+         indexHostData,
+         {0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2},
+         std::vector<float>(16, 3)},
+        {"scatter_reduce_max_without_self",
+         kReduceMax,
+         false,
+         std::vector<float>(16, 3),
+         indexHostData,
+         {0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2},
+         {1, 3, 3, 2, 3, 2, 1, 0, 2, 0, 2, 3, 3, 3, 3, 3}},
     };
 
     for (const auto& reduceCase : cases) {
-        ret = RunReduceCase(reduceCase, stream);
-        if (ret != ACL_SUCCESS) {
-            aclrtDestroyStream(stream);
-            aclrtResetDevice(deviceId);
-            aclFinalize();
-            return ret;
+        if (!isAtlasA2OrA3 && (reduceCase.reduce == kReduceMax || !reduceCase.includeSelf)) {
+            LOG_PRINT("Skip %s on %s. This case requires Atlas A2/A3.\n", reduceCase.name.c_str(), socName);
+            continue;
         }
+        const auto ret = RunReduceCase(reduceCase, stream);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
     }
+    return ACL_SUCCESS;
+}
 
+int main()
+{
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+    ret = RunReduceCases(stream);
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return ret;
 }

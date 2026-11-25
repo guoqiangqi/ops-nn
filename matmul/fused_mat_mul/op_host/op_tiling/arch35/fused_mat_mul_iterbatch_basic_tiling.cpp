@@ -13,8 +13,8 @@
  * \brief
  */
 #include "fused_mat_mul_iterbatch_basic_tiling.h"
-#include "fused_mat_mul_builtin_tiling.h"
-#include "fused_mat_mul_builtin_tiling_strategy.h"
+#include "fused_mat_mul_tiling_advanced.h"
+#include "fused_mat_mul_tiling_strategy.h"
 #include "fused_mat_mul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util_nn.h"
@@ -73,6 +73,10 @@ bool FusedMatMulIterBatchApiTiling::IsCapable()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     if (opType.empty()) {
+        return false;
+    }
+    if ((compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) &&
+        opType != "relu") {
         return false;
     }
     if (IsGeluOpType(opType) || opType == "scale_add" || opType == "sigmoid") {

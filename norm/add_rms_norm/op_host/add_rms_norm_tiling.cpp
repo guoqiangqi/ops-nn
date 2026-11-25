@@ -17,6 +17,7 @@
 #include <limits>
 #include "op_host/tiling_util.h"
 #include "add_rms_norm_tiling.h"
+#include "../../norm_common/op_host/norm_error_report.h"
 
 namespace optiling {
 constexpr uint32_t RMS_NORM_KEY = 0;
@@ -282,7 +283,7 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
         return false;
     }
 
-    OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE(context, "Input Dim invalid."), return false);
+    OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE_WITHOUT_REPORT(context, "Input Dim invalid."), return false);
     const gert::StorageShape* x1_shape = context->GetInputShape(RMS_INPUT_X1_INDEX);
     const gert::StorageShape* x2_shape = context->GetInputShape(RMS_INPUT_X2_INDEX);
     const gert::StorageShape* gamma_shape = context->GetInputShape(RMS_INPUT_GAMMA_INDEX);
@@ -384,9 +385,11 @@ static ge::graphStatus CalculateRowAndColParameters(gert::TilingContext* context
     for (size_t i = 0; i < x1DimNum - gammaDimNum; ++i) {
         numRowTmp *= static_cast<uint64_t>(x1_shape.GetDim(i));
     }
-    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
-                OP_LOGE(context, "Invalid shape: numRow %lu or numCol %lu exceeds uint32 max.", numRowTmp, numColTmp),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(x1_shape).c_str(),
+                                              "The outer and reduction dimension products must fit in uint32_t"),
+        return ge::GRAPH_FAILED);
     numRow = static_cast<uint32_t>(numRowTmp);
     numCol = static_cast<uint32_t>(numColTmp);
     return ge::GRAPH_SUCCESS;
@@ -530,8 +533,10 @@ static void LogTilingResults(gert::TilingContext* context, AddRMSNormTilingData*
 static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
 {
     OP_LOGI("Tiling4AddRmsNorm", "Enter Tiling4AddRmsNorm");
-    OP_CHECK_IF(!CheckNullptr(context), OP_LOGE(context, "Input shape invalid (nullptr)."), return false);
-    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckNullptr(context), OP_LOGE_WITHOUT_REPORT(context, "Input shape invalid (nullptr)."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE_WITHOUT_REPORT(context, "Input shape invalid."),
+                return ge::GRAPH_FAILED);
 
     AddRMSNormTilingData tiling;
     uint32_t num_core;
@@ -550,7 +555,7 @@ static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
     uint32_t num_row;
     uint32_t num_col;
     OP_CHECK_IF(CalculateRowAndColParameters(context, num_row, num_col) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "Calculate row and col parameters failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "Calculate row and col parameters failed."), return ge::GRAPH_FAILED);
 
     float epsilon = 0;
     GetEpsilonParameter(context, epsilon);

@@ -24,6 +24,7 @@
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
 #include "base/err_msg.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -48,7 +49,7 @@ static const int64_t DOUBLE_UB = 2;
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_INT32,  op::DataType::DT_FLOAT16, op::DataType::DT_INT8,
     op::DataType::DT_UINT8, op::DataType::DT_UINT32, op::DataType::DT_INT16,   op::DataType::DT_UINT16,
-    op::DataType::DT_INT64, op::DataType::DT_UINT64, op::DataType::DT_BF16};
+    op::DataType::DT_INT64, op::DataType::DT_UINT64, op::DataType::DT_BF16,    op::DataType::DT_BOOL};
 
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_WITH_BOOL = {
     op::DataType::DT_FLOAT,       op::DataType::DT_INT32,       op::DataType::DT_FLOAT16,      op::DataType::DT_INT8,
@@ -56,7 +57,8 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_WITH_
     op::DataType::DT_INT64,       op::DataType::DT_UINT64,      op::DataType::DT_BF16,         op::DataType::DT_BOOL,
     op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E8M0, op::DataType::DT_FLOAT8_E4M3FN};
 
-static const std::initializer_list<op::DataType> ONE_BYTE_DTYPE_LIST = {op::DataType::DT_INT8, op::DataType::DT_UINT8};
+static const std::initializer_list<op::DataType> ONE_BYTE_DTYPE_LIST = {op::DataType::DT_INT8, op::DataType::DT_UINT8,
+                                                                        op::DataType::DT_BOOL};
 
 static const std::initializer_list<op::DataType> ONE_BYTE_DTYPE_LIST_REGBASE = {
     op::DataType::DT_INT8,        op::DataType::DT_UINT8,       op::DataType::DT_BOOL,
@@ -134,7 +136,7 @@ static bool IsLastAxisSupport(const aclTensor* self, const aclTensor* index, con
     bool if_same_dim_value_except_axis = IsSameDimValueExceptAxis(x_shape, index_shape, axis, dims);
     bool is_last_axis = (axis == static_cast<int64_t>(dims) - 1);
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isSupportSoc = (npuArch == NpuArch::DAV_2201);
+    bool isSupportSoc = (npuArch == Ops::Base::DAV_2201);
     int64_t ubSize = isSupportSoc ? SMALL_UB_SIZE : UB_SIZE;
     int64_t available_ub_size = ubSize - RESERVED_UB_SIZE;
     int64_t all_data_size = 0;
