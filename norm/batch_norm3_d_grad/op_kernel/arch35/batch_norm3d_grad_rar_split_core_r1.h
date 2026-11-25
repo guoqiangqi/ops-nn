@@ -54,9 +54,12 @@ public:
         dgammaGm_.SetGlobalBuffer((__gm__ WEIGHT_DTYPE*)(dgamma));
         dbetaGm_.SetGlobalBuffer((__gm__ WEIGHT_DTYPE*)(dbeta));
 
+        // 跨核部分和按 hi/lo 两肢分平面落盘：dbetaHi | dbetaLo | dgammaHi | dgammaLo
+        int64_t planeFloats = tilingData_->usedCoreNums * tilingData_->aDimAligned;
         dbetaTmpGm_.SetGlobalBuffer((__gm__ float*)(workspace));
-        dgammaTmpGm_.SetGlobalBuffer((__gm__ float*)(workspace) +
-                                     tilingData_->usedCoreNums * tilingData_->aDimAligned * sizeof(float));
+        dbetaTmpLoGm_.SetGlobalBuffer((__gm__ float*)(workspace) + planeFloats);
+        dgammaTmpGm_.SetGlobalBuffer((__gm__ float*)(workspace) + planeFloats * CONST_TWO);
+        dgammaTmpLoGm_.SetGlobalBuffer((__gm__ float*)(workspace) + planeFloats * 3);
 
         // stg0、stg2相同
         int64_t dyOffset = blkIdx_ * tilingData_->r1Inner * tilingData_->r0Dim * tilingData_->aDim;
@@ -65,6 +68,10 @@ public:
         dxGm_.SetGlobalBuffer((__gm__ DY_DTYPE*)(dx) + dyOffset);
 
         countF_ = static_cast<float>(tilingData_->r1Dim * tilingData_->r0Dim);
+        vMte3Event_ = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
+        mte3VEvent_ = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V));
+        // 预置信号：首轮 CalcReduceSum 的 WaitFlag 直接通过
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(mte3VEvent_);
     }
 
     __aicore__ inline void Stage0InitBuffer()
@@ -99,7 +106,8 @@ public:
     {
         pipe_->Reset();
 
-        int64_t aSizeIn = tilingData_->aInnerStg1 * sizeof(float) * tilingData_->usedCoreNums;
+        // hi/lo 两平面各占 usedCoreNums 行
+        int64_t aSizeIn = tilingData_->aInnerStg1 * sizeof(float) * tilingData_->usedCoreNums * CONST_TWO;
         pipe_->InitBuffer(dbetaTmpInQue_, BUFFER_NUM, aSizeIn);
         pipe_->InitBuffer(dgammaTmpInQue_, BUFFER_NUM, aSizeIn);
 
@@ -180,6 +188,7 @@ public:
         dgammaMainTmpTensor_ = dgammaTmpOutQue_.template AllocTensor<float>();
         dbetaCacheTensor_ = dbetaCacheTensor;
         dgammaCacheTensor_ = dgammaCacheTensor;
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(mte3VEvent_);
         InitAccumulator(dbetaCacheTensor_, tilingData_->aInnerAlignedStg0);
         InitAccumulator(dgammaCacheTensor_, tilingData_->aInnerAlignedStg0);
 
@@ -246,12 +255,12 @@ public:
             AccumulateBlockExact(dgammaCacheTensor_, dgammaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
         }
 
-        // 整条归约只在这里做一次舍入
-        FinalizeAccumulator(dbetaCacheTensor_, dbetaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
-        FinalizeAccumulator(dgammaCacheTensor_, dgammaMainTmpTensor_, tilingData_->aInnerAlignedStg0);
+        // hi/lo 两肢直接落 GM，跨核合流前不舍入；唯一一次舍入在 stage1 末尾
+        ClampAccumulatorLo(dbetaCacheTensor_, tilingData_->aInnerAlignedStg0);
+        ClampAccumulatorLo(dgammaCacheTensor_, tilingData_->aInnerAlignedStg0);
 
-        dbetaTmpOutQue_.EnQue(dbetaMainTmpTensor_);
-        dgammaTmpOutQue_.EnQue(dgammaMainTmpTensor_);
+        dbetaTmpOutQue_.FreeTensor(dbetaMainTmpTensor_);
+        dgammaTmpOutQue_.FreeTensor(dgammaMainTmpTensor_);
     }
 
     __aicore__ inline void ProcessMainBlock(__local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
@@ -386,8 +395,31 @@ public:
         }
     }
 
+    // 残差肢写盘前守卫：hi 非有限时 lo 可能是 NaN（inf-inf），置 0 保持 inf+0=inf
+    __aicore__ inline void ClampAccumulatorLo(const LocalTensor<float>& accTensor, uint32_t count)
+    {
+        uint16_t loopTimes = ops::CeilDiv(count, VL_FP32);
+        uint32_t stride = tilingData_->aInnerAlignedStg0;
+        __local_mem__ float* accAddr = (__local_mem__ float*)accTensor.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            MicroAPI::MaskReg pMask;
+            uint32_t sreg = count;
+            MicroAPI::RegTensor<float> lo;
+            for (uint16_t i = 0; i < loopTimes; ++i) {
+                pMask = MicroAPI::UpdateMask<float>(sreg);
+                DataCopy(lo, accAddr + stride + i * VL_FP32);
+                ClampResidual(lo, pMask);
+                DataCopy(accAddr + stride + i * VL_FP32, lo, pMask);
+            }
+        }
+    }
+
     __aicore__ inline void CopyOutDbetaDgammaTmp(const uint32_t curAInnerLen, const int64_t aOffset)
     {
+        // acc 是裸 TBuf（不经队列），GM 写盘前须先等 V 管道的累加/Clamp 写落地
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(vMte3Event_);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(vMte3Event_);
         int64_t gmOffset = blkIdx_ * tilingData_->aDimAligned + aOffset;
         DataCopyExtParams copyOutParams;
         copyOutParams.blockCount = 1;
@@ -395,13 +427,16 @@ public:
         copyOutParams.srcStride = 0;
         copyOutParams.dstStride = 0;
 
-        LocalTensor<float> dbetaOutTmpTensor = dbetaTmpOutQue_.DeQue<float>();
-        DataCopyPad<float, PaddingMode::Normal>(dbetaTmpGm_[gmOffset], dbetaOutTmpTensor, copyOutParams);
-        dbetaTmpOutQue_.FreeTensor(dbetaOutTmpTensor);
-
-        LocalTensor<float> dgammaOutTmpTensor = dgammaTmpOutQue_.DeQue<float>();
-        DataCopyPad<float, PaddingMode::Normal>(dgammaTmpGm_[gmOffset], dgammaOutTmpTensor, copyOutParams);
-        dgammaTmpOutQue_.FreeTensor(dgammaOutTmpTensor);
+        LocalTensor<float> dbetaAcc = dbetaCacheBuffer_.Get<float>();
+        LocalTensor<float> dgammaAcc = dgammaCacheBuffer_.Get<float>();
+        DataCopyPad<float, PaddingMode::Normal>(dbetaTmpGm_[gmOffset], dbetaAcc, copyOutParams);
+        DataCopyPad<float, PaddingMode::Normal>(dbetaTmpLoGm_[gmOffset],
+                                                dbetaAcc[tilingData_->aInnerAlignedStg0], copyOutParams);
+        DataCopyPad<float, PaddingMode::Normal>(dgammaTmpGm_[gmOffset], dgammaAcc, copyOutParams);
+        DataCopyPad<float, PaddingMode::Normal>(dgammaTmpLoGm_[gmOffset],
+                                                dgammaAcc[tilingData_->aInnerAlignedStg0], copyOutParams);
+        // 与下一轮 CalcReduceSum 的 V 写配对：GM 读走后才能复写 acc
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(mte3VEvent_);
     }
 
     __aicore__ inline int64_t GetCacheID(const int64_t idx)
@@ -452,37 +487,15 @@ public:
         }
     }
 
-    __aicore__ inline void FinalizeAccumulator(const LocalTensor<float>& accTensor,
-                                               const LocalTensor<float>& dstTensor, uint32_t count)
-    {
-        uint16_t loopTimes = ops::CeilDiv(count, VL_FP32);
-        uint32_t stride = tilingData_->aInnerAlignedStg0;
-        __local_mem__ float* accAddr = (__local_mem__ float*)accTensor.GetPhyAddr();
-        __local_mem__ float* dstAddr = (__local_mem__ float*)dstTensor.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            MicroAPI::MaskReg pMask;
-            uint32_t sreg = count;
-            MicroAPI::RegTensor<float> hi, lo;
-            for (uint16_t i = 0; i < loopTimes; ++i) {
-                pMask = MicroAPI::UpdateMask<float>(sreg);
-                DataCopy(hi, accAddr + i * VL_FP32);
-                DataCopy(lo, accAddr + stride + i * VL_FP32);
-                ClampResidual(lo, pMask);
-                MicroAPI::Add<float, MicroAPI::MaskMergeMode::ZEROING>(hi, hi, lo, pMask);
-                DataCopy(dstAddr + i * VL_FP32, hi, pMask);
-            }
-        }
-    }
-
-    // stage1 核间行补偿求和：src 有 rowCount 行，行步长 stride，按列精确累加
-    __aicore__ inline void CompensatedRowSum(const LocalTensor<float>& dstTensor,
-                                             const LocalTensor<float>& srcTensor, uint16_t rowCount,
-                                             uint32_t stride, uint32_t count)
+    // stage1 核间两肢（hi/lo 平面）精确求和：所有行统一累加后单次舍入
+    __aicore__ inline void CompensatedRowSumTwoLimb(const LocalTensor<float>& dstTensor,
+                                                    const LocalTensor<float>& srcTensor, uint16_t rowCount,
+                                                    uint32_t stride, uint32_t count)
     {
         uint16_t loopTimes = ops::CeilDiv(count, VL_FP32);
         __local_mem__ float* srcAddr = (__local_mem__ float*)srcTensor.GetPhyAddr();
         __local_mem__ float* dstAddr = (__local_mem__ float*)dstTensor.GetPhyAddr();
+        int64_t loOffset = static_cast<int64_t>(rowCount) * stride;
         __VEC_SCOPE__
         {
             MicroAPI::MaskReg pMask;
@@ -494,6 +507,10 @@ public:
                 MicroAPI::Duplicate(lo, 0.0f, pMask);
                 for (uint16_t r = 0; r < rowCount; ++r) {
                     DataCopy(val, srcAddr + r * stride + i * VL_FP32);
+                    AccumulateWithError(hi, lo, val, pMask);
+                }
+                for (uint16_t r = 0; r < rowCount; ++r) {
+                    DataCopy(val, srcAddr + loOffset + r * stride + i * VL_FP32);
                     AccumulateWithError(hi, lo, val, pMask);
                 }
                 ClampResidual(lo, pMask);
@@ -547,13 +564,13 @@ public:
             LocalTensor<float> dbetaTmpOutTensor = dbetaTmpOutQue_.AllocTensor<float>();
             LocalTensor<float> dgammaTmpOutTensor = dgammaTmpOutQue_.AllocTensor<float>();
 
-            // 核间求和改为精确补偿，避免 ReduceSum 再丢一次精度
-            CompensatedRowSum(dbetaTmpOutTensor, dbetaTmpIn,
-                              static_cast<uint16_t>(tilingData_->usedCoreNums),
-                              static_cast<uint32_t>(tilingData_->aInnerStg1), curAInnerLen);
-            CompensatedRowSum(dgammaTmpOutTensor, dgammaTmpIn,
-                              static_cast<uint16_t>(tilingData_->usedCoreNums),
-                              static_cast<uint32_t>(tilingData_->aInnerStg1), curAInnerLen);
+            // 核间 hi/lo 双肢统一精确累加，整条归约只在这里做一次舍入
+            CompensatedRowSumTwoLimb(dbetaTmpOutTensor, dbetaTmpIn,
+                                     static_cast<uint16_t>(tilingData_->usedCoreNums),
+                                     static_cast<uint32_t>(tilingData_->aInnerStg1), curAInnerLen);
+            CompensatedRowSumTwoLimb(dgammaTmpOutTensor, dgammaTmpIn,
+                                     static_cast<uint16_t>(tilingData_->usedCoreNums),
+                                     static_cast<uint32_t>(tilingData_->aInnerStg1), curAInnerLen);
 
             dbetaTmpInQue_.FreeTensor(dbetaTmpIn);
             dgammaTmpInQue_.FreeTensor(dgammaTmpIn);
@@ -609,13 +626,18 @@ public:
         copyInParams.srcStride = (tilingData_->aDimAligned - curALen) * sizeof(float);
         copyInParams.dstStride = (tilingData_->aInnerStg1 - curALen) * sizeof(float) / BLOCK_SIZE;
 
+        int64_t loPlaneOffset = tilingData_->usedCoreNums * tilingData_->aInnerStg1;
         LocalTensor<float> dbetaTmpTensor = dbetaTmpInQue_.AllocTensor<float>();
         DataCopyPad<float, PaddingMode::Normal>(dbetaTmpTensor, dbetaTmpGm_[offset], copyInParams,
+                                                dataCopyPadExtParams);
+        DataCopyPad<float, PaddingMode::Normal>(dbetaTmpTensor[loPlaneOffset], dbetaTmpLoGm_[offset], copyInParams,
                                                 dataCopyPadExtParams);
         dbetaTmpInQue_.EnQue(dbetaTmpTensor);
 
         LocalTensor<float> dgammaTmpTensor = dgammaTmpInQue_.AllocTensor<float>();
         DataCopyPad<float, PaddingMode::Normal>(dgammaTmpTensor, dgammaTmpGm_[offset], copyInParams,
+                                                dataCopyPadExtParams);
+        DataCopyPad<float, PaddingMode::Normal>(dgammaTmpTensor[loPlaneOffset], dgammaTmpLoGm_[offset], copyInParams,
                                                 dataCopyPadExtParams);
         dgammaTmpInQue_.EnQue(dgammaTmpTensor);
     }
@@ -911,7 +933,11 @@ private:
     GlobalTensor<float> meanGm_;
     GlobalTensor<float> rstdGm_;
     GlobalTensor<float> dbetaTmpGm_;
+    GlobalTensor<float> dbetaTmpLoGm_;
     GlobalTensor<float> dgammaTmpGm_;
+    GlobalTensor<float> dgammaTmpLoGm_;
+    event_t vMte3Event_;
+    event_t mte3VEvent_;
 
     TQue<QuePosition::VECIN, BUFFER_DEPTH> dyInQue_;
     TQue<QuePosition::VECIN, BUFFER_DEPTH> xInQue_;
