@@ -323,19 +323,17 @@ inline bool PickL0bChunksIn(int outputChannels, int reductionLength, int weightB
 inline bool PickL0bChunks(int outputChannels, int reductionLength, int weightBytes, int tileK, int& segmentCount,
                           int& segmentK, int& pingPong)
 {
-    // 整套权重能放入 L0B 时只搬入一次，无需为 ping/pong 拆段。
-    if ((long long)Align(outputChannels, MMAD_M0) * reductionLength * weightBytes <= L0B_BYTES) {
-        segmentCount = 1;
-        segmentK = reductionLength;
-        pingPong = 0;
-        return true;
-    }
+    // 优先 ping/pong：即使整套权重能装进 L0B，也按“单槽不超过半个 L0B”拆段，
+    // 使下一段的 B 装载与当前段 MMAD 重叠（L0A/L0B/L0C 三路都走双缓冲）。
+    // 只能装成一段时 SelectWeightSegments 会把 pingPong 归零，仍走整套常驻。
     if (PickL0bChunksIn(outputChannels, reductionLength, weightBytes, tileK, L0B_SLOT_BYTES, segmentCount, segmentK)) {
         pingPong = 1;
         return true;
     }
+    segmentCount = 1;
+    segmentK = reductionLength;
     pingPong = 0;
-    return PickL0bChunksIn(outputChannels, reductionLength, weightBytes, tileK, L0B_BYTES, segmentCount, segmentK);
+    return (long long)Align(outputChannels, MMAD_M0) * reductionLength * weightBytes <= L0B_BYTES;
 }
 
 // 估算一层分块的计算、搬运和调度代价；tiles 为实际 M 划分，tileK 为 K 步长，
@@ -371,12 +369,12 @@ inline long long EstimateComputeTileCost(const TileSpec& tiles, int tileK, int r
 
 // 联合选择 M/K 分块；归约、元素宽度及通道决定容量，positions 为位置数，
 // outputToGm 指示最终输出，weightRing 指示权重循环搬运，accumulatorCapacity 为单块累加容量。
-inline ComputeTileChoice PickComputeTile(int reductionLength, int kAlignment, int inputBytes, int outputChannels,
-                                         int positions, int weightBytes, bool outputToGm, bool weightRing,
-                                         int accumulatorCapacity = L0C_ELEMS)
+inline ComputeTileChoice PickComputeTileCapped(int reductionLength, int kAlignment, int inputBytes,
+                                               int outputChannels, int positions, int weightBytes, bool outputToGm,
+                                               bool weightRing, int accumulatorCapacity, long long& bestCost)
 {
     ComputeTileChoice best{};
-    long long bestCost = 0;
+    bestCost = 0;
     if (reductionLength <= 0 || kAlignment <= 0 || outputChannels <= 0 || positions <= 0 || weightBytes <= 0) {
         return best;
     }
@@ -404,6 +402,33 @@ inline ComputeTileChoice PickComputeTile(int reductionLength, int kAlignment, in
         }
     }
     return best;
+}
+
+// 主选择：同时评估“整套 L0C”和“半个 L0C（两层都能 ping/pong）”两种容量，
+// 代价差距在 1.5% 以内优先双槽。
+inline ComputeTileChoice PickComputeTile(int reductionLength, int kAlignment, int inputBytes, int outputChannels,
+                                         int positions, int weightBytes, bool outputToGm, bool weightRing,
+                                         int accumulatorCapacity = L0C_ELEMS)
+{
+    long long highCost = 0;
+    const ComputeTileChoice high = PickComputeTileCapped(reductionLength, kAlignment, inputBytes, outputChannels,
+                                                         positions, weightBytes, outputToGm, weightRing,
+                                                         accumulatorCapacity, highCost);
+    const int halfCapacity = MinI(accumulatorCapacity, L0C_ELEMS / 2);
+    if (halfCapacity >= accumulatorCapacity) {
+        return high;
+    }
+    long long lowCost = 0;
+    const ComputeTileChoice low = PickComputeTileCapped(reductionLength, kAlignment, inputBytes, outputChannels,
+                                                        positions, weightBytes, outputToGm, weightRing, halfCapacity,
+                                                        lowCost);
+    if (!high.valid) {
+        return low;
+    }
+    if (!low.valid) {
+        return high;
+    }
+    return lowCost <= highCost + highCost / 64 ? low : high;
 }
 
 // 写入 kernel 共用参数；geometry 为推导结果，chunksPerCore 为每核任务上限，flat 接收扁平字段。
@@ -843,8 +868,10 @@ inline long long EstimateComputePairCost(const ConvTilingGeometry& geometry)
 inline void PreferSharedAccumulatorSlots(const ConvTilingInputs& inputs, int aicNum, int l1Budget,
                                          ConvTilingGeometry& geometry)
 {
+    // 只要当前不是“两层共用同一 L0C 槽”，就用半个 L0C 重新推一遍 tileM，
+    // 使两层都能 ping/pong；每核只剩一个 band 时同样需要双缓冲，故不提前返回。
+    (void)aicNum;
     if (geometry.widthSegmentCount != 1 || geometry.weightRing1 != 0 || geometry.weightRing2 != 0 ||
-        geometry.totalBandTasks <= MaxI(aicNum, 1) ||
         (geometry.l0cSlotStride != 0 && geometry.l0cSlotStride == geometry.l0cSlotStride2)) {
         return;
     }
@@ -943,7 +970,26 @@ inline long long EstimateBandFixCost(const ConvTilingGeometry& geometry, const B
     return cost;
 }
 
-// 估算最忙核心的候选代价；geometry 为候选几何，chunksPerCore 为每核最多处理的行带数。
+// 一次性的 L0B 首次填充暴露：resident 整装要等整套权重，ping/pong 只需等第一段。
+inline long long FirstWeightFillCycles(const ConvTilingGeometry& geometry)
+{
+    const int cout1A = Align(geometry.inputs.outputChannels1, MMAD_M0);
+    const int cout2A = Align(geometry.inputs.outputChannels2, MMAD_M0);
+    const int weightBytes = WeightElemBytes(geometry.inputs);
+    long long bytes = 0;
+    if (geometry.weightRing1 == 0) {
+        bytes += (long long)cout1A * geometry.weightSegmentK1 * weightBytes *
+                 (geometry.l0bPingPong1 != 0 ? 1 : MaxI(1, geometry.weightSegmentCount1));
+    }
+    if (geometry.weightRing2 == 0) {
+        bytes += (long long)cout2A * geometry.weightSegmentK2 * weightBytes *
+                 (geometry.l0bPingPong2 != 0 ? 1 : MaxI(1, geometry.weightSegmentCount2));
+    }
+    return bytes / MTE1_COST_FACTOR;
+}
+
+// 估算最忙核心的关键流水代价；geometry 为候选几何，chunksPerCore 为每核最多处理的行带数。
+// 内核是流水线：稳态时间由最忙的一条流水决定，而不是五条之和；一次性暴露叠加在关键路径上。
 inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPerCore)
 {
     FlatGeom flat;
@@ -951,6 +997,7 @@ inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPe
     const int bands[3] = {0, geometry.heightBandCount / 2, geometry.heightBandCount - 1};
     const int segments[3] = {0, geometry.widthSegmentCount / 2, geometry.widthSegmentCount - 1};
     BandCost worst;
+    int fixOpsMax = 1;
     // 对首、中、尾窗口分别取各流水代价上界，避免边界裁剪低估最忙核心。
     for (int bandIndex : bands) {
         for (int segmentIndex : segments) {
@@ -969,6 +1016,8 @@ inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPe
             worst.mte2 = mte2 > worst.mte2 ? mte2 : worst.mte2;
             worst.fix = fix > worst.fix ? fix : worst.fix;
             worst.scalar = scalar > worst.scalar ? scalar : worst.scalar;
+            const int bandFixOps = band.conv1Tile.n + band.nRun * band.conv2Tile.n;
+            fixOpsMax = bandFixOps > fixOpsMax ? bandFixOps : fixOpsMax;
         }
     }
     long long residentWeightBytes = 0;
@@ -980,8 +1029,22 @@ inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPe
         residentWeightBytes += (long long)Align(geometry.inputs.outputChannels2, MMAD_M0) * geometry.reductionLength2 *
                                WeightElemBytes(geometry.inputs);
     }
-    return (long long)chunksPerCore * (worst.cube + worst.mte1 + worst.mte2 + worst.fix + worst.scalar) +
-           residentWeightBytes / MTE2_COST_FACTOR + SCALAR_BASE_COST;
+    const long long cube = (long long)chunksPerCore * worst.cube;
+    const long long mte1 = (long long)chunksPerCore * worst.mte1;
+    const long long mte2 = (long long)chunksPerCore * worst.mte2 + residentWeightBytes / MTE2_COST_FACTOR;
+    const long long fix = (long long)chunksPerCore * worst.fix;
+    const long long scalar = (long long)chunksPerCore * worst.scalar + SCALAR_BASE_COST;
+    long long critical = cube > mte1 ? cube : mte1;
+    critical = critical > mte2 ? critical : mte2;
+    critical = critical > fix ? critical : fix;
+    critical = critical > scalar ? critical : scalar;
+    // 一次性暴露：首次 L0B 权重填充（resident 等整套，ping/pong 只等一段）；
+    // L0C 单槽时最后一块 Fixpipe 无法与下一个 MMAD 重叠。
+    const long long exposed = FirstWeightFillCycles(geometry) +
+                              ((geometry.l0cSlotStride == 0 || geometry.l0cSlotStride2 == 0) ?
+                                   worst.fix / (long long)fixOpsMax :
+                                   0);
+    return critical + exposed;
 }
 
 struct RowBandChoice {

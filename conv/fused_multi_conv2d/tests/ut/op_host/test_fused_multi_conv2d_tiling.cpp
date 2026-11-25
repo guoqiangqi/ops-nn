@@ -31,7 +31,8 @@ struct alignas(8) TilingBlob {
     uint32_t hasBias1, hasBias2;       // 每层偏置使能
     uint32_t relu1, relu2;             // 每层 ReLU 使能
 };
-static_assert(sizeof(TilingBlob) == 320);
+// 序列化字节数按 FC2D_FLAT_FIELDS 实际字段数推导（结构体已扩容，勿写死）
+constexpr size_t kTilingBytes = sizeof(TilingBlob);
 
 struct TilingInvocation {
     ge::DataType xType = ge::DT_FLOAT16;               // 输入数据类型
@@ -185,9 +186,9 @@ TilingResult RunTiling(const TilingInvocation& invocation)
         result.blockDim = context->GetBlockDim();
         result.dataSize = context->GetRawTilingData()->GetDataSize();
         result.tilingKey = context->GetTilingKey();
-        EXPECT_EQ(result.dataSize, sizeof(TilingBlob));
-        if (result.dataSize == sizeof(TilingBlob)) {
-            std::memcpy(&result.data, context->GetRawTilingData()->GetData(), sizeof(TilingBlob));
+        EXPECT_EQ(result.dataSize, kTilingBytes);
+        if (result.dataSize <= sizeof(TilingBlob)) {
+            std::memcpy(&result.data, context->GetRawTilingData()->GetData(), result.dataSize);
         }
         EXPECT_LE(result.tilingKey, FusedMultiConv2dTilingKey::PROFILE_COUNT);
         EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 16U * 1024 * 1024);
@@ -306,6 +307,40 @@ TEST(FusedMultiConv2dTiling, InvalidOutputAndPlatform)
     EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_SUCCESS);
     invocation.cubeVectorFuse = false;
     EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
+}
+
+// 1x64x224x112 int8 3x3/1/1 双层同形：打印并校验分块（L0B/L0C 双缓冲）。
+TEST(FusedMultiConv2dTiling, LargeInt8DoubleBufferShape)
+{
+    TilingInvocation invocation;
+    invocation.xType = ge::DT_INT8;
+    invocation.weightType = ge::DT_INT8;
+    invocation.yType = ge::DT_INT8;
+    invocation.inputHeight = 224;
+    invocation.inputWidth = 112;
+    invocation.kernelHeight1 = 3;
+    invocation.kernelWidth1 = 3;
+    invocation.kernelHeight2 = 3;
+    invocation.kernelWidth2 = 3;
+    invocation.strides = {1, 1, 1, 1};
+    invocation.pads = {1, 1, 1, 1, 1, 1, 1, 1};
+    invocation.inputChannels = 64;
+    invocation.intermediateChannels = 64;
+    invocation.filterOutputChannels = 64;
+    invocation.outputChannels = 64;
+    const auto result = RunTiling(invocation);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    printf("[large-int8] hb=%u nchunk=%u nwseg=%u blockDim=%u tileK=%u/%u mMax=%u/%u l0bChunks=%u/%u l0bPP=%u/%u "
+           "l0cStride=%u/%u key=%lu\n",
+           result.data.hb, result.data.nchunk, result.data.nwseg, result.blockDim, result.data.tileK1,
+           result.data.tileK2, result.data.mMax1, result.data.mMax2, result.data.l0bChunks1, result.data.l0bChunks2,
+           result.data.l0bPP1, result.data.l0bPP2, result.data.l0cStride, result.data.l0cStride2,
+           static_cast<unsigned long>(result.tilingKey));
+    EXPECT_EQ(result.blockDim, 8U);
+    EXPECT_EQ(result.data.l0bPP1, 1U);
+    EXPECT_NE(result.data.l0cStride, 0U);
+    EXPECT_EQ(result.data.l0cStride, result.data.l0cStride2);
+    EXPECT_EQ(result.tilingKey, FusedMultiConv2dTilingKey::SelectKey(result.data));
 }
 
 // 验证 K 分块兼顾 L0B ping/pong，并保留可整套常驻的权重。
