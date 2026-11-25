@@ -100,7 +100,7 @@ aclnnStatus aclnnGatherV2(
         <td>dim</td>
         <td>输入</td>
         <td>输入整数。</td>
-        <td>取值范围在[-self.dim(), self.dim()-1]内。</td>
+        <td>取值范围在[-self.dim(), self.dim()-1]内。当self.dim()=0时，取值范围在[-1, 0]内。</td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
