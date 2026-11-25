@@ -8,16 +8,17 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
 
-# 查找符合条件的二级目录：
+# 查找包含可运行示例的二级目录：
 #    1. 二级目录下存在examples文件夹
-#    2. examples文件夹中存在前缀为test_aclnn_的文件
-#    3. 构建出valid_dirs清单
+#    2. examples文件夹中存在test_aclnn_或test_geir_示例
+#    3. 分别构建eager和graph示例清单
 
 current_dir=$(pwd)
 variables_cmake="cmake/variables.cmake"
 op_category_list=$(grep -oP 'set\(OP_CATEGORY_LIST\s*\K".*"' $current_dir/$variables_cmake | sed 's/"//g')
 IFS=' ' read -r -a op_categories <<< "$op_category_list"
 valid_dirs=()
+valid_graph_dirs=()
 pr_file=$(realpath "${1:-pr_filelist.txt}")
 
 for category in "${op_categories[@]}"
@@ -30,9 +31,14 @@ do
             # 检查 examples 目录是否存在
             if [ -d "$examples_dir" ]; then
                 # 检查 examples 目录中是否有以 test_aclnn_ 开头的文件
-                if ls "$examples_dir"/test_aclnn_* 1> /dev/null 2> /dev/null; then
+                if find "$examples_dir" -type f -name 'test_aclnn_*.cpp' -print -quit | grep -q .; then
                     dir_name=$(basename "$second_level")
                     valid_dirs+=("$dir_name")
+                fi
+                # graph 示例使用 test_geir_ 前缀，由 build.sh 的 graph 模式运行
+                if find "$examples_dir" -type f -name 'test_geir_*.cpp' -print -quit | grep -q .; then
+                    dir_name=$(basename "$second_level")
+                    valid_graph_dirs+=("$dir_name")
                 fi
             fi
         done
@@ -56,8 +62,8 @@ do
     if [[ "$file_path" == *.md || "$file_path" == */tests/* || "$file_path" == *"experimental"* ]]; then
         continue
     fi
-    # 检查该路径是否包含 valid_dirs 中的任意一个目录名
-    for dir in "${valid_dirs[@]}"
+    # 检查该路径是否包含 eager 或 graph 示例目录
+    for dir in "${valid_dirs[@]}" "${valid_graph_dirs[@]}"
     do
         if [[ "$file_path" == *"/$dir/"* ]]; then
             # 去重后添加到 ops_name 数组中
@@ -121,6 +127,16 @@ done
 #自定义算子包验证run_example
 for name in "${ops_name[@]}"
 do
+    example_mode=""
+    if [[ " ${valid_dirs[*]} " == *" $name "* ]]; then
+        example_mode="eager"
+    elif [[ " ${valid_graph_dirs[*]} " == *" $name "* ]]; then
+        example_mode="graph"
+    else
+        echo "[WARNING] ${name} has no runnable eager or graph example, skip."
+        continue
+    fi
+
     # 卸载已安装的其他vendor包:运行时会加载vendors下全部vendor目录,
     # 多个vendor包含同名算子时会发生重复注册,导致示例进程double free崩溃
     for uninstall_sh in ${ASCEND_HOME_PATH:-/usr/local/Ascend/cann}/opp/vendors/*/scripts/uninstall.sh; do
@@ -133,8 +149,13 @@ do
     echo "--------------------------------"
     echo "${name}"
     ./single/cann-ops-nn-${name}_linux*.run --force
-    echo "[EXECUTE_COMMAND] bash build.sh --run_example $name eager cust --vendor_name=$name"
-    bash build.sh --run_example $name eager cust --vendor_name=$name
+    if [[ "$example_mode" == "eager" ]]; then
+        echo "[EXECUTE_COMMAND] bash build.sh --run_example $name eager cust --vendor_name=$name"
+        bash build.sh --run_example "$name" eager cust --vendor_name="$name"
+    else
+        echo "[EXECUTE_COMMAND] bash build.sh --run_example $name graph"
+        bash build.sh --run_example "$name" graph
+    fi
     status=$?
     if [ $status -ne 0 ]; then
         echo "${name} example fail"

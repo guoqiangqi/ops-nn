@@ -71,7 +71,7 @@ done
 
 # 查找有examples的二级算子目录：
 #    1. 二级目录下存在examples文件夹
-#    2. examples文件夹中存在前缀为test_aclnn_的文件
+#    2. examples文件夹中存在test_aclnn_或test_geir_示例
 #    3. 构建出valid_example_dirs清单
 valid_example_dirs=()
 for first_level in "$current_dir"/*/
@@ -81,8 +81,8 @@ do
         examples_dir="$second_level""examples"
         # 检查 examples 目录是否存在
         if [ -d "$examples_dir" ]; then
-            # 检查 examples 目录中是否有以 test_aclnn_ 开头的文件
-            if ls "$examples_dir"/test_aclnn_* 1> /dev/null 2> /dev/null; then
+            # 检查 examples 目录中是否有可运行的 eager 或 graph 示例
+            if find "$examples_dir" -type f \( -name 'test_aclnn_*.cpp' -o -name 'test_geir_*.cpp' \) -print -quit | grep -q .; then
                 dir_name=$(basename "$second_level")
                 valid_example_dirs+=("$dir_name")
             fi
