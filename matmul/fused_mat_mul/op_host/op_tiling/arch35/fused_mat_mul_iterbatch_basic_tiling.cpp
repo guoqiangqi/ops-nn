@@ -76,7 +76,9 @@ bool FusedMatMulIterBatchApiTiling::IsCapable()
         return false;
     }
     if ((compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) &&
-        opType != "relu") {
+        opType != "relu" && opType != "add" && opType != "mul") {
+        // dav9201/dav9202: add/mul runs the cmct iterbatch kernel with ratio-adaptive slot claiming
+        // (single AIV owns every L0C slot when GetTaskRation() == 1, see block_epilogue_iterbatch).
         return false;
     }
     if (IsGeluOpType(opType) || opType == "scale_add" || opType == "sigmoid") {
