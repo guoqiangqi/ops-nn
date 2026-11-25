@@ -388,6 +388,8 @@ def _register_flash_kda_dev(namespace):
 
 
 _GRAPH_LIBRARY = _register_flash_kda_dev("cannbotdsl_dev_flash_kda")
+_STAGED_GRAPH_LIBRARY = _register_flash_kda_dev("cannbotdsl_dev_staged_flash_kda")
+_PERSISTENT_GRAPH_LIBRARY = _register_flash_kda_dev("cannbotdsl_dev_persistent_flash_kda")
 flash_kda = flash_kda_dev
 flash_kda_dev_op = torch.ops.cannbotdsl_dev_flash_kda.flash_kda_dev
 flash_kda_op = flash_kda_dev_op

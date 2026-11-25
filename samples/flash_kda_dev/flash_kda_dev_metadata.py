@@ -1899,3 +1899,9 @@ def _get_route_parameters(device):
                 _ROUTE_TENSORS[key] = tensor
         tensor.record_stream(stream)
     return (tensor, 1)
+
+
+# Keep the callable names exposed by the previous metadata module.
+flash_kda_metadata = flash_kda_metadata_dev = flash_kda_dev_metadata
+flash_kda_metadata_kernel = flash_kda_dev_metadata_kernel
+__all__ += ["flash_kda_metadata", "flash_kda_metadata_dev", "flash_kda_metadata_kernel"]

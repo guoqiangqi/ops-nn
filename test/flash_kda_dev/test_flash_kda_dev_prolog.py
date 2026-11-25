@@ -58,7 +58,7 @@ def test_persistent_schedule_covers_output_and_state(lengths, heads):
     if not torch.npu.is_available():
         pytest.skip("Ascend NPU is unavailable")
     dev = load_sample("flash_kda_dev/flash_kda_dev.py")
-    metadata_api = load_sample("flash_kda_dev/flash_kda_metadata_dev.py")
+    metadata_api = load_sample("flash_kda_dev/flash_kda_dev_metadata.py")
 
     batch, tokens, width = len(lengths), sum(lengths), 128
     q = torch.zeros((tokens, heads, width), dtype=torch.bfloat16, device="npu")
@@ -76,7 +76,7 @@ def test_persistent_schedule_covers_output_and_state(lengths, heads):
     state = state_cpu.to(q.device)
     offsets = list(accumulate(lengths, initial=0))
     cu_seqlens = torch.tensor(offsets, dtype=torch.int32, device=q.device)
-    metadata = metadata_api.flash_kda_metadata_dev(
+    metadata = metadata_api.flash_kda_dev_metadata(
         q, zero, state, "TND", cu_seqlens, template="persistent",
     )
     out, final_state = dev.flash_kda_dev_op(
@@ -137,7 +137,7 @@ def test_prolog_then_dev_matches_direct_chain_and_cpu(template, lengths, heads):
     if not torch.npu.is_available():
         pytest.skip("Ascend NPU is unavailable")
     prolog = load_sample("kda_prolog/kda_prolog.py")
-    metadata_api = load_sample("flash_kda_dev/flash_kda_metadata_dev.py")
+    metadata_api = load_sample("flash_kda_dev/flash_kda_dev_metadata.py")
     dev = load_sample("flash_kda_dev/flash_kda_dev.py")
     cpu_inputs = make_inputs(len(lengths), 0, heads, lengths=lengths, cache_length=5)
     inputs = cpu_inputs.to("npu")
@@ -153,7 +153,7 @@ def test_prolog_then_dev_matches_direct_chain_and_cpu(template, lengths, heads):
         *args, inputs.state, *tail, initial_state_mode=inputs.initial,
         lower_bound=inputs.lower_bound, chunk_size=64, layout="TND",
     )
-    metadata = metadata_api.flash_kda_metadata_dev(q, v, initial_device, "TND", inputs.cu, template=template)
+    metadata = metadata_api.flash_kda_dev_metadata(q, v, initial_device, "TND", inputs.cu, template=template)
     actual_o, actual_s = dev.flash_kda_dev_op(
         q, k, v, prefix, beta, scale, initial_device, inputs.A_log, inputs.bias,
         inputs.lower_bound, "TND", metadata,
@@ -162,7 +162,7 @@ def test_prolog_then_dev_matches_direct_chain_and_cpu(template, lengths, heads):
         *args, manual_conv, *tail, initial_state_mode=inputs.initial,
         lower_bound=inputs.lower_bound, chunk_size=64, layout="TND",
     )
-    direct_metadata = metadata_api.flash_kda_metadata_dev(dq, dv, initial_device, "TND", inputs.cu, template=template)
+    direct_metadata = metadata_api.flash_kda_dev_metadata(dq, dv, initial_device, "TND", inputs.cu, template=template)
     direct_o, direct_s = dev.flash_kda_dev(
         dq, dk, dv, dprefix, dbeta, scale, initial_device, inputs.A_log, inputs.bias,
         inputs.lower_bound, "TND", direct_metadata,

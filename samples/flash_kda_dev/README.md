@@ -6,9 +6,9 @@ The consumer applies scale in VEC at the original FP32 operation.
 
 ```python
 from flash_kda_dev.flash_kda_dev import flash_kda_dev
-from flash_kda_dev.flash_kda_metadata_dev import flash_kda_metadata_dev
+from flash_kda_dev.flash_kda_dev_metadata import flash_kda_dev_metadata
 
-metadata = flash_kda_metadata_dev(
+metadata = flash_kda_dev_metadata(
     q_normalized, v, initial_state, layout_qkv, cu_seqlens, template="auto"
 )
 out, final_state = flash_kda_dev(
@@ -23,8 +23,8 @@ layouts are TND, BNSD and BSND. TND requires `cu_seqlens`. The head dimension is
 The existing `a_log` and `dt_bias` arguments retain the native ABI.
 
 The unified Torch operator is `cannbotdsl_dev_flash_kda::flash_kda_dev`.
-The staged and persistent namespaces also register `flash_kda_dev` and share
-the same compiled entry. Select the desired route when producing metadata.
+The public entry also registers the staged and persistent compatibility
+namespaces. Select the desired route when producing metadata.
 
 ## Source layout
 
@@ -32,7 +32,6 @@ The public entry validates the prepared inputs and launches the selected
 template. Metadata owns the task plan and its host cache. The persistent,
 staged and warped files own their respective execution paths. Persistent
 resource profiles and the distributed tail share the persistent module.
-The legacy import modules forward to these implementations.
 
 ## TND with KDA Prolog
 
@@ -49,7 +48,7 @@ q_normalized, k_normalized, v, gate_prefix, beta_plus, conv_state = kda_prolog(
     conv_state, A_log, dt_bias, cache_indices, cu_seqlens,
     lower_bound=lower_bound, chunk_size=64, layout=layout_qkv,
 )
-metadata = flash_kda_metadata_dev(
+metadata = flash_kda_dev_metadata(
     q_normalized, v, initial_state, layout_qkv, cu_seqlens, template="auto"
 )
 out, final_state = flash_kda_dev(
