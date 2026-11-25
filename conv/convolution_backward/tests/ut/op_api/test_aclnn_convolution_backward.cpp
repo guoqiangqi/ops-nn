@@ -2440,23 +2440,24 @@ TEST_F(convolution_backward_test, ascend910B2_test_Conv2DTransposeBackward_FP32)
 }
 
 // 2D转置4元素outputPadding为[pt, pb, pl, pr]方向布局: H取pt=[0]、W取pl=[2]。
-// [0,0,1,0]即pt=0/pb=0/pl=1/pr=0, 仅W方向扩展1: y_H = 4+0-2+2+1 = 5, y_W = 4+1-2+2+1 = 6。
-// checker按dimOrder*2取op与形状校验一致, 须放行; 旧逻辑按[0]/[1]取值会把W读成pb=0而误拦。
+// 取值须满足逐元素 < max(stride, dilation)对应维(69438093值校验)，故stride/dilation取{2,2}。
+// [0,0,1,0]即pt=0/pb=0/pl=1/pr=0, 仅W方向扩展1: y_H = 2*(3-1)+0-2+2+1 = 5, y_W = 4+1-2+2+1 = 6。
+// checker按dimOrder*2取op与形状校验一致(反解H:(5+2-3)/2+1=3, W:(6-1+2-3)/2+1=3)，须放行。
 TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPadding4dim)
 {
-    auto input_tensor_desc = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto input_tensor_desc = TensorDesc({1, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto grad_output_tensor_desc = TensorDesc({1, 16, 5, 6}, ACL_FLOAT, ACL_FORMAT_NCHW);
 
     auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{2, 2});
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
     bool transposed = true;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 1, 0});
     int groups = 1;
     auto output_mask = BoolArrayDesc(vector<bool>{false, true, false});
-    auto gradInput = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradInput = TensorDesc({1, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradWeight = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradBias = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
 
@@ -2473,23 +2474,24 @@ TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPaddin
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// [1,2,1,2]即pt=1/pb=2/pl=1/pr=2: H取pt=1则y_H=6、W取pl=1则y_W=6须放行。
-// 若误读pb/pr/[1]位(=2)则期望y为7、误读[3]位(=2)同理, 本用例同时锁定H←[0]、W←[2]。
+// [1,2,1,2]即pt=1/pb=2/pl=1/pr=2, stride/dilation取{3,3}使取值合法:
+// H取pt=1、W取pl=1则y=[5,5](x=2: y=3*(2-1)+1-2+2+1=5), 反解(5-1+2-3)/3+1=2须放行。
+// 若误读pb/pr/[1]位(=2)则反解(5-2+2-3)/3+1=1≠2, 本用例同时锁定H←[0]、W←[2]。
 TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPadding4dimHwPin)
 {
-    auto input_tensor_desc = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto input_tensor_desc = TensorDesc({1, 16, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 16, 6, 6}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
 
     auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{3, 3});
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
     bool transposed = true;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{1, 2, 1, 2});
     int groups = 1;
     auto output_mask = BoolArrayDesc(vector<bool>{false, true, false});
-    auto gradInput = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradInput = TensorDesc({1, 16, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradWeight = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradBias = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
 
@@ -2506,22 +2508,23 @@ TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPaddin
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// 同布局下形状与pl=[2]的op值不匹配(y_W=7而按pl=1应期望6)须在校验阶段拦截
+// 取值合法(1<2)且形状与pl=[2]的op值不匹配(y_W=8而按pl=1应期望4≠3)须由形状校验拦截,
+// 覆盖真形状失配分支而非取值越界拦截
 TEST_F(convolution_backward_test, test_Conv2DTransposeBackward_Fp32_outputPadding4dimShapeMismatch)
 {
-    auto input_tensor_desc = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto input_tensor_desc = TensorDesc({1, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
-    auto grad_output_tensor_desc = TensorDesc({1, 16, 5, 7}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({1, 16, 5, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
 
     auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
-    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{2, 2});
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
     bool transposed = true;
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 1, 0});
     int groups = 1;
     auto output_mask = BoolArrayDesc(vector<bool>{false, true, false});
-    auto gradInput = TensorDesc({1, 16, 5, 5}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradInput = TensorDesc({1, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradWeight = TensorDesc({16, 16, 3, 3}, ACL_FLOAT, ACL_FORMAT_NCHW);
     auto gradBias = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
 
