@@ -26,8 +26,8 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void apply_adam_w_v2(GM_ADDR var, GM_ADDR expAvg, GM_ADDR expAvgSq, GM_ADDR grad,
-                                                      GM_ADDR step, GM_ADDR maxGradNorm, GM_ADDR workspace,
-                                                      GM_ADDR tiling);
+                                                      GM_ADDR step, GM_ADDR maxGradNorm, GM_ADDR varOut, GM_ADDR mOut,
+                                                      GM_ADDR vOut, GM_ADDR mgnOut, GM_ADDR workspace, GM_ADDR tiling);
 
 class apply_adam_w_v2_test : public testing::Test {
 protected:
@@ -106,7 +106,8 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_amsgrad_true_maximize_true)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", bytes, step, bytes);
 
     ICPU_SET_TILING_KEY(tilingKey105);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, var, m, v, maxGradNorm, workSpace,
+                tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -170,7 +171,7 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_amsgrad_false_maximize_false)
     tilingData->weightDecay = weightDecay;
     tilingData->eps = eps;
     tilingData->amsgrad = false;
-    tilingData->maximize = true;
+    tilingData->maximize = false;
     tilingData->isBfloat16 = false;
 
     std::string curPath = ".";
@@ -182,7 +183,8 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_amsgrad_false_maximize_false)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey106);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, var, m, v, maxGradNorm, workSpace,
+                tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -258,7 +260,8 @@ TEST_F(apply_adam_w_v2_test, test_case_float16_amsgrad_true_maximize_true)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey103);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, var, m, v, maxGradNorm, workSpace,
+                tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -334,7 +337,8 @@ TEST_F(apply_adam_w_v2_test, test_case_float16_amsgrad_false_maximize_true)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey104);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, var, m, v, maxGradNorm, workSpace,
+                tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -410,7 +414,8 @@ TEST_F(apply_adam_w_v2_test, test_case_bfloat16_amsgrad_true_maximize_true)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey101);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, var, m, v, maxGradNorm, workSpace,
+                tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -486,7 +491,8 @@ TEST_F(apply_adam_w_v2_test, test_case_bfloat16_amsgrad_false_maximize_false)
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey102);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, var, m, v, maxGradNorm, workSpace,
+                tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize);
@@ -564,7 +570,8 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_float16_amsgrad_true_maximize_tru
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", bytes, step, bytes);
 
     ICPU_SET_TILING_KEY(tilingKey107);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, var, m, v, maxGradNorm, workSpace,
+                tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize2);
@@ -643,7 +650,8 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_float16_amsgrad_true_maximize_tru
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey108);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, var, m, v, maxGradNorm, workSpace,
+                tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize2);
@@ -708,8 +716,8 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_bfloat16_amsgrad_false_maximize_f
     tilingData->beta2 = beta2;
     tilingData->weightDecay = weightDecay;
     tilingData->eps = eps;
-    tilingData->amsgrad = true;
-    tilingData->maximize = true;
+    tilingData->amsgrad = false;
+    tilingData->maximize = false;
     tilingData->isBfloat16 = true;
 
     std::string curPath = ".";
@@ -721,7 +729,8 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_bfloat16_amsgrad_false_maximize_f
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", bytes, step, bytes);
 
     ICPU_SET_TILING_KEY(tilingKey109);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, var, m, v, maxGradNorm, workSpace,
+                tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize2);
@@ -787,8 +796,8 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_bfloat16_amsgrad_false_maximize_f
     tilingData->beta2 = beta2;
     tilingData->weightDecay = weightDecay;
     tilingData->eps = eps;
-    tilingData->amsgrad = true;
-    tilingData->maximize = true;
+    tilingData->amsgrad = false;
+    tilingData->maximize = false;
     tilingData->isBfloat16 = true;
 
     std::string curPath = ".";
@@ -800,7 +809,8 @@ TEST_F(apply_adam_w_v2_test, test_case_float32_bfloat16_amsgrad_false_maximize_f
     ReadFile(curPath + "/apply_adam_w_v2_data/step.bin", stepSize, step, stepSize);
 
     ICPU_SET_TILING_KEY(tilingKey110);
-    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, workSpace, tiling);
+    ICPU_RUN_KF(apply_adam_w_v2, blockDim, var, m, v, grad, step, maxGradNorm, var, m, v, maxGradNorm, workSpace,
+                tiling);
 
     WriteFile(curPath + "/apply_adam_w_v2_data/out_var.bin", var, outputSize);
     WriteFile(curPath + "/apply_adam_w_v2_data/out_max_grad_norm.bin", maxGradNorm, outputSize2);

@@ -47,7 +47,7 @@ namespace ge {
  * @li beta1: A optional float, default is 0.1
  * @li beta2: A optional float,default is 0.1
  * @li weight_decay: A optional float, default is 0.1
- * @li eps: A optional float, default is 0.1
+ * @li eps: A optional float, default is 1e-8
  * @li amsgrad: A optional bool, default is false.
  * @li maximize: A optional bool, default is false.\n
  */
@@ -58,11 +58,15 @@ REG_OP(ApplyAdamWV2)
     .INPUT(grad, TensorType::FLOAT())
     .INPUT(step, TensorType({DT_FLOAT, DT_INT64}))
     .OPTIONAL_INPUT(max_grad_norm, TensorType::FLOAT())
+    .OUTPUT(var, TensorType::FLOAT())
+    .OUTPUT(m, TensorType::FLOAT())
+    .OUTPUT(v, TensorType::FLOAT())
+    .OUTPUT(max_grad_norm, TensorType::FLOAT())
     .ATTR(lr, Float, 0.1f)
     .ATTR(beta1, Float, 0.1f)
     .ATTR(beta2, Float, 0.1f)
     .ATTR(weight_decay, Float, 0.1f)
-    .ATTR(eps, Float, 0.1f)
+    .ATTR(eps, Float, 1e-8f)
     .ATTR(amsgrad, Bool, false)
     .ATTR(maximize, Bool, false)
     .OP_END_FACTORY_REG(ApplyAdamWV2)
