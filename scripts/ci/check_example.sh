@@ -132,7 +132,10 @@ do
     #安装指定路径的自定义算子包
     echo "--------------------------------"
     echo "${name}"
-    ./single/cann-ops-nn-${name}_linux*.run --force
+    if ! ./single/cann-ops-nn-${name}_linux*.run --force; then
+        echo "${name} custom package install fail"
+        exit 1
+    fi
     echo "[EXECUTE_COMMAND] bash build.sh --run_example $name eager cust --vendor_name=$name"
     bash build.sh --run_example $name eager cust --vendor_name=$name
     status=$?
