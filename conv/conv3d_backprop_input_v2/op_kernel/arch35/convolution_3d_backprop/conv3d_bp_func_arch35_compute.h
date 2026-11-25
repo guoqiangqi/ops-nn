@@ -481,7 +481,7 @@ static __aicore__ inline void PreIssueWindow0(Intf* self)
     return; // BISECT-DISABLE
 
     if ASCEND_IS_AIC_SCALAR {
-        if (self->ctx.kIter_ < KFAST_MIN_KITER || self->ctx.kSCoutFullLoad_ || self->ctx.isLocalW_) {
+        if (unlikely(self->ctx.kIter_ < KFAST_MIN_KITER || self->ctx.kSCoutFullLoad_ || self->ctx.isLocalW_)) {
             // isLocalW_: localW 的 per-M块窗口状态(localWoStart_/localPad*)由块循环
             // 内 UpdateLocalWLoadInfo 维护, Init 期无正确值, 预发射整体让位原路径
             return;

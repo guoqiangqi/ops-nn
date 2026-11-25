@@ -199,7 +199,7 @@ struct SetSingleShape {
             }
         }
 
-        if (self->ctx.tiling_->enlarge > 1) {
+        if (unlikely(self->ctx.tiling_->enlarge > 1)) {
             self->ctx.curEnlarge = self->ctx.singleShapeCout_ / (self->ctx.tiling_->cout / self->ctx.tiling_->oriGroup);
             self->ctx.curEnlargeCin1_ = DivCeil16(self->ctx.curEnlarge *
                                                   (self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup));

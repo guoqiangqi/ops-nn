@@ -182,7 +182,7 @@ protected:
                     this->tiling_->al1Pbuffer > 1 && this->tiling_->bl1Pbuffer > 1 &&
                     this->tiling_->backpropPadLeft >= 0 && this->tiling_->backpropPadRight >= 0) {
                     uint64_t blockIdx = GetAicBlockIdx();
-                    if (blockIdx >= this->usedCoreNum_) {
+                    if (unlikely(blockIdx >= this->usedCoreNum_)) {
                         return;
                     }
                     this->CalBasicBlockIdx(blockIdx);
@@ -341,7 +341,7 @@ protected:
             }
         }
         // 开启 split cout 同时 split Hk 或 split HkWk 时 Cout 置为 1
-        if (tiling->enableSplitK) {
+        if (unlikely(tiling->enableSplitK)) {
             if constexpr (b1Condition == TPL_GM_TO_L1) {
                 this->singleShapeK_ = static_cast<uint64_t>(tiling->kSegment) * tiling->hk * tiling->wk;
             } else if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
