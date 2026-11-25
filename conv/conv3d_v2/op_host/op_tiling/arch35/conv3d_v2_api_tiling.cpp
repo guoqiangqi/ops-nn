@@ -44,6 +44,7 @@ constexpr uint64_t WEIGHT_5HD_DB_BYTES = 32;
 constexpr uint64_t WEIGHT_5HD_REPEAT_TIMES_MAX = 255;
 constexpr uint64_t WEIGHT_5HD_MIN_HW = 2;
 constexpr uint64_t WEIGHT_5HD_MIN_CHANNEL = 64;
+constexpr uint64_t WEIGHT_5HD_950_MIN_COUT = 128;
 } // namespace
 
 bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat, ConvFormat outputFormat,
@@ -54,10 +55,13 @@ bool IsWeight5HDMode3D(NpuArch npuArch, uint64_t groups, ConvFormat weightFormat
     const uint64_t k0 = static_cast<uint64_t>(CUBE_MKN_MAP.GetMKN(weightDtype, optiling::conv_ops_tiling::MKN_K_IDX));
     const uint64_t c0 = k0 > WEIGHT_5HD_TRANS_CHN ? k0 : WEIGHT_5HD_TRANS_CHN;
     const uint64_t alignHwByte = AlignB(kernelHxkernelW, k0) * dtypeSize;
+    // 950(DAV_3510) 上 Co=96 实测协议死锁(Cin=640/Co=96/32x54), 根因未定位前保守排除:
+    // 要求 Co>=128; 960 维持原条件不受影响
+    const bool coGate = (npuArch == Ops::Base::DAV_3510) ? orgCo >= WEIGHT_5HD_950_MIN_COUT : true;
     return (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202 || npuArch == Ops::Base::DAV_3510) &&
            groups == 1 && weightFormat == ConvFormat::NCDHW && outputFormat == ConvFormat::NCDHW &&
            weightDtype != ConvDtype::FLOAT8_E4M3FN && !quantConvFlag && kernelHxkernelW >= WEIGHT_5HD_MIN_HW &&
-           orgCo > WEIGHT_5HD_MIN_CHANNEL && orgCi > WEIGHT_5HD_MIN_CHANNEL &&
+           orgCo > WEIGHT_5HD_MIN_CHANNEL && orgCi > WEIGHT_5HD_MIN_CHANNEL && coGate &&
            c0 * alignHwByte <= ubSize / DOUBLE_BUFFER_NUM &&
            alignHwByte / WEIGHT_5HD_DB_BYTES <= WEIGHT_5HD_REPEAT_TIMES_MAX;
 }
@@ -172,16 +176,7 @@ bool Conv3dTiling::CheckInputFormat()
     } else {
         conv3dSupportFormatSet = {{ConvFormat::NCDHW, ConvFormat::NCDHW},
                                   {ConvFormat::NDHWC, ConvFormat::DHWCN},
-                                  {ConvFormat::NCDHW, ConvFormat::FRACTAL_Z_3D},
-                                  {ConvFormat::NCDHW, ConvFormat::DHWCN}};
-    }
-
-    // (NCDHW, DHWCN) 组合的 group conv(OptGroup 搬运路径)尚未支持, 先明确拒绝
-    if (attrInfo.groups != 1 && descInfo.fMapType.format == ConvFormat::NCDHW &&
-        descInfo.weightType.format == ConvFormat::DHWCN) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeType, "groups", std::to_string(attrInfo.groups),
-                                              "fmap NCDHW + weight DHWCN does not support group conv yet");
-        return false;
+                                  {ConvFormat::NCDHW, ConvFormat::FRACTAL_Z_3D}};
     }
 
     if (conv3dSupportFormatSet.find({descInfo.fMapType.format, descInfo.weightType.format}) ==
