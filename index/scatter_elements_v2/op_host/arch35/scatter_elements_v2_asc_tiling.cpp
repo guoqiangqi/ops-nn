@@ -23,6 +23,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "error_util.h"
 #include "scatter_elements_v2_base_tiling.h"
+#include "../../op_kernel/arch35/scatter_elements_v2_amax_config.h"
 
 using namespace AscendC;
 namespace optiling {
@@ -68,7 +69,8 @@ constexpr int64_t STATIC_UB_ESTIMATE = 512; // WithSorted SIMT strides/参数缓
 
 // tilingKey 前缀（与 apt.cpp 的 TILING_KEY_IS 宏对表）
 constexpr uint64_t FIRST_AXIS_MAX_TILING_KEY = 4000000;
-constexpr int64_t FIRST_AXIS_MAX_THREADS = 256;
+constexpr uint64_t FIRST_AXIS_MAX_TILE_KEY = 4000001;
+constexpr uint32_t FIRST_AXIS_MAX_MIN_EDGES = 256;
 constexpr int64_t ATTR_INCLUDE_SELF_IDX = 2;
 constexpr uint64_t SCAC_ELE_DETERM_KEY_BASE = 1000000; // 确定性模板前缀基值（1xxxxxx）
 constexpr uint64_t SCAC_ELE_SORT_KEY_PREFIX = 1000000; // 排序模板前缀提升步长（1xxxxxx → 2xxxxxx）
@@ -1025,14 +1027,24 @@ bool ScatterElementsV2MaxTiling::IsCapable()
 
 ge::graphStatus ScatterElementsV2MaxTiling::DoOpTiling()
 {
-    const auto blocks = Ops::Base::CeilDiv<int64_t>(tilingData_.get_columns(), FIRST_AXIS_MAX_THREADS);
+    const uint32_t columns = tilingData_.get_columns();
+    int64_t blocks = Ops::Base::CeilDiv<int64_t>(columns, ScatterElements::FIRST_AXIS_MAX_THREADS);
+    tilingKey_ = FIRST_AXIS_MAX_TILING_KEY;
+    // Cap input rescans and amortize UB setup over a batch of updates.
+    if (tilingData_.get_rows() <= ScatterElements::MAX_TILE_ROWS && tilingData_.get_edges() >= FIRST_AXIS_MAX_MIN_EDGES) {
+        tilingKey_ = FIRST_AXIS_MAX_TILE_KEY;
+        const auto tileRows = columns <= ScatterElements::MAX_TILE_COLS ?
+            ScatterElements::NARROW_TILE_ROWS : ScatterElements::MAX_TILE_ROWS;
+        blocks = Ops::Base::CeilDiv<int64_t>(tilingData_.get_rows(), tileRows) *
+                 Ops::Base::CeilDiv<int64_t>(columns, ScatterElements::MAX_TILE_COLS);
+    }
     context_->SetBlockDim(std::min(totalCoreNum_, blocks));
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t ScatterElementsV2MaxTiling::GetTilingKey() const
 {
-    return FIRST_AXIS_MAX_TILING_KEY;
+    return tilingKey_;
 }
 
 ge::graphStatus ScatterElementsV2MaxTiling::GetWorkspaceSize()

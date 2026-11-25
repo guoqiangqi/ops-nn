@@ -12,9 +12,11 @@
 
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
+#include "simt_api/device_atomic_functions.h"
+#include "simt_api/device_sync_functions.h"
+#include "scatter_elements_v2_amax_config.h"
 
 namespace ScatterElements {
-constexpr uint32_t FIRST_AXIS_MAX_THREADS = 256;
 
 // Work in the IEEE representation so subnormals, NaN and signed zero survive narrowing.
 template <typename Bits, Bits Infinity>
@@ -58,6 +60,72 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(FIRST_AXIS_MAX_THREADS) inline void ScatterF
                 data[dst] = OrderedMax<Bits, Infinity>(data[dst], src[e * columns + c]);
             }
         }
+    }
+}
+// A block owns its output tile. SIMT lanes process different edges concurrently.
+// Max over sortable integer keys is order-independent. For zeros and NaNs keep
+// the earliest source position, so the original sign and NaN payload survive.
+template <typename Bits, Bits Infinity>
+__simt_vf__ __aicore__ LAUNCH_BOUND(FIRST_AXIS_MAX_THREADS) inline void ScatterFirstAxisMaxTile(
+    __gm__ Bits* data, __gm__ const int64_t* index, __gm__ const Bits* src,
+    uint32_t rows, uint32_t edges, uint32_t cols, uint32_t indexCols, bool includeSelf)
+{
+    constexpr uint32_t tileCells = MAX_TILE_ROWS * MAX_TILE_COLS;
+    const uint32_t tileRows = cols <= MAX_TILE_COLS ? NARROW_TILE_ROWS : MAX_TILE_ROWS;
+    __ubuf__ uint32_t best[3 * tileCells];
+    auto* firstZero = best + tileCells;
+    auto* firstNan = firstZero + tileCells;
+    constexpr Bits sign = Bits(1) << (8 * sizeof(Bits) - 1);
+    uint32_t colTiles = (cols - 1) / MAX_TILE_COLS + 1;
+    uint32_t rowTiles = (rows - 1) / tileRows + 1;
+    for (uint64_t tile = blockIdx.x; tile < uint64_t(colTiles) * rowTiles; tile += gridDim.x) {
+        uint32_t c0 = (tile % colTiles) * MAX_TILE_COLS;
+        uint32_t r0 = (tile / colTiles) * tileRows;
+        uint32_t nr = rows - r0 < tileRows ? rows - r0 : tileRows;
+        uint32_t nc = cols - c0 < MAX_TILE_COLS ? cols - c0 : MAX_TILE_COLS;
+        for (uint32_t i = threadIdx.x; i < nr * nc; i += blockDim.x) {
+            best[i] = 0;
+            firstZero[i] = UINT32_MAX;
+            firstNan[i] = UINT32_MAX;
+        }
+        asc_syncthreads();
+        for (uint64_t i = threadIdx.x; i < uint64_t(edges) * nc; i += blockDim.x) {
+            uint32_t e = i / nc;
+            uint32_t c = i % nc;
+            int64_t row = index[indexCols == 1 ? e : uint64_t(e) * cols + c0 + c];
+            if (uint64_t(row) < r0 || uint64_t(row) >= uint64_t(r0) + nr) {
+                continue;
+            }
+            uint32_t slot = (uint32_t(row) - r0) * nc + c;
+            Bits bits = src[uint64_t(e) * cols + c0 + c];
+            Bits mag = bits & ~sign;
+            uint32_t key = (bits & sign) ? Bits(~bits) : Bits(bits ^ sign);
+            if (mag > Infinity) {
+                key = UINT32_MAX;
+                asc_atomic_min(firstNan + slot, e);
+            } else if (mag == 0) {
+                key = sign;
+                asc_atomic_min(firstZero + slot, e);
+            }
+            asc_atomic_max(best + slot, key);
+        }
+        asc_syncthreads();
+        for (uint32_t i = threadIdx.x; i < nr * nc; i += blockDim.x) {
+            uint32_t key = best[i];
+            if (key != 0) { // All numeric keys, including negative infinity, are positive.
+                uint32_t c = c0 + i % nc;
+                uint64_t dst = uint64_t(r0 + i / nc) * cols + c;
+                Bits value;
+                if (key == UINT32_MAX || key == sign) {
+                    uint32_t e = key == UINT32_MAX ? firstNan[i] : firstZero[i];
+                    value = src[uint64_t(e) * cols + c];
+                } else {
+                    value = (key & sign) ? Bits(key ^ sign) : Bits(~key);
+                }
+                data[dst] = includeSelf ? OrderedMax<Bits, Infinity>(data[dst], value) : value;
+            }
+        }
+        asc_syncthreads();
     }
 }
 } // namespace ScatterElements

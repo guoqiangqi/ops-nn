@@ -86,6 +86,38 @@ def stored(t, dtype):
     return (t.view(torch.uint16) if dtype == 27 else t).numpy()
 
 
+def check_parallel_max(stream):
+    # Duplicate hits arrive from different SIMT lanes. Self and the first source
+    # carry distinct zero signs or NaN payloads, observable in the returned bits.
+    edges, rows, cols = 257, 5, 9
+    for dtype, bits, sign, inf in [(0, np.uint32, 0x80000000, 0x7f800000),
+                                   (1, np.uint16, 0x8000, 0x7c00), (27, np.uint16, 0x8000, 0x7f80)]:
+        x = np.full((rows, cols), sign, dtype=bits)
+        x[:, 1::3] = inf | 3
+        src = np.zeros((edges, cols), dtype=bits)
+        src[1::2, 0::3] = sign
+        src[:, 1::3] = np.where(np.arange(edges)[:, None] % 2, inf | 1, sign | inf | 2)
+        src[:, 2::3] = np.arange(edges, dtype=bits)[:, None] + 1
+        for compact in (False, True):
+            idx = np.arange(edges, dtype=np.int64) % (rows - 1)
+            if compact:
+                view = np.broadcast_to(idx[:, None], src.shape)
+            else:
+                idx = (idx[:, None] + np.arange(cols)) % (rows - 1)
+                view = idx
+            for include, inplace in itertools.product((False, True), repeat=2):
+                want = x.copy()
+                for r, c in np.ndindex(rows - 1, cols):
+                    hits = src[view[:, c] == r, c]
+                    if c % 3 == 2:
+                        want[r, c] = hits.max()
+                    elif not include:
+                        want[r, c] = hits[0]
+                out = execute(x, dtype, 0, idx, src, 3, include, inplace, stream, view)
+                np.testing.assert_array_equal(out, want)
+    print("24 parallel max cases passed bitwise", flush=True)
+
+
 def run(stream):
     rng = np.random.default_rng(318)
     count = 0
@@ -138,6 +170,7 @@ def run(stream):
             result = execute(x,dtype,0,idx,src,3,include,inplace,stream)
             np.testing.assert_array_equal(result,want)
     print("12 ACLNN special-value cases passed",flush=True)
+    check_parallel_max(stream)
 
     x = np.ones((3,4),np.float32)
     ids = np.ones((2,4),np.int64)

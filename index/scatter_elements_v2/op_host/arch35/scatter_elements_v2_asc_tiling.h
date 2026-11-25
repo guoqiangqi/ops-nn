@@ -38,6 +38,7 @@ TILING_DATA_FIELD_DEF(uint32_t, indexColumns);
 TILING_DATA_FIELD_DEF(uint32_t, includeSelf);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_4000000, ScatterElementsV2MaxTilingData)
+REGISTER_TILING_DATA_CLASS(ScatterElementsV2_4000001, ScatterElementsV2MaxTilingData)
 
 BEGIN_TILING_DATA_DEF(ScatterElementsV2SmallShapeTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, allAxis);
