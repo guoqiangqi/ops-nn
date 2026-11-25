@@ -183,3 +183,61 @@ TEST_F(DynamicGruV2HiddenV2Tiling, negative_gate_order)
     RunTiling(BuildInputs(T, B, H, false, false, false), MakeOutputs(T, B, H),
               MakeAttrs("UNIDIRECTIONAL", 1, 1.0, -1.0, 0, true, "tanh", "rz"), ge::GRAPH_FAILED, 0, false);
 }
+
+// 正例 6：FLOAT16 逐元素掩码 seq_length（与计算 dtype 无关）
+TEST_F(DynamicGruV2HiddenV2Tiling, fp32_with_fp16_mask)
+{
+    const int64_t T = 4, B = 2, H = 8;
+    CaseInputs in;
+    in.descs = {
+        {{{T, B, 3 * H}, {T, B, 3 * H}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        {{{H, 3 * H}, {H, 3 * H}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        {{{3 * H}, {3 * H}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        {{{T, B, H}, {T, B, H}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+        {{{1, B, H}, {1, B, H}}, ge::DT_FLOAT, ge::FORMAT_ND},
+    };
+    in.instanceNum = {1, 1, 1, 1, 1};
+    RunTiling(in, MakeOutputs(T, B, H), MakeAttrs(), ge::GRAPH_SUCCESS, 0, true);
+}
+
+// 负例 5：seq_length dtype 非法（INT64）
+TEST_F(DynamicGruV2HiddenV2Tiling, negative_seq_dtype)
+{
+    const int64_t T = 4, B = 2, H = 8;
+    CaseInputs in;
+    in.descs = {
+        {{{T, B, 3 * H}, {T, B, 3 * H}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        {{{H, 3 * H}, {H, 3 * H}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        {{{B}, {B}}, ge::DT_INT64, ge::FORMAT_ND},
+    };
+    in.instanceNum = {1, 1, 0, 1, 0};
+    RunTiling(in, MakeOutputs(T, B, H), MakeAttrs(), ge::GRAPH_FAILED, 0, false);
+}
+
+// 负例 6：FLOAT16 掩码形状不是 (T, B, H)
+TEST_F(DynamicGruV2HiddenV2Tiling, negative_mask_shape)
+{
+    const int64_t T = 4, B = 2, H = 8;
+    CaseInputs in;
+    in.descs = {
+        {{{T, B, 3 * H}, {T, B, 3 * H}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        {{{H, 3 * H}, {H, 3 * H}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        {{{T, B, H + 1}, {T, B, H + 1}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+    };
+    in.instanceNum = {1, 1, 0, 1, 0};
+    RunTiling(in, MakeOutputs(T, B, H), MakeAttrs(), ge::GRAPH_FAILED, 0, false);
+}
+
+// 负例 7：bias_hidden 元素数不是 3H
+TEST_F(DynamicGruV2HiddenV2Tiling, negative_bias_shape)
+{
+    const int64_t T = 4, B = 2, H = 8;
+    CaseInputs in;
+    in.descs = {
+        {{{T, B, 3 * H}, {T, B, 3 * H}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        {{{H, 3 * H}, {H, 3 * H}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        {{{3 * H + 1}, {3 * H + 1}}, ge::DT_FLOAT, ge::FORMAT_ND},
+    };
+    in.instanceNum = {1, 1, 1, 0, 0};
+    RunTiling(in, MakeOutputs(T, B, H), MakeAttrs(), ge::GRAPH_FAILED, 0, false);
+}

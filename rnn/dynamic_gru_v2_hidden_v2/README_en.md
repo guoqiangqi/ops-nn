@@ -224,7 +224,8 @@ Bidirectional must be split into two calls by the caller.</td>
 - The last dimension of `x_weight_input` must be `3*H`, and `weight_hidden` must be `[H, 3H]`.
 - `x_weight_input` is always `FLOAT32`. When `weight_hidden` is `FLOAT32`, bias / init_h / outputs are
   `FLOAT32`; when it is `FLOAT16`, they are `FLOAT16`. `seq_length` accepts either an `INT32` length table or a
-  `FLOAT16` element-wise mask whose shape matches the outputs.
+  `FLOAT16` element-wise mask whose shape matches the outputs. The seq_length form is independent of the
+  compute dtype; the op def declares 4 combinations: FLOAT32/FLOAT16 compute × INT32 table/FLOAT16 mask.
 - `T`, `B` and `H` must be positive. `direction=BIDIRECTIONAL` is not supported; call `UNIDIRECTIONAL` and
   `REDIRECTIONAL` separately.
 
