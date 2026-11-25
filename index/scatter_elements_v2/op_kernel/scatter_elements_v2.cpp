@@ -158,12 +158,8 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
         CALL_OP_IMPL(int, long);
     } else if (TILING_KEY_IS(410)) {
         CALL_OP_IMPL(uint8_t, int);
-    } else if (TILING_KEY_IS(411)) {
-        ExecCacheScatterOp<uint8_t, int, true>(var, indices, updates, tilingDevice, &pipe, workspace);
     } else if (TILING_KEY_IS(420)) {
         CALL_OP_IMPL(uint8_t, long);
-    } else if (TILING_KEY_IS(421)) {
-        ExecCacheScatterOp<uint8_t, long, true>(var, indices, updates, tilingDevice, &pipe, workspace);
     } else if (TILING_KEY_IS(510)) {
         CALL_OP_IMPL(int8_t, int);
     } else if (TILING_KEY_IS(520)) {

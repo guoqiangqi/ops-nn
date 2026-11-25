@@ -181,11 +181,17 @@ public:
 
         uint32_t offsetIndex = 0;
         this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_UNPAD);
-        offsetIndex += 2; // Reserve the indices and updates slots.
+        offsetIndex++;
+        if constexpr (!IsScalar) {
+            offsetIndex++;
+        }
         this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_PAD);
         this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++,
                                 OffsetType::TRANSPOSE_FORWARD);
-        offsetIndex += 2; // Reserve the indices and updates slots.
+        offsetIndex++;
+        if constexpr (!IsScalar) {
+            offsetIndex++;
+        }
         this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++,
                                 OffsetType::TRANSPOSE_BACKWARD);
         SyncAll();
@@ -244,10 +250,9 @@ public:
         this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, maxSize, offsetIndex++,
                                       OffsetType::PAD_UNPAD);
         if constexpr (!IsScalar) {
-            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, maxSize, offsetIndex,
+            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, maxSize, offsetIndex++,
                                     OffsetType::PAD_UNPAD);
         }
-        ++offsetIndex; // Scalar updates still reserve their table slot.
 
         this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_PAD);
 
@@ -256,10 +261,9 @@ public:
         this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, maxSize, offsetIndex++,
                                       OffsetType::TRANSPOSE_FORWARD);
         if constexpr (!IsScalar) {
-            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, maxSize, offsetIndex,
+            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, maxSize, offsetIndex++,
                                     OffsetType::TRANSPOSE_FORWARD);
         }
-        ++offsetIndex; // Scalar updates still reserve their table slot.
 
         this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++,
                                 OffsetType::TRANSPOSE_BACKWARD);

@@ -310,18 +310,16 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* index, co
     return ACLNN_SUCCESS;
 }
 
-enum class ScatterUpdateKind { TENSOR, SCALAR };
-
 static aclnnStatus CheckParams2(const aclTensor* self, const aclTensor* index, const aclTensor* src,
-                                const aclTensor* out, int64_t dim,
-                                ScatterUpdateKind updateKind = ScatterUpdateKind::TENSOR)
+                                const aclTensor* out, int64_t dim)
 {
-    if (updateKind == ScatterUpdateKind::TENSOR) {
-        CHECK_RET(CheckTensorDim(self, index, src), ACLNN_ERR_PARAM_INVALID);
-        CHECK_COND(CompareTensorShape(index, src), ACLNN_ERR_PARAM_INVALID,
-                   "Expect index shape %s should be smaller than src shape %s in each dimension.",
-                   op::ToString(index->GetViewShape()).GetString(), op::ToString(src->GetViewShape()).GetString());
-    }
+    // 3. self/index/src的维度数应该一致
+    CHECK_RET(CheckTensorDim(self, index, src), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. Tensor updates must cover index.shape in every dimension.
+    CHECK_COND(CompareTensorShape(index, src), ACLNN_ERR_PARAM_INVALID,
+               "Expect index shape %s should be smaller than src shape %s in each dimension.",
+               op::ToString(index->GetViewShape()).GetString(), op::ToString(src->GetViewShape()).GetString());
     CHECK_RET(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID);
 
     // 5. 检查dim是否为 [-N, N-1] 范围内
@@ -354,17 +352,22 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
     return xContiguous;
 }
 
+static bool IsArch22BoolOverwrite(const aclTensor* self, int64_t reduce)
+{
+    return self->GetDataType() == op::DataType::DT_BOOL && reduce == REDUCE_NONE &&
+           ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion());
+}
+
 static aclnnStatus ExecScatterNoTranspose(const aclTensor* self, int64_t dim, const aclTensor* index,
                                           const aclTensor* src, int64_t reduce, aclTensor* out, aclOpExecutor* executor,
-                                          ScatterUpdateKind updateKind, bool includeSelf = true)
+                                          bool includeSelf = true)
 {
     auto ret = CheckParams(self, index, src, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    const bool boolOverwrite = self->GetDataType() == op::DataType::DT_BOOL && reduce == REDUCE_NONE &&
-                               ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion());
+    const bool boolOverwrite = IsArch22BoolOverwrite(self, reduce);
     if (boolOverwrite) {
-        ret = CheckParams2(self, index, src, out, dim, updateKind);
+        ret = CheckParams2(self, index, src, out, dim);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
 
@@ -977,8 +980,7 @@ static aclnnStatus ExecScatterGetWorkspaceSize(const aclTensor* self, int64_t di
                               includeSelf && l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
     aclnnStatus ret;
     if (supportNoTranspose) {
-        ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(),
-                                     ScatterUpdateKind::TENSOR, includeSelf);
+        ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
     } else {
         ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
     }
@@ -1030,8 +1032,7 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
         OP_CHECK(uniqueExecutor.get() != nullptr,
                  OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!"),
                  return ACLNN_ERR_INNER_CREATE_EXECUTOR);
-        auto ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(),
-                                          ScatterUpdateKind::TENSOR, includeSelf);
+        auto ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         OP_LOGD("ScatterReduce bounded first-axis low-memory workspace: %lu.", *workspaceSize);
@@ -1128,7 +1129,8 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
         CHECK_RET(res == ACLNN_SUCCESS, res);
     } else {
         bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
-        if (self->GetViewShape().GetDimNum() != 0 && !supportNoTranspose) {
+        // Arch22 BOOL overwrite uses the tensor-update kernel, which reads one update per index.
+        if (self->GetViewShape().GetDimNum() != 0 && (!supportNoTranspose || IsArch22BoolOverwrite(self, reduce))) {
             auto indexShape = GetTensorShape(index, uniqueExecutor.get());
             OP_CHECK(indexShape != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!"),
                      return ACLNN_ERR_INNER_NULLPTR);
@@ -1138,8 +1140,7 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
         }
 
         if (supportNoTranspose) {
-            res = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(),
-                                         ScatterUpdateKind::SCALAR);
+            res = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
         } else {
             res = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
         }
