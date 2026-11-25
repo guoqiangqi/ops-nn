@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：目的数据类型为FLOAT4类、FLOAT8类的MX量化。在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale作为输出mxscaleOut的对应部分，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dstType，得到量化结果y作为输出yOut的对应部分。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。相较于aclnnDynamicMxQuantV2，本接口新增maxLowBound参数，可以通过maxLowBound设置每个block计算出的最大绝对值的下界钳位值。
+- 接口功能：目的数据类型为FLOAT4类、FLOAT8类的MX量化。在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale作为输出mxscaleOut的对应部分，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dstType，得到量化结果y作为输出yOut的对应部分。通过scaleAlg指定量化尺度的计算算法。当scaleAlg=3时执行NVFP4量化，yOut为FLOAT4_E2M1，mxscaleOut为FLOAT8_E4M3FN；其余支持的算法输出FLOAT8_E8M0类型的量化尺度。相较于aclnnDynamicMxQuantV2，本接口新增maxLowBound参数，可以通过maxLowBound设置每个block计算出的最大绝对值的下界钳位值。
 
 - 计算公式：
   - 场景1，当scaleAlg为0时：
@@ -100,6 +100,23 @@
       - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
       - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
+  - 场景4，当scaleAlg为3时，执行NVFP4量化。x仅支持FLOAT16或BFLOAT16，沿尾轴以16个元素为一组计算量化尺度，dstType固定为FLOAT4_E2M1（40）。每组先忽略NaN求最大绝对值$A_b$，再使用FP32计算并按最近偶数舍入、饱和转换为FLOAT8_E4M3FN类型的量化尺度：
+
+    $$
+    \begin{aligned}
+    I_b &= \{i \in b \mid \neg\operatorname{isnan}(x_i)\}, \\
+    A_b &= \max_{i \in I_b}|x_i| \quad (I_b \ne \varnothing), \\
+    S_b &= \begin{cases}
+    \operatorname{NaN}, & I_b = \varnothing, \\
+    0, & A_b = 0, \\
+    \operatorname{cast}_{\mathrm{E4M3FN},\mathrm{rint},\mathrm{sat}}\left(\dfrac{\max(A_b,\mathrm{maxLowBound})}{6}\right), & A_b > 0
+    \end{cases}
+    \end{aligned}
+    $$
+
+    - 每个输入元素使用**实际存储的E4M3FN尺度**的倒数归一化，再按roundModeOptional指定的"rint"、"round"或"floor"模式转换为E2M1。FLOAT4_E2M1输出每字节打包两个元素：偶数位置存于低4位，相邻奇数位置存于高4位。
+    - 量化块中存在非NaN元素且这些元素全为0时，即使maxLowBound大于0，尺度仍为0；整个量化块均为NaN时输出NaN尺度。非零块的尺度计算在FP32中将钳位后的最大值乘以FP32常量`0x1.555556p-3`（1/6的近似值），然后以rint和饱和模式转为E4M3FN。roundModeOptional只控制最终的E2M1转换。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDynamicMxQuantV3GetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDynamicMxQuantV3”接口执行计算。
@@ -158,7 +175,7 @@ aclnnStatus aclnnDynamicMxQuantV3(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入x，对应公式中Vi和di。</td>
-      <td><ul><li>目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。</li><li>x的类型为FLOAT时，仅支持blocksize=32，且量化轴的维度不能小于32。</li></ul></td>
+      <td><ul><li>目的类型为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。</li><li>x的类型为FLOAT时，仅支持blocksize=32，且量化轴的维度不能小于32。</li><li>当scaleAlg=3时，x仅支持FLOAT16或BFLOAT16，且最后一维必须为偶数。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
       <td>1-7</td>
@@ -168,7 +185,7 @@ aclnnStatus aclnnDynamicMxQuantV3(
       <td>axis（int64_t）</td>
       <td>输入</td>
       <td>表示量化发生的轴，对应公式中的axis。</td>
-      <td><ul><li>取值范围为[-D, D-1]，D为x的shape的维数。</li></ul></td>
+      <td><ul><li>取值范围为[-D, D-1]，D为x的shape的维数。</li><li>当scaleAlg=3时，仅支持尾轴（axis=-1或D-1）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>-</td>
@@ -198,7 +215,7 @@ aclnnStatus aclnnDynamicMxQuantV3(
       <td>blocksize（int64_t）</td>
       <td>输入</td>
       <td>表示指定每次量化的元素个数，对应公式中的blocksize。</td>
-      <td><ul><li>仅支持32的倍数，不能为0，且不能超过1024。</li><li>当scaleAlg为2时，blocksize必须为32。</li><li>当x的类型为FLOAT时，blocksize必须为32。</li></ul></td>
+      <td><ul><li>当scaleAlg=3时，blocksize必须为16；否则blocksize必须是32的正整数倍，且不超过1024。</li><li>当scaleAlg为2时，blocksize必须为32。</li><li>当x的类型为FLOAT时，blocksize必须为32。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>-</td>
@@ -208,7 +225,7 @@ aclnnStatus aclnnDynamicMxQuantV3(
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
       <td>表示mxscaleOut的计算方法，对应公式中的scaleAlg。</td>
-      <td><ul><li>支持取值0、1和2，取值为0代表场景1，为1代表场景2，为2代表场景3。</li><li>当dstType为FLOAT4_E1M2时仅支持取值为0；当dstType为FLOAT4_E2M1时仅支持取值为0和2；当dstType为FLOAT8时仅支持取值为0和1。</li></ul></td>
+      <td><ul><li>支持取值0、1、2、3，分别对应场景1、场景2、场景3、场景4。</li><li>当dstType为FLOAT4_E1M2时仅支持0；当dstType为FLOAT4_E2M1时支持0、2、3；当dstType为FLOAT8_E4M3FN或FLOAT8_E5M2时仅支持0和1。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>-</td>
@@ -218,7 +235,7 @@ aclnnStatus aclnnDynamicMxQuantV3(
       <td>dstTypeMax（double）</td>
       <td>输入</td>
       <td>表示maxType的取值，对应公式中的Amax(DType)。</td>
-      <td><ul><li>支持取值0.0和6.0-12.0，取值为0.0代表Amax(DType)为量化结果数据类型的最大值；取值为6.0-12.0代表Amax(DType)为传入值。仅支持在FP4E2M1和blocksize取32时设置该值</li></ul></td>
+      <td><ul><li>支持取值0.0和6.0-12.0，取值为0.0代表Amax(DType)为量化结果数据类型的最大值；取值为6.0-12.0代表Amax(DType)为传入值。非0值仅支持FLOAT4_E2M1且blocksize=32的场景；当scaleAlg=3时，dstTypeMax必须为0.0。</li></ul></td>
       <td>DOUBLE</td>
       <td>ND</td>
       <td>-</td>
@@ -228,7 +245,7 @@ aclnnStatus aclnnDynamicMxQuantV3(
       <td>maxLowBound（double）</td>
       <td>输入</td>
       <td>表示每个block计算出的最大绝对值的下界钳位值，对应公式中的maxLowBound。</td>
-      <td><ul><li>仅当scaleAlg=1时生效，scaleAlg不为1时必须为0.0。</li><li>取值为非负数。当maxLowBound > 0时，每个block的最大绝对值将与maxLowBound取较大值，即$Amax = max(Amax, maxLowBound)$。</li></ul></td>
+      <td><ul><li>当scaleAlg=1或3时生效，其他取值时必须为0.0；当scaleAlg=3时，转换为FLOAT32后的值必须有限且非负。</li><li>取值为非负数。当maxLowBound > 0时，计算尺度使用$Amax = max(Amax, maxLowBound)$；scaleAlg=3时，全0块的尺度仍为0，全NaN块的尺度为NaN。</li></ul></td>
       <td>DOUBLE</td>
       <td>ND</td>
       <td>-</td>
@@ -248,8 +265,8 @@ aclnnStatus aclnnDynamicMxQuantV3(
       <td>mxscaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示每个分组对应的量化尺度，对应公式中的mxscale和Sb。</td>
-      <td><ul><li>shape在axis轴上为x对应轴的值除以blocksize向上取整，并对其进行偶数pad，pad填充值为0。</li><li>当axis为非尾轴时，mxscaleOut输出需要对每两行数据进行交织处理。</li></ul></td>
-      <td>FLOAT8_E8M0</td>
+      <td><ul><li>shape在axis轴上为x对应轴的值除以blocksize向上取整，并对其进行偶数pad，pad填充值为0。</li><li>当axis为非尾轴时，mxscaleOut输出需要对每两行数据进行交织处理。</li><li>当scaleAlg=3时，尺度为E4M3FN；最后一对中未使用的尺度填0。</li></ul></td>
+      <td>FLOAT8_E8M0（scaleAlg=0/1/2）；FLOAT8_E4M3FN（scaleAlg=3）</td>
       <td>ND</td>
       <td>1-8</td>
       <td>×</td>
@@ -313,7 +330,7 @@ aclnnStatus aclnnDynamicMxQuantV3(
       <td>axis、roundModeOptional、dstType、blocksize、scaleAlg、dstTypeMax不符合当前支持的值。</td>
     </tr>
     <tr>
-      <td>maxLowBound不为0.0但scaleAlg不为1，或maxLowBound为负数。</td>
+      <td>maxLowBound不为0.0但scaleAlg不为1或3；maxLowBound为负数；或scaleAlg=3时转换为FLOAT32后的值不是有限值。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_RUNTIME_ERROR</td>
@@ -375,15 +392,32 @@ aclnnStatus aclnnDynamicMxQuantV3(
   - mxscaleOut.shape[axis_change] = (ceil(x.shape[axis] / blocksize) + 2 - 1) / 2。
   - mxscaleOut.shape[-1] = 2。
   - 其他维度与输入x一致。
+  - 例如scaleAlg=3、x.shape=(2, 34)、blocksize=16时，每行分为3块，yOut.shape=(2, 34)，mxscaleOut.shape=(2, 2, 2)，每行第4个尺度填0。
+- 当scaleAlg=3（NVFP4）时：
+  - x必须为FLOAT16或BFLOAT16，维数为1至7，最后一维必须为偶数；仅支持尾轴（axis=-1或rank(x)-1）。
+  - blocksize必须为16、dstType必须为40（FLOAT4_E2M1）、dstTypeMax必须为0.0；mxscaleOut必须为FLOAT8_E4M3FN。x、yOut和mxscaleOut的原始格式、存储格式均为ND。
+  - roundModeOptional支持"rint"、"round"、"floor"；maxLowBound转换为FLOAT32后必须有限且非负。
 - 当x的数据类型为FLOAT时：
   - blocksize必须为32。
   - 量化轴的维度不能小于32。
 - maxLowBound约束说明如下：
-  - 仅当scaleAlg=1时生效，scaleAlg不为1时maxLowBound必须为0.0。
+  - 当scaleAlg=1或3时生效；当scaleAlg为0或2时，maxLowBound必须为0.0。
+  - 当scaleAlg=3时，maxLowBound转换为FLOAT32后必须有限且非负。
   - maxLowBound必须为非负数。
-  - 当maxLowBound > 0时，每个block计算出的最大绝对值将与maxLowBound取较大值后再用于scale计算。
+  - 当maxLowBound > 0时，非全0块的最大绝对值与maxLowBound取较大值后用于scale计算；scaleAlg=3时，全NaN块输出NaN尺度，最大绝对值为0的块输出0尺度。
 
 ## 调用示例
+
+NVFP4场景可使用以下参数和输出Tensor定义。下方C++示例运行的是FP8场景；改为NVFP4时，除了按表修改参数、类型和逻辑shape，还须按照FP4打包后的字节数分配、初始化及读回yOut。示例中的`CreateAclTensor`辅助函数与输出读回代码均按每元素1字节处理，不能只替换参数、类型和shape。
+
+| 参数或Tensor | NVFP4示例值 |
+| :-- | :-- |
+| x | FLOAT16，shape=(2, 34) |
+| axis、roundModeOptional | -1、"rint" |
+| dstType、blocksize、scaleAlg | 40（FLOAT4_E2M1）、16、3 |
+| dstTypeMax、maxLowBound | 0.0、0.0 |
+| yOut | FLOAT4_E2M1，逻辑shape=(2, 34)；68个逻辑元素打包后占34字节（每行17字节） |
+| mxscaleOut | FLOAT8_E4M3FN，shape=(2, 2, 2)，占8字节；每行末尾的填充尺度为0 |
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
@@ -573,3 +607,9 @@ int main()
     return 0;
 }
 ```
+
+## 修订记录
+
+| 日期 | 修订人 | 内容 |
+| :-- | :-- | :-- |
+| 2026-11-25 | F0rty-tw0 | 补充scaleAlg=3的NVFP4计算说明、参数限制及输出类型。 |
