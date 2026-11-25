@@ -37,6 +37,8 @@ struct DLoadTiling {
     uint16_t kl0HoWo;
     // Mmad HF32 模式开关（Init 设置/End 关闭）
     bool hf32Flag = false;
+    // A6(9201/9202) MTE2 PreAllocation：true 时 GM→L1 Dn2Nz 走 4 参重载（预读免同步）
+    bool preAllocFlag = false;
 };
 
 struct DLoadConfig {

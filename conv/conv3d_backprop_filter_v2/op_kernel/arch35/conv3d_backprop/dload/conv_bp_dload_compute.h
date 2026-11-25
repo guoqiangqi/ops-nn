@@ -321,7 +321,13 @@ private:
         dn2nz.dstNzMatrixStride = paddedDhowo * alignedCout; // dnNum=1 不生效
         const uint64_t offset = static_cast<uint64_t>(batchIdx) * shape.cout * dhowo +
                                 static_cast<uint64_t>(cRange.coutIdx) * dhowo;
+        // PreAllocation（A6）：4 参重载仅 9201/9202 有函数体，非 A6 下编译通过但为空（搬运不发生），
+        // 故宏 + flag 双门控回退 3 参；预读与半区背压链 Wait<MTE1_MTE2>→Set<MTE2_MTE1> 兼容（ASW 同构）
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        DataCopy(al1, dy_[offset], dn2nz, config.tiling.preAllocFlag);
+#else
         DataCopy(al1, dy_[offset], dn2nz);
+#endif
     }
 
     // load2d 单命令转置整窗 [co 段][howo 窗]（参数式见 S5）；尾窗 garbage 不被消费
@@ -415,7 +421,12 @@ private:
         dn2nz.dstNzMatrixStride = static_cast<uint32_t>(dhwin * cinAlign16); // dnNum=1 不生效
         const uint64_t offset = static_cast<uint64_t>(batchIdx) * shape.cin * dhwin +
                                 static_cast<uint64_t>(cRange.cinIdx) * dhwin;
+        // 与 LoadA1Dy 同款 PreAllocation 门控（A6 生效/其余回退 3 参）
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        DataCopy(bl1, fmap_[offset], dn2nz, config.tiling.preAllocFlag);
+#else
         DataCopy(bl1, fmap_[offset], dn2nz);
+#endif
     }
 
     // L0C → GM 直出（fixpipe NZ2DN，参数式见 S8）：dnNum/nSize/mSize 取真实段长，

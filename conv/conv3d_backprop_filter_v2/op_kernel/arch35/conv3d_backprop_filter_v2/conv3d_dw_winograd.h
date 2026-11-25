@@ -44,6 +44,7 @@ public:
         dyH_ = tilingData->dwTiling.ho;
         dyW_ = tilingData->dwTiling.wo;
         hf32_ = tilingData->dwTiling.hf32Flag;
+        preAlloc_ = tilingData->dwTiling.preAllocFlag != 0;
         di_ = tilingData->dwTiling.di;
         dout_ = tilingData->dwTiling.dout;
         kd_ = tilingData->dwTiling.dk;
@@ -77,7 +78,7 @@ public:
         transData.End();
 
         using TilingT = decltype(BuildTilingType());
-        WinoMMAD<SrcT, TilingT> winoMmad(hf32_);
+        WinoMMAD<SrcT, TilingT> winoMmad(hf32_, preAlloc_);
 
         uint32_t tileH = WinoDyFwdTransformer<SrcT, TilingT>::SlideWin::SrcLength2Tiles(dyH_);
         uint32_t tileW = WinoDyFwdTransformer<SrcT, TilingT>::SlideWin::SrcLength2Tiles(dyW_);
@@ -186,6 +187,8 @@ private:
     uint32_t kd_ = 1;
     uint32_t padF_ = 0;
     bool hf32_ = false;
+    // A6(9201/9202) MTE2 PreAllocation 开关（host tiling preAllocFlag）
+    bool preAlloc_ = false;
     BlockConfig::RtTiling rtTiling_{};
 };
 

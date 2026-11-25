@@ -165,6 +165,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     tilingData_.dwTiling.k0 = runInfo_.k0;
     tilingData_.dwTiling.n0 = BLOCK_CUBE;
     tilingData_.dwTiling.hf32Flag = runInfo_.hf32Flag;
+    // PreAllocation 仅 A6 生效：9201/9202 开启，其余（3510 等也能进 arch35 各模板）恒 0 回退 3 参路径；
+    // 基类 GetShapeAttrsInfo 对全部注册模板（BasicBlock/StreamK/Winograd/DLoad）统一置位。
+    // 参考 ASW 经验（单轮 L1 装载量 ~128KB 且 K 大时后轮 MTE2 抢占 ostd 反伤），保留 host 开关按 case 关闭
+    tilingData_.dwTiling.preAllocFlag = IsSocVersion960() ? 1U : 0U;
     tilingData_.dwTiling.group = runInfo_.groups;
 
     CalcRealGroup();

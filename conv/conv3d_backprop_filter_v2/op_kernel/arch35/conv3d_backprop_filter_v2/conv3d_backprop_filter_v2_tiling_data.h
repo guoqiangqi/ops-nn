@@ -77,6 +77,9 @@ struct TConv3DDwTiling {
     uint64_t singleCoreBatch = 1;
     uint64_t singleCoreCin = 1;
     uint64_t singleCoreBatchDout = 1;
+    // A6(9201/9202) MTE2 PreAllocation 开关（0=关），BasicBlock/StreamK/Winograd/DLoad 全模板
+    // GM→L1 加载共用。追加在结构体尾部，不动既有字段偏移
+    uint32_t preAllocFlag = 0;
 };
 
 struct Conv3DBackpropFilterV2TilingData {

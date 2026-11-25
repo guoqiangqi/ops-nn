@@ -48,6 +48,46 @@ struct A1L1Params {
     uint64_t alignedL1UseM{0};
 };
 
+// A6(9201/9202) GM→L1 MTE2 PreAllocation：4 参重载仅 A6 有函数体（非 A6 平台编译通过但
+// 函数体为空、搬运不发生，不可裸调），故非 A6 编译期回退 3 参；preAllocFlag 为 host 侧
+// tiling 开关（IsSocVersion960 置位），预读与 L1 半区背压同步链（Alloc/EnQue 的
+// MTE1_MTE2/MTE2_MTE1 事件）兼容（ASW/DLoad 同构）
+template <typename T>
+__aicore__ inline void DataCopyGm2L1PreAlloc(const AscendC::LocalTensor<T>& dst,
+                                              const AscendC::GlobalTensor<T>& src, const Dn2NzParams& params,
+                                              bool preAllocFlag)
+{
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    AscendC::DataCopy(dst, src, params, preAllocFlag);
+#else
+    AscendC::DataCopy(dst, src, params);
+#endif
+}
+
+template <typename T>
+__aicore__ inline void DataCopyGm2L1PreAlloc(const AscendC::LocalTensor<T>& dst,
+                                              const AscendC::GlobalTensor<T>& src, const Nd2NzParams& params,
+                                              bool preAllocFlag)
+{
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    AscendC::DataCopy(dst, src, params, preAllocFlag);
+#else
+    AscendC::DataCopy(dst, src, params);
+#endif
+}
+
+template <typename T>
+__aicore__ inline void DataCopyGm2L1PreAlloc(const AscendC::LocalTensor<T>& dst,
+                                              const AscendC::GlobalTensor<T>& src, uint32_t calCount,
+                                              bool preAllocFlag)
+{
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    AscendC::DataCopy(dst, src, calCount, preAllocFlag);
+#else
+    AscendC::DataCopy(dst, src, calCount);
+#endif
+}
+
 __aicore__ inline uint64_t Ceil(uint64_t a, uint32_t b)
 {
     if (b == 0) {
