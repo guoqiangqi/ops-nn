@@ -67,8 +67,8 @@ bool CheckStreamKSKTilingDefault(const MatmulV3CompileInfo& /* compileInfo */, c
     return false;
 }
 
-double GetMte2Perf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, int64_t usedCoreNum,
-                   MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
+double GetMte2PerfDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, uint64_t /* kCnt */,
+                          int64_t usedCoreNum, MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
 {
     int64_t hbmSize = (args.mValue + args.nValue) * args.kValue * args.aDtypeSize;
     int64_t l2Size = (MathUtil::CeilDivision(args.mValue, runInfo.baseM) * args.nValue +
@@ -114,19 +114,71 @@ double GetCubePerf(const MatMulV3Args& args, const MatMulV3RunInfo& runInfo, uin
     return cubePerf;
 }
 
+// fixup串行开销kCnt斜率按架构标定：9201/9202沿用经验值60（y=60.0*x+1000.0）；
+// DAV_3510按单算子profiling实测残差标定放大（m=1~896、N=1024、fp16，同形不同kCnt配对残差反推），
+// partial读写流量项各架构保持同口径
+constexpr double STREAMK_FIXUP_SLOPE_CYCLES_DAV3510 = 2200.0;
+
 double GetNegPerf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, int64_t kCnt, int64_t usedCoreNum,
                   fe::PlatFormInfos* platformInfo)
 {
     double realHbmBandwidth = MatMulV3TilingHelper::GetHbmBW(usedCoreNum, compileInfo, platformInfo);
     double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
-    // y=60.0*x+1000.0 为经验值
-
-    double vecCalPerf = (kCnt * 60.0 + 1000.0) / (MatMulV3TilingHelper::GetCoreFreq(platformInfo) * TIME_CONVERT_UNIT);
+    double fixupSlopeCycles = compileInfo.npuArch == NpuArch::DAV_3510 ? STREAMK_FIXUP_SLOPE_CYCLES_DAV3510 : 60.0;
+    double vecCalPerf = (kCnt * fixupSlopeCycles + 1000.0) /
+                        (MatMulV3TilingHelper::GetCoreFreq(platformInfo) * TIME_CONVERT_UNIT);
     double vecHbmPerf = args.mValue * args.nValue * kCnt * DATA_SIZE_FP32 / (realHbmBandwidth * timeConvert);
     double dataTransferSize = args.mValue * args.nValue * (kCnt * DATA_SIZE_FP32 - args.aDtypeSize);
     double fixpPerf = static_cast<double>(dataTransferSize) / (realHbmBandwidth * timeConvert);
     return vecCalPerf / (static_cast<double>(usedCoreNum) / compileInfo.aicNum) + vecHbmPerf + fixpPerf;
 }
+
+// ------------------------------ DAV_3510 MTE2标定（2026-11，单算子profiling） ------------------------------ //
+// 3510瘦N/GEMV形shape实测：聚合带宽模型下"占满核数的候选"估时等价（总流量恒定，仅NegPerf随kCnt增长），
+// 模型恒选最小kCnt与过小base tile，配置劣化于硬边界解。故3510 MTE2改按单核tile估时：
+// 不再按核数线性放大聚合带宽，单核tile带宽标定为 聚合HBM带宽/核数（≈50e9 B/s/核，9589实测反推）：
+// skK = ceil(k/kCnt); bytes = skK*(baseM+baseN)*dtypeSize; t = bytes/(BW*1e6)
+
+double GetMte2PerfDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, uint64_t kCnt,
+                          int64_t /* usedCoreNum */, MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
+{
+    // 单核tile带宽标定为聚合HBM带宽/核数，不随候选使用核数线性缩放
+    double mte2BwPerCore = MatMulV3TilingHelper::GetHbmBW(static_cast<int64_t>(compileInfo.aicNum), compileInfo,
+                                                          platformInfo) /
+                           static_cast<double>(compileInfo.aicNum);
+    uint64_t skK = MathUtil::CeilDivision(static_cast<uint64_t>(args.kValue), kCnt);
+    // 跳搬(分片读取,baseX<xValue)时按行宽分档计突发罚：连续读取方向的行宽不足时MTE2突发效率减半
+    // A侧：aTrans时A沿m连续，行宽=baseM*aDtypeSize；B侧：!bTrans时B沿n连续，行宽=baseN*bDtypeSize
+    // [128B,256B)仅分部减半（实测m=8~32、N=1024、fp16：bN=64配置劣于bN=128约3.5%~12.5%，A侧同机制对称适用）
+    double bytesA = static_cast<double>(skK) * runInfo.baseM * args.aDtypeSize;
+    double bytesB = static_cast<double>(skK) * runInfo.baseN * args.bDtypeSize;
+    uint64_t aRowWidth = runInfo.baseM * args.aDtypeSize;
+    uint64_t bRowWidth = runInfo.baseN * args.bDtypeSize;
+    bool isAJumpCopy = args.isATrans && runInfo.baseM < args.mValue;
+    bool isBJumpCopy = !args.isBTrans && runInfo.baseN < args.nValue;
+    if (isAJumpCopy && aRowWidth < BASIC_BLOCK_K_256_BYTE && aRowWidth >= BASIC_BLOCK_SIZE_128) {
+        bytesA *= NUM_TWO;
+    }
+    if (isBJumpCopy && bRowWidth < BASIC_BLOCK_K_256_BYTE && bRowWidth >= BASIC_BLOCK_SIZE_128) {
+        bytesB *= NUM_TWO;
+    }
+    double perf = (bytesA + bytesB) / (mte2BwPerCore * TIME_CONVERT_UNIT * TIME_CONVERT_UNIT);
+    // 行宽<128B基本块且存在跳搬时，整估减半，惩罚口径与共享模型一致
+    bool isMte2PerfDouble = (isAJumpCopy && aRowWidth < BASIC_BLOCK_SIZE_128) ||
+                            (isBJumpCopy && bRowWidth < BASIC_BLOCK_SIZE_128);
+    return isMte2PerfDouble ? perf * NUM_TWO : perf;
+}
+
+// MTE2估时函数按架构路由：DAV_3510为单核tile标定模型，9201/9202保持原聚合带宽模型；NegPerf归一为
+// GetNegPerf单函数（仅fixup串行斜率按架构取值）
+using GetMte2PerfFunc = double (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, uint64_t, int64_t, MatMulV3RunInfo&,
+                                   fe::PlatFormInfos*);
+
+const static std::map<NpuArch, GetMte2PerfFunc> GetMte2PerfFuncMap = {
+    {NpuArch::DAV_3510, GetMte2PerfDav3510},
+    {Ops::Base::DAV_9201, GetMte2PerfDefault},
+    {Ops::Base::DAV_9202, GetMte2PerfDefault},
+};
 
 // 纯FP32场景SK切K承担保精度职责(走SK模板的SK_SPLIT_K切分提升精度)，沿用原硬边界准入判定：
 // MN小K大强制准入(isSKSupport) + mn份数门限。调用方需保证args为纯FP32且已过k轴门限；
@@ -211,11 +263,16 @@ bool CheckStreamKSKPerfModelAdmission(const MatmulV3CompileInfo& compileInfo, co
         OP_LOGE(args.opName, "platformInfo is null");
         return false;
     }
+    // MTE2估时函数按架构路由：3510单核tile标定模型，9201/9202原聚合带宽模型；NegPerf单函数内按架构取斜率
+    auto mte2PerfIter = (GetMte2PerfFuncMap.find(compileInfo.npuArch) == GetMte2PerfFuncMap.end()) ?
+                            GetMte2PerfDefault :
+                            GetMte2PerfFuncMap.at(compileInfo.npuArch);
     MatMulV3RunInfo runInfoTmp;
     MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfoTmp);
     runInfo.usedCoreNum = mCnt * nCnt;
-    double bestPerf = std::max(GetMte2Perf(compileInfo, args, runInfo.usedCoreNum, runInfo, platformInfo),
-                               GetCubePerf(args, runInfo, 1, platformInfo));
+    double baseMte2Perf = mte2PerfIter(compileInfo, args, 1UL, static_cast<int64_t>(runInfo.usedCoreNum), runInfo,
+                                       platformInfo);
+    double bestPerf = std::max(baseMte2Perf, GetCubePerf(args, runInfo, 1, platformInfo));
     for (uint64_t kCnt = 2; kCnt <= compileInfo.aicNum; kCnt++) {
         runInfoTmp.usedCoreNum = compileInfo.aicNum / kCnt;
         MatMulV3TilingHelper::GetRebalanceBlock(compileInfo, args, runInfoTmp, context);
@@ -232,10 +289,33 @@ bool CheckStreamKSKPerfModelAdmission(const MatmulV3CompileInfo& compileInfo, co
         if (!baseValidIter(runInfoTmp, args)) {
             continue;
         }
-        double curMte2Perf = GetMte2Perf(compileInfo, args, mCntTmp * nCntTmp * kCnt, runInfoTmp, platformInfo);
+        double curMte2Perf = mte2PerfIter(compileInfo, args, kCnt, static_cast<int64_t>(mCntTmp * nCntTmp * kCnt),
+                                          runInfoTmp, platformInfo);
         double curCubePerf = GetCubePerf(args, runInfoTmp, kCnt, platformInfo);
         double negPerf = GetNegPerf(compileInfo, args, kCnt, mCntTmp * nCntTmp * kCnt, platformInfo);
         double curPerf = std::max(curMte2Perf, curCubePerf) + negPerf;
+        // 3510：补充同分块数的exact-fit baseM候选（同tile数下更小baseM消除M-tail、单核tile字节更少，
+        // 实测m=320~896瘦N场景exact-fit配置优于rebalance偏大的baseM约7%）；分块数不变故轮数与baseValid
+        // 单调性不受影响，仅由单核tile估时择优
+        if (compileInfo.npuArch == NpuArch::DAV_3510 && runInfoTmp.baseM > BASIC_BLOCK_SIZE_16) {
+            uint64_t mCntFit = MathUtil::CeilDivision(static_cast<uint64_t>(args.mValue), runInfoTmp.baseM);
+            uint64_t baseMFitted = ops::CeilAlign(MathUtil::CeilDivision(static_cast<uint64_t>(args.mValue), mCntFit),
+                                                  BASIC_BLOCK_SIZE_16);
+            if (baseMFitted < runInfoTmp.baseM) {
+                MatMulV3RunInfo runInfoFit = runInfoTmp;
+                runInfoFit.baseM = baseMFitted;
+                double fitMte2Perf = mte2PerfIter(
+                    compileInfo, args, kCnt, static_cast<int64_t>(mCntTmp * nCntTmp * kCnt), runInfoFit, platformInfo);
+                double fitCubePerf = GetCubePerf(args, runInfoFit, kCnt, platformInfo);
+                double fitPerf = std::max(fitMte2Perf, fitCubePerf) + negPerf;
+                if (fitPerf < curPerf) {
+                    runInfoTmp = runInfoFit;
+                    curMte2Perf = fitMte2Perf;
+                    curCubePerf = fitCubePerf;
+                    curPerf = fitPerf;
+                }
+            }
+        }
         if (curPerf < bestPerf) {
             runInfo.baseM = runInfoTmp.baseM;
             runInfo.baseN = runInfoTmp.baseN;
