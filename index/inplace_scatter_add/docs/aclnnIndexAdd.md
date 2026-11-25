@@ -259,8 +259,6 @@ aclnnStatus aclnnIndexAdd(
   - 期望index取值范围在[0, self.shape[dim])范围内；接口第一段不校验index的取值范围，负值索引在kernel侧被守卫静默跳过（不参与累加），越界索引行为未定义（经InplaceIndexAdd路径执行时可能触发执行期异常）。
 - 空Tensor
   - source为空Tensor时，接口将self拷贝至out（不进行累加）；self为空Tensor时，out为空Tensor。
-- 容量限制
-  - Atlas A2、A3 的 arch22 InplaceScatterAdd 路径用 64 位计算行长和偏移，一行放不进片上缓冲区时分块处理。输入和更新张量的字节数须可用有符号 64 位整数表示，行数和索引数量各不超过 2^31；实际容量还受可用设备内存限制。
 
 ## 调用示例
 
