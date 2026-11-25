@@ -870,9 +870,22 @@ GNode CreateFusedMatmul(const GraphPtr& graph, const FusionMatch& match)
 Status SetFusedMatmulAttributes(const FusionMatch& match, GNode& target)
 {
     int64_t outputType = static_cast<int64_t>(match.outputDesc.GetDataType());
-    // Pergroup carries the real group size (G = K / scaleShape[-2], D8); everything else
-    // keeps group_size 0 (per-tensor / per-channel semantics).
+    // Pergroup group_size relay: the amct-annotated MatMul/BatchMatMulV2 node carries the
+    // authoritative INT64 group_size (set by the onnx plugins, the same private-attr relay
+    // fixed_shift_value uses). Prefer it when present and positive; fall back to the shape
+    // derivation (G = K / scaleShape[-2], D8) which stays the pergroup recognition gate.
+    // Non-pergroup keeps group_size 0 (per-tensor / per-channel semantics).
     int64_t groupSize = match.isPergroup ? match.pergroupSize : 0;
+    int64_t groupSizeFromAttr = 0;
+    if (match.matmul.GetAttr("group_size", groupSizeFromAttr) == GRAPH_SUCCESS && groupSizeFromAttr > 0) {
+        if (match.isPergroup && groupSizeFromAttr != match.pergroupSize) {
+            OPS_LOG_W(PASS_NAME,
+                      "[MTQ_PERGROUP] node[%s] group_size attr %ld differs from scale-shape derivation %ld; "
+                      "the attr wins.",
+                      GetNodeName(match.matmul).c_str(), groupSizeFromAttr, match.pergroupSize);
+        }
+        groupSize = groupSizeFromAttr;
+    }
     // GNode::SetAttr takes mutable references in older public SDK headers.
     bool transposeA = match.transposeA;
     bool transposeB = match.transposeB;
