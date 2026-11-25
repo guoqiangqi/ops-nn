@@ -35,7 +35,8 @@ protected:
     static void TearDownTestCase() { std::cout << "ForeachNegTilingTest TearDown" << std::endl; }
 };
 
-static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)
+static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey,
+                   bool expectSuccess = true)
 {
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
     string compile_info_string = R"({
@@ -105,8 +106,12 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(ctx->GetTilingKey(), expectKey);
+    if (expectSuccess) {
+        EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(ctx->GetTilingKey(), expectKey);
+    } else {
+        EXPECT_EQ(tilingFn(ctx), ge::GRAPH_FAILED);
+    }
 }
 
 TEST_F(ForeachNegTilingTest, foreach_neg_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
@@ -116,3 +121,5 @@ TEST_F(ForeachNegTilingTest, foreach_neg_float16) { DoCase({4, 4}, ge::DT_FLOAT1
 TEST_F(ForeachNegTilingTest, foreach_neg_int32) { DoCase({4, 4}, ge::DT_INT32, 2); }
 
 TEST_F(ForeachNegTilingTest, foreach_neg_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 3); }
+
+TEST_F(ForeachNegTilingTest, foreach_neg_unsupported_dtype) { DoCase({4, 4}, ge::DT_INT8, 0, false); }

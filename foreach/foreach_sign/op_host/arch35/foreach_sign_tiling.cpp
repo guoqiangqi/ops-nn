@@ -39,12 +39,22 @@ struct ForeachSignCompileInfo {};
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    OP_CHECK_IF(platformInfoPtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "platformInfo",
+                                                         "failed to get platform info from the tiling context"),
+                return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is invalid"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        coreNum <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "platform.coreNum", std::to_string(coreNum),
+                                              "GetCoreNumAiv must return a positive core count"),
+        return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "platform.ubSize", std::to_string(ubSize),
+                                                      "GetCoreMemSize(UB) must return a positive size"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -68,10 +78,20 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
     for (int32_t i = 0; i < tensorNum; i++) {
         auto inputDesc = context->GetDynamicInputDesc(0, i);
         // 校验 x 的 desc 非空
-        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "inputDesc",
+                                                             std::string("The input descriptor at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         auto inputShape = context->GetDynamicInputShape(0, i);
         // 校验 x 的 shape 非空
-        OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context, "x[%d] shape is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "inputShape",
+                                                             std::string("The input shape at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
         // 校验 x 的维度不超过 8 维
         OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
@@ -113,10 +133,20 @@ static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t
 
         auto outputDesc = context->GetOutputDesc(i);
         // 校验 y 的 desc 非空
-        OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context, "y[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "outputDesc",
+                                                             std::string("The output descriptor at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         auto outputShape = context->GetOutputShape(i);
         // 校验 y 的 shape 非空
-        OP_CHECK_IF(outputShape == nullptr, OP_LOGE(context, "y[%d] shape is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "outputShape",
+                                                             std::string("The output shape at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         // 校验 y 的 dtype 与 x 一致
         OP_CHECK_IF(
             outputDesc->GetDataType() != listDtype,
@@ -145,13 +175,23 @@ static ge::graphStatus ForeachSignTilingFunc(gert::TilingContext* context)
 
     uint64_t ubSize = 0;
     int64_t maxCoreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, maxCoreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
+    // GetPlatformInfo 内部已对 platformInfoPtr/coreNum/ubSize 完成检查并上报，此处仅透传
+    if (GetPlatformInfo(context, ubSize, maxCoreNum) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     auto computeNodeInfo = context->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfo);
+    OP_CHECK_IF(computeNodeInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "computeNodeInfo",
+                    "GetComputeNodeInfo returned nullptr; check Tiling context construction"),
+                return ge::GRAPH_FAILED);
     auto xInstanceInfo = computeNodeInfo->GetInputInstanceInfo(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xInstanceInfo);
+    OP_CHECK_IF(
+        xInstanceInfo == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "instanceInfo",
+                                                 "GetInputInstanceInfo returned nullptr; check operator registration"),
+        return ge::GRAPH_FAILED);
     int32_t tensorNum = static_cast<int32_t>(xInstanceInfo->GetInstanceNum());
 
     OP_CHECK_IF(
@@ -167,14 +207,23 @@ static ge::graphStatus ForeachSignTilingFunc(gert::TilingContext* context)
     ge::DataType xDtype = ge::DT_FLOAT;
     if (tensorNum > 0) {
         auto xDesc = context->GetDynamicInputDesc(0, 0);
-        OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+        OP_CHECK_IF(xDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "inputDesc",
+                        "The input descriptor at tensor index 0 is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         xDtype = xDesc->GetDataType();
     }
 
     int64_t maxTensorElements = 0;
     for (int32_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        OP_CHECK_IF(shapePtr == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "inputShape",
+                                                             std::string("The input shape at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         auto shape = shapePtr->GetStorageShape();
         int64_t elemCount = shape.GetShapeSize();
         maxTensorElements = std::max(maxTensorElements, elemCount);
@@ -187,15 +236,25 @@ static ge::graphStatus ForeachSignTilingFunc(gert::TilingContext* context)
     needCoreNum = std::max(1, needCoreNum);
 
     ForeachSignTilingData* tiling = context->GetTilingData<ForeachSignTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(tiling == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "tilingData",
+                                                         "tiling data buffer is unavailable"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachSignTilingData), 0, sizeof(ForeachSignTilingData)) != EOK,
-                OP_LOGE(context, "memset_s tiling data failed"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tilingData", "memset_s failed",
+                                                      "failed to initialize tiling data"),
+                return ge::GRAPH_FAILED);
 
     tiling->tensorNum = tensorNum;
     tiling->needCoreNum = needCoreNum;
     for (int32_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        OP_CHECK_IF(shapePtr == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "inputShape",
+                                                             std::string("The input shape at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         auto shape = shapePtr->GetStorageShape();
         tiling->tensorElements[i] = shape.GetShapeSize();
     }
@@ -214,13 +273,19 @@ static ge::graphStatus ForeachSignTilingFunc(gert::TilingContext* context)
     } else if (xDtype == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "Unsupported x dtype");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(),
+            "supported dtypes are FP32, FP16, INT8, INT32, INT64 and BF16, which have been validated by "
+            "ValidateForeachSign");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);
 
     size_t* wsSizes = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, wsSizes);
+    OP_CHECK_IF(wsSizes == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "workspace",
+                                                         "GetWorkspaceSizes(1) returned nullptr"),
+                return ge::GRAPH_FAILED);
     wsSizes[0] = static_cast<size_t>(ASCENDC_TOOLS_WORKSPACE);
 
     context->SetBlockDim(needCoreNum);

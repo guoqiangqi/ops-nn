@@ -30,7 +30,8 @@ protected:
     static void TearDownTestCase() { std::cout << "ForeachSignTilingTest TearDown" << std::endl; }
 };
 
-static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)
+static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey,
+                   bool expectSuccess = true)
 {
     fe::PlatFormInfos pf;
     std::map<std::string, std::string> soc, ai, intr;
@@ -79,8 +80,12 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ai);
     ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
-    EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(ctx->GetTilingKey(), expectKey);
+    if (expectSuccess) {
+        EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(ctx->GetTilingKey(), expectKey);
+    } else {
+        EXPECT_EQ(tilingFn(ctx), ge::GRAPH_FAILED);
+    }
 }
 
 TEST_F(ForeachSignTilingTest, foreach_sign_float32)
@@ -112,3 +117,5 @@ TEST_F(ForeachSignTilingTest, foreach_sign_int64)
 {
     DoCase({4, 4}, ge::DT_INT64, GET_TPL_TILING_KEY(FOREACH_SIGN_SCH_MODE_INT64));
 }
+
+TEST_F(ForeachSignTilingTest, foreach_sign_unsupported_dtype) { DoCase({4, 4}, ge::DT_UINT8, 0, false); }
