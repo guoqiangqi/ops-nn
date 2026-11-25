@@ -339,7 +339,7 @@
         <td>value</td>
         <td>输入</td>
         <td>指定填充的数据值。</td>
-        <td>-</td>
+        <td>需要可转化为self的数据类型。</td>
         <td>与selfRef数据类型范围一致</td>
         <td>-</td>
         <td>-</td>
@@ -603,7 +603,7 @@ int main() {
 }
 ```
 
-**aclnnInplaceIndexFill调用示例：**
+统一两个调用示例的引出格式为三级标题：将本行改为“### aclnnInplaceIndexFill调用示例”，并在第一个示例代码块前补充“### aclnnIndexFill调用示例”。
 
 ```Cpp
 #include <iostream>
