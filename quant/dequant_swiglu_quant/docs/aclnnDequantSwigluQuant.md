@@ -192,7 +192,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>-</td>
       <td>INT8</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>-</td>
       <td>x</td>
     </tr>
     <tr>
@@ -202,7 +202,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>-</td>
       <td>FLOAT</td>
       <td>ND</td>
-      <td>1-7</td>
+      <td>-</td>
       <td>x</td>
     </tr>
        <tr>
@@ -241,11 +241,11 @@ aclnnStatus aclnnDequantSwigluQuant(
   - <term>Ascend 950PR&950DT系列产品</term>：
     - weightScaleOptional参数中，shape表示为[H]或[groupNum, H]，且取值H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[H]，[1, H]；当groupIndexOptional不为空指针时，shape为[groupNum, H]。
     - activationScaleOptional参数中，shape为[N,...]，shape不超过7维不小于1维，维度比x的维度少一维，且shape与对应维度的x的shape一致。
-    - quantScaleOptional参数中，仅支持FLOAT。当quantModeOptional为static时，shape为1维，值为1，shape表示为[1]，quantScaleOptional不能为空指针；当quantModeOptional为dynamic时，shape表示为[H/2]或[groupNum, H/2]。当groupIndexOptional为空指针时，shape为[H/2]；当groupIndexOptional不为空指针时，shape为[groupNum, H/2]。
-    - quantOffsetOptional参数中，当quantModeOptional为static时，支持输入，shape要求同quantScaleOptional；当quantModeOptional为dynamic时，不支持输入，须传入空指针。
+    - quantScaleOptional参数中，仅支持FLOAT，仅支持quantModeOptional为dynamic的场景。当quantModeOptional为dynamic时，shape表示为[H/2]或[groupNum, H/2]。当groupIndexOptional为空指针时，shape为[H/2]；当groupIndexOptional不为空指针时，shape为[groupNum, H/2]。
+    - quantOffsetOptional参数中，暂时不支持该参数。
     - groupIndexOptional参数中，仅支持INT64。shape为[groupNum]，groupNum大于等于1。可选参数，支持传空指针。
-    - quantModeOptional参数中，支持“dynamic”和“static”两种取值，支持传入空指针，传入空指针时，则默认使用“static”。
-    - yOut参数中，shape为[N...,H/2]，yOut的尾轴不超过5120。
+    - quantModeOptional参数中，仅支持“dynamic”，支持传入空指针，传入空指针时，则默认使用“static”。
+    - yOut参数中，shape为[N...,H/2]，yOut的尾轴需要小超过5120。
     - scaleOut参数中，shape不超过7维，不小于1维，shape为[N,...]，shape与yOut去除尾轴后的shape一致。
   <!-- end id8 -->
 
@@ -341,8 +341,6 @@ aclnnStatus aclnnDequantSwigluQuant(
 
 - 确定性计算：
   - aclnnDequantSwigluQuant默认确定性实现。
-- 输入`x`不支持空Tensor（包含零元素或零长度维度的张量）和rank=0的标量输入，x的维数必须不小于2维。
-- 支持动态Shape：未知维度（-1）会传播到输出yOut和scaleOut的对应维度；动态Rank（-2）时，输出yOut与输入x保持一致的动态Rank。
 
 <!-- npu="A3,910b" id9 -->
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
