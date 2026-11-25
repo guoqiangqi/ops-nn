@@ -166,13 +166,21 @@ __aicore__ inline void FastGeluV2<T, BUFFER_MODE>::Compute(int64_t currentNum)
     // Step 2a: abs_xeps = |x_eps|
     AscendC::Abs(tmp2, tmp1, currentNum);
 
-    // Step 2b: sgn_x = x_eps / abs_xeps (0-ulp divide so a/|a| is exactly +/-1.0)
-    static constexpr DivConfig SGN_DIV_CFG = {DivAlgo::PRECISION_0ULP_FTZ_FALSE};
-    AscendC::Div<CT, SGN_DIV_CFG>(tmp1, tmp1, tmp2, currentNum);
-
-    // Step 2c: clamp sgn to [-1, 1] to handle inf/inf -> NaN
-    AscendC::Mins(tmp1, tmp1, (CT)1.0, currentNum);
-    AscendC::Maxs(tmp1, tmp1, (CT)(-1.0), currentNum);
+    // Step 2b: sgn_x = copysign(1.0, x_eps); x_eps in {+/-0, +/-inf, NaN} -> NaN
+    AscendC::LocalTensor<int32_t> xEpsBits = tmp1.template ReinterpretCast<int32_t>();
+    AscendC::LocalTensor<int32_t> absBits = tmp2.template ReinterpretCast<int32_t>();
+    AscendC::LocalTensor<int32_t> workBits = tmp3.template ReinterpretCast<int32_t>();
+    AscendC::Adds(workBits, absBits, 0x00800000, currentNum);
+    AscendC::Adds(absBits, absBits, -1, currentNum);
+    AscendC::Or(workBits, workBits, absBits, currentNum);
+    AscendC::ShiftRight(workBits, workBits, 31, currentNum);
+    AscendC::Duplicate(absBits, 0x40400000, currentNum);
+    AscendC::And(workBits, workBits, absBits, currentNum);
+    AscendC::Duplicate(absBits, 0x3F800000, currentNum);
+    AscendC::Or(workBits, workBits, absBits, currentNum);
+    AscendC::Duplicate(absBits, static_cast<int32_t>(0x80000000u), currentNum);
+    AscendC::And(absBits, absBits, xEpsBits, currentNum);
+    AscendC::Or(xEpsBits, absBits, workBits, currentNum);
 
     // Step 3: abs_x = |x|
     AscendC::Abs(tmp2, xCompute, currentNum);
