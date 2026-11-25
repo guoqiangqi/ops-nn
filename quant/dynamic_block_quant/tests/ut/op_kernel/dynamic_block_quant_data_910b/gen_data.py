@@ -11,11 +11,11 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
 import numpy as np
 import re
 import torch
 import tensorflow as tf
+from pathlib import Path
 
 bfp16 = tf.bfloat16.as_numpy_dtype
 
@@ -74,6 +74,14 @@ def gen_data_and_golden(x_shape_str, d_type="float16"):
     tmp_y_golden = np.array(y.cpu()).astype(np.int8)
     tmp_scale_golden = np.array(scale.cpu()).astype(np.float32)
 
+    for pattern in (
+        "*_input_x_dynamic_block_quant.bin",
+        "*_golden_scale_dynamic_block_quant.bin",
+        "*_output_scale_dynamic_block_quant.bin",
+    ):
+        for file_path in Path(".").glob(pattern):
+            file_path.unlink()
+
     tem_x.astype(np_type).tofile(f"{d_type}_input_x_dynamic_block_quant.bin")
 
     tmp_scale_golden.tofile(f"{d_type}_golden_scale_dynamic_block_quant.bin")
@@ -83,6 +91,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3, actually is ", len(sys.argv))
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])
