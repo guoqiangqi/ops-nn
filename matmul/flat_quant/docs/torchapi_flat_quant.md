@@ -48,7 +48,7 @@
 ## 函数原型
 
 ```python
-cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=torch.quint4x2, dst_type_max=0.0, group_list=None, group_list_type=0)
+cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=16, dst_type_max=0.0, group_list=None, group_list_type=0)
     -> (Tensor out, Tensor quant_scale)
 ```
 
@@ -77,7 +77,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
         <td>x</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>输入矩阵，进行克罗内克积乘法和量化处理的数据张量。N2必须是8的整数倍（dst_dtype = torch.quint4x2时）或偶数（dst_dtype = torch_npu.float4_e2m1fn_x2时）。</td>
+        <td>输入矩阵，进行克罗内克积乘法和量化处理的数据张量。N2必须是8的整数倍（dst_dtype = 16时）或偶数（dst_dtype = 296时）。</td>
         <td>float16、bfloat16</td>
         <td>(M, N1, N2)</td>
     </tr>
@@ -101,7 +101,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
         <td>clip_ratio</td>
         <td>float</td>
         <td>可选</td>
-        <td>量化裁剪比例，用于控制量化的裁剪幅度，范围（0, 1]。默认值：1.0。</td>
+        <td>量化裁剪比例，用于控制量化的裁剪边界：以输入的逐行最大绝对值max_abs为基准，裁剪边界为clip_ratio×max_abs，量化时超出边界的值被钳到INT4最大值7，scale按max_abs×clip_ratio/7计算。取值越接近1，裁剪越宽松、保留的动态范围越大；取值越小，裁剪越严格、越容易发生饱和截断。范围（0, 1]，默认值1.0（表示不裁剪）。</td>
         <td>-</td>
         <td>-</td>
     </tr>
@@ -109,7 +109,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
         <td>dst_dtype</td>
         <td>int</td>
         <td>可选</td>
-        <td>指定输出数据类型。支持torch.quint4x2（默认）、torch_npu.float4_e2m1fn_x2。</td>
+        <td>指定输出数据类型标识：16表示INT4输出（对应torch.quint4x2，默认）、296表示FP4输出（对应torch_npu.float4_e2m1fn_x2）。</td>
         <td>-</td>
         <td>-</td>
     </tr>
@@ -165,7 +165,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
         <td>out</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>量化输出。dst_dtype = torch.quint4x2时数据类型为int32，shape为(M, N1, N2//8)，dst_dtype = torch_npu.float4_e2m1fn_x2时数据类型为uint8，shape为(M, N1 * N2//2)。</td>
+        <td>量化输出。dst_dtype = 16时数据类型为int32，shape为(M, N1, N2//8)，dst_dtype = 296时数据类型为uint8，shape为(M, N1 * N2//2)。</td>
         <td>int32、uint8</td>
         <td>(M, N1, N2//8) 或 (M, N1 * N2//2)</td>
     </tr>
@@ -173,7 +173,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
         <td>quant_scale</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>量化缩放因子。dst_dtype = torch.quint4x2时数据类型为float32，shape为(M,)，dst_dtype = torch_npu.float4_e2m1fn_x2时数据类型为uint8，shape为(M, ceildiv(N1*N2,64), 2)。</td>
+        <td>量化缩放因子。dst_dtype = 16时数据类型为float32，shape为(M,)，dst_dtype = 296时数据类型为uint8，shape为(M, ceildiv(N1*N2,64), 2)。</td>
         <td>float32、uint8</td>
         <td>(M,) 或 (M, ceildiv(N1*N2,64), 2)</td>
     </tr>
@@ -185,12 +185,12 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
 - 该接口支持训练、推理场景下使用。
 - 该接口支持单算子模式和TorchAir图模式调用。
 - 输入x的N2维度必须满足以下条件：
-  - dst_dtype = torch.quint4x2时，N2必须是8的整数倍。
-  - dst_dtype = torch_npu.float4_e2m1fn_x2时，N2必须是偶数。
+  - dst_dtype = 16时，N2必须是8的整数倍。
+  - dst_dtype = 296时，N2必须是偶数。
 - 输入kronecker_p1和kronecker_p2的数据类型必须与x一致。
-- dst_dtype支持torch.quint4x2（默认）、torch_npu.float4_e2m1fn_x2，输出说明如下：
-  - 如果dtype为torch.quint4x2时，输出out类型为int32，由8个int4拼接，查看具体值需自行解包，输出quant_scale类型为float32。
-  - 如果dtype为torch_npu.float4_e2m1fn_x2时，输出out类型为uint8，由2个float4_e2m1fn_x2拼接，查看具体值需自行解包，输出quant_scale类型为uint8，查看实际值需自行转换成float8_e8m0fnu。
+- dst_dtype支持16（默认，对应torch.quint4x2）、296（对应torch_npu.float4_e2m1fn_x2），输出说明如下：
+  - 如果dst_dtype为16，输出out类型为int32，由8个int4拼接，查看具体值需自行解包，输出quant_scale类型为float32。
+  - 如果dst_dtype为296，输出out类型为uint8，由2个float4_e2m1fn_x2拼接，查看具体值需自行解包，输出quant_scale类型为uint8，查看实际值需自行转换成float8_e8m0fnu。
 - group_list_type取值范围为0-2，当group_list_type为0或1时，group_list的shape为(G,)，当group_list_type为2时，group_list的shape为(G, 2)，G表示分组数，G需要小于等于1024。
 - group_list需要满足以下条件：
   <!-- npu="950" id7 -->
@@ -231,13 +231,16 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
   带可选输入：
 
   ```python
+  # 带分组量化可选输入的调用示例
+  # group_list_type=0时，group_list为分组大小的累计和，最后一个值64须小于等于x的第一维M=128
   group_list = torch.tensor([0, 16, 32, 48, 64], dtype=torch.int64).npu()
   out, quant_scale = cann_ops_nn.flat_quant(
       x, kronecker_p1, kronecker_p2,
       group_list=group_list,
-      clip_ratio=0.95,
+      clip_ratio=0.95,      # 量化裁剪比例，范围(0, 1]，此处取0.95
       group_list_type=0
   )
+  # 预期输出：out为(128, 16, 2)的int32张量，quant_scale为(128,)的float32张量
   ```
 
 - 图模式（TorchAir）调用
@@ -245,6 +248,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
   ```python
   import torch, torch_npu, cann_ops_nn
 
+  # TorchAir图模式调用示例：接口用法与单算子模式一致
   @torch.compile(backend="npu")
   def func(x, p1, p2):
       return cann_ops_nn.flat_quant(x, p1, p2)

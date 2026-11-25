@@ -50,7 +50,7 @@
 ## Function Prototype
 
 ```python
-cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=torch.quint4x2, dst_type_max=0.0, group_list=None, group_list_type=0)
+cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=16, dst_type_max=0.0, group_list=None, group_list_type=0)
     -> (Tensor out, Tensor quant_scale)
 ```
 
@@ -79,7 +79,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
         <td>x</td>
         <td>Tensor</td>
         <td>required</td>
-        <td>Input matrix, the data tensor for Kronecker product multiplication and quantization. N2 must be a multiple of 8 (when dst_dtype = torch.quint4x2) or an even number (when dst_dtype = torch_npu.float4_e2m1fn_x2).</td>
+        <td>Input matrix, the data tensor for Kronecker product multiplication and quantization. N2 must be a multiple of 8 (when dst_dtype = 16) or an even number (when dst_dtype = 296).</td>
         <td>float16, bfloat16</td>
         <td>(M, N1, N2)</td>
     </tr>
@@ -103,7 +103,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
         <td>clip_ratio</td>
         <td>float</td>
         <td>Optional</td>
-        <td>Quantization clipping ratio, used to control the clipping ratio in quantization. Range: (0, 1]. Default value: 1.0.</td>
+        <td>Quantization clipping ratio, used to control the clipping boundary in quantization: based on the per-row maximum absolute value max_abs of the input, the clipping boundary is clip_ratio × max_abs, and values beyond the boundary are clamped to the INT4 maximum value 7 during quantization; the scale is computed as max_abs × clip_ratio / 7. A value closer to 1 gives looser clipping and a larger preserved dynamic range; a smaller value gives stricter clipping with more frequent saturation truncation. Range: (0, 1]. Default value: 1.0 (no clipping).</td>
         <td>-</td>
         <td>-</td>
     </tr>
@@ -111,7 +111,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
         <td>dst_dtype</td>
         <td>int</td>
         <td>optional</td>
-        <td>Specifies the output data type. Supported values are torch.quint4x2 (default) and torch_npu.float4_e2m1fn_x2.</td>
+        <td>Specifies the output data type identifier: 16 for INT4 output (corresponding to torch.quint4x2, default) and 296 for FP4 output (corresponding to torch_npu.float4_e2m1fn_x2).</td>
         <td>-</td>
         <td>-</td>
     </tr>
@@ -167,7 +167,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
         <td>out</td>
         <td>Tensor</td>
         <td>Required</td>
-        <td>Quantized output. If dst_dtype = torch.quint4x2, the data type is int32 and the shape is (M, N1, N2//8); if dst_dtype = torch_npu.float4_e2m1fn_x2, the data type is uint8 and the shape is (M, N1 * N2//2).</td>
+        <td>Quantized output. If dst_dtype = 16, the data type is int32 and the shape is (M, N1, N2//8); if dst_dtype = 296, the data type is uint8 and the shape is (M, N1 * N2//2).</td>
         <td>int32, uint8</td>
         <td>(M, N1, N2//8) or (M, N1 * N2//2)</td>
     </tr>
@@ -175,7 +175,7 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
         <td>quant_scale</td>
         <td>Tensor</td>
         <td>required</td>
-        <td>Quantization scale factor. If dst_dtype = torch.quint4x2, the data type is float32 and the shape is (M,); if dst_dtype = torch_npu.float4_e2m1fn_x2, the data type is uint8 and the shape is (M, ceildiv(N1*N2,64), 2).</td>
+        <td>Quantization scale factor. If dst_dtype = 16, the data type is float32 and the shape is (M,); if dst_dtype = 296, the data type is uint8 and the shape is (M, ceildiv(N1*N2,64), 2).</td>
         <td>float32, uint8</td>
         <td>(M,) or (M, ceildiv(N1*N2,64), 2)</td>
     </tr>
@@ -187,19 +187,19 @@ cann_ops_nn.flat_quant(x, kronecker_p1, kronecker_p2, clip_ratio=1.0, dst_dtype=
 - This API can be used in both training and inference use cases.
 - This API supports calls in single-operator mode and TorchAir graph mode.
 - The N2 dimension of input x must meet the following conditions:
-  - If dst_dtype = torch.quint4x2, N2 must be a multiple of 8.
-  - If dst_dtype = torch_npu.float4_e2m1fn_x2, N2 must be an even number.
+  - If dst_dtype = 16, N2 must be a multiple of 8.
+  - If dst_dtype = 296, N2 must be an even number.
 - The data types of inputs kronecker_p1 and kronecker_p2 must be the same as that of x.
-- dst_dtype supports torch.quint4x2 (default) and torch_npu.float4_e2m1fn_x2. The outputs are described as follows:
-  - If dtype is torch.quint4x2, output out is of type int32, formed by concatenating 8 int4 values. Unpack the values manually to view them. Output quant_scale is of type float32.
-  - If dtype is torch_npu.float4_e2m1fn_x2, output out is of type uint8, formed by concatenating 2 float4_e2m1fn_x2 values. Unpack the values manually to view them. Output quant_scale is of type uint8. Convert it to float8_e8m0fnu manually to view the actual values.
+- dst_dtype supports 16 (default, corresponding to torch.quint4x2) and 296 (corresponding to torch_npu.float4_e2m1fn_x2). The outputs are described as follows:
+  - If dst_dtype is 16, output out is of type int32, formed by concatenating 8 int4 values. Unpack the values manually to view them. Output quant_scale is of type float32.
+  - If dst_dtype is 296, output out is of type uint8, formed by concatenating 2 float4_e2m1fn_x2 values. Unpack the values manually to view them. Output quant_scale is of type uint8. Convert it to float8_e8m0fnu manually to view the actual values.
 - The value range of group_list_type is 0-2. If group_list_type is 0 or 1, the shape of group_list is (G,); if group_list_type is 2, the shape of group_list is (G, 2). G indicates the number of groups and must be less than or equal to 1024.
 - group_list must meet the following conditions:
   <!-- npu="950" id7 -->
   - <term>Ascend 950PR&950DT products</term>: group_list supports only None input.
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
-  - x1 is INT8, x2 is INT8, x1Scale is FLOAT32, and x2Scale is FLOAT32.
+  - <term>Atlas A3 products</term> and <term>Atlas A2 products</term>:
     - If group_list is not None, the values of the group_list input must meet the following conditions. Otherwise, the output cannot be guaranteed to meet expectations:
       - When group_list_type is 0, group_list must be a non-negative monotonically non-decreasing sequence, representing the cumsum result (cumulative sum) of the size of each group after grouping. The last value must be less than or equal to the first dimension of the tensor in x.
       - When group_list_type is 1, group_list must be a non-negative sequence, representing the size of each group after grouping. The sum of the values must be less than or equal to the first dimension of the tensor in x.
@@ -233,13 +233,17 @@ Defaults to a deterministic computation.
   With optional inputs:
 
   ```python
+  # Call example with optional grouped quantization inputs
+  # When group_list_type is 0, group_list is the cumulative sum of group sizes,
+  # and the last value 64 must be less than or equal to the first dimension M=128 of x
   group_list = torch.tensor([0, 16, 32, 48, 64], dtype=torch.int64).npu()
   out, quant_scale = cann_ops_nn.flat_quant(
       x, kronecker_p1, kronecker_p2,
       group_list=group_list,
-      clip_ratio=0.95,
+      clip_ratio=0.95,      # Quantization clipping ratio in the range (0, 1]; 0.95 is used here
       group_list_type=0
   )
+  # Expected output: out is an int32 tensor of shape (128, 16, 2), and quant_scale is a float32 tensor of shape (128,)
   ```
 
 - Graph mode (torchair) call
@@ -247,6 +251,7 @@ Defaults to a deterministic computation.
   ```python
   import torch, torch_npu, cann_ops_nn
 
+  # TorchAir graph mode call example: the API usage is the same as that in single-operator mode
   @torch.compile(backend="npu")
   def func(x, p1, p2):
       return cann_ops_nn.flat_quant(x, p1, p2)

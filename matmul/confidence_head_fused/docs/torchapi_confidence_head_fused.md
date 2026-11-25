@@ -113,10 +113,16 @@ cann_ops_nn.confidence_head_fused(
   import torch_npu
   import cann_ops_nn
 
+  # 单算子模式调用示例：hidden与markov_emb沿最后一维拼接后做投影，输出每行置信度
+  # hidden为(B, N, K1)=(2, 129, 33)，即K1=33
   hidden = torch.randn((2, 129, 33), dtype=torch.float16).npu()
+  # weight长度为K1+K2=40
   weight = torch.randn((40,), dtype=torch.float16).npu()
+  # markov_emb为(B, N, K2)=(2, 129, 7)，即K2=7
   markov_emb = torch.randn((2, 129, 7), dtype=torch.float16).npu()
+  # temperature为(1,)的float32张量，用于温度缩放
   temperature = torch.tensor([2.0], dtype=torch.float32).npu()
+  # bias为(N,)=(129,)的float32张量，在各batch共用
   bias = torch.randn((129,), dtype=torch.float32).npu()
 
   out = cann_ops_nn.confidence_head_fused(
@@ -128,5 +134,6 @@ cann_ops_nn.confidence_head_fused(
       clamp_low=-60.0,
       clamp_high=60.0,
   )
+  # 预期输出：out.shape为torch.Size([2, 129])，dtype为torch.float32
   print(out.shape, out.dtype)
   ```

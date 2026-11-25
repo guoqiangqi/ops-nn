@@ -71,10 +71,10 @@ cann_ops_nn.fused_matmul(
 | --- | --- | --- | --- | --- | --- |
 | x | Tensor | Required | First input matrix of the matrix multiplication, with the last two dimensions (M, K). | torch.float16, torch.bfloat16, torch.float32 | Supports 2-6 dimensions when fused_op_type is "" or "relu"; 2-3 dimensions when it is "add" or "mul"; 2 dimensions for other values. |
 | x2 | Tensor | Required | Second input matrix of the matrix multiplication, with the last two dimensions (K, N). The data type and the length of dimension K must be the same as those of x. | Same as x | Supports 2-6 dimensions when fused_op_type is "" or "relu"; 2-3 dimensions when it is "add" or "mul"; 2 dimensions for other values. |
-| bias | Tensor | Optional | Bias of the matrix multiplication. Takes effect only when fused_op_type is "", "16cast32", "relu", "add", "mul", "gelu_erf", or "gelu_tanh". | torch.float16, torch.bfloat16, torch.float32 | 1-2 dimensions |
+| bias | Tensor | Optional | Bias of the matrix multiplication. Takes effect only when fused_op_type is "", "16cast32", "relu", "add", "mul", "gelu_erf", "gelu_tanh", or "sigmoid". | torch.float16, torch.bfloat16, torch.float32 | (N,) or (1, N), where N is the last dimension of the logical shape of x2 |
 | x3 | Tensor | Optional | Input matrix of the fused operation. Required when fused_op_type is "add" or "mul"; must be None in other use cases. | Same as x | 2-3 dimensions |
-| alpha | float | Optional | Scaling coefficient of the matrix multiplication result. Defaults to 1.0 when None is passed in; the value passed in is converted to FP32 internally by the API. | - | - |
-| beta | float | Optional | Scaling coefficient of x3. Defaults to 1.0 when None is passed in; the value passed in is converted to FP32 internally by the API. | - | - |
+| alpha | float | Optional | Scaling coefficient of the matrix multiplication result. Defaults to 1.0 when None is passed in; the value passed in is converted to FP32 internally by the API. The value has no sign restriction and can be 0 or negative. | - | - |
+| beta | float | Optional | Scaling coefficient of x3. Defaults to 1.0 when None is passed in; the value passed in is converted to FP32 internally by the API. The value has no sign restriction and can be 0 or negative. | - | - |
 | fused_op_type | str | Optional | Fusion mode. Supported values are "", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh", and "relu". The default value is "". "scale_add" is reserved for internal operator use only and does not support user input. | - | - |
 
 ## Returns
@@ -85,7 +85,7 @@ cann_ops_nn.fused_matmul(
 
 ## Constraints
 
-- GELU (gelu_erf and gelu_tanh) supports an optional bias. The computation order is to first perform matrix multiplication, add the bias, and then apply GELU. The data type of bias must be the same as that of the matrix input or FLOAT32, and the shape must be (N,) or (1, N). When bias is passed in, the K axis of matrix multiplication must be greater than 0.
+- GELU (gelu_erf and gelu_tanh) supports an optional bias. The computation order is to first perform matrix multiplication, add the bias, and then apply GELU. The data type of bias must be the same as that of x or torch.float32, and the shape must be (N,) or (1, N). When bias is passed in, the K axis of matrix multiplication must be greater than 0.
 <!-- npu="A3,910b" id7 -->
 - On <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, only fused_op_type "relu" with ND inputs is supported. The data types are float16, bfloat16, and float32. float32 uses KEEP_DTYPE true FP32 by default, and uses HF32 when torch.npu.matmul.allow_hf32 is enabled. The formula is y = relu(x @ x2 + bias).
 <!-- end id7 -->
@@ -96,7 +96,7 @@ cann_ops_nn.fused_matmul(
 - When x is torch.float16 or torch.bfloat16, the data type of bias must be the same as that of x or torch.float32. When x is torch.float32, bias must be torch.float32.
 - When fused_op_type is "add" or "mul", the data type of x3 must be the same as that of x.
 - When fused_op_type is "add" or "mul", in BMM (3D) use cases, x3 supports 2-3 dimensions. A 2D x3 can be broadcast as a matrix for a 3D output, and the batch axis of a 3D x3 must be the same as that of y or 1.
-- When alpha or beta is not 1, only the 3D non-transposed use case with fused_op_type="add" is supported. Broadcasting of bias and the batch axis is not supported. x, x2, x3, and y must be of the same data type: torch.float16, torch.bfloat16 or torch.float32. The float32 scenario requires HF32 (cube_math_type=USE_HF32 or allow_hf32=True).
+- When alpha or beta is not 1, only the 3D non-transposed use case with fused_op_type="add" is supported (supported only on Ascend 950PR&950DT products). Broadcasting of bias and the batch axis is not supported. x, x2, x3, and y must be of the same data type: torch.float16, torch.bfloat16 or torch.float32. The float32 scenario requires HF32 (cube_math_type=USE_HF32 or allow_hf32=True).
 - The string length of fused_op_type cannot exceed 100.
 - torch_npu.npu.matmul.cube_math_type has the highest priority. If the value is not None, the API directly uses the Cube computation mode set by it, and torch.npu.matmul.allow_hf32 does not take effect. If the value is None, the API selects USE_HF32 or KEEP_DTYPE based on torch.npu.matmul.allow_hf32.
 
@@ -113,6 +113,7 @@ Defaults to a deterministic computation.
   import torch_npu
   import cann_ops_nn
 
+  # add fusion with alpha/beta scaling (scale_add fusion path): batch=32, M=21, K=9, N=16
   x = torch.randn((32, 21, 9), dtype=torch.bfloat16).npu()
   x2 = torch.randn((32, 9, 16), dtype=torch.bfloat16).npu()
   x3 = torch.randn((32, 21, 16), dtype=torch.bfloat16).npu()
@@ -125,5 +126,6 @@ Defaults to a deterministic computation.
       beta=0.5,
       fused_op_type="add",
   )
+  # Expected output: y.shape is torch.Size([32, 21, 16]) and y.dtype is torch.bfloat16
   print(y.shape, y.dtype)
   ```
