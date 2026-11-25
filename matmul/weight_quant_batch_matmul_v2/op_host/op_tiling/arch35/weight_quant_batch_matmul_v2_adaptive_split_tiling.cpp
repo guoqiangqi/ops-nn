@@ -99,8 +99,8 @@ bool WeightQuantBatchMatmulV2TilingAS::Is920xA16W8Candidate(const gert::TilingCo
     }
 
     const auto weightDtype = weight->GetDataType();
-    const bool isSupportedWeightDtype =
-        weightDtype == ge::DT_INT8 || weightDtype == ge::DT_FLOAT8_E4M3FN || weightDtype == ge::DT_HIFLOAT8;
+    const bool isSupportedWeightDtype = weightDtype == ge::DT_INT8 || weightDtype == ge::DT_FLOAT8_E4M3FN ||
+                                        weightDtype == ge::DT_HIFLOAT8;
     return isSupportedWeightDtype && antiquantScaleDesc->GetDataType() == context->GetInputDesc(0)->GetDataType() &&
            context->GetOutputShape(0)->GetStorageShape().GetShapeSize() > 0;
 }
