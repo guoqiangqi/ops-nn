@@ -179,7 +179,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     l0Params.cl0Pbuffer = DB_OFF;
     uint64_t maxSingleCoreMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, l0Params.cl0Pbuffer);
     uint64_t maxM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
-    // B1 pingpong 决策（尽可能开启）：非 FZ（primary format 谓词）且分段预算可行（精确落位下
+    // B1 pingpong 决策（尽可能开启），减少第一次搬运太长导致mac利用率下降：非FZ且分段预算可行（精确落位下
     // 2×最小段 + bias/scale 预留后 A1 仍有可行 M）即开启；单段覆盖全部 K（2×全量 B1 可容）时
     // pingpong 退化为驻留，CalStepK 将 kValueSegment 钳回 0 诚实上报全载。
     // 预算模型（③ 修复）：以 bank 分离布局的逐块落位复刻 kernel（CalcSmallKernelBank0End/PongEnd），

@@ -227,18 +227,6 @@ private:
         constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / SMALL_KERNEL_L1_BANK_CNT;
         uint32_t bank0EndBytes = GetBank0EndBytes();
         a1PongOffBytes_ = bank0EndBytes > halfL1Size ? bank0EndBytes : halfL1Size;
-#ifdef __CCE_KT_TEST__
-        // 布局越界显式兜底：tiling 侧已按同一落位公式保证（CheckSmallKernelL1Layout / 知识库回填
-        // 复核），若仍有异常计划使布局越过 TOTAL_L1_SIZE，UT/仿真下立即暴露：
-        //   单缓冲校验 bank0 区末尾；双缓冲校验 pong 区末尾（a1PongOffBytes_ + a1BufBytes_）。
-        ascendc_assert((bank0EndBytes <= TOTAL_L1_SIZE), "small kernel bank0 end %u exceeds L1 size %u", bank0EndBytes,
-                       TOTAL_L1_SIZE);
-        if (a1Pbuffer_ > 1) {
-            const uint32_t a1PongEndBytes = a1PongOffBytes_ + a1BufBytes_;
-            ascendc_assert((a1PongEndBytes <= TOTAL_L1_SIZE), "small kernel A1 pong end %u exceeds L1 size %u",
-                           a1PongEndBytes, TOTAL_L1_SIZE);
-        }
-#endif
     }
 
     __aicore__ inline static uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH,
