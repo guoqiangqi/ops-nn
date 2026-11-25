@@ -88,7 +88,7 @@ public:
         this->AICore().AddConfig("ascend910b", aicore_config);
         this->AICore().AddConfig("ascend910_93", aicore_config);
 
-        // A5 (Ascend 950, DAV_3510) registration: same dtype signature set as A2/3
+        // Ascend 950 (DAV_3510) registration: same dtype signature set as A2/3
         // (inherits the global IO/Attr declarations above); kernel source is routed
         // to op_kernel/arch35 via KERNEL_SRC in the CMake config.
         OpAICoreConfig aicore_config_950;

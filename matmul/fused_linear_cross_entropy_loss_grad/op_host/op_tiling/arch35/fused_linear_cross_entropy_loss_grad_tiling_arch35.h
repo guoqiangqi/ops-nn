@@ -10,7 +10,7 @@
 
 /*!
  * \file fused_linear_cross_entropy_loss_grad_tiling_arch35.h
- * \brief A5 (arch35) host tiling declaration.
+ * \brief Ascend 950 (arch35) host tiling declaration.
  */
 
 #ifndef FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_ARCH35_H

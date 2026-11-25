@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /* ============================================================================
- * aclnnFusedLinearCrossEntropyLossGrad example (Ascend 950PR/950DT, A5).
+ * aclnnFusedLinearCrossEntropyLossGrad example (Ascend 950PR/950DT).
  *
  * Vocab-parallel cross-entropy loss grad: one call produces the grads of both
  * leaf tensors input and weight:

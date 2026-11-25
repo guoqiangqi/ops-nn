@@ -10,7 +10,7 @@
 
 /*!
  * \file fused_linear_cross_entropy_loss_grad.cpp
- * \brief fused_linear_cross_entropy_loss_grad A5 (arch35) kernel entry.
+ * \brief fused_linear_cross_entropy_loss_grad Ascend 950 (arch35) kernel entry.
  *
  * Single entry with three-stage orchestration: highPerf mode runs vector update
  * chain -> SyncAll -> dgrad/wgrad dual GEMMs; memSave mode adds a fwdGemm

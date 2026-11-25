@@ -10,7 +10,7 @@
 
 /*!
  * \file test_fused_linear_cross_entropy_loss_grad_arch35_tiling.cpp
- * \brief A5 (arch35) host tiling unit test.
+ * \brief Ascend 950 (arch35) host tiling unit test.
  *
  * Covers: TPL TilingKey encoding (KEY = mode*4 + inDtype*2 + idxDtype);
  * mainline tiling (GEMM grids, multi-core shrink invariants, vector layout,

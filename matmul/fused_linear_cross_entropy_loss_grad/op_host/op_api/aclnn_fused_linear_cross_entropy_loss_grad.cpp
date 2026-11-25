@@ -217,7 +217,7 @@ inline static bool CheckShapeValid(FusedLinearCrossEntropyLossGradInputs& inputs
 
 inline static bool CheckPlatformSupported()
 {
-    // A5: add ASCEND950 to the allowlist (semantics unchanged)
+    // Ascend 950: add to the platform allowlist (semantics unchanged)
     const auto& platformInfo = GetCurrentPlatformInfo();
     auto socVersion = platformInfo.GetSocVersion();
     if (socVersion == SocVersion::ASCEND910B or socVersion == SocVersion::ASCEND910_93 or

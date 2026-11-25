@@ -9,7 +9,7 @@
 
 /*!
  * \file fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp
- * \brief fused_linear_cross_entropy_loss_grad A5 (arch35) host tiling implementation.
+ * \brief fused_linear_cross_entropy_loss_grad Ascend 950 (arch35) host tiling implementation.
  *
  * Flow: read shapes (op_api has already validated combos) -> mode detection
  * (softmaxOptional empty => memSave) -> TilingKey via ASCENDC_TPL_SEL_PARAM
