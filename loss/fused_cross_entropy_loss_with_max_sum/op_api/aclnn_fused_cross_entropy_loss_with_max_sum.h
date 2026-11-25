@@ -25,9 +25,9 @@ extern "C" {
  * @domain aclnn_ops_infer
  * 算子功能：
  * 本算子是词汇表并行场景下交叉熵计算模块的一部分，解决超大规模词汇表下的显存和计算效率问题，当前部分为计算loss与softMax的结果。
- * 计算公式： lossOut = log(sum_exp_logits) - predicted_logits
- *           softMaxOutOptional = exp(vocab_parallel_logits -logits_max.unsqueeze(dim = -1))
- * \ sum_exp_logits.unsqueeze(dim = -1)
+ * 计算公式： lossOut = log(sumExpLogits) - predictedLogits
+ *           softMaxOutOptional = exp(vocabParallelLogits - logitsMax.unsqueeze(dim = -1)) /
+ *                                sumExpLogits.unsqueeze(dim = -1)
  * @param [in] logitsMax: npu device侧的aclTensor，数据类型支持float32，必须是1D。
  * @param [in] sumExpLogits: npu device侧的aclTensor，数据类型支持float32。必须是1Dtensor，shape与logitsMax一致。
  * @param [in] predictedLogits: npu device侧的aclTensor，数据类型支持float32，必须是1Dtensor，shape与logitsMax一致。

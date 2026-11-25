@@ -383,6 +383,10 @@ private:
         }
         computegradShiftLocal_ = gradShiftLocalQueue_.DeQue<float>();
         computegradScaleLocal_ = gradScaleLocalQueue_.DeQue<float>();
+        if (has_scale_) {
+            Adds(computescaleLocal, computescaleLocal, static_cast<T>(1), d_size);
+            PipeBarrier<PIPE_V>();
+        }
         PipeBarrier<PIPE_ALL>();
         if (has_scale_ || has_shift_) {
             for (uint32_t l = 0; l < currentL_; ++l) {
