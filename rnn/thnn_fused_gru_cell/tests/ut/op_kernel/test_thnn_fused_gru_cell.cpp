@@ -45,8 +45,8 @@ using namespace std;
 // ============================================================
 namespace gru_ut {
 
-constexpr int64_t kUbSize = 245760;        // Ascend950 AIV per-core UB
-constexpr int64_t kPhysNodes = PHYS_NODES; // 3 个 fp32 工作缓冲
+constexpr int64_t kUbSize = 253952;        // Ascend950 AIV per-core UB（与 Host tiling 实测口径一致）
+constexpr int64_t kPhysNodes = PHYS_NODES; // 4 个 fp32 工作缓冲（rg/hn_inner/n_sum/a）
 constexpr int64_t kUbAlignBytes = 32;
 constexpr int64_t kFp32Bytes = 4;
 constexpr int64_t kLaunchBoundBytes = 160;    // 微量数据回退阈值
@@ -60,7 +60,7 @@ static int64_t DtypeElemBytes(bool isFp32) { return isFp32 ? kFp32Bytes : 2; }
 
 static int64_t PerTileElemBytes(bool isFp32)
 {
-    return isFp32 ? 12 : 14; // 3 fp32 TBufs (+1 T cast buf)
+    return isFp32 ? 16 : 18; // 4 fp32 TBufs（16 B/elem）(+1 T cast buf，fp16/bf16 18 B/elem)
 }
 
 // FindSplitAxis —— 形态 A/B/C + 小 batch 多核饥饿 H 维切分 override
