@@ -91,7 +91,7 @@ aclnnStatus aclnnInplacePut(
         <td>输入/输出</td>
         <td>公式中的selfRef。</td>
         <td>数据类型和source一致。</td>
-        <td>BOOL、FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8、COMPLEX64、COMPLEX128；当accumulate为false时，<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>还支持BFLOAT16</td>
+        <td>BOOL、FLOAT、FLOAT16、BFLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>-</td>
         <td>√</td>
@@ -152,6 +152,11 @@ aclnnStatus aclnnInplacePut(
     - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：数据类型不支持BFLOAT16、COMPLEX64、COMPLEX128。
 
     <!-- end id7 -->
+
+    <!-- npu="910b,A3,950" id8 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：当accumulate为true时，数据类型不支持BFLOAT16。
+
+    <!-- end id8 -->
 
 - **返回值**
 
