@@ -1018,7 +1018,9 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling()
         cacheTilingKey += INDIC_TYPE * DT_INT64_INDEX_TYPE;
     }
     // Reserve the units digit for scalar BOOL overwrite (411 / 421).
-    if (inputDtype == ge::DT_BOOL && mode == NONE && updatesIsScalar) {
+    if (inputDtype == ge::DT_BOOL && mode == NONE && updatesIsScalar &&
+        ScatterElementsV2LowMemory::IsSupportedSoc(
+            platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo()).GetSocVersion())) {
         cacheTilingKey += 1;
     }
     tilingContext->SetTilingKey(cacheTilingKey);
