@@ -371,8 +371,8 @@ __aicore__ inline void BNInferGradKernel<T, RANK>::Process()
             AscendC::Add(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), buf_[UB3].Get<float>(), count); // q
             // ⑧ balanced 有限时取 balanced（grads*scale 不溢出，且避免 scale/sqrt 下溢），否则取 original
             AscendC::Abs(buf_[UB0].Get<float>(), buf_[UB1].Get<float>(), count);
-            AscendC::CompareScalar(buf_[UB3].Get<uint8_t>(), buf_[UB0].Get<float>(), kFloatMax,
-                                   AscendC::CMPMODE::LE, count);
+            AscendC::CompareScalar(buf_[UB3].Get<uint8_t>(), buf_[UB0].Get<float>(), kFloatMax, AscendC::CMPMODE::LE,
+                                   count);
             AscendC::Select(buf_[UB0].Get<float>(), buf_[UB3].Get<uint8_t>(), buf_[UB1].Get<float>(),
                             buf_[UB2].Get<float>(), AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
 
