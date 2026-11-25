@@ -62,9 +62,19 @@ ge::graphStatus ForeachSignRegbaseTiling::GetShapeAttrsInfo()
     ge::DataType listDtype = ge::DT_UNDEFINED;
     for (int32_t i = 0; i < tensorNum; i++) {
         auto inputDesc = context_->GetDynamicInputDesc(0, i);
-        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context_, "x[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "inputDesc",
+                                                             std::string("The input descriptor at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         auto inputShape = context_->GetDynamicInputShape(0, i);
-        OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context_, "x[%d] shape is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "inputShape",
+                                                             std::string("The input shape at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
         OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -82,9 +92,9 @@ ge::graphStatus ForeachSignRegbaseTiling::GetShapeAttrsInfo()
                     return ge::GRAPH_FAILED);
         ge::DataType inputDtype = inputDesc->GetDataType();
         OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
-                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
-                                              ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
-                                              "DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT64 or DT_BF16"),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                        "supported dtypes are DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT64 and DT_BF16"),
                     return ge::GRAPH_FAILED);
         if (listDtype == ge::DT_UNDEFINED) {
             listDtype = inputDtype;
@@ -143,8 +153,9 @@ ge::graphStatus ForeachSignRegbaseTiling::DoOpTiling()
         // Shared split (AssignDataToEachCore) and tiling-data save. CheckOutput is
         // not consulted: the output count/dtype/shape were already validated with
         // the legacy macros in GetShapeAttrsInfo.
-        OP_CHECK_IF(ForeachRegbaseTiling::DoOpTiling() != ge::GRAPH_SUCCESS,
-                    OP_LOGE_WITHOUT_REPORT(context_, "Base tiling failed."), return ge::GRAPH_FAILED);
+        if (ForeachRegbaseTiling::DoOpTiling() != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     } else {
         // Legacy behavior: an empty list (or a list of only empty tensors)
         // succeeds with one idle core; the shared split would reject it because

@@ -196,7 +196,11 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
     ge::DataType dataType = ge::DT_UNDEFINED;
     if (tensorNum > 0) {
         auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        OP_CHECK_IF(inputDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "inputDesc",
+                        "The input descriptor at tensor index 0 is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         dataType = inputDesc->GetDataType();
     }
 
@@ -210,7 +214,12 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
 
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        OP_CHECK_IF(shapePtr == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "inputShape",
+                                                             std::string("The input shape at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         auto storageShape = shapePtr->GetStorageShape();
         int64_t numel = storageShape.GetShapeSize();
         totalElements += numel;
@@ -258,7 +267,10 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_UINT8) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_EXP_TPL_SCH_MODE_UINT8);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_exp");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
+            "supported dtypes are FP32, FP16, BF16, INT16, INT8 and UINT8, which have been validated by "
+            "ValidateForeachExp");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);
