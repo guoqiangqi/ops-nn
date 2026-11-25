@@ -31,14 +31,59 @@ def _read_as_fp32(path, d_type):
 def compare_data(golden_file_lists, output_file_lists, d_type):
     if d_type == "float16":
         precision = 1 / 1000
+        item_size = np.dtype(np.float16).itemsize
     elif d_type == "float32":
         precision = 1 / 10000
-    else:
+        item_size = np.dtype(np.float32).itemsize
+    elif d_type == "bfloat16_t":
+        item_size = np.dtype(np.uint16).itemsize
         # bfloat16 尾数 8 bit, 相对精度约 2^-8; sigmoid 输出恒在 [0,1], 1/10 过宽会漏报
         precision = 1 / 100
+    else:
+        print(f"FAILED! unsupported dtype: {d_type}")
+        return False
+
+    if not golden_file_lists or not output_file_lists:
+        print("FAILED!")
+        print(
+            f"no data files: golden {len(golden_file_lists)}, "
+            f"output {len(output_file_lists)}"
+        )
+        return False
+
+    if len(golden_file_lists) != len(output_file_lists):
+        print("FAILED!")
+        print(
+            f"file count mismatch: golden {len(golden_file_lists)}, "
+            f"output {len(output_file_lists)}"
+        )
+        return False
+
+    expected_output_names = {
+        os.path.basename(path).replace("golden", "output", 1)
+        for path in golden_file_lists
+    }
+    actual_output_names = {os.path.basename(path) for path in output_file_lists}
+    if expected_output_names != actual_output_names:
+        print("FAILED!")
+        print("output files do not match the golden files")
+        return False
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
+        pair_valid = True
+        for path in (gold, out):
+            file_size = os.path.getsize(path)
+            if file_size == 0 or file_size % item_size != 0:
+                print("FAILED!")
+                print(
+                    f"invalid data size for {os.path.basename(path)}: "
+                    f"{file_size} bytes (element size {item_size})"
+                )
+                data_same = False
+                pair_valid = False
+        if not pair_valid:
+            continue
         tmp_out = _read_as_fp32(out, d_type)
         tmp_gold = _read_as_fp32(gold, d_type)
         if tmp_out.shape != tmp_gold.shape:
@@ -63,8 +108,12 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
 
 def get_file_lists(dtype):
-    golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
-    output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
+    golden_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_golden*.bin"))
+    )
+    output_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_output*.bin"))
+    )
     return golden_file_lists, output_file_lists
 
 
