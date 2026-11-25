@@ -18,8 +18,10 @@
 
 #include <cstdint>
 
+constexpr uint32_t TILING_DATA_ALIGN_BYTES = 8;
+
 #pragma pack(push, 8)
-struct alignas(8) QuantBatchMatmulV4Arch31TilingData {
+struct alignas(TILING_DATA_ALIGN_BYTES) QuantBatchMatmulV4Arch31TilingData {
     int32_t m;
     int32_t n;
     int32_t k;

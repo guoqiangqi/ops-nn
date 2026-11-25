@@ -34,6 +34,7 @@ constexpr uint32_t B_FRACS_PER_TILE = TILE_N / B_FRAC_N;
 constexpr uint32_t A_FRAC_BYTES = A_FRAC_M * A_FRAC_K;
 constexpr uint32_t B_FRAC_BYTES = 512;
 constexpr uint32_t INT4_NUMS_IN_INT32 = 8;
+constexpr uint32_t INT4_NUMS_IN_BYTE = 2;
 constexpr uint32_t INT32_PER_B_FRAC = B_FRAC_BYTES / sizeof(int32_t);
 constexpr uint32_t L1_K_M1 = 256;
 
@@ -82,6 +83,7 @@ constexpr uint8_t EVT_NV_MFX_PONG = 1;
 constexpr uint8_t EVT_NV_X1S = 2;
 constexpr uint8_t EVT_NV_BIAS = 4;
 constexpr uint32_t PER_VEG_NUM = 64;
+constexpr uint32_t BLOCK_BYTES = 32U;
 
 __aicore__ inline uint32_t CeilDivU(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
 
@@ -363,7 +365,7 @@ private:
         if (nAct == TILE_N && n_ == TILE_N) {
             DataCopyParams outCopyParams;
             outCopyParams.blockCount = static_cast<uint16_t>(mAct);
-            outCopyParams.blockLen = static_cast<uint16_t>(nAct * sizeof(half) / 32);
+            outCopyParams.blockLen = static_cast<uint16_t>(nAct * sizeof(half) / BLOCK_BYTES);
             outCopyParams.srcStride = 0;
             outCopyParams.dstStride = 0;
             DataCopy(yGm_[static_cast<uint64_t>(m0) * n_ + n0], yOut, outCopyParams);
@@ -423,7 +425,7 @@ private:
             WaitFlag<HardEvent::MTE2_S>(EVT_S_SYNC);
             DataCopyParams ub2l1;
             ub2l1.blockCount = 1;
-            ub2l1.blockLen = static_cast<uint16_t>(nAct * sizeof(uint64_t) / 32U);
+            ub2l1.blockLen = static_cast<uint16_t>(nAct * sizeof(uint64_t) / BLOCK_BYTES);
             ub2l1.srcGap = 0;
             ub2l1.dstGap = 0;
             DataCopy(dst, deqCompact, ub2l1);
@@ -434,7 +436,7 @@ private:
         } else {
             DataCopyParams gm2l1;
             gm2l1.blockCount = 1;
-            gm2l1.blockLen = static_cast<uint16_t>(nAct * sizeof(uint64_t) / 32U);
+            gm2l1.blockLen = static_cast<uint16_t>(nAct * sizeof(uint64_t) / BLOCK_BYTES);
             gm2l1.srcGap = 0;
             gm2l1.dstGap = 0;
             DataCopy(dst, x2ScaleGm_[static_cast<uint64_t>(g) * n_ + n0], gm2l1);
@@ -712,7 +714,7 @@ private:
     __aicore__ inline void InitBuffers()
     {
         pipe_.InitBuffer(aBufL1_, k_ * A_FRAC_M);
-        pipe_.InitBuffer(bBufL0_, 2U * l1kEff_ * TILE_N / 2);
+        pipe_.InitBuffer(bBufL0_, 2U * l1kEff_ * TILE_N / INT4_NUMS_IN_BYTE);
         pipe_.InitBuffer(sBufL1_, 2U * gt_ * TILE_N * sizeof(uint64_t));
         pipe_.InitBuffer(outBufL1_, 2U * A_FRAC_M * TILE_N * sizeof(half));
         if (kOverL0a_) {
@@ -807,7 +809,7 @@ private:
             WaitFlag<HardEvent::MTE2_S>(EVT_NV_BIAS);
             DataCopyParams ub2l1;
             ub2l1.blockCount = 1;
-            ub2l1.blockLen = static_cast<uint16_t>(nAct * sizeof(uint64_t) / 32U);
+            ub2l1.blockLen = static_cast<uint16_t>(nAct * sizeof(uint64_t) / BLOCK_BYTES);
             ub2l1.srcStride = 0;
             ub2l1.dstStride = 0;
             DataCopy(sL1I64, deqCompact, ub2l1);
@@ -816,8 +818,8 @@ private:
         } else {
             DataCopyParams gm2l1;
             gm2l1.blockCount = static_cast<uint16_t>(gt_);
-            gm2l1.blockLen = static_cast<uint16_t>(nAct * sizeof(uint64_t) / 32U);
-            gm2l1.srcStride = static_cast<uint16_t>((n_ - nAct) * sizeof(uint64_t) / 32U);
+            gm2l1.blockLen = static_cast<uint16_t>(nAct * sizeof(uint64_t) / BLOCK_BYTES);
+            gm2l1.srcStride = static_cast<uint16_t>((n_ - nAct) * sizeof(uint64_t) / BLOCK_BYTES);
             gm2l1.dstStride = 0;
             DataCopy(sL1I64, x2ScaleGm_[static_cast<uint64_t>(n0)], gm2l1);
         }
@@ -886,7 +888,7 @@ private:
             const uint8_t bEvt = (midPP == 0U) ? EVT_NV_L1AB : EVT_NV_L1AB_PONG;
             const uint8_t bEvtL0a = (midPP == 0U) ? EVT_NV_L0A : EVT_NV_L0A_PONG;
             const uint32_t k1Base = j1 * l1kEff_;
-            const uint32_t bSlot = midPP * l1kEff_ * TILE_N / 2;
+            const uint32_t bSlot = midPP * l1kEff_ * TILE_N / INT4_NUMS_IN_BYTE;
             const uint32_t s1SegBase = j1 * (l1kEff_ / gs_) * TILE_N;
             WaitFlag<HardEvent::MTE2_M>(bEvt);
             if (kOverL0a_) {
@@ -901,7 +903,7 @@ private:
                 const uint32_t nextJ0 = (j1 + 1U < k1t_) ? (j1 + 1U) * l1kEff_ / B_FRAC_K : 0U;
                 const uint32_t nextTx = (j1 + 1U < k1t_) ? t0 : nextT0;
                 const uint32_t nextTa = (j1 + 1U < k1t_) ? tAct : nextTAct;
-                LoadX2GMToL0B(bL0, nextPP * l1kEff_ * TILE_N / 2, nextJ0, nextTx, nextTa, jTotalL1);
+                LoadX2GMToL0B(bL0, nextPP * l1kEff_ * TILE_N / INT4_NUMS_IN_BYTE, nextJ0, nextTx, nextTa, jTotalL1);
                 SetFlag<HardEvent::MTE2_M>(nEvt);
             }
             SetFlag<HardEvent::FIX_M>(EVT_NV_L0C);
@@ -962,7 +964,7 @@ private:
                 {
                     DataCopyParams l12ub;
                     l12ub.blockCount = 1;
-                    l12ub.blockLen = static_cast<uint16_t>(nAct * sizeof(half) / 32U);
+                    l12ub.blockLen = static_cast<uint16_t>(nAct * sizeof(half) / BLOCK_BYTES);
                     l12ub.srcStride = 0;
                     l12ub.dstStride = 0;
                     DataCopy(partial[innerPP * A_FRAC_M * TILE_N], l1Out[l1OutSlot], l12ub);
