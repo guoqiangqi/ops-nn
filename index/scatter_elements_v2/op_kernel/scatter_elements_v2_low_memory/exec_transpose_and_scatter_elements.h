@@ -179,12 +179,14 @@ public:
         ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
         ScatterElementsV2NS::ScatterElements<T, U, IsScalar> scatterElements;
 
-        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, TileOperand::VAR, OffsetType::PAD_UNPAD);
-        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, TileOperand::OUTPUT,
-                                OffsetType::PAD_PAD);
-        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, TileOperand::VAR,
+        uint32_t offsetIndex = 0;
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_UNPAD);
+        offsetIndex += 2; // Reserve the indices and updates slots.
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_PAD);
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++,
                                 OffsetType::TRANSPOSE_FORWARD);
-        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, TileOperand::OUTPUT,
+        offsetIndex += 2; // Reserve the indices and updates slots.
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++,
                                 OffsetType::TRANSPOSE_BACKWARD);
         SyncAll();
         for (uint32_t i = 0; i <= targetParts; i++) {
@@ -237,27 +239,29 @@ public:
         ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
         ScatterElementsV2NS::ScatterElements<T, int32_t, IsScalar> scatterElements;
 
-        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, TileOperand::VAR, OffsetType::PAD_UNPAD);
-        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, maxSize, TileOperand::INDICES,
+        uint32_t offsetIndex = 0;
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_UNPAD);
+        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, maxSize, offsetIndex++,
                                       OffsetType::PAD_UNPAD);
         if constexpr (!IsScalar) {
-            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, maxSize, TileOperand::UPDATES,
+            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, maxSize, offsetIndex,
                                     OffsetType::PAD_UNPAD);
         }
+        ++offsetIndex; // Scalar updates still reserve their table slot.
 
-        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, TileOperand::OUTPUT,
-                                OffsetType::PAD_PAD);
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_PAD);
 
-        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, TileOperand::VAR,
+        this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++,
                                 OffsetType::TRANSPOSE_FORWARD);
-        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, maxSize, TileOperand::INDICES,
+        this->InitTileOffset<int32_t>(transposeIndicesTileForward, this->indicesDim0, maxSize, offsetIndex++,
                                       OffsetType::TRANSPOSE_FORWARD);
         if constexpr (!IsScalar) {
-            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, maxSize, TileOperand::UPDATES,
+            this->InitTileOffset<V>(transposeUpdatesTileForward, this->updatesDim0, maxSize, offsetIndex,
                                     OffsetType::TRANSPOSE_FORWARD);
         }
+        ++offsetIndex; // Scalar updates still reserve their table slot.
 
-        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, TileOperand::OUTPUT,
+        this->InitTileOffset<V>(transposeDataTileBackward, this->xDim0, maxSize, offsetIndex++,
                                 OffsetType::TRANSPOSE_BACKWARD);
 
         SyncAll();
@@ -405,8 +409,6 @@ public:
         transpose.Process();
     }
 
-    enum class TileOperand : uint32_t { VAR, INDICES, UPDATES, OUTPUT, COUNT };
-
     enum class OffsetType {
         PAD_UNPAD,         // ProcessUnPad -> SetPadOffset
         PAD_PAD,           // ProcessPad -> SetPadOffset
@@ -517,7 +519,7 @@ public:
 
     template <typename DataType, typename TransposeType>
     __aicore__ inline void InitTileOffset(TransposeType& transpose, uint64_t dimValue, uint32_t extraSize,
-                                          TileOperand operand, OffsetType offsetType)
+                                          uint32_t offsetIndex, OffsetType offsetType)
     {
         if (dimValue > BASE_TILE_SIZE)
             return;
@@ -532,14 +534,15 @@ public:
             offsetGmStart += extraSize * this->updatesDim0 * sizeof(T);
         }
 
-        // Tiling reserves four pad tables followed by four transpose tables, even for scalar updates.
-        constexpr uint32_t padBytes = BLOCK_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t);
-        constexpr uint32_t transposeBytes = OFFSET_TABLE_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t);
-        const uint32_t slot = static_cast<uint32_t>(operand);
-        if (offsetType == OffsetType::PAD_UNPAD || offsetType == OffsetType::PAD_PAD) {
-            offsetGmStart += slot * padBytes;
+        // 计算额外的偏移量
+        // offsetIndex 0-3: BLOCK_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * offsetIndex
+        // offsetIndex 4-7: BLOCK_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * 4 + OFFSET_TABLE_SIZE *
+        // OFFSET_TABLE_SIZE * sizeof(uint32_t) * (offsetIndex - 4)
+        if (offsetIndex < 4) {
+            offsetGmStart += BLOCK_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * offsetIndex;
         } else {
-            offsetGmStart += static_cast<uint32_t>(TileOperand::COUNT) * padBytes + slot * transposeBytes;
+            offsetGmStart += BLOCK_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * 4;
+            offsetGmStart += OFFSET_TABLE_SIZE * OFFSET_TABLE_SIZE * sizeof(uint32_t) * (offsetIndex - 4);
         }
 
         GlobalTensor<int32_t> offsetGmTensor;
