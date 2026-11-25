@@ -44,9 +44,7 @@ struct ConvolutionBackwardParams {
     const int8_t cubeMathType;
 };
 
-// transposed场景outputPadding按dimIdx(NCHW位置)取值。空间维布局(2D为2元素/3D为3元素)取dimIdx-2；
-// 2D场景4元素为[pt, pb, pl, pr]方向布局(与padding 4元素约定一致)，H取pt=[0]、W取pl=[2]，
-// 即按空间序dimOrder*2取。checker形状校验与属性转换层共用本取值，保证两层索引一致。
+// 4元素outputPadding为[pt,pb,pl,pr]方向布局, 取每对首个: H←pt=[0]、W←pl=[2]
 inline int64_t GetTransposedOutputPadding(const aclIntArray* outputPadding, int64_t dimIdx)
 {
     const int64_t dimOrder = dimIdx - 2;
