@@ -34,7 +34,12 @@ import torch
 # matmul common test utilities
 # ============================================================================
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../common/tests/st/arch35"))
+sys.path.insert(
+    0,
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "../../../common/tests/st/arch35"
+    ),
+)
 import matmul_golden_util as _util
 
 
@@ -42,7 +47,12 @@ import matmul_golden_util as _util
 _QUANTIZED_BYTES = np.arange(256, dtype=np.uint8)
 _FP32_LUTS = {
     np.dtype(dtype): _QUANTIZED_BYTES.view(dtype).astype(np.float32)
-    for dtype in (_util.np_fp8_e4m3, _util.np_fp8_e5m2, _util.np_fp4_e2m1, _util.np_fp4_e1m2)
+    for dtype in (
+        _util.np_fp8_e4m3,
+        _util.np_fp8_e5m2,
+        _util.np_fp4_e2m1,
+        _util.np_fp4_e1m2,
+    )
 }
 
 
@@ -60,7 +70,9 @@ def _fast_int_matmul(x1, x2):
     # are exact up to 2**24, and FP64 is exact throughout the INT32 range.
     if k < (1 << 17):
         dtype = np.float32 if k <= 1024 else np.float64
-        return (np.asarray(x1, dtype=dtype) @ np.asarray(x2, dtype=dtype)).astype(np.int32)
+        return (np.asarray(x1, dtype=dtype) @ np.asarray(x2, dtype=dtype)).astype(
+            np.int32
+        )
 
     # Retain INT32 wraparound when the dot product can overflow.
     a = np.ascontiguousarray(x1, dtype=np.int32)
@@ -225,7 +237,11 @@ def determine_quant_mode(
     have_mn = out_shape is not None and len(out_shape) >= 2
     if is_fp8_hif8 and pertoken_scale.shape[-1] == 1:
         n = out_shape[-1] if have_mn else x2.shape[-2 if transpose_x2 else -1]
-        return "T-C-doublescale" if scale_last != 1 and scale_last == n else "T-T-doublescale"
+        return (
+            "T-C-doublescale"
+            if scale_last != 1 and scale_last == n
+            else "T-T-doublescale"
+        )
     m = out_shape[-2] if have_mn else x1.shape[-1 if transpose_x1 else -2]
     if pertoken_scale.shape[-1] == m:
         return "K-C"
@@ -253,16 +269,20 @@ def _apply_mx_scale(matrix, scale, k_axis=-1):
         )[..., :groups, None]
     else:
         # Keep the non-K factors contiguous for K-first operands.
-        factors = np.ascontiguousarray(scale.swapaxes(-1, -2), dtype=np.float32).reshape(
-            scale.shape[:-3] + (scale.shape[-3] * 2, scale.shape[-2])
-        )[..., :groups, None, :]
+        factors = np.ascontiguousarray(
+            scale.swapaxes(-1, -2), dtype=np.float32
+        ).reshape(scale.shape[:-3] + (scale.shape[-3] * 2, scale.shape[-2]))[
+            ..., :groups, None, :
+        ]
     matrix = _operand_to_fp32(matrix)
     axis = matrix.ndim + k_axis
-    grouped = matrix.reshape(matrix.shape[:axis] + (groups, 32) + matrix.shape[axis + 1:])
+    grouped = matrix.reshape(
+        matrix.shape[:axis] + (groups, 32) + matrix.shape[axis + 1 :]
+    )
     # Preserve the logical C-order operands that the expanded scales produced.
     scaled = np.multiply(grouped, factors, order="C")
     axis = scaled.ndim + k_axis - 1
-    return scaled.reshape(scaled.shape[:axis] + (padded_k,) + scaled.shape[axis + 2:])
+    return scaled.reshape(scaled.shape[:axis] + (padded_k,) + scaled.shape[axis + 2 :])
 
 
 def compute_mx(
@@ -583,21 +603,34 @@ def qbmmv3_kernel_compute(
     """
     # 获取 scale 的原始 dtype（用于判断是否需要 _util.scale_generate）
     scale_dtype = (
-        kwargs["scale_dtype"] if "scale_dtype" in kwargs else _util.dtype_to_str(scale.dtype)
+        kwargs["scale_dtype"]
+        if "scale_dtype" in kwargs
+        else _util.dtype_to_str(scale.dtype)
     )
 
     # 获取输出 dtype
     y_dtype = kwargs.get("output_dtypes", ["float32"])[0]
 
-    if scale_dtype == HIF4_SCALE_DTYPE or HIF4_SCALE_DTYPE in kwargs.get("input_dtypes", ())[2:3]:
-        return [compute_hif4(x1, x2, scale, pertoken_scale, transpose_x1, transpose_x2, y_dtype)]
+    if (
+        scale_dtype == HIF4_SCALE_DTYPE
+        or HIF4_SCALE_DTYPE in kwargs.get("input_dtypes", ())[2:3]
+    ):
+        return [
+            compute_hif4(
+                x1, x2, scale, pertoken_scale, transpose_x1, transpose_x2, y_dtype
+            )
+        ]
 
     # 转换 dtype 为字符串
     x1_dtype = _util.dtype_to_str(x1.dtype)
     bias_dtype = _util.dtype_to_str(bias.dtype) if bias is not None else None
 
     # 准备 scale（MX 模式不转 float32）
-    x2_scale = np.asarray(scale, dtype=np.float32) if scale.dtype != _util.np_fp8_e8m0 else scale
+    x2_scale = (
+        np.asarray(scale, dtype=np.float32)
+        if scale.dtype != _util.np_fp8_e8m0
+        else scale
+    )
     x1_scale = pertoken_scale
 
     # 解包 group_size
@@ -677,7 +710,14 @@ def qbmmv3_kernel_compute(
     )
     if quant_mode == "K-C":
         y = compute_pertoken(
-            matmul_out, x2_scale, x1_scale, bias, bias_dtype, is_bias_vec, y_dtype, x1_dtype
+            matmul_out,
+            x2_scale,
+            x1_scale,
+            bias,
+            bias_dtype,
+            is_bias_vec,
+            y_dtype,
+            x1_dtype,
         )
     else:
         y = compute_tc(
@@ -731,8 +771,8 @@ def _kernel_qbmm(
     if out_dtype:
         temp_kwargs["output_dtypes"] = [out_dtype]
     if scale_np is not None:
-        temp_kwargs["scale_dtype"] = (
-            declared_scale_dtype or _util.dtype_to_str(scale_np.dtype)
+        temp_kwargs["scale_dtype"] = declared_scale_dtype or _util.dtype_to_str(
+            scale_np.dtype
         )
     if out_shapes:
         temp_kwargs["output_shapes"] = out_shapes
@@ -761,7 +801,9 @@ def _customize_hif4_scales(*scales):
     for scale in scales:
         # Use ordinary E6M2 values with exponents -4 and -3. Keep all Eb/Ec bits
         # random and write the packed word through its integer view.
-        words = np.random.randint(0, 1 << 24, size=tuple(scale.shape), dtype=np.uint32) << 8
+        words = (
+            np.random.randint(0, 1 << 24, size=tuple(scale.shape), dtype=np.uint32) << 8
+        )
         words |= np.random.randint(176, 184, size=words.shape, dtype=np.uint32)
         # Keep the float32 carrier finite across E2E dtype promotion.
         words[(words & 0x7F800000) == 0x7F800000] ^= np.uint32(0x00800000)
@@ -775,8 +817,9 @@ def _is_e8m0_dtype_hint(dtype_hint):
     return dtype_hint == 293 or str(dtype_hint) in ("293", "float8_e8m0")
 
 
-def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale,
-                           y_scale=None, **kwargs):
+def _customize_inputs_impl(
+    x1, x2, scale, offset, bias, pertoken_scale, y_scale=None, **kwargs
+):
     """ACLNN 模式的 customize_inputs 核心逻辑（in-place 修改）。
 
     与 kernel 模式的 customize_inputs 逻辑一致：
@@ -1124,13 +1167,16 @@ class AclnnQuantMatmulWeightNzTestSpec:
 
         # Promote changes the numerical carrier, while MX dispatch and NZ tile
         # geometry still follow the types captured before promotion.
-        declared_dtypes = kwargs.pop("_qbmm_declared_tensor_dtypes", kwargs.get("tensor_dtypes", ()))
+        declared_dtypes = kwargs.pop(
+            "_qbmm_declared_tensor_dtypes", kwargs.get("tensor_dtypes", ())
+        )
         weight_dtype = _util.dtype_to_str(
             declared_dtypes[1] if declared_dtypes else x2.dtype
         )
         scale_dtype = (
             _util.dtype_to_str(declared_dtypes[3] if declared_dtypes else x2Scale.dtype)
-            if x2Scale is not None else None
+            if x2Scale is not None
+            else None
         )
         formats = kwargs.get("tensor_formats", ())
         is_mx = x2Scale is not None and scale_dtype == "float8_e8m0"
@@ -1162,7 +1208,9 @@ class AclnnQuantMatmulWeightNzTestSpec:
             group_size=groupSize,
             out_dtype=out_dtype,
             out_shapes=out_shapes,
-            declared_scale_dtype=scale_dtype if is_mx or scale_dtype == HIF4_SCALE_DTYPE else None,
+            declared_scale_dtype=scale_dtype
+            if is_mx or scale_dtype == HIF4_SCALE_DTYPE
+            else None,
             **kwargs,
         )
 
@@ -1240,7 +1288,24 @@ def _output_dtype_to_str(output_dtype):
 # ACL_FLOAT4_E2M1：x1_dtype/x2_dtype 属性声明值（1 字节载体，2 个 fp4/字节）
 _ACL_FLOAT4_E2M1 = 296
 _FP4_LUT = np.array(
-    [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0],
+    [
+        0.0,
+        0.5,
+        1.0,
+        1.5,
+        2.0,
+        3.0,
+        4.0,
+        6.0,
+        -0.0,
+        -0.5,
+        -1.0,
+        -1.5,
+        -2.0,
+        -3.0,
+        -4.0,
+        -6.0,
+    ],
     dtype=np.float32,
 )
 
@@ -1270,7 +1335,11 @@ def _decode_fp4_carrier(arr, dtype_code, axis, expect_dim=None, *, force_packed=
 
 
 def _packed_inner_axis(tensor):
-    strides = tensor.stride() if isinstance(tensor, torch.Tensor) else tuple(s // tensor.itemsize for s in tensor.strides)
+    strides = (
+        tensor.stride()
+        if isinstance(tensor, torch.Tensor)
+        else tuple(s // tensor.itemsize for s in tensor.strides)
+    )
     return -2 if strides[-2] == 1 and strides[-1] != 1 else -1
 
 
@@ -1322,7 +1391,11 @@ class QuantMatmulGraph(torch.nn.Module):
             and group_sizes in ([1, 128, 128], [128, 128, 128])
         )
         plain_input_dtypes = (torch.int8, torch.float8_e4m3fn, torch.float8_e5m2)
-        is_plain = scale.ndim == 1 and x1.dtype in plain_input_dtypes and x2.dtype in plain_input_dtypes
+        is_plain = (
+            scale.ndim == 1
+            and x1.dtype in plain_input_dtypes
+            and x2.dtype in plain_input_dtypes
+        )
         is_mx_fp8 = (
             x1.dtype in (torch.float8_e4m3fn, torch.float8_e5m2)
             and x2.dtype in (torch.float8_e4m3fn, torch.float8_e5m2)
@@ -1330,20 +1403,40 @@ class QuantMatmulGraph(torch.nn.Module):
             and pertoken_scale is not None
             and pertoken_scale.dtype == scale.dtype
         )
-        is_hif4 = x1.dtype == x2.dtype == torch.uint8 and group_sizes == [1, 1, HIF4_GROUP_SIZE]
+        is_hif4 = x1.dtype == x2.dtype == torch.uint8 and group_sizes == [
+            1,
+            1,
+            HIF4_GROUP_SIZE,
+        ]
         keep_transpose = (
-            is_perblock or is_plain or is_mx_fp8 or is_hif4 or x1.dtype == x2.dtype == torch.int32
+            is_perblock
+            or is_plain
+            or is_mx_fp8
+            or is_hif4
+            or x1.dtype == x2.dtype == torch.int32
         )
         self.scale_axes = (-3, -2) if is_mx_fp8 or is_hif4 else (-1, -2)
-        self.transpose_x1 = keep_transpose and x1.stride(-2) == 1 and x1.stride(-1) == x1.shape[-2]
-        self.transpose_x2 = keep_transpose and x2.stride(-2) == 1 and x2.stride(-1) == x2.shape[-2]
+        self.transpose_x1 = (
+            keep_transpose and x1.stride(-2) == 1 and x1.stride(-1) == x1.shape[-2]
+        )
+        self.transpose_x2 = (
+            keep_transpose and x2.stride(-2) == 1 and x2.stride(-1) == x2.shape[-2]
+        )
         # Plain tensor attributes become graph inputs. Recover their physical
         # views before capture, then express the paired transposes in forward.
         self.x1_storage = x1.transpose(-1, -2) if self.transpose_x1 else None
         self.x2_storage = x2.transpose(-1, -2) if self.transpose_x2 else None
         paired_scales = is_perblock or is_mx_fp8 or is_hif4
-        self.scale_storage = scale.transpose(*self.scale_axes) if paired_scales and self.transpose_x2 else None
-        self.pertoken_storage = pertoken_scale.transpose(*self.scale_axes) if paired_scales and self.transpose_x1 else None
+        self.scale_storage = (
+            scale.transpose(*self.scale_axes)
+            if paired_scales and self.transpose_x2
+            else None
+        )
+        self.pertoken_storage = (
+            pertoken_scale.transpose(*self.scale_axes)
+            if paired_scales and self.transpose_x1
+            else None
+        )
         if is_mx_fp8:
             # GE can transpose the uint8 carrier before bitcasting it to E8M0.
             if self.scale_storage is not None:
@@ -1352,9 +1445,21 @@ class QuantMatmulGraph(torch.nn.Module):
                 self.pertoken_storage = self.pertoken_storage.view(torch.uint8)
 
     def forward(
-        self, x1, x2, scale, *, offset=None, pertoken_scale=None, bias=None,
-        output_dtype=None, x1_dtype=None, x2_dtype=None,
-        pertoken_scale_dtype=None, scale_dtype=None, group_sizes=None, y_scale=None,
+        self,
+        x1,
+        x2,
+        scale,
+        *,
+        offset=None,
+        pertoken_scale=None,
+        bias=None,
+        output_dtype=None,
+        x1_dtype=None,
+        x2_dtype=None,
+        pertoken_scale_dtype=None,
+        scale_dtype=None,
+        group_sizes=None,
+        y_scale=None,
     ):
         if self.transpose_x1:
             x1 = self.x1_storage.transpose(-1, -2)
@@ -1365,10 +1470,19 @@ class QuantMatmulGraph(torch.nn.Module):
             if self.scale_storage is not None:
                 scale = self.scale_storage.transpose(*self.scale_axes)
         return self.api(
-            x1, x2, scale, offset=offset, pertoken_scale=pertoken_scale, bias=bias,
-            output_dtype=output_dtype, x1_dtype=x1_dtype, x2_dtype=x2_dtype,
-            pertoken_scale_dtype=pertoken_scale_dtype, scale_dtype=scale_dtype,
-            group_sizes=group_sizes, y_scale=y_scale,
+            x1,
+            x2,
+            scale,
+            offset=offset,
+            pertoken_scale=pertoken_scale,
+            bias=bias,
+            output_dtype=output_dtype,
+            x1_dtype=x1_dtype,
+            x2_dtype=x2_dtype,
+            pertoken_scale_dtype=pertoken_scale_dtype,
+            scale_dtype=scale_dtype,
+            group_sizes=group_sizes,
+            y_scale=y_scale,
         )
 
 
@@ -1415,7 +1529,10 @@ class TorchNpuQuantMatmulTestSpec:
         # 3. group_sizes → group_size int
         group_size = _util.pack_group_sizes(group_sizes)
 
-        if x1_dtype == x2_dtype == _TORCH_HIF4 and scale_dtype == pertoken_scale_dtype == _TORCH_HIF4_SCALE:
+        if (
+            x1_dtype == x2_dtype == _TORCH_HIF4
+            and scale_dtype == pertoken_scale_dtype == _TORCH_HIF4_SCALE
+        ):
             a, b, b_scale, a_scale = _util.to_numpy(x1, x2, scale, pertoken_scale)
             a = _unpack_hif4(a, _packed_inner_axis(x1))
             b = _unpack_hif4(b, _packed_inner_axis(x2))
@@ -1423,9 +1540,7 @@ class TorchNpuQuantMatmulTestSpec:
 
         # 4. 委托 ACLNN _kernel_qbmm（绕过 golden() 的 _out_dtype fallback）
         # E2E 模式无 out tensor，output dtype 从 output_dtype 参数获取
-        inputs_np = list(
-            _util.to_numpy(x1, x2, scale, offset, pertoken_scale, bias)
-        )
+        inputs_np = list(_util.to_numpy(x1, x2, scale, offset, pertoken_scale, bias))
         # TTK Promote changes floating-point storage dtypes, but quantization
         # mode and bias placement still depend on the declared input dtypes.
         # The promoted values already represent quantized inputs; restore their
@@ -1455,7 +1570,9 @@ class TorchNpuQuantMatmulTestSpec:
             # A transposed int32 carrier packs eight K elements per word;
             # its logical view is (..., K/8, N), not (..., K, N/8).
             if x2_np.shape[-2] * 8 == x1_np.shape[-1]:
-                x2_np = _util.unpack_int32_to_int4(x2_np.swapaxes(-1, -2), -1).swapaxes(-1, -2)
+                x2_np = _util.unpack_int32_to_int4(x2_np.swapaxes(-1, -2), -1).swapaxes(
+                    -1, -2
+                )
             else:
                 x2_np = _util.unpack_int32_to_int4(x2_np, -1)
 
@@ -1565,8 +1682,16 @@ class TorchNpuQuantMatmulTestSpec:
             _customize_hif4_scales(scale, pertoken_scale)
             return
         _customize_inputs_impl(
-            x1, x2, scale, offset, bias, pertoken_scale, y_scale=y_scale,
-            scale_dtype=scale_dtype, pertoken_scale_dtype=pertoken_scale_dtype, **kwargs,
+            x1,
+            x2,
+            scale,
+            offset,
+            bias,
+            pertoken_scale,
+            y_scale=y_scale,
+            scale_dtype=scale_dtype,
+            pertoken_scale_dtype=pertoken_scale_dtype,
+            **kwargs,
         )
         # INT8 output uses requantization parameters, including the enable bit
         # and the signed nine-bit offset carried by UINT64/INT64 scale.
@@ -1630,7 +1755,9 @@ class AclnnQuantMatmulV5TestSpec:
 
     @staticmethod
     def golden(*args, **kwargs):
-        declared_dtypes = kwargs.get("_qbmm_declared_tensor_dtypes", kwargs.get("tensor_dtypes", ()))
+        declared_dtypes = kwargs.get(
+            "_qbmm_declared_tensor_dtypes", kwargs.get("tensor_dtypes", ())
+        )
         if HIF4_SCALE_DTYPE in declared_dtypes[3:4]:
             return AclnnQuantMatmulWeightNzTestSpec.golden(*args, **kwargs)
         return AclnnQuantMatmulV5TestSpec._load().golden(*args, **kwargs)
