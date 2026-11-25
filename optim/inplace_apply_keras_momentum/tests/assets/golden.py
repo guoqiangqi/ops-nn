@@ -47,6 +47,7 @@ Golden 公式（Keras Momentum 语义，由 TF op 内部实现）:
 """
 
 import numpy as np
+from contextlib import nullcontext
 
 __golden__ = {
     "kernel": {"inplace_apply_keras_momentum": "inplace_apply_keras_momentum_golden"}
@@ -86,23 +87,22 @@ class InplaceApplyKerasMomentumTestSpec:
 
             var_t = to_tf(var)
             dtype = var_t.dtype
-            var_v = tf.Variable(var_t)
-            accum_v = tf.Variable(tf.cast(to_tf(accum), dtype))
-            lr_t = tf.reshape(tf.cast(to_tf(np.asarray(lr).reshape(())), dtype), ())
-            grad_t = tf.cast(to_tf(grad), dtype)
-            mom_t = tf.reshape(
-                tf.cast(to_tf(np.asarray(momentum).reshape(())), dtype), ()
-            )
-            tf.raw_ops.ResourceApplyKerasMomentum(
-                var=var_v.handle,
-                accum=accum_v.handle,
-                lr=lr_t,
-                grad=grad_t,
-                momentum=mom_t,
-                use_locking=self.use_locking,
-                use_nesterov=self.use_nesterov,
-            )
-            return [var_v.read_value(), accum_v.read_value()]
+            with tf.device("/CPU:0") if dtype == tf.bfloat16 else nullcontext():
+                var_v = tf.Variable(var_t)
+                accum_v = tf.Variable(tf.cast(to_tf(accum), dtype))
+                lr_t = tf.reshape(tf.cast(to_tf(lr), dtype), ())
+                grad_t = tf.cast(to_tf(grad), dtype)
+                mom_t = tf.reshape(tf.cast(to_tf(momentum), dtype), ())
+                tf.raw_ops.ResourceApplyKerasMomentum(
+                    var=var_v.handle,
+                    accum=accum_v.handle,
+                    lr=lr_t,
+                    grad=grad_t,
+                    momentum=mom_t,
+                    use_locking=self.use_locking,
+                    use_nesterov=self.use_nesterov,
+                )
+                return [var_v.read_value(), accum_v.read_value()]
 
     class TorchThirdPartyImpl:
         """torch 三方兜底（GPU 端仅 torch 可用时）：FP32 中间精度 + FMA 口径。"""
