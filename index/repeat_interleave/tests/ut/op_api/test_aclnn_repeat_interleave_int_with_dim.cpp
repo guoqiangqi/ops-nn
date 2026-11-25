@@ -10,6 +10,8 @@
 
 #include <vector>
 #include <array>
+#include <limits>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_repeat_interleave.h"
@@ -279,6 +281,26 @@ TEST_F(l2_repeat_interleave_dim_int_test, nonempty_input_rejects_zero_output_siz
     const auto pos = message.find(expected);
     ASSERT_NE(pos, std::string::npos) << message;
     EXPECT_EQ(message.find(expected, pos + 1), std::string::npos) << message;
+}
+
+TEST_F(l2_repeat_interleave_dim_int_test, rejects_scalar_repeats_when_axis_size_overflows)
+{
+    auto& errorManager = ErrorManager::GetInstance();
+    errorManager.GenWorkStreamIdDefault();
+    (void)errorManager.GetRawErrorMessages();
+    test_run_invalid({2, 3}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, std::numeric_limits<int64_t>::max(), 1, 0, {2, 0},
+                     ACL_FLOAT, ACL_FORMAT_ND);
+
+    std::vector<ErrorManager::ErrorItem> reports;
+    for (const auto& report : errorManager.GetRawErrorMessages()) {
+        if (report.error_id.compare(0, 2, "EZ") == 0) {
+            reports.push_back(report);
+        }
+    }
+    ASSERT_EQ(reports.size(), 1U);
+    EXPECT_EQ(reports[0].error_id, "EZ0026");
+    EXPECT_EQ(reports[0].args_map.at("param_name"), "repeats");
+    EXPECT_NE(reports[0].args_map.at("reason").find("exceeds INT64_MAX"), std::string::npos);
 }
 
 TEST_F(l2_repeat_interleave_dim_int_test, ascend960_bfloat16_scalar_repeats)
