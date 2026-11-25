@@ -441,8 +441,59 @@ static vector<DualLevelQuantMatmulNzTestParam> MakeCasesParams()
     }
 
     {
+        auto p = MakeBaseParam("Dav3510_case_invalid_y_format", ACLNN_ERR_PARAM_INVALID);
+        p.yFormat = ACL_FORMAT_NCHW;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_bias_dtype", ACLNN_ERR_PARAM_INVALID);
+        p.biasOptionalType = ACL_FLOAT16;
+        cases.push_back(p);
+    }
+    {
+        // x2为NZ_C0_2格式时可通过入口IsNzFormat检查，但CheckTensorX2仅支持FORMAT_FRACTAL_NZ，应返回参数错误
+        auto p = MakeBaseParam("Dav3510_case_invalid_x2_nz_c0_2_format", ACLNN_ERR_PARAM_INVALID);
+        p.x2Format = ACL_FORMAT_FRACTAL_NZ_C0_2;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_k_lt_1", ACLNN_ERR_PARAM_INVALID);
+        p.x1 = {1, 0};
+        p.x2 = {1536, 0};
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_n_lt_1", ACLNN_ERR_PARAM_INVALID);
+        p.x2 = {0, 3584};
+        p.y = {1, 0};
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_l0_scale_3d", ACLNN_ERR_PARAM_INVALID);
+        p.x1Level0Scale = {1, 14, 1};
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_invalid_x1_l1_scale_2d", ACLNN_ERR_PARAM_INVALID);
+        p.x1Level1Scale = {1, 112};
+        cases.push_back(p);
+    }
+
+    {
         auto p = MakeBaseParam("Dav3510_case_success_no_bias");
         p.isBiasOptionalNotNull = false;
+        cases.push_back(p);
+    }
+
+    {
+        auto p = MakeBaseParam("Dav3510_case_success_y_bf16");
+        p.yType = ACL_BF16;
+        cases.push_back(p);
+    }
+    {
+        auto p = MakeBaseParam("Dav3510_case_success_l1_scale_nd_format");
+        p.x1Level1ScaleFormat = ACL_FORMAT_ND;
+        p.x2Level1ScaleFormat = ACL_FORMAT_ND;
         cases.push_back(p);
     }
 
@@ -517,6 +568,68 @@ TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_nullptr_check)
                                                                            nullptr, nullptr, false, true, 512, 32,
                                                                            nullptr, &workspaceSize, &exe);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 逐个将必选输入置空，覆盖CheckNotNull中每个Tensor的空指针校验分支
+TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_nullptr_each_input)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto param = MakeBaseParam("Dav3510_case_nullptr_each_input");
+    // 必选Tensor在接口入参中的顺序: x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, y
+    constexpr size_t mandatoryTensorNum = 7;
+    for (size_t nullIdx = 0; nullIdx < mandatoryTensorNum; nullIdx++) {
+        aclTensor* tensors[mandatoryTensorNum] = {
+            CreateTensorDesc(param.x1, param.x1Type, param.x1Format, param.ctgsX1),
+            CreateTensorDesc(param.x2, param.x2Type, param.x2Format, param.ctgsX2),
+            CreateTensorDesc(param.x1Level0Scale, param.x1Level0ScaleType, param.x1Level0ScaleFormat,
+                             param.ctgsX1Level0Scale),
+            CreateTensorDesc(param.x2Level0Scale, param.x2Level0ScaleType, param.x2Level0ScaleFormat,
+                             param.ctgsX2Level0Scale),
+            CreateTensorDesc(param.x1Level1Scale, param.x1Level1ScaleType, param.x1Level1ScaleFormat,
+                             param.ctgsX1Level1Scale),
+            CreateTensorDesc(param.x2Level1Scale, param.x2Level1ScaleType, param.x2Level1ScaleFormat,
+                             param.ctgsX2Level1Scale),
+            CreateTensorDesc(param.y, param.yType, param.yFormat, param.ctgsY),
+        };
+        aclTensor* biasOptional = CreateTensorDesc(param.biasOptional, param.biasOptionalType, param.biasOptionalFormat,
+                                                   param.ctgsBiasOptional);
+        tensors[nullIdx] = nullptr;
+
+        uint64_t workspaceSize = 0U;
+        aclOpExecutor* exe = nullptr;
+        aclnnStatus aclRet = aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
+            tensors[0], tensors[1], tensors[2], tensors[3], tensors[4], tensors[5], biasOptional, param.transposeX1,
+            param.transposeX2, param.level0GroupSize, param.level1GroupSize, tensors[6], &workspaceSize, &exe);
+        EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR) << "nullIdx = " << nullIdx;
+    }
+}
+
+// DAV_9201架构下全流程执行成功，覆盖CheckSocValid中DAV_9201分支
+TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav9201_general_success)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_9201);
+    auto param = MakeBaseParam("Dav9201_case_dual_a4w4_weight_nz");
+    aclTensor* x1 = CreateTensorDesc(param.x1, param.x1Type, param.x1Format, param.ctgsX1);
+    aclTensor* x2 = CreateTensorDesc(param.x2, param.x2Type, param.x2Format, param.ctgsX2);
+    aclTensor* x1Level0Scale = CreateTensorDesc(param.x1Level0Scale, param.x1Level0ScaleType, param.x1Level0ScaleFormat,
+                                                param.ctgsX1Level0Scale);
+    aclTensor* x1Level1Scale = CreateTensorDesc(param.x1Level1Scale, param.x1Level1ScaleType, param.x1Level1ScaleFormat,
+                                                param.ctgsX1Level1Scale);
+    aclTensor* x2Level0Scale = CreateTensorDesc(param.x2Level0Scale, param.x2Level0ScaleType, param.x2Level0ScaleFormat,
+                                                param.ctgsX2Level0Scale);
+    aclTensor* x2Level1Scale = CreateTensorDesc(param.x2Level1Scale, param.x2Level1ScaleType, param.x2Level1ScaleFormat,
+                                                param.ctgsX2Level1Scale);
+    aclTensor* biasOptional = CreateTensorDesc(param.biasOptional, param.biasOptionalType, param.biasOptionalFormat,
+                                               param.ctgsBiasOptional);
+    aclTensor* y = CreateTensorDesc(param.y, param.yType, param.yFormat, param.ctgsY);
+
+    uint64_t workspaceSize = 0U;
+    aclOpExecutor* exe = nullptr;
+    aclnnStatus aclRet = aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
+        x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, biasOptional, param.transposeX1,
+        param.transposeX2, param.level0GroupSize, param.level1GroupSize, y, &workspaceSize, &exe);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_NE(exe, nullptr);
 }
 
 TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_phase2_run)
