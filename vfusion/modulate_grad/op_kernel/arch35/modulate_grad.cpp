@@ -431,9 +431,7 @@ private:
             pipe.InitBuffer(prodF_, prodBytes);
             pipe.InitBuffer(gradOutF_, scratchBytes);
             pipe.InitBuffer(inputF_, scratchBytes);
-            if (fastTilePath_) {
-                pipe.InitBuffer(scaleF_, chunkBytes);
-            }
+            pipe.InitBuffer(scaleF_, chunkBytes);
         }
     }
 
@@ -695,7 +693,7 @@ private:
                 if (tileLIndex == 0) {
                     SetFlag<HardEvent::V_S>(EVENT_ID0);
                     WaitFlag<HardEvent::V_S>(EVENT_ID0);
-                    flatScale0_ = computescaleLocal.GetValue(0);
+                    flatScale0_ = computescaleLocal.GetValue(0) + 1.0f;
                     SetFlag<HardEvent::S_V>(EVENT_ID0);
                     WaitFlag<HardEvent::S_V>(EVENT_ID0);
                 }
@@ -727,7 +725,7 @@ private:
                     PipeBarrier<PIPE_V>();
                     SetFlag<HardEvent::V_S>(EVENT_ID0);
                     WaitFlag<HardEvent::V_S>(EVENT_ID0);
-                    flatScale0_ = scaleF.GetValue(0);
+                    flatScale0_ = scaleF.GetValue(0) + 1.0f;
                     SetFlag<HardEvent::S_V>(EVENT_ID0);
                     WaitFlag<HardEvent::S_V>(EVENT_ID0);
                 }
@@ -772,6 +770,7 @@ private:
             } else {
                 Cast(scaleF, computescaleLocal[0], RoundMode::CAST_NONE, currentD_);
             }
+            Adds(scaleF, scaleF, 1.0f, currentD_);
             PipeBarrier<PIPE_ALL>();
             uint32_t patRows = FAST_PATTERN_BYTES / (currentD_ * static_cast<uint32_t>(sizeof(float)));
             for (uint32_t r = 1; r < patRows; r *= 2) {
@@ -859,23 +858,24 @@ private:
             gradInputQueue_.EnQue(computegradInputLocal);
             return;
         }
-        LocalTensor<float> scaleF;
-        if constexpr (!std::is_same<T, float>::value) {
-            scaleF = scaleF_.Get<float>();
-        }
+        LocalTensor<float> scaleF = scaleF_.Get<float>();
         LocalTensor<float> gradOutF = gradOutF_.Get<float>();
         LocalTensor<float> inputF = inputF_.Get<float>();
         LocalTensor<float> prod = prodF_.Get<float>();
         for (uint32_t off = 0; off < d_size; off += COMPUTE_CHUNK) {
             uint32_t n = (d_size - off < COMPUTE_CHUNK) ? (d_size - off) : COMPUTE_CHUNK;
-            if constexpr (!std::is_same<T, float>::value) {
+            if constexpr (std::is_same<T, float>::value) {
+                Adds(scaleF, computescaleLocal[off], 1.0f, n);
+            } else {
                 Cast(scaleF, computescaleLocal[off], RoundMode::CAST_NONE, n);
                 PipeBarrier<PIPE_V>();
+                Adds(scaleF, scaleF, 1.0f, n);
             }
+            PipeBarrier<PIPE_V>();
             for (uint32_t l = 0; l < currentL_; ++l) {
                 uint32_t address = currentD_ * l + off;
                 if constexpr (std::is_same<T, float>::value) {
-                    Mul(computegradInputLocal[address], computegradOutputLocal[address], computescaleLocal[off], n);
+                    Mul(computegradInputLocal[address], computegradOutputLocal[address], scaleF, n);
                     Mul(prod, computeinputLocal[address], computegradOutputLocal[address], n);
                 } else {
                     Cast(gradOutF, computegradOutputLocal[address], RoundMode::CAST_NONE, n);

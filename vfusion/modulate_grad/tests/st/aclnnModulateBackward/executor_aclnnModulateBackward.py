@@ -29,7 +29,7 @@ class ModulateBackward(BaseApi):
         input_tensor = input_tensor.to(compute_dtype)
         scale = scale.to(compute_dtype)
 
-        grad_input = grad_output * scale.unsqueeze(1)
+        grad_input = grad_output * (1 + scale).unsqueeze(1)
         grad_scale = (grad_output * input_tensor).sum(dim=1)
         grad_shift = grad_output.sum(dim=1)
         return tuple(
