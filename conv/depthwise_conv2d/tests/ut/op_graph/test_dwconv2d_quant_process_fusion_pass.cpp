@@ -972,4 +972,111 @@ TEST_F(DWConv2DQuantProcessFusionPassTest, dwconv2d_quant_rollback_reentrant)
     EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendDequant"), 0);
 }
 
+// ==========================================================================================
+// int8 在表内（且无 dn2nz intrinsic）→ bias optimize；int4 不在表内 → quant rollback
+// ==========================================================================================
+static void BuildDwQuantChain(TestGraph& builder, DataType quantDtype)
+{
+    auto quantCfg = AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPTIMIZE);
+    if (quantDtype != DT_INT8) {
+        quantCfg.outputs[0] = TensorInfo(quantDtype, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPTIMIZE, "AscendQuant_y");
+        quantCfg.SetAttr("dst_type", int64_t(quantDtype));
+    }
+    builder.AddAscendQuant(quantCfg, true)
+        .AddDepthwiseConv2D(
+            DepthwiseConv2DConfig::Basic("DepthwiseConv2D", quantDtype, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPTIMIZE,
+                                         FILTER_SHAPE_BIAS_OPTIMIZE, FMAP_SHAPE_BIAS_OPTIMIZE),
+            false, false, false)
+        .AddNode(
+            AscendWeightQuantConfig::Basic("AscendWeightQuant", quantDtype, FORMAT_HWCN, FILTER_SHAPE_BIAS_OPTIMIZE),
+            {})
+        .AddNode(ConstConfig::Basic("weight_const", quantDtype, FORMAT_HWCN, FILTER_SHAPE_BIAS_OPTIMIZE), {})
+        .AddNode(ConstConfig::Basic("offset_const", DT_INT8, FORMAT_ND, {1}), {})
+        .AddAscendDequant(
+            AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPTIMIZE))
+        .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW, FMAP_SHAPE_BIAS_OPTIMIZE))
+        .Connect("AscendQuant", 0, "DepthwiseConv2D", 0)
+        .Connect("weight_const", 0, "AscendWeightQuant", 0)
+        .Connect("offset_const", 0, "AscendWeightQuant", 1)
+        .Connect("AscendWeightQuant", 0, "DepthwiseConv2D", 1)
+        .Connect("DepthwiseConv2D", 0, "AscendDequant", 0)
+        .Connect("AscendDequant", 0, "Relu", 0)
+        .SetOutput("Relu");
+}
+
+// DAV_2201：int8 表内 → C > 16 走 bias optimize
+TEST_F(DWConv2DQuantProcessFusionPassTest, dwconv2d_quant_bias_optimize_dav2201_int8_success)
+{
+    TestGraph builder("dwconv2d_quant_bias_optimize_dav2201_int8_success");
+    builder.SetSoc(SocConfig("Ascend910B", "Ascend910B4", "split", static_cast<int32_t>(Ops::Base::DAV_2201)));
+    BuildDwQuantChain(builder, DT_INT8);
+    auto graph = builder.Build();
+
+    TestTotalPass("dwconv2d_quant_bias_optimize_dav2201_int8_success", graph, SUCCESS);
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "QuantBiasOptimization"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "QuantWeightRollBack"));
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendQuant"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendDequant"), 1);
+    GNode biasConst;
+    EXPECT_TRUE(GraphChecker::FindNodeByNameSuffix(graph, "_quant_bias", biasConst));
+    TensorDesc biasDesc;
+    ASSERT_EQ(biasConst.GetOutputDesc(0, biasDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(biasDesc.GetDataType(), DT_INT32);
+}
+
+// DAV_2201：int4 不在表内 → quant rollback
+TEST_F(DWConv2DQuantProcessFusionPassTest, dwconv2d_quant_rollback_dav2201_int4)
+{
+    TestGraph builder("dwconv2d_quant_rollback_dav2201_int4");
+    builder.SetSoc(SocConfig("Ascend910B", "Ascend910B4", "split", static_cast<int32_t>(Ops::Base::DAV_2201)));
+    BuildDwQuantChain(builder, DT_INT4);
+    auto graph = builder.Build();
+
+    TestTotalPass("dwconv2d_quant_rollback_dav2201_int4", graph, SUCCESS);
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "QuantWeightRollBack"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "QuantBiasOptimization"));
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendQuant"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendDequant"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendWeightQuant"), 0);
+    GNode dwNode = GetDepthwiseNode(graph);
+    TensorDesc inDesc;
+    ASSERT_EQ(dwNode.GetInputDesc(0, inDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(inDesc.GetDataType(), DT_FLOAT16);
+}
+
+// DAV_3002：int8 表内 → C > 16 走 bias optimize
+TEST_F(DWConv2DQuantProcessFusionPassTest, dwconv2d_quant_bias_optimize_dav3002_int8_success)
+{
+    TestGraph builder("dwconv2d_quant_bias_optimize_dav3002_int8_success");
+    builder.SetSoc(SocConfig("Ascend310B", "Ascend310B4", "split", static_cast<int32_t>(Ops::Base::DAV_3002)));
+    BuildDwQuantChain(builder, DT_INT8);
+    auto graph = builder.Build();
+
+    TestTotalPass("dwconv2d_quant_bias_optimize_dav3002_int8_success", graph, SUCCESS);
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "QuantBiasOptimization"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "QuantWeightRollBack"));
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendQuant"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendDequant"), 1);
+}
+
+// DAV_3002：int4 不在表内 → quant rollback
+TEST_F(DWConv2DQuantProcessFusionPassTest, dwconv2d_quant_rollback_dav3002_int4)
+{
+    TestGraph builder("dwconv2d_quant_rollback_dav3002_int4");
+    builder.SetSoc(SocConfig("Ascend310B", "Ascend310B4", "split", static_cast<int32_t>(Ops::Base::DAV_3002)));
+    BuildDwQuantChain(builder, DT_INT4);
+    auto graph = builder.Build();
+
+    TestTotalPass("dwconv2d_quant_rollback_dav3002_int4", graph, SUCCESS);
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "QuantWeightRollBack"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "QuantBiasOptimization"));
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendQuant"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendDequant"), 0);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "AscendWeightQuant"), 0);
+}
+
 #endif
