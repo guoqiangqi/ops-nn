@@ -86,11 +86,10 @@ uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype)
 
 BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
                                          const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt,
-                                         fe::PlatFormInfos* platformInfo, bool enableMixUbCheck)
+                                         bool enableMixUbCheck)
     : inputParams_(inputParams),
       compileInfo_(compileInfo),
       batchCoreCnt_(batchCoreCnt),
-      platformInfo_(platformInfo),
       enableMixUbCheck_(enableMixUbCheck)
 {}
 
@@ -113,7 +112,7 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             }
             break;
         case BaseBlockMode::LOAD_BALANCE:
-            // DAV_9201/9202(960DT/960PR)专用：负载均衡基块搜索为完整独立流程，不再叠加3510的小shape调整。
+            // DAV_9201/DAV_9202专用：负载均衡基块搜索为完整独立流程，不再叠加3510的小shape调整。
             if (!ComputeBaseBlockLoadBalance()) {
                 return false;
             }
@@ -350,8 +349,8 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
     }
     switch (compileInfo_.npuArch) {
         case Ops::Base::DAV_3510:
-        case NpuArch::DAV_9201:
-        case NpuArch::DAV_9202:
+        case Ops::Base::DAV_9201:
+        case Ops::Base::DAV_9202:
             return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockDefault();
         case NpuArch::DAV_RESV:
             return AdjustBaseBlockMmadS8S4(oriBlock);

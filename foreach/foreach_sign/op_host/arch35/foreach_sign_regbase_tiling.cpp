@@ -41,9 +41,17 @@ ge::graphStatus ForeachSignRegbaseTiling::GetShapeAttrsInfo()
     // verbatim (same macros, codes and messages) so behavior seen by callers,
     // UT and CI does not change: same accepted inputs, same rejections.
     auto computeNodeInfo = context_->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, computeNodeInfo);
+    OP_CHECK_IF(computeNodeInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context_->GetNodeName(), "computeNodeInfo",
+                    "GetComputeNodeInfo returned nullptr; check Tiling context construction"),
+                return ge::GRAPH_FAILED);
     auto xInstanceInfo = computeNodeInfo->GetInputInstanceInfo(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xInstanceInfo);
+    OP_CHECK_IF(
+        xInstanceInfo == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "instanceInfo",
+                                                 "GetInputInstanceInfo returned nullptr; check operator registration"),
+        return ge::GRAPH_FAILED);
     int32_t tensorNum = static_cast<int32_t>(xInstanceInfo->GetInstanceNum());
 
     OP_CHECK_IF(
@@ -62,9 +70,19 @@ ge::graphStatus ForeachSignRegbaseTiling::GetShapeAttrsInfo()
     ge::DataType listDtype = ge::DT_UNDEFINED;
     for (int32_t i = 0; i < tensorNum; i++) {
         auto inputDesc = context_->GetDynamicInputDesc(0, i);
-        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context_, "x[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "inputDesc",
+                                                             std::string("The input descriptor at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         auto inputShape = context_->GetDynamicInputShape(0, i);
-        OP_CHECK_IF(inputShape == nullptr, OP_LOGE(context_, "x[%d] shape is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "inputShape",
+                                                             std::string("The input shape at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
         OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -101,9 +119,19 @@ ge::graphStatus ForeachSignRegbaseTiling::GetShapeAttrsInfo()
         }
 
         auto outputDesc = context_->GetOutputDesc(i);
-        OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context_, "y[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "outputDesc",
+                                                             std::string("The output descriptor at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         auto outputShape = context_->GetOutputShape(i);
-        OP_CHECK_IF(outputShape == nullptr, OP_LOGE(context_, "y[%d] shape is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "outputShape",
+                                                             std::string("The output shape at tensor index ") +
+                                                                 std::to_string(i) +
+                                                                 " is unavailable; check Tiling context metadata"),
+                    return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             outputDesc->GetDataType() != listDtype,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -136,15 +164,18 @@ ge::graphStatus ForeachSignRegbaseTiling::GetShapeAttrsInfo()
 ge::graphStatus ForeachSignRegbaseTiling::DoOpTiling()
 {
     OP_CHECK_IF(aicoreParams_.numBlocks == 0UL || aicoreParams_.ubSize == 0UL,
-                OP_LOGE(context_->GetNodeName(), "invalid platform resources: coreNum=%lu, ubSize=%lu",
-                        aicoreParams_.numBlocks, aicoreParams_.ubSize),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "platform", "invalid",
+                                                      std::string("invalid platform resources: coreNum=") +
+                                                          std::to_string(aicoreParams_.numBlocks) +
+                                                          ", ubSize=" + std::to_string(aicoreParams_.ubSize)),
                 return ge::GRAPH_FAILED);
     if (totalDataCount_ > 0) {
         // Shared split (AssignDataToEachCore) and tiling-data save. CheckOutput is
         // not consulted: the output count/dtype/shape were already validated with
         // the legacy macros in GetShapeAttrsInfo.
-        OP_CHECK_IF(ForeachRegbaseTiling::DoOpTiling() != ge::GRAPH_SUCCESS,
-                    OP_LOGE_WITHOUT_REPORT(context_, "Base tiling failed."), return ge::GRAPH_FAILED);
+        if (ForeachRegbaseTiling::DoOpTiling() != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     } else {
         // Legacy behavior: an empty list (or a list of only empty tensors)
         // succeeds with one idle core; the shared split would reject it because

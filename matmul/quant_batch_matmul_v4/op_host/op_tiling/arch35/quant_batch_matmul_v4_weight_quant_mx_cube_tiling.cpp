@@ -353,7 +353,8 @@ bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::IsCapable() { return true; }
 uint64_t AdaptiveSlidingWindowWeightQuantMxCubeTiling::GetTilingKey() const
 {
     const uint64_t kernelType = isAFullLoad_ ? QBMMV4_MX_BLAZE_A_FULL_LOAD : QBMMV4_MX_BLAZE;
-    return GET_TPL_TILING_KEY(QBMMV4_B_TRANS, QBMMV4_MX, QBMMV4_OPTION_ATTR_NONE, QBMMV4_IS_WEIGHT_NZ, kernelType);
+    return GET_TPL_TILING_KEY(QBMMV4_B_TRANS, QBMMV4_MX, QBMMV4_OPTION_ATTR_NONE, QBMMV4_IS_WEIGHT_NZ, QBMMV4_SCALE_ND,
+                              kernelType);
 }
 
 void AdaptiveSlidingWindowWeightQuantMxCubeTiling::ResetTilingData()
@@ -366,7 +367,9 @@ const void* AdaptiveSlidingWindowWeightQuantMxCubeTiling::GetTilingData() const 
 
 bool AdaptiveSlidingWindowWeightQuantMxCubeTiling::CalcBasicBlock()
 {
-    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), context_->GetPlatformInfo());
+    // socSpec 随 compileInfo 缓存传递（SetPlatformInfoForTiling 兜底填充），构造不再透传
+    // platformInfo；本模板 UB 布局与 Mix 不同，enableMixUbCheck 保持默认 false。
+    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
     if (!calculator.Compute(BaseBlockMode::LOAD_BALANCE)) {
         return false;
     }

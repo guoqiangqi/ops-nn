@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "conv2d_postcube_to_extendconv2d_fusion_pass.h"
 
 #include <algorithm>
@@ -47,7 +48,7 @@ const ge::AscendString VECTOR_MUL_SCALAR_OP = "VectorMulScalar";
 
 void Conv2DPostCubeToExtendConv2DFusionPass::InitMember()
 {
-    npuArch = NpuArch::DAV_RESV;
+    npuArch = Ops::Base::DAV_RESV;
     convDescInfo = ConvDescInfo();
     postCubeFusionOps.clear();
     postCubeNodes.clear();
@@ -62,7 +63,7 @@ void Conv2DPostCubeToExtendConv2DFusionPass::InitMember()
 
 bool Conv2DPostCubeToExtendConv2DFusionPass::MeetRequirements(const GNode& convNode)
 {
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSocList(SUPPORT_SOC_LIST, npuArch, true),
+    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckArchList(SUPPORT_ARCH_LIST, npuArch, true),
                       OP_LOGD(convDescInfo.nodeNameStr, "Current soc not supported, no fusion."), return false);
 
     OP_LOGD(convDescInfo.nodeNameStr, "Begin to do Conv2DPostCubeToExtendConv2DFusionPass.");
@@ -161,6 +162,14 @@ Status Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionPreImpl(GraphPtr& graph
     GNodePtr nodePtr = ConvFusionUtilsPass::GetNodePtr(convNode, convDescInfo);
     FUSION_PASS_CHECK(nodePtr == nullptr, OP_LOGD(convDescInfo.nodeNameStr, "GetNodePtr failed, no fusion."),
                       return CONV_NOT_CHANGED);
+
+    // every soc of SUPPORT_SOC_LIST exports Intrinsic_fix_pipe_support_multiple_output|true, the
+    // real pipeline marks the bit on the conv node through the fixpipe ability process stage
+    // before this pass. A bare invocation (the ut and the single pass debug entry) has no
+    // ability stage: without the bit PostCubeUtils silently prunes the multi consumer branches
+    // at the dfs stage, the dual/other output cases fall to a no fusion result and the layout
+    // adjust cases lose their postcube branches (equals the conv2dtranspose precedent)
+    ops::PostCubeComm::SetPostCubeAbilityAttr(nodePtr, ops::PostCubeAbilityType::SupportMultipleOutput);
 
     ops::PostCubeUtils postCubeUtils;
     FUSION_PASS_CHECK(postCubeUtils.GetPostCubeNodeList(nodePtr, passContext) != GRAPH_SUCCESS,
