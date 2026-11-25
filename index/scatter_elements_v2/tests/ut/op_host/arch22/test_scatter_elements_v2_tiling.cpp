@@ -99,7 +99,7 @@ static Arch22TilingResult ExecuteArch22DeterministicCase(
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "220"}};
+    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     fe::PlatFormInfos platform_info;

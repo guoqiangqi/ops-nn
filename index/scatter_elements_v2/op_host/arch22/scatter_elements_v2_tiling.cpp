@@ -860,8 +860,8 @@ bool ScatterElementsV2Tiling::CheckCacheOpXDim1Limit(const gert::Shape& inputSha
                             strcmp(reduce, "add") == 0 && (includeSelfAttr == nullptr || *includeSelfAttr) &&
                             ScatterElementsV2LowMemory::IsBoundedFirstAxisShape(inputShape, indicesShape, updatesShape,
                                                                                 savedRealDim, platform.GetCoreNumAiv());
-    const bool transposedBool = ScatterElementsV2LowMemory::IsSupportedSoc(platform.GetSocVersion()) &&
-                                inputDtype == ge::DT_BOOL && strcmp(reduce, "none") == 0 &&
+    const bool transposedBool = platform.GetCurNpuArch() == NpuArch::DAV_2201 && inputDtype == ge::DT_BOOL &&
+                                strcmp(reduce, "none") == 0 &&
                                 CanTransposeBoolRows(inputShape, indicesShape, updatesShape, savedRealDim);
     const uint64_t scatterRowLength = (boundedFirstAxis || transposedBool) ? xDim0 : xDim1;
     bool supported = scatterRowLength <= maxXDim1;
