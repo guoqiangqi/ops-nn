@@ -33,7 +33,7 @@
   Y = X \times W_{high} + scale \times (X \times W_{low})
   $$
 
-  where $X$ is the BF16 activation matrix, $W_{high}$ is the high BF16 weight obtained by truncating the FP32 weight to BF16, $W_{low}$ is the low residual BF16 weight obtained by dividing the FP32 weight residual by scale and truncating it to BF16, and $scale$ is the scaling factor (typically 1/256 = 0.00390625).
+  where $X$ is the BF16 activation matrix, $W_{high}$ is the high BF16 weight obtained by truncating the FP32 weight to BF16, $W_{low}$ is the low residual BF16 weight obtained by dividing the FP32 weight residual by scale and truncating it to BF16, and $scale$ is the scaling factor (only 1/256 = 0.00390625 is supported).
 
 - Offline weight splitting formula:
 

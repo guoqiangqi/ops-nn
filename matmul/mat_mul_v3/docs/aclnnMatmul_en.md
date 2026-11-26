@@ -33,7 +33,7 @@
 - Formula:
 
   $$
-  result=self @ mat2
+  out=self @ mat2
   $$
 
 ## Function Prototype
