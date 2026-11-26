@@ -382,8 +382,6 @@ aclnnStatus aclnnQuantMaxV2(
 
 - 确定性计算：
   - aclnnQuantMaxV2默认确定性实现。
-- 特殊值（NaN）语义：
-  - 组内含 `NaN` 时，该组 `amax[g] = NaN`、`yScale[g] = NaN`，`y` 该组整组为 `0`（`NaN`/`Inf` 元素经 `x × 0` 与目标类型转换后均为 `0`，有限元素为 `±0`）；Per-Group 与 Per-Tensor（单组退化）路径行为一致。
 
 ## 调用示例
 
