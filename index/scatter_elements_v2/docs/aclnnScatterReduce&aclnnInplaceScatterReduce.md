@@ -48,12 +48,12 @@
   - 若仅需要传统 `scatter/scatter_value` 语义且不显式暴露 `include_self`，使用 `aclnnScatter/aclnnInplaceScatter/aclnnScatterValue/aclnnInplaceScatterValue`。
 
 - 示例：
-  对于一个 3D tensor，`self` 会按照如下规则进行更新：
+  对于一个二维张量，`self` 会按照如下规则进行更新：
 
   ```text
-  out[index[i][j][k]][j][k] = src[i][j][k]                                 # 如果 dim == 0 && reduce == 0(none)
-  out[i][index[i][j][k]][k] += src[i][j][k]                                # 如果 dim == 1 && reduce == 1(add)
-  out[i][j][index[i][j][k]] = max(out[i][j][index[i][j][k]], src[i][j][k]) # 如果 dim == 2 && reduce == 3(max)
+  out[index[i][j]][j] = src[i][j]                            # 如果 dim == 0 && reduce == 0(none)
+  out[i][index[i][j]] += src[i][j]                           # 如果 dim == 1 && reduce == 1(add)
+  out[index[i][j]][j] = max(out[index[i][j]][j], src[i][j])  # 如果 dim == 0 && reduce == 3(max)
   ```
 
 - 在计算时需要满足以下要求：
@@ -527,21 +527,19 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 <!-- npu="950,A3,910b" id9 -->
 - <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
-  - `add`取`includeSelf=false`时：
-    - 数据类型必须为FLOAT32。
-    - `index`非空时，按归一化后的轴`d`检查`self`、`index`和`src`的形状：
-      - `d=0`时，除首轴和末轴外，对应维度大小须相同。
-      - `d>0`时，除第0轴和第`d`轴外，对应维度大小须相同。
-  - `max`不支持非首轴规约：
-    - 数据类型必须为FLOAT32、FLOAT16或BFLOAT16，`index`必须为INT64。
-    - 输入必须为一维或二维。一维时`dim`须为0或-1，二维时须为0或-2。
-    - `index`与`src`须同形。二维输入的`src`与`self`须同列数。
-    - `index`非空时，`self`和`src`的各维大小及各自元素总数均不得超过4294967295。
+  - `add`取`includeSelf=false`、`index`非空且输入为三维及以上时，`self`、`index`和`src`的以下维度大小须相同：
+    - 沿首轴规约时，除首轴和末轴外的各维。
+    - 沿其他轴规约时，除首轴和规约轴外的各维。
+  - `max`仅限一维或二维输入沿首轴规约。
+    - 数据类型限FLOAT32、FLOAT16或BFLOAT16，`index`须为INT64。
+    - `index`与`src`须同形。二维时，`src`与`self`须同列数。
+    - `index`非空时，`self`和`src`的元素数各不得超过4294967295。
 <!-- end id9 -->
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
   - AI Core路径不支持`4 (min)`和`5 (mean)`。
+  - `add`取`includeSelf=false`时，数据类型限FLOAT32。
   - `mul`不支持`includeSelf=false`。
   - `none`和`add`默认非确定性，开启确定性需调用`aclrtSetSysParamOpt`。
   - `mul`不支持开启确定性。

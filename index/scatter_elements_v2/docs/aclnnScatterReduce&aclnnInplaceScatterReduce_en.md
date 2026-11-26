@@ -50,12 +50,12 @@
   - If only the traditional `scatter/scatter_value` semantics are required and `include_self` is not explicitly exposed, use `aclnnScatter/aclnnInplaceScatter/aclnnScatterValue/aclnnInplaceScatterValue`.
 
 - Example:
-  For a 3D tensor, `self` is updated as follows:
+  For a 2D tensor, `self` is updated as follows:
 
   ```text
-  out[index[i][j][k]][j][k] = src[i][j][k]                                 # If dim == 0 && reduce == 0(none)
-  out[i][index[i][j][k]][k] += src[i][j][k]                                # If dim == 1 && reduce == 1(add)
-  out[i][j][index[i][j][k]] = max(out[i][j][index[i][j][k]], src[i][j][k]) # If dim == 2 && reduce == 3(max)
+  out[index[i][j]][j] = src[i][j]                            # If dim == 0 && reduce == 0(none)
+  out[i][index[i][j]] += src[i][j]                           # If dim == 1 && reduce == 1(add)
+  out[index[i][j]][j] = max(out[index[i][j]][j], src[i][j])  # If dim == 0 && reduce == 3(max)
   ```
 
 - The following requirements must be met during computation:
@@ -529,21 +529,19 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 <!-- npu="950,A3,910b" id9 -->
 - <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 products</term>, and <term>Atlas A2 products</term>:
-  - For `add` with `includeSelf=false`:
-    - Data must be FLOAT32.
-    - If `index` is nonempty, the shapes of `self`, `index`, and `src` must satisfy the following conditions for the normalized axis `d`:
-      - If `d=0`, sizes must match on all axes except the first and last.
-      - If `d>0`, sizes must match on all axes except axes 0 and `d`.
-  - `max` requires reduction along the first axis:
-    - Data must be FLOAT32, FLOAT16, or BFLOAT16. Indices must be INT64.
-    - Input must be a vector (`dim=0` or `-1`) or a matrix (`dim=0` or `-2`).
-    - `index` and `src` must have the same shape. For matrices, `src` and `self` must have the same number of columns.
-    - If `index` is nonempty, each dimension and the element count of each of `self` and `src` must be at most 4294967295.
+  - For `add` with `includeSelf=false`, a nonempty `index`, and inputs of rank 3 or higher, the sizes of `self`, `index`, and `src` must match on the following axes:
+    - When reducing along the first axis, all axes except the first and last.
+    - When reducing along any other axis, all axes except the first and the reduction axis.
+  - `max` requires a 1D or 2D input and reduction along the first axis.
+    - Data must be FLOAT32, FLOAT16, or BFLOAT16. `index` must be INT64.
+    - `index` and `src` must have the same shape. For 2D inputs, `src` and `self` must have the same number of columns.
+    - If `index` is nonempty, `self` and `src` must each contain at most 4294967295 elements.
 <!-- end id9 -->
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>:
   - The AI Core path does not support `4 (min)` or `5 (mean)`.
+  - `add` with `includeSelf=false` requires FLOAT32 data.
   - `mul` does not support `includeSelf=false`.
   - `none` and `add` are nondeterministic by default. Use `aclrtSetSysParamOpt` to enable determinism.
   - Deterministic execution cannot be enabled for `mul`.
