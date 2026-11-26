@@ -25,6 +25,7 @@
 #include "op_api/aclnn_util.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
+#include "opdev/tensor_view_utils.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -339,6 +340,9 @@ static bool isSupportNCNonContiguousPath(const aclTensor* self)
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
+    if (op::IsContiguous(self)) {
+        return false;
+    }
     const int64_t dimNum = GetTensorDimNum(self);
     if (dimNum < 1 || dimNum > REPEAT_INTERLEAVE_SIMT_MAX_DIM) {
         return false;
@@ -348,7 +352,7 @@ static bool isSupportNCNonContiguousPath(const aclTensor* self)
     int64_t prevStride = 0;
     bool hasPrev = false;
     for (int64_t i = 0; i < dimNum; ++i) {
-        if (strides[i] <= 0 || strides[i] >= (1LL << 40)) {
+        if (strides[i] == 0) {
             return false;
         }
         if (viewShape.GetDim(i) == 1) {
@@ -770,24 +774,25 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
         return ACLNN_SUCCESS;
     }
 
-    dim = WrapDim(dim, GetTensorDimNum(self));
-
-    // IntWithDim 不走视图直传(路由约定: 视图直传仅覆盖 WithDim(tensor repeats) 场景),
-    // 一律 Contiguous 物化兜底(物化侧由 ops-math l0op::Contiguous 按 stride 模式识别路由)
-    const aclTensor* selfInput = InitializeTensor(self, uniqueExecutor.get());
-    CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto repeatsTensor = IntToTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    bool needCast = !Ops::NN::AclnnUtil::IsRegbase() && selfInput->GetDataType() == op::DataType::DT_BOOL;
-    selfInput = CastIfNeeded(selfInput, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
-    CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    bool needCast = selfContiguous->GetDataType() == op::DataType::DT_BOOL;
+    selfContiguous = CastIfNeeded(selfContiguous, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    int64_t selfDimNum = GetTensorDimNum(self);
+    dim = WrapDim(dim, selfDimNum);
 
     const aclTensor* repeatInterleaveOut = nullptr;
-    if (IsRepeatInterleaveV2Support(selfInput, repeatsTensor, dim, outputSize)) {
-        repeatInterleaveOut = l0op::RepeatInterleaveV2(selfInput, repeatsTensor, dim, outputSize, uniqueExecutor.get());
+    if (IsRepeatInterleaveV2Support(selfContiguous, repeatsTensor, dim, outputSize)) {
+        repeatInterleaveOut = l0op::RepeatInterleaveV2(selfContiguous, repeatsTensor, dim, outputSize,
+                                                       uniqueExecutor.get());
     } else {
-        repeatInterleaveOut = l0op::RepeatInterleave(selfInput, repeatsTensor, dim, outputSize, uniqueExecutor.get());
+        repeatInterleaveOut = l0op::RepeatInterleave(selfContiguous, repeatsTensor, dim, outputSize,
+                                                     uniqueExecutor.get());
     }
     CHECK_RET(repeatInterleaveOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(CheckRepeatresOutShape(repeatInterleaveOut, out), ACLNN_ERR_PARAM_INVALID);
