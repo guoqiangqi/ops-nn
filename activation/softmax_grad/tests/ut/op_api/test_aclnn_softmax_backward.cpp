@@ -205,7 +205,7 @@ TEST_F(l2_softmax_backward_test, case_016_input_emptytensor_normal)
 {
     auto gradOutput = TensorDesc({2, 0}, ACL_FLOAT, ACL_FORMAT_ND);
     auto output = TensorDesc({2, 0}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
+    auto out = TensorDesc({2, 0}, ACL_FLOAT, ACL_FORMAT_ND);
     int64_t dim = 0;
 
     auto ut = OP_API_UT(aclnnSoftmaxBackward, INPUT(gradOutput, output, dim), OUTPUT(out));
@@ -298,4 +298,34 @@ TEST_F(l2_softmax_backward_test, case_zero_dim_num)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_softmax_backward_test, validates_parameters_before_empty_input_shortcut)
+{
+    auto empty = TensorDesc({0, 4, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto wrongEmpty = TensorDesc({0, 4, 9}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto nonempty = TensorDesc({2, 4, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t dim = -1;
+    uint64_t workspaceSize = 0;
+
+    auto incompatibleOutput = OP_API_UT(aclnnSoftmaxBackward, INPUT(empty, empty, dim), OUTPUT(wrongEmpty));
+    EXPECT_EQ(incompatibleOutput.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+
+    auto nonemptyOutput = OP_API_UT(aclnnSoftmaxBackward, INPUT(empty, empty, dim), OUTPUT(nonempty));
+    EXPECT_EQ(nonemptyOutput.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+
+    auto incompatibleInput = OP_API_UT(aclnnSoftmaxBackward, INPUT(empty, nonempty, dim), OUTPUT(empty));
+    EXPECT_EQ(incompatibleInput.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+
+    auto wrongDtype = TensorDesc({0, 4, 8}, ACL_INT32, ACL_FORMAT_ND);
+    auto invalidDtype = OP_API_UT(aclnnSoftmaxBackward, INPUT(wrongDtype, wrongDtype, dim), OUTPUT(empty));
+    EXPECT_EQ(invalidDtype.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+
+    int64_t invalidAxis = 99;
+    auto invalidDim = OP_API_UT(aclnnSoftmaxBackward, INPUT(empty, empty, invalidAxis), OUTPUT(empty));
+    EXPECT_EQ(invalidDim.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+
+    auto compatible = OP_API_UT(aclnnSoftmaxBackward, INPUT(empty, empty, dim), OUTPUT(empty));
+    EXPECT_EQ(compatible.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, 0);
 }
