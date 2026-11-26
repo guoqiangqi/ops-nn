@@ -10,11 +10,20 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import sys
-import os
-import numpy as np
 import re
+import sys
+from pathlib import Path
+
 import ml_dtypes
+import numpy as np
+
+
+DTYPE_MAP = {
+    "float16": np.float16,
+    "int32": np.int32,
+    "bfloat16_t": ml_dtypes.bfloat16,
+}
+GENERATED_X1_FILE_PATTERN = re.compile(r"(?:float16|int32|bfloat16_t)_x1_\d+\.bin")
 
 
 def parse_str_to_shape_list(shape_str):
@@ -27,12 +36,7 @@ def parse_str_to_shape_list(shape_str):
 
 
 def gen_data_and_golden(nd_shape_str, length, d_type="float16"):
-    d_type_dict = {
-        "float16": np.float16,
-        "int32": np.int32,
-        "bfloat16_t": ml_dtypes.bfloat16,
-    }
-    np_type = d_type_dict[d_type]
+    np_type = DTYPE_MAP[d_type]
     nd_shape_list = parse_str_to_shape_list(nd_shape_str)
 
     for i in range(0, int(length)):
@@ -50,7 +54,36 @@ def gen_data_and_golden(nd_shape_str, length, d_type="float16"):
     # todogen golden
 
 
+def validate_args(args):
+    if len(args) != 4:
+        raise ValueError("Usage: gen_data.py <shape> <length> <dtype>")
+
+    nd_shape_str, length_str, d_type = args[1:]
+    if d_type not in DTYPE_MAP:
+        raise ValueError(f"Unsupported dtype: {d_type}")
+
+    length = int(length_str)
+    if length <= 0:
+        raise ValueError("length must be greater than zero")
+
+    if not parse_str_to_shape_list(nd_shape_str):
+        raise ValueError("shape must contain at least one dimension")
+
+    return nd_shape_str, length, d_type
+
+
+def cleanup_generated_files():
+    for path in Path.cwd().glob("*_x1_*.bin"):
+        if path.is_file() and GENERATED_X1_FILE_PATTERN.fullmatch(path.name):
+            path.unlink()
+
+
 if __name__ == "__main__":
-    # 清理bin文件
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
+    try:
+        shape, length, d_type = validate_args(sys.argv)
+    except ValueError as err:
+        print(err, file=sys.stderr)
+        sys.exit(1)
+
+    cleanup_generated_files()
+    gen_data_and_golden(shape, length, d_type)
