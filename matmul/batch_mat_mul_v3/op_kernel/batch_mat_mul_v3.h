@@ -121,7 +121,9 @@ __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_T
     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     const TCubeTiling& tiling = tilingPtr_->matmulTiling.matmulTiling;
     // Locals a0..a5 = tensor dim0..dim5. Blob Dim* are slots: a0=D5, a1=D4, a2=D0 .. a5=D3.
-    // Dim4/5 are appended; callers that omit them leave 0 (loop skip / divide-by-zero). Treat as missing axis (=1).
+    // Dim4/Dim5 are appended slots: a caller that predates them leaves the field 0, which would make the
+    // per-axis loop skip or divide by zero, so 0 is normalized to 1 (a missing broadcast axis). Only the
+    // appended slots need the guard; Dim0..Dim3 are always written by the tiling for every supported rank.
     uint32_t batchA0 = tilingPtr_->multiBatchInfo.aBatchDim5 == 0 ? 1 : tilingPtr_->multiBatchInfo.aBatchDim5;
     uint32_t batchA1 = tilingPtr_->multiBatchInfo.aBatchDim4 == 0 ? 1 : tilingPtr_->multiBatchInfo.aBatchDim4;
     uint32_t batchA2 = tilingPtr_->multiBatchInfo.aBatchDim0;
