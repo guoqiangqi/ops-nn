@@ -998,7 +998,8 @@ ge::graphStatus ScatterElementsV2MaxTiling::GetShapeAttrsInfo()
     const auto dtype = dataDesc->GetDataType();
     if ((dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16) ||
         indicesDesc->GetDataType() != ge::DT_INT64 || updatesDesc->GetDataType() != dtype) {
-        OP_LOGE(context_->GetNodeName(), "First-axis max requires FP32/FP16/BF16 data and updates of the same type "
+        OP_LOGE(context_->GetNodeName(),
+                "First-axis max requires FP32/FP16/BF16 data and updates of the same type "
                 "and INT64 indices. Got data=%d, updates=%d, indices=%d.",
                 dtype, updatesDesc->GetDataType(), indicesDesc->GetDataType());
         return ge::GRAPH_FAILED;
@@ -1007,14 +1008,18 @@ ge::graphStatus ScatterElementsV2MaxTiling::GetShapeAttrsInfo()
     if (normalizedAxis != 0 || dst.GetDimNum() != 2 || src.GetDimNum() != 2 ||
         (idx.GetDimNum() != 1 && idx.GetDimNum() != 2) || idx[0] != src[0] || src[1] != dst[1] ||
         (idx.GetDimNum() == 2 && idx[1] != src[1]) || src[1] <= 0 || src[0] <= 0 || dst[0] <= 0) {
-        OP_LOGE(context_->GetNodeName(), "First-axis max requires axis 0 or -2, nonempty data [R,C], updates [E,C] "
-                "and indices [E] or [E,C]. Got axis=%ld.", *axis);
+        OP_LOGE(context_->GetNodeName(),
+                "First-axis max requires axis 0 or -2, nonempty data [R,C], updates [E,C] "
+                "and indices [E] or [E,C]. Got axis=%ld.",
+                *axis);
         return ge::GRAPH_FAILED;
     }
     const int64_t maxRows = std::numeric_limits<uint32_t>::max() / src[1];
     if (src[0] > maxRows || dst[0] > maxRows) {
-        OP_LOGE(context_->GetNodeName(), "First-axis max exceeds the uint32 element limit: "
-                "data rows=%ld, update rows=%ld, columns=%ld.", dst[0], src[0], src[1]);
+        OP_LOGE(context_->GetNodeName(),
+                "First-axis max exceeds the uint32 element limit: "
+                "data rows=%ld, update rows=%ld, columns=%ld.",
+                dst[0], src[0], src[1]);
         return ge::GRAPH_FAILED;
     }
     auto includeSelf = attrs->GetAttrPointer<bool>(ATTR_INCLUDE_SELF_IDX);
@@ -1051,10 +1056,11 @@ ge::graphStatus ScatterElementsV2MaxTiling::DoOpTiling()
     int64_t blocks = Ops::Base::CeilDiv<int64_t>(columns, ScatterElements::FIRST_AXIS_MAX_THREADS);
     tilingKey_ = FIRST_AXIS_MAX_TILING_KEY;
     // Cap input rescans and amortize UB setup over a batch of updates.
-    if (tilingData_.get_rows() <= ScatterElements::MAX_TILE_ROWS && tilingData_.get_edges() >= FIRST_AXIS_MAX_MIN_EDGES) {
+    if (tilingData_.get_rows() <= ScatterElements::MAX_TILE_ROWS &&
+        tilingData_.get_edges() >= FIRST_AXIS_MAX_MIN_EDGES) {
         tilingKey_ = FIRST_AXIS_MAX_TILE_KEY;
-        const auto tileRows = columns <= ScatterElements::MAX_TILE_COLS ?
-            ScatterElements::NARROW_TILE_ROWS : ScatterElements::MAX_TILE_ROWS;
+        const auto tileRows = columns <= ScatterElements::MAX_TILE_COLS ? ScatterElements::NARROW_TILE_ROWS :
+                                                                          ScatterElements::MAX_TILE_ROWS;
         blocks = Ops::Base::CeilDiv<int64_t>(tilingData_.get_rows(), tileRows) *
                  Ops::Base::CeilDiv<int64_t>(columns, ScatterElements::MAX_TILE_COLS);
     }
@@ -1062,10 +1068,7 @@ ge::graphStatus ScatterElementsV2MaxTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t ScatterElementsV2MaxTiling::GetTilingKey() const
-{
-    return tilingKey_;
-}
+uint64_t ScatterElementsV2MaxTiling::GetTilingKey() const { return tilingKey_; }
 
 ge::graphStatus ScatterElementsV2MaxTiling::GetWorkspaceSize()
 {

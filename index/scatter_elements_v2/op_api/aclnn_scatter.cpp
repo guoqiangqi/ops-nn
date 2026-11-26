@@ -707,8 +707,8 @@ static const aclTensor* ScatterSumZero(aclOpExecutor* executor)
 }
 
 // Both row-add kernels update their first input. Prepare a private destination for either includeSelf setting.
-static const aclTensor* PrepareBroadcastSum950(const aclTensor* self, const aclTensor* rowIndices,
-                                               bool includeSelf, aclOpExecutor* executor)
+static const aclTensor* PrepareBroadcastSum950(const aclTensor* self, const aclTensor* rowIndices, bool includeSelf,
+                                               aclOpExecutor* executor)
 {
     if (!includeSelf) {
         auto zero = ScatterSumZero(executor);
@@ -719,9 +719,8 @@ static const aclTensor* PrepareBroadcastSum950(const aclTensor* self, const aclT
 }
 
 // Scatter into a private copy, including when index is a stride-zero view.
-static aclnnStatus ExecScatterSum950(const aclTensor* self, const aclTensor* index,
-                                    const aclTensor* src, int64_t axis, aclTensor* out, bool includeSelf,
-                                    aclOpExecutor* executor)
+static aclnnStatus ExecScatterSum950(const aclTensor* self, const aclTensor* index, const aclTensor* src, int64_t axis,
+                                     aclTensor* out, bool includeSelf, aclOpExecutor* executor)
 {
     const auto rank = static_cast<int64_t>(self->GetViewShape().GetDimNum());
     axis = GetFinalDim(axis, rank);
@@ -852,8 +851,8 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         return ACLNN_SUCCESS;
     }
 
-    const bool sum950 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
-                        reduce == REDUCE_ADD && self->GetDataType() == op::DataType::DT_FLOAT;
+    const bool sum950 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && reduce == REDUCE_ADD &&
+                        self->GetDataType() == op::DataType::DT_FLOAT;
     const bool broadcastSum950 = sum950 && selfDimNum == TWO_DIM && strides[1] == 0;
     bool expandFlagRegbase = scatterAddRegbaseSupport && selfDimNum == TWO_DIM && dimFinal != 1 &&
                              strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 &&
@@ -1044,8 +1043,8 @@ static aclnnStatus ExecScatterGetWorkspaceSize(const aclTensor* self, int64_t di
     OP_CHECK(uniqueExecutor.get() != nullptr,
              OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!"),
              return ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    bool supportNoTranspose = !(SupportsFirstAxisMax() && reduce == REDUCE_MAX) &&
-                              includeSelf && l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
+    bool supportNoTranspose = !(SupportsFirstAxisMax() && reduce == REDUCE_MAX) && includeSelf &&
+                              l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
     aclnnStatus ret;
     if (supportNoTranspose) {
         ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
@@ -1078,8 +1077,7 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
         CHECK_COND(reduce != REDUCE_MUL, ACLNN_ERR_PARAM_INVALID,
                    "ScatterReduce mul on Ascend 950 requires include_self=true.");
         CHECK_COND(reduce != REDUCE_ADD || self == nullptr || self->GetDataType() == op::DataType::DT_FLOAT,
-                   ACLNN_ERR_PARAM_INVALID,
-                   "ScatterReduce add with include_self=false on Ascend 950 requires FP32.");
+                   ACLNN_ERR_PARAM_INVALID, "ScatterReduce add with include_self=false on Ascend 950 requires FP32.");
     }
 
     // The arch35 kernel reused on 960 always includes self in add/mul reductions.

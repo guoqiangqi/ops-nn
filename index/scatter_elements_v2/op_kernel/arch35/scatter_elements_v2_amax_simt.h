@@ -40,8 +40,8 @@ __simt_callee__ inline Bits OrderedMax(Bits current, Bits next)
 // destinations and avoids atomics. Reverse seeding leaves the first source at each hit.
 template <typename Bits, Bits Infinity>
 __simt_vf__ __aicore__ LAUNCH_BOUND(FIRST_AXIS_MAX_THREADS) inline void ScatterFirstAxisMax(
-    __gm__ Bits* data, __gm__ const int64_t* index, __gm__ const Bits* src,
-    uint32_t rows, uint32_t edges, uint32_t columns, uint32_t indexColumns, bool includeSelf)
+    __gm__ Bits* data, __gm__ const int64_t* index, __gm__ const Bits* src, uint32_t rows, uint32_t edges,
+    uint32_t columns, uint32_t indexColumns, bool includeSelf)
 {
     for (uint64_t c = blockIdx.x * blockDim.x + threadIdx.x; c < columns; c += gridDim.x * blockDim.x) {
         const uint32_t ic = indexColumns == 1 ? 0 : c;
@@ -67,8 +67,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(FIRST_AXIS_MAX_THREADS) inline void ScatterF
 // the earliest source position, so the original sign and NaN payload survive.
 template <typename Bits, Bits Infinity>
 __simt_vf__ __aicore__ LAUNCH_BOUND(FIRST_AXIS_MAX_THREADS) inline void ScatterFirstAxisMaxTile(
-    __gm__ Bits* data, __gm__ const int64_t* index, __gm__ const Bits* src,
-    uint32_t rows, uint32_t edges, uint32_t cols, uint32_t indexCols, bool includeSelf)
+    __gm__ Bits* data, __gm__ const int64_t* index, __gm__ const Bits* src, uint32_t rows, uint32_t edges,
+    uint32_t cols, uint32_t indexCols, bool includeSelf)
 {
     constexpr uint32_t tileCells = MAX_TILE_ROWS * MAX_TILE_COLS;
     const uint32_t tileRows = cols <= MAX_TILE_COLS ? NARROW_TILE_ROWS : MAX_TILE_ROWS;

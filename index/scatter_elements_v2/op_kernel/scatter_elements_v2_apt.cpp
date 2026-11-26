@@ -189,7 +189,8 @@ __aicore__ inline void LaunchDeterministicAdd(const ScatterElementsV2AscTilingDa
 extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output,
                                                           GM_ADDR workspace, GM_ADDR tiling)
 {
-#if ORIG_DTYPE_INDICES == DT_INT64 && (ORIG_DTYPE_VAR == DT_FLOAT || ORIG_DTYPE_VAR == DT_FLOAT16 || ORIG_DTYPE_VAR == DT_BF16)
+#if ORIG_DTYPE_INDICES == DT_INT64 && \
+    (ORIG_DTYPE_VAR == DT_FLOAT || ORIG_DTYPE_VAR == DT_FLOAT16 || ORIG_DTYPE_VAR == DT_BF16)
     TILING_KEY_IS(SCAC_ELE_FIRST_AXIS_MAX_KEY);
     TILING_KEY_IS(SCAC_ELE_FIRST_AXIS_MAX_TILE_KEY);
 #if TILING_KEY_VAR == SCAC_ELE_FIRST_AXIS_MAX_KEY || TILING_KEY_VAR == SCAC_ELE_FIRST_AXIS_MAX_TILE_KEY
@@ -207,8 +208,9 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
 #else
     asc_vf_call<ScatterFirstAxisMax<MaxBits, infinity>>(
 #endif
-        dim3(FIRST_AXIS_MAX_THREADS), reinterpret_cast<__gm__ MaxBits*>(var), reinterpret_cast<__gm__ const int64_t*>(indices),
-        reinterpret_cast<__gm__ const MaxBits*>(updates), td.rows, td.edges, td.columns, td.indexColumns, bool(td.includeSelf));
+        dim3(FIRST_AXIS_MAX_THREADS), reinterpret_cast<__gm__ MaxBits*>(var),
+        reinterpret_cast<__gm__ const int64_t*>(indices), reinterpret_cast<__gm__ const MaxBits*>(updates), td.rows,
+        td.edges, td.columns, td.indexColumns, bool(td.includeSelf));
     return;
 #endif
 #endif

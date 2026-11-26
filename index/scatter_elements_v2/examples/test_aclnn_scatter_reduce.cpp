@@ -255,7 +255,8 @@ int RunReduceCases(aclrtStream stream)
 
     for (const auto& reduceCase : cases) {
         if (!supportsExtendedReduce && (reduceCase.reduce == kReduceMax || !reduceCase.includeSelf)) {
-            LOG_PRINT("Skip %s on %s. This case requires Atlas A2/A3 or Ascend 950.\n", reduceCase.name.c_str(), socName);
+            LOG_PRINT("Skip %s on %s. This case requires Atlas A2/A3 or Ascend 950.\n", reduceCase.name.c_str(),
+                      socName);
             continue;
         }
         const auto ret = RunReduceCase(reduceCase, stream);
