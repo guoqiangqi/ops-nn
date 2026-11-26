@@ -246,7 +246,8 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     // x2已经是fp4_e2m1 ND格式，用NpuFormatCast转为fp4 NZ格式
     // 使用ACL_FLOAT8_E4M3FN推断C0=32，与fp4的Ascend亲和格式一致
     aclDataType additionalDtype = aclDataType::ACL_FLOAT8_E4M3FN;
-    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize,
+                                                   &actualFormat);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
               return ret);
 
@@ -257,7 +258,7 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<void, aclError (*)(void*)> x2NzFp4DeviceAddrPtr(x2NzFp4DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
 
-    // 调用aclnnNpuFormatCast直接将x2从fp32 ND转为fp4 NZ
+    // 调用aclnnNpuFormatCast将x2从fp4_e2m1 ND转为fp4 NZ
     ret = aclnnNpuFormatCastGetWorkspaceSize(x2, x2NzFp4, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
