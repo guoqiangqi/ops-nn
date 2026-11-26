@@ -200,7 +200,7 @@ protected:
     ge::graphStatus CheckInputsShape();
     ge::graphStatus CheckInputsDtypeAndFormat();
     ge::graphStatus CheckShapesEqual(gert::Shape& lhsShape, gert::Shape& rhsShape);
-    void CalcRowsAndCols(gert::Shape& xShape, gert::Shape& gammaShape);
+    ge::graphStatus CalcRowsAndCols(gert::Shape& xShape, gert::Shape& gammaShape);
     void CalcUsedCoreNumGamma();
     ge::graphStatus CalcUbBufferSizeDgamma();
     ge::graphStatus CalcTilingDataDgamma();
