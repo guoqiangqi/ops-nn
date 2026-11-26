@@ -812,9 +812,11 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckPerChannelUbBudget(const gert::T
             CheckedMulU64(static_cast<uint64_t>(batchBlockSize), static_cast<uint64_t>(nBlockSize)), floatBufBytes);
         smoothBytes = CheckedMulU64(static_cast<uint64_t>(mLen), USE_BUFFER_NUM * sizeof(int16_t));
     } else {
-        if (mBlockSize < 1 || mBlockSize > mLen) {
+        // mBlockSize 是 UB 能容纳的 M 行上限，mLen 较小时可大于 mLen（此时实际只有一块，mBlockNum=1），
+        // 不能按 [1, mLen] 拦截；这里只校验其有效性，UB 估算按实际 mBlockSize 计算。
+        if (mBlockSize < 1) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "mBlockSize", std::to_string(mBlockSize),
-                                                  "The value of mBlockSize must be in [1, mLen]");
+                                                  "The value of mBlockSize must be greater than 0");
             return ge::GRAPH_FAILED;
         }
         inOutBytes = CheckedMulU64(CheckedMulU64(static_cast<uint64_t>(mBlockSize), static_cast<uint64_t>(nBlockSize)),
