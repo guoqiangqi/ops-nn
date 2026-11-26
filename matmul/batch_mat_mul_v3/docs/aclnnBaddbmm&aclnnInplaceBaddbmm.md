@@ -564,6 +564,10 @@ aclnnStatus aclnnInplaceBaddbmm(
 - 确定性说明：
 aclnnBaddbmm&aclnnInplaceBaddbmm默认确定性实现。
 
+<!-- npu="950" id16 -->
+- <term>Ascend 950PR&950DT系列产品</term>：当alpha=1、beta=1且self的shape为(N,)、(1,N)、(1,1,N)或(B,1,N)（N为batch2最后一维，B为输出batch）时，self会作为BatchMatMulV3的bias输入参与融合计算；其余场景回退到通用实现，结果语义不变。
+<!-- end id16 -->
+
 <!-- npu="910,310p" id14 -->
 - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：Cube单元不支持FLOAT32计算。当输入为FLOAT32，可通过设置cubeMathType=1（ALLOW_FP32_DOWN_PRECISION）来允许接口内部cast到FLOAT16进行计算。
 <!-- end id14 -->
