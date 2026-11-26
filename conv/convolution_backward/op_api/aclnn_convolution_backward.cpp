@@ -4018,10 +4018,11 @@ static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor& inputTensor
             OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPadding alloc failed."),
                      return ACLNN_ERR_INNER_NULLPTR);
         } else if (params.transposed && params.outputPadding != nullptr &&
-                   params.outputPadding->Size() == CONV2DINPUTDIM) {
-            FVector<int64_t> newOutputPadding = {LIFTED_OUTPUT_PADDING_D,
-                                                 GetTransposedOutputPadding(params.outputPadding, NCHW_H_DIM),
-                                                 GetTransposedOutputPadding(params.outputPadding, NCHW_W_DIM)};
+                   params.outputPadding->Size() == CONV2D_OUTPUT_PADDING_4) {
+            FVector<int64_t> newOutputPadding = {
+                LIFTED_OUTPUT_PADDING_D,
+                GetTransposedOutputPadding(params.outputPadding, CONV2D_OUTPUT_PADDING_H_ORDER),
+                GetTransposedOutputPadding(params.outputPadding, CONV2D_OUTPUT_PADDING_W_ORDER)};
             params.outputPadding = executor->AllocIntArray(newOutputPadding.data(), newOutputPadding.size());
             OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPadding alloc failed."),
                      return ACLNN_ERR_INNER_NULLPTR);

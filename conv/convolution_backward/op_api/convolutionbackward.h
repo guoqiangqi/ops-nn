@@ -16,9 +16,10 @@ const int CONV1DINPUTDIM = 3;
 const int CONV2DINPUTDIM = 4;
 const int CONV3DINPUTDIM = 5;
 const int32_t CONV_NON_SPATIAL_DIM_NUM = 2;
+const int32_t CONV2D_OUTPUT_PADDING_4 = 4;
 const int32_t CONV2D_OUTPUT_PADDING_SPATIAL_GROUP = 2;
-const int32_t NCHW_H_DIM = 2;
-const int32_t NCHW_W_DIM = 3;
+const int32_t CONV2D_OUTPUT_PADDING_H_ORDER = 0;
+const int32_t CONV2D_OUTPUT_PADDING_W_ORDER = 1;
 const int64_t LIFTED_OUTPUT_PADDING_D = 0;
 
 struct ConvBackpropParams {
@@ -50,12 +51,11 @@ struct ConvolutionBackwardParams {
 };
 
 // 4元素outputPadding为[pt,pb,pl,pr]方向布局, 取每对首个: H←pt=[0]、W←pl=[2]
-inline int64_t GetTransposedOutputPadding(const aclIntArray* outputPadding, int64_t dimIdx)
+inline int64_t GetTransposedOutputPadding(const aclIntArray* outputPadding, int64_t spatialOrder)
 {
-    const int64_t dimOrder = dimIdx - CONV_NON_SPATIAL_DIM_NUM;
-    const int64_t padIdx = (outputPadding->Size() == static_cast<uint64_t>(CONV2DINPUTDIM)) ?
-                               dimOrder * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP :
-                               dimOrder;
+    const int64_t padIdx = (outputPadding->Size() == static_cast<uint64_t>(CONV2D_OUTPUT_PADDING_4)) ?
+                               spatialOrder * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP :
+                               spatialOrder;
     return (*outputPadding)[padIdx];
 }
 
