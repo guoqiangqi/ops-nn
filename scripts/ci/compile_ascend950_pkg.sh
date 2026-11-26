@@ -117,11 +117,11 @@ while [[ $# -gt 0 ]]; do
         -pr_file)
             if [[ ${2+x} && -n "$2" && "$2" != --* ]]; then
                 pr_file="$2"
-                shift
+                shift 2
             else
                 echo "-pr_file use default value: $pr_file"
+                shift
             fi
-            shift
             ;;
         --no_force)
             force="--no_force"
