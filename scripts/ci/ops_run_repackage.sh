@@ -104,6 +104,7 @@ MAKESELF_TARGET_DIR="build/makeself"
 RUNFILE_TARGET_DIR="build/_CPack_Packages/makeself_staging"
 PACKAGE_SCRIPT="$TOP_DIR/open_source/cann-cmake/scripts/package/package.py"
 MERGE_SCRIPT="$TOP_DIR/open_source/cann-cmake/scripts/package/merge_binary_info_config.py"
+MERGE_OPS_SCRIPT="$TOP_DIR/open_source/cann-cmake/scripts/package/json_merger.py"
 PKG_OUTPUT_DIR="build/_CPack_Packages/makeself_staging"
 RUN_PACKAGE_SAVE_AB_PATH=${TOP_DIR}/${RUN_PKG_SAVE_PATH}
 ARCHIVE_RUN_DIR="${TOP_DIR}/vendor/hisi/build/delivery/${SOC}/"
@@ -273,7 +274,7 @@ merge_all_jsons() {
     done
 }
 
-merge_all_jsons "$MERGE_SCRIPT"
+merge_all_jsons "$MERGE_SCRIPT" "$MERGE_OPS_SCRIPT"
 
 # 7. 清理解压目录
 for runfile in "${kernel_run_files[@]}"; do
