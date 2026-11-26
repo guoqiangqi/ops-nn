@@ -520,32 +520,21 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-
-  | AI Core 规约模式 | `includeSelf=true` | `includeSelf=false` |
-  |---|---|---|
-  | `1 (add)` 求和 | 支持 | 支持 FP32 数据，索引为 INT32 或 INT64 |
-  | `2 (mul)` 乘积 | 支持 | 不支持 |
-  | `3 (max)` 最大值 | 支持首轴取最大值 | 支持首轴取最大值 |
-
-  - AI Core 路径还支持 `0 (none)` 替换写入。none 和 add 可通过 `aclrtSetSysParamOpt` 开启确定性，mul 仅支持默认的非确定性模式。
-  - 非空 add 输入取 `includeSelf=false` 时，令 `d` 为归一化后的轴。若 `d=0`，除首轴和末轴外，`self/index/src` 各维大小须相等。若 `d>0`，除轴 0 和轴 `d` 外，各维大小须相等。
-  - max 支持 FP32、FP16、BF16 数据和 INT64 索引。一维向量支持轴 0 或 -1，二维矩阵支持轴 0 或 -2，且 `src` 与 `self` 列数相同。`index` 与 `src` 须同形。索引非空时，`self` 和 `src` 的各维大小及各自元素总数均不超过 4294967295。
-  - max 按源顺序处理重复命中，NaN 传播，无穷按数值比较，正负零相等时保留先参与比较的零值符号。对于 add 和 max，未命中位置保留 `self` 原值，合法空索引保留整个 `self`。
+  - AI Core 支持 `0 (none)`、`1 (add)`、`2 (mul)` 和 `3 (max)`。其中 `mul` 仅支持 `includeSelf=true`。
+  - `none`、`add` 和 `mul` 默认非确定性，仅 `none` 和 `add` 可通过 `aclrtSetSysParamOpt` 开启确定性。
 <!-- end id7 -->
 
 <!-- npu="A3,910b" id8 -->
-- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
-  - 默认确定性实现。
-  - `reduce` 仅支持1（add）和3（max）。
-  - `reduce=1(add)`：
-    - `self/src/out` 的数据类型仅支持 `FLOAT32`。
-    - `includeSelf=false` 且输入非空时，将 `dim` 归一化为非负轴 `d`：`d=0` 时，除首轴和末轴外，`self/index/src` 的各维大小分别相同；`d>0` 时，除第 0 轴和第 `d` 轴外，各维大小分别相同。
-  - `reduce=3(max)`：
-    - `self/src/out` 的数据类型支持 `FLOAT32`、`FLOAT16` 和 `BFLOAT16`。
-    - 支持一维向量和二维矩阵。一维时 `dim` 为 0 或 -1；二维时 `dim` 为 0 或 -2。`index` 使用 `INT64` 类型，形状与 `src` 相同；二维时 `src` 与 `self` 的列数相同。
-    - `index` 非空时，`self/src` 的各维大小及各自元素总数均不超过 4294967295。
-    - 参与比较的值中出现 NaN，结果为 NaN；正负无穷按大小正常比较；+0 与 -0 相等时，保留先参与比较的零值符号。
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：仅支持 `1 (add)` 和 `3 (max)`，默认确定性。`add` 的数据类型仅支持 FLOAT32。
 <!-- end id8 -->
+
+<!-- npu="950,A3,910b" id9 -->
+- <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>的共同约束：
+  - `add` 和 `max` 均支持 `includeSelf=true` 和 `includeSelf=false`。
+  - `add` 排除原值时，数据类型须为 FLOAT32，索引为 INT32 或 INT64。索引非空时，设 `d` 为归一化后的轴。除首轴和末轴（`d=0`）或第 0 轴和第 `d` 轴（`d>0`）外，`self`、`index` 和 `src` 的对应维度大小须相同。
+  - `max` 仅支持一维或二维张量沿首轴规约（一维 `dim=0` 或 `-1`，二维 `dim=0` 或 `-2`）。数据类型支持 FLOAT32、FLOAT16 和 BFLOAT16。`index` 须为 INT64，与 `src` 同形。二维时 `src` 与 `self` 的列数须相同。
+  - `max` 的索引非空时，`self` 和 `src` 的各维大小及各自元素总数均不得超过 4294967295。结果与按源顺序比较一致。NaN 传播，无穷按数值大小比较，正负零相等时保留先参与比较的零的符号。
+<!-- end id9 -->
 
 ## 调用示例
 

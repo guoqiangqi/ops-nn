@@ -522,32 +522,21 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>:
-
-  | AI Core reduction | `includeSelf=true` | `includeSelf=false` |
-  |---|---|---|
-  | `1 (add)` | Supported | FP32 data with INT32 or INT64 indices |
-  | `2 (mul)` | Supported | Unsupported |
-  | `3 (max)` | First-axis max | First-axis max |
-
-  - The AI Core path also supports replacement with `0 (none)`. Deterministic execution can be enabled for none and add using `aclrtSetSysParamOpt`. Mul supports only the default nondeterministic mode.
-  - For nonempty add with `includeSelf=false`, let `d` be the normalized axis. The sizes of `self/index/src` must match on every axis except the first and last when `d=0`, or except axes 0 and `d` when `d>0`.
-  - Max supports FP32, FP16 and BF16 data with INT64 indices. Vectors support axis 0 or -1. Matrices support axis 0 or -2 and require equal column counts for `self` and `src`. The shapes of `index` and `src` must match. For nonempty indices, each dimension and the element count of each of `self` and `src` must be at most 4294967295.
-  - Max processes repeated updates in source order. NaN propagates, infinities compare by value, and equal signed zeros retain the sign of the first zero compared. For add and max, untouched positions retain `self`, including when `index` is empty.
+  - AI Core supports `0 (none)`, `1 (add)`, `2 (mul)`, and `3 (max)`. Mul requires `includeSelf=true`.
+  - None, add, and mul are nondeterministic by default. Determinism can be enabled for none and add with `aclrtSetSysParamOpt`.
 <!-- end id7 -->
 
 <!-- npu="A3,910b" id8 -->
-- <term>Atlas A3 products</term> and <term>Atlas A2 products</term>:
-  - The implementation is deterministic by default.
-  - `reduce` supports only 1 (add) and 3 (max).
-  - `reduce=1(add)`:
-    - The data type of `self/src/out` must be `FLOAT32`.
-    - For nonempty inputs with `includeSelf=false`, normalize `dim` to a nonnegative axis `d`. If `d=0`, `self/index/src` sizes must match on every axis except the first and last axes. If `d>0`, their sizes must match on every axis except axis 0 and axis `d`.
-  - `reduce=3(max)`:
-    - The supported data types of `self/src/out` are `FLOAT32`, `FLOAT16`, and `BFLOAT16`.
-    - Supports one-dimensional vectors and two-dimensional matrices. For one-dimensional inputs, `dim` is 0 or -1; for two-dimensional inputs, `dim` is 0 or -2. `index` uses the `INT64` data type and has the same shape as `src`. For two-dimensional inputs, `src` and `self` have the same number of columns.
-    - For nonempty `index`, each `self/src` dimension and the element count of each tensor must be at most 4294967295.
-    - If any value being compared is NaN, the result is NaN. Positive and negative infinity are compared according to their values. When +0 and -0 compare equal, the sign of the first zero being compared is retained.
+- <term>Atlas A3 products</term> and <term>Atlas A2 products</term> support only `1 (add)` and `3 (max)` and are deterministic by default. Add requires FLOAT32 data.
 <!-- end id8 -->
+
+<!-- npu="950,A3,910b" id9 -->
+- The following constraints apply to <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 products</term>, and <term>Atlas A2 products</term>:
+  - Add and max both support `includeSelf=true` and `includeSelf=false`.
+  - Add with `includeSelf=false` requires FLOAT32 data and INT32 or INT64 indices. For nonempty indices, let `d` be the normalized axis. The sizes of `self`, `index`, and `src` must match on all axes except the first and last if `d=0`, or except axes 0 and `d` if `d>0`.
+  - Max supports only first-axis reduction on vectors (`dim=0` or `-1`) and matrices (`dim=0` or `-2`). Supported data types are FLOAT32, FLOAT16, and BFLOAT16. The INT64 `index` must have the same shape as `src`. For matrices, `src` and `self` must have the same number of columns.
+  - For max with nonempty indices, each dimension and the element count of each of `self` and `src` must be at most 4294967295. Max returns the source-order result. NaNs propagate, infinities compare by value, and equal signed zeros retain the sign of the first zero compared.
+<!-- end id9 -->
 
 ## Example
 
