@@ -716,8 +716,8 @@ static aclnnStatus SortWithIndex(const aclTensor*& values, const aclTensor* indi
     constexpr int64_t axis = -1;
     constexpr bool stable = true;
     L0_DFX(SortWithIndex, values, indices, axis, largest, stable, sortedValues, payload);
-    auto status = ADD_TO_LAUNCHER_LIST_AICORE(SortWithIndex, OP_INPUT(values, indices), OP_OUTPUT(sortedValues, payload),
-                                              OP_ATTR(axis, largest, stable));
+    auto status = ADD_TO_LAUNCHER_LIST_AICORE(SortWithIndex, OP_INPUT(values, indices),
+                                              OP_OUTPUT(sortedValues, payload), OP_ATTR(axis, largest, stable));
     CHECK_RET(status == ACLNN_SUCCESS, status);
     values = sortedValues;
     sortedIndices = payload;
@@ -921,8 +921,8 @@ static aclnnStatus BuildTopkPlan(const aclTensor* self, int64_t k, int64_t dim, 
                     // IsRadixTopKSupported 已拦截sorted为true的情况
                     indicesTopkOut = indicesCast;
                 } else {
-                    ret = SortRadixTopKOutput(valuesTopkOut, indicesCast, indicesTopkOut, positiveDim, largest, indicesDType,
-                                              uniqueExecutor.get(), fusedStatus);
+                    ret = SortRadixTopKOutput(valuesTopkOut, indicesCast, indicesTopkOut, positiveDim, largest,
+                                              indicesDType, uniqueExecutor.get(), fusedStatus);
                     CHECK_RET(ret == ACLNN_SUCCESS, ret);
                 }
                 topkOut = std::tie(valuesTopkOut, indicesTopkOut);
@@ -973,16 +973,16 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                                             uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     aclnnStatus fusedStatus = ACLNN_SUCCESS;
-    auto ret = BuildTopkPlan(self, k, dim, largest, sorted, sortPolicy, valuesOut, indicesOut,
-                             workspaceSize, executor, &fusedStatus);
+    auto ret = BuildTopkPlan(self, k, dim, largest, sorted, sortPolicy, valuesOut, indicesOut, workspaceSize, executor,
+                             &fusedStatus);
     if (fusedStatus != ACLNN_ERR_INNER) {
         return ret;
     }
-    // Older A2/A3 packages return a generic error for a missing kernel. The failed
-    // launcher may already be queued, so rebuild from the inputs on a fresh executor.
+    // Some older packages fail while building the launcher. Discard that plan and
+    // retry before publishing the executor. Device launch failures are reported separately.
     OP_LOGW("SortWithIndex launcher returned %d. Rebuilding TopK with Sort and GatherElementsV2.", fusedStatus);
-    return BuildTopkPlan(self, k, dim, largest, sorted, sortPolicy, valuesOut, indicesOut,
-                         workspaceSize, executor, nullptr);
+    return BuildTopkPlan(self, k, dim, largest, sorted, sortPolicy, valuesOut, indicesOut, workspaceSize, executor,
+                         nullptr);
 }
 
 aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor* self, int64_t k, int64_t dim, bool largest, bool sorted,
