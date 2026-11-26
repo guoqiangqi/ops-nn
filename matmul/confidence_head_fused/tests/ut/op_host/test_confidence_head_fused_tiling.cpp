@@ -158,18 +158,28 @@ protected:
 
 TEST_F(ConfidenceHeadFusedTiling, fp16_2d_without_optional_inputs) { CheckTiling(ge::GRAPH_SUCCESS, 3); }
 
-TEST_F(ConfidenceHeadFusedTiling, a6_requires_one_aiv_per_aic)
+TEST_F(ConfidenceHeadFusedTiling, dav9201_requires_one_aiv_per_aic)
 {
     compileInfo.aicNum = 64;
     compileInfo.ubSize = 384 * 1024;
-    for (auto npuArch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
-        compileInfo.npuArch = npuArch;
-        socVersion = npuArch == NpuArch::DAV_9201 ? "Ascend960DT" : "Ascend960PR";
-        compileInfo.aivNum = 64;
-        CheckTiling(ge::GRAPH_SUCCESS, 3);
-        compileInfo.aivNum = 128;
-        CheckTiling(ge::GRAPH_FAILED);
-    }
+    compileInfo.npuArch = NpuArch::DAV_9201;
+    socVersion = "Ascend960DT";
+    compileInfo.aivNum = 64;
+    CheckTiling(ge::GRAPH_SUCCESS, 3);
+    compileInfo.aivNum = 128;
+    CheckTiling(ge::GRAPH_FAILED);
+}
+
+TEST_F(ConfidenceHeadFusedTiling, dav9202_requires_one_aiv_per_aic)
+{
+    compileInfo.aicNum = 64;
+    compileInfo.ubSize = 384 * 1024;
+    compileInfo.npuArch = NpuArch::DAV_9202;
+    socVersion = "Ascend960PR";
+    compileInfo.aivNum = 64;
+    CheckTiling(ge::GRAPH_SUCCESS, 3);
+    compileInfo.aivNum = 128;
+    CheckTiling(ge::GRAPH_FAILED);
 }
 
 TEST_F(ConfidenceHeadFusedTiling, bf16_3d_with_optional_inputs_ascend350)
