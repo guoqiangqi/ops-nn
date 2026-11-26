@@ -596,7 +596,7 @@ ge::Status HandleCase1(ge::Graph& graph, const ge::GNodePtr& biasAdd, const ge::
         OPS_LOG_D(kPassName, "Bias add %s do not two or more inputs.", NodeName(*biasAdd).c_str());
         return ge::GRAPH_NOT_CHANGED;
     }
-    if (bias == cubeNode) {
+    if (bias != nullptr && NodeName(*bias) == NodeName(*cubeNode)) {
         bias = GetInputNode(*biasAdd, 0);
         OPS_LOG_D(kPassName, "Bias is the first input of bias add %s", NodeName(*biasAdd).c_str());
     }
@@ -610,10 +610,17 @@ ge::Status HandleCase1(ge::Graph& graph, const ge::GNodePtr& biasAdd, const ge::
     return ge::SUCCESS;
 }
 
-// equals the legacy HandleCase2: the onnx case, the cube third input is the bias directly
+// equals the legacy HandleCase2: the onnx case, the cube third input is the bias directly.
+// the legacy code checks the connected data input count equals 3 (not the IR input slot count)
 ge::Status HandleCase2(ge::Graph& graph, const ge::GNodePtr& cubeNode)
 {
-    if (cubeNode->GetInputsSize() == kCubeInputSizeWithBias) {
+    size_t connectedInputCnt = 0;
+    for (uint32_t i = 0; i < cubeNode->GetInputsSize(); ++i) {
+        if (GetInputNode(*cubeNode, static_cast<int32_t>(i)) != nullptr) {
+            ++connectedInputCnt;
+        }
+    }
+    if (connectedInputCnt == kCubeInputSizeWithBias) {
         auto bias = GetInputNode(*cubeNode, kCubeBiasLinkIdx);
         if (bias != nullptr) {
             if (MergeBias(graph, cubeNode, nullptr, bias, true) != ge::SUCCESS) {
