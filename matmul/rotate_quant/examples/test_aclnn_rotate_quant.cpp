@@ -12,6 +12,7 @@
 #include <memory>
 #include <vector>
 #include <random>
+#include <cstring>
 
 #include "acl/acl.h"
 #include "../op_api/aclnn_rotate_quant.h"
@@ -102,16 +103,28 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
     {
         // 2. 构造输入与输出，需要根据API的接口自定义构造
-        // x: (M, N), rot: (K, K), y: (M, N), scale: (M,)
-        // Constraints: rot must be square, N % K == 0, N % 8 == 0
-        int64_t M = 1024;
-        int64_t N = 256;
-        int64_t K = 64;
+        // x: (M, N), rot: (K, K), y: (M, N)
+        // Ascend 950：MX量化，y为FLOAT8_E4M3FN，scale为FLOAT8_E8M0，shape为(*, CeilDiv(N, 64), 2)
+        // Atlas A2/A3：对称动态量化，y为INT8，scale为FLOAT，shape为(M,)
+        // Constraints: rot must be square, N % K == 0
+        const char* socName = aclrtGetSocName();
+        const bool isAscend950 = socName != nullptr &&
+                                 (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr);
+        LOG_PRINT("Current SOC: %s\n", socName == nullptr ? "unknown" : socName);
+
+        int64_t M = 102400;
+        int64_t N = 2048;
+        int64_t K = 128;
+        constexpr int64_t MX_QUANT_GROUP = 32; // MX: 每32个元素共享一个E8M0 scale
+        constexpr int64_t MX_SCALE_PACK = 2;   // 每两个分组的scale打包到scale最后一维
 
         std::vector<int64_t> xShape = {M, N};
         std::vector<int64_t> rotShape = {K, K};
         std::vector<int64_t> yShape = {M, N};
-        std::vector<int64_t> scaleShape = {M};
+        int64_t mxGroupNum = (N + MX_QUANT_GROUP - 1) / MX_QUANT_GROUP;
+        std::vector<int64_t> scaleShape =
+            isAscend950 ? std::vector<int64_t>{M, (mxGroupNum + MX_SCALE_PACK - 1) / MX_SCALE_PACK, MX_SCALE_PACK}
+                        : std::vector<int64_t>{M};
 
         // 创建x aclTensor (BF16)
         auto xHostData = GenerateRandomBf16Data(M * N, 42);
@@ -131,20 +144,31 @@ int main()
         std::unique_ptr<void, aclError (*)(void*)> rotAddrPtr(rotDeviceAddr, aclrtFree);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create rot tensor failed.\n"); return ret);
 
-        // 创建y aclTensor (INT8)
-        std::vector<int8_t> yHostData(M * N, 0);
+        // 创建y aclTensor
         void* yDeviceAddr = nullptr;
         aclTensor* yTensor = nullptr;
-        ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_INT8, &yTensor);
+        if (isAscend950) {
+            std::vector<uint8_t> yHostData(M * N, 0);
+            ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &yTensor);
+        } else {
+            std::vector<int8_t> yHostData(M * N, 0);
+            ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_INT8, &yTensor);
+        }
         std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> yTensorPtr(yTensor, aclDestroyTensor);
         std::unique_ptr<void, aclError (*)(void*)> yAddrPtr(yDeviceAddr, aclrtFree);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create y tensor failed.\n"); return ret);
 
-        // 创建scale aclTensor (FLOAT32)
-        std::vector<float> scaleHostData(M, 0.0f);
+        // 创建scale aclTensor
         void* scaleDeviceAddr = nullptr;
         aclTensor* scaleTensor = nullptr;
-        ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scaleTensor);
+        if (isAscend950) {
+            std::vector<uint8_t> scaleHostData(GetShapeSize(scaleShape), 0);
+            ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
+                                  &scaleTensor);
+        } else {
+            std::vector<float> scaleHostData(M, 0.0f);
+            ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT, &scaleTensor);
+        }
         std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> scaleTensorPtr(scaleTensor, aclDestroyTensor);
         std::unique_ptr<void, aclError (*)(void*)> scaleAddrPtr(scaleDeviceAddr, aclrtFree);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create scale tensor failed.\n"); return ret);
@@ -181,24 +205,33 @@ int main()
 
         // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
         auto ySize = GetShapeSize(yShape);
-        std::vector<int8_t> yResult(ySize, 0);
-        ret = aclrtMemcpy(yResult.data(), ySize * sizeof(int8_t), yDeviceAddr, ySize * sizeof(int8_t),
-                        ACL_MEMCPY_DEVICE_TO_HOST);
+        std::vector<uint8_t> yResult(ySize, 0);
+        ret = aclrtMemcpy(yResult.data(), ySize, yDeviceAddr, ySize, ACL_MEMCPY_DEVICE_TO_HOST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result failed.\n"); return ret);
-
-        auto scaleSize = GetShapeSize(scaleShape);
-        std::vector<float> scaleResult(scaleSize, 0.0f);
-        ret = aclrtMemcpy(scaleResult.data(), scaleSize * sizeof(float), scaleDeviceAddr, scaleSize * sizeof(float),
-                        ACL_MEMCPY_DEVICE_TO_HOST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result failed.\n"); return ret);
 
         // 打印部分结果
         constexpr int64_t kPrintLimit = 5;
         for (int64_t i = 0; i < kPrintLimit && i < static_cast<int64_t>(yResult.size()); i++) {
             LOG_PRINT("y[%ld] = %d\n", i, static_cast<int>(yResult[i]));
         }
-        for (int64_t i = 0; i < kPrintLimit && i < static_cast<int64_t>(scaleResult.size()); i++) {
-            LOG_PRINT("scale[%ld] = %f\n", i, scaleResult[i]);
+
+        auto scaleSize = GetShapeSize(scaleShape);
+        if (isAscend950) {
+            // FLOAT8_E8M0为1字节，直接打印其原始编码值
+            std::vector<uint8_t> scaleResult(scaleSize, 0);
+            ret = aclrtMemcpy(scaleResult.data(), scaleSize, scaleDeviceAddr, scaleSize, ACL_MEMCPY_DEVICE_TO_HOST);
+            CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result failed.\n"); return ret);
+            for (int64_t i = 0; i < kPrintLimit && i < static_cast<int64_t>(scaleResult.size()); i++) {
+                LOG_PRINT("scale[%ld] = %d\n", i, static_cast<int>(scaleResult[i]));
+            }
+        } else {
+            std::vector<float> scaleResult(scaleSize, 0.0f);
+            ret = aclrtMemcpy(scaleResult.data(), scaleSize * sizeof(float), scaleDeviceAddr, scaleSize * sizeof(float),
+                              ACL_MEMCPY_DEVICE_TO_HOST);
+            CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy scale result failed.\n"); return ret);
+            for (int64_t i = 0; i < kPrintLimit && i < static_cast<int64_t>(scaleResult.size()); i++) {
+                LOG_PRINT("scale[%ld] = %f\n", i, scaleResult[i]);
+            }
         }
     }
 
