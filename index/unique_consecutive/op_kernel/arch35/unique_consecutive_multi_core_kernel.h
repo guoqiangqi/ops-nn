@@ -257,7 +257,6 @@ public:
                 }
             }
         }
-        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void CopyInCoreFinal(int64_t prevCoreIdx, int64_t& prevLastHead)
@@ -296,6 +295,7 @@ public:
             outCount.SetValue(copyNums, static_cast<COUNT_TYPE>(totalSize_ - lastHeadIdx));
             copyNums += 1;
         }
+        SimpleNativePipeSync<HardEvent::S_MTE3>();
         countQueue_.EnQue(outCount);
         CopyOutCount((copyOutOffset == 0) ? 0 : copyOutOffset - 1, copyNums);
         prevBoundary = static_cast<int64_t>(lastBoundary);
@@ -351,6 +351,7 @@ public:
     {
         LocalTensor<DTYPE_COUNT> outCount = countQueue_.template AllocTensor<DTYPE_COUNT>();
         outCount.SetValue(0, static_cast<DTYPE_COUNT>(countValue));
+        SimpleNativePipeSync<HardEvent::S_MTE3>();
         countQueue_.EnQue(outCount);
         CopyOutCount(offset, 1);
     }
