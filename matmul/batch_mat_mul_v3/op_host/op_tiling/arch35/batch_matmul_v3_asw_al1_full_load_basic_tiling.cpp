@@ -178,9 +178,9 @@ double BatchMatMulV3AswAL1FullLoadBasicTiling::StreamImportCost(uint64_t panelN,
     double cost = 0.0;
     // panel 和 K 两轴均按 [普通块, 尾块] 记录长度与数量。
     const uint64_t panelLengths[] = {panelN, nValue % panelN};
-    const uint64_t panelCounts[] = {nValue / panelN, nValue % panelN != 0};
+    const uint64_t panelCounts[] = {nValue / panelN, nValue % panelN != 0 ? 1UL : 0UL};
     const uint64_t kLengths[] = {kL1, kValue % kL1};
-    const uint64_t kCounts[] = {kValue / kL1, kValue % kL1 != 0};
+    const uint64_t kCounts[] = {kValue / kL1, kValue % kL1 != 0 ? 1UL : 0UL};
     for (uint32_t i = 0; i < 2; ++i) {
         for (uint32_t j = 0; j < 2; ++j) {
             // 空尾块不能参与效率计算，否则零字节除以零效率会产生NaN。
@@ -314,7 +314,7 @@ bool BatchMatMulV3AswAL1FullLoadBasicTiling::TryBatchedResident()
     if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND || args_.outFormat != ge::FORMAT_ND) {
         return false;
     }
-    if (!IsFp16OrBf16(args_.aType) || args_.aType != args_.bType || args_.aType != args_.cType) {
+    if (!IsFp16OrBf16(args_.aType) || !IsFp16OrBf16(args_.cType)) {
         return false;
     }
     if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
