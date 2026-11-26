@@ -605,7 +605,8 @@ public:
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
-        fixpipeParams.mSize = Cmct::Gemm::Align(baseM, static_cast<uint64_t>(GetAicAivTaskRation()));
+        const bool splitM = GetAicAivTaskRation() != 1U;
+        fixpipeParams.mSize = splitM ? Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN) : baseM;
         bool need16Align = false;
         if constexpr (DispatchPolicy::enableGelu) {
             // GELU consumes float workspace through vector copy, whose row stride follows fp16 C0 alignment.
@@ -619,12 +620,7 @@ public:
         fixpipeParams.dstStride = need16Align ? Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>()) :
                                                 fixpipeParams.nSize;
         fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
-        // With one AIV, Fixpipe copies the whole tile without splitting M.
-        fixpipeParams.dualDstCtl = GetAicAivTaskRation() == 1U ?
-                                       0 :
-                                       static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
-        fixpipeParams.quantPre = QuantMode_t::NoQuant;
-        fixpipeParams.subBlockId = 0;
+        fixpipeParams.dualDstCtl = splitM ? static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M) : 0;
         fixpipeParams.unitFlag = 0;
         fixpipeParams.params.ndNum = 1;
         fixpipeParams.params.srcNdStride = 1;
