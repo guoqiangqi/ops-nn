@@ -24,8 +24,20 @@ English | [简体中文](./README.md)
   x_i=x1_{i}+x2_{i}
   $$
 
+  On Ascend 950PR/Ascend 950DT series products, the normalization result is computed and output in FLOAT32, and then cast to the low-precision output:
+
   $$
-  y_2=\operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  y_1=\operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
+  $$
+
+  $$
+  y_2=cast(y_1)
+  $$
+
+  On other supported products (such as the Ascend 910B series), the normalization result is computed and output in the input dtype, and then cast to the FLOAT32 output:
+
+  $$
+  y_2=\operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
   $$
@@ -74,21 +86,21 @@ English | [简体中文](./README.md)
     <tr>
       <td>epsilon</td>
       <td>Optional attribute</td>
-      <td><ul><li>The value added to the denominator to ensure numerical stability and prevent division-by-zero errors. It must be a finite value greater than or equal to zero, corresponding to eps in the formula.</li><li>The default value is 1e-6.</li></ul></td>
+      <td><ul><li>The value added to the denominator to ensure numerical stability and prevent division-by-zero errors. It must be a finite value greater than or equal to zero, corresponding to epsilon in the formula.</li><li>The default value is 1e-6.</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>
       <td>y1</td>
       <td>Output</td>
-      <td>The output data after type conversion following normalization, the output `y1` in the formula.</td>
+      <td>On Ascend 950PR/Ascend 950DT series products, this is the FLOAT32 normalization output; on other products, this is `float(y2)`, that is, `y2` cast to FLOAT32. The output `y1` in the formula.</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y2</td>
       <td>Output</td>
-      <td>The output data after normalization, the output `y2` in the formula.</td>
+      <td>On Ascend 950PR/Ascend 950DT series products, this is `y1` cast to the input dtype; on other products, this is the normalization output computed in the input dtype. The output `y2` in the formula.</td>
       <td>FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>

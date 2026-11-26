@@ -22,8 +22,20 @@
   x_i=x1_{i}+x2_{i}
   $$
 
+  Ascend 950PR/Ascend 950DT 系列产品上，归一化结果以 FLOAT32 计算并输出，再转换得到低精度输出：
+
   $$
-  y_2=\operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  y_1=\operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
+  $$
+
+  $$
+  y_2=cast(y_1)
+  $$
+
+  其他支持产品（如 Ascend 910B 系列）上，归一化结果按输入数据类型计算并输出，再转换得到 FLOAT32 输出：
+
+  $$
+  y_2=\operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
   $$
@@ -72,21 +84,21 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，值需要为有限值且大于等于零，对应公式中的eps。</li><li>默认值为1e-6。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，用于防止除0错误，值需要为有限值且大于等于零，对应公式中的epsilon。</li><li>默认值为1e-6。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
     <tr>
       <td>y1</td>
       <td>输出</td>
-      <td>归一化后经过类型转换的输出数据，公式中的输出`y1`。</td>
+      <td>Ascend 950PR/Ascend 950DT 系列产品上为FLOAT32归一化输出；其他产品上为`float(y2)`，即`y2`向FLOAT32的转换结果。公式中的输出`y1`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y2</td>
       <td>输出</td>
-      <td>归一化后的输出数据，公式中的输出`y2`。</td>
+      <td>Ascend 950PR/Ascend 950DT 系列产品上为`y1`向输入数据类型的转换结果；其他产品上为按输入数据类型计算的归一化输出。公式中的输出`y2`。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
