@@ -39,8 +39,40 @@ static bool IsAscend910BOr910_93(gert::TilingContext* context)
     return socVer == platform_ascendc::SocVersion::ASCEND910B || socVer == platform_ascendc::SocVersion::ASCEND910_93;
 }
 
+
+static bool IsPlatformHardwareInfoValid(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return false;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+    uint64_t ubSize = 0UL;
+    uint64_t l1Size = 0UL;
+    uint64_t l0aSize = 0UL;
+    uint64_t l0bSize = 0UL;
+    uint64_t l0cSize = 0UL;
+    uint64_t l2Size = 0UL;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, l0aSize);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, l0bSize);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, l0cSize);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Size);
+    // HOST-3: platform parameters must be range-checked before use (unsigned types compare with == 0).
+    return (platform.GetCoreNumAic() != 0U) && (platform.GetCoreNumAiv() != 0U) && (ubSize != 0UL) &&
+           (l1Size != 0UL) && (l0aSize != 0UL) && (l0bSize != 0UL) && (l0cSize != 0UL) && (l2Size != 0UL);
+}
+
 static ge::graphStatus TransposeQuantBatchMatMulTilingFunc(gert::TilingContext* context)
 {
+    OP_TILING_CHECK(!IsPlatformHardwareInfoValid(context),
+                    CUBE_INNER_ERR_REPORT(context->GetNodeName(),
+                                          "invalid platform info: core number or buffer size is zero"),
+                    return ge::GRAPH_FAILED);
     const bool isW8a8 = transpose_batch_mat_mul::IsW8A8Mode(context);
     const bool isA2A3 = IsAscend910BOr910_93(context);
     if (isW8a8) {
@@ -76,8 +108,11 @@ static ge::graphStatus TilingPrepareForTransposeQuantBatchMatMul(gert::TilingPar
     compileInfoPtr->supportL12BtBf16 = (dataMoveL12Bt.find("bf16") != std::string::npos);
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
     compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
-    // Cache hardware parameters as a fallback for the legacy tiling path. The Tiling phase still
-    // refreshes and validates them from the platform before use.
+    // HOST-4 keeps the Tiling phase as the authoritative source: the Tiling entry validates the
+    // platform parameters (core number and every buffer size must be non-zero) and the base tiling
+    // path refreshes them through MatmulV3BaseTiling::InitCompileInfo() during construction.
+    // The values below are only a fallback cache for code paths that never reach that refresh,
+    // so a missing platform must not leave the hardware fields at zero (review blocking item).
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr->btSize = compileInfoPtr->supportL0c2out ? 1024UL : 0UL;                      // 1024 is btSize
