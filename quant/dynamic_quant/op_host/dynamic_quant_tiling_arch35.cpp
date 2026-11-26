@@ -103,6 +103,11 @@ auto AlignUp(T a) -> T
     return (a + base - 1) / base * base;
 }
 
+// 溢出饱和的乘法/加法，用于 UB 预算校验，溢出时返回 UINT64_MAX 以触发越界判定
+static uint64_t CheckedMulU64(uint64_t a, uint64_t b) { return (a != 0 && b > UINT64_MAX / a) ? UINT64_MAX : a * b; }
+
+static uint64_t CheckedAddU64(uint64_t a, uint64_t b) { return (b > UINT64_MAX - a) ? UINT64_MAX : a + b; }
+
 void DynamicQuantRegbaseTiling::SetTilingKey(gert::TilingContext* context) const
 {
     uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint32_t>(useDb), quantMode_, static_cast<uint32_t>(hasSmooth),
@@ -647,26 +652,41 @@ void DynamicQuantRegbaseTiling::IsCapableForFullLoad(const gert::TilingContext* 
     int64_t tempNBlockSize = 1;
     int64_t tempMBlockSize = 1;
     int64_t tempBatchBlockSize = 1;
-    uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * PER_CHANNEL_RESERVED_FACTOR;
+    // 注意：sizeof 返回 size_t，mLen 为有符号 64 位，直接混算会被提升为无符号，
+    // 导致 UB 预算不足时的负值回绕成巨大正数，进而误判 full load 可用并产出异常 batchBlockSize。
+    const int64_t maxUseUbSize = static_cast<int64_t>(ubSize) -
+                                 static_cast<int64_t>(RESERVED_LENGTH) * PER_CHANNEL_RESERVED_FACTOR;
+    const int64_t mRowBytes = static_cast<int64_t>(USE_BUFFER_NUM) *
+                              static_cast<int64_t>(sizeof(int16_t) + sizeof(int8_t));
+    const int64_t nFixedBytes = static_cast<int64_t>(SUM_INPUT_OUTPUT_NUM) * static_cast<int64_t>(USE_BUFFER_NUM) *
+                                sizeof(float);
+    const int64_t xBytesPerM = static_cast<int64_t>(USE_BUFFER_NUM) * static_cast<int64_t>(sizeof(int16_t)) * mLen;
     for (int32_t i = 1; i <= nMaxLoopNum; i++) {
         // maximum m blocksize in ub, buffers in ub are: x, y, scale, offset, smoothscale
         // db * (mMaxBlockSize * nBlockSize * (sizeof(half) + sizeof(int8)) + 4 * nBlockSize * sizeof(float) + mLen *
         // sizeof(half)) < maxUbSize
-        tempNBlockSize = i * PER_CHANNEL_N_BASE_SIZE;
-        tempMBlockSize = (static_cast<int64_t>(maxUseUbSize) -
-                          SUM_INPUT_OUTPUT_NUM * USE_BUFFER_NUM * sizeof(float) * tempNBlockSize -
-                          USE_BUFFER_NUM * sizeof(int16_t) * mLen) /
-                         (USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) * tempNBlockSize);
+        tempNBlockSize = static_cast<int64_t>(i) * PER_CHANNEL_N_BASE_SIZE;
+        const int64_t availUbSize = maxUseUbSize - nFixedBytes * tempNBlockSize - xBytesPerM;
+        if (availUbSize <= 0) {
+            break;
+        }
+        tempMBlockSize = availUbSize / (mRowBytes * tempNBlockSize);
         if (tempMBlockSize < mLen) {
             break;
         }
         iscapable = true;
         nBaseLoopNum = i;
         // try to load multiple batch each time
-        tempBatchBlockSize = (static_cast<int64_t>(maxUseUbSize) - USE_BUFFER_NUM * sizeof(int16_t) * mLen) /
-                             (tempNBlockSize * (mLen * USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) +
-                                                SUM_INPUT_OUTPUT_NUM * USE_BUFFER_NUM * sizeof(float)));
-        batchBlockSize = tempBatchBlockSize > 0 ? tempBatchBlockSize : 1;
+        const int64_t perBatchBytes = tempNBlockSize * (mLen * mRowBytes + nFixedBytes);
+        const int64_t availForBatch = maxUseUbSize - xBytesPerM;
+        tempBatchBlockSize = (perBatchBytes > 0 && availForBatch > 0) ? availForBatch / perBatchBytes : 0;
+        if (tempBatchBlockSize < 1) {
+            tempBatchBlockSize = 1;
+        }
+        if (tempBatchBlockSize > totalBatchLen) {
+            tempBatchBlockSize = totalBatchLen;
+        }
+        batchBlockSize = tempBatchBlockSize;
         batchBlockNum = Ops::Base::CeilDiv(static_cast<int64_t>(totalBatchLen), batchBlockSize);
         batchTailBlockSize = totalBatchLen - (batchBlockNum - 1) * batchBlockSize;
         if (tempNBlockSize >= nLen) {
@@ -682,13 +702,14 @@ void DynamicQuantRegbaseTiling::IsCapableForFullLoad(const gert::TilingContext* 
     totalBlockNum = batchBlockNum * nBlockNum;
 }
 
-void DynamicQuantRegbaseTiling::IsCapableForRecompute(const gert::TilingContext* context)
+ge::graphStatus DynamicQuantRegbaseTiling::IsCapableForRecompute(const gert::TilingContext* context)
 {
     bool iscapable = false;
     int64_t newSize;
     int64_t tempBlockNumForN;
     int64_t tempTailBlockNum;
-    uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * PER_CHANNEL_RESERVED_FACTOR;
+    const int64_t maxUseUbSize = static_cast<int64_t>(ubSize) -
+                                 static_cast<int64_t>(RESERVED_LENGTH) * PER_CHANNEL_RESERVED_FACTOR;
     // recompute
     if (quantMode_ != TPL_PER_CHANNEL_FULL_LOAD && nBlockNum * totalBatchLen >= vectorCoreNum) {
         iscapable = true;
@@ -713,15 +734,18 @@ void DynamicQuantRegbaseTiling::IsCapableForRecompute(const gert::TilingContext*
         // maximum m blocksize in ub, buffers in ub are: x, smoothscale, y, col_max, col_min, scale, offset
         // db * (mMaxBlockSize * nBlockSize * (sizeof(half) + sizeof(int8)) + 4 * nBlockSize * sizeof(float) +
         // mMaxBlockSize * sizeof(half)) < maxUbSize
-        mBlockSize = (static_cast<int64_t>(maxUseUbSize) -
-                      PER_CHANNEL_FLOAT_BUF_NUM * USE_BUFFER_NUM * sizeof(float) * nBlockSize) /
-                     (nBlockSize * USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) +
-                      USE_BUFFER_NUM * sizeof(int16_t));
+        const int64_t availUbSize = maxUseUbSize - static_cast<int64_t>(PER_CHANNEL_FLOAT_BUF_NUM) *
+                                                       static_cast<int64_t>(USE_BUFFER_NUM) * sizeof(float) *
+                                                       nBlockSize;
+        const int64_t perMRowBytes = nBlockSize * static_cast<int64_t>(USE_BUFFER_NUM) *
+                                         static_cast<int64_t>(sizeof(int16_t) + sizeof(int8_t)) +
+                                     static_cast<int64_t>(USE_BUFFER_NUM) * static_cast<int64_t>(sizeof(int16_t));
+        mBlockSize = (availUbSize > 0 && perMRowBytes > 0) ? availUbSize / perMRowBytes : 0;
         OPS_ERR_IF(
             mBlockSize <= 0,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "mBlockSize", std::to_string(mBlockSize),
                                                   "The value of mBlockSize must be greater than 0"),
-            return);
+            return ge::GRAPH_FAILED);
         mBlockNum = Ops::Base::CeilDiv(mLen, mBlockSize);
         totalBlockNum = totalBatchLen * nBlockNum;
     }
@@ -729,20 +753,30 @@ void DynamicQuantRegbaseTiling::IsCapableForRecompute(const gert::TilingContext*
         quantMode_ = TPL_PER_CHANNEL_RECOMPUTE;
         OP_LOGD(context->GetNodeName(), "Entering perchannel recompute template");
     }
+    return ge::GRAPH_SUCCESS;
 }
 
-void DynamicQuantRegbaseTiling::IsCapableForSplitM(gert::TilingContext* context)
+ge::graphStatus DynamicQuantRegbaseTiling::IsCapableForSplitM(gert::TilingContext* context)
 {
     int64_t mMaxBlockSize;
-    uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * PER_CHANNEL_RESERVED_FACTOR;
+    const int64_t maxUseUbSize = static_cast<int64_t>(ubSize) -
+                                 static_cast<int64_t>(RESERVED_LENGTH) * PER_CHANNEL_RESERVED_FACTOR;
     if (quantMode_ == TPL_PER_CHANNEL_SPLIT_M) {
         context->SetScheduleMode(SPLIT_M_SCHEDULE_MODE);
         // db * (mMaxBlockSize * nBlockSize * (sizeof(half) + sizeof(int8)) + 4 * nBlockSize * sizeof(float) +
         // mMaxBlockSize * sizeof(half)) < maxUbSize
-        mMaxBlockSize = (static_cast<int64_t>(maxUseUbSize) -
-                         PER_CHANNEL_FLOAT_BUF_NUM * USE_BUFFER_NUM * sizeof(float) * nBlockSize) /
-                        (nBlockSize * USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) +
-                         USE_BUFFER_NUM * sizeof(int16_t));
+        const int64_t availUbSize = maxUseUbSize - static_cast<int64_t>(PER_CHANNEL_FLOAT_BUF_NUM) *
+                                                       static_cast<int64_t>(USE_BUFFER_NUM) * sizeof(float) *
+                                                       nBlockSize;
+        const int64_t perMRowBytes = nBlockSize * static_cast<int64_t>(USE_BUFFER_NUM) *
+                                         static_cast<int64_t>(sizeof(int16_t) + sizeof(int8_t)) +
+                                     static_cast<int64_t>(USE_BUFFER_NUM) * static_cast<int64_t>(sizeof(int16_t));
+        mMaxBlockSize = (availUbSize > 0 && perMRowBytes > 0) ? availUbSize / perMRowBytes : 0;
+        OPS_ERR_IF(
+            mMaxBlockSize <= 0,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "mBlockSize", std::to_string(mMaxBlockSize),
+                                                  "The value of mBlockSize must be greater than 0"),
+            return ge::GRAPH_FAILED);
         mBlockSize = mMaxBlockSize;
         mBlockNum = Ops::Base::CeilDiv(mLen, mMaxBlockSize);
         batchBlockSize = 1;
@@ -751,6 +785,53 @@ void DynamicQuantRegbaseTiling::IsCapableForSplitM(gert::TilingContext* context)
         totalBlockNum = batchBlockNum * mBlockNum * nBlockNum;
         OP_LOGD(context->GetNodeName(), "Entering perchannel split m template");
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+// perchannel 各模板的 UB 预算兜底校验：按 kernel 实际 InitBuffer 申请量估算，超限则 tiling 直接失败，
+// 避免异常 tiling 下发到 kernel 后触发 VEC 访问 UB 越界（AI Core 异常）。
+ge::graphStatus DynamicQuantRegbaseTiling::CheckPerChannelUbBudget(const gert::TilingContext* context) const
+{
+    const uint64_t blockBytesPerEle = static_cast<uint64_t>(sizeof(int16_t) + sizeof(int8_t)); // x 2B + y 1B
+    // full load 只有 scale/offset 两个 float 队列；recompute/split_m 额外有 col_max/col_min
+    const uint64_t floatBufNum = quantMode_ == TPL_PER_CHANNEL_FULL_LOAD ? 2UL : PER_CHANNEL_FLOAT_BUF_NUM;
+    const uint64_t floatBufBytes = floatBufNum * USE_BUFFER_NUM * sizeof(float);
+    uint64_t inOutBytes = 0;
+    uint64_t extraBytes = 0;
+    uint64_t smoothBytes = 0;
+    if (quantMode_ == TPL_PER_CHANNEL_FULL_LOAD) {
+        if (batchBlockSize < 1 || batchBlockSize > totalBatchLen) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "batchBlockSize",
+                                                  std::to_string(batchBlockSize),
+                                                  "The value of batchBlockSize must be in [1, totalBatchLen]");
+            return ge::GRAPH_FAILED;
+        }
+        inOutBytes = CheckedMulU64(CheckedMulU64(static_cast<uint64_t>(batchBlockSize), static_cast<uint64_t>(mLen)),
+                                   CheckedMulU64(static_cast<uint64_t>(nBlockSize), USE_BUFFER_NUM * blockBytesPerEle));
+        extraBytes = CheckedMulU64(
+            CheckedMulU64(static_cast<uint64_t>(batchBlockSize), static_cast<uint64_t>(nBlockSize)), floatBufBytes);
+        smoothBytes = CheckedMulU64(static_cast<uint64_t>(mLen), USE_BUFFER_NUM * sizeof(int16_t));
+    } else {
+        // mBlockSize 是 UB 能容纳的 M 行上限，mLen 较小时可大于 mLen（此时实际只有一块，mBlockNum=1），
+        // 不能按 [1, mLen] 拦截；这里只校验其有效性，UB 估算按实际 mBlockSize 计算。
+        if (mBlockSize < 1) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "mBlockSize", std::to_string(mBlockSize),
+                                                  "The value of mBlockSize must be greater than 0");
+            return ge::GRAPH_FAILED;
+        }
+        inOutBytes = CheckedMulU64(CheckedMulU64(static_cast<uint64_t>(mBlockSize), static_cast<uint64_t>(nBlockSize)),
+                                   USE_BUFFER_NUM * blockBytesPerEle);
+        extraBytes = CheckedMulU64(static_cast<uint64_t>(nBlockSize), floatBufBytes);
+        smoothBytes = CheckedMulU64(static_cast<uint64_t>(mBlockSize), USE_BUFFER_NUM * sizeof(int16_t));
+    }
+    const uint64_t totalBytes = CheckedAddU64(CheckedAddU64(inOutBytes, extraBytes), smoothBytes);
+    if (totalBytes > ubSize) {
+        std::string reason = "The perchannel UB usage " + std::to_string(totalBytes) + " exceeds ubSize, quantMode " +
+                             std::to_string(quantMode_);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ubSize", std::to_string(ubSize), reason.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 void DynamicQuantRegbaseTiling::CalculateTilingForPertenLargeMulticore(uint64_t maxUseUbSize, uint32_t smoothBuffer)
@@ -842,9 +923,17 @@ ge::graphStatus DynamicQuantRegbaseTiling::CalculateTilingDataForPerChannel(gert
     // check full load template
     IsCapableForFullLoad(context);
     // check recompute template
-    IsCapableForRecompute(context);
+    if (IsCapableForRecompute(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     // check split m template
-    IsCapableForSplitM(context);
+    if (IsCapableForSplitM(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    // UB 预算兜底校验，避免异常 tiling 下发到 kernel 后触发设备侧异常
+    if (CheckPerChannelUbBudget(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     headCoreNum = totalBlockNum % vectorCoreNum;
     headCoreNum = headCoreNum > 0 ? headCoreNum : vectorCoreNum;
     blockPerHead = Ops::Base::CeilDiv(totalBlockNum, static_cast<int64_t>(vectorCoreNum));
@@ -929,7 +1018,10 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
         CalculateCoreNum(context);
         CalculateTilingData();
     } else {
-        CalculateTilingDataForPerChannel(context);
+        if (CalculateTilingDataForPerChannel(context) != ge::GRAPH_SUCCESS) {
+            OP_LOGE_WITHOUT_REPORT(context, "RunFusionKernelTiling CalculateTilingDataForPerChannel failed.");
+            return ge::GRAPH_FAILED;
+        }
     }
     SetTilingData(context);
     PrintTilingData(context);
