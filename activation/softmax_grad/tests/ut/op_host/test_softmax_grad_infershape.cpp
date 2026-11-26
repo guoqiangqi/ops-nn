@@ -92,3 +92,26 @@ TEST_F(SoftmaxGradInfershapeTest, softmax_grad_infershape_test_broadcast)
     auto output0 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Ops::Base::ToString(*output0), "[2, 3, 4, 5]");
 }
+
+// rank > 8 应在 infershape 阶段被拒绝
+TEST_F(SoftmaxGradInfershapeTest, softmax_grad_infershape_rank_gt_8_rejected)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SoftmaxGrad"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SoftmaxGrad")->infer_shape;
+
+    gert::Shape softmax_shape = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    gert::Shape grad_softmax_shape = {2, 3, 4, 5};
+    gert::Shape grad_x_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputShapes({&softmax_shape, &grad_softmax_shape})
+                      .OutputShapes({&grad_x_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

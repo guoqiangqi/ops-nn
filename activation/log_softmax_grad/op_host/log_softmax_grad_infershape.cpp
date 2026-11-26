@@ -20,6 +20,8 @@
 
 using namespace ge;
 namespace ops {
+static constexpr size_t MAX_DIM_NUM = 8;
+
 static ge::graphStatus CopyShapeInput2OutputWithIdx(gert::InferShapeContext* context, int64_t input_idx,
                                                     int64_t output_idx)
 {
@@ -52,6 +54,23 @@ static ge::graphStatus CopyShapeInput2OutputWithIdx(gert::InferShapeContext* con
 
 static ge::graphStatus InferShapeForLogSoftmaxGrad(gert::InferShapeContext* context)
 {
+    // Public contract: rank must be <= 8.
+    const gert::Shape* gradShape = context->GetInputShape(0);
+    OP_CHECK_IF(gradShape != nullptr && gradShape->GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "log_softmax_grad"),
+                    "grad", (std::to_string(gradShape->GetDimNum()) + "D").c_str(),
+                    "the dim num of grad must be less than or equal to 8"),
+                return ge::GRAPH_FAILED);
+    const gert::Shape* xShape = context->GetInputShape(1);
+    OP_CHECK_IF(xShape != nullptr && xShape->GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "log_softmax_grad"),
+                    "x", (std::to_string(xShape->GetDimNum()) + "D").c_str(),
+                    "the dim num of x must be less than or equal to 8"),
+                return ge::GRAPH_FAILED);
     return CopyShapeInput2OutputWithIdx(context, 1, 0);
 }
 IMPL_OP_INFERSHAPE(LogSoftmaxGrad).InferShape(InferShapeForLogSoftmaxGrad);

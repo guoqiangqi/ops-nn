@@ -60,3 +60,26 @@ TEST_F(ConfusionSoftmaxGradInfershapeTest, confusion_softmax_grad_infershape_tes
     auto output0 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Ops::Base::ToString(*output0), "[2, 3, 4, 5]");
 }
+
+// rank > 8 应在 infershape 阶段被拒绝
+TEST_F(ConfusionSoftmaxGradInfershapeTest, confusion_softmax_grad_infershape_rank_gt_8_rejected)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ConfusionSoftmaxGrad"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ConfusionSoftmaxGrad")->infer_shape;
+
+    gert::Shape grad_shape = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    gert::Shape x_shape = {2, 3, 4, 5};
+    gert::Shape y_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputShapes({&grad_shape, &x_shape})
+                      .OutputShapes({&y_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
