@@ -1052,6 +1052,7 @@ ge::Status AntiQuantV2MatMulFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassC
             changed = true;
         } else if (status != ge::GRAPH_NOT_CHANGED) {
             return status;
+            
         }
     }
     return changed ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED;
