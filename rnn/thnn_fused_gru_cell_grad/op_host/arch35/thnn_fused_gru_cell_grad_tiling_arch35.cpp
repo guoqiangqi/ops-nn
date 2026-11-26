@@ -685,7 +685,10 @@ static ge::graphStatus ThnnFusedGruCellGradTilingFunc(gert::TilingContext* conte
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    // isBias=1 时 blockDim 取 max(主链核数, dbCoreCnt)（db 阶段列 tile 分核）
+    // isBias=1 时 blockDim 取 max(主链核数, dbCoreCnt)（db 阶段列 tile 分核），
+    // 但必须钳制到 coreNum：超订（tileCnt > 核数）时前波 block 卡在 SyncAll 等
+    // 未调度 block → 栅栏死锁（H=10M 实测 AIC Task TIMEOUT）；多余 tile 由 kernel
+    // 按 blockIdx 步进循环消化（列 tile 相互独立，无跨核依赖）。
     int64_t blockDim = tiling.usedCoreNum;
     if (tiling.isBias == 1) {
         const DbCudaSched dbSched = ComputeDbCudaSched(tiling.B, GATE_CNT_PER_HIDDEN * tiling.H);
@@ -693,6 +696,7 @@ static ge::graphStatus ThnnFusedGruCellGradTilingFunc(gert::TilingContext* conte
             ComputeDbTileCols(tiling.B, GATE_CNT_PER_HIDDEN * tiling.H, dbSched, tiling.ubSize, tiling.dtype);
         blockDim = std::max(blockDim, CeilDiv(GATE_CNT_PER_HIDDEN * tiling.H, tileCols));
     }
+    blockDim = std::min(blockDim, tiling.coreNum);
     // SyncAll 要求（主链 → db 归约全核同步；对 base/group 统一开启）
     OP_CHECK_IF(context->SetScheduleMode(1U) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Set schedule mode failed"),
                 return ge::GRAPH_FAILED);

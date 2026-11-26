@@ -110,11 +110,13 @@ public:
         warpCnt_ = (im1_ != 0) ? bh_ : 0U;   // plain：无 warp 槽（与 host 行系数一致）
         ctaCnt_ = (im2_ != 0) ? ctas_ : 0U;  // 非 ctas：无 staging
 
-        // 列 tile 分核：tileIdx = blockIdx（host 保证 blockDim ≥ tileCnt；多余核 tileStart=tileEnd 空转）
-        const int64_t blockIdx = static_cast<int64_t>(AscendC::GetBlockIdx());
-        const int64_t tileCnt = (N_ + ntile_ - 1) / ntile_;
-        tileStart_ = blockIdx;
-        tileEnd_ = (blockIdx < tileCnt) ? (blockIdx + 1) : blockIdx; // 每核 1 tile；多余核空
+        // 列 tile 分核（步进循环）：t = blockIdx, blockIdx+blockNum, ...
+        //   blockNum = 实际启动核数（host 已钳制 ≤ coreNum）；tileCnt > blockNum 时
+        //   每核顺序消化多个列 tile（列 tile 相互独立、每列加法树不变 → bit-exact
+        //   不受影响）。blockNum ≥ tileCnt 的常规形态退化为每核 ≤1 tile（与旧版逐位同行为）。
+        blockIdx_ = static_cast<int64_t>(AscendC::GetBlockIdx());
+        blockNum_ = static_cast<int64_t>(AscendC::GetBlockNum());
+        tileCnt_ = (N_ + ntile_ - 1) / ntile_;
 
         // UB 布局（列宽 w = CeilAlign(ntile_, 8)）：
         //   rowTile32: [fetchRows, w] fp32（行批累加缓冲；b16 先落 D_T 拉取区再 Cast）
@@ -175,17 +177,15 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (tileStart_ >= tileEnd_) {
-            return; // 多余核空转（无 SyncAll 依赖：列 tile 相互独立）
+        // 多余核空转（blockIdx ≥ tileCnt；无 SyncAll 依赖：列 tile 相互独立）
+        for (int64_t t = blockIdx_; t < tileCnt_; t += blockNum_) {
+            const uint32_t j0 = static_cast<uint32_t>(t) * ntile_;
+            uint32_t cols = static_cast<uint32_t>(N_ - j0);
+            cols = (cols < ntile_) ? cols : ntile_;
+            rowTileInFlight_ = false;   // 每 tile 首批 fetch 无前序 V 加法
+            ProcessTile(j0, cols, gmInGates_, gmInBias_);
+            ProcessTile(j0, cols, gmHidGates_, gmHidBias_);
         }
-        const int64_t t = tileStart_;
-        const uint32_t j0 = static_cast<uint32_t>(t) * ntile_;
-        uint32_t cols = static_cast<uint32_t>(N_ - j0);
-        cols = (cols < ntile_) ? cols : ntile_;
-        rowTileInFlight_ = false;   // 每 tile 首批 fetch 无前序 V 加法
-        biasOutInFlight_ = false;  // 首 tile CopyOutBias 无前序 MTE3 读
-        ProcessTile(j0, cols, gmInGates_, gmInBias_);
-        ProcessTile(j0, cols, gmHidGates_, gmHidBias_);
     }
 
 private:
@@ -378,8 +378,9 @@ private:
     uint32_t warpCnt_ = 1;
     uint32_t ctaCnt_ = 1;
     uint32_t wAlign_ = 8;
-    int64_t tileStart_ = 0;
-    int64_t tileEnd_ = 0;
+    int64_t blockIdx_ = 0;
+    int64_t blockNum_ = 1;
+    int64_t tileCnt_ = 0;
     int32_t evMte2ToV_ = 0;
     int32_t evVToMte3_ = 0;
     int32_t evVToMte2_ = 0;   // V_MTE2：批间 rowTile WAR 栅栏
