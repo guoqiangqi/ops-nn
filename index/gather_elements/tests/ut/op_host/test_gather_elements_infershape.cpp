@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
+#include <vector>
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
@@ -40,11 +41,12 @@ TEST_F(gather_elements, gather_elements_test_1)
     gert::Shape outputShape = {2, 1, 4};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1}, {1})
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1}, {1})
                       .InputShapes({&xShape, &indexShape})
                       .OutputShapes({&outputShape})
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
@@ -71,11 +73,12 @@ TEST_F(gather_elements, gather_elements_test_4)
     gert::Shape outputShape = {-1, -1};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1}, {1})
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1}, {1})
                       .InputShapes({&xShape, &indexShape})
                       .OutputShapes({&outputShape})
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
@@ -84,4 +87,35 @@ TEST_F(gather_elements, gather_elements_test_4)
     auto outputDesc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     gert::Shape expectedOutputShape = {-1, -1};
     ASSERT_EQ(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
+}
+
+TEST_F(gather_elements, bool_infershape)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("GatherElements");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    const std::vector<ge::DataType> indexDtypes = {ge::DT_INT32, ge::DT_INT64};
+    const std::vector<gert::Shape> indexShapes = {{2, 1, 4}, {-1, 1, -1}, {-2}};
+    for (const auto indexDtype : indexDtypes) {
+        for (auto indexShape : indexShapes) {
+            gert::Shape xShape = {2, 3, 4};
+            gert::Shape outputShape;
+            auto holder = gert::InferShapeContextFaker()
+                              .NodeIoNum(2, 1)
+                              .IrInstanceNum({1, 1}, {1})
+                              .InputShapes({&xShape, &indexShape})
+                              .OutputShapes({&outputShape})
+                              .NodeInputTd(0, ge::DT_BOOL, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_BOOL, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .Build();
+            auto context = holder.GetContext<gert::InferShapeContext>();
+            ASSERT_NE(context, nullptr);
+            ASSERT_NE(context->GetInputShape(1), nullptr);
+            ASSERT_EQ(opImpl->infer_shape(context), ge::GRAPH_SUCCESS);
+            auto inferredShape = context->GetOutputShape(0);
+            ASSERT_NE(inferredShape, nullptr);
+            EXPECT_EQ(Ops::Base::ToString(*inferredShape), Ops::Base::ToString(indexShape));
+        }
+    }
 }
