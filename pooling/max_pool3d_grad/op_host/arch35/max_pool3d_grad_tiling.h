@@ -71,7 +71,7 @@ public:
     {}
 
     ~MaxPool3DGradNCDHWTilingHelper() override = default;
-    void DoBufferCalculate();
+    void DoBufferCalculate() override;
     int64_t isBigKernel = 0;
 
 protected:
@@ -104,7 +104,7 @@ public:
         : Pool3DGradNDHWCSmallKernelCommonTiling(input), inputData(input)
     {}
     ~MaxPool3DGradNDHWCTilingImpl() override = default;
-    void DoBufferCalculate();
+    void DoBufferCalculate() override;
     void SetTilingData(gert::TilingContext* context) override;
 
 protected:
@@ -196,7 +196,7 @@ private:
     int dDimPos = 2;
     int hDimPos = 3;
     int wDimPos = 4;
-    int64_t outShapeSize = 0;
+    int64_t gradShapeSize = 0;
     int64_t coreNum = 0;
     int64_t ubSize = 0;
     ge::DataType dtype = ge::DataType::DT_FLOAT;

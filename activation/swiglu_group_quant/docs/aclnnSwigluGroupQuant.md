@@ -25,7 +25,7 @@
 
 ### 接口功能
 
-SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支持四种量化模式：
+SwigluGroupQuant算子实现SwiGLU与分组量化融合计算。支持四种量化模式：
 
 - **quant_mode=0**：Block Quant（FP8块量化，固定128元素分组）
 - **quant_mode=1**：MX Quant（FP8 MX量化，固定32元素分组）
@@ -106,7 +106,7 @@ $$
 </details>
 
 <details>
-<summary><strong>步骤四：SwiGLU激活</strong></summary>
+<summary><strong>步骤四：SwiGLU</strong></summary>
 
 SwiGLU激活函数定义（逐元素计算）：
 
@@ -479,11 +479,11 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>SwiGLU输入。</td>
-      <td><ul><li>shape为[...,D]。</li><li>D须能被256整除。</li><li>维度需为2-8维，其中quantMode为1时为2-7维。</li><li>quantMode为0或1时，仅支持FLOAT16、BFLOAT16；quantMode为2或3时，支持FLOAT、FLOAT16、BFLOAT16。</li><li>quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape为[...,D]。</li><li>非空输入：quantMode=1时D须大于等于64且能被64整除；quantMode=0时D须大于等于256且能被256整除；quantMode=2/3时D须为正偶数。</li><li>维度需为2-8维，其中quantMode为1时为2-7维。</li><li>quantMode为0或1时，仅支持FLOAT16、BFLOAT16；quantMode为2或3时，支持FLOAT、FLOAT16、BFLOAT16。</li><li>quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>weightOptional（aclTensor*）</td>
@@ -493,7 +493,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>groupIndexOptional（aclTensor*）</td>

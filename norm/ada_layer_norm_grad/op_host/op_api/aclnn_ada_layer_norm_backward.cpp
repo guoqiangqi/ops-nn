@@ -25,8 +25,26 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
+#include "log/log.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
+
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -48,18 +66,80 @@ constexpr int64_t MAX_GRAD_REDUCE_AXIS = 4096;
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_FLOAT,
                                                                    DataType::DT_BF16};
 
+// EZ码细化：dtype 不在支持列表由泛化 EZ1001 细化为 EZ0020，dtype 不一致由泛化 EZ1001 细化为 EZ0021，
+// rank 超上限由泛化 EZ1001 细化为 EZ0012，rank 低于下限由泛化 EZ1001 细化为 EZ0012，
+// rank 与期望维数不符由泛化 EZ1001 细化为 EZ0011，校验条件均保持不变
+static bool CheckDtypeInList(const aclTensor* tensor, const char* tensorName,
+                             const std::initializer_list<DataType>& supportList)
+{
+    if (!CheckType(tensor->GetDataType(), supportList)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            "aclnnAdaLayerNormBackward", tensorName, op::ToString(tensor->GetDataType()).GetString(),
+            ("dtype should be in support list " + std::string(op::ToString(supportList).GetString())).c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDtypeSamePair(const aclTensor* tensor1, const aclTensor* tensor2, const char* name1, const char* name2)
+{
+    if (tensor1->GetDataType() != tensor2->GetDataType()) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "aclnnAdaLayerNormBackward", (std::string(name1) + "," + name2).c_str(),
+            (std::string(op::ToString(tensor1->GetDataType()).GetString()) + ", " +
+             op::ToString(tensor2->GetDataType()).GetString())
+                .c_str(),
+            (std::string("dtype of ") + name2 + " should be the same as " + name1).c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDimNumMax(const aclTensor* tensor, const char* tensorName, size_t maxDim)
+{
+    if (tensor->GetViewShape().GetDimNum() > maxDim) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "aclnnAdaLayerNormBackward", tensorName, (std::to_string(tensor->GetViewShape().GetDimNum()) + "D").c_str(),
+            ("the number of dims cannot exceed " + std::to_string(maxDim)).c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDimNumMin(const aclTensor* tensor, const char* tensorName, size_t minDim)
+{
+    if (tensor->GetViewShape().GetDimNum() < minDim) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "aclnnAdaLayerNormBackward", tensorName, (std::to_string(tensor->GetViewShape().GetDimNum()) + "D").c_str(),
+            ("the number of dims cannot be less than " + std::to_string(minDim)).c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDimNumMatch(const aclTensor* tensor, const char* tensorName, size_t expectDim)
+{
+    if (tensor->GetViewShape().GetDimNum() != expectDim) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnAdaLayerNormBackward", tensorName,
+                                     (std::to_string(tensor->GetViewShape().GetDimNum()) + "D").c_str(),
+                                     (std::to_string(expectDim) + "D").c_str());
+        return false;
+    }
+    return true;
+}
+
 inline static bool CheckNotNull(const aclTensor* gradOut, const aclTensor* input, const aclIntArray* normalizedShape,
                                 const aclTensor* mean, const aclTensor* rstd, const aclTensor* scale,
                                 const aclTensor* shift)
 {
     // 校验输入是否为空指针
-    OP_CHECK_NULL(gradOut, return false);
-    OP_CHECK_NULL(input, return false);
-    OP_CHECK_NULL(normalizedShape, return false);
-    OP_CHECK_NULL(mean, return false);
-    OP_CHECK_NULL(rstd, return false);
-    OP_CHECK_NULL(scale, return false);
-    OP_CHECK_NULL(shift, return false);
+    OP_CHECK(gradOut != nullptr, ReportNullPointerError(__func__, "gradOut"), return false);
+    OP_CHECK(input != nullptr, ReportNullPointerError(__func__, "input"), return false);
+    OP_CHECK(normalizedShape != nullptr, ReportNullPointerError(__func__, "normalizedShape"), return false);
+    OP_CHECK(mean != nullptr, ReportNullPointerError(__func__, "mean"), return false);
+    OP_CHECK(rstd != nullptr, ReportNullPointerError(__func__, "rstd"), return false);
+    OP_CHECK(scale != nullptr, ReportNullPointerError(__func__, "scale"), return false);
+    OP_CHECK(shift != nullptr, ReportNullPointerError(__func__, "shift"), return false);
     return true;
 }
 
@@ -69,25 +149,76 @@ inline static bool CheckOptionalOutDtype(const aclTensor* input, const aclTensor
 {
     if (gradWeightOut) {
         if (weightOptional) {
-            OP_CHECK_DTYPE_NOT_SAME(gradWeightOut, weightOptional, return false);
+            if (!CheckDtypeSamePair(gradWeightOut, weightOptional, "gradWeightOut", "weightOptional")) {
+                return false;
+            }
         } else if (biasOptional) {
-            OP_CHECK_DTYPE_NOT_SAME(gradWeightOut, biasOptional, return false);
+            if (!CheckDtypeSamePair(gradWeightOut, biasOptional, "gradWeightOut", "biasOptional")) {
+                return false;
+            }
         } else {
             if (gradWeightOut->GetDataType() != DataType::DT_FLOAT) {
-                OP_CHECK_DTYPE_NOT_SAME(gradWeightOut, input, return false);
+                if (!CheckDtypeSamePair(gradWeightOut, input, "gradWeightOut", "input")) {
+                    return false;
+                }
             }
         }
     }
 
     if (gradBiasOut) {
         if (weightOptional) {
-            OP_CHECK_DTYPE_NOT_SAME(gradBiasOut, weightOptional, return false);
+            if (!CheckDtypeSamePair(gradBiasOut, weightOptional, "gradBiasOut", "weightOptional")) {
+                return false;
+            }
         } else if (biasOptional) {
-            OP_CHECK_DTYPE_NOT_SAME(gradBiasOut, biasOptional, return false);
+            if (!CheckDtypeSamePair(gradBiasOut, biasOptional, "gradBiasOut", "biasOptional")) {
+                return false;
+            }
         } else {
             if (gradBiasOut->GetDataType() != DataType::DT_FLOAT) {
-                OP_CHECK_DTYPE_NOT_SAME(gradBiasOut, input, return false);
+                if (!CheckDtypeSamePair(gradBiasOut, input, "gradBiasOut", "input")) {
+                    return false;
+                }
             }
+        }
+    }
+    return true;
+}
+
+inline static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const aclTensor* rstd,
+                               const aclTensor* mean, const aclTensor* scale, const aclTensor* shift,
+                               const aclTensor* weightOptional, const aclTensor* biasOptional,
+                               const aclTensor* gradInputOut, const aclTensor* gradScaleOut,
+                               const aclTensor* gradShiftOut, const aclTensor* gradWeightOut,
+                               const aclTensor* gradBiasOut)
+{
+    // 全部入/出参仅支持 ND；私有格式会被当成连续数据计算，结果错且不报错。
+    struct TensorName {
+        const aclTensor* tensor;
+        const char* name;
+    };
+    const TensorName tensors[] = {{gradOut, "gradOut"},
+                                  {input, "input"},
+                                  {rstd, "rstd"},
+                                  {mean, "mean"},
+                                  {scale, "scale"},
+                                  {shift, "shift"},
+                                  {weightOptional, "weightOptional"},
+                                  {biasOptional, "biasOptional"},
+                                  {gradInputOut, "gradInputOut"},
+                                  {gradScaleOut, "gradScaleOut"},
+                                  {gradShiftOut, "gradShiftOut"},
+                                  {gradWeightOut, "gradWeightOut"},
+                                  {gradBiasOut, "gradBiasOut"}};
+    for (const auto& item : tensors) {
+        if (item.tensor == nullptr) {
+            continue;
+        }
+        auto format = item.tensor->GetStorageFormat();
+        if (format != op::Format::FORMAT_ND) {
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON("aclnnAdaLayerNormBackward", item.name,
+                                                   op::ToString(format).GetString(), "only ND format is supported");
+            return false;
         }
     }
     return true;
@@ -98,37 +229,65 @@ static bool CheckDtype(const aclTensor* gradOut, const aclTensor* input, const a
                        const aclTensor* biasOptional, const aclTensor* gradInputOut, const aclTensor* gradScaleOut,
                        const aclTensor* gradShiftOut, const aclTensor* gradWeightOut, const aclTensor* gradBiasOut)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(gradOut, DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SAME(input, gradOut, return false);
-    OP_CHECK_DTYPE_NOT_SAME(rstd, gradOut, return false);
-    OP_CHECK_DTYPE_NOT_SAME(mean, gradOut, return false);
-    OP_CHECK_DTYPE_NOT_SAME(scale, gradOut, return false);
-    OP_CHECK_DTYPE_NOT_SAME(shift, gradOut, return false);
+    if (!CheckDtypeInList(gradOut, "gradOut", DTYPE_SUPPORT_LIST)) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(gradOut, input, "gradOut", "input")) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(gradOut, rstd, "gradOut", "rstd")) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(gradOut, mean, "gradOut", "mean")) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(gradOut, scale, "gradOut", "scale")) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(gradOut, shift, "gradOut", "shift")) {
+        return false;
+    }
 
     if (weightOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(weightOptional, DTYPE_SUPPORT_LIST, return false);
+        if (!CheckDtypeInList(weightOptional, "weightOptional", DTYPE_SUPPORT_LIST)) {
+            return false;
+        }
         if (weightOptional->GetDataType() != DataType::DT_FLOAT) {
-            OP_CHECK_DTYPE_NOT_SAME(weightOptional, input, return false);
+            if (!CheckDtypeSamePair(input, weightOptional, "input", "weightOptional")) {
+                return false;
+            }
         }
     }
     if (biasOptional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(biasOptional, DTYPE_SUPPORT_LIST, return false);
+        if (!CheckDtypeInList(biasOptional, "biasOptional", DTYPE_SUPPORT_LIST)) {
+            return false;
+        }
         if (biasOptional->GetDataType() != DataType::DT_FLOAT) {
-            OP_CHECK_DTYPE_NOT_SAME(biasOptional, input, return false);
+            if (!CheckDtypeSamePair(input, biasOptional, "input", "biasOptional")) {
+                return false;
+            }
         }
     }
     if (biasOptional != nullptr && weightOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_SAME(weightOptional, biasOptional, return false);
+        if (!CheckDtypeSamePair(weightOptional, biasOptional, "weightOptional", "biasOptional")) {
+            return false;
+        }
     }
     // 检查输出类型
     if (gradInputOut) {
-        OP_CHECK_DTYPE_NOT_SAME(gradInputOut, input, return false);
+        if (!CheckDtypeSamePair(input, gradInputOut, "input", "gradInputOut")) {
+            return false;
+        }
     }
     if (gradScaleOut) {
-        OP_CHECK_DTYPE_NOT_SAME(gradScaleOut, scale, return false);
+        if (!CheckDtypeSamePair(scale, gradScaleOut, "scale", "gradScaleOut")) {
+            return false;
+        }
     }
     if (gradShiftOut) {
-        OP_CHECK_DTYPE_NOT_SAME(gradShiftOut, shift, return false);
+        if (!CheckDtypeSamePair(shift, gradShiftOut, "shift", "gradShiftOut")) {
+            return false;
+        }
     }
     if (!CheckOptionalOutDtype(input, weightOptional, biasOptional, gradWeightOut, gradBiasOut)) {
         return false;
@@ -150,9 +309,20 @@ static bool CheckShapeEqual(const aclTensor* input, const aclIntArray* normalize
         if (normDim == inputDim)
             continue;
 
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected normalized index [%zu] shape [%ld] be equal to tensor index [%zu] shape [%ld], but failed.",
-                i, normDim, i + axis, inputDim);
+        // EZ码细化：normalizedShape 与 input 的维值关系由 EZ0012（单参）细化为 EZ0010（多参关系），
+        // 校验条件保持不变
+        std::string normShapeStr = "[";
+        for (size_t i = 0; i < normLen; i++) {
+            if (i > 0) {
+                normShapeStr += ", ";
+            }
+            normShapeStr += std::to_string(*(normalizedShape->GetData() + i));
+        }
+        normShapeStr += "]";
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnAdaLayerNormBackward", "input,normalizedShape",
+            (std::string(op::ToString(inputShape).GetString()) + ", " + normShapeStr).c_str(),
+            "dims of normalizedShape must match the trailing dims of input");
         return false;
     }
     return true;
@@ -162,12 +332,20 @@ static bool CheckShapeCompatibility(const aclTensor* weightOptional, const aclTe
                                     const aclIntArray* normalizedShape)
 {
     if (weightOptional) {
-        OP_CHECK_MAX_DIM(weightOptional, MAX_DIM_LEN, return false);
-        OP_CHECK_WRONG_DIMENSION(weightOptional, normalizedShape->Size(), return false);
+        if (!CheckDimNumMax(weightOptional, "weightOptional", MAX_DIM_LEN)) {
+            return false;
+        }
+        if (!CheckDimNumMatch(weightOptional, "weightOptional", normalizedShape->Size())) {
+            return false;
+        }
     }
     if (biasOptional) {
-        OP_CHECK_MAX_DIM(biasOptional, MAX_DIM_LEN, return false);
-        OP_CHECK_WRONG_DIMENSION(biasOptional, normalizedShape->Size(), return false);
+        if (!CheckDimNumMax(biasOptional, "biasOptional", MAX_DIM_LEN)) {
+            return false;
+        }
+        if (!CheckDimNumMatch(biasOptional, "biasOptional", normalizedShape->Size())) {
+            return false;
+        }
     }
     return true;
 }
@@ -188,7 +366,9 @@ static bool ValidateScaleShiftShapes(const aclTensor* input, const aclTensor* sc
     expectShape2.AppendDim(H);
 
     if (B <= 0 || S <= 0 || H <= 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input sizes should greater than 0.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnAdaLayerNormBackward", "input",
+                                              op::ToString(input->GetViewShape()).GetString(),
+                                              "input sizes should be greater than 0");
         return false;
     }
 
@@ -201,8 +381,8 @@ static bool ValidateScaleShiftShapes(const aclTensor* input, const aclTensor* sc
         auto msg = ToString(scale->GetViewShape()).GetString();
         auto expect1 = ToString(expectShape1).GetString();
         auto expect2 = ToString(expectShape2).GetString();
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected scale/shape shape %s to be %s or %s, but failed.", msg, expect1,
-                expect2);
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnAdaLayerNormBackward", "scale/shift", msg,
+                                              (std::string("shape should be ") + expect1 + " or " + expect2).c_str());
         return false;
     }
     return true;
@@ -214,27 +394,49 @@ static inline bool CheckAllTensorsMaxDim(const aclTensor* gradOut, const aclTens
                                          const aclTensor* gradShiftOut, const aclTensor* gradWeightOut,
                                          const aclTensor* gradBiasOut)
 {
-    OP_CHECK_MAX_DIM(gradOut, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(input, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(mean, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(rstd, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(scale, MAX_DIM_LEN, return false);
-    OP_CHECK_MAX_DIM(shift, MAX_DIM_LEN, return false);
+    if (!CheckDimNumMax(gradOut, "gradOut", MAX_DIM_LEN)) {
+        return false;
+    }
+    if (!CheckDimNumMax(input, "input", MAX_DIM_LEN)) {
+        return false;
+    }
+    if (!CheckDimNumMax(mean, "mean", MAX_DIM_LEN)) {
+        return false;
+    }
+    if (!CheckDimNumMax(rstd, "rstd", MAX_DIM_LEN)) {
+        return false;
+    }
+    if (!CheckDimNumMax(scale, "scale", MAX_DIM_LEN)) {
+        return false;
+    }
+    if (!CheckDimNumMax(shift, "shift", MAX_DIM_LEN)) {
+        return false;
+    }
 
     if (gradInputOut) {
-        OP_CHECK_MAX_DIM(gradInputOut, MAX_DIM_LEN, return false);
+        if (!CheckDimNumMax(gradInputOut, "gradInputOut", MAX_DIM_LEN)) {
+            return false;
+        }
     }
     if (gradScaleOut) {
-        OP_CHECK_MAX_DIM(gradScaleOut, MAX_DIM_LEN, return false);
+        if (!CheckDimNumMax(gradScaleOut, "gradScaleOut", MAX_DIM_LEN)) {
+            return false;
+        }
     }
     if (gradShiftOut) {
-        OP_CHECK_MAX_DIM(gradShiftOut, MAX_DIM_LEN, return false);
+        if (!CheckDimNumMax(gradShiftOut, "gradShiftOut", MAX_DIM_LEN)) {
+            return false;
+        }
     }
     if (gradWeightOut) {
-        OP_CHECK_MAX_DIM(gradWeightOut, MAX_DIM_LEN, return false);
+        if (!CheckDimNumMax(gradWeightOut, "gradWeightOut", MAX_DIM_LEN)) {
+            return false;
+        }
     }
     if (gradBiasOut) {
-        OP_CHECK_MAX_DIM(gradBiasOut, MAX_DIM_LEN, return false);
+        if (!CheckDimNumMax(gradBiasOut, "gradBiasOut", MAX_DIM_LEN)) {
+            return false;
+        }
     }
 
     return true;
@@ -262,10 +464,18 @@ static bool CheckOutputShapes(const aclTensor* gradInputOut, const aclTensor* in
             continue;
 
         if (check.ref != nullptr) {
-            OP_CHECK_SHAPE_NOT_EQUAL(check.out, check.ref, return false);
+            OP_CHECK(check.out->GetViewShape() == check.ref->GetViewShape(),
+                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                         "aclnnAdaLayerNormBackward", "check.out,check.ref",
+                         (std::string(op::ToString(check.out->GetViewShape()).GetString()) + ", " +
+                          op::ToString(check.ref->GetViewShape()).GetString())
+                             .c_str(),
+                         "shapes of check.out and check.ref should be the same"),
+                     return false);
         } else if (check.out->GetViewShape().GetShapeSize() != check.expectedSize) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected %s shape size [%s] to be [%ld], but failed.", check.name,
-                    ToString(check.out->GetViewShape()).GetString(), check.expectedSize);
+            OP_LOGE_FOR_INVALID_SHAPESIZE("aclnnAdaLayerNormBackward", check.name,
+                                          ToString(check.out->GetViewShape()).GetString(),
+                                          std::to_string(check.expectedSize).c_str());
             return false;
         }
     }
@@ -284,18 +494,33 @@ static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const a
                                gradWeightOut, gradBiasOut))
         return false;
 
-    OP_CHECK_SHAPE_NOT_EQUAL(gradOut, input, return false);
-    OP_CHECK_SHAPE_NOT_EQUAL(mean, rstd, return false);
+    OP_CHECK(gradOut->GetViewShape() == input->GetViewShape(),
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnAdaLayerNormBackward", "gradOut,input",
+                                                    (std::string(op::ToString(gradOut->GetViewShape()).GetString()) +
+                                                     ", " + op::ToString(input->GetViewShape()).GetString())
+                                                        .c_str(),
+                                                    "shapes of gradOut and input should be the same"),
+             return false);
+    OP_CHECK(mean->GetViewShape() == rstd->GetViewShape(),
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnAdaLayerNormBackward", "mean,rstd",
+                                                    (std::string(op::ToString(mean->GetViewShape()).GetString()) +
+                                                     ", " + op::ToString(rstd->GetViewShape()).GetString())
+                                                        .c_str(),
+                                                    "shapes of mean and rstd should be the same"),
+             return false);
 
     // 检查normalizedShape
     if (normalizedShape->Size() != NORMALIZED_SHAPE_LEN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected normalizedShape len %zu, but got %zu.", NORMALIZED_SHAPE_LEN,
-                normalizedShape->Size());
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnAdaLayerNormBackward", "normalizedShape",
+                                     std::to_string(normalizedShape->Size()).c_str(),
+                                     std::to_string(NORMALIZED_SHAPE_LEN).c_str());
         return false;
     }
 
     // 检查维度约束
-    OP_CHECK_MIN_DIM(input, NORMALIZED_SHAPE_LEN + 1, return false);
+    if (!CheckDimNumMin(input, "input", NORMALIZED_SHAPE_LEN + 1)) {
+        return false;
+    }
 
     // 检查shape相等性
     if (!CheckShapeEqual(input, normalizedShape))
@@ -321,8 +546,9 @@ static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const a
     int64_t inputDim = inputShape.GetDimNum();
     inputShape[inputDim - 1] = 1;
     if (mean->GetViewShape() != inputShape) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected mean shape %s to be %s, but failed.",
-                ToString(mean->GetViewShape()).GetString(), ToString(inputShape).GetString());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            "aclnnAdaLayerNormBackward", "mean", ToString(mean->GetViewShape()).GetString(),
+            (std::string("shape of mean should be ") + ToString(inputShape).GetString()).c_str());
         return false;
     }
 
@@ -337,6 +563,10 @@ static aclnnStatus CheckParams(const aclTensor* gradOut, const aclTensor* input,
                                aclTensor* gradInputOut, aclTensor* gradScaleOut, aclTensor* gradShiftOut,
                                aclTensor* gradWeightOut, aclTensor* gradBiasOut, int64_t N)
 {
+    // 0. 格式校验：私有格式（如 NZ）会被当连续数据处理，必须前置拒绝
+    CHECK_RET(CheckFormat(gradOut, input, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
+                          gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut),
+              ACLNN_ERR_PARAM_INVALID);
     // 1. 检查数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtype(gradOut, input, rstd, mean, scale, shift, weightOptional, biasOptional, gradInputOut,
                          gradScaleOut, gradShiftOut, gradWeightOut, gradBiasOut),
@@ -437,9 +667,8 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
 
     CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    bool gradCompute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                       GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-                       GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool gradCompute = curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch);
     if (gradCompute) {
         OP_LOGD("Entering into ada_layer_norm_grad Func.");
         // AdaLayerNormGrad只支持fp32 rstd mean输入，如果不是fp32先转fp32
@@ -452,9 +681,9 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
             gradOutContiguous, inputContiguous, rstdContiguousFp32, meanContiguousFp32, scaleContiguous,
             shiftContiguous, weightContiguous, biasContiguous, executor);
 
-        GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, true, executor);
-        GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, true, executor);
-        GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, true, executor);
+        GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, gradInputOut != nullptr, executor);
+        GenOutWithMask(gradRes[GRAD_SCALE_INDEX], gradScaleOut, gradScaleOut != nullptr, executor);
+        GenOutWithMask(gradRes[GRAD_SHIFT_INDEX], gradShiftOut, gradShiftOut != nullptr, executor);
         GenOutWithMask(gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, gradWeightOut != nullptr, executor);
         GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, gradBiasOut != nullptr, executor);
     }

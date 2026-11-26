@@ -64,7 +64,7 @@ constexpr uint32_t C0_SIZE_B8 = 32UL;
 constexpr uint32_t C0_SIZE_B4 = 64UL;
 constexpr uint64_t CUBE_OUT_VECTOR_IN = 1;
 constexpr uint64_t ONLY_VECTOR_IN = 2;
-// DAV_9201/9202(960DT/960PR) UB 按地址交错划分为 4 个 bank（每 bank 256B 起始间隔），
+// DAV_9201/DAV_9202 UB 按地址交错划分为 4 个 bank（每 bank 256B 起始间隔），
 // 4-bank 布局的跨 bank 访问 stride 为 1KB，供 pertile 9201 专用 epilogue 使用。
 constexpr uint64_t UB_BANK0_START_ADRR = 0UL;
 constexpr uint64_t UB_BANK1_START_ADRR = 256UL;
@@ -86,6 +86,18 @@ struct MatmulShape {
     int64_t n;
     int64_t k;
     int64_t b;
+};
+
+struct TileL1L0Param {
+    uint64_t curM = 0;
+    uint64_t curN = 0;
+    uint64_t curAlignM = 0;
+    uint64_t curAlignN = 0;
+    uint64_t curGmAKL1 = 0;
+    uint64_t curGmBKL1 = 0;
+    uint64_t curPadAKL1 = 0; // pad to 64 align
+    uint64_t curPadBKL1 = 0; // pad to 64 align
+    uint64_t curKL0 = 0;
 };
 
 __aicore__ inline uint64_t LoadQuantScalarFromGm(GM_ADDR x3GmAddr)

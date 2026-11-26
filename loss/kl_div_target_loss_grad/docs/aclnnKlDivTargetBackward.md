@@ -1,6 +1,5 @@
 # aclnnKlDivTargetBackward
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -24,7 +23,7 @@
 
 ## 功能说明
 
-- 算子功能：进行[aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md) api的结果的target反向计算。
+- 算子功能：进行[aclnnKlDiv](https://gitcode.com/cann/ops-math/blob/master/math/kl_div_v2/docs/aclnnKlDiv.md) API的结果的target反向计算。
 
 - 计算公式：
 
@@ -192,9 +191,12 @@ aclnnStatus aclnnKlDivTargetBackward(
       <td class="tg-0pky">传入的gradOutput、self、target和gradTarget是空指针。</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="6">161002</td>
+      <td class="tg-0pky" rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="7">161002</td>
       <td class="tg-0pky">gradOutput、self、target和gradTarget的数据类型不在支持的范围内时。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">reduction的取值不在支持范围内（支持0、1、2、3）。</td>
     </tr>
     <tr>
       <td class="tg-0pky">target、gradTarget的数据类型不一致。</td>

@@ -18,8 +18,25 @@
 #include "op_api/aclnn_util.h"
 #include "ada_layer_norm_quant.h"
 #include "aclnn_ada_layer_norm_quant.h"
+#include "log/log.h"
 
 using namespace op;
+
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -53,38 +70,86 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_REGBASE 
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
+// EZ码细化：dtype 不在支持列表由泛化 EZ1001 细化为 EZ0020，多参 dtype 不一致由泛化 EZ1001 细化为 EZ0021，
+// 校验条件保持不变
+static bool CheckDtypeInList(const aclTensor* tensor, const char* tensorName,
+                             const std::initializer_list<op::DataType>& supportList)
+{
+    if (!CheckType(tensor->GetDataType(), supportList)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            "aclnnAdaLayerNormQuant", tensorName, op::ToString(tensor->GetDataType()).GetString(),
+            ("dtype should be in support list " + std::string(op::ToString(supportList).GetString())).c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckDtypeSamePair(const aclTensor* tensor1, const aclTensor* tensor2, const char* name1, const char* name2)
+{
+    if (tensor1->GetDataType() != tensor2->GetDataType()) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "aclnnAdaLayerNormQuant", (std::string(name1) + "," + name2).c_str(),
+            (std::string(op::ToString(tensor1->GetDataType()).GetString()) + ", " +
+             op::ToString(tensor2->GetDataType()).GetString())
+                .c_str(),
+            (std::string("dtype of ") + name2 + " should be the same as " + name1).c_str());
+        return false;
+    }
+    return true;
+}
+
 static bool CheckNotNull(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQuantOutputTensor& outputTensor)
 {
-    OP_CHECK_NULL(inputTensor.x, return false);
-    OP_CHECK_NULL(inputTensor.scale, return false);
-    OP_CHECK_NULL(inputTensor.shift, return false);
-    OP_CHECK_NULL(outputTensor.out, return false);
-    OP_CHECK_NULL(outputTensor.quantScale, return false);
+    OP_CHECK(inputTensor.x != nullptr, ReportNullPointerError(__func__, "inputTensor.x"), return false);
+    OP_CHECK(inputTensor.scale != nullptr, ReportNullPointerError(__func__, "inputTensor.scale"), return false);
+    OP_CHECK(inputTensor.shift != nullptr, ReportNullPointerError(__func__, "inputTensor.shift"), return false);
+    OP_CHECK(outputTensor.out != nullptr, ReportNullPointerError(__func__, "outputTensor.out"), return false);
+    OP_CHECK(outputTensor.quantScale != nullptr, ReportNullPointerError(__func__, "outputTensor.quantScale"),
+             return false);
     return true;
 }
 
 static bool CheckDtypeValid(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQuantOutputTensor& outputTensor)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x, X_DTYPE_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_MATCH(inputTensor.scale, inputTensor.x->GetDataType(), return false);
-    OP_CHECK_DTYPE_NOT_MATCH(inputTensor.shift, inputTensor.x->GetDataType(), return false);
+    if (!CheckDtypeInList(inputTensor.x, "x", X_DTYPE_SUPPORT_LIST)) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(inputTensor.x, inputTensor.scale, "x", "scale")) {
+        return false;
+    }
+    if (!CheckDtypeSamePair(inputTensor.x, inputTensor.shift, "x", "shift")) {
+        return false;
+    }
     if (inputTensor.weightOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_MATCH(inputTensor.weightOptional, inputTensor.x->GetDataType(), return false);
+        if (!CheckDtypeSamePair(inputTensor.x, inputTensor.weightOptional, "x", "weightOptional")) {
+            return false;
+        }
     }
     if (inputTensor.biasOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_MATCH(inputTensor.biasOptional, inputTensor.x->GetDataType(), return false);
+        if (!CheckDtypeSamePair(inputTensor.x, inputTensor.biasOptional, "x", "biasOptional")) {
+            return false;
+        }
     }
     if (inputTensor.smoothScalesOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_MATCH(inputTensor.smoothScalesOptional, inputTensor.x->GetDataType(), return false);
+        if (!CheckDtypeSamePair(inputTensor.x, inputTensor.smoothScalesOptional, "x", "smoothScalesOptional")) {
+            return false;
+        }
     }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.out, OUT_DTYPE_SUPPORT_LIST_REGBASE, return false);
+        if (!CheckDtypeInList(outputTensor.out, "out", OUT_DTYPE_SUPPORT_LIST_REGBASE)) {
+            return false;
+        }
     } else {
-        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.out, OUT_DTYPE_SUPPORT_LIST, return false);
+        if (!CheckDtypeInList(outputTensor.out, "out", OUT_DTYPE_SUPPORT_LIST)) {
+            return false;
+        }
     }
-    OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.quantScale, SCALE_DTYPE_SUPPORT_LIST, return false);
+    if (!CheckDtypeInList(outputTensor.quantScale, "quantScale", SCALE_DTYPE_SUPPORT_LIST)) {
+        return false;
+    }
     if (outputTensor.quantOffsetOptional != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantOffsetOptional should be nullptr.");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON("aclnnAdaLayerNormQuant", "quantOffsetOptional",
+                                                 "quantOffsetOptional should be nullptr");
         return false;
     }
     return true;
@@ -93,8 +158,13 @@ static bool CheckDtypeValid(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerN
 static bool CheckShape(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQuantOutputTensor& outputTensor)
 {
     int64_t xDim = inputTensor.x->GetViewShape().GetDimNum();
-    OP_CHECK(xDim >= MIN_X_DIM && xDim <= MAX_X_DIM,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input x dim num should be between 2 and 8."), return false);
+    // EZ码细化：rank 越界由 EZ0011（带正确 dim）细化为 EZ0012（带 reason），诊断取值与其他算子统一为 ND 形式，
+    // 校验条件保持不变
+    OP_CHECK(
+        xDim >= MIN_X_DIM && xDim <= MAX_X_DIM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnAdaLayerNormQuant", "x", (std::to_string(xDim) + "D").c_str(),
+                                                 "the number of dims of x should be between 2 and 8"),
+        return false);
 
     op::Shape xShape = inputTensor.x->GetViewShape();
     op::Shape expectShape1;
@@ -113,28 +183,71 @@ static bool CheckShape(AdaLayerNormQuantInputTensor& inputTensor, AdaLayerNormQu
     expectShape1.AppendDim(H);
     expectShape2.AppendDim(H);
     scaleExpectShape.AppendDim(S);
-    OP_CHECK(B > 0 && S > 0 && H > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x sizes should greater than 0."), return false);
+    OP_CHECK(B > 0 && S > 0 && H > 0,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnAdaLayerNormQuant", "x",
+                                                   op::ToString(inputTensor.x->GetViewShape()).GetString(),
+                                                   "x sizes should be greater than 0"),
+             return false);
 
     op::Shape scaleShape = inputTensor.scale->GetViewShape();
     op::Shape shiftShape = inputTensor.shift->GetViewShape();
+    // EZ码细化：scale/shift 与 x 的 shape 关系缺失上报通道，补齐为 EZ0010，校验条件保持不变
     if (scaleShape != expectShape1 && scaleShape != expectShape2) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnAdaLayerNormQuant", "x,scale",
+            (std::string(op::ToString(xShape).GetString()) + ", " + op::ToString(scaleShape).GetString()).c_str(),
+            "shape of scale should match x, with the last two dims being [1, H] or [H]");
         return false;
     }
     if (shiftShape != expectShape1 && shiftShape != expectShape2) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnAdaLayerNormQuant", "x,shift",
+            (std::string(op::ToString(xShape).GetString()) + ", " + op::ToString(shiftShape).GetString()).c_str(),
+            "shape of shift should match x, with the last two dims being [1, H] or [H]");
         return false;
     }
     op::Shape expectShape = {H};
     if (inputTensor.weightOptional != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.weightOptional, expectShape, return false);
+        OP_CHECK(inputTensor.weightOptional->GetViewShape() == expectShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                     "aclnnAdaLayerNormQuant", "inputTensor.weightOptional",
+                     op::ToString(inputTensor.weightOptional->GetViewShape()).GetString(),
+                     "shape of inputTensor.weightOptional should be the same as expectShape"),
+                 return false);
     }
     if (inputTensor.biasOptional != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.biasOptional, expectShape, return false);
+        OP_CHECK(inputTensor.biasOptional->GetViewShape() == expectShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                     "aclnnAdaLayerNormQuant", "inputTensor.biasOptional",
+                     op::ToString(inputTensor.biasOptional->GetViewShape()).GetString(),
+                     "shape of inputTensor.biasOptional should be the same as expectShape"),
+                 return false);
     }
     if (inputTensor.smoothScalesOptional != nullptr) {
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.smoothScalesOptional, expectShape, return false);
+        OP_CHECK(inputTensor.smoothScalesOptional->GetViewShape() == expectShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                     "aclnnAdaLayerNormQuant", "inputTensor.smoothScalesOptional",
+                     op::ToString(inputTensor.smoothScalesOptional->GetViewShape()).GetString(),
+                     "shape of inputTensor.smoothScalesOptional should be the same as expectShape"),
+                 return false);
     }
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor.out, xShape, return false);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor.quantScale, scaleExpectShape, return false);
+    // EZ码细化：out/quantScale 与 x 的 shape 关系由 EZ0009（单参）细化为 EZ0010（多参关系），校验条件保持不变
+    OP_CHECK(outputTensor.out->GetViewShape() == xShape,
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("aclnnAdaLayerNormQuant", "x,out",
+                                                    (std::string(op::ToString(xShape).GetString()) + ", " +
+                                                     op::ToString(outputTensor.out->GetViewShape()).GetString())
+                                                        .c_str(),
+                                                    "shape of out should be the same as x"),
+             return false);
+    OP_CHECK(outputTensor.quantScale->GetViewShape() == scaleExpectShape,
+             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                 "aclnnAdaLayerNormQuant", "quantScale",
+                 (std::string(op::ToString(scaleExpectShape).GetString()) + ", " +
+                  op::ToString(outputTensor.quantScale->GetViewShape()).GetString())
+                     .c_str(),
+                 "shape of quantScale should match the leading dims of x; the first reported shape is the expected "
+                 "shape derived from x, and the second is the actual shape of quantScale"),
+             return false);
     return true;
 }
 
@@ -145,7 +258,8 @@ static bool CheckAttr(const char* quantMode)
         mode = std::string(quantMode);
     }
     if (mode != "dynamic") {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantMode only support dynamic.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnAdaLayerNormQuant", "quantMode", mode.c_str(),
+                                              "quantMode only supports dynamic");
         return false;
     }
     return true;

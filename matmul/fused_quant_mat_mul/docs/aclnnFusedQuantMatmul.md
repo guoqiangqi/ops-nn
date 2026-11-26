@@ -135,7 +135,7 @@ aclnnStatus aclnnFusedQuantMatmul(
         <td>公式中的输入x2。</td>
         <td>
           <ul>
-            <li>ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>不支持。</li>
+            <li>ND格式下支持最后两根轴转置情况下的非连续Tensor，其他场景的<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>不支持。</li>
             <li>最后一维大小不能超过65535。</li>
           </ul>
         </td>
@@ -238,7 +238,7 @@ aclnnStatus aclnnFusedQuantMatmul(
         <td>groupSizeOptional</td>
         <td>输入</td>
         <td>用于输入m、n、k方向上的量化分组大小。</td>
-        <td>预留参数，当前版本不支持，需要传入nullptr。</td>
+        <td>预留参数，当前版本不支持，需要传入0。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -296,7 +296,7 @@ aclnnStatus aclnnFusedQuantMatmul(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_NULLPTR</td>
       <td rowspan="1">161001</td>
-      <td>传入的x1、x2、x1Scale、x2Scale或out是空指针。</td>
+      <td>传入的x1、x2、x1Scale、x2Scale、out或fusedOpType是空指针。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
@@ -397,7 +397,7 @@ aclnnStatus aclnnFusedQuantMatmul(
     - shape支持1维，形状为（n,）或者（1,），其中n与x2的n一致，数据类型支持FLOAT32、BFLOAT16。
   - biasOptional的约束如下：
     - shape支持1、3维，INT4量化场景下只支持biasOptional为1维，shape为(n)，3维时biasOptional shape为(batch, 1, n)。
-    - 数据类型支持int32、float32、bfloat16或float16。
+    - 数据类型支持INT32、FLOAT32、BFLOAT16或FLOAT16。
   - out的约束如下：
     - shape支持2~6维，（batch，m，n）。数据类型支持FLOAT16、BFLOAT16。
 
@@ -411,7 +411,7 @@ aclnnStatus aclnnFusedQuantMatmul(
 
 x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32。
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>

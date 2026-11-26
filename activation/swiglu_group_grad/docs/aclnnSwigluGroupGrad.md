@@ -23,13 +23,13 @@
 
 ## 功能说明
 
-- 接口功能 : SwigluGroupGrad算子实现SwiGLU激活函数反向传播计算。用于计算输入梯度`grad_x`和权重梯度`grad_weight`。
+- 接口功能 : SwigluGroupGrad算子实现SwiGLU反向传播计算。用于计算输入梯度`grad_x`和权重梯度`grad_weight`。
 
--  计算公式
+- 计算公式
 
--  基础计算流程
+- 基础计算流程
 
-```
+```text
 步骤〇：GroupIndex处理（可选）→ 计算trunc
 步骤一：输入切分（将x切分为x0和x1）
 步骤二：Clamp处理（可选）
@@ -434,8 +434,6 @@ aclnnStatus aclnnSwigluGroupGrad(
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
-
-<term>Ascend 950PR&950DT系列产品</term>：
 
 ```Cpp
 #include <iostream>

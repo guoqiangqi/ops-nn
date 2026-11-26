@@ -185,6 +185,10 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
     conv3dBackpropFilterV2Node->SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
     conv3dBackpropFilterV2Node->SetAttr("from_depthwise", convBpAttr.from_depthwise);
     conv3dBackpropFilterV2Node->SetAttr("padding", convBpAttr.padding);
+    // 3D场景output_padding为NCDHW 5元,与FilterV2 proto默认对齐,无需ExpandAttrs扩维
+    if (!convBpAttr.output_padding.empty()) {
+        conv3dBackpropFilterV2Node->SetAttr("output_padding", convBpAttr.output_padding);
+    }
 
     // V2 kernel仅注册fp32-y组合：声明dtype非fp32时，V2输出desc固定fp32，由输出侧Cast恢复声明dtype
     const auto origDtype = outputDesc.GetDataType();
@@ -210,7 +214,12 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
         auto castOutput = es::Cast(finalY, static_cast<int64_t>(origDtype));
         OP_CHECK_IF(castOutput.GetProducer() == nullptr, OP_LOGE(GetNodeType().GetString(), "Create Cast node failed"),
                     return nullptr);
-        // EsCast只建节点接输入边、不设输出desc，子图最终输出必须显式补上声明desc，否则编译期推导读到空shape(rank 0)
+
+        TensorDesc castInDesc;
+        OP_CHECK_IF(finalY.GetProducer()->GetOutputDesc(finalY.GetProducerOutIndex(), castInDesc) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Get cast input desc failed"), return nullptr);
+        OP_CHECK_IF(castOutput.GetProducer()->UpdateInputDesc(0, castInDesc) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Update cast input desc failed"), return nullptr);
         OP_CHECK_IF(castOutput.GetProducer()->UpdateOutputDesc(OUTPUT_INDEX, declaredOutDesc) != ge::GRAPH_SUCCESS,
                     OP_LOGE(GetNodeType().GetString(), "Update cast output desc failed"), return nullptr);
         finalY = castOutput;

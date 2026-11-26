@@ -1,6 +1,5 @@
 # aclnnNLLLossBackward
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -30,7 +29,7 @@
 
     $$
     x\_grad_{target(t)} =\begin{cases}
-    (-gradOutput * w_{(target(t))}) / totalweight &, target(t)=1 \\
+    (-gradOutput * w_{(target(t))}) / totalWeight &, target(t)=1 \\
     0 &, target(t)=0
     \end{cases}
     $$
@@ -109,7 +108,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>gradOutput（aclTensor*）</td>
         <td>输入</td>
         <td>输入aclTensor。</td>
-        <td>shape为(N)、一维（且元素个数为1）或()。<ul><li>当reduction为0，且self的shape为(N,C)时，shape支持(N)。</li><li>当reduction为0，且self的shape为(C)时，shape支持一维（且元素个数为1）或()。</li><li>当reduction不为0，shape支持一维（且元素个数为1）或()。</li></ul></td>
+        <td>shape为(N)、一维（且元素个数为1）或()。<ul><li>当reduction为0，且self的shape为(N,C)时，shape支持(N)。</li><li>当reduction为0，且self的shape为(C)时，shape支持一维（且元素个数为1）或()。</li><li>当reduction不为0时，shape支持一维（且元素个数为1）或()。</li></ul></td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>-</td>
@@ -119,7 +118,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>输入aclTensor。</td>
-        <td>数据类型与出参out的数据类型一致，shape与出参out的shape一致。<ul><li>shape为(N,C)或者(C)，其中N表示batch size，C表示类别数。</li><li>当target的shape为(N)时，self的shape需为(N,C)。</li><li>当target的shape为()，self的shape需为(C)。</li></ul></td>
+        <td>数据类型与出参out的数据类型一致，shape与出参out的shape一致。<ul><li>shape为(N,C)或者(C)，其中N表示batch size，C表示类别数。</li><li>当target的shape为(N)时，self的shape需为(N,C)。</li><li>当target的shape为()时，self的shape需为(C)。</li></ul></td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>-</td>
@@ -140,7 +139,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>输入</td>
         <td>表示每个类别的缩放权重。</td>
         <td>公式中的w，shape为(C,)。</td>
-        <td>数据类型和self保持一致。</td>
+        <td>数据类型与self一致。</td>
         <td>ND</td>
         <td>(C)</td>
         <td>√</td>
@@ -170,7 +169,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>totalWeight（aclTensor*）</td>
         <td>输入</td>
         <td>公式中的totalWeight。</td>
-        <td>仅当reduction为mean时，totalWeight是通过target取相应位置的weight，然后去除掉ignoreIndex对应的weight，将剩下的weight求和；当reduction为其他值时，该参数默认不处理。</td>
+        <td>totalWeight是输入。reduction为mean时，调用方必须传入按target、weight和ignoreIndex计算得到的权重和；其他reduction下该参数不参与计算。</td>
         <td>数据类型与weight相同。</td>
         <td>ND</td>
         <td>(1,)</td>
@@ -211,7 +210,7 @@ aclnnStatus aclnnNLLLossBackward(
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -301,7 +300,7 @@ aclnnStatus aclnnNLLLossBackward(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

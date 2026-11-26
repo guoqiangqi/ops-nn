@@ -13,7 +13,6 @@
 #include "level0/arange.h"
 #include "aclnn_kernels/reshape.h"
 #include "op_api/scatter_update.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/gather_v2.h"
 #include "level0/mul.h"
@@ -26,6 +25,10 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#ifndef OP_LOG_LIBOPAPI_ONLY
+#define OP_LOG_LIBOPAPI_ONLY
+#endif
+#include "log/log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
@@ -56,6 +59,9 @@ static constexpr size_t MAX_DIM_LEN = 8;
  *                      ViewCopy(workspace_8)
  *                           |
  *                          self
+ *
+ * Regbase(A5) 上 Renorm(inferType=1) 直出完整缩放结果 x*scale，
+ * 跳过 GatherV2(workspace_5) 与 Mul(workspace_6)，结果直接进入 ScatterUpdate。
  */
 
 // 检查是否有空tensor
@@ -80,12 +86,16 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_INDICES = {o
 // 算子支持的维度
 static const size_t DIM_SUPPORT_ONLY = 2;
 
+// EZ码细化：单参 dtype 不支持由泛化上报细化为 EZ0020，期望维数不符由泛化上报细化为 EZ0011，
+// rank 超上限由泛化上报细化为 EZ0012，多参 format 不一致由泛化上报细化为 EZ0018，校验条件均保持不变
+
 // CheckDim，检查self维度是否为2维，不是则报错
 static bool CheckSelfDim(const aclTensor* self)
 {
     if (self->GetViewShape().GetDimNum() != DIM_SUPPORT_ONLY) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Embedding_Renorm: Except 2-dimension Tensor but got [%s]-dimension Tensor.",
-                op::ToString(self->GetViewShape()).GetString());
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnEmbeddingRenorm", "self",
+                                     (std::to_string(self->GetViewShape().GetDimNum()) + "D").c_str(),
+                                     (std::to_string(DIM_SUPPORT_ONLY) + "D").c_str());
         return false;
     }
     return true;
@@ -95,7 +105,12 @@ static bool CheckSelfDim(const aclTensor* self)
 static bool CheckIndicesDimension(const aclTensor* tensor)
 {
     // indices的维度不能超过8
-    OP_CHECK_MAX_DIM(tensor, MAX_DIM_LEN, return false);
+    if (tensor->GetViewShape().GetDimNum() > MAX_DIM_LEN) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "aclnnEmbeddingRenorm", "indices", (std::to_string(tensor->GetViewShape().GetDimNum()) + "D").c_str(),
+            ("the number of dims cannot exceed " + std::to_string(MAX_DIM_LEN)).c_str());
+        return false;
+    }
     return true;
 }
 
@@ -120,10 +135,21 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* indices)
 {
     auto supportList = GetDtypeSupportList();
     // 检查self的数据类型是否在embedding_renorm支持的算子库内
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
+    if (!CheckType(self->GetDataType(), supportList)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            "aclnnEmbeddingRenorm", "self", op::ToString(self->GetDataType()).GetString(),
+            ("dtype should be in support list " + std::string(op::ToString(supportList).GetString())).c_str());
+        return false;
+    }
 
     // 检查indices的数据类型是否在embedding_renorm支持的算子库内
-    OP_CHECK_DTYPE_NOT_SUPPORT(indices, DTYPE_SUPPORT_LIST_INDICES, return false);
+    if (!CheckType(indices->GetDataType(), DTYPE_SUPPORT_LIST_INDICES)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            "aclnnEmbeddingRenorm", "indices", op::ToString(indices->GetDataType()).GetString(),
+            ("dtype should be in support list " + std::string(op::ToString(DTYPE_SUPPORT_LIST_INDICES).GetString()))
+                .c_str());
+        return false;
+    }
     return true;
 }
 
@@ -132,9 +158,11 @@ static bool CheckFormatValid(const aclTensor* self, const aclTensor* indices)
     // 检查self和indices的format是否不为NZ
     if (self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
         indices->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input and output format only support [ND]. Actual: self:[%s], indices:[%s].",
-                op::ToString(self->GetStorageFormat()).GetString(),
-                op::ToString(indices->GetStorageFormat()).GetString());
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON("aclnnEmbeddingRenorm", "self,indices",
+                                                (std::string(op::ToString(self->GetStorageFormat()).GetString()) +
+                                                 ", " + op::ToString(indices->GetStorageFormat()).GetString())
+                                                    .c_str(),
+                                                "FRACTAL_NZ storage format is not supported");
         return false;
     } else {
         return true;
@@ -214,40 +242,43 @@ aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor* selfRef, const aclTe
         maxNorm = std::numeric_limits<float>::infinity();
     }
 
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        firstGatherV2 = l0op::Cast(firstGatherV2, op::DataType::DT_FLOAT, uniqueExecutor.get());
-        CHECK_RET(firstGatherV2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
-
     // 调用l0算子Renorm进行计算，mid_output-> embeddingRenormRenorm
-    auto renorm = l0op::Renorm(firstGatherV2, static_cast<float>(normType), EMBEDDING_RENORM_RENORM_DEFAULT_DIM,
-                               static_cast<float>(maxNorm), 2, uniqueExecutor.get());
-    CHECK_RET(renorm != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-
-    // 对第二次GatherV2的indices的数据进行处理
-    int64_t indicesDim0 = indicesReshape->GetViewShape().GetDim(0);
-
-    // indices size转换为tensor
-    op::Shape indicesShape = {indicesDim0};
-    const aclTensor* index = (uniqueExecutor.get())->AllocTensor(indicesShape, op::DataType::DT_INT32);
-    CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto start = (uniqueExecutor.get())->AllocScalar(0);
-    auto end = (uniqueExecutor.get())->AllocScalar(indicesDim0);
-    auto step = (uniqueExecutor.get())->AllocScalar(1);
-    // 调用L0算子Arange
-    auto indicesTensor = l0op::Arange(start, end, step, index, false, uniqueExecutor.get());
-    CHECK_RET(indicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 调用l0算子GatherV2进行计算
-    auto secondGatherV2 = l0op::GatherV2(renorm, GATHERV2_DEFAULT_AXIS, indicesTensor, uniqueExecutor.get());
-    CHECK_RET(secondGatherV2 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-
-    // 进行Mul计算
-    auto update = l0op::Mul(firstGatherV2, secondGatherV2, uniqueExecutor.get());
-    CHECK_RET(update != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    // Regbase(A5): Renorm 内核直出完整缩放结果 x*scale（与 aclnnRenorm 的 inferType=1 路径一致），
+    //              内核内部已按 FP32 完成中间计算并 Cast 回原 dtype，结果直接作为 update，
+    //              禁止再用 firstGatherV2 乘一次（会得到 x^2*scale）。
+    // 老平台: Renorm 仅返回规约后的缩放因子，需 Gather 展开后与输入相乘恢复 x*scale。
+    const aclTensor* update = nullptr;
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        update = l0op::Cast(update, selfRef->GetDataType(), uniqueExecutor.get());
+        auto renorm = l0op::Renorm(firstGatherV2, static_cast<float>(normType), EMBEDDING_RENORM_RENORM_DEFAULT_DIM,
+                                   static_cast<float>(maxNorm), 1, uniqueExecutor.get());
+        CHECK_RET(renorm != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+
+        update = renorm;
+    } else {
+        auto renorm = l0op::Renorm(firstGatherV2, static_cast<float>(normType), EMBEDDING_RENORM_RENORM_DEFAULT_DIM,
+                                   static_cast<float>(maxNorm), 2, uniqueExecutor.get());
+        CHECK_RET(renorm != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+
+        // 对第二次GatherV2的indices的数据进行处理
+        int64_t indicesDim0 = indicesReshape->GetViewShape().GetDim(0);
+
+        // indices size转换为tensor
+        op::Shape indicesShape = {indicesDim0};
+        const aclTensor* index = (uniqueExecutor.get())->AllocTensor(indicesShape, op::DataType::DT_INT32);
+        CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto start = (uniqueExecutor.get())->AllocScalar(0);
+        auto end = (uniqueExecutor.get())->AllocScalar(indicesDim0);
+        auto step = (uniqueExecutor.get())->AllocScalar(1);
+        // 调用L0算子Arange
+        auto indicesTensor = l0op::Arange(start, end, step, index, false, uniqueExecutor.get());
+        CHECK_RET(indicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        // 调用l0算子GatherV2进行计算
+        auto secondGatherV2 = l0op::GatherV2(renorm, GATHERV2_DEFAULT_AXIS, indicesTensor, uniqueExecutor.get());
+        CHECK_RET(secondGatherV2 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+
+        // 进行Mul计算
+        update = l0op::Mul(firstGatherV2, secondGatherV2, uniqueExecutor.get());
         CHECK_RET(update != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 

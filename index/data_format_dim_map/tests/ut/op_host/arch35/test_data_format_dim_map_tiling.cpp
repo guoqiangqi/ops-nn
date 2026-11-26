@@ -10,9 +10,11 @@
 
 #include <iostream>
 #include <cstring>
+#include <map>
 #include <gtest/gtest.h>
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
+#include "base/err_mgr.h"
 #include "../../../../op_kernel/arch35/data_format_dim_map_tiling_data.h"
 
 namespace DataFormatDimMapUT {
@@ -42,6 +44,25 @@ static gert::TilingContextPara MakeTilingPara(std::initializer_list<int64_t> xSh
 
     return gert::TilingContextPara(OP_NAME, inputTensorDesc, outputTensorDesc, attrs, &compileInfo, coreNum, ubSize,
                                    tilingDataSize);
+}
+
+// Negative-case helper: 显式构造与输入 x 不一致的输出 y（dtype 或 shape 任一维度）
+static gert::TilingContextPara MakeTilingParaMismatchedY(std::initializer_list<int64_t> xShape,
+                                                         std::initializer_list<int64_t> yShape, ge::DataType xDtype,
+                                                         ge::DataType yDtype, const char* srcFormat,
+                                                         const char* dstFormat)
+{
+    gert::StorageShape xStorageShape = {xShape, xShape};
+    gert::StorageShape yStorageShape = {yShape, yShape};
+
+    std::vector<gert::TilingContextPara::TensorDescription> inputTensorDesc({{xStorageShape, xDtype, ge::FORMAT_ND}});
+    std::vector<gert::TilingContextPara::TensorDescription> outputTensorDesc({{yStorageShape, yDtype, ge::FORMAT_ND}});
+
+    std::vector<gert::TilingContextPara::OpAttr> attrs(
+        {{"src_format", Ops::NN::AnyValue::CreateFrom<std::string>(std::string(srcFormat))},
+         {"dst_format", Ops::NN::AnyValue::CreateFrom<std::string>(std::string(dstFormat))}});
+
+    return gert::TilingContextPara(OP_NAME, inputTensorDesc, outputTensorDesc, attrs, &compileInfo, 20, 253952, 4096);
 }
 
 // Helper: build expected expanded table for verification
@@ -564,6 +585,67 @@ TEST_F(DataFormatDimMapTilingTest, test_hwnc_to_nhwc_int64_large)
     }
 }
 
+TEST_F(DataFormatDimMapTilingTest, test_reject_rank9_input)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::PROCESS_MODE), 0);
+    auto para = MakeTilingPara({1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_INT32, "NHWC", "NCHW");
+    TilingInfo tilingInfo;
+    error_message::GetErrMgrRawErrorMessages();
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo));
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    EXPECT_EQ(std::string(errors[0].error_id.get()), "EZ0012");
+    ASSERT_EQ(errors[0].args_key.size(), errors[0].args_value.size());
+    std::map<std::string, std::string> args;
+    for (size_t i = 0; i < errors[0].args_key.size(); ++i) {
+        ASSERT_NE(errors[0].args_key[i], nullptr);
+        ASSERT_NE(errors[0].args_value[i], nullptr);
+        args[errors[0].args_key[i].get()] = errors[0].args_value[i].get();
+    }
+    EXPECT_EQ(args["op_name"], "DataFormatDimMap");
+    EXPECT_EQ(args["param_name"], "x");
+    EXPECT_EQ(args["incorrect_dim"], "9");
+    EXPECT_EQ(args["reason"], "input rank must be within [0, 8]");
+}
+
+TEST_F(DataFormatDimMapTilingTest, test_reject_unsupported_input_dtype)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::PROCESS_MODE), 0);
+    auto para = MakeTilingPara({64}, ge::DT_FLOAT, "NHWC", "NCHW");
+    TilingInfo tilingInfo;
+    error_message::GetErrMgrRawErrorMessages();
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo)) << "unsupported input dtype must be rejected at tiling gate";
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    ASSERT_NE(errors[0].error_id, nullptr);
+    ASSERT_NE(errors[0].args_key.size(), 0U);
+    ASSERT_NE(errors[0].args_value.size(), 0U);
+    EXPECT_EQ(errors[0].error_id.get(), std::string("EZ0020"));
+    std::vector<std::string> keys;
+    std::vector<std::string> values;
+    for (const auto& key : errors[0].args_key) {
+        ASSERT_NE(key, nullptr);
+        keys.emplace_back(key.get());
+    }
+    for (const auto& value : errors[0].args_value) {
+        ASSERT_NE(value, nullptr);
+        values.emplace_back(value.get());
+    }
+    auto findArg = [&keys, &values](const std::string& key) {
+        for (size_t i = 0; i < keys.size() && i < values.size(); ++i) {
+            if (keys[i] == key) {
+                return values[i];
+            }
+        }
+        return std::string();
+    };
+    EXPECT_EQ(findArg("param_name"), "x");
+    EXPECT_EQ(findArg("op_name"), "DataFormatDimMap");
+    EXPECT_EQ(findArg("incorrect_dtype"), "DT_FLOAT");
+    EXPECT_EQ(findArg("reason"), "supported dtype list is [DT_INT32, DT_INT64]");
+}
+
 TEST_F(DataFormatDimMapTilingTest, test_invalid_format_permutation)
 {
     auto para = MakeTilingPara({64}, ge::DT_INT32, "NHWC", "NNNN");
@@ -577,6 +659,33 @@ TEST_F(DataFormatDimMapTilingTest, test_invalid_format_partial_mismatch)
     auto para = MakeTilingPara({64}, ge::DT_INT32, "NHWC", "NCHX");
     TilingInfo tilingInfo;
     EXPECT_FALSE(ExecuteTiling(para, tilingInfo)) << "Should fail when dstFormat contains chars not in srcFormat";
+}
+
+// ============================================================================
+// P1: tiling 关口输出 y 一致性校验 —— 拦截 kernel 直调路径上 y 与 x 不一致的输入
+// ============================================================================
+
+// constraint_016 场景：x INT32 / y INT64 —— 修复前该组合静默产出错误数据（精度 20.04%）
+TEST_F(DataFormatDimMapTilingTest, test_reject_y_dtype_mismatch)
+{
+    auto para = MakeTilingParaMismatchedY({64}, {64}, ge::DT_INT32, ge::DT_INT64, "NHWC", "NCHW");
+    TilingInfo tilingInfo;
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo)) << "y dtype mismatch with x should be rejected at tiling gate";
+}
+
+TEST_F(DataFormatDimMapTilingTest, test_reject_y_shape_mismatch)
+{
+    auto para = MakeTilingParaMismatchedY({64}, {128}, ge::DT_INT32, ge::DT_INT32, "NHWC", "NCHW");
+    TilingInfo tilingInfo;
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo)) << "y shape mismatch with x should be rejected at tiling gate";
+}
+
+TEST_F(DataFormatDimMapTilingTest, test_reject_y_nonempty_while_x_empty)
+{
+    // x 空 tensor 而 y 非空：修复前该组合被放行且不写 y 即返回成功
+    auto para = MakeTilingParaMismatchedY({0}, {4}, ge::DT_INT32, ge::DT_INT32, "NHWC", "NCHW");
+    TilingInfo tilingInfo;
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo)) << "non-empty y with empty x should be rejected at tiling gate";
 }
 
 } // namespace DataFormatDimMapUT

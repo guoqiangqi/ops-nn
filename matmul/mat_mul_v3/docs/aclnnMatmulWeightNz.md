@@ -23,8 +23,8 @@
 
 ## 功能说明
 
-- 接口功能：完成张量self与张量mat2的矩阵乘计算，mat2仅支持NZ格式，只支持self为2维, mat2为4维。
-  相似接口有aclnnMatmul（mat2仅支持ND）、 aclnnMm（支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatmul（仅支持3维的矩阵乘，其中第1维为batch）。
+- 接口功能：完成张量self与张量mat2的矩阵乘计算，mat2仅支持NZ格式，只支持self为2维，mat2为4维。
+  相似接口有aclnnMatmul（mat2仅支持ND）、aclnnMm（支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatmul（仅支持3维的矩阵乘，其中第1维为batch）。
 - 计算公式：
 
   $$
@@ -75,7 +75,7 @@ aclnnStatus aclnnMatmulWeightNz(
         <th>数据类型</th>
         <th>数据格式</th>
         <th>维度(shape)</th>
-        <th>非连续tensor</th>
+        <th>非连续Tensor</th>
       </tr></thead>
     <tbody>
       <tr>
@@ -83,8 +83,8 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>输入</td>
         <td>表示矩阵乘的第一个矩阵，公式中的self。</td>
         <td>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。<br>
-        - 在self不转置的情况下各个维度表示:（m，k）<br>
-        - 在self转置的情况下各个维度表示:（k，m）<br></td>
+        - 在self不转置的情况下各个维度表示：（m，k）<br>
+        - 在self转置的情况下各个维度表示：（k，m）<br></td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>2</td>
@@ -96,8 +96,9 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
         <td>数据类型需要与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。<br>
         mat2的Reduce维度需要与self的Reduce维度大小相等。<br>
-        当B矩阵不转置时， NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16， n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。<br>
-        当B矩阵转置时， NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16， k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1, mat2 shape中的n1与out的n满足以下关系: ceil(n, n0) = n1。<br>
+        当B矩阵不转置时，NZ格式各个维度表示：（n1，k1，k0，n0），其中k0 = 16，n0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。<br>
+        当B矩阵转置时，NZ格式各个维度表示：（k1，n1，n0，k0），其中n0 = 16，k0为16。self shape中的k和mat2 shape中的k1需要满足以下关系：ceil（k，k0） = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。<br>
+        mat2的view strides只支持[N,1]（非转置）或[1,K]（转置），其余返回161002。<br>
         </td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>NZ</td>
@@ -155,15 +156,16 @@ aclnnStatus aclnnMatmulWeightNz(
   <!-- npu="A3,910b,310p" id7 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas推理系列产品</term>：
     - 调用此接口之前，必须使用aclnnTransMatmulWeight接口完成mat2的原始输入Format从ND到NZ格式的转换。
+    - 当mat2的数据类型为FLOAT32时，aclnnTransMatmulWeight不支持该数据类型的转换（第一段返回161002），需改用aclnnNpuFormatCast接口完成mat2从ND到NZ格式的转换。
     - cubeMathType=4，当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算，当输入为其他数据类型或k轴小于2048时不做处理。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
     - 调用此接口之前，必须使用aclnnNpuFormatCast接口完成mat2的原始输入Format从ND到NZ格式的转换。
-    - 不支持 cubeMathType为1：ALLOW_FP32_DOWN_PRECISION 的选项
-    - 不支持 cubeMathType为3：USE_HF32 的选项
-    - 不支持 cubeMathType为4：USE_FP32_ADD 的选项
-    - 不支持 self，mat2 数据类型为 FLOAT32
+    - 不支持cubeMathType为1：ALLOW_FP32_DOWN_PRECISION的选项
+    - 不支持cubeMathType为3：USE_HF32的选项
+    - 不支持cubeMathType为4：USE_FP32_ADD的选项
+    - 不支持self，mat2数据类型为FLOAT32
 
   <!-- end id8 -->
 
@@ -200,6 +202,12 @@ aclnnStatus aclnnMatmulWeightNz(
     </tr>
     <tr>
       <td>推导出的数据类型无法转换为指定输出out的类型。</td>
+    </tr>
+    <tr>
+      <td>self和mat2的维度不是二维，或mat2的storage shape不是4维。</td>
+    </tr>
+    <tr>
+      <td>mat2的view strides只支持[N,1]（非转置）或[1,K]（转置），其余返回161002。</td>
     </tr>
   </tbody>
   </table>
@@ -267,7 +275,7 @@ aclnnStatus aclnnMatmulWeightNz(
   <!-- npu="910,310p" id11 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
     - 当开启强一致性计算功能时，计算结果是确定的，多次执行将产生相同的输出。此外，计算结果与数据的位置无关。
-    - aclnnMatmulWeightNz默认非一致性实现，支持通过aclrtCtxSetSysParamOpt开启一致性。
+    - aclnnMatmulWeightNz默认非一致性实现，支持通过aclrtSetSysParamOpt开启一致性。
     - 例如，在进行矩阵乘时，不同基本块的累加顺序可能不同，这可能会导致相同数据在不同行的计算结果出现细微差异。然而，在开启强一致性计算的情况下，即使在不同的行中，只要输入相同，计算结果也将相同。
 
   <!-- end id11 -->
@@ -279,7 +287,7 @@ aclnnStatus aclnnMatmulWeightNz(
 <!-- npu="310p" id12 -->
 - <term>Atlas推理系列产品</term>：aclnnMatmulWeightNz不支持输入数据类型为BFLOAT16。
 <!-- end id12 -->
-- 建议使用场景：建议在mte2 bound场景下使用，例如M轴较小，A矩阵存在重复搬运，B矩阵无重复搬运的情况。
+- 建议使用场景：建议在MTE2 bound场景下使用，例如M轴较小，A矩阵存在重复搬运，B矩阵无重复搬运的情况。
 
 ## 调用示例
 
@@ -512,7 +520,7 @@ aclnnStatus aclnnMatmulWeightNz(
 <!-- end id13 -->
 <!-- npu="A3,910b" id14 -->
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
-  线性层或输入权重转置场景（数学语义：`out = self @ mat2.T`）下的示例代码如下。本示例中 weight 物理布局为 `[N, K]`，通过 `aclCreateTensor` 同时配置 `view_shape=[K, N]`、对应 `view_strides` 与 `storage_shape=[N, K]` 后，再调用 `aclnnTransMatmulWeight` 与 `aclnnMatmulWeightNz`，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+  线性层或输入权重转置场景（数学语义：`out = self @ mat2.T`）下的示例代码如下。本示例中weight物理布局为 `[N, K]`，通过 `aclCreateTensor` 同时配置 `view_shape=[K, N]`、对应 `view_strides` 与 `storage_shape=[N, K]` 后，再调用 `aclnnTransMatmulWeight` 与 `aclnnMatmulWeightNz`，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```Cpp
   #include <iostream>

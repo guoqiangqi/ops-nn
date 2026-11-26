@@ -16,17 +16,30 @@
  */
 
 #include "register/op_impl_registry.h"
+#include "graph/utils/type_utils.h"
 #include "log/log.h"
 
 using namespace ge;
 
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_1 = 1;
 
 static ge::graphStatus InferDataType4SoftplusV2Grad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4SoftplusV2Grad");
-    context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_0));
+
+    ge::DataType gradDtype = context->GetInputDataType(IDX_0);
+    ge::DataType featDtype = context->GetInputDataType(IDX_1);
+    OP_CHECK_IF(gradDtype != featDtype,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "input_gradients, input_features",
+                    (TypeUtils::DataTypeToSerialString(gradDtype) + ", " + TypeUtils::DataTypeToSerialString(featDtype))
+                        .c_str(),
+                    "input_gradients and input_features must have the same dtype"),
+                return ge::GRAPH_FAILED);
+
+    context->SetOutputDataType(IDX_0, gradDtype);
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4SoftplusV2Grad");
     return ge::GRAPH_SUCCESS;
 }

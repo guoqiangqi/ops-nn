@@ -23,11 +23,9 @@ namespace optiling {
 namespace conv_ops_tiling {
 using namespace std;
 
-uint32_t Gcd(uint32_t i, uint32_t j);
-
 uint64_t ConvCeilDiv(uint64_t a, uint64_t b);
 void ConvCalcCommFactor(const uint64_t num, const uint32_t numMax, vector<uint32_t>& reslist);
-uint32_t ConvAlignB(uint32_t a, uint32_t b);
+uint64_t ConvAlignB(uint64_t a, uint64_t b);
 uint64_t ConvInferHiL1(uint64_t inputHoL1, uint64_t hi, uint64_t singlekH, uint32_t dilationH, uint32_t strideH);
 uint64_t ConvInferWiL1(uint64_t inputWoL1, uint64_t wi, uint64_t singlekW, uint32_t dilationW, uint32_t strideW);
 int64_t ConvComputeHo(int64_t hi, int64_t hk, int64_t padTop, int64_t padBottom, int64_t dilationH, int64_t strideH);
@@ -91,13 +89,13 @@ inline std::string FormatString(const char* fmt, ...)
 
 class __attribute__((visibility("default"))) ConvBaseDeci {
 public:
-    ConvBaseDeci(){};
+    ConvBaseDeci() {};
     void SetMKN(uint32_t m0, uint32_t k0, uint32_t n0);
     void SetAiCoreNum(uint32_t aicoreNum);
     ge::graphStatus GetNumBlocksInfo(ConvAscendcTilingInfo& tilingInfo);
     void ConvBaseInitAttrInfo(const ConvAscendcAttrInfo& attrInfo);
     void GetConvBaseCoreInfo(ConvOpsConstParams& convOpsConstParams);
-    void ConvBaseInitNodeInfo(const string& nodeName, const string& nodeType);
+    void ConvBaseInitNodeInfo(const string& nodeType);
     void InitNumBlocksConstParas();
     bool CheckInstrLimitsHWmode();
     bool CheckInstrLimitsMmode();

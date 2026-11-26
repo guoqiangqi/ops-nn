@@ -10,6 +10,8 @@
 
 #include "conv2d_backprop_filter_to_v3_fusion_pass.h"
 
+#include <cstring>
+
 #include "es_math_ops.h"
 
 namespace ops {
@@ -17,6 +19,7 @@ namespace {
 constexpr size_t X_INDEX = 0;
 constexpr size_t FILTER_SIZE_INDEX = 1;
 constexpr size_t CONV2D_BP_FILTER_INPUT_NUM = 3;
+constexpr size_t CONV2D_PADS_NUM = 4;
 } // namespace
 
 AscendString Conv2DBackpropFilterToV3FusionPass::GetNodeType() const { return CONV2D_BP_FILTER_TO_V3_PASS; }
@@ -39,8 +42,15 @@ bool Conv2DBackpropFilterToV3FusionPass::GetNodeAttrs(const ge::GNode& node)
 {
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
+
+    // padding=SAME时pads依赖运行时shape计算，置-1交由V2 tiling按SAME语义重算，避免初始值[0,0,0,0]被下游按VALID语义消费
+    if (strncmp(convBpAttr.padding.GetString(), "SAME", sizeof("SAME") - 1) == 0 &&
+        convBpAttr.pads.size() == CONV2D_PADS_NUM) {
+        convBpAttr.pads.assign(CONV2D_PADS_NUM, -1);
+    }
+
     ConvBackpropFusionUtilsPass::ExpandAttrs(convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations,
-                                             convBpAttr.dataFormat);
+                                             convBpAttr.dataFormat, &convBpAttr.output_padding);
     return true;
 }
 
@@ -147,7 +157,13 @@ GraphUniqPtr Conv2DBackpropFilterToV3FusionPass::Replacement(const GNode& convBp
         auto castOutput = es::Cast(conv3dOut, static_cast<int64_t>(origDtype));
         OP_CHECK_IF(castOutput.GetProducer() == nullptr, OP_LOGE(GetNodeType().GetString(), "Create Cast node failed"),
                     return nullptr);
-        // EsCast只建节点接输入边、不设输出desc，必须显式补上，否则编译期shape推导中下游Squeeze读到空shape(rank 0)
+
+        TensorDesc castInDesc;
+        OP_CHECK_IF(
+            conv3dOut.GetProducer()->GetOutputDesc(conv3dOut.GetProducerOutIndex(), castInDesc) != ge::GRAPH_SUCCESS,
+            OP_LOGE(GetNodeType().GetString(), "Get cast input desc failed"), return nullptr);
+        OP_CHECK_IF(castOutput.GetProducer()->UpdateInputDesc(0, castInDesc) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Update cast input desc failed"), return nullptr);
         OP_CHECK_IF(castOutput.GetProducer()->UpdateOutputDesc(OUTPUT_INDEX, output3DDesc) != ge::GRAPH_SUCCESS,
                     OP_LOGE(GetNodeType().GetString(), "Update cast output desc failed"), return nullptr);
         squeezeInputNode = *castOutput.GetProducer();
