@@ -104,8 +104,8 @@ constexpr float kTanhThreshold = 0.6f;
 __simd_callee__ inline void VFTanhTwoPathVf(Reg::RegTensor<float>& dst, Reg::RegTensor<float>& x,
                                             Reg::RegTensor<float>& x2, Reg::RegTensor<float>& naive,
                                             Reg::RegTensor<float>& t, Reg::RegTensor<float>& one,
-                                            Reg::RegTensor<float>& c1, Reg::RegTensor<float>& c2,
-                                            Reg::MaskReg& cmpMask, Reg::MaskReg preg)
+                                            Reg::RegTensor<float>& c1, Reg::RegTensor<float>& c2, Reg::MaskReg& cmpMask,
+                                            Reg::MaskReg preg)
 {
     // polynomial path -> dst: tanh(x) ~= x * (1 + c1*x^2 + c2*x^4 + c3*x^6 + c4*x^8)
     Reg::Mul(x2, x, x, preg);
@@ -503,9 +503,9 @@ private:
             // fallback; per-row scalars read from the UB staging queue.
             LocalTensor<float> wUb = weightQueue_.DeQue<float>();
             __ubuf__ const float* wUbAddr = (__ubuf__ const float*)wUb.GetPhyAddr();
-            asc_vf_call<SituActivationWeightRowVF<T, kLinearDisabled>>(
-                gate, up, actAddr, count, static_cast<uint32_t>(epr_), wUbAddr, invBeta, tiling_->beta,
-                invLinearBeta, linearBetaArg);
+            asc_vf_call<SituActivationWeightRowVF<T, kLinearDisabled>>(gate, up, actAddr, count,
+                                                                       static_cast<uint32_t>(epr_), wUbAddr, invBeta,
+                                                                       tiling_->beta, invLinearBeta, linearBetaArg);
             weightQueue_.FreeTensor(wUb);
         } else {
             // no-weight instance: flat VF (two-path tanh ABI)
