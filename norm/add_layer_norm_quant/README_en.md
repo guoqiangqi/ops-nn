@@ -39,7 +39,7 @@ English | [简体中文](./README.md)
       y2 = round(y / scales2 + zeroPoints2), \quad \text{if and only if scales2 exists}
       $$
 
-    - When divMode is false, the fused quantization operator is AscendQuantV2, and the formula is as follows:
+    - On Ascend 950PR&950DT series products, when divMode is false, the fused quantization operator is AscendQuantV2, and the formula is as follows:
 
       $$
       y1 = round(y * scales1 + zeroPoints1)
@@ -71,7 +71,7 @@ English | [简体中文](./README.md)
       $$
 
       $$
-      y1 = round(y / outScales1)
+      y1 = round(tmp1 / outScales1)
       $$
 
     - If both scales1 and scales2 exist, the y2 and scale2 outputs are valid. The formula is as follows:
@@ -85,7 +85,7 @@ English | [简体中文](./README.md)
       $$
 
       $$
-      y1 = round(y / outScales1),\quad y2 = round(y / outScales2)
+      y1 = round(tmp1 / outScales1),\quad y2 = round(tmp2 / outScales2)
       $$
 
     row\_max denotes the maximum value of each row.
@@ -240,7 +240,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+For the input shapes, data types, and optional parameter combinations supported by the ACLNN API, see [aclnnAddLayerNormQuant](docs/aclnnAddLayerNormQuant_en.md).
 
 ## Invocation Description
 
