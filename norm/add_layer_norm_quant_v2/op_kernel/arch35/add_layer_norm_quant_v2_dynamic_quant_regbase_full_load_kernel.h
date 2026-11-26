@@ -137,6 +137,11 @@ public:
             pipe_->InitBuffer(binaryAddBuf_, binaryAddBufSize);
         }
         pipe_->InitBuffer(meanBuf_, BLOCK_ALIGN(ROWS_PER_LOOP_ * sizeof(float), blockSize_));
+        // 精确跨 lane 归约的 scratch + lo（2*VL + 8 个 float）
+        // 2*MEAN_REFINE_GROUP 个 lane 块（每行 hi/lo 各一）+ 每行 (hi,lo) 双字结果 + 对齐余量
+        pipe_->InitBuffer(
+            meanScratchBuf_,
+            (2 * MEAN_REFINE_GROUP * vlFp32_ + 2 * MEAN_REFINE_GROUP + MEAN_REFINE_GROUP) * sizeof(float));
         pipe_->InitBuffer(rstdBuf_, BLOCK_ALIGN(ROWS_PER_LOOP_ * sizeof(float), blockSize_));
     }
 
@@ -309,6 +314,7 @@ public:
                     Mul(y, x, rstd, pregLoop);
                     Mul(y, y, gamma, pregLoop);
                     Add(y, y, beta, pregLoop); // LayerNorm result
+                    SaturateFiniteToOutputRange<X1_TYPE>(y, pregLoop);
                     if constexpr (IS_LAYERNORM_RES_EXIST) {
                         StoreRegToOutput<X1_TYPE>(layernormResAddr, y, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
                     }
@@ -376,6 +382,8 @@ public:
             RegTensor<int8_t> q1;
             RegTensor<int8_t> q2;
 
+            RegTensor<float> rescale;
+            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregLoop;
 
             for (uint16_t k = 0; k < (uint16_t)rowsCount; k++) {
@@ -388,6 +396,10 @@ public:
 
                     CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (LoadAlign<float, LoadDist::DIST_BRC_B32>(
                                                                 outScale2, ((__ubuf__ float*)outScale2Addr + k))));
+                    // outScale 落入次正规区时同比放大被除数/除数（见 CalcQuantRescale 注释）
+                    CalcQuantRescale(rescale, outScale1, pregMain);
+                    CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (Mul(outScale2, outScale2, rescale, pregMain)));
+                    Mul(x, x, rescale, pregLoop);
 
                     if constexpr (IS_SCALE2_EXIST) {
                         // Dual Quant need to re-compute smooth
@@ -424,6 +436,7 @@ public:
 
         LocalTensor<float> x32Local = x32Buf_.Get<float>();
         LocalTensor<float> meanLocal = meanBuf_.Get<float>();
+        LocalTensor<float> meanScratchLocal = meanScratchBuf_.Get<float>();
         LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
 
         LocalTensor<X1_TYPE> gammaLocal = gammaQueue_.template AllocTensor<X1_TYPE>();
@@ -475,6 +488,9 @@ public:
                                                    colsPerLoopAlign_, vlFp32_, BINARY_ADD_LAST_NUM_, BINARY_ADD_NUM_,
                                                    BINARY_ADD_K_);
             }
+            // 用 UB 里的中心化行数据重算 mean/var/rstd（与参考侧 fp64 统计量同值），见 VFRefineRowStatsFromX32
+            VFRefineRowStatsFromX32<X1_TYPE>(x32Local, meanLocal, rstdLocal, meanScratchLocal, rowsCount,
+                                             COLS_PER_LOOP_, colsPerLoopAlign_, vlFp32_, EPS_);
 
             x1Queue_.FreeTensor(x1Local);
             x2Queue_.FreeTensor(x2Local);
@@ -493,8 +509,7 @@ public:
                 }
             }
 
-            // // calc rstd
-            NormCommon::ComputeRstdNewtonRaphson<false>(rstdLocal, rstdLocal, rowsCount, EPS_, 1.0f, vlFp32_);
+            // rstd 已由 VFRefineRowStatsFromX32 按参考侧口径算出（见该函数注释）
 
             // copy in gamma, beta
             if (unlikely((i == 0))) {
@@ -592,6 +607,7 @@ private:
     TBuf<TPosition::VECCALC> binaryAddBuf_;
     TBuf<QuePosition::VECCALC> x32Buf_;
 
+    TBuf<TPosition::VECCALC> meanScratchBuf_;
     TBuf<TPosition::VECCALC> meanBuf_;
     TBuf<TPosition::VECCALC> rstdBuf_;
 
