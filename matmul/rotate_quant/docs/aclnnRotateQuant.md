@@ -115,6 +115,7 @@
 
             $$
             shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
+            mxscale = 2^{shared\_exp}\\
             $$
 
             $$
@@ -136,7 +137,7 @@
             S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
             $$
 
-          - 将块缩放因子$S_{fp32}^b$转换为FP4_E2M1格式下可表示的缩放值$S_{ue8m0}^b$。
+          - 将块缩放因子$S_{fp32}^b$转换为FP8_E8M0（UE8M0）格式下可表示的缩放值$S_{ue8m0}^b$。
           - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$。
           - 为保证量化时不溢出，对指数进行向上取整，且在FP4_E2M1可表示的范围内：
 
@@ -565,7 +566,7 @@ int main()
                   isMx ? "FLOAT8_E8M0" : "FLOAT");
 
         // 2. 构造输入与输出，需要根据API的接口自定义构造
-        // 所有输入行共用一个二维旋转矩阵，取K=N，直接计算x @ rotation后量化。
+        // 所有输入行共用一个二维旋转矩阵，本例取K=64、N=256（N为K的整数倍），x按K分段与rotation相乘后量化。
         // x: (M, N), rot: (K, K), y: (M, N)
         // INT scale: (M,); MX scale: (M, CeilDiv(N, 64), 2)
         const int64_t M = 1024;
