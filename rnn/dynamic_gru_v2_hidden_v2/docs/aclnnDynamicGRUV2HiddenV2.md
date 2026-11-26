@@ -23,9 +23,9 @@
 
 ## 功能说明
 
-- 算子功能：DynamicGRUV2 的隐层半段。调用方预先算好输入侧门控 `x_weight_input = x·W_ih + b_ih`，本算子沿时间维串行递推，
-  只算隐层贡献 `W_hn·h_{t-1} + b_hn`、三个门控和新隐状态。支持 FLOAT32 全程计算。
-- 计算公式：`gate_order="zrh"` 时 `x_weight_input` 最后一维三等分为 `[z, r, n]`，`gate_order="rzh"` 时分为 `[r, z, n]`：
+- 算子功能：DynamicGRUV2的隐层半段。调用方预先算好输入侧门控`x_weight_input = x·W_ih + b_ih`，本算子沿时间维串行递推，
+  只算隐层贡献`W_hn·h_{t-1} + b_hn`、三个门控和新隐状态。支持FLOAT32全程计算。
+- 计算公式：`gate_order="zrh"`时`x_weight_input`最后一维三等分为`[z, r, n]`，`gate_order="rzh"`时分为`[r, z, n]`：
 
   $$
   zg = \sigma(xw_z + W_{hn,z} h + b_z)
@@ -48,9 +48,9 @@
   $$
 
   其中：
-  - $\sigma$ 为 sigmoid 激活函数。
-  - $h$ 为上一步隐状态（首步取 `init_h`，缺省为零）。
-  - `hidden_new` 输出为 $hn$。
+  - $\sigma$ 为sigmoid激活函数。
+  - $h$ 为上一步隐状态（首步取`init_h`，缺省为零）。
+  - `hidden_new`输出为 $hn$。
 
 ## 函数原型
 
@@ -124,7 +124,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>weightHidden</td>
       <td>输入</td>
-      <td>隐层权重，K×N 布局。</td>
+      <td>隐层权重，K×N布局。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>(H, 3H)</td>
@@ -164,7 +164,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>cellDepth</td>
       <td>属性</td>
-      <td>必须为 1。</td>
+      <td>必须为1。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -172,7 +172,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>keepProb</td>
       <td>属性</td>
-      <td>必须为 1.0。</td>
+      <td>必须为1.0。</td>
       <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
@@ -188,7 +188,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>numProj</td>
       <td>属性</td>
-      <td>必须为 0。</td>
+      <td>必须为0。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -196,7 +196,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>timeMajor</td>
       <td>属性</td>
-      <td>必须为 true。</td>
+      <td>必须为true。</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -220,7 +220,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>resetAfter</td>
       <td>属性</td>
-      <td>必须为 true。</td>
+      <td>必须为true。</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -228,7 +228,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>isTraining</td>
       <td>属性</td>
-      <td>训练模式；false 时四个门控输出不写入。</td>
+      <td>训练模式；false时四个门控输出不写入。</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -244,7 +244,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>outputHOut</td>
       <td>输出</td>
-      <td>同 yOut。</td>
+      <td>同yOut。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>(T, B, H)</td>
@@ -252,7 +252,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>updateOut</td>
       <td>输出</td>
-      <td>更新门 zg。isTraining=false 时不写入。</td>
+      <td>更新门zg。isTraining=false时不写入。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>(T, B, H)</td>
@@ -260,7 +260,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>resetOut</td>
       <td>输出</td>
-      <td>重置门 rg。isTraining=false 时不写入。</td>
+      <td>重置门rg。isTraining=false时不写入。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>(T, B, H)</td>
@@ -268,7 +268,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>newOut</td>
       <td>输出</td>
-      <td>候选 ng。isTraining=false 时不写入。</td>
+      <td>候选ng。isTraining=false时不写入。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>(T, B, H)</td>
@@ -276,7 +276,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>hiddenNewOut</td>
       <td>输出</td>
-      <td>隐层新门 hn。isTraining=false 时不写入。</td>
+      <td>隐层新门hn。isTraining=false时不写入。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>(T, B, H)</td>
@@ -331,7 +331,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>ACLNN_ERR_INNER_NULLPTR</td>
       <td>561103</td>
-      <td>内部执行器创建失败或下层 launcher 返回非成功状态。</td>
+      <td>内部执行器创建失败或下层launcher返回非成功状态。</td>
     </tr>
   </tbody>
   </table>
@@ -381,12 +381,12 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
 
 ## 约束说明
 
-- `xWeightInput` 恒为 FLOAT32；`weightHidden` 为 FLOAT32 时 bias/init_h/输出同为 FLOAT32，为 FLOAT16 时同为 FLOAT16（FLOAT16 在 FP32 中间精度计算后舍回）。
-- `seqLengthOptional` 支持 INT32 长度表或 FLOAT16 逐元素掩码（shape 与输出一致），与计算 dtype 相互独立；
-  op def 共声明 4 种实例组合：FLOAT32/FLOAT16 计算 × INT32 长度表/FLOAT16 掩码。
-- `direction=BIDIRECTIONAL` 不支持，需拆成 `UNIDIRECTIONAL` 与 `REDIRECTIONAL` 两次调用。
+- `xWeightInput`恒为FLOAT32；`weightHidden`为FLOAT32时bias/init_h/输出同为FLOAT32，为FLOAT16时同为FLOAT16（FLOAT16在FP32中间精度计算后舍回）。
+- `seqLengthOptional`支持INT32长度表或FLOAT16逐元素掩码（shape与输出一致），与计算dtype相互独立；
+  op def共声明4种实例组合：FLOAT32/FLOAT16计算 × INT32长度表/FLOAT16掩码。
+- `direction=BIDIRECTIONAL`不支持，需拆成`UNIDIRECTIONAL`与`REDIRECTIONAL`两次调用。
 - `cellDepth=1`、`keepProb=1.0`、`cellClip=-1.0`、`numProj=0`、`timeMajor=true`、`activation="tanh"`、`resetAfter=true`。
-- `T`、`B`、`H` 必须为正。
+- `T`、`B`、`H`必须为正。
 
 ## 调用示例
 

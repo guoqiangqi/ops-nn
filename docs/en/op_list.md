@@ -60,6 +60,7 @@ The operator categories and operator lists provided by this project are as follo
     <td>Fuses quantized matrix multiplication, activation, and dynamic MX quantization. Supports GELU, SwiGLU, SiLU, and sigmoid followed by elementwise multiplication with x3.</td>
   </tr>
   <tr>
+  <tr>
     <td>norm</td>
     <td><a href="../../norm/normalize_batch/README_en.md">normalize_batch</a></td>
     <td>✓</td>
@@ -68,6 +69,17 @@ The operator categories and operator lists provided by this project are as follo
     <td>✓</td>
     <td>AI Core</td>
     <td>Performs variable-length sequence batch normalization: normalizes the (n, c, d) input tensor by the per-batch normalization length, producing output with the same shape and dtype as the input.</td>
+  </tr>
+  <tr>
+    <td>rnn</td>
+    <td><a href="../../rnn/dynamic_gru_v2_hidden_v2/README_en.md">dynamic_gru_v2_hidden_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Computes the hidden half of DynamicGRUV2: with pre-computed input-side gates, recurses over time to produce the hidden contribution, the three gates and the new hidden state; supports FLOAT32.</td>
+  </tr>
   </tr>
 </tbody>
 </table>
