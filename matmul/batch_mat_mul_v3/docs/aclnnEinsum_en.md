@@ -177,7 +177,7 @@ aclnnStatus aclnnEinsum(
     </tr>
     <tr>
       <td>When equation=='a,b-&gt;ab':
-      <ul><li>tensorList contains 2 tensors (i.e. tensors[0] & tensors[1]);</li>
+      <ul><li>tensors contains 2 tensors (i.e. tensors[0] & tensors[1]);</li>
       <li>The data types of tensors[0], tensors[1], and output must be the same;</li>
       <li>tensors[0] must be a 1D tensor;</li>
       <li>tensors[1] must be a 1D tensor.</li></ul>
