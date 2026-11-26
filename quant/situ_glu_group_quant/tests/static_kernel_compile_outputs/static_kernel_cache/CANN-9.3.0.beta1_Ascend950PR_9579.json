@@ -1,0 +1,6 @@
+{
+    "c706eaa153f5e5170c46573a9285a0017ca6f9c27aa51e8c94cc89a4345a8966": "/workspace/w00664964/ops-nn/quant/situ_glu_group_quant/tests/static_kernel_compile_outputs/ts20261117194410029186_pid1250086_outputs/static_kernel_261117194410954276_1250334.run",
+    "fc8dc682a5ff5e87c8107bb6e800db3c5d19c29c0d498d43e823dbaa6dd49695": "/workspace/w00664964/ops-nn/quant/situ_glu_group_quant/tests/static_kernel_compile_outputs/ts20261117194416138185_pid1250086_outputs/static_kernel_261117194417010797_1250802.run",
+    "5d92da471c4ee4841b255d7193574f5cb4bc47cc494ceb94c7b23e6c90009990": "/workspace/w00664964/ops-nn/quant/situ_glu_group_quant/tests/static_kernel_compile_outputs/ts20261117194422929348_pid1250086_outputs/static_kernel_261117194423766914_1251279.run",
+    "2df8ece0e4db6bf32cb5c2d4a91b76edb3d4a46fe41f95746b41205deec4b9b8": "/workspace/w00664964/ops-nn/quant/situ_glu_group_quant/tests/static_kernel_compile_outputs/ts20261117194429479209_pid1250086_outputs/static_kernel_261117194430382258_1252529.run"
+}

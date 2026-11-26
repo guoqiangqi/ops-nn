@@ -81,6 +81,8 @@ _TANH_C2 = np.float32(0.133152977)
 _TANH_C3 = np.float32(-0.0523039624)
 _TANH_C4 = np.float32(0.0157396831)
 _TANH_THRESHOLD = np.float32(0.6)
+
+
 def _fma32(a, b, c):
     """IEEE fp32 fused multiply-add emulation: fp64 product of fp32 inputs is
     exact (<=48 bits); the fp64 sum is exact whenever operand exponents differ
@@ -88,9 +90,21 @@ def _fma32(a, b, c):
     so the final fp32 cast is the sole rounding — matching hardware
     FusedMulDstAdd. (Theoretical double-rounding requires an exponent gap >5,
     unreachable in this polynomial's value range.)"""
-    ad = a.double() if torch.is_tensor(a) else torch.tensor(float(np.float32(a))).double()
-    bd = b.double() if torch.is_tensor(b) else torch.tensor(float(np.float32(b))).double()
-    cd = c.double() if torch.is_tensor(c) else torch.tensor(float(np.float32(c))).double()
+    ad = (
+        a.double()
+        if torch.is_tensor(a)
+        else torch.tensor(float(np.float32(a))).double()
+    )
+    bd = (
+        b.double()
+        if torch.is_tensor(b)
+        else torch.tensor(float(np.float32(b))).double()
+    )
+    cd = (
+        c.double()
+        if torch.is_tensor(c)
+        else torch.tensor(float(np.float32(c))).double()
+    )
     return (ad * bd + cd).float()
 
 
@@ -171,7 +185,9 @@ def _reference(x, group_index, beta, linear_beta, activate_left=False, weight=No
     # sigmoid 9.98e-39 → act = tiny*(-inf) = +inf → 饱和 448；设备冲 0 →
     # act = 0*(-inf) = NaN → CAST_RINT+SAT 的 NaN→+0。逐位对齐须同样冲刷
     # 绝对值 < 2^-126（fp32 最小正规数）的次正规。
-    sig_g = torch.where(sig_g.abs() < np.float32(1.17549435e-38), torch.zeros_like(sig_g), sig_g)
+    sig_g = torch.where(
+        sig_g.abs() < np.float32(1.17549435e-38), torch.zeros_like(sig_g), sig_g
+    )
     gb = (tanh_g * sig_g) * float(b32)
 
     # linear_beta <= 0 disables the up-branch tanh soft-clamp: u = up
@@ -357,7 +373,9 @@ def _pre_compare_mask_scale_pad(y=None, scale=None, *rest):
             s_gold_m[:, gc:] = 0
         # ② 逐位差 == ±1 的槽位：同置为 golden 值（±1 以上不豁免——真缺陷
         # 仍会被逮住；±1 指数差组的 y 侧 isclose 全过，语义无损）
-        diff = np.asarray(s_dev_m, dtype=np.int64) - np.asarray(s_gold_m, dtype=np.int64)
+        diff = np.asarray(s_dev_m, dtype=np.int64) - np.asarray(
+            s_gold_m, dtype=np.int64
+        )
         off_by_one = np.abs(diff) == 1
         if off_by_one.any():
             if isinstance(s_dev_m, torch.Tensor):

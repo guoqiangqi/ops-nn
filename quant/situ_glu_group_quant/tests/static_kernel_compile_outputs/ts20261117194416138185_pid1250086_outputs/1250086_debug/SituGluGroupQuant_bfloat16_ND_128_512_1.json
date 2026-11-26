@@ -1,0 +1,167 @@
+{
+  "attrs": [
+    {
+      "dtype": "float32",
+      "index": 0,
+      "name": "beta",
+      "value": 4.0
+    },
+    {
+      "dtype": "float32",
+      "index": 1,
+      "name": "linear_beta",
+      "value": 25.0
+    },
+    {
+      "dtype": "bool",
+      "index": 2,
+      "name": "activate_left",
+      "value": false
+    },
+    {
+      "dtype": "int",
+      "index": 3,
+      "name": "axis",
+      "value": -1
+    },
+    {
+      "dtype": "int",
+      "index": 4,
+      "name": "quant_mode",
+      "value": 0
+    },
+    {
+      "dtype": "int",
+      "index": 5,
+      "name": "dst_type",
+      "value": 36
+    },
+    {
+      "dtype": "float32",
+      "index": 6,
+      "name": "dst_type_max",
+      "value": 0.0
+    },
+    {
+      "dtype": "string",
+      "index": 7,
+      "name": "round_mode",
+      "value": "rint"
+    },
+    {
+      "dtype": "int",
+      "index": 8,
+      "name": "group_list_type",
+      "value": 1
+    }
+  ],
+  "bin_info": "/workspace/w00664964/ops-nn/quant/situ_glu_group_quant/tests/static_kernel_install/20261117194415744923_1250086/static_kernel/ai_core/static_kernel_261117194410954276_1250334/ascend950/SituGluGroupQuant/static_kernel_SituGluGroupQuant_ce428346e19a0618e5c185428c8d7f9f071c487ce3f75950bee53acdc2304e95_1250334_d0.o",
+  "bin_type": 0,
+  "deterministic": "false",
+  "deterministic_level": 0,
+  "impl_mode": "",
+  "inputs": [
+    {
+      "dtype": "bfloat16",
+      "format": "ND",
+      "index": 0,
+      "is_view": true,
+      "name": "x",
+      "offset": 0,
+      "origin_format": "ND",
+      "origin_shape": [
+        128,
+        512
+      ],
+      "param_type": "required",
+      "shape": [
+        128,
+        512
+      ],
+      "stride": [
+        512,
+        1
+      ],
+      "value_depend": false
+    },
+    null,
+    {
+      "dtype": "int64",
+      "format": "ND",
+      "index": 2,
+      "is_view": true,
+      "name": "group_index",
+      "offset": 0,
+      "origin_format": "ND",
+      "origin_shape": [
+        1
+      ],
+      "param_type": "optional",
+      "shape": [
+        1
+      ],
+      "stride": [
+        1
+      ],
+      "value_depend": false
+    }
+  ],
+  "op_type": "SituGluGroupQuant",
+  "outputs": [
+    {
+      "dtype": "float8_e4m3fn",
+      "format": "ND",
+      "index": 0,
+      "is_view": true,
+      "name": "y",
+      "offset": 0,
+      "origin_format": "ND",
+      "origin_shape": [
+        128,
+        256
+      ],
+      "param_type": "required",
+      "shape": [
+        128,
+        256
+      ],
+      "stride": [
+        256,
+        1
+      ],
+      "value_depend": false
+    },
+    {
+      "dtype": "float8_e8m0",
+      "format": "ND",
+      "index": 1,
+      "is_view": true,
+      "name": "y_scale",
+      "offset": 0,
+      "origin_format": "ND",
+      "origin_shape": [
+        128,
+        4,
+        2
+      ],
+      "param_type": "required",
+      "shape": [
+        128,
+        4,
+        2
+      ],
+      "stride": [
+        8,
+        2,
+        1
+      ],
+      "value_depend": false
+    }
+  ],
+  "platform_info": {
+    "cube_core_cnt": 28,
+    "pcie_through_flag": false,
+    "vector_core_cnt": 56
+  },
+  "tune_mode": "all"
+}

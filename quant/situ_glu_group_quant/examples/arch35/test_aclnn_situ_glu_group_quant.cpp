@@ -251,9 +251,7 @@ void CpuSituGluGroupQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows,
         }
         return (tanhResult * sigmoidResult) * beta;
     };
-    auto UpBranch = [linearBeta, &twoPathTanh](float u) {
-        return twoPathTanh(u / linearBeta) * linearBeta;
-    };
+    auto UpBranch = [linearBeta, &twoPathTanh](float u) { return twoPathTanh(u / linearBeta) * linearBeta; };
 
     for (int64_t r = 0; r < validRows; r++) {
         std::vector<float> act(epr);
