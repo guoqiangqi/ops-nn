@@ -8,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 set(OPTENSOR_TAG_ID 9304f1842e6d65c60fc493c4e0fb0eef58f90433)
-set(OPTENSOR_REPOSITORY "https://gitcode.com/puxinhui/ops-tensor.git")
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
@@ -22,7 +21,7 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
 
   execute_process(
-    COMMAND git fetch ${OPTENSOR_REPOSITORY} ${OPTENSOR_TAG_ID} --depth=1
+    COMMAND git fetch origin ${OPTENSOR_TAG_ID} --depth=1
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
     TIMEOUT 20
     RESULT_VARIABLE FETCH_RESULT
@@ -86,7 +85,7 @@ else()
     set(OPTENSOR_GIT_URL "git@gitcode.com:puxinhui/ops-tensor.git")
     message(STATUS "[ThirdPartyLib][ops-tensor] using SSH protocol: ${OPTENSOR_GIT_URL}")
   else()
-    set(OPTENSOR_GIT_URL "${OPTENSOR_REPOSITORY}")
+    set(OPTENSOR_GIT_URL "https://gitcode.com/puxinhui/ops-tensor.git")
     message(STATUS "[ThirdPartyLib][ops-tensor] using HTTPS protocol: ${OPTENSOR_GIT_URL}")
   endif()
   include(FetchContent)
