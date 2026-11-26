@@ -225,6 +225,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- BF16/FP16 outputs preserve Inf/NaN (output conversion is non-saturating).
 - Deterministic computation:
   - aclnnSwish defaults to a deterministic implementation.
 

@@ -69,6 +69,8 @@ struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
         } else {
             Reg::RegTensor<T, Reg::RegTraitNumOne> vregInputT;
             Reg::RegTensor<T, Reg::RegTraitNumOne> divResultT;
+            int64_t oriCtrl60 = AscendC::GetCtrlSpr<60, 60>();
+            AscendC::SetCtrlSpr<60, 60>(0);
             __VEC_SCOPE__
             {
                 // 不需要cast
@@ -85,6 +87,7 @@ struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                                                                     divResultT, mask);
                 }
             }
+            AscendC::SetCtrlSpr<60, 60>(oriCtrl60);
         }
 #endif
     }
@@ -130,6 +133,9 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
         } else {
             Reg::RegTensor<T, Reg::RegTraitNumOne> vregInputT;
             Reg::RegTensor<T, Reg::RegTraitNumOne> divResultT;
+            // 切单指令饱和模式使输出Cast的NO_SAT生效，免疫全局CTRL[48]漂移
+            int64_t oriCtrl60 = AscendC::GetCtrlSpr<60, 60>();
+            AscendC::SetCtrlSpr<60, 60>(0);
             __VEC_SCOPE__
             {
                 // 不需要cast
@@ -148,6 +154,7 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                                                                     divResultT, mask);
                 }
             }
+            AscendC::SetCtrlSpr<60, 60>(oriCtrl60);
         }
 #endif
     }

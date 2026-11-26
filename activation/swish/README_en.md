@@ -73,7 +73,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- BF16/FP16 outputs preserve Inf/NaN (output conversion is non-saturating).
 
 ## Invocation Description
 

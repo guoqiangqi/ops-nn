@@ -223,6 +223,7 @@ aclnnStatus aclnnSwish(
 
 ## 约束说明
 
+- BF16/FP16 输出保留 Inf/NaN（输出转换非饱和语义）。
 - 确定性计算：
   - aclnnSwish默认确定性实现。
 
