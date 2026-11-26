@@ -89,17 +89,21 @@ def reference(inputs):
         if not length:
             continue
         slot = int(a.indices[request])
-        history = a.state[slot, -3:] if slot > 0 and a.initial[request] else torch.zeros_like(a.state[slot, -3:])
+        history = a.state[slot, :3] if slot > 0 and a.initial[request] else torch.zeros_like(a.state[slot, :3])
         padded = torch.cat((history, raw[begin:end])).float()
         accumulator = padded[0:length] * a.weight[0].float()
         for tap in range(1, 4):
             accumulator = accumulator + padded[tap:tap + length] * a.weight[tap].float()
         result[begin:end] = F.silu(accumulator).to(torch.bfloat16)
         if slot > 0:
-            # The cache is a tail-aligned FIFO of the last ``cache_length`` raw
-            # Conv input tokens: push the request tokens and keep the trailing
-            # window, matching causal_conv1d_fn.
-            state[slot] = torch.cat([state[slot].clone(), raw[begin:end]], dim=0)[-state.shape[1]:]
+            # The cache is a sliding window [history(K-1) | next_n]: the K-1
+            # history rows live at the FRONT (offset 0) and refresh as
+            # ``cat(history, x)[-cache_length:]``, matching causal_conv1d_fn.
+            state_len = state.shape[1]
+            total = 3 + length
+            lead = max(0, state_len - total)
+            combined = torch.cat([state[slot, :lead].clone(), history, raw[begin:end]], dim=0)
+            state[slot] = combined[-state_len:]
         for chunk in range(begin, end, a.chunk_size):
             stop = min(chunk + a.chunk_size, end)
             g[chunk:stop] = gate[chunk:stop].cumsum(0)

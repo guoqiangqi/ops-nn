@@ -276,10 +276,11 @@ def check_case(case):
         if not length:
             continue
         slot = int(cpu.indices[batch])
-        history = (expected_state[slot, -CONV_TAPS + 1:] if slot > 0 and cpu.initial[batch]
-                   else torch.zeros_like(expected_state[slot, -CONV_TAPS + 1:]))
-        # The cache is a tail-aligned FIFO of the last ``cache_length`` raw Conv
-        # input tokens: push the whole request and keep the trailing window.
+        history = (expected_state[slot, :CONV_TAPS - 1] if slot > 0 and cpu.initial[batch]
+                   else torch.zeros_like(expected_state[slot, :CONV_TAPS - 1]))
+        init_history = history
+        # The cache is a sliding window [history(K-1) | next_n]: the K-1 history
+        # rows live at the FRONT and refresh as ``cat(history, x)[-cache_length:]``.
         old_cache = expected_state[slot].clone() if slot > 0 else None
         raw_tail = torch.empty((0, 3 * projection), dtype=torch.bfloat16)
         for offset in range(0, length, REF_STEP):
@@ -322,7 +323,16 @@ def check_case(case):
             _assert_exceedance("g_cumsum", g_out[token], g_ref, origin)
             _assert("beta", beta_out[token], beta_ref, origin)
         if slot > 0:
-            expected_state[slot] = torch.cat([old_cache[length:case.cache_length], raw_tail], dim=0)
+            tail_len = min(length, case.cache_length)
+            seq_start = case.cache_length - tail_len
+            hist_keep = min(CONV_TAPS - 1, seq_start)
+            new_state = old_cache.clone()
+            new_state[seq_start:] = raw_tail
+            if hist_keep > 0:
+                new_state[seq_start - hist_keep:seq_start] = init_history[
+                    CONV_TAPS - 1 - hist_keep:CONV_TAPS - 1
+                ]
+            expected_state[slot] = new_state
 
     state_copy = state_out.cpu()
     assert torch.equal(state_copy[0], cpu.state[0]), "null cache slot changed"

@@ -61,7 +61,6 @@ def _recipe_conv_silu(qkv, weight, conv_state, cu_seqlens, cache_indices, initia
     import torch.nn.functional as F
     state_len = conv_state.shape[1]
     history_len = 3
-    history_offset = state_len - history_len
     mixed = torch.empty_like(qkv)
     for request, (begin, end) in enumerate(zip(cu_seqlens[:-1].tolist(), cu_seqlens[1:].tolist())):
         length = end - begin
@@ -69,7 +68,7 @@ def _recipe_conv_silu(qkv, weight, conv_state, cu_seqlens, cache_indices, initia
             continue
         slot = int(cache_indices[request])
         has_initial = int(initial_state_mode[request])
-        history = (conv_state[slot, history_offset:history_offset + history_len].clone()
+        history = (conv_state[slot, :history_len].clone()
                    if slot > 0 and has_initial
                    else torch.zeros((history_len, qkv.shape[1]), dtype=qkv.dtype, device=qkv.device))
         padded = torch.cat((history, qkv[begin:end]), dim=0).float()
@@ -79,8 +78,15 @@ def _recipe_conv_silu(qkv, weight, conv_state, cu_seqlens, cache_indices, initia
             acc = acc + padded[tap:tap + length] * weight_f[tap]
         mixed[begin:end] = F.silu(acc).to(qkv.dtype)
         if slot > 0:
-            combined = torch.cat([conv_state[slot].clone(), qkv[begin:end]], dim=0)
-            conv_state[slot] = combined[-state_len:]
+            x = qkv[begin:end]
+            x_tail = min(length, state_len)
+            seq_start = state_len - x_tail
+            hist_keep = min(history_len, seq_start)
+            old = conv_state[slot].clone()
+            old[seq_start:] = x[-x_tail:]
+            if hist_keep > 0:
+                old[seq_start - hist_keep:seq_start] = history[history_len - hist_keep:history_len]
+            conv_state[slot] = old
     return mixed
 
 

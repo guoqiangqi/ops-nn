@@ -53,19 +53,17 @@ def selected_template(metadata, index):
 def _recipe_conv_torch(qkv, conv_weight, conv_cache, conv_slots, cu_seqlens, conv_has_history):
     """FP32 causal conv + SiLU, functionally matching causal_conv1d_fn(activation='silu').
 
-    Mirrors the kernel: history is the last ``K-1`` rows and the cache is a
-    tail-aligned rolling window of the last ``stateLen`` conv-input tokens (the
-    leading rows are the speculative ``next_n`` prefix, which is refreshed each
-    call, not preserved). Used when the ``cann_ops_transformer`` JIT extension
-    cannot be built (e.g. GCC 10 reports ``__cplusplus=201709`` under
-    ``-std=c++20``, which torch 2.14 headers reject).
+    Mirrors the kernel: the ``K-1`` history rows live at the FRONT of the cache
+    row and the remaining rows are the speculative ``next_n`` prefix. The cache
+    refreshes as ``cat(history, x)[-stateLen:]``. Used when the
+    ``cann_ops_transformer`` JIT extension cannot be built (e.g. GCC 10 reports
+    ``__cplusplus=201709`` under ``-std=c++20``, which torch 2.14 headers reject).
     """
     import torch
     import torch.nn.functional as F
 
     state_len = conv_cache.shape[1]
     history_len = CONV_TAPS - 1
-    history_offset = state_len - history_len
     bounds = cu_seqlens.tolist()
     mixed = torch.empty_like(qkv)
     for request, (begin, end) in enumerate(zip(bounds[:-1], bounds[1:])):
@@ -74,7 +72,7 @@ def _recipe_conv_torch(qkv, conv_weight, conv_cache, conv_slots, cu_seqlens, con
             continue
         slot = int(conv_slots[request])
         has_initial = int(conv_has_history[request])
-        history = (conv_cache[slot, history_offset:history_offset + history_len].clone()
+        history = (conv_cache[slot, :history_len].clone()
                    if slot > 0 and has_initial
                    else torch.zeros((history_len, qkv.shape[1]), dtype=qkv.dtype, device=qkv.device))
         padded = torch.cat((history, qkv[begin:end]), dim=0).float()
@@ -84,8 +82,15 @@ def _recipe_conv_torch(qkv, conv_weight, conv_cache, conv_slots, cu_seqlens, con
             accumulator = accumulator + padded[tap:tap + length] * weight[tap]
         mixed[begin:end] = F.silu(accumulator).to(qkv.dtype)
         if slot > 0:
-            combined = torch.cat([conv_cache[slot].clone(), qkv[begin:end]], dim=0)
-            conv_cache[slot] = combined[-state_len:]
+            x = qkv[begin:end]
+            x_tail = min(length, state_len)
+            seq_start = state_len - x_tail
+            hist_keep = min(history_len, seq_start)
+            old = conv_cache[slot].clone()
+            old[seq_start:] = x[-x_tail:]
+            if hist_keep > 0:
+                old[seq_start - hist_keep:seq_start] = history[history_len - hist_keep:history_len]
+            conv_cache[slot] = old
     return mixed
 
 
