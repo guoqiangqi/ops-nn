@@ -17,8 +17,8 @@
 #define FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_ARCH35_H
 
 #include "exe_graph/runtime/tiling_context.h"
-#include "../../../op_kernel/arch35/flceg_tiling_data.h"
-#include "../../../op_kernel/arch35/flceg_tiling_key.h"
+#include "../../../op_kernel/arch35/fused_linear_cross_entropy_loss_grad_tiling_data.h"
+#include "../../../op_kernel/arch35/fused_linear_cross_entropy_loss_grad_tiling_key.h"
 
 // Called by the runtime soc-dispatch stub in the root tiling entry (direct call,
 // mat_mul_v3 entry style). Must stay inside namespace optiling to match the

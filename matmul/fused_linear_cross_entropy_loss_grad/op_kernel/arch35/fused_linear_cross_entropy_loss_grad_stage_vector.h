@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file flceg_stage_vector.h
+ * \file fused_linear_cross_entropy_loss_grad_stage_vector.h
  * \brief Stage 2 vector stage (AIV role): produces U = (P - onehot * (1 - maskBit)) * grad
  *        (one-hot scatter subtract first, then row-wise multiply by grad) and
  *        materializes it into GM workspace U (dtype = input dtype).
@@ -22,11 +22,11 @@
  * UB rows are pitched up to a 16-element alignment and the padding is never read back.
  */
 
-#ifndef FLCEG_STAGE_VECTOR_H
-#define FLCEG_STAGE_VECTOR_H
+#ifndef FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_STAGE_VECTOR_H
+#define FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_STAGE_VECTOR_H
 
 #include "kernel_operator.h"
-#include "flceg_tiling_data.h"
+#include "fused_linear_cross_entropy_loss_grad_tiling_data.h"
 
 using namespace AscendC;
 
@@ -372,4 +372,4 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessMemSaveWave(uint32_t 
 
 }  // namespace NsFusedLinearCrossEntropyLossGrad
 
-#endif  // FLCEG_STAGE_VECTOR_H
+#endif  // FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_STAGE_VECTOR_H

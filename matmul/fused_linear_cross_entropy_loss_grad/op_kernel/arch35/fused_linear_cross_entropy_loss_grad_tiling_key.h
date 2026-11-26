@@ -9,13 +9,13 @@
  */
 
 /*!
- * \file flceg_tiling_key.h
+ * \file fused_linear_cross_entropy_loss_grad_tiling_key.h
  * \brief TilingKey / template argument declaration (8 combos).
  * KEY = mode * 4 + inDtype * 2 + idxDtype.
  */
 
-#ifndef FLCEG_TILING_KEY_H
-#define FLCEG_TILING_KEY_H
+#ifndef FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_KEY_H
+#define FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
@@ -54,4 +54,4 @@ ASCENDC_TPL_ARGS_DECL(FusedLinearCrossEntropyLossGrad, FLCEG_TPL_KEY_DECL());
 
 ASCENDC_TPL_SEL(FLCEG_TPL_ALL_KEY_SEL());
 
-#endif  // FLCEG_TILING_KEY_H
+#endif  // FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_KEY_H

@@ -24,10 +24,10 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
-#include "flceg_tiling_key.h"
-#include "flceg_tiling_data.h"
-#include "flceg_stage_vector.h"
-#include "flceg_stage_gemm.h"
+#include "fused_linear_cross_entropy_loss_grad_tiling_key.h"
+#include "fused_linear_cross_entropy_loss_grad_tiling_data.h"
+#include "fused_linear_cross_entropy_loss_grad_stage_vector.h"
+#include "fused_linear_cross_entropy_loss_grad_stage_gemm.h"
 
 using namespace AscendC;
 

@@ -9,15 +9,15 @@
  */
 
 /*!
- * \file flceg_tiling_data.h
+ * \file fused_linear_cross_entropy_loss_grad_tiling_data.h
  * \brief Shared host/device tiling data for fused_linear_cross_entropy_loss_grad.
  *
  * Filled by host via the kernel-side overload of MatmulApiTiling::GetTiling and
  * passed to Matmul::Init by stack pointer (tiling metadata must never go via UB/L1).
  */
 
-#ifndef FLCEG_TILING_DATA_H
-#define FLCEG_TILING_DATA_H
+#ifndef FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_DATA_H
+#define FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_DATA_H
 
 #include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
@@ -68,4 +68,4 @@ struct alignas(8) FusedLinearCrossEntropyLossGradTilingData {
 };
 #pragma pack(pop)
 
-#endif  // FLCEG_TILING_DATA_H
+#endif  // FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_TILING_DATA_H

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file flceg_stage_gemm.h
+ * \file fused_linear_cross_entropy_loss_grad_stage_gemm.h
  * \brief GEMM stage: fwdGemm (memSave prologue) plus the dual backward GEMMs,
  *        dgrad = U * weight (K=V) and wgrad = U^T * input (K=BT).
  *
@@ -21,11 +21,11 @@
  * rounding on output; U^T is expressed via SetTensorA(isTransposeA=true).
  */
 
-#ifndef FLCEG_STAGE_GEMM_H
-#define FLCEG_STAGE_GEMM_H
+#ifndef FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_STAGE_GEMM_H
+#define FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_STAGE_GEMM_H
 
 #include "kernel_operator.h"
-#include "flceg_tiling_data.h"
+#include "fused_linear_cross_entropy_loss_grad_tiling_data.h"
 #include "adv_api/matmul/matmul_intf.h"
 
 using namespace AscendC;
@@ -237,4 +237,4 @@ __aicore__ inline void FlcegGemmStage<TIn>::ProcessDualGemm()
 
 }  // namespace NsFusedLinearCrossEntropyLossGrad
 
-#endif  // FLCEG_STAGE_GEMM_H
+#endif  // FUSED_LINEAR_CROSS_ENTROPY_LOSS_GRAD_STAGE_GEMM_H
