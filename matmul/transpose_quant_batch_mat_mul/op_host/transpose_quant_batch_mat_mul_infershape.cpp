@@ -220,16 +220,14 @@ static ge::graphStatus SetShapeY(const char* nameOp, Shape& shapeY, const Shape&
 
 static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext* context)
 {
-    CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("TransposeQuantBatchMatMul", "context is null"),
-          return ge::GRAPH_FAILED);
+    CHECK(context == nullptr, OP_LOGE("TransposeQuantBatchMatMul", "context is null"), return ge::GRAPH_FAILED);
 
     auto shapeX1 = context->GetInputShape(0);
     auto shapeX2 = context->GetInputShape(1);
     auto shapeY = context->GetOutputShape(0);
     auto attrs = context->GetAttrs();
     const char* nameOp = context->GetNodeName();
-    CHECK(nameOp == nullptr, CUBE_INNER_ERR_REPORT("TransposeQuantBatchMatMul", "node name is null"),
-          return ge::GRAPH_FAILED);
+    CHECK(nameOp == nullptr, OP_LOGE("TransposeQuantBatchMatMul", "node name is null"), return ge::GRAPH_FAILED);
     CHECK(shapeX1 == nullptr || shapeX2 == nullptr || shapeY == nullptr || attrs == nullptr,
           OP_LOGE(nameOp, "input/output shape or attrs is nullptr"), return ge::GRAPH_FAILED);
 

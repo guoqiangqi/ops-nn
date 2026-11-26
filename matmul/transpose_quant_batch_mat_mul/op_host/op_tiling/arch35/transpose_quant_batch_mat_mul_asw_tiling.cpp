@@ -72,8 +72,10 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP8;
         if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr &&
             context_->GetOptionalInputDesc(BIAS_IDX)->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE(args_.opName, "HIFP8 only supports float32 bias, but got dtype %d",
-                    static_cast<int32_t>(context_->GetOptionalInputDesc(BIAS_IDX)->GetDataType()));
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                args_.opName, "bias",
+                std::to_string(static_cast<int32_t>(context_->GetOptionalInputDesc(BIAS_IDX)->GetDataType())).c_str(),
+                "float32");
             return ge::GRAPH_FAILED;
         }
         CalL1Tiling();
@@ -93,9 +95,8 @@ bool TransposeQuantBatchMatMulAswTiling::IsCapable()
     uint64_t aivToAicRatio = (compileInfo_.npuArch == Ops::Base::DAV_3510) ? NUM_TWO : NUM_ONE;
     if (!IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX)) &&
         compileInfo_.aivNum != compileInfo_.aicNum * aivToAicRatio) {
-        OP_LOGE(args_.opName,
-                "TransposeQuantBatchMatMul is only supported when aivNum == aicNum * %lu (aivNum: %llu, aicNum: %llu).",
-                aivToAicRatio, compileInfo_.aivNum, compileInfo_.aicNum);
+        OP_LOGE(args_.opName, "aivNum must equal aicNum * %lu (aivNum: %llu, aicNum: %llu).", aivToAicRatio,
+                compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
     return true;
@@ -470,11 +471,31 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxL1Tiling(const QuantBatchMat
     isMxL1Tiled_ = true;
 }
 
+namespace {
+// RED-4: ge::GetSizeByDataType() returns 0 for dtypes this toolchain does not know (for example
+// Ops::NN::DT_HIFLOAT4_SCALE). A 0 here turns the byte accounting into an unsigned wrap-around, so
+// every size that takes part in the capacity math is checked and a known fallback is used.
+inline uint64_t GetDtypeSizeOrZero(ge::DataType dtype)
+{
+    const int64_t size = ge::GetSizeByDataType(dtype);
+    return size > 0 ? static_cast<uint64_t>(size) : 0UL;
+}
+
+// HIFP4 scale is stored with a 4-byte payload; the dtype id is not resolvable by the toolchain yet.
+constexpr uint64_t HIFP4_SCALE_BYTES = 4UL;
+} // namespace
+
 void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
 {
     uint64_t leftL1Size = compileInfo_.l1Size;
     if (args_.hasBias) {
-        leftL1Size -= runInfo_.baseN * ge::GetSizeByDataType(args_.biasType);
+        const uint64_t biasDtypeSize = GetDtypeSizeOrZero(args_.biasType);
+        if (biasDtypeSize == 0UL) {
+            OP_LOGE(args_.opName, "unsupported bias dtype %d, size is not resolvable.",
+                    static_cast<int32_t>(args_.biasType));
+            return;
+        }
+        leftL1Size -= runInfo_.baseN * biasDtypeSize;
     }
     const bool isHalfByteData = isMXFP4_ || isHIFP4_;
     uint64_t baseASize = isHalfByteData ? ((runInfo_.baseM * runInfo_.baseK + 1) >> 1) :
@@ -487,14 +508,32 @@ void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
     uint64_t baseScaleK = isHIFP4_ ? ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), HIF4_GROUP_SIZE) :
                                      ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), MX_GROUP_SIZE),
                                                     MXFP_MULTI_BASE_SIZE);
-    uint64_t baseScaleASize = !hasMXScale ? 0 :
-                                            baseScaleK * runInfo_.baseM *
-                                                ge::GetSizeByDataType(
-                                                    context_->GetOptionalInputDesc(SCALE_X1_IDX)->GetDataType());
-    uint64_t baseScaleBSize = !hasMXScale ? 0 :
-                                            baseScaleK * runInfo_.baseN *
-                                                ge::GetSizeByDataType(
-                                                    context_->GetOptionalInputDesc(SCALE_X2_IDX)->GetDataType());
+    // NOTE: x1_scale is an optional input and may be absent (for example in the HIFP8 path), so the scale
+    // descriptors must only be dereferenced when micro scaling is actually in use. HIFP4 always stores its
+    // scale with a 4-byte payload, whose dtype id the toolchain cannot resolve yet.
+    uint64_t scaleX1DtypeSize = 0UL;
+    uint64_t scaleX2DtypeSize = 0UL;
+    if (hasMXScale) {
+        if (isHIFP4_) {
+            scaleX1DtypeSize = HIFP4_SCALE_BYTES;
+            scaleX2DtypeSize = HIFP4_SCALE_BYTES;
+        } else {
+            const auto* x1ScaleDesc = context_->GetOptionalInputDesc(SCALE_X1_IDX);
+            const auto* x2ScaleDesc = context_->GetOptionalInputDesc(SCALE_X2_IDX);
+            if (x1ScaleDesc == nullptr || x2ScaleDesc == nullptr) {
+                OP_LOGE(args_.opName, "scale desc is null while micro scaling is enabled.");
+                return;
+            }
+            scaleX1DtypeSize = GetDtypeSizeOrZero(x1ScaleDesc->GetDataType());
+            scaleX2DtypeSize = GetDtypeSizeOrZero(x2ScaleDesc->GetDataType());
+            if (scaleX1DtypeSize == 0UL || scaleX2DtypeSize == 0UL) {
+                OP_LOGE(args_.opName, "unsupported scale dtype, size is not resolvable.");
+                return;
+            }
+        }
+    }
+    uint64_t baseScaleASize = !hasMXScale ? 0 : baseScaleK * runInfo_.baseM * scaleX1DtypeSize;
+    uint64_t baseScaleBSize = !hasMXScale ? 0 : baseScaleK * runInfo_.baseN * scaleX2DtypeSize;
     uint64_t baseL1Size = baseASize + baseBSize + baseScaleASize + baseScaleBSize;
     uint64_t depthInit = GetDepthA1B1(leftL1Size, baseL1Size, 1UL);
     uint64_t leftL1SizeByDepthInit = leftL1Size - depthInit * (baseL1Size);

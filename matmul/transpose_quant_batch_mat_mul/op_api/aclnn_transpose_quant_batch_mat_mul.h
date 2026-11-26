@@ -80,8 +80,8 @@ ACLNN_API aclnnStatus aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
 /**
  * @brief Second phase of aclnnTransposeQuantBatchMatMulWeightNz. Executes the computation.
  * @param [in] workspace: Address of the workspace allocated on the NPU device.
- * @param [in] workspaceSize: Workspace size on the NPU
- * Workspace size on the device, obtained from aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize.
+ * @param [in] workspaceSize: Workspace size on the NPU device, obtained from
+ * aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize.
  * @param [in] executor: Op executor containing the operator computation flow.
  * @param [in] stream: ACL stream.
  * @return aclnnStatus: Status code.

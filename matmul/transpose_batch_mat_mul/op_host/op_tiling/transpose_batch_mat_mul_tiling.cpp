@@ -36,8 +36,39 @@ namespace optiling {
 
 REGISTER_TILING_TEMPLATE("TransposeBatchMatMul", TransposeBatchMatMulBaseTiling, 0);
 
+static bool IsPlatformHardwareInfoValid(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return false;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+    uint64_t ubSize = 0UL;
+    uint64_t l1Size = 0UL;
+    uint64_t l0aSize = 0UL;
+    uint64_t l0bSize = 0UL;
+    uint64_t l0cSize = 0UL;
+    uint64_t l2Size = 0UL;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, l0aSize);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, l0bSize);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, l0cSize);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Size);
+    // HOST-3: platform parameters must be range-checked before use (unsigned types compare with == 0).
+    return (platform.GetCoreNumAic() != 0U) && (platform.GetCoreNumAiv() != 0U) && (ubSize != 0UL) && (l1Size != 0UL) &&
+           (l0aSize != 0UL) && (l0bSize != 0UL) && (l0cSize != 0UL) && (l2Size != 0UL);
+}
+
 static ge::graphStatus TransposeBatchMatMulTilingFunc(gert::TilingContext* context)
 {
+    OP_TILING_CHECK(
+        !IsPlatformHardwareInfoValid(context),
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "invalid platform info: core number or buffer size is zero"),
+        return ge::GRAPH_FAILED);
     OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("TransposeBatchMatMul", "context is null"),
                     return ge::GRAPH_FAILED);
     if (IsAdvancedSocVersion(context)) {
@@ -70,18 +101,12 @@ static ge::graphStatus TilingPrepareForTransposeBatchMatMul(gert::TilingParseCon
     compileInfoPtr->supportL12BtBf16 = (dataMoveL12Bt.find("bf16") != std::string::npos);
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
     compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
-    // Cache hardware parameters as a fallback for the legacy/base tiling path. The Tiling phase still
-    // refreshes and validates them from the platform before use.
-    compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
-    compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
+    // HOST-4: runtime platform parameters (core numbers and on-chip buffer sizes) must be obtained in
+    // the Tiling phase, not cached here. Both tiling paths refresh them at Tiling time:
+    // MatmulV3BaseTiling::InitCompileInfo() during construction for the base path, and the arch35
+    // tiling classes for the advanced path. Only compile-time information is kept in this structure.
     compileInfoPtr->btSize = compileInfoPtr->supportL0c2out ? 1024UL : 0UL;                      // 1024 is btSize
     compileInfoPtr->btSize = compileInfoPtr->supportL12BtBf16 ? 4096UL : compileInfoPtr->btSize; // 4096 is btSize
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr->l0ASize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0BSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0CSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Size);
 
     TilingPrepareForOpCache(context);
     OP_LOGI(context->GetNodeName(),
