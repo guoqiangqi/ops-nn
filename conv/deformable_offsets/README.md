@@ -151,20 +151,20 @@
 
 ## 约束说明
 
-- `x`、`offsets`、`y` 的数据类型仅支持DT_FLOAT16、DT_FLOAT、DT_BF16，且三者数据类型必须一致；数据格式固定为NHWC。
-- `x`、`offsets` 的shape均须为4维（N、H、W、C）。
-- 属性长度约束：`strides`、`pads`、`dilations` 的长度必须为4；`ksize` 的长度必须为2，且各元素均须大于0。
-- `strides` 的H/W分量（NHWC下第1、2个元素）必须大于0，N/C分量（第0、3个元素）必须为1；`dilations` 的N/C分量（第0、3个元素）必须为1。
-- `modulated` 仅支持true（默认值true），即 `offsets` 中每个采样点包含高度偏移、宽度偏移、掩码（mask）共3个分量。
-- `offsets` 的shape须满足（NHWC）：
-  - N维与 `x` 的N维一致；
-  - H/W维等于按功能说明中的公式，由 `x` 与 `pads`、`strides`、`ksize`、`dilations` 推导出的卷积输出高/宽；
-  - C维等于 `deformable_groups × ksize[0] × ksize[1] × 3`（3为modulated=true时每个采样点的分量数）；
-  - `deformable_groups` 属性值须与由 `offsets` 的C维推导出的分组数一致，且 `x` 的C维须能被 `deformable_groups` 整除。
-- 输出 `y` 的shape为 (N, offsets_H × ksize[0], offsets_W × ksize[1], C)，其中N、C维与 `x` 一致。
-- 不支持空tensor：Tiling阶段要求 `x` 的C维大于0，且推导出的卷积输出高/宽均大于0；不满足时校验失败，图执行报错且不产生有效输出。
-- 容量上限：`x`、`offsets`、`y` 的元素总数（shape乘积）均须在int64可表示范围内；当任一输入/输出的元素总数超过int32范围（2147483647）时，算子自动切换至64位索引的执行分支。
-- 错误码与报错行为：上述约束中，由算子显式校验的项（各张量dtype支持范围、维度数、数据格式、属性列表长度、strides/dilations分量取值、modulated取值、offsets分组关系、输出shape）不满足时，算子校验失败并返回GRAPH_FAILED，图模式执行报错（当前未定义算子专属错误码，框架层错误码为通用值）；`ksize` 各元素取值、三者dtype一致性、`offsets` C维整除性为语义要求，当前未在算子侧显式校验，超出语义范围时行为未定义。具体失败原因以算子日志为准，日志中携带CANN预定义的参数校验错误码，如数据类型非法EZ0019、shape维度数非法EZ0011/EZ0013、数据格式非法EZ0017/EZ0018、属性列表长度非法EZ0025、strides/dilations分量取值非法EZ0027、modulated取值非法EZ0026、输出shape不符EZ0009等。
+- `x`、`offsets`、`y`的数据类型仅支持DT_FLOAT16、DT_FLOAT、DT_BF16，且三者数据类型必须一致；数据格式固定为NHWC。
+- `x`、`offsets`的shape均须为4维（N、H、W、C）。
+- 属性长度约束：`strides`、`pads`、`dilations`的长度必须为4；`ksize`的长度必须为2，且各元素均须大于0。
+- `strides`的H/W分量（NHWC下第1、2个元素）必须大于0，N/C分量（第0、3个元素）必须为1；`dilations`的N/C分量（第0、3个元素）必须为1。
+- `modulated`仅支持true（默认值true），即`offsets`中每个采样点包含高度偏移、宽度偏移、掩码（mask）共3个分量。
+- `offsets`的shape须满足（NHWC）：
+  - N维与`x`的N维一致；
+  - H/W维等于按功能说明中的公式，由`x`与`pads`、`strides`、`ksize`、`dilations`推导出的卷积输出高/宽；
+  - C维等于`deformable_groups * ksize[0] * ksize[1] * 3`（3为modulated=true时每个采样点的分量数）；
+  - `deformable_groups`属性值须与由`offsets`的C维推导出的分组数一致，且`x`的C维须能被`deformable_groups`整除。
+- 输出`y`的shape为(N, outH * ksize[0], outW * ksize[1], C)，其中N、C维与`x`一致。
+- 不支持空tensor：Tiling阶段要求`x`的C维大于0，且推导出的卷积输出高/宽均大于0；不满足时校验失败，图执行报错且不产生有效输出。
+- 容量上限：`x`、`offsets`、`y`的元素总数（shape乘积）均须在int64可表示范围内；当任一输入/输出的元素总数超过int32范围（2147483647）时，算子自动切换至64位索引的执行分支。
+- 错误码与报错行为：上述约束中，由算子显式校验的项（各张量dtype支持范围、维度数、数据格式、属性列表长度、strides/dilations分量取值、modulated取值、offsets分组关系、输出shape）不满足时，算子校验失败并返回GRAPH_FAILED，图模式执行报错（当前未定义算子专属错误码，框架层错误码为通用值）；`ksize`各元素取值、三者dtype一致性、`offsets`C维整除性为语义要求，当前未在算子侧显式校验，超出语义范围时行为未定义。具体失败原因以算子日志为准，日志中携带CANN预定义的参数校验错误码，如数据类型非法EZ0019、shape维度数非法EZ0011/EZ0013、数据格式非法EZ0017/EZ0018、属性列表长度非法EZ0025、strides/dilations分量取值非法EZ0027、modulated取值非法EZ0026、输出shape不符EZ0009等。
 
 ## 调用说明
 
