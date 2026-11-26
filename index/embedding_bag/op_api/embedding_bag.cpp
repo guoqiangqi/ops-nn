@@ -42,14 +42,16 @@ static inline bool IsAiCoreSupport(const aclTensor* weight, const aclTensor* ind
     }
     return op::CheckType(weight->GetDataType(), WEIGHT_DTYPE_SUPPORT_LIST) &&
            op::CheckType(indices->GetDataType(), INT_DTYPE_SUPPORT_LIST) &&
-           (offsets == nullptr || op::CheckType(offsets->GetDataType(), INT_DTYPE_SUPPORT_LIST));
+           (offsets == nullptr ? op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510 :
+                                 op::CheckType(offsets->GetDataType(), INT_DTYPE_SUPPORT_LIST));
 }
 
 static op::Shape GetOutPutShape(const aclTensor* weight, const aclTensor* indices, const aclTensor* offsets,
                                 bool includeLastOffset)
 {
     op::Shape outputShape;
-    int64_t offsetSize = indices->GetViewShape().GetDimNum() == 2 ?
+    int64_t offsetSize = op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510 &&
+                                 indices->GetViewShape().GetDimNum() == 2 ?
                              indices->GetViewShape().GetDim(0) :
                              offsets->GetViewShape().GetDim(0) - (includeLastOffset ? 1 : 0);
     outputShape.AppendDim(offsetSize);
@@ -117,9 +119,14 @@ const std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> EmbeddingBag(
                                             executor);
     aclTensor* bagSize = nullptr;
     op::Shape bagSizeShape910, bagSizeShapeOther;
-    const bool is2D = indices->GetViewShape().GetDimNum() == 2;
+    const bool is2D = op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510 &&
+                      indices->GetViewShape().GetDimNum() == 2;
     bagSizeShape910.AppendDim(is2D ? indices->GetViewShape().GetDim(0) : offsets->GetViewShape().GetDim(0));
-    bagSizeShapeOther.AppendDim(outputShape.GetDim(0));
+    if (includeLastOffset && offsets != nullptr) {
+        bagSizeShapeOther.AppendDim(offsets->GetViewShape().GetDim(0) - 1);
+    } else {
+        bagSizeShapeOther = offsets == nullptr ? op::Shape{outputShape.GetDim(0)} : offsets->GetViewShape();
+    }
     bagSize = AllocTensorForEmbeddingBag(bagSizeShape910, indexPromoteDtype, bagSizeShapeOther, offsetsDtype, executor);
     aclTensor* maxIndices = nullptr;
     const op::Shape offsetsShape = offsets == nullptr ? op::Shape{outputShape.GetDim(0)} : offsets->GetViewShape();

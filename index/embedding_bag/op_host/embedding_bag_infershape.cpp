@@ -406,7 +406,7 @@ static ge::graphStatus InferShapeForEmbeddingBag(gert::InferShapeContext* contex
         OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "indices");
         return ge::GRAPH_FAILED;
     }
-    auto const offsets_shape = context->GetOptionalInputShape(OFFSETS_IDX);
+    auto const offsets_shape = context->GetInputShape(OFFSETS_IDX);
     if (offsets_shape == nullptr) {
         OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "offsets");
         return ge::GRAPH_FAILED;

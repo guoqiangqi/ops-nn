@@ -92,8 +92,8 @@
 
   <!-- end id8 -->
 
-- On products supporting 2D indices, offsets may be nullptr when indices has shape (numBags, bagLength). Each row is one bag; output has shape (numBags, embeddingDim), offset2bag has shape (numBags * bagLength,), and bagSize has shape (numBags,). maxIndices has shape (numBags, embeddingDim) in max mode and (0,) in sum/mean mode. If offsets is omitted, the auxiliary output dtype matches indices, which must be INT32 or INT64. includeLastOffset does not affect 2D indices. For 1D indices, offsets must be provided.
-- Empty tensor constraint: On Atlas A2/A3 series products, empty indices cause output, bagSize, and maxIndices to be filled with zeros. In other cases, if weight, indices, or the offsets used for 1D indices is empty, output, offset2bag, bagSize, and maxIndices must all be empty. Otherwise, ACLNN_ERR_PARAM_INVALID is returned.
+- On Ascend 950 series products, offsets may be nullptr when indices has shape (numBags, bagLength). Each row is one bag; output has shape (numBags, embeddingDim), offset2bag has shape (numBags * bagLength,), and bagSize has shape (numBags,). maxIndices has shape (numBags, embeddingDim) in max mode and (0,) in sum/mean mode. If offsets is omitted, the auxiliary output dtype matches indices, which must be INT32 or INT64. includeLastOffset does not affect 2D indices. For 1D indices, offsets must be provided.
+- Empty tensor constraint on Ascend 950 series products: If weight, indices, or the offsets used for 1D indices is empty, output, offset2bag, bagSize, and maxIndices must all be empty. Otherwise, ACLNN_ERR_PARAM_INVALID is returned.
 
 ## Function Prototype
 
@@ -357,7 +357,7 @@ aclnnStatus aclnnEmbeddingBag(
       <td>The data types and shapes of offset2bag, bagSize, and maxIndices do not match the deduced data types and shapes.</td>
       </tr>
       <tr>
-      <td>weight, indices, or the offsets used for 1D indices is empty, but at least one output tensor is nonempty (except for empty indices on Atlas A2/A3 series products).</td>
+      <td>On Ascend 950 series products, weight, indices, or the offsets used for 1D indices is empty, but at least one output tensor is nonempty.</td>
       </tr>
     </tbody>
     </table>

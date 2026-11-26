@@ -65,6 +65,8 @@ static const std::initializer_list<op::DataType> INT_DTYPE_LIST_ALL = {op::DataT
                                                                        op::DataType::DT_INT16, op::DataType::DT_INT8,
                                                                        op::DataType::DT_UINT8};
 
+static bool IsA5Platform() { return GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510; }
+
 static bool ReportInvalidDtype(const aclTensor* tensor, const char* paramName, const char* reason)
 {
     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, paramName, op::ToString(tensor->GetDataType()).GetString(), reason);
@@ -88,7 +90,7 @@ static inline bool CheckNotNull(const aclTensor* weight, const aclTensor* indice
         OP_LOGE_WITH_INVALID_INPUT(kOpName, "indices");
         return false;
     }
-    if (offsets == nullptr && indices->GetViewShape().GetDimNum() != MAX_SUPPORT_DIM) {
+    if (offsets == nullptr && (!IsA5Platform() || indices->GetViewShape().GetDimNum() != MAX_SUPPORT_DIM)) {
         OP_LOGE_WITH_INVALID_INPUT(kOpName, "offsets");
         return false;
     }
@@ -250,7 +252,7 @@ static op::Shape GetOutPutShape(const aclTensor* weight, const aclTensor* indice
                                 bool includeLastOffset)
 {
     op::Shape outputShape;
-    int64_t offsetSize = indices->GetViewShape().GetDimNum() == MAX_SUPPORT_DIM ?
+    int64_t offsetSize = IsA5Platform() && indices->GetViewShape().GetDimNum() == MAX_SUPPORT_DIM ?
                              indices->GetViewShape().GetDim(0) :
                              offsets->GetViewShape().GetShapeSize() - (includeLastOffset ? 1 : 0);
     outputShape.AppendDim(offsetSize);
@@ -298,7 +300,7 @@ static bool CheckShape(const aclTensor* weight, const aclTensor* indices, const 
     }
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        int64_t expectedBagSize = indices->GetViewShape().GetDimNum() == MAX_SUPPORT_DIM ?
+        int64_t expectedBagSize = IsA5Platform() && indices->GetViewShape().GetDimNum() == MAX_SUPPORT_DIM ?
                                       indices->GetViewShape().GetDim(0) :
                                       offsets->GetViewShape().GetDim(0);
         if (bagSize->GetViewShape().GetShapeSize() != expectedBagSize) {
@@ -333,14 +335,14 @@ static bool CheckShape(const aclTensor* weight, const aclTensor* indices, const 
             return false;
         }
     } else {
-        if (Ops::NN::AclnnUtil::IsRegbase()) {
+        if (IsA5Platform()) {
             const op::Shape maxIndicesShape{0};
             if (maxIndices->GetViewShape() != maxIndicesShape) {
                 OP_LOGE_FOR_INVALID_SHAPE(kOpName, "max_indices", op::ToString(maxIndices->GetViewShape()).GetString(),
                                           op::ToString(maxIndicesShape).GetString());
                 return false;
             }
-        } else {
+        } else if (!Ops::NN::AclnnUtil::IsRegbase()) {
             int64_t expectedSize = includeLastOffset ? offsets->GetViewShape().GetDim(0) - 1 :
                                                        offsets->GetViewShape().GetDim(0);
             if (maxIndices->GetViewShape().GetShapeSize() != expectedSize) {
@@ -444,9 +446,23 @@ aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(const aclTensor* weight, const acl
         return ret;
     }
 
-    if (weight->IsEmpty() || indices->IsEmpty() ||
-        (indices->GetViewShape().GetDimNum() != MAX_SUPPORT_DIM && offsets != nullptr && offsets->IsEmpty())) {
-        // Preserve A2/A3 zero initialization for empty indices.
+    if (IsA5Platform() &&
+        (weight->IsEmpty() || indices->IsEmpty() ||
+         (indices->GetViewShape().GetDimNum() != MAX_SUPPORT_DIM && offsets != nullptr && offsets->IsEmpty()))) {
+        // A5 must not return success without writing nonempty outputs.
+        if (!output->IsEmpty() || !offset2bag->IsEmpty() || !bagSize->IsEmpty() || !maxIndices->IsEmpty()) {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                kOpName, "weight, indices, offsets", "an input tensor is empty while an output tensor is nonempty",
+                "on A5, empty inputs are only supported when all output tensors are empty");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    if (!IsA5Platform() && (weight->IsEmpty() || indices->IsEmpty() || offsets->IsEmpty())) {
+        // Only A2/A3 initialize the empty bag outputs; retain the legacy path on other architectures.
         if (indices->IsEmpty() && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
             if (!FillEmptyBagOutput(output, uniqueExecutor.get()) ||
                 !FillEmptyBagOutput(bagSize, uniqueExecutor.get()) ||
@@ -456,13 +472,6 @@ aclnnStatus aclnnEmbeddingBagGetWorkspaceSize(const aclTensor* weight, const acl
             }
             *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         } else {
-            // Do not return success without writing nonempty outputs.
-            if (!output->IsEmpty() || !offset2bag->IsEmpty() || !bagSize->IsEmpty() || !maxIndices->IsEmpty()) {
-                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                    kOpName, "weight, indices, offsets", "an input tensor is empty while an output tensor is nonempty",
-                    "empty inputs require empty outputs except for empty indices on A2/A3");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
             *workspaceSize = 0;
         }
         uniqueExecutor.ReleaseTo(executor);

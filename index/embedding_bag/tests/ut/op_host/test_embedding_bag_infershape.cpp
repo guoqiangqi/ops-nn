@@ -130,3 +130,40 @@ TEST_F(EmbeddingBagProtoTest, optional_offsets_for_2d_indices)
         }
     }
 }
+
+TEST_F(EmbeddingBagProtoTest, auxiliary_dtypes_follow_optional_indices_and_offsets)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optionalInfo.soc_version = "Ascend950PR_9589";
+    fe::PlatformInfoManager::Instance().platform_info_map_[optionalInfo.soc_version] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+    auto inferDtype = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingBag")->infer_datatype;
+    for (auto indicesDtype : {ge::DT_INT32, ge::DT_INT64}) {
+        for (bool hasOffsets : {false, true}) {
+            auto weightDtype = ge::DT_FLOAT;
+            auto offsetsDtype = ge::DT_INT64;
+            auto sampleWeightDtype = ge::DT_FLOAT;
+            ge::DataType yDtype, offset2bagDtype, bagSizeDtype, maxIndicesDtype;
+            std::vector<void*> inputs = {&weightDtype, &indicesDtype};
+            if (hasOffsets) {
+                inputs.push_back(&offsetsDtype);
+            }
+            inputs.push_back(&sampleWeightDtype);
+            auto holder = gert::InferDataTypeContextFaker()
+                              .NodeIoNum(inputs.size(), 4)
+                              .IrInstanceNum({1, 1, hasOffsets ? 1 : 0, 1}, {1, 1, 1, 1})
+                              .InputDataTypes(inputs)
+                              .OutputDataTypes({&yDtype, &offset2bagDtype, &bagSizeDtype, &maxIndicesDtype})
+                              .Build();
+            auto context = holder.GetContext<gert::InferDataTypeContext>();
+            ASSERT_EQ(inferDtype(context), ge::GRAPH_SUCCESS);
+            auto expected = hasOffsets ? ge::DT_INT64 : indicesDtype;
+            EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+            EXPECT_EQ(context->GetOutputDataType(1), expected);
+            EXPECT_EQ(context->GetOutputDataType(2), expected);
+            EXPECT_EQ(context->GetOutputDataType(3), expected);
+        }
+    }
+}

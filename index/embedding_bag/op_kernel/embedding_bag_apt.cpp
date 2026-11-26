@@ -55,9 +55,11 @@
 #include "embedding_bag_fp16.h"
 #endif
 
+#if (__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
 // The optional offsets input is absent on the 2D indices path.
 #ifndef DTYPE_OFFSETS
 #define DTYPE_OFFSETS DTYPE_INDICES
+#endif
 #endif
 
 using namespace AscendC;
