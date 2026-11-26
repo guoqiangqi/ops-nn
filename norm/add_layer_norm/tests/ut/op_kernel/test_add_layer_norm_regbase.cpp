@@ -14,6 +14,7 @@
  */
 
 #include <array>
+#include <cstdlib>
 #include <vector>
 #include <iostream>
 #include <string>
@@ -36,10 +37,11 @@ protected:
 
 TEST_F(add_layer_norm_test, test_case_fp32_full_load)
 {
-    system("cp -rf "
-           "../../../../norm/add_layer_norm/tests/ut/op_kernel/add_layer_norm_data ./");
-    system("chmod -R 755 ./add_layer_norm_data/");
-    system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13)' '(13)' 'float32'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../norm/add_layer_norm/tests/ut/op_kernel/add_layer_norm_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./add_layer_norm_data/"), 0);
+    ASSERT_EQ(std::system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13)' '(13)' 'float32'"), 0);
     int N = 37;
     int D = 13;
     size_t inputByteSize = N * D * sizeof(int32_t);
@@ -121,16 +123,17 @@ TEST_F(add_layer_norm_test, test_case_fp32_full_load)
     AscendC::GmFree(x);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(std::system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'"), 0);
     free(path_);
 }
 
 TEST_F(add_layer_norm_test, test_case_fp32_welford)
 {
-    system("cp -rf "
-           "../../../../norm/add_layer_norm/tests/ut/op_kernel/add_layer_norm_data ./");
-    system("chmod -R 755 ./add_layer_norm_data/");
-    system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13000)' '(13000)' 'float32'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../norm/add_layer_norm/tests/ut/op_kernel/add_layer_norm_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./add_layer_norm_data/"), 0);
+    ASSERT_EQ(std::system("cd ./add_layer_norm_data/ && python3 gen_data.py '(37, 13000)' '(13000)' 'float32'"), 0);
     int N = 37;
     int D = 13000;
     size_t inputByteSize = N * D * sizeof(int32_t);
@@ -213,6 +216,6 @@ TEST_F(add_layer_norm_test, test_case_fp32_welford)
     AscendC::GmFree(x);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(std::system("cd ./add_layer_norm_data/ && python3 compare_data.py 'float32'"), 0);
     free(path_);
 }
