@@ -101,33 +101,28 @@ __aicore__ inline void GlobalSortAdd(LocalTensor<AccumT> sumLocal, LocalTensor<V
     }
 }
 
-template <typename T, typename AccumT>
-__aicore__ inline void GlobalSortConvert(LocalTensor<T> resultLocal, LocalTensor<AccumT> sumLocal,
-                                         uint32_t elementCount)
+template <typename T>
+__aicore__ inline void GlobalSortNarrow(LocalTensor<T> resultLocal, LocalTensor<float> sumLocal, uint32_t elementCount)
 {
 #pragma clang fp reassociate(off)
 #pragma clang fp contract(off)
-    auto* sumUbPtr = reinterpret_cast<__ubuf__ AccumT*>(sumLocal.GetPhyAddr());
+    auto* sumUbPtr = reinterpret_cast<__ubuf__ float*>(sumLocal.GetPhyAddr());
     auto* resultUbPtr = reinterpret_cast<__ubuf__ T*>(resultLocal.GetPhyAddr());
-    constexpr uint32_t vectorLanes = GLOBAL_SORT_VECTOR_BYTES / sizeof(AccumT);
+    constexpr uint32_t vectorLanes = GLOBAL_SORT_VECTOR_BYTES / sizeof(float);
     const uint16_t vectorIterationCount = (elementCount + vectorLanes - 1) / vectorLanes;
     __VEC_SCOPE__
     {
-        Reg::RegTensor<AccumT> sumReg;
+        Reg::RegTensor<float> sumReg;
         Reg::RegTensor<T> resultReg;
         Reg::MaskReg mask;
         uint32_t remainingElements = elementCount;
         for (uint16_t vectorIteration = 0; vectorIteration < vectorIterationCount; ++vectorIteration) {
-            mask = Reg::UpdateMask<AccumT>(remainingElements);
-            auto sumAddress = Reg::CreateAddrReg<AccumT>(vectorIteration, vectorLanes);
+            mask = Reg::UpdateMask<float>(remainingElements);
+            auto sumAddress = Reg::CreateAddrReg<float>(vectorIteration, vectorLanes);
             auto resultAddress = Reg::CreateAddrReg<T>(vectorIteration, vectorLanes);
             Reg::LoadAlign(sumReg, sumUbPtr, sumAddress);
-            if constexpr (std::is_same<T, AccumT>::value) {
-                Reg::StoreAlign(resultUbPtr, sumReg, resultAddress, mask);
-            } else {
-                Reg::Cast<T, AccumT, GLOBAL_SORT_FROM_FLOAT>(resultReg, sumReg, mask);
-                Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(resultUbPtr, resultReg, resultAddress, mask);
-            }
+            Reg::Cast<T, float, GLOBAL_SORT_FROM_FLOAT>(resultReg, sumReg, mask);
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(resultUbPtr, resultReg, resultAddress, mask);
         }
     }
 }
@@ -269,7 +264,6 @@ public:
 
     __aicore__ inline void MergeBoundaryRuns()
     {
-        const uint64_t edgeSlotStrideElements = tilingData_.edgeSlotPitch / sizeof(AccumT);
         // Precondition: the caller ran SyncAll(), completing local-run DMA/vector accesses.
         valueVectorReadPending_ = valueCopyOutPending_ = sumCopyOutPending_ = false;
         if (rowPartitionId_ >= rowPartitionCount_)
@@ -279,11 +273,14 @@ public:
             sortedKeysGm_.GetValue(sortedRowEnd_) != outputSliceBaseOffset ||
             (sortedRowBegin_ && sortedKeysGm_.GetValue(sortedRowBegin_ - 1) == outputSliceBaseOffset))
             return;
+        const uint64_t lastPartialSlot = FindLastPartialSlot(outputSliceBaseOffset);
+        // Each input slot is T-sized. In the merge phase its elements have accumulation width.
+        const uint32_t partialCapacity = AlignUbBytes(tilingData_.ubFactor * sizeof(T)) / sizeof(AccumT);
+        const uint32_t mergeTile = partialCapacity < tilingData_.ubFactor ? partialCapacity : tilingData_.ubFactor;
         for (int64_t sliceTileOffset = sliceBeginOffset_; sliceTileOffset < sliceEndOffset_;) {
             const int64_t remainingSliceElements = sliceEndOffset_ - sliceTileOffset;
-            const uint32_t tileElementCount = tilingData_.ubFactor < remainingSliceElements ? tilingData_.ubFactor :
-                                                                                              remainingSliceElements;
-            // MTE3 may still be reading the previous FP32 final result from the sum buffer.
+            const uint32_t tileElementCount = mergeTile < remainingSliceElements ? mergeTile : remainingSliceElements;
+            // MTE3 may still be reading the previous atomic store from the sum buffer.
             if (sumCopyOutPending_) {
                 const event_t copyOutToVectorEvent = static_cast<event_t>(
                     GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
@@ -293,55 +290,13 @@ public:
             }
             Duplicate(sumLocal_.template ReinterpretCast<uint16_t>(), uint16_t(0),
                       (tileElementCount * sizeof(AccumT) + sizeof(uint16_t) - 1) / sizeof(uint16_t));
-            for (uint32_t mergePartitionId = rowPartitionId_; mergePartitionId < rowPartitionCount_;
-                 ++mergePartitionId) {
-                // REAR means this run continues to the next partition, including a whole-partition run.
-                // A matching FRONT is the terminal partial; another REAR key is unrelated.
-                uint64_t edgeSlotIndex = 2ULL * mergePartitionId + 1;
-                if (edgeKeyMetaGm_.GetValue(edgeSlotIndex * EDGE_META_SLOT_ELEMENTS) != outputSliceBaseOffset) {
-                    --edgeSlotIndex;
-                    if (edgeKeyMetaGm_.GetValue(edgeSlotIndex * EDGE_META_SLOT_ELEMENTS) != outputSliceBaseOffset)
-                        break;
-                }
-                // Reuse the exact T-sized value buffer; FP16/BF16 need smaller FP32 partial tiles.
-                const uint32_t partialTileCapacityElements = AlignUbBytes(tilingData_.ubFactor * sizeof(T)) /
-                                                             sizeof(AccumT);
-                auto partialSumsLocal = valueScratchBuf_.Get<AccumT>();
-                for (uint32_t partialTileOffset = 0; partialTileOffset < tileElementCount;
-                     partialTileOffset += partialTileCapacityElements) {
-                    const uint32_t remainingPartialElements = tileElementCount - partialTileOffset;
-                    const uint32_t partialTileElementCount = partialTileCapacityElements < remainingPartialElements ?
-                                                                 partialTileCapacityElements :
-                                                                 remainingPartialElements;
-                    // The accumulation-typed partial view shares storage with the T-typed value scratch.
-                    if (valueVectorReadPending_) {
-                        const event_t vectorToCopyInEvent = static_cast<event_t>(
-                            GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-                        SetFlag<HardEvent::V_MTE2>(vectorToCopyInEvent);
-                        WaitFlag<HardEvent::V_MTE2>(vectorToCopyInEvent);
-                        valueVectorReadPending_ = false;
-                    }
-                    if (valueCopyOutPending_) {
-                        const event_t copyOutToCopyInEvent = static_cast<event_t>(
-                            GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
-                        SetFlag<HardEvent::MTE3_MTE2>(copyOutToCopyInEvent);
-                        WaitFlag<HardEvent::MTE3_MTE2>(copyOutToCopyInEvent);
-                        valueCopyOutPending_ = false;
-                    }
-                    CopyIn(partialSumsLocal,
-                           edgePartialSumsGm_[edgeSlotIndex * edgeSlotStrideElements + sliceTileOffset +
-                                              partialTileOffset],
-                           partialTileElementCount);
-                    const event_t copyInToVectorEvent = static_cast<event_t>(
-                        GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-                    SetFlag<HardEvent::MTE2_V>(copyInToVectorEvent);
-                    WaitFlag<HardEvent::MTE2_V>(copyInToVectorEvent);
-                    GlobalSortAdd(sumLocal_[partialTileOffset], partialSumsLocal, partialTileElementCount);
-                    valueVectorReadPending_ = true;
-                }
-                if ((edgeSlotIndex & 1) == 0)
-                    break;
+            if (valueCopyOutPending_) {
+                const event_t event = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+                SetFlag<HardEvent::MTE3_MTE2>(event);
+                WaitFlag<HardEvent::MTE3_MTE2>(event);
+                valueCopyOutPending_ = false;
             }
+            AccumulateBoundaryPartials(lastPartialSlot, sliceTileOffset, tileElementCount);
             AddSelfAndStoreTile(outputSliceBaseOffset, sliceTileOffset, tileElementCount);
             sliceTileOffset += tileElementCount;
         }
@@ -393,6 +348,66 @@ private:
         }
         return sortedKeysLocal_.GetValue(sortedRow - cachedKeyBegin_);
     }
+    // A spanning run publishes REAR in each continuing partition and FRONT in its last partition.
+    __aicore__ inline uint64_t FindLastPartialSlot(int64_t key)
+    {
+        uint64_t lastSlot = 2ULL * rowPartitionId_ + 1;
+        for (uint32_t part = rowPartitionId_ + 1; part < rowPartitionCount_; ++part) {
+            const uint64_t front = 2ULL * part;
+            if (edgeKeyMetaGm_.GetValue((front + 1) * EDGE_META_SLOT_ELEMENTS) == key) {
+                lastSlot = front + 1;
+            } else {
+                if (edgeKeyMetaGm_.GetValue(front * EDGE_META_SLOT_ELEMENTS) == key)
+                    lastSlot = front;
+                break;
+            }
+        }
+        return lastSlot;
+    }
+
+    __aicore__ inline void AccumulateBoundaryPartials(uint64_t lastSlot, int64_t column, uint32_t count)
+    {
+        auto firstBuffer = valueScratchBuf_.Get<AccumT>();
+        auto secondBuffer = valuePrefetchBuf_.Get<AccumT>();
+        const uint64_t slotStride = tilingData_.edgeSlotPitch / sizeof(AccumT);
+        const uint32_t partialCount = lastSlot / 2 - rowPartitionId_ + 1;
+        const uint64_t firstSlot = 2ULL * rowPartitionId_ + 1;
+        CopyIn(firstBuffer, edgePartialSumsGm_[firstSlot * slotStride + column], count);
+        SetFlag<HardEvent::MTE2_V>(valueReadyEvents_[0]);
+        for (uint32_t partial = 0; partial < partialCount; ++partial) {
+            const uint32_t slot = partial % VALUE_BUFFER_DEPTH;
+            WaitFlag<HardEvent::MTE2_V>(valueReadyEvents_[slot]);
+            if (partial + 1 < partialCount) {
+                const uint32_t nextSlot = (slot + 1) % VALUE_BUFFER_DEPTH;
+                if (partial != 0)
+                    WaitFlag<HardEvent::V_MTE2>(valueReadEvents_[nextSlot]);
+                const uint64_t edgeSlot = partial + 2 == partialCount ? lastSlot : firstSlot + 2ULL * (partial + 1);
+                auto nextBuffer = nextSlot == 0 ? firstBuffer : secondBuffer;
+                CopyIn(nextBuffer, edgePartialSumsGm_[edgeSlot * slotStride + column], count);
+                SetFlag<HardEvent::MTE2_V>(valueReadyEvents_[nextSlot]);
+            }
+            GlobalSortAdd(sumLocal_, slot == 0 ? firstBuffer : secondBuffer, count);
+            SetFlag<HardEvent::V_MTE2>(valueReadEvents_[slot]);
+        }
+        // Release the final reader of each used slot before either buffer is repurposed.
+        for (uint32_t slot = 0; slot < VALUE_BUFFER_DEPTH && slot < partialCount; ++slot)
+            WaitFlag<HardEvent::V_MTE2>(valueReadEvents_[slot]);
+    }
+
+    __aicore__ inline void CacheOriginalUpdateRows(int64_t sortedRow)
+    {
+        if (sortedRow >= cachedPermBegin_ && sortedRow < cachedPermEnd_)
+            return;
+        const int64_t remaining = sortedRowEnd_ - sortedRow;
+        const uint32_t count = tilingData_.indicesFactor < remaining ? tilingData_.indicesFactor : remaining;
+        CopyIn(originalUpdateRowsLocal_, originalUpdateRowsGm_[sortedRow], count);
+        const event_t event = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(event);
+        WaitFlag<HardEvent::MTE2_S>(event);
+        cachedPermBegin_ = sortedRow;
+        cachedPermEnd_ = sortedRow + count;
+    }
+
     __aicore__ inline void PublishEdgeKey(uint64_t edgeSlotIndex, int64_t outputSliceBaseOffset)
     {
         edgeKeyMetaGm_.SetValue(edgeSlotIndex * EDGE_META_SLOT_ELEMENTS, outputSliceBaseOffset);
@@ -401,16 +416,16 @@ private:
             edgeKeyMetaGm_[edgeSlotIndex * EDGE_META_SLOT_ELEMENTS]);
     }
     // SIMD admission guarantees contiguous, matching self/value slices: column offset is direct.
-    // Add old self once, after update reduction: FP32 uses the final writer's atomic store.
+    // Only a complete local run or the owner of a merged run writes the final sum.
     __aicore__ inline void AddSelfAndStoreTile(int64_t outputSliceBaseOffset, int64_t sliceTileOffset,
                                                uint32_t tileElementCount)
     {
-        if constexpr (ACCUMULATE && std::is_same<T, float>::value) {
-            // Both complete local runs and merged boundary runs arrive with the full FP32 update sum.
+        if constexpr (ACCUMULATE && (std::is_same<T, float>::value || std::is_same<T, int32_t>::value ||
+                                     std::is_same<T, int8_t>::value)) {
             const event_t vectorToCopyOutEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(vectorToCopyOutEvent);
             WaitFlag<HardEvent::V_MTE3>(vectorToCopyOutEvent);
-            SetAtomicAdd<float>();
+            SetAtomicAdd<T>();
             CopyOut(outputGm_[outputSliceBaseOffset + sliceTileOffset], sumLocal_, tileElementCount);
             SetAtomicNone(); // Subsequent boundary-partial stores must use ordinary writes.
             // Existing MTE3_V waits protect sum reuse; WaitForPendingStores protects kernel exit.
@@ -435,8 +450,13 @@ private:
         const event_t copyInToVectorEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(copyInToVectorEvent);
         WaitFlag<HardEvent::MTE2_V>(copyInToVectorEvent);
-        GlobalSortAdd(sumLocal_, valueScratchLocal_, tileElementCount); // Add old self exactly once.
-        GlobalSortConvert(valueScratchLocal_, sumLocal_, tileElementCount);
+        if constexpr (std::is_same<T, AccumT>::value) {
+            // The old-self slot is also the outgoing tile. GlobalSortAdd uses OR for bool.
+            GlobalSortAdd(valueScratchLocal_, sumLocal_, tileElementCount);
+        } else {
+            GlobalSortAdd(sumLocal_, valueScratchLocal_, tileElementCount);
+            GlobalSortNarrow(valueScratchLocal_, sumLocal_, tileElementCount);
+        }
         valueVectorReadPending_ = false;
         const event_t vectorToCopyOutEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(vectorToCopyOutEvent);
@@ -448,7 +468,7 @@ private:
                                              int64_t sliceTileOffset, uint32_t tileElementCount,
                                              bool continuesFromPreviousPartition, bool continuesToNextPartition)
     {
-        // MTE3 may still be reading the previous boundary partial from the sum buffer.
+        // A previous partial or final atomic store may still be reading the sum buffer.
         if (sumCopyOutPending_) {
             const event_t copyOutToVectorEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
             SetFlag<HardEvent::MTE3_V>(copyOutToVectorEvent);
@@ -472,15 +492,11 @@ private:
             valueCopyOutPending_ = false;
         }
         for (int64_t permTileBegin = runBegin; permTileBegin < runEnd;) {
-            const int64_t remainingRunRows = runEnd - permTileBegin;
-            const uint32_t permTileCount = tilingData_.indicesFactor < remainingRunRows ? tilingData_.indicesFactor :
-                                                                                          remainingRunRows;
-            CopyIn(originalUpdateRowsLocal_, originalUpdateRowsGm_[permTileBegin], permTileCount);
-            const event_t copyInToScalarEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-            SetFlag<HardEvent::MTE2_S>(copyInToScalarEvent);
-            WaitFlag<HardEvent::MTE2_S>(copyInToScalarEvent);
+            CacheOriginalUpdateRows(permTileBegin);
+            const uint32_t permOffset = permTileBegin - cachedPermBegin_;
+            const uint32_t permTileCount = (cachedPermEnd_ < runEnd ? cachedPermEnd_ : runEnd) - permTileBegin;
             bool slotReadPending[VALUE_BUFFER_DEPTH] = {false, false};
-            const int64_t firstUpdateRow = originalUpdateRowsLocal_.GetValue(0);
+            const int64_t firstUpdateRow = originalUpdateRowsLocal_.GetValue(permOffset);
             CopyIn(valueScratchLocal_, valuesGm_[firstUpdateRow * tilingData_.indexedValueStride + sliceTileOffset],
                    tileElementCount);
             SetFlag<HardEvent::MTE2_V>(valueReadyEvents_[0]);
@@ -494,7 +510,7 @@ private:
                         WaitFlag<HardEvent::V_MTE2>(valueReadEvents_[nextSlot]);
                         slotReadPending[nextSlot] = false;
                     }
-                    const int64_t nextUpdateRow = originalUpdateRowsLocal_.GetValue(permTileIndex + 1);
+                    const int64_t nextUpdateRow = originalUpdateRowsLocal_.GetValue(permOffset + permTileIndex + 1);
                     auto nextValuesLocal = nextSlot == 0 ? valueScratchLocal_ : valuePrefetchLocal_;
                     CopyIn(nextValuesLocal, valuesGm_[nextUpdateRow * tilingData_.indexedValueStride + sliceTileOffset],
                            tileElementCount);
@@ -529,7 +545,7 @@ private:
     const int64_t updateCount_;        // tilingData.m: number of update tuples, not output rows.
     const uint32_t rowPartitionCount_; // tilingData.rows: Phase 3 partitions, not launch BlockDim.
     // valueScratchBuf_ holds a T-typed update, old self or final result; merge reuses it as AccumT.
-    // sumBuf_ holds AccumT updates/partials; old self is added only at final writeback.
+    // sumBuf_ holds AccumT updates/partials and supplies final atomic stores.
     // Accumulate uses two value slots and one persistent AccumT sum; replace only uses valueScratchBuf_.
     TBuf<QuePosition::VECCALC> sortedKeyBuf_, originalUpdateRowBuf_, valueScratchBuf_, valuePrefetchBuf_, sumBuf_;
     LocalTensor<KeyT> sortedKeysLocal_;
@@ -546,6 +562,7 @@ private:
     int64_t sortedRowBegin_, sortedRowEnd_, sliceBeginOffset_, sliceEndOffset_;
     event_t valueReadyEvents_[VALUE_BUFFER_DEPTH], valueReadEvents_[VALUE_BUFFER_DEPTH];
     int64_t cachedKeyBegin_ = KEY_CACHE_UNSET, cachedKeyEnd_ = KEY_CACHE_UNSET;
+    int64_t cachedPermBegin_ = KEY_CACHE_UNSET, cachedPermEnd_ = KEY_CACHE_UNSET;
     bool valueVectorReadPending_ = false, valueCopyOutPending_ = false, sumCopyOutPending_ = false;
 };
 
