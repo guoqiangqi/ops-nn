@@ -20,6 +20,7 @@
 #include "matmul/common/op_host/matmul_error_report.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "op_tiling/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.h"
 #include "tiling/platform/platform_ascendc.h"
 
 namespace optiling {
@@ -623,17 +624,13 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// Ascend 950 (DAV_3510) arch35 tiling entry, resolved at runtime via a weak symbol:
-// the arch35 translation unit is only built for ascend950, so on 910b/910_93
-// the weak reference resolves to null and the ascend910b/ascend910_93 path is untouched.
-ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext *context)
-    __attribute__((weak));
-
+// Runtime soc dispatch for the isolated arch35 tiling (mat_mul_v3 entry style):
+// the arch35 implementation lives under op_tiling/arch35/ and is always compiled
+// into the tiling library; the platform arch check routes ascend950 (DAV_3510)
+// to it and leaves the ascend910b/ascend910_93 path untouched.
 static ge::graphStatus FusedLinearCrossEntropyLossGradTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Entering FusedLinearCrossEntropyLossGradTilingFunc.");
-    // Runtime soc dispatch: check the weak symbol first, then the platform arch
-    const bool arch35EntryResolved = FusedLinearCrossEntropyLossGradTilingArch35 != nullptr;
     // GetPlatformInfo can return nullptr (empty compute_node_info/anchor); null-check
     // before dereferencing for the arch value
     if (context->GetPlatformInfo() == nullptr) {
@@ -641,9 +638,7 @@ static ge::graphStatus FusedLinearCrossEntropyLossGradTilingFunc(gert::TilingCon
         return ge::GRAPH_FAILED;
     }
     const auto curNpuArch = platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetCurNpuArch();
-    OP_LOGI(context->GetNodeName(), "[flceg-a5-dispatch] weakResolved=%d, npuArch=%u.",
-        static_cast<int32_t>(arch35EntryResolved), static_cast<uint32_t>(curNpuArch));
-    if (arch35EntryResolved && curNpuArch == NpuArch::DAV_3510) {
+    if (curNpuArch == NpuArch::DAV_3510) {
         OP_LOGD(context->GetNodeName(), "Entering FusedLinearCrossEntropyLossGradTilingArch35.");
         return FusedLinearCrossEntropyLossGradTilingArch35(context);
     }

@@ -15,7 +15,7 @@
 #include "aclnn_fused_linear_cross_entropy_loss_grad.h"
 #include "fused_linear_cross_entropy_loss_grad.h"
 #include "aclnn_kernels/contiguous.h"
-#include "level0/fill.h"
+#include "level0/zero_op.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
@@ -217,7 +217,6 @@ inline static bool CheckShapeValid(FusedLinearCrossEntropyLossGradInputs& inputs
 
 inline static bool CheckPlatformSupported()
 {
-    // Ascend 950: add to the platform allowlist (semantics unchanged)
     const auto& platformInfo = GetCurrentPlatformInfo();
     auto socVersion = platformInfo.GetSocVersion();
     if (socVersion == SocVersion::ASCEND910B or socVersion == SocVersion::ASCEND910_93 or
@@ -297,42 +296,18 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
     auto ret = CheckParam(inputs, outputs);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // Empty-input contract: an empty input (BT=0) or empty weight (V=0) still leaves
-    // the other output non-empty, and its mathematical result is all zeros (sum over
-    // zero rows / zero-K contraction), so fill non-empty outputs with zeros here.
+    // 空tensor处理：仅对非空输出置零，兼容非连续输出视图。
     if (input->IsEmpty() || weight->IsEmpty()) {
-        if (weightGradOut->Size() != 0) {
-            auto valueScalar = uniqueExecutor->AllocScalar(0);
-            CHECK_RET(valueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto valueTensor = uniqueExecutor->ConvertToTensor(valueScalar, weightGradOut->GetDataType());
-            CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto fillShape = op::ToShapeVector(weightGradOut->GetViewShape());
-            aclIntArray *shapeArray = uniqueExecutor->AllocIntArray(fillShape.data(), fillShape.size());
-            CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            const aclTensor *fillDims = uniqueExecutor->ConvertToTensor(fillShape.data(), fillShape.size(),
-                op::DataType::DT_INT64);
-            CHECK_RET(fillDims != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto weightGradZeros = l0op::Fill(fillDims, valueTensor, shapeArray, uniqueExecutor.get());
-            CHECK_RET(weightGradZeros != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto viewCopyResult = l0op::ViewCopy(weightGradZeros, weightGradOut, uniqueExecutor.get());
-            CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
-        // Empty weight (V=0): inputGradOut [BT,H] is all zeros (K=V=0 contraction)
-        if (weight->IsEmpty() && inputGradOut->Size() != 0) {
-            auto igValueScalar = uniqueExecutor->AllocScalar(0);
-            CHECK_RET(igValueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto igValueTensor = uniqueExecutor->ConvertToTensor(igValueScalar, inputGradOut->GetDataType());
-            CHECK_RET(igValueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto igFillShape = op::ToShapeVector(inputGradOut->GetViewShape());
-            aclIntArray *igShapeArray = uniqueExecutor->AllocIntArray(igFillShape.data(), igFillShape.size());
-            CHECK_RET(igShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            const aclTensor *igFillDims = uniqueExecutor->ConvertToTensor(igFillShape.data(), igFillShape.size(),
-                op::DataType::DT_INT64);
-            CHECK_RET(igFillDims != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto inputGradZeros = l0op::Fill(igFillDims, igValueTensor, igShapeArray, uniqueExecutor.get());
-            CHECK_RET(inputGradZeros != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto igViewCopyResult = l0op::ViewCopy(inputGradZeros, inputGradOut, uniqueExecutor.get());
-            CHECK_RET(igViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        for (auto out : {inputGradOut, weightGradOut}) {
+            if (out->IsEmpty()) {
+                continue;
+            }
+            auto output = uniqueExecutor->AllocTensor(out->GetViewShape(), out->GetDataType());
+            OP_CHECK_NULL(output, return ACLNN_ERR_PARAM_NULLPTR);
+            auto zeroOut = l0op::ZerosLike(output, uniqueExecutor.get());
+            CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto viewCopyOut = l0op::ViewCopy(zeroOut, out, uniqueExecutor.get());
+            CHECK_RET(viewCopyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
