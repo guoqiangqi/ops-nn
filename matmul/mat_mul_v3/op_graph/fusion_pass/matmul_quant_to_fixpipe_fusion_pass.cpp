@@ -1043,6 +1043,51 @@ Status CreateBiasConst(const GraphPtr& graph, const FusionMatch& match, GNode& c
     return GRAPH_SUCCESS;
 }
 
+// Structural diagnostic for the _add family. A rejected _add admission logs its reason
+// ([MTQ_REJECT] from IsValidBiasAdd / PrepareFusionMatch), but a _add pattern that never
+// matched structurally is silent: the engine does not call MeetRequirements for it, so
+// the no-Add variant fuses MatMul+Dequant and the visible symptom (Add left outside) is
+// indistinguishable from a rejection. When a no-Add two-node Dequant match runs while an
+// Add actually follows the Dequant, print the observable structural causes: the Add input
+// port the Dequant feeds (the pattern requires port 0 - port 1 means a swapped Add), the
+// bias-side producer type, and the Dequant consumer count (>1 blocks the _add match).
+void LogAddFollowsDequantHint(const FusionMatch& match)
+{
+    if (match.isThreeNodePattern || match.hasAdd ||
+        !IsNodeType(match.dequantOrRequant, "AscendDequant")) {
+        return;
+    }
+    const auto users = match.dequantOrRequant.GetOutDataNodesAndPortIndexs(0);
+    for (const auto& user : users) {
+        if (!user.first || !IsNodeType(*user.first, "Add")) {
+            continue;
+        }
+        const GNode& add = *user.first;
+        const int64_t addPort = user.second;
+        const int64_t biasPort = addPort == 0 ? 1 : 0;
+        std::string biasProducer = "<unconnected>";
+        const auto biasSource = GetInputSource(add, biasPort);
+        if (biasSource.first) {
+            AscendString producerName;
+            biasProducer = NodeTypeOf(*biasSource.first);
+            if (biasSource.first->GetName(producerName) == GRAPH_SUCCESS &&
+                producerName.GetString() != nullptr) {
+                biasProducer += "(";
+                biasProducer += producerName.GetString();
+                biasProducer += ")";
+            }
+        }
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_ADD_MISS] node[%s] the no-Add variant is taking over although Add node[%s] follows the "
+                  "Dequant: the _add pattern did not produce a match (no [MTQ_REJECT] above means it never matched "
+                  "structurally). Facts: dequant feeds Add input port=%ld (pattern requires 0; 1 = swapped Add "
+                  "inputs), bias-side port=%ld producer=%s (Const/Constant or const Data required, one Cast "
+                  "allowed), dequant consumer count=%zu (a shared Dequant blocks the _add match).",
+                  GetNodeName(match.matmul).c_str(), GetNodeName(add).c_str(), addPort, biasPort,
+                  biasProducer.c_str(), users.size());
+    }
+}
+
 } // namespace
 
 // Only direct Const cleanup needs graph-run state; matching and all edge
@@ -1260,6 +1305,18 @@ bool MatmulQuantToFixpipeFusionPass::MeetRequirements(const std::unique_ptr<ge::
         OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] pattern match decode failed (missing captured tensors or pass state).");
         return false;
     }
+    if (match->hasAdd) {
+        // Engine-level proof: the _add pattern produced a match and MeetRequirements is
+        // running for it. If this line never appears while an Add follows a Dequant,
+        // the engine itself found no _add match (see LogAddFollowsDequantHint).
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_ADD_CANDIDATE] node[%s] _add pattern produced a match (three=%d); evaluating admission.",
+                  GetNodeName(match->matmul).c_str(), static_cast<int32_t>(match->isThreeNodePattern));
+    }
+    // Runs for every no-Add two-node Dequant match: if an Add actually follows the
+    // Dequant, the _add family missed it (structurally, or it was rejected earlier - the
+    // preceding [MTQ_REJECT] lines say which). See LogAddFollowsDequantHint.
+    LogAddFollowsDequantHint(*match);
     const auto users = match->matmul.GetOutDataNodesAndPortIndexs(0);
     if (users.size() != 1) {
         OPS_LOG_I(PASS_NAME,
@@ -1279,11 +1336,19 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
 {
     auto match = ReadPatternMatch(result);
     if (!match || !state_ || !PrepareFusionMatch(state_->graph, *match)) {
+        if (match) {
+            OPS_LOG_I(PASS_NAME,
+                      "[MTQ_REPLACE_FAIL] node[%s] match decode/pass-state/preparation failed in Replacement.",
+                      GetNodeName(match->matmul).c_str());
+        }
         return nullptr;
     }
     auto boundary = result->ToSubgraphBoundary();
     std::vector<ge::fusion::SubgraphInput> inputs;
     if (!boundary || boundary->GetAllInputs(inputs) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REPLACE_FAIL] node[%s] subgraph boundary unavailable (boundary=%d).",
+                  GetNodeName(match->matmul).c_str(), boundary != nullptr);
         return nullptr;
     }
     ge::es::EsGraphBuilder builder("fixpipe_replacement");
@@ -1291,25 +1356,39 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
     auto graph = std::shared_ptr<Graph>(builder.GetCGraphBuilder()->GetGraph(), [](Graph*) {});
     auto target = CreateFusedMatmul(graph, *match);
     if (SetFusedMatmulAttributes(*match, target) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REPLACE_FAIL] node[%s] SetFusedMatmulAttributes failed.",
+                  GetNodeName(match->matmul).c_str());
         return nullptr;
     }
     FusionInputs sourceInputs;
     if (!ReadFusionInputs(*match, sourceInputs)) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REPLACE_FAIL] node[%s] ReadFusionInputs failed inside Replacement.",
+                  GetNodeName(match->matmul).c_str());
         return nullptr;
     }
     // Boundary order follows Patterns: A, B, optional MatMul bias, scale, optional Add bias.
     const bool matmulBias = sourceInputs.bias.first != nullptr;
     const size_t expected = 3U + (matmulBias ? 1U : 0U) + (match->hasAdd ? 1U : 0U);
     if (inputs.size() != expected) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REPLACE_FAIL] node[%s] boundary input count=%zu != expected=%zu (matmulBias=%d hasAdd=%d); "
+                  "the engine's boundary diverges from the declared pattern inputs.",
+                  GetNodeName(match->matmul).c_str(), inputs.size(), expected, static_cast<int32_t>(matmulBias),
+                  static_cast<int32_t>(match->hasAdd));
         return nullptr;
     }
     // The Add bias and the MatMul's own bias port are mutually exclusive carriers.
     if (match->hasAdd && matmulBias) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REPLACE_FAIL] node[%s] Add bias and the MatMul's own bias port are mutually exclusive.",
+                  GetNodeName(match->matmul).c_str());
         return nullptr;
     }
     const bool useV4 = match->isPergroup && match->isThreeNodePattern;
     int32_t biasPort = -1;
     if ((matmulBias || match->hasAdd) && target.GetInputIndexByName("bias", biasPort) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REPLACE_FAIL] node[%s] target has no registered bias IR input.",
+                  GetNodeName(match->matmul).c_str());
         return nullptr;
     }
     const size_t scaleIndex = 2U + (matmulBias ? 1U : 0U);
@@ -1325,6 +1404,9 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
                 // Pergroup deq_scale passes through untouched at x2_scale (port 4): the
                 // FixPipe consumes it per group; requant is NOT re-encoded into it.
                 if (ConnectInput(graph, *input.GetProducer(), 0, target, 4, match->scaleDesc) != GRAPH_SUCCESS) {
+                    OPS_LOG_I(PASS_NAME,
+                              "[MTQ_REPLACE_FAIL] node[%s] pergroup scale connect to x2_scale (port 4) failed.",
+                              GetNodeName(match->matmul).c_str());
                     return nullptr;
                 }
                 continue;
@@ -1335,6 +1417,9 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
             }
             if (ConnectInput(graph, *input.GetProducer(), 0, target, FUSED_SCALE_PORT, match->scaleDesc) !=
                 GRAPH_SUCCESS) {
+                OPS_LOG_I(PASS_NAME,
+                          "[MTQ_REPLACE_FAIL] node[%s] two-node scale connect (port %ld) failed.",
+                          GetNodeName(match->matmul).c_str(), static_cast<int64_t>(FUSED_SCALE_PORT));
                 return nullptr;
             }
             continue;
@@ -1344,6 +1429,9 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
             (matmulBias && index == static_cast<size_t>(BIAS_INPUT)) ? biasPort : static_cast<int64_t>(index);
         const TensorDesc& desc = index == 0 ? match->x1Desc : index == 1 ? match->x2Desc : match->biasDesc;
         if (ConnectInput(graph, *input.GetProducer(), 0, target, targetPort, desc) != GRAPH_SUCCESS) {
+            OPS_LOG_I(PASS_NAME,
+                      "[MTQ_REPLACE_FAIL] node[%s] boundary input[%zu] connect to target port %ld failed.",
+                      GetNodeName(match->matmul).c_str(), index, targetPort);
             return nullptr;
         }
     }
@@ -1354,6 +1442,11 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
         if (CreateBiasConst(graph, *match, bias) != GRAPH_SUCCESS ||
             bias.GetOutputDesc(0, biasDesc) != GRAPH_SUCCESS ||
             ConnectInput(graph, bias, 0, target, biasPort, biasDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_I(PASS_NAME,
+                      "[MTQ_REPLACE_FAIL] node[%s] Add-bias Const re-materialization (dtype=%d, elements=%zu) or "
+                      "connect to bias port %d failed.",
+                      GetNodeName(match->matmul).c_str(), static_cast<int32_t>(match->addBiasDtype),
+                      match->addBiasBits.size() / (match->addBiasDtype == DT_FLOAT16 ? 2U : 4U), biasPort);
             return nullptr;
         }
         constNodes.push_back(bias);
@@ -1362,6 +1455,8 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
         GNode scale;
         if (CreateEncodedScale(graph, *match, scale) != GRAPH_SUCCESS ||
             ConnectInput(graph, scale, 0, target, FUSED_SCALE_PORT, match->scaleDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_I(PASS_NAME, "[MTQ_REPLACE_FAIL] node[%s] encoded scale Const creation or connect failed.",
+                      GetNodeName(match->matmul).c_str());
             return nullptr;
         }
         constNodes.push_back(scale);
@@ -1369,11 +1464,15 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
     if (useV4) {
         GNode yScale;
         if (CreateRequantScaleConst(graph, *match, yScale) != GRAPH_SUCCESS) {
+            OPS_LOG_I(PASS_NAME, "[MTQ_REPLACE_FAIL] node[%s] y_scale Const creation failed.",
+                      GetNodeName(match->matmul).c_str());
             return nullptr;
         }
         TensorDesc yScaleDesc;
         if (yScale.GetOutputDesc(0, yScaleDesc) != GRAPH_SUCCESS ||
             ConnectInput(graph, yScale, 0, target, 5, yScaleDesc) != GRAPH_SUCCESS) {
+            OPS_LOG_I(PASS_NAME, "[MTQ_REPLACE_FAIL] node[%s] y_scale connect (port 5) failed.",
+                      GetNodeName(match->matmul).c_str());
             return nullptr;
         }
         constNodes.push_back(yScale);
@@ -1387,13 +1486,18 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
     }
     if (!match->outputNode.GetOutDataNodesAndPortIndexs(0).empty() &&
         CopyDumpOutputMapping(match->outputNode, target) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REPLACE_FAIL] node[%s] dump output mapping copy failed.",
+                  GetNodeName(match->matmul).c_str());
         return nullptr;
     }
     auto output = ge::es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(target, 0));
     auto replacement = builder.BuildAndReset({output});
-    if (replacement) {
-        state_->TrackConstInputs(*match);
+    if (!replacement) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REPLACE_FAIL] node[%s] replacement graph build returned null.",
+                  GetNodeName(match->matmul).c_str());
+        return nullptr;
     }
+    state_->TrackConstInputs(*match);
     return replacement;
 }
 
