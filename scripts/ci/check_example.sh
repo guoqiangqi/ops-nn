@@ -10,7 +10,7 @@
 
 # 查找符合条件的二级目录：
 #    1. 二级目录下存在examples文件夹
-#    2. examples文件夹中存在前缀为test_aclnn_的文件
+#    2. examples文件夹中存在前缀为test_aclnn_或test_geir_的文件
 #    3. 构建出valid_dirs清单
 
 current_dir=$(pwd)
@@ -18,6 +18,8 @@ variables_cmake="cmake/variables.cmake"
 op_category_list=$(grep -oP 'set\(OP_CATEGORY_LIST\s*\K".*"' $current_dir/$variables_cmake | sed 's/"//g')
 IFS=' ' read -r -a op_categories <<< "$op_category_list"
 valid_dirs=()
+eager_dirs=()
+graph_dirs=()
 pr_file=$(realpath "${1:-pr_filelist.txt}")
 
 for category in "${op_categories[@]}"
@@ -29,10 +31,19 @@ do
             examples_dir="$second_level""examples"
             # 检查 examples 目录是否存在
             if [ -d "$examples_dir" ]; then
-                # 检查 examples 目录中是否有以 test_aclnn_ 开头的文件
-                if ls "$examples_dir"/test_aclnn_* 1> /dev/null 2> /dev/null; then
-                    dir_name=$(basename "$second_level")
-                    valid_dirs+=("$dir_name")
+                dir_name=$(basename "$second_level")
+                # 记录 examples 中存在的接口类型，graph 示例使用 test_geir_ 前缀。
+                if compgen -G "$examples_dir/test_aclnn_*" > /dev/null; then
+                    if [[ ! " ${valid_dirs[*]} " == *" $dir_name "* ]]; then
+                        valid_dirs+=("$dir_name")
+                    fi
+                    eager_dirs+=("$dir_name")
+                fi
+                if compgen -G "$examples_dir/test_geir_*" > /dev/null; then
+                    if [[ ! " ${valid_dirs[*]} " == *" $dir_name "* ]]; then
+                        valid_dirs+=("$dir_name")
+                    fi
+                    graph_dirs+=("$dir_name")
                 fi
             fi
         done
@@ -84,7 +95,7 @@ do
         quant_ops_910b=("dynamic_quant")
         matmul_ops_910b=("addmv" "batch_mat_mul_v3" "fused_linear_cross_entropy_loss_grad" "fused_linear_online_max_sum" "fused_quant_mat_mul" "gemm" "mat_mul_v3" "mv" "quant_batch_matmul_v3" "weight_quant_batch_matmul_v2" "flat_quant")
         conv_ops_910b=("conv2d_v2" "conv3d_v2")
-        operator_list_910b=("${foreach_ops_910b[@]}" "${index_ops_910b[@]}" "${vfusion_ops_910b[@]}" "${rnn_ops_910b[@]}" "${pooling_ops_910b[@]}" "${activation_ops_910b[@]}" "${loss_ops_910b[@]}" "${optim_ops_910b[@]}" "${norm_ops_910b[@]}" "${quant_ops_910b[@]}" "${matmul_ops_910b[@]}" "${conv_ops_910b[@]}")
+        operator_list_910b=("${foreach_ops_910b[@]}" "${control_ops_910b[@]}" "${index_ops_910b[@]}" "${vfusion_ops_910b[@]}" "${rnn_ops_910b[@]}" "${pooling_ops_910b[@]}" "${activation_ops_910b[@]}" "${loss_ops_910b[@]}" "${optim_ops_910b[@]}" "${norm_ops_910b[@]}" "${quant_ops_910b[@]}" "${matmul_ops_910b[@]}" "${conv_ops_910b[@]}")
 
         foreach_ops_950=("foreach_abs" "foreach_add_list")
         control_ops_950=("assert")
@@ -121,6 +132,10 @@ done
 #自定义算子包验证run_example
 for name in "${ops_name[@]}"
 do
+    if [[ ! " ${eager_dirs[*]} " == *" $name "* && ! " ${graph_dirs[*]} " == *" $name "* ]]; then
+        echo "${name} has no supported examples"
+        exit 1
+    fi
     # 卸载已安装的其他vendor包:运行时会加载vendors下全部vendor目录,
     # 多个vendor包含同名算子时会发生重复注册,导致示例进程double free崩溃
     for uninstall_sh in ${ASCEND_HOME_PATH:-/usr/local/Ascend/cann}/opp/vendors/*/scripts/uninstall.sh; do
@@ -133,12 +148,23 @@ do
     echo "--------------------------------"
     echo "${name}"
     ./single/cann-ops-nn-${name}_linux*.run --force
-    echo "[EXECUTE_COMMAND] bash build.sh --run_example $name eager cust --vendor_name=$name"
-    bash build.sh --run_example $name eager cust --vendor_name=$name
-    status=$?
-    if [ $status -ne 0 ]; then
-        echo "${name} example fail"
-        exit 1
+    if [[ " ${eager_dirs[*]} " == *" $name "* ]]; then
+        echo "[EXECUTE_COMMAND] bash build.sh --run_example $name eager cust --vendor_name=$name"
+        bash build.sh --run_example "$name" eager cust --vendor_name="$name"
+        status=$?
+        if [ $status -ne 0 ]; then
+            echo "${name} eager example fail"
+            exit 1
+        fi
+    fi
+    if [[ " ${graph_dirs[*]} " == *" $name "* ]]; then
+        echo "[EXECUTE_COMMAND] bash build.sh --run_example $name graph"
+        bash build.sh --run_example "$name" graph
+        status=$?
+        if [ $status -ne 0 ]; then
+            echo "${name} graph example fail"
+            exit 1
+        fi
     fi
 done
 
