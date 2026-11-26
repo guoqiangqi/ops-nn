@@ -97,17 +97,14 @@ TEST_P(SituGluGradTilingTest, ValidatesInputsAndWritesTilingData)
 
 INSTANTIATE_TEST_SUITE_P(
     InputValidation, SituGluGradTilingTest,
-    testing::Values(TilingCase{"Valid", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend910B", "2201"},
-                    TilingCase{"DimOutOfRange", 4, 8, 4, 2, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B",
-                               "2201"},
-                    TilingCase{"OddSplit", 4, 7, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B", "2201"},
-                    TilingCase{"UnsupportedInputDtype", 4, 8, 4, -1, ge::DT_INT32, ge::DT_INT32, false, "Ascend910B",
-                               "2201"},
-                    TilingCase{"GradSplitMismatch", 4, 8, 3, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B",
-                               "2201"},
-                    TilingCase{"GradDtypeMismatch", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT, false, "Ascend910B",
-                               "2201"},
-                    TilingCase{"Valid960PR", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend960PR", "9202"},
-                    TilingCase{"Valid960PRBf16", 4, 8, 4, -1, ge::DT_BF16, ge::DT_BF16, true, "Ascend960PR", "9202"}),
+    testing::Values(
+        TilingCase{"Valid", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend910B", "2201"},
+        TilingCase{"DimOutOfRange", 4, 8, 4, 2, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B", "2201"},
+        TilingCase{"OddSplit", 4, 7, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B", "2201"},
+        TilingCase{"UnsupportedInputDtype", 4, 8, 4, -1, ge::DT_INT32, ge::DT_INT32, false, "Ascend910B", "2201"},
+        TilingCase{"GradSplitMismatch", 4, 8, 3, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B", "2201"},
+        TilingCase{"GradDtypeMismatch", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT, false, "Ascend910B", "2201"},
+        TilingCase{"Valid960PR", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend960PR", "9202"},
+        TilingCase{"Valid960PRBf16", 4, 8, 4, -1, ge::DT_BF16, ge::DT_BF16, true, "Ascend960PR", "9202"}),
     [](const testing::TestParamInfo<TilingCase>& info) { return info.param.name; });
 } // namespace
