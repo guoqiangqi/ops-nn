@@ -17,7 +17,17 @@
 
 #include "foreach_regbase_common.h"
 
+#include <type_traits>
+
 using namespace AscendC;
+
+// Compute predicates opt in to the scalar-list batch transport with
+// `static constexpr bool kScalarBatchEnabled = true;`.
+template <typename Policy, typename = void>
+struct HasScalarBatch : std::false_type {};
+template <typename Policy>
+struct HasScalarBatch<Policy, std::void_t<decltype(Policy::kScalarBatchEnabled)>>
+    : std::integral_constant<bool, Policy::kScalarBatchEnabled> {};
 
 template <typename T, typename Tiling, typename Predicate>
 class ForeachRegbaseUnary {
@@ -37,6 +47,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (TryProcessScalarBatch()) {
+            return;
+        }
         for (uint16_t i = tensorStart; i <= tensorEnd; i++) {
             int64_t cursorStart = 0;
             int64_t cursorEnd = tensorDataCountList[i] - 1;
@@ -80,6 +93,74 @@ public:
             Compute(currentDataCount);
             CopyOut(i, currentDataCount);
         }
+    }
+
+    // Scalar-list fast path (mirrors the flat-framework TryProcessScalarBatch): when this core
+    // owns a run of >=8 single-element tensors with no partial offsets, copy each scalar into a
+    // 32B-aligned slot of one UB tile, run a single vector body over the whole slot range and
+    // scatter the first element of each slot back.  Chunking bounds the outstanding MTE2
+    // descriptors; the per-tensor EnQue/DeQue and vector-op fixed cost is paid once per chunk
+    // instead of once per tensor.
+    __aicore__ inline bool TryProcessScalarBatch()
+    {
+        if constexpr (!HasScalarBatch<Predicate>::value) {
+            return false;
+        }
+        constexpr uint32_t SLOT_BYTES = 32U;
+        constexpr uint32_t SLOT_ELEMS = (SLOT_BYTES / sizeof(T)) == 0U ? 1U : (SLOT_BYTES / sizeof(T));
+        constexpr uint32_t MIN_BATCH = 8U;
+        constexpr uint32_t MAX_BATCH = 8U;
+        if (tensorStartOffset != 0 || tensorEndOffset != 0) {
+            return false;
+        }
+        uint32_t n = static_cast<uint32_t>(tensorEnd - tensorStart + 1);
+        if (n < MIN_BATCH || static_cast<uint64_t>(n) * SLOT_ELEMS > maxDataCount) {
+            return false;
+        }
+        for (uint32_t i = 0; i < n; ++i) {
+            if (tensorDataCountList[tensorStart + i] != 1) {
+                return false;
+            }
+        }
+
+        DataCopyPadExtParams<T> padParams;
+        padParams.isPad = true;
+        padParams.leftPadding = 0;
+        padParams.rightPadding = static_cast<uint8_t>(SLOT_ELEMS - 1U);
+        padParams.paddingValue = static_cast<T>(0);
+        DataCopyExtParams copyParams;
+        copyParams.blockCount = 1;
+        copyParams.blockLen = sizeof(T);
+        copyParams.srcStride = 0;
+        copyParams.dstStride = 0;
+
+        for (uint32_t base = 0; base < n; base += MAX_BATCH) {
+            uint32_t m = (n - base < MAX_BATCH) ? (n - base) : MAX_BATCH;
+            LocalTensor<T> inputLocal = inQueue.template AllocTensor<T>();
+            for (uint32_t i = 0; i < m; ++i) {
+                GlobalTensor<T> src;
+                src.SetGlobalBuffer(inDesc.GetDataPtr<__gm__ T>(tensorStart + base + i), 1);
+#if __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202
+                DataCopyPad(inputLocal[i * SLOT_ELEMS], src, copyParams, padParams, true);
+#else
+                DataCopyPad(inputLocal[i * SLOT_ELEMS], src, copyParams, padParams);
+#endif
+            }
+            inQueue.EnQue(inputLocal);
+            inputLocal = inQueue.template DeQue<T>();
+            LocalTensor<T> outputLocal = outQueue.template AllocTensor<T>();
+            pred.Compute(inputLocal, outputLocal, static_cast<int64_t>(m * SLOT_ELEMS));
+            inQueue.FreeTensor(inputLocal);
+            outQueue.template EnQue<T>(outputLocal);
+            outputLocal = outQueue.template DeQue<T>();
+            for (uint32_t i = 0; i < m; ++i) {
+                GlobalTensor<T> dst;
+                dst.SetGlobalBuffer(outDesc.GetDataPtr<__gm__ T>(tensorStart + base + i), 1);
+                DataCopyPad(dst, outputLocal[i * SLOT_ELEMS], copyParams);
+            }
+            outQueue.FreeTensor(outputLocal);
+        }
+        return true;
     }
 
     __aicore__ inline void CopyIn(int64_t index, int64_t dataCount)
