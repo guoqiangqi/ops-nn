@@ -80,28 +80,28 @@ is the numerical stability constant.
 <tr>
 <td>lr</td>
 <td>Input</td>
-<td>Learning rate, corresponding to lr in the formula. It is a 1D ND scalar tensor with shape {1}; a 0-D scalar is also accepted and normalized by GE to the storage shape {1}.</td>
+<td>Learning rate, corresponding to lr in the formula. It is a 1D ND scalar tensor with shape {1}.</td>
 <td>FLOAT, FLOAT16, BFLOAT16</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>rho</td>
 <td>Input</td>
-<td>Decay coefficient, corresponding to rho in the formula. It is a 1D ND scalar tensor with shape {1}; a 0-D scalar is also accepted and normalized by GE to the storage shape {1}. The recommended value is [0, 1), and the implementation performs no numerical validation.</td>
+<td>Decay coefficient, corresponding to rho in the formula. It is a 1D ND scalar tensor with shape {1}. The recommended value is [0, 1), and the implementation performs no numerical validation.</td>
 <td>FLOAT, FLOAT16, BFLOAT16</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>momentum</td>
 <td>Input</td>
-<td>Momentum coefficient, corresponding to momentum in the formula. It is a 1D ND scalar tensor with shape {1}; a 0-D scalar is also accepted and normalized by GE to the storage shape {1}.</td>
+<td>Momentum coefficient, corresponding to momentum in the formula. It is a 1D ND scalar tensor with shape {1}.</td>
 <td>FLOAT, FLOAT16, BFLOAT16</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>epsilon</td>
 <td>Input</td>
-<td>Numerical stability constant, corresponding to epsilon in the formula. It is a 1D ND scalar tensor with shape {1}; a 0-D scalar is also accepted and normalized by GE to the storage shape {1}.</td>
+<td>Numerical stability constant, corresponding to epsilon in the formula. It is a 1D ND scalar tensor with shape {1}.</td>
 <td>FLOAT, FLOAT16, BFLOAT16</td>
 <td>ND</td>
 </tr>
@@ -147,10 +147,10 @@ is the numerical stability constant.
 
 - The shapes and dtypes of `var`, `ms`, `mom`, and `grad` must be exactly the same, and rank1-8 is supported. You must ensure that `ms` is non-negative, and the implementation performs no numerical validation. A negative value may cause the square root computation to produce NaN.
 - Input shape markers `-1` (unknown dimension) and `-2` (unknown rank) are registered as dynamic shape/rank and support shape inference propagation. However, the execution path requires the final shape to resolve to a concrete ND shape with rank∈[1,8] and non-negative dimensions. Unresolved `-1`/`-2` are rejected at the Tiling stage.
-- Empty tensors apply only to the state tensors: when `var` (and `ms`, `mom`, and `grad` whose shapes match it) has `numel == 0`, the empty path is taken and no update is executed. `lr`, `rho`, `momentum`, and `epsilon` must still be 0-D or have shape {1}, and scalar inputs with `numel == 0` are rejected.
-- `lr`, `rho`, `momentum`, and `epsilon` must be 0-D or ND scalar tensors with shape {1}, and their dtype must be the same as that of `var`. The recommended value of `rho` is [0, 1), and the implementation performs no range validation.
+- Empty tensors apply only to the state tensors: when `var` (and `ms`, `mom`, and `grad` whose shapes match it) has `numel == 0`, the empty path is taken and no update is executed. `lr`, `rho`, `momentum`, and `epsilon` must still have shape {1}, and scalar inputs with `numel == 0` are rejected.
+- `lr`, `rho`, `momentum`, and `epsilon` must be ND scalar tensors with shape{1}, and their dtype must be the same as that of `var`. The recommended value of `rho` is [0, 1), and the implementation performs no range validation.
 - Non-contiguous tensors (view strides/offset) are not declared as supported: you must ensure that `var`, `ms`, `mom`, and `grad` and the four scalar inputs use contiguous memory (ND format). Otherwise, the behavior is undefined.
-- Invalid inputs are rejected according to the following rules: a rank outside [1,8] reports `EZ0012`; inconsistent state tensor shapes report `EZ0010`; a scalar shape that is neither 0-D nor {1}, a negative dimension, or an invalid element count reports `EZ0009`; an invalid `var` dtype reports `EZ0020`, and inconsistent dtypes across inputs report `EZ0021`.
+- Invalid inputs are rejected according to the following rules: a rank outside [1,8] reports `EZ0012`; inconsistent state tensor shapes report `EZ0010`; a scalar shape that is not {1}, a negative dimension, or an invalid element count reports `EZ0009`; an invalid `var` dtype reports `EZ0020`, and inconsistent dtypes across inputs report `EZ0021`.
 - `epsilon` is processed as FP32 in the computation domain. When its value is less than or equal to `FLT_MIN` or is NaN, the kernel uses `FLT_MIN` as the lower bound.
 - For the `FLOAT` and `BFLOAT16` paths, `grad²` is computed in the FP32 domain. The two have the same exponent range. When `|grad| > sqrt(FLT_MAX)≈1.84e19`, this intermediate quantity overflows to `inf` in FP32, and `ms`, `mom`, and `var` may deviate from the mathematically defined values. For `FLOAT16`, `|grad| ≤ 65504`, so this overflow does not exist.
 - `FLOAT`, `FLOAT16`, and `BFLOAT16` are supported. The FP16/BF16 paths perform the computation in the FP32 domain and then convert the result back to the target dtype.

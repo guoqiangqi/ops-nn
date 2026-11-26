@@ -77,28 +77,28 @@ $$
 <tr>
 <td>lr</td>
 <td>输入</td>
-<td>学习率，对应公式中的lr。shape为{1}的一维ND标量Tensor，也支持0-D标量（GE归一化为存储shape {1}）。</td>
+<td>学习率，对应公式中的lr。shape为{1}的一维ND标量Tensor。</td>
 <td>FLOAT、FLOAT16、BFLOAT16</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>rho</td>
 <td>输入</td>
-<td>衰减系数，对应公式中的rho。shape为{1}的一维ND标量Tensor，也支持0-D标量（GE归一化为存储shape {1}）；建议取值[0, 1)，实现不做数值校验。</td>
+<td>衰减系数，对应公式中的rho。shape为{1}的一维ND标量Tensor；建议取值[0, 1)，实现不做数值校验。</td>
 <td>FLOAT、FLOAT16、BFLOAT16</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>momentum</td>
 <td>输入</td>
-<td>动量系数，对应公式中的momentum。shape为{1}的一维ND标量Tensor，也支持0-D标量（GE归一化为存储shape {1}）。</td>
+<td>动量系数，对应公式中的momentum。shape为{1}的一维ND标量Tensor。</td>
 <td>FLOAT、FLOAT16、BFLOAT16</td>
 <td>ND</td>
 </tr>
 <tr>
 <td>epsilon</td>
 <td>输入</td>
-<td>数值稳定性常数，对应公式中的epsilon。shape为{1}的一维ND标量Tensor，也支持0-D标量（GE归一化为存储shape {1}）。</td>
+<td>数值稳定性常数，对应公式中的epsilon。shape为{1}的一维ND标量Tensor。</td>
 <td>FLOAT、FLOAT16、BFLOAT16</td>
 <td>ND</td>
 </tr>
@@ -144,10 +144,10 @@ $$
 
 - `var`、`ms`、`mom`、`grad`的shape、dtype必须完全一致，支持rank1-8；调用方应保证`ms`非负，实现不做数值校验，负值可能使平方根计算产生NaN。
 - 输入shape标记`-1`（未知维）与`-2`（未知rank）已按动态shape/rank登记并支持Shape推导传播；但执行通路要求最终解析为rank∈[1,8]且各维非负的具体ND shape，未解析的`-1`/`-2`会在Tiling阶段被拒绝。
-- 空Tensor仅适用于状态张量：当`var`（及与其形状一致的`ms`、`mom`、`grad`）`numel == 0`时走空路径、不执行更新；`lr`、`rho`、`momentum`、`epsilon`必须仍为0-D或shape {1}，`numel == 0`的标量输入会被拒绝。
-- `lr`、`rho`、`momentum`、`epsilon`必须为0-D或shape {1}的ND标量张量，dtype与`var`一致；`rho`建议取值[0, 1)，实现不做范围校验。
+- 空Tensor仅适用于状态张量：当`var`（及与其形状一致的`ms`、`mom`、`grad`）`numel == 0`时走空路径、不执行更新；`lr`、`rho`、`momentum`、`epsilon`必须仍为shape {1}，`numel == 0`的标量输入会被拒绝。
+- `lr`、`rho`、`momentum`、`epsilon`必须为shape{1}的ND标量张量，dtype与`var`一致；`rho`建议取值[0, 1)，实现不做范围校验。
 - 非连续（view strides/offset）Tensor未声明支持：调用方应保证`var`、`ms`、`mom`、`grad`与四个标量输入为连续内存（ND格式），不满足时行为未定义。
-- 输入非法时按下列规则拒绝：rank超出[1,8]报`EZ0012`；状态张量shape不一致报`EZ0010`；标量shape非0-D/{1}、逐维为负或元素数非法报`EZ0009`；`var` dtype非法报`EZ0020`，跨输入dtype不一致报`EZ0021`。
+- 输入非法时按下列规则拒绝：rank超出[1,8]报`EZ0012`；状态张量shape不一致报`EZ0010`；标量shape非{1}、逐维为负或元素数非法报`EZ0009`；`var` dtype非法报`EZ0020`，跨输入dtype不一致报`EZ0021`。
 - `epsilon`在计算域按FP32处理；当其值小于等于`FLT_MIN`或为NaN时，kernel使用`FLT_MIN`作为下限。
 - `FLOAT`、`BFLOAT16`路径的`grad²`在FP32域计算：二者指数范围相同，当`|grad| > sqrt(FLT_MAX)≈1.84e19`时该中间量在FP32溢出为`inf`，`ms`、`mom`、`var`可能偏离数学定义值；`FLOAT16`的`|grad| ≤ 65504`，不存在该溢出。
 - 支持`FLOAT`、`FLOAT16`、`BFLOAT16`；FP16/BF16路径在FP32域完成计算后再转换回目标dtype。
