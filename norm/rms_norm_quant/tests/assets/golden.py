@@ -179,9 +179,10 @@ def aclnn_rms_norm_quant_golden(
     gamma_flat = gamma.reshape(-1)
     x_reshaped = x_fp32.reshape(x_fp32.shape[:n] + gamma_flat.shape)
 
-    variance = np.mean(np.power(x_reshaped, 2), axis=n, keepdims=True)
+    # A finite FP32 row can overflow either in the square or in its sum.
+    variance = np.mean(np.square(x_reshaped, dtype=np.float64), axis=n, keepdims=True)
     std = np.sqrt(variance + epsilon)
-    rstd = 1 / std
+    rstd = (1 / std).astype(np.float32)
 
     result_mid = x_reshaped * rstd
 

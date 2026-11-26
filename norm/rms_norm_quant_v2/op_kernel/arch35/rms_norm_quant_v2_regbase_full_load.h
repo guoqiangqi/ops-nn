@@ -91,6 +91,7 @@ private:
     bool hasZeroPoints2{false};
     bool hasBeta{false};
     bool hasY2{false};
+    bool wideRows{false};
     uint32_t rstdFlag_{0};
 
     // option mask const value
@@ -231,11 +232,10 @@ public:
             pipe_->InitBuffer(rstdBuf, rstdAlign * sizeof(float));
         }
         // reduceTmpBuffer
-        int64_t reduceTmpBufferSize = ubFactor *
-                                      CeilDiv(CeilDiv(binaryAdd, static_cast<int64_t>(vectorLenB32)),
-                                              static_cast<int64_t>(blockSizeB32)) *
-                                      blockSizeB32;
-        pipe_->InitBuffer(reduceTmpBuf, reduceTmpBufferSize);
+        const int64_t vl = vectorLenB32;
+        const int64_t partials = CeilDiv(binaryAdd, vl);
+        const int64_t tmpRowBytes = xGammaBetaAlign <= 2 * vl ? blockSize : CeilDiv(partials, vl) * vl * sizeof(float);
+        pipe_->InitBuffer(reduceTmpBuf, ubFactor * tmpRowBytes);
     }
 
     __aicore__ inline void Process()
@@ -275,9 +275,20 @@ public:
             NormCommon::NormCommonRegbase::CalculateSquareReduceSum<T_X>(
                 xLocal, rstdLocal, reduceTmpLocal, static_cast<uint16_t>(curUbFactor),
                 static_cast<uint32_t>(xGammaBetaAlign), static_cast<uint32_t>(numR), static_cast<uint32_t>(binaryAdd),
-                static_cast<uint32_t>(blockSizeB32), static_cast<uint32_t>(xGammaBetaAlign));
+                vectorLenB32, static_cast<uint32_t>(xGammaBetaAlign));
             NormCommon::ComputeRstdNewtonRaphson<false, true>(rstdLocal, rstdLocal, static_cast<uint32_t>(curUbFactor),
                                                               epsilon, avgFactor, vectorLenB32);
+            wideRows = false;
+            if (NeedsWideRstdCheck<T_X>(epsilon)) {
+                WaitForRstdValues();
+                for (uint32_t row = 0; row < curUbFactor; ++row) {
+                    if (rstdLocal.GetValue(row) == 0.0f) {
+                        wideRows = true;
+                        WideSquareSum(xLocal[row * xGammaBetaAlign], reduceTmpLocal, numR, avgFactor);
+                        FinishWideRstd(reduceTmpLocal, rstdLocal[row], epsilon);
+                    }
+                }
+            }
             if (rstdFlag_ != 0) {
                 outQueueRstd.EnQue(rstdLocal);
                 rstdLocal = outQueueRstd.DeQue<float>();
@@ -608,6 +619,7 @@ private:
                                         int64_t yAlign)
     {
         uint16_t loopsA = static_cast<uint16_t>(curUbFactor);
+        const bool wide = wideRows;
         uint16_t loopsR = static_cast<uint16_t>(CeilDiv(static_cast<uint32_t>(numR), vectorLenB32));
         uint32_t sregR = static_cast<uint16_t>(numR);
         uint32_t sregxGammaBetaAlign = static_cast<uint16_t>(xGammaBetaAlign);
@@ -647,7 +659,7 @@ private:
             // rstd shape [A, 1]
             __VEC_SCOPE__
             {
-                RegTensor<float> xReg, rstdReg, gammaReg, betaReg;
+                RegTensor<float> xReg, rstdReg, gammaReg, betaReg, factor;
                 RegTensor<float> scales1Reg, zeroPoints1Reg, scales2Reg, zeroPoints2Reg;
                 RegTensor<float> mul1Reg, mul2Reg;
                 RegTensor<float> scales1ResultReg, scales2ResultReg;
@@ -670,10 +682,16 @@ private:
                     // ld rstd
                     uint32_t sregElewiseNum = numR;
                     LoadScalarForDtypeTIn(rstdAddr, rstdReg, pregFull, i);
+                    if (wide) {
+                        SplitWideRstd(rstdReg, factor);
+                    }
                     for (uint16_t j = 0; j < loopsR; j++) {
                         MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
                         LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop, (i * sregxGammaBetaAlign + j * vectorLenB32));
                         Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
+                        if (wide) {
+                            Mul(mul1Reg, mul1Reg, factor, pregCurLoop);
+                        }
                         LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, (j * vectorLenB32));
                         Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
                         if constexpr (HAS_BETA) {
@@ -713,7 +731,7 @@ private:
         } else {
             __VEC_SCOPE__
             {
-                RegTensor<float> xReg, rstdReg, gammaReg, betaReg;
+                RegTensor<float> xReg, rstdReg, gammaReg, betaReg, factor;
                 RegTensor<float> scales1Reg, zeroPoints1Reg, scales2Reg, zeroPoints2Reg;
                 RegTensor<float> mul1Reg, mul2Reg;
                 RegTensor<float> scales1ResultReg, scales2ResultReg;
@@ -725,10 +743,16 @@ private:
                     // ld rstd
                     uint32_t sregElewiseNum = numR;
                     LoadScalarForDtypeTIn(rstdAddr, rstdReg, pregFull, i);
+                    if (wide) {
+                        SplitWideRstd(rstdReg, factor);
+                    }
                     for (uint16_t j = 0; j < loopsR; j++) {
                         MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
                         LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop, (i * sregxGammaBetaAlign + j * vectorLenB32));
                         Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
+                        if (wide) {
+                            Mul(mul1Reg, mul1Reg, factor, pregCurLoop);
+                        }
                         LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
                         Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
                         if constexpr (HAS_BETA) {

@@ -39,9 +39,11 @@ bool RmsNormQuantV2RegbaseTilingFullLoad::IsCapable()
     int64_t tmpPower = std::floor(std::log(tilingParams.rXDtypeAlign - 1) / std::log(LOG_2));
     tilingParams.binaryAdd = std::pow(LOG_2, tmpPower); // 二分累加折叠点
 
-    int64_t tmpUBSize = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tilingParams.binaryAdd, tilingParams.vecLength),
-                                           tilingParams.ubBlockSize) *
-                        tilingParams.ubBlockSize;
+    // The short-row path uses no scratch; the other paths load whole vectors of FP32 partial sums.
+    const int64_t partials = Ops::Base::CeilDiv(tilingParams.binaryAdd, tilingParams.vecLength);
+    const int64_t tmpUBSize = tilingParams.rXDtypeAlign <= CONST_TWO * tilingParams.vecLength ?
+                                  tilingParams.ubBlockSize :
+                                  Ops::Base::CeilAlign(partials, tilingParams.vecLength) * FLOAT_SIZE;
 
     int64_t betaNum = tilingParams.hasBeta ? CONST_ONE : CONST_ZERO;
     int64_t scalesNum = tilingParams.hasScales2 ? CONST_TWO : CONST_ONE;

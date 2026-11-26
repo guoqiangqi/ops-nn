@@ -137,9 +137,9 @@ def rms_norm_quant_v3(
             input_zero_points2 = input_zero_points2.astype(np.float32)
 
     x_fp32 = input_x.astype(np.float32)
-    variance = np.mean(np.power(x_fp32, 2), axis=axis, keepdims=True)
+    variance = np.mean(np.square(x_fp32, dtype=np.float64), axis=axis, keepdims=True)
     std = np.sqrt(variance + epsilon)
-    rstd = 1 / std
+    rstd = (1 / std).astype(np.float32)
     result_mid = x_fp32 * rstd
 
     if input_x_dtype == np.float32:
@@ -418,9 +418,9 @@ def aclnn_rms_norm_quant_v3_golden(
     gamma_flat = gamma.reshape(-1)
     x_reshaped = x_fp32.reshape(x_fp32.shape[:n] + gamma_flat.shape)
 
-    variance = np.mean(np.power(x_reshaped, 2), axis=n, keepdims=True)
+    variance = np.mean(np.square(x_reshaped, dtype=np.float64), axis=n, keepdims=True)
     std = np.sqrt(variance + epsilon)
-    rstd_val = 1 / std
+    rstd_val = (1 / std).astype(np.float32)
 
     result_mid = x_reshaped * rstd_val
 
