@@ -1014,6 +1014,9 @@ TEST_F(convolution_backward_cov_test, cov_checker_8bit_dw_null_gradbias_950)
 }
 
 // cover convolution_backward_checker.cpp CheckOutputPadding追加校验:
+// 2D transposed, outputPadding为全维[n,c,pH,pW](Size==4)且pH不小于stride[0]和dilation[0]时,
+// 修复前min(Size)循环仅比较占位元素[0][1]漏检pH/pW, 修复后追加段按i-CONV2D_ATTR_DIM映射
+// 比较op[2]/op[3]对stride[0]/stride[1], 必须返回ACLNN_ERR_PARAM_INVALID
 TEST_F(convolution_backward_cov_test, cov_checker_output_padding_full_dim_invalid_950)
 {
     op::NpuArchManager archManager(NpuArch::DAV_3510);
@@ -1026,6 +1029,7 @@ TEST_F(convolution_backward_cov_test, cov_checker_output_padding_full_dim_invali
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1});
     bool transposed = true;
+    // 全维约定[n,c,pH,pW]: 占位[0][1]合法, pH=2 >= stride[0]=1且>= dilation[0]=1, 为漏检场景的非法值
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 2, 0});
     int groups = 1;
     auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
@@ -1063,6 +1067,7 @@ TEST_F(convolution_backward_cov_test, cov_checker_output_padding_full_dim_valid_
     auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{2, 2});
     bool transposed = true;
+    // 全维约定[n,c,pH,pW]: pH=1 < stride[0]=2, pW=1 < dilation[1]=2, 合法
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 1, 1});
     int groups = 1;
     auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
