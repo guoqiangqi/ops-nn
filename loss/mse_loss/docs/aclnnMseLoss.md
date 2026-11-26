@@ -95,7 +95,7 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">self（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">公式中的输入`x`。</td>
-      <td class="tg-0pky">shape需要与target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与target的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
+      <td class="tg-0pky">支持空Tensor。<br>shape需要与target满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与target的数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -105,7 +105,7 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">target（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">公式中的输入`y`。</td>
-      <td class="tg-0pky">shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
+      <td class="tg-0pky">支持空Tensor。<br>shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。<br>数据类型与self满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -119,13 +119,13 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
-      <td class="tg-0pky">√</td>
+      <td class="tg-0pky">-</td>
     </tr>
     <tr>
       <td class="tg-0pky">out（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">公式中的输出ℓ(x,y)。</td>
-      <td class="tg-0pky">数据类型需要是self与target推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。<br>当reduction的值为0时，out的shape与self和target<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>后的shape一致；当reduction的值不为0时，out的shape支持0维。</td>
+      <td class="tg-0pky">数据类型需要是self与target推导之后可转换的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。<br>当reduction的值为0时，out的shape与self和target<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>后的shape一致；当reduction的值为1或2时，out必须为0维标量。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">0-8</td>
@@ -152,6 +152,8 @@ aclnnStatus aclnnMseLoss(
       <td class="tg-0pky">-</td>
     </tr>
   </tbody></table>
+
+  - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
 
 - **返回值：**
 
@@ -252,6 +254,9 @@ aclnnStatus aclnnMseLoss(
     - reduction为2('sum')时，输出为0。
 - 输入包含inf 时的输出语义：
     - reduction为1('mean')或2('sum')时，归约结果为NaN。注意与 PyTorch 的差异：PyTorch 中 inf 会正常传播（mean/sum 结果为 inf），本接口实测返回 NaN，调用方需自行处理含非有限值的输入。
+- 非连续Tensor：输入self与target支持非连续Tensor，接口内部自动转换为连续Tensor后参与计算；输出out支持非连续Tensor，计算结果通过拷贝回写到out。
+- 动态Shape与动态Rank：GE图模式下支持动态Shape（未知维以-1表示）与动态Rank（以-2表示，执行前需确定具体rank）；aclnn直调接口要求传入确定的shape。
+- 精度说明：FLOAT16、BFLOAT16输入在接口内部提升为FLOAT32计算后回写输出数据类型。
 
 ## 调用示例
 
