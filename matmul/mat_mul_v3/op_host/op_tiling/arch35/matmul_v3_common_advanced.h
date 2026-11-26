@@ -79,18 +79,36 @@ struct MatMulV3BatchInfo {
     uint64_t batchA1 = 1UL;
     uint64_t batchA2 = 1UL;
     uint64_t batchA3 = 1UL;
+    uint64_t batchA4 = 1UL;
+    uint64_t batchA5 = 1UL;
     uint64_t batchB = 1UL;
     uint64_t batchB0 = 1UL;
     uint64_t batchB1 = 1UL;
     uint64_t batchB2 = 1UL;
     uint64_t batchB3 = 1UL;
+    uint64_t batchB4 = 1UL;
+    uint64_t batchB5 = 1UL;
     uint64_t batchC = 1UL;
     uint64_t batchC0 = 1UL;
     uint64_t batchC1 = 1UL;
     uint64_t batchC2 = 1UL;
     uint64_t batchC3 = 1UL;
+    uint64_t batchC4 = 1UL;
+    uint64_t batchC5 = 1UL;
     uint64_t batchBias = 1UL;
     bool biasWithBatch = false; // bias has batch-axis, should not merge batch into M axis
+
+    bool IsEqualBatch() const
+    {
+        return batchA0 == batchB0 && batchA1 == batchB1 && batchA2 == batchB2 && batchA3 == batchB3 &&
+               batchA4 == batchB4 && batchA5 == batchB5;
+    }
+
+    // True when the 8D-only batch slots participate; these cases are handled by the BASE strategy.
+    bool HasExtendedBatch() const
+    {
+        return batchA4 != 1UL || batchA5 != 1UL || batchB4 != 1UL || batchB5 != 1UL || batchC4 != 1UL || batchC5 != 1UL;
+    }
 };
 
 struct MatMulV3Args {
