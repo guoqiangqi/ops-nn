@@ -29,6 +29,8 @@ struct TilingCase {
     ge::DataType dtype;
     ge::DataType otherDtype;
     bool success;
+    const char* shortSocVersion;
+    const char* npuArch;
 };
 class SituGluGradTilingTest : public testing::TestWithParam<TilingCase> {};
 
@@ -47,7 +49,8 @@ TEST_P(SituGluGradTilingTest, ValidatesInputsAndWritesTilingData)
     GetPlatFormInfos(hardware, socInfos, coreSpec, intrinsics);
     fe::PlatFormInfos platform;
     ASSERT_TRUE(platform.Init());
-    std::map<std::string, std::string> version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> version = {{"Short_SoC_version", test.shortSocVersion},
+                                                  {"NpuArch", test.npuArch}};
     platform.SetPlatformRes("version", version);
     platform.SetPlatformRes("SoCInfo", socInfos);
     platform.SetPlatformRes("AICoreSpec", coreSpec);
@@ -94,11 +97,17 @@ TEST_P(SituGluGradTilingTest, ValidatesInputsAndWritesTilingData)
 
 INSTANTIATE_TEST_SUITE_P(
     InputValidation, SituGluGradTilingTest,
-    testing::Values(TilingCase{"Valid", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true},
-                    TilingCase{"DimOutOfRange", 4, 8, 4, 2, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-                    TilingCase{"OddSplit", 4, 7, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-                    TilingCase{"UnsupportedInputDtype", 4, 8, 4, -1, ge::DT_INT32, ge::DT_INT32, false},
-                    TilingCase{"GradSplitMismatch", 4, 8, 3, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-                    TilingCase{"GradDtypeMismatch", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT, false}),
+    testing::Values(TilingCase{"Valid", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend910B", "2201"},
+                    TilingCase{"DimOutOfRange", 4, 8, 4, 2, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B",
+                               "2201"},
+                    TilingCase{"OddSplit", 4, 7, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B", "2201"},
+                    TilingCase{"UnsupportedInputDtype", 4, 8, 4, -1, ge::DT_INT32, ge::DT_INT32, false, "Ascend910B",
+                               "2201"},
+                    TilingCase{"GradSplitMismatch", 4, 8, 3, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B",
+                               "2201"},
+                    TilingCase{"GradDtypeMismatch", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT, false, "Ascend910B",
+                               "2201"},
+                    TilingCase{"Valid960PR", 4, 8, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend960PR", "9202"},
+                    TilingCase{"Valid960PRBf16", 4, 8, 4, -1, ge::DT_BF16, ge::DT_BF16, true, "Ascend960PR", "9202"}),
     [](const testing::TestParamInfo<TilingCase>& info) { return info.param.name; });
 } // namespace
