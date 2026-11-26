@@ -11,17 +11,29 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
 import copy
+import glob
+import os
 import numpy as np
 import re
 
 
+SUPPORTED_DTYPES = ("float16", "float32", "bfloat16")
+GENERATED_FILE_PATTERN = re.compile(
+    r"^(?:float16|float32|bfloat16)_(?:input_t|golden_t|output_t)_[A-Za-z0-9_]+_\d+\.bin$"
+)
+
+
 def parse_str_to_shape_list(shape_str):
+    shape_str_arr = re.findall(r"\{([^{}]+)\}", shape_str)
+    if not shape_str_arr or re.sub(r"\{[^{}]+\}", "", shape_str).strip():
+        raise ValueError(f"Invalid shape list: {shape_str}")
+
     shape_list = []
-    shape_str_arr = re.findall(r"\{([0-9 ,]+)\}", shape_str)
-    for shape_str in shape_str_arr:
-        single_shape = [int(x) for x in shape_str.split(",")]
+    for shape in shape_str_arr:
+        single_shape = [int(x.strip()) for x in shape.split(",")]
+        if any(size <= 0 for size in single_shape):
+            raise ValueError(f"Shape dimensions must be positive: {shape}")
         shape_list.append(single_shape)
     return shape_list
 
@@ -139,9 +151,33 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             save_arr(mx, d_type, f"{d_type}_golden_t_max_exp_avg_sqs_ref_{index}.bin")
 
 
+def cleanup_generated_files():
+    for path in glob.glob("*.bin"):
+        if GENERATED_FILE_PATTERN.fullmatch(os.path.basename(path)):
+            os.remove(path)
+
+
+def main(args=None):
+    if args is None:
+        args = sys.argv[1:]
+    if len(args) != 2:
+        print("Expected a shape list and dtype")
+        return 1
+
+    shape_str, d_type = args
+    if d_type not in SUPPORTED_DTYPES:
+        print(f"Unsupported dtype: {d_type}")
+        return 1
+    try:
+        parse_str_to_shape_list(shape_str)
+    except ValueError as exc:
+        print(f"Invalid input: {exc}")
+        return 1
+
+    cleanup_generated_files()
+    gen_data_and_golden(shape_str, d_type)
+    return 0
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        print("Param num must be 3.")
-        exit(1)
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2])
+    sys.exit(main())
