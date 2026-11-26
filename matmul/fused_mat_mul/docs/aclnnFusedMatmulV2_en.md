@@ -137,7 +137,7 @@ aclnnStatus aclnnFusedMatmulV2(
         <td><li>The data type must satisfy the data type deduction rule with x2 (see also <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">deduction relationship</a>).</li></td>
         <td>FLOAT16, BFLOAT16, FLOAT32</td>
         <td>ND</td>
-        <td>2-6 (when fusedOpType is "" or "relu"); 2-3 (when fusedOpType is "add" or "mul"); 2 (for other values)</td>
+        <td>2-6 (when fusedOpType is "" or "relu"); 2-3 (when fusedOpType is "add" or "mul"); 2 or 3 when batch=1 (when fusedOpType is "16cast32"); 2 (for other values)</td>
         <td>√</td>
       </tr>
       <tr>
@@ -147,7 +147,7 @@ aclnnStatus aclnnFusedMatmulV2(
         <td><li>The data type must satisfy the data type deduction rules with x1 (see also <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">deduction relationship</a>).</li></td>
         <td>The data type is the same as that of x1</td>
         <td>ND</td>
-        <td>2-6 (when fusedOpType is "" or "relu"); 2-3 (when fusedOpType is "add" or "mul"); 2 (other values)</td>
+        <td>2-6 (when fusedOpType is "" or "relu"); 2-3 (when fusedOpType is "add" or "mul"); 2 or 3 when batch=1 (when fusedOpType is "16cast32"); 2 (other values)</td>
         <td>√</td>
       </tr>
       <tr>
@@ -224,7 +224,7 @@ aclnnStatus aclnnFusedMatmulV2(
         <td><li>The data type must be the same as the deduced data type of x1 and x2 (see also <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">deduction relationship</a>); when fusedOpType is "16cast32", the data type of y is fixed to FLOAT32.</li></td>
         <td>FLOAT16, BFLOAT16, FLOAT32</td>
         <td>ND</td>
-        <td>2-6 (when fusedOpType is "" or "relu"); 2-3 (when fusedOpType is "add" or "mul"); 2 (other values)</td>
+        <td>2-6 (when fusedOpType is "" or "relu"); 2-3 (when fusedOpType is "add" or "mul"); 2 or 3 when batch=1 (when fusedOpType is "16cast32"); 2 (other values)</td>
         <td>√</td>
       </tr>
       <tr>
@@ -477,10 +477,10 @@ int main() {
   aclTensor* x2 = nullptr;
   aclTensor* x3 = nullptr;
   aclTensor* y = nullptr;
-  std::vector<float> xHostData(512, 1);
-  std::vector<float> x2HostData(512, 1);
-  std::vector<float> x3HostData(256, 1);
-  std::vector<float> yHostData(256, 0);
+  std::vector<uint16_t> xHostData(512, 0x3C00);
+  std::vector<uint16_t> x2HostData(512, 0x3C00);
+  std::vector<uint16_t> x3HostData(256, 0x3C00);
+  std::vector<uint16_t> yHostData(256, 0);
   // Create x aclTensor.
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -521,12 +521,12 @@ int main() {
 
   // 5. Obtain the output value and copy the result from device memory to host memory. Modify the code based on the API definition.
   auto size = GetShapeSize(yShape);
-  std::vector<float> resultData(size, 0);
+  std::vector<aclFloat16> resultData(size, aclFloatToFloat16(0.0F));
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr,
                     size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("result[%ld] is: %f\n", i, aclFloat16ToFloat(resultData[i]));
   }
 
   // 6. Release aclTensor and aclScalar. Modify the code based on the API definition.

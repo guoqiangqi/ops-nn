@@ -163,7 +163,7 @@ int AclnnBatchMatMulWeightNZTest(int32_t deviceId, aclrtStream& stream)
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT16, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建other aclTensor
+    // 创建mat2 aclTensor
     ret = CreateAclTensor(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT16, &mat2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建out aclTensor
@@ -185,7 +185,7 @@ int AclnnBatchMatMulWeightNZTest(int32_t deviceId, aclrtStream& stream)
     void* workspaceAddr = nullptr;
     void* workspaceAddrMm = nullptr;
     // 计算目标tensor的shape和format
-    ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
               return ret);
 
@@ -246,6 +246,14 @@ int AclnnBatchMatMulWeightNZTest(int32_t deviceId, aclrtStream& stream)
     if (workspaceSizeMm > 0) {
         aclrtFree(workspaceAddrMm);
     }
+    aclDestroyTensor(self);
+    aclDestroyTensor(mat2);
+    aclDestroyTensor(out);
+    aclDestroyTensor(mat2NZ);
+    aclrtFree(selfDeviceAddr);
+    aclrtFree(mat2DeviceAddr);
+    aclrtFree(outDeviceAddr);
+    aclrtFree(dstDeviceAddr);
     return ACL_SUCCESS;
 }
 int main()

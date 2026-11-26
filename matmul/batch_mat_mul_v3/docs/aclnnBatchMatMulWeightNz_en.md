@@ -115,7 +115,7 @@ aclnnStatus aclnnBatchMatMulWeightNz(
       <td><ul><li>The data type needs to satisfy the deduction rule with the data type of self and mat2 after deduction (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li>
       <li>The dimensions are represented as (b, m, n), where m is consistent with m of self, n satisfies the relationship ceil(n / n0) = n1 with n1 and n0 of mat2, and b needs to be consistent with the b obtained by broadcasting b of self and b of mat2.</li>
       </ul></td>
-      <td>BFLOAT16, FLOAT16</td>
+      <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>3</td>
       <td>-</td>
@@ -156,6 +156,10 @@ aclnnStatus aclnnBatchMatMulWeightNz(
       <td>-</td>
     </tr>
   </tbody></table>
+
+<!-- npu="A3,910b" id7 -->
+- <term>Atlas A3 products</term>,<term>Atlas A3 products</term>:
+  - The FLOAT data types are not supported for out.
 
 - **Return value**
 
@@ -398,7 +402,7 @@ The following is the sample code for the use case where the data types of self a
     // Create the self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT16, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // Create the other aclTensor
+    // Create the mat2 aclTensor
     ret = CreateAclTensorWeight(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT16, &mat2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // Create the out aclTensor
@@ -459,11 +463,13 @@ The following is the sample code for the use case where the data types of self a
     aclDestroyTensor(self);
     aclDestroyTensor(mat2);
     aclDestroyTensor(out);
+    aclDestroyTensor(mat2NZ);
 
     // 7. Release device resources. Modify based on the specific API definition.
     aclrtFree(selfDeviceAddr);
     aclrtFree(mat2DeviceAddr);
     aclrtFree(outDeviceAddr);
+    aclrtFree(dstDeviceAddr);
 
     if (workspaceSize > 0) {
       aclrtFree(workspaceAddr);
@@ -623,7 +629,7 @@ The following is the sample code for the use case where the data types of self a
     // Create the self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT16, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // Create the other aclTensor
+    // Create the mat2 aclTensor
     ret = CreateAclTensor(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT16, &mat2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // Create the out aclTensor
@@ -645,7 +651,7 @@ The following is the sample code for the use case where the data types of self a
     void* workspaceAddr = nullptr;
     void* workspaceAddrMm = nullptr;
     // Calculate the shape and format of the target tensor.
-    ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
     CHECK_RET(
         ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret); return ret);
 
@@ -707,11 +713,13 @@ The following is the sample code for the use case where the data types of self a
     aclDestroyTensor(self);
     aclDestroyTensor(mat2);
     aclDestroyTensor(out);
+    aclDestroyTensor(mat2NZ);
 
     // 8. Release device resources, and modify the code as required by the specific API definition.
     aclrtFree(selfDeviceAddr);
     aclrtFree(mat2DeviceAddr);
     aclrtFree(outDeviceAddr);
+    aclrtFree(dstDeviceAddr);
 
     if (workspaceSize > 0) {
       aclrtFree(workspaceAddr);
