@@ -13,8 +13,14 @@
 
 import os
 import sys
+from operator import index
 
 import numpy as np
+
+try:
+    import torch
+except ImportError:
+    torch = None  # NumPy-only replay uses integer dtype IDs.
 
 sys.path.insert(0, os.path.dirname(__file__))
 import rotate_dual_level_quant_kernel_golden as _kernel
@@ -28,41 +34,29 @@ _DST_TO_MX = {
 }
 
 
+def _schema_int(value):
+    # The Torch dispatcher also accepts a scalar tensor for an int argument.
+    if torch is not None and isinstance(value, torch.Tensor):
+        return int(value)
+    return index(value)
+
+
 def _mx_dtype(dst_dtype):
     if dst_dtype is None:
         return "float4_e2m1"
-    name = str(dst_dtype).split(".")[-1]
-    name = {"float4_e2m1fn": "float4_e2m1"}.get(name, name)
-    if name in _kernel._MX_DTYPE_MAP:
-        return name
-    if dst_dtype in _DST_TO_MX:
-        return _DST_TO_MX[dst_dtype]
-    raise ValueError("Explicit FP4/FP8 dst_dtype required")
-
-
-def _logical_output(value, golden):
-    array = _kernel._as_numpy(value)
-    # Only unpack when the byte count matches the logical FP4 shape; otherwise
-    # let the shared compare report a clear shape/dtype mismatch.
-    if (
-        golden.dtype == np.dtype(_kernel.np_fp4_e2m1)
-        and array.dtype == np.dtype(np.uint8)
-        and array.shape[:-1] == golden.shape[:-1]
-        and array.shape[-1] * 2 == golden.shape[-1]
-    ):
-        codes = np.empty(array.shape[:-1] + (array.shape[-1] * 2,), dtype=np.uint8)
-        codes[..., 0::2], codes[..., 1::2] = array & 15, array >> 4
-        return codes.view(_kernel.np_fp4_e2m1)
-    if (
-        array.dtype == golden.dtype
-        and array.shape != golden.shape
-        and array.size == golden.size
-    ):
-        return array.reshape(golden.shape)
-    return array
+    if torch is not None and isinstance(dst_dtype, torch.dtype):
+        name = str(dst_dtype).rsplit(".", 1)[-1]
+        if name in ("float8_e5m2", "float8_e4m3fn"):
+            return name
+    try:
+        return _DST_TO_MX[_schema_int(dst_dtype)]
+    except (KeyError, TypeError) as error:
+        raise ValueError("Expected an MX FP4/FP8 dst_dtype") from error
 
 
 class CannOpsNnRotateDualLevelQuantTestSpec:
+    """Use the Torch output layout, including two FP4 elements per uint8 byte."""
+
     @staticmethod
     def golden(
         x,
@@ -81,21 +75,29 @@ class CannOpsNnRotateDualLevelQuantTestSpec:
         level1_block_size=32,
         **kwargs,
     ):
-        return _kernel.compute_rotate_dual_level_quant(
+        if isinstance(round_mode, bytes):
+            round_mode = round_mode.decode()
+        if torch is not None and isinstance(dst_type_max, torch.Tensor):
+            dst_type_max = dst_type_max.item()
+        y, level0_scale, level1_scale = _kernel.compute_rotate_dual_level_quant(
             x,
             rotation,
             alpha,
             group_list,
-            group_list_type,
+            _schema_int(group_list_type),
             _mx_dtype(dst_dtype),
-            -1 if axis is None else axis,
+            -1 if axis is None else _schema_int(axis),
             "rint" if round_mode is None else round_mode,
-            0 if scale_alg is None else scale_alg,
+            0 if scale_alg is None else _schema_int(scale_alg),
             0.0 if dst_type_max is None else dst_type_max,
-            False if transpose_y is None else transpose_y,
-            level0_block_size,
-            level1_block_size,
+            transpose_y is not None and transpose_y != 0,
+            _schema_int(level0_block_size),
+            _schema_int(level1_block_size),
         )
+        if y.dtype == np.dtype(_kernel.np_fp4_e2m1):
+            codes = y.view(np.uint8)
+            y = (codes[..., 0::2] & 0x0F) | (codes[..., 1::2] << 4)
+        return [y, level0_scale, level1_scale]
 
     @staticmethod
     def compare(
@@ -109,16 +111,25 @@ class CannOpsNnRotateDualLevelQuantTestSpec:
         compare_context=None,
         **kwargs,
     ):
-        goldens = list(
-            map(_kernel._as_numpy, (golden_y, golden_level0_scale, golden_level1_scale))
-        )
-        actual = [
-            _logical_output(v, g)
-            for v, g in zip((y, level0_scale, level1_scale), goldens)
-        ]
+        y, golden_y = _kernel._as_numpy(y), _kernel._as_numpy(golden_y)
+        # Only legacy logical FP4 goldens may receive TTK's flattened unpacked y.
+        if (
+            golden_y.dtype == np.dtype(_kernel.np_fp4_e2m1)
+            and y.dtype == golden_y.dtype
+            and y.ndim == 1
+            and y.size == golden_y.size
+        ):
+            y = y.reshape(golden_y.shape)
         # Torch creates empty outputs; uncovered rows have no specified initial values.
         return _kernel.compare_outputs(
-            *actual, *goldens, compare_context=compare_context, preserve_tail=False
+            y,
+            level0_scale,
+            level1_scale,
+            golden_y,
+            golden_level0_scale,
+            golden_level1_scale,
+            compare_context=compare_context,
+            preserve_tail=False,
         )
 
 

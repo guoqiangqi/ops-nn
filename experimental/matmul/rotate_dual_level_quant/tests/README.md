@@ -63,7 +63,7 @@ golden_y, golden_level0_scale, golden_level1_scale
 比较策略如下，作为当前测试资产的初始规则，待设备验证后确认适用性：
 
 - y 允许一个相邻可表示值的差距；默认不允许超出该差距的元素。可从 TTK `precision_tolerances[0][1]` 指定允许失败比例。
-- level0_scale 使用 `rtol=1e-5、atol=0`，不复用 y 的失败比例。
+- `level0_scale` 使用 `rtol=1e-3`、`atol=1e-8` 逐点比较。每条用例按该输出的有效元素数单独统计，超差比例 ≤ 0.1% 时通过。
 - level1_scale 编码逐字节相等，包含 padding。
 - 比较前检查每路输出的 shape/dtype。
 

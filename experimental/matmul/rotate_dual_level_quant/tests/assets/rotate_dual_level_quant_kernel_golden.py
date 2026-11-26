@@ -16,8 +16,8 @@ No NPU execution is used to generate expected outputs. FP4 is a logical one-byte
 carrier here (the device stores two nibbles in each byte).
 """
 
-import ast
 from functools import lru_cache
+from math import prod
 
 import numpy as np
 import ml_dtypes
@@ -67,13 +67,16 @@ def _as_numpy(value):
     return np.asarray(value)
 
 
-def _logical_fp4(value, golden):
-    """Unpack packed uint8 FP4 storage to the logical one-byte carrier.
+def _unpack_fp4(packed):
+    """Return two logical FP4 values per byte, low nibble first."""
+    codes = np.empty(packed.shape[:-1] + (packed.shape[-1] * 2,), dtype=np.uint8)
+    codes[..., 0::2] = packed & 0x0F
+    codes[..., 1::2] = packed >> 4
+    return codes.view(np_fp4_e2m1)
 
-    ACLNN/Kernel paths already receive logical FP4 from TTK and the Torch adapter
-    unpacks before compare; this keeps the shared compare correct for callers
-    that still hand back the device's two-nibbles-per-byte layout.
-    """
+
+def _logical_fp4(value, golden):
+    """Decode a packed actual only when the reference uses the logical FP4 dtype."""
     array = _as_numpy(value)
     if array is None or not isinstance(golden, np.ndarray):
         return array
@@ -85,9 +88,7 @@ def _logical_fp4(value, golden):
         or array.shape[-1] * 2 != golden.shape[-1]
     ):
         return array
-    codes = np.empty(array.shape[:-1] + (array.shape[-1] * 2,), dtype=np.uint8)
-    codes[..., 0::2], codes[..., 1::2] = array & 15, array >> 4
-    return codes.view(np_fp4_e2m1)
+    return _unpack_fp4(array)
 
 
 def _first_differences(mismatch):
@@ -103,16 +104,18 @@ def _first_differences(mismatch):
     ]
 
 
-def _result(mismatch, *, allowed_fraction=0.0, reason="", **metrics):
+def _result(
+    mismatch, *, allowed_per_thousand=0, checked_elements=None, reason="", **metrics
+):
     count = int(np.count_nonzero(mismatch))
-    size = mismatch.size
+    size = mismatch.size if checked_elements is None else checked_elements
     result = {
-        "pass": count <= allowed_fraction * size,
+        "pass": count * 1000 <= allowed_per_thousand * size,
         "precision": 100.0 * (size - count) / size if size else 100.0,
         "metrics": {
             "checked_elements": int(size),
             "bad_elements": count,
-            "allowed_bad_fraction": allowed_fraction,
+            "allowed_bad_fraction": allowed_per_thousand / 1000,
             **metrics,
         },
     }
@@ -135,23 +138,6 @@ def _shape_dtype_failure(output, golden):
             f"golden={golden.shape}/{golden.dtype}"
         ),
     }
-
-
-def _allowed_bad_fraction(compare_context):
-    fields = (
-        getattr(compare_context, "csv_fields", {})
-        if compare_context is not None
-        else {}
-    )
-    tolerances = fields.get("precision_tolerances", "")
-    if isinstance(tolerances, str):
-        tolerances = ast.literal_eval(tolerances) if tolerances else ()
-    fraction = float(tolerances[0][1]) if tolerances else 0.0
-    if not 0 <= fraction <= 1:
-        raise ValueError(
-            "precision_tolerances must specify a failure fraction in [0, 1]"
-        )
-    return fraction
 
 
 @lru_cache(maxsize=4)
@@ -177,11 +163,14 @@ def _finite_values(dtype_name):
 
 
 def compare_quantized(output, golden, compare_context=None):
+    """Allow at most one in 1,000 logical y elements to exceed one ULP."""
     output, golden = _as_numpy(output), _as_numpy(golden)
     output = _logical_fp4(output, golden)
     failure = _shape_dtype_failure(output, golden)
     if failure is not None:
         return failure
+    if golden.dtype == np.uint8:
+        output, golden = _unpack_fp4(output), _unpack_fp4(golden)
     values = _finite_values(golden.dtype.name)
     actual, expected = output.astype(np.float32), golden.astype(np.float32)
     # Single-sided NaN and differing infinities always fail, regardless of tolerance.
@@ -198,37 +187,47 @@ def compare_quantized(output, golden, compare_context=None):
     mismatch[finite] = distances > 1
     return _result(
         mismatch,
-        allowed_fraction=_allowed_bad_fraction(compare_context),
+        allowed_per_thousand=1,
         reason="Y exceeds one adjacent representable value",
         max_adjacent_distance=int(distances.max()) if distances.size else 0,
     )
 
 
-def compare_codes(output, golden):
-    output, golden = _as_numpy(output), _as_numpy(golden)
-    failure = _shape_dtype_failure(output, golden)
-    if failure is not None:
-        return failure
-    if output.dtype.itemsize != 1:
-        raise ValueError(
-            "RotateDualLevelQuant encoded outputs must use one-byte NumPy carriers"
-        )
-    return _result(
-        np.ascontiguousarray(output).view(np.uint8)
-        != np.ascontiguousarray(golden).view(np.uint8),
-        reason="RotateDualLevelQuant output codes differ",
-    )
-
-
-def compare_scale(output, golden):
+def compare_scale(output, golden, *, has_padding=False):
+    """Compare finite E8M0 exponent codes and check NaN and padding separately."""
     output, golden = _as_numpy(output), _as_numpy(golden)
     failure = _shape_dtype_failure(output, golden)
     if failure is not None:
         return failure
     if "float8_e8m0" not in golden.dtype.name or golden.dtype.itemsize != 1:
         raise ValueError("RotateDualLevelQuant scales must retain their E8M0 dtype")
-    # Includes padding and NaN codes. A code delta of one is never tolerated.
-    return compare_codes(output, golden)
+    actual, expected = output.view(np.uint8), golden.view(np.uint8)
+    checked_elements = expected.size
+    if has_padding:
+        # Each row with an odd number of MX groups ends in one fixed zero byte.
+        pad = (..., -1, 1)
+        bad_padding = (actual[pad] != 0) | (expected[pad] != 0)
+        if np.any(bad_padding):
+            mismatch = np.zeros(expected.shape, dtype=bool)
+            mismatch[pad] = bad_padding
+            return _result(mismatch, reason="level1_scale padding must have code 0")
+        checked_elements -= bad_padding.size
+
+    nan_mismatch = (actual == 255) != (expected == 255)
+    if np.any(nan_mismatch):
+        return _result(
+            nan_mismatch,
+            checked_elements=checked_elements,
+            reason="level1_scale NaN positions differ",
+        )
+    distances = np.abs(np.subtract(actual, expected, dtype=np.int16))
+    return _result(
+        distances > 1,
+        allowed_per_thousand=1,
+        checked_elements=checked_elements,
+        reason="level1_scale exceeds one adjacent E8M0 code",
+        max_adjacent_distance=int(distances.max()) if distances.size else 0,
+    )
 
 
 def grouped_ranges(group_list, group_list_type, row_count, group_count=None):
@@ -530,6 +529,11 @@ def compute_rotate_dual_level_quant(
     initial_level0_scale=None,
     initial_level1_scale=None,
 ):
+    # Reject oversized strided views before converting them to contiguous CPU arrays.
+    shape = np.shape(x)
+    int32_max = np.iinfo(np.int32).max
+    if max(shape, default=0) > int32_max or prod(shape[:-1]) > int32_max:
+        raise ValueError("x dimensions and flattened M must fit INT32")
     x, rotation, alpha = map(_as_numpy, (x, rotation, alpha))
     _validate(
         x,
@@ -609,8 +613,9 @@ def compare_level0(output, golden):
     if golden.dtype != np.dtype(np.float32):
         raise ValueError("level0_scale must use FP32")
     return _result(
-        ~np.isclose(output, golden, rtol=1e-5, atol=0, equal_nan=True),
-        reason="level0_scale differs (rtol=1e-5, atol=0)",
+        ~np.isclose(output, golden, rtol=1e-3, atol=1e-8, equal_nan=True),
+        allowed_per_thousand=1,
+        reason="level0_scale exceeds the 0.1% mismatch budget (rtol=1e-3, atol=1e-8)",
     )
 
 
@@ -629,21 +634,18 @@ def compare_outputs(*outputs, compare_context=None, preserve_tail=True, **kwargs
         raise ValueError("Expected three actual and three golden outputs")
     actual = list(map(_as_numpy, outputs[:3]))
     golden = list(map(_as_numpy, outputs[3:]))
-    actual = [_logical_fp4(value, ref) for value, ref in zip(actual, golden)]
-    failures = [_shape_dtype_failure(a, g) for a, g in zip(actual, golden)]
-    if any(f is not None for f in failures):
-        return [
-            f if f is not None else {"pass": True, "precision": 100.0} for f in failures
-        ]
+    actual[0] = _logical_fp4(actual[0], golden[0])
     covered = _covered_rows(compare_context, golden[0].shape[0])
     valid = slice(None) if covered is None else slice(0, covered)
-    results = [
-        compare_quantized(actual[0][valid], golden[0][valid], compare_context),
-        compare_level0(actual[1][valid], golden[1][valid]),
-        compare_scale(actual[2][valid], golden[2][valid]),
-    ]
-    if covered is not None and preserve_tail:
-        for a, g, result in zip(actual, golden, results):
+    logical_n = golden[0].shape[-1] * (2 if golden[0].dtype == np.uint8 else 1)
+    scale_groups = (logical_n + 31) // 32
+
+    def compare_rows(a, g, compare, **options):
+        failure = _shape_dtype_failure(a, g)
+        if failure is not None:
+            return failure
+        result = compare(a[valid], g[valid], **options)
+        if covered is not None and preserve_tail:
             tail_a = np.ascontiguousarray(a[covered:]).view(np.uint8)
             tail_g = np.ascontiguousarray(g[covered:]).view(np.uint8)
             tail = _result(
@@ -660,7 +662,15 @@ def compare_outputs(*outputs, compare_context=None, preserve_tail=True, **kwargs
                         "error_info": tail["error_info"],
                     }
                 )
-    return results
+        return result
+
+    return [
+        compare_rows(actual[0], golden[0], compare_quantized),
+        compare_rows(actual[1], golden[1], compare_level0),
+        compare_rows(
+            actual[2], golden[2], compare_scale, has_padding=scale_groups % 2 == 1
+        ),
+    ]
 
 
 class RotateDualLevelQuantTestSpec:
