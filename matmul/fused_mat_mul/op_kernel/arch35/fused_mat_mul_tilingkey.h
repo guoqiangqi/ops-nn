@@ -433,7 +433,7 @@ ASCENDC_TPL_SEL(
 #endif // FUSED_MATMUL_SAME_DTYPE
 
 #endif
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     /*AIV_ONLY*/
     // DAV_920x K=0 relu uses the Tensor-level clear-output key.
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
