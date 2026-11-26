@@ -157,6 +157,69 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline void BilinearIn
 }
 
 template <typename T, typename T1>
+__simt_callee__ __aicore__ __attribute__((always_inline)) inline void BilinearInterpolateGradOffsets(
+    __gm__ T* gradGmAddr, __gm__ T* inputXGmAddr, __gm__ T* yGradOffsetsGmAddr, T1 gradPrevIdx, float mask,
+    T1 inputXIdx, T1 gradOffsetsHIdx, T1 gradOffsetsWIdx, T1 gradOffsetsMaskIdx, float posH, float posW,
+    T1 channelPerGroup, T1 inW_, T1 inChannel_, T1 inH_)
+{
+    T1 lowH = GetFloorValue<T1>(posH);
+    T1 lowW = GetFloorValue<T1>(posW);
+    T1 HighH = lowH + 1;
+    T1 HighW = lowW + 1;
+
+    float lh = static_cast<float>(posH - lowH);
+    float lw = static_cast<float>(posW - lowW);
+    float hh = static_cast<float>(static_cast<float>(1) - lh);
+    float hw = static_cast<float>(static_cast<float>(1) - lw);
+
+    float w1 = hh * hw, w2 = hh * lw, w3 = lh * hw, w4 = lh * lw;
+
+    float v1 = 0.0f, v2 = 0.0f, v3 = 0.0f, v4 = 0.0f;
+
+    float gradOffsetsValueH = 0.0f, gradOffsetsValueW = 0.0f, gradOffsetsValueMask = 0.0f;
+
+    if (lowH >= 0 && lowW >= 0) {
+        T1 posOffset = lowH * inW_ * inChannel_ + lowW * inChannel_;
+        for (T1 c = 0; c < channelPerGroup; c++) {
+            v1 = static_cast<float>(inputXGmAddr[inputXIdx + posOffset + c]);
+            ComputeForGetFloorValueDeformableGrad<T, T1>(gradGmAddr, c, gradPrevIdx, mask, gradOffsetsValueH, -v1, hw,
+                                                         gradOffsetsValueW, -v1, hh, gradOffsetsValueMask, w1, v1);
+        }
+    }
+
+    if (lowH >= 0 && HighW < inW_) {
+        T1 posOffset = lowH * inW_ * inChannel_ + HighW * inChannel_;
+        for (T1 c = 0; c < channelPerGroup; c++) {
+            v2 = static_cast<float>(inputXGmAddr[inputXIdx + posOffset + c]);
+            ComputeForGetFloorValueDeformableGrad<T, T1>(gradGmAddr, c, gradPrevIdx, mask, gradOffsetsValueH, -v2, lw,
+                                                         gradOffsetsValueW, v2, hh, gradOffsetsValueMask, w2, v2);
+        }
+    }
+
+    if (HighH < inH_ && lowW >= 0) {
+        T1 posOffset = HighH * inW_ * inChannel_ + lowW * inChannel_;
+        for (T1 c = 0; c < channelPerGroup; c++) {
+            v3 = static_cast<float>(inputXGmAddr[inputXIdx + posOffset + c]);
+            ComputeForGetFloorValueDeformableGrad<T, T1>(gradGmAddr, c, gradPrevIdx, mask, gradOffsetsValueH, v3, hw,
+                                                         gradOffsetsValueW, -v3, lh, gradOffsetsValueMask, w3, v3);
+        }
+    }
+
+    if (HighH < inH_ && HighW < inW_) {
+        T1 posOffset = HighH * inW_ * inChannel_ + HighW * inChannel_;
+        for (T1 c = 0; c < channelPerGroup; c++) {
+            v4 = static_cast<float>(inputXGmAddr[inputXIdx + posOffset + c]);
+            ComputeForGetFloorValueDeformableGrad<T, T1>(gradGmAddr, c, gradPrevIdx, mask, gradOffsetsValueH, v4, lw,
+                                                         gradOffsetsValueW, v4, lh, gradOffsetsValueMask, w4, v4);
+        }
+    }
+    // assign gradoffsets value to GM
+    yGradOffsetsGmAddr[gradOffsetsHIdx] = gradOffsetsValueH;
+    yGradOffsetsGmAddr[gradOffsetsWIdx] = gradOffsetsValueW;
+    yGradOffsetsGmAddr[gradOffsetsMaskIdx] = gradOffsetsValueMask;
+}
+
+template <typename T, typename T1>
 __simt_callee__ __aicore__ __attribute__((always_inline)) inline void DoComputePerGroup(
     __gm__ T* gradGmAddr, __gm__ T* inputXGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGradXGmAddr,
     __gm__ T* yGradOffsetsGmAddr, T1 gradIdx, T1 inputXIdx, T1 offsetsIdx, T1 yGradXIdx, T1 yGradOffsetsIdx,
@@ -189,6 +252,45 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline void DoComputeP
                                    (__gm__ T*)yGradXGmAddr, (__gm__ T*)yGradOffsetsGmAddr, gradYPixelIdx, mask,
                                    inputXIdx, yGradXIdx, gradOffsetsHIdx, gradOffsetsWIdx, gradOffsetsMaskIdx,
                                    originOffsetH, originOffsetW, channelPerGroup, inW_, inChannel_, inH_);
+    } else {
+        yGradOffsetsGmAddr[gradOffsetsWIdx] = zero;
+        yGradOffsetsGmAddr[gradOffsetsHIdx] = zero;
+        yGradOffsetsGmAddr[gradOffsetsMaskIdx] = zero;
+    }
+}
+
+template <typename T, typename T1>
+__simt_callee__ __aicore__ __attribute__((always_inline)) inline void DoComputePerGroupGradOffsets(
+    __gm__ T* gradGmAddr, __gm__ T* inputXGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGradOffsetsGmAddr, T1 gradIdx,
+    T1 inputXIdx, T1 offsetsIdx, T1 yGradOffsetsIdx, T1 channelPerGroup, T1 iHo, T1 iWo, T1 iKh, T1 iKw, T1 outW_,
+    T1 inW_, T1 inChannel_, T1 strideH_, T1 strideW_, T1 dilationH_, T1 dilationW_, T1 padsH_, T1 padsW_, T1 kSizeH_,
+    T1 kSizeW_, T1 batchSize_, T1 deformableGroup_, T1 offsetsChannel_, T1 inH_)
+{
+    T zero = static_cast<T>(0);
+    // calculate input coordinates based on output
+    float hInPos = static_cast<float>(iHo * strideH_ + iKh * dilationH_ - padsH_);
+    float wInPos = static_cast<float>(iWo * strideW_ + iKw * dilationW_ - padsW_);
+    T1 posOffset = iHo * outW_ * offsetsChannel_ + iWo * offsetsChannel_ + iKh * kSizeW_ + iKw;
+    T1 offsetsWIdx = offsetsIdx + posOffset;
+    T1 offsetsHIdx = offsetsWIdx + deformableGroup_ * kSizeH_ * kSizeW_;
+    T1 offsetsMaskIdx = offsetsWIdx + 2 * deformableGroup_ * kSizeH_ * kSizeW_;
+    float mask = static_cast<float>(offsetsGmAddr[offsetsMaskIdx]);
+
+    T1 gradOffsetsWIdx = yGradOffsetsIdx + posOffset;
+    T1 gradOffsetsHIdx = gradOffsetsWIdx + deformableGroup_ * kSizeH_ * kSizeW_;
+    T1 gradOffsetsMaskIdx = gradOffsetsWIdx + 2 * deformableGroup_ * kSizeH_ * kSizeW_;
+
+    float originOffsetH = static_cast<float>(hInPos + static_cast<float>(offsetsGmAddr[offsetsHIdx]));
+    float originOffsetW = static_cast<float>(wInPos + static_cast<float>(offsetsGmAddr[offsetsWIdx]));
+
+    // bilinear interpolate within the range
+    if (originOffsetH > -1 && originOffsetH < inH_ && originOffsetW > -1 && originOffsetW < inW_) {
+        T1 gradYPixelIdx = gradIdx +
+                           inChannel_ * (iHo * kSizeH_ * outW_ * kSizeW_ + iKh * outW_ * kSizeW_ + iWo * kSizeW_ + iKw);
+        BilinearInterpolateGradOffsets<T, T1>((__gm__ T*)gradGmAddr, (__gm__ T*)inputXGmAddr,
+                                              (__gm__ T*)yGradOffsetsGmAddr, gradYPixelIdx, mask, inputXIdx,
+                                              gradOffsetsHIdx, gradOffsetsWIdx, gradOffsetsMaskIdx, originOffsetH,
+                                              originOffsetW, channelPerGroup, inW_, inChannel_, inH_);
     } else {
         yGradOffsetsGmAddr[gradOffsetsWIdx] = zero;
         yGradOffsetsGmAddr[gradOffsetsHIdx] = zero;
@@ -244,6 +346,117 @@ __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
 }
 
 template <typename T, typename T1>
+__simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
+    void ComputeGradOffsets(__gm__ T* gradGmAddr, __gm__ T* inputXGmAddr, __gm__ T* offsetsGmAddr,
+                            __gm__ T* yGradOffsetsGmAddr, T1 blockProcessNum, T1 blockStartOffset, T1 kSizeH_,
+                            T1 kSizeW_, T1 deformableGroup_, T1 offsetsChannel_, T1 outH_, T1 outW_, T1 inH_, T1 inW_,
+                            T1 inChannel_, T1 strideH_, T1 strideW_, T1 dilationH_, T1 dilationW_, T1 padsH_, T1 padsW_,
+                            T1 batchSize_)
+{
+    T1 channelPerGroup = inChannel_ / deformableGroup_;
+    for (T1 idx = static_cast<T1>(threadIdx.x); idx < blockProcessNum; idx += static_cast<T1>(blockDim.x)) {
+        T1 curIdx = idx + blockStartOffset;
+
+        // split multi-core and multi-thread according to the N * Ho * Wo * DeformableGroup * Kh *Kw
+        T1 iKw = curIdx % kSizeW_;
+        T1 iKh = (curIdx / kSizeW_) % kSizeH_;
+        T1 iDg = (curIdx / kSizeW_ / kSizeH_) % deformableGroup_;
+        T1 iWo = (curIdx / kSizeW_ / kSizeH_ / deformableGroup_) % outW_;
+        T1 iHo = (curIdx / kSizeW_ / kSizeH_ / deformableGroup_ / outW_) % outH_;
+        T1 iBatch = curIdx / kSizeW_ / kSizeH_ / deformableGroup_ / outW_ / outH_;
+
+        T1 gradIdx = iBatch * inChannel_ * kSizeH_ * outH_ * kSizeW_ * outW_ + iDg * channelPerGroup;
+        T1 inputXIdx = iBatch * inChannel_ * inH_ * inW_ + iDg * channelPerGroup;
+        T1 offsetsIdx = iBatch * outH_ * outW_ * offsetsChannel_ + iDg * kSizeH_ * kSizeW_;
+        T1 yGradOffsetsIdx = iBatch * outH_ * outW_ * offsetsChannel_ + iDg * kSizeH_ * kSizeW_;
+
+        DoComputePerGroupGradOffsets<T, T1>((__gm__ T*)gradGmAddr, (__gm__ T*)inputXGmAddr, (__gm__ T*)offsetsGmAddr,
+                                             (__gm__ T*)yGradOffsetsGmAddr, gradIdx, inputXIdx, offsetsIdx,
+                                             yGradOffsetsIdx, channelPerGroup, iHo, iWo, iKh, iKw, outW_, inW_,
+                                             inChannel_, strideH_, strideW_, dilationH_, dilationW_, padsH_, padsW_,
+                                             kSizeH_, kSizeW_, batchSize_, deformableGroup_, offsetsChannel_, inH_);
+    }
+}
+
+template <typename T, typename T1>
+__simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
+    void ComputeGradXDeterministic(__gm__ T* gradGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGradXGmAddr,
+                                   T1 targetProcessNum, T1 targetStartOffset, T1 kSizeH_, T1 kSizeW_,
+                                   T1 deformableGroup_, T1 offsetsChannel_, T1 outH_, T1 outW_, T1 inH_, T1 inW_,
+                                   T1 inChannel_, T1 strideH_, T1 strideW_, T1 dilationH_, T1 dilationW_, T1 padsH_,
+                                   T1 padsW_, T1 batchSize_)
+{
+    T1 channelPerGroup = inChannel_ / deformableGroup_;
+    T1 groupOffsetCount = deformableGroup_ * kSizeH_ * kSizeW_;
+    for (T1 idx = static_cast<T1>(threadIdx.x); idx < targetProcessNum; idx += static_cast<T1>(blockDim.x)) {
+        T1 curIdx = idx + targetStartOffset;
+
+        // grad_x layout is [N, inH, inW, inC], channel last
+        T1 c = curIdx % inChannel_;
+        T1 whIdx = curIdx / inChannel_;
+        T1 w = whIdx % inW_;
+        T1 hIdx = whIdx / inW_;
+        T1 h = hIdx % inH_;
+        T1 iBatch = hIdx / inH_;
+
+        T1 iDg = c / channelPerGroup;
+
+        float acc = 0.0f;
+
+        T1 offsetsBatchIdx = iBatch * outH_ * outW_ * offsetsChannel_;
+        for (T1 iKh = 0; iKh < kSizeH_; iKh++) {
+            for (T1 iKw = 0; iKw < kSizeW_; iKw++) {
+                for (T1 iHo = 0; iHo < outH_; iHo++) {
+                    for (T1 iWo = 0; iWo < outW_; iWo++) {
+                        T1 posOffset = (iHo * outW_ + iWo) * offsetsChannel_ + iDg * kSizeH_ * kSizeW_ + iKh * kSizeW_ +
+                                       iKw;
+                        T1 offsetsWIdx = offsetsBatchIdx + posOffset;
+                        T1 offsetsHIdx = offsetsWIdx + groupOffsetCount;
+                        T1 offsetsMaskIdx = offsetsWIdx + 2 * groupOffsetCount;
+                        float mask = static_cast<float>(offsetsGmAddr[offsetsMaskIdx]);
+
+                        float hInPos = static_cast<float>(iHo * strideH_ + iKh * dilationH_ - padsH_);
+                        float wInPos = static_cast<float>(iWo * strideW_ + iKw * dilationW_ - padsW_);
+                        float originOffsetH = hInPos + static_cast<float>(offsetsGmAddr[offsetsHIdx]);
+                        float originOffsetW = wInPos + static_cast<float>(offsetsGmAddr[offsetsWIdx]);
+
+                        if (originOffsetH > -1 && originOffsetH < inH_ && originOffsetW > -1 && originOffsetW < inW_) {
+                            T1 lowH = GetFloorValue<T1>(originOffsetH);
+                            T1 lowW = GetFloorValue<T1>(originOffsetW);
+                            float lh = originOffsetH - static_cast<float>(lowH);
+                            float lw = originOffsetW - static_cast<float>(lowW);
+                            float hh = 1.0f - lh;
+                            float hw = 1.0f - lw;
+
+                            T1 gradPixelIdx = iBatch * inChannel_ * kSizeH_ * outH_ * kSizeW_ * outW_ +
+                                              inChannel_ *
+                                                  ((iHo * kSizeH_ + iKh) * outW_ * kSizeW_ + iWo * kSizeW_ + iKw) +
+                                              c;
+                            float g = static_cast<float>(gradGmAddr[gradPixelIdx]);
+
+                            if (lowH >= 0 && lowW >= 0 && lowH == h && lowW == w) {
+                                acc += g * (mask * (hh * hw));
+                            }
+                            if (lowH >= 0 && (lowW + 1) < inW_ && lowH == h && (lowW + 1) == w) {
+                                acc += g * (mask * (hh * lw));
+                            }
+                            if ((lowH + 1) < inH_ && lowW >= 0 && (lowH + 1) == h && lowW == w) {
+                                acc += g * (mask * (lh * hw));
+                            }
+                            if ((lowH + 1) < inH_ && (lowW + 1) < inW_ && (lowH + 1) == h && (lowW + 1) == w) {
+                                acc += g * (mask * (lh * lw));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        yGradXGmAddr[curIdx] = static_cast<T>(acc);
+    }
+}
+
+template <typename T, typename T1>
 __aicore__ inline void DeformableOffsetGrad<T, T1>::Process()
 {
     T1 blockClearProcessNum = tilingData_->gradXFactor;
@@ -273,15 +486,38 @@ __aicore__ inline void DeformableOffsetGrad<T, T1>::Process()
             (__gm__ T*)yGradOffsetsGm_.GetPhyAddr(), blockClearProcessNum, blockClearStartOffset);
     }
     SyncAll();
-    if (blockId_ < tilingData_->realCoreNum) {
-        asc_vf_call<ComputeDeformableOffsetGrad<T, T1>>(
-            dim3{MAX_THREAD_NUM, 1, 1}, (__gm__ T*)gradGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
-            (__gm__ T*)offsetsGm_.GetPhyAddr(), (__gm__ T*)yGradXGm_.GetPhyAddr(),
-            (__gm__ T*)yGradOffsetsGm_.GetPhyAddr(), blockProcessNum, blockStartOffset, tilingData_->dimKHeight,
-            tilingData_->dimKWidth, tilingData_->deformableGroups, offsetsChannel_, tilingData_->imgOutHeight,
-            tilingData_->imgOutWidth, tilingData_->imgHeight, tilingData_->imgWidth, tilingData_->imgChannel,
-            tilingData_->strideHeight, tilingData_->strideWidth, tilingData_->dilationHeight,
-            tilingData_->dilationWidth, tilingData_->padsHeight, tilingData_->padsWidth, tilingData_->imgBatchNum);
+    if (tilingData_->isDeterministic) {
+        if (blockId_ < tilingData_->realCoreNum) {
+            asc_vf_call<ComputeGradOffsets<T, T1>>(
+                dim3{MAX_THREAD_NUM, 1, 1}, (__gm__ T*)gradGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
+                (__gm__ T*)offsetsGm_.GetPhyAddr(), (__gm__ T*)yGradOffsetsGm_.GetPhyAddr(), blockProcessNum,
+                blockStartOffset, tilingData_->dimKHeight, tilingData_->dimKWidth, tilingData_->deformableGroups,
+                offsetsChannel_, tilingData_->imgOutHeight, tilingData_->imgOutWidth, tilingData_->imgHeight,
+                tilingData_->imgWidth, tilingData_->imgChannel, tilingData_->strideHeight, tilingData_->strideWidth,
+                tilingData_->dilationHeight, tilingData_->dilationWidth, tilingData_->padsHeight,
+                tilingData_->padsWidth, tilingData_->imgBatchNum);
+        }
+        SyncAll();
+        if (blockId_ < tilingData_->clearGradXCoreNum) {
+            asc_vf_call<ComputeGradXDeterministic<T, T1>>(
+                dim3{MAX_THREAD_NUM, 1, 1}, (__gm__ T*)gradGm_.GetPhyAddr(), (__gm__ T*)offsetsGm_.GetPhyAddr(),
+                (__gm__ T*)yGradXGm_.GetPhyAddr(), blockClearProcessNum, blockClearStartOffset, tilingData_->dimKHeight,
+                tilingData_->dimKWidth, tilingData_->deformableGroups, offsetsChannel_, tilingData_->imgOutHeight,
+                tilingData_->imgOutWidth, tilingData_->imgHeight, tilingData_->imgWidth, tilingData_->imgChannel,
+                tilingData_->strideHeight, tilingData_->strideWidth, tilingData_->dilationHeight,
+                tilingData_->dilationWidth, tilingData_->padsHeight, tilingData_->padsWidth, tilingData_->imgBatchNum);
+        }
+    } else {
+        if (blockId_ < tilingData_->realCoreNum) {
+            asc_vf_call<ComputeDeformableOffsetGrad<T, T1>>(
+                dim3{MAX_THREAD_NUM, 1, 1}, (__gm__ T*)gradGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
+                (__gm__ T*)offsetsGm_.GetPhyAddr(), (__gm__ T*)yGradXGm_.GetPhyAddr(),
+                (__gm__ T*)yGradOffsetsGm_.GetPhyAddr(), blockProcessNum, blockStartOffset, tilingData_->dimKHeight,
+                tilingData_->dimKWidth, tilingData_->deformableGroups, offsetsChannel_, tilingData_->imgOutHeight,
+                tilingData_->imgOutWidth, tilingData_->imgHeight, tilingData_->imgWidth, tilingData_->imgChannel,
+                tilingData_->strideHeight, tilingData_->strideWidth, tilingData_->dilationHeight,
+                tilingData_->dilationWidth, tilingData_->padsHeight, tilingData_->padsWidth, tilingData_->imgBatchNum);
+        }
     }
 }
 

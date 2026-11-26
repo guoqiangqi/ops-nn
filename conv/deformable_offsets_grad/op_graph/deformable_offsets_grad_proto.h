@@ -64,6 +64,7 @@ REG_OP(DeformableOffsetsGrad)
     .ATTR(data_format, String, "NCHW")
     .ATTR(deformable_groups, Int, 1)
     .ATTR(modulated, Bool, true)
+    .ATTR(deterministic, Bool, false)
     .OP_END_FACTORY_REG(DeformableOffsetsGrad)
 } // namespace ge
 

@@ -73,6 +73,8 @@
 
     where the computation of the gradient of the offset involves the backward propagation of bilinear interpolation. The partial derivative of the input value with respect to the offset must be computed. This partial derivative reflects the impact of offset changes on the sampling point position.
 
+    The channel order of gradOffset is consistent with that of offset, consisting of the dx, dy, and mask blocks. The gradient of the dx and dy blocks is computed by multiplying the mask value, while the gradient of the mask block is computed without multiplying the mask value.
+
 ## Function Prototype
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). Call the "aclnnDeformableConv2dBackwardGetWorkspaceSize" API first to obtain the workspace size required for the computation and the executor containing the operator computation flow, and then call the "aclnnDeformableConv2dBackward" API to execute the computation.
@@ -177,7 +179,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>offset</td>
       <td>Input</td>
       <td>Indicates the x-y coordinate offset and mask for forward propagation.</td>
-      <td><ul><li>Does not support empty Tensor.</li><li>The data type and data format keep consistent with input.</li><li>If modulated is True, the shape is [N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, H<sub>out</sub>, W<sub>out</sub>].</li></ul></td>
+      <td><ul><li>Does not support empty Tensor.</li><li>The data type and data format keep consistent with input.</li><li>If modulated is True, the shape is [N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, H<sub>out</sub>, W<sub>out</sub>].</li><li>The C dimension consists of three consecutive blocks in the order of x-direction offset (dx), y-direction offset (dy), and mask. Each block contains deformableGroups * K<sub>H</sub> * K<sub>W</sub> channels. The channel index within a block is dg * K<sub>H</sub> * K<sub>W</sub> + kh * K<sub>W</sub> + kw, where dg, kh, and kw are the indexes of the deformable group, the K<sub>H</sub> direction, and the K<sub>W</sub> direction, respectively. The first block (dx) acts on the W direction, and the second block (dy) acts on the H direction.</li></ul></td>
       <td>Consistent with input</td>
       <td>NCHW</td>
       <td>4</td>
@@ -341,8 +343,8 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>The input, gradOutput, offsetOut, weight, offset, gradInput, gradWeight, gradBias, or gradOffset passed in is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="7">161002</td>
       <td>The data type or data format of input, gradOutput, offsetOut, weight, offset, gradInput, gradWeight, gradBias, and gradOffset is not in the supported range.</td>
     </tr>
     <tr>
@@ -359,6 +361,9 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     </tr>
     <tr>
       <td>The modulated parameter is not true.</td>
+    </tr>
+    <tr>
+      <td>The current platform does not support this API (for example, Atlas A2 products and Atlas A3 products), and npuarch does not match.</td>
     </tr>
     <tr>
      <td>ACLNN_ERR_INNER_NULLPTR</td>
@@ -411,6 +416,9 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+- Out-of-bounds sampling rule:
+  - If a sampling point is out of bounds in the H direction (posH ≤ -1 or posH ≥ inH) or in the W direction (posW ≤ -1 or posW ≥ inW), the dx, dy, and mask gradients of gradOffset corresponding to the sampling point are all set to 0, and no gradient is scattered to gradInput.
 
 - Deterministic computation:
   - aclnnDeformableConv2dBackward defaults to a deterministic implementation.

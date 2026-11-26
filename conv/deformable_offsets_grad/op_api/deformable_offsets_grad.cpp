@@ -28,7 +28,8 @@ const std::tuple<aclTensor*, aclTensor*> DeformableOffsetsGrad(const aclTensor* 
                                                                const aclTensor* offsets, const aclIntArray* stride,
                                                                const aclIntArray* pads, const aclIntArray* kernel_size,
                                                                const aclIntArray* dilations, bool modulated,
-                                                               int64_t deformable_groups, aclOpExecutor* executor)
+                                                               int64_t deformable_groups, bool deterministic,
+                                                               aclOpExecutor* executor)
 {
     L0_DFX(DeformableOffsetsGrad, grad_output, input, offsets);
     const char* data_format = "NHWC";
@@ -39,7 +40,7 @@ const std::tuple<aclTensor*, aclTensor*> DeformableOffsetsGrad(const aclTensor* 
                                               offsets->GetOriginalFormat());
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         DeformableOffsetsGrad, OP_INPUT(grad_output, input, offsets), OP_OUTPUT(grad_x, grad_offsets),
-        OP_ATTR(stride, pads, kernel_size, dilations, data_format, deformable_groups, modulated));
+        OP_ATTR(stride, pads, kernel_size, dilations, data_format, deformable_groups, modulated, deterministic));
     if (ret != ACL_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "DeformableOffsetsGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
