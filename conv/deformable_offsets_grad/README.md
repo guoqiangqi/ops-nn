@@ -55,14 +55,14 @@
       <td>grad_x</td>
       <td>输出</td>
       <td>x的梯度。</td>
-      <td>DT_FLOAT16, DT_FLOAT</td>
+      <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
       <td>grad_offsets</td>
       <td>输出</td>
       <td>相对于input_offsets的梯度。</td>
-      <td>DT_FLOAT16, DT_FLOAT</td>
+      <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
@@ -96,7 +96,7 @@
     <tr>
       <td>data_format</td>
       <td>属性</td>
-      <td>输入x的数据格式。</td>
+      <td>输入x的数据格式，当前仅支持NHWC。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>

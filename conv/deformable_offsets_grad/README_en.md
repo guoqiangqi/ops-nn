@@ -57,14 +57,14 @@ English | [简体中文](./README.md)
       <td>grad_x</td>
       <td>Output</td>
       <td>Gradient of x.</td>
-      <td>DT_FLOAT16, DT_FLOAT</td>
+      <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
       <td>grad_offsets</td>
       <td>Output</td>
       <td>Gradient relative to input_offsets.</td>
-      <td>DT_FLOAT16, DT_FLOAT</td>
+      <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
@@ -98,7 +98,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>data_format</td>
       <td>Attribute</td>
-      <td>Data format of the input x.</td>
+      <td>Data format of the input x. Only NHWC is supported currently.</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
