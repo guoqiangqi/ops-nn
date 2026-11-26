@@ -41,9 +41,9 @@ class PrefillMetadata:
 def prepare_metadata(inputs: PrefillInputs, template='auto') -> PrefillMetadata:
     """B/S、cu_seqlens、cache_indices 或历史标志变化后，重新构建。"""
     import torch
-    from ops.flash_kda_metadata import flash_kda_metadata
-    from ops.kda_prolog_metadata import kda_prolog_metadata
-    from ops.flash_kda_dev_metadata import flash_kda_dev_metadata
+    from samples.flash_kda.flash_kda_metadata import flash_kda_metadata
+    from samples.kda_prolog.kda_prolog_metadata import kda_prolog_metadata
+    from samples.flash_kda_dev.flash_kda_dev_metadata import flash_kda_dev_metadata
     heads=inputs.a_log.numel()
     stub=torch.empty((inputs.hidden.shape[0],heads,128),device=inputs.hidden.device,dtype=torch.bfloat16)
     return PrefillMetadata(
@@ -55,19 +55,46 @@ def prepare_metadata(inputs: PrefillInputs, template='auto') -> PrefillMetadata:
                               inputs.cu_seqlens,template=template))
 
 
+def _recipe_conv_silu(qkv, weight, conv_state, cu_seqlens, cache_indices, initial_state_mode):
+    """纯 torch 的 causal Conv1D+SiLU，等价于 causal_conv1d_fn(activation='silu')。"""
+    import torch
+    import torch.nn.functional as F
+    state_len = conv_state.shape[1]
+    history_len = 3
+    history_offset = state_len - history_len
+    mixed = torch.empty_like(qkv)
+    for request, (begin, end) in enumerate(zip(cu_seqlens[:-1].tolist(), cu_seqlens[1:].tolist())):
+        length = end - begin
+        if not length:
+            continue
+        slot = int(cache_indices[request])
+        has_initial = int(initial_state_mode[request])
+        history = (conv_state[slot, history_offset:history_offset + history_len].clone()
+                   if slot > 0 and has_initial
+                   else torch.zeros((history_len, qkv.shape[1]), dtype=qkv.dtype, device=qkv.device))
+        padded = torch.cat((history, qkv[begin:end]), dim=0).float()
+        weight_f = weight.float()
+        acc = torch.zeros((length, qkv.shape[1]), dtype=torch.float32, device=qkv.device)
+        for tap in range(4):
+            acc = acc + padded[tap:tap + length] * weight_f[tap]
+        mixed[begin:end] = F.silu(acc).to(qkv.dtype)
+        if slot > 0:
+            combined = torch.cat([conv_state[slot].clone(), qkv[begin:end]], dim=0)
+            conv_state[slot] = combined[-state_len:]
+    return mixed
+
+
 def original_prefill(inputs: PrefillInputs, metadata: PrefillMetadata, lower_bound=-5.):
     """原版四个 MM、原生 Conv1D 和原版 FlashKDA；Conv 状态池原地写回。"""
     import torch
-    import cann_ops_transformer.ops
-    from ops.flash_kda import flash_kda
+    from samples.flash_kda.flash_kda import flash_kda
     d=inputs
     heads=d.a_log.numel()
     qkv=d.hidden @ d.qkv_weight
-    mixed=torch.ops.cann_ops_transformer.causal_conv1d_fn(
-        x=qkv,weight=d.conv_weight,bias=None,conv_states=d.conv_state,
-        query_start_loc=d.cu_seqlens,cache_indices=d.cache_indices,
-        has_initial_state=d.initial_state_mode,activation='silu',
-        pad_slot_id=-1,null_block_id=0)
+    # cann_ops_transformer 扩展在 torch 2.14 下因 C++20 需求无法 JIT 构建，
+    # 这里使用等价的纯 torch causal Conv1D+SiLU 作为参考。
+    mixed=_recipe_conv_silu(qkv,d.conv_weight,d.conv_state,d.cu_seqlens,
+        d.cache_indices,d.initial_state_mode)
     gate=((d.hidden @ d.decay_a_weight) @ d.decay_b_weight).reshape(-1,heads,128)
     beta=d.hidden @ d.beta_weight
     q,k,v=(part.reshape(-1,heads,128).contiguous() for part in mixed.split(heads*128,dim=-1))
@@ -79,8 +106,8 @@ def original_prefill(inputs: PrefillInputs, metadata: PrefillMetadata, lower_bou
 
 def optimized_prefill(inputs: PrefillInputs, metadata: PrefillMetadata, lower_bound=-5.):
     """Prolog 输出归一化 Q/K、C64 gate 前缀和激活 beta，再调用最新 Dev。"""
-    from ops.kda_prolog import kda_prolog
-    from ops.flash_kda_dev import flash_kda_dev
+    from samples.kda_prolog.kda_prolog import kda_prolog
+    from samples.flash_kda_dev.flash_kda_dev import flash_kda_dev
     d=inputs
     q,k,v,prefix,beta,conv=kda_prolog(d.hidden,d.qkv_weight,d.decay_a_weight,
         d.decay_b_weight,d.beta_weight,d.conv_weight,d.conv_state,d.a_log,d.dt_bias,
