@@ -49,5 +49,15 @@ The operator categories and operator lists provided by this project are as follo
     <td>AI Core</td>
     <td>Fuses quantized matrix multiplication, activation, and dynamic MX quantization. Supports GELU, SwiGLU, SiLU, and sigmoid followed by elementwise multiplication with x3.</td>
   </tr>
+  <tr>
+    <td>rnn</td>
+    <td><a href="../../rnn/dynamic_gru_v2_hidden_v2/README_en.md">dynamic_gru_v2_hidden_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Computes the hidden half of DynamicGRUV2: with pre-computed input-side gates, recurses over time to produce the hidden contribution, the three gates and the new hidden state; supports FLOAT32.</td>
+  </tr>
 </tbody>
 </table>

@@ -13,12 +13,12 @@
 
 ## 功能说明
 
-- 算子功能：实现 DynamicGRUV2 的**隐层半段**计算。调用方已预先算好「输入侧门控」`x_weight_input = x·W_ih + b_ih`（每个时间步一份），
-  本算子沿时间维串行递推，只计算隐层贡献 `W_hn·h_{t-1} + b_hn`、三个门控与新的隐状态。
-  相对内置 legacy 版本，本算子为开源 AscendC 实现，并补齐 **FLOAT32**（隐层权重/偏置/初值/输出全程 FP32）；
-  同时保留 FLOAT16 隐层通路（`weight_hidden` 为 FLOAT16 时，bias/init/输出同为 FLOAT16）。
-- 计算公式：`x_weight_input` 的最后一维按 `gate_order` 三等分为三门。`gate_order="zrh"` 时依次为 `[z, r, n]`，
-  `gate_order="rzh"` 时依次为 `[r, z, n]`；`weight_hidden` 与 `bias_hidden` 使用同一门序。设 `h` 为上一步隐状态：
+- 算子功能：实现DynamicGRUV2的**隐层半段**计算。调用方已预先算好「输入侧门控」`x_weight_input = x·W_ih + b_ih`（每个时间步一份），
+  本算子沿时间维串行递推，只计算隐层贡献`W_hn·h_{t-1} + b_hn`、三个门控与新的隐状态。
+  相对内置legacy版本，本算子为开源AscendC实现，并补齐**FLOAT32**（隐层权重/偏置/初值/输出全程FP32）；
+  同时保留FLOAT16隐层通路（`weight_hidden`为FLOAT16时，bias/init/输出同为FLOAT16）。
+- 计算公式：`x_weight_input`的最后一维按`gate_order`三等分为三门。`gate_order="zrh"`时依次为`[z, r, n]`，
+  `gate_order="rzh"`时依次为`[r, z, n]`；`weight_hidden`与`bias_hidden`使用同一门序。设`h`为上一步隐状态：
 
   $$
   zg = \frac{1}{1 + e^{-(xw_z + W_{hn,z} h + b_z)}}
@@ -40,8 +40,8 @@
   h_t = ng + zg \times (h - ng)
   $$
 
-- 公式变量：`hn` 为「隐层新门」（含 bias），对应输出 `hidden_new`；`xw_*` 取自 `x_weight_input` 的对应门段。
-- 精度说明：FLOAT16 输入在 FLOAT32 中间精度下计算后舍回 FLOAT16；FLOAT32 输入全程 FP32 计算。
+- 公式变量：`hn`为「隐层新门」（含bias），对应输出`hidden_new`；`xw_*`取自`x_weight_input`的对应门段。
+- 精度说明：FLOAT16输入在FLOAT32中间精度下计算后舍回FLOAT16；FLOAT32输入全程FP32计算。
 
 ## 参数说明
 
@@ -73,7 +73,7 @@
 <tr>
 <td>weight_hidden</td>
 <td>输入</td>
-<td>隐层权重矩阵（K×N 布局），shape为(H, 3H)，对应公式中的W_hn,z、W_hn,r、W_hn,n。</td>
+<td>隐层权重矩阵（K×N布局），shape为(H, 3H)，对应公式中的W_hn,z、W_hn,r、W_hn,n。</td>
 <td>FLOAT32、FLOAT16</td>
 <td>ND</td>
 </tr>
@@ -87,7 +87,7 @@
 <tr>
 <td>seq_length</td>
 <td>可选输入</td>
-<td>变长序列：INT32 长度表 shape (B,)，第 b 条序列在 t ≥ len[b] 时冻结；或 FLOAT16 逐元素掩码 shape (T,B,H)。</td>
+<td>变长序列：INT32长度表shape (B,)，第b条序列在t ≥ len[b] 时冻结；或FLOAT16逐元素掩码shape (T,B,H)。</td>
 <td>INT32、FLOAT16</td>
 <td>ND</td>
 </tr>
@@ -215,11 +215,11 @@
 
 ## 约束说明
 
-- `x_weight_input` 的最后一维必须为 `3*H`，`weight_hidden` 必须为 `[H, 3H]`。
-- `x_weight_input` 恒为 `FLOAT32`；`weight_hidden` 为 `FLOAT32` 时 bias/init/输出同为 `FLOAT32`，为 `FLOAT16` 时同为 `FLOAT16`。
-- `seq_length` 支持 `INT32` 长度表与 `FLOAT16` 逐元素掩码（mask，shape 与输出一致），且与计算 dtype 相互独立。
-- op def 共声明 4 种实例组合：FLOAT32/FLOAT16 计算 × INT32 长度表/FLOAT16 掩码。
-- `T`、`B`、`H` 必须为正；`direction=BIDIRECTIONAL` 不支持，需拆成 `UNIDIRECTIONAL` + `REDIRECTIONAL` 两次调用。
+- `x_weight_input`的最后一维必须为`3*H`，`weight_hidden`必须为`[H, 3H]`。
+- `x_weight_input`恒为`FLOAT32`；`weight_hidden`为`FLOAT32`时bias/init/输出同为`FLOAT32`，为`FLOAT16`时同为`FLOAT16`。
+- `seq_length`支持`INT32`长度表与`FLOAT16`逐元素掩码（mask，shape与输出一致），且与计算dtype相互独立。
+- op def共声明4种实例组合：FLOAT32/FLOAT16计算 × INT32长度表/FLOAT16掩码。
+- `T`、`B`、`H`必须为正；`direction=BIDIRECTIONAL`不支持，需拆成`UNIDIRECTIONAL` + `REDIRECTIONAL`两次调用。
 
 ## 调用说明
 
@@ -229,6 +229,6 @@
 
 ## 已知限制
 
-- 不支持 BFLOAT16。
-- `direction=BIDIRECTIONAL` 不支持，需拆成 `UNIDIRECTIONAL` + `REDIRECTIONAL` 两次调用。
-- `time_major` 固定为 true；`cell_depth`、`keep_prob`、`cell_clip`、`num_proj`、`activation`、`reset_after` 仅接受固定合法值。
+- 不支持BFLOAT16。
+- `direction=BIDIRECTIONAL`不支持，需拆成`UNIDIRECTIONAL` + `REDIRECTIONAL`两次调用。
+- `time_major`固定为true；`cell_depth`、`keep_prob`、`cell_clip`、`num_proj`、`activation`、`reset_after`仅接受固定合法值。
