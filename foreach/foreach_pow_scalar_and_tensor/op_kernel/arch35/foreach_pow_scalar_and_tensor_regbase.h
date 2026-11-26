@@ -20,6 +20,7 @@
 #ifndef FOREACH_POW_SCALAR_AND_TENSOR_REGBASE_H
 #define FOREACH_POW_SCALAR_AND_TENSOR_REGBASE_H
 
+#include "adv_api/math/power.h"
 #include "../../foreach_utils/arch35/foreach_flat_flow_regbase.h"
 
 namespace NsForeachPowScalarAndTensorRegbase {
@@ -40,6 +41,8 @@ constexpr Reg::CastTrait PSAT_CAST_FLOAT_TO_STORAGE = {
     Reg::MaskMergeMode::ZEROING,
     RoundMode::CAST_RINT,
 };
+
+constexpr Reg::ExpSpecificMode PSAT_EXP_MODE = {Reg::MaskMergeMode::ZEROING, ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
 
 constexpr Reg::CastTrait PSAT_CAST_FLOAT_TO_INT = {
     Reg::RegLayout::ZERO,
@@ -215,21 +218,35 @@ __aicore__ inline void PsatFloatVF(__ubuf__ T* inAddr, __ubuf__ T* outAddr, floa
                 Reg::Select(yf, tmp, yf, selMask);
             } else if constexpr (MODE == PSAT_BASE_POS) {
                 Reg::Mul(tmp, xf, lnReg, mask);
-                Reg::Exp(yf, tmp, mask);
+                Reg::Exp<float, &PSAT_EXP_MODE>(yf, tmp, mask);
+                Reg::Compares<float, CMPMODE::LT>(selMask, tmp, -87.3f, mask);
+                Reg::Duplicate(back, 0.0f, mask);
+                Reg::Select(yf, back, yf, selMask);
+                Reg::Compares<float, CMPMODE::GT>(selMask, tmp, 88.7f, mask);
+                Reg::Duplicate(back, infValue, mask);
+                Reg::Select(yf, back, yf, selMask);
             } else if constexpr (MODE == PSAT_BASE_NEG) {
                 PsatDetectInteger(xf, mask, xi, back, intMask);
                 PsatDetectOdd(xi, andReg, one, mask, oddMask);
                 Reg::Mul(tmp, xf, lnReg, mask);
-                Reg::Exp(tmp, tmp, mask);
-                Reg::Duplicate(yf, nanValue, mask);
-                Reg::Select(yf, tmp, yf, intMask);
+                Reg::Exp<float, &PSAT_EXP_MODE>(yf, tmp, mask);
+                Reg::Compares<float, CMPMODE::LT>(selMask, tmp, -87.3f, mask);
+                Reg::Duplicate(back, 0.0f, mask);
+                Reg::Select(yf, back, yf, selMask);
+                Reg::Compares<float, CMPMODE::GT>(selMask, tmp, 88.7f, mask);
+                Reg::Duplicate(back, infValue, mask);
+                Reg::Select(yf, back, yf, selMask);
+                // integer exponent: +/- |b|^x; non-integer: NaN.
+                Reg::Duplicate(tmp, nanValue, mask);
+                Reg::Select(tmp, yf, tmp, intMask);
                 Reg::And(selMask, oddMask, intMask, mask);
                 Reg::Neg(back, tmp, mask);
-                Reg::Select(yf, back, yf, selMask);
+                Reg::Select(tmp, back, tmp, selMask);
                 // |exponent| == inf: powf(-b, +-inf) follows |b|^x without a sign tie.
                 Reg::Abs(back, xf, mask);
                 Reg::Compares<float, CMPMODE::EQ>(selMask, back, infValue, mask);
-                Reg::Select(yf, tmp, yf, selMask);
+                Reg::Select(tmp, yf, tmp, selMask);
+                Reg::Move(yf, tmp);
             } else if constexpr (MODE == PSAT_BASE_INF) {
                 Reg::Duplicate(yf, nanValue, mask);
                 Reg::Compares<float, CMPMODE::GT>(selMask, xf, 0.0f, mask);
@@ -307,6 +324,8 @@ __aicore__ inline void PsatIntVF(__ubuf__ T* inAddr, __ubuf__ T* outAddr, int32_
     }
 }
 
+constexpr AscendC::PowerConfig PSAT_POWER_CONFIG = {AscendC::PowerAlgo::DOUBLE_FLOAT_TECH};
+
 template <typename T, typename ScalarT>
 struct PowScalarAndTensorPolicy {
     static constexpr bool kUsesExtraUb = false;
@@ -315,6 +334,10 @@ struct PowScalarAndTensorPolicy {
     __aicore__ static inline void Run(LocalTensor<T>* inputs, LocalTensor<T> output, ScalarT scalar, uint32_t dataCount)
     {
         if (dataCount == 0U) {
+            return;
+        }
+        if constexpr (IsSameType<T, float>::value) {
+            AscendC::Power<float, false, PSAT_POWER_CONFIG>(output, static_cast<float>(scalar), inputs[0], dataCount);
             return;
         }
         __ubuf__ T* inAddr = reinterpret_cast<__ubuf__ T*>(inputs[0].GetPhyAddr());
