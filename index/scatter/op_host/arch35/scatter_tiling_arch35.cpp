@@ -101,6 +101,15 @@ static map<const ge::DataType, const int32_t> g_dtypeLen = {
     {ge::DT_INT8, 1}, {ge::DT_UINT8, 1},         {ge::DT_FLOAT16, 2},     {ge::DT_FLOAT, 4},   {ge::DT_INT32, 4},
     {ge::DT_BF16, 2}, {ge::DT_FLOAT8_E4M3FN, 1}, {ge::DT_FLOAT8_E5M2, 1}, {ge::DT_HIFLOAT8, 1}};
 
+static int64_t GetInputViewOffset(const gert::TilingContext* context, size_t index)
+{
+    const gert::Tensor* tensor = context->GetInputTensor(index);
+    if (tensor == nullptr || tensor->GetVersion() != gert::kTensorV2) {
+        return 0;
+    }
+    return reinterpret_cast<const gert::TensorV2*>(tensor)->GetOffset();
+}
+
 std::map<std::tuple<bool, ge::DataType, ge::DataType>, int32_t> tilingKeyMap;
 
 ge::graphStatus ScatterTiling::GetPlatformInfo()
@@ -380,10 +389,16 @@ ge::graphStatus ScatterTiling::PromoteDtype()
         return ge::GRAPH_SUCCESS;
     }
     originalDtypeSize = dtypeSize;
+    // The view offset is in elements of the original dtype. Promotion widens the element type,
+    // so the GM base must be aligned to the promoted width to keep the wider access safe.
+    const int64_t updatesViewOffset = GetInputViewOffset(context_, UPDATES_INDEX);
     // 128b promotion is only supported on DAV_9201 (ascend960dt); 64b/32b/16b levels are common
     int32_t maxPromoteSize = isDav9201_ ? DTYPE_SIZE_B128 : DTYPE_SIZE_B64;
     for (int32_t promoteSize = maxPromoteSize; promoteSize > originalDtypeSize; promoteSize >>= 1) {
         int32_t factor = promoteSize / originalDtypeSize;
+        if (updatesViewOffset % factor != 0) {
+            continue;
+        }
         if (axis == SECOND_LAST_DIM && updatesNewShape[DIM3] % factor == 0) {
             updatesNewShape[DIM3] /= factor;
             inputNewShape[DIM3] /= factor;

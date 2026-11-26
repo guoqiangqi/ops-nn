@@ -25,6 +25,7 @@
 #include "common/ut_op_util.h"
 #include "common/test_cube_util.h"
 #include "../../../../op_host/arch35/scatter_tiling.h"
+#include "../../../../op_host/arch35/scatter_tiling_arch35.h"
 
 using namespace std;
 
@@ -2816,6 +2817,115 @@ TEST_F(ScatterTiling, scatter_david_onecore_int64_test)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
+
+static void RunScatterPromoteViewOffset(int64_t updatesViewOffset, int64_t expectDtypeSize, int64_t expectUpdatesDim3)
+{
+    gert::StorageShape data_shape = {{1, 1, 1, 8}, {1, 1, 1, 8}};
+    gert::StorageShape indices_shape = {{1}, {1}};
+    gert::StorageShape update_shape = {{1, 1, 1, 8}, {1, 1, 1, 8}};
+    int64_t axis = 1;
+    string reduction = "update";
+    std::vector<gert::StorageShape> output_shapes(1, {{1, 1, 1, 8}, {1, 1, 1, 8}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    string platform_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "cube_core_cnt": 24, "vector_core_cnt": 48, "core_type_list": "CubeCore,VectorCore"}
+                          })";
+    std::map<std::string, std::string> soc_infos;
+    std::map<std::string, std::string> aicore_spec;
+    std::map<std::string, std::string> intrinsics;
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    GetPlatFormInfos(platform_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    struct ScatterKvCompileInfo {
+        int64_t core_num;
+        int64_t ub_size;
+        bool is910_95;
+        bool support_data_move_pad;
+    };
+    ScatterKvCompileInfo compile_info = {48, 196608, true, true};
+
+    std::string op_type("Scatter");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    ASSERT_NE(tiling_func, nullptr);
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(platform_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+
+    gert::StorageFormat storage_format;
+    gert::TensorV2 data_input(data_shape, storage_format, gert::kOnDeviceHbm, ge::DT_INT8, nullptr);
+    gert::TensorV2 indices_input(indices_shape, storage_format, gert::kOnDeviceHbm, ge::DT_INT32, nullptr);
+    gert::TensorV2 updates_input(update_shape, storage_format, gert::kOnDeviceHbm, ge::DT_INT8, nullptr);
+    updates_input.SetOffset(updatesViewOffset);
+    std::vector<gert::TensorV2*> input_tensors = {&data_input, &indices_input, &updates_input};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&data_shape, &indices_shape, &update_shape})
+                      .InputTensors(input_tensors)
+                      .OutputShapes(output_shapes_ref)
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"reduction", ge::AnyValue::CreateFrom<string>(reduction)},
+                                  {"axis", ge::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+
+    ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    auto* raw_tiling = tiling_context->GetRawTilingData();
+    ASSERT_NE(raw_tiling, nullptr);
+    auto* tiling_data = reinterpret_cast<const optiling::ScatterTilingData*>(raw_tiling->GetData());
+    ASSERT_NE(tiling_data, nullptr);
+    EXPECT_EQ(tiling_data->get_dtypeSize(), expectDtypeSize);
+    EXPECT_EQ(tiling_data->get_updatesDim3(), expectUpdatesDim3);
+}
+
+TEST_F(ScatterTiling, scatter_promote_view_offset_aligned) { RunScatterPromoteViewOffset(0, 8, 1); }
+
+TEST_F(ScatterTiling, scatter_promote_view_offset_unaligned) { RunScatterPromoteViewOffset(1, 1, 8); }
 
 TEST_F(ScatterTiling, scatter_david_onecore_int32_test)
 {

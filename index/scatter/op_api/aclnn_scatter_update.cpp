@@ -149,6 +149,13 @@ aclnnStatus aclnnInplaceScatterUpdateGetWorkspaceSize(aclTensor* data, const acl
     // 将输入updates转换成连续的tensor
     auto updatesContiguous = l0op::Contiguous(updates, uniqueExecutor.get());
     CHECK_RET(updatesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 连续张量可能仍带 viewOffset（例如 offset=1 的连续视图），重新创建 view 把 offset 透传到 tiling，
+    // 由 tiling 在 dtype promotion 前做对齐判断，避免 promoted 类型访问未对齐地址。
+    if (updatesContiguous->GetViewOffset() != 0) {
+        updatesContiguous = uniqueExecutor->CreateView(updatesContiguous, updatesContiguous->GetViewShape(),
+                                                       updatesContiguous->GetViewOffset());
+        CHECK_RET(updatesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // 执行L0算子
     auto scatterUpdateRes = l0op::Scatter(dataContiguous, indicesContiguous, updatesContiguous, axis,
