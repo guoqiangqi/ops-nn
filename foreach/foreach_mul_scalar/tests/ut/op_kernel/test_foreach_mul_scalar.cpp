@@ -18,6 +18,7 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cstdlib>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
@@ -38,7 +39,8 @@ TEST_F(foreach_mul_scalar_test, test_case_float_1)
     system("cp -rf "
            "../../../../foreach/foreach_mul_scalar/tests/ut/op_kernel/mul_scalar_data ./");
     system("chmod -R 755 ./mul_scalar_data/");
-    system("cd ./mul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'");
+    ASSERT_EQ(system("cd ./mul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -65,7 +67,7 @@ TEST_F(foreach_mul_scalar_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./mul_scalar_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./mul_scalar_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_mul_scalar_test, test_case_float16_2)
@@ -74,7 +76,8 @@ TEST_F(foreach_mul_scalar_test, test_case_float16_2)
     system("cp -rf "
            "../../../../foreach/foreach_mul_scalar/tests/ut/op_kernel/mul_scalar_data ./");
     system("chmod -R 755 ./mul_scalar_data/");
-    system("cd ./mul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float16'");
+    ASSERT_EQ(system("cd ./mul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float16'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -101,7 +104,7 @@ TEST_F(foreach_mul_scalar_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./mul_scalar_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(system("cd ./mul_scalar_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_mul_scalar_test, test_case_int32_3)
@@ -110,7 +113,8 @@ TEST_F(foreach_mul_scalar_test, test_case_int32_3)
     system("cp -rf "
            "../../../../foreach/foreach_mul_scalar/tests/ut/op_kernel/mul_scalar_data ./");
     system("chmod -R 755 ./mul_scalar_data/");
-    system("cd ./mul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'int32'");
+    ASSERT_EQ(system("cd ./mul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'int32'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -126,7 +130,7 @@ TEST_F(foreach_mul_scalar_test, test_case_int32_3)
     uint8_t* x1 = CreateTensorListForeachMulScalar<int32_t>(shapeInfos, "int32"); // input tensor
     uint8_t* x2 = CreateTensorListForeachMulScalar<int32_t>(shapeInfos, "int32"); // output tensor
     uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    *((int32_t*)x3) = 3;
+    *((float*)x3) = 3;
 
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(foreach_mul_scalar, blockDim, x1, x3, x2, workspace, tiling);
@@ -137,7 +141,7 @@ TEST_F(foreach_mul_scalar_test, test_case_int32_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./mul_scalar_data/ && python3 compare_data.py 'int32'");
+    ASSERT_EQ(system("cd ./mul_scalar_data/ && python3 compare_data.py 'int32'"), 0);
 }
 
 TEST_F(foreach_mul_scalar_test, test_case_bfloat16_4)
@@ -146,7 +150,8 @@ TEST_F(foreach_mul_scalar_test, test_case_bfloat16_4)
     system("cp -rf "
            "../../../../foreach/foreach_mul_scalar/tests/ut/op_kernel/mul_scalar_data ./");
     system("chmod -R 755 ./mul_scalar_data/");
-    system("cd ./mul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'bfloat16_t'");
+    ASSERT_EQ(system("cd ./mul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'bfloat16_t'"),
+              0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -173,5 +178,5 @@ TEST_F(foreach_mul_scalar_test, test_case_bfloat16_4)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./mul_scalar_data/ && python3 compare_data.py 'bfloat16_t'");
+    ASSERT_EQ(system("cd ./mul_scalar_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
 }

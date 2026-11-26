@@ -11,10 +11,9 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
 import numpy as np
 import re
-import tensorflow as tf
+from pathlib import Path
 
 
 def parse_str_to_shape_list(shape_str):
@@ -31,12 +30,32 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype
     }
-    np_type = d_type_dict[d_type]
+    if d_type == "bfloat16_t":
+        import tensorflow as tf
+        np_type = tf.bfloat16.as_numpy_dtype
+    else:
+        try:
+            np_type = d_type_dict[d_type]
+        except KeyError as exc:
+            raise ValueError(f"Unsupported dtype: {d_type}") from exc
+
     shape_list = parse_str_to_shape_list(shape_str)
+    if not shape_list or any(not shape or any(dim <= 0 for dim in shape) for shape in shape_list):
+        raise ValueError(f"Invalid shape string: {shape_str}")
+
+    for old_file in Path(".").glob(f"{d_type}_*foreach_mul*.bin"):
+        old_file.unlink()
+
     for index, shape in enumerate(shape_list):
-        tmp_input = (np.random.rand(*shape) * 2 - 1).astype(np_type)
+        if d_type == "int32":
+            tmp_input = np.random.randint(-2, 3, size=shape, dtype=np.int32)
+            if tmp_input.size > 0:
+                tmp_input.flat[0] = -1
+            if tmp_input.size > 1:
+                tmp_input.flat[1] = 1
+        else:
+            tmp_input = (np.random.rand(*shape) * 2 - 1).astype(np_type)
         tmp_golden = tmp_input * 3
 
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_mul{index}.bin")
@@ -45,8 +64,10 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:
-        print("Param num must be 4.")
-        exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[3])
+        print("Usage: gen_data.py <shape> <scalar> <dtype>", file=sys.stderr)
+        sys.exit(2)
+    try:
+        gen_data_and_golden(sys.argv[1], sys.argv[3])
+    except (ImportError, ValueError) as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(1)
