@@ -58,7 +58,7 @@ static void SplitStr2Vec(const string& input, const string& delimiter, vector<st
     }
 }
 
-static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& param)
+static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& param, uint32_t npuArch = 3510)
 {
     std::cout << "run case " << param.caseName << std::endl;
     std::vector<string> testParam;
@@ -189,11 +189,18 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     if (soc == 1) {
         aicoreSpec["cube_freq"] = "1500";
     }
+    const bool isDav92 = npuArch == 9201 || npuArch == 9202;
+    if (isDav92) {
+        aicoreSpec["ub_size"] = to_string(376U * 1024U);
+        aicoreSpec["l1_size"] = to_string(512U * 1024U);
+        aicoreSpec["l0_c_size"] = to_string(256U * 1024U);
+        intrinsics["Intrinsic_mmad"] = "s8s4";
+    }
 
     // platform info
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
-    MatmulV3CompileInfo compileInfo;
+    WeightQuantBatchMatmulV2CompileInfo compileInfo{};
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
@@ -236,7 +243,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
                       .Build();
 
     map<string, string> soc_version_infos;
-    soc_version_infos.insert(make_pair("NpuArch", "3510"));
+    soc_version_infos.insert(make_pair("NpuArch", to_string(npuArch)));
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
@@ -254,12 +261,63 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
 
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
     ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
+    if (isDav92 && antiQuantScaleDtype == xDtype) {
+        wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams data{};
+        auto* rawData = tilingContext->GetRawTilingData();
+        ASSERT_EQ(rawData->GetDataSize(), sizeof(data));
+        std::memcpy(&data, rawData->GetData(), sizeof(data));
+        EXPECT_EQ(data.aPreloadSize, 0U);
+        EXPECT_EQ(data.hasBias, static_cast<uint32_t>(biasFlag));
+        EXPECT_EQ(data.matmulTiling.depthB1, 2U * data.matmulTiling.stepKb);
+        if (transB) {
+            EXPECT_GT(data.matmulTiling.baseN, 0U);
+            EXPECT_LE(data.matmulTiling.baseN, 128U);
+        } else {
+            const uint64_t weightTileK = static_cast<uint64_t>(data.matmulTiling.baseK) * data.matmulTiling.stepKb;
+            EXPECT_GT(weightTileK, 0U);
+            EXPECT_LE(weightTileK * 256U, 174U * 1024U / 2U);
+        }
+    }
 }
 
 TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSplitTiling, generalTest)
 {
     WeightQuantBatchMatmulV2TilingTestParam param = GetParam();
     TestOneParamCase(param);
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NnInt8WithOffsetAndFp32Bias)
+{
+    for (uint32_t arch : {9201U, 9202U}) {
+        SCOPED_TRACE(arch);
+        TestOneParamCase({"NnInt8WithOffsetAndFp32Bias_17_1025_257_1_0_0_1_0_0_-1_BF16_INT8_BF16_UINT64_BF16_64_64_0_0",
+                          2, 21508730886UL},
+                         arch);
+    }
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHifloat8WithBias)
+{
+    for (uint32_t arch : {9201U, 9202U}) {
+        SCOPED_TRACE(arch);
+        TestOneParamCase({"NtHifloat8WithBias_18_160_64_0_0_0_1_0_1_-1_FLOAT16_HIF8_FLOAT16_UINT64_FLOAT16_64_64_0_0",
+                          1, 42217478UL},
+                         arch);
+    }
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtE4m3fnWithTail)
+{
+    TestOneParamCase(
+        {"NtE4m3fnWithTail_17_1025_257_0_0_0_0_0_1_-1_FLOAT16_FP8E4M3_FLOAT16_UINT64_FLOAT16_64_64_0_0", 5, 42217478UL},
+        9201);
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, PackedE4m3fnKeepsAsw)
+{
+    TestOneParamCase(
+        {"PackedE4m3fnKeepsAsw_17_96_64_0_0_0_0_0_0_-1_FLOAT16_FP8E4M3_UINT64_UINT64_FLOAT16_64_64_0_0", 4, 33571334UL},
+        9201);
 }
 
 // format: m k n antiQuantOffsetExistFlag quantScaleExistFlag quantOffsetExistFlag biasFlag transA transB group Xdtype

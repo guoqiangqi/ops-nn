@@ -146,6 +146,8 @@ TEST_F(l2_weight_quant_batch_matmul_v2_cov_9201, int8_nd_perchannel_bf16_success
     auto* scale = MakeTensor({1, 32}, ACL_BF16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     auto* y = MakeTensor({16, 32}, ACL_BF16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 0, y), ACLNN_SUCCESS);
+    auto* bias = MakeTensor({32}, ACL_FLOAT, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, bias, 0, y), ACLNN_SUCCESS);
 }
 
 // INT8 ND非转置: E8M0 scale与x dtype不一致
@@ -206,6 +208,37 @@ TEST_F(l2_weight_quant_batch_matmul_v2_cov_9201, fp8_nd_nn_fp16_antiquant_scale_
     auto* scale = MakeTensor({1, 32}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     auto* y = MakeTensor({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
     EXPECT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 0, y), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_weight_quant_batch_matmul_v2_cov_9201, float8_nd_rejects_antiquant_offset)
+{
+    auto* x = MakeTensor({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    auto* scale = MakeTensor({32}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    auto* offset = MakeTensor({32}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    auto* y = MakeTensor({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    for (auto dtype : {ACL_FLOAT8_E4M3FN, ACL_HIFLOAT8}) {
+        SCOPED_TRACE(dtype);
+        auto* weight = MakeTensor({64, 32}, dtype, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+        ASSERT_EQ(RunV2(x, weight, scale, nullptr, nullptr, nullptr, nullptr, 0, y), ACLNN_SUCCESS);
+        EXPECT_EQ(RunV2(x, weight, scale, offset, nullptr, nullptr, nullptr, 0, y), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_weight_quant_batch_matmul_v2_cov_9201, float8_nd_scalar_antiquant_scale_requires_single_channel)
+{
+    auto* x = MakeTensor({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    auto* scale = MakeTensor({1}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    auto* singleChannelY = MakeTensor({16, 1}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    auto* multiChannelY = MakeTensor({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+    for (auto dtype : {ACL_FLOAT8_E4M3FN, ACL_HIFLOAT8}) {
+        SCOPED_TRACE(dtype);
+        auto* singleChannelWeight = MakeTensor({64, 1}, dtype, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+        auto* multiChannelWeight = MakeTensor({64, 32}, dtype, ACL_FORMAT_ND, LAYOUT_CONTIGUOUS);
+        EXPECT_EQ(RunV2(x, singleChannelWeight, scale, nullptr, nullptr, nullptr, nullptr, 0, singleChannelY),
+                  ACLNN_SUCCESS);
+        EXPECT_EQ(RunV2(x, multiChannelWeight, scale, nullptr, nullptr, nullptr, nullptr, 0, multiChannelY),
+                  ACLNN_ERR_PARAM_INVALID);
+    }
 }
 
 // FP8 ND + UINT64 packed antiquantScale：旧路径要求 K 按 32 对齐。
