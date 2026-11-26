@@ -28,6 +28,13 @@ using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
 
+// GM 块间步距 64 位化的生效前提：目标 SoC（950/350=dav_3510，960dt/pr=dav_9201/9202）均命中
+// kernel_struct_data_copy.h 按 __NPU_ARCH__ 门控的 int64 分支。后续 CANN 头变更使该前提失效时，
+// 此断言让编译直接失败而非静默回退（full_load/split_r1/infer 的 *Stride int64 化均依赖此前提，见 issue #10316）。
+static_assert(sizeof(((DataCopyExtParams*)nullptr)->srcStride) == sizeof(int64_t) &&
+                  sizeof(((DataCopyExtParams*)nullptr)->dstStride) == sizeof(int64_t),
+    "DataCopyExtParams srcStride/dstStride must be 64-bit on this arch; GM stride int64-ization depends on it");
+
 static constexpr uint32_t ONE = 1;
 static constexpr uint32_t TWO = 2;
 static constexpr uint32_t THREE = 3;
