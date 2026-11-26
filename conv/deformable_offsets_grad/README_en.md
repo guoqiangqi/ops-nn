@@ -122,29 +122,24 @@ English | [简体中文](./README.md)
 
 - The shapes of the inputs `grad`, `x`, and `offsets` must be 4-D.
 - **Empty tensors are not supported**: when the total number of elements of any of `grad`, `x`, and `offsets` is 0 (any dimension is 0), the operator rejects execution directly at the Tiling stage and reports an error through the log; no empty output is produced.
-- The storage format of the input tensors is fixed to NHWC. The `data_format` attribute only supports "NCHW"/"NHWC" and is used to interpret the subscript meaning of the `strides`/`dilations` list.
-- The lengths of `strides`, `pads`, and `dilations` must be 4, and the length of `ksize` must be 2. The H/W dimensions of `strides` cannot be 0. `strides[0]` and `dilations[0]` (the N dimension) must be 1.
-- `deformable_groups` must be greater than 0 and must be equal to the offsets channel count /(K_H×K_W×3) (when `modulated=true`, each sampling point contains three components: the x/y offsets and the mask).
+- The storage format of the input tensors is fixed to NHWC.
+- The lengths of `strides`, `pads`, and `dilations` must be 4, and the length of `ksize` must be 2.
 - The H/W of `offsets` is equal to the outH/outW calculated by the output size formula, respectively.
 - The H/W of `grad` must be equal to the H/W of `offsets` multiplied by the corresponding elements of `ksize`, respectively. The H/W of the output `grad_offsets` must be consistent with the H/W of `offsets`.
 - The batch dimension N of `grad`, `x`, `offsets`, and `grad_offsets` must be consistent.
 - The outH/outW calculated by the output size formula below must be greater than 0. The channel dimension C of `x` must be greater than 0.
-- `modulated` currently only supports true.
-- The dtype of `offsets` only supports DT_FLOAT16/DT_FLOAT/DT_BF16. The dtype of the output `grad_offsets` must be consistent with the dtype of `grad_x`.
-- Index path and capacity: when the total number of elements of any of `grad`/`x`/`offsets` does not exceed the INT32 upper limit (2147483647), the int32 index kernel is used (tilingKey=1000); when any of them exceeds the limit, the int64 index kernel is automatically used (tilingKey=1001). The maximum number of elements of a single tensor is subject to the device memory capacity.
+- Index path and capacity: when the total number of elements of any of `grad`/`x`/`offsets` does not exceed the INT32 upper limit (2147483647), the int32 index kernel is used; when any of them exceeds the limit, the int64 index kernel is automatically used. The maximum number of elements of a single tensor is subject to the device memory capacity.
 - Inputs that violate any of the above constraints are rejected at the graph compilation/Tiling stage and reported through the error log. This operator has no independent public error code.
 
 **Output size formula** (consistent with the [operator IR](./op_graph/deformable_offsets_grad_proto.h) definition, where `//` denotes integer division):
 
 $$
-outH = (inH + pads[0] + pads[1] - (dilationsH * (K\_H - 1) + 1)) // stridesH + 1
+outH = (inH + pads[0] + pads[1] - (dilationsH * (K_H - 1) + 1)) // stridesH + 1
 $$
 
 $$
-outW = (inW + pads[2] + pads[3] - (dilationsW * (K\_W - 1) + 1)) // stridesW + 1
+outW = (inW + pads[2] + pads[3] - (dilationsW * (K_W - 1) + 1)) // stridesW + 1
 $$
-
-where the H/W of `grad` is equal to the H/W of `offsets` multiplied by the corresponding elements of `ksize`, respectively.
 
 ## Invocation Description
 

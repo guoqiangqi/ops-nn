@@ -120,29 +120,24 @@
 
 - 输入`grad`、`x`、`offsets`的shape必须为4D。
 - **不支持空tensor**：`grad`、`x`、`offsets`任一输入的元素总数为0（任一维度为0）时，算子在Tiling阶段直接拒绝执行并通过日志上抛报错，不会得到空输出。
-- 输入张量的存储格式固定为NHWC；`data_format`属性仅支持"NCHW"/"NHWC"，用于解释`strides`/`dilations`列表的下标含义。
-- `strides`、`pads`、`dilations`的长度必须为4，`ksize`的长度必须为2；`strides`的H/W维不可为0；`strides[0]`与`dilations[0]`（N维）必须为1。
-- `deformable_groups`必须大于0，且必须等于`offsets`通道数/(K_H×K_W×3)（`modulated=true`时每个采样点含x/y偏移与mask共3个分量）。
+- 输入张量的存储格式固定为NHWC。
+- `strides`、`pads`、`dilations`的长度必须为4，`ksize`的长度必须为2。
 - `offsets`的H/W分别等于按输出尺寸公式计算出的outH/outW。
 - `grad`的H/W必须分别等于`offsets`的H/W乘以`ksize`的对应元素；输出`grad_offsets`的H/W必须与`offsets`的H/W一致。
 - `grad`、`x`、`offsets`、`grad_offsets`的batch维N必须一致。
 - 按下方输出尺寸公式计算得到的outH/outW必须大于0；`x`的通道维C必须大于0。
-- `modulated`当前仅支持true。
-- `offsets`的dtype仅支持DT_FLOAT16/DT_FLOAT/DT_BF16；输出`grad_offsets`的dtype必须与`grad_x`的dtype一致。
-- 索引路径与容量说明：`grad`/`x`/`offsets`任一张量元素总数不超过INT32上限（2147483647）时走int32索引内核（tilingKey=1000）；任一超过该上限时自动切换int64索引内核（tilingKey=1001）。单张量最大元素数受设备内存约束。
+- 索引路径与容量说明：`grad`/`x`/`offsets`任一张量元素总数不超过INT32上限（2147483647）时走int32索引内核；任一超过该上限时自动切换int64索引内核。单张量最大元素数受设备内存约束。
 - 违反上述任一约束的输入在图编译/Tiling阶段被拒绝并经错误日志上抛；本算子无独立公开错误码。
 
 **输出尺寸公式**（与[算子IR](./op_graph/deformable_offsets_grad_proto.h)定义一致，`//`表示整除）：
 
 $$
-outH = (inH + pads[0] + pads[1] - (dilationsH * (K\_H - 1) + 1)) // stridesH + 1
+outH = (inH + pads[0] + pads[1] - (dilationsH * (K_H - 1) + 1)) // stridesH + 1
 $$
 
 $$
-outW = (inW + pads[2] + pads[3] - (dilationsW * (K\_W - 1) + 1)) // stridesW + 1
+outW = (inW + pads[2] + pads[3] - (dilationsW * (K_W - 1) + 1)) // stridesW + 1
 $$
-
-其中`grad`的H/W分别等于`offsets`的H/W乘以`ksize`的对应元素。
 
 ## 调用说明
 
