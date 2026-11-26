@@ -31,7 +31,8 @@ if(UT_TEST_ALL OR OP_KERNEL_UT)
             ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc
         )
         get_property(lib_list GLOBAL PROPERTY OPKERNEL_OBJECT_LIBS)
-        foreach(lib_name ${lib_list})
+        get_property(soc_lib_list GLOBAL PROPERTY OPKERNEL_OBJECT_LIBS_${socVersion})
+        foreach(lib_name IN LISTS lib_list soc_lib_list)
             target_link_libraries(${OP_KERNEL_UT_EXE}_${socVersion} PRIVATE
                     -Wl,--no-as-needed
                     ${lib_name}

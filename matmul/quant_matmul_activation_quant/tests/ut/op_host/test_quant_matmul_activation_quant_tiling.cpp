@@ -234,6 +234,23 @@ static std::vector<QuantMatmulActivationQuantTilingParam> GetParams()
         smallUb.ubBytesOverride = QMMAQ::ARCH92_EPILOGUE_UB_BYTES - 1;
         smallUb.expectResult = false;
         params.push_back(smallUb);
+
+        for (const auto& param : cases.params) {
+            if (param.caseName != "dav9201_sigmoid_nd_align_base_n") {
+                continue;
+            }
+            auto exactUb = param;
+            exactUb.caseName += "_accepts_exact_ub";
+            exactUb.ubBytesOverride = QMMAQ::DAV9201_SIGMOID_EPILOGUE_UB_BYTES;
+            params.push_back(exactUb);
+
+            auto insufficientUb = param;
+            insufficientUb.caseName += "_rejects_small_ub";
+            insufficientUb.ubBytesOverride = QMMAQ::DAV9201_SIGMOID_EPILOGUE_UB_BYTES - 1;
+            insufficientUb.expectResult = false;
+            params.push_back(insufficientUb);
+            break;
+        }
     }
     return params;
 }
@@ -325,7 +342,7 @@ TEST(QuantMatmulActivationQuantTailSplit, SwiGluAFullLoadKeepsTailRoundUnsplit)
 }
 
 static auto MakeArch92TilingContext(QuantBatchMatmulV3CompileInfo& compileInfo, fe::PlatFormInfos& platformInfo,
-                                    gert::TilingData* rawTiling)
+                                    const uint8_t* rawTiling)
 {
     // The tiling constructor clears the output buffer. Only placeholder tensors are needed to build the context.
     return gert::TilingContextFaker()
@@ -661,8 +678,14 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
                 EXPECT_EQ(batchData->nBaseTailSplitCnt, 1U);
                 EXPECT_EQ(batchData->mTailMain, 0U);
                 EXPECT_EQ(batchData->nTailMain, 0U);
-                EXPECT_EQ(batchData->roundMode,
-                          param.roundMode == "floor" ? QMMAQ::MxQuantRoundMode::FLOOR : QMMAQ::MxQuantRoundMode::RINT);
+                if (param.roundMode == "round") {
+                    EXPECT_EQ(batchData->roundMode, QMMAQ::MxQuantRoundMode::ROUND);
+                } else if (param.roundMode == "floor") {
+                    EXPECT_EQ(batchData->roundMode, QMMAQ::MxQuantRoundMode::FLOOR);
+                } else {
+                    ASSERT_EQ(param.roundMode, "rint");
+                    EXPECT_EQ(batchData->roundMode, QMMAQ::MxQuantRoundMode::RINT);
+                }
                 EXPECT_FLOAT_EQ(batchData->dstTypeMax, param.dstTypeMax);
             } else {
                 ASSERT_EQ(rawTiling->GetDataSize(), sizeof(QMMAQ::QMMAQTilingData));

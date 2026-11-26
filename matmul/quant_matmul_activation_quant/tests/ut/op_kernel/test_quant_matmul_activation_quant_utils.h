@@ -352,7 +352,8 @@ private:
                                   param.weightDtype == 36 && param.outputDtype == 36;
         const bool fp4 = (param.kernelUtTarget == "QMMAQ_FP4" || param.kernelUtTarget == "QMMAQ_FP4_WEIGHT_NZ") &&
                          IsFp4(param) && param.weightDtype == FP4_E2M1_DTYPE && param.outputDtype == FP4_E2M1_DTYPE;
-        if (param.socVersion != "Dav3510" || !(e4m3 || e5m2 || e5m2Gelu || e4m3WeightNz || fp4)) {
+        const bool arch92 = param.socVersion == "Dav9201" || param.socVersion == "Dav9202";
+        if ((!arch92 && param.socVersion != "Dav3510") || !(e4m3 || e5m2 || e5m2Gelu || e4m3WeightNz || fp4)) {
             throw std::runtime_error("socVersion/kernelUtTarget/dtypes do not match a compiled kernel specialization");
         }
         if (IsWeightNz(param) && param.transA && (fp4 || param.activation >= 2)) {
@@ -411,9 +412,14 @@ private:
         if (param.fullLoad && batches != 1) {
             throw std::runtime_error("full-load test specialization requires one output batch");
         }
+        if (arch92 && (param.fullLoad || param.mTailTile != 1 || param.nTailTile != 1 || param.baseM > 128U ||
+                       param.baseN > 256U || param.baseK > 128U)) {
+            throw std::runtime_error("Arch92 requires tiles within 128x256x128 with no full-load or tail resplit");
+        }
+        const uint32_t baseNAlign = arch92 && param.activation == 4 ? 64U : 128U;
         // CSV controls tile sizes and QBMM's 2/3/4 L1 data buffers; scales/bias remain double-buffered.
         if (std::max({param.baseM, param.baseN, param.baseK}) > std::numeric_limits<uint16_t>::max() ||
-            param.baseM == 0 || param.baseM % 16 != 0 || param.baseN == 0 || param.baseN % 128 != 0 ||
+            param.baseM == 0 || param.baseM % 16 != 0 || param.baseN == 0 || param.baseN % baseNAlign != 0 ||
             param.baseK == 0 || param.baseK % 64 != 0 || param.kL1 == 0 || param.kL1 % param.baseK != 0 ||
             param.scaleKL1 == 0 || param.scaleKL1 % param.kL1 != 0 || param.nBufferNum < 2 || param.nBufferNum > 4 ||
             (param.dbL0C != 1 && param.dbL0C != 2) || param.mTailTile == 0 || param.nTailTile == 0 ||
@@ -528,12 +534,18 @@ private:
     template <int BATCHMODE, int ATRANS, int EPILOGUE>
     static Entry GetEpilogueEntry(const QuantMatmulActivationQuantKernelTestParam& item)
     {
+#if __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202
+        static_assert(BATCHMODE == TPL_WITH_BATCH);
+        return item.transB ? quant_matmul_activation_quant<ATRANS, 1, BATCHMODE, TPL_NO_FULLLOAD, EPILOGUE> :
+                             quant_matmul_activation_quant<ATRANS, 0, BATCHMODE, TPL_NO_FULLLOAD, EPILOGUE>;
+#else
         constexpr Entry entries[2][2] = {
             {quant_matmul_activation_quant<ATRANS, 0, BATCHMODE, TPL_NO_FULLLOAD, EPILOGUE>,
              quant_matmul_activation_quant<ATRANS, 0, BATCHMODE, TPL_A_FULLLOAD, EPILOGUE>},
             {quant_matmul_activation_quant<ATRANS, 1, BATCHMODE, TPL_NO_FULLLOAD, EPILOGUE>,
              quant_matmul_activation_quant<ATRANS, 1, BATCHMODE, TPL_A_FULLLOAD, EPILOGUE>}};
         return entries[item.transB][item.fullLoad];
+#endif
     }
 
     template <int BATCHMODE, int ATRANS>
@@ -574,13 +586,20 @@ private:
     }
 
 public:
-    static void TestOneParamCaseDav3510(const QuantMatmulActivationQuantKernelTestParam& item)
+    static void TestOneParamCase(const QuantMatmulActivationQuantKernelTestParam& item)
     {
         ValidateParam(item);
         const auto data = MakeTiling(item);
         const uint32_t batchA = BatchCount(item.batchA);
         const uint32_t batchB = BatchCount(item.batchB);
         const uint32_t batchC = data.batchCount;
+#if __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202
+        // A one-row window exercises the explicit Arch92 scheduler field.
+        const QMMAQ::QMMAQArch92TilingData arch92Data{data, 1U};
+        const size_t tilingBytes = sizeof(arch92Data);
+        const void* tilingData = &arch92Data;
+        const Entry entry = GetKernelEntry<TPL_WITH_BATCH>(item);
+#else
         const bool withoutBatch = batchA == 1 && batchB == 1;
         const QMMAQ::QMMAQWithoutBatchTilingData withoutBatchData{data.m,
                                                                   data.n,
@@ -604,6 +623,12 @@ public:
                                                                   data.activationType,
                                                                   data.scaleAlg,
                                                                   data.roundMode};
+        const size_t tilingBytes = withoutBatch ? sizeof(withoutBatchData) : sizeof(data);
+        const void* tilingData = withoutBatch ? static_cast<const void*>(&withoutBatchData) :
+                                                static_cast<const void*>(&data);
+        const Entry entry = withoutBatch ? GetKernelEntry<TPL_WITHOUT_BATCH>(item) :
+                                           GetKernelEntry<TPL_WITH_BATCH>(item);
+#endif
         const uint32_t width = item.activation == 2 ? item.n / 2 : item.n;
         const uint32_t scaleStride = (width + 63) / 64 * 2;
         const bool fp4 = IsFp4(item);
@@ -625,9 +650,6 @@ public:
         GmBuffer y(outputBytes);
         GmBuffer yScale(static_cast<size_t>(batchC) * item.m * scaleStride);
         GmBuffer workspace(16 * 1024 * 1024);
-        const size_t tilingBytes = withoutBatch ? sizeof(withoutBatchData) : sizeof(data);
-        const void* tilingData = withoutBatch ? static_cast<const void*>(&withoutBatchData) :
-                                                static_cast<const void*>(&data);
         GmBuffer tiling(tilingBytes);
         std::memcpy(tiling.Data(), tilingData, tilingBytes);
         std::memset(x1.Data(), 0, x1Bytes);
@@ -761,8 +783,6 @@ public:
                 }
             }
         }
-        const Entry entry = withoutBatch ? GetKernelEntry<TPL_WITHOUT_BATCH>(item) :
-                                           GetKernelEntry<TPL_WITH_BATCH>(item);
         uint8_t* biasAddress = item.biasMode == 0 ? nullptr : bias.Data();
         ASSERT_TRUE(KERNEL_RUN_KF(entry, item.blocks, x1.Data(), x2.Data(), biasAddress, x1Scale.Data(), x2Scale.Data(),
                                   sigmoid ? x3.Data() : nullptr, y.Data(), yScale.Data(), workspace.Data(),

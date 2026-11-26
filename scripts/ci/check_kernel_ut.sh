@@ -124,6 +124,24 @@ done
 
 supportedSocVersion=("ascend910b" "ascend310p" "ascend950")
 
+check_qmmaq_arch92() (
+    set -o pipefail
+    local soc_version="$1"
+    local architecture="$2"
+    local log_file passed
+    log_file=$(mktemp) || exit 1
+    trap 'rm -f -- "$log_file"' EXIT
+
+    echo "[EXECUTE_COMMAND] bash build.sh -u --opkernel --ops=quant_matmul_activation_quant ${cov} --soc=$soc_version"
+    bash build.sh -u --opkernel --ops=quant_matmul_activation_quant ${cov} --soc="$soc_version" \
+        --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}" -j16 | tee "$log_file" || exit 1
+    if ! passed=$(grep -Ec "\[ +OK +\] ${architecture}/QuantMatmulActivationQuant[[:alnum:]]+Kernel\.ComputesValuesScalesAndPreservesGuards/" "$log_file"); then
+        echo "[ERROR] $soc_version: no passing QuantMatmulActivationQuant numerical kernel UT"
+        exit 1
+    fi
+    echo "$soc_version: $passed QuantMatmulActivationQuant numerical kernel UT cases passed"
+)
+
 for name in "${ops_name[@]}"
 do
     for soc_version in "${supportedSocVersion[@]}"
@@ -136,6 +154,10 @@ do
             exit 1
         fi
     done
+    if [[ "$name" == "quant_matmul_activation_quant" ]]; then
+        check_qmmaq_arch92 ascend960dt Dav9201 || exit 1
+        check_qmmaq_arch92 ascend960pr Dav9202 || exit 1
+    fi
 done
 
 for name in "${experimental_ops_name[@]}"

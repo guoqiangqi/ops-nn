@@ -52,13 +52,13 @@ class QuantMatmulActivationMxQuantArch92 {
     using LayoutB = typename AscendC::Conditional<WeightNz, NzB, NdB>::type;
     using LayoutC = CmctGemm::layout::RowMajorAlign;
     static constexpr auto FORMAT_B = CmctGemm::TagToFormat<LayoutB>::format;
-    static constexpr auto FORMAT_ND = CmctGemm::TagToFormat<CmctGemm::layout::RowMajor>::format;
+    static constexpr auto CMCT_ND_FORMAT = CmctGemm::TagToFormat<CmctGemm::layout::RowMajor>::format;
     using TileShape = AscendC::Shape<CmctGemm::_0, CmctGemm::_0, CmctGemm::_0>;
     using Scheduler = CmctGemm::Block::BlockSchedulerQuantBatchMatmulV3<CmctGemm::MatmulShape, TileShape, TileShape, 0,
                                                                         TransA, TransB, AType>;
     using BlockMmad = CmctGemm::Block::BlockMmadMx<CmctGemm::MatmulWithScale<>, TileShape, TileShape, AType, NdA, BType,
                                                    LayoutB, float, LayoutC, float, LayoutC, void>;
-    using Coordinate = CmctGemm::Coordinate<TransA, TransB, FORMAT_ND, FORMAT_B, FORMAT_ND>;
+    using Coordinate = CmctGemm::Coordinate<TransA, TransB, CMCT_ND_FORMAT, FORMAT_B, CMCT_ND_FORMAT>;
     using Gelu = Epilogue::BlockEpilogueGeluMxQuant<OutType, float>;
     using Silu = Epilogue::BlockEpilogueSwishMxQuant<OutType, float>;
     using SwiGlu = Epilogue::BlockEpilogueSwigluMxQuant<OutType, float, AscendC::fp8_e8m0_t>;

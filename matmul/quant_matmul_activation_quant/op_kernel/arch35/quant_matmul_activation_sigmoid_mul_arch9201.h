@@ -117,6 +117,8 @@ private:
     static constexpr uint64_t GROUP_MAX_UB_OFFSET = MUL_OUTPUT_UB_OFFSET + MAX_TILE_ELEMENTS * sizeof(bfloat16_t);
     static constexpr uint64_t SCALE_RECIPROCAL_UB_OFFSET = GROUP_MAX_UB_OFFSET +
                                                            MAX_TILE_ELEMENTS / MX_GROUP_SIZE * sizeof(uint16_t);
+    static_assert(SCALE_RECIPROCAL_UB_OFFSET + MAX_TILE_ELEMENTS / MX_GROUP_SIZE * sizeof(uint16_t) ==
+                  DAV9201_SIGMOID_EPILOGUE_UB_BYTES);
     static constexpr uint16_t FP8_MAX_EXP_BITS = AscendC::IsSameType<DataTypeOut, fp8_e4m3fn_t>::value ?
                                                      FP8_E4M3_MAX_EXP_BITS :
                                                      FP8_E5M2_MAX_EXP_BITS;
@@ -147,23 +149,29 @@ private:
         for (uint16_t row = 0; row < rows; ++row) {
             for (uint16_t repeat = 0; repeat < repeats; ++repeat) {
                 const uint32_t col = repeat * lanes;
-                uint32_t valid = col < cols ? Gemm::Min(cols - col, lanes) : 0U;
-                uint32_t padded = Gemm::Min(stride - col, lanes);
+                const uint32_t remaining = col < cols ? cols - col : 0U;
+                const uint32_t paddedRemaining = stride - col;
+                uint32_t valid = remaining < lanes ? remaining : lanes;
+                uint32_t padded = paddedRemaining < lanes ? paddedRemaining : lanes;
                 auto mask = AscendC::Reg::UpdateMask<float>(valid);
                 auto storeMask = AscendC::Reg::UpdateMask<float>(padded);
                 const uint32_t offset = row * stride + col;
-                AscendC::Reg::RegTensor<float> g, denom, sigmoid, b, product;
-                AscendC::Reg::RegTensor<DataTypeMul> bIn;
-                AscendC::Reg::RegTensor<bfloat16_t> result;
-                AscendC::Reg::LoadAlign(g, gate + offset);
-                AscendC::Reg::LoadAlign<DataTypeMul, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(bIn, mul + offset);
-                AscendC::Reg::Cast<float, DataTypeMul, TO_FLOAT>(b, bIn, mask);
-                AscendC::Reg::Muls(denom, g, -1.0F, mask);
+                AscendC::Reg::RegTensor<float> gateValue;
+                AscendC::Reg::LoadAlign(gateValue, gate + offset);
+                AscendC::Reg::RegTensor<DataTypeMul> mulInput;
+                AscendC::Reg::LoadAlign<DataTypeMul, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(mulInput, mul + offset);
+                AscendC::Reg::RegTensor<float> mulValue;
+                AscendC::Reg::Cast<float, DataTypeMul, TO_FLOAT>(mulValue, mulInput, mask);
+                AscendC::Reg::RegTensor<float> denom;
+                AscendC::Reg::Muls(denom, gateValue, -1.0F, mask);
                 AscendC::Reg::Exp(denom, denom, mask);
                 AscendC::Reg::Adds(denom, denom, 1.0F, mask);
+                AscendC::Reg::RegTensor<float> sigmoid;
                 AscendC::Reg::Div(sigmoid, one, denom, mask);
-                AscendC::Reg::Mul(product, sigmoid, b, mask);
+                AscendC::Reg::RegTensor<float> product;
+                AscendC::Reg::Mul(product, sigmoid, mulValue, mask);
                 // Clear every padded lane before MX quantization, including an unused scale group.
+                AscendC::Reg::RegTensor<bfloat16_t> result;
                 AscendC::Reg::Cast<bfloat16_t, float, TO_BF16>(result, product, mask);
                 AscendC::Reg::StoreAlign<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(mul + offset, result,
                                                                                              storeMask);

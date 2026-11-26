@@ -13,6 +13,7 @@
  * \brief MX matmul activation quantization tiling and serialization.
  */
 #include <algorithm>
+#include <cinttypes>
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -61,11 +62,12 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CheckCoreNum() const
     if (compileInfo_.aivNum != vectorsPerCube * compileInfo_.aicNum) {
         const std::string msg = "QuantMatmulActivationQuant MX tiling requires aicNum:aivNum = 1:" +
                                 std::to_string(vectorsPerCube) + "; got aicNum=" + std::to_string(compileInfo_.aicNum) +
-                                ", aivNum=" + std::to_string(compileInfo_.aivNum) + ".";
+                                ", aivNum=" + std::to_string(compileInfo_.aivNum) +
+                                ", npuArch=" + std::to_string(static_cast<int32_t>(compileInfo_.npuArch)) + ".";
         OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "%s", msg.c_str());
-        const std::vector<const char*> msgKey = {"message"};
-        const std::vector<const char*> msgValue = {msg.c_str()};
-        REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
+        const std::vector<const char*> msgKey = {"opName", "reason"};
+        const std::vector<const char*> msgValue = {inputParams_.opName, msg.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1009", msgKey, msgValue);
         return false;
     }
     return true;
@@ -95,11 +97,22 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CalcBasicBlock()
     adaptiveWin_.baseK = std::min<uint64_t>(adaptiveWin_.baseK, QMMAQ::ARCH92_MAX_TILE_BASE_K);
     const auto aBytes = GetSizeWithDataType(adaptiveWin_.baseM * adaptiveWin_.baseK, inputParams_.aDtype);
     const auto bBytes = GetSizeWithDataType(adaptiveWin_.baseN * adaptiveWin_.baseK, inputParams_.bDtype);
-    const auto accBytes = adaptiveWin_.baseM * adaptiveWin_.baseN * sizeof(float);
-    if (aBytes > compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM ||
-        bBytes > compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM || accBytes > compileInfo_.l0cSize ||
-        compileInfo_.ubSize < QMMAQ::ARCH92_EPILOGUE_UB_BYTES) {
-        OP_LOGE(inputParams_.opName, "The 1:1 activation quantization tile exceeds the platform buffer limits.");
+    const uint64_t accBytes = adaptiveWin_.baseM * adaptiveWin_.baseN * sizeof(float);
+    const bool isDav9201Sigmoid = compileInfo_.npuArch == Ops::Base::DAV_9201 &&
+                                  activationType_ == QMMAQ::ActivationAlg::SIGMOID;
+    const uint32_t requiredUbBytes = isDav9201Sigmoid ? QMMAQ::DAV9201_SIGMOID_EPILOGUE_UB_BYTES :
+                                                        QMMAQ::ARCH92_EPILOGUE_UB_BYTES;
+    const uint64_t availableL0A = compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    const uint64_t availableL0B = compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    if (aBytes > availableL0A || bBytes > availableL0B || accBytes > compileInfo_.l0cSize ||
+        compileInfo_.ubSize < requiredUbBytes) {
+        OP_LOGE(inputParams_.opName,
+                "Tile exceeds buffer capacity. npuArch=%d activation=%d baseM/N/K=%" PRIu64 "/%" PRIu64 "/%" PRIu64
+                ". Required/available bytes: L0A (per buffer)=%" PRIu64 "/%" PRIu64 ", L0B (per buffer)=%" PRIu64
+                "/%" PRIu64 ", L0C=%" PRIu64 "/%" PRIu64 ", UB=%u/%" PRIu64 ".",
+                static_cast<int32_t>(compileInfo_.npuArch), static_cast<int32_t>(activationType_), adaptiveWin_.baseM,
+                adaptiveWin_.baseN, adaptiveWin_.baseK, aBytes, availableL0A, bBytes, availableL0B, accBytes,
+                compileInfo_.l0cSize, requiredUbBytes, compileInfo_.ubSize);
         return false;
     }
     return true;

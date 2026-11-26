@@ -74,6 +74,10 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
                                                          GM_ADDR x2Scale, GM_ADDR x3, GM_ADDR y, GM_ADDR yScale,
                                                          GM_ADDR workspace, GM_ADDR tiling)
 {
+#if defined(__CCE_KT_TEST__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    // CPU debug launches this entry directly instead of through the template-key dispatch.
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+#endif
     AscendC::InitSocState();
     REGISTER_NONE_TILING;
     // The framework reserves this entry argument; the Blaze kernels do not use it.
