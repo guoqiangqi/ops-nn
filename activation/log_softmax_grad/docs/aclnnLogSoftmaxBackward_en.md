@@ -171,8 +171,8 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>gradOutput, output, and out are null pointers.</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The shapes of gradOutput, output, and out are inconsistent.</td>
     </tr>
     <tr>
@@ -183,6 +183,9 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
     </tr>
     <tr>
       <td>output is not a supported data type.</td>
+    </tr>
+    <tr>
+      <td>The data format of gradOutput, output, and out is out of the supported range (only contiguous formats equivalent to ND are supported; private formats such as FRACTAL_NZ are not supported).</td>
     </tr>
   </tbody></table>
 

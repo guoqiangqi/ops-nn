@@ -212,7 +212,7 @@ aclnnStatus aclnnNorm(
     <tr>
       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="6">161002</td>
-      <td>The data format of self is not within the supported range.</td>
+      <td>The data format of self and out is not within the supported range (only contiguous formats equivalent to ND are supported; private formats such as FRACTAL_NZ are not supported).</td>
     </tr>
     <tr>
       <td>The data types and data formats of dim and keepdim do not meet the API input requirements.</td>

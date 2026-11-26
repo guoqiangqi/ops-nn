@@ -71,7 +71,7 @@
 
 ## 约束说明
 
-无
+- 数据格式：x、y 支持 ND 等价的连续排布格式；FRACTAL_NZ 等私有格式不支持。aclnn 调用传入私有格式返回 161002（ACLNN_ERR_PARAM_INVALID），图模式下注册声明仍为 ND。
 
 ## 调用说明
 

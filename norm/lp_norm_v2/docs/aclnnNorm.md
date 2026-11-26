@@ -211,7 +211,7 @@ aclnnStatus aclnnNorm(
     <tr>
       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="6">161002</td>
-      <td>self的数据格式不在支持的范围之内。</td>
+      <td>self、out的数据格式不在支持的范围之内（仅支持ND等价的连续排布格式，FRACTAL_NZ等私有格式不支持）。</td>
     </tr>
     <tr>
       <td>dim和keepdim的数据类型不符合接口入参要求。</td>
