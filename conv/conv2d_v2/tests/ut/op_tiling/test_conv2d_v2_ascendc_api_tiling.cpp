@@ -2470,3 +2470,57 @@ TEST_F(TestConv2dTiling, test_algo_BB_GetTiling_weight_nchw_960DT)
     ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData, apiStrategy);
     EXPECT_EQ(ret, true);
 }
+
+namespace {
+void InitL0CDoubleBufferState(Conv2dTiling& testTiling, ConvTilingAlgorithmMmode& algo, uint64_t nBL1, uint64_t nL0)
+{
+    testTiling.cubeInfo.m0 = CUBE_M0;
+    testTiling.cubeInfo.n0 = CUBE_N0;
+    testTiling.cubeInfo.k0 = CUBE_K0_16;
+    testTiling.cubeInfo.madType = ConvDtype::FLOAT16;
+    testTiling.innerBatch = 1;
+
+    algo.dbValue.pbAL0 = DOUBLE_BUFFER_NUM;
+    algo.dbValue.pbBL0 = SINGLE_BUFFER_NUM;
+    algo.dbValue.pbCL0 = SINGLE_BUFFER_NUM;
+
+    algo.l0TilingParams.mL0 = 128;
+    algo.l0TilingParams.nL0 = nL0;
+    algo.l0TilingParams.kL0 = 32;
+    // Keep kFullLoadFlag false so the pbAL0/pbBL0 above are not re-derived.
+    testTiling.shapeInfo.singlekD = 1;
+    testTiling.shapeInfo.singleCi1 = 1;
+    algo.l1TilingCalc.ci0HkWk = 9;
+
+    testTiling.l1TilingInfo.nBL1 = nBL1;
+    testTiling.l1TilingInfo.iterateMNOrder = IterateMNOrder::ITER_M_FST;
+
+    algo.CheckL0CDoubleBuffer();
+}
+} // namespace
+
+TEST_F(TestConv2dTiling, test_algo_M_CheckL0CDoubleBuffer_al0_db_multi_nbl1_fallback_nfst)
+{
+    Conv2dTiling testTiling(SetPlatFormInfo());
+    // The algorithm base ctor resolves the dtype sizes, so the dtypes must be set first.
+    SetDtype(testTiling, ConvDtype::FLOAT16, ConvDtype::FLOAT16);
+    ConvTilingAlgorithmMmode algo(&testTiling);
+    InitL0CDoubleBufferState(testTiling, algo, 64, 32);
+    EXPECT_EQ(algo.dbValue.pbAL0, DOUBLE_BUFFER_NUM);
+    EXPECT_EQ(algo.dbValue.pbBL0, SINGLE_BUFFER_NUM);
+    EXPECT_GT(testTiling.l1TilingInfo.nBL1, algo.l0TilingParams.nL0);
+    EXPECT_EQ(testTiling.l1TilingInfo.iterateMNOrder, IterateMNOrder::ITER_N_FST);
+}
+
+TEST_F(TestConv2dTiling, test_algo_M_CheckL0CDoubleBuffer_al0_db_nbl1_covered_keeps_mfst)
+{
+    Conv2dTiling testTiling(SetPlatFormInfo());
+    // The algorithm base ctor resolves the dtype sizes, so the dtypes must be set first.
+    SetDtype(testTiling, ConvDtype::FLOAT16, ConvDtype::FLOAT16);
+    ConvTilingAlgorithmMmode algo(&testTiling);
+    InitL0CDoubleBufferState(testTiling, algo, 32, 32);
+    EXPECT_EQ(algo.dbValue.pbAL0, DOUBLE_BUFFER_NUM);
+    EXPECT_EQ(algo.dbValue.pbBL0, SINGLE_BUFFER_NUM);
+    EXPECT_LE(testTiling.l1TilingInfo.nBL1, algo.l0TilingParams.nL0);
+    EXPECT_EQ(testTiling.l1TilingInfo.iterateMNOrder, IterateMNOrder::ITER_M_FST);
+}
