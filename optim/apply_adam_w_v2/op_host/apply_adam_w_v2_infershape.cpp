@@ -21,13 +21,44 @@ namespace ops {
 static ge::graphStatus InferShape4ApplyAdamWV2(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "Begin to do InferShape4ApplyAdamWV2");
-    OP_LOGD(context, "End to do InferShape4AdvanceStep");
+    const gert::Shape* varShape = context->GetInputShape(0);
+    const gert::Shape* mShape = context->GetInputShape(1);
+    const gert::Shape* vShape = context->GetInputShape(2);
+    const gert::Shape* gradShape = context->GetInputShape(3);
+    const gert::Shape* stepShape = context->GetInputShape(4);
+    const gert::Shape* mgnShape = context->GetOptionalInputShape(5);
+    if (varShape == nullptr || mShape == nullptr || vShape == nullptr || gradShape == nullptr || stepShape == nullptr) {
+        OP_LOGE(context, "Get input shape failed, input shape must not be nullptr.");
+        return ge::GRAPH_FAILED;
+    }
+    if (*mShape != *varShape || *vShape != *varShape || *gradShape != *varShape) {
+        OP_LOGE(context, "The shapes of m, v, grad must be the same as that of var.");
+        return ge::GRAPH_FAILED;
+    }
+    if (stepShape->GetShapeSize() != 1) {
+        OP_LOGE(context, "Step should be a scalar(0D) or have shape size 1.");
+        return ge::GRAPH_FAILED;
+    }
+    if (mgnShape != nullptr && *mgnShape != *varShape) {
+        OP_LOGE(context, "The shape of max_grad_norm must be the same as that of var.");
+        return ge::GRAPH_FAILED;
+    }
+    // 本算子为原地写回（无独立输出声明），InferShape 仅做输入合法性校验，不推导输出
+    OP_LOGD(context, "End to do InferShape4ApplyAdamWV2");
     return GRAPH_SUCCESS;
 }
 
 static graphStatus InferDataType4ApplyAdamWV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Begin to do InferDataType4ApplyAdamWV2");
+    // 原地算子无输出 dtype 推导，仅校验核心输入 dtype 一致性（m/v 与 var 同 dtype）
+    auto varDtype = context->GetInputDataType(0);
+    auto mDtype = context->GetInputDataType(1);
+    auto vDtype = context->GetInputDataType(2);
+    if (mDtype != varDtype || vDtype != varDtype) {
+        OP_LOGE(context, "The dtypes of m and v must be the same as that of var.");
+        return ge::GRAPH_FAILED;
+    }
     return GRAPH_SUCCESS;
 }
 

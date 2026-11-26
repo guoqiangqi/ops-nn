@@ -28,7 +28,7 @@ using namespace ge;
 using namespace ApplyAdamWV2RegbaseOp;
 
 namespace optiling {
-constexpr static int32_t OPTIONAL_INPUT_INDEX = 11;
+constexpr static int32_t OPTIONAL_INPUT_INDEX = 5;
 constexpr static int32_t SCALAR_INPUT_INDEX = 4;
 constexpr static int32_t INPUT_GRAD_INDEX = 3;
 constexpr static float ATTR_INIT_VALUE = 0.1;
@@ -126,6 +126,9 @@ ge::graphStatus ApplyAdamWV2RegbaseTiling::CheckMixAndOptionalInput(const gert::
     auto gradDtype = inputGradDesc->GetDataType();
     // check optional input
     auto maxGradNormDesc = tilingContext_->GetOptionalInputDesc(OPTIONAL_INPUT_INDEX);
+    OP_CHECK_IF(amsgradAttr_ && maxGradNormDesc == nullptr,
+                OP_LOGE(tilingContext_, "When amsgrad is true, max_grad_norm must not be None"),
+                return ge::GRAPH_FAILED);
     if (maxGradNormDesc != nullptr) {
         auto maxGradNormDtype = maxGradNormDesc->GetDataType();
         OP_CHECK_IF(maxGradNormDtype != gradDtype,
@@ -300,10 +303,10 @@ ge::graphStatus ApplyAdamWV2RegbaseTiling::RunTiling()
     if (tilingContext_ == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(CheckShapeAndType() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "Shape and Dtype check failed."),
+    OP_CHECK_IF(GetAttributes() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "GetAttributes failed"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetAttributes() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "GetAttributes failed"),
+    OP_CHECK_IF(CheckShapeAndType() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "Shape and Dtype check failed."),
                 return ge::GRAPH_FAILED);
 
     tiling_ = tilingContext_->GetTilingData<ApplyAdamWV2RegbaseTilingData>();

@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h> // NOLINT
 #include <iostream>
+#include <vector>
 #include "infershape_test_util.h" // NOLINT
 #include "ut_op_common.h"
 #include "../../../op_graph/apply_adam_w_v2_proto.h"
@@ -29,9 +30,9 @@ TEST_F(ApplyAdamWV2, ApplyAdamWV2_infershape_case_0)
     gert::StorageShape varShape = {{96, 256}, {96, 256}};
     gert::StorageShape mShape = {{96, 256}, {96, 256}};
     gert::StorageShape vShape = {{96, 256}, {96, 256}};
-    gert::StorageShape gradShape = {{256}, {256}};
+    gert::StorageShape gradShape = {{96, 256}, {96, 256}};
     gert::StorageShape stepShape = {{1}, {1}};
-    gert::StorageShape max_grad_normShape = {{256}, {256}};
+    gert::StorageShape max_grad_normShape = {{96, 256}, {96, 256}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(6, 4)
@@ -41,4 +42,79 @@ TEST_F(ApplyAdamWV2, ApplyAdamWV2_infershape_case_0)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+// SEQ23: grad shape 与 var 不一致时应返回 GRAPH_FAILED
+TEST_F(ApplyAdamWV2, infershape_reject_grad_shape_mismatch)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamWV2");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    gert::StorageShape varShape = {{96, 256}, {96, 256}};
+    gert::StorageShape mShape = {{96, 256}, {96, 256}};
+    gert::StorageShape vShape = {{96, 256}, {96, 256}};
+    gert::StorageShape gradShape = {{97, 256}, {97, 256}};
+    gert::StorageShape stepShape = {{1}, {1}};
+    gert::StorageShape mgnShape = {{96, 256}, {96, 256}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(6, 4)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &mShape, &vShape, &gradShape, &stepShape, &mgnShape})
+                      .OutputShapes({&varShape, &mShape, &vShape, &mgnShape})
+                      .Build();
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+
+    EXPECT_EQ(opImpl->infer_shape(context), ge::GRAPH_FAILED);
+}
+
+// SEQ23: step 非单元素时应返回 GRAPH_FAILED
+TEST_F(ApplyAdamWV2, infershape_reject_step_not_scalar)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamWV2");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    gert::StorageShape varShape = {{96, 256}, {96, 256}};
+    gert::StorageShape mShape = {{96, 256}, {96, 256}};
+    gert::StorageShape vShape = {{96, 256}, {96, 256}};
+    gert::StorageShape gradShape = {{96, 256}, {96, 256}};
+    gert::StorageShape stepShape = {{2}, {2}};
+    gert::StorageShape mgnShape = {{96, 256}, {96, 256}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(6, 4)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &mShape, &vShape, &gradShape, &stepShape, &mgnShape})
+                      .OutputShapes({&varShape, &mShape, &vShape, &mgnShape})
+                      .Build();
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+
+    EXPECT_EQ(opImpl->infer_shape(context), ge::GRAPH_FAILED);
+}
+
+// SEQ23: max_grad_norm(实例化时) shape 与 var 不一致时应返回 GRAPH_FAILED
+TEST_F(ApplyAdamWV2, infershape_reject_mgn_shape_mismatch)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamWV2");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    gert::StorageShape varShape = {{96, 256}, {96, 256}};
+    gert::StorageShape mShape = {{96, 256}, {96, 256}};
+    gert::StorageShape vShape = {{96, 256}, {96, 256}};
+    gert::StorageShape gradShape = {{96, 256}, {96, 256}};
+    gert::StorageShape stepShape = {{1}, {1}};
+    gert::StorageShape mgnShape = {{97, 256}, {97, 256}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(6, 4)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &mShape, &vShape, &gradShape, &stepShape, &mgnShape})
+                      .OutputShapes({&varShape, &mShape, &vShape, &mgnShape})
+                      .Build();
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+
+    EXPECT_EQ(opImpl->infer_shape(context), ge::GRAPH_FAILED);
 }
