@@ -178,11 +178,13 @@ public:
     __aicore__ inline void Process()
     {
         // 多余核空转（blockIdx ≥ tileCnt；无 SyncAll 依赖：列 tile 相互独立）
+        // ⚠ rowTileInFlight_ 不做每 tile 重置：上一 tile 尾批 V_MTE2 Set 必须由本 tile
+        // 首个 StreamAcc 的 fetch Wait 消费（信号量配对；悬置 Set 会阻塞 V 队列 → 死锁），
+        // 该 Wait 同时提供 rowTile 覆写 WAR 保护。
         for (int64_t t = blockIdx_; t < tileCnt_; t += blockNum_) {
             const uint32_t j0 = static_cast<uint32_t>(t) * ntile_;
             uint32_t cols = static_cast<uint32_t>(N_ - j0);
             cols = (cols < ntile_) ? cols : ntile_;
-            rowTileInFlight_ = false;   // 每 tile 首批 fetch 无前序 V 加法
             ProcessTile(j0, cols, gmInGates_, gmInBias_);
             ProcessTile(j0, cols, gmHidGates_, gmHidBias_);
         }
