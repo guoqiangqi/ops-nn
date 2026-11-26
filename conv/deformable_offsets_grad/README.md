@@ -55,14 +55,14 @@
       <td>grad_x</td>
       <td>输出</td>
       <td>x的梯度。shape与x相同：[N, inH, inW, C]。</td>
-      <td>DT_FLOAT16, DT_FLOAT</td>
+      <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
       <td>grad_offsets</td>
       <td>输出</td>
       <td>相对于输入offsets的梯度。shape与offsets相同：[N, outH, outW, deformable_groups*K_H*K_W*3]。</td>
-      <td>DT_FLOAT16, DT_FLOAT</td>
+      <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
@@ -96,7 +96,7 @@
     <tr>
       <td>data_format</td>
       <td>可选属性</td>
-      <td>数据格式，取值仅支持"NCHW"或"NHWC"，默认值"NHWC"（OpDef注册默认值）。该属性仅决定strides/dilations列表的下标解释顺序，输入张量的存储格式固定为NHWC。</td>
+      <td>数据格式，取值仅支持"NCHW"或"NHWC"。OpDef注册的默认值为"NHWC"，但算子IR（proto）注册的默认值为"NCHW"，两者不一致；经GE图模式构图调用时不要依赖默认值，请显式指定该属性。该属性仅决定strides/dilations列表的下标解释顺序，输入张量的存储格式固定为NHWC。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -123,6 +123,7 @@
 - 输入张量的存储格式固定为NHWC；`data_format`属性仅支持"NCHW"/"NHWC"，用于解释`strides`/`dilations`列表的下标含义。
 - `strides`、`pads`、`dilations`的长度必须为4，`ksize`的长度必须为2；`strides`的H/W维不可为0；`strides[0]`与`dilations[0]`（N维）必须为1。
 - `deformable_groups`必须大于0，且必须等于`offsets`通道数/(K_H×K_W×3)（`modulated=true`时每个采样点含x/y偏移与mask共3个分量）。
+- `offsets`的H/W分别等于按输出尺寸公式计算出的outH/outW。
 - `grad`的H/W必须分别等于`offsets`的H/W乘以`ksize`的对应元素；输出`grad_offsets`的H/W必须与`offsets`的H/W一致。
 - `grad`、`x`、`offsets`、`grad_offsets`的batch维N必须一致。
 - 按下方输出尺寸公式计算得到的outH/outW必须大于0；`x`的通道维C必须大于0。
