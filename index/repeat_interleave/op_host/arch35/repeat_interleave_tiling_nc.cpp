@@ -64,7 +64,7 @@ bool RepeatInterleaveTilingKernelNc::IsCapable()
     int64_t prevStride = 0;
     bool hasPrev = false;
     for (int64_t i = 0; i < rank_; ++i) {
-        if (xStrides_[i] < 0 || xStrides_[i] >= STRIDE_LIMIT || xStrides_[i] == 0) {
+        if (xStrides_[i] <= 0 || xStrides_[i] >= STRIDE_LIMIT) {
             return false;
         }
         if (inputShape_.GetDim(i) == 1) {
@@ -132,7 +132,8 @@ void RepeatInterleaveTilingKernelNc::ComputeRowGroup()
 bool RepeatInterleaveTilingKernelNc::RowIsWideEnoughToSplit(int64_t elemBytes) const
 {
     // 行内元素在 GM 上的最大跨度; 跨度太小说明是稠密小算子, 多开核没有收益
-    if (tailDimNum_ <= 0) {
+    // (tailDimNum_ 由 ComputeRowDims 计数, 取值域 {0,1,2,3}, 0 即行内单元素)
+    if (tailDimNum_ == 0) {
         return false;
     }
     int64_t rowSpanElements = 1;
@@ -203,15 +204,10 @@ void RepeatInterleaveTilingKernelNc::ComputeNddmaPlan(int64_t targetTileSize)
     // copyBlockSize 按 alignUnitSize 向下取整, 列 tile 落定阶段再向上对齐到 tile 粒度
 }
 
-void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
+// 粗切列块数: 按可用核数决定"希望把每行切成几块"(行数不足以占满核时切行内块凑核),
+// 行内 GM 跨度过小(RowIsWideEnoughToSplit)则不切; 返回粗切目标列块大小(对齐粒度上限)
+int64_t RepeatInterleaveTilingKernelNc::ComputeDesiredColTile(int64_t elemBytes)
 {
-    int64_t elemBytes = static_cast<int64_t>(ge::GetSizeByDataType(inputDtype_));
-    int64_t repeatElemBytes = static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
-    // 写回对齐粒度: 32B 折算成元素数
-    writeAlignElems_ = std::max<int64_t>(1, MTE_ALIGN_BYTES / elemBytes);
-
-    // 先按可用核数决定"希望把每行切成几块", 再反推目标列块大小(粗切).
-    // 这样整行放得进 UB 时也能切列, 不会退化成"一行一核".
     int64_t minTileElems = std::max<int64_t>(UB_ALIGN, MIN_TILE_BYTES / elemBytes);
     int64_t maxColTileNum = std::max<int64_t>(1, rowElemCount_ / minTileElems);
     int64_t availableCoreNum = std::max<int64_t>(1, totalCoreNum_ / rowGroupNum_);
@@ -219,17 +215,15 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
     if (!RowIsWideEnoughToSplit(elemBytes)) {
         desiredColTileNum_ = 1;
     }
-    // 粗切目标列块大小: 对齐粒度不能比目标列块还大, 否则 tile 无法对齐
-    int64_t targetTileSize = CeilDivNc(rowElemCount_, desiredColTileNum_);
+    // 对齐粒度不能比目标列块还大, 否则 tile 无法对齐
+    return CeilDivNc(rowElemCount_, desiredColTileNum_);
+}
 
-    GetMaxInputElement(elemBytes, repeatElemBytes);
-
-    // NDDMA 填充描述符规划(对齐粒度/层数/块长)
-    ComputeNddmaPlan(targetTileSize);
-
-    // 列切分后单次填充小于整行, 写回走 LoopMode 部分行路径, 填充起点/终点必须 32B 对齐.
-    // 对齐只约束 UB 侧寻址/分配(GM 上数据不要求 32B 对齐); 边界由 rowElemCount(行)/
-    // colTileElemCount(tile)/段边界决定, 任一无法对齐时放弃列切分, 退化为整行写(普通 DataCopyPad 允许非对齐).
+// 写回对齐门控: 列切分后单次填充小于整行, 写回走 LoopMode 部分行路径, 填充起点/终点必须
+// 32B 对齐(对齐只约束 UB 侧寻址/分配, GM 数据本身不要求); 边界由 rowElemCount(行)/
+// colTileElemCount(tile)/段边界决定, 任一无法对齐时放弃列切分, 退化为整行写
+void RepeatInterleaveTilingKernelNc::UpdateColTileByWriteAlign()
+{
     bool writeAlignable = (rowElemCount_ % writeAlignElems_ == 0);
     if (dmaLevel_ == 1 && tailDimNum_ > 1) {
         // dmaLevel=1: 填充在段尾被最内层维边界截断, 段边界也须对齐
@@ -241,18 +235,39 @@ void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
     if (!writeAlignable) {
         desiredColTileNum_ = 1;
     }
+}
 
-    // 列 tile 落定(原 ComputeCoreSplit 并入): 行数不足以占满核时把每行切成 desiredColTileNum_ 块;
-    // tile 边界必须是 alignUnitSize 的整数倍(dmaLevel=1 时 alignUnitSize 恒为 1, 退化为 writeAlignElems),
-    // 列切分走 LoopMode 部分行写回, 边界同时必须是 writeAlignElems(32B)的整数倍
+// 列 tile 落定: 每行切成 desiredColTileNum_ 块; tile 边界必须是 alignUnitSize 的整数倍
+// (dmaLevel=1 时 alignUnitSize 恒为 1, 退化为 writeAlignElems), 且同时是 writeAlignElems(32B)
+// 的整数倍(LoopMode 部分行写回); 向上对齐后回算实际块数与二维核数, 最后一个块由 rowElemCount 截断
+void RepeatInterleaveTilingKernelNc::FinalizeColTile()
+{
     int64_t tileAlign = (alignUnitSize_ % writeAlignElems_ == 0) ? alignUnitSize_ : writeAlignElems_;
     colTileElemCount_ = CeilDivNc(CeilDivNc(rowElemCount_, desiredColTileNum_), tileAlign) * tileAlign;
     if (colTileElemCount_ > rowElemCount_) {
         colTileElemCount_ = rowElemCount_;
     }
-    // 向上对齐后回算实际 tile 数; 最后一个 tile 由 rowElemCount 截断
     colTileNum_ = std::max<int64_t>(1, CeilDivNc(rowElemCount_, colTileElemCount_));
     usedCoreNum_ = rowGroupNum_ * colTileNum_;
+}
+
+void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
+{
+    int64_t elemBytes = static_cast<int64_t>(ge::GetSizeByDataType(inputDtype_));
+    int64_t repeatElemBytes = static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
+    // 写回对齐粒度: 32B 折算成元素数
+    writeAlignElems_ = std::max<int64_t>(1, MTE_ALIGN_BYTES / elemBytes);
+
+    // 1) 粗切: 按可用核数决定期望列块数, 反推目标列块大小
+    int64_t targetTileSize = ComputeDesiredColTile(elemBytes);
+    // 2) UB 预算: repeats 固定预算, 其余均分 xIn/xOut 双缓冲
+    GetMaxInputElement(elemBytes, repeatElemBytes);
+    // 3) NDDMA 描述符: 对齐粒度/层数/块长
+    ComputeNddmaPlan(targetTileSize);
+    // 4) 写回对齐门控: LoopMode 32B 对齐不满足则放弃列切分
+    UpdateColTileByWriteAlign();
+    // 5) 列 tile 落定: 块长按 tileAlign 向上对齐 + 块数 + 二维核数
+    FinalizeColTile();
 }
 
 void RepeatInterleaveTilingKernelNc::ComputeBufferSizes()

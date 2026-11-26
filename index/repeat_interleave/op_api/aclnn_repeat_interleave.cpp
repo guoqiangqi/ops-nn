@@ -348,7 +348,7 @@ static bool isSupportNCNonContiguousPath(const aclTensor* self)
     int64_t prevStride = 0;
     bool hasPrev = false;
     for (int64_t i = 0; i < dimNum; ++i) {
-        if (strides[i] < 0 || strides[i] >= (1LL << 40) || strides[i] == 0) {
+        if (strides[i] <= 0 || strides[i] >= (1LL << 40)) {
             return false;
         }
         if (viewShape.GetDim(i) == 1) {

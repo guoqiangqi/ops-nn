@@ -84,6 +84,9 @@ private:
     bool RowIsWideEnoughToSplit(int64_t elemBytes) const;
     void GetMaxInputElement(int64_t elemBytes, int64_t repeatElemBytes);
     void ComputeNddmaPlan(int64_t targetTileSize);
+    int64_t ComputeDesiredColTile(int64_t elemBytes);
+    void UpdateColTileByWriteAlign();
+    void FinalizeColTile();
     void ComputeFillPlan();
     void ComputeBufferSizes();
     void SaveTilingData();
