@@ -25,7 +25,7 @@
 
 - 接口功能：
 
-  vLLM是一个高性能的LLM推理和服务框架，专注于优化大规模语言模型的推理效率。它的核心特点包括PageAttention和高效内存管理。advance_step算子的主要作用是推进推理步骤，即在每个生成步骤中更新模型的状态并生成新的inputTokens、inputPositions、seqLens和slotMapping，为vLLM的推理提升效率。
+  vLLM是一个高性能的LLM推理和服务框架，专注于优化大规模语言模型的推理效率。它的核心特点包括PagedAttention和高效内存管理。advance_step算子的主要作用是推进推理步骤，即在每个生成步骤中更新模型的状态并生成新的inputTokens、inputPositions、seqLens和slotMapping，为vLLM的推理提升效率。
 
 - 计算公式：
 
@@ -56,7 +56,7 @@
   $$
 
   $$
-slotMapping[i * tokenEachReqs + j] = blockTablesFlat[⌊nextPos_{i,j} / blockSize⌋ + blockTablesStride * i] * blockSize + nextPos_{i,j} \% blockSize
+  slotMapping[i * tokenEachReqs + j] = blockTables[i, ⌊nextPos_{i,j} / blockSize⌋] * blockSize + nextPos_{i,j} \% blockSize
   $$
 
 ## 函数原型
@@ -65,11 +65,11 @@ slotMapping[i * tokenEachReqs + j] = blockTablesFlat[⌊nextPos_{i,j} / blockSiz
 
 ```Cpp
 aclnnStatus aclnnAdvanceStepV2GetWorkspaceSize(
-  aclTensor *inputTokensRef,
+  aclTensor *inputTokens,
   const aclTensor *sampledTokenIds,
-  aclTensor *inputPositionsRef,
-  aclTensor *seqLensRef,
-  aclTensor *slotMappingRef,
+  aclTensor *inputPositions,
+  aclTensor *seqLens,
+  aclTensor *slotMapping,
   const aclTensor *blockTables,
   const aclTensor *specTokenOptional,
   const aclTensor *acceptedNumOptional,
@@ -127,7 +127,7 @@ aclnnStatus aclnnAdvanceStepV2(
     <tr>
       <td>sampledTokenIds（aclTensor*）</td>
       <td>输入</td>
-      <td>待进行AdvanceStepV2计算的入参，用于储存tokenID，公式中的输入sampledTokenIds。</td>
+      <td>待进行AdvanceStepV2计算的入参，用于存储tokenID，公式中的输入sampledTokenIds。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维长度为1+specNum。</li><li>取值范围为非负整数（0为合法值），-1为无接受token哨兵值。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
@@ -137,7 +137,7 @@ aclnnStatus aclnnAdvanceStepV2(
      <tr>
       <td>inputPositions（aclTensor*）</td>
       <td>输入/输出</td>
-      <td>待进行AdvanceStepV2计算的入参/出参，公式中的输出inputPositions，用于记录token的index。</td>
+      <td>待进行AdvanceStepV2计算的入参/出参，公式中的输出inputPositions，用于记录token的索引。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape为[numSeqs * (1+specNum)]。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnAdvanceStepV2(
     <tr>
       <td>seqLens（aclTensor*）</td>
       <td>输入/输出</td>
-      <td>待进行AdvanceStepV2计算的入参/出参，用于记录不同blockIdx下seq的长度，公式中的输入/输出seqLens。</td>
+      <td>待进行AdvanceStepV2计算的入参/出参，用于记录各序列在每个token位置的序列长度，公式中的输入/输出seqLens。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape为[numSeqs * (1+specNum)]。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
@@ -168,7 +168,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>blockTables（aclTensor*）</td>
       <td>输入</td>
       <td>待进行AdvanceStepV2计算的入参，用于记录不同blockIdx下block的物理块编号，公式中的输入blockTables。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维长度blockTablesStride大于0，且须覆盖更新后位置的block索引：V2路径按每序列更新后位置（inputPositions值+acceptedNum[i]+1）计，须满足其小于blockTablesStride*blockSize；回落V1路径时按更新前seqLens最大值/blockSize计。</li><li>取值范围为非负整数（0为合法值）。</li><li>更新后位置越出blockTables覆盖范围属未定义输入域，kernel对查表下标越界做防御性检查并写入0。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维长度blockTablesStride大于0，且须覆盖更新后位置的block索引：V2路径按每序列更新后位置（inputPositions值+acceptedNum[i]+1）计，须满足其小于blockTablesStride * blockSize；回落V1路径时按更新前seqLens最大值/blockSize计。</li><li>取值范围为非负整数（0为合法值）。</li><li>更新后位置越出blockTables覆盖范围属未定义输入域，kernel对查表下标越界做防御性检查并写入0。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
@@ -197,7 +197,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <tr>
       <td>numSeqs（int64_t）</td>
       <td>输入</td>
-      <td>记录输入的seq数量，大小与seqLens的长度一致。</td>
+      <td>记录输入的seq数量；V2路径下与numQueries取值一致，回落V1路径时与seqLens的长度一致。</td>
       <td><ul><li>取值范围是大于0且小于200000000的正整数。</li><li>V2路径（specToken与acceptedNum同时传入）：numSeqs的值与输入numQueries的值一致。</li><li>可选输入未传入或仅传入其一时回落V1路径：此时要求numSeqs大于numQueries，inputTokens等1-D输入长度为numSeqs，sampledTokenIds为[numQueries, 1]，适用约束见aclnnAdvanceStep。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -366,7 +366,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
   - blockTables查表覆盖约束：blockTables第二维须覆盖更新后位置的block索引，即满足 pos + acceptedNum + 1 < blockTablesStride * blockSize（pos为更新前的inputPositions值）。
   - 越界防护行为：V2路径对契约外查表列号（q ∉ [0, blockTablesStride)，含跨行平坦下标与负值）防御性写0——块号与余数同时屏蔽，不发生GM越界读；该输入域的计算语义未定义。
 - V2路径规模约束：
-  - specNum受每序列输入缓冲的UB预算限制：tokenEachReqs=specNum+1过大时tiling以Invalid ubRequired失败（561002拒绝），specNum规模上限取决于芯片可用UB。
+  - specNum受每序列输入缓冲的UB预算限制：tokenEachReqs = specNum + 1过大时tiling以Invalid ubRequired失败（561002拒绝），specNum规模上限取决于芯片可用UB。
 - V2路径取值域约束：
   - blockSize与blockTablesStride须小于2^31（tiling校验，违反时报561002）。
   - 中间计算以int32参与运算：inputPositions、acceptedNum的值及slotMapping计算结果须在int32表示域内。token ID（sampledTokenIds、specToken）按INT64非负全域取值，仅-1哨兵检索经fp32（fp32不可精确表示的非-1值不会误判为哨兵，边界外取值已由用例验证）。
@@ -463,21 +463,89 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 
 int main()
 {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 1.（固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-
-    // workspace/executor/result 声明提前，失败路径统一 goto CLEANUP，不跨越初始化
-    uint64_t workspaceSize = 16 * 1024 * 1024;
+    aclrtStream stream = nullptr;
+    void* input1DeviceAddr = nullptr;
+    aclTensor* input1 = nullptr;
+    void* input2DeviceAddr = nullptr;
+    aclTensor* input2 = nullptr;
+    void* input3DeviceAddr = nullptr;
+    aclTensor* input3 = nullptr;
+    void* input4DeviceAddr = nullptr;
+    aclTensor* input4 = nullptr;
+    void* input5DeviceAddr = nullptr;
+    aclTensor* input5 = nullptr;
+    void* input6DeviceAddr = nullptr;
+    aclTensor* input6 = nullptr;
+    void* input7DeviceAddr = nullptr;
+    aclTensor* input7 = nullptr;
+    void* input8DeviceAddr = nullptr;
+    aclTensor* input8 = nullptr;
     void* workspaceAddr = nullptr;
-    aclOpExecutor* executor = nullptr;
-    int32_t result = 0;
-    int64_t numseq = 8;
-    int64_t specnum = 8;
-    int64_t blocksize = 8;
+
+    auto cleanup = [&]() {
+        if (input1 != nullptr) {
+            aclDestroyTensor(input1);
+        }
+        if (input2 != nullptr) {
+            aclDestroyTensor(input2);
+        }
+        if (input3 != nullptr) {
+            aclDestroyTensor(input3);
+        }
+        if (input4 != nullptr) {
+            aclDestroyTensor(input4);
+        }
+        if (input5 != nullptr) {
+            aclDestroyTensor(input5);
+        }
+        if (input6 != nullptr) {
+            aclDestroyTensor(input6);
+        }
+        if (input7 != nullptr) {
+            aclDestroyTensor(input7);
+        }
+        if (input8 != nullptr) {
+            aclDestroyTensor(input8);
+        }
+        if (input1DeviceAddr != nullptr) {
+            aclrtFree(input1DeviceAddr);
+        }
+        if (input2DeviceAddr != nullptr) {
+            aclrtFree(input2DeviceAddr);
+        }
+        if (input3DeviceAddr != nullptr) {
+            aclrtFree(input3DeviceAddr);
+        }
+        if (input4DeviceAddr != nullptr) {
+            aclrtFree(input4DeviceAddr);
+        }
+        if (input5DeviceAddr != nullptr) {
+            aclrtFree(input5DeviceAddr);
+        }
+        if (input6DeviceAddr != nullptr) {
+            aclrtFree(input6DeviceAddr);
+        }
+        if (input7DeviceAddr != nullptr) {
+            aclrtFree(input7DeviceAddr);
+        }
+        if (input8DeviceAddr != nullptr) {
+            aclrtFree(input8DeviceAddr);
+        }
+        if (workspaceAddr != nullptr) {
+            aclrtFree(workspaceAddr);
+        }
+        if (stream != nullptr) {
+            aclrtDestroyStream(stream);
+        }
+        (void)aclrtResetDevice(deviceId);
+        (void)aclFinalize();
+    };
+
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); cleanup(); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> input1Shape = {72};
@@ -497,63 +565,51 @@ int main()
     std::vector<int64_t> input7HostData(8 * 8, 1);
     std::vector<int64_t> input8HostData(8, 1);
 
-    void* input1DeviceAddr = nullptr;
-    aclTensor* input1 = nullptr;
-    void* input2DeviceAddr = nullptr;
-    aclTensor* input2 = nullptr;
-    void* input3DeviceAddr = nullptr;
-    aclTensor* input3 = nullptr;
-    void* input4DeviceAddr = nullptr;
-    aclTensor* input4 = nullptr;
-    void* input5DeviceAddr = nullptr;
-    aclTensor* input5 = nullptr;
-    void* input6DeviceAddr = nullptr;
-    aclTensor* input6 = nullptr;
-    void* input7DeviceAddr = nullptr;
-    aclTensor* input7 = nullptr;
-    void* input8DeviceAddr = nullptr;
-    aclTensor* input8 = nullptr;
     // 创建input aclTensor
     ret = CreateAclTensor(input1HostData, input1Shape, &input1DeviceAddr, aclDataType::ACL_INT64, &input1);
-    CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
     ret = CreateAclTensor(input2HostData, input2Shape, &input2DeviceAddr, aclDataType::ACL_INT64, &input2);
-    CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
     ret = CreateAclTensor(input3HostData, input3Shape, &input3DeviceAddr, aclDataType::ACL_INT64, &input3);
-    CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
     ret = CreateAclTensor(input4HostData, input4Shape, &input4DeviceAddr, aclDataType::ACL_INT64, &input4);
-    CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
     ret = CreateAclTensor(input5HostData, input5Shape, &input5DeviceAddr, aclDataType::ACL_INT64, &input5);
-    CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
     ret = CreateAclTensor(input6HostData, input6Shape, &input6DeviceAddr, aclDataType::ACL_INT64, &input6);
-    CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
     ret = CreateAclTensor(input7HostData, input7Shape, &input7DeviceAddr, aclDataType::ACL_INT64, &input7);
-    CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
     ret = CreateAclTensor(input8HostData, input8Shape, &input8DeviceAddr, aclDataType::ACL_INT64, &input8);
-    CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, cleanup(); return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    int64_t numseq = 8;
+    int64_t specnum = 8;
+    int64_t blocksize = 8;
+
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
+    uint64_t workspaceSize = 16 * 1024 * 1024;
+    aclOpExecutor* executor = nullptr;
 
     // 调用aclnnAdvanceStepV2第一段接口
     ret = aclnnAdvanceStepV2GetWorkspaceSize(input1, input2, input3, input4, input5, input6, input7, input8, numseq,
                                              numseq, blocksize, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAdvanceStepV2GetWorkspaceSize failed. ERROR: %d\n", ret);
-              result = ret; goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAdvanceStepV2GetWorkspaceSize failed. ERROR: %d\n", ret); cleanup();
+              return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); result = ret;
-                  goto CLEANUP);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); cleanup(); return ret);
     }
 
     // 调用aclnnAdvanceStepV2第二段接口
     ret = aclnnAdvanceStepV2(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAdvanceStepV2 failed. ERROR: %d\n", ret); result = ret; goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAdvanceStepV2 failed. ERROR: %d\n", ret); cleanup(); return ret);
 
-    // 4. （固定写法）同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); result = ret;
-              goto CLEANUP);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); cleanup(); return ret);
 
     // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
     PrintOutResult(input1Shape, &input1DeviceAddr);
@@ -561,67 +617,7 @@ int main()
     PrintOutResult(input3Shape, &input3DeviceAddr);
     PrintOutResult(input4Shape, &input4DeviceAddr);
     PrintOutResult(input5Shape, &input5DeviceAddr);
-
-    // 6. 释放资源（成功与失败路径共用清理段）
-CLEANUP:
-    if (input1 != nullptr) {
-        aclDestroyTensor(input1);
-    }
-    if (input2 != nullptr) {
-        aclDestroyTensor(input2);
-    }
-    if (input3 != nullptr) {
-        aclDestroyTensor(input3);
-    }
-    if (input4 != nullptr) {
-        aclDestroyTensor(input4);
-    }
-    if (input5 != nullptr) {
-        aclDestroyTensor(input5);
-    }
-    if (input6 != nullptr) {
-        aclDestroyTensor(input6);
-    }
-    if (input7 != nullptr) {
-        aclDestroyTensor(input7);
-    }
-    if (input8 != nullptr) {
-        aclDestroyTensor(input8);
-    }
-
-    // 7.释放device资源，需要根据具体API的接口定义修改
-    if (input1DeviceAddr != nullptr) {
-        aclrtFree(input1DeviceAddr);
-    }
-    if (input2DeviceAddr != nullptr) {
-        aclrtFree(input2DeviceAddr);
-    }
-    if (input3DeviceAddr != nullptr) {
-        aclrtFree(input3DeviceAddr);
-    }
-    if (input4DeviceAddr != nullptr) {
-        aclrtFree(input4DeviceAddr);
-    }
-    if (input5DeviceAddr != nullptr) {
-        aclrtFree(input5DeviceAddr);
-    }
-    if (input6DeviceAddr != nullptr) {
-        aclrtFree(input6DeviceAddr);
-    }
-    if (input7DeviceAddr != nullptr) {
-        aclrtFree(input7DeviceAddr);
-    }
-    if (input8DeviceAddr != nullptr) {
-        aclrtFree(input8DeviceAddr);
-    }
-    if (workspaceAddr != nullptr) {
-        aclrtFree(workspaceAddr);
-    }
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
-
-    return result;
+    cleanup();
+    return 0;
 }
-
 ```

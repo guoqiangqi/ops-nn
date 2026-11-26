@@ -11,10 +11,8 @@
 #ifndef CONV2D_TO_CONV2DV2_FUSION_PASS_H
 #define CONV2D_TO_CONV2DV2_FUSION_PASS_H
 
-#include <map>
 #include <memory>
 #include <set>
-#include <vector>
 
 #include "../../conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h"
 #include "ge/fusion/subgraph_boundary.h"
