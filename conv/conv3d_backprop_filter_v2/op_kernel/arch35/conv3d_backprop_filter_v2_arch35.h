@@ -19,6 +19,7 @@
 #include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_init_output_arch35.h"
 #include "conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block_arch35.h"
 #include "conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block_small_shape_arch35.h"
+#include "conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block_small_shape_streamk_arch35.h"
 #include "conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
 #include "conv3d_backprop_filter_v2/conv3d_dw_winograd.h"
 #include "conv3d_backprop_filter_v2/conv3d_dw_dload.h"
@@ -50,6 +51,8 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
         needUserWorkspace = true;
     } else if constexpr (conv3DDWTemplateId == TPL_STREAM_K) {
         needUserWorkspace = tilingData.dwTiling.streamkType != NO_STREAMK_CALC;
+    } else if constexpr (conv3DDWTemplateId == TPL_SMALL_SHAPE_STREAMK_DET) {
+        needUserWorkspace = true; // cube独占段+vector中转段（host按2*coreNum*l0c_size下发）
     }
     if (user1 == nullptr && needUserWorkspace) {
         return;
@@ -90,6 +93,13 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
         // （依赖上方InitOutput清零前置）
         Conv3dDwBasicBlockSmallShape<DTYPE_X, true> op;
         op.Init(x, out_backprop, y, &tilingData);
+        op.Process();
+    } else if constexpr (conv3DDWTemplateId == TPL_SMALL_SHAPE_STREAMK_DET) {
+        // 小shape核间切K泛化模板（totalCnt<=16且coreStreamK!=2）：coreStreamK个cube核
+        // 走小shape精简计算后块尾顺序写workspace独占段，配对AIV组合dw_引擎复用streamK的
+        // DeterministicReduceKInUb确定性归约（y顺序写，InitOutput清零前置冗余但无害）
+        Conv3dDwBasicBlockSmallShapeStreamK<DTYPE_X> op;
+        op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
     } else if constexpr (conv3DDWTemplateId == TPL_STREAM_K) {
         // STREAM_K/MN_STREAM_K 模板已合并：统一由MNStreamK类承接（主轮+尾轮streamk，

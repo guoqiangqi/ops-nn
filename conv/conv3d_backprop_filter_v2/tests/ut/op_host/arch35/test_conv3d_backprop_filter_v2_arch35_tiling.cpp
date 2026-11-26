@@ -1765,54 +1765,112 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_stepk_basek_unaligned_fall
     DiagOneCase(param);
 }
 
-} // namespace
-
-TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_batch16_cout512_cin192)
+// 诊断用例：小shape核间切K泛化（TPL_SMALL_SHAPE_STREAMK_DET）BATCHDOUT路径——
+// 32核下totalCnt=4、coreStreamK=8（>=3），期望key=新模板、blockDim=coreStreamK*totalCnt=32
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, small_shape_streamk_det_batchdout)
 {
-    static const Conv3DBpFilterV2TilingTestParam param = {"ttk_diag_batch16_cout512_cin192",
+    static const Conv3DBpFilterV2TilingTestParam param = {"small_shape_streamk_det_batchdout",
                                                           "3510",
                                                           "3510",
-                                                          "Conv3DBackpropFilterV2Tiling",
-                                                          {16, 192, 1, 8, 8},
-                                                          {16, 192, 1, 8, 8},
-                                                          {512, 192, 1, 3, 3},
-                                                          {512, 192, 1, 3, 3},
-                                                          {512, 192, 1, 3, 3},
-                                                          {16, 512, 1, 6, 6},
-                                                          {16, 512, 1, 6, 6},
-                                                          {"NCDHW", "ND", "NCDHW"},
+                                                          COMPILE_INFO_STR_950,
+                                                          {4, 16, 3, 8, 4},
+                                                          {4, 16, 3, 8, 4},
+                                                          {32, 16, 2, 1, 1},
+                                                          {32, 16, 2, 1, 1},
+                                                          {4, 32, 2, 8, 4},
+                                                          {4, 32, 2, 8, 4},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_FLOAT16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 0, 0, 0, 0},
+                                                          {1, 1, 1, 1, 1},
                                                           1,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          0,
-                                                          1,
-                                                          1,
-                                                          1,
-                                                          1,
-                                                          1,
-                                                          1,
-                                                          1,
-                                                          1,
-                                                          1,
-                                                          1,
-                                                          {16, 512, 1, 3, 3},
-                                                          0,
                                                           "NCDHW",
                                                           "VALID",
-                                                          1,
-                                                          false,
-                                                          false,
-                                                          1,
                                                           0,
-                                                          "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 "
-                                                          "2 2 2 2 2 16 16 16 16 16 16 1 1 0 256 256 0 1 1 16 1 "
-                                                          "1 0 32 16 16 1 1 0 16 0 1 0 "};
+                                                          true,
+                                                          true,
+                                                          0,
+                                                          0,
+                                                          ""};
     DiagOneCase(param);
 }
+
+// 诊断用例：小shape核间切K泛化HWOUT路径——32核下totalCnt=2、bd=1切不动BatchDout，
+// coreStreamK=16（K按Ceil(ho/16)*wo分段），期望key=新模板、blockDim=16*totalCnt=32
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, small_shape_streamk_det_hwout)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"small_shape_streamk_det_hwout",
+                                                          "3510",
+                                                          "3510",
+                                                          COMPILE_INFO_STR_950,
+                                                          {1, 16, 2, 16, 4},
+                                                          {1, 16, 2, 16, 4},
+                                                          {32, 16, 2, 1, 1},
+                                                          {32, 16, 2, 1, 1},
+                                                          {1, 32, 1, 16, 4},
+                                                          {1, 32, 1, 16, 4},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_FLOAT16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 0, 0, 0, 0},
+                                                          {1, 1, 1, 1, 1},
+                                                          1,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          0,
+                                                          true,
+                                                          true,
+                                                          0,
+                                                          0,
+                                                          ""};
+    DiagOneCase(param);
+}
+
+// 诊断用例：coreStreamK==2 老模板对照（totalCnt=16、32核下coreStreamK=2，
+// 期望走TPL_SMALL_SHAPE_STREAMK老分支，key=老索引4，与新模板索引5区分）
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, small_shape_streamk_legacy_core2)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"small_shape_streamk_legacy_core2",
+                                                          "3510",
+                                                          "3510",
+                                                          COMPILE_INFO_STR_950,
+                                                          {4, 16, 4, 4, 4},
+                                                          {4, 16, 4, 4, 4},
+                                                          {512, 16, 1, 1, 1},
+                                                          {512, 16, 1, 1, 1},
+                                                          {4, 512, 4, 4, 4},
+                                                          {4, 512, 4, 4, 4},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_FLOAT16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 0, 0, 0, 0},
+                                                          {1, 1, 1, 1, 1},
+                                                          1,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          0,
+                                                          true,
+                                                          true,
+                                                          0,
+                                                          0,
+                                                          ""};
+    DiagOneCase(param);
+}
+
+} // namespace

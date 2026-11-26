@@ -25,6 +25,8 @@
 #define CONV_BP_SMALL_SHAPE_STORE_H
 
 #include "conv_bp_small_shape_config.h"
+#include "../impl/conv_bp_sub_func_deterministic_def.h"
+#include "../conv_bp_util_arch35.h"
 
 namespace BpSmallShape {
 
@@ -59,6 +61,65 @@ __aicore__ inline void StoreOut(const SmallShapeCtx<SrcT>& ctx)
     }
 
     SetAtomicNone();
+}
+
+// 小shape核间切K泛化模板的块尾搬出：L0C→workspace独占段顺序写（无atomic，段基址=
+// block_idx*CUBE_WORKSPACE，由调用方传入 wsGm 已偏移到段首）。切分/fixpipe参数照抄
+// MovOutL0cForDeterministicRefactor（impl/conv_bp_sub_func_deterministic_common.h:73，
+// 双向同步修改），与AIV读侧 GetCutShape（同文件:33）+VecAddFunc addrOffset 严格配对：
+//   baseUseM=mLen；baseUseN=ShiftCeilM0(ciSlice)*16*hwK % baseN 的dw_派生态（整除取baseN，
+//   即InitStepNParams tailN_链——REV1-D1：禁止用裸nLen=ciSlice*hwK，会与读侧16对齐量错位）
+//   非groupEnlarge按DivTwoNumersInHalf切2份；3510且cl0Pbuffer<=1再对切成4份
+//   l0c地址=i*cutNSize*alignedUseM+ShiftMulM0(j*cutMSize)，NZ单次Fixpipe，mSize/nSize真实段长
+template <typename SrcT>
+__aicore__ inline void StoreOutToWorkspace(const SmallShapeCtx<SrcT>& ctx, const GlobalTensor<float>& wsGm)
+{
+    namespace DeterFunc = ConvolutionBackpropFunc;
+    const uint64_t baseUseM = ctx.mLen;
+    // dw_读侧baseUseN_复刻：curNWithoutDk=ShiftCeilM0(ciSlice)*16*hwK（n0=16），小shape下
+    // nIter_恒1、cinHkWkLoop_恒1 → baseUseN_=tailN_=curNWithoutDk%baseN，整除(=baseN)取baseN
+    const uint64_t curNWithoutDk = DeterFunc::ShiftCeilM0(ctx.ciSlice, SS_C0) * SS_C0 * ctx.hwK;
+    const uint64_t baseN = ctx.cfg.baseN;
+    uint64_t baseUseN = curNWithoutDk % baseN;
+    if (baseUseN == 0) {
+        baseUseN = baseN;
+    }
+    constexpr uint64_t curSingleCoreDk = 1; // dk折叠进块索引轴（dkIdx），N内Dk恒1
+
+    uint64_t splitedCin1 = DeterFunc::ShiftCeilM0(
+        DeterFunc::Ceil(DeterFunc::Ceil(baseUseN, curSingleCoreDk), ctx.hwK), SS_C0);
+    uint64_t splitedCout1 = DeterFunc::ShiftCeilM0(baseUseM, SS_C0);
+    DeterFunc::DivTwoNumersInHalf(splitedCin1, splitedCout1);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    if (ctx.cfg.cl0Pbuffer <= 1) {
+        DeterFunc::DivTwoNumersInHalf(splitedCin1, splitedCout1);
+    }
+#endif
+    uint64_t cutNSize = DeterFunc::ShiftMulM0(splitedCin1 * curSingleCoreDk * ctx.hwK, SS_C0);
+    cutNSize = baseUseN < cutNSize ? baseUseN : cutNSize;
+    uint64_t cutMSize = DeterFunc::ShiftMulM0(splitedCout1, SS_C0);
+    const uint64_t alignedUseM = DeterFunc::ShiftMulM0(DeterFunc::ShiftCeilM0(baseUseM, SS_C0), SS_C0);
+    const uint64_t splitedMIter = DeterFunc::Ceil(baseUseM, cutMSize);
+    const uint64_t splitedNIter = DeterFunc::Ceil(baseUseN, cutNSize);
+
+    FixpipeParamsArch3510<CO2Layout::NZ> fixPipeParams = {};
+    fixPipeParams.quantPre = QuantMode_t::NoQuant;
+    fixPipeParams.unitFlag = 0;
+    uint64_t workspaceOffset = 0;
+    for (uint64_t i = 0; i < splitedNIter; i++) {
+        fixPipeParams.nSize = static_cast<uint16_t>((i == (splitedNIter - 1)) ?
+            (baseUseN - cutNSize * i) : cutNSize);
+        for (uint64_t j = 0; j < splitedMIter; j++) {
+            fixPipeParams.mSize = static_cast<uint16_t>((j == (splitedMIter - 1)) ?
+                (baseUseM - cutMSize * j) : cutMSize);
+            fixPipeParams.srcStride = alignedUseM;
+            fixPipeParams.dstStride = DeterFunc::ShiftMulM0(fixPipeParams.mSize, SS_C0);
+            const uint64_t l0cAddress = i * cutNSize * alignedUseM + DeterFunc::ShiftMulM0(j * cutMSize, SS_C0);
+            Fixpipe<float, float, ConvolutionBackpropFunc::CFG_NZ>(wsGm[workspaceOffset], ctx.l0c[l0cAddress],
+                                                                  fixPipeParams);
+            workspaceOffset += static_cast<uint64_t>(fixPipeParams.mSize) * fixPipeParams.nSize;
+        }
+    }
 }
 
 } // namespace BpSmallShape
