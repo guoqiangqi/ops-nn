@@ -98,8 +98,9 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CalcBasicBlock()
     const auto aBytes = GetSizeWithDataType(adaptiveWin_.baseM * adaptiveWin_.baseK, inputParams_.aDtype);
     const auto bBytes = GetSizeWithDataType(adaptiveWin_.baseN * adaptiveWin_.baseK, inputParams_.bDtype);
     const uint64_t accBytes = adaptiveWin_.baseM * adaptiveWin_.baseN * sizeof(float);
+    const auto activationType = GetActivationType();
     const bool isDav9201Sigmoid = compileInfo_.npuArch == Ops::Base::DAV_9201 &&
-                                  activationType_ == QMMAQ::ActivationAlg::SIGMOID;
+                                  activationType == QMMAQ::ActivationAlg::SIGMOID;
     const uint32_t requiredUbBytes = isDav9201Sigmoid ? QMMAQ::DAV9201_SIGMOID_EPILOGUE_UB_BYTES :
                                                         QMMAQ::ARCH92_EPILOGUE_UB_BYTES;
     const uint64_t availableL0A = compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
@@ -110,7 +111,7 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CalcBasicBlock()
                 "Tile exceeds buffer capacity. npuArch=%d activation=%d baseM/N/K=%" PRIu64 "/%" PRIu64 "/%" PRIu64
                 ". Required/available bytes: L0A (per buffer)=%" PRIu64 "/%" PRIu64 ", L0B (per buffer)=%" PRIu64
                 "/%" PRIu64 ", L0C=%" PRIu64 "/%" PRIu64 ", UB=%u/%" PRIu64 ".",
-                static_cast<int32_t>(compileInfo_.npuArch), static_cast<int32_t>(activationType_), adaptiveWin_.baseM,
+                static_cast<int32_t>(compileInfo_.npuArch), static_cast<int32_t>(activationType), adaptiveWin_.baseM,
                 adaptiveWin_.baseN, adaptiveWin_.baseK, aBytes, availableL0A, bBytes, availableL0B, accBytes,
                 compileInfo_.l0cSize, requiredUbBytes, compileInfo_.ubSize);
         return false;
