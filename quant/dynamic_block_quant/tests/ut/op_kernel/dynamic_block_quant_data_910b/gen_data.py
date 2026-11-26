@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
-# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
-# This file is a part of the CANN Open Software.
-# Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -19,10 +19,29 @@ import tensorflow as tf
 
 bfp16 = tf.bfloat16.as_numpy_dtype
 
+
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
-    shape_list = [int(x) for x in shape_str.split(",")]
+    shape_str = shape_str.strip()
+    if shape_str.startswith("(") and shape_str.endswith(")"):
+        shape_str = shape_str[1:-1]
+    elif shape_str.startswith("(") or shape_str.endswith(")"):
+        raise ValueError("shape parentheses must be balanced")
+    try:
+        shape_list = [int(dim.strip()) for dim in shape_str.split(",")]
+    except ValueError as error:
+        raise ValueError("shape dimensions must be integers") from error
+    if len(shape_list) not in (2, 3) or any(dim <= 0 for dim in shape_list):
+        raise ValueError("shape must contain 2 or 3 positive dimensions")
     return np.array(shape_list), shape_list
+
+
+def remove_generated_files():
+    generated_file_pattern = re.compile(
+        r"^(?:float16|bfloat16|int8)_(?:input_x|golden_scale)_dynamic_block_quant\.bin$"
+    )
+    for filename in os.listdir("."):
+        if generated_file_pattern.fullmatch(filename) and os.path.isfile(filename):
+            os.remove(filename)
 
 
 def do_golden(input):
@@ -60,18 +79,23 @@ def gen_data_and_golden(x_shape_str, d_type="float16"):
         "bfloat16": torch.bfloat16,
         "int8": torch.int8,
     }
+    if d_type not in d_type_dict or d_type not in torch_type_dict:
+        supported_dtypes = ", ".join(sorted(d_type_dict))
+        raise ValueError(
+            f"unsupported dtype: {d_type}. Expected one of: {supported_dtypes}"
+        )
     np_type = d_type_dict[d_type]
     torch_type = torch_type_dict[d_type]
-    
+
     x_shape, _ = parse_str_to_shape_list(x_shape_str)
+    remove_generated_files()
 
     tem_x = np.random.random(np.prod(x_shape)).reshape(x_shape).astype(np_type)
-    
+
     x_tensor = torch.tensor(tem_x, dtype=torch_type)
-    
-    y, scale = do_golden(x_tensor)
-    
-    tmp_y_golden = np.array(y.cpu()).astype(np.int8)
+
+    _, scale = do_golden(x_tensor)
+
     tmp_scale_golden = np.array(scale.cpu()).astype(np.float32)
 
     tem_x.astype(np_type).tofile(f"{d_type}_input_x_dynamic_block_quant.bin")
@@ -81,8 +105,10 @@ def gen_data_and_golden(x_shape_str, d_type="float16"):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        print("Param num must be 3, actually is ", len(sys.argv))
-        exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2])
+        print("Expected 2 arguments: shape and dtype.", file=sys.stderr)
+        sys.exit(2)
+    try:
+        gen_data_and_golden(sys.argv[1], sys.argv[2])
+    except ValueError as error:
+        print(f"Invalid input: {error}", file=sys.stderr)
+        sys.exit(2)
