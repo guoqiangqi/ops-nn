@@ -87,13 +87,11 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
     using KernelParams = typename MatmulKernel::Params;
 
     const uint32_t block = tilingData.baseBlock;
-    const bool splitM = FILL_MODE != Blaze::Gemm::SYRK_FILL_MODE_FULL;
 
-    KernelParams params = {
-        {tilingData.m, tilingData.n, tilingData.k, tilingData.batch},
-        {aGm, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK, SYRK_L1_STAGES, splitM},
-        {cInGm, cGm, tilingData.alpha, tilingData.beta},
-        {block, static_cast<uint8_t>(tilingData.isHf32)}};
+    KernelParams params = {{tilingData.m, tilingData.n, tilingData.k, tilingData.batch},
+                           {aGm, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK, SYRK_L1_STAGES},
+                           {cInGm, cGm, tilingData.alpha, tilingData.beta},
+                           {block, static_cast<uint8_t>(tilingData.isHf32)}};
 
     params.epilogueParams.problemShape = params.problemShape;
 
