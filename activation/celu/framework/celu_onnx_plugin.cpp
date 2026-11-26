@@ -42,7 +42,9 @@ static Status ParseParamsCelu(const Message* op_src, ge::Operator& op_dest)
 // register Celu op info to GE
 REGISTER_CUSTOM_OP("Celu")
     .FrameworkType(ONNX)
-    .OriginOpType({ge::AscendString("ai.onnx::12::Celu"), ge::AscendString("ai.onnx::13::Celu"),
+    .OriginOpType({ge::AscendString("ai.onnx::8::Celu"), ge::AscendString("ai.onnx::9::Celu"),
+                   ge::AscendString("ai.onnx::10::Celu"), ge::AscendString("ai.onnx::11::Celu"),
+                   ge::AscendString("ai.onnx::12::Celu"), ge::AscendString("ai.onnx::13::Celu"),
                    ge::AscendString("ai.onnx::14::Celu"), ge::AscendString("ai.onnx::15::Celu"),
                    ge::AscendString("ai.onnx::16::Celu"), ge::AscendString("ai.onnx::17::Celu"),
                    ge::AscendString("ai.onnx::18::Celu")})
