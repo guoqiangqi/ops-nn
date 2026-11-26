@@ -580,11 +580,12 @@ TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_TailAxis_ToSimt)
     ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {8}, {4, 32}, 1, expect, "3510", ge::DT_FLOAT16, 303U);
 }
 
-// BOOL 输入: NC 不支持让出, SIMT 原始字节拷贝接管; 小 repeats 走 SIMT UB 档(key 303)
-TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_Bool_ToSimt)
+// BOOL 输入: IsCapable 暂放开 BOOL 让出(备注: 先测 BOOL 走 NC), 期望 NC 认领(key 103);
+// NC kernel 的 NDDMA bool 链路真机验证通过后再定是否固化
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_Bool_View)
 {
-    NcTilingExpect expect{};
-    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_BOOL, 303U);
+    NcTilingExpect expect{4, 8, 4, 16, 1, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_BOOL, 103U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)

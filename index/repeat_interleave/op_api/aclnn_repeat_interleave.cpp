@@ -25,7 +25,6 @@
 #include "op_api/aclnn_util.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
-#include "opdev/tensor_view_utils.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -330,87 +329,38 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
     return repeatsTensor;
 }
 
-// 校验输入不含负 stride: 当前框架 Contiguous/AsStrided 链路不支持负 stride 视图
-// (as_strided tiling 拒绝负 output_stride 后错误传播未防护, 会触发段错误),
-// 先行拒绝以保证接口健壮性; 框架支持后可放开。
-static bool HasNegativeStride(const aclTensor* t)
-{
-    const auto& strides = t->GetViewStrides();
-    for (int64_t i = 0; i < static_cast<int64_t>(strides.size()); ++i) {
-        if (strides[i] < 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-// 非连续视图输入的路由决策(仅 WithDim(tensor repeats) 接口, 其余接口一律 Contiguous 物化兜底):
-//   NC(NDDMA 直读) > SIMT(逐元素映射) > NONE(Contiguous 物化兜底)。
-// 公共前置: RegBase(本 op 部署面全为 RegBase 四 soc 且均有 NDDMA/SIMT kernel; A2/A3 未注册 aicore
-//   config 不会进入) + rank∈[1,4] + 非连续(IsContiguous 按 view stride 判定) + stride 元数据完整
-//   + 负/寻址维(size>1)零 stride 拒绝(broadcast/expand 回物化);
-// NC 专属: 非 BOOL(AI Core 存量模板 tiling 层声明支持 BOOL, SIMT 为原始字节拷贝, 而 NC 的 NDDMA
-//   bool 链路未真机验证, 故 BOOL 视图让出 SIMT) + stride<2^40 + slice 族判据(剔除 size==1 维后
-//   相邻维 stride[i] >= shape[i+1]*stride[i+1] 且整除, 即行主序可切片; 天然排除 transpose 与重叠
-//   as_strided);
-// SIMT 兜底: 全维无零 stride(size=1 维 stride 无意义, NC 接受而 SIMT 拒绝, 归入 SIMT 判定)。
-enum class NonContigViewRoute { NONE, NC, SIMT };
-
-static NonContigViewRoute ResolveNonContigViewRoute(const aclTensor* self)
+// 非连续视图直传判定(仅 WithDim(tensor repeats) 接口, 其余接口一律 Contiguous 物化兜底):
+// RegBase + rank∈[1,4] + stride∈[0, 2^40)(NDDMA src stride 位域上限, 含负/零 stride 拒绝)
+// + slice/stride-slice 族判据(剔除 size==1 维后相邻维 stride[i] >= shape[i+1]*stride[i+1] 且整除,
+//   即行主序可切片; 天然排除 transpose 与重叠 as_strided)。
+// NC/SIMT 由 tiling 注册表竞选, op_api 不区分; 广播维(零 stride)回 Contiguous 物化兜底。
+static bool isSupportNCNonContiguousPath(const aclTensor* self)
 {
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        return NonContigViewRoute::NONE;
+        return false;
     }
     const int64_t dimNum = GetTensorDimNum(self);
     if (dimNum < 1 || dimNum > REPEAT_INTERLEAVE_SIMT_MAX_DIM) {
-        return NonContigViewRoute::NONE;
-    }
-    if (op::IsContiguous(self)) {
-        return NonContigViewRoute::NONE; // 连续输入走存量路径
+        return false;
     }
     const auto& viewShape = self->GetViewShape();
     const auto& strides = self->GetViewStrides();
-    if (static_cast<int64_t>(strides.size()) != dimNum) {
-        return NonContigViewRoute::NONE;
-    }
+    int64_t prevStride = 0;
+    bool hasPrev = false;
     for (int64_t i = 0; i < dimNum; ++i) {
-        if (strides[i] < 0 || (viewShape.GetDim(i) > 1 && strides[i] == 0)) {
-            return NonContigViewRoute::NONE;
+        if (strides[i] < 0 || strides[i] >= (1LL << 40) || strides[i] == 0) {
+            return false;
         }
+        if (viewShape.GetDim(i) == 1) {
+            continue; // size==1 维 stride 无意义, 不参与 slice 判据
+        }
+        if (hasPrev && (prevStride < viewShape.GetDim(i) * strides[i] || prevStride % strides[i] != 0)) {
+            return false;
+        }
+        prevStride = strides[i];
+        hasPrev = true;
     }
-    // NC 专属判据
-    if (self->GetDataType() != op::DataType::DT_BOOL) {
-        bool ncCapable = true;
-        for (int64_t i = 0; i < dimNum && ncCapable; ++i) {
-            ncCapable = strides[i] < (1LL << 40);
-        }
-        if (ncCapable) {
-            int64_t prevStride = 0;
-            bool hasPrev = false;
-            for (int64_t i = 0; i < dimNum && ncCapable; ++i) {
-                if (viewShape.GetDim(i) == 1) {
-                    continue;
-                }
-                const int64_t stride = strides[static_cast<size_t>(i)];
-                if (hasPrev && (prevStride < viewShape.GetDim(i) * stride || prevStride % stride != 0)) {
-                    ncCapable = false;
-                } else {
-                    prevStride = stride;
-                    hasPrev = true;
-                }
-            }
-            if (ncCapable) {
-                return NonContigViewRoute::NC;
-            }
-        }
-    }
-    // SIMT 兜底判据: 全维无零 stride
-    for (int64_t i = 0; i < dimNum; ++i) {
-        if (strides[i] == 0) {
-            return NonContigViewRoute::NONE;
-        }
-    }
-    return NonContigViewRoute::SIMT;
+    return true;
 }
 
 // 无dim, tensor repeats
@@ -420,12 +370,6 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* repeats, 
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(repeats, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
-
-    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
-    if (HasNegativeStride(self) || HasNegativeStride(repeats)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self/repeats is not supported yet.");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
@@ -456,12 +400,6 @@ static aclnnStatus CheckParamsDim(const aclTensor* self, const aclTensor* repeat
     OP_CHECK_NULL(repeats, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
 
-    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
-    if (HasNegativeStride(self) || HasNegativeStride(repeats)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self/repeats is not supported yet.");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, inputDtypeSupportList, return ACLNN_ERR_PARAM_INVALID);
@@ -490,12 +428,6 @@ static aclnnStatus CheckParamsInt(const aclTensor* self, int64_t repeats, const 
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
 
-    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
-    if (HasNegativeStride(self)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self is not supported yet.");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(self, inputDtypeSupportList, return ACLNN_ERR_PARAM_INVALID);
@@ -516,12 +448,6 @@ static aclnnStatus CheckParamsDimInt(const aclTensor* self, int64_t repeats, int
     // 1. 检查参数是否为空指针
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
-
-    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
-    if (HasNegativeStride(self)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self is not supported yet.");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     auto inputDtypeSupportList = GetDtypeSupportList();
@@ -546,12 +472,6 @@ static aclnnStatus CheckParamsTensor(const aclTensor* repeats, const aclTensor* 
     // 1. 检查参数是否为空指针
     OP_CHECK_NULL(repeats, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
-
-    // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
-    if (HasNegativeStride(repeats)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of repeats is not supported yet.");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     OP_CHECK_DTYPE_NOT_SUPPORT(repeats, DTYPE_SUPPORT_LIST_REPEATS_TENSOR, return ACLNN_ERR_PARAM_INVALID);
@@ -678,12 +598,11 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
     int64_t selfDimNum = GetTensorDimNum(self);
     dim = WrapDim(dim, selfDimNum); // 将负数dim转为正数dim
 
-    // 非连续视图路由: NC(NDDMA 直读)/SIMT(逐元素映射) 跳过 Contiguous 物化, NONE 物化兜底。
+    // 非连续视图直传(slice 族): NC/SIMT 由 tiling 注册表竞选, 广播/转置等回 Contiguous 物化兜底。
     // 必须用 CreateView 显式声明视图: 直传原 tensor 会被框架按 storage shape 语义处理
     // (tiling 拿到的 shape 为 storage 且无 stride 元数据, 导致 NC 模板拒绝、
     //  存量模板 CheckShape 以 x=storage/y=view 语义错位而失败)。
-    const NonContigViewRoute route = ResolveNonContigViewRoute(self);
-    const bool passView = route != NonContigViewRoute::NONE;
+    const bool passView = isSupportNCNonContiguousPath(self);
 
     const aclTensor* selfInput = nullptr;
     bool needCast = false;
