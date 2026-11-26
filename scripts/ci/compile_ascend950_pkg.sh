@@ -104,6 +104,7 @@ experimental_dirs=()
 force_jit="false"
 force=""
 pr_file="pr_filelist.txt"
+pr_file_set="false"
 THREAD_NUM="-j16"
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -116,7 +117,12 @@ while [[ $# -gt 0 ]]; do
             ;;
         -pr_file)
             if [[ ${2+x} && -n "$2" && "$2" != --* ]]; then
+                if [[ "$pr_file_set" == "true" ]]; then
+                    echo "Multiple pr_file arguments: $pr_file and $2" >&2
+                    exit 2
+                fi
                 pr_file="$2"
+                pr_file_set="true"
                 shift
             else
                 echo "-pr_file use default value: $pr_file"
@@ -141,6 +147,16 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         *)
+            if [[ "$1" == -* ]]; then
+                echo "Unknown option: $1" >&2
+                exit 2
+            fi
+            if [[ "$pr_file_set" == "true" ]]; then
+                echo "Multiple pr_file arguments: $pr_file and $1" >&2
+                exit 2
+            fi
+            pr_file="$1"
+            pr_file_set="true"
             shift
             ;;
     esac
