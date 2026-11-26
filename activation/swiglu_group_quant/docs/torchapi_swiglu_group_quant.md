@@ -111,7 +111,7 @@ cann_ops_nn.swiglu_group_quant(
 
 - 该接口支持单算子模式和TorchAir图模式调用。
 - `x`、`weight`、`group_index`、`scale`均需为NPU Tensor；可选Tensor可以传`None`。
-- quant_mode=5时输入`x`仅支持二维`[T,D]`，高于二维直接报错；其他模式为2-8维（quant_mode为1时为2-7维）。quant_mode=5时最后一维`D`必须大于等于64且能被64整除；其他模式仍要求`D`大于等于256且能被256整除。
+- quant_mode=5时输入`x`仅支持二维`[T,D]`，高于二维直接报错；其他模式为2-8维（quant_mode为1时为2-7维）。最后一维`D`的约束按量化模式区分：quant_mode=0时`D`必须大于等于256且能被256整除；quant_mode=1/5时`D`必须大于等于64且能被64整除；quant_mode=2/3时`D`必须为正偶数。
 - `dst_type`支持FP8和HiFloat8对应的torch dtype编码，详见`dst_type 编码说明`。
 - `quant_mode=0`时仅支持FP8输出，`dst_type`支持`23`、`24`、`291`、`292`，`block_size`支持`0`或`128`。
 - `quant_mode=1`时支持FP8输出，`dst_type`支持`23`、`24`、`291`、`292`，`block_size`支持`0`或`32`，`round_scale`必须为`True`。
