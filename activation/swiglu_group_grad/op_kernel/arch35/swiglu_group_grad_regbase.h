@@ -103,8 +103,6 @@ private:
     static __aicore__ inline float NumpyPairwiseSumVectorized(__ubuf__ float* dataAddr, int64_t count);
     static __aicore__ inline float NumpyPairwiseSumLeaf(__ubuf__ float* dataAddr, int64_t start, int64_t count);
     static __aicore__ inline float NumpyPairwiseSum(__ubuf__ float* dataAddr, int64_t count);
-    static __simd_vf__ inline void ComputeGradWeightSumVf(__ubuf__ float* dataAddr, __ubuf__ float* outputAddr,
-                                                          uint32_t elementCount, float rowMaskValue);
     template <HardEvent EVENT>
     static __aicore__ inline void Synchronize()
     {
@@ -1023,34 +1021,6 @@ __aicore__ inline float SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS
 }
 
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
-__simd_vf__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN,
-                                            HAS_GROUP_INDEX>::ComputeGradWeightSumVf(__ubuf__ float* dataAddr,
-                                                                                    __ubuf__ float* outputAddr,
-                                                                                    uint32_t elementCount,
-                                                                                    float rowMaskValue)
-{
-    MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
-    RegTensor<float> accumulator;
-    RegTensor<float> currentValues;
-    RegTensor<float> reducedSum;
-    Duplicate(accumulator, float(0.0), fullMask);
-    uint16_t repeatCount = static_cast<uint16_t>((elementCount + FP32_VECTOR_LENGTH - 1) / FP32_VECTOR_LENGTH);
-    for (uint16_t repeatIndex = 0; repeatIndex < repeatCount; repeatIndex++) {
-        uint32_t offset = repeatIndex * FP32_VECTOR_LENGTH;
-        // UpdateMask(count) saturates at the vector length, so only the (runtime)
-        // ternary cap is dropped; a named lvalue is still required by UpdateMask.
-        uint32_t remainingElementCount = elementCount - offset;
-        MaskReg activeMask = UpdateMask<float>(remainingElementCount);
-        LoadAlign(currentValues, dataAddr + offset);
-        Add(accumulator, accumulator, currentValues, activeMask);
-    }
-    ReduceSum<float>(reducedSum, accumulator, fullMask);
-    MaskReg vl1Mask = CreateMask<float, MaskPattern::VL1>();
-    Muls(reducedSum, reducedSum, rowMaskValue, vl1Mask);
-    StoreAlign(outputAddr, reducedSum, vl1Mask);
-}
-
-template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
 template <bool COMPUTE_GRAD_WEIGHT, bool FUSE_GRAD_WEIGHT>
 __simd_vf__ inline void
 SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_INDEX>::ProcessRowVf(
@@ -1122,15 +1092,6 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
         }
         Sigmoid(sigmoid, gate, ones, zeros, activeMask);
         Silu(gate, sigmoid, zeros, activeMask);
-        if constexpr (HAS_WEIGHT && !HAS_Y_ORIGIN && COMPUTE_GRAD_WEIGHT) {
-            Mul(gradWeightProduct, gradY, gate, activeMask);
-            Mul(gradWeightProduct, gradWeightProduct, up, activeMask);
-            if constexpr (FUSE_GRAD_WEIGHT) {
-                Add(gradWeightAccum, gradWeightAccum, gradWeightProduct, activeMask);
-            } else {
-                StoreAlign(gradWeightProductAddress + offset, gradWeightProduct, activeMask);
-            }
-        }
         SiluPrime(siluPrime, siluTimesSigmoid, sigmoid, gate, ones, activeMask);
 
         // Compute, apply the optional row mask, cast and store in the same RegBase path.
@@ -1154,7 +1115,13 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
         RegTensor<float> gradWeightReduced;
         ReduceSum<float>(gradWeightReduced, gradWeightAccum, fullMask);
         MaskReg gradWeightMask = CreateMask<float, MaskPattern::VL1>();
-        Muls(gradWeightReduced, gradWeightReduced, rowMaskValue, gradWeightMask);
+        if constexpr (HAS_GROUP_INDEX) {
+            RegTensor<float> rowMaskValueReg;
+            Duplicate(rowMaskValueReg, rowMaskValue, fullMask);
+            MaskReg validRowMask;
+            CompareScalar<float, CMPMODE::GT>(validRowMask, rowMaskValueReg, 0.0f, fullMask);
+            Select(gradWeightReduced, gradWeightReduced, zeros, validRowMask);
+        }
         StoreAlign(gradWeightProductAddress, gradWeightReduced, gradWeightMask);
     }
 }
@@ -1687,16 +1654,35 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
             __ubuf__ float* gradYAddress = (__ubuf__ float*)gradYLocal.GetPhyAddr();
             __ubuf__ float* inputAddress = (__ubuf__ float*)inputLocal.GetPhyAddr();
             __ubuf__ DataType* gradXAddress = (__ubuf__ DataType*)gradXLocal.GetPhyAddr();
-            for (int64_t row = 0; row < currentTileRows; row++) {
-                int64_t globalRow = globalRowOffset + row;
-                __ubuf__ float* gradWeightOutputAddress = HAS_WEIGHT ? (gradWeightAddress + row) : nullptr;
-                ProcessRowVf<true, true>(
-                    gradYAddress + row * alignedHiddenSize_, inputAddress + row * alignedDoubleHiddenSize_,
-                    inputAddress + row * alignedDoubleHiddenSize_ + alignedHiddenSize_,
-                    weightAddress ? weightAddress + row : nullptr, gradXAddress + row * alignedDoubleHiddenSize_,
-                    gradXAddress + row * alignedDoubleHiddenSize_ + alignedHiddenSize_, gradWeightOutputAddress,
-                    yOriginAddress ? yOriginAddress + row * alignedHiddenSize_ : nullptr, clampLimit_,
-                    GetRowMaskValue(globalRow, validRowCount), hiddenSizeU32);
+            if constexpr (!HAS_CLAMP && !HAS_WEIGHT && !HAS_GROUP_INDEX) {
+                if (hiddenSize_ == SIMD_REDUCTION_FAST_PATH_H) {
+                    RunRowsWithoutOptionalInputsVf(
+                        gradYAddress, inputAddress, gradXAddress, static_cast<uint32_t>(currentTileRows), hiddenSizeU32,
+                        static_cast<uint32_t>(alignedHiddenSize_), static_cast<uint32_t>(alignedDoubleHiddenSize_),
+                        static_cast<uint32_t>(alignedDoubleHiddenSize_));
+                } else {
+                    for (int64_t row = 0; row < currentTileRows; row++) {
+                        int64_t globalRow = globalRowOffset + row;
+                        ProcessRowVf(
+                            gradYAddress + row * alignedHiddenSize_, inputAddress + row * alignedDoubleHiddenSize_,
+                            inputAddress + row * alignedDoubleHiddenSize_ + alignedHiddenSize_, nullptr,
+                            gradXAddress + row * alignedDoubleHiddenSize_,
+                            gradXAddress + row * alignedDoubleHiddenSize_ + alignedHiddenSize_, nullptr, nullptr,
+                            clampLimit_, GetRowMaskValue(globalRow, validRowCount), hiddenSizeU32);
+                    }
+                }
+            } else {
+                for (int64_t row = 0; row < currentTileRows; row++) {
+                    int64_t globalRow = globalRowOffset + row;
+                    __ubuf__ float* gradWeightOutputAddress = HAS_WEIGHT ? (gradWeightAddress + row) : nullptr;
+                    ProcessRowVf<true, true>(
+                        gradYAddress + row * alignedHiddenSize_, inputAddress + row * alignedDoubleHiddenSize_,
+                        inputAddress + row * alignedDoubleHiddenSize_ + alignedHiddenSize_,
+                        weightAddress ? weightAddress + row : nullptr, gradXAddress + row * alignedDoubleHiddenSize_,
+                        gradXAddress + row * alignedDoubleHiddenSize_ + alignedHiddenSize_, gradWeightOutputAddress,
+                        yOriginAddress ? yOriginAddress + row * alignedHiddenSize_ : nullptr, clampLimit_,
+                        GetRowMaskValue(globalRow, validRowCount), hiddenSizeU32);
+                }
             }
             gradXQueue_.EnQue(gradXLocal);
             CopyTileOut(gradXLocal, currentTileRows, globalRowOffset);
