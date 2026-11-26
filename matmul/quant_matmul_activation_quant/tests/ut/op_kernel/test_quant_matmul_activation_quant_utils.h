@@ -381,7 +381,8 @@ private:
             batchC[dim] = std::max(param.batchA[dim], param.batchB[dim]);
         }
         const uint64_t batches = BatchCount(batchC);
-        if (param.activation == 4 ? (batches != 1 || param.x3Pattern != "signed_coordinate") :
+        const bool variedX3 = param.x3Pattern == "signed_coordinate";
+        if (param.activation == 4 ? (batches != 1 || (!variedX3 && param.x3Pattern != "ones")) :
                                     param.x3Pattern != "none") {
             throw std::runtime_error("sigmoid requires a non-batched BF16 x3; other activations do not use x3");
         }
@@ -399,8 +400,7 @@ private:
             param.biasMode == 0) {
             throw std::runtime_error("activation_bias/ocp_boundary_bias requires bias");
         }
-        const uint64_t expectedRows = batches *
-                                      (param.dataPattern == "coordinate" || param.activation == 4 ? param.m : 1);
+        const uint64_t expectedRows = batches * (param.dataPattern == "coordinate" || variedX3 ? param.m : 1);
         if (param.expectedY.size() != expectedRows * width ||
             param.expectedScale.size() != expectedRows * ((width + 63) / 64 * 2)) {
             throw std::runtime_error("expectedY/expectedYScale size does not match dataPattern");
@@ -773,7 +773,8 @@ public:
                                                                         -0.5F + ((n - item.n / 2) % 5) * 0.0625F;
             }
         }
-        if (sigmoid) {
+        const bool variedX3 = item.x3Pattern == "signed_coordinate";
+        if (variedX3) {
             // BF16 {-2, -0.5, 0, 0.5, 1, 2}; vary both axes to expose x3 offset errors.
             constexpr std::array<uint16_t, 6> values = {0xC000, 0xBF00, 0x0000, 0x3F00, 0x3F80, 0x4000};
             auto* x3Data = reinterpret_cast<uint16_t*>(x3.Data());
@@ -782,6 +783,9 @@ public:
                     x3Data[static_cast<size_t>(row) * width + n] = values[(row * 3 + n) % values.size()];
                 }
             }
+        } else if (sigmoid) {
+            constexpr uint16_t bf16One = 0x3F80;
+            std::fill_n(reinterpret_cast<uint16_t*>(x3.Data()), static_cast<size_t>(item.m) * width, bf16One);
         }
         uint8_t* biasAddress = item.biasMode == 0 ? nullptr : bias.Data();
         ASSERT_TRUE(KERNEL_RUN_KF(entry, item.blocks, x1.Data(), x2.Data(), biasAddress, x1Scale.Data(), x2Scale.Data(),
@@ -790,7 +794,7 @@ public:
             << "Kernel CPU simulator failed: " << item.caseName;
         for (uint32_t batch = 0; batch < batchC; ++batch) {
             for (uint32_t row = 0; row < item.m; ++row) {
-                const size_t expectedRow = varied || sigmoid ? static_cast<size_t>(batch) * item.m + row : batch;
+                const size_t expectedRow = varied || variedX3 ? static_cast<size_t>(batch) * item.m + row : batch;
                 for (uint32_t n = 0; n < width; ++n) {
                     const size_t expected = expectedRow * width + n;
                     const size_t offset = (static_cast<size_t>(batch) * item.m + row) * width + n;

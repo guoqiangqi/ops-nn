@@ -402,6 +402,34 @@ TEST(QuantMatmulActivationQuantTailSplit, Arch92ClearsUnsafeNResplit)
     }
 }
 
+TEST(QuantMatmulActivationQuantTilingData, SwiGluEnforcesArchitectureBaseNAlignment)
+{
+    auto rawTiling = gert::TilingData::CreateCap(sizeof(QMMAQ::QMMAQArch92TilingData));
+    ASSERT_NE(rawTiling, nullptr);
+    QuantBatchMatmulV3CompileInfo compileInfo{};
+    fe::PlatFormInfos platformInfo;
+    auto holder = MakeArch92TilingContext(compileInfo, platformInfo, rawTiling.get());
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+
+    QuantMatmulActivationQuantMXBasicAPITiling tiling(context);
+    tiling.inputParams_.opName = "QuantMatmulActivationQuant";
+    tiling.activationType_ = QMMAQ::ActivationAlg::SWIGLU;
+    tiling.tilingData_.activationType = tiling.activationType_;
+    tiling.tilingData_.baseM = 16U;
+    tiling.tilingData_.nTailTile = 1U;
+    for (const auto arch : {Ops::Base::DAV_3510, Ops::Base::DAV_9201, Ops::Base::DAV_9202}) {
+        SCOPED_TRACE(static_cast<int32_t>(arch));
+        tiling.compileInfo_.npuArch = arch;
+        tiling.tilingData_.baseN = 32U;
+        EXPECT_EQ(tiling.ValidateTilingData(), ge::GRAPH_FAILED);
+        tiling.tilingData_.baseN = 64U;
+        EXPECT_EQ(tiling.ValidateTilingData(), arch == Ops::Base::DAV_3510 ? ge::GRAPH_FAILED : ge::GRAPH_SUCCESS);
+        tiling.tilingData_.baseN = 128U;
+        EXPECT_EQ(tiling.ValidateTilingData(), ge::GRAPH_SUCCESS);
+    }
+}
+
 TEST(QuantMatmulActivationQuantTilingData, Dav9201SigmoidChecksFinalTileDimensions)
 {
     auto rawTiling = gert::TilingData::CreateCap(sizeof(QMMAQ::QMMAQArch92TilingData));
@@ -641,7 +669,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
                                   GetBatchCount(param.x2OriginShape) == 1;
         const uint64_t batchMode = withoutBatch ? TPL_WITHOUT_BATCH : TPL_WITH_BATCH;
         auto* rawTiling = tilingContext->GetRawTilingData();
-        const auto checkTilingFields = [&param](const auto& data) {
+        const auto checkTilingFields = [&param, isArch92](const auto& data) {
             EXPECT_EQ(static_cast<int64_t>(data.scaleAlg), param.scaleAlg);
             EXPECT_EQ(data.isBias, param.hasBias ? 1U : 0U);
             EXPECT_EQ(data.m, param.yShape.GetDim(param.yShape.GetDimNum() - 2));
@@ -651,7 +679,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
             if (param.activationType == "swiglu") {
                 EXPECT_EQ(data.activationType, QMMAQ::ActivationAlg::SWIGLU);
                 EXPECT_EQ(data.n % 64U, 0U);
-                EXPECT_EQ(data.baseN % 64U, 0U);
+                EXPECT_EQ(data.baseN % (isArch92 ? 64U : 128U), 0U);
                 EXPECT_LE(static_cast<uint64_t>(data.baseM) * (data.baseN / 2U), 64UL * 256UL);
                 EXPECT_EQ(data.nTailTile, 1U);
                 EXPECT_EQ(data.nBaseTailSplitCnt, 1U);

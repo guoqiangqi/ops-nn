@@ -61,7 +61,9 @@ class QuantMatmulActivationMxQuantArch92 {
     using Coordinate = CmctGemm::Coordinate<TransA, TransB, CMCT_ND_FORMAT, FORMAT_B, CMCT_ND_FORMAT>;
     using Gelu = Epilogue::BlockEpilogueGeluMxQuant<OutType, float>;
     using Silu = Epilogue::BlockEpilogueSwishMxQuant<OutType, float>;
-    using SwiGlu = Epilogue::BlockEpilogueSwigluMxQuant<OutType, float, AscendC::fp8_e8m0_t>;
+    // Reuse Blaze's valid-group writeback for 32-column output tiles. The smoothing
+    // inputs keep their identity defaults (no scale tensor and inputScale == 1).
+    using SwiGlu = Epilogue::BlockEpilogueSwigluMxQuant<OutType, float, AscendC::fp8_e8m0_t, false, true>;
 #if __NPU_ARCH__ == 9201
     using SigmoidMul = SigmoidMulMxQuantArch9201<OutType>;
 #else
