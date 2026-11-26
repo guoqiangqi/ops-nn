@@ -33,10 +33,6 @@ __global__ __aicore__ void foreach_pow_scalar_and_tensor(GM_ADDR scalar, GM_ADDR
                                                          GM_ADDR tiling)
 {
     (void)workspace;
-    if (reinterpret_cast<__gm__ const ForeachFlatTilingData*>(tiling)->tensorEndOffsetList[0] ==
-        static_cast<int64_t>(-1)) {
-        return;
-    }
 
     REGISTER_TILING_DEFAULT(ForeachFlatTilingData);
     GET_TILING_DATA_WITH_STRUCT(ForeachFlatTilingData, tilingData, tiling);
