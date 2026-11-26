@@ -10,15 +10,52 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import sys
-import os
+import re
+from pathlib import Path
+
 import numpy as np
 import tensorflow as tf
 
 
+SHAPE_PATTERN = re.compile(r"\(\s*\d+(?:\s*,\s*\d+)*\s*,?\s*\)")
+GENERATED_FILE_PATTERN = re.compile(
+    r"(?:float32|float16|bfloat16_t)_"
+    r"(?:input_(?:x1|x2|bias|gamma|beta)|golden_(?:y|mean|rstd|x))\.bin"
+)
+
+
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip("(").strip(")")
-    shape_list = [int(x) for x in shape_str.split(",")]
+    if (
+        not isinstance(shape_str, str)
+        or SHAPE_PATTERN.fullmatch(shape_str.strip()) is None
+    ):
+        raise ValueError("shape must be a parenthesized list of dimensions")
+    shape_text = shape_str.strip()[1:-1].strip().rstrip(",")
+    shape_list = [int(value.strip()) for value in shape_text.split(",")]
+    if any(dim <= 0 for dim in shape_list):
+        raise ValueError("shape dimensions must be positive integers")
     return np.array(shape_list), shape_list
+
+
+def validate_inputs(input_x_shape_str, input_gamma_shape_str, d_type):
+    if d_type not in {"float32", "float16", "bfloat16_t"}:
+        raise ValueError(f"unsupported dtype: {d_type}")
+    input_x_shape, input_x_dims = parse_str_to_shape_list(input_x_shape_str)
+    input_gamma_shape, input_gamma_dims = parse_str_to_shape_list(input_gamma_shape_str)
+    if len(input_gamma_dims) > len(input_x_dims):
+        raise ValueError("gamma shape cannot have more dimensions than input shape")
+    for gamma_dim, input_dim in zip(reversed(input_gamma_dims), reversed(input_x_dims)):
+        if gamma_dim not in (1, input_dim):
+            raise ValueError(
+                "gamma shape must be broadcast-compatible with input shape"
+            )
+    return input_x_shape, input_gamma_shape
+
+
+def clean_generated_data_files(directory=Path(".")):
+    for path in directory.iterdir():
+        if path.is_file() and GENERATED_FILE_PATTERN.fullmatch(path.name):
+            path.unlink()
 
 
 def add_layer_norm(
@@ -56,15 +93,15 @@ def add_layer_norm(
 
 
 def gen_data_and_golden(input_x_shape_str, input_gamma_shape_str, d_type="float32"):
+    input_x_shape, input_gamma_shape = validate_inputs(
+        input_x_shape_str, input_gamma_shape_str, d_type
+    )
     d_type_dict = {
         "float32": np.float32,
         "float16": np.float16,
         "bfloat16_t": tf.bfloat16.as_numpy_dtype,
     }
     np_type = d_type_dict[d_type]
-    input_x_shape, _ = parse_str_to_shape_list(input_x_shape_str)
-    input_gamma_shape, _ = parse_str_to_shape_list(input_gamma_shape_str)
-
     input_x_size = np.prod(input_x_shape)
     input_gamma_size = np.prod(input_gamma_shape)
     tmp_input_x1 = np.random.random(input_x_size).reshape(input_x_shape).astype(np_type)
@@ -101,10 +138,24 @@ def gen_data_and_golden(input_x_shape_str, input_gamma_shape_str, d_type="float3
     tmp_x_golden.astype(np_type).tofile(f"{d_type}_golden_x.bin")
 
 
-if __name__ == "__main__":
+def main():
     if len(sys.argv) != 4:
-        print("Param num must be 4, actually is ", len(sys.argv))
-        exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
+        print(
+            "Usage: gen_data.py '<input shape>' '<gamma shape>' <dtype>",
+            file=sys.stderr,
+        )
+        return 2
+
+    input_x_shape_str, input_gamma_shape_str, d_type = sys.argv[1:]
+    try:
+        validate_inputs(input_x_shape_str, input_gamma_shape_str, d_type)
+        clean_generated_data_files()
+        gen_data_and_golden(input_x_shape_str, input_gamma_shape_str, d_type)
+    except (OSError, ValueError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
