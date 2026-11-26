@@ -34,6 +34,13 @@
   - `min`: minimum value
   - `mean`: average value
   - Actual support varies by product and must satisfy both the Applicable Products section above and the Constraints section in this document.
+
+<!-- npu="950,A3,910b" id10 -->
+- On <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 products</term>, and <term>Atlas A2 products</term>, `max` returns the source-order result.
+  - NaNs propagate and infinities compare by value.
+  - Equal signed zeros retain the sign of the first zero compared.
+<!-- end id10 -->
+
 - `include_self` semantics:
   - `include_self=true`: the original values of `self` participate in the reduction.
   - `include_self=false`: The original value of `self` does not participate in the reduction as the initial value; the first `src` value is used as the initial value on the first hit.
@@ -522,32 +529,29 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 <!-- npu="950,A3,910b" id9 -->
 - <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 products</term>, and <term>Atlas A2 products</term>:
-  - Both `add` and `max` support `includeSelf=true` and `includeSelf=false`.
   - For `add` with `includeSelf=false`:
-    - Data must be FLOAT32. Indices must be INT32 or INT64.
+    - Data must be FLOAT32.
     - If `index` is nonempty, the shapes of `self`, `index`, and `src` must satisfy the following conditions for the normalized axis `d`:
       - If `d=0`, sizes must match on all axes except the first and last.
       - If `d>0`, sizes must match on all axes except axes 0 and `d`.
-  - `max` supports only first-axis reduction:
+  - `max` requires reduction along the first axis:
     - Data must be FLOAT32, FLOAT16, or BFLOAT16. Indices must be INT64.
-    - Vectors support `dim=0` or `-1`. Matrices support `dim=0` or `-2`.
+    - Input must be a vector (`dim=0` or `-1`) or a matrix (`dim=0` or `-2`).
     - `index` and `src` must have the same shape. For matrices, `src` and `self` must have the same number of columns.
     - If `index` is nonempty, each dimension and the element count of each of `self` and `src` must be at most 4294967295.
-    - NaNs propagate and infinities compare by value.
-    - Results follow source order. Equal signed zeros retain the sign of the first zero compared.
 <!-- end id9 -->
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>:
-  - AI Core supports `0 (none)`, `1 (add)`, `2 (mul)`, and `3 (max)`.
-  - `mul` requires `includeSelf=true`.
+  - The AI Core path does not support `4 (min)` or `5 (mean)`.
+  - `mul` does not support `includeSelf=false`.
   - `none` and `add` are nondeterministic by default. Use `aclrtSetSysParamOpt` to enable determinism.
-  - `mul` supports only nondeterministic execution.
+  - Deterministic execution cannot be enabled for `mul`.
 <!-- end id7 -->
 
 <!-- npu="A3,910b" id8 -->
 - <term>Atlas A3 products</term> and <term>Atlas A2 products</term>:
-  - Only `1 (add)` and `3 (max)` are supported.
+  - The following reductions are unsupported: `0 (none)`, `2 (mul)`, `4 (min)`, and `5 (mean)`.
   - `add` requires FLOAT32 data.
   - Execution is deterministic by default.
 <!-- end id8 -->

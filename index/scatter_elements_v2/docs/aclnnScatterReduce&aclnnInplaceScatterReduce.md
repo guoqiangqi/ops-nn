@@ -32,6 +32,13 @@
   - `min`：取最小值
   - `mean`：求平均值
   - 各产品实际支持范围存在差异，需同时满足上文产品支持说明和本文约束说明。
+
+<!-- npu="950,A3,910b" id10 -->
+- <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>的`max`比较结果与按源顺序比较一致。
+  - NaN传播，正负无穷按数值大小比较。
+  - 正负零相等时，保留先参与比较的零的符号。
+<!-- end id10 -->
+
 - `include_self` 语义：
   - `include_self=true`：规约时将 `self` 原始值参与计算。
   - `include_self=false`：规约时不将 `self` 原始值作为初始值参与计算；首次命中时以第一个 `src` 值作为初值。
@@ -520,33 +527,30 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 <!-- npu="950,A3,910b" id9 -->
 - <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
-  - `add`和`max`均支持`includeSelf=true`和`includeSelf=false`。
-  - `add`排除原值时：
-    - 数据类型仅支持FLOAT32，索引支持INT32、INT64。
+  - `add`取`includeSelf=false`时：
+    - 数据类型必须为FLOAT32。
     - `index`非空时，按归一化后的轴`d`检查`self`、`index`和`src`的形状：
       - `d=0`时，除首轴和末轴外，对应维度大小须相同。
       - `d>0`时，除第0轴和第`d`轴外，对应维度大小须相同。
-  - `max`仅支持首轴规约：
-    - 数据类型支持FLOAT32、FLOAT16、BFLOAT16，索引仅支持INT64。
-    - 一维输入支持`dim=0`或`-1`。二维输入支持`dim=0`或`-2`。
+  - `max`不支持非首轴规约：
+    - 数据类型必须为FLOAT32、FLOAT16或BFLOAT16，`index`必须为INT64。
+    - 输入必须为一维或二维。一维时`dim`须为0或-1，二维时须为0或-2。
     - `index`与`src`须同形。二维输入的`src`与`self`须同列数。
     - `index`非空时，`self`和`src`的各维大小及各自元素总数均不得超过4294967295。
-    - NaN传播，正负无穷按数值大小比较。
-    - 比较结果遵循源顺序。正负零相等时，保留先参与比较的零的符号。
 <!-- end id9 -->
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-  - AI Core支持`0 (none)`、`1 (add)`、`2 (mul)`、`3 (max)`。
-  - `mul`仅支持`includeSelf=true`。
-  - `none`和`add`默认非确定性，支持通过`aclrtSetSysParamOpt`开启确定性。
-  - `mul`仅支持非确定性实现。
+  - AI Core路径不支持`4 (min)`和`5 (mean)`。
+  - `mul`不支持`includeSelf=false`。
+  - `none`和`add`默认非确定性，开启确定性需调用`aclrtSetSysParamOpt`。
+  - `mul`不支持开启确定性。
 <!-- end id7 -->
 
 <!-- npu="A3,910b" id8 -->
 - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
-  - 仅支持`1 (add)`和`3 (max)`。
-  - `add`的数据类型仅支持FLOAT32。
+  - 不支持`0 (none)`、`2 (mul)`、`4 (min)`和`5 (mean)`。
+  - `add`的数据类型必须为FLOAT32。
   - 默认确定性实现。
 <!-- end id8 -->
 
