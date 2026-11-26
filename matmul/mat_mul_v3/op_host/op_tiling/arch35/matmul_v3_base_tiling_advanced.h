@@ -558,10 +558,13 @@ protected:
         if (viewStride->GetStride(dimNum - 1) != 1) {
             return false; // 内层须连续（sliceK 行内连续段）
         }
-        rowStride = static_cast<uint64_t>(viewStride->GetStride(dimNum - 2));
-        if (rowStride <= static_cast<uint64_t>(viewShape.GetDim(dimNum - 1))) {
+        const int64_t rowStrideRaw = viewStride->GetStride(dimNum - 2);
+        // 行距须为正且 > view K 才是 K slice；非正 stride（负数/0）直接跳过，避免转成超大行距误使能 sliceK。
+        if (rowStrideRaw <= 0 ||
+            static_cast<uint64_t>(rowStrideRaw) <= static_cast<uint64_t>(viewShape.GetDim(dimNum - 1))) {
             return false; // 行距 ≤ view K，未切片
         }
+        rowStride = static_cast<uint64_t>(rowStrideRaw);
         // 排除 transpose-batch / M 轴非连续：sliceK 批内须按 row-major（批间间距 = m*行距）排布
         if (dimNum >= 3UL &&
             viewStride->GetStride(dimNum - 3) != viewShape.GetDim(dimNum - 2) * static_cast<int64_t>(rowStride)) {
