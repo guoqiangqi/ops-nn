@@ -371,20 +371,19 @@ __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
         T1 yGradOffsetsIdx = iBatch * outH_ * outW_ * offsetsChannel_ + iDg * kSizeH_ * kSizeW_;
 
         DoComputePerGroupGradOffsets<T, T1>((__gm__ T*)gradGmAddr, (__gm__ T*)inputXGmAddr, (__gm__ T*)offsetsGmAddr,
-                                             (__gm__ T*)yGradOffsetsGmAddr, gradIdx, inputXIdx, offsetsIdx,
-                                             yGradOffsetsIdx, channelPerGroup, iHo, iWo, iKh, iKw, outW_, inW_,
-                                             inChannel_, strideH_, strideW_, dilationH_, dilationW_, padsH_, padsW_,
-                                             kSizeH_, kSizeW_, batchSize_, deformableGroup_, offsetsChannel_, inH_);
+                                            (__gm__ T*)yGradOffsetsGmAddr, gradIdx, inputXIdx, offsetsIdx,
+                                            yGradOffsetsIdx, channelPerGroup, iHo, iWo, iKh, iKw, outW_, inW_,
+                                            inChannel_, strideH_, strideW_, dilationH_, dilationW_, padsH_, padsW_,
+                                            kSizeH_, kSizeW_, batchSize_, deformableGroup_, offsetsChannel_, inH_);
     }
 }
 
 template <typename T, typename T1>
 __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
     void ComputeGradXDeterministic(__gm__ T* gradGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGradXGmAddr,
-                                   T1 rowProcessNum, T1 rowStartOffset, T1 kSizeH_, T1 kSizeW_,
-                                   T1 deformableGroup_, T1 offsetsChannel_, T1 outH_, T1 outW_, T1 inH_, T1 inW_,
-                                   T1 inChannel_, T1 strideH_, T1 strideW_, T1 dilationH_, T1 dilationW_, T1 padsH_,
-                                   T1 padsW_, T1 batchSize_)
+                                   T1 rowProcessNum, T1 rowStartOffset, T1 kSizeH_, T1 kSizeW_, T1 deformableGroup_,
+                                   T1 offsetsChannel_, T1 outH_, T1 outW_, T1 inH_, T1 inW_, T1 inChannel_, T1 strideH_,
+                                   T1 strideW_, T1 dilationH_, T1 dilationW_, T1 padsH_, T1 padsW_, T1 batchSize_)
 {
     T1 channelPerGroup = inChannel_ / deformableGroup_;
     T1 groupOffsetCount = deformableGroup_ * kSizeH_ * kSizeW_;
@@ -436,9 +435,8 @@ __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
                                         T1 targetBase = gradXRowBase + lowW * inChannel_ + iDg * channelPerGroup;
                                         for (T1 c = 0; c < channelPerGroup; c++) {
                                             float g = static_cast<float>(gradGmAddr[gradPixelIdx + c]);
-                                            yGradXGmAddr[targetBase + c] =
-                                                static_cast<T>(static_cast<float>(yGradXGmAddr[targetBase + c]) +
-                                                               g * gradXW);
+                                            yGradXGmAddr[targetBase + c] = static_cast<T>(
+                                                static_cast<float>(yGradXGmAddr[targetBase + c]) + g * gradXW);
                                         }
                                     }
                                     if (lowW + 1 < inW_) {
@@ -446,9 +444,8 @@ __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
                                         T1 targetBase = gradXRowBase + (lowW + 1) * inChannel_ + iDg * channelPerGroup;
                                         for (T1 c = 0; c < channelPerGroup; c++) {
                                             float g = static_cast<float>(gradGmAddr[gradPixelIdx + c]);
-                                            yGradXGmAddr[targetBase + c] =
-                                                static_cast<T>(static_cast<float>(yGradXGmAddr[targetBase + c]) +
-                                                               g * gradXW);
+                                            yGradXGmAddr[targetBase + c] = static_cast<T>(
+                                                static_cast<float>(yGradXGmAddr[targetBase + c]) + g * gradXW);
                                         }
                                     }
                                 } else if (lowH + 1 == h) {
@@ -457,9 +454,8 @@ __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
                                         T1 targetBase = gradXRowBase + lowW * inChannel_ + iDg * channelPerGroup;
                                         for (T1 c = 0; c < channelPerGroup; c++) {
                                             float g = static_cast<float>(gradGmAddr[gradPixelIdx + c]);
-                                            yGradXGmAddr[targetBase + c] =
-                                                static_cast<T>(static_cast<float>(yGradXGmAddr[targetBase + c]) +
-                                                               g * gradXW);
+                                            yGradXGmAddr[targetBase + c] = static_cast<T>(
+                                                static_cast<float>(yGradXGmAddr[targetBase + c]) + g * gradXW);
                                         }
                                     }
                                     if (lowW + 1 < inW_) {
@@ -467,9 +463,8 @@ __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
                                         T1 targetBase = gradXRowBase + (lowW + 1) * inChannel_ + iDg * channelPerGroup;
                                         for (T1 c = 0; c < channelPerGroup; c++) {
                                             float g = static_cast<float>(gradGmAddr[gradPixelIdx + c]);
-                                            yGradXGmAddr[targetBase + c] =
-                                                static_cast<T>(static_cast<float>(yGradXGmAddr[targetBase + c]) +
-                                                               g * gradXW);
+                                            yGradXGmAddr[targetBase + c] = static_cast<T>(
+                                                static_cast<float>(yGradXGmAddr[targetBase + c]) + g * gradXW);
                                         }
                                     }
                                 }

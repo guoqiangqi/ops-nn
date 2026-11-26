@@ -46,12 +46,12 @@ TILING_DATA_FIELD_DEF(int64_t, gradXFactor);
 TILING_DATA_FIELD_DEF(int64_t, gradXFactorTail);
 TILING_DATA_FIELD_DEF(int64_t, gradOffsetsFactor);
 TILING_DATA_FIELD_DEF(int64_t, gradOffsetsFactorTail);
-    TILING_DATA_FIELD_DEF(int64_t, outputGradXSize);
-    TILING_DATA_FIELD_DEF(int64_t, outputGradOffsetsSize);
-    TILING_DATA_FIELD_DEF(bool, isDeterministic);
-    TILING_DATA_FIELD_DEF(int64_t, gradXRowCoreNum);
-    TILING_DATA_FIELD_DEF(int64_t, gradXRowFactor);
-    TILING_DATA_FIELD_DEF(int64_t, gradXRowFactorTail);
+TILING_DATA_FIELD_DEF(int64_t, outputGradXSize);
+TILING_DATA_FIELD_DEF(int64_t, outputGradOffsetsSize);
+TILING_DATA_FIELD_DEF(bool, isDeterministic);
+TILING_DATA_FIELD_DEF(int64_t, gradXRowCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, gradXRowFactor);
+TILING_DATA_FIELD_DEF(int64_t, gradXRowFactorTail);
 END_TILING_DATA_DEF;
 
 struct DeformableOffsetsGradOffset {
