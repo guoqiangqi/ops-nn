@@ -173,6 +173,54 @@ __simd_callee__ inline void CompensatedAdd(RegTensor<float>& accHi, RegTensor<fl
     Select(accHi, t, t, preg);
 }
 
+// 3 字补偿累加：在 (accHi, accLo) 之外，再把 accLo 自身的舍入补到 accLo2。
+// 动机（实测 L1_normal_distribution_122，单行 2.45e8 元素、Σdev²≈2e13）：
+// 2 字 Neumaier 的误差按 ~2u·Σ|x| 增长（u=2^-24），该行实测相对误差 -1.57e-7，
+// 使 var 与参考侧 fl32(fp64 精确和/n) 差 2 ULP → rstd 差 1 ULP → y=(dev·rstd)·γ+β
+// 在 |y|≈100 处差 1.5e-5，正好压满 small_value_atol（实测 150 个元素判超差，三方腿 0 个）。
+// 补上第三字后同数据实测相对误差 3.5e-13，var 逐位一致；纯正数长和（Σdev²）才需要，
+// 均值侧（Σxd，正负抵消）2 字已足够（实测 0.02 ULP）。
+__simd_callee__ inline void CompensatedAdd3(RegTensor<float>& accHi, RegTensor<float>& accLo, RegTensor<float>& accLo2,
+                                            RegTensor<float>& chunk, MaskReg& preg)
+{
+    RegTensor<float> t;
+    RegTensor<float> e;
+    RegTensor<float> eBig;
+    RegTensor<float> eSmall;
+    RegTensor<float> absAcc;
+    RegTensor<float> absChunk;
+    RegTensor<float> u;
+    RegTensor<float> f;
+    RegTensor<float> fBig;
+    RegTensor<float> fSmall;
+    RegTensor<float> absLo;
+    RegTensor<float> absE;
+    MaskReg accSmaller;
+    MaskReg loSmaller;
+    Add(t, accHi, chunk, preg);
+    Abs(absAcc, accHi, preg);
+    Abs(absChunk, chunk, preg);
+    AscendC::Reg::Compare<float, AscendC::CMPMODE::LT>(accSmaller, absAcc, absChunk, preg);
+    Sub(eBig, accHi, t, preg);
+    Add(eBig, eBig, chunk, preg); // |acc| ≥ |chunk|
+    Sub(eSmall, chunk, t, preg);
+    Add(eSmall, eSmall, accHi, preg); // |acc| < |chunk|
+    Select(e, eSmall, eBig, accSmaller);
+    Select(accHi, t, t, preg);
+    // 第二层：e 并入 (accLo, accLo2)，同样用完整 Neumaier（|accLo| ≥ |e| 不保证）
+    Add(u, accLo, e, preg);
+    Abs(absLo, accLo, preg);
+    Abs(absE, e, preg);
+    AscendC::Reg::Compare<float, AscendC::CMPMODE::LT>(loSmaller, absLo, absE, preg);
+    Sub(fBig, accLo, u, preg);
+    Add(fBig, fBig, e, preg);
+    Sub(fSmall, e, u, preg);
+    Add(fSmall, fSmall, accLo, preg);
+    Select(f, fSmall, fBig, loSmaller);
+    Add(accLo2, accLo2, f, preg);
+    Select(accLo, u, u, preg);
+}
+
 // local copy of AddLayerNorm::VFWelfordParallelUpdateCommon with the x order fixed;
 // the register instruction sequence is a verbatim copy of the shared original except
 // for the loader call and the address extraction done by the caller-side wrapper.
@@ -207,40 +255,31 @@ __aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Loca
         // 未中心化会让行和上溢成 inf、让 x-mean 灾难性消去（实测 L0_056/L0_149 y 全成 NaN）。
         // 中心化后与 golden 的 xd = x - x[:, :1] 同域，dev = xd - mean(xd) 两段减法均精确。
         //
-        // 方差也逐 lane 补偿累加，但改用「带位移的平方和」Σ(xd-c)²：
-        // 未补偿的 welford M2 在 1e8 量级行上相对误差 ~8e-7，正好是竞品腿(torch fp32 两遍)的 2 倍
-        // （L0_057 rmse 比值 2.03>1.5）。c 取第一块（chunk）的均值，把抵消因子从 1+mean²/var=3.46
-        // 降到 1+(σ/sqrt(chunk))²/var≈1.0015，仍是单趟、无额外 HBM 流量。
+        // 本段只负责 Σxd（均值用）。方差已由第二遍 VFAccVarFromX 从 dev=xd-mean 重算，
+        // 第一遍原先顺带累加的 Σ(xd-c)² 没有任何消费者（槽位 [2VL,4VL) 无读取方），已删除：
+        // 长行（2.45e8 元素）上它每元素约 14 条向量指令，删掉后 3 字 Σxd 的增量被完全抵消。
         //
         // meanAccLocal 布局（float 下标）：
-        //   [0,VL) accHi(Σxd)  [VL,2VL) accLo  [2VL,3VL) sqHi(Σ(xd-c)²)  [3VL,4VL) sqLo
-        //   4VL 中心化基准 x0    4VL+1 位移 c    4VL+2 首块 Σxd    4VL+3 首块 Σxd²    4VL+4 首块元素数
+        //   [0,VL) accHi(Σxd)  [VL,2VL) accLo  [6VL+16,7VL+16) accLo2(Σxd 第三字)
+        //   [4VL+16,6VL+16) 2^-100 缩放补偿和   4VL 中心化基准 x0
         RegTensor<float> accHi;
         RegTensor<float> accLo;
+        RegTensor<float> accLo2;
         RegTensor<float> accScaleHi;
         RegTensor<float> accScaleLo;
         RegTensor<float> scaledChunk;
-        RegTensor<float> sqHi;
-        RegTensor<float> sqLo;
-        RegTensor<float> sqAcc;
-        RegTensor<float> chunkDiff;
-        RegTensor<float> shiftC;
         RegTensor<float> anchor;
         RegTensor<float> chunkMasked;
         RegTensor<float> zero;
-        RegTensor<float> tmpReduce;
         MaskReg pregAcc = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
         Duplicate(zero, 0.0f, pregAcc);
         if constexpr (INIT) {
             Duplicate(accHi, 0.0f, pregAcc);
             Duplicate(accLo, 0.0f, pregAcc);
+            Duplicate(accLo2, 0.0f, pregAcc);
             Duplicate(accScaleHi, 0.0f, pregAcc);
             Duplicate(accScaleLo, 0.0f, pregAcc);
-            Duplicate(sqHi, 0.0f, pregAcc);
-            Duplicate(sqLo, 0.0f, pregAcc);
-            Duplicate(shiftC, 0.0f, pregAcc); // 首块按 c=0 累加，块末再换成首块均值
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAccLocal + 4 * VL_FP32 + 1, shiftC, pregOne);
             // 本行首元素（x1+x2+bias 的中心化基准），广播装载，并存回 UB 供后续 chunk 与 y 阶段复用
             LoadInputsToRegBcastX1X2First<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Local, x2Local, biasLocal, anchor,
                                                                                    pregAcc, 0, 0, 0);
@@ -248,12 +287,10 @@ __aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Loca
         } else {
             LoadAlign(accHi, meanAccLocal);
             LoadAlign(accLo, meanAccLocal + VL_FP32);
+            LoadAlign(accLo2, meanAccLocal + 6 * VL_FP32 + 16);
             LoadAlign(accScaleHi, meanAccLocal + 4 * VL_FP32 + 16);
             LoadAlign(accScaleLo, meanAccLocal + 5 * VL_FP32 + 16);
-            LoadAlign(sqHi, meanAccLocal + 2 * VL_FP32);
-            LoadAlign(sqLo, meanAccLocal + 3 * VL_FP32);
             LoadAlign<float, LoadDist::DIST_BRC_B32>(anchor, meanAccLocal + 4 * VL_FP32);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(shiftC, meanAccLocal + 4 * VL_FP32 + 1);
         }
         (void)colsNum;
 
@@ -269,17 +306,15 @@ __aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Loca
             // 尾块非活跃 lane 补 0：累加器用全掩码更新，而掩码算术是 ZEROING 归并，
             // 直接带 pregLoop 调用会把 acc 的尾部 lane 清零、丢掉前序 chunk 的累积。
             Select(chunkMasked, x1, zero, pregLoop);
-            CompensatedAdd(accHi, accLo, chunkMasked, pregAcc);
+            // Σxd 必须 3 字补偿：长行（实测 cols=2.45e8）2 字相对误差 ~1.6e-10，
+            // 使 mean 偶尔差 1 ULP；而 y=(dev·rstd)·γ+β 在 |γ|≈65504、rstd≈3.5e-3 时
+            // dY/dmean ≈ 229，mean 差 1 ULP 就让零穿越点附近的 y 差 1.4e-2（L1_209 类满量程）。
+            CompensatedAdd3(accHi, accLo, accLo2, chunkMasked, pregAcc);
             // 2^-100 缩放的补偿和：精确和上溢（±inf/NaN）时用它算 mean（见 SUM_SCALE_IN 注释）
             // 兜底和也走 Neumaier：它决定「mean 有限 / 上溢 ±inf」的判定，普通求和 ~n·eps
             // 的相对误差（cols=35100 时可达 2e-3）会把贴边行判反。
             Muls(scaledChunk, chunkMasked, SUM_SCALE_IN, pregAcc);
             CompensatedAdd(accScaleHi, accScaleLo, scaledChunk, pregAcc);
-            // Σ(xd-c)²：尾块非活跃 lane 先补 0，再求和（=0-c 必须再掩一次）
-            Sub(chunkDiff, chunkMasked, shiftC, pregAcc);
-            Select(chunkDiff, chunkDiff, zero, pregLoop);
-            Mul(sqAcc, chunkDiff, chunkDiff, pregAcc);
-            CompensatedAdd(sqHi, sqLo, sqAcc, pregAcc);
             if constexpr (INIT) {
                 Duplicate(tmpMean, 0.0, pregLoop);
             } else {
@@ -300,32 +335,11 @@ __aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Loca
             Add(tmpVar, tmpVar, delat4, pregLoop);
             StoreAlign(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
         }
-        if constexpr (INIT) {
-            // 首块结束：位移 c = 首块均值（只需 ~1e-3 相对精度，普通 Div 即可），
-            // 首块 Σxd / Σxd² / 元素数按 c=0 口径转存，供 finalize 合并修正。
-            // ⚠ 行和必须跨 lane Reduce，不能逐 lane 相加（acc 是逐 lane 的部分和）
-            Reduce<AscendC::Reg::ReduceType::SUM>(tmpReduce, accHi, pregAcc);
-            Reduce<AscendC::Reg::ReduceType::SUM>(chunkDiff, accLo, pregAcc);
-            Add(tmpReduce, tmpReduce, chunkDiff, pregAcc); // 首块 Σxd
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAccLocal + 4 * VL_FP32 + 2, tmpReduce, pregOne);
-            Duplicate(chunkDiff, static_cast<float>(calLen), pregAcc);
-            Div(shiftC, tmpReduce, chunkDiff, pregAcc); // c = 首块均值
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAccLocal + 4 * VL_FP32 + 1, shiftC, pregOne);
-            Add(tmpReduce, sqHi, sqLo, pregAcc);
-            Reduce<AscendC::Reg::ReduceType::SUM>(chunkDiff, tmpReduce, pregAcc);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAccLocal + 4 * VL_FP32 + 3, chunkDiff, pregOne);
-            Duplicate(chunkDiff, static_cast<float>(calLen), pregAcc); // 标量必须先入寄存器
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAccLocal + 4 * VL_FP32 + 4, chunkDiff, pregOne);
-            // 平方和累加器换口径：后续 chunk 累加 Σ(xd-c)²
-            Duplicate(sqHi, 0.0f, pregAcc);
-            Duplicate(sqLo, 0.0f, pregAcc);
-        }
         StoreAlign(meanAccLocal, accHi, pregAcc);
         StoreAlign(meanAccLocal + VL_FP32, accLo, pregAcc);
+        StoreAlign(meanAccLocal + 6 * VL_FP32 + 16, accLo2, pregAcc);
         StoreAlign(meanAccLocal + 4 * VL_FP32 + 16, accScaleHi, pregAcc);
         StoreAlign(meanAccLocal + 5 * VL_FP32 + 16, accScaleLo, pregAcc);
-        StoreAlign(meanAccLocal + 2 * VL_FP32, sqHi, pregAcc);
-        StoreAlign(meanAccLocal + 3 * VL_FP32, sqLo, pregAcc);
     }
 }
 

@@ -108,7 +108,7 @@ public:
         pipe_->InitBuffer(meanTmpBuf_, blockSize_);
         pipe_->InitBuffer(rstdTmpBuf_, blockSize_);
         // 精确行和的逐 lane 补偿累加：[0,VL) accHi；[VL,2VL) accLo；[2VL] 中心化基准 x0
-        pipe_->InitBuffer(meanAccBuf_, (8 * vlFp32_ + 24) * sizeof(float));
+        pipe_->InitBuffer(meanAccBuf_, (9 * vlFp32_ + 24) * sizeof(float));
         pipe_->InitBuffer(tmpMax1_, blockSize_);
         pipe_->InitBuffer(tmpMax2_, blockSize_);
 

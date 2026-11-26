@@ -875,6 +875,42 @@ __aicore__ inline void CompensatedLaneSumScalar(__ubuf__ float* hiLanes, __ubuf_
     *outLo = comp;
 }
 
+// 3 字跨 lane 归约：把 (hiLanes, loLanes, lo2Lanes) 三组 lane 值依次并入同一个 Neumaier 累加对。
+// 供长行的 Σdev² 使用（配合 CompensatedAdd3）：只有 hiLanes 必须传播 ±inf/NaN，
+// lo/lo2 的非有限项一律跳过（hi 溢出时补偿项是 NaN，见上方注释）。
+__aicore__ inline void CompensatedScalarFoldLanes(__ubuf__ float* lanes, uint32_t laneNum, bool keepNonFinite,
+                                                  float& acc, float& comp)
+{
+    constexpr float FLT_MAX_F = 3.4028234663852886e+38F;
+    for (uint32_t l = 0; l < laneNum; l++) {
+        float v = lanes[l];
+        bool finite = (v >= -FLT_MAX_F && v <= FLT_MAX_F);
+        if (!finite && !keepNonFinite) {
+            continue;
+        }
+        float t = acc + v;
+        float absAcc = (acc < 0.0f) ? -acc : acc;
+        float absV = (v < 0.0f) ? -v : v;
+        if (absAcc < FLT_MAX_F && absV < FLT_MAX_F) {
+            comp += (absAcc >= absV) ? ((acc - t) + v) : ((v - t) + acc);
+        }
+        acc = t;
+    }
+}
+
+__aicore__ inline void CompensatedLaneSumScalar3(__ubuf__ float* hiLanes, __ubuf__ float* loLanes,
+                                                 __ubuf__ float* lo2Lanes, uint32_t laneNum, __ubuf__ float* outHi,
+                                                 __ubuf__ float* outLo)
+{
+    float acc = 0.0f;
+    float comp = 0.0f;
+    CompensatedScalarFoldLanes(hiLanes, laneNum, true, acc, comp);
+    CompensatedScalarFoldLanes(loLanes, laneNum, false, acc, comp);
+    CompensatedScalarFoldLanes(lo2Lanes, laneNum, false, acc, comp);
+    *outHi = acc;
+    *outLo = comp;
+}
+
 // 全量通路精修的分组行数：标量阶段必须夹在两个 __VEC_SCOPE__ 之间（VEC_SCOPE 内不能做标量），
 // 逐行同步在 rowsPerLoop 可达 255 时开销不可接受，按组摊薄。scratch 需求见 meanScratchBuf_。
 constexpr uint16_t MEAN_REFINE_GROUP = 8;
@@ -1134,31 +1170,30 @@ __aicore__ inline void VFAccVarFromX(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X1_TYPE*
         RegTensor<float> scaledSq;
         RegTensor<float> accScale;
         RegTensor<float> accScaleLo;
-        RegTensor<float> devAcc;
-        RegTensor<float> devAccLo;
         RegTensor<float> dev;
-        RegTensor<float> devErr;
+        RegTensor<float> accLo2;
         MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregLoop;
         // meanAddr[0] = 精修 mean，meanAddr[1] = 中心化基准 x0（见 VFRefineStatsFromAcc）
         LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
         LoadAlign<float, LoadDist::DIST_BRC_B32>(anchor, meanAddr + 1);
         // 槽位：[4VL+16,6VL+16) 2^-100 缩放的 Σdev²（复用 mean 阶段的缩放槽，已消费完）；
-        //       [6VL+16,8VL+16) Σdev（mean 残差修正用，见 VFRefineVarFromAcc）
+        //       [8VL+16,9VL+16) Σdev² 的第三字（长行必须，见 CompensatedAdd3 注释）
+        // 注：mean 不再用「第二遍 Σdev 残差」修正——第一遍 Σxd 已是 3 字补偿，
+        //     mean=fl32(精确和/n) 与参考侧逐位一致；残差修正只会引入 ~0.3 ULP 噪声
+        //     （实测 L1_209 因此偶发 1 ULP 偏差，|γ|=65504 时放大成 1e-2）。
         if (isFirst) {
             Duplicate(accHi, 0.0f, pregAll);
             Duplicate(accLo, 0.0f, pregAll);
+            Duplicate(accLo2, 0.0f, pregAll);
             Duplicate(accScale, 0.0f, pregAll);
             Duplicate(accScaleLo, 0.0f, pregAll);
-            Duplicate(devAcc, 0.0f, pregAll);
-            Duplicate(devAccLo, 0.0f, pregAll);
         } else {
             LoadAlign(accHi, accAddr);
             LoadAlign(accLo, accAddr + vlFp32);
+            LoadAlign(accLo2, accAddr + 8 * vlFp32 + 16);
             LoadAlign(accScale, accAddr + 4 * vlFp32 + 16);
             LoadAlign(accScaleLo, accAddr + 5 * vlFp32 + 16);
-            LoadAlign(devAcc, accAddr + 6 * vlFp32 + 16);
-            LoadAlign(devAccLo, accAddr + 7 * vlFp32 + 16);
         }
         uint32_t sreg0 = calLen;
         for (uint16_t i = 0; i < loopCount; i++) {
@@ -1166,35 +1201,25 @@ __aicore__ inline void VFAccVarFromX(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X1_TYPE*
             LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x, pregLoop,
                                                                             i * vlFp32, i * vlFp32, i * vlFp32);
             Sub(x, x, anchor, pregLoop);    // xd = x - x0（非活跃 lane 清零）
-            Sub(dev, x, meanReg, pregLoop); // dev = xd - mean
-            // dev 的减法自身带 ≤0.5ULP(|xd|) 的舍入，残差修正要的是「Σ(xd-mean) 的精确值」，
-            // 必须用 TwoDiff 把这步舍入捡回来：e = (xd - dev) - mean（两步减法均精确，无溢出时）。
-            // 漏掉这一项时 |xd| 远大于行内波动（x 量级 1e4、波动 1e-5）的行，Σdev 被逐元素舍入噪声
-            // 主导：mean 偏 ~1e-5（~1e4 ULP），gamma≡±inf 时 dev 符号翻转 → layernorm_res 满量程
-            // 反号（实测 L1_normal_distribution_257 每轮 9~17 个元素 + 对应 int8 超差，且随种子漂移）。
-            Sub(devErr, x, dev, pregLoop);          // xd - dev
-            Sub(devErr, devErr, meanReg, pregLoop); // e = (xd - dev) - mean
-            Mul(sq, dev, dev, pregAll);             // fl32(dev²)
-            CompensatedAdd(accHi, accLo, sq, pregAll);
+            Sub(dev, x, meanReg, pregLoop); // dev = xd - mean（mean 已逐位正确，与参考同式）
+            Mul(sq, dev, dev, pregAll);     // fl32(dev²)
+            // Σdev² 全是正数、长行时和可达 2e13：2 字 Neumaier 相对误差 ~1.6e-7 → var 差 2 ULP
+            // （见 CompensatedAdd3 注释），必须第三字
+            CompensatedAdd3(accHi, accLo, accLo2, sq, pregAll);
             // Σdev² 上溢而 var 真值可表示的兜底（见 VFRefineVarFromAcc）
             Muls(scaledSq, sq, SUM_SCALE_IN, pregAll);
             CompensatedAdd(accScale, accScaleLo, scaledSq, pregAll);
-            // Σdev：dev 相对 mean 已很小，累计误差比 Σxd 小一两个数量级，供 mean 残差修正。
-            // e 是 dev 的舍入误差，量级 ≤ULP(|xd|)/2，直接并入 lo 侧即可（lo 只做低位的累积）。
-            CompensatedAdd(devAcc, devAccLo, dev, pregAll);
-            Add(devAccLo, devAccLo, devErr, pregAll);
         }
         StoreAlign(accAddr, accHi, pregAll);
         StoreAlign(accAddr + vlFp32, accLo, pregAll);
+        StoreAlign(accAddr + 8 * vlFp32 + 16, accLo2, pregAll);
         StoreAlign(accAddr + 4 * vlFp32 + 16, accScale, pregAll);
         StoreAlign(accAddr + 5 * vlFp32 + 16, accScaleLo, pregAll);
-        StoreAlign(accAddr + 6 * vlFp32 + 16, devAcc, pregAll);
-        StoreAlign(accAddr + 7 * vlFp32 + 16, devAccLo, pregAll);
     }
 }
 
-// 由 Σ fl32(dev²) 的逐 lane 双字部分和算出 var = fl32(Σ/n)，再取 rstd（参考侧口径）；
-// 同时用第二遍顺带累加的 Σdev 对 mean 做一次残差修正（见函数末尾注释）。
+// 由 Σ fl32(dev²) 的逐 lane 三字部分和算出 var = fl32(Σ/n)，再取 rstd（参考侧口径）。
+// mean 由第一遍 3 字 Σxd 直接给出（VFRefineStatsFromAcc），这里不再做残差修正。
 __aicore__ inline void VFRefineVarFromAcc(LocalTensor<float>& meanLocal, LocalTensor<float>& rstdLocal,
                                           LocalTensor<float>& meanAccLocal, float colsNum, uint32_t cols, float eps)
 {
@@ -1206,9 +1231,8 @@ __aicore__ inline void VFRefineVarFromAcc(LocalTensor<float>& meanLocal, LocalTe
     SetFlag<HardEvent::V_S>(eventVS);
     WaitFlag<HardEvent::V_S>(eventVS);
     uint32_t laneNum = (cols < static_cast<uint32_t>(VL_FP32)) ? cols : static_cast<uint32_t>(VL_FP32);
-    CompensatedLaneSumScalar(accAddr, accAddr + VL_FP32, laneNum, sumAddr, sumAddr + 1);
-    // Σdev（第二遍逐 lane 补偿累加）的跨 lane 归约：sumAddr+2/+3 空闲
-    CompensatedLaneSumScalar(accAddr + 6 * VL_FP32 + 16, accAddr + 7 * VL_FP32 + 16, laneNum, sumAddr + 2, sumAddr + 3);
+    // Σdev² 为 3 字补偿和（CompensatedAdd3），跨 lane 归约同样要带上第三字
+    CompensatedLaneSumScalar3(accAddr, accAddr + VL_FP32, accAddr + 8 * VL_FP32 + 16, laneNum, sumAddr, sumAddr + 1);
     // 2^-100 缩放的 Σdev² 跨 lane 归约（标量实现，hi=±inf 时不会因补偿项 NaN 污染）
     CompensatedLaneSumScalar(accAddr + 4 * VL_FP32 + 16, accAddr + 5 * VL_FP32 + 16, laneNum, sumAddr + 4, sumAddr + 5);
     event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
@@ -1227,11 +1251,6 @@ __aicore__ inline void VFRefineVarFromAcc(LocalTensor<float>& meanLocal, LocalTe
         RegTensor<float> nReg;
         RegTensor<float> scaledSum;
         RegTensor<float> scaledVar;
-        RegTensor<float> devHi;
-        RegTensor<float> devLo;
-        RegTensor<float> meanCorr;
-        RegTensor<float> meanRough;
-        RegTensor<float> meanNew;
         MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
         MaskReg finiteMask;
@@ -1257,23 +1276,6 @@ __aicore__ inline void VFRefineVarFromAcc(LocalTensor<float>& meanLocal, LocalTe
         CalcRstdExact(rstd, var, eps, pregAll);
         Select(rstd, zero, rstd, infVarMask);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr, rstd, pregOne);
-        // mean 残差修正：第一遍 Neumaier 行和求 mean 时，长行（如 cols=4.08e7）的二阶误差使 mean
-        // 偏 ~150ULP（实测 L1_normal_distribution_100 偏 0.0018，torch 参考只偏 0.25ULP），
-        // gamma×rstd 放大后在 bf16 出口翻转 20 万元素。第二遍的 dev 量级小一两个数量级，
-        // 用 Σdev 修正：mean_final = fl(mean_rough + fl(Σdev/n))，实测误差降到 6e-6（~0.5ULP）。
-        // 只在 mean_rough 与修正量都有限时生效：±inf/NaN 行保持溢出语义（见 VFRefineStatsFromAcc）。
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(devHi, sumAddr + 2);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(devLo, sumAddr + 3);
-        RefinedMeanDiv(meanCorr, devHi, devLo, colsNum, pregAll);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(meanRough, meanAddr);
-        Add(meanNew, meanRough, meanCorr, pregAll);
-        Abs(absHi, meanRough, pregAll);
-        AscendC::Reg::Compare<float, AscendC::CMPMODE::LT>(finiteMask, absHi, posInf, pregAll);
-        Select(meanNew, meanNew, meanRough, finiteMask);
-        Abs(absHi, meanCorr, pregAll);
-        AscendC::Reg::Compare<float, AscendC::CMPMODE::LT>(finiteMask, absHi, posInf, pregAll);
-        Select(meanNew, meanNew, meanRough, finiteMask);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanAddr, meanNew, pregOne);
     }
 }
 
@@ -1297,7 +1299,8 @@ __aicore__ inline void VFRefineStatsFromAcc(LocalTensor<float>& meanLocal, Local
     WaitFlag<HardEvent::V_S>(eventVS);
     // 用到的 lane 数：cols < VL 时其余 lane 恒为 0（掩码清零），不必参与标量归约
     uint32_t laneNum = (cols < static_cast<uint32_t>(VL_FP32)) ? cols : static_cast<uint32_t>(VL_FP32);
-    CompensatedLaneSumScalar(accAddr, accAddr + VL_FP32, laneNum, sumAddr, sumAddr + 1);
+    // Σxd 是 3 字补偿和（CompensatedAdd3，见 residual.h），跨 lane 归约要带上第三字
+    CompensatedLaneSumScalar3(accAddr, accAddr + VL_FP32, accAddr + 6 * VL_FP32 + 16, laneNum, sumAddr, sumAddr + 1);
     // 2^-100 缩放和的跨 lane 归约（标量实现：hi 为 ±inf 时跳过非有限的补偿项，不会得 NaN）
     CompensatedLaneSumScalar(accAddr + 4 * VL_FP32 + 16, accAddr + 5 * VL_FP32 + 16, laneNum, sumAddr + 2, sumAddr + 3);
     // 标量 SetValue/直接写 UB 后，向量阶段读之前必须 S_V 同步
