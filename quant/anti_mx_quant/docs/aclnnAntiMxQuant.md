@@ -23,15 +23,17 @@
 
 ## 功能说明
 
-- 接口功能：将调用`aclnnDynamicMxQuant/aclnnDynamicMxQuantV2`量化得到的FLOAT4/FLOAT8的Tensor反量化为FLOAT16/BFLOAT16/FLOAT32格式。
+- 接口功能：将调用`aclnnDynamicMxQuant/aclnnDynamicMxQuantV2/aclnnDynamicMxQuantV3`量化得到的FLOAT4/FLOAT8的Tensor反量化为FLOAT16/BFLOAT16/FLOAT32格式。
 
 - 计算公式：
 
   $$
-  X_{dq} = X_q \times 2^{sf - bias}
+  X_{dq} = X_q \times scale
   $$
 
-  - 其中 $sf$ 是缩放因子，由输入mxscale提供；$bias$ 是指数位的偏移，对于FLOAT8_E8M0格式，$bias = 127$ ；$X_q$ 是量化得到的FLOAT4/FLOAT8张量；$X_{dq}$ 是反量化得到的FLOAT16/BFLOAT16/FLOAT32张量。
+  - 其中 $scale$ 由输入mxscale提供；$X_q$ 是量化得到的FLOAT4/FLOAT8张量；$X_{dq}$ 是反量化得到的FLOAT16/BFLOAT16/FLOAT32张量。
+  - mxscale为FLOAT8_E8M0时（OCP MX，块大小32），按 $scale = 2^{sf - bias}$ 解码，$sf$ 为scale字节，$bias = 127$。
+  - mxscale为FLOAT8_E4M3FN时（NVFP4，块大小16），$scale$ 即E4M3FN字节所表示的浮点数值，仅支持与FLOAT4_E2M1输入配合使用。
 
 ## 函数原型
 
@@ -96,7 +98,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>输入</td>
       <td>调用DynamicMxQuant计算得到的量化尺度。对应公式中的sf。</td>
       <td><ul><li>仅当x为空Tensor时允许为空Tensor，其余情况不支持空Tensor（shape中含0维），返回161002。</li><li>shape需满足约束说明中的公式。</li></ul></td>
-      <td>FLOAT8_E8M0</td>
+      <td>FLOAT8_E8M0、FLOAT8_E4M3FN（仅FLOAT4_E2M1输入）</td>
       <td>ND</td>
       <td>2-8，需要和DynamicMxQuant的输出保持一致</td>
       <td>√</td>
@@ -254,11 +256,12 @@ aclnnStatus aclnnAntiMxQuant(
   - `aclnnAntiMxQuant`默认确定性实现。
 - 关于x、mxscale的shape约束说明如下：
   - 如果输入x的数据类型是FLOAT4_E2M1或FLOAT4_E1M2，x.shape[-1]必须是偶数。
-  - axis仅支持尾轴：axis = -1或等价的axis = rank(x) - 1；传入其它轴时Host侧tiling返回失败。
-  - mxscale.shape[rank(x) - 1] = (ceil(x.shape[-1] / 32) + 2 - 1) / 2。
+  - axis_change = axis if axis >= 0 else axis + rank(x)。
+  - mxscale.shape[axis_change] = (ceil(x.shape[axis] / blocksize) + 2 - 1) / 2，其中mxscale为FLOAT8_E8M0时blocksize=32，为FLOAT8_E4M3FN时blocksize=16。
   - mxscale.shape[-1] = 2。
   - rank(mxscale) = rank(x) + 1。
   - 其它维度与输入x一致。
+  - FLOAT8_E4M3FN mxscale仅允许与FLOAT4_E2M1输入组合，其它输入类型返回161002。
 - 空Tensor约束：仅支持x、y、mxscale同时为空Tensor的场景，此时接口返回成功且workspaceSize为0；仅部分输入为空Tensor（如mxscale的shape含0维而x非空）属于非法入参，返回161002。
 
 ## 调用示例

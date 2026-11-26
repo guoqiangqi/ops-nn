@@ -48,7 +48,8 @@ static string to_string(void* buf, size_t size)
 static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::StorageShape shape,
                             gert::StorageShape scaleShape, int64_t axis, int64_t dstType, string expectTilingData,
                             ge::graphStatus status = ge::GRAPH_SUCCESS, gert::StorageShape* outShape = nullptr,
-                            uint32_t coreNum = 64, uint32_t ubSize = 253952)
+                            uint32_t coreNum = 64, uint32_t ubSize = 253952,
+                            ge::DataType scaleDtype = ge::DT_FLOAT8_E8M0)
 {
     string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1", )"
                                  R"("Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, )"
@@ -106,7 +107,7 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, inDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom(axis)},
                                   {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstType)}})
@@ -182,6 +183,39 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_fp4e1m2_to_fp16_tail_axis)
     string expectTilingData = "253952 1 64 64 64 1 33554432 128 1 128 524288 524288 1536 ";
 
     ExecuteTestCase(ge::DT_FLOAT4_E1M2, ge::DT_FLOAT16, shape, scaleShape, axis, dstType, expectTilingData);
+}
+
+// NVFP4: FP4_E2M1 + FLOAT8_E4M3FN mxscale (block16) -> FP32
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_fp4e2m1_e4m3scale_to_fp32_tail_axis)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 4, 2}, {60, 14, 16, 4, 2}};
+    int64_t axis = -1;
+    int64_t dstType = 0; // FP32
+    string expectTilingData = "253952 0 64 64 64 1 13440 128 1 128 210 210 1600 ";
+
+    ExecuteTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT, shape, scaleShape, axis, dstType, expectTilingData,
+                    ge::GRAPH_SUCCESS, nullptr, 64, 253952, ge::DT_FLOAT8_E4M3FN);
+}
+
+// NVFP4: E4M3FN mxscale is rejected for non-E2M1 x
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_e4m3scale_with_fp8_x)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 4, 2}, {60, 14, 16, 4, 2}};
+
+    ExecuteTestCase(ge::DT_FLOAT8_E5M2, ge::DT_FLOAT16, shape, scaleShape, -1, 1, "", ge::GRAPH_FAILED, nullptr, 64,
+                    253952, ge::DT_FLOAT8_E4M3FN);
+}
+
+// NVFP4: E4M3FN mxscale uses block16, so a /32 scale shape must be rejected
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_e4m3scale_shape)
+{
+    gert::StorageShape shape = {{60, 14, 16, 128}, {60, 14, 16, 128}};
+    gert::StorageShape scaleShape = {{60, 14, 16, 2, 2}, {60, 14, 16, 2, 2}};
+
+    ExecuteTestCase(ge::DT_FLOAT4_E2M1, ge::DT_FLOAT, shape, scaleShape, -1, 0, "", ge::GRAPH_FAILED, nullptr, 64,
+                    253952, ge::DT_FLOAT8_E4M3FN);
 }
 
 // Error case 1: invalid input dtype

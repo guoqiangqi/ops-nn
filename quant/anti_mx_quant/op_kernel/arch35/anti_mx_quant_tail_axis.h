@@ -13,6 +13,7 @@
  * \brief Tail-axis dequantization kernel for AntiMxQuant operator.
  * \tparam T  Input dtype: fp8_e4m3fn_t, fp8_e5m2_t, fp4x2_e2m1_t, fp4x2_e1m2_t
  * \tparam U  Output dtype: half, bfloat16_t, float
+ * \tparam scaleMode TPL_SCALE_E8M0 (block 32) or TPL_SCALE_E4M3 (block 16)
  */
 
 #ifndef ANTI_MX_QUANT_TAIL_AXIS_H
@@ -27,10 +28,18 @@ using namespace AscendC;
  * @brief Tail-axis AntiMxQuant kernel class.
  * @tparam T Input data type (FP4/FP8)
  * @tparam U Output data type (FP16/BF16/FP32)
+ * @tparam scaleMode E8M0 (block 32) or E4M3 (block 16) mxscale
  */
-template <typename T, typename U>
+template <typename T, typename U, uint64_t scaleMode>
 class AntiMxQuantTailAxis {
 public:
+    static constexpr bool isE4M3Scale = (scaleMode == SCALE_MODE_E4M3);
+    // OCP MX uses 32-element blocks with an E8M0 scale byte; NVFP4 uses
+    // 16-element blocks with an E4M3 scale byte.
+    static constexpr int64_t blockSize = isE4M3Scale ? DIGIT_SIXTEEN : BLOCK_SIZE;
+    // Number of blocks contained in one 512-element UB processing slice.
+    static constexpr int64_t blocksPerSlice = SPLIT_N / blockSize;
+
     __aicore__ inline AntiMxQuantTailAxis() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR mxScale, GM_ADDR y, const AntiMxQuantTilingData* tilingData);
     __aicore__ inline void Process();
@@ -40,10 +49,11 @@ private:
     __aicore__ inline void GetGmParams();
     __aicore__ inline void GetUbParams();
 
-    __aicore__ inline void CopyIn(int64_t rowLoopIdx, int64_t colLoopIdx, int64_t ubFactorRowNum,
+    __aicore__ inline void CopyIn(int64_t rowBaseIdx, int64_t colLoopIdx, int64_t ubFactorRowNum,
                                   int64_t ubFactorColNum, int64_t ubFactorColBlockNum);
-    __aicore__ inline void CopyOut(int64_t rowLoopIdx, int64_t colLoopIdx, int64_t ubFactorRowNum,
+    __aicore__ inline void CopyOut(int64_t rowBaseIdx, int64_t colLoopIdx, int64_t ubFactorRowNum,
                                    int64_t ubFactorColNum, int64_t ubFactorColBlockNum);
+    __aicore__ inline void ProcessE4M3();
 
     // Main compute: calls ComputeScale then ComputeData
     __aicore__ inline void Compute(int64_t rowBlockNum, int64_t colBlockNum);
@@ -108,8 +118,8 @@ private:
 // ========================================================================
 // Init
 // ========================================================================
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::Init(GM_ADDR x, GM_ADDR mxScale, GM_ADDR y,
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::Init(GM_ADDR x, GM_ADDR mxScale, GM_ADDR y,
                                                        const AntiMxQuantTilingData* tilingData)
 {
 #if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
@@ -124,22 +134,26 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::Init(GM_ADDR x, GM_ADDR mxScal
     int64_t yBufSize = 0;
     int64_t scaleComputeBufSize = 0;
 
-    // maxUbBlockNum_ is in 1×32 block units (already multiplied by SPLIT_N/BLOCK_SIZE in tiling host).
-    // Per 1×32 block: BLOCK_SIZE elements; one FP8_E8M0 scale byte per block.
+    // maxUbBlockNum_ is in 1×blockSize units (already multiplied by
+    // SPLIT_N/blockSize in tiling host). Per block: blockSize elements and
+    // one scale byte (E8M0 or E4M3).
     if constexpr (IsFp8Type<T>()) {
-        xBufSize = maxUbBlockNum_ * BLOCK_SIZE * sizeof(uint8_t);
-        // Scale buffer: 1 byte per 1×32 block, 32-byte aligned
-        scaleBufSize = ((maxUbBlockNum_ + UBBlockSize_ - 1) / UBBlockSize_) * UBBlockSize_ * sizeof(uint8_t);
-        yBufSize = maxUbBlockNum_ * BLOCK_SIZE * sizeof(U);
+        xBufSize = maxUbBlockNum_ * blockSize * sizeof(uint8_t);
+        // Scale buffer: 1 byte per block, 32-byte (E8M0) or 256-byte (E4M3) aligned.
+        int64_t scaleAlign = isE4M3Scale ? vfLen8 : UBBlockSize_;
+        scaleBufSize = ((maxUbBlockNum_ + scaleAlign - 1) / scaleAlign) * scaleAlign * sizeof(uint8_t);
+        yBufSize = maxUbBlockNum_ * blockSize * sizeof(U);
         // ComputeScale: each loop stores vfLen8 floats (256 * 4 = 1024 bytes)
         int64_t maxScaleNum = maxUbBlockNum_;
         int64_t scaleLoopNum = (maxScaleNum + vfLen8 - 1) / vfLen8;
         scaleComputeBufSize = scaleLoopNum * vfLen8 * sizeof(float);
     } else {
-        xBufSize = maxUbBlockNum_ * BLOCK_SIZE / DIGIT_TWO;
-        // Scale buffer: 1 byte per 1×32 block, 32-byte aligned
-        scaleBufSize = ((maxUbBlockNum_ + UBBlockSize_ - 1) / UBBlockSize_) * UBBlockSize_ * sizeof(uint8_t);
-        yBufSize = maxUbBlockNum_ * BLOCK_SIZE * sizeof(U);
+        xBufSize = maxUbBlockNum_ * blockSize / DIGIT_TWO;
+        // Scale buffer: 1 byte per block. E4M3 scale decoding consumes 256-byte
+        // windows, so keep the read window inside the allocation.
+        int64_t scaleAlign = isE4M3Scale ? vfLen8 : UBBlockSize_;
+        scaleBufSize = ((maxUbBlockNum_ + scaleAlign - 1) / scaleAlign) * scaleAlign * sizeof(uint8_t);
+        yBufSize = maxUbBlockNum_ * blockSize * sizeof(U);
         // ComputeScale: each loop stores vfLen8 bfloat16s (256 * 2 = 512 bytes)
         int64_t maxScaleNum = maxUbBlockNum_;
         int64_t scaleLoopNum = (maxScaleNum + vfLen8 - 1) / vfLen8;
@@ -164,8 +178,8 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::Init(GM_ADDR x, GM_ADDR mxScal
 // ========================================================================
 // ParseTilingData / GetGmParams / GetUbParams
 // ========================================================================
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::ParseTilingData(const AntiMxQuantTilingData* tilingData)
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::ParseTilingData(const AntiMxQuantTilingData* tilingData)
 {
     totalCoreNum_ = tilingData->totalCoreNum;
     usedCoreNum_ = tilingData->usedCoreNum;
@@ -181,29 +195,30 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::ParseTilingData(const AntiMxQu
     dstType_ = tilingData->dstType;
 }
 
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::GetGmParams()
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::GetGmParams()
 {
     coreIdx_ = GetBlockIdx();
     coreColIdx_ = coreIdx_ % colTileNum_;
     coreRowIdx_ = coreIdx_ / colTileNum_;
     xGmOffset_ = coreRowIdx_ * rowNormalBlockNum_ * colNum_ + coreColIdx_ * colNormalBlockNum_ * SPLIT_N;
-    scaleColNum_ = (((((colNum_ + BLOCK_SIZE - 1) / BLOCK_SIZE) + DIGIT_TWO - 1) / DIGIT_TWO) * DIGIT_TWO);
-    scaleGmOffset_ = coreRowIdx_ * rowNormalBlockNum_ * scaleColNum_ + coreColIdx_ * colNormalBlockNum_ * DIGIT_SIXTEEN;
+    scaleColNum_ = (((((colNum_ + blockSize - 1) / blockSize) + DIGIT_TWO - 1) / DIGIT_TWO) * DIGIT_TWO);
+    scaleGmOffset_ = coreRowIdx_ * rowNormalBlockNum_ * scaleColNum_ +
+                     coreColIdx_ * colNormalBlockNum_ * blocksPerSlice;
 }
 
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::GetUbParams()
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::GetUbParams()
 {
-    // Column factor is in 1×32 block units (intra-core unit).
+    // Column factor is in 1×blockSize block units (intra-core unit).
     // Inter-core split uses 1×512 blocks (SPLIT_N), so each 1×512 contains
-    // SPLIT_N / BLOCK_SIZE = DIGIT_SIXTEEN 1×32 blocks.
+    // blocksPerSlice blocks.
     if (coreColIdx_ == colTileNum_ - 1) {
-        ubFactorColBlockNum_ = (colTailLen_ + BLOCK_SIZE - 1) / BLOCK_SIZE;
+        ubFactorColBlockNum_ = (colTailLen_ + blockSize - 1) / blockSize;
         ubFactorColNum_ = colTailLen_;
     } else {
-        ubFactorColBlockNum_ = colNormalBlockNum_ * DIGIT_SIXTEEN;
-        ubFactorColNum_ = ubFactorColBlockNum_ * BLOCK_SIZE;
+        ubFactorColBlockNum_ = colNormalBlockNum_ * blocksPerSlice;
+        ubFactorColNum_ = ubFactorColBlockNum_ * blockSize;
     }
 
     if (coreRowIdx_ == rowTileNum_ - 1) {
@@ -212,13 +227,24 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::GetUbParams()
         ubFactorRowNum_ = rowNormalBlockNum_;
     }
 
-    // maxUbBlockNum_ is in 1×32 block units (already multiplied by 16 in tiling host)
+    // maxUbBlockNum_ is in 1×blockSize block units (already multiplied by
+    // blocksPerSlice in tiling host)
     ubFactorColLoopNum_ = (ubFactorColBlockNum_ + maxUbBlockNum_ - 1) / maxUbBlockNum_;
     ubFactorColNormalBlockNum_ = (ubFactorColBlockNum_ + ubFactorColLoopNum_ - 1) / ubFactorColLoopNum_;
-    // Even-align so the normal column chunk fits the FP8/scale 16-bit-pair processing layout.
-    ubFactorColNormalBlockNum_ = ((ubFactorColNormalBlockNum_ + DIGIT_TWO - 1) / DIGIT_TWO) * DIGIT_TWO;
+    // Even-align so the normal column chunk fits the FP8/scale 16-bit-pair processing
+    // layout. E4M3/block16 additionally needs 4-block (64-element) alignment so that
+    // a packed FP4 UB row keeps the 32-byte DataCopyPad footprint invariant.
+    int64_t colBlockAlign = isE4M3Scale ? DIGIT_FOUR : DIGIT_TWO;
+    ubFactorColNormalBlockNum_ = ((ubFactorColNormalBlockNum_ + colBlockAlign - DIGIT_ONE) / colBlockAlign) *
+                                 colBlockAlign;
     ubFactorColTailBlockNum_ = ubFactorColBlockNum_ - (ubFactorColLoopNum_ - DIGIT_ONE) * ubFactorColNormalBlockNum_;
-    ubFactorColNormalLen_ = ubFactorColNormalBlockNum_ * BLOCK_SIZE;
+    if (ubFactorColTailBlockNum_ <= DIGIT_ZERO) {
+        // Alignment pushed the normal chunk past the end: fall back to a single chunk.
+        ubFactorColLoopNum_ = DIGIT_ONE;
+        ubFactorColNormalBlockNum_ = ubFactorColBlockNum_;
+        ubFactorColTailBlockNum_ = ubFactorColBlockNum_;
+    }
+    ubFactorColNormalLen_ = ubFactorColNormalBlockNum_ * blockSize;
     ubFactorColTailLen_ = ubFactorColNum_ - (ubFactorColLoopNum_ - DIGIT_ONE) * ubFactorColNormalLen_;
 
     ubFactorRowNormalNum_ = maxUbBlockNum_ / ubFactorColNormalBlockNum_;
@@ -230,10 +256,14 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::GetUbParams()
 // ========================================================================
 // Process
 // ========================================================================
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::Process()
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::Process()
 {
     if (coreIdx_ >= usedCoreNum_) {
+        return;
+    }
+    if constexpr (isE4M3Scale) {
+        ProcessE4M3();
         return;
     }
 
@@ -242,34 +272,66 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::Process()
 
     for (rowLoopIdx = 0; rowLoopIdx < ubFactorRowLoopNum_ - 1; rowLoopIdx++) {
         for (colLoopIdx = 0; colLoopIdx < ubFactorColLoopNum_ - 1; colLoopIdx++) {
-            CopyIn(rowLoopIdx, colLoopIdx, ubFactorRowNormalNum_, ubFactorColNormalLen_, ubFactorColNormalBlockNum_);
+            CopyIn(rowLoopIdx * ubFactorRowNormalNum_, colLoopIdx, ubFactorRowNormalNum_, ubFactorColNormalLen_,
+                   ubFactorColNormalBlockNum_);
             Compute(ubFactorRowNormalNum_, ubFactorColNormalBlockNum_);
-            CopyOut(rowLoopIdx, colLoopIdx, ubFactorRowNormalNum_, ubFactorColNormalLen_, ubFactorColNormalBlockNum_);
+            CopyOut(rowLoopIdx * ubFactorRowNormalNum_, colLoopIdx, ubFactorRowNormalNum_, ubFactorColNormalLen_,
+                    ubFactorColNormalBlockNum_);
         }
-        CopyIn(rowLoopIdx, colLoopIdx, ubFactorRowNormalNum_, ubFactorColTailLen_, ubFactorColTailBlockNum_);
+        CopyIn(rowLoopIdx * ubFactorRowNormalNum_, colLoopIdx, ubFactorRowNormalNum_, ubFactorColTailLen_,
+               ubFactorColTailBlockNum_);
         Compute(ubFactorRowNormalNum_, ubFactorColTailBlockNum_);
-        CopyOut(rowLoopIdx, colLoopIdx, ubFactorRowNormalNum_, ubFactorColTailLen_, ubFactorColTailBlockNum_);
+        CopyOut(rowLoopIdx * ubFactorRowNormalNum_, colLoopIdx, ubFactorRowNormalNum_, ubFactorColTailLen_,
+                ubFactorColTailBlockNum_);
     }
 
+    int64_t tailRowBase = rowLoopIdx * ubFactorRowNormalNum_;
     for (colLoopIdx = 0; colLoopIdx < ubFactorColLoopNum_ - 1; colLoopIdx++) {
-        CopyIn(rowLoopIdx, colLoopIdx, ubFactorRowTailNum_, ubFactorColNormalLen_, ubFactorColNormalBlockNum_);
+        CopyIn(tailRowBase, colLoopIdx, ubFactorRowTailNum_, ubFactorColNormalLen_, ubFactorColNormalBlockNum_);
         Compute(ubFactorRowTailNum_, ubFactorColNormalBlockNum_);
-        CopyOut(rowLoopIdx, colLoopIdx, ubFactorRowTailNum_, ubFactorColNormalLen_, ubFactorColNormalBlockNum_);
+        CopyOut(tailRowBase, colLoopIdx, ubFactorRowTailNum_, ubFactorColNormalLen_, ubFactorColNormalBlockNum_);
     }
-    CopyIn(rowLoopIdx, colLoopIdx, ubFactorRowTailNum_, ubFactorColTailLen_, ubFactorColTailBlockNum_);
+    CopyIn(tailRowBase, colLoopIdx, ubFactorRowTailNum_, ubFactorColTailLen_, ubFactorColTailBlockNum_);
     Compute(ubFactorRowTailNum_, ubFactorColTailBlockNum_);
-    CopyOut(rowLoopIdx, colLoopIdx, ubFactorRowTailNum_, ubFactorColTailLen_, ubFactorColTailBlockNum_);
+    CopyOut(tailRowBase, colLoopIdx, ubFactorRowTailNum_, ubFactorColTailLen_, ubFactorColTailBlockNum_);
+}
+
+// E4M3 mxscale (NVFP4, block16) path. The last column chunk is processed one
+// row at a time: FP4 DataCopyPad rounds each packed row up to 32 bytes, which
+// does not necessarily equal the block-padded row footprint when several rows
+// share a UB buffer.
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::ProcessE4M3()
+{
+    int64_t rowLoopIdx = 0;
+    int64_t colLoopIdx = 0;
+
+    for (rowLoopIdx = 0; rowLoopIdx < ubFactorRowLoopNum_; rowLoopIdx++) {
+        int64_t rowBase = rowLoopIdx * ubFactorRowNormalNum_;
+        int64_t rowNum = (rowLoopIdx == ubFactorRowLoopNum_ - 1) ? ubFactorRowTailNum_ : ubFactorRowNormalNum_;
+        for (colLoopIdx = 0; colLoopIdx < ubFactorColLoopNum_ - 1; colLoopIdx++) {
+            CopyIn(rowBase, colLoopIdx, rowNum, ubFactorColNormalLen_, ubFactorColNormalBlockNum_);
+            Compute(rowNum, ubFactorColNormalBlockNum_);
+            CopyOut(rowBase, colLoopIdx, rowNum, ubFactorColNormalLen_, ubFactorColNormalBlockNum_);
+        }
+        for (int64_t r = 0; r < rowNum; r++) {
+            CopyIn(rowBase + r, colLoopIdx, DIGIT_ONE, ubFactorColTailLen_, ubFactorColTailBlockNum_);
+            Compute(DIGIT_ONE, ubFactorColTailBlockNum_);
+            CopyOut(rowBase + r, colLoopIdx, DIGIT_ONE, ubFactorColTailLen_, ubFactorColTailBlockNum_);
+        }
+    }
 }
 
 // ========================================================================
 // CopyIn
 // ========================================================================
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::CopyIn(int64_t rowLoopIdx, int64_t colLoopIdx, int64_t ubFactorRowNum,
-                                                         int64_t ubFactorColNum, int64_t ubFactorColBlockNum)
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::CopyIn(int64_t rowBaseIdx, int64_t colLoopIdx,
+                                                                    int64_t ubFactorRowNum, int64_t ubFactorColNum,
+                                                                    int64_t ubFactorColBlockNum)
 {
     LocalTensor<uint8_t> xLocal = inQueueX_.AllocTensor<uint8_t>();
-    int64_t xOffset = rowLoopIdx * ubFactorRowNormalNum_ * colNum_ + colLoopIdx * ubFactorColNormalLen_;
+    int64_t xOffset = rowBaseIdx * colNum_ + colLoopIdx * ubFactorColNormalLen_;
     if constexpr (IsFp4Type<T>()) {
         xOffset /= DIGIT_TWO;
     }
@@ -294,9 +356,10 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::CopyIn(int64_t rowLoopIdx, int
     inQueueX_.EnQue(xLocal);
 
     LocalTensor<uint8_t> scaleLocal = inQueueScale_.AllocTensor<uint8_t>();
-    // 1 FP8_E8M0 scale byte per 1×32 block; ubFactorColBlockNum is in 1×32 units.
+    // One scale byte per block; ubFactorColBlockNum is in blockSize units.
+    // The row width is pair-aligned on both the scale and data side.
     int64_t scaleNum = (ubFactorColBlockNum + DIGIT_TWO - 1) / DIGIT_TWO * DIGIT_TWO;
-    int64_t scaleOffset = rowLoopIdx * ubFactorRowNormalNum_ * scaleColNum_ + colLoopIdx * ubFactorColNormalBlockNum_;
+    int64_t scaleOffset = rowBaseIdx * scaleColNum_ + colLoopIdx * ubFactorColNormalBlockNum_;
 
     DataCopyExtParams copyInParamScale = {static_cast<uint16_t>(ubFactorRowNum), static_cast<uint32_t>(scaleNum),
                                           static_cast<uint32_t>((scaleColNum_ - scaleNum)), 0, 0};
@@ -308,23 +371,21 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::CopyIn(int64_t rowLoopIdx, int
 // ========================================================================
 // CopyOut
 // ========================================================================
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::CopyOut(int64_t rowLoopIdx, int64_t colLoopIdx,
-                                                          int64_t ubFactorRowNum, int64_t ubFactorColNum,
-                                                          int64_t ubFactorColBlockNum)
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::CopyOut(int64_t rowBaseIdx, int64_t colLoopIdx,
+                                                                     int64_t ubFactorRowNum, int64_t ubFactorColNum,
+                                                                     int64_t ubFactorColBlockNum)
 {
     int64_t scaleIsNotOdd = ubFactorColBlockNum % DIGIT_TWO;
 
-    int64_t anotherStride = ((ubFactorColNum + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE - ubFactorColNum) * sizeof(U) /
-                            UBBlockSize_;
-    int64_t srcStride = scaleIsNotOdd * sizeof(U) +
-                        anotherStride; // scaleIsNotOdd为1时，表示输入 X 需要补一个BlockSize
-                                       // 32，搬出时不需要搬出这个补的block，对应的UBBlock数量就是scaleIsNotOdd *
-                                       // sizeof(U)； anotherStride
-                                       // 指的是尾block块内的元素，多补到BlockSize的元素不应该搬出，这一部分需要跳过
+    int64_t anotherStride = ((ubFactorColNum + blockSize - 1) / blockSize * blockSize - ubFactorColNum) *
+                            sizeof(U) / UBBlockSize_;
+    // E4M3/block16 chunks are consumed row-by-row (or 64-aligned), so the packed
+    // FP4 row has no extra UB slot to skip.
+    int64_t srcStride = isE4M3Scale ? 0 : (scaleIsNotOdd * sizeof(U) + anotherStride);
 
     LocalTensor<U> yLocal = outQueueY_.DeQue<U>();
-    int64_t yOffset = rowLoopIdx * ubFactorRowNormalNum_ * colNum_ + colLoopIdx * ubFactorColNormalLen_;
+    int64_t yOffset = rowBaseIdx * colNum_ + colLoopIdx * ubFactorColNormalLen_;
 
     DataCopyExtParams copyOutParamY = {
         static_cast<uint16_t>(ubFactorRowNum), static_cast<uint32_t>(ubFactorColNum * sizeof(U)),
@@ -342,19 +403,18 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::CopyOut(int64_t rowLoopIdx, in
 // ========================================================================
 // Compute (main framework)
 // ========================================================================
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::Compute(int64_t rowBlockNum, int64_t colBlockNum)
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::Compute(int64_t rowBlockNum, int64_t colBlockNum)
 {
     colBlockNum += colBlockNum % DIGIT_TWO;
-    // rowBlockNum / colBlockNum are in 1×32 block units (intra-core unit).
-    // One FP8_E8M0 scale byte per 1×32 block.
+    // rowBlockNum / colBlockNum are in 1×blockSize units (intra-core unit).
+    // One scale byte per block.
     int64_t totalScaleNum = rowBlockNum * colBlockNum;
     uint32_t totalBlockNum = static_cast<uint32_t>(rowBlockNum * colBlockNum);
-    // ComputeData (FP8 & FP4) processes DIGIT_SIXTEEN 1×32 blocks per VF loop,
-    // i.e. one 1×512 outer block (512 elements).
+    // ComputeData (FP8 & FP4) processes one 512-element slice per VF loop,
+    // i.e. blocksPerSlice blocks.
     uint16_t loopNum2VF = static_cast<uint16_t>(
-        (static_cast<int64_t>(totalBlockNum) + static_cast<int64_t>(DIGIT_SIXTEEN) - 1) /
-        static_cast<int64_t>(DIGIT_SIXTEEN));
+        (static_cast<int64_t>(totalBlockNum) + blocksPerSlice - 1) / blocksPerSlice);
 
     LocalTensor<uint8_t> xLocal = inQueueX_.DeQue<uint8_t>();
     LocalTensor<uint8_t> scaleLocal = inQueueScale_.DeQue<uint8_t>();
@@ -380,12 +440,52 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::Compute(int64_t rowBlockNum, i
 }
 
 // ========================================================================
-// ComputeScale (FP8 input: FP8_E8M0 -> BF16 -> FP32)
+// ComputeScale (FP8 input: E8M0 -> BF16 -> FP32, or E4M3 -> FP32)
 // ========================================================================
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::ComputeScale(__ubuf__ uint8_t* scaleLocalAddr,
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::ComputeScale(__ubuf__ uint8_t* scaleLocalAddr,
                                                                __ubuf__ float* scaleBufAddr, int64_t scaleNum)
 {
+    if constexpr (isE4M3Scale) {
+        // 256 scale bytes per iteration: four 64-value fp8->fp32 casts
+        // (ZERO/ONE/TWO/THREE) followed by the same two-level Interleave
+        // sequence used by the FP8 x path to restore sequential order.
+        uint16_t loopNum = static_cast<uint16_t>((static_cast<int64_t>(scaleNum) + static_cast<int64_t>(vfLen8) - 1) /
+                                                 static_cast<int64_t>(vfLen8));
+        __VEC_SCOPE__
+        {
+            Reg::MaskReg maskFp8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
+            Reg::MaskReg maskFp32 = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+            Reg::RegTensor<uint8_t> vdScaleU8;
+            Reg::RegTensor<float> vdScale0, vdScale1, vdScale2, vdScale3;
+
+            for (uint16_t i = 0; i < loopNum; i++) {
+                Reg::LoadAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(vdScaleU8, scaleLocalAddr, vfLen8);
+                Reg::Cast<float, fp8_e4m3fn_t, castTraitFp8E4M3ToFp32_0>(
+                    vdScale0, (Reg::RegTensor<fp8_e4m3fn_t>&)vdScaleU8, maskFp8);
+                Reg::Cast<float, fp8_e4m3fn_t, castTraitFp8E4M3ToFp32_1>(
+                    vdScale1, (Reg::RegTensor<fp8_e4m3fn_t>&)vdScaleU8, maskFp8);
+                Reg::Cast<float, fp8_e4m3fn_t, castTraitFp8E4M3ToFp32_2>(
+                    vdScale2, (Reg::RegTensor<fp8_e4m3fn_t>&)vdScaleU8, maskFp8);
+                Reg::Cast<float, fp8_e4m3fn_t, castTraitFp8E4M3ToFp32_3>(
+                    vdScale3, (Reg::RegTensor<fp8_e4m3fn_t>&)vdScaleU8, maskFp8);
+                Reg::Interleave(vdScale0, vdScale2, vdScale0, vdScale2);
+                Reg::Interleave(vdScale1, vdScale3, vdScale1, vdScale3);
+                Reg::Interleave(vdScale0, vdScale1, vdScale0, vdScale1);
+                Reg::Interleave(vdScale2, vdScale3, vdScale2, vdScale3);
+                // The 8->32 layout interleaves the two 128-byte halves; split them
+                // back into [0..127] and [128..255].
+                Reg::DeInterleave(vdScale0, vdScale1, vdScale0, vdScale1);
+                Reg::DeInterleave(vdScale2, vdScale3, vdScale2, vdScale3);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScale0, vfLen32, maskFp32);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScale1, vfLen32, maskFp32);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScale2, vfLen32, maskFp32);
+                Reg::StoreAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdScale3, vfLen32, maskFp32);
+            }
+        }
+        return;
+    }
+
     uint16_t loopNum = static_cast<uint16_t>((static_cast<int64_t>(scaleNum) + static_cast<int64_t>(vfLen8) - 1) /
                                              static_cast<int64_t>(vfLen8));
     __VEC_SCOPE__
@@ -433,12 +533,58 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::ComputeScale(__ubuf__ uint8_t*
 }
 
 // ========================================================================
-// ComputeScale (FP4 input: FP8_E8M0 -> BF16)
+// ComputeScale (FP4 input: E8M0 -> BF16, or E4M3 -> FP32 -> BF16)
 // ========================================================================
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::ComputeScale(__ubuf__ uint8_t* scaleLocalAddr,
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::ComputeScale(__ubuf__ uint8_t* scaleLocalAddr,
                                                                __ubuf__ bfloat16_t* scaleBufAddr, int64_t scaleNum)
 {
+    if constexpr (isE4M3Scale) {
+        // 256 scale bytes per iteration: fp8->fp32 (four layouts), two-level
+        // Interleave to restore order, then two fp32->bf16 merge groups.
+        uint16_t loopNum = static_cast<uint16_t>((static_cast<int64_t>(scaleNum) + static_cast<int64_t>(vfLen8) - 1) /
+                                                 static_cast<int64_t>(vfLen8));
+        __VEC_SCOPE__
+        {
+            Reg::MaskReg maskFp8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
+            Reg::MaskReg maskAll = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+            Reg::MaskReg maskFp32 = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+            Reg::RegTensor<uint8_t> vdScaleU8;
+            Reg::RegTensor<float> vdScale0, vdScale1, vdScale2, vdScale3;
+            Reg::RegTensor<bfloat16_t> vdBf16_0_z, vdBf16_0_o, vdBf16_1_z, vdBf16_1_o;
+
+            for (uint16_t i = 0; i < loopNum; i++) {
+                Reg::LoadAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(vdScaleU8, scaleLocalAddr, vfLen8);
+                Reg::Cast<float, fp8_e4m3fn_t, castTraitFp8E4M3ToFp32_0>(
+                    vdScale0, (Reg::RegTensor<fp8_e4m3fn_t>&)vdScaleU8, maskFp8);
+                Reg::Cast<float, fp8_e4m3fn_t, castTraitFp8E4M3ToFp32_1>(
+                    vdScale1, (Reg::RegTensor<fp8_e4m3fn_t>&)vdScaleU8, maskFp8);
+                Reg::Cast<float, fp8_e4m3fn_t, castTraitFp8E4M3ToFp32_2>(
+                    vdScale2, (Reg::RegTensor<fp8_e4m3fn_t>&)vdScaleU8, maskFp8);
+                Reg::Cast<float, fp8_e4m3fn_t, castTraitFp8E4M3ToFp32_3>(
+                    vdScale3, (Reg::RegTensor<fp8_e4m3fn_t>&)vdScaleU8, maskFp8);
+                Reg::Interleave(vdScale0, vdScale2, vdScale0, vdScale2);
+                Reg::Interleave(vdScale1, vdScale3, vdScale1, vdScale3);
+                Reg::Interleave(vdScale0, vdScale1, vdScale0, vdScale1);
+                Reg::Interleave(vdScale2, vdScale3, vdScale2, vdScale3);
+                // Split the interleaved 128-byte halves back into sequential quarters.
+                Reg::DeInterleave(vdScale0, vdScale1, vdScale0, vdScale1);
+                Reg::DeInterleave(vdScale2, vdScale3, vdScale2, vdScale3);
+                Reg::Cast<bfloat16_t, float, castTraitFp32ToBf16_0>(vdBf16_0_z, vdScale0, maskAll);
+                Reg::Cast<bfloat16_t, float, castTraitFp32ToBf16_1>(vdBf16_0_o, vdScale1, maskAll);
+                Reg::Add(vdBf16_0_z, vdBf16_0_z, vdBf16_0_o, maskAll);
+                Reg::StoreAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdBf16_0_z, vfLen16,
+                                                                                maskAll);
+                Reg::Cast<bfloat16_t, float, castTraitFp32ToBf16_0>(vdBf16_1_z, vdScale2, maskAll);
+                Reg::Cast<bfloat16_t, float, castTraitFp32ToBf16_1>(vdBf16_1_o, vdScale3, maskAll);
+                Reg::Add(vdBf16_1_z, vdBf16_1_z, vdBf16_1_o, maskAll);
+                Reg::StoreAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE>(scaleBufAddr, vdBf16_1_z, vfLen16,
+                                                                                maskAll);
+            }
+        }
+        return;
+    }
+
     uint16_t loopNum = static_cast<uint16_t>((static_cast<int64_t>(scaleNum) + static_cast<int64_t>(vfLen8) - 1) /
                                              static_cast<int64_t>(vfLen8));
     __VEC_SCOPE__
@@ -472,8 +618,8 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::ComputeScale(__ubuf__ uint8_t*
 // ========================================================================
 // ComputeData (FP8 input)
 // ========================================================================
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::ComputeData(__ubuf__ uint8_t* xLocalAddr,
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::ComputeData(__ubuf__ uint8_t* xLocalAddr,
                                                               __ubuf__ float* scaleBufAddr, __ubuf__ U* yLocalAddr,
                                                               uint16_t loopNum2VF)
 {
@@ -626,8 +772,8 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::ComputeData(__ubuf__ uint8_t* 
 // ========================================================================
 // ComputeData (FP4 input)
 // ========================================================================
-template <typename T, typename U>
-__aicore__ inline void AntiMxQuantTailAxis<T, U>::ComputeData(__ubuf__ uint8_t* xLocalAddr,
+template <typename T, typename U, uint64_t scaleMode>
+__aicore__ inline void AntiMxQuantTailAxis<T, U, scaleMode>::ComputeData(__ubuf__ uint8_t* xLocalAddr,
                                                               __ubuf__ bfloat16_t* scaleBufAddr, __ubuf__ U* yLocalAddr,
                                                               uint16_t loopNum2VF)
 {
@@ -661,15 +807,29 @@ __aicore__ inline void AntiMxQuantTailAxis<T, U>::ComputeData(__ubuf__ uint8_t* 
             Reg::Cast<bfloat16_t, T, castTraitFp4ToBf16>(vdMerged3, (Reg::RegTensor<T>&)vdFp4U8_3, maskU8); // 384 - 511
 
             // Step 6: Load scale (BF16) and multiply
-            Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
-                vdScaleTmp0, scaleBufAddr, elementAfterReduce_);
-            Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
-                vdScaleTmp1, scaleBufAddr, elementAfterReduce_);
+            if constexpr (isE4M3Scale) {
+                // block16: one E2B load already replicates each of 8 scales to
+                // 16 lanes, i.e. exactly one 128-element group.
+                Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                    vdScale0, scaleBufAddr, elementAfterReduce_);
+                Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                    vdScale1, scaleBufAddr, elementAfterReduce_);
+                Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                    vdScale2, scaleBufAddr, elementAfterReduce_);
+                Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                    vdScale3, scaleBufAddr, elementAfterReduce_);
+            } else {
+                Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                    vdScaleTmp0, scaleBufAddr, elementAfterReduce_);
+                Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
+                    vdScaleTmp1, scaleBufAddr, elementAfterReduce_);
 
-            Reg::Interleave(vdScale0, vdScale1, vdScaleTmp0,
-                            vdScaleTmp0); // [0*16 1*16 ... 6*16 7*16] +  [0*16 1*16 ... 6*16 7*16] ->  [0*32 1*32 2*32
-                                          // 3*32] + [4*32 5*32 6*32 7*32]
-            Reg::Interleave(vdScale2, vdScale3, vdScaleTmp1, vdScaleTmp1); // 同上，但是处理的是第8-15个block的scale
+                Reg::Interleave(vdScale0, vdScale1, vdScaleTmp0,
+                                vdScaleTmp0); // [0*16 1*16 ... 6*16 7*16] +  [0*16 1*16 ... 6*16 7*16] ->  [0*32 1*32
+                                              // 2*32 3*32] + [4*32 5*32 6*32 7*32]
+                Reg::Interleave(vdScale2, vdScale3, vdScaleTmp1,
+                                vdScaleTmp1); // 同上，但是处理的是第8-15个block的scale
+            }
 
             Reg::Mul(vdMerged0, vdMerged0, vdScale0, maskAll16); // 0-127
             Reg::Mul(vdMerged1, vdMerged1, vdScale1, maskAll16); // 128-255

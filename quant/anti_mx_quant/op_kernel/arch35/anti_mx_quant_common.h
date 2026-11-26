@@ -64,6 +64,8 @@ __aicore__ inline constexpr bool IsFp32Type()
     return IsSame<T, float>::value;
 }
 
+constexpr int64_t SCALE_MODE_E8M0 = 0;
+constexpr int64_t SCALE_MODE_E4M3 = 1;
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t DIGIT_ZERO = 0;
 constexpr int64_t DIGIT_ONE = 1;
@@ -89,6 +91,20 @@ static constexpr AscendC::Reg::CastTrait castTraitFp8E8M0ToBf16_0 = {
     AscendC::RoundMode::UNKNOWN};
 static constexpr AscendC::Reg::CastTrait castTraitFp8E8M0ToBf16_1 = {
     AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+
+// Cast traits for FP8_E4M3FN to FP32 (each layout consumes 64 scale bytes)
+static constexpr AscendC::Reg::CastTrait castTraitFp8E4M3ToFp32_0 = {
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+static constexpr AscendC::Reg::CastTrait castTraitFp8E4M3ToFp32_1 = {
+    AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+static constexpr AscendC::Reg::CastTrait castTraitFp8E4M3ToFp32_2 = {
+    AscendC::Reg::RegLayout::TWO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+static constexpr AscendC::Reg::CastTrait castTraitFp8E4M3ToFp32_3 = {
+    AscendC::Reg::RegLayout::THREE, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN};
 
 // Cast traits for BF16 to FP32 (2 layouts for 128 BF16 -> 2 FP32 registers)

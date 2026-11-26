@@ -25,15 +25,17 @@
 
 ## Function
 
-- Description: Dequantizes the FLOAT4/FLOAT8 tensor quantized by calling `aclnnDynamicMxQuant/aclnnDynamicMxQuantV2` to the FLOAT16/BFLOAT16/FLOAT32 format.
+- Description: Dequantizes the FLOAT4/FLOAT8 tensor quantized by calling `aclnnDynamicMxQuant/aclnnDynamicMxQuantV2/aclnnDynamicMxQuantV3` to the FLOAT16/BFLOAT16/FLOAT32 format.
 
 - Formula:
 
   $$
-  X_{dq} = X_q \times 2^{sf - bias}
+  X_{dq} = X_q \times scale
   $$
 
-  - where $sf$ is the scaling factor provided by the input mxscale; $bias$ is the exponent bias. For the FLOAT8_E8M0 format, $bias = 127$; $X_q$ is the quantized FLOAT4/FLOAT8 tensor; $X_{dq}$ is the dequantized FLOAT16/BFLOAT16/FLOAT32 tensor.
+  - where $scale$ is provided by the input mxscale; $X_q$ is the quantized FLOAT4/FLOAT8 tensor; $X_{dq}$ is the dequantized FLOAT16/BFLOAT16/FLOAT32 tensor.
+  - When mxscale is FLOAT8_E8M0 (OCP MX, block size 32), it is decoded as $scale = 2^{sf - bias}$, where $sf$ is the scale byte and $bias = 127$.
+  - When mxscale is FLOAT8_E4M3FN (NVFP4, block size 16), $scale$ is the floating-point value encoded by the E4M3FN byte. This format is only supported with FLOAT4_E2M1 input.
 
 ## Function Prototype
 
@@ -98,7 +100,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>Input</td>
       <td>Quantization scale computed by calling DynamicMxQuant. Corresponds to sf in the formula.</td>
       <td><ul><li>Empty tensors are allowed only when x is an empty tensor. Otherwise, empty tensors (shapes containing a 0 dimension) are not supported and 161002 is returned.</li><li>The shape must satisfy the formula in Constraints.</li></ul></td>
-      <td>FLOAT8_E8M0</td>
+      <td>FLOAT8_E8M0, FLOAT8_E4M3FN (FLOAT4_E2M1 input only)</td>
       <td>ND</td>
       <td>2-8, must be consistent with the output of DynamicMxQuant</td>
       <td>√</td>
@@ -256,11 +258,12 @@ aclnnStatus aclnnAntiMxQuant(
   - `aclnnAntiMxQuant` defaults to a deterministic implementation.
 - Constraints on the shapes of x and mxscale are as follows:
   - If the data type of input x is float4_e2m1 or float4_e1m2, x.shape[-1] must be an even number.
-  - Only the tail axis is supported for axis: axis = -1 or the equivalent axis = rank(x) - 1. If any other axis is passed, Host-side tiling returns a failure.
-  - mxscale.shape[rank(x) - 1] = (ceil(x.shape[-1] / 32) + 2 - 1) / 2.
+  - axis_change = axis if axis >= 0 else axis + rank(x).
+  - mxscale.shape[axis_change] = (ceil(x.shape[axis] / blocksize) + 2 - 1) / 2, where blocksize is 32 for FLOAT8_E8M0 mxscale and 16 for FLOAT8_E4M3FN mxscale.
   - mxscale.shape[-1] = 2.
   - rank(mxscale) = rank(x) + 1.
   - Other dimensions are the same as those of input x.
+  - FLOAT8_E4M3FN mxscale is only allowed with FLOAT4_E2M1 x; other input types return 161002.
 - Empty tensor constraint: only the scenario where x, y, and mxscale are all empty tensors is supported. In this case, the API returns success and workspaceSize is 0. If only some of the inputs are empty tensors (for example, mxscale contains a 0 dimension in its shape while x is not empty), the input is invalid and 161002 is returned.
 
 ## Example

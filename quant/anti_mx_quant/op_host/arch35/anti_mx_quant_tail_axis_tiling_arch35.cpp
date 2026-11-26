@@ -29,17 +29,17 @@ constexpr int64_t SPLIT_M = 1;
 constexpr int64_t SPLIT_N = 512;
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t BLOCK_SIZE = 32;
-constexpr int64_t SCALE_NUM = 16; // Ceil(512 / 32)
+constexpr int64_t NVFP4_BLOCK_SIZE = 16;
+// TPipe/vector-scope bookkeeping needs headroom beyond the raw queue sizes on
+// the E4M3 (block16) path; keep the same order of margin used by the other MX
+// operators instead of packing the UB to the last byte.
+constexpr int64_t E4M3_UB_RESERVE = 16 * 1024;
 
 // Per-512-element data sizes (bytes) for different dtypes
 constexpr int64_t BYTES_OF_INPUT_FP4_PER_512 = 256;         // 512 * 0.5
 constexpr int64_t BYTES_OF_INPUT_FP8_PER_512 = 512;         // 512 * 1
 constexpr int64_t BYTES_OF_OUTPUT_FP16_BF16_PER_512 = 1024; // 512 * 2
 constexpr int64_t BYTES_OF_OUTPUT_FP32_PER_512 = 2048;      // 512 * 4
-constexpr int64_t BYTES_OF_SCALE_PER_BLOCK = 16;            // 16 * 1 (FP8_E8M0)
-constexpr int64_t BYTES_OF_UINT32_BUF_PER_BLOCK = 64;       // 16 * 4
-constexpr int64_t BYTES_OF_UINT16_BUF_PER_BLOCK = 32;       // 16 * 2
-constexpr int64_t NUM_OF_BLOCKSIZE_PER_512 = 16;            // 512 / 32
 
 ge::graphStatus AntiMxQuantTailAxisTiling::SetTilingParams() const
 {
@@ -170,19 +170,27 @@ int64_t AntiMxQuantTailAxisTiling::CalcBytesPerBlock() const
         outputBytes = BYTES_OF_OUTPUT_FP32_PER_512;
     }
 
+    // Scale size follows the block size: 512/blockSize bytes per 512 elements.
+    int64_t blockSize = (context_->GetInputDesc(1)->GetDataType() == ge::DT_FLOAT8_E4M3FN) ? NVFP4_BLOCK_SIZE :
+                                                                                            BLOCK_SIZE;
+    int64_t scaleBytesPerSlice = SPLIT_N / blockSize;
     // Formula from requirement:
     // DB_BUFFER * (inputBytes + outputBytes + scaleBytes) + extraBufBytes
-    // FP8: extraBufBytes = scaleNum * sizeof(uint32_t) = 16 * 4 = 64
-    // FP4: extraBufBytes = scaleNum * sizeof(uint16_t) = 16 * 2 = 32
-    int64_t extraBufBytes = isFp4 ? BYTES_OF_UINT16_BUF_PER_BLOCK : BYTES_OF_UINT32_BUF_PER_BLOCK;
-    return DB_BUFFER * (inputBytes + outputBytes + BYTES_OF_SCALE_PER_BLOCK) + extraBufBytes;
+    // FP8: extraBufBytes = scaleNum * sizeof(uint32_t)
+    // FP4: extraBufBytes = scaleNum * sizeof(uint16_t)
+    int64_t extraBufBytes = scaleBytesPerSlice * (isFp4 ? static_cast<int64_t>(sizeof(uint16_t)) :
+                                                         static_cast<int64_t>(sizeof(uint32_t)));
+    return DB_BUFFER * (inputBytes + outputBytes + scaleBytesPerSlice) + extraBufBytes;
 }
 
 void AntiMxQuantTailAxisTiling::CalcTilingKey() const
 {
-    // Only one template param: axis mode (0=tail axis, 1=non-tail axis)
+    // axisMode: 0=tail axis, 1=non-tail axis
+    // scaleMode: 0=E8M0/block32, 1=E4M3/block16
     uint64_t axisMode = TPL_AXIS_TAIL;
-    uint64_t tilingKey = GET_TPL_TILING_KEY(axisMode);
+    uint64_t scaleMode = (context_->GetInputDesc(1)->GetDataType() == ge::DT_FLOAT8_E4M3FN) ? TPL_SCALE_E4M3 :
+                                                                                              TPL_SCALE_E8M0;
+    uint64_t tilingKey = GET_TPL_TILING_KEY(axisMode, scaleMode);
     context_->SetTilingKey(tilingKey);
 }
 
@@ -222,8 +230,10 @@ ge::graphStatus AntiMxQuantTailAxisTiling::DoTiling()
 
     // Calculate maxUbBlockNum based on dtype combination
     int64_t bytesPerBlock = CalcBytesPerBlock();
-    int64_t maxUbBlockNum512 = tilingParam_.ubSize / bytesPerBlock;
-    tilingParam_.maxUbBlockNum = maxUbBlockNum512 * NUM_OF_BLOCKSIZE_PER_512;
+    int64_t ubBudget = tilingParam_.ubSize - (tilingParam_.blockSize == NVFP4_BLOCK_SIZE ? E4M3_UB_RESERVE : 0);
+    int64_t maxUbBlockNum512 = ubBudget / bytesPerBlock;
+    int64_t blocksPerSlice = SPLIT_N / tilingParam_.blockSize;
+    tilingParam_.maxUbBlockNum = maxUbBlockNum512 * blocksPerSlice;
 
     CalcTilingKey();
     tilingData_ = context_->GetTilingData<AntiMxQuantTilingData>();
