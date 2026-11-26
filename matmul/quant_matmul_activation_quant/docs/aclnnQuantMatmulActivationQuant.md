@@ -719,9 +719,11 @@ int AclnnQuantMatmulGeluMxQuantTest(aclrtStream stream)
     char activationType[] = "gelu_tanh";
     char quantMode[] = "mx";
     char roundMode[] = "rint";
+    constexpr int64_t scaleAlg = 0; // OCP共享指数算法。
+    constexpr float dstTypeMax = 0.0F; // scaleAlg非2时忽略该参数。
     ret = aclnnQuantMatmulActivationQuantGetWorkspaceSize(
         x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSizeValue, activationType,
-        quantMode, roundMode, 0, 0.0, out, outScale, &workspaceSize, &executor);
+        quantMode, roundMode, scaleAlg, dstTypeMax, out, outScale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulActivationQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
