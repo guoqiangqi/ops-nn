@@ -158,8 +158,8 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
       <tr>
         <td>quantScaleOptional</td>
         <td>Input</td>
-        <td>Quantization parameter for output quantization computation, converted from the quantScale and quantOffset data in the quantization formula through the `aclnnTransQuantParam` API.</td>
-        <td>Converted from the `quantScale` and `quantOffset` data in the quantization formula through the `aclnnTransQuantParam` API.</td>
+        <td>Quantization parameter for output quantization computation, converted from the quantScale data in the quantization formula through the `aclnnTransQuantParam` API.</td>
+        <td>Converted from the `quantScale` data in the quantization formula through the `aclnnTransQuantParam` API.</td>
         <td>UINT64<sup>1</sup></td>
         <td>ND</td>
         <td>          <ul>
@@ -832,7 +832,7 @@ A16MxFp4 example.
       // Call the aclCreateTensor API to create an aclTensor.
       if (format == aclFormat::ACL_FORMAT_ND) {
           *tensor = aclCreateTensor(
-              shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(),
+              shape.data(), shape.size(), dataType, strides.data(), 0, format, shape.data(),
               shape.size(), *deviceAddr);
       } else {
           std::vector<int64_t> nzShape;
@@ -949,7 +949,7 @@ A16MxFp4 example.
       aclFormat weightFormat = aclFormat::ACL_FORMAT_ND; // Optional: ACL_FORMAT_FRACTAL_NZ
       aclTensor* weightPacked = nullptr;
 
-      std::vector<int8_t> weightB4PackHostData(n * k / 2, 0); // Each B8 data stores 2 B4 data items, so divide by 2 here.
+      std::vector<int8_t> weightB4PackHostData(n * k / 2, 0); // Each int8 value stores two int4 values, so divide by 2 here.
       if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
           weightB4PackHostData.resize(CeilAlign(weightDim1 / 2, (int64_t)8) * CeilAlign(weightDim0, (int64_t)16), 0);
       }

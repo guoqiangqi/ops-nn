@@ -232,7 +232,7 @@ int aclnnWeightQuantBatchMatmulV3Test(int32_t deviceId, aclrtStream& stream)
     aclFormat weightFormat = aclFormat::ACL_FORMAT_ND; // 可选：ACL_FORMAT_FRACTAL_NZ
     aclTensor* weightPacked = nullptr;
 
-    std::vector<int8_t> weightB4PackHostData(n * k / 2, 0); // 一个B8数据存放2个B4数据，所以这里除以2
+    std::vector<int8_t> weightB4PackHostData(n * k / 2, 0); // 一个int8数据存放2个int4数据，所以这里除以2
     if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
         weightB4PackHostData.resize(CeilAlign(weightDim1 / 2, (int64_t)8) * CeilAlign(weightDim0, (int64_t)16), 0);
     }

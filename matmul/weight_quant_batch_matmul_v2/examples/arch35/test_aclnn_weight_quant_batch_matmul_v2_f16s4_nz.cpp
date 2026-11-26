@@ -100,7 +100,7 @@ int GetSize(std::vector<int64_t>& shape)
 int CreateAclTensorNzC016(const std::vector<int8_t>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                           aclDataType dataType, aclTensor** tensor)
 {
-    // 4bit紧密排布，一个B8数据存放2个B4数据，内存大小为元素个数的一半
+    // 4bit紧密排布，一个int8数据存放2个int4数据，内存大小为元素个数的一半
     auto size = hostData.size() * sizeof(int8_t);
     // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);

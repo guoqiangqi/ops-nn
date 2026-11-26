@@ -117,7 +117,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         <td>weight</td>
         <td>Input</td>
         <td>Right input matrix of the matrix multiplication, corresponding to input <code>weight</code> in the formula.</td>
-        <td>Supports transpose and non-transpose.</td>
+        <td>INT8 supports transpose and non-transpose. INT4, FLOAT4_E2M1, INT32, and FLOAT support only non-transpose.</td>
         <td>INT4, FLOAT4_E2M1, INT32, FLOAT, INT8</td>
         <td>FRACTAL_NZ</td>
         <td>4</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>quantScaleOptional</td>
         <td>Optional input</td>
-        <td>Reserved parameter, not in use. A null pointer must be passed in.</td>
+        <td>Reserved parameter. Output quantization is not supported in the current version. Pass nullptr; the output quantization formula in the function description does not take effect.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -156,7 +156,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>quantOffsetOptional</td>
         <td>Optional input</td>
-        <td>Reserved parameter, currently not used. A null pointer must be passed in.</td>
+        <td>Reserved parameter. Output quantization is not supported in the current version. Pass nullptr; the output quantization formula in the function description does not take effect.</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -331,7 +331,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         - weight only supports non-transposed mode, and the shape of the original ND matrix is (k, n).
       - When the data type of weight is INT4 or FLOAT4_E2M1, the following constraints must be met:
         - The last dimension of the original ND matrix must be 2-aligned.
-        - Before calling this API, use the `aclnnConvertWeightToINT4Pack` API to convert data from ND to FRACTAL_NZ. For details, see [a sample](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
+        - Before calling this API, you can use the `aclnnConvertWeightToINT4Pack` API to convert data from ND to FRACTAL_NZ. For details, see [a sample](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md). Alternatively, use the non-transpose path of `aclnnWeightQuantPreprocess` to directly generate weight in FRACTAL_NZ_C0_16 format, in which case `aclnnConvertWeightToINT4Pack` is not required.
         - The shape of the FRACTAL_NZ matrix passed to this API is (ceil(n/16), ceil(k/16), 16, 16).
         - weight only supports non-transposed mode, and the shape of the original ND matrix is (k, n).
       - When the data type of weight is INT8, the following constraints must be met:
@@ -588,7 +588,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       aclFormat weightFormat = aclFormat::ACL_FORMAT_FRACTAL_NZ; // Optional: ACL_FORMAT_ND
       aclTensor* weightPacked = nullptr;
 
-      std::vector<int8_t> weightB4PackHostData(n * k / 2, 0); // Each B8 value stores two B4 values, so divide by 2 here.
+      std::vector<int8_t> weightB4PackHostData(n * k / 2, 0); // Each 8-bit value stores two 4-bit values, so divide by 2 here.
       if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
           weightB4PackHostData.resize(CeilAlign(weightDim1 / 2, (int64_t)8) * CeilAlign(weightDim0, (int64_t)16), 0);
       }
@@ -1044,7 +1044,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
   int CreateAclTensorNzC016(const std::vector<int8_t>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                             aclDataType dataType, aclTensor** tensor)
   {
-      // 4bit tightly packed, one B8 element stores 2 B4 elements, and the memory size is half the number of elements.
+      // 4bit tightly packed, one 8-bit element stores two 4-bit elements, and the memory size is half the number of elements.
       auto size = hostData.size() * sizeof(int8_t);
       // Call aclrtMalloc to allocate device-side memory.
       auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -1222,4 +1222,5 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       return 0;
   }
   ```
+
 <!-- end id8 -->

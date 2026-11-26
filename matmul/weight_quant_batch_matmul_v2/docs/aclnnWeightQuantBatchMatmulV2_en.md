@@ -418,8 +418,8 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
   - `quantScaleOptional` (aclTensor *, computation input): Reserved parameter, not used yet. Always pass in a null pointer.
   - `quantOffsetOptional` (aclTensor *, computation input): Reserved parameter, not used yet. Always pass in a null pointer.
   - `biasOptional` (aclTensor *, computation input): Supports the FLOAT16 data type. Supports 1-6 dimensions. With batch, the input shape must be (batch, 1, n), and the batch must remain consistent with the batch after broadcasting the batch dimensions of x and weight. Without batch, the input shape must be (n,) or (1, n).
-  - `antiquantGroupSize` (int, computation input): Supports the FLOAT16 data type. Supports 2-6 dimensions, with the shape (batch, m, n). batch can be omitted, and broadcasting of the batch dimensions of x and weight is supported. The output batch is the same as the batch after broadcasting, m is the same as m of x, and n is the same as n of weight.
-  - `y` (aclTensor *, computation output):
+  - `antiquantGroupSize` (int, computation input): In pseudo-quantization pergroup mode, specifies the group size used to dequantize `weight`, that is, the amount of data in the Reduce direction corresponding to one set of dequantization parameters. Pass 0 for other modes. In pergroup mode, the value must be in the range [32, k-1] and be a multiple of 32.
+  - `y` (aclTensor *, computation output): Supports FLOAT16 and 2-6 dimensions. The shape is (batch, m, n), where batch is optional. Broadcasting of the batch dimensions of x and weight is supported. The output batch is the broadcast result, m is the same as m of x, and n is the same as n of weight.
 
 </details>
 <!-- end id11 -->
@@ -648,7 +648,7 @@ A16W8 example:
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-      // Create the other aclTensor, which can be of type ACL_INT8/ACL_FLOAT8_E8M0/ACL_HIFLOAT8
+      // Create the weight aclTensor, which can be of type ACL_INT8/ACL_FLOAT8_E4M3FN/ACL_HIFLOAT8
       ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_INT8, &weight);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightTensorPtr(weight, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void*)> weightDeviceAddrPtr(weightDeviceAddr, aclrtFree);
@@ -869,7 +869,7 @@ A16MxFp4 example: the `aclnnConvertWeightToINT4Pack` API must be called to assis
 
       // Call the aclCreateTensor API to create an aclTensor
       *tensor = aclCreateTensor(
-          shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(),
+          shape.data(), shape.size(), dataType, strides.data(), 0, format, shape.data(),
           shape.size(), *deviceAddr);
 
       return 0;

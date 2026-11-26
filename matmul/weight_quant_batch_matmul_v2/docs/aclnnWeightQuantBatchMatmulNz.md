@@ -115,7 +115,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         <td>weight</td>
         <td>输入</td>
         <td>矩阵乘的右输入矩阵，公式中的输入<code>weight</code>。</td>
-        <td>支持转置、非转置。</td>
+        <td>INT8支持转置、非转置；INT4/FLOAT4_E2M1/INT32/FLOAT仅支持非转置。</td>
         <td>INT4、FLOAT4_E2M1、INT32、FLOAT、INT8</td>
         <td>FRACTAL_NZ</td>
         <td>4</td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>quantScaleOptional</td>
         <td>可选输入</td>
-        <td>预留参数，暂未使用，固定传入空指针。</td>
+        <td>预留参数，当前版本不支持输出量化，固定传入空指针；功能说明中的输出量化公式暂不生效。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -154,7 +154,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       <tr>
         <td>quantOffsetOptional</td>
         <td>可选输入</td>
-        <td>预留参数，暂未使用，固定传入空指针。</td>
+        <td>预留参数，当前版本不支持输出量化，固定传入空指针；功能说明中的输出量化公式暂不生效。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -330,7 +330,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         - weight仅支持非转置，原始ND矩阵的shape均为(k, n)。
       - weight的数据类型为INT4或FLOAT4_E2M1时，需要满足以下约束：
         - 原始ND矩阵的最后一维2对齐。
-        - 在调用本接口前，必须配合`aclnnConvertWeightToINT4Pack`接口完成从ND到FRACTAL_NZ的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
+        - 在调用本接口前，可配合`aclnnConvertWeightToINT4Pack`接口完成从ND到FRACTAL_NZ的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)；也可通过`aclnnWeightQuantPreprocess`接口的非转置路径直接生成FRACTAL_NZ_C0_16格式的weight，此时无需再调用`aclnnConvertWeightToINT4Pack`。
         - 传入本接口的FRACTAL_NZ矩阵的shape为(ceil(n/16), ceil(k/16), 16, 16)。
         - weight仅支持非转置，原始ND矩阵的shape均为(k, n)。
       - weight的数据类型为INT8时，需要满足以下约束：
@@ -587,7 +587,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       aclFormat weightFormat = aclFormat::ACL_FORMAT_FRACTAL_NZ; // 可选：ACL_FORMAT_ND
       aclTensor* weightPacked = nullptr;
 
-      std::vector<int8_t> weightB4PackHostData(n * k / 2, 0); // 一个B8数据存放2个B4数据，所以这里除以2
+      std::vector<int8_t> weightB4PackHostData(n * k / 2, 0); // 一个8bit数据存放2个4bit数据，所以这里除以2
       if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
           weightB4PackHostData.resize(CeilAlign(weightDim1 / 2, (int64_t)8) * CeilAlign(weightDim0, (int64_t)16), 0);
       }
@@ -1043,7 +1043,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
   int CreateAclTensorNzC016(const std::vector<int8_t>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                             aclDataType dataType, aclTensor** tensor)
   {
-      // 4bit紧密排布，一个B8数据存放2个B4数据，内存大小为元素个数的一半
+      // 4bit紧密排布，一个8bit数据存放2个4bit数据，内存大小为元素个数的一半
       auto size = hostData.size() * sizeof(int8_t);
       // 调用aclrtMalloc申请device侧内存
       auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -1221,6 +1221,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       return 0;
   }
   ```
+
 <!-- end id8 -->
 
 <!-- npu="950" id9 -->
@@ -1571,6 +1572,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       return 0;
   }
   ```
+
 <!-- end id9 -->
 
 <!-- npu="950" id10 -->
@@ -1919,4 +1921,5 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       return 0;
   }
   ```
+
 <!-- end id10 -->

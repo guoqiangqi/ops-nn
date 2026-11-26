@@ -157,8 +157,8 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
       <tr>
         <td>quantScaleOptional</td>
         <td>输入</td>
-        <td>实现输出量化计算的量化参数，对应量化公式中的`quantScale`和`quantOffset`，由`aclnnTransQuantParam`接口转化得到</td>
-        <td>由量化公式中的`quantScale`和`quantOffset`的数据通过`aclnnTransQuantParam`接口转化得到。</td>
+        <td>实现输出量化计算的量化参数，对应量化公式中的`quantScale`，由`aclnnTransQuantParam`接口转化得到</td>
+        <td>由量化公式中的`quantScale`的数据通过`aclnnTransQuantParam`接口转化得到。</td>
         <td>UINT64<sup>1</sup></td>
         <td>ND</td>
         <td>
@@ -833,7 +833,7 @@ A16MxFp4调用示例。
       // 调用aclCreateTensor接口创建aclTensor
       if (format == aclFormat::ACL_FORMAT_ND) {
           *tensor = aclCreateTensor(
-              shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(),
+              shape.data(), shape.size(), dataType, strides.data(), 0, format, shape.data(),
               shape.size(), *deviceAddr);
       } else {
           std::vector<int64_t> nzShape;
@@ -950,7 +950,7 @@ A16MxFp4调用示例。
       aclFormat weightFormat = aclFormat::ACL_FORMAT_ND; // 可选：ACL_FORMAT_FRACTAL_NZ
       aclTensor* weightPacked = nullptr;
 
-      std::vector<int8_t> weightB4PackHostData(n * k / 2, 0); // 一个B8数据存放2个B4数据，所以这里除以2
+      std::vector<int8_t> weightB4PackHostData(n * k / 2, 0); // 一个int8数据存放2个int4数据，所以这里除以2
       if (weightFormat == aclFormat::ACL_FORMAT_FRACTAL_NZ) {
           weightB4PackHostData.resize(CeilAlign(weightDim1 / 2, (int64_t)8) * CeilAlign(weightDim0, (int64_t)16), 0);
       }
