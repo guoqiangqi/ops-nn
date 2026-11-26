@@ -121,7 +121,7 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
       <td>不支持空Tensor。取值不支持±inf和nan。</td>
       <td>FLOAT、BFLOAT16</td>
       <td>ND</td>
-      <td><ul><li>仅支持2维 [N, V_local] 或3维 [S, B, V_local]。</li><li>shape[:-1] 需与target.shape完全一致。</li><li>最后一维V_local范围：[16, 200K]；BFLOAT16时需为16的倍数，FLOAT时需为8的倍数。</li></ul></td>
+      <td><ul><li>仅支持2维 [N, V_local] 或3维 [S, B, V_local]。</li><li>shape[:-1] 需与target.shape完全一致。</li><li>最后一维V_local范围：[16, 200k]；BFLOAT16时需为16的倍数，FLOAT时需为8的倍数。</li></ul></td>
       <td>√</td>
     </tr>
     <tr>
@@ -131,7 +131,7 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
       <td>不支持空Tensor。取值为非负整数。</td>
       <td>INT32</td>
       <td>ND</td>
-      <td><ul><li>shape与vocabParallelLogits.shape[:-1] 完全一致。</li><li>展平后N = prod(shape) 范围：[1, 32K]。</li></ul></td>
+      <td><ul><li>shape与vocabParallelLogits.shape[:-1] 完全一致。</li><li>展平后N = prod(shape) 范围：[1, 32k]。</li></ul></td>
       <td>√</td>
     </tr>
     <tr>
@@ -276,7 +276,7 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
       <td>V_local不满足对齐约束（BFLOAT16时非16的倍数，FLOAT时非8的倍数）。</td>
   </tr>
   <tr>
-      <td>N不在 [1, 32K] 范围或V_local不在 [16, 200K] 范围。</td>
+      <td>N不在 [1, 32k] 范围或V_local不在 [16, 200k] 范围。</td>
   </tr>
   </tbody>
   </table>
@@ -342,8 +342,8 @@ aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
     - vocabParallelLogits.shape[:-1] 与target.shape完全一致。
     - globalLogitsMax.shape与target.shape完全一致。
     - V_local对齐约束：BFLOAT16输入时V_local需为16的倍数，FLOAT输入时V_local需为8的倍数（保证UB 32字节对齐）。
-    - N（prod(target.shape)）范围：[1, 32K]。
-    - V_local范围：[16, 200K]。
+    - N（prod(target.shape)）范围：[1, 32k]。
+    - V_local范围：[16, 200k]。
 
 - **非连续输入输出**：
     - vocabParallelLogits支持非连续输入，exp_logits支持非连续输出。
@@ -482,7 +482,7 @@ int main()
         }
     }
     std::vector<int32_t> targetHostData = {2, 5, 10, 15};
-    std::vector<float> maxHostData = {1.0f, 2.0f, 3.0f, 4.0f};
+    std::vector<float> maxHostData = {1.5f, 2.5f, 3.5f, 4.5f};
     std::vector<float> predictedHostData(N, 0);
     std::vector<float> sumExpHostData(N, 0);
     std::vector<int32_t> offsetHostData(N, 0);

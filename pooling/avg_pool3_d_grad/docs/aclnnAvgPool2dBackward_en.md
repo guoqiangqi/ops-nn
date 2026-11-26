@@ -30,7 +30,7 @@
 - Formula: Assume that the input tensor of the 2D average pooling forward pass is $X$, the output tensor is $Y$, the kernel size is $k*k$, and the stride is $s$. Then the gradient of $X$, $\frac{\partial L}{\partial X}$, is calculated as follows:
 
   $$
-  \frac{\partial L}{\partial X_{i,j}}=\frac{1}{k^2}\sum_{n=0}^{k-1}\frac{\partial L}{\partial Y_{\lfloor\frac{i*s+m}{k}\rfloor,\lfloor\frac{j*s+n}{k}\rfloor}}
+  \frac{\partial L}{\partial X_{i,j}}=\frac{1}{k^2}\sum_{m=0}^{k-1}\sum_{n=0}^{k-1}\frac{\partial L}{\partial Y_{\lfloor\frac{i*s+m}{k}\rfloor,\lfloor\frac{j*s+n}{k}\rfloor}}
   $$
 
   The parameters are described as follows:
@@ -129,7 +129,7 @@ aclnnStatus aclnnAvgPool2dBackward(
     <tr>
       <td>stride</td>
       <td>Input</td>
-      <td>Stride of the pooling operation, i.e., strides in the formula.</td>
+      <td>Stride of the pooling operation, i.e., s in the formula.</td>
       <td>The length is 0 (stride=kernelSize), 1 (sH=sW), or 2 (sH, sW). The value must be greater than 0.</td>
       <td>INT64</td>
       <td>-</td>
@@ -139,7 +139,7 @@ aclnnStatus aclnnAvgPool2dBackward(
     <tr>
       <td>padding</td>
       <td>Input</td>
-      <td>Number of zero-padding layers on the H and W dimensions of the input, corresponding to paddings in the formula.</td>
+      <td>Number of zero-padding layers on the H and W dimensions of the input.</td>
       <td>Length is 1 (padH=padW) or 2 (padH, padW), with values in the range [0, kernelSize/2].</td>
       <td>INT64</td>
       <td>-</td>
@@ -454,9 +454,9 @@ int main() {
   aclTensor* self = nullptr;
   aclTensor* gradInput = nullptr;
 
-  std::vector<float> gradOutputHostData(GetShapeSize(gradOutputShape) * 2, 1);
-  std::vector<float> selfHostData(GetShapeSize(selfShape) * 2, 1);
-  std::vector<float> gradInputHostData(GetShapeSize(gradInputShape) * 2, 1);
+  std::vector<float> gradOutputHostData(GetShapeSize(gradOutputShape), 1);
+  std::vector<float> selfHostData(GetShapeSize(selfShape), 1);
+  std::vector<float> gradInputHostData(GetShapeSize(gradInputShape), 1);
 
   // Create the gradOutput aclTensor.
   ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput, aclFormat::ACL_FORMAT_NCHW);
