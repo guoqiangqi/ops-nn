@@ -2925,7 +2925,11 @@ static void RunScatterPromoteViewOffset(int64_t updatesViewOffset, int64_t expec
 
 TEST_F(ScatterTiling, scatter_promote_view_offset_aligned) { RunScatterPromoteViewOffset(0, 8, 1); }
 
-TEST_F(ScatterTiling, scatter_promote_view_offset_unaligned) { RunScatterPromoteViewOffset(1, 1, 8); }
+TEST_F(ScatterTiling, scatter_promote_view_offset_unaligned)
+{
+    RunScatterPromoteViewOffset(1, 1, 8);
+    RunScatterPromoteViewOffset(2, 1, 8);
+}
 
 TEST_F(ScatterTiling, scatter_david_onecore_int32_test)
 {

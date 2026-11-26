@@ -391,15 +391,17 @@ ge::graphStatus ScatterTiling::PromoteDtype()
     originalDtypeSize = dtypeSize;
     // The view offset is in elements of the original dtype. Promotion widens the element type,
     // so the GM base must be aligned to the promoted width to keep the wider access safe.
+    // Find the shape-based promotion target first; if that target cannot be aligned with the
+    // view offset, skip promotion entirely instead of falling back to a smaller width.
     const int64_t updatesViewOffset = GetInputViewOffset(context_, UPDATES_INDEX);
     // 128b promotion is only supported on DAV_9201 (ascend960dt); 64b/32b/16b levels are common
     int32_t maxPromoteSize = isDav9201_ ? DTYPE_SIZE_B128 : DTYPE_SIZE_B64;
     for (int32_t promoteSize = maxPromoteSize; promoteSize > originalDtypeSize; promoteSize >>= 1) {
         int32_t factor = promoteSize / originalDtypeSize;
-        if (updatesViewOffset % factor != 0) {
-            continue;
-        }
         if (axis == SECOND_LAST_DIM && updatesNewShape[DIM3] % factor == 0) {
+            if (updatesViewOffset % factor != 0) {
+                return ge::GRAPH_SUCCESS;
+            }
             updatesNewShape[DIM3] /= factor;
             inputNewShape[DIM3] /= factor;
             dtypeSize = promoteSize;
