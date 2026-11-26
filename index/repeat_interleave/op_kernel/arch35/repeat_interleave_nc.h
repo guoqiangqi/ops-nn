@@ -26,7 +26,6 @@
 #include "kernel_operator.h"
 #include "op_kernel/math_util.h"
 #include "repeat_interleave.h"
-#include "repeat_interleave_nc_reader.h"
 #include "repeat_interleave_small.h"
 
 namespace RepeatInterleave {
@@ -35,6 +34,141 @@ using namespace AscendC;
 constexpr int64_t NC_MAX_COPIES_PER_LOOP = 65535;
 // int64 向量寄存器 lane 数(256B / 8B), 用于边界前缀和的标量提取
 constexpr uint32_t NC_I64_VEC_LEN = 32;
+
+// 非连续视图行读取(原 repeat_interleave_nc_reader.h 并入): NDDMA 多维搬运(GM->UB)。
+// 视图按 repeat 轴切成 (outer, K, inner); 调用方给出当前行 (o..., k) 的 GM 元素偏移 rowBase,
+// reader 只负责行内 H 维寻址: addr(rowBase, i) = rowBase + Σ innerCoord_d * tailDimStride[d]。
+// rowBase 由 kernel 通过 outer 坐标 + k*axisStride 计算, 因此 repeat 轴可在任意维。
+//
+// tiling 保证每次填充 [colStart, colStart+copyElemCount) 落在内层块边界上:
+//   最内 innerFullElemCount 个内层维被整块覆盖, 再外一层只覆盖一部分 -> 一次 NDDMA 即可表达。
+// dmaLevel=1: 填充落在最内层维内部(部分), 单层等差;
+// dmaLevel=2: 最内层维整块 + 次内层维部分;
+// dmaLevel=3: 最内两层整块 + 最外层维部分。
+//
+// 约束: stride 非负且 < 2^40; loopSize/loopDstStride < 2^20(由 xIn 缓冲容量保证);
+//       每次 DataCopy 前调用 NdDmaDci() 刷新 NDDMA DataCache。
+
+constexpr int64_t NC_READER_MAX_DIM = 3;
+
+template <typename T>
+class NcRowReader {
+public:
+    __aicore__ inline NcRowReader() {}
+
+    __aicore__ inline void Init(const AscendC::GlobalTensor<T>& xGm, int64_t tailDimNum, const int64_t* tailDimSize,
+                                const int64_t* tailDimStride, int64_t dmaLevel)
+    {
+        xGm_ = xGm;
+        tailDimNum_ = tailDimNum;
+        for (int64_t i = 0; i < NC_READER_MAX_DIM; ++i) {
+            tailDimSize_[i] = tailDimSize[i];
+            tailDimStride_[i] = tailDimStride[i];
+        }
+        dmaLevel_ = dmaLevel;
+    }
+
+    /* 读取基址为 rowBase 的行 [colStart, colStart+copyElemCount) 到 dst(紧凑布局) */
+    __aicore__ inline void Load(const AscendC::LocalTensor<T>& dst, int64_t rowBase, int64_t colStart,
+                                int64_t copyElemCount)
+    {
+        if (tailDimNum_ == 0) {
+            /* 每行仅 1 个元素 */
+            NdDmaDci();
+            static constexpr NdDmaConfig nddmaCfg = {};
+            NdDmaLoopInfo<1> li{};
+            li.loopSize[0] = 1;
+            li.loopSrcStride[0] = 0;
+            li.loopDstStride[0] = 1;
+            NdDmaParams<T, 1> param{li, (T)0};
+            DataCopy<T, 1, nddmaCfg>(dst, xGm_[rowBase], param);
+            return;
+        }
+
+        /* innerDimProd[i] = prod_{j>i} size[j] */
+        int64_t innerDimProd[NC_READER_MAX_DIM] = {1, 1, 1};
+        for (int64_t i = tailDimNum_ - 2; i >= 0; --i) {
+            innerDimProd[i] = innerDimProd[i + 1] * tailDimSize_[i + 1];
+        }
+
+        // dmaLevel(tiling 内部计算, 恒 ∈ [1, tailDimNum_]); partialDimIdx 是本次只覆盖一段的那一维
+        const int64_t partialDimIdx = tailDimNum_ - dmaLevel_;
+        // innerFullElemCount: 部分维之下所有满维的元素数; partialElemCount: 部分维覆盖的块数
+        const int64_t innerFullElemCount = innerDimProd[partialDimIdx];
+        const int64_t partialElemCount = copyElemCount / innerFullElemCount;
+
+        /* 基址: 行基址(由调用方给出) + 固定维坐标 + 部分维起始坐标 */
+        int64_t gmElemOffset = rowBase;
+        for (int64_t i = 0; i < partialDimIdx; ++i) {
+            gmElemOffset += ((colStart / innerDimProd[i]) % tailDimSize_[i]) * tailDimStride_[i];
+        }
+        gmElemOffset += ((colStart / innerDimProd[partialDimIdx]) % tailDimSize_[partialDimIdx]) *
+                        tailDimStride_[partialDimIdx];
+
+        // 按层数生成 1/2/3 层 NDDMA 描述符: 满维整块(dst 步长逐层递增) + 部分维
+        NdDmaDci();
+        if (dmaLevel_ == 1) {
+            EmitNddma1Layer(dst, gmElemOffset, partialDimIdx, partialElemCount);
+        } else if (dmaLevel_ == 2) {
+            EmitNddma2Layer(dst, gmElemOffset, partialDimIdx, partialElemCount);
+        } else {
+            EmitNddma3Layer(dst, gmElemOffset, partialDimIdx, partialElemCount);
+        }
+    }
+
+private:
+    __aicore__ inline void EmitNddma1Layer(const AscendC::LocalTensor<T>& dst, int64_t gmElemOffset,
+                                           int64_t partialDimIdx, int64_t partialElemCount)
+    {
+        static constexpr NdDmaConfig nddmaCfg = {};
+        NdDmaLoopInfo<1> li{};
+        li.loopSize[0] = static_cast<uint32_t>(partialElemCount);
+        li.loopSrcStride[0] = static_cast<uint64_t>(tailDimStride_[partialDimIdx]);
+        li.loopDstStride[0] = 1;
+        NdDmaParams<T, 1> param{li, (T)0};
+        DataCopy<T, 1, nddmaCfg>(dst, xGm_[gmElemOffset], param);
+    }
+
+    __aicore__ inline void EmitNddma2Layer(const AscendC::LocalTensor<T>& dst, int64_t gmElemOffset,
+                                           int64_t partialDimIdx, int64_t partialElemCount)
+    {
+        static constexpr NdDmaConfig nddmaCfg = {};
+        NdDmaLoopInfo<2> li{};
+        li.loopSize[0] = static_cast<uint32_t>(tailDimSize_[tailDimNum_ - 1]);
+        li.loopSrcStride[0] = static_cast<uint64_t>(tailDimStride_[tailDimNum_ - 1]);
+        li.loopDstStride[0] = 1;
+        li.loopSize[1] = static_cast<uint32_t>(partialElemCount);
+        li.loopSrcStride[1] = static_cast<uint64_t>(tailDimStride_[partialDimIdx]);
+        li.loopDstStride[1] = static_cast<uint32_t>(tailDimSize_[tailDimNum_ - 1]);
+        NdDmaParams<T, 2> param{li, (T)0};
+        DataCopy<T, 2, nddmaCfg>(dst, xGm_[gmElemOffset], param);
+    }
+
+    __aicore__ inline void EmitNddma3Layer(const AscendC::LocalTensor<T>& dst, int64_t gmElemOffset,
+                                           int64_t partialDimIdx, int64_t partialElemCount)
+    {
+        static constexpr NdDmaConfig nddmaCfg = {};
+        NdDmaLoopInfo<3> li{};
+        li.loopSize[0] = static_cast<uint32_t>(tailDimSize_[tailDimNum_ - 1]);
+        li.loopSrcStride[0] = static_cast<uint64_t>(tailDimStride_[tailDimNum_ - 1]);
+        li.loopDstStride[0] = 1;
+        li.loopSize[1] = static_cast<uint32_t>(tailDimSize_[tailDimNum_ - 2]);
+        li.loopSrcStride[1] = static_cast<uint64_t>(tailDimStride_[tailDimNum_ - 2]);
+        li.loopDstStride[1] = static_cast<uint32_t>(tailDimSize_[tailDimNum_ - 1]);
+        li.loopSize[2] = static_cast<uint32_t>(partialElemCount);
+        li.loopSrcStride[2] = static_cast<uint64_t>(tailDimStride_[partialDimIdx]);
+        li.loopDstStride[2] = static_cast<uint32_t>(tailDimSize_[tailDimNum_ - 1] * tailDimSize_[tailDimNum_ - 2]);
+        NdDmaParams<T, 3> param{li, (T)0};
+        DataCopy<T, 3, nddmaCfg>(dst, xGm_[gmElemOffset], param);
+    }
+
+private:
+    AscendC::GlobalTensor<T> xGm_;
+    int64_t tailDimNum_{0};
+    int64_t tailDimSize_[NC_READER_MAX_DIM] = {0, 0, 0};
+    int64_t tailDimStride_[NC_READER_MAX_DIM] = {0, 0, 0};
+    int64_t dmaLevel_{1};
+};
 
 template <typename T, typename U>
 class RepeatInterleaveNcImpl {
@@ -97,14 +231,7 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U>::Init(GM_ADDR x, GM_ADDR rep
     // partialDimSpan = 部分维及其内层所有满维的元素数(与 reader 的 partialDimIdx 对应)
     partialDimSpan_ = 1;
     if (tilingData_.tailDimNum > 0) {
-        int64_t effectiveDmaLevel = tilingData_.dmaLevel;
-        if (effectiveDmaLevel < 1) {
-            effectiveDmaLevel = 1;
-        }
-        if (effectiveDmaLevel > tilingData_.tailDimNum) {
-            effectiveDmaLevel = tilingData_.tailDimNum;
-        }
-        for (int64_t i = tilingData_.tailDimNum - effectiveDmaLevel; i < tilingData_.tailDimNum; ++i) {
+        for (int64_t i = tilingData_.tailDimNum - tilingData_.dmaLevel; i < tilingData_.tailDimNum; ++i) {
             partialDimSpan_ *= tilingData_.tailDimSize[i];
         }
     }
@@ -283,32 +410,10 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U>::ProcessFill(int64_t gmRowBa
     xInQueue_.EnQue(xInAlloc);
     LocalTensor<T> xInLocal = xInQueue_.DeQue<T>();
 
-    // LoopMode 硬件要求 blockLen/目的地址/步长 32B 对齐; 行长非 32B 整除且行超单次填充时,
-    // 尾段填充 blockLen 无法对齐(tiling 门控只覆盖切列场景) → 降级为逐份 DataCopyPad
-    // 直写 GM(Pad 语义允许非对齐, 源用对齐的 xIn 基址), 跳过 VF 展开与 xOut。
-    // 整行填充(copyElemCount == rowElemCount)走连续 DataCopyPad, 不受影响。
-    const int64_t alignElems = 32 / sizeof(T);
-    const bool partialUnaligned = (copyElemCount != tilingData_.rowElemCount) &&
-                                  ((copyElemCount % alignElems != 0) || (tilingData_.rowElemCount % alignElems != 0));
-    if (partialUnaligned) {
-        DataCopyExtParams outParams;
-        outParams.blockCount = 1;
-        outParams.blockLen = static_cast<uint32_t>(copyElemCount * sizeof(T));
-        outParams.srcStride = 0;
-        outParams.dstStride = 0;
-        for (int64_t r = 0; r < repeatTimes; ++r) {
-            DataCopyPad(yGm_[outElemBase + r * tilingData_.rowElemCount + colStart], xInLocal, outParams);
-        }
-        xInQueue_.FreeTensor(xInLocal);
-        return;
-    }
-
     // 每次最多展开的份数: 受 xOut 容量(xOutCapacity/copyElemCount)与 uint16 上限约束
     int64_t maxCopiesPerLoop = tilingData_.xOutCapacity / copyElemCount;
-    if (maxCopiesPerLoop < 1) {
-        maxCopiesPerLoop = 1;
-    }
     if (maxCopiesPerLoop > NC_MAX_COPIES_PER_LOOP) {
+        // VF 的 repeatCopies 为 uint16 形参, 防 tiling 侧 maxUseful 截断删除后的大份量溢出
         maxCopiesPerLoop = NC_MAX_COPIES_PER_LOOP;
     }
     // 分批复用同一份 xIn: 展开 -> 写回, 直到 repeats 份全部写完

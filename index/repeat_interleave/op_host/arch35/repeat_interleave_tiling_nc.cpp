@@ -220,8 +220,10 @@ int64_t RepeatInterleaveTilingKernelNc::ComputeDesiredColTile(int64_t elemBytes)
 }
 
 // 写回对齐门控: 列切分后单次填充小于整行, 写回走 LoopMode 部分行路径, 填充起点/终点必须
-// 32B 对齐(对齐只约束 UB 侧寻址/分配, GM 数据本身不要求); 边界由 rowElemCount(行)/
-// colTileElemCount(tile)/段边界决定, 任一无法对齐时放弃列切分, 退化为整行写
+// 32B 对齐(对齐只约束 UB 侧寻址/分配, GM 侧走 DataCopyPad 不要求); 边界由 rowElemCount(行)/
+// colTileElemCount(tile)/段边界决定, 任一无法对齐时放弃列切分, 退化为整行写(整行走单块 Pad 无步进)。
+// kernel 的 LoopMode 写回(repeat_interleave_nc.h WriteOut)依赖本门控保证 copyElemCount/
+// rowElemCount 的 32B 对齐, 本门控修改时必须同步核对 kernel 写回路径
 void RepeatInterleaveTilingKernelNc::UpdateColTileByWriteAlign()
 {
     bool writeAlignable = (rowElemCount_ % writeAlignElems_ == 0);
