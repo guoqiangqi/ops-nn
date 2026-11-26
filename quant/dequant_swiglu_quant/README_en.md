@@ -155,106 +155,106 @@ English | [简体中文](./README.md)
     </tr>
      <tr>
       <td>weight_scale</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>The input cannot contain ±inf or nan.</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
       <tr>
       <td>activation_scale</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>Dequantization scale of the activation function. The input cannot contain ±inf or nan.</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
       <tr>
       <td>bias</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>The bias of Matmul, bias in the formula. The input cannot contain ±inf or nan.</td>
       <td>FLOAT, FLOAT16, BFLOAT16, INT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>quant_scale</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>Quantization scale, quant_scale in the formula. The input cannot contain ±inf or nan.</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
      <tr>
       <td>quant_offset</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>Quantization offset. The input cannot contain ±inf or nan.</td>
       <td>FLOAT</td>
       <td>ND</td>
      </tr>
       <tr>
       <td>group_index</td>
-      <td>Input</td>
+      <td>Optional input</td>
       <td>The group_index required for MoE grouping. The input cannot contain ±inf or nan.</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
       <tr>
       <td>activate_left</td>
-      <td>Attribute</td>
-      <td>Specifies whether to perform the swiglu activation on the left half of the input.</td>
+      <td>Optional attribute</td>
+      <td>Specifies whether to perform the swiglu activation on the left half of the input. The default value is false.</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
       <td>quant_mode</td>
-      <td>Attribute</td>
-      <td>Indicates that dynamic quantization is used.</td>
+      <td>Optional attribute</td>
+      <td>Indicates whether dynamic or static quantization is used. The value is "dynamic" or "static". The default value is static.</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
      <tr>
       <td>dst_type</td>
-      <td>Attribute</td>
-      <td>Specifies the data type of output y.</td>
+      <td>Optional attribute</td>
+      <td>Specifies the data type of output y. Values are 2 (INT8), 34 (HIFLOAT8), 35 (FLOAT8_E5M2), 36 (FLOAT8_E4M3FN), 40 (FLOAT4_E2M1), and 41 (FLOAT4_E1M2). The default value is 2.</td>
       <td>INT64</td>
       <td>-</td>
      </tr>
      <tr>
       <td>round_mode</td>
-      <td>Attribute</td>
-      <td>Specifies the rounding mode for the output y result.</td>
+      <td>Optional attribute</td>
+      <td>Specifies the rounding mode for the output y result. The default value is rint.</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
       <tr>
       <td>activate_dim</td>
-      <td>Attribute</td>
-      <td>Specifies the selected split axis for the swish computation.</td>
+      <td>Optional attribute</td>
+      <td>Specifies the selected split axis for the swish computation. The default value is -1.</td>
       <td>INT64</td>
       <td>-</td>
      </tr>
        <tr>
       <td>swiglu_mode</td>
-      <td>Attribute</td>
-      <td>Specifies the swiglu computation mode. Values are 0/1/2/3: 0 is traditional swiglu; 1 is variant swiglu (even-odd chunking); 2 is variant swiglu (contiguous first-half/second-half chunking); 3 is variant swiglu (contiguous first-half/second-half chunking, with clamp after silu)</td>
+      <td>Optional attribute</td>
+      <td>Specifies the swiglu computation mode. Values are 0/1/2/3: 0 is traditional swiglu; 1 is variant swiglu (even-odd chunking); 2 is variant swiglu (contiguous first-half/second-half chunking); 3 is variant swiglu (contiguous first-half/second-half chunking, with clamp after silu). The default value is 0.</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
       <tr>
       <td>clamp_limit</td>
-      <td>Attribute</td>
-      <td>Specifies the threshold value used by the variant swiglu.</td>
+      <td>Optional attribute</td>
+      <td>Specifies the threshold value used by the variant swiglu. The default value is 7.0.</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
       <tr>
       <td>glu_alpha</td>
-      <td>Attribute</td>
-      <td>Specifies the parameter used by the variant swiglu.</td>
+      <td>Optional attribute</td>
+      <td>Specifies the parameter used by the variant swiglu. The default value is 1.702.</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
       <tr>
       <td>glu_bias</td>
-      <td>Attribute</td>
-      <td>Specifies the bias parameter used by the variant swiglu.</td>
+      <td>Optional attribute</td>
+      <td>Specifies the bias parameter used by the variant swiglu. The default value is 1.0.</td>
       <td>FLOAT</td>
       <td>-</td>
      </tr>
@@ -262,7 +262,7 @@ English | [简体中文](./README.md)
       <td>y</td>
       <td>Output</td>
       <td>-</td>
-      <td>INT8, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2</td>
+      <td>INT8, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2, HIFLOAT8</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -274,6 +274,10 @@ English | [简体中文](./README.md)
     </tr>
   </tbody></table>
 
+- <term>Ascend 950PR&950DT products</term>:
+  - Output `y`: The data types INT8, FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2, and HIFLOAT8 are supported.
+- <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
+  - Output `y`: Only INT8 is supported.
 - Kirin X90/kirin 9030 processor series products:
   - Input `x`: The data type does not support BFLOAT16.
   - Input `bias`: The data type does not support BFLOAT16.
@@ -282,6 +286,9 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
+- Input `x` does not support empty tensors (tensors containing zero elements or zero-length dimensions) or rank=0 scalar inputs; the number of dimensions of x must be no less than 2.
+- Dynamic shapes are supported: unknown dimensions (-1) are propagated to the corresponding dimensions of outputs y and scale; with dynamic rank (-2), output y keeps the same dynamic rank as input x.
+
 - <term>Ascend 950PR&950DT products</term>:
   - The dimension of input x corresponding to activate_dim must be a multiple of 2, and the number of dimensions of x must be greater than 1.
   - When the data type of input x is INT32, weight_scale cannot be empty; when the data type of input x is not INT32, weight_scale cannot be provided as an input and a null pointer is passed in.
@@ -289,11 +296,13 @@ English | [简体中文](./README.md)
   - When the data type of input x is not INT32, bias cannot be provided as an input and the parameter is set to a null pointer.
   - When the data type of output y is FLOAT4_E2M1 or FLOAT4_E1M2, the last dimension of y must be a multiple of 2.
   - The tail axis of output y does not exceed 5120.
+  - quant_mode supports the values "static" and "dynamic": when quant_mode is static, quant_scale is a required input and quant_offset can be provided; when quant_mode is dynamic, quant_offset must be a null pointer.
+  - swiglu_mode supports the values 0/1/2/3; the variant SwiGLU (swiglu_mode 1/2/3) uses the clamp_limit, glu_alpha, and glu_bias parameters.
 
 - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
   - The four parameters swiglu_mode, clamp_limit, glu_alpha, and glu_bias are used for the GPT-OSS variant SwiGLU.
   - The last dimension of x must be a multiple of 2, and the number of dimensions of x must be greater than 1.
-  - When quant_mode is static, quant_scale and quant_offset are 1-dimensional with a value of 1; when quant_mode is dynamic, quant_scale and quant_offset
+  - When quant_mode is static, quant_scale and quant_offset are 1-dimensional with a value of 1; when quant_mode is dynamic, quant_scale is 1-dimensional with a value of x's last dimension divided by 2, and quant_offset must be a null pointer.
   - The memory size of input tensors supported by the operator has an upper limit. Validation formula: weight_scale tensor memory size + bias tensor memory size + quant_scale tensor memory size + quant_offset tensor memory size + (activation_scale tensor memory size + scale tensor memory size) / 40 + x tensor last-dimension H memory size * 10 < 192KB.
 
 ## Invocation Description
