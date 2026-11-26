@@ -229,9 +229,16 @@ def nz_storage_to_nd(tensor, nd_shape=None, n0=None):
     return nz_to_nd(arr, nd_shape)
 
 
-def prepare_nz_input(tensor, tensor_formats, tensor_idx=1, n0=None):
+def prepare_nz_input(tensor, tensor_formats, tensor_idx=1, n0=None, transposed=None):
     """NZ 输入规范化（customize_inputs 侧）：view 数据 -> nd_to_nz（零填充）
     -> 覆写 tensor storage；非 NZ / 非 torch 张量直接返回。
+
+    转置场景（2D view (K,N) + strides (1,K)）：
+    转置不物化进数据——storage 覆写为 NZ(view.T)（view.T 即 (N,K)
+    矩阵 W，块序 [k1,n1,16,n0]），转置由 kernel 以 B_TRANS 按 (N,K) 方向
+    隐式完成；物化编码 nd_to_nz(view) 产出非转置块序 [n1,k1]，与转置分支的
+    字节解读错配。transposed 缺省仅对 2D 末两维转置 view 自动判定（batched
+    NZ 不受影响），可显式传入覆盖。
 
     框架按 storage shape 生成的随机 buffer 并非"某 ND 数据经 ND→NZ"的结果，
     非对齐场景下 view 只是线性重解释；改写为规范 NZ 后 NPU 与 golden 看到同一
@@ -242,14 +249,31 @@ def prepare_nz_input(tensor, tensor_formats, tensor_idx=1, n0=None):
         return
     if len(tensor_formats) <= tensor_idx or tensor_formats[tensor_idx] != "FRACTAL_NZ":
         return
+    if transposed is None:
+        transposed = tensor.dim() == 2 and detect_transpose_from_strides(tensor)
     nd_view = torch_to_numpy(tensor)
+    if transposed:
+        nd_view = transpose_last_two_dims(nd_view)
     overwrite_storage(tensor, nd_to_nz(np.ascontiguousarray(nd_view), n0=n0))
 
 
-def nz_input_to_nd(tensor, tensor_formats, tensor_idx=1, n0=None):
-    """NZ 张量 -> ND（返回与生成侧一致的 view 数值）；非 NZ / 非 torch 原样返回。"""
+def nz_input_to_nd(tensor, tensor_formats, tensor_idx=1, n0=None, transposed=None):
+    """NZ 张量 -> ND（返回与生成侧一致的 view 数值）；非 NZ / 非 torch 原样返回。
+
+    转置场景：storage 为 NZ(W)（W 为 (N,K)），
+    按 view 末两维交换后的形状 (N,K) 解码出 W，再转置回逻辑 view 数值 (K,N)。
+    """
     if not isinstance(tensor, torch.Tensor):
         return tensor
     if len(tensor_formats) <= tensor_idx or tensor_formats[tensor_idx] != "FRACTAL_NZ":
         return tensor
+    if transposed is None:
+        transposed = tensor.dim() == 2 and detect_transpose_from_strides(tensor)
+    if transposed:
+        weight_nd = nz_storage_to_nd(
+            tensor,
+            nd_shape=tuple(tensor.shape[:-2]) + (tensor.shape[-1], tensor.shape[-2]),
+            n0=n0,
+        )
+        return np.ascontiguousarray(transpose_last_two_dims(weight_nd))
     return nz_storage_to_nd(tensor, nd_shape=tuple(tensor.shape), n0=n0)
