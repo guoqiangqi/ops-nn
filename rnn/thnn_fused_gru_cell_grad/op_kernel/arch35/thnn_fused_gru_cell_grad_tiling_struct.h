@@ -76,6 +76,8 @@ struct ThnnFusedGruCellGradTilingData {
     int64_t dbIm2 = 0;     // input_mult[2]（cta split 起点乘子 = bh 或 0）
     int64_t dbTileCols = 0; // db 归约列 tile 宽（元素，fp32；host 按 UB 预算算好）
     int64_t dbCoreCnt = 0;  // db 归约参与核数（列 tile 分核，≥1）
+    int32_t dbSweep = 0;       // 超大批 B 连续扫描引擎开关（ctas 模式 + B≥131072 + N≤448）
+    int64_t dbSweepWsOffset = 0; // sweep GM staging 区在 workspace 中的字节偏移（2×ctas×N×4B）
 };
 
 // ─── empty（tilingKey=2）模板专用，EMPTY_A / EMPTY_R 共用 ───

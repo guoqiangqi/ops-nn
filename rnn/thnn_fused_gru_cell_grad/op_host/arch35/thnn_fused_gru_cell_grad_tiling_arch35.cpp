@@ -51,6 +51,8 @@ constexpr int64_t POW2_DOUBLE_FACTOR = 2;      // 2 幂倍增因子（FindNeares
 constexpr int64_t UB_FACTOR_HALF_DIVISOR = 2;  // cacheBuf 容量违例时 aUbFactor 折半收缩
 constexpr int64_t GROUP_CORE_HALF_DIVISOR = 2; // group 判定：aLoopCntTotal ≤ coreNum/2
 constexpr int64_t GROUP_MIN_R_LOOP_CNT = 2;    // group 判定：rLoopCntTotal 下限
+constexpr int64_t DB_SWEEP_MIN_B = 131072;     // db sweep 引擎：B 下限（> bit 对拍覆盖上限 100000）
+constexpr int64_t DB_SWEEP_MAX_N = 448;        // db sweep 引擎：N(=3H) 上限（sweep UB 预算约束）
 
 // ─── 输出校验常量（ValidateOutputs）───
 constexpr size_t OUTPUT_NUM = 5;                              // 输出总数：门梯度×2 + grad_hx + bias×2
@@ -607,6 +609,14 @@ ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const ThnnFus
         td->dbTileCols =
             ComputeDbTileCols(tiling.B, GATE_CNT_PER_HIDDEN * tiling.H, dbSched, tiling.ubSize, tiling.dtype);
         td->dbCoreCnt = CeilDiv(GATE_CNT_PER_HIDDEN * tiling.H, td->dbTileCols);
+        // sweep 引擎：超大批 B 的 ctas 模式（strided 链拉取次数=链数×批次，延迟绑定不可承受）。
+        // 阈值 131072 > bit 对拍覆盖上限 B=100000（保旧路径的逐位基线）；N≤448 为 sweep UB 预算上界。
+        td->dbSweep = (tiling.isBias == 1 && dbSched.im2 != 0 && tiling.B >= DB_SWEEP_MIN_B &&
+                       GATE_CNT_PER_HIDDEN * tiling.H <= DB_SWEEP_MAX_N) ? 1 : 0;
+        if (td->dbSweep == 1) {
+            // GM staging 区偏移（紧随 group 模式 workspace 之后；base 为 0——rGroupCnt=0）
+            td->dbSweepWsOffset = tiling.rGroupCnt * BIAS_SEG_CNT * tiling.H * FP32_BYTES;
+        }
     }
     OP_LOGI(context, "ThnnFusedGruCellGrad tiling: axisNum=%d isTailR=0 usedCoreNum=%d isGroup=%d", td->axisNum,
             td->usedCoreNum, static_cast<int>(tiling.isGroup));
@@ -690,13 +700,19 @@ static ge::graphStatus ThnnFusedGruCellGradTilingFunc(gert::TilingContext* conte
     // 未调度 block → 栅栏死锁（H=10M 实测 AIC Task TIMEOUT）；多余 tile 由 kernel
     // 按 blockIdx 步进循环消化（列 tile 相互独立，无跨核依赖）。
     int64_t blockDim = tiling.usedCoreNum;
+    bool dbSweepMode = false;
     if (tiling.isBias == 1) {
         const DbCudaSched dbSched = ComputeDbCudaSched(tiling.B, GATE_CNT_PER_HIDDEN * tiling.H);
         const int64_t tileCols =
             ComputeDbTileCols(tiling.B, GATE_CNT_PER_HIDDEN * tiling.H, dbSched, tiling.ubSize, tiling.dtype);
         blockDim = std::max(blockDim, CeilDiv(GATE_CNT_PER_HIDDEN * tiling.H, tileCols));
+        dbSweepMode = (dbSched.im2 != 0 && tiling.B >= DB_SWEEP_MIN_B &&
+                       GATE_CNT_PER_HIDDEN * tiling.H <= DB_SWEEP_MAX_N);
     }
     blockDim = std::min(blockDim, tiling.coreNum);
+    if (dbSweepMode) {
+        blockDim = tiling.coreNum; // sweep：c2 窗口跨全核分（含主链 idle 核也参与栅栏）
+    }
     // SyncAll 要求（主链 → db 归约全核同步；对 base/group 统一开启）
     OP_CHECK_IF(context->SetScheduleMode(1U) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Set schedule mode failed"),
                 return ge::GRAPH_FAILED);
@@ -705,10 +721,18 @@ static ge::graphStatus ThnnFusedGruCellGradTilingFunc(gert::TilingContext* conte
                 OP_LOGE(context, "Set tiling key failed"), return ge::GRAPH_FAILED);
     context->SetBlockDim(static_cast<uint32_t>(std::max(blockDim, int64_t(1)))); // 严禁 0；≤ 物理核数
     // workspace：group 且 isBias=1 → sys + rGroupCnt×BIAS_SEG_CNT×hiddenSize×4
-    // （Tuple Reduce 纪律不乘归约路数 2）；base / group&&isBias=0 → 仅 sys
-    const int64_t usrWorkspaceBytes = (tiling.isGroup && (tiling.isBias == 1)) ?
-                                          tiling.rGroupCnt * BIAS_SEG_CNT * tiling.H * FP32_BYTES :
-                                          0;
+    // （Tuple Reduce 纪律不乘归约路数 2）；base / group&&isBias=0 → 仅 sys；
+    // db sweep 追加 2×ctas×N×4B 的 GM staging（in/hid 两区，偏移记入 td->dbSweepWsOffset）
+    int64_t usrWorkspaceBytes = (tiling.isGroup && (tiling.isBias == 1)) ?
+                                    tiling.rGroupCnt * BIAS_SEG_CNT * tiling.H * FP32_BYTES :
+                                    0;
+    if (dbSweepMode) {
+        const DbCudaSched dbSchedWs = ComputeDbCudaSched(tiling.B, GATE_CNT_PER_HIDDEN * tiling.H);
+        const int64_t sweepPitch = CeilAlign(GATE_CNT_PER_HIDDEN * tiling.H, TREE_LANE_ALIGN); // 行距 = wAlign
+        const int64_t stagingBytes =
+            2 * dbSchedWs.ctas * sweepPitch * FP32_BYTES; // in/hid 两区 × ctas 行 × w 元素
+        usrWorkspaceBytes += stagingBytes;
+    }
     return SetWorkspaceSize(context, usrWorkspaceBytes);
 }
 
