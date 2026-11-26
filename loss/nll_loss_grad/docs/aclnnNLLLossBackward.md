@@ -141,7 +141,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>weight（aclTensor*）</td>
         <td>输入</td>
         <td>表示每个类别的缩放权重。</td>
-        <td>公式中的w，shape为(C,)。</td>
+        <td>公式中的weight，shape为(C,)。</td>
         <td>数据类型与self一致。</td>
         <td>ND</td>
         <td>(C)</td>
