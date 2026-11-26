@@ -76,19 +76,47 @@ fi
 CASES=()
 CURRENT_SUITE=""
 while IFS= read -r line; do
-    # Lines with no leading space are suite names ending with "."
-    if [[ "$line" =~ ^[^[:space:]] ]]; then
-        CURRENT_SUITE="${line}"
-    elif [[ "$line" =~ ^[[:space:]]+(.+) ]]; then
+    # GoogleTest appends # TypeParam / # GetParam annotations after the name.
+    line="${line%%#*}"
+    if [[ "$line" =~ ^([^[:space:]]+\.)[[:space:]]*$ ]]; then
+        CURRENT_SUITE="${BASH_REMATCH[1]}"
+    elif [[ -n "$CURRENT_SUITE" && "$line" =~ ^[[:space:]]+([^[:space:]]+)[[:space:]]*$ ]]; then
         local_case="${BASH_REMATCH[1]}"
+        if [[ "${GTEST_ALSO_RUN_DISABLED_TESTS-0}" == 0 && "/${CURRENT_SUITE%.}/${local_case}" == */DISABLED_* ]]; then
+            continue
+        fi
         CASES+=("${CURRENT_SUITE}${local_case}")
+    else
+        CURRENT_SUITE=""
     fi
 done <<< "$RAW_LIST"
 
 TOTAL=${#CASES[@]}
 if [[ $TOTAL -eq 0 ]]; then
-    echo "[WARN] No test cases found"
-    exit 0
+    echo "[ERROR] No runnable test cases found"
+    exit 1
+fi
+
+# GoogleTest lists all matching tests, but assigns only runnable tests to shards.
+# Partition that list once, before single-case filters reset the test ordinal to zero.
+if [[ -v GTEST_TOTAL_SHARDS || -v GTEST_SHARD_INDEX ]]; then
+    if [[ ! ${GTEST_TOTAL_SHARDS-} =~ ^[+]?[0-9]+$ || ! ${GTEST_SHARD_INDEX-} =~ ^[+]?[0-9]+$ ]]; then
+        echo "[ERROR] Expected numeric GTEST_TOTAL_SHARDS and GTEST_SHARD_INDEX"
+        exit 1
+    fi
+    shard_count=$((10#${GTEST_TOTAL_SHARDS#+}))
+    shard_index=$((10#${GTEST_SHARD_INDEX#+}))
+    if (( shard_index >= shard_count )); then
+        echo "[ERROR] GTEST_SHARD_INDEX must be less than GTEST_TOTAL_SHARDS"
+        exit 1
+    fi
+    shard_cases=()
+    for (( i=shard_index; i<TOTAL; i+=shard_count )); do
+        shard_cases+=("${CASES[i]}")
+    done
+    CASES=("${shard_cases[@]}")
+    TOTAL=${#CASES[@]}
+    unset GTEST_TOTAL_SHARDS GTEST_SHARD_INDEX GTEST_SHARD_STATUS_FILE
 fi
 
 echo "$DOTTED_LINE"
@@ -96,19 +124,31 @@ echo "Running ${TOTAL} test cases (timeout=${CASE_TIMEOUT}s, symbolize=${ENABLE_
 echo "$DOTTED_LINE"
 
 run_with_preload() {
-    local cmd="$1"
     if [[ -n "$ASAN_PRELOAD" ]]; then
-        LD_PRELOAD="${ASAN_PRELOAD}" ASAN_OPTIONS=detect_leaks=0 timeout --foreground "${CASE_TIMEOUT}" bash -c "$cmd"
+        LD_PRELOAD="${ASAN_PRELOAD}" ASAN_OPTIONS=detect_leaks=0 timeout --foreground "${CASE_TIMEOUT}" "$@"
     else
-        timeout --foreground "${CASE_TIMEOUT}" bash -c "$cmd"
+        timeout --foreground "${CASE_TIMEOUT}" "$@"
     fi
 }
 
 for case_name in "${CASES[@]}"; do
-    run_cmd="export LD_LIBRARY_PATH=\"\$LD_LIBRARY_PATH\" && \"${EXE_PATH}\" --gtest_filter=\"${case_name}\""
     echo "[RUN]   ${case_name}"
-    run_with_preload "$run_cmd" 2>&1
-    rc=$?
+    # A filter matching zero tests still exits 0 in GoogleTest 1.14.
+    run_with_preload "$EXE_PATH" "--gtest_filter=${case_name}" 2>&1 | awk '
+        {
+            print
+            fflush()
+            gsub(/\033\[[0-9;]*m/, "")
+            if ($0 ~ /^\[==========\] 1 test from 1 test suite ran\./) ran = 1
+        }
+        END { exit !ran }
+    '
+    status=("${PIPESTATUS[@]}")
+    rc=${status[0]}
+    if [[ $rc -eq 0 && ${status[1]} -ne 0 ]]; then
+        echo "[ERROR] GoogleTest did not report one completed test: ${case_name}"
+        rc=1
+    fi
 
     if [[ $rc -eq 124 ]]; then
         TIMEOUT_COUNT=$((TIMEOUT_COUNT + 1))
