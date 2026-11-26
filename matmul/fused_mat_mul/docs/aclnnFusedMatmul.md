@@ -139,7 +139,7 @@ aclnnStatus aclnnFusedMatmul(
         <td>输入</td>
         <td>表示矩阵乘的第二个矩阵，对应公式中的x2。</td>
         <td><li>数据类型需要与x1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li></td>
-        <td>数据类型与x1保持一致</td>
+        <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>2-6（fusedOpType为""、"relu"时）；2-3（fusedOpType为"add"、"mul"时）；2（其他取值）</td>
         <td>√</td>
