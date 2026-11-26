@@ -60,6 +60,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -537,10 +538,11 @@ bool ReadConstFloats(const ge::GNodePtr& node, std::vector<float>& values)
         return false;
     }
     const auto dtype = tensor.GetTensorDesc().GetDataType();
-    if (dtype != ge::DT_FLOAT && dtype != ge::DT_UINT64) {
+    if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_UINT64) {
         return false;
     }
-    const size_t elementSize = dtype == ge::DT_UINT64 ? sizeof(uint64_t) : sizeof(float);
+    const size_t elementSize = 
+        dtype == ge::DT_UINT64 ? sizeof(uint64_t) : (dtype == ge::DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float));
     if (tensor.GetSize() == 0UL || tensor.GetSize() % elementSize != 0UL) {
         return false;
     }
@@ -548,6 +550,13 @@ bool ReadConstFloats(const ge::GNodePtr& node, std::vector<float>& values)
     if (dtype == ge::DT_FLOAT) {
         const auto* data = reinterpret_cast<const float*>(tensor.GetData());
         values.assign(data, data + elementNum);
+    } else if (dtype == ge::DT_FLOAT16) {
+        const auto* data = reinterpret_cast<const uint16_t*>(tensor.GetData());
+        values.resize(elementNum);
+        for (size_t i = 0; i < elementNum; ++i) {
+            ops::tagFp16 half(data[i]);
+            values[i] = half.ToFloat();
+        }
     } else {
         const auto* data = reinterpret_cast<const uint64_t*>(tensor.GetData());
         values.resize(elementNum);
@@ -1019,13 +1028,30 @@ ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::GNode& m
         return ge::GRAPH_NOT_CHANGED;
     }
     auto nodesToRemove = CollectNodesToRemove(ctx);
+    std::unordered_set<std::string> removeNames;
+    for (const auto& node : nodesToRemove) {
+        if(node == nullptr) {
+            continue;
+        }
+        ge::AscendString nodeName;
+        if (node->GetName(nodeName) == ge::GRAPH_SUCCESS && nodeName.GetString() != nullptr) {
+            removeNames.insert(std::string(nodeName.GetString()));
+        }
+    }
     if (ReplaceSubgraph(*boundary, *replacement, passContext) != ge::SUCCESS) {
         OP_LOGW(kPassName, "SubgraphRewriter::Replace failed");
         return ge::GRAPH_NOT_CHANGED;
     }
-    for (const auto& node : nodesToRemove) {
-        if (graph->RemoveNode(*node) != ge::GRAPH_SUCCESS) {
-            OP_LOGW(kPassName, "Failed to remove old node after fusion");
+    if (!removeNames.empty()) {
+        for (auto& node : graph->GetDirectNode()) {
+            ge::AscendString nodeName;
+            if (node.GetName(nodeName) != ge::GRAPH_SUCCESS || nodeName.GetString() == nullptr ||
+                removeNames.count(std::string(nodeName.GetString())) == 0U) {
+                    continue;
+            }
+            if (graph->RemoveNode(node) != ge::GRAPH_SUCCESS) {
+                OP_LOGW(kPassName, "Failed to remove old node after fusion");
+            }
         }
     }
     OP_LOGI(kPassName, "Fused AscendAntiQuantV2 and MatMul into WeightQuantBatchMatmulV2");
