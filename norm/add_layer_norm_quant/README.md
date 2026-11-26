@@ -69,7 +69,7 @@
       $$
 
       $$
-      y1 = round(y / outScales1)
+      y1 = round(tmp1 / outScales1)
       $$
 
     - 若scales1和scales2均存在，则y2和scale2输出有效。计算公式如下所示：
@@ -83,7 +83,7 @@
       $$
 
       $$
-      y1 = round(y / outScales1),\quad y2 = round(y / outScales2)
+      y1 = round(tmp1 / outScales1),\quad y2 = round(tmp2 / outScales2)
       $$
 
     其中row\_max代表对每行求最大值。
@@ -238,7 +238,7 @@
 
 ## 约束说明
 
-无
+ACLNN 接口支持的输入形状、数据类型和可选参数组合见[aclnnAddLayerNormQuant](docs/aclnnAddLayerNormQuant.md)。
 
 ## 调用说明
 
