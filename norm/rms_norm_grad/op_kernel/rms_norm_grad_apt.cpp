@@ -40,9 +40,12 @@ extern "C" __global__ __aicore__ void rms_norm_grad(GM_ADDR dy, GM_ADDR x, GM_AD
         opDX.Process();
         AscendC::PipeBarrier<PIPE_ALL>();
         pipe.Reset();
+        // 问题单 #2603/#2605：dgamma 暂存写入用户 workspace；裸基址会落在 950 的
+        // 16MB 系统保留前缀（Host 侧 GetWorkspaceSize 已按 用户区用量+系统区 预留）。
+        GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
         const RmsNormGradBigMTilingData* __restrict tilingDataDgamma = &tilingDataIn;
         RmsNormGrad::RmsNormGradDgammaBigM<DTYPE_DY> opDgamma;
-        opDgamma.Init(dy, x, rstd, dgamma, workspace, tilingDataDgamma, &pipe);
+        opDgamma.Init(dy, x, rstd, dgamma, userWS, tilingDataDgamma, &pipe);
         opDgamma.Process();
     } else if (TILING_KEY_IS(9010)) {
         GET_TILING_DATA_WITH_STRUCT(RmsNormGradBigMTilingData, tilingDataIn, tiling);
@@ -53,9 +56,11 @@ extern "C" __global__ __aicore__ void rms_norm_grad(GM_ADDR dy, GM_ADDR x, GM_AD
         opDX.Process();
         AscendC::PipeBarrier<PIPE_ALL>();
         pipe.Reset();
+        // 问题单 #2603/#2605：同 9000 分支，dgamma 暂存写入用户 workspace。
+        GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
         const RmsNormGradBigMTilingData* __restrict tilingDataDgamma = &tilingDataIn;
         RmsNormGrad::RmsNormGradDgammaBigM<DTYPE_DY> opDgamma;
-        opDgamma.Init(dy, x, rstd, dgamma, workspace, tilingDataDgamma, &pipe);
+        opDgamma.Init(dy, x, rstd, dgamma, userWS, tilingDataDgamma, &pipe);
         opDgamma.Process();
     } else {
         GET_TILING_DATA_WITH_STRUCT(RmsNormGradRegbaseTilingData, tilingDataIn, tiling);
