@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -32,7 +32,9 @@ def gen_input_data(dtype_name, batch_size, target_num):
         batch_size = int(batch_size)
         target_num = int(target_num)
     except (TypeError, ValueError) as error:
-        raise ValueError("batch size and target count must be positive integers") from error
+        raise ValueError(
+            "batch size and target count must be positive integers"
+        ) from error
     if batch_size <= 0 or target_num <= 0:
         raise ValueError("batch size and target count must be positive integers")
 
@@ -52,11 +54,13 @@ def gen_golden_data(dtype_name, batch_size, target_num):
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:
-        print("Usage: gen_data.py <fp32|fp16|bf16> <batch_size> <target_num>", file=sys.stderr)
+        print(
+            "Usage: gen_data.py <fp32|fp16|bf16> <batch_size> <target_num>",
+            file=sys.stderr,
+        )
         sys.exit(1)
     try:
         gen_golden_data(sys.argv[1], sys.argv[2], sys.argv[3])
     except ValueError as error:
         print(error, file=sys.stderr)
         sys.exit(1)
-
