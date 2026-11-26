@@ -1026,6 +1026,9 @@ TEST_F(Dav9201PingpongProbe, UsesExplicitL0TilePlanForMultiRoundCases)
     cube.kBL1 = 256U;
     tiling.compileInfo_.l0aSize = tiling.compileInfo_.l0bSize = 64UL * 1024UL;
     tiling.compileInfo_.l0cSize = 256UL * 1024UL;
+    // dbL0C 由完整 FP32 累加块容量决定（128x128 两份 128KB <= 256KB => 2），
+    // 在规划前由 basicTiling_.dbL0c 写入；ApplyMxL0CPingpongPlan 仅保留该值。
+    cube.dbL0C = optiling::qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
     EXPECT_NE(tiling.tilingData_.adaptiveSlidingWin.mL0, 0U);
     EXPECT_EQ(cube.dbL0C, optiling::qmmv3_tiling_const::DOUBLE_BUFFER_NUM);
