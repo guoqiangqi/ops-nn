@@ -145,8 +145,9 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclTensor
 static aclnnStatus ExecForeachExpGetWorkspaceSize(const aclTensorList* x, const aclTensorList* out,
                                                   uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    // 固定写法，创建OpExecutor（UniqueExecutor构造失败抛bad_alloc，由公共异常边界承接，无需判空）
+    // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
     auto ret = CheckParams(x, out);
