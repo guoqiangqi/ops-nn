@@ -56,8 +56,8 @@ TEST_F(relu6_test, test_case_fp32_small)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data");
-    kernel_ut::RunGenData("./relu6_data", {"'(64)'", "float32"});
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./relu6_data", {"'(64)'", "float32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -79,6 +79,7 @@ TEST_F(relu6_test, test_case_fp32_small)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./relu6_data", {"float32"}));
 }
 
 TEST_F(relu6_test, test_case_fp32_multi_loop)
@@ -93,8 +94,8 @@ TEST_F(relu6_test, test_case_fp32_multi_loop)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data");
-    kernel_ut::RunGenData("./relu6_data", {"'(256)'", "float32"});
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./relu6_data", {"'(256)'", "float32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -116,6 +117,7 @@ TEST_F(relu6_test, test_case_fp32_multi_loop)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./relu6_data", {"float32"}));
 }
 
 TEST_F(relu6_test, test_case_fp16_small)
@@ -130,8 +132,8 @@ TEST_F(relu6_test, test_case_fp16_small)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data");
-    kernel_ut::RunGenData("./relu6_data", {"'(128)'", "float16"});
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./relu6_data", {"'(128)'", "float16"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -153,6 +155,7 @@ TEST_F(relu6_test, test_case_fp16_small)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./relu6_data", {"float16"}));
 }
 
 TEST_F(relu6_test, test_case_int32_small)
@@ -167,8 +170,8 @@ TEST_F(relu6_test, test_case_int32_small)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data");
-    kernel_ut::RunGenData("./relu6_data", {"'(64)'", "int32"});
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./relu6_data", {"'(64)'", "int32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -190,6 +193,7 @@ TEST_F(relu6_test, test_case_int32_small)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./relu6_data", {"int32"}));
 }
 
 TEST_F(relu6_test, test_case_bf16_small)
@@ -204,8 +208,8 @@ TEST_F(relu6_test, test_case_bf16_small)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data");
-    kernel_ut::RunGenData("./relu6_data", {"'(128)'", "bfloat16"});
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./relu6_data", {"'(128)'", "bfloat16"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -227,6 +231,7 @@ TEST_F(relu6_test, test_case_bf16_small)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./relu6_data", {"bfloat16"}));
 }
 
 TEST_F(relu6_test, test_case_fp16_multi_loop)
@@ -241,8 +246,8 @@ TEST_F(relu6_test, test_case_fp16_multi_loop)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data");
-    kernel_ut::RunGenData("./relu6_data", {"'(512)'", "float16"});
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("activation/relu6/tests/ut/op_kernel/relu6_data", "relu6_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./relu6_data", {"'(512)'", "float16"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -264,4 +269,5 @@ TEST_F(relu6_test, test_case_fp16_multi_loop)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./relu6_data", {"float16"}));
 }
