@@ -42,8 +42,8 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -*)
-            echo "Unknown option: $1"
-            shift
+            echo "Unknown option: $1" >&2
+            exit 2
             ;;
         *)
             pr_file=$(realpath "${1:-pr_filelist.txt}")
