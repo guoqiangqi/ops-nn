@@ -146,10 +146,8 @@ ge::graphStatus ForeachSignRegbaseTiling::GetShapeAttrsInfo()
 ge::graphStatus ForeachSignRegbaseTiling::DoOpTiling()
 {
     OP_CHECK_IF(aicoreParams_.numBlocks == 0UL || aicoreParams_.ubSize == 0UL,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "platform", "invalid",
-                                                      std::string("invalid platform resources: coreNum=") +
-                                                          std::to_string(aicoreParams_.numBlocks) +
-                                                          ", ubSize=" + std::to_string(aicoreParams_.ubSize)),
+                OP_LOGE(context_->GetNodeName(), "invalid platform resources: coreNum=%lu, ubSize=%lu",
+                        aicoreParams_.numBlocks, aicoreParams_.ubSize),
                 return ge::GRAPH_FAILED);
     if (totalDataCount_ > 0) {
         // Shared split (AssignDataToEachCore) and tiling-data save. CheckOutput is
