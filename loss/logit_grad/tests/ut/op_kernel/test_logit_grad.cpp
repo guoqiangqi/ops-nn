@@ -9,6 +9,7 @@
  */
 
 #include <array>
+#include <cstdlib>
 #include <vector>
 #include <iostream>
 #include <string>
@@ -31,10 +32,11 @@ protected:
 
 TEST_F(logit_grad_test, test_logit_grad_float_0)
 {
-    system("cp -rf "
-           "../../../../loss/logit_grad/tests/ut/op_kernel/logit_grad_data ./");
-    system("chmod -R 755 ./logit_grad_data/");
-    system("cd ./logit_grad_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float32'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../loss/logit_grad/tests/ut/op_kernel/logit_grad_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./logit_grad_data/"), 0);
+    ASSERT_EQ(std::system("cd ./logit_grad_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float32'"), 0);
     size_t M = 2;
     size_t N = 4;
 
@@ -77,15 +79,16 @@ TEST_F(logit_grad_test, test_logit_grad_float_0)
     AscendC::GmFree((void*)dx);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    ASSERT_EQ(system("cd ./logit_grad_data/ && python3 compare_data.py 'float32'"), 0);
+    ASSERT_EQ(std::system("cd ./logit_grad_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(logit_grad_test, test_logit_grad_float16_1)
 {
-    system("cp -rf "
-           "../../../../loss/logit_grad/tests/ut/op_kernel/logit_grad_data ./");
-    system("chmod -R 755 ./logit_grad_data/");
-    system("cd ./logit_grad_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float16'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../loss/logit_grad/tests/ut/op_kernel/logit_grad_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./logit_grad_data/"), 0);
+    ASSERT_EQ(std::system("cd ./logit_grad_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'float16'"), 0);
     size_t M = 2;
     size_t N = 4;
 
@@ -128,15 +131,16 @@ TEST_F(logit_grad_test, test_logit_grad_float16_1)
     AscendC::GmFree((void*)dx);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    ASSERT_EQ(system("cd ./logit_grad_data/ && python3 compare_data.py 'float16'"), 0);
+    ASSERT_EQ(std::system("cd ./logit_grad_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(logit_grad_test, test_logit_grad_bfloat16_2)
 {
-    system("cp -rf "
-           "../../../../loss/logit_grad/tests/ut/op_kernel/logit_grad_data ./");
-    system("chmod -R 755 ./logit_grad_data/");
-    system("cd ./logit_grad_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'bfloat16_t'");
+    ASSERT_EQ(std::system("cp -rf "
+                          "../../../../loss/logit_grad/tests/ut/op_kernel/logit_grad_data ./"),
+              0);
+    ASSERT_EQ(std::system("chmod -R 755 ./logit_grad_data/"), 0);
+    ASSERT_EQ(std::system("cd ./logit_grad_data/ && python3 gen_data.py '(2, 4)' '(2, 4)' 'bfloat16_t'"), 0);
     size_t M = 2;
     size_t N = 4;
 
@@ -179,5 +183,5 @@ TEST_F(logit_grad_test, test_logit_grad_bfloat16_2)
     AscendC::GmFree((void*)dx);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    ASSERT_EQ(system("cd ./logit_grad_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
+    ASSERT_EQ(std::system("cd ./logit_grad_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
 }
