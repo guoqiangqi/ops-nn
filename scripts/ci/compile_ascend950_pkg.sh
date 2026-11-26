@@ -117,11 +117,11 @@ while [[ $# -gt 0 ]]; do
         -pr_file)
             if [[ ${2+x} && -n "$2" && "$2" != --* ]]; then
                 pr_file="$2"
-                shift
+                shift 2
             else
                 echo "-pr_file use default value: $pr_file"
+                shift
             fi
-            shift
             ;;
         --no_force)
             force="--no_force"
@@ -137,10 +137,20 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         -j*)
-            THREAD_NUM="$1"
-            shift
+            if [[ "$1" =~ ^-j[0-9]+$ ]]; then
+                THREAD_NUM="$1"
+                shift
+            else
+                echo "Unknown option: $1" >&2
+                exit 1
+            fi
             ;;
         *)
+            if [[ "$1" == -* ]]; then
+                echo "Unknown option: $1" >&2
+                exit 1
+            fi
+            pr_file="$1"
             shift
             ;;
     esac
