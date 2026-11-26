@@ -286,7 +286,7 @@ aclnnStatus aclnnAddRmsNormCast(
   <!-- npu="A3,910b" id10 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：不支持空归约。
   <!-- end id10 -->
-  - 当输入是Inf时，输出为Inf。
+  - 当输入是Inf时，输出xOut为Inf，y1Out与y2Out为NaN，rstdOut为0。
   - 当输入是NaN时，输出为NaN。
 
 - 确定性计算：
