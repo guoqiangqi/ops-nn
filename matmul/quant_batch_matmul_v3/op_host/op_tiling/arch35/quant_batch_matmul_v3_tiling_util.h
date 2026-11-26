@@ -73,6 +73,8 @@ constexpr uint32_t SCALER_FACTOR_MIN = 1U;
 constexpr double DAV_3510_MAX_HBM_BW_TBPS = 4.0;
 constexpr double DAV_3510_MAX_L2_BW_TBPS = 5.2;
 constexpr double MTE2_BW_UTILIZATION = 0.9;
+// Non-128B-aligned inner axes lose ~15% of the MTE2 bandwidth.
+constexpr double MTE2_UNALIGNED_PENALTY = 0.85;
 // One TB/s transfers 10^6 bytes per microsecond.
 constexpr double BYTES_PER_US_PER_TBPS = 1000.0 * 1000.0;
 constexpr double DAV_3510_CUBE_FREQ_MHZ = 1650.0;
@@ -294,6 +296,13 @@ bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams,
 // 由 outInfo 保持零值，调用方按需校验。TilingParse 与 InitCompileInfo 用它填充 compileInfo.socSpec，
 // 使 SoC 规格随 compileInfo 缓存传递，消费方无需再透传 platformInfo。
 void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo);
+
+// DAV_9201/9202 的 L0C DB 准入：比较显式 L0 tile plan 的拆分开销（L1→L0 重搬、额外 L0 迭代、
+// 9201 stepK 发射压力）与 L0C DB 可重叠的 fixpipe 收益。3510 恒返回 true，保持原有 tiling 行为。
+bool ShouldUseMxL0CExplicitPlan(const QuantBatchMatmulInfo& inputParams,
+                                const QuantBatchMatmulV3CompileInfo& compileInfo,
+                                uint64_t baseM, uint64_t baseN, uint64_t baseK,
+                                uint64_t l0M, uint64_t l0N, uint64_t l0K, uint64_t stepK);
 
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {

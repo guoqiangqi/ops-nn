@@ -83,6 +83,13 @@ protected:
         uint64_t biasLoadCount;
     };
 
+    // 子类按量化模式给出的单轮操作数字节（A/B/bias），由基类统一补全重复加载次数并做 roofline 估算。
+    struct Mte2OperandBytes {
+        double singleRoundABytes;
+        double singleRoundBBytes;
+        double singleRoundBiasBytes;
+    };
+
     virtual bool IsTensorApiEnabled() const { return IsTensorapiCapable(); }
     virtual void ResetTilingData();
     ge::graphStatus CheckContext() override;
@@ -106,6 +113,11 @@ protected:
     double EstimateMte2LoadTimeUs(const Mte2LoadEstimate& estimate, double gmBandwidthTbps,
                                   double l2BandwidthTbps) const;
     double EstimateMatmulMacTimeUs(uint64_t kAlignSize) const;
+    Mte2LoadEstimate BuildMte2LoadEstimate(const Mte2OperandBytes& bytes) const;
+    double EstimateMte2TimeUs(const Mte2OperandBytes& bytes, double gmBandwidthTbps, double l2BandwidthTbps,
+                              double unalignedMte2Penalty = 1.0) const;
+    bool IsMte2Bound(const Mte2OperandBytes& bytes, uint64_t kAlignSize, double gmBandwidthTbps, double l2BandwidthTbps,
+                     double unalignedMte2Penalty = 1.0) const;
     virtual bool CalcBasicBlock();
     virtual void CalcTailBasicBlock();
     virtual void CalcTailBasicBlockAfullLoad();
