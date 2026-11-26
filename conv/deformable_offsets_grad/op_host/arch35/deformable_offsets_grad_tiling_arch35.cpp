@@ -529,8 +529,8 @@ void DeformableOffsetsGradAscendCTilingImpl::PrintTilingData()
             tilingData_.get_deformableGroups(), tilingData_.get_blockFactor(), tilingData_.get_blockFactorTail(),
             tilingData_.get_gradXFactor(), tilingData_.get_gradXFactorTail(), tilingData_.get_gradOffsetsFactor(),
             tilingData_.get_gradOffsetsFactorTail(), tilingData_.get_outputGradXSize(),
-            tilingData_.get_outputGradOffsetsSize(), tilingData_.get_isDeterministic(), tilingData_.get_gradXRowCoreNum(),
-            tilingData_.get_gradXRowFactor(), tilingData_.get_gradXRowFactorTail());
+            tilingData_.get_outputGradOffsetsSize(), tilingData_.get_isDeterministic(),
+            tilingData_.get_gradXRowCoreNum(), tilingData_.get_gradXRowFactor(), tilingData_.get_gradXRowFactorTail());
 }
 
 ge::graphStatus DeformableOffsetsGradTilingForAscendC(gert::TilingContext* context_, const int64_t coreNum)
