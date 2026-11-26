@@ -41,17 +41,9 @@ ge::graphStatus ForeachSignRegbaseTiling::GetShapeAttrsInfo()
     // verbatim (same macros, codes and messages) so behavior seen by callers,
     // UT and CI does not change: same accepted inputs, same rejections.
     auto computeNodeInfo = context_->GetComputeNodeInfo();
-    OP_CHECK_IF(computeNodeInfo == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    context_->GetNodeName(), "computeNodeInfo",
-                    "GetComputeNodeInfo returned nullptr; check Tiling context construction"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, computeNodeInfo);
     auto xInstanceInfo = computeNodeInfo->GetInputInstanceInfo(0);
-    OP_CHECK_IF(
-        xInstanceInfo == nullptr,
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "instanceInfo",
-                                                 "GetInputInstanceInfo returned nullptr; check operator registration"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xInstanceInfo);
     int32_t tensorNum = static_cast<int32_t>(xInstanceInfo->GetInstanceNum());
 
     OP_CHECK_IF(
@@ -100,9 +92,9 @@ ge::graphStatus ForeachSignRegbaseTiling::GetShapeAttrsInfo()
                     return ge::GRAPH_FAILED);
         ge::DataType inputDtype = inputDesc->GetDataType();
         OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
-                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
-                                              ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
-                                              "DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT64 or DT_BF16"),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                        "supported dtypes are DT_FLOAT, DT_FLOAT16, DT_INT8, DT_INT32, DT_INT64 and DT_BF16"),
                     return ge::GRAPH_FAILED);
         if (listDtype == ge::DT_UNDEFINED) {
             listDtype = inputDtype;
@@ -119,19 +111,9 @@ ge::graphStatus ForeachSignRegbaseTiling::GetShapeAttrsInfo()
         }
 
         auto outputDesc = context_->GetOutputDesc(i);
-        OP_CHECK_IF(outputDesc == nullptr,
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "outputDesc",
-                                                             std::string("The output descriptor at tensor index ") +
-                                                                 std::to_string(i) +
-                                                                 " is unavailable; check Tiling context metadata"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context_, "y[%d] descriptor is null", i), return ge::GRAPH_FAILED);
         auto outputShape = context_->GetOutputShape(i);
-        OP_CHECK_IF(outputShape == nullptr,
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "outputShape",
-                                                             std::string("The output shape at tensor index ") +
-                                                                 std::to_string(i) +
-                                                                 " is unavailable; check Tiling context metadata"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputShape == nullptr, OP_LOGE(context_, "y[%d] shape is null", i), return ge::GRAPH_FAILED);
         OP_CHECK_IF(
             outputDesc->GetDataType() != listDtype,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(

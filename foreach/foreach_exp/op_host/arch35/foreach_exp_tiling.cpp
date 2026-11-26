@@ -16,7 +16,6 @@
 #include <algorithm>
 #include <limits>
 #include "log/log.h"
-#include "graph/utils/type_utils.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
@@ -59,17 +58,9 @@ static ge::DataType GetExpectedOutputDtype(ge::DataType inputDtype)
 static ge::graphStatus ValidateForeachExp(gert::TilingContext* context)
 {
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
-    OP_CHECK_IF(computeNodeInfoPtr == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    context->GetNodeName(), "computeNodeInfo",
-                    "GetComputeNodeInfo returned nullptr in ValidateForeachExp; check Tiling context construction"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
     auto instanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
-    OP_CHECK_IF(instanceInfoPtr == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    context->GetNodeName(), "instanceInfo",
-                    "GetInputInstanceInfo returned nullptr in ValidateForeachExp; check operator registration"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
     uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
     // 校验 x 的 Tensor 数量不超过 256，空列表放行
     OP_CHECK_IF(tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM),
@@ -90,18 +81,8 @@ static ge::graphStatus ValidateForeachExp(gert::TilingContext* context)
         auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, i);
         auto inputShape = context->GetDynamicInputShape(INPUT_IDX_0, i);
         // 校验 x 的 desc 与 shape 非空
-        OP_CHECK_IF(inputDesc == nullptr,
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "inputDesc",
-                                                             std::string("The input descriptor at tensor index ") +
-                                                                 std::to_string(i) +
-                                                                 " is unavailable; check Tiling context metadata"),
-                    return ge::GRAPH_FAILED);
-        OP_CHECK_IF(inputShape == nullptr,
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "inputShape",
-                                                             std::string("The input shape at tensor index ") +
-                                                                 std::to_string(i) +
-                                                                 " is unavailable; check Tiling context metadata"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputDesc == nullptr || inputShape == nullptr,
+                    OP_LOGE(context, "The input %lu desc or shape is null.", i), return ge::GRAPH_FAILED);
 
         ge::DataType inputDtype = inputDesc->GetDataType();
         // 校验 x 的 dtype 在支持范围内
@@ -149,18 +130,8 @@ static ge::graphStatus ValidateForeachExp(gert::TilingContext* context)
         auto outputDesc = context->GetOutputDesc(i);
         auto outputShape = context->GetOutputShape(i);
         // 校验 y 的 desc 与 shape 非空
-        OP_CHECK_IF(outputDesc == nullptr,
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "outputDesc",
-                                                             std::string("The output descriptor at tensor index ") +
-                                                                 std::to_string(i) +
-                                                                 " is unavailable; check Tiling context metadata"),
-                    return ge::GRAPH_FAILED);
-        OP_CHECK_IF(outputShape == nullptr,
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "outputShape",
-                                                             std::string("The output shape at tensor index ") +
-                                                                 std::to_string(i) +
-                                                                 " is unavailable; check Tiling context metadata"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputDesc == nullptr || outputShape == nullptr,
+                    OP_LOGE(context, "The output %lu desc or shape is null.", i), return ge::GRAPH_FAILED);
         ge::DataType expectedOutputDtype = GetExpectedOutputDtype(listDtype);
         // 校验 y 的 dtype 符合配对规则（INT16/INT8/UINT8 输入对应 FP32）
         OP_CHECK_IF(
@@ -196,22 +167,12 @@ static ge::graphStatus ValidateForeachExp(gert::TilingContext* context)
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "platformInfo",
-                                                         "failed to get platform info from the tiling context"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(
-        coreNum == 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "platform.coreNum", std::to_string(coreNum),
-                                              "GetCoreNumAiv must return a positive core count"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "platform.ubSize", std::to_string(ubSize),
-                                                      "GetCoreMemSize(UB) must return a positive size"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -223,23 +184,13 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
 
     uint64_t ubSize;
     int64_t coreNum;
-    // GetPlatformInfo 内部已对 platformInfoPtr/coreNum/ubSize 完成检查并上报，此处仅透传
-    if (GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
-    OP_CHECK_IF(computeNodeInfoPtr == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    context->GetNodeName(), "computeNodeInfo",
-                    "GetComputeNodeInfo returned nullptr; check Tiling context construction"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
-    OP_CHECK_IF(
-        idxInstanceInfoPtr == nullptr,
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "instanceInfo",
-                                                 "GetInputInstanceInfo returned nullptr; check operator registration"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
     ge::DataType dataType = ge::DT_UNDEFINED;
@@ -254,14 +205,9 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
     }
 
     ForeachExpTilingData* tiling = context->GetTilingData<ForeachExpTilingData>();
-    OP_CHECK_IF(tiling == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "tilingData",
-                                                         "tiling data buffer is unavailable"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachExpTilingData), 0, sizeof(ForeachExpTilingData)) != EOK,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "tilingData", "memset_s failed",
-                                                      "failed to initialize tiling data"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
@@ -300,10 +246,7 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
             totalElements, tiling->tileElements, tiling->needCoreNum);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_IF(currentWorkspace == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "workspace",
-                                                         "GetWorkspaceSizes(1) returned nullptr"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
 
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
