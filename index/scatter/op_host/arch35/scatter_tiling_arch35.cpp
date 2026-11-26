@@ -15,8 +15,6 @@
 #include "scatter_tiling_arch35.h"
 #include <map>
 #include <string>
-#include <type_traits>
-#include <utility>
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "util/platform_util.h"
@@ -102,36 +100,6 @@ constexpr uint64_t DETERM_TILINGKEY = 1000;
 static map<const ge::DataType, const int32_t> g_dtypeLen = {
     {ge::DT_INT8, 1}, {ge::DT_UINT8, 1},         {ge::DT_FLOAT16, 2},     {ge::DT_FLOAT, 4},   {ge::DT_INT32, 4},
     {ge::DT_BF16, 2}, {ge::DT_FLOAT8_E4M3FN, 1}, {ge::DT_FLOAT8_E5M2, 1}, {ge::DT_HIFLOAT8, 1}};
-
-template <typename T, typename = void>
-struct HasGetOffset : std::false_type {};
-
-template <typename T>
-struct HasGetOffset<T, std::void_t<decltype(std::declval<const T&>().GetOffset())>> : std::true_type {};
-
-template <typename T>
-static bool GetTensorOffset(const T* tensor, int64_t& viewOffset)
-{
-    if constexpr (HasGetOffset<T>::value) {
-        viewOffset = tensor->GetOffset();
-        return true;
-    } else {
-        return false;
-    }
-}
-
-static bool GetInputViewOffset(const gert::TilingContext* context, size_t index, int64_t& viewOffset)
-{
-    const gert::Tensor* tensor = context->GetInputTensor(index);
-    if (tensor == nullptr) {
-        return false;
-    }
-    if (tensor->GetVersion() == gert::kTensorV2) {
-        viewOffset = reinterpret_cast<const gert::TensorV2*>(tensor)->GetOffset();
-        return true;
-    }
-    return GetTensorOffset(tensor, viewOffset);
-}
 
 std::map<std::tuple<bool, ge::DataType, ge::DataType>, int32_t> tilingKeyMap;
 
@@ -416,11 +384,15 @@ ge::graphStatus ScatterTiling::PromoteDtype()
     // so the GM base must be aligned to the promoted width to keep the wider access safe.
     // Find the shape-based promotion target first; if that target cannot be aligned with the
     // view offset, skip promotion entirely instead of falling back to a smaller width.
-    // If the offset is unavailable, skip promotion as well: an unknown offset must not be
-    // treated as zero, otherwise promoted access can still be misaligned.
+    // InputIsView/GetInputOffset are the standard tiling APIs for view metadata: a plain tensor
+    // has no view offset (0); if the view offset is unknown (-1), skip promotion instead of
+    // treating it as aligned.
     int64_t updatesViewOffset = 0;
-    if (!GetInputViewOffset(context_, UPDATES_INDEX, updatesViewOffset)) {
-        return ge::GRAPH_SUCCESS;
+    if (context_->InputIsView(UPDATES_INDEX)) {
+        updatesViewOffset = context_->GetInputOffset(UPDATES_INDEX);
+        if (updatesViewOffset < 0) {
+            return ge::GRAPH_SUCCESS;
+        }
     }
     // 128b promotion is only supported on DAV_9201 (ascend960dt); 64b/32b/16b levels are common
     int32_t maxPromoteSize = isDav9201_ ? DTYPE_SIZE_B128 : DTYPE_SIZE_B64;
