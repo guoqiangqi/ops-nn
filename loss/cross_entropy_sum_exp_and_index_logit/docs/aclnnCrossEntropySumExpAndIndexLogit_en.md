@@ -114,7 +114,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>Does not support empty tensor. Values do not support ±inf and nan.</td>
       <td>FLOAT, BFLOAT16</td>
       <td>ND</td>
-      <td><ul><li>Supports only 2D [N, V_local] or 3D [S, B, V_local].</li><li>shape[:-1] must be exactly the same as target.shape.</li><li>Range of the last dimension V_local: [16, 200K]; must be a multiple of 16 for BFLOAT16 and a multiple of 8 for FLOAT.</li></ul></td>
+      <td><ul><li>Supports only 2D [N, V_local] or 3D [S, B, V_local].</li><li>shape[:-1] must be exactly the same as target.shape.</li><li>Range of the last dimension V_local: [16, 200k]; must be a multiple of 16 for BFLOAT16 and a multiple of 8 for FLOAT.</li></ul></td>
       <td>√</td>
     </tr>
     <tr>
@@ -124,7 +124,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>Does not support empty Tensor. The value is a non-negative integer.</td>
       <td>INT32</td>
       <td>ND</td>
-      <td><ul><li>The shape is exactly the same as vocabParallelLogits.shape[:-1].</li><li>After flattening, N = prod(shape), range: [1, 32K].</li></ul></td>
+      <td><ul><li>The shape is exactly the same as vocabParallelLogits.shape[:-1].</li><li>After flattening, N = prod(shape), range: [1, 32k].</li></ul></td>
       <td>√</td>
     </tr>
     <tr>
@@ -279,7 +279,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>V_local does not meet the alignment constraint (not a multiple of 16 for BFLOAT16 or a multiple of 8 for FLOAT).</td>
   </tr>
   <tr>
-      <td>N is not in the range [1, 32K] or V_local is not in the range [16, 200K].</td>
+      <td>N is not in the range [1, 32k] or V_local is not in the range [16, 200k].</td>
   </tr>
   </tbody>
   </table>
@@ -340,8 +340,8 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     - vocabParallelLogits.shape[:-1] must be exactly the same as target.shape.
     - globalLogitsMax.shape must be exactly the same as target.shape.
     - V_local alignment constraint: V_local must be a multiple of 16 for BFLOAT16 input and a multiple of 8 for FLOAT input (to ensure 32-byte UB alignment).
-    - N (prod(target.shape)) range: [1, 32K].
-    - V_local range: [16, 200K].
+    - N (prod(target.shape)) range: [1, 32k].
+    - V_local range: [16, 200k].
 
 ## Example
 
@@ -447,7 +447,7 @@ int main()
     int64_t N = 4;
     int64_t vLocal = 16;
     int64_t vocabStart = 0;
-    int64_t vocabEnd = vLocal;   // All targets fall within [0, 16), and targetMask is all 0.
+    int64_t vocabEnd = vLocal;
 
     std::vector<int64_t> logitsShape = {N, vLocal};
     std::vector<int64_t> targetShape = {N};
@@ -478,7 +478,7 @@ int main()
         }
     }
     std::vector<int32_t> targetHostData = {2, 5, 10, 15};
-    std::vector<float> maxHostData = {1.0f, 2.0f, 3.0f, 4.0f};
+    std::vector<float> maxHostData = {1.5f, 2.5f, 3.5f, 4.5f};
     std::vector<float> predictedHostData(N, 0);
     std::vector<float> sumExpHostData(N, 0);
     std::vector<float> expLogitsHostData(N * vLocal, 0);

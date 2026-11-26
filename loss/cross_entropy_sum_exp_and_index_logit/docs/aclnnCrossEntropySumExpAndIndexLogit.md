@@ -122,7 +122,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>不支持空Tensor。取值不支持±inf和nan。</td>
       <td>FLOAT、BFLOAT16</td>
       <td>ND</td>
-      <td><ul><li>仅支持2维 [N, V_local] 或3维 [S, B, V_local]。</li><li>shape[:-1] 需与target.shape完全一致。</li><li>最后一维V_local范围：[16, 200K]；BFLOAT16时需为16的倍数，FLOAT时需为8的倍数。</li></ul></td>
+      <td><ul><li>仅支持2维 [N, V_local] 或3维 [S, B, V_local]。</li><li>shape[:-1] 需与target.shape完全一致。</li><li>最后一维V_local范围：[16, 200k]；BFLOAT16时需为16的倍数，FLOAT时需为8的倍数。</li></ul></td>
       <td>√</td>
     </tr>
     <tr>
@@ -132,7 +132,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>不支持空Tensor。取值为非负整数。</td>
       <td>INT32</td>
       <td>ND</td>
-      <td><ul><li>shape与vocabParallelLogits.shape[:-1] 完全一致。</li><li>展平后N = prod(shape) 范围：[1, 32K]。</li></ul></td>
+      <td><ul><li>shape与vocabParallelLogits.shape[:-1] 完全一致。</li><li>展平后N = prod(shape) 范围：[1, 32k]。</li></ul></td>
       <td>√</td>
     </tr>
     <tr>
@@ -166,7 +166,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>-</td>
     </tr>
     <tr>
-      <td>predictedLogits (aclTensor*)</td>
+      <td>predictedLogitsOut (aclTensor*)</td>
       <td>输出</td>
       <td>target对应的logit减去global_max的结果，公式中的predictedLogits。</td>
       <td>shape同target；target不在当前rank分片内时对应位置为0。</td>
@@ -176,7 +176,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>-</td>
     </tr>
     <tr>
-      <td>sumExpLogits (aclTensor*)</td>
+      <td>sumExpLogitsOut (aclTensor*)</td>
       <td>输出</td>
       <td>本地exp(logits - global_max) 沿最后一维的求和，公式中的sumExpLogits。</td>
       <td>shape同target。</td>
@@ -186,7 +186,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>-</td>
     </tr>
     <tr>
-      <td>expLogits (aclTensor*)</td>
+      <td>expLogitsOut (aclTensor*)</td>
       <td>输出</td>
       <td>exp(vocabParallelLogits - globalLogitsMax)，公式中的expLogits。</td>
       <td>shape同vocabParallelLogits。</td>
@@ -196,7 +196,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>-</td>
     </tr>
     <tr>
-      <td>targetOffset (aclTensor*)</td>
+      <td>targetOffsetOut (aclTensor*)</td>
       <td>输出</td>
       <td>target - vocabStartIndex，公式中的targetOffset。</td>
       <td>shape同target；target不在当前rank分片内时置0。</td>
@@ -206,7 +206,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>-</td>
     </tr>
     <tr>
-      <td>targetMask (aclTensor*)</td>
+      <td>targetMaskOut (aclTensor*)</td>
       <td>输出</td>
       <td>vocab越界掩码，1表示target不在当前rank分片内、0表示在内，公式中的targetMask。</td>
       <td>shape同target。</td>
@@ -287,7 +287,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>V_local不满足对齐约束（BFLOAT16时非16的倍数，FLOAT时非8的倍数）。</td>
   </tr>
   <tr>
-      <td>N不在 [1, 32K] 范围或V_local不在 [16, 200K] 范围。</td>
+      <td>N不在 [1, 32k] 范围或V_local不在 [16, 200k] 范围。</td>
   </tr>
   </tbody>
   </table>
@@ -348,8 +348,8 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     - vocabParallelLogits.shape[:-1] 与target.shape完全一致。
     - globalLogitsMax.shape与target.shape完全一致。
     - V_local对齐约束：BFLOAT16输入时V_local需为16的倍数，FLOAT输入时V_local需为8的倍数（保证UB 32字节对齐）。
-    - N（prod(target.shape)）范围：[1, 32K]。
-    - V_local范围：[16, 200K]。
+    - N（prod(target.shape)）范围：[1, 32k]。
+    - V_local范围：[16, 200k]。
 
 ## 调用示例
 
@@ -455,7 +455,7 @@ int main()
     int64_t N = 4;
     int64_t vLocal = 16;
     int64_t vocabStart = 0;
-    int64_t vocabEnd = vLocal;   // target 均落在 [0, 16) 内，targetMask 全 0
+    int64_t vocabEnd = vLocal;
 
     std::vector<int64_t> logitsShape = {N, vLocal};
     std::vector<int64_t> targetShape = {N};
@@ -486,7 +486,7 @@ int main()
         }
     }
     std::vector<int32_t> targetHostData = {2, 5, 10, 15};
-    std::vector<float> maxHostData = {1.0f, 2.0f, 3.0f, 4.0f};
+    std::vector<float> maxHostData = {1.5f, 2.5f, 3.5f, 4.5f};
     std::vector<float> predictedHostData(N, 0);
     std::vector<float> sumExpHostData(N, 0);
     std::vector<float> expLogitsHostData(N * vLocal, 0);

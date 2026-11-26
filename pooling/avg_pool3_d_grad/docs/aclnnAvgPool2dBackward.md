@@ -28,7 +28,7 @@
 - 计算公式：假设二维平均池化正向的输入张量为$X$，输出张量为$Y$，池化窗口大小为$k*k$，步长为$s$，则$X$的梯度$\frac{\partial L}{\partial X}$计算公式为：
 
   $$
-  \frac{\partial L}{\partial X_{i,j}}=\frac{1}{k^2}\sum_{n=0}^{k-1}\frac{\partial L}{\partial Y_{\lfloor\frac{i*s+m}{k}\rfloor,\lfloor\frac{j*s+n}{k}\rfloor}}
+  \frac{\partial L}{\partial X_{i,j}}=\frac{1}{k^2}\sum_{m=0}^{k-1}\sum_{n=0}^{k-1}\frac{\partial L}{\partial Y_{\lfloor\frac{i*s+m}{k}\rfloor,\lfloor\frac{j*s+n}{k}\rfloor}}
   $$
 
   各参数意义如下：
@@ -127,7 +127,7 @@ aclnnStatus aclnnAvgPool2dBackward(
     <tr>
       <td>stride</td>
       <td>输入</td>
-      <td>池化操作的步长，公式中的strides。</td>
+      <td>池化操作的步长，公式中的s。</td>
       <td>长度为0（stride=kernelSize）或1（sH=sW）或2（sH, sW），数值大于0。</td>
       <td>INT64</td>
       <td>-</td>
@@ -137,7 +137,7 @@ aclnnStatus aclnnAvgPool2dBackward(
     <tr>
       <td>padding</td>
       <td>输入</td>
-      <td>在输入的H、W方向上padding补0的层数，公式中的paddings。</td>
+      <td>在输入的H、W方向上padding补0的层数。</td>
       <td>长度为1（padH=padW）或2（padH, padW），数值在[0, kernelSize/2]的范围内。</td>
       <td>INT64</td>
       <td>-</td>
@@ -452,9 +452,9 @@ int main() {
   aclTensor* self = nullptr;
   aclTensor* gradInput = nullptr;
 
-  std::vector<float> gradOutputHostData(GetShapeSize(gradOutputShape) * 2, 1);
-  std::vector<float> selfHostData(GetShapeSize(selfShape) * 2, 1);
-  std::vector<float> gradInputHostData(GetShapeSize(gradInputShape) * 2, 1);
+  std::vector<float> gradOutputHostData(GetShapeSize(gradOutputShape), 1);
+  std::vector<float> selfHostData(GetShapeSize(selfShape), 1);
+  std::vector<float> gradInputHostData(GetShapeSize(gradInputShape), 1);
 
   // 创建gradOutput aclTensor
   ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput, aclFormat::ACL_FORMAT_NCHW);
