@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <vector>
+#include <string>
 #include <array>
 #include "gtest/gtest.h"
 
@@ -17,7 +18,7 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
-#include "level0/sort_with_index.h"
+#include "tests/ut/op_api/stub/opdev/aicore_launcher_stub.h"
 
 using namespace std;
 
@@ -449,58 +450,38 @@ TEST_F(l2_topk_test, DAV_3510_9589_l2_topk_k_more_than_2k)
 }
 
 namespace {
-thread_local int sortWithIndexNullOutputs = 0;
-thread_local int sortWithIndexCalls = 0;
-thread_local bool sortWithIndexSupported = true;
-} // namespace
+thread_local aclnnStatus g_fusedStatus = ACLNN_SUCCESS;
+thread_local vector<string> g_sortLaunchers;
 
-namespace l0op {
-bool IsSortWithIndexA2A3Supported() { return sortWithIndexSupported; }
-
-// LLT 只控制跨仓接口的返回张量，覆盖融合可用和独立升级时输出为空的情况。
-const std::tuple<aclTensor*, aclTensor*> SortWithIndex(const aclTensor* self, const aclTensor* index, int64_t axis,
-                                                       bool /*descending*/, bool stable, aclOpExecutor* executor)
+aclnnStatus RecordRadixSortLauncher(const char* name)
 {
-    ++sortWithIndexCalls;
-    EXPECT_EQ(axis, -1);
-    EXPECT_TRUE(stable);
-    EXPECT_EQ(index->GetDataType(), op::DataType::DT_INT32);
-    auto values = (sortWithIndexNullOutputs & 1) != 0 ?
-                      nullptr :
-                      executor->AllocTensor(self->GetViewShape(), self->GetDataType(), self->GetViewFormat());
-    auto indices = (sortWithIndexNullOutputs & 2) != 0 ?
-                       nullptr :
-                       executor->AllocTensor(index->GetViewShape(), index->GetDataType(), index->GetViewFormat());
-    return std::make_tuple(values, indices);
+    const string opName(name);
+    if (opName == "RadixTopK" || opName == "SortWithIndex" || opName == "Sort" || opName == "GatherElementsV2") {
+        g_sortLaunchers.emplace_back(opName);
+    }
+    return opName == "SortWithIndex" ? g_fusedStatus : ACLNN_SUCCESS;
 }
-} // namespace l0op
+} // namespace
 
 class l2_topk_radix_sort_with_index_test
     : public l2_topk_test,
-      public testing::WithParamInterface<tuple<op::SocVersion, aclDataType, bool, bool, int>> {
+      public testing::WithParamInterface<tuple<op::SocVersion, aclDataType, bool, bool, aclnnStatus>> {
 protected:
     void SetUp() override
     {
-        sortWithIndexNullOutputs = 0;
-        sortWithIndexCalls = 0;
-        sortWithIndexSupported = true;
+        g_fusedStatus = std::get<4>(GetParam());
+        g_sortLaunchers.clear();
+        op_api_ut::SetAiCoreLauncherHook(RecordRadixSortLauncher);
     }
 
-    void TearDown() override
-    {
-        sortWithIndexNullOutputs = 0;
-        sortWithIndexCalls = 0;
-        sortWithIndexSupported = true;
-    }
+    void TearDown() override { op_api_ut::SetAiCoreLauncherHook(nullptr); }
 };
 
 // 覆盖 A2/A3、FP16/BF16、末轴/非末轴以及最大/最小值的融合排序接入。
 TEST_P(l2_topk_radix_sort_with_index_test, get_workspace_size)
 {
-    const auto [soc, dtype, nonLastDim, largest, nullOutputs] = GetParam();
+    const auto [soc, dtype, nonLastDim, largest, fusedStatus] = GetParam();
     op::SocVersionManager versionManager(soc);
-    sortWithIndexNullOutputs = nullOutputs;
-    sortWithIndexSupported = nullOutputs >= 0;
     constexpr int64_t sortLength = 12000000;
     constexpr int64_t k = 4096;
     constexpr int64_t rows = 2;
@@ -512,13 +493,20 @@ TEST_P(l2_topk_radix_sort_with_index_test, get_workspace_size)
     auto indDesc = TensorDesc(outputShape, ACL_INT64, ACL_FORMAT_ND);
     auto ut = OP_API_UT(aclnnTopk, INPUT(selfDesc, k, nonLastDim ? 0 : -1, largest, true), OUTPUT(valDesc, indDesc));
 
-    // 仅构建 Host 执行计划，不分配大输入数据，也不启动 NPU kernel。
     uint64_t workspaceSize = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
-    EXPECT_EQ(sortWithIndexCalls, sortWithIndexSupported ? 1 : 0);
+    if (fusedStatus == ACLNN_ERR_INNER) {
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+        const vector<string> expected{"RadixTopK", "SortWithIndex", "RadixTopK", "Sort", "GatherElementsV2"};
+        EXPECT_EQ(g_sortLaunchers, expected);
+    } else {
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), fusedStatus);
+        const vector<string> expected{"RadixTopK", "SortWithIndex"};
+        EXPECT_EQ(g_sortLaunchers, expected);
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(radix_sort_with_index, l2_topk_radix_sort_with_index_test,
                          testing::Combine(testing::Values(op::SocVersion::ASCEND910B, op::SocVersion::ASCEND910_93),
                                           testing::Values(ACL_FLOAT16, ACL_BF16), testing::Bool(), testing::Bool(),
-                                          testing::Values(-1, 0, 1, 2, 3)));
+                                          testing::Values(ACLNN_SUCCESS, ACLNN_ERR_INNER,
+                                                          ACLNN_ERR_INNER_OPP_KERNEL_PKG_NOT_FOUND)));

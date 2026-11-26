@@ -11,7 +11,7 @@
 #include "aclnn_topk.h"
 #include "level0/topk.h"
 #include "level0/sort.h"
-#include "level0/sort_with_index.h"
+#include "opdev/make_op_executor.h"
 #include "level0/arange.h"
 #include "level0/concat.h"
 #include "level0/tensor_move.h"
@@ -46,6 +46,11 @@
 #include <cmath>
 
 using namespace op;
+
+namespace {
+OP_TYPE_REGISTER(SortWithIndex);
+} // namespace
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -702,33 +707,44 @@ static std::tuple<const aclTensor*, const aclTensor*> TopkWithPolicyCheck(const 
     return l0op::Topk(self, k, dim, largest, sorted, indicesDType, executor);
 }
 
-static std::tuple<const aclTensor*, const aclTensor*> SortRadixTopKOutput(const aclTensor* values,
-                                                                          const aclTensor* indices, int64_t dim,
-                                                                          bool largest, op::DataType indicesDType,
-                                                                          aclOpExecutor* executor)
+static aclnnStatus SortWithIndex(const aclTensor*& values, const aclTensor* indices, const aclTensor*& sortedIndices,
+                                 bool largest, aclOpExecutor* executor)
 {
-    // 旧版 math 可能只提供 A5 接口，需同时确认 A2/A3 实现可用。
-    const auto sortWithIndex = &l0op::SortWithIndex;
-    const auto isSupported = &l0op::IsSortWithIndexA2A3Supported;
-    if (sortWithIndex != nullptr && isSupported != nullptr && isSupported()) {
-        auto fused = sortWithIndex(values, indices, -1, largest, true, executor);
-        if (std::get<0>(fused) != nullptr && std::get<1>(fused) != nullptr) {
-            return fused;
-        }
-    }
+    auto sortedValues = executor->AllocTensor(values->GetViewShape(), values->GetDataType(), values->GetViewFormat());
+    auto payload = executor->AllocTensor(indices->GetViewShape(), indices->GetDataType(), indices->GetViewFormat());
+    CHECK_RET(sortedValues != nullptr && payload != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    OP_LOGD("SortWithIndex unavailable or failed, fallback to Sort and GatherElementsV2.");
-    auto sortOut = l0op::Sort(values, -1, largest, true, indicesDType, executor);
-    if (std::get<0>(sortOut) == nullptr || std::get<1>(sortOut) == nullptr) {
-        return std::make_tuple(nullptr, nullptr);
-    }
-    auto sortedIndices = l0op::GatherElementsV2(indices, std::get<1>(sortOut), dim, executor);
-    return std::make_tuple(std::get<0>(sortOut), sortedIndices);
+    constexpr int64_t axis = -1;
+    constexpr bool stable = true;
+    L0_DFX(SortWithIndex, values, indices, axis, largest, stable, sortedValues, payload);
+    auto status = ADD_TO_LAUNCHER_LIST_AICORE(SortWithIndex, OP_INPUT(values, indices),
+                                              OP_OUTPUT(sortedValues, payload), OP_ATTR(axis, largest, stable));
+    CHECK_RET(status == ACLNN_SUCCESS, status);
+    values = sortedValues;
+    sortedIndices = payload;
+    return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, int64_t dim, bool largest, bool sorted,
-                                            int64_t sortPolicy, aclTensor* valuesOut, aclTensor* indicesOut,
-                                            uint64_t* workspaceSize, aclOpExecutor** executor)
+static aclnnStatus SortRadixTopKOutput(const aclTensor*& values, const aclTensor* indices,
+                                       const aclTensor*& sortedIndices, int64_t dim, bool largest,
+                                       op::DataType indicesDType, aclOpExecutor* executor, aclnnStatus* fusedStatus)
+{
+    if (fusedStatus != nullptr) {
+        *fusedStatus = SortWithIndex(values, indices, sortedIndices, largest, executor);
+        return *fusedStatus;
+    }
+
+    auto sortOut = l0op::Sort(values, -1, largest, true, indicesDType, executor);
+    CHECK_RET(std::get<0>(sortOut) != nullptr && std::get<1>(sortOut) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    values = std::get<0>(sortOut);
+    sortedIndices = l0op::GatherElementsV2(indices, std::get<1>(sortOut), dim, executor);
+    CHECK_RET(sortedIndices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus BuildTopkPlan(const aclTensor* self, int64_t k, int64_t dim, bool largest, bool sorted,
+                                 int64_t sortPolicy, aclTensor* valuesOut, aclTensor* indicesOut,
+                                 uint64_t* workspaceSize, aclOpExecutor** executor, aclnnStatus* fusedStatus)
 {
     OP_LOGD("topk get workspace sortPolicy=[%ld].", sortPolicy);
     if (sortPolicy != TOP_K_DEFAULT_SORT_POLICY && sortPolicy != TOP_K_BITONIC_SORT_POLICY) {
@@ -849,10 +865,9 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                 OP_LOGD("radix topk int64 indices passthrough, positiveDim not equal lastDim.");
                 indicesTopkOut = indicesCast;
             } else {
-                auto sortOut = SortRadixTopKOutput(valuesTopkOut, indicesCast, lastDim, largest, indicesDType,
-                                                   uniqueExecutor.get());
-                valuesTopkOut = std::get<0>(sortOut);
-                indicesTopkOut = std::get<1>(sortOut);
+                ret = SortRadixTopKOutput(valuesTopkOut, indicesCast, indicesTopkOut, lastDim, largest, indicesDType,
+                                          uniqueExecutor.get(), fusedStatus);
+                CHECK_RET(ret == ACLNN_SUCCESS, ret);
             }
             topkOut = std::tie(valuesTopkOut, indicesTopkOut);
         } else {
@@ -907,10 +922,9 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
                     // IsRadixTopKSupported 已拦截sorted为true的情况
                     indicesTopkOut = indicesCast;
                 } else {
-                    auto sortOut = SortRadixTopKOutput(valuesTopkOut, indicesCast, positiveDim, largest, indicesDType,
-                                                       uniqueExecutor.get());
-                    valuesTopkOut = std::get<0>(sortOut);
-                    indicesTopkOut = std::get<1>(sortOut);
+                    ret = SortRadixTopKOutput(valuesTopkOut, indicesCast, indicesTopkOut, positiveDim, largest,
+                                              indicesDType, uniqueExecutor.get(), fusedStatus);
+                    CHECK_RET(ret == ACLNN_SUCCESS, ret);
                 }
                 topkOut = std::tie(valuesTopkOut, indicesTopkOut);
             } else {
@@ -953,6 +967,23 @@ aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, in
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnTopkGetWorkspaceSizeCommon(const aclTensor* self, int64_t k, int64_t dim, bool largest, bool sorted,
+                                            int64_t sortPolicy, aclTensor* valuesOut, aclTensor* indicesOut,
+                                            uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    aclnnStatus fusedStatus = ACLNN_SUCCESS;
+    auto ret = BuildTopkPlan(self, k, dim, largest, sorted, sortPolicy, valuesOut, indicesOut, workspaceSize, executor,
+                             &fusedStatus);
+    if (fusedStatus != ACLNN_ERR_INNER) {
+        return ret;
+    }
+    // Some older packages fail while building the launcher. Discard that plan and
+    // retry before publishing the executor. Device launch failures are reported separately.
+    OP_LOGW("SortWithIndex launcher returned %d. Rebuilding TopK with Sort and GatherElementsV2.", fusedStatus);
+    return BuildTopkPlan(self, k, dim, largest, sorted, sortPolicy, valuesOut, indicesOut, workspaceSize, executor,
+                         nullptr);
 }
 
 aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor* self, int64_t k, int64_t dim, bool largest, bool sorted,
