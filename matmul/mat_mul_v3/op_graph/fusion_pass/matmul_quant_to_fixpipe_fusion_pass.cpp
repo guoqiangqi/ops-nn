@@ -388,10 +388,19 @@ bool ReadTransposeAttributes(FusionMatch& match)
 // ===================== 1952 X2 per-group recognition (shared with pass2) =====================
 
 // Pergroup deq_scale: FP32 tensor of rank >= 2 whose trailing dims are [ceilDiv(K, G), N]
-// (the operator checker validates the full contract). The graph-side recognition only
-// needs the rank/dtype signal plus a K-consistent group size. amct produces FP32 deq_scale
-// for A8W8/A8W4 per-group quantization; a UINT64 multi-dim scale is not fused (the qbmmv3
+// (the operator checker validates the full contract, including partial tail groups: it
+// compares the scale's group count against ceilDiv(K, G), and the kernel's L1 spans cover
+// the actual K tail). The graph-side recognition only needs the rank/dtype signal plus a
+// group size consistent with the scale shape. amct produces FP32 deq_scale for
+// A8W8/A8W4 per-group quantization; a UINT64 multi-dim scale is not fused (the qbmmv3
 // UINT64 per-group route stays a single-operator capability that amct no longer emits).
+//
+// Group size resolution, attr first: the amct-annotated group_size (relayed onto the
+// MatMul by the onnx plugins, encoded groupSizeK | groupSizeN<<16 | groupSizeM<<32) is
+// the authoritative G. It also covers the tail-group case - K not a multiple of G, where
+// the scale still has ceilDiv(K, G) rows and the bare shape derivation below cannot
+// recover G (K / groupCnt is only correct when every group is full). Without the attr,
+// the derivation requires K % groupCnt == 0 and yields G = K / groupCnt.
 bool ReadPergroupScale(const FusionMatch& match, TensorDesc& scaleDesc, int64_t& groupSize)
 {
     if (match.dequantOrRequant.GetInputDesc(SCALE_INPUT, scaleDesc) != GRAPH_SUCCESS) {
@@ -420,9 +429,38 @@ bool ReadPergroupScale(const FusionMatch& match, TensorDesc& scaleDesc, int64_t&
     }
     const int64_t k = match.transposeA ? x1Dims[x1Dims.size() - 2] : x1Dims.back();
     const int64_t groupCnt = shape[shape.size() - 2];
-    if (k <= 0 || groupCnt <= 0 || k % groupCnt != 0) {
+    if (k <= 0 || groupCnt <= 0) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_PERGROUP] node[%s] K=%ld or groupCnt=%ld non-positive.",
+                  GetNodeName(match.matmul).c_str(), k, groupCnt);
+        return false;
+    }
+    // amct annotation first: the encoded attr's K segment is the authoritative group size.
+    int64_t attrRaw = 0;
+    if (match.matmul.GetAttr("group_size", attrRaw) == GRAPH_SUCCESS && attrRaw > 0) {
+        const int64_t attrG = attrRaw & 0xFFFF; // same 16-bit K segment the operator decodes
+        const int64_t attrGroupCnt = attrG > 0 ? (k + attrG - 1) / attrG : 0;
+        if (attrG > 0 && attrGroupCnt == groupCnt) {
+            groupSize = attrG;
+            OPS_LOG_I(PASS_NAME,
+                      "[MTQ_PERGROUP] node[%s] pergroup recognized via group_size attr: G=%ld, groupCnt=%ld, "
+                      "K=%ld (tail group %s, ceilDiv consistency).",
+                      GetNodeName(match.matmul).c_str(), attrG, groupCnt, k,
+                      k % attrG != 0 ? "present" : "absent");
+            return true;
+        }
         OPS_LOG_I(PASS_NAME,
-                  "[MTQ_PERGROUP] node[%s] K=%ld not divisible by groupCnt=%ld (scale dims n-2).",
+                  "[MTQ_PERGROUP] node[%s] group_size attr (raw=%ld, K-segment=%ld) inconsistent with deq_scale "
+                  "shape: ceilDiv(K=%ld, G)=%ld != scale groupCnt=%ld.",
+                  GetNodeName(match.matmul).c_str(), attrRaw, attrG, k, attrGroupCnt, groupCnt);
+        return false;
+    }
+    // No annotation: the shape derivation only works when every group is full. A tail
+    // group (K % groupCnt != 0) leaves G underdetermined - it needs the group_size attr.
+    if (k % groupCnt != 0) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_PERGROUP] node[%s] K=%ld not divisible by groupCnt=%ld (scale dims n-2) and no group_size "
+                  "attr on the matmul: a partial tail group cannot be resolved from the shape alone - the amct "
+                  "group_size annotation is required (onnx plugin relay).",
                   GetNodeName(match.matmul).c_str(), k, groupCnt);
         return false;
     }
@@ -928,19 +966,24 @@ Status SetFusedMatmulAttributes(const FusionMatch& match, GNode& target)
     int64_t outputType = static_cast<int64_t>(match.outputDesc.GetDataType());
     // Pergroup group_size relay: the amct-annotated MatMul/BatchMatMulV2 node carries the
     // authoritative INT64 group_size (set by the onnx plugins, the same private-attr relay
-    // fixed_shift_value uses). Prefer it when present and positive; fall back to the shape
-    // derivation (G = K / scaleShape[-2], D8) which stays the pergroup recognition gate.
-    // Non-pergroup keeps group_size 0 (per-tensor / per-channel semantics).
+    // fixed_shift_value uses; encoded groupSizeK | groupSizeN<<16 | groupSizeM<<32).
+    // ReadPergroupScale already resolved the K segment consistently with the scale shape
+    // (attr first, shape derivation as the no-attr fallback), so the attr simply passes
+    // through when present. Non-pergroup keeps group_size 0 regardless of any stray attr -
+    // a group_size on a per-channel fusion would push the operator's X2 gate onto an
+    // incompatible scale.
     int64_t groupSize = match.isPergroup ? match.pergroupSize : 0;
-    int64_t groupSizeFromAttr = 0;
-    if (match.matmul.GetAttr("group_size", groupSizeFromAttr) == GRAPH_SUCCESS && groupSizeFromAttr > 0) {
-        if (match.isPergroup && groupSizeFromAttr != match.pergroupSize) {
-            OPS_LOG_W(PASS_NAME,
-                      "[MTQ_PERGROUP] node[%s] group_size attr %ld differs from scale-shape derivation %ld; "
-                      "the attr wins.",
-                      GetNodeName(match.matmul).c_str(), groupSizeFromAttr, match.pergroupSize);
+    if (match.isPergroup) {
+        int64_t groupSizeFromAttr = 0;
+        if (match.matmul.GetAttr("group_size", groupSizeFromAttr) == GRAPH_SUCCESS && groupSizeFromAttr > 0) {
+            if ((groupSizeFromAttr & 0xFFFF) != match.pergroupSize) {
+                OPS_LOG_W(PASS_NAME,
+                          "[MTQ_PERGROUP] node[%s] group_size attr K-segment %ld differs from the recognized "
+                          "group size %ld; the attr wins.",
+                          GetNodeName(match.matmul).c_str(), groupSizeFromAttr & 0xFFFF, match.pergroupSize);
+            }
+            groupSize = groupSizeFromAttr;
         }
-        groupSize = groupSizeFromAttr;
     }
     // GNode::SetAttr takes mutable references in older public SDK headers.
     bool transposeA = match.transposeA;
