@@ -73,7 +73,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- Data format: x and y support contiguous formats equivalent to ND; private formats such as FRACTAL_NZ are not supported. An aclnn call with a private format returns 161002 (ACLNN_ERR_PARAM_INVALID); the registered format declaration in graph mode remains ND.
 
 ## Invocation Description
 
