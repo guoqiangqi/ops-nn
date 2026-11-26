@@ -51,6 +51,17 @@
 > source /usr/local/Ascend/cann/set_env.sh
 > ```
 
+> **CANN安装路径不同时**：云端或非默认安装环境的路径可能不是`/usr/local/Ascend/cann`。可先检查环境变量：
+>
+> ```bash
+> printenv ASCEND_HOME_PATH
+> printenv ASCEND_TOOLKIT_HOME
+> ```
+>
+> 若变量未设置，可检查`/usr/local/Ascend`或`$HOME/Ascend`下的实际安装目录，并确认其中包含`include`、`lib64`或`compiler`等目录。使用包含`CMakePresets.json`的独立算子工程时，将该文件`configurePresets[].cacheVariables.ASCEND_CANN_PACKAGE_PATH`的值改为实际CANN安装目录（例如`/home/developer/Ascend/cann-9.0.0`），重新执行configure；同时确认该目录对应的CANN版本与工程及编译工具链配套。不要直接照抄其他机器上的绝对路径。
+>
+> 路径不匹配时，configure或编译阶段常见表现包括找不到CANN头文件、库文件或编译工具。可检查`CMakeCache.txt`中的`ASCEND_CANN_PACKAGE_PATH`是否指向实际安装目录，并确认该目录下对应文件存在；修正后重新configure再编译。若使用本仓库的`build.sh`流程，则先按上文设置`ASCEND_HOME_PATH`环境，再执行构建。
+
 以AddExample算子为例，编译命令如下：
 
 ```bash
