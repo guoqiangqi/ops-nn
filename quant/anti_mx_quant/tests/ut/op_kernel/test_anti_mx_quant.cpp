@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
+#include <type_traits>
 #include <vector>
 #include <gtest/gtest.h>
 
@@ -31,7 +32,8 @@ namespace {
 constexpr size_t kUbSize = 253952;
 constexpr uint32_t kDstTypeFp32 = 0;
 constexpr uint32_t kTotalCoreNum = 64;
-constexpr uint32_t kTilingKeyTailAxis = 0; // TPL_AXIS_TAIL
+constexpr uint32_t kTilingKeyTailAxis = 0; // TPL_AXIS_TAIL + TPL_SCALE_E8M0
+constexpr uint32_t kTilingKeyTailAxisNvfp4 = 2; // TPL_AXIS_TAIL + (TPL_SCALE_E4M3 << 1)
 constexpr int64_t kBlockSize = 32;         // mx group 大小：每 32 个元素共享 1 字节 E8M0 scale
 constexpr int64_t kSplitM = 1;             // 宿侧 tiling：行方向块大小
 constexpr int64_t kSplitN = 512;           // 宿侧 tiling：列方向块大小
@@ -60,6 +62,20 @@ static inline float Fp8E4m3fnToFloat(uint8_t v)
 
 // FP8_E8M0 解码：value = 2^(code - 127)。测试取值范围保证 E8M0 -> BF16 -> FP32 链路精确可表示
 static inline float E8m0ScaleToFloat(uint8_t v) { return std::ldexp(1.0f, static_cast<int>(v) - 127); }
+
+// 测试专用入口：UT 的 CMake 只固化一组 DTYPE_X/DTYPE_Y，这里按需直接实例化
+// (T, U, scaleMode)，同一用例集即可覆盖 FP8/FP4 与 E8M0/E4M3 组合。
+template <typename T, typename U, uint64_t scaleMode>
+__global__ __aicore__ void AntiMxQuantTestKernel(GM_ADDR x, GM_ADDR mxScale, GM_ADDR y, GM_ADDR workspace,
+                                                 GM_ADDR tiling)
+{
+    (void)workspace;
+    REGISTER_TILING_DEFAULT(AntiMxQuantTilingData);
+    GET_TILING_DATA_WITH_STRUCT(AntiMxQuantTilingData, tilingData, tiling);
+    AntiMxQuantTailAxis<T, U, scaleMode> op;
+    op.Init(x, mxScale, y, &tilingData);
+    op.Process();
+}
 } // namespace
 
 class anti_mx_quant_test : public testing::Test {
@@ -134,7 +150,7 @@ static void RunAntiMxQuantCase(int64_t rowNum, int64_t colNum, int64_t rowTileNu
     tilingData->maxUbBlockNum = (static_cast<int64_t>(kUbSize) / kBytesPerUbBlock) * kBlocksPer512;
 
     ICPU_SET_TILING_KEY(kTilingKeyTailAxis);
-    ICPU_RUN_KF(::anti_mx_quant<kTilingKeyTailAxis>, static_cast<uint32_t>(usedCoreNum), xGM, mxScaleGM, yGM, workspace,
+    ICPU_RUN_KF((AntiMxQuantTestKernel<fp8_e4m3fn_t, float, 0>), static_cast<uint32_t>(usedCoreNum), xGM, mxScaleGM, yGM, workspace,
                 (uint8_t*)(tilingData));
 
     // 逐元素校验：y[r][c] = fp32(e4m3fn(x[r][c])) * 2^(E8M0(mxScale[r][c/32]) - 127)，位级一致
@@ -179,3 +195,129 @@ TEST_F(anti_mx_quant_test, fp8_e4m3_to_fp32_col_tail_multicore) { RunAntiMxQuant
 // 行切分多核场景：shape [4, 512] 双核，rowTileNum=2 -> 每核 2 行（2 + 2）；
 // colTailLen=512（整块）保证列循环非退化
 TEST_F(anti_mx_quant_test, fp8_e4m3_to_fp32_row_split_multicore) { RunAntiMxQuantCase(4, 512, 2, 1); }
+
+// NVFP4（E2M1 x + E4M3FN mxscale，block16）逐比特校验。
+// 输出为 FP32 或 BF16：E2M1（<=2 位有效位）× E4M3FN（<=4 位有效位）的乘积在 BF16 中精确，
+// 因此 BF16 输出路径也要求位级一致。
+template <typename OutT>
+static void RunAntiMxQuantNvfp4Case(int64_t rowNum, int64_t colNum, int64_t rowTileNum, int64_t colTileNum)
+{
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    constexpr int64_t kNvBlockSize = 16;
+    constexpr int64_t kNvBlocksPer512 = 32;
+    constexpr bool kOutBf16 = std::is_same<OutT, bfloat16_t>::value;
+    const int64_t scaleColNum = CeilDivInt(CeilDivInt(colNum, kNvBlockSize), 2) * 2;
+    size_t shape_x = rowNum * colNum / 2;
+    size_t shape_mxScale = rowNum * scaleColNum * sizeof(uint8_t);
+    size_t shape_y = rowNum * colNum * sizeof(OutT);
+
+    size_t sysWorkspaceSize = 16 * 1024 * 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
+    size_t tilingSize = sizeof(AntiMxQuantTilingData);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+    uint8_t* xGM = (uint8_t*)AscendC::GmAlloc(shape_x);
+    uint8_t* mxScaleGM = (uint8_t*)AscendC::GmAlloc(shape_mxScale);
+    uint8_t* yGM = (uint8_t*)AscendC::GmAlloc(shape_y);
+    memset(xGM, 0, shape_x);
+    memset(mxScaleGM, 0, shape_mxScale);
+    memset(yGM, 0, shape_y);
+
+    const int64_t elemNum = rowNum * colNum;
+    for (int64_t i = 0; i < elemNum; i += 2) {
+        uint8_t lo = static_cast<uint8_t>((i * 5 + 1) & 0x0F) & 0x0F;
+        uint8_t hi = static_cast<uint8_t>((i * 7 + 3) & 0x0F) & 0x0F;
+        xGM[i / 2] = static_cast<uint8_t>(lo | (hi << 4));
+    }
+    // 覆盖 E4M3FN 的正常数/次正规数/零；偶对齐 pad 位置填 0
+    for (int64_t r = 0; r < rowNum; r++) {
+        for (int64_t g = 0; g < scaleColNum; g++) {
+            // 1..126: 排除 0（零 scale 的 ±0 符号无契约）与 127（NaN）
+            uint8_t code = static_cast<uint8_t>((r * 13 + g * 17) % 126 + 1);
+            mxScaleGM[r * scaleColNum + g] = code;
+        }
+    }
+
+    const int64_t rowBlockLoopNum = CeilDivInt(rowNum, kSplitM);
+    const int64_t colBlockLoopNum = CeilDivInt(colNum, kSplitN);
+    const int64_t usedCoreNum = rowTileNum * colTileNum;
+    const int64_t rowNormalBlockNum = CeilDivInt(rowBlockLoopNum, rowTileNum);
+    const int64_t colNormalBlockNum = CeilDivInt(colBlockLoopNum, colTileNum);
+    const int64_t rowTailLen = rowNum - rowNormalBlockNum * (rowTileNum - 1);
+    const int64_t colTailLen = colNum - colNormalBlockNum * kSplitN * (colTileNum - 1);
+    ASSERT_GT(rowNormalBlockNum, 0);
+    ASSERT_GT(colNormalBlockNum, 0);
+    ASSERT_GT(rowTailLen, 0);
+    ASSERT_GT(colTailLen, 0);
+
+    AntiMxQuantTilingData* tilingData = reinterpret_cast<AntiMxQuantTilingData*>(tiling);
+    tilingData->ubSize = kUbSize;
+    tilingData->dstType = kOutBf16 ? 27 : 0;
+    tilingData->totalCoreNum = kTotalCoreNum;
+    tilingData->usedCoreNum = usedCoreNum;
+    tilingData->rowTileNum = rowTileNum;
+    tilingData->colTileNum = colTileNum;
+    tilingData->rowNum = rowNum;
+    tilingData->colNum = colNum;
+    tilingData->colNormalBlockNum = colNormalBlockNum;
+    tilingData->colTailLen = colTailLen;
+    tilingData->rowNormalBlockNum = rowNormalBlockNum;
+    tilingData->rowTailLen = rowTailLen;
+    // 512 blocks per UB round keeps the CPU-sim UB pool within its limit while
+    // still exercising multi-iteration column loops.
+    constexpr int64_t kNvTestMaxUbBlocks = 512;
+    tilingData->maxUbBlockNum = kNvTestMaxUbBlocks;
+
+    ICPU_SET_TILING_KEY(kTilingKeyTailAxisNvfp4);
+    ICPU_RUN_KF((AntiMxQuantTestKernel<fp4x2_e2m1_t, OutT, 1>), static_cast<uint32_t>(usedCoreNum), xGM, mxScaleGM, yGM, workspace,
+                (uint8_t*)(tilingData));
+
+    {
+        for (size_t i = 0; i < static_cast<size_t>(elemNum); i++) {
+            int64_t r = static_cast<int64_t>(i) / colNum;
+            int64_t c = static_cast<int64_t>(i) % colNum;
+            uint8_t packed = xGM[i / 2];
+            uint8_t code = (i % 2 == 0) ? static_cast<uint8_t>(packed & 0x0F) :
+                                          static_cast<uint8_t>((packed >> 4) & 0x0F);
+            int64_t mag = code & 0x07;
+            static constexpr float kE2M1Values[8] = {0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f};
+            float fp4 = kE2M1Values[mag];
+            if ((code & 0x08) != 0) {
+                fp4 = -fp4;
+            }
+            float expected = fp4 * Fp8E4m3fnToFloat(mxScaleGM[r * scaleColNum + c / kNvBlockSize]);
+            if (kOutBf16) {
+                uint32_t fbits = 0;
+                (void)memcpy(&fbits, &expected, sizeof(fbits));
+                uint16_t expectedBits = static_cast<uint16_t>(fbits >> 16);
+                uint16_t actualBits = reinterpret_cast<const uint16_t*>(yGM)[i];
+                if (actualBits != expectedBits) {
+                    printf("nvfp4 bf16 mismatch at [%ld, %ld]: fp4=%f scale=0x%02X expected=0x%04X got=0x%04X\n",
+                           static_cast<long>(r), static_cast<long>(c), fp4,
+                           static_cast<unsigned int>(mxScaleGM[r * scaleColNum + c / kNvBlockSize]),
+                           static_cast<unsigned int>(expectedBits), static_cast<unsigned int>(actualBits));
+                    ASSERT_EQ(actualBits, expectedBits);
+                    break;
+                }
+            } else {
+                float actual = reinterpret_cast<const float*>(yGM)[i];
+                if (memcmp(&actual, &expected, sizeof(float)) != 0) {
+                    printf("nvfp4 fp32 mismatch at [%ld, %ld]: fp4=%f scale=0x%02X expected=%f got=%f\n",
+                           static_cast<long>(r), static_cast<long>(c), fp4,
+                           static_cast<unsigned int>(mxScaleGM[r * scaleColNum + c / kNvBlockSize]), expected, actual);
+                    ASSERT_EQ(actual, expected);
+                    break;
+                }
+            }
+        }
+    }
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+    AscendC::GmFree((void*)xGM);
+    AscendC::GmFree((void*)mxScaleGM);
+    AscendC::GmFree((void*)yGM);
+}
+
+TEST_F(anti_mx_quant_test, nvfp4_e2m1_e4m3scale_to_fp32_basic) { RunAntiMxQuantNvfp4Case<float>(2, 512, 1, 1); }
+TEST_F(anti_mx_quant_test, nvfp4_e2m1_e4m3scale_to_bf16_basic) { RunAntiMxQuantNvfp4Case<bfloat16_t>(2, 512, 1, 1); }
+TEST_F(anti_mx_quant_test, nvfp4_e2m1_e4m3scale_to_fp32_col_tail) { RunAntiMxQuantNvfp4Case<float>(3, 600, 1, 2); }
+TEST_F(anti_mx_quant_test, nvfp4_e2m1_e4m3scale_to_fp32_row_split) { RunAntiMxQuantNvfp4Case<float>(4, 512, 2, 1); }

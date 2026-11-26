@@ -28,7 +28,7 @@
 
 ### 1.2 功能定位
 
-AntiMxQuant 是 DynamicMxQuant 的**逆运算**：将量化得到的低精度 Tensor（FLOAT4_E2M1 / FLOAT4_E1M2 / FLOAT8_E4M3FN / FLOAT8_E5M2，由 `aclnnDynamicMxQuant(V2)` 产出）连同块尺度 mxscale（FLOAT8_E8M0）一起，反量化为高精度输出 `y`（FLOAT16 / BFLOAT16 / FLOAT32）。
+AntiMxQuant 是 DynamicMxQuant 的**逆运算**：将量化得到的低精度 Tensor（FLOAT4_E2M1 / FLOAT4_E1M2 / FLOAT8_E4M3FN / FLOAT8_E5M2，由 `aclnnDynamicMxQuant(V2/V3)` 产出）连同块尺度 mxscale 一起，反量化为高精度输出 `y`（FLOAT16 / BFLOAT16 / FLOAT32）。mxscale 支持 FLOAT8_E8M0（OCP MX，block32）与 FLOAT8_E4M3FN（NVFP4，block16，仅与 FLOAT4_E2M1 组合）。
 
 反量化公式（`README.md:20-24`）：
 
@@ -49,7 +49,7 @@ AntiMxQuant 当前**只覆盖 DynamicMxQuant 产物空间的一个子集**——
 | 尾轴 + blocksize=32，E8M0 scale | **支持（唯一路径）** | - |
 | 非尾轴量化产物 | 不支持 | tiling 强校验 `axis == dimNum-1`，报错"only the tail axis is supported"（`anti_mx_quant_tiling_arch35.cpp:180-184`） |
 | blocksize ≠ 32 的产物 | 不支持 | mxscale 形状按 /32 推导全量比对，形状不符报 161002（`:206-218`） |
-| NVFP4 产物（E4M3FN scale，scale_alg=3） | 不支持 | mxscale dtype 仅接受 E8M0（`:62/:115-120`） |
+| NVFP4 产物（E4M3FN scale，scale_alg=3） | 支持（E2M1 + E4M3FN scale，block16） | E4M3FN scale 与其它 x dtype 组合报错 |
 | 输入非连续 | FP8 支持（aclnn 自动转连续）；FP4 不支持（打包半字节流无法安全重排，`op_api/aclnn_anti_mx_quant.cpp:193-198`） | 161002 |
 
 接口文档参数表将 axis 写作 [-D, D-1]，但实现仅接受尾轴；文档只在"使用说明"中以"需要和 DynamicMxQuant 的输出保持一致"隐含表达，接入方需显式保证。
@@ -75,7 +75,7 @@ aclnnStatus aclnnAntiMxQuant(void *workspace, uint64_t workspaceSize,
 | 参数 | 方向 | 数据类型 | 约束 |
 | ---- | ---- | -------- | ---- |
 | x | 输入 | E2M1 / E1M2 / E4M3FN / E5M2 | ND，rank 1-7；FP4 时尾轴必须偶数（两元素一字节）；FP4 必须连续、FP8 支持非连续；支持空 Tensor |
-| mxscale | 输入 | FLOAT8_E8M0 | ND，rank 2-8；仅当 x 为空时允许为空；shape 见 2.3 |
+| mxscale | 输入 | FLOAT8_E8M0 / FLOAT8_E4M3FN | ND，rank 2-8；仅当 x 为空时允许为空；E4M3FN 仅与 FLOAT4_E2M1 组合；shape 见 2.4 |
 | axis | 输入 | INT64 | [-D, D-1]，**当前实现仅尾轴** |
 | dstType | 输入 | INT64 | {0: FLOAT32, 1: FLOAT16, 27: BFLOAT16}，必须与 y 实际 dtype 一致 |
 | y | 输出 | FP16 / BF16 / FP32 | shape 与 x 完全一致 |
@@ -96,7 +96,8 @@ aclnnStatus aclnnAntiMxQuant(void *workspace, uint64_t workspaceSize,
 `axis_change = axis if axis >= 0 else axis + rank(x)`，host 全量比对（`anti_mx_quant_tiling_arch35.cpp:206-218`）：
 
 ```
-mxscale.shape[axis_change] = (ceil(x.shape[axis] / 32) + 1) / 2   # 块数向上取半
+blocksize = 32 (E8M0) / 16 (E4M3FN)
+mxscale.shape[axis_change] = (ceil(x.shape[axis] / blocksize) + 1) / 2   # 块数向上取半
 mxscale.shape[-1]          = 2
 rank(mxscale) = rank(x) + 1，其余维度与 x 一致
 ```
@@ -107,7 +108,7 @@ rank(mxscale) = rank(x) + 1，其余维度与 x 一致
 
 ### 2.5 dtype 二进制组合
 
-`op_host/config/ascend950/anti_mx_quant_binary.json` 注册 **12 个 binary**：{E2M1, E1M2, E5M2, E4M3FN} × {FP16, BF16, FP32}，mxscale 一律 E8M0。dtype 组合经 `DTYPE_X/DTYPE_Y` 编译期固化（`anti_mx_quant.cpp:14-20` 注释）。
+`op_host/config/ascend950/anti_mx_quant_binary.json` 注册 **15 个 binary**：12 个 {E2M1, E1M2, E5M2, E4M3FN} × {FP16, BF16, FP32}（mxscale E8M0），加 3 个 NVFP4 组合（E2M1 x + E4M3FN mxscale，FP16/BF16/FP32 输出）。dtype 组合经 `DTYPE_X/DTYPE_Y` 编译期固化（`anti_mx_quant.cpp:14-20` 注释）。
 
 ### 2.6 错误码
 
@@ -382,6 +383,15 @@ FP8 输入（scale 存 FP32）与 FP4 输入（scale 存 BF16）两版本，核�
 6. **scale NaN 传播为隐式行为**：0xFF → NaN → 整块 NaN 依赖 Cast/Mul 的 NaN 语义，无显式分支，修改 Cast trait（SatMode/MaskMergeMode）时需回归该场景。
 
 ---
+
+## 8.1 E4M3 mxscale（NVFP4）扩展
+
+在原有 E8M0/block32 路径之外新增 `scaleMode=1` 分支（tilingKey 位域新增 1 bit）：
+
+- **Host**：`CheckDtype` 允许 mxscale=FLOAT8_E4M3FN 且要求 x=FLOAT4_E2M1；`GetAttr` 按 mxscale dtype 选择 blockSize=16；mxscale 形状公式与 UB 记账改用 `512/blockSize` 个 scale/切片。E4M3 路径预留 16KB UB 余量，避免 TPipe/vector-scope 记账挤占。
+- **Kernel**：模板参数 `<T, U, scaleMode>`，`blockSize/blocksPerSlice` 由 scaleMode 编译期确定；E4M3 解码为 `fp8_e4m3fn_t -> float`（ZERO/ONE/TWO/THREE 四 layout）+ 两级 Interleave + DeInterleave 恢复顺序；FP4 数据按 128 元素 = 8 个 block16 分组，用 4 次 `DIST_E2B_B16` 广播乘 BF16 scale（乘积 ≤6 位有效尾数，BF16 精确）。
+- **尾块**：block16 下 FP4 行按 32B 补齐后的 UB 行距不再等于 block 对齐行距，E4M3 路径对最后一个列尾块逐行处理，避免多行共用 UB 时行错位。
+- **精度**：E2M1（≤2 位有效位）× E4M3FN（≤4 位有效位）在 BF16 中逐位精确，FP32 输出为精确拓宽；NaN scale 传播与 E8M0 路径一致。
 
 ## 9. 关联算子
 

@@ -13,10 +13,11 @@
  * \brief Kernel entry point for AntiMxQuant operator.
  * \details Template programming:
  *   - axisMode (1 bit): 0=tail axis, 1=non-tail axis (reserved)
+ *   - scaleMode (1 bit): 0=E8M0 mxscale (block 32), 1=E4M3 mxscale (block 16)
  *   - DTYPE_X / DTYPE_Y: compile-time macros from binary config
  *
- *   The compiler generates separate binaries for each (axisMode, DTYPE_X, DTYPE_Y)
- *   combination, matching the entries in anti_mx_quant_binary.json.
+ *   The compiler generates separate binaries for each (axisMode, scaleMode, DTYPE_X,
+ *   DTYPE_Y) combination, matching the entries in anti_mx_quant_binary.json.
  */
 
 #include "arch35/anti_mx_quant_tail_axis.h"
@@ -28,11 +29,12 @@ using namespace AntiMxQuant;
 /**
  * @brief AntiMxQuant kernel entry.
  * @tparam axisMode TPL_AXIS_TAIL(0) or TPL_AXIS_NOT_TAIL(1)
+ * @tparam scaleMode TPL_SCALE_E8M0(0) or TPL_SCALE_E4M3(1)
  *
  * DTYPE_X and DTYPE_Y are compile-time macros determined by the binary config.
- * They map to the 12 dtype combinations declared in anti_mx_quant_binary.json.
+ * They map to the dtype combinations declared in anti_mx_quant_binary.json.
  */
-template <uint64_t axisMode>
+template <uint64_t axisMode, uint64_t scaleMode>
 __global__ __aicore__ void anti_mx_quant(GM_ADDR x, GM_ADDR mxScale, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
@@ -46,7 +48,7 @@ __global__ __aicore__ void anti_mx_quant(GM_ADDR x, GM_ADDR mxScale, GM_ADDR y, 
 #endif
 
     if constexpr (axisMode == TPL_AXIS_TAIL) {
-        AntiMxQuantTailAxis<DTYPE_X, DTYPE_Y> op;
+        AntiMxQuantTailAxis<DTYPE_X, DTYPE_Y, scaleMode> op;
         op.Init(x, mxScale, y, &tilingData);
         op.Process();
     }

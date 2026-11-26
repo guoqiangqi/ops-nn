@@ -18,10 +18,12 @@
 - 反量化公式：
 
   $$
-  X_{dq} = X_q \times 2^{sf - bias}
+  X_{dq} = X_q \times scale
   $$
 
-  - 其中$sf$是缩放因子，由输入mxscale提供；$bias$是指数位的偏移，对于FLOAT8_E8M0格式，$bias=127$；$X_q$是量化得到的FLOAT4/FLOAT8张量；$X_{dq}$是反量化得到的FLOAT16/BFLOAT16/FLOAT32张量。
+  - 其中$scale$由输入mxscale提供；$X_q$是量化得到的FLOAT4/FLOAT8张量；$X_{dq}$是反量化得到的FLOAT16/BFLOAT16/FLOAT32张量。
+  - mxscale为FLOAT8_E8M0时（OCP MX，块大小32），$scale = 2^{sf - bias}$，其中$sf$是scale字节，$bias=127$。
+  - mxscale为FLOAT8_E4M3FN时（NVFP4，块大小16），$scale$即E4M3FN字节表示的浮点数值，仅支持与FLOAT4_E2M1输入配合使用。
 
 ## 参数说明
 
@@ -52,7 +54,7 @@
       <td>mxscale</td>
       <td>输入</td>
       <td>调用DynamicMxQuant计算得到的量化尺度。</td>
-      <td>FLOAT8_E8M0</td>
+      <td>FLOAT8_E8M0、FLOAT8_E4M3FN（仅FLOAT4_E2M1输入）</td>
       <td>ND</td>
     </tr>
     <tr>

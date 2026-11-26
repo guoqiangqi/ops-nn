@@ -36,13 +36,15 @@ static constexpr int64_t NUM_FLOAT32 = 0;
 static constexpr int64_t NUM_FLOAT16 = 1;
 static constexpr int64_t NUM_BFLOAT16 = 27;
 static constexpr int64_t MX_BLOCK_SIZE = 32;
+static constexpr int64_t NVFP4_BLOCK_SIZE = 16;
 static constexpr int64_t MXSCALE_TAIL_DIM = 2;
 
 static const std::initializer_list<DataType> X_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT4_E2M1, op::DataType::DT_FLOAT4_E1M2, op::DataType::DT_FLOAT8_E5M2,
     op::DataType::DT_FLOAT8_E4M3FN};
 
-static const std::initializer_list<DataType> MXSCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E8M0};
+static const std::initializer_list<DataType> MXSCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E8M0,
+                                                                         op::DataType::DT_FLOAT8_E4M3FN};
 
 static const std::initializer_list<DataType> Y_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
                                                                      op::DataType::DT_FLOAT};
@@ -64,6 +66,15 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* mxscale, const 
     if (static_cast<int64_t>(y->GetDataType()) != dstType) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnAntiMxQuant", "y", op::ToString(y->GetDataType()).GetString(),
                                               "The dtype of y must be the same as dstType " + std::to_string(dstType));
+        return false;
+    }
+
+    // FLOAT8_E4M3FN mxscale is the NVFP4 (block16) format and only pairs with E2M1 x.
+    if (mxscale->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN &&
+        x->GetDataType() != op::DataType::DT_FLOAT4_E2M1) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnAntiMxQuant", "mxscale",
+                                              op::ToString(mxscale->GetDataType()).GetString(),
+                                              "FLOAT8_E4M3FN mxscale is only supported with FLOAT4_E2M1 x");
         return false;
     }
 
@@ -125,7 +136,9 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     // mxscale.shape[-1] = 2
     // mxscale rank = x rank + 1
     auto expectedMxscaleShape = xShape;
-    int64_t axisScaledSize = (xShape.GetDim(axisChange) + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE;
+    int64_t blockSize = (mxscale->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN) ? NVFP4_BLOCK_SIZE :
+                                                                                    MX_BLOCK_SIZE;
+    int64_t axisScaledSize = (xShape.GetDim(axisChange) + blockSize - 1) / blockSize;
     axisScaledSize = (axisScaledSize + 1) / MXSCALE_TAIL_DIM;
     expectedMxscaleShape.SetDim(axisChange, axisScaledSize);
     expectedMxscaleShape.AppendDim(MXSCALE_TAIL_DIM);
