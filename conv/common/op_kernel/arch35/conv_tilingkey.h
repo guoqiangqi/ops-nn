@@ -98,6 +98,10 @@ namespace ConvKey {
 #define CONV_SMALL_KERNEL 1
 #define CONV_SMALL_KERNEL_FM_PARTLOAD 2
 #define CONV_SMALL_KERNEL_WEIGHT_PARTLOAD 3
+// only_l0b: Ascend5162 only, full-load template (kernel: arch51/conv2d_only_l0b.h).
+// The 2-bit SmallKernel field is full (0..3); 5162 does not use the weight-partload
+// path, so reuse 3. The kernel dispatch is arch-gated and checked before weight partload.
+#define CONV_ONLY_L0B CONV_SMALL_KERNEL_WEIGHT_PARTLOAD
 
 #define CONV_NORMAL_KERNEL 0
 #define CONV_BIG_KERNEL 1

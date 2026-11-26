@@ -37,6 +37,9 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #include "arch51/conv2d_v2_instr_impl_arch51.h"
 #include "../common/arch51/conv_common_func_arch51.h"
 #include "../common/arch51/conv_iterate_impl_arch51.h"
+#include "arch51/conv2d_only_l0b.h"
+#include "arch51/conv2d_only_l0b_mchunk.h"
+#include "arch51/conv2d_only_l0b_fm_partload.h"
 #endif
 
 using namespace AscendC;
@@ -168,6 +171,29 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 
     CONV2D_V2_ASWT_FULL_MN_DISPATCH();
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    if constexpr (SmallKernel == CONV_ONLY_L0B) {
+        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
+         // A/B switch: M-first -> M-chunk pipeline (A1 chunk double-buffer,
+         // see docs/Conv2dOnlyL0bMChunkPipeline5162.md); N-first -> full-load
+         // template. Post-PR the host thin layer sets iterateMNOrder per the
+         // G1-G4 guards; test tiling flips it for perf comparison.
+         // fm_partload: kAL1 < kTotal signals fmap partial load (Cin split).
+         if (tilingData.kAL1 < tilingData.orgCi * tilingData.kernelHxkernelW) {
+             Conv2dOnlyL0bFmPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin> op;
+             op.Init(tilingData);
+             op.Process(x, filter, bias, y, nullptr);
+         } else if (tilingData.iterateMNOrder == CONV_ITER_ORDER_MITER_FIRST) {
+             Conv2dOnlyL0bMChunk<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin> op;
+             op.Init(tilingData);
+             op.Process(x, filter, bias, y, nullptr);
+         } else {
+             Conv2dOnlyL0b<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin> op;
+             op.Init(tilingData);
+             op.Process(x, filter, bias, y, nullptr);
+         }
+    } else
+#endif
     // Weight partload (dedicated key, NZ weight only; not arch-gated — every build that
     // can instantiate the key must also compile its dispatch branch).
     if constexpr (SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
