@@ -119,7 +119,7 @@ aclnnStatus aclnnAddRmsNorm(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td><ul><li>epsilon的值需要大于等于零。</li><li>建议值为1e-6。</li></ul></td>
+      <td><ul><li>epsilon的值需要为有限值且大于等于零。</li><li>建议值为1e-6。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -267,8 +267,8 @@ aclnnStatus aclnnAddRmsNorm(
 ## 约束说明
 
 - 边界值场景说明
-  - 当输入是Inf时，输出为Inf。
-  - 当输入是NaN时，输出为NaN。
+- 当输入是Inf时，输出xOut为Inf，yOut为NaN，rstdOut为0。
+- 当输入是NaN时，输出为NaN。
 
 - 输入x1、x2、gamma、yOut、rstdOut、xOut支持的组合如下所示：
 

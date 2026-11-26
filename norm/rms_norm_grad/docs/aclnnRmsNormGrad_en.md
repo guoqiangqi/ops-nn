@@ -31,7 +31,7 @@
   - Forward formula:
 
   $$
-  \operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  \operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
   - Backward derivation:
@@ -41,8 +41,10 @@
   $$
 
   $$
-  dg_i = \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * dy_i
+  dgamma_q=\sum_{p}(dy_{p,q} * x_{p,q} * rstd_p)
   $$
+
+  where `p` is the non-normalization (row) index and the summation runs over all rows for the same normalization position `q`; `rstd` is the reciprocal of the root mean square computed in the forward pass (1/Rms(x)).
 
 ## Function Prototype
 
@@ -101,7 +103,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>Supports a null tensor.</td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -111,17 +113,17 @@ aclnnStatus aclnnRmsNormGrad(
       <td><ul><li>Supports null Tensor.</li><li>The shape must remain consistent with the shape of input parameter `dy`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>rstd(aclTensor*)</td>
       <td>Input</td>
       <td>Indicates the intermediate computation result of the forward operator, corresponding to `1/Rms(x)` in the formula.</td>
-      <td><ul><li>Supports null Tensor.</li><li>The shape must satisfy rstd_shape = x_shape[0:n], where n < x_shape.dims() and n remains consistent with the n of `gamma`.</li></ul></td>
+      <td><ul><li>Supports null Tensor.</li><li>Based on the non-normalization dimensions (leading dimensions) of `x`, trailing dimensions of size 1 can be removed or appended. For details, see Constraints.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>1-7</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -131,7 +133,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td><ul><li>Supports null tensors.</li><li>The shape must satisfy gamma_shape = x_shape[n:], n < x_shape.dims().</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>1-7</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -141,17 +143,17 @@ aclnnStatus aclnnRmsNormGrad(
       <td><ul><li>Supports null tensors.</li><li>The shape remains consistent with the shape of input parameter `dy`.</li></ul></td>
       <td>FLOAT32, FLOAT16, BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>×</td>
     </tr>
     <tr>
       <td>dgammaOut (aclTensor*)</td>
       <td>Output</td>
-      <td>Gradient of `gamma`, corresponding to `dg` in the formula.</td>
+      <td>Gradient of `gamma`, corresponding to `dgamma` in the formula.</td>
       <td><ul><li>Supports null tensors.</li><li>The shape remains consistent with the shape of input parameter `gamma`.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>1-7</td>
+      <td>1-8</td>
       <td>×</td>
     </tr>
     <tr>
@@ -261,6 +263,10 @@ aclnnStatus aclnnRmsNormGrad(
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+- The shapes of `dy`, `x`, and `dxOut` must be the same; the shape of `dgammaOut` must be the same as that of `gamma`.
+- The rank of `gamma` must not exceed that of `x`. If `gamma` has rank `j`, its shape must exactly match the last `j` dimensions of `x`: when the shape of `x` is [A1,...,Ai,R1,...,Rj], the shape of `gamma` must be [R1,...,Rj].
+- `rstd` is based on the non-normalization dimensions [A1,...,Ai] of `x`; trailing dimensions of size 1 can be removed or appended.
 
 <!-- npu="310p" id8 -->
 - <term>Atlas inference products</term>: The last-axis length of the `x`, `dy`, and `gamma` inputs must be greater than or equal to 32 Bytes.

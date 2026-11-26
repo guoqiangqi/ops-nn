@@ -124,7 +124,7 @@ aclnnStatus aclnnAddRmsNormCast(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>建议值为1e-6。</td>
+      <td>取值需要为有限值且大于等于零，建议值为1e-6。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -286,7 +286,7 @@ aclnnStatus aclnnAddRmsNormCast(
   <!-- npu="A3,910b" id10 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：不支持空归约。
   <!-- end id10 -->
-  - 当输入是Inf时，输出为Inf。
+  - 当输入是Inf时，输出xOut为Inf，y1Out与y2Out为NaN，rstdOut为0。
   - 当输入是NaN时，输出为NaN。
 
 - 确定性计算：

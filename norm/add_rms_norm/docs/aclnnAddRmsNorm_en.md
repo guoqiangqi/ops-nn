@@ -121,7 +121,7 @@ aclnnStatus aclnnAddRmsNorm(
       <td>epsilon (double)</td>
       <td>Input</td>
       <td>Value added to the denominator to ensure numerical stability. Corresponds to `epsilon` in the formula.</td>
-      <td><ul><li>The value of epsilon must be greater than or equal to zero.</li><li>The recommended value is 1e-6.</li></ul></td>
+      <td><ul><li>The value of epsilon must be a finite value greater than or equal to zero.</li><li>The recommended value is 1e-6.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -269,7 +269,7 @@ aclnnStatus aclnnAddRmsNorm(
 ## Constraints
 
 - Boundary value scenarios
-  - When the input is Inf, the output is Inf.
+  - When the input is Inf, xOut is Inf, yOut is NaN, and rstdOut is 0.
   - When the input is NaN, the output is NaN.
 
 - The supported combinations of inputs x1, x2, gamma, yOut, rstdOut, and xOut are as follows:
