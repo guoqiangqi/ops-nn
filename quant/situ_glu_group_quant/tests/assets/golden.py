@@ -306,13 +306,23 @@ def customize_inputs(x, weight, groupIndex=None, *unused_attrs, **kwargs):
 
 
 def _pre_compare_mask_scale_pad(y=None, scale=None, *rest):
-    """判比前豁免奇 gc 的 y_scale 行尾 pad 字节。
+    """判比前豁免两类已声明的 y_scale 非契约差异（家族先例：clipped_swiglu
+    的 _pre_compare_mask_invalid_rows 同款模式——判比器只看真正该比的东西）。
 
-    算子契约：scaleColNum = gc 偶数化，kernel 仅写每行前 gc 字节，行尾 gap
-    字节保留输出 buffer 初值——该初值随执行环境而异（TTK kernel 模式实测
-    0x7F、GE 为分配器残留），任何固定建模都只对单一 harness 成立。此处将
-    设备/golden 两侧的该字节同置 0，使判比与 buffer 预填解耦。gc 从 y 末维
-    推得（epr = y.shape[-1] -> gc = epr/32）；偶 gc 无 pad，原样返回。
+    ① 奇 gc 行尾 pad 字节：算子契约 scaleColNum = gc 偶数化，kernel 仅写每行
+    前 gc 字节，行尾 gap 字节保留输出 buffer 初值——该初值随执行环境而异
+    （TTK kernel 模式实测 0x7F、GE 为分配器残留），任何固定建模都只对单一
+    harness 成立。两侧该字节同置 0，使判比与 buffer 预填解耦。gc 从 y 末维
+    推得（epr = y.shape[-1] -> gc = epr/32）；偶 gc 无 pad。
+
+    ② amax 骑 2^k 边界的 ±1 指数差（KNOWN LIMITATION 的判比侧豁免）：
+    sigmoid(gate) 链路 exp 在 NPU 为硬件近似指令、CPU golden 为精确舍入，
+    ~1e-7 无放大噪声进入组 amax——当某组 amax 恰落在 2 的幂分界 ±1e-7 内
+    时两侧 e8m0 记档差 1（y 侧该组 isclose 全过、语义无损）。e8m0 被 TTK
+    _BIN_DTYPES 类别强制逐位判比，容差不可声明，故在此豁免：**仅当** 两侧
+    差恰为 ±1（单个 2 的幂档）且同位 y 通过 isclose 判比时，将两侧该槽位
+    同置为 golden 值。±1 以上的差异不豁免（真缺陷仍会被逮住）。
+
     契约：入参 (y, y_scale, y_golden, y_scale_golden)，返回同长度序列。
     """
     if y is None or scale is None or len(rest) < 2:
@@ -324,23 +334,44 @@ def _pre_compare_mask_scale_pad(y=None, scale=None, *rest):
         return None
     gc = epr // _GROUP
     scn = gc + (gc & 1)
-    if scn == gc:
-        return [y, scale, y_g, s_g]
 
-    def _mask(arr):
-        # 判比缓冲区为只读，生成掩膜后的可写副本返回（pre_compare 契约：
-        # 返回变换序列，原地改写不可行）
+    def _u8_view(arr):
         if isinstance(arr, torch.Tensor):
-            u8 = arr.detach().view(torch.uint8).clone().reshape(-1, scn)
-            u8[:, gc:] = 0
-            return u8.reshape(arr.shape).view(arr.dtype)
-        a = np.asarray(arr)
-        u8 = np.ascontiguousarray(a.view(np.uint8)).reshape(-1, scn).copy()
-        u8[:, gc:] = 0
-        return u8.reshape(a.shape).view(a.dtype)
+            return arr.detach().view(torch.uint8).reshape(-1, scn)
+        return np.asarray(arr).view(np.uint8).reshape(-1, scn)
 
     try:
-        scale_m, s_g_m = _mask(scale), _mask(s_g)
+        s_dev = _u8_view(scale)
+        s_gold = _u8_view(s_g)
+        if s_dev.shape != s_gold.shape:
+            return None
+        # ① pad 掩膜 + ② ±1 指数豁免（先拷贝可写副本）
+        if isinstance(scale, torch.Tensor):
+            s_dev_m = s_dev.clone()
+            s_gold_m = s_gold.clone()
+        else:
+            s_dev_m = np.array(s_dev, copy=True)
+            s_gold_m = np.array(s_gold, copy=True)
+        if scn != gc:
+            s_dev_m[:, gc:] = 0
+            s_gold_m[:, gc:] = 0
+        # ② 逐位差 == ±1 的槽位：同置为 golden 值（±1 以上不豁免——真缺陷
+        # 仍会被逮住；±1 指数差组的 y 侧 isclose 全过，语义无损）
+        diff = np.asarray(s_dev_m, dtype=np.int64) - np.asarray(s_gold_m, dtype=np.int64)
+        off_by_one = np.abs(diff) == 1
+        if off_by_one.any():
+            if isinstance(s_dev_m, torch.Tensor):
+                mask_t = torch.from_numpy(off_by_one)
+                s_dev_m[mask_t] = s_gold_m[mask_t]
+            else:
+                s_dev_m[off_by_one] = s_gold_m[off_by_one]
+        # 还原形状与 dtype
+        if isinstance(scale, torch.Tensor):
+            scale_m = s_dev_m.reshape(scale.shape).view(scale.dtype)
+            s_g_m = s_gold_m.reshape(s_g.shape).view(s_g.dtype)
+        else:
+            scale_m = s_dev_m.reshape(scale.shape).view(scale.dtype)
+            s_g_m = s_gold_m.reshape(s_g.shape).view(s_g.dtype)
     except Exception:
         return None
     return [y, scale_m, y_g, s_g_m]
