@@ -149,15 +149,19 @@ aclnnStatus aclnnInplaceScatterUpdateGetWorkspaceSize(aclTensor* data, const acl
     // 将输入updates转换成连续的tensor
     auto updatesContiguous = l0op::Contiguous(updates, uniqueExecutor.get());
     CHECK_RET(updatesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    // 连续张量可能仍带 viewOffset（例如 offset=1 的连续视图），重新创建 view 把 offset 透传到 tiling，
-    // 由 tiling 在 dtype promotion 前做对齐判断，避免 promoted 类型访问未对齐地址。
+    // 连续张量可能仍带 viewOffset（例如 offset=1 的连续视图），使用 5 参数 CreateView 把
+    // view shape/stride/storage shape 与 offset 一起透传到 tiling，由 tiling 在 dtype promotion
+    // 前做对齐判断，避免 promoted 类型访问未对齐地址。
     if (updatesContiguous->GetViewOffset() != 0) {
+        const int64_t updatesViewOffset = updatesContiguous->GetViewOffset();
         auto updatesView = uniqueExecutor->CreateView(updatesContiguous, updatesContiguous->GetViewShape(),
-                                                      updatesContiguous->GetViewOffset());
+                                                      updates->GetStorageShape(), updatesContiguous->GetViewStrides(),
+                                                      updatesViewOffset);
         CHECK_RET(updatesView != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 3-arg CreateView 只设置 aclTensor::viewOffset；显式同步到 op::Tensor(TensorV2)，
-        // 使 tiling 的 GetInputTensor()->GetOffset() 能读到 offset。
-        updatesView->GetTensor()->SetOffset(updatesView->GetViewOffset());
+        // 5 参数 CreateView 在 opbase PR 1239 合入后会同步 offset；当前版本未合入时兜底同步。
+        if (updatesView->GetTensor()->GetOffset() != updatesViewOffset) {
+            updatesView->GetTensor()->SetOffset(updatesViewOffset);
+        }
         updatesContiguous = updatesView;
     }
 
