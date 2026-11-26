@@ -26,6 +26,7 @@
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/fill.h"
 #include "level0/muls.h"
@@ -564,6 +565,68 @@ static const aclTensor* ExecBaddbmmScaleAddOp(const aclTensor* bias, const aclTe
                                            false, false, false, FMM_INNER_PRECISE_HIGH_PERFORMANCE, executor);
 }
 
+// ================================================================================================
+// baddbmm -> BatchMatMulV3 bias 融合通路：
+//   out = β·self + α·(batch1@batch2)，当 α=β=1 且 self 为静态图 bias 形态
+//   (N,)/(1,N)/(1,1,N)/(B,1,N) 时，将 self 作为 BatchMatMulV3 的 bias 输入，
+//   与静态图 MatMul/BatchMatMul + Add(bias) 融合通路同源。
+// ================================================================================================
+constexpr size_t BADD_BMM_BIAS_DIM = 3;
+constexpr size_t BADD_BMM_K_DIM = 2;
+constexpr size_t BADD_BMM_N_DIM = 2;
+constexpr size_t BADD_BMM_M_DIM = 1;
+
+// The bias fusion path below consumes self directly as BatchMatMulV3 bias and therefore skips
+// beta*self (the legacy path always applies Muls). A value that is only close to 1 is NOT
+// equivalent: with self = 2^24, product = -2^24 and beta = 1 + 2^-23 the legacy path yields 2
+// while the fused path yields 0. Only an exact 1 may take the scaling-free path.
+static inline bool IsExactlyOne(const aclScalar* value) { return value != nullptr && value->ToFloat() == 1.0f; }
+
+// 命中静态图 bias 形态：bias 为 (N,)、(1,N)、(1,1,N) 或 (B,1,N)，且 batch 轴严格对齐。
+static bool CheckBaddbmmBiasShape(const aclTensor* self, int64_t outBatch, int64_t n)
+{
+    const auto& shape = self->GetViewShape();
+    const size_t dimNum = shape.GetDimNum();
+    return (dimNum == 1 && shape.GetDim(0) == n) ||
+           (dimNum == 2 && outBatch == 1 && shape.GetDim(0) == 1 && shape.GetDim(1) == n) ||
+           (dimNum == BADD_BMM_BIAS_DIM && shape.GetDim(0) == outBatch && shape.GetDim(BADD_BMM_M_DIM) == 1 &&
+            shape.GetDim(BADD_BMM_N_DIM) == n);
+}
+
+static bool CheckBaddbmmBiasFusionSupport(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
+                                          const aclTensor* out, const aclScalar* alpha, const aclScalar* beta,
+                                          int8_t cubeMathType)
+{
+    const auto& b1Shape = batch1->GetViewShape();
+    const auto& b2Shape = batch2->GetViewShape();
+    const auto& outShape = out->GetViewShape();
+    const int64_t outBatch = outShape.GetDim(0);
+    const bool isBiasShape = CheckBaddbmmBiasShape(self, outBatch, b2Shape.GetDim(BADD_BMM_N_DIM));
+    // UT 空描述符的 data_ptr 均为 nullptr，不能视为别名；真实 tensor 才参与别名判断。
+    const bool isAlias = self->GetData() != nullptr && out->GetData() != nullptr && self->GetData() == out->GetData();
+    // 平台/缩放/精度模式/非空/batch2 单批退化/连续布局/NZ/别名任一不满足时回退，保持既有拼接路径。
+    return op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && IsExactlyOne(alpha) &&
+           IsExactlyOne(beta) && cubeMathType != USE_FP32_ADD && b1Shape.GetDim(BADD_BMM_K_DIM) > 0 &&
+           !(outBatch > 1 && b2Shape.GetDim(0) <= 1) && op::IsContiguous(batch1) && op::IsContiguous(batch2) &&
+           self->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
+           batch1->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
+           batch2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ && !isAlias && isBiasShape;
+}
+
+static const aclTensor* ExecBaddbmmBiasFusionOp(const aclTensor* self, const aclTensor* matA, const aclTensor* matB,
+                                                const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor)
+{
+    const aclTensor* bias = self;
+    // batch=1 时统一规范化为 1D (N,)，兼容 BMM->MM 退化路径的 bias rank 约束。
+    if (self->GetViewShape().GetDimNum() != 1 && out->GetViewShape().GetDim(0) == 1) {
+        auto selfContiguous = l0op::Contiguous(self, executor);
+        CHECK_RET(selfContiguous != nullptr, nullptr);
+        bias = l0op::Reshape(selfContiguous, {out->GetViewShape().GetDim(BADD_BMM_N_DIM)}, executor);
+        CHECK_RET(bias != nullptr, nullptr);
+    }
+    return ExecBmmOpWithBiasV2(matA, matB, bias, out, cubeMathType, executor, true);
+}
+
 class BaddbmmMatmulGraph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
@@ -599,6 +662,15 @@ public:
             const aclTensor* scaleOut = ExecBaddbmmScaleAddOp(bias, matA, matB, alpha, beta, cubeMathType, executor);
             CHECK_RET(scaleOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
             convOut = scaleOut;
+            return ACLNN_SUCCESS;
+        }
+        // bias 融合路由: α=β=1 且 self 为 (N,)/(1,N)/(1,1,N)/(B,1,N) 时，self 作为
+        // BatchMatMulV3 的 bias 输入，复用静态图 bias 融合通路。
+        if (CheckBaddbmmBiasFusionSupport(bias, matA, matB, output, alpha, beta, cubeMathType)) {
+            OP_LOGI("baddbmm run in BatchMatMulV3 bias fusion branch");
+            const aclTensor* biasFusedOut = ExecBaddbmmBiasFusionOp(bias, matA, matB, output, cubeMathType, executor);
+            CHECK_RET(biasFusedOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = biasFusedOut;
             return ACLNN_SUCCESS;
         }
         bool enable16In32Out = NeedEnableFp32Output(matA->GetDataType(), matB->GetDataType(), output->GetDataType(),
