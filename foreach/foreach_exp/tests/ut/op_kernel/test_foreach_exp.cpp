@@ -165,6 +165,7 @@ TEST_F(foreach_exp_test, test_case_int16_4)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
+    // Integer inputs are promoted to float32, so compare float32 golden/output files.
     ASSERT_EQ(std::system("cd ./exp_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
@@ -199,6 +200,7 @@ TEST_F(foreach_exp_test, test_case_int8_5)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
+    // Integer inputs are promoted to float32, so compare float32 golden/output files.
     ASSERT_EQ(std::system("cd ./exp_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
@@ -233,5 +235,6 @@ TEST_F(foreach_exp_test, test_case_uint8_6)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
+    // Integer inputs are promoted to float32, so compare float32 golden/output files.
     ASSERT_EQ(std::system("cd ./exp_data/ && python3 compare_data.py 'float32'"), 0);
 }
