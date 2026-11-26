@@ -229,6 +229,8 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
     }
     if constexpr (HAS_WEIGHT) {
         weightGlobal_.SetGlobalBuffer((__gm__ float*)weight);
+    }
+    if constexpr (HAS_Y_ORIGIN) {
         gradWeightGlobal_.SetGlobalBuffer((__gm__ float*)gradWeight);
     }
     if constexpr (HAS_GROUP_INDEX) {
@@ -275,6 +277,8 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         }
         if constexpr (HAS_WEIGHT) {
             pipe_.InitBuffer(weightQueue_, 1, weightBytes);
+        }
+        if constexpr (HAS_Y_ORIGIN) {
             pipe_.InitBuffer(gradWeightQueue_, 1, gradWeightBytes);
         }
     } else {
@@ -300,6 +304,8 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         }
         if constexpr (HAS_WEIGHT) {
             pipe_.InitBuffer(weightQueue_, 1, weightBytes);
+        }
+        if constexpr (HAS_Y_ORIGIN) {
             pipe_.InitBuffer(gradWeightPartialBuffer_,
                              AlignUp(chunksPerRow_ * FP32_ELEMENT_BYTES, DATA_COPY_ALIGNMENT_BYTES));
         }
@@ -1003,11 +1009,6 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
         }
         Sigmoid(sigmoid, gate, ones, activeMask);
         Silu(gate, sigmoid, zeros, activeMask);
-        if constexpr (HAS_WEIGHT && !HAS_Y_ORIGIN && COMPUTE_GRAD_WEIGHT) {
-            Mul(gradWeightProduct, gradY, gate, activeMask);
-            Mul(gradWeightProduct, gradWeightProduct, up, activeMask);
-            StoreAlign(gradWeightProductAddress + offset, gradWeightProduct, activeMask);
-        }
         SiluPrime(siluPrime, siluTimesSigmoid, sigmoid, gate, ones, activeMask);
 
         // Compute, apply the optional row mask, cast and store in the same RegBase path.
@@ -1374,7 +1375,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         }
     }
     gradXQueue_.FreeTensor(gradXLocal);
-    if constexpr (HAS_WEIGHT) {
+    if constexpr (HAS_Y_ORIGIN) {
         LocalTensor<float> gradWeightLocal = gradWeightQueue_.DeQue<float>();
         DataCopyExtParams gradWeightCopyParams = {1, static_cast<uint32_t>(rowCount * FP32_ELEMENT_BYTES), 0, 0, 0};
         DataCopyPad(gradWeightGlobal_[globalRowOffset], gradWeightLocal, gradWeightCopyParams);
@@ -1503,7 +1504,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
 
         LocalTensor<float> gradWeightLocal;
         __ubuf__ float* gradWeightAddress = nullptr;
-        if constexpr (HAS_WEIGHT) {
+        if constexpr (HAS_Y_ORIGIN) {
             gradWeightLocal = gradWeightQueue_.AllocTensor<float>();
             SynchronizeMte3ToScalar();
             gradWeightAddress = (__ubuf__ float*)gradWeightLocal.GetPhyAddr();
@@ -1524,8 +1525,8 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
             __ubuf__ DataType* gradXAddress = (__ubuf__ DataType*)gradXLocal.GetPhyAddr();
             for (int64_t row = 0; row < currentTileRows; row++) {
                 int64_t globalRow = globalRowOffset + row;
-                __ubuf__ float* gradWeightProductAddress = HAS_WEIGHT ? (gradYAddress + row * alignedHiddenSize_) :
-                                                                        nullptr;
+                __ubuf__ float* gradWeightProductAddress = HAS_Y_ORIGIN ? (gradYAddress + row * alignedHiddenSize_) :
+                                                                          nullptr;
                 ProcessRowVf(
                     gradYAddress + row * alignedHiddenSize_, inputAddress + row * alignedDoubleHiddenSize_,
                     inputAddress + row * alignedDoubleHiddenSize_ + alignedHiddenSize_,
@@ -1534,7 +1535,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                     yOriginAddress ? yOriginAddress + row * alignedHiddenSize_ : nullptr, clampLimit_,
                     GetRowMaskValue(globalRow, validRowCount), hiddenSizeU32);
             }
-            if constexpr (HAS_WEIGHT) {
+            if constexpr (HAS_Y_ORIGIN) {
                 // gradWeight reduction reads products written by the Vector pipeline through Scalar.
                 SynchronizeVectorToScalar();
                 for (int64_t row = 0; row < currentTileRows; row++) {
@@ -1582,7 +1583,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
             } else {
                 for (int64_t row = 0; row < currentTileRows; row++) {
                     int64_t globalRow = globalRowOffset + row;
-                    __ubuf__ float* gradWeightProductAddress = HAS_WEIGHT ?
+                    __ubuf__ float* gradWeightProductAddress = HAS_Y_ORIGIN ?
                                                                    (inputAddress + row * alignedDoubleHiddenSize_) :
                                                                    nullptr;
                     ProcessRowVf(
@@ -1594,7 +1595,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                         GetRowMaskValue(globalRow, validRowCount), hiddenSizeU32);
                 }
             }
-            if constexpr (HAS_WEIGHT) {
+            if constexpr (HAS_Y_ORIGIN) {
                 // gradWeight reduction reads products written by the Vector pipeline through Scalar.
                 SynchronizeVectorToScalar();
                 for (int64_t row = 0; row < currentTileRows; row++) {
@@ -1610,9 +1611,11 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         }
         gradXQueue_.EnQue(gradXLocal);
         if constexpr (HAS_WEIGHT) {
+            weightQueue_.FreeTensor(weightLocal);
+        }
+        if constexpr (HAS_Y_ORIGIN) {
             SynchronizeScalarToMte3();
             gradWeightQueue_.EnQue(gradWeightLocal);
-            weightQueue_.FreeTensor(weightLocal);
         }
         CopyTileOut(gradXLocal, currentTileRows, globalRowOffset);
     }
@@ -1967,7 +1970,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         }
     }
 
-    if constexpr (HAS_WEIGHT) {
+    if constexpr (HAS_Y_ORIGIN) {
         LocalTensor<float> gradWeightPartialsLocal = gradWeightPartialBuffer_.Get<float>();
         __ubuf__ float* gradWeightPartialsAddress = (__ubuf__ float*)gradWeightPartialsLocal.GetPhyAddr();
         for (int64_t rowIndex = GetBlockIdx(); rowIndex < tilingData_->totalRows; rowIndex += usedCoreNum_) {
