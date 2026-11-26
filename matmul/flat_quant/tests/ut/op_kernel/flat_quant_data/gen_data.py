@@ -9,19 +9,32 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-import sys
 import os
-import numpy as np
-import torch
+import sys
+
+
+GENERATED_FILE_SUFFIXES = (
+    "_input_x_flat_quant.bin",
+    "_input_kronecker_p1_flat_quant.bin",
+    "_input_kronecker_p2_flat_quant.bin",
+    "_input_group_list_flat_quant.bin",
+    "_golden_quant_scale_flat_quant.bin",
+)
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip("(").strip(")")
-    shape_list = [int(x) for x in shape_str.split(",")]
-    return np.array(shape_list), shape_list
+    shape_str = shape_str.strip()
+    if not (shape_str.startswith("(") and shape_str.endswith(")")):
+        raise ValueError(f"Invalid shape: {shape_str}")
+    shape_list = [int(x.strip()) for x in shape_str[1:-1].split(",")]
+    if not shape_list or any(size <= 0 for size in shape_list):
+        raise ValueError(f"Shape dimensions must be positive: {shape_str}")
+    return shape_list, shape_list
 
 
 def do_golden(x, kronecker_p1, kronecker_p2):
+    import torch
+
     x1 = x @ kronecker_p2
     x2 = kronecker_p1 @ x1
     x2 = x2.flatten(-2, -1)
@@ -36,6 +49,9 @@ def gen_data_and_golden(
     group_list_shape_str,
     d_type="float16",
 ):
+    import numpy as np
+    import torch
+
     d_type_dict = {
         "float16": np.float16,
     }
@@ -88,10 +104,45 @@ def gen_data_and_golden(
     tmp_quant_scale_golden.tofile(f"{d_type}_golden_quant_scale_flat_quant.bin")
 
 
+def cleanup_previous_outputs(d_type):
+    for suffix in GENERATED_FILE_SUFFIXES:
+        try:
+            os.remove(f"{d_type}{suffix}")
+        except FileNotFoundError:
+            pass
+
+
+def main(args=None):
+    if args is None:
+        args = sys.argv[1:]
+    if len(args) != 5:
+        print("Param num must be 5, actually is ", len(args))
+        return 1
+
+    x_shape_str, p1_shape_str, p2_shape_str, group_list_shape_str, d_type = args
+    if d_type != "float16":
+        print(f"Unsupported dtype: {d_type}")
+        return 1
+
+    try:
+        for shape_str in (x_shape_str, p1_shape_str, p2_shape_str):
+            parse_str_to_shape_list(shape_str)
+        if group_list_shape_str != "(0)":
+            parse_str_to_shape_list(group_list_shape_str)
+    except ValueError as exc:
+        print(f"Invalid input: {exc}")
+        return 1
+
+    cleanup_previous_outputs(d_type)
+    gen_data_and_golden(
+        x_shape_str,
+        p1_shape_str,
+        p2_shape_str,
+        group_list_shape_str,
+        d_type,
+    )
+    return 0
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 6:
-        print("Param num must be 6, actually is ", len(sys.argv))
-        exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+    sys.exit(main())
