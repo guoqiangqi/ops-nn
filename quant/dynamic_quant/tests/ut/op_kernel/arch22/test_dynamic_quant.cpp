@@ -101,7 +101,7 @@ TEST_F(dynamic_quant_test, test_case_bf16)
     // bf16
     ICPU_SET_TILING_KEY(201);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(dynamic_quant, 48, input, smooth_scales, group_index, output, scale, workSpace,
+    ICPU_RUN_KF(dynamic_quant, blockDim, input, smooth_scales, group_index, output, scale, workSpace,
                 (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(input);
@@ -121,7 +121,6 @@ TEST_F(dynamic_quant_test, test_case_bf16_no_smooth)
     size_t outputByteSize = 1 * 128 * 1024 * sizeof(int8_t);
     size_t scaleByteSize = 1 * 128 * sizeof(uint32_t);
     size_t tiling_data_size = sizeof(DynamicQuantTilingData);
-    uint32_t blockDim = 40;
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* smooth_scales = nullptr;
