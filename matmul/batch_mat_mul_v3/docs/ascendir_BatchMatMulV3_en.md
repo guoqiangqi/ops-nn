@@ -23,7 +23,7 @@
 
 ## Function
 
-- Operator function: Performs matrix multiplication with the batch dimension. The inputs support 2 to 6 dimensions. The leading dimensions are batch dimensions (broadcasting of batch dimensions is supported), the last two dimensions perform matrix multiplication, and accumulating a bias vector on the multiplication result is supported.
+- Operator function: Performs matrix multiplication with the batch dimension. The inputs support 2 to 8 dimensions (up to 6 batch dimensions). The leading dimensions are batch dimensions (broadcasting of batch dimensions is supported), the last two dimensions perform matrix multiplication, and accumulating a bias vector on the multiplication result is supported.
 - Formula:
 
   $$
@@ -58,11 +58,11 @@ REG_OP(BatchMatMulV3)
 
 | Parameter name | Input/Attribute/Output | Description | Usage instructions | Data type | Data format | Dimensions (shape) |
 | ------ | -------------- | ---- | -------- | -------- | -------- | ------------- |
-| x1 | Required input | Left matrix of the matrix multiplication, which is $x1$ in the formula. | When adj_x1=false, the last two dimensions are (M, K); when adj_x1=true, the last two dimensions are (K, M), which is logically transposed to (M, K) to participate in the computation. | FLOAT16, BFLOAT16, FLOAT32 | ND, FRACTAL_NZ | 2~6 |
-| x2 | Required input | Right matrix of the matrix multiplication, which is $x2$ in the formula. | When adj_x2=false, the last two dimensions are (K, N); when adj_x2=true, the last two dimensions are (N, K), which is logically transposed to (K, N) to participate in the computation. The reduce dimension K must be the same as that of x1. | FLOAT16, BFLOAT16, FLOAT32 | ND, FRACTAL_NZ | 2~6 |
+| x1 | Required input | Left matrix of the matrix multiplication, which is $x1$ in the formula. | When adj_x1=false, the last two dimensions are (M, K); when adj_x1=true, the last two dimensions are (K, M), which is logically transposed to (M, K) to participate in the computation. | FLOAT16, BFLOAT16, FLOAT32 | ND, FRACTAL_NZ | 2~8 |
+| x2 | Required input | Right matrix of the matrix multiplication, which is $x2$ in the formula. | When adj_x2=false, the last two dimensions are (K, N); when adj_x2=true, the last two dimensions are (N, K), which is logically transposed to (K, N) to participate in the computation. The reduce dimension K must be the same as that of x1. | FLOAT16, BFLOAT16, FLOAT32 | ND, FRACTAL_NZ | 2~8 |
 | bias | Optional input | Bias vector accumulated on the matrix multiplication result, which is $bias$ in the formula. | N must be the same as the N dimension of x2. | FLOAT16, BFLOAT16, FLOAT32 | ND | 1~3 |
 | offset_w | Optional input | Weight quantization offset matrix. | Reserved parameter, not supported currently. | INT8, INT4 | ND | 2 |
-| y | Required output | Computation result of the matrix multiplication, which is $y$ in the formula. | The batch dimension is the result of broadcasting x1 and x2. | FLOAT16, BFLOAT16, FLOAT32 | ND, FRACTAL_NZ | 2~6 |
+| y | Required output | Computation result of the matrix multiplication, which is $y$ in the formula. | The batch dimension is the result of broadcasting x1 and x2. | FLOAT16, BFLOAT16, FLOAT32 | ND, FRACTAL_NZ | 2~8 |
 | adj_x1 | Required attribute | Specifies whether the left matrix x1 is transposed before the matrix multiplication. | Default value: false. When the value is true, the last two dimensions of x1 are logically transposed to participate in the computation. | Bool | - | - |
 | adj_x2 | Required attribute | Specifies whether the right matrix x2 is transposed before the matrix multiplication. | Default value: false. When the value is true, the last two dimensions of x2 are logically transposed to participate in the computation. | Bool | - | - |
 | offset_x | Required attribute | Quantization offset of the left matrix x1. | Reserved parameter, not supported currently. Default value: 0. | Int | - | - |
@@ -84,6 +84,7 @@ REG_OP(BatchMatMulV3)
 - Empty tensors are supported, but bias is not supported in the empty tensor scenario.
 - Contiguous tensors are supported, and [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensor.md) support only the transpose scenario.
 - The batch dimensions of x1 and x2 must satisfy the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md), and the reduce dimension K must be of the same size.
+- The batch dimensions of bias must be strictly equal to the batch dimensions of output y axis by axis; batch broadcasting of bias is not supported. The M dimension of bias must be 1 (or bias is 1-D (N,)).
 
 ## Invocation Sample
 
