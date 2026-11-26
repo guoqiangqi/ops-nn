@@ -60,7 +60,21 @@ static graphStatus InferDtype4SoftmaxV2(gert::InferDataTypeContext* context)
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShape4SoftmaxV2(gert::InferShapeContext* context) { return InferShape4Elewise(context); }
+static constexpr size_t MAX_DIM_NUM = 8;
+
+static ge::graphStatus InferShape4SoftmaxV2(gert::InferShapeContext* context)
+{
+    // Public contract: rank must be <= 8.
+    const gert::Shape* inputShape = context->GetInputShape(0);
+    OP_CHECK_IF(
+        inputShape != nullptr && inputShape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "softmax_v2"),
+            "x", (std::to_string(inputShape->GetDimNum()) + "D").c_str(),
+            "the dim num of x must be less than or equal to 8"),
+        return ge::GRAPH_FAILED);
+    return InferShape4Elewise(context);
+}
 
 IMPL_OP_INFERSHAPE(SoftmaxV2).InferShape(InferShape4SoftmaxV2).InferDataType(InferDtype4SoftmaxV2);
 } // namespace ops

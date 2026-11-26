@@ -85,3 +85,14 @@ TEST_F(GroupNormV2, group_norm_v2_inferdtype_david_test1)
     EXPECT_EQ(mean_dtype, ge::DT_FLOAT16);
     EXPECT_EQ(rstd_dtype, ge::DT_FLOAT16);
 }
+
+// rank > 8 应在 infershape 阶段被拒绝
+TEST_F(GroupNormV2, group_norm_v2_infershape_rank_gt_8_rejected)
+{
+    ge::op::GroupNormV2 op;
+    op.UpdateInputDesc("x", create_desc({1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16));
+    op.SetAttr("num_groups", 8);
+
+    Runtime2TestParam param{{"num_groups"}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
