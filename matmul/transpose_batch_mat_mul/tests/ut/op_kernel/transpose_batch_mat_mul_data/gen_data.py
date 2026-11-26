@@ -9,7 +9,6 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
 import numpy as np
 
 def gen_matmul_v3_data(B, M, K, N):
@@ -31,8 +30,24 @@ def gen_ppmatmul_data(B, M, K, N):
     shape_output.tofile("shape_output.bin")
 
 if __name__ == "__main__":
-    os.system("rm -rf *.bin")
-    B, M, K, N, Mode = [int(p) for p in sys.argv[1:]]
+    if len(sys.argv) != 6:
+        print("Expected 5 arguments: B M K N Mode", file=sys.stderr)
+        sys.exit(2)
+
+    try:
+        B, M, K, N, Mode = [int(p) for p in sys.argv[1:]]
+    except ValueError:
+        print("B, M, K, N, and Mode must be integers", file=sys.stderr)
+        sys.exit(2)
+
+    if min(B, M, K, N) <= 0:
+        print("B, M, K, and N must be positive", file=sys.stderr)
+        sys.exit(2)
+
+    if Mode not in (0, 1):
+        print(f"Unsupported Mode: {Mode}; expected 0 or 1", file=sys.stderr)
+        sys.exit(2)
+
     if Mode == 0:
         gen_matmul_v3_data(B, M, K, N)
     elif Mode == 1:
