@@ -290,6 +290,7 @@ PYPTO_COMPILE_OP_API = """
                 param_type_dynamic = {}, mc2_ctx = {}, param_type_list = {}, init_value_list = {},\\
                 output_shape_depend_on_compute = {})
     pypto_compile_op(src, origin_func_name, op_info, options, code_channel, '{}')
+    _pypto_preserve_optional_slots()
 """
 
 PYPTO_IMPORT_HEADER = """
@@ -300,6 +301,23 @@ if _PyptoImportlibUtil.find_spec("torch") is None:
 if _PyptoImportlibUtil.find_spec("torch_npu") is None:
     sys.modules.setdefault("torch_npu", _PyptoMagicMock(name="torch_npu"))
 from pypto_pro.runtime.opc.pypto_compile import pypto_compile_op
+from asc_op_compile_base.common.context import op_context as _PyptoOpContext
+
+
+def _pypto_preserve_optional_slots():
+    # PyPTO keeps optional pointer parameters in its entry signature and ELF
+    # metadata even when their compile-time tensor descriptors are None.
+    # Keep the JSON launch contract consistent so callers pass nullptr slots.
+    json_path = _PyptoOpContext.get_context().get_build_res("json_file_path")
+    if not json_path:
+        return
+    with open(json_path, "r+", encoding="utf-8") as json_file:
+        metadata = json.load(json_file)
+        metadata["optionalInputMode"] = "gen_placeholder"
+        metadata["optionalOutputMode"] = "gen_placeholder"
+        json_file.seek(0)
+        json.dump(metadata, json_file, indent=2)
+        json_file.truncate()
 """
 
 SUP_API = """
