@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software; you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -8,13 +8,12 @@
 
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-
-import numpy as np
 
 
 DEFAULT_SCRIPT = (
@@ -22,6 +21,7 @@ DEFAULT_SCRIPT = (
     / "foreach/foreach_sinh/tests/ut/op_kernel/sinh_data/compare_data.py"
 )
 SCRIPT = Path(os.environ.get("FOREACH_SINH_COMPARE_SCRIPT", DEFAULT_SCRIPT))
+STRUCT_FORMAT = {"float16": "<e", "float32": "<f"}
 
 
 class ForeachSinhCompareTest(unittest.TestCase):
@@ -33,11 +33,13 @@ class ForeachSinhCompareTest(unittest.TestCase):
 
     def write(self, dtype, kind, index, values):
         path = self.root / f"{dtype}_{kind}_t_foreach_sinh_{index}.bin"
-        if dtype == "bfloat16_t":
-            bits = np.asarray(values, dtype=np.float32).view(np.uint32)
-            (bits >> 16).astype(np.uint16).tofile(path)
-        else:
-            np.asarray(values, dtype=dtype).tofile(path)
+        with path.open("wb") as stream:
+            for value in values:
+                if dtype == "bfloat16_t":
+                    bits = struct.unpack("<I", struct.pack("<f", value))[0]
+                    stream.write(struct.pack("<H", bits >> 16))
+                else:
+                    stream.write(struct.pack(STRUCT_FORMAT[dtype], value))
         return path
 
     def make_files(self, dtype):
