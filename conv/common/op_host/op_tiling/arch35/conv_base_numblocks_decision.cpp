@@ -539,8 +539,11 @@ uint64_t ConvBaseDeci::GetMinBurstNum() { return MIN_L2_BAND_WIDTH / dtypeSizeTa
 
 uint32_t ConvBaseDeci::GetWeightBandWidthCoeff()
 {
-    if ((descInfo_.fMapFormat == ge::Format::FORMAT_NCDHW || descInfo_.fMapFormat == ge::Format::FORMAT_NCHW) &&
-        (descInfo_.weightFormat != ge::Format::FORMAT_NHWC && descInfo_.weightFormat != ge::Format::FORMAT_NDHWC)) {
+    if (descInfo_.fMapFormat == ge::Format::FORMAT_NCDHW || descInfo_.fMapFormat == ge::Format::FORMAT_NCHW) {
+        if (IsDAV920Arch(platformInfo_.npuArch)) {
+            return BW_COEFF_UB;
+        }
+
         if (IsWeightNZFormat(descInfo_.weightFormat)) {
             return BW_COEFF_UB;
         }
@@ -631,12 +634,13 @@ void ConvCalcCommFactor(const uint64_t num, const uint32_t numMax, std::vector<u
     uint32_t sqrtMax = static_cast<uint32_t>(sqrt(num));
     for (uint32_t i = 1; i <= sqrtMax; ++i) {
         if (num % i == 0) {
-            if (i <= numMax) {
-                reslist.emplace_back(i);
-            }
             uint32_t right = num / i;
             if (right != i && right <= numMax) {
                 reslist.emplace_back(right);
+            }
+            uint64_t right = num / i;
+            if (right != i && right <= numMax) {
+                reslist.emplace_back(static_cast<uint32_t>(right));
             }
         }
     }
