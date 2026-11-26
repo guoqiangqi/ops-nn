@@ -58,9 +58,11 @@ bool Conv3DBackpropFilterV2SmallShapeTiling::CheckSmallShapeAttrs() const
     if (runInfo_.kh == 1 && (runInfo_.pad_u != 0 || runInfo_.pad_d != 0)) {
         return false;
     }
-    // 核内batchdout/hoOffset各只循环1次（无GM累加）且L0C累加精度在阈值内的充分条件
+    // 核内无GM累加，L0C累加精度门控按“每核累加量<=阈值”精确校验（DoOpTiling在DoStreamKTiling
+    // 切分后执行）；此处仅按最优切分N=core_num做粗过滤，大K（如bd*howo=262144切N=64每核4096）
+    // 不再整体拦截，由切K模板分满核承接
     uint64_t addAxisSize = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * runInfo_.ho * runInfo_.wo;
-    if (addAxisSize > SMALL_SHAPE_ADD_THRESHOLD) {
+    if (addAxisSize > static_cast<uint64_t>(platformInfo_.core_num) * SMALL_SHAPE_ADD_THRESHOLD) {
         return false;
     }
     // 不触发splitW多轮搬入
@@ -255,6 +257,21 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
     //   N>=3：各核落盘workspace本核slot，AIV按固定slot顺序归约出y（确定性，见small_shape模块），
     //         GetWorkspaceSize按N>2分配
     // 其余场景核间不切K（blockDim=totalCnt）
+    // L0C累加精度精确门控（每核累加量<=阈值，粗过滤见CheckSmallShapeAttrs）：切K时每核只累加
+    // 本核切分轴份额（HWOUT=bd*singleCoreK、BATCHDOUT=singleCoreBatchDout*ho*wo），大K切N分
+    // 满核后每核份额<<全量（如262144切N=64每核4096）不再拦截；不切K/切分份额超阈值回退stream_k
+    const uint64_t howo = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
+    uint64_t perCoreAddAxis = static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * howo;
+    if (blockTiling_.streamkType != NO_STREAMK_CALC && blockTiling_.coreStreamK >= 2) {
+        perCoreAddAxis = (blockTiling_.streamkType == STREAMK_HWOUT)
+                             ? static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * blockTiling_.singleCoreK
+                             : blockTiling_.singleCoreBatchDout * howo;
+    }
+    if (perCoreAddAxis > SMALL_SHAPE_ADD_THRESHOLD) {
+        OP_LOGD(opName_, "The perCoreAddAxis[%lu] > threshold[%lu] scenario cannot be admitted small shape tiling.",
+                perCoreAddAxis, SMALL_SHAPE_ADD_THRESHOLD);
+        return ge::GRAPH_PARAM_INVALID;
+    }
     if (blockTiling_.streamkType != NO_STREAMK_CALC && blockTiling_.coreStreamK >= 2) {
         blockTiling_.coreBindDirection = TPL_SMALL_SHAPE_STREAMK;
         OP_LOGD(opName_,

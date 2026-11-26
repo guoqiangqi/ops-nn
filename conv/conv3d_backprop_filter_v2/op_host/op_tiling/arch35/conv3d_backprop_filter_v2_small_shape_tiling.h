@@ -11,7 +11,8 @@
 /*!
  * \file conv3d_backprop_filter_v2_small_shape_tiling.h
  * \brief 小shape模板tiling：核间不切K、每核单轮搬入/计算/搬出(calRound_=1)、核内无GM累加；
- *        准入 group=1/pad=0/stride=1/dilation=1 且 batch*dout*ho*wo<=SINGLE_BLOCK_ADD_THRESHOLD。
+ *        准入 group=1、H/W向pad<=1/stride<=2（D向pad=0/stride=1）、dilation=1、fp16/bf16/NCDHW
+ *        且每核L0C累加量(核间切K时为切分轴份额)<=SINGLE_BLOCK_ADD_THRESHOLD（切K大K可准入）。
  */
 #ifndef CONV3D_DW_SMALL_SHAPE_TILING_H
 #define CONV3D_DW_SMALL_SHAPE_TILING_H
