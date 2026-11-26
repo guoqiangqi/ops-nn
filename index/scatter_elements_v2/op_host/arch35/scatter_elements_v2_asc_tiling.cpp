@@ -1003,10 +1003,11 @@ ge::graphStatus ScatterElementsV2MaxTiling::GetShapeAttrsInfo()
                 dtype, updatesDesc->GetDataType(), indicesDesc->GetDataType());
         return ge::GRAPH_FAILED;
     }
-    if (*axis != 0 || dst.GetDimNum() != 2 || src.GetDimNum() != 2 ||
+    const int64_t normalizedAxis = *axis < 0 ? *axis + static_cast<int64_t>(dst.GetDimNum()) : *axis;
+    if (normalizedAxis != 0 || dst.GetDimNum() != 2 || src.GetDimNum() != 2 ||
         (idx.GetDimNum() != 1 && idx.GetDimNum() != 2) || idx[0] != src[0] || src[1] != dst[1] ||
         (idx.GetDimNum() == 2 && idx[1] != src[1]) || src[1] <= 0 || src[0] <= 0 || dst[0] <= 0) {
-        OP_LOGE(context_->GetNodeName(), "First-axis max requires axis 0, nonempty data [R,C], updates [E,C] "
+        OP_LOGE(context_->GetNodeName(), "First-axis max requires axis 0 or -2, nonempty data [R,C], updates [E,C] "
                 "and indices [E] or [E,C]. Got axis=%ld.", *axis);
         return ge::GRAPH_FAILED;
     }
