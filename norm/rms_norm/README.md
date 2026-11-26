@@ -55,13 +55,6 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>epsilon</td>
-      <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，值需要大于等于零，对应公式中的epsilon。</li><li>默认值为1e-6。</li></ul></td>
-      <td>FLOAT32</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>y</td>
       <td>输出</td>
       <td>表示进行归一化后的最终输出，公式中的`RmsNorm(x)`。</td>
@@ -74,6 +67,13 @@
       <td>表示归一化后的标准差倒数，公式中`Rms(x)`的倒数。</td>
       <td>FLOAT32</td>
       <td>ND</td>
+    </tr>
+    <tr>
+      <td>epsilon</td>
+      <td>可选属性</td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，值需要大于等于零，对应公式中的epsilon。</li><li>默认值为1e-6。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>-</td>
     </tr>
   </tbody></table>
 
