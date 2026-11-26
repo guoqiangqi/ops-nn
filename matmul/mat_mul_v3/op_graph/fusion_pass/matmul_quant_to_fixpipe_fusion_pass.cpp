@@ -1043,6 +1043,51 @@ Status CreateBiasConst(const GraphPtr& graph, const FusionMatch& match, GNode& c
     return GRAPH_SUCCESS;
 }
 
+// Structural diagnostic for the _add family. A rejected _add admission logs its reason
+// ([MTQ_REJECT] from IsValidBiasAdd / PrepareFusionMatch), but a _add pattern that never
+// matched structurally is silent: the engine does not call MeetRequirements for it, so
+// the no-Add variant fuses MatMul+Dequant and the visible symptom (Add left outside) is
+// indistinguishable from a rejection. When a no-Add two-node Dequant match runs while an
+// Add actually follows the Dequant, print the observable structural causes: the Add input
+// port the Dequant feeds (the pattern requires port 0 - port 1 means a swapped Add), the
+// bias-side producer type, and the Dequant consumer count (>1 blocks the _add match).
+void LogAddFollowsDequantHint(const FusionMatch& match)
+{
+    if (match.isThreeNodePattern || match.hasAdd ||
+        !IsNodeType(match.dequantOrRequant, "AscendDequant")) {
+        return;
+    }
+    const auto users = match.dequantOrRequant.GetOutDataNodesAndPortIndexs(0);
+    for (const auto& user : users) {
+        if (!user.first || !IsNodeType(*user.first, "Add")) {
+            continue;
+        }
+        const GNode& add = *user.first;
+        const int64_t addPort = user.second;
+        const int64_t biasPort = addPort == 0 ? 1 : 0;
+        std::string biasProducer = "<unconnected>";
+        const auto biasSource = GetInputSource(add, biasPort);
+        if (biasSource.first) {
+            AscendString producerName;
+            biasProducer = NodeTypeOf(*biasSource.first);
+            if (biasSource.first->GetName(producerName) == GRAPH_SUCCESS &&
+                producerName.GetString() != nullptr) {
+                biasProducer += "(";
+                biasProducer += producerName.GetString();
+                biasProducer += ")";
+            }
+        }
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_ADD_MISS] node[%s] the no-Add variant is taking over although Add node[%s] follows the "
+                  "Dequant: the _add pattern did not produce a match (no [MTQ_REJECT] above means it never matched "
+                  "structurally). Facts: dequant feeds Add input port=%ld (pattern requires 0; 1 = swapped Add "
+                  "inputs), bias-side port=%ld producer=%s (Const/Constant or const Data required, one Cast "
+                  "allowed), dequant consumer count=%zu (a shared Dequant blocks the _add match).",
+                  GetNodeName(match.matmul).c_str(), GetNodeName(add).c_str(), addPort, biasPort,
+                  biasProducer.c_str(), users.size());
+    }
+}
+
 } // namespace
 
 // Only direct Const cleanup needs graph-run state; matching and all edge
@@ -1260,6 +1305,10 @@ bool MatmulQuantToFixpipeFusionPass::MeetRequirements(const std::unique_ptr<ge::
         OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] pattern match decode failed (missing captured tensors or pass state).");
         return false;
     }
+    // Runs for every no-Add two-node Dequant match: if an Add actually follows the
+    // Dequant, the _add family missed it (structurally, or it was rejected earlier - the
+    // preceding [MTQ_REJECT] lines say which). See LogAddFollowsDequantHint.
+    LogAddFollowsDequantHint(*match);
     const auto users = match->matmul.GetOutDataNodesAndPortIndexs(0);
     if (users.size() != 1) {
         OPS_LOG_I(PASS_NAME,
