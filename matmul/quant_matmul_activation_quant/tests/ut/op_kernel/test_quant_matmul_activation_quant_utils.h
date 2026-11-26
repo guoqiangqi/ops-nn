@@ -416,7 +416,7 @@ private:
                        param.baseN > 256U || param.baseK > 128U)) {
             throw std::runtime_error("Arch92 requires tiles within 128x256x128 with no full-load or tail resplit");
         }
-        const uint32_t baseNAlign = arch92 && param.activation == 4 ? 64U : 128U;
+        const uint32_t baseNAlign = arch92 ? (param.activation == 2 ? 64U : 32U) : 128U;
         // CSV controls tile sizes and QBMM's 2/3/4 L1 data buffers; scales/bias remain double-buffered.
         if (std::max({param.baseM, param.baseN, param.baseK}) > std::numeric_limits<uint16_t>::max() ||
             param.baseM == 0 || param.baseM % 16 != 0 || param.baseN == 0 || param.baseN % baseNAlign != 0 ||

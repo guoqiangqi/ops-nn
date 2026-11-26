@@ -184,7 +184,8 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
 
     if (compileInfo_.npuArch == Ops::Base::DAV_9201 && tilingData_.activationType == QMMAQ::ActivationAlg::SIGMOID) {
         const uint64_t baseM = tilingData_.baseM;
-        const uint64_t paddedBaseN = ops::CeilAlign(static_cast<uint64_t>(tilingData_.baseN), baseNAlign);
+        const uint64_t paddedBaseN = ops::CeilAlign(static_cast<uint64_t>(tilingData_.baseN),
+                                                    QMMAQ::DAV9201_SIGMOID_N_ALIGN);
         // The sigmoid epilogue lays out its UB buffers for at most 128 rows by 256 padded columns.
         OP_TILING_CHECK(baseM == 0UL || baseM > QMMAQ::ARCH92_MAX_TILE_ROWS || paddedBaseN == 0UL ||
                             paddedBaseN > QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS,

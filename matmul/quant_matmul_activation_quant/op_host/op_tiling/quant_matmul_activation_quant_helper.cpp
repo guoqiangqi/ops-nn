@@ -108,11 +108,7 @@ template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetMinBaseNAlignSize() const
 {
     if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        // Each half of the tile starts on a paired yScale group.
         return SWIGLU_BASEN_ALIGN;
-    }
-    if (activationType_ == QMMAQ::ActivationAlg::SIGMOID && this->compileInfo_.npuArch == Ops::Base::DAV_9201) {
-        return QMMAQ::DAV9201_SIGMOID_N_ALIGN;
     }
     return MX_BASEN_ALIGN;
 }
