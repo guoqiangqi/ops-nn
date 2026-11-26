@@ -42,6 +42,11 @@ def gen_data_and_golden(
     torch_type_dict = {
         "float16": torch.float16,
     }
+    if d_type not in d_type_dict or d_type not in torch_type_dict:
+        supported_dtypes = ", ".join(sorted(d_type_dict.keys()))
+        raise ValueError(
+            f"Unsupported dtype: {d_type}. Supported dtypes: {supported_dtypes}"
+        )
     np_type = d_type_dict[d_type]
     torch_type = torch_type_dict[d_type]
 
@@ -79,6 +84,11 @@ def gen_data_and_golden(
 
     tmp_quant_scale_golden = np.array(quant_scale.cpu()).astype(np.float32)
 
+    if group_list is None:
+        group_list_path = f"{d_type}_input_group_list_flat_quant.bin"
+        if os.path.exists(group_list_path):
+            os.remove(group_list_path)
+
     tem_x.astype(np_type).tofile(f"{d_type}_input_x_flat_quant.bin")
     tem_kronecker_p1.tofile(f"{d_type}_input_kronecker_p1_flat_quant.bin")
     tem_kronecker_p2.tofile(f"{d_type}_input_kronecker_p2_flat_quant.bin")
@@ -92,6 +102,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 6:
         print("Param num must be 6, actually is ", len(sys.argv))
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
