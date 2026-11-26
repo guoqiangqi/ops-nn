@@ -367,9 +367,6 @@ def softmax_cross_entropy_loss(
     labels_t = pl.make_tensor(labels, [n_rows], [1], dtype=label_tensor_dtype)
     loss_t = pl.make_tensor(loss, [n_rows], [1], dtype=io_dtype)  # noqa: F821  (datatype-key injected)
     log_prob_t = pl.make_tensor(log_prop, [n_rows, n_cols], [n_cols, 1], dtype=io_dtype)  # noqa: F821  (datatype-key injected)
-    ws_t = pl.make_tensor(
-        workspace, [1, tiling.ws_size], [tiling.ws_size, 1], dtype=FP32
-    )
     if HasWeights == 1:  # noqa: F821  (injected by the tiling key)
         weights_t = pl.make_tensor(weights, [n_cols], [1], dtype=io_dtype)  # noqa: F821  (datatype-key injected)
 
@@ -483,6 +480,11 @@ def softmax_cross_entropy_loss(
 
         # ---- cross-block reduction: owned partials + grid barrier + block-0 fold ----
         if Reduction != 0:  # noqa: F821
+            # workspace 仅在 reduction!=none 时使用；reduction==none 时 tiling.ws_size==0，
+            # 这里才创建 ws_t，避免对未分配的假 workspace 指针做 MTE 访问。
+            ws_t = pl.make_tensor(
+                workspace, [1, tiling.ws_size], [tiling.ws_size, 1], dtype=FP32
+            )
             n_blocks = pl.get_block_num()
             block_idx = pl.get_block_idx()
             pl.set_validshape(acc_loss_tile, [1, 1])

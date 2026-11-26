@@ -2,9 +2,9 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You should not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -100,8 +100,7 @@ static ge::graphStatus SoftmaxCrossEntropyLossTilingFunc(gert::TilingContext* co
     OP_CHECK_NULL_WITH_CONTEXT(context, scoresShapePtr);
     const auto& scoresShape = scoresShapePtr->GetStorageShape();
     OP_CHECK_IF(scoresShape.GetDimNum() == 0,
-                OP_LOGE(context, "SoftmaxCrossEntropyLoss: scores rank must be >= 1, got 0"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context, "SoftmaxCrossEntropyLoss: scores rank must be >= 1, got 0"), return ge::GRAPH_FAILED);
     int64_t nCols = scoresShape.GetDim(scoresShape.GetDimNum() - 1);
     OP_CHECK_IF(nCols <= 0,
                 OP_LOGE(context, "SoftmaxCrossEntropyLoss: class dim of scores must be >= 1, got %ld", nCols),
@@ -109,8 +108,7 @@ static ge::graphStatus SoftmaxCrossEntropyLossTilingFunc(gert::TilingContext* co
     int64_t nRows = 1;
     for (size_t i = 0; i + 1 < scoresShape.GetDimNum(); i++) {
         OP_CHECK_IF(scoresShape.GetDim(i) < 0,
-                    OP_LOGE(context, "SoftmaxCrossEntropyLoss: invalid scores dim %zu = %ld", i,
-                            scoresShape.GetDim(i)),
+                    OP_LOGE(context, "SoftmaxCrossEntropyLoss: invalid scores dim %zu = %ld", i, scoresShape.GetDim(i)),
                     return ge::GRAPH_FAILED);
         nRows *= scoresShape.GetDim(i);
     }
@@ -125,14 +123,15 @@ static ge::graphStatus SoftmaxCrossEntropyLossTilingFunc(gert::TilingContext* co
     int64_t labelsNum = 1;
     for (size_t i = 0; i < labelsShape.GetDimNum(); i++) {
         OP_CHECK_IF(labelsShape.GetDim(i) < 0,
-                    OP_LOGE(context, "SoftmaxCrossEntropyLoss: invalid labels dim %zu = %ld", i,
-                            labelsShape.GetDim(i)),
+                    OP_LOGE(context, "SoftmaxCrossEntropyLoss: invalid labels dim %zu = %ld", i, labelsShape.GetDim(i)),
                     return ge::GRAPH_FAILED);
         labelsNum *= labelsShape.GetDim(i);
     }
     OP_CHECK_IF(labelsNum != nRows,
-                OP_LOGE(context, "SoftmaxCrossEntropyLoss: flattened labels size (%ld) must equal flattened "
-                                 "scores sample count (%ld)", labelsNum, nRows),
+                OP_LOGE(context,
+                        "SoftmaxCrossEntropyLoss: flattened labels size (%ld) must equal flattened "
+                        "scores sample count (%ld)",
+                        labelsNum, nRows),
                 return ge::GRAPH_FAILED);
 
     // 3、可选输入weights：存在时形状必须为[C]
@@ -143,8 +142,8 @@ static ge::graphStatus SoftmaxCrossEntropyLossTilingFunc(gert::TilingContext* co
         OP_CHECK_NULL_WITH_CONTEXT(context, weightsShapePtr);
         const auto& weightsShape = weightsShapePtr->GetStorageShape();
         OP_CHECK_IF(weightsShape.GetDimNum() != 1 || weightsShape.GetDim(0) != nCols,
-                    OP_LOGE(context, "SoftmaxCrossEntropyLoss: weights must be [C]=[%ld], got rank %zu",
-                            nCols, weightsShape.GetDimNum()),
+                    OP_LOGE(context, "SoftmaxCrossEntropyLoss: weights must be [C]=[%ld], got rank %zu", nCols,
+                            weightsShape.GetDimNum()),
                     return ge::GRAPH_FAILED);
     }
 
@@ -215,14 +214,17 @@ static ge::graphStatus SoftmaxCrossEntropyLossTilingFunc(gert::TilingContext* co
     tilingData->n_cols = nCols;
     tilingData->ignore_index = ignoreIndex;
     tilingData->ws_loss_offset = static_cast<int64_t>(wsLossOffset);
-    tilingData->ws_size = static_cast<int64_t>(wsLossOffset + partialsFloats);
+    // reduction==none 时 workspaceBytes=0，ws_size 必须同为 0，否则 kernel 会用非 0
+    // 大小去 make_tensor 一个假的 workspace 指针，导致 MTE 访问非法 GM 地址。
+    tilingData->ws_size = (reduction != REDUCTION_NONE) ? static_cast<int64_t>(wsLossOffset + partialsFloats) : 0;
 
     // 7、设置block dim与tiling key（reduction, hasWeights, labelsInt64）
     context->SetBlockDim(blockDim);
     const uint64_t hasWeightsKey = hasWeights ? HAS_WEIGHTS_YES : HAS_WEIGHTS_NO;
-    const uint64_t labelsInt64Key =
-        (context->GetInputDesc(IDX_LABELS) != nullptr &&
-         context->GetInputDesc(IDX_LABELS)->GetDataType() == ge::DT_INT64) ? LABELS_INT64 : LABELS_INT32;
+    const uint64_t labelsInt64Key = (context->GetInputDesc(IDX_LABELS) != nullptr &&
+                                     context->GetInputDesc(IDX_LABELS)->GetDataType() == ge::DT_INT64) ?
+                                        LABELS_INT64 :
+                                        LABELS_INT32;
     context->SetTilingKey(GET_TPL_TILING_KEY(reduction, hasWeightsKey, labelsInt64Key));
 
     // 8、kernel执行核间SyncAll。blockDim已按MIX_AIC_1_2物理组数上界裁剪（见第5步），
@@ -235,8 +237,7 @@ static ge::graphStatus SoftmaxCrossEntropyLossTilingFunc(gert::TilingContext* co
 /*!
  * \brief 解析SoftmaxCrossEntropyLoss算子的编译信息，本算子无静态tiling信息
  */
-static ge::graphStatus TilingParseForSoftmaxCrossEntropyLoss(
-    [[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForSoftmaxCrossEntropyLoss([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
