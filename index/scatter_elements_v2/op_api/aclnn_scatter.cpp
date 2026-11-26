@@ -27,6 +27,7 @@
 #include "level0/arange.h"
 #include "level0/tensor_move.h"
 #include "op_api/scatter_update.h"
+#include "../../index_fill_d/op_api/index_fill.h"
 #include "../../tf_scatter_add/op_host/op_api/tf_scatter_add.h"
 #include "../../scatter_add_with_sorted/op_host/op_api/scatter_add_with_sorted.h"
 #include "../../linear_index/op_api/linear_index.h"
@@ -595,6 +596,13 @@ static aclTensor* ScatterReduceRowIndex(const aclTensor* index, aclOpExecutor* e
     return view;
 }
 
+static const aclTensor* CopyForScatter(const aclTensor* tensor, aclOpExecutor* executor)
+{
+    auto copy = executor->AllocTensor(tensor->GetViewShape(), tensor->GetDataType());
+    CHECK_RET(copy != nullptr, nullptr);
+    return l0op::TensorMove(tensor, copy, executor);
+}
+
 static aclnnStatus ExecScatterReduceMax(const aclTensor* self, const aclTensor* index, const aclTensor* src,
                                         aclTensor* out, bool includeSelf, aclOpExecutor* executor)
 {
@@ -604,9 +612,7 @@ static aclnnStatus ExecScatterReduceMax(const aclTensor* self, const aclTensor* 
     CHECK_RET(indices != nullptr, ACLNN_ERR_INNER_NULLPTR);
     indices = l0op::Contiguous(indices, executor);
     CHECK_RET(indices != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto copy = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
-    CHECK_RET(copy != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    const aclTensor* input = l0op::TensorMove(self, copy, executor);
+    const aclTensor* input = CopyForScatter(self, executor);
     CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* updates = src;
     if (vector) {
@@ -693,6 +699,25 @@ static aclnnStatus CheckScatterReduceMaxParams(const aclTensor* self, const aclT
     return ACLNN_SUCCESS;
 }
 
+static const aclTensor* ScatterSumZero(aclOpExecutor* executor)
+{
+    auto scalar = executor->AllocScalar(0.0f);
+    CHECK_RET(scalar != nullptr, nullptr);
+    return executor->ConvertToTensor(scalar, op::DataType::DT_FLOAT);
+}
+
+// Both row-add kernels update their first input. Prepare a private destination for either includeSelf setting.
+static const aclTensor* PrepareBroadcastSum950(const aclTensor* self, const aclTensor* rowIndices,
+                                               bool includeSelf, aclOpExecutor* executor)
+{
+    if (!includeSelf) {
+        auto zero = ScatterSumZero(executor);
+        CHECK_RET(zero != nullptr, nullptr);
+        return l0op::IndexFill(self, rowIndices, zero, 0, executor);
+    }
+    return CopyForScatter(self, executor);
+}
+
 // Scatter into a private copy, including when index is a stride-zero view.
 static aclnnStatus ExecScatterSum950(const aclTensor* self, const aclTensor* index,
                                     const aclTensor* src, int64_t axis, aclTensor* out, bool includeSelf,
@@ -710,14 +735,11 @@ static aclnnStatus ExecScatterSum950(const aclTensor* self, const aclTensor* ind
         }
     }
     auto indices = InitializeTensor(index, executor);
-    auto copy = executor->AllocTensor(self->GetViewShape(), self->GetDataType());
-    CHECK_RET(indices && copy, ACLNN_ERR_INNER_NULLPTR);
-    auto base = l0op::TensorMove(self, copy, executor);
+    CHECK_RET(indices != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto base = CopyForScatter(self, executor);
     CHECK_RET(base != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (!includeSelf) {
-        auto scalar = executor->AllocScalar(0.0f);
-        CHECK_RET(scalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto zeros = executor->ConvertToTensor(scalar, op::DataType::DT_FLOAT);
+        auto zeros = ScatterSumZero(executor);
         CHECK_RET(zeros != nullptr, ACLNN_ERR_INNER_NULLPTR);
         base = l0op::ScatterElementsNoTranspose(base, indices, zeros, axis, REDUCTION_NONE, executor);
         CHECK_RET(base != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -761,11 +783,6 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     ret = CheckParams2(self, index, src, out, dim);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    const bool sum950 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
-                        reduce == REDUCE_ADD && self->GetDataType() == op::DataType::DT_FLOAT;
-    if (sum950 && !includeSelf) {
-        return ExecScatterSum950(selfContiguous, index, srcContiguous, dim, out, false, executor);
-    }
     if (SupportsFirstAxisMax() && reduce == REDUCE_MAX) {
         return ExecScatterReduceMax(selfContiguous, index, srcContiguous, out, includeSelf, executor);
     }
@@ -835,6 +852,8 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         return ACLNN_SUCCESS;
     }
 
+    const bool sum950 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+                        reduce == REDUCE_ADD && self->GetDataType() == op::DataType::DT_FLOAT;
     const bool broadcastSum950 = sum950 && selfDimNum == TWO_DIM && strides[1] == 0;
     bool expandFlagRegbase = scatterAddRegbaseSupport && selfDimNum == TWO_DIM && dimFinal != 1 &&
                              strides[selfDimNum + NEG_TWO] == 1 && strides[selfDimNum + NEG_ONE] == 0 &&
@@ -842,24 +861,26 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     if ((expandFlagRegbase || broadcastSum950) &&
         IsMeetScatterAddShape(selfContiguous->GetViewShape(), indexShape, srcContiguous->GetViewShape(), dimFinal)) {
         OP_LOGD("Use AICORE for ScatterAdd.");
-        auto rowIndex = ScatterReduceRowIndex(index, executor);
-        CHECK_RET(rowIndex != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        const auto* indexTmp = l0op::Contiguous(rowIndex, executor);
-        CHECK_RET(indexTmp != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto rowView = ScatterReduceRowIndex(index, executor);
+        CHECK_RET(rowView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const auto* rowIndices = l0op::Contiguous(rowView, executor);
+        CHECK_RET(rowIndices != nullptr, ACLNN_ERR_INNER_NULLPTR);
         if (broadcastSum950) {
-            // ScatterAdd writes its first input. Keep self and aliased updates intact until writeback.
-            auto copy = executor->AllocTensor(selfContiguous->GetViewShape(), selfType);
-            CHECK_RET(copy != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            selfContiguous = l0op::TensorMove(selfContiguous, copy, executor);
+            // The executor may reuse out for the prepared rows before ScatterAdd reads all updates.
+            if (src->GetStorageAddr() == out->GetStorageAddr()) {
+                srcContiguous = CopyForScatter(srcContiguous, executor);
+                CHECK_RET(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            }
+            selfContiguous = PrepareBroadcastSum950(selfContiguous, rowIndices, includeSelf, executor);
             CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
         const aclTensor* scatterRes = nullptr;
-        if (IsUseScatterAddWithSorted(selfContiguous, indexTmp, srcContiguous)) {
-            auto indexSize = static_cast<int64_t>(indexTmp->Size());
+        if (IsUseScatterAddWithSorted(selfContiguous, rowIndices, srcContiguous)) {
+            auto indexSize = static_cast<int64_t>(rowIndices->Size());
             if (indexSize > 1) {
-                auto indicesType = indexTmp->GetDataType();
-                auto sortResult = l0op::Sort(indexTmp, -1, false, true, indicesType, executor);
+                auto indicesType = rowIndices->GetDataType();
+                auto sortResult = l0op::Sort(rowIndices, -1, false, true, indicesType, executor);
                 auto sortIdxOut = std::get<0>(sortResult);
                 auto posIdx = std::get<1>(sortResult);
                 CHECK_RET(sortIdxOut != nullptr && posIdx != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -869,11 +890,11 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
                 const aclTensor* posTensor = executor->ConvertToTensor(executor->AllocScalar(0),
                                                                        op::DataType::DT_INT32);
                 CHECK_RET(posTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                scatterRes = l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, indexTmp, posTensor, "add",
+                scatterRes = l0op::ScatterAddWithSorted(selfContiguous, srcContiguous, rowIndices, posTensor, "add",
                                                         executor);
             }
         } else {
-            scatterRes = l0op::ScatterAdd(selfContiguous, indexTmp, srcContiguous, false, executor);
+            scatterRes = l0op::ScatterAdd(selfContiguous, rowIndices, srcContiguous, false, executor);
         }
         CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -893,8 +914,8 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         return ACLNN_SUCCESS;
     }
 
-    if (broadcastSum950) {
-        return ExecScatterSum950(selfContiguous, index, srcContiguous, dim, out, true, executor);
+    if (broadcastSum950 || (sum950 && !includeSelf)) {
+        return ExecScatterSum950(selfContiguous, index, srcContiguous, dim, out, includeSelf, executor);
     }
 
     bool idxNeedBoardCast = false;

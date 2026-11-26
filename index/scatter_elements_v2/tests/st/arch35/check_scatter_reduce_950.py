@@ -57,7 +57,7 @@ def execute(x, dtype, axis, ids, src, mode, include, inplace, stream, view=None,
     with ExitStack() as cleanup:
         h, data = tensor(x, dtype, cleanup)
         ix, _ = tensor(ids, 9 if ids.dtype == np.int64 else 3, cleanup, view)
-        updates, _ = tensor(src, dtype, cleanup)
+        updates = h if src is x else tensor(src, dtype, cleanup)[0]
         args = [h, L(axis), ix, updates, L(mode), C.c_bool(include)]
         dest = data
         if not inplace:
@@ -122,18 +122,31 @@ def check_parallel_max(stream):
 
 def check_broadcast_sum(stream):
     rows, edges = 512, 4096
-    row_ids = np.arange(edges, dtype=np.int64) % rows
-    for inplace in (False, True):
+    # Only even rows receive updates. Each is hit more than once.
+    row_ids = 2 * (np.arange(edges, dtype=np.int64) % (rows // 2))
+    for include, inplace in itertools.product((False, True), repeat=2):
         sizes = []
         for columns in (16, 512):
             x = np.full((rows, columns), 3, dtype=np.float32)
             src = np.ones((edges, columns), dtype=np.float32)
             index = np.broadcast_to(row_ids[:, None], src.shape)
-            result = execute(x, 0, 0, row_ids, src, 1, True, inplace, stream, index, workspace_sizes=sizes)
-            np.testing.assert_array_equal(result, 3 + edges // rows)
+            result = execute(x, 0, 0, row_ids, src, 1, include, inplace, stream, index, workspace_sizes=sizes)
+            expected = x.copy()
+            expected[::2] = (3 if include else 0) + edges // (rows // 2)
+            np.testing.assert_array_equal(result, expected)
         # Allow a wider private output copy, while rejecting an edges-by-columns INT64 index allocation.
         assert sizes[1] - sizes[0] <= x.nbytes, sizes
-    print("Broadcast sum values and workspace growth passed for both entry points", flush=True)
+    x = np.arange(65 * 17, dtype=np.float32).reshape(65, 17)
+    row_ids = np.arange(len(x), dtype=np.int64) % 13
+    index = np.broadcast_to(row_ids[:, None], x.shape)
+    for include in (False, True):
+        expected = x.copy()
+        if not include:
+            expected[row_ids] = 0
+        np.add.at(expected, row_ids, x)
+        result = execute(x, 0, 0, row_ids, x, 1, include, True, stream, index)
+        np.testing.assert_array_equal(result, expected)
+    print("Broadcast sum values, shared updates, and workspace growth passed", flush=True)
 
 
 def run(stream):
