@@ -107,4 +107,4 @@ English | [简体中文](./README.md)
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | [test_aclnn_rms_norm_grad](examples/test_aclnn_rms_norm_grad.cpp) | Invoke the RmsNormGrad operator through the [aclnnRmsNormGrad](docs/aclnnRmsNormGrad_en.md) API. |
-| Graph mode | [test_geir_rms_norm_grad](examples/test_geir_rms_norm_grad.cpp) | Invoke the RmsNormGrad operator by building a graph through the [Ascend IR](docs/ascendirRmsNormGrad.md). |
+| GE graph mode | [test_geir_rms_norm_grad](examples/test_geir_rms_norm_grad.cpp) | Invoke the RmsNormGrad operator by building a graph through the [Ascend IR](docs/ascendirRmsNormGrad.md). |

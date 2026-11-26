@@ -109,5 +109,5 @@ None
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn invocation  | [test_aclnn_add_rms_norm](examples/test_aclnn_add_rms_norm.cpp) | Invokes the AddRmsNorm operator through the [aclnnAddRmsNorm](docs/aclnnAddRmsNorm_en.md) interface. |
-| Graph-mode invocation | -  | Invokes the AddRmsNorm operator through graph construction with the [operator IR](op_graph/add_rms_norm_proto.h).         |
+| aclnn API  | [test_aclnn_add_rms_norm](examples/test_aclnn_add_rms_norm.cpp) | Invokes the AddRmsNorm operator through the [aclnnAddRmsNorm](docs/aclnnAddRmsNorm_en.md) interface. |
+| GE graph mode | -  | Invokes the AddRmsNorm operator through graph construction with the [operator IR](op_graph/add_rms_norm_proto.h).         |
