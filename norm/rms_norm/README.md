@@ -19,7 +19,7 @@
 - 计算公式：
 
   $$
-  \operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  \operatorname{RmsNorm}(x_i)=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
 ## 参数说明
@@ -57,7 +57,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>添加到分母中的值，以确保数值稳定，值需要大于等于零，对应公式中的eps。</li><li>默认值为1e-6。</li></ul></td>
+      <td><ul><li>添加到分母中的值，以确保数值稳定，值需要大于等于零，对应公式中的epsilon。</li><li>默认值为1e-6。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
