@@ -43,6 +43,8 @@ def _kernel_compute(
 ):
     """Core fused_mat_mul numpy simulation.  x1/x2 already in ND format."""
     x1_dtype = x1.dtype
+    # 坑: b16分支在add/mul判定点前就把x2升fp32, x2原始dtype必须在入口先存。
+    x2_dtype = x2.dtype
 
     if enable_hf32 and x1_dtype == np.float32:
         x1 = _util.hf32_truncate_np(x1)
@@ -74,8 +76,25 @@ def _kernel_compute(
     if fused_op_type in ("add", "mul"):
         if enable_hf32 and x3 is not None and x3.dtype == np.float32:
             x3 = _util.hf32_truncate_np(x3)
+        # cmt4(fp32 acc)+b16: NPU实际为fp32域融合+尾部单次RNE, 对齐aclnn golden的_use_fp32_domain_fusion;
+        # inner_precise缺省1(高性能, 元素域双舍入建模)保持旧行为, 仅显式0(高精度)走fp32域。
+        inner_precise = kwargs.get("inner_precise", 1)
+        fp32_domain_fusion = (
+            inner_precise == 0
+            and x3 is not None
+            and x1_dtype in (np.float16, _util.np_bfloat16)
+            and x2_dtype == x1_dtype
+            and x3.dtype == x1_dtype
+        )
+        if fp32_domain_fusion:
+            # 命中: mm_out/x3都保持fp32(b16->fp32无损), 融合后尾部单次cast到输出dtype。
+            x3 = x3.astype(np.float32)
         output_dtypes = kwargs.get("output_dtypes", None)
-        if output_dtypes is not None and x1_dtype in (np.float16, _util.np_bfloat16):
+        if (
+            output_dtypes is not None
+            and x1_dtype in (np.float16, _util.np_bfloat16)
+            and not fp32_domain_fusion
+        ):
             out_dt = _util.cast_output_dtype(np.array(0), output_dtypes[0]).dtype
             mm_out = mm_out.astype(out_dt)
             if x3 is not None:
