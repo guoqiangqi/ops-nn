@@ -82,49 +82,49 @@ English | [简体中文](./README.md)
     <tr>
       <td>x</td>
       <td>Input</td>
-      <td>Denotes the original input data. It corresponds to `input` in the formula.</td>
+      <td>Denotes the original input data. It corresponds to input in the formula.</td>
       <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
       <td>offsets</td>
       <td>Input</td>
-      <td>Denotes the offset values. It corresponds to `offsets` in the formula.</td>
+      <td>Denotes the offset values. It corresponds to offsets in the formula.</td>
       <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
       <td>y</td>
       <td>Output</td>
-      <td>Denotes the output of the deformable convolution. It corresponds to `deformOut` in the formula.</td>
+      <td>Denotes the output of the deformable convolution. It corresponds to deformOut in the formula.</td>
       <td>DT_FLOAT16, DT_FLOAT, DT_BF16</td>
       <td>NHWC</td>
     </tr>
     <tr>
       <td>strides</td>
       <td>Required attribute</td>
-      <td>Denotes the strides of the convolution kernel in the height and width directions, that is, (1, stridesH, stridesW, 1). It corresponds to `strides` in the formula.</td>
+      <td>Denotes the strides of the convolution kernel in the height and width directions, that is, (1, stridesH, stridesW, 1). It corresponds to strides in the formula.</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>pads</td>
       <td>Required attribute</td>
-      <td>Specifies the padding added in the height and width directions of the input. It corresponds to `pads` in the formula.</td>
+      <td>Specifies the padding added in the height and width directions of the input. It corresponds to pads in the formula.</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>ksize</td>
       <td>Required attribute</td>
-      <td>Specifies the size of the convolution kernel. It corresponds to `K_H` and `K_W` in the formula. size is 2 (K_H, K_W), and each element is greater than zero.</td>
+      <td>Specifies the size of the convolution kernel. It corresponds to K_H and K_W in the formula. size is 2 (K_H, K_W), and each element is greater than zero.</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>dilations</td>
       <td>Optional attribute</td>
-      <td>Specifies the dilation factor of each dimension, that is, (1, dilationsH, dilationsW, 1). The default value is (1, 1, 1, 1). It corresponds to `dilations` in the formula.</td>
+      <td>Specifies the dilation factor of each dimension, that is, (1, dilationsH, dilationsW, 1). The default value is (1, 1, 1, 1). It corresponds to dilations in the formula.</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -145,7 +145,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>modulated</td>
       <td>Optional attribute</td>
-      <td>Specifies the version of the deformable convolution, indicating whether the offset contains a mask. If it is true, `offset` contains a mask; if it is false, `offset` does not contain a mask. The default value is true, and currently only true is supported.</td>
+      <td>Specifies the version of the deformable convolution, indicating whether offsets contains a mask. If it is true, offsets contains a mask; if it is false, offsets does not contain a mask. The default value is true, and currently only true is supported.</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
