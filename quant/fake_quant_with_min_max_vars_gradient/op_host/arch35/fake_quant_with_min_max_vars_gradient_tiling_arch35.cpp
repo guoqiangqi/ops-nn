@@ -15,8 +15,9 @@
  * Key differences from args version:
  *  - min/max are tensor inputs, NOT read in Tiling
  *  - No CalcNudge() — nudgedMin/nudgedMax computed on Device side
- *  - Multi-core reduce via SetAtomicAdd direct to output GM; a small legacy workspace
- *    (2 * max(numCore, 1) * sizeof(float)) is still requested but never read/written
+ *  - Workspace = 2*max(numCore,1)*float, used by the deterministic two-stage
+ *    reduce: [0, numCore) holds per-block backprops_wrt_min partials,
+ *    [numCore, 2*numCore) holds backprops_wrt_max partials
  *  - TilingData includes numBits and narrowRange (NOT nudgedMin/nudgedMax)
  */
 
