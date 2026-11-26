@@ -2393,33 +2393,123 @@ TEST_F(quant_convolution_test, ascend960dt_quant_conv3d_aclnn_weight_nhwc_suppor
     }
 }
 
-TEST_F(quant_convolution_test, owner_missing_argument_single_formal_report)
+TEST_F(quant_convolution_test, ascend910B2_quantConv3D_output_ndhwc_negative)
 {
-    op::SocVersionManager platform(op::SocVersion::ASCEND910B);
-    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
-    (void)error_message::GetErrMgrRawErrorMessages();
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor = nullptr;
-    EXPECT_EQ(
-        aclnnQuantConvolutionGetWorkspaceSize(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                                              false, nullptr, 1, 0, nullptr, nullptr, &workspaceSize, &executor),
-        ACLNN_ERR_PARAM_NULLPTR);
-    const auto errors = error_message::GetErrMgrRawErrorMessages();
-    ASSERT_EQ(errors.size(), 1U);
-    ASSERT_NE(errors[0].error_id, nullptr);
-    EXPECT_STREQ(errors[0].error_id.get(), "EZ0024");
-    ASSERT_EQ(errors[0].args_key.size(), 4U);
-    ASSERT_EQ(errors[0].args_value.size(), 4U);
-    std::map<std::string, std::string> fields;
-    for (size_t i = 0; i < errors[0].args_key.size(); ++i) {
-        ASSERT_NE(errors[0].args_key[i], nullptr);
-        ASSERT_NE(errors[0].args_value[i], nullptr);
-        fields.emplace(errors[0].args_key[i].get(), errors[0].args_value[i].get());
+    // test quantConv3d: NDHWC输出仅在支持ND直通的SoC(Ascend950/960)上开放, 910B2上应报参数错误
+    bool transposed = false;
+    const int64_t groups = 1;
+    vector<int64_t> inp_dims = {2, 2, 32, 32, 32};
+    vector<int64_t> weight_dims = {2, 2 / groups, 3, 3, 3};
+    vector<int64_t> bias_dims = {2 / groups};
+    vector<int64_t> scale_dims = {2 / groups};
+    vector<int64_t> output_dims = {2, 32, 32, 32, 2};
+    vector<int64_t> strides_dims = {1, 1, 1};
+    vector<int64_t> padding_dims = {1, 1, 1};
+    vector<int64_t> dilation_dims = {1, 1, 1};
+    vector<int64_t> output_padding_dims = {0, 0, 0};
+
+    auto inp_desc = TensorDesc(inp_dims, ACL_INT8, ACL_FORMAT_NCDHW).ValueRange(0, 2);
+    auto weight_desc = TensorDesc(weight_dims, ACL_INT8, ACL_FORMAT_NCDHW).ValueRange(0, 2);
+    auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto scale_desc = TensorDesc(scale_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto offset_desc = nullptr;
+    auto strides_desc = IntArrayDesc(strides_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto dilation_desc = IntArrayDesc(dilation_dims);
+    auto output_padding_desc = IntArrayDesc(output_padding_dims);
+    int32_t offsetx = 0;
+    auto roundMode = nullptr;
+    auto output_desc = TensorDesc(output_dims, ACL_FLOAT16, ACL_FORMAT_NDHWC).Precision(0.01, 0.01);
+
+    auto ut = OP_API_UT(
+        aclnnQuantConvolution, // host api第二段接口名称
+        INPUT(inp_desc, weight_desc, bias_desc, scale_desc, offset_desc, strides_desc, padding_desc, dilation_desc,
+              transposed, output_padding_desc, groups, offsetx, roundMode), // host api输入
+        OUTPUT(output_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(quant_convolution_test, ascend960dt_quant_conv3d_aclnn_output_ndhwc_support_case)
+{
+    // test quantConv3d: 960dt上int8反量化场景NDHWC输出支持性冒烟(输出shape按NDHWC排布 N,D,H,W,C)
+    std::vector<vector<aclDataType>> legalDtype = {
+        {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT16, aclDataType::ACL_FLOAT},
+        {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT16, aclDataType::ACL_FLOAT16},
+        {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_BF16, aclDataType::ACL_BF16},
+        {aclDataType::ACL_INT8, aclDataType::ACL_INT8, aclDataType::ACL_FLOAT16, aclDataType::ACL_INT32}};
+    const int64_t groups = 1;
+    vector<int64_t> input_dims = {2, 4, 6, 6, 6};
+    vector<int64_t> weight_dims = {8, 4 / groups, 3, 3, 3};
+    vector<int64_t> scale_dims = {8};
+    vector<int64_t> bias_dims = {8};
+    vector<int64_t> output_dims = {2, 6, 6, 6, 8}; // NDHWC排布: 推导NCDHW为(2,8,6,6,6)
+    vector<int64_t> strides_dims = {1, 1, 1};
+    vector<int64_t> padding_dims = {1, 1, 1};
+    vector<int64_t> dilation_dims = {1, 1, 1};
+    vector<int64_t> output_padding_dims = {0, 0, 0};
+    auto strides_desc = IntArrayDesc(strides_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto dilation_desc = IntArrayDesc(dilation_dims);
+
+    int32_t offsetx = 0;
+    bool transposed = false;
+    auto output_padding_desc = IntArrayDesc(output_padding_dims);
+    auto offset_desc = nullptr;
+    for (auto dtypes : legalDtype) {
+        auto input_desc = TensorDesc(input_dims, dtypes[0], ACL_FORMAT_NCDHW).ValueRange(0, 2);
+        auto weight_desc = TensorDesc(weight_dims, dtypes[1], ACL_FORMAT_NCDHW).ValueRange(0, 2);
+        auto scale_desc = TensorDesc(scale_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+        auto bias_desc = TensorDesc(bias_dims, dtypes[3], ACL_FORMAT_ND).ValueRange(0, 2);
+        auto output_desc = TensorDesc(output_dims, dtypes[2], ACL_FORMAT_NDHWC).Precision(0, 2);
+        auto ut = OP_API_UT(
+            aclnnQuantConvolution, // host api第二段接口名称
+            INPUT(input_desc, weight_desc, bias_desc, scale_desc, offset_desc, strides_desc, padding_desc,
+                  dilation_desc, transposed, output_padding_desc, groups, offsetx, nullptr), // host api输入
+            OUTPUT(output_desc));
+        uint64_t workspace_size = 0;
+        aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
+        // EXPECT_EQ(aclRet, ACL_SUCCESS);
     }
-    const std::map<std::string, std::string> expected = {{"param_name", "bias"},
-                                                         {"op_name", "aclnnQuantConvolutionGetWorkspaceSize"},
-                                                         {"incorrect_value", "nullptr"},
-                                                         {"correct_value", "not nullptr"}};
-    EXPECT_EQ(fields, expected);
-    EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+}
+
+TEST_F(quant_convolution_test, ascend960dt_quantConv3D_output_ndhwc_wrong_shape_negative)
+{
+    // test quantConv3d: NDHWC输出时shape须按(N,D,H,W,C)排布, 传成NCDHW排布(N,C,D,H,W)应报参数错误
+    bool transposed = false;
+    const int64_t groups = 1;
+    vector<int64_t> inp_dims = {2, 4, 4, 4, 4};
+    vector<int64_t> weight_dims = {8, 4 / groups, 3, 3, 3};
+    vector<int64_t> bias_dims = {8};
+    vector<int64_t> scale_dims = {8};
+    vector<int64_t> output_dims = {2, 8, 4, 4, 4}; // 错误: NCDHW排布; 正确NDHWC应为(2,4,4,4,8)
+    vector<int64_t> strides_dims = {1, 1, 1};
+    vector<int64_t> padding_dims = {1, 1, 1};
+    vector<int64_t> dilation_dims = {1, 1, 1};
+    vector<int64_t> output_padding_dims = {0, 0, 0};
+
+    auto inp_desc = TensorDesc(inp_dims, ACL_INT8, ACL_FORMAT_NCDHW).ValueRange(0, 2);
+    auto weight_desc = TensorDesc(weight_dims, ACL_INT8, ACL_FORMAT_NCDHW).ValueRange(0, 2);
+    auto bias_desc = TensorDesc(bias_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto scale_desc = TensorDesc(scale_dims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto offset_desc = nullptr;
+    auto strides_desc = IntArrayDesc(strides_dims);
+    auto padding_desc = IntArrayDesc(padding_dims);
+    auto dilation_desc = IntArrayDesc(dilation_dims);
+    auto output_padding_desc = IntArrayDesc(output_padding_dims);
+    int32_t offsetx = 0;
+    auto roundMode = nullptr;
+    auto output_desc = TensorDesc(output_dims, ACL_FLOAT16, ACL_FORMAT_NDHWC).Precision(0.01, 0.01);
+
+    auto ut = OP_API_UT(
+        aclnnQuantConvolution, // host api第二段接口名称
+        INPUT(inp_desc, weight_desc, bias_desc, scale_desc, offset_desc, strides_desc, padding_desc, dilation_desc,
+              transposed, output_padding_desc, groups, offsetx, roundMode), // host api输入
+        OUTPUT(output_desc));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }

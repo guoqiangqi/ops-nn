@@ -708,9 +708,16 @@ public:
                 }
             }
         }
-        if (outputFormat != Format::FORMAT_NCDHW) {
+        // conv3d int8 反量化场景(x 为 INT8 且 scale 为 FLOAT)在支持 ND 直通的 SoC(Ascend950/960)上
+        // 额外支持 NDHWC 输出, 与 Conv3DV2 内核原生输出布局一致, 省去输出侧 NDHWC->NCDHW 转置
+        bool isConv3DQuant = engine.meta.input.shape.size() == QUANT_CONV_3D_DIM_SIZE &&
+                             engine.meta.input.dataType == DataType::DT_INT8 &&
+                             engine.meta.scale.dataType == DataType::DT_FLOAT;
+        if (outputFormat != Format::FORMAT_NCDHW &&
+            !(isConv3DQuant && IsSocSupportND() && outputFormat == Format::FORMAT_NDHWC)) {
             OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "y", GeFormatToString(outputFormat),
-                                       GeFormatToString(Format::FORMAT_NCDHW));
+                                       GeFormatToString(Format::FORMAT_NCDHW) + " or " +
+                                           GeFormatToString(Format::FORMAT_NDHWC));
             return ACLNN_ERR_PARAM_INVALID;
         }
         return ACLNN_SUCCESS;
@@ -1172,6 +1179,13 @@ private:
             return ACLNN_ERR_PARAM_INVALID;
         }
         auto inferredOutputShape = engine.CalcOutputShape();
+        // 推导 shape 固定按 NCDHW (N, C, D, H, W) 返回; conv3d int8 反量化场景用户输出可为 NDHWC,
+        // 此时按 (N, D, H, W, C) 排布比对(维度守卫: 仅 5 维 conv3d 才允许 NDHWC, 2D 路径维持原位序比对)
+        if (engine.meta.output.format == Format::FORMAT_NDHWC &&
+            inferredOutputShape.size() == QUANT_CONV_3D_DIM_SIZE) {
+            inferredOutputShape = {inferredOutputShape[0], inferredOutputShape[2], inferredOutputShape[3],
+                                   inferredOutputShape[4], inferredOutputShape[1]};
+        }
         for (size_t i = 0; i < inferredOutputShape.size(); i++) {
             if (inferredOutputShape[i] != outputShape[i]) {
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -1512,7 +1526,9 @@ public:
             bool isConv3DQuant = input->GetViewShape().GetDimNum() == CONV_3D_INPUT_DIM &&
                                  input->GetDataType() == DataType::DT_INT8 &&
                                  scale->GetDataType() == DataType::DT_FLOAT;
-            if (isConv3DQuant) {
+            if (isConv3DQuant && output->GetViewFormat() != op::Format::FORMAT_NDHWC) {
+                // 仅当用户要求 NCDHW 输出时将内核 NDHWC 结果转置回 NCDHW;
+                // 用户输出为 NDHWC 时, quantConvOut 本身即目标布局, 无需转置直接 ViewCopy
                 FVector<int64_t> inputDims = {0, 4, 1, 2, 3}; // NDHWC -> NCDHW
                 auto permPre = executor->AllocIntArray(inputDims.data(), inputDims.size());
                 CHECK_RET(permPre != nullptr, ACLNN_ERR_INNER_NULLPTR);
