@@ -14,6 +14,7 @@
  */
 #include "quant_batch_matmul_v3_tiling_util.h"
 
+#include <algorithm>
 #include <new>
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
@@ -43,6 +44,17 @@ constexpr uint64_t PERCENT_BASE = 100UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_SIZE = L2_CACHE_SIZE * L2_CACHE_THRESHOLD_PERCENT / PERCENT_BASE;
 constexpr uint64_t MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 128UL;
 constexpr uint64_t MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE = 256UL;
+// DAV_9201/9202 L0C DB 准入模型的保守初值，可依据 profiler 标定：
+// 显式 L0 tile 拆分后额外 L1→L0 搬运的等效每核带宽（TB/s）。
+constexpr double DB_EXTRA_MTE1_BW_PER_CORE_TBPS = 1.0;
+// fixpipe 与 MMAD 的实际重叠效率，用于估算 DB 能掩盖的 copyOut 时间。
+constexpr double DB_FIXPIPE_OVERLAP_EFFICIENCY = 0.5;
+// DB 至少要比 ASW 多省出的时间（us），避免噪声或微小收益导致模板抖动。
+constexpr double DB_MIN_GAIN_US = 0.2;
+// 每个额外 L0 迭代（MMAD/同步 flag/fixpipe 调用）的固定开销（us）。
+constexpr double DB_EXTRA_L0_ITER_US = 0.0002;
+// 9201 split 场景 stepK>2 时，每个 stepK 的发射队列惩罚（us）。
+constexpr double DB_STEPK_PENALTY_US = 0.5;
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
@@ -99,16 +111,26 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
     return computeCost > transferCost;
 }
 
-// 9201 用 compileInfo.socSpec 的真实平台规格动态判定 cube bound（静态常量按 950 校准，在 9201 上会失真），
-// 与 EstimateMte2Time/EstimateMmadTime 同口径。
-bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const SocSpecifyParams& socParams, uint32_t aicNum)
+struct MxCostModel {
+    double hbmUs = 0.0;
+    double l2Us = 0.0;
+    double copyOutUs = 0.0;
+    double computeUs = 0.0;
+    bool valid = false;
+};
+
+// 与 IsMxCubeBound 同口径的耗时拆解，供 cube-bound 判定和 L0C DB 准入共用。
+MxCostModel BuildMxCostModel(const QuantBatchMatmulInfo& inputParams, const SocSpecifyParams& socParams,
+                             uint32_t aicNum)
 {
+    MxCostModel cost;
+    if (!HasPerGroupScale(inputParams) || aicNum == 0U || socParams.hbmBw <= 0.0 || socParams.l2Bw <= 0.0 ||
+        socParams.freq <= 0.0) {
+        return cost;
+    }
     const uint64_t m = inputParams.mSize;
     const uint64_t n = inputParams.nSize;
     const uint64_t k = inputParams.kSize;
-    if (!HasPerGroupScale(inputParams) || aicNum == 0U) {
-        return false;
-    }
     // MX 每 32 K 元素一组 scale，hif4 每 64 K 元素一组 scale。
     const uint64_t scaleGroupSize = GetScaleGroupSize(inputParams.scaleDtype);
     const uint64_t aInputCost = m * k;
@@ -130,17 +152,26 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const SocSpecifyPara
     const uint64_t l2Footprint = hbmBytes + copyOutBytes;
     const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? socParams.l2Bw : socParams.hbmBw;
     // MTE2 访存耗时（us）：带宽 TB/s × SECONDS_TO_US → B/us。
-    const double transferCost = static_cast<double>(hbmBytes) / (socParams.hbmBw * SECONDS_TO_US) +
-                                static_cast<double>(l2Bytes) / (socParams.l2Bw * SECONDS_TO_US) +
-                                static_cast<double>(copyOutBytes) / (copyOutBandwidth * SECONDS_TO_US);
+    cost.hbmUs = static_cast<double>(hbmBytes) / (socParams.hbmBw * SECONDS_TO_US);
+    cost.l2Us = static_cast<double>(l2Bytes) / (socParams.l2Bw * SECONDS_TO_US);
+    cost.copyOutUs = static_cast<double>(copyOutBytes) / (copyOutBandwidth * SECONDS_TO_US);
 
     // MMAD 计算耗时（us）：整片分片次数 / 整片频率（freqMHz × aicNum）。
     const uint64_t mFracM = ops::CeilDiv(m, socParams.mmadFracM);
     const uint64_t nFracN = ops::CeilDiv(n, socParams.mmadFracN);
     const uint64_t kFracK = ops::CeilDiv(GetSizeWithDataType(k, inputParams.aDtype), socParams.mmadFracK);
     const double freqMhz = static_cast<double>(socParams.freq) * static_cast<double>(GHZ_TO_MHZ);
-    const double computeCost = static_cast<double>(mFracM * nFracN * kFracK) / (freqMhz * static_cast<double>(aicNum));
-    return computeCost > transferCost;
+    cost.computeUs = static_cast<double>(mFracM * nFracN * kFracK) / (freqMhz * static_cast<double>(aicNum));
+    cost.valid = true;
+    return cost;
+}
+
+// 9201 用 compileInfo.socSpec 的真实平台规格动态判定 cube bound（静态常量按 950 校准，在 9201 上会失真），
+// 与 EstimateMte2Time/EstimateMmadTime 同口径。
+bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const SocSpecifyParams& socParams, uint32_t aicNum)
+{
+    const MxCostModel cost = BuildMxCostModel(inputParams, socParams, aicNum);
+    return cost.valid && cost.computeUs > cost.hbmUs + cost.l2Us + cost.copyOutUs;
 }
 
 // 平台规格默认值（平台信息缺失时回退）：v120/950 相近量级。
@@ -218,6 +249,83 @@ bool GetSocSpecAdjustBalanceInfo(const QuantBatchMatmulInfo& inputParams,
     }
     outInfo.CalSingleCoreComputePower(inputParams.aDtype);
     return true;
+}
+
+// explicit plan 只缩小 L0 tile，BlockScheduler 仍按 baseM/baseN 迭代，因此 L2/HBM 流量与 ASW 相同。
+// DB 的收益上限是 fixpipe 与下一块 MMAD 的重叠；代价是 L0 tile 拆分后 A/B 在 L1→L0 上按拆分数重搬、
+// L0 迭代/同步/flipipe 调用次数增加，以及 9201 split 场景 stepK>2 的发射队列压力。
+// 只有收益大于这些额外开销时才准入 explicit plan + dbL0C=2。
+bool ShouldUseMxL0CExplicitPlan(const QuantBatchMatmulInfo& inputParams,
+                                const QuantBatchMatmulV3CompileInfo& compileInfo,
+                                uint64_t baseM, uint64_t baseN, uint64_t baseK,
+                                uint64_t l0M, uint64_t l0N, uint64_t l0K, uint64_t stepK)
+{
+    // 仅 DAV_9201/DAV_9202 使用该准入模型，DAV_3510 保持原有 tiling 行为。
+    if (compileInfo.npuArch != Ops::Base::DAV_9201 && compileInfo.npuArch != Ops::Base::DAV_9202) {
+        return true;
+    }
+    if (baseM == 0UL || baseN == 0UL || baseK == 0UL || l0M == 0UL || l0N == 0UL || l0K == 0UL ||
+        l0M > baseM || l0N > baseN || baseM % l0M != 0UL || baseN % l0N != 0UL) {
+        return false;
+    }
+
+    SocSpecifyParams socParams;
+    if (!GetSocSpecAdjustBalanceInfo(inputParams, compileInfo, socParams)) {
+        return false;
+    }
+    const MxCostModel cost = BuildMxCostModel(inputParams, socParams, compileInfo.aicNum);
+    if (!cost.valid) {
+        return false;
+    }
+
+    // L0C DB 只能把 fixpipe 掩盖在计算富余里；没有计算富余时 DB 无法带来收益。
+    const double readUs = cost.hbmUs + cost.l2Us;
+    const double slackUs = cost.computeUs - readUs;
+    if (slackUs <= 0.0) {
+        return false;
+    }
+    const double benefitUs = DB_FIXPIPE_OVERLAP_EFFICIENCY * std::min(cost.copyOutUs, slackUs);
+
+    const uint64_t splitM = baseM / l0M;
+    const uint64_t splitN = baseN / l0N;
+    if (splitM == 1UL && splitN == 1UL) {
+        return benefitUs > DB_MIN_GAIN_US;
+    }
+
+    const uint64_t m = inputParams.mSize;
+    const uint64_t n = inputParams.nSize;
+    const uint64_t k = inputParams.kSize;
+    const uint64_t batchCnt = inputParams.batchC == 0UL ? 1UL : inputParams.batchC;
+    const uint64_t blockCnt = batchCnt * ops::CeilDiv(m, baseM) * ops::CeilDiv(n, baseN);
+    const uint64_t scaleGroupSize = GetScaleGroupSize(inputParams.scaleDtype);
+    const double scaleK = static_cast<double>(ops::CeilDiv(k, scaleGroupSize));
+    const double extraABytes = static_cast<double>(blockCnt * (splitN - 1UL)) * static_cast<double>(baseM) *
+                               static_cast<double>(k) * GetDtypeBytes(inputParams.aDtype);
+    const double extraBBytes = static_cast<double>(blockCnt * (splitM - 1UL)) * static_cast<double>(baseN) *
+                               static_cast<double>(k) * GetDtypeBytes(inputParams.bDtype);
+    const double extraScaleBytes =
+        static_cast<double>(blockCnt * (splitN - 1UL)) * static_cast<double>(baseM) * scaleK *
+            GetDtypeBytes(inputParams.perTokenScaleDtype) +
+        static_cast<double>(blockCnt * (splitM - 1UL)) * static_cast<double>(baseN) * scaleK *
+            GetDtypeBytes(inputParams.scaleDtype);
+    const double extraMte1Us = (extraABytes + extraBBytes + extraScaleBytes) /
+                               (DB_EXTRA_MTE1_BW_PER_CORE_TBPS * static_cast<double>(compileInfo.aicNum) *
+                                SECONDS_TO_US);
+
+    const uint64_t l0KIter = ops::CeilDiv(k, l0K);
+    const uint64_t baseKIter = ops::CeilDiv(k, baseK);
+    const double extraL0IterCnt = static_cast<double>(blockCnt) *
+                                  (static_cast<double>(splitM * splitN) * static_cast<double>(l0KIter) -
+                                   static_cast<double>(baseKIter));
+    const double extraL0IterUs = std::max(0.0, extraL0IterCnt) * DB_EXTRA_L0_ITER_US;
+
+    // 9201 split 场景下 stepK 超过 2 时，scalar/MTE1 发射队列压力会放大。
+    const double stepKPenaltyUs =
+        (compileInfo.npuArch == Ops::Base::DAV_9201 && stepK > 2UL && splitM * splitN > 1UL) ?
+            static_cast<double>(stepK - 2UL) * DB_STEPK_PENALTY_US : 0.0;
+
+    const double extraCostUs = extraMte1Us + extraL0IterUs + stepKPenaltyUs + DB_MIN_GAIN_US;
+    return benefitUs > extraCostUs;
 }
 
 MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams,
