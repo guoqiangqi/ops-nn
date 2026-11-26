@@ -26,12 +26,6 @@ constexpr int64_t VECTOR_ALIGNMENT = static_cast<int64_t>(FP32_VECTOR_LENGTH);
 constexpr int64_t SIMD_REDUCTION_FAST_PATH_H = 2048;
 constexpr int64_t SIMD_REDUCTION_FAST_PATH_INPUT_WIDTH = SIMD_REDUCTION_FAST_PATH_H * 2;
 constexpr int64_t BF16_FAST_PATH_TILE_ROWS = 5;
-// Per-core row threshold above which the packed-direct path enables the
-// software-pipelined input prefetch; small per-core row counts keep the simple
-// copy-compute-copy loop to avoid over-subscribing the double-buffered queues.
-constexpr int64_t PREFETCH_MIN_ROWS_PER_CORE = 128;
-// Output queue depth: the packed-direct path double-buffers grad_x so MTE3
-// copies can overlap the next tile's compute; other paths use a single slot.
 constexpr uint32_t GRAD_X_QUEUE_DEPTH_DEFAULT = 1;
 constexpr uint32_t GRAD_X_QUEUE_DEPTH_DIRECT_PACK = 2;
 constexpr uint32_t NUMPY_PAIRWISE_LEAF_SIZE = 128;
@@ -224,6 +218,7 @@ private:
     int64_t blockRowCount_ = 0;
     int64_t rowsPerTile_ = 0;
     bool useBf16FastPath_ = false;
+    bool packedPath_ = false;
 };
 
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
@@ -269,6 +264,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
     }
     rowsPerTile_ = tilingData->rowsPerTile;
     bufferRowCapacity_ = rowsPerTile_;
+    packedPath_ = DIRECT_PACK && alignedHiddenSize_ == hiddenSize_;
     gradYGlobal_.SetGlobalBuffer((__gm__ DataType*)gradY);
     inputGlobal_.SetGlobalBuffer((__gm__ DataType*)input);
     gradXGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataType*>(gradX));
@@ -311,12 +307,15 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         int64_t gradWeightBytes = AlignUp(bufferRowCapacity_ * FP32_ELEMENT_BYTES, DATA_COPY_ALIGNMENT_BYTES);
         pipe_.InitBuffer(gradYQueue_, 2, gradYBytes);
         pipe_.InitBuffer(inputQueue_, 2, inputBytes);
-        pipe_.InitBuffer(gradXQueue_, DIRECT_PACK ? GRAD_X_QUEUE_DEPTH_DIRECT_PACK : GRAD_X_QUEUE_DEPTH_DEFAULT,
+        pipe_.InitBuffer(gradXQueue_, packedPath_ ? GRAD_X_QUEUE_DEPTH_DIRECT_PACK : GRAD_X_QUEUE_DEPTH_DEFAULT,
                          gradXBytes);
         if constexpr (!IsSameType<DataType, float>::value) {
             // The packed-direct path operates on packed UB directly and never stages
             // fp32 copies, so those VECCALC buffers are freed (extra UB headroom).
             if constexpr (!DIRECT_PACK) {
+                pipe_.InitBuffer(gradYFloatBuffer_, gradYFloatBytes);
+                pipe_.InitBuffer(inputFloatBuffer_, inputFloatBytes);
+            } else if (alignedHiddenSize_ != hiddenSize_) {
                 pipe_.InitBuffer(gradYFloatBuffer_, gradYFloatBytes);
                 pipe_.InitBuffer(inputFloatBuffer_, inputFloatBytes);
             }
@@ -1631,7 +1630,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         ProcessUltraWideFixedTree(validRowCount);
     } else if (splitHiddenMode_ == 0) {
         if constexpr (DIRECT_PACK) {
-            if (blockRowCount_ >= PREFETCH_MIN_ROWS_PER_CORE) {
+            if (packedPath_ && rowsPerTile_ > 0 && blockRowCount_ > rowsPerTile_) {
                 ProcessFullRowTilesDirect(blockRowCount_);
             } else {
                 ProcessFullRowTiles(blockRowCount_, validRowCount);
@@ -1716,15 +1715,34 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                 yOriginQueue_.FreeTensor(yOriginLocal);
             }
         } else if constexpr (!HAS_CLAMP && !HAS_WEIGHT && !HAS_GROUP_INDEX) {
-            LocalTensor<DataType> gradYLocal = gradYQueue_.DeQue<DataType>();
-            LocalTensor<DataType> inputLocal = inputQueue_.DeQue<DataType>();
-            __ubuf__ DataType* gradYAddress = (__ubuf__ DataType*)gradYLocal.GetPhyAddr();
-            __ubuf__ DataType* inputAddress = (__ubuf__ DataType*)inputLocal.GetPhyAddr();
-            __ubuf__ DataType* gradXAddress = (__ubuf__ DataType*)gradXLocal.GetPhyAddr();
-            RunPackedVf(gradYAddress, inputAddress, gradXAddress, static_cast<uint32_t>(currentTileRows));
-            PipeBarrier<PIPE_V>();
-            gradYQueue_.FreeTensor(gradYLocal);
-            inputQueue_.FreeTensor(inputLocal);
+            if (packedPath_) {
+                LocalTensor<DataType> gradYLocal = gradYQueue_.DeQue<DataType>();
+                LocalTensor<DataType> inputLocal = inputQueue_.DeQue<DataType>();
+                __ubuf__ DataType* gradYAddress = (__ubuf__ DataType*)gradYLocal.GetPhyAddr();
+                __ubuf__ DataType* inputAddress = (__ubuf__ DataType*)inputLocal.GetPhyAddr();
+                __ubuf__ DataType* gradXAddress = (__ubuf__ DataType*)gradXLocal.GetPhyAddr();
+                RunPackedVf(gradYAddress, inputAddress, gradXAddress, static_cast<uint32_t>(currentTileRows));
+                PipeBarrier<PIPE_V>();
+                gradYQueue_.FreeTensor(gradYLocal);
+                inputQueue_.FreeTensor(inputLocal);
+            } else {
+                CastTileToFloat(currentTileRows);
+                LocalTensor<float> gradYFloatLocal = gradYFloatBuffer_.Get<float>();
+                LocalTensor<float> inputFloatLocal = inputFloatBuffer_.Get<float>();
+                __ubuf__ float* gradYAddress = (__ubuf__ float*)gradYFloatLocal.GetPhyAddr();
+                __ubuf__ float* inputAddress = (__ubuf__ float*)inputFloatLocal.GetPhyAddr();
+                __ubuf__ DataType* gradXAddress = (__ubuf__ DataType*)gradXLocal.GetPhyAddr();
+                for (int64_t row = 0; row < currentTileRows; row++) {
+                    int64_t globalRow = globalRowOffset + row;
+                    ProcessRowVf<true>(
+                        gradYAddress + row * alignedHiddenSize_, inputAddress + row * alignedDoubleHiddenSize_,
+                        inputAddress + row * alignedDoubleHiddenSize_ + alignedHiddenSize_, nullptr,
+                        gradXAddress + row * alignedDoubleHiddenSize_,
+                        gradXAddress + row * alignedDoubleHiddenSize_ + alignedHiddenSize_, nullptr, nullptr,
+                        clampLimit_, GetRowMaskValue(globalRow, validRowCount), hiddenSizeU32);
+                }
+                PipeBarrier<PIPE_V>();
+            }
             gradXQueue_.EnQue(gradXLocal);
             CopyTileOut(gradXLocal, currentTileRows, globalRowOffset);
         } else {

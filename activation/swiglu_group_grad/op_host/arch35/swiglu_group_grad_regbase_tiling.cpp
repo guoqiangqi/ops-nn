@@ -261,12 +261,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         dt = FP32_BYTES_HOST;
     }
 
-    // Mirrors the kernel's DIRECT_PACK trait (SwigluGroupGradBase): 16-bit input
-    // without clamp / weight / group_index takes the packed-direct path, which
-    // reads / writes packed UB directly and never allocates the fp32 VECCALC
-    // staging buffers. The gradX output queue is double-buffered on that path.
-    const bool directPack = dt < FP32_BYTES_HOST && hasClamp_ == 0 && isWeight_ == 0 && isGroupIndex_ == 0;
-
     const bool useUltraWideSimd = totalRows_ > 0 && totalRows_ <= SIMD_ULTRAWIDE_MAX_ROWS_HOST &&
                                   hiddenSize_ >= SIMD_ULTRAWIDE_MIN_H_HOST && isWeight_ == 1 && isYOrigin_ == 1;
 
@@ -280,9 +274,9 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     auto calcNormalBytes = [&](int64_t rows) -> int64_t {
         int64_t dyQBytes = 2 * rows * alignedHiddenSize * dt;
         int64_t xQBytes = 2 * rows * dim2HA * dt;
-        int64_t dxOutQBytes = directPack ? 2 * rows * dim2HA * dt : rows * dim2HA * dt;
+        int64_t dxOutQBytes = rows * dim2HA * dt;
         int64_t veccalcBytes = 0;
-        if (dt < FP32_BYTES_HOST && !directPack) {
+        if (dt < FP32_BYTES_HOST) {
             veccalcBytes += rows * alignedHiddenSize * FP32_BYTES_HOST;
             veccalcBytes += rows * dim2HA * FP32_BYTES_HOST;
         }
@@ -304,9 +298,9 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
     int64_t dyQPerRow = 2 * alignedHiddenSize * dt;
     int64_t xQPerRow = 2 * dim2HA * dt;
-    int64_t dxOutQPerRow = directPack ? 2 * dim2HA * dt : dim2HA * dt;
+    int64_t dxOutQPerRow = dim2HA * dt;
     int64_t veccalcPerRow = 0;
-    if (dt < FP32_BYTES_HOST && !directPack) {
+    if (dt < FP32_BYTES_HOST) {
         veccalcPerRow += alignedHiddenSize * FP32_BYTES_HOST;
         veccalcPerRow += dim2HA * FP32_BYTES_HOST;
     }
