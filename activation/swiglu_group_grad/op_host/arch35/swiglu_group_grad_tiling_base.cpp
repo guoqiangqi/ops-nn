@@ -116,34 +116,27 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
     inputData.isGroupIndex = 0;
     inputData.groupIndexG = 0;
 
-    const gert::Shape* weightShape = nullptr;
-    const gert::Shape* yOriginShape = nullptr;
-    const gert::Shape* groupIndexShape = nullptr;
-    int64_t floatOptCount = 0;
-    for (int64_t i = WEIGHT_INDEX; i <= GROUP_INDEX_INDEX; i++) {
-        auto shapePtr = context->GetInputShape(i);
-        if (shapePtr == nullptr) {
-            continue;
-        }
-        const gert::Shape& optShape = shapePtr->GetStorageShape();
-        if (optShape.GetDimNum() == 0) {
-            continue;
-        }
-        auto desc = context->GetInputDesc(i);
-        if (desc == nullptr) {
-            continue;
-        }
-        if (desc->GetDataType() == ge::DT_INT64) {
-            groupIndexShape = &optShape;
-        } else {
-            floatOptCount++;
-            if (floatOptCount == 1) {
-                weightShape = &optShape;
-            } else {
-                yOriginShape = &optShape;
-            }
-        }
-    }
+    auto weightShapePtr = context->GetOptionalInputShape(WEIGHT_INDEX);
+    auto yOriginShapePtr = context->GetOptionalInputShape(YORIGIN_INDEX);
+    auto groupIndexShapePtr = context->GetOptionalInputShape(GROUP_INDEX_INDEX);
+
+    const gert::Shape* weightShape =
+        (weightShapePtr != nullptr && weightShapePtr->GetStorageShape().GetDimNum() > 0) ?
+            &weightShapePtr->GetStorageShape() :
+            nullptr;
+    const gert::Shape* yOriginShape =
+        (yOriginShapePtr != nullptr && yOriginShapePtr->GetStorageShape().GetDimNum() > 0) ?
+            &yOriginShapePtr->GetStorageShape() :
+            nullptr;
+    const gert::Shape* groupIndexShape =
+        (groupIndexShapePtr != nullptr && groupIndexShapePtr->GetStorageShape().GetDimNum() > 0) ?
+            &groupIndexShapePtr->GetStorageShape() :
+            nullptr;
+
+    OP_CHECK_IF((weightShape == nullptr) != (yOriginShape == nullptr),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "weight, y_origin",
+                                                         "weight and y_origin must be provided together"),
+                return ge::GRAPH_FAILED);
 
     if (weightShape != nullptr) {
         inputData.isWeight = 1;
@@ -167,10 +160,6 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
                             "grad_weight shape must match weight shape"),
                         return ge::GRAPH_FAILED);
         }
-        OP_CHECK_IF(yOriginShape == nullptr,
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "weight, y_origin",
-                                                             "y_origin must be present when weight is present"),
-                    return ge::GRAPH_FAILED);
         inputData.isYOrigin = 1;
 
         OP_CHECK_IF(yOriginShape->GetDimNum() < 1,
