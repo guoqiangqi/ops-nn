@@ -170,8 +170,8 @@ class _TfBNInferGrad:
         reserve_space_1=None,
         reserve_space_2=None,
         reserve_space_3=None,
-        epsilon=0.0001,
-        data_format="NHWC",
+        epsilon=None,
+        data_format=None,
         is_training=False,
         **kwargs,
     ):
@@ -179,16 +179,22 @@ class _TfBNInferGrad:
         attrs = attrs if isinstance(attrs, dict) else {}
         if y_backprop is None:
             y_backprop = kwargs.get("grads")
+        if x is None:
+            x = kwargs.get("x", kwargs.get("input"))
         if scale is None:
             scale = kwargs.get("weight")
         if reserve_space_1 is None:
             reserve_space_1 = kwargs.get("running_mean")
         if reserve_space_2 is None:
             reserve_space_2 = kwargs.get("batch_variance", kwargs.get("running_var"))
+        # 解析顺序：显式入参 -> 扁平 kwargs -> attributes 嵌套 -> 内置默认值。
+        # 形参默认值必须为 None，否则 attributes 分支恒不可达（属性形如 data_format/epsilon 会被忽略）。
         if data_format is None:
-            data_format = attrs.get("data_format", "NHWC")
+            data_format = kwargs.get("data_format")
+            if data_format is None:
+                data_format = attrs.get("data_format", "NHWC")
         if epsilon is None:
-            epsilon = attrs.get("epsilon", 0.0001)
+            epsilon = _resolve_epsilon(kwargs, default=0.0001)
         return _bn_grad_full_outputs(
             y_backprop,
             x,
@@ -232,7 +238,11 @@ def _resolve_epsilon(kwargs, default=0.0001):
 
 
 def _resolve_format(kwargs):
-    """规整数据格式：aclnn 传 tensor_formats，kernel/tf 传 input_formats。"""
+    """规整数据格式：aclnn 传 tensor_formats，kernel/tf 传 input_formats / data_format。
+
+    与 _TfBNInferGrad 的 data_format 口径保持一致：扁平 kwargs 或 attributes 嵌套均可下发，
+    统一剥离 "FORMAT_" 前缀；缺失时回退 NCHW。
+    """
     fmts = kwargs.get("tensor_formats") or kwargs.get("input_formats") or ()
     if isinstance(fmts, str):
         fmts = (fmts,)
@@ -241,6 +251,11 @@ def _resolve_format(kwargs):
             return str(fmts[0]).upper().replace("FORMAT_", "")
     except (TypeError, IndexError):
         pass
+    data_format = kwargs.get("data_format")
+    if data_format is None and isinstance(kwargs.get("attributes"), dict):
+        data_format = kwargs["attributes"].get("data_format")
+    if data_format:
+        return str(data_format).upper().replace("FORMAT_", "")
     return "NCHW"
 
 
