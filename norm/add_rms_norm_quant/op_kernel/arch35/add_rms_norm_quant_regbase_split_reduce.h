@@ -84,7 +84,7 @@ public:
         InitQuantPipeBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY, false>(
             pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_, inQueueScales2_,
             inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_, outQueueResOut_, rstdBuf_, xOutFp32Buf_,
-            reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, baseN_, reduceBufAlign_);
+            reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, baseN_, reduceBufAlign_, B32_BLOCK_NUM);
 
         pipe_->InitBuffer(level1Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
         pipe_->InitBuffer(level2Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
@@ -108,11 +108,13 @@ public:
         uint64_t powerTailTail = powerTail % powerSplit_;
         uint64_t masterLoop = powerTailTail != 0 ? 1 : 0;
         masterLoop = powerLoop_ - powerTailLoop - masterLoop;
+        // All column tiles consume this row's rstd before the next row is reduced.
+        constexpr uint64_t rstdIndex = 0;
         LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
         for (uint64_t mIdx = 0; mIdx < mCore_; mIdx++) {
             uint64_t xGmOffset = mIdx * numN_;
             // Cal Sum and Copy out xOut(x1+x2)
-            ComputeFormer<true>(rstdLocal, mIdx, xGmOffset, masterLoop, powerTailLoop, powerTailTail, avgFactor_,
+            ComputeFormer<true>(rstdLocal, rstdIndex, xGmOffset, masterLoop, powerTailLoop, powerTailTail, avgFactor_,
                                 epsilon_);
 
             for (uint32_t nIdx = 0; nIdx < nCnt_; nIdx++) {
@@ -145,7 +147,7 @@ public:
                 CopyInX(inQueueX1_, x1Gm_, gmOffset, realN, 0, realNDtypeAlign - realN);
                 CopyInX(inQueueX2_, x2Gm_, gmOffset, realN, 0, realNDtypeAlign - realN);
                 Compute(rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
-                        zeroPoints2Local, mIdx, nIdx);
+                        zeroPoints2Local, rstdIndex);
                 CopyOutY(y1Gm_, outQueueY1_, gmOffset, realN);
                 if constexpr (HAS_Y2) {
                     CopyOutY(y2Gm_, outQueueY2_, gmOffset, realN);
@@ -306,7 +308,7 @@ private:
     __aicore__ inline void Compute(LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal,
                                    LocalTensor<T_X>& betaLocal, LocalTensor<T_SCALES>& scales1Local,
                                    LocalTensor<T_SCALES>& scales2Local, LocalTensor<T_ZEROPOINTS>& zeroPoints1Local,
-                                   LocalTensor<T_ZEROPOINTS>& zeroPoints2Local, uint64_t mIdx, uint64_t nIdx)
+                                   LocalTensor<T_ZEROPOINTS>& zeroPoints2Local, uint64_t rstdIndex)
     {
         LocalTensor<T_X> x1Local = inQueueX1_.DeQue<T_X>();
         LocalTensor<T_X> x2Local = inQueueX2_.DeQue<T_X>();
@@ -329,20 +331,20 @@ private:
         SetOverflowMode<T_Y>(0);
         if (divMode_) {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true, HAS_RESOUT, true>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx,
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, rstdIndex,
                 baseNDtypeAlign_, resOutAddr, nullptr, x2Addr);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true, false, true>(
-                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx,
+                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, rstdIndex,
                     baseNDtypeAlign_, nullptr, nullptr, x2Addr);
             }
         } else {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false, HAS_RESOUT, true>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx,
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, rstdIndex,
                 baseNDtypeAlign_, resOutAddr, nullptr, x2Addr);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false, false, true>(
-                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx,
+                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, rstdIndex,
                     baseNDtypeAlign_, nullptr, nullptr, x2Addr);
             }
         }

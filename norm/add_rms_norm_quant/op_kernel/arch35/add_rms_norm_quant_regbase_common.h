@@ -154,7 +154,8 @@ __aicore__ inline void InitQuantPipeBuffers(
     TQue<QuePosition::VECIN, 1>& inQueueZeroPoints2, TQue<QuePosition::VECOUT, 1>& outQueueY1,
     TQue<QuePosition::VECOUT, 1>& outQueueY2, TQue<QuePosition::VECOUT, 1>& outQueueResOut,
     TBuf<TPosition::VECCALC>& rstdBuf, TBuf<TPosition::VECCALC>& xOutFp32Buf, TBuf<TPosition::VECCALC>& reduceBuf,
-    uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign, uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign)
+    uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign, uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign,
+    uint64_t rstdElements)
 {
     constexpr bool HAS_BETA = (((TILING_KEY % 1000) / 100) == 1);
     constexpr bool HAS_RESOUT = ((TILING_KEY / 1000) == 2);
@@ -165,7 +166,6 @@ __aicore__ inline void InitQuantPipeBuffers(
     constexpr bool HAS_Y2 = (HAS_SCALE2 || HAS_ZEROPOINTS2);
 
     uint64_t ubFactorQuant = CeilAlign(baseN, BLOCK_SIZE / sizeof(T_SCALES));
-    uint64_t ubFactorRstd = B32_BLOCK_NUM;
     pipe->InitBuffer(inQueueX1, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(inQueueX2, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(outQueueX, 1, baseNReduceAlign * sizeof(T_X));
@@ -193,7 +193,7 @@ __aicore__ inline void InitQuantPipeBuffers(
     if constexpr (HAS_RESOUT) {
         pipe->InitBuffer(outQueueResOut, 1, baseNReduceAlign * sizeof(T_X));
     }
-    pipe->InitBuffer(rstdBuf, ubFactorRstd * sizeof(float));
+    pipe->InitBuffer(rstdBuf, rstdElements * sizeof(float));
     pipe->InitBuffer(reduceBuf, reduceBufAlign * sizeof(float));
 }
 

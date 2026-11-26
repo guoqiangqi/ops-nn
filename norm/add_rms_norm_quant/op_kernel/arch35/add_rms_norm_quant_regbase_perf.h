@@ -132,12 +132,11 @@ public:
             pipe_->InitBuffer(outQueueResOut, DOUBLE_BUFFER_NUM, XQueueSize);
         }
         pipe_->InitBuffer(rstdBuf, rstdAlign * sizeof(float));
-        // reduceTmpBuffer
-        int64_t reduceTmpBufferSize = baseM *
-                                      CeilDiv(CeilDiv(powerSplit, static_cast<int64_t>(vectorLenB32)),
-                                              static_cast<int64_t>(blockSizeB32)) *
-                                      blockSizeB32;
-        pipe_->InitBuffer(reduceTmpBuf, reduceTmpBufferSize);
+        int64_t reduceTmpElements = baseM *
+                                    CeilDiv(CeilDiv(powerSplit, static_cast<int64_t>(vectorLenB32)),
+                                            static_cast<int64_t>(blockSizeB32)) *
+                                    blockSizeB32;
+        pipe_->InitBuffer(reduceTmpBuf, reduceTmpElements * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -172,8 +171,7 @@ public:
                 xOutTmpLocal, reduceTmpLocal, reduceTmpBuf, static_cast<uint16_t>(realM),
                 static_cast<uint32_t>(baseNDtypeAlign), static_cast<uint32_t>(baseN), static_cast<uint32_t>(powerSplit),
                 static_cast<uint32_t>(B32_BLOCK_NUM));
-            NormCommon::ComputeRstdNewtonRaphson<true, true>(reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor,
-                                                             V_LENGTH);
+            ComputeRstd(reduceTmpLocal, rstdLocal, realM);
 
             LocalTensor<T_Y> y1Local = outQueueY1.AllocTensor<T_Y>();
             LocalTensor<T_Y> y2Local;
@@ -211,6 +209,44 @@ public:
     }
 
 private:
+    __aicore__ inline void ComputeRstd(LocalTensor<float>& sums, LocalTensor<float>& rstd, uint32_t rows)
+    {
+        constexpr float maxNormalReciprocalInput = 0x1p126f;
+        if constexpr (IsSameType<T_X, half>::value) {
+            // The mean square of finite FP16 inputs is far below this threshold.
+            if (epsilon < maxNormalReciprocalInput) {
+                NormCommon::ComputeRstdNewtonRaphson<true, true>(sums, rstd, rows, epsilon, avgFactor, V_LENGTH);
+                return;
+            }
+        }
+        __ubuf__ float* src = (__ubuf__ float*)sums.GetPhyAddr();
+        __ubuf__ float* dst = (__ubuf__ float*)rstd.GetPhyAddr();
+        uint16_t loops = CeilDiv(rows, static_cast<uint32_t>(V_LENGTH));
+        const float eps = epsilon;
+        const float rowMeanFactor = avgFactor;
+        __VEC_SCOPE__
+        {
+            RegTensor<float> variance, scaled, result;
+            MaskReg active, large;
+            uint32_t remaining = rows;
+            for (uint16_t i = 0; i < loops; ++i) {
+                active = UpdateMask<float>(remaining);
+                DataCopy(variance, src + i * V_LENGTH);
+                Muls(variance, variance, rowMeanFactor, active);
+                Adds(variance, variance, eps, active);
+                // Keep the reciprocal used by Newton normal for large finite FP32 variances.
+                // rsqrt(v/16)/4 = rsqrt(v); a variance that already overflowed stays infinite.
+                CompareScalar<float, CMPMODE::GE>(large, variance, maxNormalReciprocalInput, active);
+                Muls(scaled, variance, 0.0625f, large);
+                Select(variance, scaled, variance, large);
+                NormCommon::ComputeRstdNewtonRaphsonReg<true>(variance, result, active, 0.0f);
+                Muls(scaled, result, 0.25f, large);
+                Select(result, scaled, result, large);
+                DataCopy(dst + i * V_LENGTH, result, active);
+            }
+        }
+    }
+
     __aicore__ inline void CopyInOthers(LocalTensor<uint8_t> otherLocal)
     {
         uint32_t localOffset = 0;
