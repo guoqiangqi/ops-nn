@@ -75,7 +75,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_float_0)
     AscendC::GmFree((void*)y);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./gelu_mul_data", {"'float32'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./gelu_mul_data", {"'float32'"}));
 }
 
 TEST_F(gelu_mul_test, test_gelu_mul_float16_1)
@@ -118,7 +118,7 @@ TEST_F(gelu_mul_test, test_gelu_mul_float16_1)
     AscendC::GmFree((void*)y);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./gelu_mul_data", {"'float16'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./gelu_mul_data", {"'float16'"}));
 }
 
 TEST_F(gelu_mul_test, test_gelu_mul_bfloat16_2)
@@ -161,5 +161,5 @@ TEST_F(gelu_mul_test, test_gelu_mul_bfloat16_2)
     AscendC::GmFree((void*)y);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./gelu_mul_data", {"'bfloat16_t'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./gelu_mul_data", {"'bfloat16_t'"}));
 }
