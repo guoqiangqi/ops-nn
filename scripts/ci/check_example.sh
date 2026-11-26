@@ -133,6 +133,11 @@ do
     echo "--------------------------------"
     echo "${name}"
     ./single/cann-ops-nn-${name}_linux*.run --force
+    install_status=$?
+    if [ $install_status -ne 0 ]; then
+        echo "${name} package install fail"
+        exit $install_status
+    fi
     echo "[EXECUTE_COMMAND] bash build.sh --run_example $name eager cust --vendor_name=$name"
     bash build.sh --run_example $name eager cust --vendor_name=$name
     status=$?
