@@ -246,8 +246,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
 
 2. permute、inputOffsets、outputOffsets、out的数据类型需要相同。
 
-3. inputOffsets、outputOffsets首值为0；permute非空时严格单调递增；inputOffsets末值等于输入侧。
-   总元素数，outputOffsets最后一个值等于outputSize。
+3. inputOffsets、outputOffsets首值为0；permute非空时严格单调递增；inputOffsets末值等于输入侧总元素数，outputOffsets最后一个值等于outputSize。
 
 4. 设P为permute的长度。P=0时outputSize必须为0；P>0时outputSize必须大于等于P。
 
