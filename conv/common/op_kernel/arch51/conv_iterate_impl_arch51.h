@@ -161,12 +161,7 @@ __aicore__ inline void Iterate<Intf, ImplType>::InitIterParam(Intf* self, Iterat
 template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf* self, IterateParam& iterParam)
 {
-    if (unlikely(self->ctx.loadAL1Flag)) {
-        LoadAL1Module<Intf>(self, iterParam);
-        if constexpr (!Intf::preFusionFlag) {
-            self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
-        }
-    }
+    // B1 first (see ReduceK): B1->B2 is on the critical path on 5162.
     if (Intf::convToL1Mode != static_cast<int8_t>(ConvToL1::OPEN_WEIGHT_BY_PASS)) {
         if (unlikely(self->ctx.loadBL1Flag)) {
             LoadBL1Module<Intf>(self, iterParam);
@@ -174,6 +169,12 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf* self, IterateParam& it
             if constexpr (Intf::isL0BFullLoadable) {
                 self->ctx.loadBL0Ins.FullLoadBL0(self->ctx.wholeBl0Tensor[0]);
             }
+        }
+    }
+    if (unlikely(self->ctx.loadAL1Flag)) {
+        LoadAL1Module<Intf>(self, iterParam);
+        if constexpr (!Intf::preFusionFlag) {
+            self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
         }
     }
 
@@ -225,13 +226,8 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, IterateParam& iterP
     iterParam.kIter = 0;
     const bool isConvToL1WeightByPass = Intf::convToL1Mode == static_cast<int8_t>(ConvToL1::OPEN_WEIGHT_BY_PASS);
 
-    if (self->ctx.loadAL1Flag || (!self->ctx.kAL1fullload)) {
-        if (iterParam.al1PingPongFlag > 1) {
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(iterParam.al1PingPongFlag & 0x1);
-        }
-        LoadAL1Module<Intf>(self, iterParam);
-        self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
-    }
+    // 5162 has no L0A: ConvFix reads A1 in place, while B1 must be staged to B2 through MTE1.
+    // Issue the B1 load first so the L1->B2/BT prefetch can overlap the A1 DMA.
     if constexpr (!isConvToL1WeightByPass) {
         if (self->ctx.loadBL1Flag || (!self->ctx.kBL1fullload)) {
             LoadBL1Module<Intf>(self, iterParam);
@@ -241,6 +237,13 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, IterateParam& iterP
                 self->ctx.loadBL0Ins.FullLoadBL0(self->ctx.wholeBl0Tensor[0]);
             }
         }
+    }
+    if (self->ctx.loadAL1Flag || (!self->ctx.kAL1fullload)) {
+        if (iterParam.al1PingPongFlag > 1) {
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(iterParam.al1PingPongFlag & 0x1);
+        }
+        LoadAL1Module<Intf>(self, iterParam);
+        self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
     }
 
     uint64_t hoL0xStrideH = self->ctx.convTilingData->hoL0 * self->ctx.convTilingData->strideH;
@@ -280,15 +283,6 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, IterateParam& iterP
     }
 
     while (iterParam.kIter < maxKInterLoop) {
-        if (iterParam.kIter == loadAkIter) {
-            self->ctx.queueAL1.FreeTensor(self->ctx.al1);
-            if (iterParam.al1PingPongFlag > 1) {
-                AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(iterParam.al1PingPongFlag & 0x1);
-            }
-            LoadAL1Module<Intf>(self, iterParam);
-            self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
-            loadAkIter += multiKAL1;
-        }
         if (iterParam.kIter == loadBkIter) {
             if constexpr (!isConvToL1WeightByPass) {
                 self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
@@ -301,6 +295,15 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, IterateParam& iterP
                 self->ctx.loadBL0Ins.FullLoadBL0(self->ctx.wholeBl0Tensor[0]);
             }
             kStartPosition = 0;
+        }
+        if (iterParam.kIter == loadAkIter) {
+            self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+            if (iterParam.al1PingPongFlag > 1) {
+                AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(iterParam.al1PingPongFlag & 0x1);
+            }
+            LoadAL1Module<Intf>(self, iterParam);
+            self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
+            loadAkIter += multiKAL1;
         }
         ProcessL0ModuleFor5162(self, iterParam, kStartPosition, kStep, hStartPosIter, kernelParams, convFMatrixParams,
                                strideParams, convFixParams);
@@ -321,14 +324,6 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, IterateParam& iterP
     kStartPosition = (iterParam.kIter % multiKBL1) * kStep;
     kStep = iterParam.kL0Tail / Intf::k0;
 
-    if (iterParam.kIter == loadAkIter) {
-        self->ctx.queueAL1.FreeTensor(self->ctx.al1);
-        if (iterParam.al1PingPongFlag > 1) {
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(iterParam.al1PingPongFlag & 0x1);
-        }
-        LoadAL1Module<Intf>(self, iterParam);
-        self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
-    }
     if (iterParam.kIter == loadBkIter) {
         if constexpr (!isConvToL1WeightByPass) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
@@ -340,6 +335,14 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, IterateParam& iterP
             self->ctx.loadBL0Ins.FullLoadBL0(self->ctx.wholeBl0Tensor[0]);
         }
         kStartPosition = 0;
+    }
+    if (iterParam.kIter == loadAkIter) {
+        self->ctx.queueAL1.FreeTensor(self->ctx.al1);
+        if (iterParam.al1PingPongFlag > 1) {
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE2>(iterParam.al1PingPongFlag & 0x1);
+        }
+        LoadAL1Module<Intf>(self, iterParam);
+        self->ctx.al1 = self->ctx.queueAL1.template DeQue<typename Intf::FmapT>();
     }
 
     uint16_t processCinTail = 0;
