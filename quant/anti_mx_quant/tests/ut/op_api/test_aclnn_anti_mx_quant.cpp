@@ -256,3 +256,63 @@ TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_y_dtype_mismatch_dst_type_
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_nvfp4_e4m3scale_bf16_success)
+{
+    TensorDesc x_desc = TensorDesc({1, 128}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc mxscale_desc = TensorDesc({1, 4, 2}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t axis = -1;
+    int64_t dstType = static_cast<int64_t>(ACL_BF16);
+
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto ut = OP_API_UT(aclnnAntiMxQuant, INPUT(x_desc, mxscale_desc, axis, dstType), OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_nvfp4_e4m3scale_fp32_success)
+{
+    TensorDesc x_desc = TensorDesc({2, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc mxscale_desc = TensorDesc({2, 2, 2}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({2, 64}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t axis = -1;
+    int64_t dstType = static_cast<int64_t>(ACL_FLOAT);
+
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto ut = OP_API_UT(aclnnAntiMxQuant, INPUT(x_desc, mxscale_desc, axis, dstType), OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_nvfp4_e4m3scale_wrong_shape_fail)
+{
+    TensorDesc x_desc = TensorDesc({1, 128}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc mxscale_desc = TensorDesc({1, 2, 2}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t axis = -1;
+    int64_t dstType = static_cast<int64_t>(ACL_BF16);
+
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto ut = OP_API_UT(aclnnAntiMxQuant, INPUT(x_desc, mxscale_desc, axis, dstType), OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_anti_mx_quant_test, ascend950_anti_mx_quant_e4m3scale_with_fp8_x_fail)
+{
+    TensorDesc x_desc = TensorDesc({1, 128}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc mxscale_desc = TensorDesc({1, 4, 2}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND);
+    int64_t axis = -1;
+    int64_t dstType = static_cast<int64_t>(ACL_BF16);
+
+    class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+    auto ut = OP_API_UT(aclnnAntiMxQuant, INPUT(x_desc, mxscale_desc, axis, dstType), OUTPUT(y_desc));
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}

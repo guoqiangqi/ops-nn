@@ -52,6 +52,7 @@ constexpr int64_t DIGIT_ZERO = 0;
 constexpr int64_t DIGIT_ONE = 1;
 constexpr int64_t DIGIT_TWO = 2;
 constexpr int64_t BLOCK_SIZE = 32;
+constexpr int64_t NVFP4_BLOCK_SIZE = 16;
 constexpr int64_t MAX_DIM_NUM = 7;
 constexpr int64_t MAX_MXSCALE_DIM_NUM = 8;
 constexpr int64_t MIN_MXSCALE_DIM_NUM = 2;
@@ -59,7 +60,7 @@ constexpr size_t WORKSPACE_SIZE = 0;
 
 const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E5M2,
                                                         ge::DT_FLOAT8_E4M3FN};
-const std::set<ge::DataType> MXSCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
+const std::set<ge::DataType> MXSCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
 
 static ge::graphStatus GetAttr(const gert::TilingContext* context, AntiMxQuantTilingParam& tilingParam)
@@ -92,7 +93,11 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, AntiMxQuantTi
             "y dtype and dst_type must correspond: FLOAT32/0, FLOAT16/1, BFLOAT16/27"),
         return ge::GRAPH_FAILED);
 
-    tilingParam.blockSize = BLOCK_SIZE;
+    // E8M0 mxscale (OCP MX) uses 32-element blocks; E4M3FN mxscale (NVFP4)
+    // uses 16-element blocks.
+    auto inputMxscalePtr = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputMxscalePtr);
+    tilingParam.blockSize = (inputMxscalePtr->GetDataType() == ge::DT_FLOAT8_E4M3FN) ? NVFP4_BLOCK_SIZE : BLOCK_SIZE;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -116,8 +121,15 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context)
         MXSCALE_SUPPORT_DTYPE_SET.count(mxscaleDtype) == 0,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "mxscale",
                                               Ops::Base::ToString(static_cast<ge::DataType>(mxscaleDtype)).c_str(),
-                                              "supported dtype is FLOAT8_E8M0"),
+                                              "supported dtypes are FLOAT8_E8M0/FLOAT8_E4M3FN"),
         return ge::GRAPH_FAILED);
+    // E4M3FN mxscale is the NVFP4 (block16) format and only pairs with E2M1 x.
+    OP_CHECK_IF(mxscaleDtype == ge::DT_FLOAT8_E4M3FN && xDtype != ge::DT_FLOAT4_E2M1,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    context->GetNodeName(), "x, mxscale",
+                    (Ops::Base::ToString(static_cast<ge::DataType>(xDtype)) + ", FLOAT8_E4M3FN").c_str(),
+                    "FLOAT8_E4M3FN mxscale is only supported with FLOAT4_E2M1 x"),
+                return ge::GRAPH_FAILED);
 
     auto outputYPtr = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
@@ -208,7 +220,7 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, const Anti
     // mxscale.shape[-1] = 2
     // mxscale rank = x rank + 1
     auto expectedMxScaleShape = xShape;
-    int64_t axisScaledSize = (Ops::Base::CeilDiv(xShape.GetDim(axis), BLOCK_SIZE) + DIGIT_ONE) / DIGIT_TWO;
+    int64_t axisScaledSize = (Ops::Base::CeilDiv(xShape.GetDim(axis), tilingParam.blockSize) + DIGIT_ONE) / DIGIT_TWO;
     expectedMxScaleShape.SetDim(axis, axisScaledSize);
     expectedMxScaleShape.AppendDim(DIGIT_TWO);
 
@@ -260,7 +272,7 @@ ge::graphStatus Tiling4AntiMxQuant(gert::TilingContext* context)
     OP_CHECK_IF(GetPlatInfo(context, tilingParam) != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetPlatInfo failed."), return ge::GRAPH_FAILED);
 
-    // AntiMxQuant only supports tail axis with blockSize=32 currently
+    // AntiMxQuant only supports the tail axis (blockSize 32 for E8M0, 16 for E4M3).
     AntiMxQuantTailAxisTiling tailAxisTiling(context, tilingParam);
     return tailAxisTiling.DoTiling();
 }

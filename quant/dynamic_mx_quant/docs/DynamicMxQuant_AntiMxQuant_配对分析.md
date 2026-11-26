@@ -58,7 +58,7 @@ x (FP16/BF16/FP32) ──┬─▶ y (FP4/FP8)  ──────────�
 
 ### 3.1 dtype 镜像矩阵
 
-两算子 binary 各 12 组（{FP16,BF16,FP32} × {E2M1,E1M2,E4M3FN,E5M2}），**互为转置**：DMQ 的输出 y dtype 集合 = AMQ 的输入 x dtype 集合，DMQ 的输入 dtype 集合 = AMQ 的输出 dtype 集合（`dst_type` 可选值）。round-trip 路径共 4×3×3 = 36 种 dtype 组合。
+两算子 binary 分别为 14 组（DMQ，含 2 组 NVFP4）与 15 组（AMQ，含 3 组 NVFP4），**互为转置**：DMQ 的输出 y dtype 集合 = AMQ 的输入 x dtype 集合，DMQ 的输入 dtype 集合 = AMQ 的输出 dtype 集合（`dst_type` 可选值）。round-trip 路径除 4×3×3 的 OCP 组合外，新增 E2M1 + E4M3FN scale 的 NVFP4 组合（FP16/BF16/FP32 输出）。
 
 但两侧 `dst_type` 属性**同为 ge::DataType 枚举、指向却不同**，二次封装时必须区分：
 
@@ -91,7 +91,7 @@ AMQ 对不满足契约的 DMQ 产物均**显式报错**而非误读：
 | ---- | ---------- | ---- |
 | blocksize ≠ 32 的产物 | mxscale 形状按 /32 推导比对 | 161002（形状不匹配） |
 | 非尾轴产物 | `axis != dimNum-1` 拒绝 | tiling 报错 |
-| NVFP4 产物（E4M3FN scale） | mxscale dtype 仅接受 E8M0 | dtype 校验报错 |
+| NVFP4 产物（E4M3FN scale，block16） | 已支持：E2M1 x + E4M3FN mxscale | 其余 x dtype 与 E4M3FN scale 组合报错 |
 | FP4 非连续 | aclnn 直接拒绝 | 161002 |
 
 ## 4. 能力覆盖矩阵：AMQ ⊂ DMQ
@@ -101,7 +101,7 @@ DMQ 产物空间 → AMQ 可反量化的子集：
 | DMQ 能力维度 | 取值范围 | AMQ 覆盖 | 说明 |
 | ----------- | -------- | -------- | ---- |
 | axis | [-D, D-1] 任意轴 | **仅尾轴** | DMQ 专门为非尾轴准备了 optimize/主模板与 interleave 后处理，AMQ 完全未实现对应解交织 |
-| blocksize | 32 的倍数，≤1024 | **仅 32** | DMQ 尾轴模板还支持 NVFP4 block16，AMQ 均不支持 |
+| blocksize | 32 的倍数，≤1024；NVFP4 固定 16 | 32（E8M0 scale）或 16（E4M3FN scale） | 由 mxscale dtype 决定 |
 | scale_alg | 0/1/2（E8M0 scale）+ 3（NVFP4） | 0/1/2 的**尾轴+block32 子集** | scale_alg 只影响 scale 的计算方式，AMQ 消费最终 E8M0 字节，本身与算法无关 |
 | x dtype | FP16/BF16/FP32 | 全覆盖（经 y dtype 镜像） | |
 | round_mode | rint/round/floor | 无关（AMQ 不感知） | 舍入发生在量化侧，反量化无 round_mode 参数 |

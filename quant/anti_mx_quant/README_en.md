@@ -20,10 +20,12 @@ English | [简体中文](./README.md)
 - Dequantization formula:
 
   $$
-  X_{dq} = X_q \times 2^{sf - bias}
+  X_{dq} = X_q \times scale
   $$
 
-  - Here, $sf$ is the scaling factor provided by the input mxscale. $bias$ is the offset of the exponent bits. For the FLOAT8_E8M0 format, $bias=127$. $X_q$ is the quantized FLOAT4/FLOAT8 tensor, and $X_{dq}$ is the dequantized FLOAT16/BFLOAT16/FLOAT32 tensor.
+  - Here, $scale$ is provided by the input mxscale. $X_q$ is the quantized FLOAT4/FLOAT8 tensor, and $X_{dq}$ is the dequantized FLOAT16/BFLOAT16/FLOAT32 tensor.
+  - When mxscale is FLOAT8_E8M0 (OCP MX, block size 32), $scale = 2^{sf - bias}$, where $sf$ is the scale byte and $bias=127$.
+  - When mxscale is FLOAT8_E4M3FN (NVFP4, block size 16), $scale$ is the floating-point value encoded by the E4M3FN byte. This format is only supported with FLOAT4_E2M1 input.
 
 ## Parameters
 
@@ -54,7 +56,7 @@ English | [简体中文](./README.md)
       <td>mxscale</td>
       <td>Input</td>
       <td>Quantization scale obtained through DynamicMxQuant computation.</td>
-      <td>FLOAT8_E8M0</td>
+      <td>FLOAT8_E8M0, FLOAT8_E4M3FN (FLOAT4_E2M1 input only)</td>
       <td>ND</td>
     </tr>
     <tr>
