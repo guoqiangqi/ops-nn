@@ -132,7 +132,7 @@ aclnnStatus aclnnDynamicGRUV2HiddenV2(
     <tr>
       <td>biasHiddenOptional</td>
       <td>输入</td>
-      <td>隐层偏置，空指针表���不使用（等价全零）。</td>
+      <td>隐层偏置，空指针表示不使用（等价全零）。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>(3H,)</td>
