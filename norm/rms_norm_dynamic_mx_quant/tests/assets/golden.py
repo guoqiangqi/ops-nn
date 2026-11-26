@@ -202,6 +202,16 @@ def _reference(x, gamma, beta, epsilon, scale_alg, round_mode, dst_type, output_
                 values * values, axis=-1, keepdims=True, dtype=np.float32
             )
             inv_np = np.reciprocal(np.sqrt(variance + np.float32(epsilon)))
+            if x.dtype.name == "bfloat16":
+                wide = np.isposinf(variance[:, 0])
+                if np.any(wide):
+                    wide_values = values[wide].astype(np.float64)
+                    wide_mean = np.mean(
+                        wide_values * wide_values, axis=-1, keepdims=True
+                    )
+                    inv_np[wide] = np.reciprocal(
+                        np.sqrt(wide_mean + np.float32(epsilon))
+                    )
             normalized_np = (values * inv_np) * gamma_f
             if beta_f is not None:
                 normalized_np = normalized_np + beta_f

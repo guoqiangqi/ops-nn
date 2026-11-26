@@ -125,8 +125,15 @@ private:
             int64_t rowGmOffset = batchOffset + rowIdx * tilingData_->numN;
             ComputeOneLineXSquareSum(rstdLocal, rowGmOffset, rowIdx);
         }
-        NormCommon::ComputeRstdNewtonRaphson<false, true>(rstdLocal, rstdLocal, static_cast<uint32_t>(curM),
-                                                          tilingData_->epsilon, tilingData_->avgFactor, VL_FP32);
+        if constexpr (IsSameType<T_X, bfloat16_t>::value) {
+            ComputeRoundedRstd(rstdLocal, rstdLocal, curM, tilingData_->epsilon, tilingData_->avgFactor);
+            hasSubnormalRstd_ = RecoverWideRows(xGm_[batchOffset], xInQueue_, normOutBuffer_.Get<float>(), rstdLocal,
+                                                curM, tilingData_->numN, tilingData_->baseN, tilingData_->epsilon,
+                                                tilingData_->avgFactor);
+        } else {
+            NormCommon::ComputeRstdNewtonRaphson<false, true>(rstdLocal, rstdLocal, static_cast<uint32_t>(curM),
+                                                              tilingData_->epsilon, tilingData_->avgFactor, VL_FP32);
+        }
         rstdOutQueue_.EnQue(rstdLocal);
         rstdLocal = rstdOutQueue_.DeQue<float>();
     }
@@ -434,6 +441,7 @@ private:
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
 
+        bool hasSubnormal = hasSubnormalRstd_;
         uint16_t nloops = static_cast<uint16_t>(
             ops::CeilDiv(static_cast<uint64_t>(curN), static_cast<uint64_t>(VL_FP32)));
 
@@ -453,7 +461,7 @@ private:
                 pregMask = UpdateMask<float>(sreg);
                 uint32_t off = j * VL_FP32;
                 LoadTensorForDtypeT(xAddr, xReg, pregMask, off);
-                Mul(yReg, xReg, RstdReg, pregMask);
+                NormalizeX<T_X>(yReg, xReg, RstdReg, pregMask, hasSubnormal);
                 LoadTensorForDtypeT(gammaAddr, gammaReg, pregMask, off);
                 // Round the gamma product before adding beta; quantization can amplify cancellation residuals.
                 Mul<float, MaskMergeMode::ZEROING>(yReg, yReg, gammaReg, pregMask);
@@ -558,6 +566,7 @@ private:
     // member variables
     // ============================================================
     TPipe* pipe_{nullptr};
+    bool hasSubnormalRstd_ = false;
     const RmsNormDynamicMxQuantRecomputeTilingData* tilingData_{nullptr};
 
     // GM

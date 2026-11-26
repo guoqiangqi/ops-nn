@@ -210,8 +210,16 @@ public:
             xLocal, xReduceOutTmpLocal, xReduceTmpLocal, static_cast<uint16_t>(curM),
             static_cast<uint32_t>(tilingData_->nMxblockAligned), static_cast<uint32_t>(tilingData_->numN),
             static_cast<uint32_t>(tilingData_->binAddFoldPoint), static_cast<uint32_t>(UB_BLOCK_SIZE_FP32));
-        NormCommon::ComputeRstdNewtonRaphson<false, true>(xReduceOutTmpLocal, rstdLocal, static_cast<uint32_t>(curM),
-                                                          tilingData_->epsilon, tilingData_->avgFactor, VL_FP32);
+        if constexpr (IsSameType<T_X, bfloat16_t>::value) {
+            ComputeRoundedRstd(xReduceOutTmpLocal, rstdLocal, curM, tilingData_->epsilon, tilingData_->avgFactor);
+            hasSubnormalRstd_ = RecoverWideRows(xGm_[xOffset], xInQueue_, normOutBuffer_.Get<float>(), rstdLocal, curM,
+                                                tilingData_->numN, tilingData_->numN, tilingData_->epsilon,
+                                                tilingData_->avgFactor);
+        } else {
+            NormCommon::ComputeRstdNewtonRaphson<false, true>(xReduceOutTmpLocal, rstdLocal,
+                                                              static_cast<uint32_t>(curM), tilingData_->epsilon,
+                                                              tilingData_->avgFactor, VL_FP32);
+        }
         rstdOutQueue_.EnQue(rstdLocal);
         rstdLocal = rstdOutQueue_.DeQue<float>();
         if (tilingData_->hasOutputRstd) {
@@ -266,6 +274,7 @@ public:
         uint16_t mloops = static_cast<uint16_t>(curM);
         uint16_t nloops = static_cast<uint16_t>(ops::CeilDiv(nNum, VL_FP32));
         uint32_t xInputStride = static_cast<uint32_t>(tilingData_->nMxblockAligned);
+        bool hasSubnormal = hasSubnormalRstd_;
         if (nloops == 1) {
             __VEC_SCOPE__
             {
@@ -282,7 +291,7 @@ public:
                     LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
                     uint32_t xElemOffset = i * xInputStride;
                     LoadTensorForDtypeT<T_X>(xLocalAddr, xReg, pregMask, xElemOffset);
-                    Mul(yReg, xReg, RstdReg, pregMask);
+                    NormalizeX<T_X>(yReg, xReg, RstdReg, pregMask, hasSubnormal);
                     LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, 0);
                     // 有效数据后面补0到64对齐
                     // Round the gamma product before adding beta; quantization can amplify cancellation residuals.
@@ -314,7 +323,7 @@ public:
                         uint32_t gammaElemOffset = j * VL_FP32;
                         uint32_t xElemOffset = i * xInputStride + gammaElemOffset;
                         LoadTensorForDtypeT<T_X>(xLocalAddr, xReg, pregMask, xElemOffset);
-                        Mul(yReg, xReg, RstdReg, pregMask);
+                        NormalizeX<T_X>(yReg, xReg, RstdReg, pregMask, hasSubnormal);
                         LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, gammaElemOffset);
                         // 有效数据后面补0到64对齐
                         Mul<float, MaskMergeMode::ZEROING>(yReg, yReg, gammaReg, pregMask);
@@ -415,6 +424,7 @@ public:
 
 private:
     TPipe* pipe_;
+    bool hasSubnormalRstd_ = false;
     const RmsNormDynamicMxQuantFullLoadTilingData* tilingData_;
     GlobalTensor<T_X> xGm_;
     GlobalTensor<T_GAMMA> gammaGm_;
