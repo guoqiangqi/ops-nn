@@ -251,6 +251,11 @@ ge::graphStatus TilingPrepareForSoftmaxGradAscendC(gert::TilingParseContext* con
                 OP_LOGE(context->GetNodeName(), "Get ub size failed, ub size: %lu", ubSizeTemp),
                 return ge::GRAPH_FAILED);
 
+    // Persist the platform-dependent capacity params into the compile info, so the runtime tiling
+    // fallback (GetPlatformInfo() returns nullptr) reads valid values instead of zeros.
+    compileInfoPtr->coreNum = static_cast<int32_t>(coreNum);
+    compileInfoPtr->ubSize = static_cast<int64_t>(ubSizeTemp);
+
     return ge::GRAPH_SUCCESS;
 }
 
