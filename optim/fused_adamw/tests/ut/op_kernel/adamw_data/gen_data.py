@@ -15,6 +15,14 @@ import os
 import numpy as np
 import re
 
+GENERATED_FILE_PATTERN = re.compile(
+    r"^(?:float16|float32|bfloat16)_(?:"
+    r"input_t_(?:params|grads|exp_avgs|exp_avg_sqs|max_exp_avg_sqs|state_steps)_\d+|"
+    r"input_t_(?:params|exp_avgs|exp_avg_sqs|max_exp_avg_sqs)_ref_\d+|"
+    r"golden_t_(?:params|exp_avgs|exp_avg_sqs|max_exp_avg_sqs)_ref_\d+"
+    r")\.bin$"
+)
+
 
 def parse_str_to_shape_list(shape_str):
     shape_list = []
@@ -23,6 +31,12 @@ def parse_str_to_shape_list(shape_str):
         single_shape = [int(x) for x in shape_str.split(",")]
         shape_list.append(single_shape)
     return shape_list
+
+
+def remove_generated_files():
+    for filename in os.listdir("."):
+        if GENERATED_FILE_PATTERN.fullmatch(filename) and os.path.isfile(filename):
+            os.remove(filename)
 
 
 def compute_bias_correction(step, beta1, beta2):
@@ -146,5 +160,5 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3.")
         exit(1)
-    os.system("rm -rf *.bin")
+    remove_generated_files()
     gen_data_and_golden(sys.argv[1], sys.argv[2])
