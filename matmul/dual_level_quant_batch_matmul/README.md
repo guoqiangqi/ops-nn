@@ -139,6 +139,17 @@
 
 ## 调用说明
 
+### Blaze 实现接入
+
+Host 和 Kernel 仅保留 `DLQBMM_TEMPLATE_BLAZE` 数据流。入口在
+`op_kernel/arch35/dual_level_quant_batch_matmul.cpp` 中组装 Policy、BlockMmad、
+BlockEpilogue、BlockScheduler 和独立 QBMM Kernel，并将原 TilingData 映射为 Kernel Params。
+原手写 Kernel 及其回退分支已删除。
+
+外层 M/N 分块、尾窗切分和边缘块处理继续沿用 ASW tiling；计算侧复用 GMM 二级量化已有的
+BlockMmad 与 BlockEpilogue。开发时优先使用同级目录中的 `ops-tensor`，独立构建依赖
+`puxinhui/ops-tensor` 提交 `9304f1842e6d65c60fc493c4e0fb0eef58f90433`。
+
 | 调用方式      | 调用样例                 | 说明                                                         |
 |--------------|-------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_dual_level_quant_matmul_weight_nz](examples/arch35/test_aclnn_dual_level_quant_matmul_weight_nz.cpp) | 通过[aclnnDualLevelQuantMatmulWeightNz](docs/aclnnDualLevelQuantMatmulWeightNz.md)接口方式调用DualLevelQuantBatchMatmul算子。 |

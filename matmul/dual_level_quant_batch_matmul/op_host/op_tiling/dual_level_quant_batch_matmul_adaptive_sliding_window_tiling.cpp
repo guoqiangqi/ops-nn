@@ -53,6 +53,30 @@ constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // 内轴非对齐时，执行
 
 constexpr uint64_t BASEK_LIMIT = 4095;
 
+namespace {
+namespace BlazeResources {
+constexpr uint64_t LEVEL0_K = 512;
+constexpr uint64_t SCALE_WINDOW_K = 4096;
+constexpr uint64_t MICRO_M = 128;
+constexpr uint64_t MICRO_N = 128;
+constexpr uint64_t PARTIAL_BYTES = MICRO_M / 2 * MICRO_N * sizeof(float);
+constexpr uint64_t L0A_BYTES = 2 * MICRO_M * LEVEL0_K / 2;
+constexpr uint64_t L0B_BYTES = 2 * MICRO_N * LEVEL0_K / 2;
+constexpr uint64_t L0C_BYTES = 3 * MICRO_M * MICRO_N * sizeof(float);
+constexpr uint64_t UbBytes(uint64_t baseM, uint64_t baseN)
+{
+    const uint64_t mTiles = (baseM + MICRO_M - 1) / MICRO_M;
+    const uint64_t nTiles = (baseN + MICRO_N - 1) / MICRO_N;
+    return 2 * PARTIAL_BYTES + mTiles * nTiles * PARTIAL_BYTES +
+        mTiles * (MICRO_M / 2) * 32 * sizeof(float) + 2 * baseN * sizeof(float);
+}
+constexpr uint64_t L1HalfBytes(uint64_t baseM, uint64_t baseN)
+{
+    return (baseM + baseN) * (LEVEL0_K / 2 + SCALE_WINDOW_K / 64 * 2);
+}
+} // namespace BlazeResources
+} // namespace
+
 DualLevelQuantBatchMatmulTilingASW::DualLevelQuantBatchMatmulTilingASW(gert::TilingContext* context)
     : DualLevelQuantBatchMatmulBaseTiling(context)
 {
@@ -75,6 +99,8 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetPlatformInfo()
 
 ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoOpTiling()
 {
+    OP_TILING_CHECK(compileInfo_.aicNum == 0 || compileInfo_.aivNum < 2 * compileInfo_.aicNum,
+                    OP_LOGE(context_, "Blaze requires two AIVs per AIC"), return ge::GRAPH_FAILED);
     OP_LOGD(matmulInfo_.opName, "DoOpTiling of adaptive sliding window tiling strategy.");
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     OP_LOGE(matmulInfo_.opName, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
@@ -88,6 +114,12 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoOpTiling()
         OP_LOGE(matmulInfo_.opName, "OptimizeEdgeBasicBlock failed");
         return ge::GRAPH_FAILED;
     }
+    OP_TILING_CHECK(compileInfo_.ubSize < BlazeResources::UbBytes(adaptiveWin_.baseM, adaptiveWin_.baseN) ||
+                        compileInfo_.l1Size / 2 < BlazeResources::L1HalfBytes(adaptiveWin_.baseM, adaptiveWin_.baseN) ||
+                        compileInfo_.l0aSize < BlazeResources::L0A_BYTES ||
+                        compileInfo_.l0bSize < BlazeResources::L0B_BYTES ||
+                        compileInfo_.l0cSize < BlazeResources::L0C_BYTES,
+                    OP_LOGE(context_, "Insufficient resources for Blaze ASW tile"), return ge::GRAPH_FAILED);
     SetTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -96,12 +128,9 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoLibApiTiling() { return ge
 
 uint64_t DualLevelQuantBatchMatmulTilingASW::GetTilingKey() const
 {
-    uint64_t socVersionType = DLQBMM_SOC_MIX_AIC_1_2;
-    if (compileInfo_.npuArch == Ops::Base::DAV_9201) {
-        socVersionType = DLQBMM_SOC_MIX_AIC_1_1;
-    }
+    uint64_t socVersionType = DLQBMM_SOC_RESERVERD;
     uint64_t subSocVersionType = DLQBMM_DEFAULT;
-    uint64_t templateCustom = DLQBMM_TEMPLATE_CUBEBOUND;
+    uint64_t templateCustom = DLQBMM_TEMPLATE_BLAZE;
     uint64_t level1QuantType = DLQBMM_QUANT_TYPE_MX;
     uint64_t level0QuantType = DLQBMM_QUANT_TYPE_PER_GROUP;
     bool transA = matmulInfo_.transA;
@@ -113,7 +142,11 @@ uint64_t DualLevelQuantBatchMatmulTilingASW::GetTilingKey() const
     return tilingKey;
 }
 
-ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
+ge::graphStatus DualLevelQuantBatchMatmulTilingASW::GetWorkspaceSize()
+{
+    workspaceSize_ = matmulInfo_.libApiWorkSpaceSize;
+    return ge::GRAPH_SUCCESS;
+}
 
 ge::graphStatus DualLevelQuantBatchMatmulTilingASW::PostTiling()
 {

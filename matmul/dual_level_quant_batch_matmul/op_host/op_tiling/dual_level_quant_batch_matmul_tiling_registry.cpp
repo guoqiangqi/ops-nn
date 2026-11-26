@@ -33,8 +33,8 @@ namespace optiling {
 using dual_level_quant_batch_matmul::DualLevelQuantBatchMatmulTilingASW;
 
 // tiling模板查找的key
-constexpr int32_t ASW_CUBE_BOUND_TEMPLATE = 0;
-REGISTER_TILING_TEMPLATE("DualLevelQuantBatchMatmul", DualLevelQuantBatchMatmulTilingASW, ASW_CUBE_BOUND_TEMPLATE);
+constexpr int32_t BLAZE_TEMPLATE = 0;
+REGISTER_TILING_TEMPLATE("DualLevelQuantBatchMatmul", DualLevelQuantBatchMatmulTilingASW, BLAZE_TEMPLATE);
 
 static ge::graphStatus DualLevelQuantBatchMatmulTilingFunc(gert::TilingContext* context)
 {
