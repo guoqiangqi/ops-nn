@@ -75,12 +75,13 @@ TEST_F(NLLLossProtoTest, nll_loss_infershape_test2)
     gert::Shape targetShape = {3};
     gert::Shape weightShape = {3};
     gert::Shape output_shape = {};
+    gert::Shape total_weight_shape = {};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(3, 2)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&xShape, &targetShape, &weightShape})
-                      .OutputShapes({&output_shape, &output_shape})
+                      .OutputShapes({&output_shape, &total_weight_shape})
                       .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")},
                                   {"ignore_index", Ops::NN::AnyValue::CreateFrom<int64_t>(-100)}})
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -92,9 +93,10 @@ TEST_F(NLLLossProtoTest, nll_loss_infershape_test2)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 
-    auto output_desc = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    gert::Shape expected_output_shape = {};
-    ASSERT_EQ(Ops::Base::ToString(*output_desc), Ops::Base::ToString(expected_output_shape));
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    gert::Shape expected_output_shape = {1};
+    ASSERT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), Ops::Base::ToString(expected_output_shape));
+    ASSERT_EQ(Ops::Base::ToString(*context->GetOutputShape(1)), Ops::Base::ToString(expected_output_shape));
 }
 
 TEST_F(NLLLossProtoTest, nll_loss_infershape_test3)
@@ -303,6 +305,7 @@ TEST_F(NLLLossProtoTest, success_dtype_infer_0)
         ASSERT_NE(context, nullptr);
         EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
         EXPECT_EQ(context->GetOutputDataType(0), output_ref);
+        EXPECT_EQ(context->GetOutputDataType(1), output_ref);
     }
 }
 

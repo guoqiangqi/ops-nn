@@ -56,7 +56,9 @@ static ge::graphStatus InferShapeForNLLLoss(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, out_y_shape);
     auto out_tatal_weight_shape = context->GetOutputShape(INPUT_IDX_TARGET);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_tatal_weight_shape);
-    out_tatal_weight_shape->SetDimNum(0);
+    // total_weight is a 1D tensor with shape (1) for any reduction
+    out_tatal_weight_shape->SetDimNum(1);
+    out_tatal_weight_shape->SetDim(0, 1);
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const char* attr_reduction = attrs->GetAttrPointer<char>(0);
@@ -88,10 +90,15 @@ static ge::graphStatus InferShapeForNLLLoss(gert::InferShapeContext* context)
             out_y_shape->SetDim(NUMBER_TWO, x_shape->GetDim(NUMBER_THREE));
             return GRAPH_SUCCESS;
         }
+        // x is [C], y is scalar
+        out_y_shape->SetDimNum(0);
+        OP_LOGD(context->GetNodeName(), "infershape is success");
+        return GRAPH_SUCCESS;
     }
 
-    // reduction "mean" or "sum" or 1D, output y is scalar
-    out_y_shape->SetDimNum(0);
+    // reduction "mean" or "sum", output y is a 1D tensor with shape (1)
+    out_y_shape->SetDimNum(1);
+    out_y_shape->SetDim(0, 1);
     OP_LOGD(context->GetNodeName(), "infershape is success");
     return GRAPH_SUCCESS;
 }
@@ -110,6 +117,7 @@ graphStatus InferDtypeForNLLLoss(gert::InferDataTypeContext* context)
                 return GRAPH_FAILED);
 
     context->SetOutputDataType(IDX_ZERO, x_dtype);
+    context->SetOutputDataType(IDX_ONE, x_dtype);
 
     OP_LOGI(context->GetNodeName(), "inferdtype is success");
     return GRAPH_SUCCESS;

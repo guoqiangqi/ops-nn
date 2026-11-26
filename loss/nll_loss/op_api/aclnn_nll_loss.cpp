@@ -147,14 +147,20 @@ static bool CheckShape(const aclTensor* self, const aclTensor* target, const acl
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expect out shape [%ld], but got: %s.", self->GetViewShape().GetDim(0),
                     op::ToString(out->GetViewShape()).GetString()),
             return false);
+    } else if (reduction != 0) {
+        OP_CHECK(out->GetViewShape().GetDimNum() == 1 && out->GetViewShape().GetDim(0) == 1,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected out tensor with shape [1], but got: %s",
+                         op::ToString(out->GetViewShape()).GetString()),
+                 return false);
     } else {
+        // 1D input with reduction "none": the internal y is a scalar, so a scalar or [1] out is accepted.
         OP_CHECK(out->GetViewShape().GetDimNum() <= 1 && out->GetViewShape().GetShapeSize() == 1,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected a single element out tensor, but got: %s",
                          op::ToString(out->GetViewShape()).GetString()),
                  return false);
     }
 
-    OP_CHECK(totalWeightOut->GetViewShape().GetShapeSize() == 1,
+    OP_CHECK(totalWeightOut->GetViewShape().GetDimNum() == 1 && totalWeightOut->GetViewShape().GetDim(0) == 1,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shape of totalWeightOut tensor should be [1], but current is %s.",
                      op::ToString(totalWeightOut->GetViewShape()).GetString()),
              return false);
