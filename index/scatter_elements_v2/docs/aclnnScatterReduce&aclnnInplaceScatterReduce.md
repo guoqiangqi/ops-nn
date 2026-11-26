@@ -48,12 +48,17 @@
   - 若仅需要传统 `scatter/scatter_value` 语义且不显式暴露 `include_self`，使用 `aclnnScatter/aclnnInplaceScatter/aclnnScatterValue/aclnnInplaceScatterValue`。
 
 - 示例：
-  对于一个二维张量，`self` 会按照如下规则进行更新：
+  对于一个 3D tensor，`self` 会按照如下规则进行更新：
 
   ```text
-  out[index[i][j]][j] = src[i][j]                            # 如果 dim == 0 && reduce == 0(none)
-  out[i][index[i][j]] += src[i][j]                           # 如果 dim == 1 && reduce == 1(add)
-  out[index[i][j]][j] = max(out[index[i][j]][j], src[i][j])  # 如果 dim == 0 && reduce == 3(max)
+  out[index[i][j][k]][j][k] = src[i][j][k]                                 # 如果 dim == 0 && reduce == 0(none)
+  out[i][index[i][j][k]][k] += src[i][j][k]                                # 如果 dim == 1 && reduce == 1(add)
+  ```
+
+  对于二维张量，沿首轴取 `max`（`includeSelf=true`）时，更新规则如下：
+
+  ```text
+  out[index[i][j]][j] = max(out[index[i][j]][j], src[i][j])
   ```
 
 - 在计算时需要满足以下要求：

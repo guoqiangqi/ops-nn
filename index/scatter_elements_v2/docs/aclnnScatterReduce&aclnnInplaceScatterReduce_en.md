@@ -50,12 +50,17 @@
   - If only the traditional `scatter/scatter_value` semantics are required and `include_self` is not explicitly exposed, use `aclnnScatter/aclnnInplaceScatter/aclnnScatterValue/aclnnInplaceScatterValue`.
 
 - Example:
-  For a 2D tensor, `self` is updated as follows:
+  For a 3D tensor, `self` is updated as follows:
 
   ```text
-  out[index[i][j]][j] = src[i][j]                            # If dim == 0 && reduce == 0(none)
-  out[i][index[i][j]] += src[i][j]                           # If dim == 1 && reduce == 1(add)
-  out[index[i][j]][j] = max(out[index[i][j]][j], src[i][j])  # If dim == 0 && reduce == 3(max)
+  out[index[i][j][k]][j][k] = src[i][j][k]                                 # If dim == 0 && reduce == 0(none)
+  out[i][index[i][j][k]][k] += src[i][j][k]                                # If dim == 1 && reduce == 1(add)
+  ```
+
+  For a 2D tensor, `max` along the first axis with `includeSelf=true` updates the output as follows:
+
+  ```text
+  out[index[i][j]][j] = max(out[index[i][j]][j], src[i][j])
   ```
 
 - The following requirements must be met during computation:
