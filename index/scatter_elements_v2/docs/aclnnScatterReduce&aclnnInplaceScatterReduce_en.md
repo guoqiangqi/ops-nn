@@ -520,23 +520,37 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 ## Constraints
 
+<!-- npu="950,A3,910b" id9 -->
+- <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 products</term>, and <term>Atlas A2 products</term>:
+  - Both `add` and `max` support `includeSelf=true` and `includeSelf=false`.
+  - For `add` with `includeSelf=false`:
+    - Data must be FLOAT32. Indices must be INT32 or INT64.
+    - If `index` is nonempty, the shapes of `self`, `index`, and `src` must satisfy the following conditions for the normalized axis `d`:
+      - If `d=0`, sizes must match on all axes except the first and last.
+      - If `d>0`, sizes must match on all axes except axes 0 and `d`.
+  - `max` supports only first-axis reduction:
+    - Data must be FLOAT32, FLOAT16, or BFLOAT16. Indices must be INT64.
+    - Vectors support `dim=0` or `-1`. Matrices support `dim=0` or `-2`.
+    - `index` and `src` must have the same shape. For matrices, `src` and `self` must have the same number of columns.
+    - If `index` is nonempty, each dimension and the element count of each of `self` and `src` must be at most 4294967295.
+    - NaNs propagate and infinities compare by value.
+    - Results follow source order. Equal signed zeros retain the sign of the first zero compared.
+<!-- end id9 -->
+
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>:
-  - AI Core supports `0 (none)`, `1 (add)`, `2 (mul)`, and `3 (max)`. Mul requires `includeSelf=true`.
-  - None, add, and mul are nondeterministic by default. Determinism can be enabled for none and add with `aclrtSetSysParamOpt`.
+  - AI Core supports `0 (none)`, `1 (add)`, `2 (mul)`, and `3 (max)`.
+  - `mul` requires `includeSelf=true`.
+  - `none` and `add` are nondeterministic by default. Use `aclrtSetSysParamOpt` to enable determinism.
+  - `mul` supports only nondeterministic execution.
 <!-- end id7 -->
 
 <!-- npu="A3,910b" id8 -->
-- <term>Atlas A3 products</term> and <term>Atlas A2 products</term> support only `1 (add)` and `3 (max)` and are deterministic by default. Add requires FLOAT32 data.
+- <term>Atlas A3 products</term> and <term>Atlas A2 products</term>:
+  - Only `1 (add)` and `3 (max)` are supported.
+  - `add` requires FLOAT32 data.
+  - Execution is deterministic by default.
 <!-- end id8 -->
-
-<!-- npu="950,A3,910b" id9 -->
-- The following constraints apply to <term>Ascend 950PR&950DT products</term>, <term>Atlas A3 products</term>, and <term>Atlas A2 products</term>:
-  - Add and max both support `includeSelf=true` and `includeSelf=false`.
-  - Add with `includeSelf=false` requires FLOAT32 data and INT32 or INT64 indices. For nonempty indices, let `d` be the normalized axis. The sizes of `self`, `index`, and `src` must match on all axes except the first and last if `d=0`, or except axes 0 and `d` if `d>0`.
-  - Max supports only first-axis reduction on vectors (`dim=0` or `-1`) and matrices (`dim=0` or `-2`). Supported data types are FLOAT32, FLOAT16, and BFLOAT16. The INT64 `index` must have the same shape as `src`. For matrices, `src` and `self` must have the same number of columns.
-  - For max with nonempty indices, each dimension and the element count of each of `self` and `src` must be at most 4294967295. Max returns the source-order result. NaNs propagate, infinities compare by value, and equal signed zeros retain the sign of the first zero compared.
-<!-- end id9 -->
 
 ## Example
 

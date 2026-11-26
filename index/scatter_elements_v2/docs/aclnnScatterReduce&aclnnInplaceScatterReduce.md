@@ -518,23 +518,37 @@ aclnnStatus aclnnInplaceScatterReduce(
 
 ## 约束说明
 
+<!-- npu="950,A3,910b" id9 -->
+- <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+  - `add`和`max`均支持`includeSelf=true`和`includeSelf=false`。
+  - `add`排除原值时：
+    - 数据类型仅支持FLOAT32，索引支持INT32、INT64。
+    - `index`非空时，按归一化后的轴`d`检查`self`、`index`和`src`的形状：
+      - `d=0`时，除首轴和末轴外，对应维度大小须相同。
+      - `d>0`时，除第0轴和第`d`轴外，对应维度大小须相同。
+  - `max`仅支持首轴规约：
+    - 数据类型支持FLOAT32、FLOAT16、BFLOAT16，索引仅支持INT64。
+    - 一维输入支持`dim=0`或`-1`。二维输入支持`dim=0`或`-2`。
+    - `index`与`src`须同形。二维输入的`src`与`self`须同列数。
+    - `index`非空时，`self`和`src`的各维大小及各自元素总数均不得超过4294967295。
+    - NaN传播，正负无穷按数值大小比较。
+    - 比较结果遵循源顺序。正负零相等时，保留先参与比较的零的符号。
+<!-- end id9 -->
+
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
-  - AI Core 支持 `0 (none)`、`1 (add)`、`2 (mul)` 和 `3 (max)`。其中 `mul` 仅支持 `includeSelf=true`。
-  - `none`、`add` 和 `mul` 默认非确定性，仅 `none` 和 `add` 可通过 `aclrtSetSysParamOpt` 开启确定性。
+  - AI Core支持`0 (none)`、`1 (add)`、`2 (mul)`、`3 (max)`。
+  - `mul`仅支持`includeSelf=true`。
+  - `none`和`add`默认非确定性，支持通过`aclrtSetSysParamOpt`开启确定性。
+  - `mul`仅支持非确定性实现。
 <!-- end id7 -->
 
 <!-- npu="A3,910b" id8 -->
-- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：仅支持 `1 (add)` 和 `3 (max)`，默认确定性。`add` 的数据类型仅支持 FLOAT32。
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
+  - 仅支持`1 (add)`和`3 (max)`。
+  - `add`的数据类型仅支持FLOAT32。
+  - 默认确定性实现。
 <!-- end id8 -->
-
-<!-- npu="950,A3,910b" id9 -->
-- <term>Ascend 950PR&950DT系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>的共同约束：
-  - `add` 和 `max` 均支持 `includeSelf=true` 和 `includeSelf=false`。
-  - `add` 排除原值时，数据类型须为 FLOAT32，索引为 INT32 或 INT64。索引非空时，设 `d` 为归一化后的轴。除首轴和末轴（`d=0`）或第 0 轴和第 `d` 轴（`d>0`）外，`self`、`index` 和 `src` 的对应维度大小须相同。
-  - `max` 仅支持一维或二维张量沿首轴规约（一维 `dim=0` 或 `-1`，二维 `dim=0` 或 `-2`）。数据类型支持 FLOAT32、FLOAT16 和 BFLOAT16。`index` 须为 INT64，与 `src` 同形。二维时 `src` 与 `self` 的列数须相同。
-  - `max` 的索引非空时，`self` 和 `src` 的各维大小及各自元素总数均不得超过 4294967295。结果与按源顺序比较一致。NaN 传播，无穷按数值大小比较，正负零相等时保留先参与比较的零的符号。
-<!-- end id9 -->
 
 ## 调用示例
 
