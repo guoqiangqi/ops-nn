@@ -261,8 +261,7 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::GetShapeAttrsInfo()
     // here only logs the propagation, so use OP_LOGE_WITHOUT_REPORT to avoid a
     // second formal internal-error report (EZ9999) for the same failure.
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(),
-                OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "Set input shape failed."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(nodeName.c_str(), "Set input shape failed."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

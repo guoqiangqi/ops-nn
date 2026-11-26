@@ -873,7 +873,7 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_epsilon_valid_pass)
         holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
         holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
         holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                  intrinsics);
+                                                                                    intrinsics);
         holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
 
         SCOPED_TRACE(::testing::Message() << "epsilon is valid, case " << epsilon);
