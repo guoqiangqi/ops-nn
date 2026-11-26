@@ -7,7 +7,10 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <algorithm>
 #include <iostream>
+#include <memory>
+#include <numeric>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_gather.h"
@@ -47,7 +50,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor)
+                    aclDataType dataType, aclTensor** tensor, const std::vector<int64_t>& viewShape = {},
+                    std::vector<int64_t> strides = {}, int64_t offset = 0)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -57,16 +61,99 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
-    // 计算连续tensor的strides
-    std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = shape.size() - 2; i >= 0; i--) {
-        strides[i] = shape[i + 1] * strides[i + 1];
+    const auto& logicalShape = viewShape.empty() ? shape : viewShape;
+    if (strides.empty()) {
+        // 计算连续tensor的strides
+        strides.resize(logicalShape.size(), 1);
+        for (size_t i = logicalShape.size(); i > 1; --i) {
+            strides[i - 2] = logicalShape[i - 1] * strides[i - 1];
+        }
     }
 
-    // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-                              shape.data(), shape.size(), *deviceAddr);
-    return 0;
+    *tensor = aclCreateTensor(logicalShape.data(), logicalShape.size(), dataType, strides.data(), offset,
+                              aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(), *deviceAddr);
+    return *tensor != nullptr ? ACL_SUCCESS : ACL_ERROR_INVALID_PARAM;
+}
+
+static int RunGather(const aclTensor* self, int64_t dim, const aclTensor* index, aclTensor* out, aclrtStream stream)
+{
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    auto ret = aclnnGatherGetWorkspaceSize(self, dim, index, out, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGatherGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    }
+    std::unique_ptr<void, decltype(&aclrtFree)> workspace(workspaceAddr, aclrtFree);
+    ret = aclnnGather(workspace.get(), workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGather failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    return ACL_SUCCESS;
+}
+
+static int CheckRowBroadcast(aclrtStream stream, int64_t indexPadding)
+{
+    constexpr int64_t rows = 16;
+    constexpr int64_t heads = 4;
+    constexpr int64_t channels = 32;
+    constexpr int64_t rowWidth = heads * channels;
+    constexpr int64_t elements = rows * rowWidth;
+    constexpr float sentinel = -1.0F;
+    const int64_t indexStorageSize = 2 * rows + indexPadding;
+    const std::vector<int64_t> shape = {rows, heads, channels};
+    std::vector<float> source(elements);
+    std::iota(source.begin(), source.end(), 0.0F);
+    std::vector<int64_t> rowIndices(indexStorageSize, 0);
+    std::vector<float> expected(elements);
+    for (int64_t row = 0; row < rows; ++row) {
+        const int64_t sourceRow = rows - 1 - row;
+        rowIndices[2 * row + 1] = sourceRow;
+        std::copy_n(source.begin() + sourceRow * rowWidth, rowWidth, expected.begin() + row * rowWidth);
+    }
+    std::vector<float> result(2 * elements, sentinel);
+
+    struct DeviceTensor {
+        void* addr = nullptr;
+        aclTensor* desc = nullptr;
+        ~DeviceTensor()
+        {
+            if (desc != nullptr) {
+                aclDestroyTensor(desc);
+            }
+            if (addr != nullptr) {
+                aclrtFree(addr);
+            }
+        }
+    };
+    DeviceTensor self, index, out;
+    auto ret = CreateAclTensor(source, shape, &self.addr, ACL_FLOAT, &self.desc);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(rowIndices, {indexStorageSize}, &index.addr, ACL_INT64, &index.desc, shape, {2, 0, 0}, 1);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(result, {2 * elements}, &out.addr, ACL_FLOAT, &out.desc, shape,
+                          {2 * rowWidth, 2 * channels, 2}, 1);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = RunGather(self.desc, -3, index.desc, out.desc, stream);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    const auto bytes = result.size() * sizeof(result[0]);
+    ret = aclrtMemcpy(result.data(), bytes, out.addr, bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    for (int64_t i = 0; i < elements; ++i) {
+        if (result[2 * i] != sentinel || result[2 * i + 1] != expected[i]) {
+            LOG_PRINT("3D row-broadcast result or padding mismatch at element %ld\n", i);
+            return ACL_ERROR_FAILURE;
+        }
+    }
+    ret = RunGather(self.desc, -3, index.desc, self.desc, stream);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    const auto sourceBytes = source.size() * sizeof(source[0]);
+    ret = aclrtMemcpy(source.data(), sourceBytes, self.addr, sourceBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(source == expected, LOG_PRINT("3D row-broadcast aliased output mismatch\n"); return ACL_ERROR_FAILURE);
+    return ACL_SUCCESS;
 }
 
 int main()
@@ -101,24 +188,9 @@ int main()
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
-    // 调用aclnnGather第一段接口
-    ret = aclnnGatherGetWorkspaceSize(self, dim, index, out, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGatherGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-    }
-    // 调用aclnnGather第二段接口
-    ret = aclnnGather(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGather failed. ERROR: %d\n", ret); return ret);
-    // 4. （固定写法）同步等待任务执行结束
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    // 3. 调用两段式ACLNN接口并同步
+    ret = RunGather(self, dim, index, out, stream);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(outShape);
     std::vector<float> resultData(size, 0);
@@ -138,12 +210,14 @@ int main()
     aclrtFree(selfDeviceAddr);
     aclrtFree(indexDeviceAddr);
     aclrtFree(outDeviceAddr);
-    if (workspaceSize > 0) {
-        aclrtFree(workspaceAddr);
+    // Cover strided row indices with and without spare backing storage.
+    ret = CheckRowBroadcast(stream, 1);
+    if (ret == ACL_SUCCESS) {
+        ret = CheckRowBroadcast(stream, 0);
     }
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
 
-    return 0;
+    return ret;
 }

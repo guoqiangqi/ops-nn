@@ -65,6 +65,7 @@ static const int32_t LOWER_LIMIT = 512;
 static const int64_t SHAPE_PRODUCT_LIMIT = 256;
 static const int32_t MOE_DIM_NUM = 2;
 static const int32_t ROW_BROADCAST_DIM_NUM = 3;
+static const int64_t ROW_BROADCAST_MIN_ROWS = 16;
 static const int32_t INDEX_DIM_NUM = 1;
 static const int32_t FIRST_DIM = 0;
 static const int32_t SECOND_DIM = 1;
@@ -387,30 +388,51 @@ static bool IfMoeUseV2(const int64_t dim, const aclTensor* self, const aclTensor
 
 static bool IfRowBroadcastUseV2(const int64_t dim, const aclTensor* self, const aclTensor* index)
 {
+    const auto& selfShape = self->GetViewShape();
+    const auto& indexShape = index->GetViewShape();
     if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201 || dim != FIRST_DIM ||
-        self->GetViewShape().GetDimNum() != ROW_BROADCAST_DIM_NUM ||
-        index->GetViewShape().GetDimNum() != ROW_BROADCAST_DIM_NUM ||
-        index->GetViewShape().GetDim(FIRST_DIM) < TRANS_LEN || self->GetDataType() != DataType::DT_FLOAT ||
+        selfShape.GetDimNum() != ROW_BROADCAST_DIM_NUM || indexShape.GetDimNum() != ROW_BROADCAST_DIM_NUM ||
+        indexShape.GetDim(FIRST_DIM) < ROW_BROADCAST_MIN_ROWS || self->GetDataType() != DataType::DT_FLOAT ||
         index->GetDataType() != DataType::DT_INT64 || !IsContiguous(self) ||
         IsPrivateFormat(self->GetStorageFormat()) || IsPrivateFormat(index->GetStorageFormat())) {
         return false;
     }
     // Cache-line aligned rows avoid the GatherV2 narrow-row hotspot slowdown.
-    const int64_t rowSize = self->Numel() / self->GetViewShape().GetDim(FIRST_DIM);
+    const int64_t selfRows = selfShape.GetDim(FIRST_DIM);
+    const int64_t rowSize = self->Numel() / selfRows;
     if (rowSize % (CAHELINE / sizeof(float)) != 0) {
         return false;
     }
-    auto strides = index->GetViewStrides();
-    if (strides[FIRST_DIM] < STRIDE_ZERO) {
+    const auto& strides = index->GetViewStrides();
+    if (strides.size() != ROW_BROADCAST_DIM_NUM || strides[FIRST_DIM] < STRIDE_ZERO) {
         return false;
     }
-    for (int32_t i = SECOND_DIM; i < ROW_BROADCAST_DIM_NUM; i++) {
-        if (index->GetViewShape().GetDim(i) != self->GetViewShape().GetDim(i) ||
-            (index->GetViewShape().GetDim(i) > 1 && strides[i] != STRIDE_ZERO)) {
+    const int64_t indexRows = indexShape.GetDim(FIRST_DIM);
+    const int64_t indexOffset = index->GetViewOffset();
+    if (indexOffset != 0) {
+        const int64_t storageSize = index->GetStorageShape().GetShapeSize();
+        if (indexOffset < 0 || indexOffset >= storageSize) {
+            return false;
+        }
+        // CreateView shortens the storage span by the offset, which Contiguous
+        // still includes when validating the last element of the compact view.
+        const int64_t viewStorageSize = storageSize - indexOffset;
+        const int64_t rowStride = strides[FIRST_DIM];
+        if (indexOffset >= viewStorageSize ||
+            (rowStride > 0 && indexRows - 1 > (viewStorageSize - indexOffset - 1) / rowStride)) {
             return false;
         }
     }
-    return true;
+    for (int32_t i = SECOND_DIM; i < ROW_BROADCAST_DIM_NUM; i++) {
+        if (indexShape.GetDim(i) != selfShape.GetDim(i) || (indexShape.GetDim(i) > 1 && strides[i] != STRIDE_ZERO)) {
+            return false;
+        }
+    }
+    // Prefer the original path when it can read self without transposing it and
+    // the fast path would snapshot more source rows than it gathers.
+    bool dtypeAndSocCheckFlag = false;
+    return selfRows <= indexRows ||
+           !IfUseGatherElementsV2(self, index, dim, ROW_BROADCAST_DIM_NUM, dtypeAndSocCheckFlag);
 }
 
 static const aclTensor* CalRowBroadcastGatherV2(const aclTensor* self, const aclTensor* index, aclOpExecutor* executor)
