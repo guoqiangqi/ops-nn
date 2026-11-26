@@ -170,7 +170,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>out</td>
       <td>Output</td>
       <td>Output out in the Formula.</td>
-      <td><ul><li>The data type needs to keep consistent with self.</li><li>The shape needs to keep consistent with the last two dimensions of batch1@batch2.</li><li>The format needs to keep consistent with self and batch1@batch2.</li>
+      <td><ul><li>The data type needs to keep consistent with self.</li><li>The shape needs to keep consistent with the broadcast result of self and batch1@batch2.</li><li>The format needs to keep consistent with self and batch1@batch2.</li>
       </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -372,7 +372,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>batch1</td>
       <td>Input</td>
       <td>Input batch1 in the formula.</td>
-      <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of self and batch2 (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch2.</li><li>Supports empty tensors.</li></ul></td>
+      <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of selfRef and batch2 (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch2.</li><li>Supports empty tensors.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -382,7 +382,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>batch2</td>
       <td>Input</td>
       <td>The input batch2 in the Formula.</td>
-      <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of self and batch1 (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch1.</li><li>Supports empty tensors.</li></ul></td>
+      <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of selfRef and batch1 (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch1.</li><li>Supports empty tensors.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -691,10 +691,10 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // Create the alpha aclScalar.
   alpha = aclCreateScalar(&alphaValue,aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha != nullptr, return ret);
+  CHECK_RET(alpha != nullptr, return -1);
   // Create the beta aclScalar.
   beta = aclCreateScalar(&betaValue,aclDataType::ACL_FLOAT);
-  CHECK_RET(beta != nullptr, return ret);
+  CHECK_RET(beta != nullptr, return -1);
   // Create the out aclTensor.
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
