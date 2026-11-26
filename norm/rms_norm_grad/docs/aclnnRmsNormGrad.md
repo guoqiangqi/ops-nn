@@ -29,7 +29,7 @@
   - 正向公式：
 
   $$
-  \operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+eps}
+  \operatorname{RmsNorm}(x_i)=\frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * g_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
   - 反向推导：
@@ -39,8 +39,10 @@
   $$
 
   $$
-  dg_i = \frac{1}{\operatorname{Rms}(\mathbf{x})} * x_i * dy_i
+  dgamma_q=\sum_{p}(dy_{p,q} * x_{p,q} * rstd_p)
   $$
+
+  其中`p`为非归一化维（行）下标，对同一归一化位置`q`的所有行求和；`rstd`为正向计算的均方根倒数（1/Rms(x)）。
 
 ## 函数原型
 
@@ -99,7 +101,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td>支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -109,17 +111,17 @@ aclnnStatus aclnnRmsNormGrad(
       <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
       <td>rstd（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向算子的中间计算结果，对应公式中的`1/Rms(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要满足rstd_shape = x_shape[0:n]，n < x_shape.dims()，n与`gamma`的n一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>以`x`的非归一化维（前几维）为基准，可在末尾删除或补充大小为1的维度，详见约束说明。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>1-7</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -129,7 +131,7 @@ aclnnStatus aclnnRmsNormGrad(
       <td><ul><li>支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>1-7</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -139,17 +141,17 @@ aclnnStatus aclnnRmsNormGrad(
       <td><ul><li>支持空Tensor。</li><li>shape与入参`dy`的shape保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>×</td>
     </tr>
     <tr>
       <td>dgammaOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示`gamma`的梯度，对应公式中的`dg`。</td>
+      <td>表示`gamma`的梯度，对应公式中的`dgamma`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape与入参`gamma`的shape保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>1-7</td>
+      <td>1-8</td>
       <td>×</td>
     </tr>
     <tr>
@@ -259,6 +261,10 @@ aclnnStatus aclnnRmsNormGrad(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+- `dy`、`x`、`dxOut`的shape必须相同；`dgammaOut`的shape与`gamma`相同。
+- `gamma`的维度数不能大于`x`的维度数；若`gamma`为`j`维，则`gamma`的shape必须与`x`的末尾`j`个维度完全相同，即`x`的shape为[A1,...,Ai,R1,...,Rj]时，`gamma`的shape必须为[R1,...,Rj]。
+- `rstd`以`x`的非归一化维[A1,...,Ai]为基准，可在末尾删除或补充大小为1的维度。
 
 <!-- npu="310p" id8 -->
 - <term>Atlas推理系列产品</term>：归一化维的总数据量（即`gamma`各维度大小之积×单个元素字节数）必须大于等于32 Bytes。
