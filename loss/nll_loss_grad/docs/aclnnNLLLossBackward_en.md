@@ -133,7 +133,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>target (aclTensor*)</td>
         <td>Input</td>
         <td>Denotes the ground-truth labels.</td>
-        <td>The shape is (N) or (), with each element in the range [0, C - 1].</td>
+        <td>The shape is (N) or (), where the value range of valid class elements is [0, C - 1]; ignored target elements should be set to ignoreIndex.</td>
         <td>INT64, UINT8, INT32</td>
         <td>ND</td>
         <td>-</td>
@@ -143,7 +143,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>weight (aclTensor*)</td>
         <td>Input</td>
         <td>Represents the scaling weight of each class.</td>
-        <td>w in the formula, with shape (C,).</td>
+        <td>weight in the formula, with shape (C,).</td>
         <td>The data type must be the same as that of self.</td>
         <td>ND</td>
         <td>(C)</td>
@@ -234,7 +234,7 @@ aclnnStatus aclnnNLLLossBackward(
       <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>gradOutput, self, target, weight, out, reduction, or totalWeight is a null pointer.</td>
+      <td>gradOutput, self, target, weight, out, or totalWeight is a null pointer.</td>
       </tr>
       <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
