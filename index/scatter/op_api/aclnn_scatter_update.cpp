@@ -152,9 +152,13 @@ aclnnStatus aclnnInplaceScatterUpdateGetWorkspaceSize(aclTensor* data, const acl
     // 连续张量可能仍带 viewOffset（例如 offset=1 的连续视图），重新创建 view 把 offset 透传到 tiling，
     // 由 tiling 在 dtype promotion 前做对齐判断，避免 promoted 类型访问未对齐地址。
     if (updatesContiguous->GetViewOffset() != 0) {
-        updatesContiguous = uniqueExecutor->CreateView(updatesContiguous, updatesContiguous->GetViewShape(),
-                                                       updatesContiguous->GetViewOffset());
-        CHECK_RET(updatesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto updatesView = uniqueExecutor->CreateView(updatesContiguous, updatesContiguous->GetViewShape(),
+                                                      updatesContiguous->GetViewOffset());
+        CHECK_RET(updatesView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 3-arg CreateView 只设置 aclTensor::viewOffset；显式同步到 op::Tensor(TensorV2)，
+        // 使 tiling 的 GetInputTensor()->GetOffset() 能读到 offset。
+        updatesView->GetTensor()->SetOffset(updatesView->GetViewOffset());
+        updatesContiguous = updatesView;
     }
 
     // 执行L0算子
