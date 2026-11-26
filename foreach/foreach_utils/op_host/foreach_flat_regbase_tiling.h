@@ -108,7 +108,8 @@ ge::graphStatus Build(gert::TilingContext* context)
     if (tensorCount > 0U) {
         auto inputDesc = context->GetDynamicInputDesc(0, 0);
         if (inputDesc == nullptr) {
-            OP_LOGE(context, "input descriptor is null");
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "inputDesc",
+                                                     "input descriptor is unavailable for the non-empty tensor list");
             return ge::GRAPH_FAILED;
         }
         dataType = inputDesc->GetDataType();
@@ -129,12 +130,16 @@ ge::graphStatus Build(gert::TilingContext* context)
         if (tensorCount > 0U) {
             auto outputDesc = context->GetOutputDesc(0);
             if (outputDesc == nullptr) {
-                OP_LOGE(context, "output descriptor is null");
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "outputDesc",
+                    "output descriptor is unavailable for the non-empty tensor list");
                 return ge::GRAPH_FAILED;
             }
             outputStorageBytes = GetStorageBytes(outputDesc->GetDataType());
             if (outputStorageBytes == 0U) {
-                OP_LOGE(context, "validator admitted an output dtype unsupported by the flat transport");
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context->GetNodeName(), "y", "unsupported",
+                    "validator admitted an output dtype unsupported by the flat transport");
                 return ge::GRAPH_FAILED;
             }
         }
