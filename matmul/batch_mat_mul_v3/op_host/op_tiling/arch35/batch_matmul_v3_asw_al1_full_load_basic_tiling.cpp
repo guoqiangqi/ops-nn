@@ -54,41 +54,18 @@ inline bool HasResidentL1Budget(uint64_t l1Bytes, uint64_t residentSlotBytes)
            residentSlotBytes <= (l1Bytes - streamReserveBytes) / matmul_v3_advanced::DB_SIZE;
 }
 
-// 按 256 B 对齐粒度估算流式搬移效率，假定跨边界的数据不复用。
-inline double StreamAlignmentEfficiency(uint64_t rowBytes, uint64_t pitchBytes, uint64_t firstRow,
-                                        uint64_t rowCount, uint64_t rowsPerBatch, uint64_t batchCount)
+// 以完整行首偏移周期的平均搬移量估算效率，假定跨界数据不复用。
+inline double StreamAlignmentEfficiency(uint64_t rowBytes, uint64_t pitchBytes)
 {
     constexpr uint64_t alignment = RESIDENT_STREAM_ALIGNMENT_BYTES;
-    const uint64_t pitch = pitchBytes % alignment;
+    const uint64_t offsetStep = std::gcd(pitchBytes, alignment);
+    const uint64_t rowPeriod = alignment / offsetStep;
     const uint64_t paddingBytes = (alignment - rowBytes % alignment) % alignment;
-    const uint64_t alignedBytes = rowBytes + paddingBytes;
-    if (pitch == 0) {
-        return static_cast<double>(rowBytes) / alignedBytes;
-    }
-
-    const uint64_t strideGcd = std::gcd(pitch, alignment);
-    const uint64_t rowPeriod = alignment / strideGcd;
-    const uint64_t batchStep = pitch * (rowsPerBatch % alignment) % alignment;
-    const uint64_t batchPeriod = alignment / std::gcd(batchStep, alignment);
-    // 完整周期内每种偏移出现一次，只统计需多覆盖一个对齐单元的行。
-    const uint64_t extraPerPeriod = (alignment - 1) / strideGcd - paddingBytes / strideGcd;
-    const uint64_t remainingRows = rowCount % rowPeriod;
-    double extraRows = static_cast<double>(rowCount / rowPeriod * extraPerPeriod);
-    if (remainingRows != 0) {
-        // 余下行的起始偏移随 batch 变化，只遍历一个 batch 周期。
-        uint64_t weightedTailExtraRows = 0;
-        for (uint64_t b = 0; b < std::min(batchCount, batchPeriod); ++b) {
-            uint64_t offset = (pitch * (firstRow % alignment) + b * batchStep) % alignment;
-            uint64_t tailExtraRows = 0;
-            for (uint64_t r = 0; r < remainingRows; ++r) {
-                tailExtraRows += offset > paddingBytes;
-                offset = (offset + pitch) % alignment;
-            }
-            weightedTailExtraRows += tailExtraRows * (batchCount / batchPeriod + (b < batchCount % batchPeriod));
-        }
-        extraRows += static_cast<double>(weightedTailExtraRows) / batchCount;
-    }
-    return rowBytes / (alignedBytes + extraRows * alignment / rowCount);
+    // 周期内偏移是 offsetStep 的各个倍数，超过补齐字节数才多覆盖一个对齐单元。
+    const uint64_t extraRows = rowPeriod - (paddingBytes / offsetStep + 1);
+    const double extraRatio = static_cast<double>(extraRows) / rowPeriod;
+    // 效率 = 有效字节数 / (有效字节数 + 补齐字节数 + 跨界比例 * 对齐粒度)。
+    return rowBytes / (rowBytes + paddingBytes + extraRatio * alignment);
 }
 
 // 按分片字节数和连续内轴宽度插值得到相对搬移效率。
@@ -189,7 +166,6 @@ double BatchMatMulV3AswAL1FullLoadBasicTiling::StreamImportCost(uint64_t panelN,
     // 驻留侧成本对所有候选相同，不参与评分，避免累加舍入影响同分排序。
     const bool streamKInner = args_.isBTrans;
     const uint64_t pitchBytes = DATA_SIZE_FP16 * (streamKInner ? kValue : nValue);
-    const uint64_t rowsPerBatch = streamKInner ? nValue : kValue;
     double cost = 0.0;
     const uint64_t panelLengths[] = {panelN, nValue % panelN};
     const uint64_t panelCounts[] = {nValue / panelN, nValue % panelN != 0};
@@ -203,10 +179,7 @@ double BatchMatMulV3AswAL1FullLoadBasicTiling::StreamImportCost(uint64_t panelN,
             }
             const uint64_t bytes = DATA_SIZE_FP16 * panelLengths[i] * kLengths[j];
             const uint64_t rowBytes = DATA_SIZE_FP16 * (streamKInner ? kLengths[j] : panelLengths[i]);
-            const uint64_t rowCount = streamKInner ? panelCounts[i] * panelLengths[i] : kCounts[j] * kLengths[j];
-            const uint64_t firstRow = streamKInner ? i * panelCounts[0] * panelN : j * kCounts[0] * kL1;
-            const double alignmentEfficiency =
-                StreamAlignmentEfficiency(rowBytes, pitchBytes, firstRow, rowCount, rowsPerBatch, batchInfo_->batchC);
+            const double alignmentEfficiency = StreamAlignmentEfficiency(rowBytes, pitchBytes);
             cost += panelCounts[i] * kCounts[j] * bytes /
                     (StreamImportEfficiency(bytes, rowBytes) * alignmentEfficiency);
         }
