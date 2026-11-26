@@ -19,6 +19,7 @@ GENERATED_FILE_PATTERN = re.compile(
     r"^(?:float16|float32|bfloat16)_(?:"
     r"input_t_(?:params|grads|exp_avgs|exp_avg_sqs|max_exp_avg_sqs|state_steps)_\d+|"
     r"input_t_(?:params|exp_avgs|exp_avg_sqs|max_exp_avg_sqs)_ref_\d+|"
+    r"output_t_(?:params|grads|exp_avgs|exp_avg_sqs|max_exp_avg_sqs|state_steps)(?:_ref)?_\d+|"
     r"golden_t_(?:params|exp_avgs|exp_avg_sqs|max_exp_avg_sqs)_ref_\d+"
     r")\.bin$"
 )
