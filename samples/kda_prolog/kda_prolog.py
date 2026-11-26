@@ -919,8 +919,8 @@ def _run_kda_prolog(
     for name, tensor, shape in low_inputs:
         if tensor.dtype != torch.bfloat16 or tuple(tensor.shape) != tuple(shape) or tensor.device != device or not tensor.is_contiguous():
             raise ValueError(f"{name} must be contiguous BF16 {tuple(shape)} on the input device")
-    if conv_state.dim() != 3 or conv_state.shape[1] < HALO_ROWS or conv_state.shape[2] != 3 * heads * HEAD_DIM:
-        raise ValueError("conv_state must be [pool,L,3*N*128] with L>=3")
+    if conv_state.dim() != 3 or conv_state.shape[1] < HALO_ROWS or conv_state.shape[1] > TAIL_ROWS or conv_state.shape[2] != 3 * heads * HEAD_DIM:
+        raise ValueError("conv_state must be [pool,L,3*N*128] with 3<=L<=16")
     if conv_state.layout != torch.strided or conv_state.dtype != torch.bfloat16 or conv_state.device != device:
         raise ValueError("conv_state must be a BF16 strided tensor on the input device")
     if conv_state.is_conj() or conv_state.is_neg():

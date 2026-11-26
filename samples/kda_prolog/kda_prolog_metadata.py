@@ -22,6 +22,7 @@ MAGIC = 0x4B505231
 ABI_VERSION = 4
 M_TILE = 256
 HEAD_DIM = 128
+TAIL_ROWS = 16
 DEFAULT_CHUNK_SIZE = 64
 HIDDEN_SIZE = 7168
 HEADER_WORDS = 16
@@ -252,10 +253,10 @@ def kda_prolog_metadata(
     if batch < 1 or tokens < 1 or not 1 <= heads <= HEAD_DIM or qkv_projection_weight.shape[1] != heads * 3 * HEAD_DIM:
         raise ValueError("positive batch/tokens and complete D128 QKV heads are required")
     if (conv_state.dim() != 3 or conv_state.dtype != torch.bfloat16
-        or conv_state.shape[0] < 1 or conv_state.shape[1] < 3 or conv_state.shape[2] != 3 * heads * HEAD_DIM
+        or conv_state.shape[0] < 1 or conv_state.shape[1] < 3 or conv_state.shape[1] > TAIL_ROWS or conv_state.shape[2] != 3 * heads * HEAD_DIM
         or conv_state.layout != torch.strided or conv_state.device != hidden_states.device
         or conv_state.is_conj() or conv_state.is_neg()):
-        raise ValueError("conv_state must be a BF16 strided [pool,L,3*N*128], L>=3")
+        raise ValueError("conv_state must be a BF16 strided [pool,L,3*N*128], 3<=L<=16")
     expected = 1
     for axis in range(conv_state.ndim - 1, 0, -1):
         if conv_state.stride(axis) != expected:

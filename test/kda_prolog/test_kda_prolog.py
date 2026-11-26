@@ -167,7 +167,7 @@ def test_prolog_matches_independent_recipe_reference(batch, sequence, heads, len
                                    msg=lambda msg: f'{name}: {msg}')
 
 
-@pytest.mark.parametrize('sequence,cache_length', [(1, 5), (2, 11), (7, 11), (129, 5)])
+@pytest.mark.parametrize('sequence,cache_length', [(1, 5), (2, 11), (7, 11), (129, 5), (1, 16), (257, 16)])
 @pytest.mark.parametrize('initial', [False, True])
 def test_prolog_tail_aligned_conv_cache(sequence, cache_length, initial):
     pytest.importorskip('torch_npu')
@@ -179,6 +179,16 @@ def test_prolog_tail_aligned_conv_cache(sequence, cache_length, initial):
         torch.testing.assert_close(observed.cpu().float(), expected.float(), atol=TOL, rtol=TOL)
     # The null slot is never written.
     assert torch.equal(actual[-1].cpu()[0], inputs.state[0])
+
+
+@pytest.mark.parametrize('cache_length', [17, 45])
+def test_prolog_rejects_cache_length_above_tail_window(cache_length):
+    pytest.importorskip('torch_npu')
+    if not torch.npu.is_available():
+        pytest.skip('Ascend NPU is unavailable')
+    inputs = make_inputs(1, 129, 3, initial=True, cache_length=cache_length)
+    with pytest.raises(ValueError):
+        call(inputs.to('npu'))
 
 
 @pytest.mark.parametrize('page,offset', [(2, 0), (3, 5)])
