@@ -7,6 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <string>
 #include "aclnn/aclnn_base.h"
 
 #include "opdev/common_types.h"
@@ -101,6 +102,64 @@ static aclnnStatus DoComputeAddRmsNormDynamicMxQuant(const aclTensor* x1, const 
     return ACLNN_SUCCESS;
 }
 
+static bool CheckEmptyAttrs(DataType yType, int64_t lastDim, int64_t dstType, int64_t scaleAlg, const char* roundMode)
+{
+    if (ToAclDataType(yType) != dstType) {
+        return false;
+    }
+    const std::string mode(roundMode);
+    if (yType == DataType::DT_FLOAT8_E4M3FN || yType == DataType::DT_FLOAT8_E5M2) {
+        return (scaleAlg == 0 || scaleAlg == 1) && mode == "rint";
+    }
+    const bool isFp4 = yType == DataType::DT_FLOAT4_E2M1 || yType == DataType::DT_FLOAT4_E1M2;
+    return isFp4 && lastDim % 2 == 0 && scaleAlg == 0 && (mode == "rint" || mode == "round" || mode == "floor");
+}
+
+static bool CheckEmptyInputs(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* beta)
+{
+    constexpr size_t maxRank = 7;
+    const auto& shape = x1->GetViewShape();
+    const auto rank = shape.GetDimNum();
+    const auto xType = x1->GetDataType();
+    if (rank == 0 || rank > maxRank || (xType != DataType::DT_FLOAT16 && xType != DataType::DT_BF16) ||
+        x2->GetViewShape() != shape || x2->GetDataType() != xType) {
+        return false;
+    }
+    for (size_t i = 0; i < rank; ++i) {
+        if (shape.GetDim(i) < 0) {
+            return false;
+        }
+    }
+    const auto& gammaShape = gamma->GetViewShape();
+    const auto gammaType = gamma->GetDataType();
+    // A zero-element optional beta is absent, as in the RegBase tiling path. A scalar has one element.
+    const bool hasBeta = beta != nullptr && beta->GetViewShape().GetShapeSize() != 0;
+    return gammaShape.GetDimNum() == 1 && gammaShape.GetDim(0) == shape.GetDim(rank - 1) &&
+           (gammaType == xType || gammaType == DataType::DT_FLOAT) &&
+           (!hasBeta || (beta->GetViewShape() == gammaShape && beta->GetDataType() == gammaType));
+}
+
+static bool CheckEmptyOutputs(const aclTensor* x1, const aclTensor* y, const aclTensor* x, const aclTensor* mxscale,
+                              const aclTensor* rstd, bool outputRstd)
+{
+    constexpr int64_t elementsPerScalePair = 64; // two MX blocks of 32
+    const auto& shape = x1->GetViewShape();
+    if (y->GetViewShape() != shape || x->GetViewShape() != shape || x->GetDataType() != x1->GetDataType()) {
+        return false;
+    }
+    const auto last = shape.GetDimNum() - 1;
+    const auto cols = shape.GetDim(last);
+    auto scaleShape = shape;
+    scaleShape.SetDim(last, cols / elementsPerScalePair + (cols % elementsPerScalePair != 0));
+    scaleShape.AppendDim(2);
+    if (mxscale->GetViewShape() != scaleShape || mxscale->GetDataType() != DataType::DT_FLOAT8_E8M0) {
+        return false;
+    }
+    auto rstdShape = shape;
+    rstdShape.SetDim(last, 1);
+    return !outputRstd || (rstd->GetViewShape() == rstdShape && rstd->GetDataType() == DataType::DT_FLOAT);
+}
+
 static aclnnStatus GetWorkspaceSizeImpl(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                                         const aclTensor* beta, const aclTensor* x3Optional, double epsilon,
                                         int64_t scaleAlg, char* roundMode, int64_t dstType, bool outputRstd,
@@ -117,6 +176,13 @@ static aclnnStatus GetWorkspaceSizeImpl(const aclTensor* x1, const aclTensor* x2
     auto gammaDimNum = gamma->GetViewShape().GetDimNum();
     for (int64_t i = 0; i < static_cast<int64_t>(x1Shape.GetDimNum() - gammaDimNum); ++i) {
         if (x1Shape.GetDim(i) == 0) {
+            if (Ops::NN::AclnnUtil::IsRegbase()) {
+                CHECK_RET(CheckEmptyInputs(x1, x2, gamma, beta) &&
+                              CheckEmptyAttrs(yOut->GetDataType(), x1Shape.GetDim(x1Shape.GetDimNum() - 1), dstType,
+                                              scaleAlg, roundMode) &&
+                              CheckEmptyOutputs(x1, yOut, xOut, mxscaleOut, rstdOut, outputRstd),
+                          ACLNN_ERR_INNER_NULLPTR);
+            }
             OP_LOGW("Got empty tensor in aclnnAddRmsNormDynamicMxQuant!");
             *workspaceSize = 0;
             uniqueExecutor.ReleaseTo(executor);

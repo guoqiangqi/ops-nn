@@ -16,6 +16,7 @@
 #include <algorithm>
 #include "log/log.h"
 #include "util/shape_util.h"
+#include "util/math_util.h"
 #include "register/op_impl_registry.h"
 
 static constexpr int X1_IDX = 0;
@@ -105,8 +106,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     if (x1Shape->GetDim(dim) == UNKNOWN_DIM_VALUE_) {
         dimSize = UNKNOWN_DIM_VALUE_;
     } else {
-        dimSize = (x1Shape->GetDim(dim) + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE;
-        dimSize = (dimSize + ALIGN_NUM - 1) / ALIGN_NUM;
+        dimSize = Ops::Base::CeilDiv(x1Shape->GetDim(dim), MX_BLOCK_SIZE * ALIGN_NUM);
     }
 
     *mxscaleShape = *x1Shape;

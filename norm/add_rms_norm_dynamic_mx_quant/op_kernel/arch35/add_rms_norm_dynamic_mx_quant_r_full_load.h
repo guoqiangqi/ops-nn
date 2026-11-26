@@ -107,15 +107,11 @@ public:
             pPipe_->InitBuffer(inQueueX3_, DOUBLE_BUFFER_NUM,
                                CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
         }
-        if (betaFlag_ != 0) {
-            pPipe_->InitBuffer(inQueueGammabeta_, 1,
-                               DIGIT_TWO * CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
-        } else {
-            pPipe_->InitBuffer(inQueueGammabeta_, 1,
-                               CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
-        }
+        // Each affine load covers VL_F32 elements, including the last partial vector.
+        pPipe_->InitBuffer(inQueueGammabeta_, 1, (betaFlag_ + 1) * numColAlign_ * sizeof(T_GAMMA));
+        // Quantization reads y from this slot two vector registers at a time.
         pPipe_->InitBuffer(outQueueX_, DOUBLE_BUFFER_NUM,
-                           CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
+                           CeilAlign(numColAlign_ * rowFactor_ * sizeof(T_X), DIGIT_TWO * scaleVectorBytes));
         pPipe_->InitBuffer(outQueueRstd_, DOUBLE_BUFFER_NUM, rstdUbSizeAlignSize);
         pPipe_->InitBuffer(xReduceBuff_, rstdUbSizeAlignSize);
         pPipe_->InitBuffer(xFp32Buff_, CeilAlign(numColAlign_ * sizeof(float), UB_BLOCK_SIZE) * rowFactor_);
@@ -403,8 +399,7 @@ private:
         gammaLocal_ = gammabetaLocal.ReinterpretCast<T_GAMMA>();
         DataCopyPad<T_GAMMA>(gammaLocal_, gammaGm_, copyParams, padParams);
         if (betaFlag_ != 0) {
-            betaLocal_ = gammabetaLocal[CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA)]
-                             .ReinterpretCast<T_GAMMA>();
+            betaLocal_ = gammabetaLocal[numColAlign_ * sizeof(T_GAMMA)].ReinterpretCast<T_GAMMA>();
             DataCopyPad<T_GAMMA>(betaLocal_, betaGm_, copyParams, padParams);
         }
     }

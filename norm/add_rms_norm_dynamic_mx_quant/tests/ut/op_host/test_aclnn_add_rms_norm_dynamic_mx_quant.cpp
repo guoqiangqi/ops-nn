@@ -675,3 +675,29 @@ TEST_F(l2_add_rms_norm_dynamic_mx_quant_test, ascend950_v2_beta_null_x3_null_cas
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+TEST_F(l2_add_rms_norm_dynamic_mx_quant_test, empty_batch_checks_output_and_scale_alg)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto x = TensorDesc({0, 32}, ACL_BF16, ACL_FORMAT_ND);
+    auto gamma = TensorDesc({32}, ACL_BF16, ACL_FORMAT_ND);
+    auto emptyBeta = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto scale = TensorDesc({0, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto stats = TensorDesc({0, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    for (bool validShape : {true, false}) {
+        auto y = TensorDesc({validShape ? 0 : 1, 32}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+        for (int64_t alg : {0, 7}) {
+            auto ut = OP_API_UT(aclnnAddRmsNormDynamicMxQuant,
+                                INPUT(x, x, gamma, emptyBeta, 1e-6, alg, const_cast<char*>("rint"),
+                                      static_cast<int64_t>(ACL_FLOAT8_E4M3FN), true),
+                                OUTPUT(y, x, scale, stats));
+            uint64_t workspace = 1;
+            if (validShape && alg == 0) {
+                EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace), ACLNN_SUCCESS);
+                EXPECT_EQ(workspace, 0U);
+            } else {
+                EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace), ACLNN_ERR_INNER_NULLPTR);
+            }
+        }
+    }
+}

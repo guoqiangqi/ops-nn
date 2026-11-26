@@ -19,7 +19,9 @@
 #include "op_impl_registry.h"
 #include "../../../op_host/add_rms_norm_dynamic_mx_quant_tiling.h"
 namespace {
-gert::KernelRunContextHolder MakeMxContext(optiling::AddRmsNormDynamicMxQuantCompileInfo* compileInfo)
+gert::KernelRunContextHolder MakeMxContext(optiling::AddRmsNormDynamicMxQuantCompileInfo* compileInfo,
+                                           gert::StorageShape* x = nullptr, gert::StorageShape* scale = nullptr,
+                                           gert::StorageShape* stats = nullptr, gert::StorageShape* affine = nullptr)
 {
     static auto tilingData = gert::TilingData::CreateCap(4096);
     reinterpret_cast<gert::TilingData*>(tilingData.get())->SetDataSize(0);
@@ -42,8 +44,8 @@ gert::KernelRunContextHolder MakeMxContext(optiling::AddRmsNormDynamicMxQuantCom
         .SetOpType("AddRmsNormDynamicMxQuant")
         .NodeIoNum(5, 4)
         .IrInstanceNum({1, 1, 1, 1, 1})
-        .InputShapes({&x1, &x2, &gamma, &beta, &x3})
-        .OutputShapes({&y, &xout, &mxscale, &rstd})
+        .InputShapes({x ? x : &x1, x ? x : &x2, affine ? affine : &gamma, affine ? affine : &beta, x ? x : &x3})
+        .OutputShapes({x ? x : &y, x ? x : &xout, scale ? scale : &mxscale, stats ? stats : &rstd})
         .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -239,4 +241,54 @@ TEST(AddRmsNormDynamicMxQuantPlatformErrorReporting, MissingCachedVectorUsesPlat
     EXPECT_GT(context->GetBlockDim(), 0U);
     EXPECT_GT(context->GetRawTilingData()->GetDataSize(), 0U);
     EXPECT_TRUE(manager.GetRawErrorMessages().empty());
+}
+
+TEST(AddRmsNormDynamicMxQuantShapeBoundary, BatchProductOverflowAndZeroDimension)
+{
+    optiling::AddRmsNormDynamicMxQuantCompileInfo info{};
+    info.totalCoreNum = 40;
+    info.totalUbSize = 196608;
+    info.vRegSize = 256;
+    info.ubBlockSize = 32;
+    info.isRegbase = true;
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormDynamicMxQuant");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    const int64_t dim = int64_t{1} << 32;
+    for (bool empty : {false, true}) {
+        int64_t batch = empty ? 0 : 1;
+        gert::StorageShape x{{dim, dim, batch, 64}, {dim, dim, batch, 64}};
+        gert::StorageShape scale{{dim, dim, batch, 1, 2}, {dim, dim, batch, 1, 2}};
+        gert::StorageShape stats{{dim, dim, batch, 1}, {dim, dim, batch, 1}};
+        auto holder = MakeMxContext(&info, &x, &scale, &stats);
+        auto* ctx = holder.GetContext<gert::TilingContext>();
+        std::map<std::string, std::string> version{{"NpuArch", "3510"}};
+        ctx->GetPlatformInfo()->SetPlatformRes("version", version);
+        EXPECT_EQ(impl->tiling(ctx), empty ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED);
+    }
+}
+
+TEST(AddRmsNormDynamicMxQuantShapeBoundary, EmptyReductionSplitsInElements)
+{
+    optiling::AddRmsNormDynamicMxQuantCompileInfo info{};
+    info.totalCoreNum = 40;
+    info.totalUbSize = 196608;
+    info.vRegSize = 256;
+    info.ubBlockSize = 32;
+    info.isRegbase = true;
+    // Metadata only: converting rows to FP32 bytes before splitting used to wrap to just 32 KiB.
+    const int64_t rows = (int64_t{1} << 62) + 8192;
+    gert::StorageShape x{{rows, 0}, {rows, 0}};
+    gert::StorageShape scale{{rows, 0, 2}, {rows, 0, 2}};
+    gert::StorageShape stats{{rows, 1}, {rows, 1}};
+    gert::StorageShape gamma{{0}, {0}};
+    auto holder = MakeMxContext(&info, &x, &scale, &stats, &gamma);
+    auto* ctx = holder.GetContext<gert::TilingContext>();
+    std::map<std::string, std::string> version{{"NpuArch", "3510"}};
+    ctx->GetPlatformInfo()->SetPlatformRes("version", version);
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormDynamicMxQuant");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    ASSERT_EQ(impl->tiling(ctx), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ctx->GetBlockDim(), info.totalCoreNum);
 }

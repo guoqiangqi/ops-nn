@@ -449,20 +449,21 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::SetInputParams()
     OP_LOGD(context_->GetNodeName(), "Enter SetInputParams.");
     // Compute numRow (A) and numCol (R) from shapes
     const gert::Shape x1Shape = context_->GetInputShape(X1_INDEX)->GetStorageShape();
-    const gert::Shape gammaShape = context_->GetInputShape(GAMMA_INDEX)->GetStorageShape();
-    size_t x1DimNum = x1Shape.GetDimNum();
-    size_t gammaDimNum = gammaShape.GetDimNum();
-
-    uint64_t numRow = 1;
-    uint64_t numCol = 1;
-    for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-        numRow *= x1Shape.GetDim(i);
+    // gamma is one-dimensional and matches the last axis (checked in CheckInputShapeValue).
+    gert::Shape batchShape = x1Shape;
+    batchShape.SetDimNum(x1Shape.GetDimNum() - 1);
+    // A zero batch stays empty even when the product of the dimensions before the zero would overflow.
+    bool emptyBatch = false;
+    for (size_t i = 0; i < batchShape.GetDimNum(); ++i) {
+        emptyBatch |= batchShape.GetDim(i) == 0;
     }
-    for (size_t i = 0; i < gammaDimNum; i++) {
-        numCol *= gammaShape.GetDim(i);
-    }
-    numRow_ = numRow;
-    numCol_ = numCol;
+    const int64_t rows = emptyBatch ? 0 : batchShape.GetShapeSize();
+    OP_CHECK_IF(rows < 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context_->GetNodeName(), "x1", Ops::Base::ToString(x1Shape).c_str(), "batch size overflows int64"),
+                return ge::GRAPH_FAILED);
+    numRow_ = static_cast<uint64_t>(rows);
+    numCol_ = static_cast<uint64_t>(x1Shape.GetDim(x1Shape.GetDimNum() - 1));
 
     // R-axis alignment: one fp32 vector register worth of elements.
     numColAlign_ = Ops::Base::CeilAlign(numCol_, vecLengthFP32_);
@@ -486,7 +487,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::SetInputParams()
         scaleAlg_ = *quantAlgPtr;
     }
 
-    avgFactor_ = (numCol == 0) ? 0.0f : 1.0f / static_cast<float>(numCol);
+    avgFactor_ = (numCol_ == 0) ? 0.0f : 1.0f / static_cast<float>(numCol_);
 
     // MX quant derived params
     mxBlockSize_ = MX_BLOCK_SIZE_32;
