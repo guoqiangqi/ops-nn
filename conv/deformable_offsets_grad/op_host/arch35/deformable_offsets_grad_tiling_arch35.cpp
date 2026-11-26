@@ -36,6 +36,7 @@ constexpr int32_t DILATIONS_INDEX = 3;
 constexpr int32_t DATA_FORMAT_INDEX = 4;
 constexpr int32_t DEFORMABLE_GROUPS_ATTR_INDEX = 5;
 constexpr int32_t MODULATE_INDEX = 6;
+constexpr int32_t DETERMINISTIC_INDEX = 7;
 constexpr int32_t LIST_INDEX_0 = 0;
 constexpr int32_t LIST_INDEX_1 = 1;
 constexpr int32_t LIST_INDEX_2 = 2;
@@ -117,6 +118,7 @@ private:
     int64_t maxCoreNum_ = 0;
     int64_t dataTypeKey_ = SCH_KEY;
     bool isModulated_ = false;
+    bool isDeterministic_ = false;
 
     gert::Shape inputGradShape_;
     gert::Shape outputGradOffsetsShape_;
@@ -319,6 +321,9 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetAttrInfoAndCheck()
     auto modulatePtr = attrs->GetAttrPointer<bool>(MODULATE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, modulatePtr);
     isModulated_ = *modulatePtr;
+    auto deterministicPtr = attrs->GetAttrPointer<bool>(DETERMINISTIC_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, deterministicPtr);
+    isDeterministic_ = *deterministicPtr;
     auto deformableGroupsPtr = attrs->GetAttrPointer<int>(DEFORMABLE_GROUPS_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, deformableGroupsPtr);
     deformableGroupsAttr_ = *deformableGroupsPtr;
@@ -488,6 +493,7 @@ void DeformableOffsetsGradAscendCTilingImpl::FillTilingData()
     tilingData_.set_gradOffsetsFactorTail(gradOffsetsFactorTail_);
     tilingData_.set_outputGradXSize(outputGradXSize_);
     tilingData_.set_outputGradOffsetsSize(outputGradOffsetsSize_);
+    tilingData_.set_isDeterministic(isDeterministic_);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 }
@@ -500,7 +506,7 @@ void DeformableOffsetsGradAscendCTilingImpl::PrintTilingData()
     dimKHeight:%d, dimKWidth:%d, imgBatchNum_:%d, imgChannel_:%d, imgWidth_:%d, imgHeight_:%d, imgOutHeight_:%d,\
     imgOutWidth_:%d, deformableGroups_:%d, blockFactor:%d, blockFactorTail:%d, gradXFactor_:%d,\
     gradXFactorTail_:%d, gradOffsetsFactor_:%d, gradOffsetsFactorTail_:%d, outputGradXSize_:%d,\
-    outputGradOffsetsSize_:%d",
+    outputGradOffsetsSize_:%d, isDeterministic_:%d",
             tilingData_.get_tilingKey(), tilingData_.get_realCoreNum(), tilingData_.get_clearGradXCoreNum(),
             tilingData_.get_clearGradOffsetsCoreNum(), tilingData_.get_strideHeight(), tilingData_.get_strideWidth(),
             tilingData_.get_dilationHeight(), tilingData_.get_dilationWidth(), tilingData_.get_padsHeight(),
@@ -510,7 +516,7 @@ void DeformableOffsetsGradAscendCTilingImpl::PrintTilingData()
             tilingData_.get_deformableGroups(), tilingData_.get_blockFactor(), tilingData_.get_blockFactorTail(),
             tilingData_.get_gradXFactor(), tilingData_.get_gradXFactorTail(), tilingData_.get_gradOffsetsFactor(),
             tilingData_.get_gradOffsetsFactorTail(), tilingData_.get_outputGradXSize(),
-            tilingData_.get_outputGradOffsetsSize());
+            tilingData_.get_outputGradOffsetsSize(), tilingData_.get_isDeterministic());
 }
 
 ge::graphStatus DeformableOffsetsGradTilingForAscendC(gert::TilingContext* context_, const int64_t coreNum)

@@ -51,6 +51,7 @@ public:
         this->Attr("data_format").AttrType(OPTIONAL).String("NHWC");
         this->Attr("deformable_groups").AttrType(OPTIONAL).Int(1);
         this->Attr("modulated").AttrType(OPTIONAL).Bool(true);
+        this->Attr("deterministic").AttrType(OPTIONAL).Bool(false);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

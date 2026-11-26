@@ -4595,9 +4595,10 @@ static aclnnStatus CalculateDeformableOffsetsGrad(Ops::NN::Conv::DeformableConv2
     OP_CHECK_NULL(params.stride, return ACLNN_ERR_INNER_NULLPTR);
     OP_CHECK_NULL(params.dilation, return ACLNN_ERR_INNER_NULLPTR);
 
+    bool deterministic = GetDeterministicValue() != 0;
     auto deformableResult = l0op::DeformableOffsetsGrad(
         bp_resultTensor.gradInput, inputTensor.input, offsetOriContiguous, params.stride, params.padding,
-        params.kernelSize, params.dilation, params.modulated, params.deformableGroups, executor);
+        params.kernelSize, params.dilation, params.modulated, params.deformableGroups, deterministic, executor);
     *gradInput = std::get<0>(deformableResult);
     *gradOffset = std::get<1>(deformableResult);
     return ACLNN_SUCCESS;
