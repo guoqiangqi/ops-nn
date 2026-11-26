@@ -108,7 +108,8 @@ class _TorchEmbeddingDenseBackward:
       aclnn:       grad / indices + numWeights / paddingIdx / scaleGradByFreq
       e2e:         grad_output / indices + num_weights / padding_idx / scale_grad_by_freq
     pool 顺序 attrs 在前、named 在后（纯位置取参会错位），故名字优先、位置
-    兜底；kernel/geir 的 Sort 前处理输入先 scatter 还原原始 indices。
+    兜底；kernel/geir 的 Sort 前处理输入先 scatter 还原原始 indices；indices
+    非 int32/int64 时归一（aten 只收 Int/Long，覆盖 aclnn 通路 9 种 dtype）。
     """
 
     def __call__(self, *args, **kwargs):
@@ -131,6 +132,12 @@ class _TorchEmbeddingDenseBackward:
             indices = _restore_indices(kwargs["sort_indices"], kwargs.get("pos_idx"))
         else:
             indices = _pick((), 1)
+        # indices 非 int32/int64 时归一（同 _backward：aten 只收 Int/Long；
+        # aclnn 通路远端腿按 CSV 声明 dtype 送达，如 int8/float32/bool）
+        if not isinstance(indices, torch.Tensor):
+            indices = torch.as_tensor(numpy.asarray(indices))
+        if indices.dtype not in (torch.int32, torch.int64):
+            indices = indices.to(torch.int64 if indices.dtype == torch.float64 else torch.int32)
         result = torch.ops.aten.embedding_dense_backward(
             grad, indices, int(num_weights), int(padding_idx), bool(scale_grad_by_freq)
         )
