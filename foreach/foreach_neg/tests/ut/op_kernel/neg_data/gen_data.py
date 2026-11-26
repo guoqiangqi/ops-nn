@@ -10,22 +10,67 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import sys
-import os
-import numpy as np
 import re
+import sys
+from pathlib import Path
+
+import numpy as np
+
+
+SHAPE_LIST_PATTERN = re.compile(
+    r"\{\s*\{\s*\d+(?:\s*,\s*\d+)*\s*\}"
+    r"(?:\s*,\s*\{\s*\d+(?:\s*,\s*\d+)*\s*\})*\s*\}"
+)
+SHAPE_PATTERN = re.compile(r"\{\s*([\d\s,]+)\s*\}")
+GENERATED_FILE_PATTERN = re.compile(
+    r"(?:float32|float16|int32|int16|int8|uint8|bfloat16_t)_"
+    r"(?:input|golden)_t_foreach_neg_\d+\.bin"
+)
 
 
 def parse_str_to_shape_list(shape_str):
+    if not isinstance(shape_str, str) or not shape_str.strip():
+        raise ValueError("shape list must be a non-empty string")
+
+    shape_str = shape_str.strip()
+    if SHAPE_LIST_PATTERN.fullmatch(shape_str) is None:
+        raise ValueError("shape list must use the form '{{2, 3}, {4}}'")
+
     shape_list = []
-    shape_str_arr = re.findall(r"\{([0-9 ,]+)\}", shape_str)
-    for shape_str in shape_str_arr:
-        single_shape = [int(x) for x in shape_str.split(",")]
-        shape_list.append(single_shape)
+    for match in SHAPE_PATTERN.finditer(shape_str[1:-1]):
+        shape = [int(value.strip()) for value in match.group(1).split(",")]
+        if any(dim <= 0 for dim in shape):
+            raise ValueError("shape dimensions must be positive integers")
+        shape_list.append(shape)
+
+    if not shape_list:
+        raise ValueError("shape list must contain at least one shape")
     return shape_list
 
 
+def validate_inputs(shape_str, d_type):
+    supported_types = {
+        "float32",
+        "float16",
+        "int32",
+        "int16",
+        "int8",
+        "uint8",
+        "bfloat16_t",
+    }
+    if d_type not in supported_types:
+        raise ValueError(f"unsupported dtype: {d_type}")
+    return parse_str_to_shape_list(shape_str)
+
+
+def clean_generated_data_files(directory=Path(".")):
+    for path in directory.iterdir():
+        if path.is_file() and GENERATED_FILE_PATTERN.fullmatch(path.name):
+            path.unlink()
+
+
 def gen_data_and_golden(shape_str, d_type="float32"):
+    shape_list = validate_inputs(shape_str, d_type)
     d_type_dict = {
         "float32": np.float32,
         "float16": np.float16,
@@ -40,7 +85,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "int8": [-128, -127, -1, 0, 1, 127],
         "uint8": [0, 1, 2, 127, 128, 255],
     }
-    shape_list = parse_str_to_shape_list(shape_str)
+
     for index, shape in enumerate(shape_list):
         if d_type == "bfloat16_t":
             tmp_input = (np.random.rand(*shape) * 2 - 1).astype(np.float32)
@@ -69,10 +114,21 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         golden_data.tofile(f"{d_type}_golden_t_foreach_neg_{index}.bin")
 
 
-if __name__ == "__main__":
+def main():
     if len(sys.argv) != 3:
-        print("Param num must be 3.")
-        exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2])
+        print("Usage: gen_data.py '<shape list>' <dtype>", file=sys.stderr)
+        return 2
+
+    shape_str, d_type = sys.argv[1:]
+    try:
+        validate_inputs(shape_str, d_type)
+        clean_generated_data_files()
+        gen_data_and_golden(shape_str, d_type)
+    except (OSError, ValueError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
