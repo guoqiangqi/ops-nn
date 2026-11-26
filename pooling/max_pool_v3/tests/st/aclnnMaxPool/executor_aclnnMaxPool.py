@@ -20,7 +20,7 @@ from atk.configs.results_config import TaskResult
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
 @register("aclnn_max_pool")
-class AclnnMaxPoolApi(BaseApi):  
+class AclnnMaxPoolApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         input_dict = dict()
         input_dict["kernel_size"] = input_data.kwargs['kernel_size']
@@ -41,12 +41,12 @@ class AclnnMaxPoolApi(BaseApi):
             ori_type = input_data.kwargs['input'].dtype
             output = model(input_data.kwargs['input']).to(torch.float32)
             output = output.to(ori_type)
-        
+
         if self.device == 'gpu':
             device = f"cuda:{self.device_id}"
             model = eval(self.api_name)(**input_dict).to(device)
             output = model(input_data.kwargs['input'].to(device))
-            
+
         return output.cpu()
 
     def get_format(self, input_data: InputDataset, index=None, name=None):

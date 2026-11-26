@@ -39,7 +39,7 @@ def foreach_non_finite_check_and_unscale_golden(scaled_grads, found_inf, inv_sca
     input_dtype = scaled_grads[0].dtype
     input_dtype_str = str(input_dtype)
     output_dtypes = kwargs.get('output_dtypes', [])
-    
+
     # Handle output_dtypes format (may be nested list)
     if output_dtypes:
         if isinstance(output_dtypes[0], (list, tuple)):
@@ -48,7 +48,7 @@ def foreach_non_finite_check_and_unscale_golden(scaled_grads, found_inf, inv_sca
             out_dtype_name = output_dtypes[0]
     else:
         out_dtype_name = None
-    
+
     if out_dtype_name == "bfloat16":
         out_type = bfloat16
     elif out_dtype_name and isinstance(out_dtype_name, str):
@@ -62,18 +62,18 @@ def foreach_non_finite_check_and_unscale_golden(scaled_grads, found_inf, inv_sca
     input_pts = []
     for inp in scaled_grads:
         calc_inp = inp.astype(np.float32) if 'bfloat16' in input_dtype_str or 'float16' in input_dtype_str else inp
-        
+
         # Check for inf or nan
         if np.any(np.isinf(calc_inp)) or np.any(np.isnan(calc_inp)):
             has_inf_or_nan = True
-        
+
         inv_scale_res = calc_inp * inv_scale_val
         input_pts.append(inv_scale_res.astype(out_type))
 
     # Set found_inf flag if any gradient contains inf or nan
     if has_inf_or_nan:
         found_inf_copy[0] = 1.0
-    
+
     input_pts.append(found_inf_copy)
-    
+
     return tuple(input_pts)

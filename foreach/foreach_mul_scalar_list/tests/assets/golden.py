@@ -45,7 +45,7 @@ def foreach_mul_scalar_list_golden(x, scalars, **kwargs):
             inp = inp.astype(np.float32)
         inp_pt = torch.from_numpy(inp)
         input_pts.append(inp_pt)
-        
+
         if scalars_dtype and scalars_dtype.name == 'int64':
             scalar_tensor = torch.scalar_tensor(scalars[idx], dtype=torch.int64)
         else:

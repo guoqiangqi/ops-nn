@@ -29,7 +29,7 @@ def nll_loss_golden(x, target, weight, *, ignore_index=-100, reduction="mean", *
         Output tensor
     '''
     import torch
-    
+
     if len(x.shape) == 1:
         if target[0] == ignore_index:
             output = 0
@@ -46,22 +46,22 @@ def nll_loss_golden(x, target, weight, *, ignore_index=-100, reduction="mean", *
             x = x.astype(np.float32)
             target = target.astype(np.int64)
             weight = weight.astype(np.float32)
-        
+
         weight_tensor = torch.from_numpy(weight)
         x_tensor = torch.from_numpy(x)
         target_tensor = torch.from_numpy(target.astype("int64"))
-        
+
         if reduction == "none":
             reduction_int = int(0)
         elif reduction == "sum":
             reduction_int = int(2)
         elif reduction == "mean":
             reduction_int = int(1)
-        
+
         output, total_weight_out = torch.ops.aten.nll_loss_forward(
             x_tensor, target_tensor, weight_tensor, reduction_int, ignore_index
         )
-        
+
         if reduction_int == 0:
             return output.numpy().astype(input_type)
         else:
