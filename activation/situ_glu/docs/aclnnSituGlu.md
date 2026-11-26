@@ -92,9 +92,9 @@ aclnnStatus aclnnSituGluGetWorkspaceSize(
     double beta,
     double linearBeta,
     bool activateLeft,
-    const aclTensor *out,
+    aclTensor *out,
     uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+    aclOpExecutor **executor);
 ```
 
 ```cpp
@@ -102,7 +102,7 @@ aclnnStatus aclnnSituGlu(
     void *workspace,
     uint64_t workspaceSize,
     aclOpExecutor *executor,
-    aclrtStream stream)
+    aclrtStream stream);
 ```
 
 ## aclnnSituGluGetWorkspaceSize
@@ -238,25 +238,23 @@ aclnnStatus aclnnSituGlu(
       <td>x、out存在空指针。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_PARAM_INVALID</td>
-      <td>161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_INNER_INFERSHAPE_ERROR</td>
-      <td rowspan="2">561001</td>
-      <td>x或out的shape维度不在支持的范围之内。</td>
+      <td>out的数据类型与x不一致。</td>
     </tr>
     <tr>
+      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="3">561002</td>
       <td>dim不在指定的取值范围内或x在dim对应维度上不能被2整除。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="2">561002</td>
       <td>out的维度数与x不一致，或out在dim对应维度上的大小不等于x的一半。</td>
     </tr>
     <tr>
-      <td>out的数据类型与x不匹配。</td>
+      <td>out在除dim对应维度外的其他维度上的大小与x不一致。</td>
     </tr>
   </tbody></table>
 
@@ -306,6 +304,7 @@ aclnnStatus aclnnSituGlu(
 ## 约束说明
 
 - 确定性说明：aclnnSituGlu默认确定性实现。
+- 受框架约束，x的维度数最多支持25。
 
 ## 调用示例
 

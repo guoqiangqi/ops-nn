@@ -36,6 +36,8 @@ $$
 
 其中，$x_i$对应输入的features，$y_i$对应输入的labels。
 
+当输入shape为`[N, 0]`且`N > 0`时，类别维上的空集合求和为0，因此`loss`的`N`个元素均为0，`backprop`为空Tensor。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnSoftmaxCrossEntropyWithLogitsGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSoftmaxCrossEntropyWithLogits”接口执行计算。
@@ -107,7 +109,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
       <tr>
       <td>loss（aclTensor*）</td>
       <td>输出</td>
-      <td>表示softmax和cross entropy的交叉熵损失，公式中loss。</td>
+      <td>表示softmax和cross entropy的交叉熵损失，公式中loss。shape必须为[features第0维大小]。</td>
       <td><ul><li>数据类型与features一致。</li><li>支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -117,7 +119,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
       <tr>
       <td>backprop（aclTensor*）</td>
       <td>输出</td>
-      <td>表示输入logits的反向梯度，公式中backprop。</td>
+      <td>表示输入logits的反向梯度，公式中backprop。shape必须与features相同。</td>
       <td><ul><li>数据类型与features一致。</li><li>支持空Tensor。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -178,7 +180,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>features和labels的数据类型不在支持的范围之内。</td>
+      <td>features和labels的数据类型不在支持的范围之内，或二者的shape不一致。</td>
     </tr>
   </tbody></table>
 

@@ -87,8 +87,8 @@ aclnnStatus aclnnForeachLerpList(
     <tr>
       <td>x1（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的第一个输入张量列表。对应公式中的`x1`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>shape与入参`x2`、`weight`的shape一致。</li></ul></td>
+      <td>表示进行线性插值计算的第一个输入张量列表。对应公式中的<code>x1</code>。</td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>shape与入参<code>x2</code>、<code>weight</code>的shape一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -97,8 +97,8 @@ aclnnStatus aclnnForeachLerpList(
     <tr>
       <td>x2（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的第二个输入张量列表。对应公式中的`x2`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`一致。</li></ul></td>
+      <td>表示进行线性插值计算的第二个输入张量列表。对应公式中的<code>x2</code>。</td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参<code>x1</code>一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -107,8 +107,8 @@ aclnnStatus aclnnForeachLerpList(
     <tr>
       <td>weight（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示进行线性插值计算的插值系数张量列表。对应公式中的`weight`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。</li></ul></td>
+      <td>表示进行线性插值计算的插值系数张量列表。对应公式中的<code>weight</code>。</td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参<code>x1</code>的数据类型、数据格式和shape一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -117,8 +117,8 @@ aclnnStatus aclnnForeachLerpList(
     <tr>
       <td>out（aclTensorList*）</td>
       <td>输出</td>
-      <td>表示进行线性插值计算的输出张量列表。对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式、shape和shape size与入参`x1`的数据类型、数据格式、shape和shape size一致。</li></ul></td>
+      <td>表示进行线性插值计算的输出张量列表。对应公式中的<code>y</code>。</td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参<code>x1</code>的数据类型和数据格式一致，shape与入参<code>x1</code>一致，storage shape size不小于入参<code>x1</code>的storage shape size。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnForeachLerpList(
       <td>x1、x2、weight、out的TensorList长度不一致。</td>
     </tr>
     <tr>
-      <td>x1、x2、weight、out的shape不一致（包括out的shape size与x1的shape size不一致）。</td>
+      <td>x1、x2、weight的shape不一致，或out的shape与x1不一致、out的storage shape size小于x1的storage shape size。</td>
     </tr>
     <tr>
       <td>x1、x2、weight、out中存在维度超过8维的Tensor。</td>
@@ -243,12 +243,15 @@ aclnnStatus aclnnForeachLerpList(
 
 ## 约束说明
 
-- 数据格式：仅支持 ND 格式，不支持FRACTAL_Z、FRACTAL_NZ等私有格式。传入私有格式时，aclnnForeachLerpListGetWorkspaceSize接口返回161002（ACLNN_ERR_PARAM_INVALID）。
+- 数据格式：仅支持ND格式，不支持FRACTAL_Z、FRACTAL_NZ等私有格式。传入私有格式时，aclnnForeachLerpListGetWorkspaceSize接口返回161002（ACLNN_ERR_PARAM_INVALID）。
 - 维度与列表长度：每个Tensor的维度范围为0-8，超过8维时接口返回161002（ACLNN_ERR_PARAM_INVALID）；TensorList长度上限为256，超过上限时在内部tiling阶段返回561002（ACLNN_ERR_INNER_TILING_ERROR）。
+- out的shape需与x1一致，且storage shape size不小于x1。
 - 确定性计算：
   - aclnnForeachLerpList默认确定性实现。
 
 ## 调用示例
+
+示例按插值公式逐元素计算out1、out2，运行后可对照打印结果校验。
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
@@ -463,7 +466,7 @@ int main()
     out1.release();
     out2.release();
 
-    // 3. 调用CANN算子库API，需要修改为具体的API名称
+    // 3. 调用aclnnForeachLerpList两段式接口完成计算
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 

@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -184,6 +185,10 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* ctx, TilingCtx& tc)
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "p", "GetAttrPointer<float>(0) returned nullptr"),
         return ge::GRAPH_FAILED);
     tc.p = *pPtr;
+    OP_CHECK_IF(!std::isfinite(tc.p) || tc.p == 0.0f,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    ctx->GetNodeName(), "p", "p must be a finite non-zero value; 0, +inf, -inf and NaN are rejected"),
+                return ge::GRAPH_FAILED);
 
     OP_LOGD(ctx, "input: shape=%s dtype=%d dimNum=%ld dtypeSize=%ld p=%.6f", Ops::Base::ToString(storageShape).c_str(),
             static_cast<int>(tc.dtype), tc.dimNum, tc.dtypeSize, tc.p);
@@ -719,7 +724,9 @@ ge::graphStatus GlobalLpPoolTilingFunc::ComputeTiling(gert::TilingContext* ctx)
     SetWorkspaceSize(ctx);
     OP_CHECK_IF(GetPlatformInfoFromCtx(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "GetPlatformInfo failed"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetShapeAttrsInfo(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "GetShapeAttrsInfo failed"),
+    const auto attrsRet = GetShapeAttrsInfo(ctx, tc);
+    OP_CHECK_IF(attrsRet != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(ctx, "ComputeTiling: GetShapeAttrsInfo failed, rc=%u", attrsRet),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(FusedAxis(tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "FusedAxis failed"), return ge::GRAPH_FAILED);
     OP_LOGD(ctx, "FusedAxis: A=%ld R=%ld isEmptyA=%d isEmptyR=%d isTailA=%d", tc.A, tc.R, static_cast<int>(tc.isEmptyA),

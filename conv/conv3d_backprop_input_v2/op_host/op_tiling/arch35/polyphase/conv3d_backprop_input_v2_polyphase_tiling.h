@@ -13,10 +13,6 @@
 
 #include "../conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
-#include <algorithm>
-#include <array>
-#include <limits>
-#include <numeric>
 #include <util/math_util.h>
 
 namespace Ops {
@@ -42,6 +38,8 @@ protected:
 private:
     bool PreferLegacy(const Polyphase::Plan& plan, uint64_t cores) const;
     bool BuildPlan();
+    bool IsPhasedCapable();
+    bool IsDirectDenseCapable();
     bool PreferSmallShape(uint32_t singleCoreM) const;
     bool FitsSmallShape(uint64_t columns) const
     {
@@ -130,30 +128,35 @@ inline bool IsDepthwise(const Conv3dBpInputV2RunInfo& runInfo)
     return runInfo.groups == runInfo.dedy_cout && runInfo.groups == runInfo.dedx_cin;
 }
 
+// 空间维度/步长/膨胀/核 非平凡时走非 polyphase 路径
+inline bool HasNonTrivialSpatialParams(const Conv3dBpInputV2RunInfo& runInfo)
+{
+    return runInfo.dedy_d != 1 || runInfo.dedy_h != 1 || runInfo.dedx_d != 1 || runInfo.dedx_h != 1 ||
+           runInfo.kernel_d != 1 || runInfo.kernel_h != 1 || runInfo.stride_d != 1 || runInfo.stride_h != 1 ||
+           runInfo.dilation_d != 1 || runInfo.dilation_h != 1;
+}
+
+// pad 或数据格式非 NCDHW 时走非 polyphase 路径
+inline bool HasNonTrivialPadOrFormat(const Conv3dBpInputV2RunInfo& runInfo)
+{
+    return runInfo.pad_h != 0 || runInfo.pad_t != 0 || runInfo.pad_u != 0 || runInfo.pad_d != 0 || runInfo.pad_l < 0 ||
+           runInfo.pad_r < 0 || runInfo.outBackpropFormat != ge::FORMAT_NCDHW ||
+           runInfo.filterFormat != ge::FORMAT_NCDHW || runInfo.yFormat != ge::FORMAT_NCDHW;
+}
+
+inline bool HasQuantOrActFlags(const Conv3dBpInputV2RunInfo& runInfo)
+{
+    return runInfo.hf32_flag != 0 || runInfo.enRelu0 != 0U || runInfo.enRelu1 != 0U || runInfo.quantMode0 != 0U ||
+           runInfo.quantMode1 != 0U || runInfo.offsetX != 0 || runInfo.fixedShiftVal != 0U;
+}
+
 inline bool IsPolyphaseInput(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfo)
 {
-    const auto* compile = context->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    if (compile->npuArch != NpuArch::DAV_3510) {
-        return false;
-    }
-    if (runInfo.dedy_d != 1 || runInfo.dedy_h != 1 || runInfo.dedx_d != 1 || runInfo.dedx_h != 1 ||
-        runInfo.kernel_d != 1 || runInfo.kernel_h != 1 || runInfo.stride_d != 1 || runInfo.stride_h != 1 ||
-        runInfo.dilation_d != 1 || runInfo.dilation_h != 1 || runInfo.pad_h != 0 || runInfo.pad_t != 0 ||
-        runInfo.pad_u != 0 || runInfo.pad_d != 0 || runInfo.pad_l < 0 || runInfo.pad_r < 0 ||
-        runInfo.outBackpropFormat != ge::FORMAT_NCDHW || runInfo.filterFormat != ge::FORMAT_NCDHW ||
-        runInfo.yFormat != ge::FORMAT_NCDHW || runInfo.hf32_flag != 0 || runInfo.enRelu0 != 0U ||
-        runInfo.enRelu1 != 0U || runInfo.quantMode0 != 0U || runInfo.quantMode1 != 0U || runInfo.offsetX != 0 ||
-        runInfo.fixedShiftVal != 0U) {
+    if (HasNonTrivialSpatialParams(runInfo) || HasNonTrivialPadOrFormat(runInfo) || HasQuantOrActFlags(runInfo)) {
         return false;
     }
     const auto* yDesc = context->GetOutputDesc(0U);
-    if (yDesc->GetDataType() != ge::DT_BF16 && yDesc->GetDataType() != ge::DT_FLOAT16) {
-        return false;
-    }
-    constexpr uint32_t vectorRatio = 2U;
-    const auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    if (platform.GetCoreNumAiv() != vectorRatio * platform.GetCoreNumAic()) {
-        OP_LOGD(context->GetNodeName(), "Polyphase requires a 1:2 AIC/AIV core ratio");
+    if (yDesc == nullptr || (yDesc->GetDataType() != ge::DT_BF16 && yDesc->GetDataType() != ge::DT_FLOAT16)) {
         return false;
     }
     return true;

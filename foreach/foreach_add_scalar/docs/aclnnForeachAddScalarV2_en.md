@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Adds the specified scalar value to each tensor in the tensor list. Compared with [aclnnForeachAddScalar](aclnnForeachAddScalar.md), this API changes the structure type of the input parameter scalar from aclTensor to aclScalar. Select an appropriate API as required.
+- Description: Adds the specified scalar value to each tensor in the tensor list. Compared with [aclnnForeachAddScalar](aclnnForeachAddScalar_en.md), this API changes the structure type of the input parameter scalar from aclTensor to aclScalar. Select an appropriate API as required.
 - Formula:
 
   $$
@@ -181,10 +181,8 @@ aclnnStatus aclnnForeachAddScalarV2(
       <td>x, scalar, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
-    </tr>
-    <tr>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data types of x, scalar, and out are not within the supported range.</td>
     </tr>
     <tr>

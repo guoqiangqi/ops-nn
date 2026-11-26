@@ -12,6 +12,10 @@
 
 import numpy as np
 
+__spec__ = {
+    "kl_div_loss_grad": "KlDivLossGradTestSpec",
+}
+
 __golden__ = {"kernel": {"kl_div_loss_grad": "kl_div_loss_grad_golden"}}
 
 
@@ -51,6 +55,11 @@ def kl_div_loss_grad_golden(
     Returns:
         Output tensor
     """
+    # Like ops-cv !2491: this IR excludes FP64; undo TTK's FP32 promotion.
+    grad, input_, target = (
+        value.astype(np.float32) if value.dtype == np.float64 else value
+        for value in (grad, input_, target)
+    )
     grad_shape = grad.shape
     input_shape = input_.shape
     target_shape = target.shape
@@ -72,10 +81,16 @@ def kl_div_loss_grad_golden(
     res = -1 * res
     Element_total = int(np.prod(shape_list[-1], dtype=np.int64))
     # batchmean uses the original self batch dimension, before broadcasting.
-    batch_size = input_.shape[0] if input_.ndim else 1
 
     if reduction == "batchmean":
+        batch_size = input_.shape[0] if input_.ndim else 1
         res = res / batch_size
     elif reduction == "mean":
         res = res / Element_total
     return np.asarray(res, dtype=dtype)
+
+
+class KlDivLossGradTestSpec:
+    """KlDivLossGrad test spec (kernel / GEIR flow, numpy in and out)."""
+
+    golden = kl_div_loss_grad_golden

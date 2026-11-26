@@ -155,6 +155,11 @@ aclnnStatus aclnnInplacePut(
 
     <!-- end id7 -->
 
+    <!-- npu="910b,A3,950" id8 -->
+    - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, and <term>Ascend 950PR&950DT products</term>: BFLOAT16 is not supported when accumulate is true.
+
+    <!-- end id8 -->
+
 - **Return Value**
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
@@ -333,13 +338,13 @@ int main() {
   std::vector<int64_t> indexHostData = {0,1,2,3,4,5,6,7};
   std::vector<float> sourceHostData={10,10,10,10,10,10,10,10};
   // Create the self aclTensor.
-  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_INT32, &self);
+  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // Create the index aclTensor.
   ret = CreateAclTensor(indexHostData, indexShape, &indexDeviceAddr, aclDataType::ACL_INT64, &index);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // Create the source aclTensor.
-  ret = CreateAclTensor(sourceHostData, sourceShape, &sourceDeviceAddr, aclDataType::ACL_INT32, &source);
+  ret = CreateAclTensor(sourceHostData, sourceShape, &sourceDeviceAddr, aclDataType::ACL_FLOAT, &source);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // 3. Call the CANN operator library API. Replace it with the specific API name.

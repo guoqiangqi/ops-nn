@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 算子功能：实现兼容tf.compat.v1.scatter_mul的功能，将tensor updates中的值按指定的索引tensor indices逐切片乘到tensor varRef的切片上。若有多于一个updates值作用到varRef的同一个切片，那么这些值将会在这一切片上连乘。规则如下：
+- 算子功能：实现兼容tf.compat.v1.scatter_mul的功能，将Tensor updates中的值按指定的索引Tensor indices逐切片乘到Tensor varRef的切片上。若有多于一个updates值作用到varRef的同一个切片，那么这些值将会在这一切片上连乘。规则如下：
 
 $$
 varRef[indices[i],...] = varRef[indices[i],...] \times updates[i,...]
@@ -31,7 +31,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnScatterMulGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnScatterMul”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnScatterMulGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的OP执行器，再调用“aclnnScatterMul”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnScatterMulGetWorkspaceSize(
@@ -80,7 +80,7 @@ aclnnStatus aclnnScatterMul(
     <tr>
       <td>varRef</td>
       <td>输入/输出</td>
-      <td>公式中的输入varRef，要进行更新的初始张量，原地更新。</td>
+      <td>公式中的输入varRef，要进行更新的初始张量，原地更新。stride需连续，支持storage偏移的连续视图，不支持广播视图与跨步视图。</td>
       <td>-</td>
       <td>FLOAT16、FLOAT32、INT32、INT8、UINT8</td>
       <td>ND</td>
@@ -91,10 +91,10 @@ aclnnStatus aclnnScatterMul(
       <td>indices</td>
       <td>输入</td>
       <td>公式中的输入indices，要更新的索引位置。</td>
-      <td>索引值的取值范围为[0, varRef.shape[0])（varRef.shape[0]为varRef首维大小）。</td>
+      <td>索引值的取值范围为[0, varRef.shape[0])（varRef.shape[0]为varRef首维大小）。支持标量索引（0维张量，或updates形状等于varRef.shape[1:]时形状为(1,)的张量）。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -232,7 +232,7 @@ aclnnStatus aclnnScatterMul(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

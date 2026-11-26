@@ -138,23 +138,15 @@ static graphStatus GetAvgPoolV2XShape(const gert::CompileTimeTensorDesc* tensorD
 
 static graphStatus SetAvgPoolV2Output(InferShapeContext* context, AvgPoolV2Inputs& inputs, const std::string& opName)
 {
-    const gert::CompileTimeTensorDesc* tensordescOutput = context->GetOutputDesc(OUT_IDX_AVGPOOLV2);
-    OP_LOGE_IF(tensordescOutput == nullptr, GRAPH_FAILED, opName, "Get output failed.");
-    auto formatOut = tensordescOutput->GetOriginFormat();
     auto shapeOut = context->GetOutputShape(OUT_IDX_AVGPOOLV2);
     OP_LOGE_IF(shapeOut == nullptr, GRAPH_FAILED, opName, "Get shapeOut failed.");
+
+    // 输出 shape 按 data_format 决定的 N/C/H/W 位置设置，不依赖图推理阶段可能为 ND 占位的输出 desc format
     shapeOut->SetDimNum(SUPPORTED_DIM_NUM);
-    // NC1HWC0(NCHW/NHWC)
-    if (formatOut == Format::FORMAT_NCHW || formatOut == Format::FORMAT_NHWC) {
-        shapeOut->SetDim(inputs.xnPosition, inputs.outN);
-        shapeOut->SetDim(inputs.xcPosition, inputs.outC);
-        shapeOut->SetDim(inputs.xhPosition, inputs.outH);
-        shapeOut->SetDim(inputs.xwPosition, inputs.outW);
-    } else {
-        OP_LOGE_FOR_INVALID_FORMAT(opName, "y", std::to_string(static_cast<int32_t>(formatOut)).c_str(),
-                                   "NCHW or NHWC");
-        return GRAPH_FAILED;
-    }
+    shapeOut->SetDim(inputs.xnPosition, inputs.outN);
+    shapeOut->SetDim(inputs.xcPosition, inputs.outC);
+    shapeOut->SetDim(inputs.xhPosition, inputs.outH);
+    shapeOut->SetDim(inputs.xwPosition, inputs.outW);
     return GRAPH_SUCCESS;
 }
 
@@ -302,12 +294,8 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
                         "stride values must not be 0"),
                     return GRAPH_FAILED);
         if (*ceilModeFlag) {
-            inputs.outH = (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom + inputs.strideH - 1) /
-                              inputs.strideH +
-                          1;
-            inputs.outW = (inputs.inW - inputs.windowW + inputs.padleft + inputs.padright + inputs.strideW - 1) /
-                              inputs.strideW +
-                          1;
+            inputs.outH = (inputs.inH - inputs.windowH + inputs.strideH - 1) / inputs.strideH + 1;
+            inputs.outW = (inputs.inW - inputs.windowW + inputs.strideW - 1) / inputs.strideW + 1;
         } else {
             inputs.outH = (inputs.inH - inputs.windowH + inputs.strideH) / inputs.strideH;
             inputs.outW = (inputs.inW - inputs.windowW + inputs.strideW) / inputs.strideW;
