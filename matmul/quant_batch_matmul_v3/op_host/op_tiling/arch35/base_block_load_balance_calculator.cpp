@@ -60,6 +60,15 @@ bool BaseBlockCalculator::IsDoubleEqual(double a, double b) const
     return diff > -LB_DOUBLE_EQUAL_EPS && diff < LB_DOUBLE_EQUAL_EPS;
 }
 
+uint64_t BaseBlockCalculator::GetDav9201OuterKInnerAlignSize(uint64_t maxBase, ge::DataType dtype) const
+{
+    // K 外轴（transA 且非 transB）场景 baseM/baseN 为 MTE2 搬运内轴：大 shape 优先主块
+    // 128B 对齐（MTE2 burst 满带宽），候选上限不足 128B 档时降级 32B 维持原对齐；
+    // 尾块非对齐由既有 tail 机制处理。
+    const uint64_t align128 = GetShapeWithDataType(qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE, dtype);
+    return maxBase >= align128 ? align128 : GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, dtype);
+}
+
 bool BaseBlockCalculator::IsBaseK64Aligned(ge::DataType dtype) const
 {
     if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 || dtype == ge::DT_INT4 || dtype == Ops::NN::DT_HIFLOAT4) {
@@ -373,6 +382,16 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
 
     uint64_t maxBaseM = CalMaxBasicBlockLimited(inputParams_.mSize, baseMAlign, compileInfo_.l0aSize, mIsSplite);
     uint64_t maxBaseN = CalMaxBasicBlockLimited(inputParams_.nSize, baseNAlign, compileInfo_.l0bSize, nIsSplite);
+
+    // 9201 K 外轴（transA 且非 transB）场景：baseM/baseN 均为 MTE2 搬运内轴，大 shape
+    // 优先主块 128B 对齐以消除全轮次 burst 碎片，候选上限不足 128B 档时降级 32B；
+    // 尾块非对齐由既有 tail 机制处理，9202 与其余转置组合维持原对齐。
+    if (compileInfo_.npuArch == NpuArch::DAV_9201 && inputParams_.transA && !inputParams_.transB) {
+        baseMAlign = GetDav9201OuterKInnerAlignSize(maxBaseM, inputParams_.aDtype);
+        baseNAlign = GetDav9201OuterKInnerAlignSize(maxBaseN, inputParams_.bDtype);
+        maxBaseM = ops::FloorAlign(maxBaseM, baseMAlign);
+        maxBaseN = ops::FloorAlign(maxBaseN, baseNAlign);
+    }
 
     OP_TILING_CHECK(maxBaseM == 0UL, CUBE_INNER_ERR_REPORT(inputParams_.opName, "The computed maxBaseM is zero."),
                     return false);
