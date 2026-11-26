@@ -78,7 +78,7 @@ __aicore__ inline void StoreOutToWorkspace(const SmallShapeCtx<SrcT>& ctx, const
     const uint64_t baseUseM = ctx.mLen;
     // dw_读侧baseUseN_复刻：curNWithoutDk=ShiftCeilM0(ciSlice)*16*hwK（n0=16），小shape下
     // nIter_恒1、cinHkWkLoop_恒1 → baseUseN_=tailN_=curNWithoutDk%baseN，整除(=baseN)取baseN
-    const uint64_t curNWithoutDk = DeterFunc::ShiftCeilM0(ctx.ciSlice, SS_C0) * SS_C0 * ctx.hwK;
+    const uint64_t curNWithoutDk = ShiftCeilM0(ctx.ciSlice, SS_C0) * SS_C0 * ctx.hwK;
     const uint64_t baseN = ctx.cfg.baseN;
     uint64_t baseUseN = curNWithoutDk % baseN;
     if (baseUseN == 0) {
@@ -86,21 +86,21 @@ __aicore__ inline void StoreOutToWorkspace(const SmallShapeCtx<SrcT>& ctx, const
     }
     constexpr uint64_t curSingleCoreDk = 1; // dk折叠进块索引轴（dkIdx），N内Dk恒1
 
-    uint64_t splitedCin1 = DeterFunc::ShiftCeilM0(
-        DeterFunc::Ceil(DeterFunc::Ceil(baseUseN, curSingleCoreDk), ctx.hwK), SS_C0);
-    uint64_t splitedCout1 = DeterFunc::ShiftCeilM0(baseUseM, SS_C0);
+    uint64_t splitedCin1 = ShiftCeilM0(
+        CeilDivU64(CeilDivU64(baseUseN, static_cast<uint32_t>(curSingleCoreDk)), ctx.hwK), SS_C0);
+    uint64_t splitedCout1 = ShiftCeilM0(baseUseM, SS_C0);
     DeterFunc::DivTwoNumersInHalf(splitedCin1, splitedCout1);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     if (ctx.cfg.cl0Pbuffer <= 1) {
         DeterFunc::DivTwoNumersInHalf(splitedCin1, splitedCout1);
     }
 #endif
-    uint64_t cutNSize = DeterFunc::ShiftMulM0(splitedCin1 * curSingleCoreDk * ctx.hwK, SS_C0);
+    uint64_t cutNSize = ShiftMulM0(splitedCin1 * curSingleCoreDk * ctx.hwK, SS_C0);
     cutNSize = baseUseN < cutNSize ? baseUseN : cutNSize;
-    uint64_t cutMSize = DeterFunc::ShiftMulM0(splitedCout1, SS_C0);
-    const uint64_t alignedUseM = DeterFunc::ShiftMulM0(DeterFunc::ShiftCeilM0(baseUseM, SS_C0), SS_C0);
-    const uint64_t splitedMIter = DeterFunc::Ceil(baseUseM, cutMSize);
-    const uint64_t splitedNIter = DeterFunc::Ceil(baseUseN, cutNSize);
+    uint64_t cutMSize = ShiftMulM0(splitedCout1, SS_C0);
+    const uint64_t alignedUseM = ShiftMulM0(ShiftCeilM0(baseUseM, SS_C0), SS_C0);
+    const uint64_t splitedMIter = CeilDivU64(baseUseM, static_cast<uint32_t>(cutMSize));
+    const uint64_t splitedNIter = CeilDivU64(baseUseN, static_cast<uint32_t>(cutNSize));
 
     FixpipeParamsArch3510<CO2Layout::NZ> fixPipeParams = {};
     fixPipeParams.quantPre = QuantMode_t::NoQuant;
@@ -113,8 +113,8 @@ __aicore__ inline void StoreOutToWorkspace(const SmallShapeCtx<SrcT>& ctx, const
             fixPipeParams.mSize = static_cast<uint16_t>((j == (splitedMIter - 1)) ?
                 (baseUseM - cutMSize * j) : cutMSize);
             fixPipeParams.srcStride = alignedUseM;
-            fixPipeParams.dstStride = DeterFunc::ShiftMulM0(fixPipeParams.mSize, SS_C0);
-            const uint64_t l0cAddress = i * cutNSize * alignedUseM + DeterFunc::ShiftMulM0(j * cutMSize, SS_C0);
+            fixPipeParams.dstStride = ShiftMulM0(fixPipeParams.mSize, SS_C0);
+            const uint64_t l0cAddress = i * cutNSize * alignedUseM + ShiftMulM0(j * cutMSize, SS_C0);
             Fixpipe<float, float, ConvolutionBackpropFunc::CFG_NZ>(wsGm[workspaceOffset], ctx.l0c[l0cAddress],
                                                                   fixPipeParams);
             workspaceOffset += static_cast<uint64_t>(fixPipeParams.mSize) * fixPipeParams.nSize;
