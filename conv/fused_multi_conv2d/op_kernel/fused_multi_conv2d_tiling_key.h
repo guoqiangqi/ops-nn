@@ -58,7 +58,8 @@ inline uint64_t SelectKey(const Geometry& geometry)
         !IsProfileWeightStrategy(geometry.l0bChunks2, geometry.l0bPP2)) {
         return GENERAL;
     }
-    const uint32_t coLoad = (geometry.l0bChunks1 > 1 && geometry.l0bChunks2 > 1 &&
+    const uint32_t coLoad = (geometry.w1Stage == 0 && geometry.w2Stage == 0 &&
+                             geometry.l0bChunks1 > 1 && geometry.l0bChunks2 > 1 &&
                              geometry.l0bPP1 != 0 && geometry.l0bPP2 != 0 &&
                              geometry.tilesPerChunk1 == 1 && geometry.tilesPerChunk2 == 1) ?
                                 CO_LOAD :

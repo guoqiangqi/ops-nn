@@ -843,7 +843,8 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
             return count > 1 && 2 * Align(cout, MMAD_M0) * segK < full && ringWorthwhile(layer);
         };
         for (const auto& t : tries) {
-            if ((t.s1 != 0 && !canStageNow(1)) || (t.s2 != 0 && !canStageNow(2))) {
+            const bool gateOk = !((t.s1 != 0 && !canStageNow(1)) || (t.s2 != 0 && !canStageNow(2)));
+            if (!gateOk) {
                 continue;
             }
             if (tryLayout(t.s1, t.s2, 2, t.fmBufferCount)) {
@@ -904,7 +905,16 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
             (t.s2 != 0 && (!w2CanStage || !ringWorthwhile(2)))) {
             continue;
         }
-        if (tryLayout(t.s1, t.s2, t.midBufferCount, t.fmBufferCount)) {
+        const bool layoutOk = tryLayout(t.s1, t.s2, t.midBufferCount, t.fmBufferCount);
+        if (layoutOk) {
+            if (t.s1 != 0 || t.s2 != 0) {
+                geometry.l0cSlotStride = 0;
+                geometry.l0cSlotStride2 = 0;
+                geometry.l0cElements = MaxI(Align(geometry.tileMMax1, MMAD_M0) *
+                                                Align(inputs.outputChannels1, MMAD_M0),
+                                            Align(geometry.tileMMax2, MMAD_M0) *
+                                                Align(inputs.outputChannels2, MMAD_M0));
+            }
             return RJ_OK;
         }
     }
