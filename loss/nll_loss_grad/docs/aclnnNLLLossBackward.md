@@ -25,30 +25,33 @@
 
 - 接口功能：负对数似然损失函数的反向传播。
 - 计算公式：
-  - reduction=mean：
+
+  令 $y_t=target[t]$。当`reduction`为`none`时，令$g_t=gradOutput[t]$；当`reduction`为`mean`或`sum`时，$gradOutput$为标量（或单元素张量），令$g_t=gradOutput[0]$。对每个目标位置$t$和类别$c$：
+
+  - `reduction=mean`：
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    (-gradOutput * w_{(target(t))}) / totalweight &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t]/totalWeight, & c=y_t \text{ 且 } y_t\ne ignoreIndex \\
+    0, & \text{其他情况}
     \end{cases}
     $$
 
-  - reduction=sum：
+  - `reduction=sum`：
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    -gradOutput * w_{(target(t))} &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t], & c=y_t \text{ 且 } y_t\ne ignoreIndex \\
+    0, & \text{其他情况}
     \end{cases}
     $$
 
-  - reduction=none：
+  - `reduction=none`：
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    -gradOutput_t * w_{(target(t))} &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t], & c=y_t \text{ 且 } y_t\ne ignoreIndex \\
+    0, & \text{其他情况}
     \end{cases}
     $$
 
@@ -138,7 +141,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>weight（aclTensor*）</td>
         <td>输入</td>
         <td>表示每个类别的缩放权重。</td>
-        <td>公式中的w，shape为(C,)。</td>
+        <td>公式中的weight，shape为(C,)。</td>
         <td>数据类型与self一致。</td>
         <td>ND</td>
         <td>(C)</td>

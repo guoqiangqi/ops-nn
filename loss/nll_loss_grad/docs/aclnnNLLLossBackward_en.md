@@ -27,30 +27,33 @@
 
 - Description: Backward propagation of the negative log-likelihood loss function.
 - Formula:
-  - reduction=mean:
+
+  Let $y_t=target[t]$. For `reduction=none`, let $g_t=gradOutput[t]$; for `reduction=mean` or `sum`, `gradOutput` is a scalar (or a single-element tensor), and let $g_t=gradOutput[0]$. For each target position $t$ and class $c$:
+
+  - `reduction=mean`:
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    (-gradOutput * w_{(target(t))}) / totalweight &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t]/totalWeight, & c=y_t \text{ and } y_t\ne ignoreIndex \\
+    0, & \text{otherwise}
     \end{cases}
     $$
 
-  - reduction=sum:
+  - `reduction=sum`:
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    -gradOutput * w_{(target(t))} &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t], & c=y_t \text{ and } y_t\ne ignoreIndex \\
+    0, & \text{otherwise}
     \end{cases}
     $$
 
-  - reduction=none:
+  - `reduction=none`:
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    -gradOutput_t * w_{(target(t))} &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t], & c=y_t \text{ and } y_t\ne ignoreIndex \\
+    0, & \text{otherwise}
     \end{cases}
     $$
 
@@ -140,7 +143,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>weight (aclTensor*)</td>
         <td>Input</td>
         <td>Represents the scaling weight of each class.</td>
-        <td>w in the formula, with shape (C,).</td>
+        <td>weight in the formula, with shape (C,).</td>
         <td>The data type must be the same as that of self.</td>
         <td>ND</td>
         <td>(C)</td>
