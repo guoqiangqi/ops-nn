@@ -125,8 +125,16 @@ private:
             int64_t rowGmOffset = batchOffset + rowIdx * tilingData_->numN;
             ComputeOneLineXSquareSum(rstdLocal, rowGmOffset, rowIdx);
         }
-        NormCommon::ComputeRstdNewtonRaphson<false, true>(rstdLocal, rstdLocal, static_cast<uint32_t>(curM),
-                                                          tilingData_->epsilon, tilingData_->avgFactor, VL_FP32);
+        if constexpr (IsSameType<T_X, bfloat16_t>::value) {
+            ComputeRoundedRstd<true>(rstdLocal, rstdLocal, curM, tilingData_->epsilon, tilingData_->avgFactor,
+                                     (__ubuf__ uint32_t*)normOutBuffer_.Get<float>().GetPhyAddr());
+            hasSubnormalRstd_ = RecoverWideRows(xGm_[batchOffset], xInQueue_, normOutBuffer_.Get<float>(), rstdLocal,
+                                                curM, tilingData_->numN, tilingData_->baseN, tilingData_->epsilon,
+                                                tilingData_->avgFactor);
+        } else {
+            NormCommon::ComputeRstdNewtonRaphson<false, true>(rstdLocal, rstdLocal, static_cast<uint32_t>(curM),
+                                                              tilingData_->epsilon, tilingData_->avgFactor, VL_FP32);
+        }
         rstdOutQueue_.EnQue(rstdLocal);
         rstdLocal = rstdOutQueue_.DeQue<float>();
     }
@@ -425,6 +433,21 @@ private:
                                           LocalTensor<T_GAMMA>& betaLocal, LocalTensor<float>& rstdLocal,
                                           LocalTensor<T_X>& yLocal, uint32_t rstdOffset, uint32_t curN)
     {
+        if constexpr (IsSameType<T_X, bfloat16_t>::value) {
+            if (hasSubnormalRstd_) {
+                ComputeYOneRowImpl<hasInputBeta, true>(xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, rstdOffset,
+                                                       curN);
+                return;
+            }
+        }
+        ComputeYOneRowImpl<hasInputBeta, false>(xLocal, gammaLocal, betaLocal, rstdLocal, yLocal, rstdOffset, curN);
+    }
+
+    template <bool hasInputBeta, bool hasSubnormal>
+    __aicore__ inline void ComputeYOneRowImpl(LocalTensor<T_X>& xLocal, LocalTensor<T_GAMMA>& gammaLocal,
+                                              LocalTensor<T_GAMMA>& betaLocal, LocalTensor<float>& rstdLocal,
+                                              LocalTensor<T_X>& yLocal, uint32_t rstdOffset, uint32_t curN)
+    {
         __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         __ubuf__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
         __ubuf__ T_GAMMA* betaAddr;
@@ -453,7 +476,7 @@ private:
                 pregMask = UpdateMask<float>(sreg);
                 uint32_t off = j * VL_FP32;
                 LoadTensorForDtypeT(xAddr, xReg, pregMask, off);
-                Mul(yReg, xReg, RstdReg, pregMask);
+                NormalizeX<hasSubnormal>(yReg, xReg, RstdReg, pregMask);
                 LoadTensorForDtypeT(gammaAddr, gammaReg, pregMask, off);
                 // Round the gamma product before adding beta; quantization can amplify cancellation residuals.
                 Mul<float, MaskMergeMode::ZEROING>(yReg, yReg, gammaReg, pregMask);
@@ -558,6 +581,7 @@ private:
     // member variables
     // ============================================================
     TPipe* pipe_{nullptr};
+    bool hasSubnormalRstd_ = false;
     const RmsNormDynamicMxQuantRecomputeTilingData* tilingData_{nullptr};
 
     // GM

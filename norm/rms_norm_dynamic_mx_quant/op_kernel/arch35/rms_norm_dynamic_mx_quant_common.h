@@ -80,6 +80,8 @@ constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;
 constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00;
 constexpr uint32_t FP8_E5M2_MAX = 0x37924925; // 1/57344的float32表示 57334是E5M2所能表示的最大值
 constexpr uint32_t FP8_E4M3_MAX = 0x3b124925; // 1/448的float32表示 448是E4M3所能表示的最大值
+constexpr CastTrait castInt32ToFloat = {RegLayout::UNKNOWN, SatMode::NO_SAT, MaskMergeMode::ZEROING,
+                                        AscendC::RoundMode::CAST_RINT};
 constexpr uint16_t INVALID_FLOAT16 = 0x7c00;
 
 // Unmasked loads consume a complete physical tile. Clear the final tile before
@@ -124,6 +126,177 @@ __aicore__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, RegTensor<float>& s
         RegTensor<T> xOut;
         Cast<T, float, castTraitB322B16>(xOut, src, preg);
         StoreAlign<T, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);
+    }
+}
+
+// After scaling, even the largest finite BF16 has magnitude below 2^32.
+// Its square and the sum over a row therefore fit in FP32.
+constexpr uint32_t WIDE_INPUT_SHIFT = 96;
+constexpr float WIDE_INPUT_SCALE = 0x1p-96f;
+// A subnormal FP32 rstd is mantissa * 2^-149. Split that factor between rstd and x.
+constexpr float SUBNORMAL_MANTISSA_SCALE = 0x1p-117f;
+constexpr float SUBNORMAL_INPUT_SCALE = 0x1p-32f;
+static_assert(static_cast<double>(SUBNORMAL_MANTISSA_SCALE) * SUBNORMAL_INPUT_SCALE == 0x1p-149,
+              "The combined scale must equal one FP32 subnormal unit");
+
+template <HardEvent event>
+__aicore__ inline void SyncRstdPipe()
+{
+    auto id = GetTPipePtr()->FetchEventID(event);
+    SetFlag<event>(id);
+    WaitFlag<event>(id);
+}
+
+template <bool trackOverflow = false>
+__aicore__ inline void ComputeRoundedRstd(LocalTensor<float> src, LocalTensor<float> dst, uint32_t rows, float epsilon,
+                                          float avgFactor, __ubuf__ uint32_t* batchMin = nullptr)
+{
+    auto in = (__ubuf__ float*)src.GetPhyAddr();
+    auto out = (__ubuf__ float*)dst.GetPhyAddr();
+    uint16_t loops = ops::CeilDiv(rows, VL_FP32);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> value, one;
+        RegTensor<uint32_t> minimum;
+        if constexpr (trackOverflow) {
+            Duplicate(minimum, 0xffffffffU);
+        }
+        Duplicate(one, 1.0f);
+        // UpdateMask consumes the active FP32 lanes and updates remaining by reference.
+        uint32_t remaining = rows;
+        for (uint16_t i = 0; i < loops; ++i) {
+            auto mask = UpdateMask<float>(remaining);
+            DataCopy(value, in + i * VL_FP32);
+            Muls(value, value, avgFactor, mask);
+            Adds(value, value, epsilon, mask);
+            Sqrt(value, value, mask);
+            Div(value, one, value, mask);
+            DataCopy(out + i * VL_FP32, value, mask);
+            if constexpr (trackOverflow) {
+                Min<uint32_t, MaskMergeMode::MERGING>(minimum, minimum, (RegTensor<uint32_t>&)value, mask);
+            }
+        }
+        if constexpr (trackOverflow) {
+            auto all = CreateMask<uint32_t, MaskPattern::ALL>();
+            ReduceMin(minimum, minimum, all);
+            DataCopy<uint32_t, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMin, minimum, all);
+        }
+    }
+}
+
+__aicore__ inline void ScaledSquareSum(LocalTensor<bfloat16_t> x, LocalTensor<float> tmp, uint32_t count)
+{
+    auto in = (__ubuf__ bfloat16_t*)x.GetPhyAddr();
+    auto out = (__ubuf__ float*)tmp.GetPhyAddr();
+    uint16_t loops = ops::CeilDiv(count, VL_FP32);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> value, sum;
+        auto all = CreateMask<float, MaskPattern::ALL>();
+        auto first = CreateMask<float, MaskPattern::VL1>();
+        Duplicate(sum, 0.0f);
+        uint32_t remaining = count;
+        for (uint16_t i = 0; i < loops; ++i) {
+            auto mask = UpdateMask<float>(remaining);
+            LoadTensorForDtypeT(in, value, mask, i * VL_FP32);
+            Muls(value, value, WIDE_INPUT_SCALE, mask);
+            Mul<float, MaskMergeMode::ZEROING>(value, value, value, mask);
+            Add(sum, sum, value, all);
+        }
+        ReduceSum(value, sum, all);
+        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(out, value, first);
+    }
+}
+
+__aicore__ inline uint32_t UnscaleRstd(uint32_t bits)
+{
+    // Shift the FP32 exponent explicitly: arithmetic can flush a representable subnormal to zero.
+    uint32_t exponent = bits >> SHR_NUM_FOR_FP32;
+    if (exponent == 0) {
+        return 0;
+    }
+    if (exponent >= 255) {
+        return bits;
+    }
+    if (exponent > WIDE_INPUT_SHIFT) {
+        return bits - (WIDE_INPUT_SHIFT << SHR_NUM_FOR_FP32);
+    }
+    uint32_t shift = WIDE_INPUT_SHIFT + 1 - exponent;
+    if (shift > SHR_NUM_FOR_FP32 + 1) {
+        return 0;
+    }
+    uint32_t mantissa = (bits & MAN_MASK_FLOAT) | (1U << SHR_NUM_FOR_FP32);
+    uint32_t rounded = mantissa >> shift;
+    uint32_t half = 1U << (shift - 1);
+    uint32_t remainder = mantissa & ((half << 1) - 1);
+    return rounded + (remainder > half || (remainder == half && (rounded & 1U)));
+}
+
+template <int depth>
+__aicore__ inline bool RecoverWideRows(GlobalTensor<bfloat16_t> x, TQue<QuePosition::VECIN, depth>& queue,
+                                       LocalTensor<float> tmp, LocalTensor<float> rstd, int64_t rows, int64_t cols,
+                                       int64_t tile, float epsilon, float avgFactor)
+{
+    auto bits = rstd.ReinterpretCast<uint32_t>();
+    SyncRstdPipe<HardEvent::V_S>();
+    // The minimum of the raw rstd bits is zero exactly when some row needs recovery.
+    if (tmp.ReinterpretCast<uint32_t>().GetValue(0) != 0) {
+        return false;
+    }
+    bool hasSubnormal = false;
+    for (int64_t row = 0; row < rows; ++row) {
+        if (bits.GetValue(row) != 0) {
+            continue;
+        }
+        float sum = 0.0f, compensation = 0.0f;
+        for (int64_t col = 0; col < cols; col += tile) {
+            uint32_t count = static_cast<uint32_t>(cols - col < tile ? cols - col : tile);
+            auto local = queue.template AllocTensor<bfloat16_t>();
+            DataCopyExtParams copy{1, static_cast<uint32_t>(count * sizeof(bfloat16_t)), 0, 0, 0};
+            DataCopyPad(local, x[row * cols + col], copy, DataCopyPadExtParams<bfloat16_t>{false, 0, 0, 0});
+            queue.EnQue(local);
+            local = queue.template DeQue<bfloat16_t>();
+            ScaledSquareSum(local, tmp, count);
+            queue.FreeTensor(local);
+            SyncRstdPipe<HardEvent::V_S>();
+            float part = tmp.GetValue(0);
+            if (tmp.ReinterpretCast<uint32_t>().GetValue(0) >= MAX_EXP_FOR_FP32) {
+                sum = part;
+                break;
+            }
+            float delta = part - compensation;
+            float next = sum + delta;
+            compensation = (next - sum) - delta;
+            sum = next;
+        }
+        tmp.SetValue(0, sum);
+        SyncRstdPipe<HardEvent::S_V>();
+        ComputeRoundedRstd(tmp, tmp, 1, (epsilon * WIDE_INPUT_SCALE) * WIDE_INPUT_SCALE, avgFactor);
+        SyncRstdPipe<HardEvent::V_S>();
+        uint32_t result = UnscaleRstd(tmp.ReinterpretCast<uint32_t>().GetValue(0));
+        bits.SetValue(row, result);
+        hasSubnormal |= result != 0 && result < (1U << SHR_NUM_FOR_FP32);
+    }
+    SyncRstdPipe<HardEvent::S_V>();
+    SyncRstdPipe<HardEvent::S_MTE3>();
+    return hasSubnormal;
+}
+
+template <bool hasSubnormal>
+__aicore__ inline void NormalizeX(RegTensor<float>& y, RegTensor<float>& x, RegTensor<float>& rstd, MaskReg& mask)
+{
+    if constexpr (hasSubnormal) {
+        MaskReg small;
+        RegTensor<float> scaledX, scaledRstd;
+        CompareScalar<uint32_t, CMPMODE::LT>(small, (RegTensor<uint32_t>&)rstd, 1U << SHR_NUM_FOR_FP32, mask);
+        Cast<float, int32_t, castInt32ToFloat>(scaledRstd, (RegTensor<int32_t>&)rstd, small);
+        Muls(scaledRstd, scaledRstd, SUBNORMAL_MANTISSA_SCALE, small);
+        Muls(scaledX, x, SUBNORMAL_INPUT_SCALE, small);
+        Select(scaledRstd, scaledRstd, rstd, small);
+        Select(scaledX, scaledX, x, small);
+        Mul(y, scaledX, scaledRstd, mask);
+    } else {
+        Mul(y, x, rstd, mask);
     }
 }
 
