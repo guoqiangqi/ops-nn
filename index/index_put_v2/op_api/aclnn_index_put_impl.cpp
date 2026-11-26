@@ -380,37 +380,51 @@ static inline bool CheckShape(const aclTensor* selfRef, const aclTensorList* ind
 
 static bool IsNonEmptyBoolMask(const aclTensor* index)
 {
-    return index != nullptr && index->GetDataType() == op::DataType::DT_BOOL && !index->IsEmpty();
+    return index != nullptr && index->GetViewShape().GetShapeSize() != 0 &&
+           index->GetDataType() == op::DataType::DT_BOOL;
 }
 
 static bool CheckBoolMaskShape(const aclTensor* selfRef, const aclTensorList* indices)
 {
-    const auto& selfShape = selfRef->GetViewShape();
-    const int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
-    int64_t axis = 0;
-    for (size_t i = 0; i < indices->Size(); ++i) {
-        const auto* index = (*indices)[i];
-        const bool isMask = IsNonEmptyBoolMask(index);
-        const int64_t axesConsumed = isMask ? static_cast<int64_t>(index->GetViewShape().GetDimNum()) : 1;
-        if (axesConsumed > selfDimNum - axis) {
+    int64_t indicesSize = static_cast<int64_t>(indices->Size());
+    if (indicesSize == 0) {
+        return true;
+    }
+    bool hasBoolMask = false;
+    for (int64_t i = 0; i < indicesSize; i++) {
+        const aclTensor* curIndex = (*indices)[i];
+        if (IsNonEmptyBoolMask(curIndex)) {
+            hasBoolMask = true;
+            break;
+        }
+    }
+    if (!hasBoolMask) {
+        return true;
+    }
+    int64_t selfDimNum = static_cast<int64_t>(selfRef->GetViewShape().GetDimNum());
+    int64_t consumedDims = 0;
+    for (int64_t i = 0; i < indicesSize; i++) {
+        const aclTensor* curIndex = (*indices)[i];
+        const bool isBoolMask = IsNonEmptyBoolMask(curIndex);
+        int64_t indexDimNum = isBoolMask ? static_cast<int64_t>(curIndex->GetViewShape().GetDimNum()) : 1;
+        if (consumedDims + indexDimNum > selfDimNum) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Index %zu consumes %ld dimensions, but only %ld dimensions remain in selfRef.", i, axesConsumed,
-                    selfDimNum - axis);
+                    "The index at indices[%ld] consumes %ld dimensions, "
+                    "but only %ld dimensions remain in selfRef (total %ld, already consumed %ld).",
+                    i, indexDimNum, selfDimNum - consumedDims, selfDimNum, consumedDims);
             return false;
         }
-        if (isMask) {
-            const auto& maskShape = index->GetViewShape();
-            for (int64_t j = 0; j < axesConsumed; ++j) {
-                if (maskShape.GetDim(j) != selfShape.GetDim(axis + j)) {
-                    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                            "The shape of the bool mask at indices[%zu] dim %ld (size %ld) does not match "
-                            "the shape of the indexed tensor at dimension %ld (size %ld).",
-                            i, j, maskShape.GetDim(j), axis + j, selfShape.GetDim(axis + j));
-                    return false;
-                }
+        for (int64_t j = 0; isBoolMask && j < indexDimNum; j++) {
+            int64_t srcIdx = consumedDims + j;
+            if (curIndex->GetViewShape().GetDim(j) != selfRef->GetViewShape().GetDim(srcIdx)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "The shape of the bool mask at indices[%ld] dim %ld (size %ld) does not match "
+                        "the shape of the indexed tensor at dimension %ld (size %ld).",
+                        i, j, curIndex->GetViewShape().GetDim(j), srcIdx, selfRef->GetViewShape().GetDim(srcIdx));
+                return false;
             }
         }
-        axis += axesConsumed;
+        consumedDims += indexDimNum;
     }
     return true;
 }
@@ -1334,32 +1348,39 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
         int64_t indicesSize = static_cast<int64_t>(indices->Size());
         if (indicesSize <= static_cast<int64_t>(MAX_SUPPORT_DIMS_NUMS)) {
             FVector<const aclTensor*, MAX_SUPPORT_DIMS_NUMS> indicesTensors;
+            FVector<bool, MAX_SUPPORT_DIMS_NUMS> dimMask;
+            for (int64_t i = 0; i < indicesSize; ++i) {
+                const aclTensor* curIndices = (*indices)[i];
+                op::DataType curDataType = curIndices->GetDataType();
+                if (!curIndices->IsEmpty() &&
+                    (curDataType == op::DataType::DT_INT64 || curDataType == op::DataType::DT_INT32)) {
+                    const aclTensor* curIndicesTensor = l0op::Contiguous(curIndices, uniqueExecutor.get());
+                    CHECK_RET(curIndicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                    indicesTensors.emplace_back(curIndicesTensor);
+                    dimMask.emplace_back(true);
+                } else {
+                    dimMask.emplace_back(false);
+                }
+            }
+            aclTensorList* IndicesTensorList = uniqueExecutor.get()->AllocTensorList(indicesTensors.data(),
+                                                                                     indicesTensors.size());
+            CHECK_RET(IndicesTensorList != nullptr, ACLNN_ERR_INNER_NULLPTR);
             FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
             const auto& selfShape = selfRef->GetViewShape();
             size_t axis = 0;
-            for (int64_t i = 0; i < indicesSize; ++i) {
-                const auto* curIndex = (*indices)[i];
-                if (IsNonEmptyBoolMask(curIndex)) {
-                    axis += curIndex->GetViewShape().GetDimNum();
-                    continue;
+            for (size_t i = 0; i < dimMask.size(); i++) {
+                if (dimMask[i]) {
+                    int64_t bound = (selfShape.GetDimNum() == 0) ? 1 : selfShape.GetDim(axis);
+                    boundsVec.emplace_back(bound);
                 }
-                const auto dtype = curIndex->GetDataType();
-                if (!curIndex->IsEmpty() && (dtype == op::DataType::DT_INT64 || dtype == op::DataType::DT_INT32)) {
-                    const auto* contiguousIndex = l0op::Contiguous(curIndex, uniqueExecutor.get());
-                    CHECK_RET(contiguousIndex != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                    indicesTensors.emplace_back(contiguousIndex);
-                    boundsVec.emplace_back(selfShape.GetDim(axis));
-                }
-                ++axis;
+                const aclTensor* curIndex = (*indices)[i];
+                axis += IsNonEmptyBoolMask(curIndex) ? curIndex->GetViewShape().GetDimNum() : 1;
             }
-            aclTensorList* indicesTensorList = uniqueExecutor->AllocTensorList(indicesTensors.data(),
-                                                                               indicesTensors.size());
-            CHECK_RET(indicesTensorList != nullptr, ACLNN_ERR_INNER_NULLPTR);
             aclIntArray* boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
             const aclTensor* boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray,
                                                                                   op::ToOpDataType(ACL_INT64));
             CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            l0op::IndexCheck(boundsTensor, indicesTensorList, uniqueExecutor.get());
+            l0op::IndexCheck(boundsTensor, IndicesTensorList, uniqueExecutor.get());
         }
     }
 
