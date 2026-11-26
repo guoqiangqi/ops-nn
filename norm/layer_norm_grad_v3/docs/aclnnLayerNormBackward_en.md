@@ -286,8 +286,8 @@ aclnnStatus aclnnLayerNormBackward(
       <td>outputMask[2] is True and gradBiasOut is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="13">161002</td>
       <td>The data type of gradOut, input, mean, rstd, weightOptional (when non-null), or biasOptional (when non-null) is not within the supported range.</td>
     </tr>
     <tr>
@@ -319,6 +319,12 @@ aclnnStatus aclnnLayerNormBackward(
     </tr>
     <tr>
       <td> The shape dimension of gradOut, input, mean, rstd, weightOptional (when non-null), biasOptional (when non-null), gradInputOut (when non-null), gradWeightOut (when non-null), or gradBiasOut (when non-null) exceeds 8 dimensions or is less than 1 dimension.</td>
+    </tr>
+    <tr>
+      <td>mean and rstd have different data types, or their bit width is lower than that of input.</td>
+    </tr>
+    <tr>
+      <td>An enabled gradInputOut has a different shape from input, or an enabled gradWeightOut or gradBiasOut has a different shape from normalizedShape.</td>
     </tr>
   </tbody></table>
 
