@@ -12,7 +12,7 @@
 
 ## 环境准备
 
-- 使用Linux和Ascend 950，配置配套的CANN、ops-tensor/Blaze，并安装当前版本的Host/API及Kernel算子包，参见[编译安装说明](../../../docs/zh/install/build.md)。Kernel UT还需要tikicpulib。
+- 在 Linux 上使用待测的 Ascend 950、960 DT 或 960 PR 环境，配置配套的 CANN、ops-tensor/Blaze，并安装当前版本的 Host/API 及 Kernel 算子包。参见[编译安装说明](../../../docs/zh/install/build.md)。Kernel UT 还需要 tikicpulib。
 - TTK需要`ml-dtypes`、`en-dtypes>=0.0.4`。ACLNN、E2E和NPU Golden需要`torch`、`torch_npu`；E2E还需要`cann_ops_nn`。
 - 测试NZ或FP4时，TTK须支持完整NZ存储的传递，以及FP4自定义NPU Golden。
 
@@ -51,6 +51,7 @@ sigmoid用例使用`x3Pattern=signed_coordinate`：BF16输入`x3`按`(3 * row + 
 | Kernel | `kernel` | [Kernel CSV](st/arch35/ttk_kernel_quant_matmul_activation_quant_st.csv) | `dyn_perf_us`（默认动态编译） |
 | ACLNN ND | `aclnn` | [ND CSV](st/arch35/ttk_aclnn_quant_matmul_activation_quant_st.csv) | `op_perf_us` |
 | ACLNN NZ | `aclnn` | [NZ CSV](st/arch35/ttk_aclnn_quant_matmul_activation_quant_weight_nz_st.csv) | `op_perf_us` |
+| ACLNN Arch92 | `aclnn` | 外部用例文件 `ttk_aclnn_quant_matmul_activation_quant_arch92_1000_st.csv` | `op_perf_us` |
 | E2E | `e2e` | [E2E CSV](st/arch35/ttk_e2e_quant_matmul_activation_quant_st.csv) | `eager_device_perf_us` |
 
 以ACLNN ND为例，在ops-test-kit目录运行：
@@ -64,6 +65,18 @@ python3 -m ttk aclnn \
 ```
 
 其他入口替换子命令和CSV即可。默认使用CPU Golden进行精度检查，结果CSV的`precision_status`应为`PASS`。
+
+将外部用例文件放到板上后，在已安装本次算子包的 960 DT 和 960 PR 环境中分别从 ops-test-kit 目录执行以下命令。按实际路径修改 `CASE_FILE` 和 `OP_DIR`，并在 960 PR 环境中将 `SOC` 设为 `ascend960pr`。
+
+```bash
+CASE_FILE=/path/to/testcase/ttk_aclnn_quant_matmul_activation_quant_arch92_1000_st.csv
+OP_DIR=/path/to/ops-nn/matmul/quant_matmul_activation_quant
+SOC=ascend960dt
+python3 -m ttk aclnn -i "$CASE_FILE" --plugin "$OP_DIR/tests/assets/spec.py" \
+  --backend npu --golden-mode Enable -o "qmmaq_${SOC}_1000_result.csv"
+```
+
+分别检查两个结果 CSV，确认 1000 条用例都有结果，且两路输出的精度比对均通过。
 
 sigmoid + mul使用二维输入，且`x3`的形状须与`y`相同，详见[sigmoid场景](../README.md#sigmoid场景)。
 
