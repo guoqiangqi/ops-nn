@@ -65,6 +65,11 @@ public:
                                    const ExtendParams* extendParams = nullptr)
     {
         InitQuantRelu(extendParams);
+        if (extendParams != nullptr &&
+            (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+             tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU))) {
+            SetFlag<HardEvent::FIX_MTE1>(OL0B_EVT_FB); // prime: FB free for the first tile
+        }
         LoadWeightBiasL1(filter, bias);
         // MTE2 -> MTE1 gate at the MTE1 queue head: B1/bias landed before any
         // L1->B2/BT copy. Set once: B1 never reloads.
@@ -372,6 +377,9 @@ protected:
         if (!isVecQuant && !isVecRelu) {
             return;
         }
+        // FB (ppbuf) is single-buffered: the previous tile's last Fixpipe must
+        // have consumed it before this tile overwrites it.
+        WaitFlag<HardEvent::FIX_MTE1>(OL0B_EVT_FB);
         FixPipeConfigParams fixpParams;
         fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
         fixpParams.SetRestorationCtrl(1);
@@ -439,10 +447,7 @@ protected:
             kernelParams.SetKernelNum(curN);
             SetConvKernel(kernelParams);
             RunKBlocks(y, batchIdx, hi, wi, buf, w, curHo, curWo, nOff, curN, curNAlign, extendParams);
-            // Per-tile releases: the next tile's BT/slab/FB wait consumes these.
-            if (tiling_->hasBias != 0) {
-                SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT);
-            }
+            // Per-tile release: the next tile's slab wait consumes this.
             if (slabFullLoad_) {
                 SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
             }
@@ -471,6 +476,11 @@ protected:
         }
         LoadScaleReluFB(nOff, curNAlign, extendParams);
         DoConvFix(0, buf, cinBlkElems, bl0First, kIters_ == 1);
+        if (tiling_->hasBias != 0) {
+            // Bias is consumed by the first K block only; release BT now so the
+            // next N tile's BT copy can start while the remaining K blocks run.
+            SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT);
+        }
         for (uint32_t kIter = 1; kIter < kIters_; kIter++) {
             const bool isLastK = kIter == kIters_ - 1;
             if (isLastK) {
@@ -486,6 +496,12 @@ protected:
         WaitFlag<HardEvent::M_FIX>(fixEv);
         DoFixpipe(y, batchIdx, hi, wi, curHo, curWo, nOff, curN);
         SetFlag<HardEvent::FIX_M>(static_cast<event_t>(resFlag_ & 1));
+        if (extendParams != nullptr &&
+            (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+             tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU))) {
+            // All Fixpipes of this tile have consumed FB; next tile may overwrite it.
+            SetFlag<HardEvent::FIX_MTE1>(OL0B_EVT_FB);
+        }
     }
 
     // B2 supply: slab mode = pure offset advance; pingpong halves per K block

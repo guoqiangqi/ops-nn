@@ -6,7 +6,7 @@
 
 | 文件（新增） | 内容 |
 |---|---|
-| `conv/conv2d_v2/op_kernel/arch5162/conv2d_only_l0b.h` | 模板类 `Conv2dOnlyL0b` 全量实现（单文件自足，公共助手从 arch35 conv_util.h 复用） |
+| `conv/conv2d_v2/op_kernel/arch51/conv2d_only_l0b.h` | 模板类 `Conv2dOnlyL0b` 全量实现（单文件自足，公共助手从 arch35 conv_util.h 复用） |
 | `conv/conv2d_v2/tests/ut/op_kernel/conv2d_only_l0b_tiling_def.h` | 测试 tiling 数据构造（阶段 5 ST 用） |
 
 改动文件（host 薄层 + 分发，见 §10）：`conv2d_v2.cpp`、`conv2d_v2_tilingkey.h`、`conv_tilingkey.h`、`conv2d_v2_base_tiling_tilingkey.cpp`、`conv2d_v2_5162_def.cpp`。
@@ -157,7 +157,7 @@ Fixpipe<OutT, OutT, CFG_COLUMN_MAJOR_FIXED_POINT>(yGm_[CalcOutOffset(mc,nOff)], 
 **已落地（本地 master，纯增量、零共享代码修改）**：
 1. `conv_tilingkey.h`：仅新增 `#define CONV_ONLY_L0B 3`（2bit 内；供 conv2d_v2.cpp 5162 分支引用）。
 2. `conv2d_v2.cpp`：5162 守卫下 `SmallKernel == CONV_ONLY_L0B` → `Conv2dOnlyL0b<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin>` 分发（含 include）。位于 `CONV2D_V2_ASWT_FULL_MN_DISPATCH()`（非 9201/9202 为空操作）之后、small kernel 分发链之前。
-3. `op_kernel/arch5162/conv2d_only_l0b.h`：模板实现（a16w16/a8w8 × NCHW/NHWC 输入，NCHW 输出）。
+3. `op_kernel/arch51/conv2d_only_l0b.h`：模板实现（a16w16/a8w8 × NCHW/NHWC 输入，NCHW 输出）。
 4. 本地语法验证：dav-c310 + 9.2 API stub（`/tmp/opencode/ol0b2`，真机编译前兜底手段）4 组实例全量编译通过。
 
 **关键决策**：SmallKernel 取值表（`ASCENDC_TPL_UINT_DECL/SEL`）**不在共享 tilingKey 结构上扩展**——该结构多芯片公用，在共享宏里引入 `__NPU_ARCH__ == 5162` 分支或重写取值行，会给其他芯片引入无意义的文字性变更与维护摩擦；且 PR 合入前 5162 并非注册构建目标、扩展无收益。当前 `CONV_ONLY_L0B` 分支在无取值表扩展时为 constexpr 死分支（所有实例 SmallKernel ≠ 3，编译期消除），零代价。
@@ -173,7 +173,7 @@ if (opInfo_->npuArch == NpuArch::DAV_5162 && <only_l0b 条件>) { return CONV_ON
 ```
 3. `conv2d_v2_5162_def.cpp`：按 O2/O6 结论补 a8w8 dtype 组合；NHWC 输出组合待 O6。
 
-**ST 用例**：`tests/st/arch5162/ttk_kernel_conv2dv2_only_l0b_st.csv`（15 例，覆盖 singleK 直出 / K 累加 / N tile / nL0 尾块 / cin 尾块 / M chunk+W 分裂 / stride+dilation / 无 pad / 多 batch / B2-slab 快路径 / kIters=16 乒乓压力 / a8w8×3）。全部 NCHW-in + FZ + NCHW-out；每例已验证 L1 预算（A1+B1 ≤ 512KB）。容量临界例 ol0b_008（A1+B1≈378KB）观察 tiling 边界。
+**ST 用例**：`tests/st/arch51/ttk_kernel_conv2dv2_only_l0b_st.csv`（15 例，覆盖 singleK 直出 / K 累加 / N tile / nL0 尾块 / cin 尾块 / M chunk+W 分裂 / stride+dilation / 无 pad / 多 batch / B2-slab 快路径 / kIters=16 乒乓压力 / a8w8×3）。全部 NCHW-in + FZ + NCHW-out；每例已验证 L1 预算（A1+B1 ≤ 512KB）。容量临界例 ol0b_008（A1+B1≈378KB）观察 tiling 边界。
 
 ## 11. 开放问题（进入阶段 4 前需关闭）
 

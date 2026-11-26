@@ -55,9 +55,11 @@ constexpr uint32_t OL0B_STRIDE_FACTOR = 2;   // C0_SIZE / M0: A-side im2col stri
 //   M_MTE1       : 0/1 = B2 pingpong halves (or slab lifecycle), 2 = BT
 //   MTE2_MTE1    : 0 = weight+bias landed, gates the whole MTE1 queue head
 //   M_FIX/FIX_M  : 0/1 = CO1 pingpong halves
+//   FIX_MTE1     : 0 = FB (ppbuf) free: last Fixpipe of the tile has consumed it
 constexpr event_t OL0B_EVT_A1_DONE = static_cast<event_t>(0);
 constexpr event_t OL0B_EVT_BT = static_cast<event_t>(2);
 constexpr event_t OL0B_EVT_L1_MTE1 = static_cast<event_t>(0);
+constexpr event_t OL0B_EVT_FB = static_cast<event_t>(0);
 
 // Quant mode mapping: conv2d_v2 (no scale tensor) uses scalar restore deq 1.0;
 // ExtendConv2D routes through this template with ExtendParams carrying the
@@ -92,6 +94,11 @@ public:
                                    const ExtendParams* extendParams = nullptr)
     {
         InitQuantRelu(extendParams);
+        if (extendParams != nullptr &&
+            (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+             tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU))) {
+            SetFlag<HardEvent::FIX_MTE1>(OL0B_EVT_FB); // prime: FB free for the first tile
+        }
         // Pipeline (weight first by design):
         //   MTE2 queue: [weight, bias, L1-gate-set, (per batch: fmap, A1-gate-set)]
         //   MTE1 queue: [L1-gate-wait, BT/B2 copies ...]  <- head gate opens as soon
@@ -320,6 +327,9 @@ private:
         if (!isVecQuant && !isVecRelu) {
             return;
         }
+        // FB (ppbuf) is single-buffered: the previous tile's last Fixpipe must
+        // have consumed it before this tile overwrites it.
+        WaitFlag<HardEvent::FIX_MTE1>(OL0B_EVT_FB);
         FixPipeConfigParams fixpParams;
         fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
         fixpParams.SetRestorationCtrl(1);
@@ -442,22 +452,26 @@ private:
             const uint32_t curHo = (hi == hChunks_ - 1) ? hoTail_ : hoL0_;
             for (uint32_t wi = 0; wi < wChunks_; wi++) {
                 const uint32_t curWo = (wi == wChunks_ - 1) ? woTail_ : woL0_;
+                const bool isLastMChunk = (hi == hChunks_ - 1) && (wi == wChunks_ - 1);
                 RunMChunk(y, batchIdx, nOff, curN, curNAlign, hi, wi, curHo, curWo,
-                          (hi == 0 && wi == 0) ? &bl0First : nullptr);
+                          (hi == 0 && wi == 0) ? &bl0First : nullptr, isLastMChunk);
             }
-        }
-        if (tiling_->hasBias != 0) {
-            SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT); // release BT after last M chunk consumed it
         }
         if (slabFullLoad_) {
             SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0)); // release B2 slab
+        }
+        if (extendParams != nullptr &&
+            (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+             tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU))) {
+            // All Fixpipes of this N tile have consumed FB; next tile may overwrite it.
+            SetFlag<HardEvent::FIX_MTE1>(OL0B_EVT_FB);
         }
     }
 
     // ---------------- M chunk x K blocks ----------------
     __aicore__ inline void RunMChunk(GM_ADDR y, uint32_t batchIdx, uint32_t nOff, uint32_t curN,
                                       uint32_t curNAlign, uint32_t hi, uint32_t wi, uint32_t curHo,
-                                      uint32_t curWo, LocalTensor<WeightT>* bl0First)
+                                      uint32_t curWo, LocalTensor<WeightT>* bl0First, bool isLastMChunk)
     {
         // L0-window fmatrix stepping: incremental start positions per M chunk
         ConvFMatrixStepPosParams stepPosParams;
@@ -485,6 +499,12 @@ private:
             LocalTensor<WeightT> bl0 =
                 (kIter == 0 && bl0First != nullptr) ? *bl0First : PrepareBL0(kIter, nOff, curNAlign);
             DoConvFix(kIter, curN, bl0, isLastK);
+            if (kIter == 0 && isLastMChunk && tiling_->hasBias != 0) {
+                // Bias is consumed by the first K block of each M chunk. The last
+                // M chunk's first ConvFix is the final consumer, so release BT now;
+                // the next N tile's BT copy can overlap the remaining K blocks.
+                SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT);
+            }
         }
         // M -> FIX fence: fixpipe observes all ConvFix results of this tile
         const event_t fixEv = static_cast<event_t>(resFlag_ & 1);

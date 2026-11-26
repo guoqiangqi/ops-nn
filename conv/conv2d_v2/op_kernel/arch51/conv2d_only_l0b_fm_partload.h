@@ -97,6 +97,11 @@ public:
                                    const ExtendParams* extendParams = nullptr)
     {
         Base::InitQuantRelu(extendParams);
+        if (extendParams != nullptr &&
+            (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+             tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU))) {
+            SetFlag<HardEvent::FIX_MTE1>(OL0B_EVT_FB); // prime: FB free for the first tile
+        }
         Base::LoadWeightBiasL1(filter, bias);
         SetFlag<HardEvent::MTE2_MTE1>(OL0B_EVT_L1_MTE1);
         WaitFlag<HardEvent::MTE2_MTE1>(OL0B_EVT_L1_MTE1);
@@ -215,6 +220,11 @@ private:
             const uint32_t firstBlkIters = kItersPerBlk_;
             const uint32_t firstBlkCinBlkElems = k0_ * winElems;
             Base::DoConvFix(0, buf, firstBlkCinBlkElems, bl0First, totalKIters_ == 1);
+            if (tiling_->hasBias != 0) {
+                // Bias is consumed by the first K block only; release BT now so the
+                // next N tile's BT copy can start while the remaining K blocks run.
+                SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT);
+            }
 
             // Rest of first cin block
             ConvStrideParams strideParams;
@@ -267,11 +277,14 @@ private:
             WaitFlag<HardEvent::M_FIX>(fixEv);
             Base::DoFixpipe(y, batchIdx, hi, wi, curHo, curWo, nOff, curN);
             SetFlag<HardEvent::FIX_M>(static_cast<event_t>(resFlag_ & 1));
-
-            // Per-tile releases
-            if (tiling_->hasBias != 0) {
-                SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT);
+            if (extendParams != nullptr &&
+                (tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ||
+                 tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU))) {
+                // All Fixpipes of this tile have consumed FB; next tile may overwrite it.
+                SetFlag<HardEvent::FIX_MTE1>(OL0B_EVT_FB);
             }
+
+            // Per-tile release: the next tile's slab wait consumes this.
             if (slabFullLoad_) {
                 SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
             }

@@ -31,9 +31,9 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #include "../conv2d_v2/arch51/conv2d_v2_instr_impl_arch51.h"
 #include "../common/arch51/conv_common_func_arch51.h"
 #include "../common/arch51/conv_iterate_impl_arch51.h"
-#include "../conv2d_v2/arch5162/conv2d_only_l0b.h"
-#include "../conv2d_v2/arch5162/conv2d_only_l0b_mchunk.h"
-#include "../conv2d_v2/arch5162/conv2d_only_l0b_fm_partload.h"
+#include "../conv2d_v2/arch51/conv2d_only_l0b.h"
+#include "../conv2d_v2/arch51/conv2d_only_l0b_mchunk.h"
+#include "../conv2d_v2/arch51/conv2d_only_l0b_fm_partload.h"
 #endif
 
 using namespace AscendC;
