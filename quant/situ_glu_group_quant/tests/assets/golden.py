@@ -321,6 +321,52 @@ def customize_inputs(x, weight, groupIndex=None, *unused_attrs, **kwargs):
     return x, weight, arr
 
 
+_E8M0_BIAS = 127
+_OFF_RTOL = 2.0**-2  # 与 y 侧 isclose 同口径（e4m3 两次独立舍入上界）
+_OFF_ATOL = 2.0**-6  # 几个 subnormal 步长，豁免 0<->次正规翻转
+_OFF_GROUP_BAD_MAX = 0.125  # 组内超差元素比例上限（真踩线 0~2/32，伪 ±1 全组）
+
+
+def _payload_f32(t):
+    """e4m3 payload -> 展平 float32 numpy（torch / ml_dtypes numpy 双路径）。"""
+    if isinstance(t, torch.Tensor):
+        return t.detach().cpu().reshape(-1).float().numpy()
+    return np.asarray(t).reshape(-1).astype(np.float32)
+
+
+def _group_dequant_equiv(y, y_g, s_dev_u8, s_gold_u8, gc, epr):
+    """逐组反量化等价校验（② 豁免的成因判据）。
+
+    对每个 (row, group) 槽位计算两侧反量化值 payload·2^(E-127) 并按 y 侧
+    同口径容差比对；返回 (rows, gc) bool——该组超差元素比例 <= 1/8 时认为
+    等价（真踩线 payload 配套差 2 倍、乘积两侧都 ≈ act；伪 ±1 的 y 逐位
+    不动、乘积差 2 倍全组超差）。e8m0 无 0 值表示、全字节合法，无需特判。
+    """
+    try:
+
+        def _to_np_u8(t):
+            if isinstance(t, torch.Tensor):
+                return t.detach().cpu().numpy()
+            return np.asarray(t)
+
+        rows = s_dev_u8.shape[0]
+        s_dev_np, s_gold_np = _to_np_u8(s_dev_u8), _to_np_u8(s_gold_u8)
+        p_dev = _payload_f32(y).reshape(rows, gc, 32).astype(np.float64)
+        p_gold = _payload_f32(y_g).reshape(rows, gc, 32).astype(np.float64)
+        f_dev = np.exp2(s_dev_np[:, :gc].astype(np.float64) - _E8M0_BIAS)
+        f_gold = np.exp2(s_gold_np[:, :gc].astype(np.float64) - _E8M0_BIAS)
+        v_dev = p_dev * f_dev[:, :, None]
+        v_gold = p_gold * f_gold[:, :, None]
+        bad = np.abs(v_dev - v_gold) > _OFF_ATOL + _OFF_RTOL * np.maximum(
+            np.abs(v_dev), np.abs(v_gold)
+        )
+        return bad.mean(axis=2) <= _OFF_GROUP_BAD_MAX
+    except Exception:
+        # 校验失败（形状/dtype 异常）时保守返回 False——不豁免，交由
+        # binary_equal 判比器处置（宁可误杀不可放水）
+        return np.zeros(s_dev_u8[:, :gc].shape, dtype=bool)
+
+
 def _pre_compare_mask_scale_pad(y=None, scale=None, *rest):
     """判比前豁免两类已声明的 y_scale 非契约差异（家族先例：clipped_swiglu
     的 _pre_compare_mask_invalid_rows 同款模式——判比器只看真正该比的东西）。
@@ -331,13 +377,20 @@ def _pre_compare_mask_scale_pad(y=None, scale=None, *rest):
     harness 成立。两侧该字节同置 0，使判比与 buffer 预填解耦。gc 从 y 末维
     推得（epr = y.shape[-1] -> gc = epr/32）；偶 gc 无 pad。
 
-    ② amax 骑 2^k 边界的 ±1 指数差（KNOWN LIMITATION 的判比侧豁免）：
-    sigmoid(gate) 链路 exp 在 NPU 为硬件近似指令、CPU golden 为精确舍入，
-    ~1e-7 无放大噪声进入组 amax——当某组 amax 恰落在 2 的幂分界 ±1e-7 内
-    时两侧 e8m0 记档差 1（y 侧该组 isclose 全过、语义无损）。e8m0 被 TTK
-    _BIN_DTYPES 类别强制逐位判比，容差不可声明，故在此豁免：**仅当** 两侧
-    差恰为 ±1（单个 2 的幂档）且同位 y 通过 isclose 判比时，将两侧该槽位
-    同置为 golden 值。±1 以上的差异不豁免（真缺陷仍会被逮住）。
+    ② amax 骑 2^k 边界的 ±1 指数差（KNOWN LIMITATION 的判比侧豁免，带成因
+    校验）：sigmoid(gate) 链路 exp 在 NPU 为硬件近似指令、CPU golden 为精确
+    舍入，~1e-7 无放大噪声进入组 amax——当某组 amax 恰落在 2 的幂分界 ±1e-7
+    内时两侧 e8m0 记档差 1。e8m0 被 TTK _BIN_DTYPES 类别强制逐位判比，容差
+    不可声明，故在此豁免。豁免条件（PR#16059 检视意见修正——仅字节差 ±1
+    是症状不是成因，须校验组级反量化等价以区分真踩线与"y 不动 scale 偏"
+    的伪 ±1）：
+      真踩线：payload 配套差 2 倍（payload = act/scale），两侧反量化值
+              payload·2^E 都 ≈ act → 组内超差元素 0~2/32 → 豁免
+      伪 ±1：y 逐位相同、scale 整体偏 1 → 反量化值差 2 倍 → 组内 32/32
+              全超差 → 不豁免（"y 不变 + 有效 scale 整体偏 1"必须失败）
+    判比口径与 y 侧同源：RTOL=2^-2（e4m3 两次独立舍入的相对差上界）、
+    ATOL=2^-6（几个 subnormal 步长，避免 0↔次正规翻转误伤）、组内超差
+    ≤ 1/8（真踩线与伪 ±1 之间隔 8 倍，阈值不敏感）。
 
     契约：入参 (y, y_scale, y_golden, y_scale_golden)，返回同长度序列。
     """
@@ -351,44 +404,55 @@ def _pre_compare_mask_scale_pad(y=None, scale=None, *rest):
     gc = epr // _GROUP
     scn = gc + (gc & 1)
 
-    def _u8_view(arr):
+    def _u8_np(arr):
+        """统一转 numpy u8 (rows, scn) 视图（torch / numpy 双路径）。
+
+        判比算术全部在 numpy 域进行——TTK 判比实测设备侧与 golden 侧类型可
+        不同（geir: dev=numpy(ml_dtypes)、golden=torch(float8)），按设备侧
+        单一类型选分支会在还原段对 torch dtype 调 numpy view 而炸（外层
+        except 吞掉后连 ① pad 掩膜一并丢失）。"""
         if isinstance(arr, torch.Tensor):
-            return arr.detach().view(torch.uint8).reshape(-1, scn)
-        return np.asarray(arr).view(np.uint8).reshape(-1, scn)
+            return arr.detach().view(torch.uint8).reshape(-1, scn).numpy().copy()
+        return np.array(np.asarray(arr).view(np.uint8).reshape(-1, scn), copy=True)
 
     try:
-        s_dev = _u8_view(scale)
-        s_gold = _u8_view(s_g)
-        if s_dev.shape != s_gold.shape:
+        s_dev_m = _u8_np(scale)
+        s_gold_m = _u8_np(s_g)
+        if s_dev_m.shape != s_gold_m.shape:
             return None
-        # ① pad 掩膜 + ② ±1 指数豁免（先拷贝可写副本）
-        if isinstance(scale, torch.Tensor):
-            s_dev_m = s_dev.clone()
-            s_gold_m = s_gold.clone()
-        else:
-            s_dev_m = np.array(s_dev, copy=True)
-            s_gold_m = np.array(s_gold, copy=True)
+        # ① pad 掩膜（numpy 域）
         if scn != gc:
             s_dev_m[:, gc:] = 0
             s_gold_m[:, gc:] = 0
-        # ② 逐位差 == ±1 的槽位：同置为 golden 值（±1 以上不豁免——真缺陷
-        # 仍会被逮住；±1 指数差组的 y 侧 isclose 全过，语义无损）
+        # ② 逐位差 == ±1 且组级反量化等价的槽位：同置为 golden 值。
+        # 仅字节差 ±1 是症状（真踩线与伪 ±1 共有），成因校验按组对比
+        # 反量化值 payload·2^E——真踩线两侧都 ≈ act（payload 配套补偿），
+        # 伪 ±1（y 不动 scale 偏）差 2 倍全组超差，不豁免。
         diff = np.asarray(s_dev_m, dtype=np.int64) - np.asarray(
             s_gold_m, dtype=np.int64
         )
         off_by_one = np.abs(diff) == 1
+        if off_by_one.any() and gc > 0:
+            # ② 独立兜底：成因校验异常时退化为"不豁免"（返回 False 矩阵），
+            # ① 的 pad 掩膜不受影响——奇 gc 场景 off_by_one 为 (rows, scn)、
+            # 校验结果为 (rows, gc)，须按前 gc 列对齐后按位与
+            try:
+                equiv = _group_dequant_equiv(y, y_g, s_dev_m, s_gold_m, gc, epr)
+                merged = np.zeros_like(off_by_one)
+                merged[:, :gc] = off_by_one[:, :gc] & equiv
+                off_by_one = merged
+            except Exception:
+                off_by_one = np.zeros_like(off_by_one)
         if off_by_one.any():
-            if isinstance(s_dev_m, torch.Tensor):
-                mask_t = torch.from_numpy(off_by_one)
-                s_dev_m[mask_t] = s_gold_m[mask_t]
-            else:
-                s_dev_m[off_by_one] = s_gold_m[off_by_one]
-        # 还原形状与 dtype
+            s_dev_m[off_by_one] = s_gold_m[off_by_one]
+        # 还原形状与 dtype：按各自来源类型恢复（dev/golden 类型可不同）
         if isinstance(scale, torch.Tensor):
-            scale_m = s_dev_m.reshape(scale.shape).view(scale.dtype)
-            s_g_m = s_gold_m.reshape(s_g.shape).view(s_g.dtype)
+            scale_m = torch.from_numpy(s_dev_m).reshape(scale.shape).view(scale.dtype)
         else:
             scale_m = s_dev_m.reshape(scale.shape).view(scale.dtype)
+        if isinstance(s_g, torch.Tensor):
+            s_g_m = torch.from_numpy(s_gold_m).reshape(s_g.shape).view(s_g.dtype)
+        else:
             s_g_m = s_gold_m.reshape(s_g.shape).view(s_g.dtype)
     except Exception:
         return None
