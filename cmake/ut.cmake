@@ -478,7 +478,9 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
 endif()
 
 # supportedSocVersion: ascend310p ascend910B1 ascend950pr_9599 ascend350_355e
-# usage: AddOpTestCase([opName] supportedSocVersion otherCompileOptions [DEPENDENCY_OPS...] [UT_SRC_DIR dir] [MULTI_KERNEL_TARGET])
+# usage: AddOpTestCase([opName] supportedSocVersion otherCompileOptions [DEPENDENCY_OPS...] [UT_SRC_DIR dir]
+#                      [MULTI_KERNEL_TARGET|SOC_SPECIFIC_KERNEL_TARGETS])
+# SOC_SPECIFIC_KERNEL_TARGETS creates and links the test objects separately for each SoC.
 #   [opName]            - 算子名称，可缺省；不传时自动从目录推导（优先 OP_DIR 全局变量，其次当前目录三级推导）
 #   supportedSocVersion - 支持的芯片版本，如 "ascend910B1" 或 "ascend950pr_9599"，多个用空格分隔
 #   otherCompileOptions - 编译选项，如 "-DDTYPE_X1=half -DDTYPE_X2=half"
@@ -533,6 +535,9 @@ function(AddOpTestCase)
             set(_expect_ut_src_dir FALSE)
         elseif("${arg}" STREQUAL "MULTI_KERNEL_TARGET")
             set(multi_kernel_target "TRUE")
+        elseif("${arg}" STREQUAL "SOC_SPECIFIC_KERNEL_TARGETS")
+            set(multi_kernel_target "TRUE")
+            set(soc_specific_kernel_targets "TRUE")
         else()
             list(APPEND temp_ops ${arg})
         endif()
@@ -859,6 +864,11 @@ function(AddOpTestCase)
         else()
             foreach(src_file ${OPKERNEL_CASES_SRC})
                 get_filename_component(src_name ${src_file} NAME_WE)
+                set(object_list OPKERNEL_OBJECT_LIBS)
+                if(soc_specific_kernel_targets)
+                    string(APPEND src_name "_${oriSocVersion}")
+                    string(APPEND object_list "_${oriSocVersion}")
+                endif()
                 add_library(opkernel_${src_name} OBJECT ${src_file})
                 add_dependencies(opkernel_${src_name} ${gen_tiling_head_tag} ${KERNEL_COPY_TARGET})
                 target_compile_options(opkernel_${src_name} PRIVATE
@@ -882,7 +892,7 @@ function(AddOpTestCase)
                     ${CMAKE_BINARY_DIR}/tbe/ascendc/common
                     ${OPBASE_INC_DIRS}
                 )
-                set_property(GLOBAL APPEND PROPERTY OPKERNEL_OBJECT_LIBS opkernel_${src_name})
+                set_property(GLOBAL APPEND PROPERTY ${object_list} opkernel_${src_name})
             endforeach()
         endif()
         list(FIND fastOpTestSocVersions "${oriSocVersion}" index)

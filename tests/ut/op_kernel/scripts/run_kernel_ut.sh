@@ -72,16 +72,14 @@ if [[ $? -ne 0 ]]; then
     exit 1
 fi
 
-# Parse gtest list into fully-qualified "Suite.Case" names
+# Parse gtest names, excluding the trailing "# GetParam()" and "# TypeParam" descriptions.
 CASES=()
 CURRENT_SUITE=""
 while IFS= read -r line; do
-    # Lines with no leading space are suite names ending with "."
-    if [[ "$line" =~ ^[^[:space:]] ]]; then
-        CURRENT_SUITE="${line}"
-    elif [[ "$line" =~ ^[[:space:]]+(.+) ]]; then
-        local_case="${BASH_REMATCH[1]}"
-        CASES+=("${CURRENT_SUITE}${local_case}")
+    if [[ "$line" =~ ^([^[:space:]]+\.)($|[[:space:]]) ]]; then
+        CURRENT_SUITE="${BASH_REMATCH[1]}"
+    elif [[ -n "$CURRENT_SUITE" && "$line" =~ ^[[:space:]]+([^[:space:]]+) ]]; then
+        CASES+=("${CURRENT_SUITE}${BASH_REMATCH[1]}")
     fi
 done <<< "$RAW_LIST"
 
