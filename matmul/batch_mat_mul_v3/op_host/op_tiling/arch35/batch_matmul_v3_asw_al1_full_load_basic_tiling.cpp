@@ -264,8 +264,8 @@ bool BatchMatMulV3AswAL1FullLoadBasicTiling::SelectAL1BatchPlan(AL1BatchPlan& re
     result = {};
     const uint64_t batch = batchInfo_->batchC;
     // 每核按整 batch 分工，要求有多轮 batch 且负载足够均衡。
-    if (batch <= compileInfo_.aicNum || batch > UINT32_MAX || args_.mValue == 0 || args_.nValue == 0 ||
-        args_.kValue == 0 || GetResidentBatchBalance(batch, compileInfo_.aicNum) < MIN_RESIDENT_BATCH_BALANCE) {
+    if (batch <= compileInfo_.aicNum || batch > UINT32_MAX || args_.kValue == 0 ||
+        GetResidentBatchBalance(batch, compileInfo_.aicNum) < MIN_RESIDENT_BATCH_BALANCE) {
         return false;
     }
     const uint64_t residentBytes = DATA_SIZE_FP16 * ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *

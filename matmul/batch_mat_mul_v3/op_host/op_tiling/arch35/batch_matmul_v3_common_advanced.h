@@ -40,7 +40,7 @@ inline double GetResidentBatchBalance(uint64_t batch, uint64_t cores)
         return 0.0;
     }
     // 整 batch 分配下最忙核的任务数，用作均衡度分母。
-    const uint64_t maxBatchesPerCore = batch / cores + (batch % cores != 0);
+    const uint64_t maxBatchesPerCore = batch / cores + (batch % cores != 0 ? 1UL : 0UL);
     return (static_cast<double>(batch) / static_cast<double>(cores)) /
            static_cast<double>(maxBatchesPerCore);
 }
