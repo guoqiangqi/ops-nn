@@ -188,8 +188,21 @@ do
     do
         if [[ "$dir" == "$name" ]]; then
             echo "--------------------------------"
-            mkdir -p ${WORKSPACE}/single
-            cp build_out/cann-ops-nn-${name}_linux*.run ${WORKSPACE}/single/
+            shopt -s nullglob
+            package_files=(build_out/cann-ops-nn-"${name}"_linux*.run)
+            shopt -u nullglob
+            if [[ ${#package_files[@]} -eq 0 ]]; then
+                echo "Error: expected package artifact not found: build_out/cann-ops-nn-${name}_linux*.run" >&2
+                exit 1
+            fi
+            if ! mkdir -p "${WORKSPACE}/single"; then
+                echo "Error: could not create ${WORKSPACE}/single" >&2
+                exit 1
+            fi
+            if ! cp -f -- "${package_files[@]}" "${WORKSPACE}/single/"; then
+                echo "Error: failed to copy package artifact for ${name}" >&2
+                exit 1
+            fi
             break
         fi
     done
