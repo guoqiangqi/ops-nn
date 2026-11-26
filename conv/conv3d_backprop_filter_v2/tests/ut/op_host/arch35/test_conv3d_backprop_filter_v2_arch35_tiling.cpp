@@ -455,9 +455,43 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      true,
      true,
      32,
-     0,
+     4, // 大K准入泛化后自然翻转：addAxis=69632>65536但切BATCHDOUT N=4每核累加5*4096<=阈值，
+        // 与主模板stream_k共用DoStreamKTiling切分参数，tiling_data不变仅key由0刷新为4
      "1 128 128 128 128 17 64 64 17 129 129 1 3 3 1 1 1 2 2 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 128 64 144 16 16 16 8 8 0 "
      "35088 65536 0 1 1 128 64 64 1 32 128 144 4096 1 0 16 0 5 0 "},
+
+    // Magvit2 bs16 大K单基本块（totalCnt=1, K=bd*howo=262144>65536）：大K准入泛化后按
+    // HWOUT切K进小shape切K模板（每核累加bd*singleCoreK<=阈值），32核下N=32分满核、key=4
+    {"magvit2_bs16_c64_ci3_k3x3_s1p1_fullcore_k_deterministic",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {16, 3, 1, 128, 128},
+     {16, 3, 1, 128, 128},
+     {64, 3, 1, 3, 3},
+     {64, 3, 1, 3, 3},
+     {16, 64, 1, 128, 128},
+     {16, 64, 1, 128, 128},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_BF16,
+     {1, 1, 1, 1, 1},
+     {0, 0, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     1,
+     true,
+     true,
+     32,
+     4, // 大K准入泛化：K=bd*howo=262144>65536，HWOUT切KN=32分满核、每核累加16*512=8192<=65536
+     "16 3 64 3 64 1 128 128 1 128 128 1 3 3 1 1 1 1 1 0 0 1 1 1 1 1 1 1 16 2 2 2 2 2 64 112 144 16 16 16 5 5 0 "
+     "16384 35840 0 1 1 64 4 128 2 32 64 144 512 1 0 16 0 16 0 "},
 
     {"aclnnConvolutionBackward_bf16_NCDHW_convPlan1_000001_deterministic",
      "3510",
@@ -1813,6 +1847,46 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_36core_pads0)
                                                           ""};
     DiagOneCase(param);
 }
+
+// 120核（TTK仿真上报环境）：Magvit2 bs16大K单基本块（totalCnt=1, K=262144）按HWOUT切K
+// singleCoreK=Ceil(128/120)*128=256分满可用切分N=64，blockDim=N*totalCnt=64且每核累加
+// bd*singleCoreK=16*256=4096<=65536，key=4锁定小shape切K满核行为
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, magvit2_fullcore_k_120core)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"magvit2_fullcore_k_120core",
+                                                          "3510",
+                                                          "3510",
+                                                          COMPILE_INFO_STR_120_CORE,
+                                                          {16, 3, 1, 128, 128},
+                                                          {16, 3, 1, 128, 128},
+                                                          {64, 3, 1, 3, 3},
+                                                          {64, 3, 1, 3, 3},
+                                                          {16, 64, 1, 128, 128},
+                                                          {16, 64, 1, 128, 128},
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::FORMAT_NCDHW,
+                                                          ge::DT_BF16,
+                                                          {1, 1, 1, 1, 1},
+                                                          {0, 0, 1, 1, 1, 1},
+                                                          {1, 1, 1, 1, 1},
+                                                          1,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          1,
+                                                          true,
+                                                          true,
+                                                          64,
+                                                          4,
+                                                          "16 3 64 3 64 1 128 128 1 128 128 1 3 3 1 1 1 1 1 0 0 1 "
+                                                          "1 1 1 1 1 1 16 2 2 2 2 2 64 112 144 16 16 16 3 3 0 "
+                                                          "12288 21504 0 1 1 64 2 128 2 120 64 144 256 1 0 16 0 16 0 "};
+    TestOneParamCase(param);
+}
+
 // 诊断用例：多块驻留正例（fp16 3x3，wo=16|baseK=112，kIter=6>1，期望key=3且stepKa/stepKb>1批装载生效）
 TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_stepk_gt1_admitted)
 {
