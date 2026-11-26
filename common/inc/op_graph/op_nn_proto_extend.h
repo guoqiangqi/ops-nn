@@ -1855,31 +1855,45 @@ currently supported.
     .OP_END_FACTORY_REG(LpNormReduce)
 
     /**
-    * @brief Computes LpNormReduce.
+    * @brief Computes the reduction stage of the Lp norm: takes the absolute value of "x"
+    * elementwise and reduces the power sum of |x| ^ p along the "axes". The final 1/p-th
+    * power is not taken by this operator. A complete Lp norm is obtained by concatenating
+    * this operator with LpNormUpdateV2. The attribute "p" supports positive infinity,
+    * negative infinity, zero, one and any finite float value, which is the key difference
+    * from LpNormReduce.
 
     * @par Inputs:
-    * x: A ND tensor of dtype float16, bfloat16, float32.
+    * x: A ND tensor of dtype float16, bfloat16, float32. The rank of "x" ranges from 0 to 8
+    * and the total number of elements must not exceed 2 ^ 31 - 1.
     *
     * @par Attributes:
-    * @li p: An optional float, "inf" or "-inf", indicates the order of norm. Default is 2.0.
-    * @li axes: ListInt, an optional attribute, indicates dimensions over which to compute the norm.
-    * Default is {}, meaning all axes will be computed.
-    * @li keepdim: An optional bool. If set to true, the reduced dimensions are retained in the result
-    * as dimensions with size one. Default is false.
-    * @li epsilon: An optional float. A value added to the denominator for numerical stability. Default is 1e-12.
-
+    * @li p: An optional float32, indicates the order of the norm. Supports positive infinity,
+    * negative infinity and any finite float value. NaN is not supported. Default is 2.0.
+    * @li axes: ListInt, an optional attribute, indicates dimensions over which to compute the
+    * norm. Default is {}, meaning all axes will be computed.
+    * @li keepdim: An optional bool. If set to true, the reduced dimensions are retained in the
+    * result as dimensions with size one. Default is false.
+    * @li epsilon: An optional float, reserved parameter, not used in this operator. It is
+    * consumed by LpNormUpdateV2. Default is 1e-12.
+    *
     * @par Outputs:
-    * y: A ND tensor has the same dtype as "x". The shape of "y" is depending on "axes" and "keepdim".
-
+    * y: A ND tensor with the same dtype as "x". The shape of "y" depends on "axes" and
+    * "keepdim". When "axes" is empty and "keepdim" is false, "y" is a 0-dimensional scalar.
+    *
     * @attention Constraints:
-    * @li When the attribute "p" is negative, there may be precision difference in the calculation results.
-    * @li When the attribute "axes" is specified as the axis with a shape dimension value of 1 in the input tensor,
-    * there may be precision difference in the calculation results.
-    * @li When the tensor "x" is empty and "p" < 0 or "p" is infinity, we cannot reduce the whole tensor or reduce
-    * over an empty dimension.
-
+    * @li This operator is only supported on Ascend 950PR&950DT products.
+    * @li NaN values in "x" are not filtered. A NaN element propagates to the reduction
+    * result (counted as a non-zero element when "p" is 0).
+    * @li When "p" is an integer in [2, 15], the intermediate power |x| ^ p may exceed the
+    * float32 maximum and become infinity. No saturation protection is performed.
+    * @li When "p" is negative and the reduction domain contains zero elements, the reduction
+    * result is infinity.
+    * @li When the reduction domain is empty, the output is 0 for finite "p". A zero-length
+    * dimension on a non-reduced axis produces an empty output tensor.
+    *
     * @par Third-party framework compatibility
-    * Compatible with the Pytorch operator LpNormReduce.
+    * @li Compatible with the reduction stage of the PyTorch operator torch.linalg.vector_norm
+    * (the final 1/p-th power is not taken).
     */
     REG_OP(LpNormReduceV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
