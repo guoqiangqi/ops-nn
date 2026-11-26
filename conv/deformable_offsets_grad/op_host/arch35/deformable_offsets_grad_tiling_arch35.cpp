@@ -111,6 +111,11 @@ private:
     int64_t gradXFactor_ = 0;
     int64_t gradXFactorTail_ = 0;
 
+    int64_t gradXRowSize_ = 0;
+    int64_t gradXRowCoreNum_ = 0;
+    int64_t gradXRowFactor_ = 0;
+    int64_t gradXRowFactorTail_ = 0;
+
     int64_t outputGradOffsetsSize_ = 0;
     int64_t clearGradOffsetsCoreNum_ = 0;
     int64_t gradOffsetsFactor_ = 0;
@@ -445,6 +450,11 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::DoTiling()
     gradXFactor_ = outputGradXSize_ / clearGradXCoreNum_;
     gradXFactorTail_ = outputGradXSize_ - gradXFactor_ * clearGradXCoreNum_;
 
+    gradXRowSize_ = imgBatchNum_ * imgHeight_;
+    gradXRowCoreNum_ = (gradXRowSize_ < maxCoreNum_) ? gradXRowSize_ : maxCoreNum_;
+    gradXRowFactor_ = gradXRowSize_ / gradXRowCoreNum_;
+    gradXRowFactorTail_ = gradXRowSize_ - gradXRowFactor_ * gradXRowCoreNum_;
+
     outputGradOffsetsSize_ = numKernels_ * POINT_WEIGHT_SIZE;
     clearGradOffsetsCoreNum_ = (outputGradOffsetsSize_ < maxCoreNum_) ? outputGradOffsetsSize_ : maxCoreNum_;
     gradOffsetsFactor_ = outputGradOffsetsSize_ / clearGradOffsetsCoreNum_;
@@ -494,6 +504,9 @@ void DeformableOffsetsGradAscendCTilingImpl::FillTilingData()
     tilingData_.set_outputGradXSize(outputGradXSize_);
     tilingData_.set_outputGradOffsetsSize(outputGradOffsetsSize_);
     tilingData_.set_isDeterministic(isDeterministic_);
+    tilingData_.set_gradXRowCoreNum(gradXRowCoreNum_);
+    tilingData_.set_gradXRowFactor(gradXRowFactor_);
+    tilingData_.set_gradXRowFactorTail(gradXRowFactorTail_);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 }
@@ -506,7 +519,7 @@ void DeformableOffsetsGradAscendCTilingImpl::PrintTilingData()
     dimKHeight:%d, dimKWidth:%d, imgBatchNum_:%d, imgChannel_:%d, imgWidth_:%d, imgHeight_:%d, imgOutHeight_:%d,\
     imgOutWidth_:%d, deformableGroups_:%d, blockFactor:%d, blockFactorTail:%d, gradXFactor_:%d,\
     gradXFactorTail_:%d, gradOffsetsFactor_:%d, gradOffsetsFactorTail_:%d, outputGradXSize_:%d,\
-    outputGradOffsetsSize_:%d, isDeterministic_:%d",
+    outputGradOffsetsSize_:%d, isDeterministic_:%d, gradXRowCoreNum_:%d, gradXRowFactor_:%d, gradXRowFactorTail_:%d",
             tilingData_.get_tilingKey(), tilingData_.get_realCoreNum(), tilingData_.get_clearGradXCoreNum(),
             tilingData_.get_clearGradOffsetsCoreNum(), tilingData_.get_strideHeight(), tilingData_.get_strideWidth(),
             tilingData_.get_dilationHeight(), tilingData_.get_dilationWidth(), tilingData_.get_padsHeight(),
@@ -516,7 +529,8 @@ void DeformableOffsetsGradAscendCTilingImpl::PrintTilingData()
             tilingData_.get_deformableGroups(), tilingData_.get_blockFactor(), tilingData_.get_blockFactorTail(),
             tilingData_.get_gradXFactor(), tilingData_.get_gradXFactorTail(), tilingData_.get_gradOffsetsFactor(),
             tilingData_.get_gradOffsetsFactorTail(), tilingData_.get_outputGradXSize(),
-            tilingData_.get_outputGradOffsetsSize(), tilingData_.get_isDeterministic());
+            tilingData_.get_outputGradOffsetsSize(), tilingData_.get_isDeterministic(), tilingData_.get_gradXRowCoreNum(),
+            tilingData_.get_gradXRowFactor(), tilingData_.get_gradXRowFactorTail());
 }
 
 ge::graphStatus DeformableOffsetsGradTilingForAscendC(gert::TilingContext* context_, const int64_t coreNum)
