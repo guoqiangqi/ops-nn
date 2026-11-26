@@ -126,7 +126,7 @@ aclnnStatus aclnnInstanceNorm(
       <td>eps（double）</td>
       <td>输入</td>
       <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`eps`。</td>
-      <td>-</td>
+      <td>必填，由调用方指定。建议使用有限非负小值（例如示例中的1e-5）；接口不做取值校验，传入负值时可能导致除以零或计算结果为NaN。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnInstanceNorm(
       <td>mean（aclTensor*）</td>
       <td>输出</td>
       <td>表示InstanceNorm的均值，对应公式中的`E(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与输入`x`的数据类型保持一致。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前2维的shape和输入x前2维的shape相同，前2维表示不需要norm的维度，其余维度大小为1）。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与输入`x`的数据类型保持一致。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（非规约轴为N轴和C轴，这两个轴的shape大小与输入x保持一致，其余维度大小为1；dataFormat为NCHW时shape为[N, C, 1, 1]，为NHWC时shape为[N, 1, 1, C]）。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>4</td>
@@ -156,7 +156,7 @@ aclnnStatus aclnnInstanceNorm(
       <td>variance（aclTensor*）</td>
       <td>输出</td>
       <td>表示InstanceNorm的方差，对应公式中的`Var(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前2维的shape和输入x前2维的shape相同，前2维表示不需要norm的维度，其余维度大小为1）。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型与`x`的数据类型保持一致。</li><li>shape与输入`x`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（非规约轴为N轴和C轴，这两个轴的shape大小与输入x保持一致，其余维度大小为1；dataFormat为NCHW时shape为[N, C, 1, 1]，为NHWC时shape为[N, 1, 1, C]）。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>4</td>
@@ -232,7 +232,7 @@ aclnnStatus aclnnInstanceNorm(
       <td>aclnn接口中间计算结果出现nullptr。</td>
     </tr>
     <tr>
-      <td>x，y的C轴或H*W长度小于32 Bytes。</td>
+      <td>x，y的C轴或H*W长度小于32 Bytes（即C×单个元素字节数或H*W×单个元素字节数小于32，仅对非空输入生效）。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
@@ -291,8 +291,9 @@ aclnnStatus aclnnInstanceNorm(
     - x，gamma，beta，y，mean，variance支持：FLOAT32、FLOAT16。
   - 数据格式支持：ND。
   - x，y的shape要求4维，gamma/beta的维度要求1维，且和x，y的C轴一致。
-  - x，y的H\*W大小需要大于等于32 Bytes，且C轴大于等于32 Bytes。
+  - 非空输入下，x/y的C轴字节数（C×单个元素字节数）与H*W字节数（H*W×单个元素字节数）均需要大于等于32 Bytes；空Tensor不受该下界约束——x/gamma/beta/y/mean/variance任一为空Tensor（shape中含0维）时，接口直接返回成功，不执行计算，输出内容不被写入（保持调用前的值）。
   - 参数dataFormat仅支持"NHWC"和"NCHW"。
+- 本接口仅在<term>Atlas推理系列产品</term>（Ascend 310P）上支持；图模式InstanceNorm算子的产品支持范围（含<term>Ascend 950PR&950DT系列产品</term>）见[InstanceNorm](../../instance_norm/README.md)，两者为不同的调用入口。
 - 边界值场景说明：
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。
