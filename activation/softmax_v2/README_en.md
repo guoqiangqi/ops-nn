@@ -73,7 +73,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- The rank of each input tensor must not exceed 8; a rank greater than 8 is rejected with `EZ0012` during host inference (graph compilation).
 
 ## Invocation Description
 
