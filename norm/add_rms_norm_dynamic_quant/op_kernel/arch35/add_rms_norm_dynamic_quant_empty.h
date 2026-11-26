@@ -8,14 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file add_rms_norm_dynamic_quant_empty.h
- * \brief
- */
 #ifndef ADD_RMS_NORM_DYNAMIC_QUANT_EMPTY_H_
 #define ADD_RMS_NORM_DYNAMIC_QUANT_EMPTY_H_
 
-#include "add_rms_norm_dynamic_quant_regbase_common.h"
+#include "add_rms_norm_dynamic_quant_tiling_data.h"
 #include "kernel_operator.h"
 
 namespace AddRmsNormDynamicQuant {
@@ -24,98 +20,65 @@ template <int32_t BUFFER_NUM = 2>
 class KernelAddRmsNormDynamicQuantEmpty {
 public:
     __aicore__ inline KernelAddRmsNormDynamicQuantEmpty(TPipe* pipe,
-                                                        const AddRmsNormDynamicQuantEmptyTilingData* tilingData)
-        : pipe_(pipe), tiling_(tilingData)
+                                                        const AddRmsNormDynamicQuantEmptyTilingData* tiling)
+        : pipe_(pipe), tiling_(tiling)
     {}
 
-    __aicore__ inline void Init(GM_ADDR scale1, GM_ADDR scale2)
+    __aicore__ inline void Init(GM_ADDR y1, GM_ADDR y2, GM_ADDR y3, GM_ADDR y4, GM_ADDR x, GM_ADDR scale1,
+                                GM_ADDR scale2)
     {
-        blockIdx_ = GetBlockIdx();
-        hasScale1Out_ = tiling_->outQuant1Flag;
-        hasScale2Out_ = tiling_->outQuant2Flag;
-        usedCoreNum_ = tiling_->usedCoreNum;
-        mPerCore_ = tiling_->mPerCore;
-        mLastCore_ = tiling_->mLastCore;
-
-        mPerUB_ = tiling_->mPerUB;
-        mTailUb_ = tiling_->mTailUb;
-        mlastCoreTailUb_ = tiling_->mlastCoreTailUb;
-        ubLoopCount_ = tiling_->coreUbBlockCount;
-        lastUbLoopCount_ = tiling_->lastCoreBlockCount;
-
-        scalesGmOffset = blockIdx_ * mPerCore_;
-        loopCount_ = (blockIdx_ == usedCoreNum_ - 1) ? lastUbLoopCount_ : ubLoopCount_;
-        tailUb_ = (blockIdx_ == usedCoreNum_ - 1) ? mlastCoreTailUb_ : mTailUb_;
-
-        if (hasScale1Out_) {
-            scale1Gm_.SetGlobalBuffer((__gm__ float*)scale1);
-            pipe_->InitBuffer(outQueueScale1_, BUFFER_NUM, (mPerUB_ * sizeof(float)));
+        GM_ADDR addresses[ADD_RMS_DQ_EMPTY_OUTPUTS] = {y1, y2, y3, y4, x, scale1, scale2};
+        for (uint32_t i = 0; i < ADD_RMS_DQ_EMPTY_OUTPUTS; ++i) {
+            if (tiling_->outputs[i].elements != 0) {
+                outputs_[i].SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(addresses[i]));
+            }
         }
-
-        if (hasScale2Out_) {
-            scale2Gm_.SetGlobalBuffer((__gm__ float*)scale2);
-            pipe_->InitBuffer(outQueueScale2_, BUFFER_NUM, (mPerUB_ * sizeof(float)));
-        }
-    }
-
-    __aicore__ inline void CalcScale(uint64_t gmOffset_, uint64_t realM)
-    {
-        if (hasScale1Out_) {
-            LocalTensor<float> scale1Local = outQueueScale1_.AllocTensor<float>();
-            Duplicate(scale1Local, -std::numeric_limits<float>::infinity(), realM);
-            outQueueScale1_.EnQue<float>(scale1Local);
-            CopyOutScale(scale1Gm_, outQueueScale1_, gmOffset_, realM);
-        }
-
-        if (hasScale2Out_) {
-            LocalTensor<float> scale2Local = outQueueScale2_.AllocTensor<float>();
-            Duplicate(scale2Local, -std::numeric_limits<float>::infinity(), realM);
-            outQueueScale2_.EnQue<float>(scale2Local);
-            CopyOutScale(scale2Gm_, outQueueScale2_, gmOffset_, realM);
-        }
+        pipe_->InitBuffer(queue_, BUFFER_NUM, ADD_RMS_DQ_EMPTY_TILE_BYTES);
     }
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_) {
-            return;
+        for (uint32_t i = 0; i < ADD_RMS_DQ_EMPTY_OUTPUTS; ++i) {
+            const auto& output = tiling_->outputs[i];
+            if (output.elements == 0) {
+                continue;
+            }
+            const uint64_t tileElements = ADD_RMS_DQ_EMPTY_TILE_BYTES / output.elementBytes;
+            const uint64_t step = tiling_->usedCoreNum * tileElements;
+            for (uint64_t start = GetBlockIdx() * tileElements; start < output.elements; start += step) {
+                const uint64_t remaining = output.elements - start;
+                const uint32_t count = static_cast<uint32_t>(remaining < tileElements ? remaining : tileElements);
+                auto local = queue_.template AllocTensor<uint32_t>();
+                Duplicate(local, output.fillValue, ADD_RMS_DQ_EMPTY_TILE_BYTES / sizeof(uint32_t));
+                queue_.EnQue(local);
+                auto filled = queue_.template DeQue<uint32_t>();
+                auto bytes = filled.template ReinterpretCast<uint8_t>();
+                if (output.rank == 0) {
+                    DataCopyExtParams copy{1, count * output.elementBytes, 0, 0, 0};
+                    DataCopyPad(outputs_[i][start * output.elementBytes], bytes, copy);
+                } else {
+                    // GM_ADDR already includes the caller's view offset.
+                    for (uint32_t j = 0; j < count; ++j) {
+                        uint64_t index = start + j;
+                        uint64_t offset = 0;
+                        for (uint32_t d = output.rank; d > 0; --d) {
+                            offset += (index % output.dims[d - 1]) * output.strides[d - 1];
+                            index /= output.dims[d - 1];
+                        }
+                        DataCopyExtParams copy{1, output.elementBytes, 0, 0, 0};
+                        DataCopyPad(outputs_[i][offset * output.elementBytes], bytes, copy);
+                    }
+                }
+                queue_.FreeTensor(filled);
+            }
         }
-
-        int64_t outputOffset = 0;
-        for (uint32_t curLoop = 0; curLoop < loopCount_; curLoop++) {
-            outputOffset = curLoop * mPerUB_ + scalesGmOffset;
-            CalcScale(outputOffset, mPerUB_);
-        }
-        outputOffset = loopCount_ * mPerUB_ + scalesGmOffset;
-        CalcScale(outputOffset, tailUb_);
     }
 
 private:
-    TPipe* pipe_ = nullptr;
-
-    GlobalTensor<float> scale1Gm_;
-    GlobalTensor<float> scale2Gm_;
-
-    TQue<QuePosition::VECOUT, 1> outQueueScale1_;
-    TQue<QuePosition::VECOUT, 1> outQueueScale2_;
-
-    uint64_t numM_{0};
-    bool hasScale1Out_{0};
-    bool hasScale2Out_{0};
-    uint64_t blockIdx_{0};
-    uint64_t scalesGmOffset{0};
-    uint64_t usedCoreNum_{0};
-    uint64_t mPerUB_{0};
-    uint64_t mPerCore_{0};
-    uint64_t mLastCore_{0};
-    uint64_t loopCount_{0};
-    uint64_t ubLoopCount_{0};
-    uint64_t lastUbLoopCount_{0};
-    uint64_t tailUb_{0};
-    uint64_t mTailUb_{0};
-    uint64_t mlastCoreTailUb_{0};
-
+    TPipe* pipe_;
     const AddRmsNormDynamicQuantEmptyTilingData* tiling_;
+    GlobalTensor<uint8_t> outputs_[ADD_RMS_DQ_EMPTY_OUTPUTS];
+    TQue<QuePosition::VECOUT, BUFFER_NUM> queue_;
 };
 } // namespace AddRmsNormDynamicQuant
-#endif // _ADD_RMS_NORM_DYNAMIC_QUANT_EMPTY_H_
+#endif

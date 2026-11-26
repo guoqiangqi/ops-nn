@@ -766,3 +766,20 @@ TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend950_rank_zero_active_int32_o
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_INNER_TILING_ERROR);
 }
+
+TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend950_empty_reduction_with_strided_scales)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto x = TensorDesc({3, 0}, ACL_BF16, ACL_FORMAT_ND);
+    auto gamma = TensorDesc({0}, ACL_BF16, ACL_FORMAT_ND);
+    auto mask = BoolArrayDesc(vector<bool>{true, true});
+    auto scale = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND, {2}, 1, {7});
+    for (auto type : {ACL_INT8, ACL_INT32}) {
+        SCOPED_TRACE(type);
+        auto y = TensorDesc({3, 0}, type, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnAddRmsNormDynamicQuantV2, INPUT(x, x, gamma, gamma, gamma, gamma, 1e-5, mask),
+                            OUTPUT(y, y, x, scale, scale));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    }
+}

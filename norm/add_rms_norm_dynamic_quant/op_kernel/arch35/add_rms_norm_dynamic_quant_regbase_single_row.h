@@ -277,7 +277,25 @@ private:
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
-        Divs(srcTensor, srcTensor, scaleTemp, this->numLastDim);
+        if constexpr (IsSameType<T_X, bfloat16_t>::value) {
+            auto data = (__ubuf__ float*)srcTensor.GetPhyAddr();
+            uint32_t count = this->numLastDim;
+            uint16_t repeats = CeilDivision(count, V_LENGTH);
+            __VEC_SCOPE__
+            {
+                RegTensor<float> val, scale;
+                MaskReg all = CreateMask<float, MaskPattern::ALL>();
+                AscendC::Reg::Duplicate(scale, scaleTemp, all);
+                for (uint16_t i = 0; i < repeats; ++i) {
+                    MaskReg mask = UpdateMask<float>(count);
+                    LoadAlign(val, data + i * V_LENGTH);
+                    DivideByQuantScale<T_X>(val, scale, mask);
+                    StoreAlign(data + i * V_LENGTH, val, mask);
+                }
+            }
+        } else {
+            Divs(srcTensor, srcTensor, scaleTemp, this->numLastDim);
+        }
         PipeBarrier<PIPE_V>();
     }
 
@@ -390,6 +408,17 @@ private:
 
         float squareSumTemp = ReduceSumHalfInterval(yLocalFp32V1, this->numLastDim);
         float rstdLocalTemp = 1 / sqrt(squareSumTemp * this->aveNum + this->eps);
+        if constexpr (IsSameType<T_X, bfloat16_t>::value) {
+            if (unlikely(rstdLocalTemp == 0.0f)) {
+                Muls(yLocalFp32V1, xLocalFp32, RMS_DOWNSCALE, this->numLastDim);
+                PipeBarrier<PIPE_V>();
+                Mul(yLocalFp32V1, yLocalFp32V1, yLocalFp32V1, this->numLastDim);
+                PipeBarrier<PIPE_V>();
+                float scaledSum = ReduceSumHalfInterval(yLocalFp32V1, this->numLastDim);
+                rstdLocalTemp = RMS_DOWNSCALE /
+                                sqrt(scaledSum * this->aveNum + (this->eps * RMS_DOWNSCALE) * RMS_DOWNSCALE);
+            }
+        }
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);

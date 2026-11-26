@@ -354,3 +354,17 @@ TEST_F(l2_add_rms_norm_dynamic_quant_test, ascend910b_s2_only_rejected)
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_add_rms_norm_dynamic_quant_test, ascend950_empty_outer_axis_requires_no_workspace)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto x = TensorDesc({0, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gamma = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto y = TensorDesc({0, 8}, ACL_INT8, ACL_FORMAT_ND);
+    auto scale = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnAddRmsNormDynamicQuant, INPUT(x, x, gamma, gamma, gamma, 1e-5),
+                        OUTPUT(y, y, x, scale, scale));
+    uint64_t workspaceSize = 7;
+    ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    EXPECT_EQ(workspaceSize, 0U);
+}

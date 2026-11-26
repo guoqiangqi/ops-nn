@@ -249,6 +249,20 @@ static void ExecuteTestCase(gert::StorageShape input_shape, gert::StorageShape g
     }
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, expected_tiling_key);
+    if (input_shape.GetStorageShape().GetShapeSize() == 0) {
+        ASSERT_GT(tiling_context->GetBlockDim(), 0U);
+        const auto* raw = tiling_context->GetRawTilingData();
+        ASSERT_NE(raw, nullptr);
+        ASSERT_EQ(raw->GetDataSize(), sizeof(AddRmsNormDynamicQuantEmptyTilingData));
+        const auto* data = static_cast<const AddRmsNormDynamicQuantEmptyTilingData*>(raw->GetData());
+        const auto rows = reduce_shape.GetStorageShape().GetShapeSize();
+        EXPECT_EQ(data->outputs[5].elements, static_cast<uint64_t>(rows));
+        EXPECT_EQ(data->outputs[6].elements, static_cast<uint64_t>(rows));
+        if (rows != 0) {
+            EXPECT_EQ(data->outputs[5].fillValue, 0x7fc00000U);
+            EXPECT_EQ(data->outputs[6].fillValue, 0x7fc00000U);
+        }
+    }
 }
 
 // ========== Input FLOAT16, output INT8 ==========
@@ -327,7 +341,7 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_reg
     gert::StorageShape reduce_shape = {{100, 0}, {100, 0}};
 
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_INT8, {true, true}, 2,
-                    1);
+                    4);
 }
 
 TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_empty_tiling_n_zero_dim)
@@ -395,7 +409,7 @@ TEST_F(AddRmsNormDynamicQuantTilingArch35, add_rms_norm_dynamic_quant_tiling_reg
     gert::StorageShape reduce_shape = {{100, 0}, {100, 0}};
 
     ExecuteTestCase(input_shape, gamma_shape, out_shape, reduce_shape, 5, ge::DT_FLOAT16, ge::DT_HIFLOAT8, {true, true},
-                    34, 1);
+                    34, 4);
 }
 
 // ========== Input FLOAT16, output FLOAT8_E5M2 ==========

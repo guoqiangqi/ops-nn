@@ -516,10 +516,9 @@ ge::graphStatus Tiling4AddRmsNormDynamicQuant(gert::TilingContext* context)
         Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Get gamma input shape nullptr, tiling failed");
         return ge::GRAPH_FAILED;
     }
-    auto colStorageShape = colShape->GetStorageShape();
-    uint32_t col_val = colStorageShape.GetDim(0);
-    bool isEmptyTensor = (col_val == 0);
-    if (isEmptyTensor) {
+    auto x1Shape = context->GetInputShape(X1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1Shape);
+    if (x1Shape->GetStorageShape().GetShapeSize() == 0) {
         AddRmsNormDynamicQuantEmptyTiling emptyTiling(context);
         return emptyTiling.DoTiling();
     }

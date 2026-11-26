@@ -419,6 +419,15 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
               ACLNN_ERR_INNER_TILING_ERROR);
 
     bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
+    if (isRegbase && x1->IsEmpty()) {
+        auto ret = l0op::AddRmsNormDynamicQuantEmpty(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional,
+                                                     betaOptional, epsilon, outputMask, y1Out, y2Out, xOut, scale1Out,
+                                                     scale2Out, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
     if (isRegbase && gamma->IsEmpty()) {
         // A5 norm axis empty: go through kernel empty template, do not return early
     } else {
@@ -435,8 +444,8 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     }
 
     // 固定写法，将输入转换成连续的tensor，可选输入不做判空校验
-    auto x1Cont = l0op::Contiguous(x1, uniqueExecutor.get());
-    auto x2Cont = l0op::Contiguous(x2, uniqueExecutor.get());
+    auto x1Cont = l0op::PrepareAddRmsNormDynamicQuantX(x1, uniqueExecutor.get());
+    auto x2Cont = l0op::PrepareAddRmsNormDynamicQuantX(x2, uniqueExecutor.get());
     auto gammaCont = l0op::Contiguous(gamma, uniqueExecutor.get());
 
     CHECK_RET(x1Cont != nullptr, ACLNN_ERR_INNER_NULLPTR);

@@ -393,7 +393,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2Regbase(gert::InferSha
         return knownRet;
     }
     OP_LOGI(context, "End to do InferShape4AddRmsNormDynamicQuantV2");
-    return GRAPH_SUCCESS;
+    return AddRmsNormDynamicQuantCheck::NormalizeEmptyOutputShapes(context, true);
 }
 
 static graphStatus InferDataType4AddRmsNormDynamicQuantV2Regbase(gert::InferDataTypeContext* context)

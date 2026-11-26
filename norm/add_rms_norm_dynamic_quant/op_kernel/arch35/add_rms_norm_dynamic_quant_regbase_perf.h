@@ -176,6 +176,8 @@ public:
             NormCommon::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, realM, epsilon_, avgFactor_,
                                                              V_LENGTH);
 
+            RecoverOverflowRows(x1Gm_[gmOffset], x2Gm_[gmOffset], rstdLocal, realM, baseN_, epsilon_);
+
             LocalTensor<yCopyDtype> y1Local;
             LocalTensor<yCopyDtype> y2Local;
             if (outQuant1Flag_) {
@@ -570,7 +572,7 @@ private:
                 for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
                     maskReg = UpdateMask<float>(sregElewiseNum);
                     LoadAlign<float>(yRegFp32, yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH);
-                    Div(yRegFp32, yRegFp32, scaleReg, maskReg);
+                    DivideByQuantScale<T_X>(yRegFp32, scaleReg, maskReg);
                     if constexpr (IsSameType<T_Y, int8_t>::value) {
                         Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
                         Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
