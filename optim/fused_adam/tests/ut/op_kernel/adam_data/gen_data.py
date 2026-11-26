@@ -16,14 +16,35 @@ import copy
 import numpy as np
 import re
 
+SHAPE_LIST_PATTERN = re.compile(r"\s*(?:\{\s*\d+(?:\s*,\s*\d+)*\}\s*)+\Z")
+GENERATED_FILE_PATTERN = re.compile(
+    r"^(?:float16|float32|bfloat16)_(?:"
+    r"input_t_(?:params|grads|exp_avgs|exp_avg_sqs|max_exp_avg_sqs|state_steps)_\d+|"
+    r"golden_t_(?:params|grads|exp_avgs|exp_avg_sqs|max_exp_avg_sqs)_ref_\d+|"
+    r"output_t_(?:params|grads|exp_avgs|exp_avg_sqs|max_exp_avg_sqs|state_steps)(?:_ref)?_\d+"
+    r")\.bin$"
+)
+
 
 def parse_str_to_shape_list(shape_str):
-    shape_list = []
-    shape_str_arr = re.findall(r"\{([0-9 ,]+)\}", shape_str)
-    for shape_str in shape_str_arr:
-        single_shape = [int(x) for x in shape_str.split(",")]
-        shape_list.append(single_shape)
+    if not SHAPE_LIST_PATTERN.fullmatch(shape_str):
+        raise ValueError(
+            "shape must contain one or more brace-delimited integer dimensions"
+        )
+
+    shape_str_arr = re.findall(r"\{([^{}]+)\}", shape_str)
+    shape_list = [
+        [int(dim.strip()) for dim in shape.split(",")] for shape in shape_str_arr
+    ]
+    if any(dim <= 0 for shape in shape_list for dim in shape):
+        raise ValueError("shape dimensions must be positive")
     return shape_list
+
+
+def remove_generated_files():
+    for filename in os.listdir("."):
+        if GENERATED_FILE_PATTERN.fullmatch(filename) and os.path.isfile(filename):
+            os.remove(filename)
 
 
 def compute_bias_correction(step, beta1, beta2):
@@ -56,6 +77,9 @@ def save_arr(arr, d_type, filename):
 
 def gen_data_and_golden(shape_str, d_type="float32"):
     shape_list = parse_str_to_shape_list(shape_str)
+    if d_type not in ("float16", "float32", "bfloat16"):
+        raise ValueError(f"unsupported dtype: {d_type}")
+    remove_generated_files()
 
     lr = 0.001
     beta1 = 0.9
@@ -141,7 +165,10 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        print("Param num must be 3.")
-        exit(1)
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2])
+        print("Expected 2 arguments: shape and dtype.", file=sys.stderr)
+        sys.exit(2)
+    try:
+        gen_data_and_golden(sys.argv[1], sys.argv[2])
+    except ValueError as error:
+        print(f"Invalid input: {error}", file=sys.stderr)
+        sys.exit(2)
