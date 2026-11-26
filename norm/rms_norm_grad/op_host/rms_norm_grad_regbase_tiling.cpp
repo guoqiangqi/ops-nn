@@ -177,6 +177,19 @@ ge::graphStatus RmsNormGradRegbaseTiling::CheckInputsShape()
 
     CalcRowsAndCols(storageShape0, storageShape3);
 
+    // 问题单 #2573：rstd 元素数必须等于 x 的行数 M（公开契约 rstd_shape=x_shape[0:n]，
+    // GEIR 允许末尾补 1 后元素数不变）。缺失该检查时 8 维 rstd 等元素数不符的非法形状
+    // 会通过 tiling 并上板执行。
+    int64_t rstdShapeSize = 1;
+    for (size_t i = 0; i < storageShape2.GetDimNum(); i++) {
+        rstdShapeSize *= storageShape2.GetDim(i);
+    }
+    OP_CHECK_IF(
+        rstdShapeSize != rows_,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "rstd", ToString(storageShape2).c_str(),
+                                               "The element count of input rstd must equal the row count of input x"),
+        return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 
