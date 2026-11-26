@@ -34,6 +34,11 @@ for op in "${ops[@]}"; do
         continue
     fi
     bash build.sh --run_example ${op} eager cust --vendor_name=ci_test  --experimental
+    status=$?
+    if [ $status -ne 0 ]; then
+        echo "${op} example fail"
+        exit 1
+    fi
 done
 
 echo "================================================"
