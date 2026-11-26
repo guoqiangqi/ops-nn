@@ -9,6 +9,7 @@
  */
 
 #include <algorithm>
+#include <cstring>
 #include <gtest/gtest.h>
 #include <iostream>
 #include <map>
@@ -44,6 +45,18 @@ constexpr char kCompileInfo[] = R"({
 })";
 
 constexpr int64_t kUtCoreNum = 24;
+
+// CANN 安装的 libnnopbase 错误码目录早于本算子 tiling 阶段上报的错误码（EZ0021），
+// 且本算子 UT 未按需拉入 opbase log.cpp 的完整注册表，导致该码在 UT 进程内无模板、
+// ReportPredefinedErrMsg 返回 -1。此处补注册本文件断言用到的模板，
+// 使 UT 观察到与产品构建一致的错误码（模板内容取自 opbase log.cpp 的目录）。
+constexpr char kOpErrorCodeJson[] = R"json({"error_info_list":[
+    {"errClass":"Operator Errors","errTitle":"Invalid_Argument_Tensor_Dtype",
+     "ErrCode":"EZ0021",
+     "ErrMessage":"Parameters %s of %s have incorrect dtypes %s. Reason: %s.",
+     "Arglist":"param_names, op_name, incorrect_dtypes, reason",
+     "suggestion":{"Possible Cause":"N/A","Solution":"Check whether the dtypes of input/output tensors meet the condition."}}
+]})json";
 
 struct AscendRequantCompileInfoForTest {};
 
@@ -103,7 +116,11 @@ void CheckFlatTilingInvariants(const FlatRouteTiling& flat)
 
 class AscendRequantTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "AscendRequantTilingTest SetUp" << std::endl; }
+    static void SetUpTestCase()
+    {
+        std::cout << "AscendRequantTilingTest SetUp" << std::endl;
+        (void)error_message::RegisterFormatErrorMessage(kOpErrorCodeJson, strlen(kOpErrorCodeJson));
+    }
     static void TearDownTestCase() { std::cout << "AscendRequantTilingTest TearDown" << std::endl; }
 };
 
