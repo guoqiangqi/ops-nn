@@ -965,11 +965,11 @@ TEST_F(l2BatchNormBackwardTest, l2_batch_norm_backward_dtype_mismatch_failed)
     auto gradOutDesc = TensorDesc({3, 5, 3, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(1, 10);
     auto selfDesc = TensorDesc({3, 5, 3, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW).ValueRange(1, 10);
 
-    auto weightDesc = TensorDesc({5}, ACL_BFLOAT16, ACL_FORMAT_ND).ValueRange(1, 10);
-    auto rMeanDesc = TensorDesc({5}, ACL_BFLOAT16, ACL_FORMAT_ND).ValueRange(1, 10);
-    auto rVarDesc = TensorDesc({5}, ACL_BFLOAT16, ACL_FORMAT_ND).ValueRange(1, 10);
-    auto sMeanDesc = TensorDesc({5}, ACL_BFLOAT16, ACL_FORMAT_ND).ValueRange(1, 10);
-    auto sVarDesc = TensorDesc({5}, ACL_BFLOAT16, ACL_FORMAT_ND).ValueRange(1, 10);
+    auto weightDesc = TensorDesc({5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(1, 10);
+    auto rMeanDesc = TensorDesc({5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(1, 10);
+    auto rVarDesc = TensorDesc({5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(1, 10);
+    auto sMeanDesc = TensorDesc({5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(1, 10);
+    auto sVarDesc = TensorDesc({5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(1, 10);
     auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
 
     auto gradInDesc = TensorDesc({3, 5, 3, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW);
