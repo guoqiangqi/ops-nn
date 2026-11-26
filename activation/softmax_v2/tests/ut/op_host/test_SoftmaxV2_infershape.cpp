@@ -50,3 +50,29 @@ TEST_F(SoftmaxV2Test, softmax_v2_test_1)
     gert::Shape expected_output_shape = {9, 35};
     ASSERT_EQ(Ops::Base::ToString(*output_desc), Ops::Base::ToString(expected_output_shape));
 }
+
+// rank > 8 应在 infershape 阶段被拒绝
+TEST_F(SoftmaxV2Test, softmax_v2_test_rank_gt_8_rejected)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SoftmaxV2")->infer_shape;
+
+    gert::StorageShape xShape;
+    for (int64_t i = 0; i < 9; ++i) {
+        xShape.MutableOriginShape().AppendDim(1);
+        xShape.MutableStorageShape().AppendDim(1);
+    }
+    gert::StorageShape yShape = {{}, {}};
+    std::vector<int64_t> axes = {1};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"axes", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(axes)},
+                                  {"half_to_float", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

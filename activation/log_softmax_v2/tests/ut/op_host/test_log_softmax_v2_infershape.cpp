@@ -53,3 +53,22 @@ TEST_F(log_softmax_v2, infer_axis_type_test_01)
     gert::Shape expectedOutputShape = {6, 7, 8, 9};
     ASSERT_EQ(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
 }
+
+// rank > 8 应在 infershape 阶段被拒绝
+TEST_F(log_softmax_v2, infer_shape_rank_gt_8_rejected)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LogSoftmaxV2")->infer_shape;
+    gert::Shape xShape = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    gert::Shape outputShape = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1}, {1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

@@ -15,15 +15,19 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "register/op_impl_registry.h"
+#include <string>
 
 using namespace ge;
 namespace ops {
 static constexpr size_t GROUPNORM_IDX_IN_X = 0;
+static constexpr size_t GROUPNORM_IDX_IN_GAMMA = 1;
+static constexpr size_t GROUPNORM_IDX_IN_BETA = 2;
 static constexpr size_t GROUPNORM_IDX_OUT_Y = 0;
 static constexpr size_t GROUPNORM_IDX_OUT_MEAN = 1;
 static constexpr size_t GROUPNORM_IDX_OUT_VAR = 2;
 static constexpr size_t NUMGROUPS_IDX = 0;
 static constexpr size_t N_IDX = 0;
+static constexpr size_t MAX_DIM_NUM = 8;
 static constexpr int64_t UNKNOWN_RANK_DIM_VALUE_ = -2LL;
 static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 
@@ -39,6 +43,30 @@ static ge::graphStatus GroupNormV2InferShape(gert::InferShapeContext* context)
     // get input shapes
     const gert::Shape* x_shape = context->GetInputShape(GROUPNORM_IDX_IN_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+    // Public contract: rank must be <= 8.
+    OP_CHECK_IF(
+        x_shape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "group_norm_v2"),
+            "x", (std::to_string(x_shape->GetDimNum()) + "D").c_str(),
+            "the dim num of x must be less than or equal to 8"),
+        return ge::GRAPH_FAILED);
+    const gert::Shape* gamma_shape = context->GetInputShape(GROUPNORM_IDX_IN_GAMMA);
+    OP_CHECK_IF(
+        gamma_shape != nullptr && gamma_shape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "group_norm_v2"),
+            "gamma", (std::to_string(gamma_shape->GetDimNum()) + "D").c_str(),
+            "the dim num of gamma must be less than or equal to 8"),
+        return ge::GRAPH_FAILED);
+    const gert::Shape* beta_shape = context->GetInputShape(GROUPNORM_IDX_IN_BETA);
+    OP_CHECK_IF(
+        beta_shape != nullptr && beta_shape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "group_norm_v2"),
+            "beta", (std::to_string(beta_shape->GetDimNum()) + "D").c_str(),
+            "the dim num of beta must be less than or equal to 8"),
+        return ge::GRAPH_FAILED);
 
     // get output shapes
     gert::Shape* y_shape = context->GetOutputShape(GROUPNORM_IDX_OUT_Y);
