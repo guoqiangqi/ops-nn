@@ -21,8 +21,6 @@
 namespace optiling {
 namespace conv_ops_tiling {
 
-uint32_t Gcd(uint32_t i, uint32_t j) { return j > 0 ? Gcd(j, i % j) : i; }
-
 uint64_t ConvCeilDiv(uint64_t a, uint64_t b)
 {
     if (b == 0) {
@@ -31,7 +29,7 @@ uint64_t ConvCeilDiv(uint64_t a, uint64_t b)
     return (a + b - 1) / b;
 }
 
-uint32_t ConvAlignB(uint32_t a, uint32_t b)
+uint64_t ConvAlignB(uint64_t a, uint64_t b)
 {
     if (b == 0) {
         return 0;
@@ -194,13 +192,15 @@ bool ConvBaseDeci::CheckInstrLimitsHWmode()
             stringstream ss;
             ss << "If the format of input x is NDHWC, ";
             ss << "the constraint of instruction %s must be met: ";
-            ss << "shape[%zu] * shape [%zu] ≤ %ld";
+            ss << "shape[%zu] * shape [%zu] ≤ %lu";
             vector<int64_t> outputShape = {static_cast<int64_t>(shapeInfo_.batch),
                                            static_cast<int64_t>(shapeInfo_.dout), static_cast<int64_t>(shapeInfo_.ho),
                                            static_cast<int64_t>(shapeInfo_.wo), static_cast<int64_t>(shapeInfo_.co)};
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                nodeInfo_.nodeType.c_str(), "y", VectorToString(outputShape, IntToString<int64_t>).c_str(),
-                FormatString(ss.str().c_str(), "Fixpipe", NDHWC_W_IDX, NDHWC_C_IDX).c_str());
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeInfo_.nodeType.c_str(), "y",
+                                                  VectorToString(outputShape, IntToString<int64_t>).c_str(),
+                                                  FormatString(ss.str().c_str(), "Fixpipe", NDHWC_W_IDX, NDHWC_C_IDX,
+                                                               static_cast<unsigned long>(MAX_32_BIT_NUM))
+                                                      .c_str());
             return false;
         }
     }
@@ -634,9 +634,9 @@ void ConvCalcCommFactor(const uint64_t num, const uint32_t numMax, std::vector<u
             if (i <= numMax) {
                 reslist.emplace_back(i);
             }
-            uint32_t right = num / i;
+            uint64_t right = num / i;
             if (right != i && right <= numMax) {
-                reslist.emplace_back(right);
+                reslist.emplace_back(static_cast<uint32_t>(right));
             }
         }
     }

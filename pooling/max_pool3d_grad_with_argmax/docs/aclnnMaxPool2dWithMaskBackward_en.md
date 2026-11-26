@@ -25,7 +25,7 @@
 
 ## Function
 
-Backward propagation of forward max pooling [aclnnMaxPool2dWithMask](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithMask.md).
+Backward propagation of forward max pooling [aclnnMaxPool2dWithMask](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithMask_en.md).
 
 ## Function Prototype
 
@@ -214,8 +214,8 @@ aclnnStatus aclnnMaxPool2dWithMaskBackward(
       <td>self or indices is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>The data type of gradOutput, self, indices, or gradInput is not supported.</td>
     </tr>
     <tr>

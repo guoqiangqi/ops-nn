@@ -13,6 +13,7 @@
  * \brief UT for conv2d_v2_base_tiling_check_input.cpp
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include <gtest/gtest.h>
 #include <iostream>
 #include <map>
@@ -142,7 +143,7 @@ TEST_F(TestConv2dCheckInput, fmap_h_over_max_fail)
 
 TEST_F(TestConv2dCheckInput, fmap_w_over_max_fail)
 {
-    RunInputCheckTest("fmap_w_over", {1, 16, 16, 1000001}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
+    RunInputCheckTest("fmap_w_over", {1, 16, 16, 10000001}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
 }
 
 // ============================================================================
@@ -236,7 +237,7 @@ TEST_F(TestConv2dCheckInput, weight_cin_zero_fail)
 // ============================================================================
 TEST_F(TestConv2dCheckInput, output_w_over_max_fail)
 {
-    RunInputCheckTest("output_w_over", {1, 16, 16, 1000001}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
+    RunInputCheckTest("output_w_over", {1, 16, 16, 10000001}, {16, 16, 1, 1}, ge::DT_FLOAT16, true, true);
 }
 
 // ============================================================================
@@ -374,7 +375,7 @@ protected:
     void SetUp() override
     {
         compile_info_.aicoreNum = AIC_NUM;
-        compile_info_.npuArch = NpuArch::DAV_3510;
+        compile_info_.npuArch = Ops::Base::DAV_3510;
         tilingData_ = gert::TilingData::CreateCap(MEM_SIZE_4K);
         wsHolder_ = gert::ContinuousVector::Create<size_t>(MEM_SIZE_4K);
         ws_ = reinterpret_cast<gert::ContinuousVector*>(wsHolder_.get());
@@ -745,7 +746,7 @@ TEST_F(TestConv2dCheckInputDirect, output_h_w_bound_checks)
     sut.oriShapeAttrInfo_.oriOutputW = 16;
     EXPECT_EQ(sut.CheckOutputShape(), ge::GRAPH_FAILED);
     sut.oriShapeAttrInfo_.oriOutputH = 16;
-    sut.oriShapeAttrInfo_.oriOutputW = 1000001;
+    sut.oriShapeAttrInfo_.oriOutputW = 10000001;
     EXPECT_EQ(sut.CheckOutputShape(), ge::GRAPH_FAILED);
 }
 

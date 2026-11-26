@@ -23,7 +23,9 @@ bool Conv2dBaseTiling::GetTilingFromRepo()
     OP_LOGD(paramInfo_.nodeType.c_str(), "Entering GetTilingFromRepo.");
     string nodeType = context_->GetNodeType();
     auto compileInfoPtr = static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+    OP_CHECK_IF(compileInfoPtr == nullptr,
+                OP_LOGE(paramInfo_.nodeType.c_str(), "AscendC: GetCompileInfo return nullptr, skip repo tiling."),
+                return false);
     auto convOpInfoTmp = *compileInfoPtr;
     string tmpSocVer = convOpInfoTmp.socVersion;
     return QueryTilingBank(tmpSocVer, opInfo_->aicoreNum);
@@ -245,7 +247,13 @@ void Conv2dBaseTiling::SetUbTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling
                                                        convOpsConstParams_.k0,
                                                        convOpsConstParams_.n0,
                                                        dtypeMap.at(descInfo_.weightDtype)};
-        conv2dApiTiling_.GetWeightUBTiling(params);
+        if (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) {
+            params.orgCo = static_cast<uint64_t>(convRepoTiling->orgCo);
+            params.orgCi = static_cast<uint64_t>(convRepoTiling->orgCi);
+            conv2dApiTiling_.GetWeight5HDTiling(params);
+        } else {
+            conv2dApiTiling_.GetWeightUBTiling(params);
+        }
         tilingData_.set_bUbNStep(params.bUbNStep);
         tilingData_.set_bUbKStep(params.bUbKStep);
     } else {
