@@ -13,8 +13,6 @@ English | [简体中文](./README.md)
 | <term>Atlas inference products</term> | × |
 | <term>Atlas training products</term> | × |
 
-> Note: InplaceApplyMomentum currently has the AICore information library configured only for the <term>Ascend 950PR&950DT products</term>. Other products are not adapted yet.
-
 ## Function
 
 - Operator function: updates the variable "var" according to the momentum scheme. If use_nesterov=True is set, Nesterov momentum is used.
@@ -73,7 +71,7 @@ English | [简体中文](./README.md)
     <td>lr</td>
     <td>Input</td>
     <td>Learning rate, a scalar (0-dimensional or with 1 element).</td>
-    <td>FLOAT</td>
+    <td>FLOAT16, FLOAT, BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -87,22 +85,8 @@ English | [简体中文](./README.md)
     <td>momentum</td>
     <td>Input</td>
     <td>Momentum coefficient, a scalar (0-dimensional or with 1 element).</td>
-    <td>FLOAT</td>
+    <td>FLOAT16, FLOAT, BFLOAT16</td>
     <td>ND</td>
-  </tr>
-  <tr>
-    <td>use_nesterov</td>
-    <td>Attribute</td>
-    <td><ul><li>Specifies whether to use Nesterov momentum.</li><li>The default value is False.</li></ul></td>
-    <td>Bool</td>
-    <td>-</td>
-  </tr>
-  <tr>
-    <td>use_locking</td>
-    <td>Attribute</td>
-    <td><ul><li>Specifies whether to use a lock mechanism to protect the update operation.</li><li>The default value is False.</li></ul></td>
-    <td>Bool</td>
-    <td>-</td>
   </tr>
   <tr>
     <td>var</td>
@@ -118,13 +102,28 @@ English | [简体中文](./README.md)
     <td>FLOAT16, FLOAT, BFLOAT16</td>
     <td>ND</td>
   </tr>
+  <tr>
+    <td>use_nesterov</td>
+    <td>Attribute</td>
+    <td><ul><li>Specifies whether to use Nesterov momentum.</li><li>The default value is False.</li></ul></td>
+    <td>Bool</td>
+    <td>-</td>
+  </tr>
+  <tr>
+    <td>use_locking</td>
+    <td>Attribute</td>
+    <td><ul><li>Reserved attribute. The current implementation does not read it, and its value does not affect the computation result.</li><li>The default value is False.</li></ul></td>
+    <td>Bool</td>
+    <td>-</td>
+  </tr>
 </tbody></table>
 
 ## Constraints
 
 - var, accum, and grad must have the same data type and shape.
 - lr and momentum are scalar tensors (0-dimensional or with 1 element), and their data type is consistent with var.
-- Intermediate computation of FP16/BF16 inputs is uniformly promoted to FP32 for execution and restored to the original data type before output.
+- The dimensions of var, accum, and grad must not exceed 8.
+- The total number of elements of var, accum, and grad does not exceed 4294967295 (2^32-1).
 
 ## Invocation Description
 

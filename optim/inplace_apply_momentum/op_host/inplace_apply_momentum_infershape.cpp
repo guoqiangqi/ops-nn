@@ -15,6 +15,10 @@
  * \brief InplaceApplyMomentum 形状推导：2 个输出 var + accum
  *
  * Output shapes identical to corresponding inputs (in-place update).
+ * Host 门校验（与 tiling 门各自独立拦截）：
+ *   - 5 个必选输入存在性（未连接时 GetInputShape 返回空指针）；
+ *   - var/accum/grad 的已知维度一致，并合并已知维度信息；
+ *   - lr/momentum 为标量或编译期未知 shape。
  * InferDataType 移至 op_graph/inplace_apply_momentum_graph_infer.cpp。
  */
 
@@ -27,22 +31,84 @@ namespace ops {
 
 static constexpr size_t VAR_INDEX = 0;
 static constexpr size_t ACCUM_INDEX = 1;
+static constexpr size_t LR_INDEX = 2;
+static constexpr size_t GRAD_INDEX = 3;
+static constexpr size_t MOMENTUM_INDEX = 4;
+static constexpr size_t TOTAL_INPUTS = 5;
+static constexpr int64_t SCALAR_ELEM_COUNT = 1;
+
+static bool IsUnknownRank(const gert::Shape& shape)
+{
+    return shape.GetDimNum() == 1 && shape.GetDim(0) == ge::UNKNOWN_DIM_NUM;
+}
+
+static bool MergeKnownShape(const gert::Shape& lhs, const gert::Shape& rhs, gert::Shape& merged)
+{
+    if (IsUnknownRank(lhs)) {
+        merged = rhs;
+        return true;
+    }
+    if (IsUnknownRank(rhs)) {
+        return true;
+    }
+    if (lhs.GetDimNum() != rhs.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < lhs.GetDimNum(); ++i) {
+        const int64_t lhsDim = lhs.GetDim(i);
+        const int64_t rhsDim = rhs.GetDim(i);
+        if (lhsDim != ge::UNKNOWN_DIM && rhsDim != ge::UNKNOWN_DIM && lhsDim != rhsDim) {
+            return false;
+        }
+        merged.SetDim(i, lhsDim == ge::UNKNOWN_DIM ? rhsDim : lhsDim);
+    }
+    return true;
+}
+
+static bool IsScalarOrUnknown(const gert::Shape& shape)
+{
+    if (IsUnknownRank(shape)) {
+        return true;
+    }
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) == ge::UNKNOWN_DIM) {
+            return true;
+        }
+    }
+    return shape.GetShapeSize() == SCALAR_ELEM_COUNT;
+}
 
 static ge::graphStatus InferShape4InplaceApplyMomentum(gert::InferShapeContext* context)
 {
-    const gert::Shape* varShape = context->GetInputShape(VAR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    // 5 个必选输入存在性：缺失（未连接）时 GetInputShape 返回空指针，须拒绝而非透传
+    const gert::Shape* inputShapes[TOTAL_INPUTS] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+    const char* inputNames[TOTAL_INPUTS] = {"var", "accum", "lr", "grad", "momentum"};
+    for (size_t i = 0; i < TOTAL_INPUTS; ++i) {
+        inputShapes[i] = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputShapes[i]);
+    }
+
+    gert::Shape mergedShape = *inputShapes[VAR_INDEX];
+    OP_CHECK_IF(!MergeKnownShape(mergedShape, *inputShapes[ACCUM_INDEX], mergedShape) ||
+                    !MergeKnownShape(mergedShape, *inputShapes[GRAD_INDEX], mergedShape),
+                OP_LOGE(context, "var/accum/grad shape mismatch"), return ge::GRAPH_FAILED);
+
+    // 未知 shape 留待执行期按实际绑定校验；已知 shape 必须恰好一个元素。
+    const size_t scalarIndices[2] = {LR_INDEX, MOMENTUM_INDEX};
+    for (size_t i = 0; i < sizeof(scalarIndices) / sizeof(scalarIndices[0]); ++i) {
+        OP_CHECK_IF(!IsScalarOrUnknown(*inputShapes[scalarIndices[i]]),
+                    OP_LOGE(context, "%s must be a scalar (element count %ld), got %ld", inputNames[scalarIndices[i]],
+                            static_cast<int64_t>(SCALAR_ELEM_COUNT), inputShapes[scalarIndices[i]]->GetShapeSize()),
+                    return ge::GRAPH_FAILED);
+    }
 
     gert::Shape* varOutShape = context->GetOutputShape(VAR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
-    *varOutShape = *varShape;
-
-    const gert::Shape* accumShape = context->GetInputShape(ACCUM_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, accumShape);
+    *varOutShape = mergedShape;
 
     gert::Shape* accumOutShape = context->GetOutputShape(ACCUM_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, accumOutShape);
-    *accumOutShape = *accumShape;
+    *accumOutShape = mergedShape;
 
     return ge::GRAPH_SUCCESS;
 }
