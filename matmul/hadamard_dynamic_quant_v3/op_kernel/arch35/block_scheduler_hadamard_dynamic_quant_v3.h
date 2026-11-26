@@ -96,6 +96,42 @@ public:
 
     __aicore__ inline AscendC::Shape<int64_t, int64_t, int64_t, int64_t> GetTileL0Shape() { return {baseM_, baseN_, baseK_, 1}; }
 
+    // 连续 m 分块调度：每核领取一段连续的 m 区间，块内按组优先枚举
+    // （先跑完一个 Hadamard 组再切下一组），负载均衡且 B 每核仅重载 nGroups 次。
+    __aicore__ inline int64_t GetMyMStart(int64_t blockIdx, int64_t blockNum, int64_t& mCnt)
+    {
+        int64_t totalM = static_cast<int64_t>(mNum_);
+        if (blockNum <= 0 || blockIdx < 0 || blockIdx >= blockNum) {
+            mCnt = 0;
+            return 0;
+        }
+        int64_t base = totalM / blockNum;
+        int64_t extra = totalM % blockNum;
+        mCnt = base + ((blockIdx < extra) ? 1 : 0);
+        return blockIdx * base + ((blockIdx < extra) ? blockIdx : extra);
+    }
+
+    __aicore__ inline int64_t GetMyTileNum(int64_t blockIdx, int64_t blockNum)
+    {
+        int64_t mCnt = 0;
+        GetMyMStart(blockIdx, blockNum, mCnt);
+        int64_t groups = (nGroups_ > 0) ? nGroups_ : 1;
+        return mCnt * groups;
+    }
+
+    __aicore__ inline int64_t GetMyTileIdx(int64_t blockIdx, int64_t blockNum, int64_t n)
+    {
+        int64_t mCnt = 0;
+        int64_t mStart = GetMyMStart(blockIdx, blockNum, mCnt);
+        int64_t groups = (nGroups_ > 0) ? nGroups_ : 1;
+        if (mCnt <= 0) {
+            return 0;
+        }
+        int64_t gIdx = n / mCnt;
+        int64_t mIdx = mStart + n % mCnt;
+        return mIdx * groups + gIdx;
+    }
+
     // MX量化固定使用rint + scaleAlg 0，不对外开放
     __aicore__ inline int64_t GetAxis() { return -1; }
 

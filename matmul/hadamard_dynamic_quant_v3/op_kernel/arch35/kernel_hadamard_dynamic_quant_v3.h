@@ -112,6 +112,9 @@ public:
         b_ = Get<MNK_B>(problemShape_);
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
         rotGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.bGmAddr));
+
+        // 禁用 L2 cache，避免重复读取时命中 L2 导致性能测试失真
+        aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
         nGroup_ = 1;
         if (params.schParams.tilingData != nullptr && params.schParams.tilingData->nGroup > 1 &&
             params.schParams.tilingData->K > 0) {
@@ -129,7 +132,6 @@ public:
         Init(params);
 
         BlockSchedulerOp bs(params.problemShape, blockNum, params.schParams);
-        int64_t tileNum = bs.GetTileNum();
         int64_t realBlockNum = bs.GetBlockNum(blockNum);
         if (curBlockIdx >= realBlockNum) {
             return;
@@ -150,17 +152,21 @@ public:
         }
 
         auto ubLocal = epilogueOp.GetTensor();
-        const int64_t myTileNum = (tileNum - curBlockIdx + blockNum - 1) / blockNum;
+        // 连续分块调度：每核领取连续 tile 区间，B 仅在跨 Hadamard 组时重载
+        const int64_t myTileNum = bs.GetMyTileNum(curBlockIdx, blockNum);
+        if (myTileNum <= 0) {
+            return;
+        }
         if ASCEND_IS_AIC {
             // 预取第0个tile（不等待完成，进入循环后与第0个tile的compute流水）
-            int64_t firstIdx = curBlockIdx;
+            int64_t firstIdx = bs.GetMyTileIdx(curBlockIdx, blockNum, 0);
             TupleL1L0Shape firstShape = bs.GetBlockShape(firstIdx);
             blockMmadOp.LoadTile(0, aGlobal_[bs.GetOffset(firstIdx) * k_], rotGlobal_[bs.GetRotOffset(firstIdx)],
                                  firstShape, true);
         }
-        int64_t prevRotOffset = bs.GetRotOffset(curBlockIdx);
+        int64_t prevRotOffset = bs.GetRotOffset(bs.GetMyTileIdx(curBlockIdx, blockNum, 0));
         for (int64_t n = 0; n < myTileNum; ++n) {
-            int64_t tileIdx = curBlockIdx + n * blockNum;
+            int64_t tileIdx = bs.GetMyTileIdx(curBlockIdx, blockNum, n);
             TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx);
             int64_t offset = bs.GetOffset(tileIdx);
             int64_t rotOffset = bs.GetRotOffset(tileIdx);
@@ -170,7 +176,7 @@ public:
             if ASCEND_IS_AIC {
                 // 跨tile预取下一个tile的A：与当前tile的cube/接力epilogue并行
                 if (n + 1 < myTileNum) {
-                    int64_t nextIdx = tileIdx + blockNum;
+                    int64_t nextIdx = bs.GetMyTileIdx(curBlockIdx, blockNum, n + 1);
                     TupleL1L0Shape nextShape = bs.GetBlockShape(nextIdx);
                     int64_t nextRotOffset = bs.GetRotOffset(nextIdx);
                     blockMmadOp.LoadTile(buf ^ 0x1, aGlobal_[bs.GetOffset(nextIdx) * k_], rotGlobal_[nextRotOffset],
@@ -197,7 +203,7 @@ public:
                     } else {
                         epilogueOp(static_cast<uint64_t>(offset), blkM, static_cast<int64_t>(k_));
                     }
-                    if (tileIdx + blockNum < tileNum) {
+                    if (n + 1 < myTileNum) {
                         CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
                     }
                 }

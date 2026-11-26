@@ -253,6 +253,10 @@ private:
     {
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(params.outGmAddr));
         scaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(params.scaleGmAddr));
+
+        // 禁用 L2 cache，避免重复读取时命中 L2 导致性能测试失真
+        cGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        scaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
     }
 
     __aicore__ inline void InitProblemShape(const ProblemShape& problemShape)
