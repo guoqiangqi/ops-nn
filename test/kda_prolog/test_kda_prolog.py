@@ -68,13 +68,44 @@ def make_inputs(batch, sequence, heads, hidden=7168, *, lengths=None, seed=20261
         cu=torch.tensor([0, *torch.tensor(lengths).cumsum(0).tolist()], dtype=torch.int32))
 
 
-def reference(inputs):
-    """Recipe BF16 GEMM handoffs followed by an independent CPU vector reference."""
-    a = inputs.to('cpu')
+MX_GROUP = 32
+MX_PAIR = 2
+MX_HEADROOM = 8
+MX_E4M3_MAX = 448.0
+
+
+def quantize_mx_per_k(w):
+    """Quantize a [M,K] BF16 matrix to MXFP8 (E4M3 + per-32 E8M0 scale).
+
+    The scale exponent is ``max(floor(log2(amax)) - 8, -127)`` (mirroring the
+    kernel's in-place dynamic quant), so ``w / 2**exp`` lands inside E4M3.
+    Returns ``(payload [M,K] fp8, scale [M,K//64,2] uint8)``.
+    """
+    m, k = w.shape
+    groups = k // MX_GROUP
+    wb = w.float().view(m, groups, MX_GROUP)
+    amax = wb.abs().amax(dim=2)
+    exp = torch.floor(torch.log2(amax.clamp_min(2.0 ** -126))) - MX_HEADROOM
+    exp = exp.clamp(min=-127, max=127)
+    scale = (2.0 ** exp).unsqueeze(-1)
+    payload = (wb / scale).clamp(-MX_E4M3_MAX, MX_E4M3_MAX).to(torch.float8_e4m3fn).view(m, k)
+    scale_byte = (exp + 127).round().clamp(0, 254).to(torch.uint8)
+    return payload, scale_byte.view(m, groups // 2, 2)
+
+
+def dequant_mx(payload, scale_pub):
+    """Invert quantize_mx_per_k: E4M3 payload * 2**(E8M0 byte - 127) -> BF16."""
+    m, k = payload.shape
+    groups = k // MX_GROUP
+    scale_byte = scale_pub.view(m, groups)
+    scale_f = (2.0 ** (scale_byte.float() - 127)).repeat_interleave(MX_GROUP, dim=1)
+    return (payload.float() * scale_f).to(torch.bfloat16)
+
+
+def _reference_tail(a, raw):
+    """Shared conv/SiLU/gate/norm reference after the QKV projection."""
     heads = a.A_log.numel()
     x = a.x.reshape(-1, a.x.shape[-1]).to('npu')
-    # Preserve the native BF16 projection boundary, including GEMM rounding.
-    raw = torch.matmul(x, a.qkv.to('npu')).cpu()
     fa = torch.matmul(x, a.fa.to('npu'))
     g_raw = torch.matmul(fa, a.fb.to('npu')).cpu().view(-1, heads, D)
     b_raw = torch.matmul(x, a.beta.to('npu')).cpu()
@@ -114,6 +145,28 @@ def reference(inputs):
     return q.reshape(shape), k.reshape(shape), v.reshape(shape), g.reshape(shape), beta.reshape(shape[:-1]), state
 
 
+def reference(inputs):
+    """Recipe BF16 GEMM handoffs followed by an independent CPU vector reference."""
+    a = inputs.to('cpu')
+    x = a.x.reshape(-1, a.x.shape[-1]).to('npu')
+    # Preserve the native BF16 projection boundary, including GEMM rounding.
+    raw = torch.matmul(x, a.qkv.to('npu')).cpu()
+    return _reference_tail(a, raw)
+
+
+def mx_reference(inputs):
+    """MXFP8 A8W8 reference: quantize QKV offline and X dynamically, dequantize,
+    then match the BF16 path."""
+    a = inputs.to('cpu')
+    payload_w, scale_w = quantize_mx_per_k(a.qkv.t().contiguous())
+    w_deq = dequant_mx(payload_w, scale_w).float()
+    x = a.x.reshape(-1, a.x.shape[-1])
+    payload_x, scale_x = quantize_mx_per_k(x)
+    x_deq = dequant_mx(payload_x, scale_x).float()
+    raw = (x_deq @ w_deq.t()).to(torch.bfloat16)
+    return _reference_tail(a, raw), payload_w, scale_w
+
+
 def call(inputs, metadata=None, **kwargs):
     module = load_sample('kda_prolog/kda_prolog.py')
     if metadata is None:
@@ -125,6 +178,19 @@ def call(inputs, metadata=None, **kwargs):
         inputs.A_log, inputs.bias, metadata,
         cache_indices=inputs.indices, cu_seqlens=inputs.cu, initial_state_mode=inputs.initial,
         lower_bound=inputs.lower_bound, **kwargs)
+
+
+def call_mx(inputs, payload, scale, metadata=None, **kwargs):
+    module = load_sample('kda_prolog/kda_prolog.py')
+    if metadata is None:
+        metadata_module = load_sample('kda_prolog/kda_prolog_metadata.py')
+        metadata = metadata_module.kda_prolog_metadata(inputs.x, inputs.qkv, inputs.state,
+            inputs.indices, inputs.cu, inputs.initial)
+    return module.kda_prolog(
+        inputs.x, payload, inputs.fa, inputs.fb, inputs.beta, inputs.weight, inputs.state,
+        inputs.A_log, inputs.bias, metadata,
+        cache_indices=inputs.indices, cu_seqlens=inputs.cu, initial_state_mode=inputs.initial,
+        lower_bound=inputs.lower_bound, qkv_projection_weight_mxscale=scale, **kwargs)
 
 
 @pytest.mark.parametrize('sequence,heads,hidden', [(33, 2, 7168), (129, 3, 7168), (257, 12, 7168)])
@@ -146,6 +212,40 @@ def test_prolog_native_nz_weights(sequence, heads, hidden):
     for name, address in addresses.items():
         assert getattr(inputs, name).data_ptr() == address
         assert torch_npu.get_npu_format(getattr(inputs, name)) == 29
+
+
+@pytest.mark.parametrize('sequence,heads,hidden', [(33, 2, 7168), (129, 3, 7168), (257, 12, 7168)])
+def test_prolog_mxfp8_matches_reference(sequence, heads, hidden):
+    torch_npu = pytest.importorskip('torch_npu')
+    cpu = make_inputs(2, sequence, heads, hidden, initial=True, cache_length=11)
+    expected, payload, scale = mx_reference(cpu)
+    inputs = cpu.to('npu')
+    for name in ('fa', 'fb', 'beta'):
+        setattr(inputs, name, torch_npu.npu_format_cast(getattr(inputs, name), 29))
+    actual = call_mx(inputs, payload.to('npu'), scale.to('npu'))
+    torch.npu.synchronize()
+    for name, observed, golden in zip(('q', 'k', 'v', 'g_cumsum', 'beta', 'conv_state'), actual, expected):
+        assert torch.isfinite(observed).all(), name
+        torch.testing.assert_close(observed.cpu().float(), golden.float(), atol=TOL, rtol=TOL,
+                                   msg=lambda msg, name=name: f'{name}: {msg}')
+
+
+@pytest.mark.parametrize('invalid', ['mxfp8_missing_scale', 'mxfp8_bad_scale'])
+def test_prolog_mxfp8_input_guards(invalid):
+    torch_npu = pytest.importorskip('torch_npu')
+    cpu = make_inputs(2, 33, 3, initial=True, cache_length=11)
+    payload, scale = quantize_mx_per_k(cpu.qkv.t().contiguous())
+    inputs = cpu.to('npu')
+    for name in ('fa', 'fb', 'beta'):
+        setattr(inputs, name, torch_npu.npu_format_cast(getattr(inputs, name), 29))
+    if invalid == 'mxfp8_missing_scale':
+        with pytest.raises(ValueError):
+            call_mx(inputs, payload.to('npu'), None)
+    else:
+        bad = torch.zeros((3 * 3 * D, 7168 // 32 + 1), dtype=torch.uint8, device='npu')
+        with pytest.raises(ValueError):
+            call_mx(inputs, payload.to('npu'), bad)
+    assert torch.equal(inputs.state.cpu(), cpu.state)
 
 
 @pytest.mark.parametrize('batch,sequence,heads,lengths', [
@@ -272,7 +372,7 @@ def test_prolog_multiple_k_panels_and_stream_quota(hidden, heads):
 
 
 @pytest.mark.parametrize('invalid', ['length', 'duplicate_cache', 'initial_flag', 'chunk_size', 'prefix', 'raw_weight', 'rms_eps', 'layout',
-                                     'pad_slot_id', 'null_block_id', 'qkv_projection_weight_mxscale'])
+                                     'pad_slot_id', 'null_block_id'])
 def test_invalid_device_metadata_guards_conv_cache(invalid):
     pytest.importorskip('torch_npu')
     cpu = make_inputs(2, 0, 3, lengths=(63, 65))
@@ -283,7 +383,7 @@ def test_invalid_device_metadata_guards_conv_cache(invalid):
     elif invalid == 'initial_flag':
         cpu.initial[0] = 2
     inputs = cpu.to('npu')
-    if invalid in ('prefix', 'raw_weight', 'rms_eps', 'layout', 'pad_slot_id', 'null_block_id', 'qkv_projection_weight_mxscale'):
+    if invalid in ('prefix', 'raw_weight', 'rms_eps', 'layout', 'pad_slot_id', 'null_block_id'):
         kwargs = {}
         if invalid == 'prefix':
             kwargs['conv_prefix_hidden'] = torch.zeros((2, 3, 7168), dtype=torch.bfloat16, device='npu')
@@ -297,9 +397,6 @@ def test_invalid_device_metadata_guards_conv_cache(invalid):
             kwargs['pad_slot_id'] = -1
         elif invalid == 'null_block_id':
             kwargs['null_block_id'] = torch.tensor([0], dtype=torch.int32, device='npu')
-        else:
-            kwargs['qkv_projection_weight_mxscale'] = torch.zeros(
-                (3 * 3 * 128, 7168 // 64, 2), dtype=torch.int32, device='npu')
         expected = TypeError if invalid in ('rms_eps', 'layout') else NotImplementedError
         with pytest.raises(expected):
             call(inputs, **kwargs)
