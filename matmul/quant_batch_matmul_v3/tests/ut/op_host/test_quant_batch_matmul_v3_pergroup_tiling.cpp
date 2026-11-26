@@ -45,6 +45,7 @@ struct PerGroupCase {
     int64_t groupK = 384;
     ge::DataType weightType = ge::DT_INT8;
     ge::DataType scaleType = ge::DT_UINT64;
+    ge::DataType biasType = ge::DT_FLOAT16;
     bool transB = false;
     bool bias = true;
     int64_t batchA = 1;
@@ -199,9 +200,9 @@ void RunCase(const PerGroupCase& param, uint64_t kernelType, bool success = true
                       .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, param.weightType, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
                       .NodeInputTd(2, param.scaleType, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                       .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                       .NodeInputTd(4, param.biasType, ge::FORMAT_ND, ge::FORMAT_ND)
+                       .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
                                   {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
@@ -261,6 +262,11 @@ void RunCase(const PerGroupCase& param, uint64_t kernelType, bool success = true
     EXPECT_EQ(tiling.params.groupSizeN, 1U);
     EXPECT_EQ(tiling.params.groupSizeK, static_cast<uint32_t>(param.groupK));
     EXPECT_EQ(tiling.params.x2QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE));
+    if (param.bias) {
+        // D7 revision: the bias dtype (FP16/FP32) must survive into the tiling data - the
+        // kernel derives its biasIsFp32 route from this field.
+        EXPECT_EQ(tiling.params.biasDtype, static_cast<uint32_t>(param.biasType));
+    }
     if (param.expectedBaseK != 0U) {
         EXPECT_EQ(tiling.matmulTiling.baseK, param.expectedBaseK);
     }
@@ -411,4 +417,31 @@ TEST(QuantBatchMatmulV3PerGroupTiling, RejectsFp32ScaleWithInvalidGroupSizes)
         param.groupK = groupK;
         RunCase(param, NO_FULL_LOAD_FP32, false);
     }
+}
+
+// D7 revision: the Add-derived pergroup bias may be FP16 or FP32. FP32 loads straight into
+// the FP32 UB buffer (no cast) on both scale routes; the tiling must accept it and relay
+// the dtype through tiling data params.biasDtype for the kernel's biasIsFp32 switch.
+TEST(QuantBatchMatmulV3PerGroupTiling, ChecksFp32BiasOnBothScaleRoutesAndWeightTypes)
+{
+    for (const auto scaleType : {ge::DT_UINT64, ge::DT_FLOAT}) {
+        for (const auto weightType : {ge::DT_INT8, ge::DT_INT4}) {
+            PerGroupCase param;
+            param.scaleType = scaleType;
+            param.weightType = weightType;
+            param.biasType = ge::DT_FLOAT;
+            const uint64_t kernelType = scaleType == ge::DT_FLOAT ? NO_FULL_LOAD_FP32 : NO_FULL_LOAD;
+            RunCase(param, kernelType);
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV3PerGroupTiling, RejectsInt32BiasOnPergroup)
+{
+    PerGroupCase param;
+    param.biasType = ge::DT_INT32;
+    RunCase(param, NO_FULL_LOAD, false);
+    param.scaleType = ge::DT_FLOAT;
+    param.biasType = ge::DT_INT32;
+    RunCase(param, NO_FULL_LOAD_FP32, false);
 }

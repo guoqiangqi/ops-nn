@@ -110,14 +110,15 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::CheckX2PerGroupDtypes() const
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                                               "for X2 Per-Group, the dtype of x2Scale must be FLOAT32"),
         return false);
-    // Bias is consumed by the AIV FP32 epilogue, stored as FP16 [N].
+    // Bias is consumed by the AIV FP32 epilogue, FP16 [N] or FP32 [N] (FP32 loads straight
+    // into the FP32 UB buffer, no cast - D7 revision).
     OP_TILING_CHECK(
         (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
          context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
-            inputParams_.biasDtype != ge::DT_FLOAT16,
+            inputParams_.biasDtype != ge::DT_FLOAT16 && inputParams_.biasDtype != ge::DT_FLOAT,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-                                              "for X2 Per-Group, the dtype of bias must be FLOAT16"),
+                                              "for X2 Per-Group, the dtype of bias must be FLOAT16 or FLOAT32"),
         return false);
     // x1Scale (pertoken port) / x1Offset / yOffset must not exist in the per-group mode.
     OP_TILING_CHECK((context_->GetOptionalInputDesc(X1_OFFSET_INDEX_V4) != nullptr &&

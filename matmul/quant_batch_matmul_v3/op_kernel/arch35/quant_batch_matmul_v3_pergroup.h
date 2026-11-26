@@ -14,6 +14,9 @@
  */
 #pragma once
 #include "quant_batch_matmul_v3_tiling_data.h"
+// Provides the kernel-visible dtype constants (DT_FLOAT etc.) for the bias dtype test
+// below; the v4/fqmm entries include this header before their own base chains.
+#include "../quant_batch_matmul_v3_base.h"
 #include "cmct/block/block_mmad_qbmm_pergroup.h"
 #include "cmct/epilogue/block_epilogue_qbmm_pergroup.h"
 #include "cmct/kernel/kernel_qbmm_pergroup.h"
@@ -159,7 +162,11 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
         }
     }
 
-    result.epilogueParams = {y, bias, yScale, scale, groupCount, mm.m, mm.n, mm.baseM, mm.baseN, pairReduction, hasRelu};
+    // biasIsFp32 (D7 revision): the Add-derived bias may arrive as FP16 or FP32. FP16 keeps
+    // the baseline (FP16 staging + Cast FP32); FP32 loads straight into the FP32 buffer and
+    // skips the cast. Host fills params.biasDtype via SetCommonTilingData.
+    result.epilogueParams = {y, bias, yScale, scale, groupCount, mm.m, mm.n, mm.baseM, mm.baseN, pairReduction,
+                             hasRelu, p.biasDtype == static_cast<uint32_t>(DT_FLOAT)};
     result.groupParams = {p.groupSizeK, pairReduction};
     const bool useWindow = loadMode == Cmct::Gemm::NONE_FULL_LOAD_MODE && !compute.broadcastReuse;
     result.schParams = {useWindow ? mm.baseM : 1U,

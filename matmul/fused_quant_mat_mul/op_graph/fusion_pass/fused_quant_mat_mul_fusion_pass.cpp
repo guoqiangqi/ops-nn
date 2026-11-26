@@ -187,8 +187,10 @@ bool PrepareFusionMatch(FusionMatch& match)
         if (match.qbmm.GetAttr("group_size", groupSize) != GRAPH_SUCCESS || groupSize <= 0) {
             return false;
         }
-        // Pergroup bias is FP16 [N] (AIV epilogue domain), carried through unchanged.
-        if (biasSource.first && match.biasDesc.GetDataType() != DT_FLOAT16) {
+        // Pergroup bias is FP16/FP32 [N] (AIV epilogue domain; FP32 loads straight into the
+        // FP32 UB buffer and skips the cast - D7 revision), carried through unchanged.
+        if (biasSource.first && match.biasDesc.GetDataType() != DT_FLOAT16 &&
+            match.biasDesc.GetDataType() != DT_FLOAT) {
             return false;
         }
         return true;

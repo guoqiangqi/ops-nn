@@ -10,9 +10,10 @@
 
 /* !
  * \file block_epilogue_qbmm_pergroup.h
- * \brief Direct-UB group consumption, FP32 reduction and FP16 bias/output for X2 per-group.
- * Extended epilogue (1952 pergroup requant/relu): after the FP32 cross-group accumulation
- * and optional FP16 bias, an optional ReLU (FP32 domain) and an optional per-tensor requant
+ * \brief Direct-UB group consumption, FP32 reduction and FP16/FP32 bias, FP16 output for
+ * X2 per-group. Extended epilogue (1952 pergroup requant/relu): after the FP32 cross-group
+ * accumulation and the optional bias (FP16 staging + Cast, or FP32 direct load - no cast,
+ * D7 revision), an optional ReLU (FP32 domain) and an optional per-tensor requant
  * (x * y_scale -> round -> saturating INT8) can run before the copy-out. Both extensions
  * are runtime flags: when they are absent the sequence is instruction-identical to the
  * PR 11609 baseline (qbmmv3 FP16 output).
@@ -69,6 +70,10 @@ public:
         // fqmm (fused_op_type == "relu") executes ReLU in the AIV FP32 domain; it must run
         // after accumulation+bias and before requant (graph order: Relu precedes AscendQuant).
         bool hasRelu{false};
+        // D7 revision: the Add-derived bias may be FP16 or FP32. FP16 keeps the baseline
+        // (FP16 staging + Cast FP32); FP32 loads straight into the FP32 bias buffer and
+        // skips the cast. The register tails read the FP32 buffer either way.
+        bool biasIsFp32{false};
     };
 
     __aicore__ inline void Init(const Params& params, AscendC::TPipe* pipe)
@@ -466,8 +471,13 @@ private:
     {
         yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(params.outGmAddr));
         hasBias_ = params.biasGmAddr != nullptr;
+        biasIsFp32_ = params.biasIsFp32;
         if (hasBias_) {
-            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(params.biasGmAddr));
+            if (biasIsFp32_) {
+                biasGlobalF32_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(params.biasGmAddr));
+            } else {
+                biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(params.biasGmAddr));
+            }
         }
         if (hasRequant_) {
             // Per-tensor scalar: read once at Init, reused as an immediate in every tile.
@@ -576,6 +586,17 @@ private:
     {
         WaitBiasBufferAvailable();
         const uint64_t gmOffset = tile.nOffset;
+        if (biasIsFp32_) {
+            // FP32 bias: GM -> UB straight into the FP32 buffer - no FP16 staging, no cast
+            // (the whole point of the FP32 dataflow; the register tails are unchanged).
+            // No PipeBarrier here: unlike the FP16 branch there is no Vector cast to drain,
+            // WaitBiasReady already orders the MTE2 landing before the Vector reads.
+            AscendC::DataCopyExtParams paramsFp32{1, static_cast<uint32_t>(tile.actualN * sizeof(float)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<float> padParamsFp32;
+            AscendC::DataCopyPad(biasU_, biasGlobalF32_[gmOffset], paramsFp32, padParamsFp32);
+            WaitBiasReady();
+            return;
+        }
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<half> padParams;
         AscendC::DataCopyPad(biasHalf_, biasGlobal_[gmOffset], params, padParams);
@@ -804,6 +825,7 @@ private:
     AscendC::TPipe* pipe_{nullptr};
     AscendC::GlobalTensor<half> yGlobal_;
     AscendC::GlobalTensor<half> biasGlobal_;
+    AscendC::GlobalTensor<float> biasGlobalF32_;
     AscendC::GlobalTensor<float> yScaleGlobal_;
     AscendC::GlobalTensor<int8_t> yInt8Global_;
     AscendC::GlobalTensor<float> scaleGlobal_;
@@ -818,6 +840,7 @@ private:
     // FP32-scale route: staged scale row stride in elements, lane-block aligned.
     uint32_t scaleRowStride_{0};
     bool hasBias_{false};
+    bool biasIsFp32_{false};
     bool pairReduction_{false};
     bool hasRelu_{false};
     bool hasRequant_{false};

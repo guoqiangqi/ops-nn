@@ -87,8 +87,12 @@ struct FusionMatch {
     TensorDesc biasDesc;
     TensorDesc outputDesc;
     std::vector<uint64_t> encodedScale;
-    // Add(bias) constants: raw FP32/FP16 values and the FP16 [N] replacement data.
+    // Add(bias) constants: raw values (finite check) plus the re-materialized payload -
+    // original dtype bits for direct Const sources, converted bits for Cast-wrapped ones
+    // (D7 revision: the pass keeps the Add's bias dtype instead of forcing FP16).
     std::vector<float> addBiasRaw;
+    DataType addBiasDtype = DT_UNDEFINED;
+    std::vector<uint8_t> addBiasBits;
 };
 
 template <typename T, typename = void>
@@ -498,8 +502,13 @@ inline uint16_t FloatToFp16(float value)
 }
 
 // Read the Add node's constant bias input. The other input must come from the Dequant.
+// The bias side accepts a direct Const/Constant (or a const Data input) and additionally
+// a Const feeding the Add through a single Cast - the GE conversion inserted when an ONNX
+// FP32 initializer meets an FP16 Add. The Cast source dtype must be FP32/FP16 (validated
+// by the caller against the Add's dtype); reading through it keeps the graph's rounding
+// semantics in one place instead of rejecting a legitimate amct shape.
 bool ReadAddBiasConst(const GraphPtr& graph, const GNode& addNode, const GNode& dequantNode, Tensor& weights,
-                      int64_t& biasPort)
+                      int64_t& biasPort, bool& castWrapped)
 {
     AscendString dequantName;
     (void)dequantNode.GetName(dequantName);
@@ -511,13 +520,23 @@ bool ReadAddBiasConst(const GraphPtr& graph, const GNode& addNode, const GNode& 
         if (GetNodeName(*source.first) == dequantName.GetString()) {
             continue;
         }
-        // The bias side must be a readable constant (Const/Constant or a const Data input).
-        Tensor current;
-        if (IsNodeType(*source.first, "Const") || IsNodeType(*source.first, "Constant")) {
-            if (source.first->GetAttr("value", current) != GRAPH_SUCCESS || current.GetData() == nullptr) {
+        castWrapped = false;
+        GNodePtr producer = source.first;
+        if (IsNodeType(*producer, "Cast")) {
+            const auto castSource = GetInputSource(*producer, 0);
+            if (!castSource.first || GetInputSource(*producer, 1).first) {
                 return false;
             }
-        } else if (IsNodeType(*source.first, "Data")) {
+            castWrapped = true;
+            producer = castSource.first;
+        }
+        // The bias side must be a readable constant (Const/Constant or a const Data input).
+        Tensor current;
+        if (IsNodeType(*producer, "Const") || IsNodeType(*producer, "Constant")) {
+            if (producer->GetAttr("value", current) != GRAPH_SUCCESS || current.GetData() == nullptr) {
+                return false;
+            }
+        } else if (!castWrapped && IsNodeType(*producer, "Data")) {
             const auto parent = graph->GetParentNode();
             const bool whileBody = parent && (IsNodeType(*parent, "While") || IsNodeType(*parent, "StatelessWhile") ||
                                               IsNodeType(*parent, "_While"));
@@ -556,10 +575,11 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
     }
     Tensor weights;
     int64_t biasPort = -1;
-    if (!ReadAddBiasConst(graph, match.addNode, match.dequantOrRequant, weights, biasPort)) {
+    bool castWrapped = false;
+    if (!ReadAddBiasConst(graph, match.addNode, match.dequantOrRequant, weights, biasPort, castWrapped)) {
         OPS_LOG_I(PASS_NAME,
-                  "[MTQ_REJECT] node[%s] bias-add const read failed (bias must be a Const feeding the Add, "
-                  "one input from Dequant).",
+                  "[MTQ_REJECT] node[%s] bias-add const read failed (bias must be a Const - optionally through one "
+                  "Cast - feeding the Add, one input from Dequant).",
                   GetNodeName(match.matmul).c_str());
         return false;
     }
@@ -576,22 +596,44 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
                   weightShape.empty() ? -1 : weightShape[0], n);
         return false;
     }
-    const size_t count = weights.GetSize() / sizeof(float);
+    const DataType srcDtype = weights.GetTensorDesc().GetDataType();
+    if (srcDtype != DT_FLOAT16 && srcDtype != DT_FLOAT) {
+        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] bias const dtype=%d (need FP32/FP16).",
+                  GetNodeName(match.matmul).c_str(), static_cast<int32_t>(srcDtype));
+        return false;
+    }
+    // Re-materialization dtype (D7 revision): a direct Const keeps its own dtype (it already
+    // matches the Add); a Cast-wrapped constant is brought to the Add's output dtype so the
+    // fused operator receives the graph-visible bias precision. The fused output dtype itself
+    // stays decided by the pattern (R7): FP16 two-node / INT8 three-node pergroup.
+    match.addBiasDtype = srcDtype;
+    if (castWrapped) {
+        const DataType targetDtype = addOutDesc.GetDataType();
+        if (targetDtype != DT_FLOAT16 && targetDtype != DT_FLOAT) {
+            OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] bias-add cast target dtype=%d (need FP32/FP16).",
+                      GetNodeName(match.matmul).c_str(), static_cast<int32_t>(targetDtype));
+            return false;
+        }
+        match.addBiasDtype = targetDtype;
+    }
+    const size_t elemSize = srcDtype == DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float);
+    const size_t count = weights.GetSize() / elemSize;
+    if (count != static_cast<size_t>(n)) {
+        OPS_LOG_I(PASS_NAME,
+                  "[MTQ_REJECT] node[%s] bias element count=%zu (byte size %zu, dtype %d) != n=%ld.",
+                  GetNodeName(match.matmul).c_str(), count, weights.GetSize(), static_cast<int32_t>(srcDtype), n);
+        return false;
+    }
     match.addBiasRaw.resize(count);
-    if (weights.GetTensorDesc().GetDataType() == DT_FLOAT16) {
+    if (srcDtype == DT_FLOAT16) {
         const auto* halfData = reinterpret_cast<const uint16_t*>(weights.GetData());
         for (size_t i = 0; i < count; ++i) {
             uint16_t bits = 0;
             std::memcpy(&bits, halfData + i, sizeof(bits));
             match.addBiasRaw[i] = Fp16ToFloat(bits);
         }
-    } else if (weights.GetTensorDesc().GetDataType() == DT_FLOAT) {
-        std::memcpy(match.addBiasRaw.data(), weights.GetData(), count * sizeof(float));
     } else {
-        OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] bias const dtype=%d (need FP32/FP16).",
-                  GetNodeName(match.matmul).c_str(),
-                  static_cast<int32_t>(weights.GetTensorDesc().GetDataType()));
-        return false;
+        std::memcpy(match.addBiasRaw.data(), weights.GetData(), count * sizeof(float));
     }
     for (float value : match.addBiasRaw) {
         if (!std::isfinite(value)) {
@@ -599,6 +641,20 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
                       GetNodeName(match.matmul).c_str());
             return false;
         }
+    }
+    // Build the re-materialized payload in the target dtype: direct FP16/FP32 keeps the
+    // original bit patterns (memcpy, no round trip); a dtype-changing Cast converts once
+    // here (FP32->FP16 round-to-nearest-even, FP16->FP32 exact widening).
+    match.addBiasBits.resize(count * (match.addBiasDtype == DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float)));
+    if (match.addBiasDtype == srcDtype) {
+        std::memcpy(match.addBiasBits.data(), weights.GetData(), match.addBiasBits.size());
+    } else if (match.addBiasDtype == DT_FLOAT16) {
+        auto* dst = reinterpret_cast<uint16_t*>(match.addBiasBits.data());
+        for (size_t i = 0; i < count; ++i) {
+            dst[i] = FloatToFp16(match.addBiasRaw[i]);
+        }
+    } else {
+        std::memcpy(match.addBiasBits.data(), match.addBiasRaw.data(), count * sizeof(float));
     }
     return true;
 }
@@ -955,32 +1011,32 @@ Status CreateRequantScaleConst(const GraphPtr& graph, const FusionMatch& match, 
     return GRAPH_SUCCESS;
 }
 
-// Add(bias) FP32 -> FP16 [N] Const (D7): the pergroup kernel stores bias as FP16 and adds
-// it in the FP32 domain after the cross-group accumulation, so the pass converts the amct
-// FP32 constant once at graph time instead of extending the operator to a FP32 bias input.
-Status CreateBiasFp16Const(const GraphPtr& graph, const FusionMatch& match, GNode& constant)
+// Add(bias) Const re-materialization (D7 revision): the payload keeps the Add's bias
+// dtype - FP16 [N] or FP32 [N] (the pergroup kernel consumes both; FP32 loads straight
+// into the FP32 UB buffer and skips the cast). Bits come from IsValidBiasAdd: original
+// const patterns for a direct source, one conversion for a Cast-wrapped source.
+Status CreateBiasConst(const GraphPtr& graph, const FusionMatch& match, GNode& constant)
 {
     const auto& x2Dims = match.x2Desc.GetShape().GetDims();
     const int64_t n = x2Dims.empty() ? 0 : (match.transposeB ? x2Dims[x2Dims.size() - 2] : x2Dims.back());
-    TensorDesc desc(Shape({n}), FORMAT_ND, DT_FLOAT16);
+    TensorDesc desc(Shape({n}), FORMAT_ND, match.addBiasDtype);
     desc.SetOriginShape(desc.GetShape());
     desc.SetOriginFormat(FORMAT_ND);
-    if (!SetOriginDataType(desc, DT_FLOAT16)) {
+    if (!SetOriginDataType(desc, match.addBiasDtype)) {
         return GRAPH_FAILED;
-    }
-    std::vector<uint16_t> fp16(match.addBiasRaw.size());
-    for (size_t i = 0; i < match.addBiasRaw.size(); ++i) {
-        fp16[i] = FloatToFp16(match.addBiasRaw[i]);
     }
     constant = Builder(graph.get())
                    .OpType("Const")
                    .Name((GetNodeName(match.matmul) + "_qbmm_bias").c_str())
                    .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
-                   .InstanceOutputDataType("y", DT_FLOAT16)
+                   .InstanceOutputDataType("y", match.addBiasDtype)
                    .InstanceOutputShape("y", {n})
                    .InstanceOutputFormat("y", FORMAT_ND)
                    .Build();
-    Tensor value(desc, reinterpret_cast<const uint8_t*>(fp16.data()), fp16.size() * sizeof(uint16_t));
+    if (match.addBiasBits.size() != static_cast<size_t>(n) * (match.addBiasDtype == DT_FLOAT16 ? 2U : 4U)) {
+        return GRAPH_FAILED;
+    }
+    Tensor value(desc, match.addBiasBits.data(), match.addBiasBits.size());
     if (constant.SetAttr("value", value) != GRAPH_SUCCESS || constant.UpdateOutputDesc(0, desc) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
@@ -1064,7 +1120,14 @@ std::vector<ge::fusion::PatternUniqPtr> MatmulQuantToFixpipeFusionPass::Patterns
                 if (three && std::strcmp(quantType, "AscendRequant") == 0) {
                     continue;
                 }
-                for (bool add : {false, true}) {
+                // The Add variants must register BEFORE their Add-less counterparts: the
+                // engine applies the first accepted match, and the two-node Add-less
+                // pattern (output = the Dequant tensor, external consumers allowed) also
+                // matches MatMul+Dequant+Add graphs - if it ran first, the fusion would
+                // absorb only the MatMul+Dequant pair and permanently strand the Add.
+                // Registering _add first lets a rejected Add admission (ReadAddBiasConst
+                // failure etc.) fall back to the Add-less variant (645-653 semantics).
+                for (bool add : {true, false}) {
                     // AscendRequant two-node consumers consume the requant output directly;
                     // an Add between them is not an amct pergroup shape.
                     if (add && std::strcmp(quantType, "AscendRequant") == 0) {
@@ -1178,6 +1241,13 @@ std::unique_ptr<FusionMatch> ReadPatternMatch(const std::unique_ptr<ge::fusion::
             return nullptr;
         }
         match->addNode = add.node;
+        if (!three) {
+            // Two-node + Add: the pattern output tensor is the Add's output, not the
+            // Dequant's - outputNode drives the output dtype whitelist, the dump-output
+            // mapping source, and the shape read. Taking the Dequant here checked the
+            // wrong node's descriptors.
+            match->outputNode = add.node;
+        }
     }
     return match;
 }
@@ -1246,7 +1316,8 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
     for (size_t index = 0; index < inputs.size(); ++index) {
         auto input = builder.CreateInput(index);
         if (match->hasAdd && index == inputs.size() - 1) {
-            // The Add bias is re-materialized as an FP16 Const below, not wired through.
+            // The Add bias is re-materialized below as a Const in the Add's own bias dtype
+            // (FP16/FP32, D7 revision), not wired through.
             continue;
         }
         if (index == scaleIndex) {
@@ -1280,7 +1351,7 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
     if (match->hasAdd) {
         GNode bias;
         TensorDesc biasDesc;
-        if (CreateBiasFp16Const(graph, *match, bias) != GRAPH_SUCCESS ||
+        if (CreateBiasConst(graph, *match, bias) != GRAPH_SUCCESS ||
             bias.GetOutputDesc(0, biasDesc) != GRAPH_SUCCESS ||
             ConnectInput(graph, bias, 0, target, biasPort, biasDesc) != GRAPH_SUCCESS) {
             return nullptr;

@@ -142,9 +142,11 @@ const std::vector<std::array<DtFmtSpec, END>> listWeightNZ = {
       {FP32, ND, ND},
       {INT8, ND, ND}}},
     // 1952 X2 per-group FP32 scale (AIV-side dequant route): a8w8/a8w4 NZ weights,
-    // FP32 multi-dim scale, FP16 bias, y FP16 (fused two-node form) or INT8 (capability
-    // symmetry with the qbmmv4 requant form). The const-fold list keeps offering only NZ
-    // weights so GE folds const ND weights to NZ for the FP32 route as well.
+    // FP32 multi-dim scale, FP16/FP32 bias (D7 revision: the Add-derived bias keeps its
+    // original dtype; FP32 loads straight into the FP32 UB buffer), y FP16 (fused two-node
+    // form) or INT8 (capability symmetry with the qbmmv4 requant form). The const-fold list
+    // keeps offering only NZ weights so GE folds const ND weights to NZ for the FP32 route
+    // as well. Bias FP16 and FP32 get separate rows (dtype lists merge per input).
     {{{INT8, ND, ND},
       {INT8, NZ, NZ},
       {FP32, ND, ND},
@@ -171,6 +173,34 @@ const std::vector<std::array<DtFmtSpec, END>> listWeightNZ = {
       {FP32, ND, ND},
       {FP32, ND, ND},
       {FP16, ND, ND},
+      {FP32, ND, ND},
+      {INT8, ND, ND}}},
+    {{{INT8, ND, ND},
+      {INT8, NZ, NZ},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
+      {FP16, ND, ND}}},
+    {{{INT8, ND, ND},
+      {INT8, NZ, NZ},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
+      {INT8, ND, ND}}},
+    {{{INT8, ND, ND},
+      {INT4, NZ, NZ},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
+      {FP16, ND, ND}}},
+    {{{INT8, ND, ND},
+      {INT4, NZ, NZ},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
+      {FP32, ND, ND},
       {FP32, ND, ND},
       {INT8, ND, ND}}}};
 
