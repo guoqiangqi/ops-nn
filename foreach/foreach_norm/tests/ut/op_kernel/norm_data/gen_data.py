@@ -16,6 +16,10 @@ import numpy as np
 import re
 import tensorflow as tf
 
+GENERATED_OUTPUT_PATTERN = re.compile(
+    r"^(?:float32|float16|int32|bfloat16_t)_(?:input|golden)_t_foreach_norm_\d+\.bin$"
+)
+
 
 def parse_str_to_shape_list(shape_str):
     shape_list = []
@@ -31,22 +35,41 @@ def gen_data_and_golden(shape_str, scalar=1, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype
+        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
         tmp_input = (np.random.rand(*shape) * 2 - 1) * 100
-        tmp_golden = np.linalg.norm(tmp_input.astype(np.float32), ord = int(scalar), axis = -1)
+        tmp_golden = np.linalg.norm(
+            tmp_input.astype(np.float32), ord=int(scalar), axis=-1
+        )
 
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_norm_{index}.bin")
         tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_norm_{index}.bin")
 
 
+def cleanup_stale_generated_files(d_type, shape_count):
+    expected_files = {
+        f"{d_type}_{kind}_t_foreach_norm_{index}.bin"
+        for index in range(shape_count)
+        for kind in ("input", "golden")
+    }
+    for file_name in os.listdir("."):
+        if (
+            GENERATED_OUTPUT_PATTERN.fullmatch(file_name)
+            and file_name not in expected_files
+        ):
+            os.remove(file_name)
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
-        exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
+        sys.exit(1)
+    shape_list = parse_str_to_shape_list(sys.argv[1])
+    if not shape_list:
+        print("No shapes were provided.")
+        sys.exit(1)
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
+    cleanup_stale_generated_files(sys.argv[3], len(shape_list))
