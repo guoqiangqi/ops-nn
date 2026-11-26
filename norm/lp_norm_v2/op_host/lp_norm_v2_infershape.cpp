@@ -15,17 +15,27 @@
 
 #include <vector>
 #include <algorithm>
+#include <string>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
 namespace ops {
 static constexpr size_t INDEX_AXES = 1;
 static constexpr size_t INDEX_KEEPDIM = 2;
+static constexpr size_t MAX_DIM_NUM = 8;
 
 static ge::graphStatus InferShape4LpNormV2(gert::InferShapeContext* context)
 {
     const auto xShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    // Public contract: rank must be <= 8.
+    OP_CHECK_IF(
+        xShape->GetDimNum() > MAX_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "lp_norm_v2"),
+            "x", (std::to_string(xShape->GetDimNum()) + "D").c_str(),
+            "the dim num of x must be less than or equal to 8"),
+        return ge::GRAPH_FAILED);
     auto yShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     const gert::RuntimeAttrs* attrs = context->GetAttrs();

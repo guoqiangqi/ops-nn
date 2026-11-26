@@ -75,3 +75,19 @@ TEST_F(GroupNormSwishGradProto, group_norm_swish_grad_inferdtype_test)
         EXPECT_EQ(context->GetOutputDataType(0), output_ref);
     }
 }
+
+// rank > 8 应在 infershape 阶段被拒绝
+TEST_F(GroupNormSwishGradProto, group_norm_swish_grad_infershape_rank_gt_8_rejected)
+{
+    ge::op::GroupNormSwishGrad op;
+    op.UpdateInputDesc("dy", create_desc({1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("mean", create_desc({1, 32}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("rstd", create_desc({1, 32}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("x", create_desc({1, 1152, 64, 64}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({1152}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("beta", create_desc({1152}, ge::DT_FLOAT16));
+    op.SetAttr("num_groups", 32);
+    Runtime2TestParam param{{"num_groups"}};
+
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}

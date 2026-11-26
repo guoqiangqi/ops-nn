@@ -225,3 +225,26 @@ TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_dynamic_fp32_p_neg_2_keepdim_false)
     gert::Shape expectedOutputShape = {};
     ASSERT_EQ(Ops::Base::ToString(*outputDesc), Ops::Base::ToString(expectedOutputShape));
 }
+
+// rank > 8 应在 infershape 阶段被拒绝
+TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_rank_gt_8_rejected)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LpNormV2")->infer_shape;
+    gert::Shape xShape = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    gert::Shape outputShape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1}, {1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({{"p", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
+                                  {"axes", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1})},
+                                  {"keepdim", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}

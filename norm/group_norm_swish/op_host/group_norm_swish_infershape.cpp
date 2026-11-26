@@ -29,6 +29,7 @@ static constexpr size_t GROUPNORMSWISH_IDX_OUT_MEAN = 1;
 static constexpr size_t GROUPNORMSWISH_IDX_OUT_VAR = 2;
 static constexpr size_t NUMGROUPS_IDX = 0;
 static constexpr size_t N_IDX = 0;
+static constexpr size_t MAX_DIM_NUM = 8;
 
 static ge::graphStatus GroupNormSwishInferShape(gert::InferShapeContext* context)
 {
@@ -41,6 +42,14 @@ static ge::graphStatus GroupNormSwishInferShape(gert::InferShapeContext* context
                     ((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish" :
                                                                                    (context)->GetNodeName()),
                     "x"),
+                return ge::GRAPH_FAILED);
+    // Public contract: rank must be <= 8.
+    OP_CHECK_IF(x_shape->GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "group_norm_swish"),
+                    "x", (std::to_string(x_shape->GetDimNum()) + "D").c_str(),
+                    "the dim num of x must be less than or equal to 8"),
                 return ge::GRAPH_FAILED);
 
     // get output shapes
