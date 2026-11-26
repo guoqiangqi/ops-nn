@@ -100,6 +100,8 @@ public:
         if constexpr (!AscendC::IsSameType<CType, YType>::value) {
             AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0);
             AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(1);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(QBMM_BUFFER_NUM);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(QBMM_BUFFER_NUM + 1);
         }
     }
 
@@ -116,6 +118,8 @@ public:
         if constexpr (!AscendC::IsSameType<CType, YType>::value) {
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(1);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(QBMM_BUFFER_NUM);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(QBMM_BUFFER_NUM + 1);
         }
     }
 
@@ -251,7 +255,7 @@ private:
     uint64_t fp32NumPerVfLen_ = GetVRegSizeLocal() / sizeof(CType);
 
     event_t eventIdV2Mte2[2] = {EVENT_ID0, EVENT_ID1};
-    event_t eventIdV2Mte3[2] = {EVENT_ID0, EVENT_ID1};
+    event_t eventIdV2Mte3[4] = {EVENT_ID0, EVENT_ID1, EVENT_ID2, EVENT_ID3};
     event_t eventIdMTE32V_ = EVENT_ID0;
 };
 
@@ -824,22 +828,28 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
     castRepeatParam.dstRepStride = 128 * sizeof(YType) / AscendC::ONE_BLK_SIZE; // 128: ubRes 每行 YType 元素数
 
     auto ubRes = castPingPongID_ == 0 ? &ubResPing_ : &ubResPong_;
+    uint16_t mte3VSyncFlag = castPingPongID_ == 0 ? static_cast<uint16_t>(EVENT_ID0) : static_cast<uint16_t>(EVENT_ID2);
 
-    AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(castPingPongID_);
     if (nSize0 > 0) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(mte3VSyncFlag);
         AscendC::Cast(*ubRes, mmAddUb, AscendC::RoundMode::CAST_RINT, nSize0, static_cast<uint16_t>(ubParams_.validM),
                       castRepeatParam);
+        NotifyV2Mte3(mte3VSyncFlag);
+        CopyOut(*ubRes, ubParams_.validM, nSize0, 128 - nSize0, // 128 表示base_n的最大值
+                Get<MNK_N>(problemShape_) - nSize0, ubParams_.offsetY);
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(mte3VSyncFlag);
     }
     if constexpr (ndNum == 2) {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(mte3VSyncFlag + 1);
         // 第 2 个 ND：源偏移 1 个 bank 组（1KB），目标偏移每行第 64 个 YType（128B）处
         AscendC::Cast((*ubRes)[64], mmAddUb[accNdStride], AscendC::RoundMode::CAST_RINT, nSize1,
                       static_cast<uint16_t>(ubParams_.validM), castRepeatParam);
+        NotifyV2Mte3(mte3VSyncFlag + 1);
+        CopyOut((*ubRes)[64], ubParams_.validM, nSize1, 128 - nSize1, // 128 表示base_n的最大值
+                Get<MNK_N>(problemShape_) - nSize1, ubParams_.offsetY + nSize0);
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(mte3VSyncFlag + 1);
     }
 
-    NotifyV2Mte3(castPingPongID_);
-    CopyOut(*ubRes, ubParams_.validM, ubParams_.validN, 128 - ubParams_.validN, // 128 表示base_n的最大值
-            Get<MNK_N>(problemShape_) - ubParams_.validN, ubParams_.offsetY);
-    AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(castPingPongID_);
     castPingPongID_ = castPingPongID_ ^ 1;
 }
 
