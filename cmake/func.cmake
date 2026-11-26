@@ -43,6 +43,16 @@ function(add_opbase_modules)
     ${OPBASE_SOURCE_PATH}/src/op_common/op_host/tiling_util.cpp
   )
 
+  if(ENABLE_OP_KERNEL AND EXISTS "${OPBASE_SOURCE_PATH}/src/nnopbase/common/utils/format_utils.cpp")
+    list(APPEND OPS_BASE_TILING_SRC "${OPBASE_SOURCE_PATH}/src/nnopbase/common/utils/format_utils.cpp")
+    set_source_files_properties(
+      "${OPBASE_SOURCE_PATH}/src/nnopbase/common/utils/format_utils.cpp"
+      PROPERTIES
+        INCLUDE_DIRECTORIES "${OPBASE_SOURCE_PATH}/include/nnopbase"
+        COMPILE_DEFINITIONS "NNOPBASE_UT"
+    )
+  endif()
+
   file(GLOB_RECURSE OPS_BASE_UTIL_SRC
     ${OPBASE_SOURCE_PATH}/src/op_common/op_host/util/*.cpp
     ${OPBASE_SOURCE_PATH}/src/op_common/log/*.cpp
