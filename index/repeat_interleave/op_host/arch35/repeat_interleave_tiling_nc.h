@@ -72,7 +72,6 @@ public:
 
 protected:
     bool IsCapable() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
@@ -80,23 +79,17 @@ protected:
     void DumpTilingInfo() override;
 
 private:
-    ge::graphStatus ParseViewInfo();
-    ge::graphStatus ValidateNcParams();
     void ComputeRowDims();
     void ComputeRowGroup();
     bool RowIsWideEnoughToSplit(int64_t elemBytes) const;
+    void GetMaxInputElement(int64_t elemBytes, int64_t repeatElemBytes);
+    void ComputeNddmaPlan(int64_t targetTileSize);
     void ComputeFillPlan();
-    void ComputeCoreSplit();
     void ComputeBufferSizes();
     void SaveTilingData();
     static int64_t CeilDivNc(int64_t a, int64_t b) { return b == 0 ? 0 : (a + b - 1) / b; }
 
-    int64_t viewDimNum_{0};
-    bool ncActive_{false}; // ParseViewInfo 成功后置位; false → IsCapable false → 注册器落存量模板
-    int64_t viewShape_[NC_DIM_NUM] = {1, 1, 1, 1};
-    int64_t viewStride_[NC_DIM_NUM] = {0, 0, 0, 0};
-    int64_t storageSize_{0};
-    int64_t viewOffset_{0};
+    // 视图 shape/stride/rank 均直接使用基类解析结果(inputShape_/xStrides_/rank_, 与 SIMT 同源)
 
     int64_t outerCount_{1};
     int64_t outerDimNum_{0};
@@ -113,7 +106,7 @@ private:
     int64_t copyBlockSize_{1};
     int64_t dmaLevel_{1};
     int64_t writeAlignElems_{1};
-    int64_t maxFillElems_{1};
+    int64_t maxUbElems_{1};
     int64_t xInCapacity_{1};
     int64_t xOutCapacity_{1};
     int64_t repeatCapacity_{1};

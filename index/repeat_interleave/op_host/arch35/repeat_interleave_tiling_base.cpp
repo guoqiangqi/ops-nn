@@ -151,8 +151,7 @@ ge::graphStatus RepeatInterleaveBaseTiling::GetShapeAttrsInfo()
     isView_ = context_->InputIsView(INDEX_X_INPUT);
     auto xStridePtr = context_->GetInputStride(INDEX_X_INPUT);
     auto shapePtr = context_->GetRequiredInputShape(INDEX_X_INPUT);
-    // 合并shapePtr ！= nullptr
-    if (isView_ && xStridePtr != nullptr && xStridePtr->GetDimNum() != 0 && shapePtr ！= nullptr) {
+    if (isView_ && xStridePtr != nullptr && shapePtr != nullptr && xStridePtr->GetDimNum() != 0) {
         inputShape_ = xShapePtr->GetShape(); // 视图形状
         rank_ = static_cast<int64_t>(inputShape_.GetDimNum());
         for (int64_t i = 0; i < rank_ && i < REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM; i++) {
