@@ -511,7 +511,41 @@ double AdaptiveSlidingWindowTiling::EstimateMatmulMacTimeUs(uint64_t kAlignSize)
     const double macsPerCycle = static_cast<double>(
         GetShapeWithDataType(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE, inputParams_.aDtype));
     return totalMacs / static_cast<double>(CalUsedCoreNum()) / macsPerCycle /
-           qmmv3_tiling_const::DAV_3510_CUBE_FREQ_MHZ;
+           (compileInfo_.socSpec.freq * static_cast<double>(GHZ_TO_MHZ));
+}
+
+AdaptiveSlidingWindowTiling::Mte2LoadEstimate AdaptiveSlidingWindowTiling::BuildMte2LoadEstimate(
+    const Mte2OperandBytes& bytes) const
+{
+    // 非全载计划下 A 每 N 块重载一次、B 每 M 块重载一次；按当前基本块统一折算重复加载次数。
+    const uint64_t mBlockCnt = adaptiveWin_.baseM == 0UL ? 0UL : ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
+    const uint64_t nBlockCnt = adaptiveWin_.baseN == 0UL ? 0UL : ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
+    const uint64_t batchCount = std::max<uint64_t>(1UL, inputParams_.batchC);
+    return {bytes.singleRoundABytes, bytes.singleRoundBBytes, bytes.singleRoundBiasBytes,
+            batchCount * nBlockCnt,  batchCount * mBlockCnt,  inputParams_.hasBias ? batchCount * mBlockCnt : 0UL};
+}
+
+double AdaptiveSlidingWindowTiling::EstimateMte2TimeUs(const Mte2OperandBytes& bytes, double gmBandwidthTbps,
+                                                       double l2BandwidthTbps, double unalignedMte2Penalty) const
+{
+    double timeUs = EstimateMte2LoadTimeUs(BuildMte2LoadEstimate(bytes), gmBandwidthTbps, l2BandwidthTbps);
+    // 未对齐内轴按带宽折扣放大 MTE2 耗时，1.0 表示不做折扣。
+    if (!AreOperandInnerAxesAligned()) {
+        timeUs /= unalignedMte2Penalty;
+    }
+    return timeUs;
+}
+
+bool AdaptiveSlidingWindowTiling::IsMte2Bound(const Mte2OperandBytes& bytes, uint64_t kAlignSize,
+                                              double gmBandwidthTbps, double l2BandwidthTbps,
+                                              double unalignedMte2Penalty) const
+{
+    if (gmBandwidthTbps <= 0.0 || l2BandwidthTbps <= 0.0 || adaptiveWin_.baseM == 0UL || adaptiveWin_.baseN == 0UL ||
+        CalUsedCoreNum() == 0UL) {
+        return false;
+    }
+    return EstimateMte2TimeUs(bytes, gmBandwidthTbps, l2BandwidthTbps, unalignedMte2Penalty) >
+           EstimateMatmulMacTimeUs(kAlignSize);
 }
 
 uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum(uint32_t mTile, uint32_t nTile)

@@ -29,8 +29,8 @@
 #include "../../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_checker_arch_9201.h"
 #include "../../../../op_host/op_tiling/arch35/tiling_cost_evaluator.h"
 #include "../../../../op_host/op_tiling/arch35/l1_tiling_data_calculator.h"
-#include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 #include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_perblock_basic_api_tiling.h"
+#include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 #include "../../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #undef protected
 #undef private
@@ -50,6 +50,249 @@ TEST(QuantBatchMatmulV3Perblock960, KeepsFixedBlockAndTailWindowForBothArchitect
         EXPECT_EQ(tiling.adaptiveWin_.baseK, 128U);
         EXPECT_TRUE(tiling.adaptiveWin_.useTailWinLogic);
     }
+}
+
+class MxPlan9201Probe : public optiling::AdaptiveSlidingWindowMXBasicAPITiling {
+public:
+    MxPlan9201Probe() : AdaptiveSlidingWindowMXBasicAPITiling(nullptr)
+    {
+        inputParams_.Reset();
+        inputParams_.opName = "MxPlan9201Probe";
+        inputParams_.mSize = inputParams_.nSize = 256;
+        inputParams_.kSize = 4096;
+        inputParams_.aDtype = inputParams_.bDtype = ge::DT_FLOAT8_E4M3FN;
+        inputParams_.cDtype = ge::DT_BF16;
+        inputParams_.scaleDtype = inputParams_.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+        inputParams_.isMxPerGroup = true;
+        inputParams_.batchA = inputParams_.batchB = inputParams_.batchC = 1;
+        compileInfo_.npuArch = NpuArch::DAV_9201;
+        compileInfo_.socSpec.hbmBw = 7.5;
+        compileInfo_.socSpec.l2Bw = 12.7125;
+        compileInfo_.socSpec.freq = 1.8;
+        aicoreParams_.aicNum = 64;
+        aicoreParams_.l1Size = 512UL * 1024UL;
+        adaptiveWin_.baseM = adaptiveWin_.baseN = 128;
+        adaptiveWin_.baseK = 128;
+        adaptiveWin_.mBlockCnt = adaptiveWin_.nBlockCnt = 1;
+        adaptiveWin_.tailWinBlockCnt = 1;
+    }
+    using AdaptiveSlidingWindowMXBasicAPITiling::EstimateL1Plan;
+    using AdaptiveSlidingWindowMXBasicAPITiling::MxL1EstimateParams;
+    using AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan;
+    using AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL1Plan;
+    using AdaptiveSlidingWindowTiling::adaptiveWin_;
+    using QuantBatchMatmulV3TilingBase::aicoreParams_;
+    using QuantBatchMatmulV3TilingBase::compileInfo_;
+    using QuantBatchMatmulV3TilingBase::inputParams_;
+};
+
+TEST(QuantBatchMatmulV3MxPlan960, PrefersTwoBuffersAndFullCoverScale)
+{
+    MxPlan9201Probe tiling;
+    const MxPlan9201Probe::MxL1EstimateParams params{512, 2048, 128, 128, false};
+    auto plan = tiling.SelectMxL1Plan(params, 128, 2048);
+    EXPECT_EQ(plan.kL1, 512U);
+    EXPECT_EQ(plan.scaleKL1, 4096U);
+    EXPECT_EQ(plan.l1BufferNum, 2U);
+
+    tiling.aicoreParams_.l1Size = 310UL * 1024UL;
+    plan = tiling.SelectMxL1Plan(params, 128, 2048);
+    EXPECT_EQ(plan.scaleKL1, 2048U);
+    EXPECT_EQ(plan.l1BufferNum, 2U);
+
+    tiling.aicoreParams_.l1Size = 1024UL * 1024UL;
+    tiling.inputParams_.nSize = 255;
+    // 9201 no longer treats an unaligned inner axis as a hard MTE2 bound: this shape is compute-bound, keep 2 buffers.
+    plan = tiling.SelectMxL1Plan(params, 128, 2048);
+    EXPECT_EQ(plan.l1BufferNum, 2U);
+    // Force the roofline to be memory-bound; multi-buffer promotion must still work on 9201.
+    tiling.compileInfo_.socSpec.hbmBw = 0.1;
+    tiling.compileInfo_.socSpec.l2Bw = 0.1;
+    plan = tiling.SelectMxL1Plan(params, 128, 2048);
+    EXPECT_GT(plan.l1BufferNum, 2U);
+}
+
+TEST(QuantBatchMatmulV3MxPlan960, Hif4UsesSameTwoBufferFullCoverPolicy)
+{
+    MxPlan9201Probe tiling;
+    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = Ops::NN::DT_HIFLOAT4;
+    tiling.inputParams_.scaleDtype = tiling.inputParams_.perTokenScaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+    tiling.inputParams_.isMxPerGroup = false;
+    tiling.inputParams_.isHif4PerGroup = true;
+    const MxPlan9201Probe::MxL1EstimateParams params{512, 2048, 128, 128, false};
+    auto plan = tiling.SelectMxL1Plan(params, 128, 2048);
+    EXPECT_EQ(plan.scaleKL1, 4096U);
+    EXPECT_EQ(plan.l1BufferNum, 2U);
+
+    tiling.aicoreParams_.l1Size = 240UL * 1024UL;
+    plan = tiling.SelectMxL1Plan(params, 128, 2048);
+    EXPECT_EQ(plan.scaleKL1, 2048U);
+    EXPECT_EQ(plan.l1BufferNum, 2U);
+}
+
+TEST(QuantBatchMatmulV3MxAFullLoad960, ComparesBPipelineWindowInsteadOfRawKL1)
+{
+    struct Case {
+        const char* name;
+        uint64_t m;
+        uint64_t n;
+        uint64_t k;
+        bool transA;
+        bool transB;
+        bool expectFull;
+    };
+    const Case cases[] = {
+        {"r1", 64, 32768, 512, true, false, true},   {"r2", 1, 18944, 3584, true, false, true},
+        {"r3", 2, 18432, 512, true, false, true},    {"g1", 8, 36864, 7168, false, true, false},
+        {"g2", 32, 24576, 1536, false, true, true},  {"g3", 1, 36864, 7168, false, true, false},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(c.name);
+        MxPlan9201Probe tiling;
+        tiling.inputParams_.mSize = c.m;
+        tiling.inputParams_.nSize = c.n;
+        tiling.inputParams_.kSize = c.k;
+        tiling.inputParams_.transA = c.transA;
+        tiling.inputParams_.transB = c.transB;
+        tiling.inputParams_.isPertoken = true;
+        tiling.compileInfo_.l0aSize = 64UL * 1024UL;
+        tiling.compileInfo_.l0bSize = 64UL * 1024UL;
+        tiling.compileInfo_.l0cSize = 256UL * 1024UL;
+        tiling.compileInfo_.l1Size = 512UL * 1024UL;
+        tiling.compileInfo_.l2Size = 128UL * 1024UL * 1024UL;
+        tiling.compileInfo_.ubSize = 256UL * 1024UL;
+        tiling.compileInfo_.aicNum = 64;
+        tiling.compileInfo_.aivNum = 64;
+        tiling.aicoreParams_.l0cSize = tiling.compileInfo_.l0cSize;
+        ASSERT_TRUE(tiling.CalcBasicBlock());
+        tiling.CalcBlockWindowInfo();
+        tiling.adaptiveWin_.mTailTile = 1;
+        tiling.adaptiveWin_.nTailTile = 1;
+        if (tiling.adaptiveWin_.totalWinCnt <= 1UL) {
+            tiling.adaptiveWin_.tailWinBlockCnt = tiling.adaptiveWin_.totalBlockCnt;
+        }
+        tiling.adaptiveWin_.mBaseTailSplitCnt = 1UL;
+        tiling.adaptiveWin_.mTailMain = 0UL;
+        tiling.UpdateAFullLoadStatus();
+        EXPECT_EQ(tiling.isAFullLoad_, c.expectFull);
+    }
+}
+
+TEST(QuantBatchMatmulV3MxAFullLoad960, KeepsPreTuningBufferCountAndKL1)
+{
+    struct Case {
+        const char* name;
+        uint64_t m;
+        uint64_t n;
+        uint64_t k;
+        bool expectFull;
+        uint32_t expectBufferNum;
+        uint64_t expectStepK;
+    };
+    // A-full plans must keep four buffers at the shorter stepK instead of growing stepK and dropping to three.
+    // Non-full plans must not trade stepK 4 for four buffers at stepK 2 (same B window, measured slower on 9201).
+    const Case cases[] = {
+        {"a1", 64, 32768, 512, true, 4U, 2UL},    {"a2", 128, 32768, 512, true, 4U, 2UL},
+        {"n1", 256, 3072, 6144, false, 2U, 4UL},  {"n2", 512, 2304, 7168, false, 2U, 4UL},
+        {"n3", 1024, 1048, 5120, false, 2U, 4UL},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(c.name);
+        MxPlan9201Probe tiling;
+        tiling.inputParams_.mSize = c.m;
+        tiling.inputParams_.nSize = c.n;
+        tiling.inputParams_.kSize = c.k;
+        tiling.inputParams_.transA = true;
+        tiling.inputParams_.transB = false;
+        tiling.inputParams_.isPertoken = true;
+        tiling.compileInfo_.l0aSize = 64UL * 1024UL;
+        tiling.compileInfo_.l0bSize = 64UL * 1024UL;
+        tiling.compileInfo_.l0cSize = 256UL * 1024UL;
+        tiling.compileInfo_.l1Size = 512UL * 1024UL;
+        tiling.compileInfo_.l2Size = 128UL * 1024UL * 1024UL;
+        tiling.compileInfo_.ubSize = 256UL * 1024UL;
+        tiling.compileInfo_.aicNum = 64;
+        tiling.compileInfo_.aivNum = 64;
+        tiling.aicoreParams_.l0cSize = tiling.compileInfo_.l0cSize;
+        ASSERT_TRUE(tiling.CalcBasicBlock());
+        tiling.CalcBlockWindowInfo();
+        tiling.adaptiveWin_.mTailTile = 1;
+        tiling.adaptiveWin_.nTailTile = 1;
+        if (tiling.adaptiveWin_.totalWinCnt <= 1UL) {
+            tiling.adaptiveWin_.tailWinBlockCnt = tiling.adaptiveWin_.totalBlockCnt;
+        }
+        tiling.adaptiveWin_.mBaseTailSplitCnt = 1UL;
+        tiling.adaptiveWin_.mTailMain = 0UL;
+        tiling.UpdateAFullLoadStatus();
+        ASSERT_EQ(tiling.isAFullLoad_, c.expectFull);
+        ASSERT_TRUE(tiling.CalL1Tiling());
+        ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tiling.tilingData_.matmulTiling.nBufferNum, c.expectBufferNum);
+        EXPECT_EQ(tiling.tilingData_.matmulTiling.kBL1, c.expectStepK * tiling.basicTiling_.baseK);
+    }
+}
+
+TEST(QuantBatchMatmulV3MxAFullLoad960, UnalignedMte2UsesPenalizedRooflineOnAllArches)
+{
+    MxPlan9201Probe tiling;
+    tiling.inputParams_.mSize = 631;
+    tiling.inputParams_.nSize = 5632;
+    tiling.inputParams_.kSize = 2048;
+    tiling.inputParams_.transA = true;
+    tiling.inputParams_.transB = false;
+    tiling.adaptiveWin_.baseM = 160;
+    tiling.adaptiveWin_.baseN = 192;
+    tiling.adaptiveWin_.baseK = 128;
+    tiling.adaptiveWin_.mBlockCnt = 4;
+    tiling.adaptiveWin_.nBlockCnt = 30;
+    tiling.adaptiveWin_.totalWinCnt = 2;
+    tiling.adaptiveWin_.tailWinBlockCnt = 56;
+    tiling.adaptiveWin_.mTailTile = 1;
+    tiling.adaptiveWin_.nTailTile = 1;
+    // Huge bandwidth keeps the MTE2 roofline far below MAC on every architecture.
+    const auto bytes = tiling.BuildMte2OperandBytes();
+    const double macTimeUs = tiling.EstimateMatmulMacTimeUs(qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
+    const double boundaryBw = tiling.EstimateMte2TimeUs(bytes, 1.0, 1.0, qmmv3_tiling_const::MTE2_UNALIGNED_PENALTY) /
+                              (1.05 * macTimeUs);
+    for (const auto arch : {NpuArch::DAV_3510, NpuArch::DAV_9201, NpuArch::DAV_9202}) {
+        SCOPED_TRACE(static_cast<int>(arch));
+        tiling.compileInfo_.npuArch = arch;
+        EXPECT_FALSE(tiling.IsMte2Bound(bytes, qmmv3_tiling_const::MXFP_DIVISOR_SIZE, 1.0e6, 1.0e6,
+                                        qmmv3_tiling_const::MTE2_UNALIGNED_PENALTY));
+        // The unaligned penalty lifts the same roofline above MAC time.
+        EXPECT_TRUE(tiling.IsMte2Bound(bytes, qmmv3_tiling_const::MXFP_DIVISOR_SIZE, boundaryBw, boundaryBw,
+                                       qmmv3_tiling_const::MTE2_UNALIGNED_PENALTY));
+    }
+    // With aligned inner axes the same bandwidth stays below MAC time.
+    tiling.inputParams_.transA = false;
+    EXPECT_FALSE(tiling.IsMte2Bound(bytes, qmmv3_tiling_const::MXFP_DIVISOR_SIZE, boundaryBw, boundaryBw,
+                                    qmmv3_tiling_const::MTE2_UNALIGNED_PENALTY));
+}
+
+TEST(QuantBatchMatmulV3MxAFullLoad960, UsesL1BudgetForFullLoadBDepth)
+{
+    QuantBatchMatmulInfo params;
+    params.Reset();
+    params.opName = "FullLoadBDepthProbe";
+    params.mSize = 64;
+    params.nSize = 32768;
+    params.kSize = 512;
+    params.aDtype = params.bDtype = ge::DT_FLOAT8_E4M3FN;
+    params.cDtype = ge::DT_BF16;
+    params.scaleDtype = params.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+    params.isMxPerGroup = true;
+    params.isPertoken = true;
+    params.batchA = params.batchB = params.batchC = 1;
+    QuantBatchMatmulV3CompileInfo info{};
+    info.l1Size = 512UL * 1024UL;
+    info.l0cSize = 256UL * 1024UL;
+    info.npuArch = NpuArch::DAV_9201;
+    L1TilingDataCalculator calc9201(params, info, 64, 256, 128);
+    // 8 B copies of 33KB fit in the remaining L1, so 9201 grows stepKb to 4 instead of the legacy 2.
+    EXPECT_EQ(calc9201.GetDepthB1AfullLoad(480UL * 1024UL), 8UL);
+    info.npuArch = NpuArch::DAV_3510;
+    L1TilingDataCalculator calc3510(params, info, 64, 256, 128);
+    EXPECT_EQ(calc3510.GetDepthB1AfullLoad(480UL * 1024UL), 4UL);
 }
 
 class QuantBatchMatmulV3LoadBalance : public testing::Test {
@@ -1023,6 +1266,7 @@ TEST_F(Dav9201PingpongProbe, UsesExplicitL0TilePlanForMultiRoundCases)
     tiling.mxL0CPingpongEligibility_ = multiRound;
     auto& cube = tiling.tilingData_.matmulTiling;
     cube.baseM = cube.baseN = 128U;
+    cube.baseK = 128U;
     cube.kBL1 = 256U;
     cube.dbL0C = optiling::qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     tiling.compileInfo_.l0aSize = tiling.compileInfo_.l0bSize = 64UL * 1024UL;
@@ -1045,6 +1289,88 @@ TEST_F(Dav9201PingpongProbe, UsesExplicitL0TilePlanForMultiRoundCases)
     EXPECT_EQ(tiling.GetKernelType(),
               static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG));
 }
+TEST(QuantBatchMatmulV3MxL0CAdmission, Dav92RejectsSplitPlanWhenDbBenefitIsInsufficient)
+{
+    QuantBatchMatmulInfo input;
+    input.Reset();
+    input.opName = "MxL0CAdmission";
+    input.mSize = 1256;
+    input.nSize = 7168;
+    input.kSize = 9216;
+    input.aDtype = input.bDtype = ge::DT_FLOAT8_E4M3FN;
+    input.cDtype = ge::DT_BF16;
+    input.scaleDtype = input.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+    input.isMxPerGroup = true;
+    input.transA = false;
+    input.transB = true;
+    input.batchA = input.batchB = input.batchC = 1;
+
+    QuantBatchMatmulV3CompileInfo info{};
+    info.npuArch = NpuArch::DAV_9201;
+    info.aicNum = 64;
+    info.socSpec.freq = 1.8;
+    info.socSpec.hbmBw = 7.5;
+    info.socSpec.l2Bw = 13.0;
+
+    // 160x112 需要 split N；fixpipe 1.39us 的 DB 收益不足以覆盖 L1->L0 重搬和额外 L0 迭代。
+    EXPECT_FALSE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 112UL, 128UL, 4UL));
+    // 不拆 N 时 DB 仍然有利。
+    EXPECT_TRUE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 224UL, 128UL, 4UL));
+    // 3510 保持原有行为。
+    info.npuArch = NpuArch::DAV_3510;
+    EXPECT_TRUE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 112UL, 128UL, 4UL));
+    // 9202 同样使用新准入。
+    info.npuArch = NpuArch::DAV_9202;
+    EXPECT_FALSE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 112UL, 128UL, 4UL));
+}
+
+TEST_F(Dav9201PingpongProbe, RejectsExplicitPlanWhenL0cDbCostExceedsBenefit)
+{
+    TestableMxBasicApiTiling tiling;
+    auto& input = tiling.inputParams_;
+    input.Reset();
+    input.opName = "Dav9201PingpongCostGate";
+    input.mSize = 1256;
+    input.nSize = 7168;
+    input.kSize = 9216;
+    input.aDtype = input.bDtype = ge::DT_FLOAT8_E4M3FN;
+    input.cDtype = ge::DT_BF16;
+    input.scaleDtype = input.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+    input.isMxPerGroup = true;
+    input.transA = false;
+    input.transB = true;
+    input.batchA = input.batchB = input.batchC = 1;
+
+    auto& info = tiling.compileInfo_;
+    info.npuArch = NpuArch::DAV_9201;
+    info.aicNum = 64;
+    info.aivNum = 64;
+    info.l0aSize = info.l0bSize = 64UL * 1024UL;
+    info.l0cSize = 256UL * 1024UL;
+    info.l1Size = 512UL * 1024UL;
+    info.socSpec.freq = 1.8;
+    info.socSpec.hbmBw = 7.5;
+    info.socSpec.l2Bw = 13.0;
+    tiling.basicTiling_.stepKa = 4U;
+    tiling.basicTiling_.stepKb = 4U;
+
+    auto& cube = tiling.tilingData_.matmulTiling;
+    cube.baseM = 160U;
+    cube.baseN = 224U;
+    cube.baseK = 128U;
+    cube.kAL1 = cube.kBL1 = 512U;
+    cube.scaleKL1 = 5120U;
+    cube.dbL0C = 1U;
+    tiling.mxL0CPingpongEligibility_ = {true, true};
+
+    ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
+    EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 0U);
+    EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.nL0, 0U);
+    EXPECT_EQ(cube.dbL0C, 1U);
+    EXPECT_FALSE(tiling.useMxL0CPingpong_);
+    EXPECT_EQ(tiling.GetKernelType(), static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
+}
+
 TEST_F(Dav9201PingpongProbe, RequiresCubeBoundCases)
 {
     // socSpec 未填充或 memory bound 用例保守回退常规 blaze 模板（显式规划与 legacy 尾一并关闭）。

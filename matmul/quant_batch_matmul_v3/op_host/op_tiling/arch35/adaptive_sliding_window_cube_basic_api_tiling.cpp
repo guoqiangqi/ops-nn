@@ -325,8 +325,9 @@ AdaptiveSlidingWindowCubeBasicAPITiling::CubeL1Plan AdaptiveSlidingWindowCubeBas
     }
 
     // Candidates 2-4 only pay off when the roofline is MTE2-bound; A-full-load is always treated as bound.
-    const bool isMte2Bound = ctx.isAFullLoad ||
+    const bool isMte2Bound = ctx.isAFullLoad || !AreOperandInnerAxesAligned() ||
                              IsMte2Bound(
+                                 BuildMte2OperandBytes(), qmmv3_tiling_const::CUBE_REDUCE_BLOCK,
                                  qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION,
                                  qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION);
     if (!isMte2Bound) {
@@ -473,14 +474,8 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::ShouldKeepAFullLoadByRepeatLoadRat
     return repeatABytes / totalLoadBytes > REPEAT_A_LOAD_RATIO_THRESHOLD;
 }
 
-bool AdaptiveSlidingWindowCubeBasicAPITiling::IsMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const
+AdaptiveSlidingWindowTiling::Mte2OperandBytes AdaptiveSlidingWindowCubeBasicAPITiling::BuildMte2OperandBytes() const
 {
-    return !AreOperandInnerAxesAligned() || EstimateMte2TimeUs(gmBandwidthTbps, l2BandwidthTbps) > EstimateMacTimeUs();
-}
-
-double AdaptiveSlidingWindowCubeBasicAPITiling::EstimateMte2TimeUs(double gmBandwidthTbps, double l2BandwidthTbps) const
-{
-    const double singleRoundABytes = static_cast<double>(CalcAFullKLoadSize(inputParams_.mSize));
     double singleRoundBBytes = static_cast<double>(CalcBFullKLoadSize(inputParams_.nSize));
     if (inputParams_.isPerChannel) {
         singleRoundBBytes += static_cast<double>(GetSizeWithDataType(inputParams_.nSize, inputParams_.scaleDtype));
@@ -488,19 +483,7 @@ double AdaptiveSlidingWindowCubeBasicAPITiling::EstimateMte2TimeUs(double gmBand
     const double singleRoundBiasBytes = inputParams_.hasBias ? static_cast<double>(GetSizeWithDataType(
                                                                    inputParams_.nSize, inputParams_.biasDtype)) :
                                                                0.0;
-    const uint64_t batchCount = std::max<uint64_t>(1UL, inputParams_.batchC);
-    // This estimate is used only for non-full plans, which reload A for every N block.
-    const uint64_t aLoadCount = batchCount * adaptiveWin_.nBlockCnt;
-    const uint64_t bLoadCount = batchCount * adaptiveWin_.mBlockCnt;
-    const uint64_t biasLoadCount = inputParams_.hasBias ? batchCount * adaptiveWin_.mBlockCnt : 0UL;
-    const Mte2LoadEstimate estimate = {singleRoundABytes, singleRoundBBytes, singleRoundBiasBytes,
-                                       aLoadCount,        bLoadCount,        biasLoadCount};
-    return EstimateMte2LoadTimeUs(estimate, gmBandwidthTbps, l2BandwidthTbps);
-}
-
-double AdaptiveSlidingWindowCubeBasicAPITiling::EstimateMacTimeUs() const
-{
-    return EstimateMatmulMacTimeUs(qmmv3_tiling_const::CUBE_REDUCE_BLOCK);
+    return {static_cast<double>(CalcAFullKLoadSize(inputParams_.mSize)), singleRoundBBytes, singleRoundBiasBytes};
 }
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CanSelectMultiBufferByL1Plan(bool isAFullLoad, uint64_t baseM,

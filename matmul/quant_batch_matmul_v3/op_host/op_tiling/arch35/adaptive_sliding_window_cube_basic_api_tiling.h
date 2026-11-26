@@ -57,9 +57,7 @@ private:
     uint64_t CalcAFullKLoadSize(uint64_t mSize) const;
     uint64_t CalcBFullKLoadSize(uint64_t nSize) const;
     bool ShouldKeepAFullLoadByRepeatLoadRatio() const;
-    bool IsMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const;
-    double EstimateMte2TimeUs(double gmBandwidthTbps, double l2BandwidthTbps) const;
-    double EstimateMacTimeUs() const;
+    Mte2OperandBytes BuildMte2OperandBytes() const;
     bool CanSelectMultiBufferByL1Plan(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
     bool IsWithoutBatchTilingData() const;
     void SetWithoutBatchTilingData();
