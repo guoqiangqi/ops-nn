@@ -66,4 +66,4 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
-| GE图模式 | [test_geir_gn_training_reduce.cpp](examples/arch35/test_geir_gn_training_reduce.cpp) | 通过[算子IR](op_graph/gn_training_reduce_proto.h)构图方式调用GNTrainingReduce算子。 |
+| GE图模式 | [test_geir_gn_training_reduce.cpp](examples/arch35/test_geir_gn_training_reduce.cpp) | 通过[算子IR](op_graph/gn_training_reduce_proto.h)构图方式调用GNTrainingReduce算子。  |
