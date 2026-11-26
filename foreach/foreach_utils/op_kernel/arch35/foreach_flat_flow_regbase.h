@@ -165,7 +165,7 @@ public:
                 inputLocals[flow] = inputQueues_[flow].template DeQue<T>();
             }
             LocalTensor<T> outputLocal = outputQueue_.template AllocTensor<T>();
-            ComputePolicy::Run(inputLocals, outputLocal, tensorScalar_, m * SLOT_ELEMS);
+            ComputePolicy::Run(inputLocals, outputLocal, scalar_, m * SLOT_ELEMS);
             for (int flow = 0; flow < InputFlows; ++flow) {
                 inputQueues_[flow].FreeTensor(inputLocals[flow]);
             }
