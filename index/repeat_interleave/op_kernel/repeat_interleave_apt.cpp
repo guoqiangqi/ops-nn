@@ -91,6 +91,17 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
     } else if (TILING_KEY_IS(BATCH_TILING_REPEAT_TENSOR_NC)) {
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNc, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataNc& tilingInfo = tilingData;
+        if (tilingInfo.repeatScalarValue == -1) {
+            // tensor repeats: apt 相位多核算前缀和落 workspace, 主核直接查表
+            // (参照 SIMT GM 档, 免每核 O(axisIdx) VF 求和)
+            KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+            RepeatInterleave::CumSumExclusive<DTYPE_X, DTYPE_REPEATS, int64_t, RepeatInterleaveTilingKernelDataNc>
+                cumsumOp(tilingInfo, pipe);
+            cumsumOp.Init(x, repeats, y, userWs);
+            cumsumOp.Process();
+            SyncAll();
+            pipe.Reset();
+        }
         RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();

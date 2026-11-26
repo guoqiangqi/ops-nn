@@ -25,6 +25,7 @@
 #include "op_api/aclnn_util.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
+#include "opdev/tensor_view_utils.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -339,6 +340,9 @@ static bool isSupportNCNonContiguousPath(const aclTensor* self)
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
+    if (op::IsContiguous(self)) {
+        return false;
+    }
     const int64_t dimNum = GetTensorDimNum(self);
     if (dimNum < 1 || dimNum > REPEAT_INTERLEAVE_SIMT_MAX_DIM) {
         return false;
@@ -348,7 +352,7 @@ static bool isSupportNCNonContiguousPath(const aclTensor* self)
     int64_t prevStride = 0;
     bool hasPrev = false;
     for (int64_t i = 0; i < dimNum; ++i) {
-        if (strides[i] <= 0 || strides[i] >= (1LL << 40)) {
+        if (strides[i] == 0) {
             return false;
         }
         if (viewShape.GetDim(i) == 1) {

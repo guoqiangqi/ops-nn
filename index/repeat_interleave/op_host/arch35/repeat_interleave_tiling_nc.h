@@ -20,9 +20,6 @@
  *           单次填充不跨 alignUnitSize 块 -> NDDMA 描述符层数 dmaLevel 为 1~3。
  * 分核模型: 总行数 = outerCount * K, 行 * 行内 tile 二维切分, 每核处理一段连续行 + 一个行内 tile。
  *           行内 tile 的边界保证是 alignUnitSize 的整数倍, 因此填充起点恒在块边界上。
- * 写回对齐: 列切分后单次填充小于整行, 走 LoopMode 部分行写回, 要求 blockLen/目的地址/步长
- *           32B 对齐; 因此列块边界同时是 writeAlignElems(32B 折算元素数)的整数倍,
- *           行/段边界无法对齐时放弃列切分, 退化为整行写(普通 DataCopyPad 允许非对齐)。
  */
 
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_REPEAT_INTERLEAVE_TILING_NC_H_
@@ -61,6 +58,16 @@ TILING_DATA_FIELD_DEF(int64_t, tailCoreRows);      // 尾核行数
 TILING_DATA_FIELD_DEF(int64_t, colTileNum);        // 每行切分的列块数
 TILING_DATA_FIELD_DEF(int64_t, colTileElemCount);  // 每个列块的元素数
 TILING_DATA_FIELD_DEF(int64_t, repeatScalarValue); // -1: repeats 为 tensor; 否则为该标量值
+// cumSum* 与 mergedDims: 前缀和相位消费(apt 侧 CumSumExclusive 直接读该组字段, 参照 SIMT GM 档),
+// 仅在 tensor repeats(非标量)时有效; mergedDims[1] = repeat 轴长, 为 coreSum 的 workspace 元素偏移
+TILING_DATA_FIELD_DEF(int64_t, cumSumCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreRepeatsCount);
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreLoops);
+TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreLoops);
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalUbFactors);
+TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreTailUbFactors);
+TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreTailUbFactors);
+TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_MERGED_DIM_LENGTH, mergedDims);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RepeatInterleave_103, RepeatInterleaveTilingKernelDataNc)
@@ -81,18 +88,14 @@ protected:
 private:
     void ComputeRowDims();
     void ComputeRowGroup();
-    bool RowIsWideEnoughToSplit(int64_t elemBytes) const;
-    void GetMaxInputElement(int64_t elemBytes, int64_t repeatElemBytes);
+    bool RowIsWideEnoughToSplit() const;
+    int64_t GetMaxInputElement();
     void ComputeNddmaPlan(int64_t targetTileSize);
-    int64_t ComputeDesiredColTile(int64_t elemBytes);
-    void UpdateColTileByWriteAlign();
-    void FinalizeColTile();
+    int64_t ComputeDesiredColTile();
+    void FinalizeColTile(int64_t targetTileSize);
     void ComputeFillPlan();
     void ComputeBufferSizes();
     void SaveTilingData();
-    static int64_t CeilDivNc(int64_t a, int64_t b) { return b == 0 ? 0 : (a + b - 1) / b; }
-
-    // 视图 shape/stride/rank 均直接使用基类解析结果(inputShape_/xStrides_/rank_, 与 SIMT 同源)
 
     int64_t outerCount_{1};
     int64_t outerDimNum_{0};
@@ -108,8 +111,9 @@ private:
     int64_t alignUnitSize_{1};
     int64_t copyBlockSize_{1};
     int64_t dmaLevel_{1};
-    int64_t writeAlignElems_{1};
     int64_t maxUbElems_{1};
+    int64_t elemBytes_{1};
+    int64_t repeatElemBytes_{1};
     int64_t xInCapacity_{1};
     int64_t xOutCapacity_{1};
     int64_t repeatCapacity_{1};
