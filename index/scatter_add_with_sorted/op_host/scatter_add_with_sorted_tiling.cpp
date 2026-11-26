@@ -134,13 +134,21 @@ ge::graphStatus ScatterAddWithSortedTiling::Init()
     }
     const char* inputNames[] = {"var", "value", "sorted_index"};
     for (size_t i = 0; i < sizeof(inputNames) / sizeof(inputNames[0]); ++i) {
-        OP_CHECK_IF(tilingContext->GetInputShape(i) == nullptr || tilingContext->GetInputDesc(i) == nullptr,
-                    OP_LOGE_WITH_INVALID_INPUT(tilingContext->GetNodeName(), inputNames[i]), return ge::GRAPH_FAILED);
+        if (tilingContext->GetInputShape(i) == nullptr) {
+            return ReportScatterAddWithSortedTilingFailure(
+                tilingContext->GetNodeName(), std::string(inputNames[i]) + " shape storage is null");
+        }
+        if (tilingContext->GetInputDesc(i) == nullptr) {
+            return ReportScatterAddWithSortedTilingFailure(
+                tilingContext->GetNodeName(), std::string(inputNames[i]) + " descriptor storage is null");
+        }
     }
 
     const char* reduce = attrs->GetAttrPointer<char>(0);
-    OP_CHECK_IF(reduce == nullptr, OP_LOGE_WITH_INVALID_INPUT(tilingContext->GetNodeName(), "reduction"),
-                return ge::GRAPH_FAILED);
+    if (reduce == nullptr) {
+        return ReportScatterAddWithSortedTilingFailure(tilingContext->GetNodeName(),
+                                                      "reduction attribute storage is null");
+    }
     auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
     auto valueDtype = tilingContext->GetInputDesc(INPUT_1)->GetDataType();
     uint32_t inputSize = 0;

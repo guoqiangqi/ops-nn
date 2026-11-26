@@ -16,6 +16,8 @@
 #define SCATTER_ADD_WITH_SORTED_TILING_BASE_H
 
 #include <cstdint>
+#include <string>
+#include <vector>
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "register/op_impl_registry.h"
@@ -33,6 +35,15 @@
 #include "index/scatter_add_with_sorted/op_kernel/arch35/scatter_add_with_sorted_struct.h"
 
 namespace optiling {
+
+inline ge::graphStatus ReportScatterAddWithSortedTilingFailure(const char* opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    return ge::GRAPH_FAILED;
+}
 
 class ScatterAddWithSortedBaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:

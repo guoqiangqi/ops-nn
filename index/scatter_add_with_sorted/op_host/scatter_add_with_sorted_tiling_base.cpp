@@ -59,10 +59,9 @@ static std::string ToString(const T* value, size_t size)
 ge::graphStatus ScatterAddWithSortedBaseTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_IF(
-        platformInfo == nullptr,
-        OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(opName, "tiling", "platform_info", "null", "fail to get platform info"),
-        return ge::GRAPH_FAILED);
+    if (platformInfo == nullptr) {
+        return ReportScatterAddWithSortedTilingFailure(opName, "platform info is null");
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     // 960系列NPU架构号为9201/9202，兼容看护环境的旧op_common无开放常量，直接比较架构号数值
     static constexpr uint64_t ASCEND960_NPU_ARCH = 9201;
@@ -82,18 +81,24 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetPlatformInfo()
 ge::graphStatus ScatterAddWithSortedBaseTiling::GetShapeAttrsInfo()
 {
     auto var = context_->GetInputShape(VAR_IDX);
-    OP_CHECK_IF(var == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "var"), return ge::GRAPH_FAILED);
+    if (var == nullptr) {
+        return ReportScatterAddWithSortedTilingFailure(opName, "var shape storage is null");
+    }
     auto varShape = var->GetStorageShape();
     varSize_ = varShape.GetShapeSize();
     varShape_[0] = varShape.GetDim(0);
     varShape_[1] = (varShape_[0] != 0) ? varSize_ / varShape_[0] : 0;
     auto indices = context_->GetInputShape(SORTED_INDEX_IDX);
-    OP_CHECK_IF(indices == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "sorted_index"), return ge::GRAPH_FAILED);
+    if (indices == nullptr) {
+        return ReportScatterAddWithSortedTilingFailure(opName, "sorted_index shape storage is null");
+    }
     auto indiceShape = indices->GetStorageShape();
     indicesNum_ = indiceShape.GetShapeSize();
 
     auto updates = context_->GetInputShape(UPDATES_IDX);
-    OP_CHECK_IF(updates == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "value"), return ge::GRAPH_FAILED);
+    if (updates == nullptr) {
+        return ReportScatterAddWithSortedTilingFailure(opName, "value shape storage is null");
+    }
     auto updateShape = updates->GetStorageShape();
     updatesSize_ = updateShape.GetShapeSize();
     uint64_t updatesDims = updateShape.GetDimNum();
@@ -113,7 +118,7 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetShapeAttrsInfo()
         OP_CHECK_IF(static_cast<uint64_t>(posShape.GetShapeSize()) != indicesNum_,
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                         opName, "pos, sorted_index",
-                        (std::to_string(posShape.GetShapeSize()) + ", " + std::to_string(indicesNum_)).c_str(),
+                        (Ops::Base::ToString(posShape) + ", " + Ops::Base::ToString(indiceShape)).c_str(),
                         "pos and sorted_index must have the same element count"),
                     return ge::GRAPH_FAILED);
         hasPos_ = true;
@@ -135,7 +140,9 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetShapeAttrsInfo()
 ge::graphStatus ScatterAddWithSortedBaseTiling::CheckInputDtype()
 {
     auto indicesPtr = context_->GetInputDesc(SORTED_INDEX_IDX);
-    OP_CHECK_IF(indicesPtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "sorted_index"), return ge::GRAPH_FAILED);
+    if (indicesPtr == nullptr) {
+        return ReportScatterAddWithSortedTilingFailure(opName, "sorted_index descriptor storage is null");
+    }
     indicesDtype_ = indicesPtr->GetDataType();
     OP_CHECK_IF(
         (INDICES_DTYPE_SET.find(indicesDtype_) == INDICES_DTYPE_SET.end()),
@@ -151,7 +158,9 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckInputDtype()
 
     if (hasPos_) {
         auto posPtr = context_->GetInputDesc(POS_IDX);
-        OP_CHECK_IF(posPtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "pos"), return ge::GRAPH_FAILED);
+        if (posPtr == nullptr) {
+            return ReportScatterAddWithSortedTilingFailure(opName, "pos descriptor storage is null");
+        }
         posDtype_ = posPtr->GetDataType();
         OP_CHECK_IF(
             (INDICES_DTYPE_SET.find(posDtype_) == INDICES_DTYPE_SET.end()),
@@ -166,7 +175,9 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckInputDtype()
     }
 
     auto dataPtr = context_->GetInputDesc(VAR_IDX);
-    OP_CHECK_IF(dataPtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "var"), return ge::GRAPH_FAILED);
+    if (dataPtr == nullptr) {
+        return ReportScatterAddWithSortedTilingFailure(opName, "var descriptor storage is null");
+    }
     varDtype_ = dataPtr->GetDataType();
     OP_CHECK_IF((VAR_DTYPE_SET.find(varDtype_) == VAR_DTYPE_SET.end()),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "var", Ops::Base::ToString(varDtype_).c_str(),
@@ -178,7 +189,9 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckInputDtype()
                                                       "failed to get dtype size, dtype may be unsupported"),
                 return ge::GRAPH_FAILED);
     auto updatePtr = context_->GetInputDesc(UPDATES_IDX);
-    OP_CHECK_IF(updatePtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "value"), return ge::GRAPH_FAILED);
+    if (updatePtr == nullptr) {
+        return ReportScatterAddWithSortedTilingFailure(opName, "value descriptor storage is null");
+    }
     auto updatesType = updatePtr->GetDataType();
     OP_CHECK_IF((VAR_DTYPE_SET.find(updatesType) == VAR_DTYPE_SET.end()),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "value", Ops::Base::ToString(updatesType).c_str(),
@@ -214,7 +227,7 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckUpdatesShape(const gert::Sh
             (static_cast<uint32_t>(updatesShape.GetDim(i)) != static_cast<uint32_t>(indicesShape.GetDim(i))),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 opName, "value, sorted_index",
-                (std::to_string(updatesShape.GetDim(i)) + ", " + std::to_string(indicesShape.GetDim(i))).c_str(),
+                (Ops::Base::ToString(updatesShape) + ", " + Ops::Base::ToString(indicesShape)).c_str(),
                 "first indicesDimNum dimensions of updates must equal indices dimensions"),
             return ge::GRAPH_FAILED);
     }
@@ -225,8 +238,7 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::CheckUpdatesShape(const gert::Sh
              static_cast<uint32_t>(varShape.GetDim(i))),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 opName, "value, var",
-                (std::to_string(updatesShape.GetDim(i + indicesDimNum - 1)) + ", " + std::to_string(varShape.GetDim(i)))
-                    .c_str(),
+                (Ops::Base::ToString(updatesShape) + ", " + Ops::Base::ToString(varShape)).c_str(),
                 "remaining dimensions of updates must equal var dimensions (excluding first dim)"),
             return ge::GRAPH_FAILED);
     }
