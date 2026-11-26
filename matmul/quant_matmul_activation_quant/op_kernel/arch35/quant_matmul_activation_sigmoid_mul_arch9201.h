@@ -109,7 +109,8 @@ private:
     // MUL_OUTPUT_UB_OFFSET            [164864, 230400)          64 KiB  BF16 B, then C in place
     // GROUP_MAX_UB_OFFSET             [230400, 232448)           2 KiB  Group max exponent or abs bits
     // SCALE_RECIPROCAL_UB_OFFSET      [232448, 234496)           2 KiB  BF16 scale reciprocal bits
-    // Total: 234496 bytes (229 KiB) per AIV.
+    // PADDED_QUANT_SCALE_UB_OFFSET    [234496, 238592)           4 KiB  Row-padded E8M0 scales
+    // Total: 238592 bytes (233 KiB) per AIV.
     static constexpr uint64_t QUANT_OUTPUT_UB_OFFSET = static_cast<uint64_t>(MAX_TILE_ELEMENTS) * sizeof(DataTypeIn);
     static constexpr uint64_t QUANT_SCALE_UB_OFFSET = QUANT_OUTPUT_UB_OFFSET + MAX_TILE_ELEMENTS * sizeof(int8_t);
     static constexpr uint64_t MUL_OUTPUT_UB_OFFSET = QUANT_SCALE_UB_OFFSET +
@@ -117,7 +118,9 @@ private:
     static constexpr uint64_t GROUP_MAX_UB_OFFSET = MUL_OUTPUT_UB_OFFSET + MAX_TILE_ELEMENTS * sizeof(bfloat16_t);
     static constexpr uint64_t SCALE_RECIPROCAL_UB_OFFSET = GROUP_MAX_UB_OFFSET +
                                                            MAX_TILE_ELEMENTS / MX_GROUP_SIZE * sizeof(uint16_t);
-    static_assert(SCALE_RECIPROCAL_UB_OFFSET + MAX_TILE_ELEMENTS / MX_GROUP_SIZE * sizeof(uint16_t) ==
+    static constexpr uint64_t PADDED_QUANT_SCALE_UB_OFFSET = SCALE_RECIPROCAL_UB_OFFSET +
+                                                             MAX_TILE_ELEMENTS / MX_GROUP_SIZE * sizeof(uint16_t);
+    static_assert(PADDED_QUANT_SCALE_UB_OFFSET + ARCH92_MAX_TILE_ROWS * AscendC::ONE_BLK_SIZE ==
                   DAV9201_SIGMOID_EPILOGUE_UB_BYTES);
     static constexpr uint16_t FP8_MAX_EXP_BITS = AscendC::IsSameType<DataTypeOut, fp8_e4m3fn_t>::value ?
                                                      FP8_E4M3_MAX_EXP_BITS :
@@ -129,7 +132,10 @@ private:
     __aicore__ inline void CopyMulInput(uint16_t mSize, uint32_t nSize, uint32_t nAligned, uint64_t gmOffset);
     __aicore__ inline void ComputeMxQuant(uint32_t elementCount);
     __aicore__ inline void CopyOutputFromUb2Gm(uint16_t rowCount, uint32_t nSize, uint32_t nAligned, uint64_t gmOffset);
-    __aicore__ inline void CopyScaleFromUb2Gm(uint16_t rowCount, uint32_t scaleCols, uint64_t gmOffset);
+    __aicore__ inline void CopyScaleFromUb2Gm(uint16_t rowCount, uint32_t validScaleCols, uint32_t scaleCopyCols,
+                                              uint32_t scaleUbStride, uint64_t gmOffset);
+    __aicore__ inline void PadMxScaleRows(uint16_t rowCount, uint32_t validScaleCols, uint32_t scaleUbStride,
+                                          uint32_t scaleCopyCols);
 
     static constexpr AscendC::Reg::CastTrait TO_FLOAT = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
                                                          AscendC::Reg::MaskMergeMode::ZEROING,
@@ -176,6 +182,25 @@ private:
                 AscendC::Reg::StoreAlign<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(mul + offset, result,
                                                                                              storeMask);
             }
+        }
+    }
+
+    static __simd_vf__ inline void PadMxScaleRowsVf(__ubuf__ int8_t* src, __ubuf__ int8_t* dst, uint16_t rows,
+                                                    uint32_t validCols, uint32_t srcRowStride, uint32_t copyCols)
+    {
+        auto storeMask = AscendC::Reg::UpdateMask<int8_t>(copyCols);
+        auto validMask = AscendC::Reg::UpdateMask<int8_t>(validCols);
+        AscendC::Reg::RegTensor<int8_t> zero;
+        AscendC::Reg::Duplicate(zero, static_cast<int8_t>(0));
+        for (uint16_t row = 0; row < rows; ++row) {
+            AscendC::Reg::RegTensor<int8_t> value;
+            AscendC::Reg::UnalignRegForLoad unalign;
+            __ubuf__ int8_t* rowSource = src + static_cast<uint64_t>(row) * srcRowStride;
+            AscendC::Reg::LoadUnAlignPre(unalign, rowSource);
+            AscendC::Reg::LoadUnAlign(value, unalign, rowSource);
+            AscendC::Reg::Select(value, value, zero, validMask);
+            __ubuf__ int8_t* rowDestination = dst + static_cast<uint64_t>(row) * AscendC::ONE_BLK_SIZE;
+            AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::StoreDist::DIST_NORM_B8>(rowDestination, value, storeMask);
         }
     }
 
@@ -275,14 +300,23 @@ __aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE
     // Quantize is the last reader of C; the next tile may now load B into this region.
     AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0);
 
-    const uint32_t scaleCols = nAligned >> MX_GROUP_SHIFT;
+    const uint32_t scaleUbStride = nAligned >> MX_GROUP_SHIFT;
+    const uint32_t validScaleCols = (singleN + MX_GROUP_MASK) >> MX_GROUP_SHIFT;
+    const uint32_t scaleOffset = static_cast<uint32_t>(asc::te::get<1>(blockCoord));
+    const uint32_t totalScaleCols = static_cast<uint32_t>((n_ + MX_GROUP_MASK) >> MX_GROUP_SHIFT);
+    const bool isLastNTile = asc::te::get<0>(blockCoord) % n_ + singleN == n_;
+    const bool copyRowPadding = isLastNTile && (totalScaleCols & 1U) != 0U;
+    const uint32_t scaleCopyCols = validScaleCols + static_cast<uint32_t>(copyRowPadding);
+    if (copyRowPadding) {
+        PadMxScaleRows(singleMInVec, validScaleCols, scaleUbStride, scaleCopyCols);
+    }
     const uint64_t yOffset = asc::te::get<0>(blockCoord) + mOffset * n_;
-    const uint64_t yScaleOffset = asc::te::get<1>(blockCoord) + mOffset * scaleRowStride_;
+    const uint64_t yScaleOffset = scaleOffset + mOffset * scaleRowStride_;
     AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);
     AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
     CopyOutputFromUb2Gm(singleMInVec, singleN, nAligned, yOffset);
-    // Tile origins are aligned to complete pairs, so the padded UB groups map directly to yScale.
-    CopyScaleFromUb2Gm(singleMInVec, scaleCols, yScaleOffset);
+    // Copy valid groups without overlapping the next 32-column tile. The final tile also publishes the row padding.
+    CopyScaleFromUb2Gm(singleMInVec, validScaleCols, scaleCopyCols, scaleUbStride, yScaleOffset);
     AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(0);
 }
 
@@ -303,17 +337,28 @@ __aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE
 
 QMMAQ_9201_SIGMOID_MUL_CLASS_TEMPLATE_PARAMS
 __aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE_ARGS>::CopyScaleFromUb2Gm(
-    uint16_t rowCount, uint32_t scaleCols, uint64_t gmOffset)
+    uint16_t rowCount, uint32_t validScaleCols, uint32_t scaleCopyCols, uint32_t scaleUbStride, uint64_t gmOffset)
 {
-    auto ubLayout = Gemm::MakeNDExtLayout(static_cast<int64_t>(rowCount), static_cast<int64_t>(scaleCols),
-                                          static_cast<int64_t>(scaleCols));
-    auto gmLayout = Gemm::MakeNDExtLayout(static_cast<int64_t>(rowCount), static_cast<int64_t>(scaleCols),
+    const bool needsScalePadding = scaleCopyCols != validScaleCols;
+    const int64_t ubStride = needsScalePadding ? AscendC::ONE_BLK_SIZE : scaleUbStride;
+    const uint64_t ubOffset = needsScalePadding ? PADDED_QUANT_SCALE_UB_OFFSET : QUANT_SCALE_UB_OFFSET;
+    auto ubLayout = Gemm::MakeNDExtLayout(static_cast<int64_t>(rowCount), static_cast<int64_t>(scaleCopyCols),
+                                          ubStride);
+    auto gmLayout = Gemm::MakeNDExtLayout(static_cast<int64_t>(rowCount), static_cast<int64_t>(scaleCopyCols),
                                           static_cast<int64_t>(scaleRowStride_));
-    auto outUb = asc::te::make_tensor(asc::te::make_mem_ptr<asc::te::location::ub, int8_t>(QUANT_SCALE_UB_OFFSET),
-                                      ubLayout);
+    auto outUb = asc::te::make_tensor(asc::te::make_mem_ptr<asc::te::location::ub, int8_t>(ubOffset), ubLayout);
     auto outGm = asc::te::make_tensor(asc::te::make_mem_ptr<asc::te::location::gm>(quantScaleGmAddr_ + gmOffset),
                                       gmLayout);
     asc::te::copy(outGm, outUb);
+}
+
+QMMAQ_9201_SIGMOID_MUL_CLASS_TEMPLATE_PARAMS
+__aicore__ inline void SigmoidMulMxQuantArch9201<QMMAQ_9201_SIGMOID_MUL_TEMPLATE_ARGS>::PadMxScaleRows(
+    uint16_t rowCount, uint32_t validScaleCols, uint32_t scaleUbStride, uint32_t scaleCopyCols)
+{
+    asc_vf_call<PadMxScaleRowsVf>(reinterpret_cast<__ubuf__ int8_t*>(QUANT_SCALE_UB_OFFSET),
+                                  reinterpret_cast<__ubuf__ int8_t*>(PADDED_QUANT_SCALE_UB_OFFSET), rowCount,
+                                  validScaleCols, scaleUbStride, scaleCopyCols);
 }
 
 QMMAQ_9201_SIGMOID_MUL_CLASS_TEMPLATE_PARAMS

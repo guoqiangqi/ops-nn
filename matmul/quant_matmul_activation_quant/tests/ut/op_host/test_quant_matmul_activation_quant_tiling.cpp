@@ -236,7 +236,7 @@ static std::vector<QuantMatmulActivationQuantTilingParam> GetParams()
         params.push_back(smallUb);
 
         for (const auto& param : cases.params) {
-            if (param.caseName != "dav9201_sigmoid_nd_align_base_n") {
+            if (param.caseName != "dav9201_sigmoid_nd_base_n32") {
                 continue;
             }
             auto exactUb = param;
@@ -256,6 +256,24 @@ static std::vector<QuantMatmulActivationQuantTilingParam> GetParams()
 }
 
 using QuantMatmulActivationQuantMxHelper = QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>;
+
+TEST(QuantMatmulActivationQuantBaseNAlignment, MatchesA6Contract)
+{
+    QuantMatmulActivationQuantMxHelper helper(nullptr);
+    for (const auto arch : {Ops::Base::DAV_9201, Ops::Base::DAV_9202}) {
+        SCOPED_TRACE(static_cast<int32_t>(arch));
+        helper.compileInfo_.npuArch = arch;
+
+        helper.activationType_ = QMMAQ::ActivationAlg::SIGMOID;
+        EXPECT_EQ(helper.GetMinBaseNAlignSize(), 32UL);
+
+        helper.activationType_ = QMMAQ::ActivationAlg::SILU;
+        EXPECT_EQ(helper.GetMinBaseNAlignSize(), 32UL);
+
+        helper.activationType_ = QMMAQ::ActivationAlg::SWIGLU;
+        EXPECT_EQ(helper.GetMinBaseNAlignSize(), 64UL);
+    }
+}
 
 TEST(QuantMatmulActivationQuantContext, RejectsMissingRawTilingData)
 {
@@ -407,9 +425,10 @@ TEST(QuantMatmulActivationQuantTilingData, Dav9201SigmoidChecksFinalTileDimensio
         ge::graphStatus expected;
     };
     const TileCase cases[] = {
-        {128, 256, 1, ge::GRAPH_SUCCESS}, {128, 64, 1, ge::GRAPH_SUCCESS}, {129, 256, 1, ge::GRAPH_FAILED},
-        {128, 320, 1, ge::GRAPH_FAILED},  {128, 96, 1, ge::GRAPH_FAILED},  {128, 64, 2, ge::GRAPH_FAILED},
-        {0, 64, 1, ge::GRAPH_FAILED},     {128, 0, 1, ge::GRAPH_FAILED},
+        {128, 256, 1, ge::GRAPH_SUCCESS}, {128, 96, 1, ge::GRAPH_SUCCESS}, {128, 32, 1, ge::GRAPH_SUCCESS},
+        {128, 64, 2, ge::GRAPH_SUCCESS},  {129, 256, 1, ge::GRAPH_FAILED}, {128, 320, 1, ge::GRAPH_FAILED},
+        {128, 48, 1, ge::GRAPH_FAILED},   {128, 96, 2, ge::GRAPH_FAILED},  {0, 64, 1, ge::GRAPH_FAILED},
+        {128, 0, 1, ge::GRAPH_FAILED},
     };
     for (const auto& test : cases) {
         tiling.tilingData_.baseM = test.baseM;
@@ -632,7 +651,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
             if (param.activationType == "swiglu") {
                 EXPECT_EQ(data.activationType, QMMAQ::ActivationAlg::SWIGLU);
                 EXPECT_EQ(data.n % 64U, 0U);
-                EXPECT_EQ(data.baseN % 128U, 0U);
+                EXPECT_EQ(data.baseN % 64U, 0U);
                 EXPECT_LE(static_cast<uint64_t>(data.baseM) * (data.baseN / 2U), 64UL * 256UL);
                 EXPECT_EQ(data.nTailTile, 1U);
                 EXPECT_EQ(data.nBaseTailSplitCnt, 1U);
@@ -669,9 +688,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
                 EXPECT_LE(batchData->baseM, QMMAQ::ARCH92_MAX_TILE_ROWS);
                 EXPECT_LE(batchData->baseN, QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS);
                 EXPECT_LE(batchData->baseK, QMMAQ::ARCH92_MAX_TILE_BASE_K);
-                if (compileInfo.npuArch == Ops::Base::DAV_9201 && param.activationType == "sigmoid") {
-                    EXPECT_EQ(batchData->baseN % 64U, 0U);
-                }
+                EXPECT_EQ(batchData->baseN % 32U, 0U);
                 EXPECT_EQ(batchData->mTailTile, 1U);
                 EXPECT_EQ(batchData->nTailTile, 1U);
                 EXPECT_EQ(batchData->mBaseTailSplitCnt, 1U);
