@@ -151,7 +151,7 @@ def full_storage(tensor):
 
 
 def aclnn_mx_nz_to_nd(tensor, *, scale=False, declared_dtype=None):
-    """Decode only MX WeightNZ/ScaleNZ; other quantization modes keep their path."""
+    """Decode MX/HIF4 WeightNZ or MX ScaleNZ from the backing storage."""
     shape = tuple(tensor.shape)
     dtype = _util.dtype_to_str(declared_dtype or tensor.dtype)
     if scale:
@@ -162,11 +162,12 @@ def aclnn_mx_nz_to_nd(tensor, *, scale=False, declared_dtype=None):
     c0_by_dtype = {
         "float4_e2m1": 64,
         "float4_e1m2": 64,
+        "hifloat4": 32 if tensor.dtype in (np.uint8, torch.uint8) else 64,
         "float8_e4m3fn": 32,
         "float8_e5m2": 32,
     }
     if dtype not in c0_by_dtype:
-        raise ValueError(f"MX WeightNZ helper does not support {dtype}")
+        raise ValueError(f"WeightNZ helper does not support {dtype}")
     c0 = c0_by_dtype[dtype]
     physical = shape[:-2] + ((shape[-1] + c0 - 1) // c0, (shape[-2] + 15) // 16, 16, c0)
     return _util.nz_to_nd(full_storage(tensor).reshape(physical), shape)
@@ -349,7 +350,9 @@ def _apply_hif4_scale(matrix, scale):
     return (grouped * factors[..., None]).reshape(matrix.shape)[..., :k]
 
 
-def compute_hif4(x1, x2, x2_scale, x1_scale, transpose_x1, transpose_x2, y_dtype):
+def compute_hif4(
+    x1, x2, x2_scale, x1_scale, transpose_x1, transpose_x2, y_dtype, bias=None
+):
     x1 = _unpack_hif4(x1)
     x2 = _unpack_hif4(x2)
     # Keep K last on both operands while applying the per-group scale words.
@@ -362,6 +365,8 @@ def compute_hif4(x1, x2, x2_scale, x1_scale, transpose_x1, transpose_x2, y_dtype
     a = _apply_hif4_scale(x1, x1_scale)
     b = _apply_hif4_scale(x2, x2_scale)
     y = np.matmul(a, b.swapaxes(-1, -2))
+    if bias is not None:
+        y = y + np.asarray(bias, dtype=np.float32)
     return y if y_dtype == "float32" else _util.cast_output_dtype(y, y_dtype)
 
 
@@ -617,7 +622,7 @@ def qbmmv3_kernel_compute(
     ):
         return [
             compute_hif4(
-                x1, x2, scale, pertoken_scale, transpose_x1, transpose_x2, y_dtype
+                x1, x2, scale, pertoken_scale, transpose_x1, transpose_x2, y_dtype, bias
             )
         ]
 
@@ -1096,6 +1101,9 @@ class AclnnQuantMatmulV4TestSpec:
         x1_np, x2_np, scale_np, offset_np, pertoken_np, bias_np = _util.to_numpy(
             x1, x2, scale, offset, pertokenScaleOptional, bias
         )
+        is_hif4 = HIF4_SCALE_DTYPE in kwargs.get("tensor_dtypes", ())[2:3]
+        if is_hif4 and is_nz(kwargs.get("tensor_formats", ()), 1):
+            x2_np = aclnn_mx_nz_to_nd(x2, declared_dtype="hifloat4")
 
         deq_scale, u64_offset = _util.decode_u64_scale(scale_np)
         if u64_offset is not None and offset_np is None:
@@ -1116,6 +1124,7 @@ class AclnnQuantMatmulV4TestSpec:
             group_size=0,
             out_dtype=out_dtype,
             out_shapes=out_shapes,
+            declared_scale_dtype=HIF4_SCALE_DTYPE if is_hif4 else None,
             **kwargs,
         )
 
@@ -1132,6 +1141,9 @@ class AclnnQuantMatmulV4TestSpec:
         out=None,
         **kwargs,
     ):
+        if HIF4_SCALE_DTYPE in kwargs.get("tensor_dtypes", ())[2:3]:
+            _customize_hif4_scales(scale, pertokenScaleOptional)
+            return
         _customize_inputs_impl(
             x1, x2, scale, offset, bias, pertokenScaleOptional, **kwargs
         )
@@ -1180,7 +1192,7 @@ class AclnnQuantMatmulWeightNzTestSpec:
         )
         formats = kwargs.get("tensor_formats", ())
         is_mx = x2Scale is not None and scale_dtype == "float8_e8m0"
-        if is_mx and is_nz(formats, 1):
+        if (is_mx or scale_dtype == HIF4_SCALE_DTYPE) and is_nz(formats, 1):
             x2_np = aclnn_mx_nz_to_nd(x2, declared_dtype=weight_dtype)
         if is_mx and is_nz(formats, 3):
             x2Scale_np = aclnn_mx_nz_to_nd(
@@ -1533,10 +1545,19 @@ class TorchNpuQuantMatmulTestSpec:
             x1_dtype == x2_dtype == _TORCH_HIF4
             and scale_dtype == pertoken_scale_dtype == _TORCH_HIF4_SCALE
         ):
-            a, b, b_scale, a_scale = _util.to_numpy(x1, x2, scale, pertoken_scale)
-            a = _unpack_hif4(a, _packed_inner_axis(x1))
+            a, b, b_scale, a_scale, bias_np = _util.to_numpy(
+                x1, x2, scale, pertoken_scale, bias
+            )
             b = _unpack_hif4(b, _packed_inner_axis(x2))
-            return compute_hif4(a, b, b_scale, a_scale, False, False, out_dtype)
+            a_axis = _packed_inner_axis(x1)
+            # A transposed M=2 carrier has shape (1, K) and equal strides.
+            # The logical K from B distinguishes it from an ND (1, K/2) carrier.
+            if a.shape[-2:] == (1, b.shape[-2]):
+                a_axis = -2
+            a = _unpack_hif4(a, a_axis)
+            return compute_hif4(
+                a, b, b_scale, a_scale, False, False, out_dtype, bias_np
+            )
 
         # 4. 委托 ACLNN _kernel_qbmm（绕过 golden() 的 _out_dtype fallback）
         # E2E 模式无 out tensor，output dtype 从 output_dtype 参数获取
