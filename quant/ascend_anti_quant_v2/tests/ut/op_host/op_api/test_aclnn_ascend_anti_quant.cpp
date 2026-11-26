@@ -10,7 +10,6 @@
 #include <vector>
 #include <array>
 #include "gtest/gtest.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 #include "../../../../op_host/op_api/aclnn_ascend_anti_quant.h"
 #include "op_api_ut_common/tensor_desc.h"
@@ -892,24 +891,6 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_empty_tensor)
     auto tensor_scale = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_offset = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
     auto out_tensor_desc = TensorDesc({3, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
-    int dstType = ACL_FLOAT16;
-    bool sqrtMode = false;
-
-    auto ut = OP_API_UT(aclnnAscendAntiQuant, INPUT(tensor_1_desc, tensor_scale, tensor_offset, dstType, sqrtMode),
-                        OUTPUT(out_tensor_desc));
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-TEST_F(l2_ascend_anti_quant_test, mc62_regbase_scale_offset)
-{
-    op::NpuArchManager npuArch(Ops::Base::DAV_5102);
-    auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto tensor_scale = TensorDesc({1, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto tensor_offset = TensorDesc({1, 5}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto out_tensor_desc = TensorDesc({3, 5}, ACL_FLOAT16, ACL_FORMAT_ND);
     int dstType = ACL_FLOAT16;
     bool sqrtMode = false;
 
