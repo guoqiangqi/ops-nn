@@ -484,29 +484,71 @@ __aicore__ inline void CalcA1Nd2NzLoadParams(Intf* self, uint32_t kIdx, uint32_t
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         strideH = 1;
     }
-    needZeroInit = unlikely(self->ctx.tiling_->strideW * strideH > 1);
-    uint32_t curCoutIdx = 0;
-    if constexpr (!Intf::conv3dConfig.enableC04Flag) {
-        curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
-        curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
-    }
-    Convolution3DBackpropFunc::CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(
-        self, nd2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
-    coOffset = curCoutIdx;
-    if (strideH > 1) {
-        curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
-        curOriHoIdx = DivCeil(curHoIdx, strideH) - DivCeil(curHoStartOffset, strideH);
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        // 与运行时版 LoadToA1ForNd2Nz 的 KS-HW 分支对齐: 子kernel参数由 4KernelSplit
+        // 全量计算, coOffset 保持 0, 不做 needZeroInit(运行时该分支同样不补零)
+        Convolution3DBackpropFunc::CalcLoadToA1Nd2NzParams4KernelSplit<Intf>(self, nd2NzParams);
+    } else {
+        needZeroInit = unlikely(self->ctx.tiling_->strideW * strideH > 1);
+        uint32_t curCoutIdx = 0;
+        if constexpr (!Intf::conv3dConfig.enableC04Flag) {
+            curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+            curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
+        }
+        Convolution3DBackpropFunc::CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(
+            self, nd2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
+        coOffset = curCoutIdx;
+        if (strideH > 1) {
+            curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
+            curOriHoIdx = DivCeil(curHoIdx, strideH) - DivCeil(curHoStartOffset, strideH);
+        }
     }
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo * self->ctx.tiling_->cout;
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_ * self->ctx.tiling_->cout;
-    // 负左 pad 时源地址需跳过裁剪区(与运行时路径 LoadToA1ForNd2Nz 的 woOffset 修正一致,
-    // 漏掉该项会使跨块预取/V2 的 A1 头源偏移少 DivCeil(|padLeft|,strideW)*cout 个元素)
+    // 与运行时版 LoadToA1ForNd2Nz 公共尾的三分支 woOffset 同源(抽取时曾丢失 localW/
+    // NO_HK_WK 两支与 KS-HW 分派, 现补齐; V2 准入已排除 NO_HK_WK, 该支仅为完整性保留)
     uint64_t woOffset = 0;
-    if (self->ctx.tiling_->backpropPadLeft < 0) {
-        woOffset = DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) *
-                   self->ctx.tiling_->cout;
+    if (unlikely(UseLocalWWindow<Intf>(self))) {
+        woOffset = static_cast<uint64_t>(self->ctx.localWoStart_) * self->ctx.tiling_->cout;
+    } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+        woOffset = (self->ctx.curWoLeftIdx_ <= 0 ?
+                        0 :
+                        DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW) * self->ctx.tiling_->cout);
+    } else if (self->ctx.tiling_->backpropPadLeft < 0) {
+        woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) *
+                    self->ctx.tiling_->cout;
     }
     out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;
+}
+
+// ============================================================
+// A1 装载 fmatrix 的 woExpand 终值 — 与装载路径 CalcLoadToA1*Params 的
+// resetWoExpand/localW 逻辑同源, 供跳过自身 A1 装载的点(跨块预取消费分支/
+// V2 Phase3 标记分支)重算 fmatrix: 这些点原用未收缩的 (wo-1)*strideW+1,
+// 负 backpropPad 或 localW 时与实际装载的 l1W/padList 不一致, LoadData3D
+// 声明的源矩阵尺寸错, M 窗跨声明边界时尾段丢失贡献(静默精度错误)。
+// NO_HK_WK 的 woExpand 收缩在 CalcOutToA1DstAddr 内部, 但两处消费点均
+// 处于 loadB1Condition==GM_TO_L1 准入内, 该场景不可达。
+// ============================================================
+template <class Intf>
+__aicore__ inline uint32_t CalcA1FmatrixWoExpand(Intf* self)
+{
+    if (unlikely(UseLocalWWindow<Intf>(self))) {
+        // localW: CalcOutToA1DstArg 把 woExpand 收缩为 localL1W_ 再喂 fmatrix
+        return self->ctx.localL1W_;
+    }
+    uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+    const bool useGlobalW = Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1_NO_HK_WK;
+    uint32_t woStart = useGlobalW && self->ctx.tiling_->backpropPadLeft < 0 ?
+                           DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) :
+                           0;
+    uint32_t woEnd = useGlobalW && self->ctx.tiling_->backpropPadRight < 0 ?
+                         DivCeil((woExpand + self->ctx.tiling_->backpropPadRight), self->ctx.tiling_->strideW) :
+                         DivCeil(woExpand, self->ctx.tiling_->strideW);
+    if (useGlobalW && (self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0)) {
+        woExpand = woEnd == woStart ? 1 : (woEnd - woStart - 1) * self->ctx.tiling_->strideW + 1;
+    }
+    return woExpand;
 }
 
 template <class Intf, class src0_T, bool ksCoutFullLoad>

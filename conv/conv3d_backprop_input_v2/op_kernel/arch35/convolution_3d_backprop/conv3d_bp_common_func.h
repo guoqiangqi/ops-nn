@@ -104,8 +104,7 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
                 // declared boundary, the trailing cross-row segment loses its
                 // contributions. Skipping the own A1 load also skips
                 // CalcSetFmatrixParams, so recompute it with this block's values.
-                uint32_t woExpandCur = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
-                CalcSetFmatrixParams<Intf>(self, self->ctx.curHoSize_, woExpandCur);
+                CalcSetFmatrixParams<Intf>(self, self->ctx.curHoSize_, CalcA1FmatrixWoExpand<Intf>(self));
                 loadFlag = false;
                 self->ctx.a1HeadPreloaded_ = 0;
             }

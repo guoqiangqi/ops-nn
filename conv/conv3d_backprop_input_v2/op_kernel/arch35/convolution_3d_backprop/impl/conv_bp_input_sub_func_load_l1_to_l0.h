@@ -301,8 +301,11 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
                 idxC1out = kBlockC0Num / hkwk;
                 rem = kBlockC0Num - idxC1out * hkwk;
             }
+            // 与直算分支(iRev 逐次)逐项等价: 商/余进位用 hkwk(split 除数),
+            // 偏移公式的 S 用 singleShapeHWk_(直算分支同式), 两者不等时混用会错位
             uint32_t srcOffset = self->ctx.baseB1Offset_ + idxC1out * blockSize +
-                                 (hkwk - 1 + idxC1out * hkwk - kBlockC0Num) * curL1Cout;
+                                 (self->ctx.singleShapeHWk_ - 1 + idxC1out * self->ctx.singleShapeHWk_ - kBlockC0Num) *
+                                     curL1Cout;
             for (uint32_t i = 0; i < curKRepeat; i++) {
                 srcB1Offset = srcOffset;
                 LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], ld2d);
@@ -311,7 +314,7 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
                 if (rem >= hkwk) {
                     rem = 0;
                     ++idxC1out;
-                    srcOffset += blockSize + (hkwk - 1) * curL1Cout;
+                    srcOffset += blockSize + (self->ctx.singleShapeHWk_ - 1) * curL1Cout;
                 } else {
                     srcOffset -= curL1Cout;
                 }

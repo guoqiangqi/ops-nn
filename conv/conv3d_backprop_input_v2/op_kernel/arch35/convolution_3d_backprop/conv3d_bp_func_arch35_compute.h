@@ -49,14 +49,13 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     const uint32_t strideD = self->ctx.tiling_->strideD;
     const int64_t strideDMulDout = self->ctx.strideDMulDout_;
     const bool strideDgtOne = self->ctx.strideDgtOne_ != 0;
-    // 重构版 V2 K 循环(参数寄存器化+精简循环体), 不满足准入的模板走原路径
+    // 重构版 V2 K 循环(参数寄存器化+精简循环体), 不满足准入的模板走原路径。
+    // V2 仅准入 NO_SPLIT 模板: KS-HW/KS-H 一律走原路径(其 4KernelSplit 分支按
+    // subPad/realWo/curHoSize 对 A1 源偏移逐窗修正, V2 的增量偏移公式与之不等价)。
     // 支持全部 loadB2Condition 和 cType(NCDHW/NDHWC);
     // stepK 尾部切换: kIterStepKaTail==0 时整个K循环是一个尾窗, 必须从 kIdx=0 切换
     // stepKa/stepKb 与 tailK/baseK 可不相等
     // 支持 strideH/strideW > 1 和 realWoSize < wo
-    // 允许 KS-HW + KS-H: A1 参数复用原 CalcA1*Dn2NzLoadParams
-    //   (KS-HW 走4KernelSplit分支含subPad裁剪/realWo收缩/逐行拷贝, KS-H strideH视作1),
-    //   B1 走 ForKernelSplit* 变体, 负 backpropPad 由 4KernelSplit 处理
     // 排除 DHWCN/FRACTAL_Z 布局与 int8(A16W8 Fz)、ENLARGE(AIV transdata)
     // 准入在块入口一次判定存本地位: kIter_/splitIndex_ 仅在块边界(子kernel切换)刷新,
     // 块内不变; kd循环仅剩一次位测试, 避免多字段读取比较留在热循环(取指窗/标量开销)
@@ -76,10 +75,8 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             // ENLARGE(AIV transdata) 路由为运行时判定(tiling 字段), constexpr
             // 条件不可调用运行时函数, 收敛为运行时门
             const bool v2NotEnlarge = !self->ctx.vecGroupEnlarge_;
-            // KS-HW 负 subPad/负 backpropPad 由 4KernelSplit 分支处理, 不需 pad 门控
-            const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 &&
-                                  self->ctx.tiling_->backpropPadRight >= 0) ||
-                                 (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW);
+            // 负 backpropPad 走原路径: V2 固定按全量 pad 公式预计算窗口参数
+            const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 && self->ctx.tiling_->backpropPadRight >= 0);
             // kIter 下限门: 过少时块入口的参数设置(Phase1 Calc + 窗口尺寸除法)
             // 摊不回精简循环的每迭代收益, 原路径更省。
             // ksCoutFullLoad 的窗口尺寸语义(curCoutSize=singleCoreCout 等全载分支)只在

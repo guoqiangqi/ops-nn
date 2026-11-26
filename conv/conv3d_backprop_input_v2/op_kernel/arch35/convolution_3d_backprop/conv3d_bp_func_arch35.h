@@ -19,6 +19,8 @@ template <class Intf>
 static __aicore__ inline void ArmCrossBlockPreloadFromCtx(Intf* self);
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx);
+template <class Intf>
+__aicore__ inline uint32_t CalcA1FmatrixWoExpand(Intf* self);
 } // namespace Convolution3DBackpropFunc
 
 // 重构版K循环(参数预计算+精简循环体)
