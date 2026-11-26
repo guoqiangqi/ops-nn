@@ -55,29 +55,32 @@ upgrade()
             return 1
         fi
     else
-        vendor_installed_dir=$(ls "$targetdir/vendors" 2> /dev/null)
-        for i in $vendor_installed_dir;do
-            vendor_installed_file=$(ls "$vendor_installed_dir/$vendor_name/$i" 2> /dev/null)
-            if [ "$i" = "$vendor_name" ] && [ "$vendor_installed_file" != "" ]; then
-                echo "[INFO]: $vendor_name custom opp package has been installed on the path $vendor_installed_dir, \
-                you want to Overlay Installation , please enter:[o]; \
-                or replace directory installation , please enter: [r]; \
-                or not install , please enter:[n]."
+        echo "[INFO]: $vendor_name custom opp package already exists at ${targetdir}/$vendordir/$1."
+        echo "Choose overlay installation [o], replace directory installation [r], or skip installation [n]."
+        while true
+        do
+            if ! read -r mrn; then
+                log "[ERROR] no input received; canceling upgrade"
+                return 1
             fi
-	          while true
-            do
-                read mrn
-                if [ "$mrn" = m ]; then
+            case "$mrn" in
+                o|m)
                     break
-                elif [ "$mrn" = r ]; then
-                    [ -n "$vendor_installed_file"] && rm -rf "$vendor_installed_file"
+                    ;;
+                r)
+                    if ! rm -rf "${targetdir}/$vendordir/$1/"*; then
+                        log "[ERROR] remove ${targetdir}/$vendordir/$1 files failed"
+                        return 1
+                    fi
                     break
-                elif [ "$mrn" = n ]; then
+                    ;;
+                n)
                     return 0
-                else
-                    echo "[WARNING]: Input error, please input m or r or n to choose!"
-                fi
-            done
+                    ;;
+                *)
+                    echo "[WARNING]: Input error, please input o, m, r, or n to choose!"
+                    ;;
+            esac
         done
         log "[INFO] replace old ops $1 files ......"
     fi
