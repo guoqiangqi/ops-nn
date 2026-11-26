@@ -7,7 +7,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 import sys
-import os
+from pathlib import Path
+
 import numpy as np
 import torch
 
@@ -313,6 +314,12 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="int64"):
     slot_mapping_tensor.numpy().astype(np_type).tofile("4_golden_advance_step.bin")
 
 
+def cleanup_generated_files():
+    for path in Path.cwd().glob("*_advance_step.bin"):
+        if path.is_file():
+            path.unlink()
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 2 and sys.argv[1] == "v2":
         # V2（投机采样）用例：参数与 test_advance_step_int_2 的 tiling 保持一致
@@ -333,6 +340,5 @@ if __name__ == "__main__":
     if len(sys.argv) != 4 and len(sys.argv) != 5:
         print("Param num must be 4 or 5, actually is ", len(sys.argv))
         sys.exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
+    cleanup_generated_files()
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
