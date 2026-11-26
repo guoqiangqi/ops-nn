@@ -191,10 +191,12 @@ public:
             return;
         }
         int64_t lastPingPongId = (l0CEventID - 1) & 0x1;
-        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + lastPingPongId * FLAG_ID_MAX);
+        // dav9201/dav9202 pair one AIV per AIC: every chunk ack lands in the AIV0 flag region.
+        const int64_t regionScale = AscendC::GetTaskRation() > 1 ? FLAG_ID_MAX : 0;
+        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + lastPingPongId * regionScale);
         if (l0CEventID > 1) {
             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG +
-                                                                      (lastPingPongId ^ 0x1) * FLAG_ID_MAX);
+                                                                      (lastPingPongId ^ 0x1) * regionScale);
         }
     }
 
@@ -204,15 +206,18 @@ public:
                                             int64_t& l0CEventID)
     {
         int64_t pingPongId = l0CEventID & 0x1;
+        // dav9201/dav9202 pair one AIV per AIC: all cross-core flags stay in the AIV0 region
+        // and the single AIV claims every Ping/Pong chunk.
+        const int64_t regionScale = AscendC::GetTaskRation() > 1 ? FLAG_ID_MAX : 0;
         if ASCEND_IS_AIC {
             if (l0CEventID > 1) {
-                AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + pingPongId * FLAG_ID_MAX);
+                AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + pingPongId * regionScale);
             }
             blockMmadOp(cLocal, aGlobal_[offsetA], bGlobal_[offsetB], curBatchCount);
-            AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + pingPongId * FLAG_ID_MAX);
+            AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + pingPongId * regionScale);
         }
         if ASCEND_IS_AIV {
-            if (pingPongId == static_cast<int64_t>(AscendC::GetSubBlockIdx())) {
+            if (AscendC::GetTaskRation() == 1 || pingPongId == static_cast<int64_t>(AscendC::GetSubBlockIdx())) {
                 AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(AIC_SYNC_AIV_FLAG);
                 // Apply add/mul to the complete UB result on the AIV selected by Ping/Pong parity.
                 epilogueOp.RunUbFusion(offsetC, curBatchCount);

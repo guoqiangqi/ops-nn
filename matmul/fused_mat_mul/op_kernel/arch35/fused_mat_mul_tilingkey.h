@@ -433,7 +433,7 @@ ASCENDC_TPL_SEL(
 #endif // FUSED_MATMUL_SAME_DTYPE
 
 #endif
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     /*AIV_ONLY*/
     // DAV_920x K=0 relu uses the Tensor-level clear-output key.
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
@@ -446,6 +446,28 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_RELU),
                          ASCENDC_TPL_UINT_SEL(INNER_PRECISE, ASCENDC_TPL_UI_LIST, F_INNER_PRECISE_HIGH_PERFORMANCE),
                          ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3KEqZeroBasicTilingData)),
+    // DAV_920x K=0 add/mul: AIV-only copy(x3)/clear kernels, no AIC:AIV pairing dependency.
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+                         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_TENSOR_LEVEL),
+                         ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS),
+                         ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_FOR_BATCH),
+                         ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_K_EQUAL_ZERO),
+                         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD),
+                         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
+                         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
+                         ASCENDC_TPL_UINT_SEL(INNER_PRECISE, ASCENDC_TPL_UI_LIST, F_INNER_PRECISE_HIGH_PERFORMANCE),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3KEqZeroBasicTilingData)),
+    // DAV_920x Batch K=0 add/mul: keeps the batch tiling struct for x3 broadcast (same as 3510).
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+                         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_TENSOR_LEVEL),
+                         ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS),
+                         ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_FOR_FUSED_BATCH),
+                         ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_K_EQUAL_ZERO),
+                         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD),
+                         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
+                         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
+                         ASCENDC_TPL_UINT_SEL(INNER_PRECISE, ASCENDC_TPL_UI_LIST, F_INNER_PRECISE_HIGH_PERFORMANCE),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(BatchMatMulV3BasicTilingData)),
 
     // MM basic template: 16cast32. Empty is intentionally limited to this strategy on DAV_920x.
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
@@ -519,6 +541,96 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_RELU),
                          ASCENDC_TPL_UINT_SEL(INNER_PRECISE, ASCENDC_TPL_UI_LIST, F_INNER_PRECISE_HIGH_PERFORMANCE),
                          ASCENDC_TPL_TILING_STRUCT_SEL(BatchMatMulV3BasicTilingData)),
+    // MM add/mul (tensor level): one AIV per AIC on DAV_920x; l0C2Out is always ON_THE_FLY
+    // on these archs (GetL0C2OutDav9201 never returns ND_FIXPIPE_1_2, and the asw tiling maps
+    // ND_FIXPIPE_1_1 back to ON_THE_FLY).
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+                         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_TENSOR_LEVEL),
+                         ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS, F_B_TRANS,
+                                              F_AB_TRANS),
+                         ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_FOR_BATCH),
+                         ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC),
+                         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD),
+                         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
+                         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
+                         FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL,
+                         ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
+    // MM add/mul, AL1 full load (OTF only on DAV_920x).
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+                         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_TENSOR_LEVEL),
+                         ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS, F_B_TRANS,
+                                              F_AB_TRANS),
+                         ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_FOR_BATCH),
+                         ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC),
+                         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_A_FULL_LOAD),
+                         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
+                         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
+                         FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL,
+                         ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
+    // MM add/mul, BL1 full load (OTF only on DAV_920x).
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+                         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_TENSOR_LEVEL),
+                         ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS, F_B_TRANS,
+                                              F_AB_TRANS),
+                         ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_FOR_BATCH),
+                         ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC),
+                         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_B_FULL_LOAD),
+                         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
+                         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
+                         FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL,
+                         ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
+    // Batch add/mul: cmct mix kernel with one AIV per AIC on DAV_920x (basic api, OTF output).
+    // AL1/BL1 full-load batch add/mul templates stay gated to relu on DAV_920x for now
+    // (FusedMatMulBatchAsw{AL1,BL1}FullLoadBasicTiling::IsCapable); full-load follows later.
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+                         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC_LEVEL),
+                         ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS, F_B_TRANS,
+                                              F_AB_TRANS),
+                         ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_FOR_FUSED_BATCH),
+                         ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC),
+                         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD),
+                         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
+                         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
+                         FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL, ASCENDC_TPL_TILING_STRUCT_SEL(FusedMatMulTilingData)),
+    // MM add/mul stream-k: Blaze stream-k epilogue with one AIV per AIC on DAV_920x.
+    // Pure SK only (the tiling pre-filters totalMNCnt <= aicNum/2), l0C2Out is always OTF.
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+                         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_TENSOR_LEVEL),
+                         ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS, F_B_TRANS,
+                                              F_AB_TRANS),
+                         ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_FOR_BATCH),
+                         ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_STREAM_K),
+                         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD),
+                         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
+                         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
+                         FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL,
+                         ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
+    // IterBatch add/mul: cmct iterbatch fusion with one AIV per AIC on DAV_920x.
+    // The single AIV claims every L0C slot (ratio-adaptive slot claiming, block_epilogue_iterbatch).
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+                         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC_LEVEL),
+                         ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS, F_B_TRANS,
+                                              F_AB_TRANS),
+                         ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ITER_BATCH_SINGLE_BIAS),
+                         ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC),
+                         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD),
+                         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_1V2_ND_ALIG_FIXPIPE),
+                         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
+                         FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL,
+                         ASCENDC_TPL_TILING_STRUCT_SEL(BatchMatMulV3IterBatchBasicTilingData)),
+    // MergeBatch add/mul: cmct mergebatch fusion with one AIV per AIC on DAV_920x.
+    // All merged-batch chunks feed the single AIV (ratio-adaptive chunk claiming, kernel_matmul_merge_batch).
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
+                         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC_LEVEL),
+                         ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS, F_B_TRANS,
+                                              F_AB_TRANS),
+                         ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_MERGE_BATCH),
+                         ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC),
+                         ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD),
+                         ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_1V2_ND_ALIG_FIXPIPE),
+                         ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
+                         FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL,
+                         ASCENDC_TPL_TILING_STRUCT_SEL(BatchMatMulV3MergeBatchBasicTilingData)),
     // Stream-K uses one AIV per AIC on DAV_920x.
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
                          ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC_LEVEL),

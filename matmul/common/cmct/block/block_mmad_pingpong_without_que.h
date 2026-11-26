@@ -605,7 +605,9 @@ public:
         AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();
         fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
-        fixpipeParams.mSize = Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN);
+        // Single AIV (ratio == 1): full tile in one fixpipe, no DUAL_DST split.
+        const bool splitM = GetAicAivTaskRation() != 1U;
+        fixpipeParams.mSize = splitM ? Cmct::Gemm::Align(baseM, SPLIT_M_ALIGN) : baseM;
         bool need16Align = false;
         if constexpr (DispatchPolicy::enableGelu) {
             // GELU consumes float workspace through vector copy, whose row stride follows fp16 C0 alignment.
@@ -619,7 +621,7 @@ public:
         fixpipeParams.dstStride = need16Align ? Cmct::Gemm::Align(fixpipeParams.nSize, AscendC::AuxGetC0Size<half>()) :
                                                 fixpipeParams.nSize;
         fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
-        fixpipeParams.dualDstCtl = static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M);
+        fixpipeParams.dualDstCtl = splitM ? static_cast<uint8_t>(AscendC::McgShfMode::DUAL_DST_SPLIT_M) : 0;
         fixpipeParams.unitFlag = 0;
         fixpipeParams.params.ndNum = 1;
         fixpipeParams.params.srcNdStride = 1;
@@ -628,12 +630,12 @@ public:
     }
 
     // Fixpipe: copy L0C to UB of two aiv
-    // 非随路quantPre走DUAL_DST_SPLIT_M单指令(性能优), 需要Quant走两条Fixpipe兼容
+    // 非随路quantPre走DUAL_DST_SPLIT_M单指令(性能优, ratio==1时退化为单目的地), 需要Quant走两条Fixpipe兼容
     __aicore__ inline void DoubleCopyOut(const AscendC::LocalTensor<C_T>& dstLocal, uint64_t l0cOffset, uint64_t baseM,
                                          uint64_t baseN)
     {
         if constexpr (AscendC::IsSameType<C_T, float>::value) {
-            // splitM不支持quantPre
+            // splitM不支持quantPre; DoubleCopyOutDualSplitM内已按ratio自适应单/双目的地
             DoubleCopyOutDualSplitM(dstLocal, l0cOffset, baseM, baseN);
         } else {
             DoubleCopyOutTwoFixpipe(dstLocal, l0cOffset, baseM, baseN);

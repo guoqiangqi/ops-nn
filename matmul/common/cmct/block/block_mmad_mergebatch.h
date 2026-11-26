@@ -288,7 +288,8 @@ public:
         InitFixpipeParams(fixpParams, ubNAlign);
         fixpParams.params.dstNdStride = m_ * ubNAlign;
         fixpParams.dualDstCtl = 0;
-        fixpParams.subBlockId = l0cEventID_ & 0x1;
+        // dav9201/dav9202 pair one AIV per AIC: all merged-batch chunks feed the single AIV.
+        fixpParams.subBlockId = AscendC::GetTaskRation() > 1 ? (l0cEventID_ & 0x1) : 0;
         static constexpr AscendC::FixpipeConfig config = AscendC::Impl::CFG_ROW_MAJOR_UB;
         AscendC::Fixpipe<C_T, float, config>(cLocal, l0cLocal, fixpParams);
     }

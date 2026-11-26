@@ -168,8 +168,11 @@ public:
             // AIV0 wait AIC FixPipe
             countId = count / COUNT_ID_MAX % COUNT_FLAG;
             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
-            // AIV1 wait AIC FixPipe
-            AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
+            // AIV1 wait AIC FixPipe. Skip when the AIC pairs a single AIV (ratio == 1):
+            // no AIV1 ack will ever arrive, the second wait would deadlock.
+            if (GetAicAivTaskRation() != 1U) {
+                AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
+            }
         }
     }
 
@@ -186,8 +189,11 @@ public:
         countId = count / COUNT_ID_MAX % COUNT_FLAG;
         // Finish Fixpipe then Notify AIV0
         AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId);
-        // Finish Fixpipe then Notify AIV1
-        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId + FLAG_ID_MAX);
+        // Finish Fixpipe then Notify AIV1. Skip when the AIC pairs a single AIV (ratio == 1):
+        // the AIV1 notification slot has no receiver, keep the flag space clean.
+        if (GetAicAivTaskRation() != 1U) {
+            AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId + FLAG_ID_MAX);
+        }
     }
 
     __aicore__ inline void ProcessAivEpilogue(BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape,
