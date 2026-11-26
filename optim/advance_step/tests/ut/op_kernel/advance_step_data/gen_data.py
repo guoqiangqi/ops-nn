@@ -21,6 +21,12 @@ def trunc_div_mod(a, b):
     return q, a - q * b
 
 
+def remove_generated_files():
+    for filename in os.listdir("."):
+        if filename.endswith("_advance_step.bin") and os.path.isfile(filename):
+            os.remove(filename)
+
+
 def Advance_step(
     num_seqs,
     num_queries,
@@ -333,6 +339,5 @@ if __name__ == "__main__":
     if len(sys.argv) != 4 and len(sys.argv) != 5:
         print("Param num must be 4 or 5, actually is ", len(sys.argv))
         sys.exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
+    remove_generated_files()
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
