@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# All supported chips share one entry; SIMD DMA is enabled only on DAV_9201.
+# All supported chips share one entry; SIMD DMA is enabled on DAV_9201 and DAV_9202.
 add_kernel_sources(
     KERNEL_SRC index_put_v2_apt.cpp
     COMPUTE_UNITS DAV_3510 DAV_9201 DAV_9202

@@ -15,6 +15,7 @@
 #include "aclnn_index_put_impl.h"
 #include "index/common/op_api/index_put.h"
 #include "index_put_v2.h"
+#include "../common/index_put_v2_global_sort_plan.h"
 #include "acl/acl_rt.h"
 #include "index/linear_index_v2/op_api/linear_index_v2.h"
 #include "index/common/op_api/index_put_with_sort_v2.h"
@@ -1091,6 +1092,70 @@ static const aclTensor* SortedIndexPutProcess(const aclTensor* selfCast, const a
     return indexPutOpOut;
 }
 
+static bool UseGlobalSortIndexPut(const aclTensor* self, const aclTensorList* indices, bool accumulate,
+                                  int64_t deterministicValue)
+{
+    using namespace IndexPutV2::GlobalSortPlan;
+    if (deterministicValue == 0 || !IsSupportedPlatform(GetCurrentPlatformInfo().GetCurNpuArch()) ||
+        !IsSupportedDtype(self->GetDataType(), accumulate)) {
+        return false;
+    }
+    for (size_t axis = 0; axis < indices->Size(); ++axis) {
+        const auto* index = (*indices)[axis];
+        if (!index->IsEmpty() && index->GetDataType() != op::DataType::DT_INT32 &&
+            index->GetDataType() != op::DataType::DT_INT64) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Normalize index dtype and layout for the deterministic template.
+// Upstream guarantees that self and values storage do not overlap.
+// Indices are assumed to be in bounds on this path.
+static const aclTensor* GlobalSortIndexPutProcess(const aclTensor* selfCast, const aclTensor* valuesCast,
+                                                  const aclTensorList* indices, bool accumulate,
+                                                  FVector<int64_t, DIMLIMIT> masks, aclOpExecutor* executor)
+{
+    FVector<const aclTensor*, DIMLIMIT> definedIndices;
+    FVector<const aclTensor*, DIMLIMIT> allIndices;
+    const bool isContiguousIdx = CheckIfContiguous(indices, definedIndices, allIndices, executor);
+    CHECK_RET(!definedIndices.empty(), nullptr);
+    auto indexType = op::DataType::DT_INT32;
+    for (auto index : definedIndices) {
+        CHECK_RET(index != nullptr, nullptr);
+        if (index->GetDataType() == op::DataType::DT_INT64) {
+            indexType = op::DataType::DT_INT64;
+        }
+    }
+    CHECK_RET(IndicesBroadcastUndeter(definedIndices, executor), nullptr);
+    for (auto& index : definedIndices) {
+        CHECK_RET(index != nullptr, nullptr);
+        if (index->GetDataType() != indexType) {
+            index = l0op::Cast(index, indexType, executor);
+            CHECK_RET(index != nullptr, nullptr);
+        }
+        index = l0op::Contiguous(index, executor);
+        CHECK_RET(index != nullptr, nullptr);
+    }
+    auto indexList = executor->AllocTensorList(definedIndices.data(), definedIndices.size());
+    CHECK_RET(indexList != nullptr, nullptr);
+    while (masks.size() < selfCast->GetViewShape().GetDimNum()) {
+        masks.emplace_back(0);
+    }
+    auto valueBroadcast = valuesToBroadcastArch3510(selfCast, definedIndices, valuesCast, masks, isContiguousIdx,
+                                                    executor);
+    CHECK_RET(valueBroadcast != nullptr, nullptr);
+    valueBroadcast = l0op::Contiguous(valueBroadcast, executor);
+    CHECK_RET(valueBroadcast != nullptr, nullptr);
+    auto maskArray = executor->AllocIntArray(masks.data(), masks.size());
+    CHECK_RET(maskArray != nullptr, nullptr);
+    auto maskTensor = executor->ConvertToTensor(maskArray, op::DataType::DT_INT64);
+    CHECK_RET(maskTensor != nullptr, nullptr);
+    return l0op::IndexPutV2(selfCast, indexList, valueBroadcast, maskTensor, accumulate,
+                            const_cast<aclTensor*>(selfCast), executor);
+}
+
 static const aclTensor* IndexPutProcessArch3510(aclTensor* selfRef, const aclTensor* selfCast,
                                                 const aclTensor* valuesCast, const aclTensorList* indices,
                                                 const FVector<const aclTensor*, 8>& allDefinedIndices,
@@ -1102,6 +1167,10 @@ static const aclTensor* IndexPutProcessArch3510(aclTensor* selfRef, const aclTen
     aclError retRts = aclrtCtxGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
     if (retRts != ACL_ERROR_NONE) {
         deterministicValue = 0;
+    }
+    if (UseGlobalSortIndexPut(selfRef, indices, accumulate, deterministicValue)) {
+        OP_LOGD("Enter deterministic IndexPutV2 global sort process");
+        return GlobalSortIndexPutProcess(selfCast, valuesCast, indices, accumulate, masks, executor);
     }
     const aclTensor* indexPutOpOut = nullptr;
     if (isSupportAiCpu) {

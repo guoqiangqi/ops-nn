@@ -13,6 +13,7 @@
  * \brief IndexPutV2 tiling file
  */
 #include <cstddef>
+#include "index_put_v2_global_sort_tiling.h"
 #include <cstdint>
 #include "log/log.h"
 #include "op_host/tiling_templates_registry.h"
@@ -28,6 +29,9 @@ using Ops::NN::Optiling::TilingRegistry;
 static ge::graphStatus Tiling4IndexPutV2(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Tiling4IndexPutV2 rt2.0 is running.");
+    // Deterministic target modes must never fall through to an atomic template.
+    if (IsIndexPutV2GlobalSort(context))
+        return TilingIndexPutV2GlobalSort(context);
     auto compile_info = static_cast<const IndexCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
     OP_LOGD(context->GetNodeName(), "Tiling4IndexPutV2 compile info is ready, running tiling registry.");
