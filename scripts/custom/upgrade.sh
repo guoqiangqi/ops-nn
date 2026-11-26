@@ -1,10 +1,10 @@
 #!/bin/bash
 # ============================================================================
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
@@ -55,30 +55,29 @@ upgrade()
             return 1
         fi
     else
-        vendor_installed_dir=$(ls "$targetdir/vendors" 2> /dev/null)
-        for i in $vendor_installed_dir;do
-            vendor_installed_file=$(ls "$vendor_installed_dir/$vendor_name/$i" 2> /dev/null)
-            if [ "$i" = "$vendor_name" ] && [ "$vendor_installed_file" != "" ]; then
-                echo "[INFO]: $vendor_name custom opp package has been installed on the path $vendor_installed_dir, \
-                you want to Overlay Installation , please enter:[o]; \
-                or replace directory installation , please enter: [r]; \
-                or not install , please enter:[n]."
-            fi
-	          while true
+        vendor_installed_dir="$targetdir/vendors"
+        vendor_installed_file="$vendor_installed_dir/$vendor_name/$1"
+        if [ -d "$vendor_installed_file" ] && [ -n "$(ls -A "$vendor_installed_file" 2>/dev/null)" ]; then
+            echo "[INFO]: $vendor_name custom opp package has been installed on the path $vendor_installed_dir, \
+            you want to Overlay Installation , please enter:[o]; \
+            or replace directory installation , please enter: [r]; \
+            or not install , please enter:[n]."
+            while true
             do
                 read mrn
-                if [ "$mrn" = m ]; then
+                if [ "$mrn" = o ]; then
                     break
                 elif [ "$mrn" = r ]; then
-                    [ -n "$vendor_installed_file"] && rm -rf "$vendor_installed_file"
+                    rm -rf "$vendor_installed_file"
+                    mkdir -p "$vendor_installed_file"
                     break
                 elif [ "$mrn" = n ]; then
                     return 0
                 else
-                    echo "[WARNING]: Input error, please input m or r or n to choose!"
+                    echo "[WARNING]: Input error, please input o or r or n to choose!"
                 fi
             done
-        done
+        fi
         log "[INFO] replace old ops $1 files ......"
     fi
 
