@@ -70,22 +70,22 @@ def cleanup_generated_files():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
-        print("Param num must be 4.")
-        sys.exit(1)
-    shape_list = parse_str_to_shape_list(sys.argv[1])
-    if not shape_list:
-        print("No shapes were provided.")
-        sys.exit(1)
-    scalar = int(sys.argv[2])
-    if sys.argv[3] not in {"float32", "float16", "int32", "bfloat16_t"}:
-        print(f"Unsupported dtype: {sys.argv[3]}")
-        sys.exit(1)
     generated = False
     try:
+        if len(sys.argv) != 4:
+            print("Param num must be 4.")
+            sys.exit(1)
+        shape_list = parse_str_to_shape_list(sys.argv[1])
+        if not shape_list:
+            print("No shapes were provided.")
+            sys.exit(1)
+        scalar = int(sys.argv[2])
+        if sys.argv[3] not in {"float32", "float16", "int32", "bfloat16_t"}:
+            print(f"Unsupported dtype: {sys.argv[3]}")
+            sys.exit(1)
         gen_data_and_golden(sys.argv[1], scalar, sys.argv[3])
+        cleanup_stale_generated_files(sys.argv[3], len(shape_list))
         generated = True
     finally:
         if not generated:
             cleanup_generated_files()
-    cleanup_stale_generated_files(sys.argv[3], len(shape_list))
