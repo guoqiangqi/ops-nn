@@ -27,6 +27,13 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     else:
         precision = 1 / 100
 
+    if not golden_file_lists or len(golden_file_lists) != len(output_file_lists):
+        print(
+            "FAILED! golden/output file count mismatch: "
+            f"{len(golden_file_lists)} golden, {len(output_file_lists)} output"
+        )
+        return False
+
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
