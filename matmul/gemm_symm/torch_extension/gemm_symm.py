@@ -55,6 +55,8 @@ class GemmSymmOpBuilder(OpBuilder):
             symm_type="full",
             cube_math_type=0,
         ):
+            if symm_type in ("up", "low"):
+                return torch.empty(b.shape, dtype=a.dtype, device="meta")
             m = a.size(-1) if transpose_a else a.size(-2)
             out_shape = (a.size(0), m, m) if a.dim() == 3 else (m, m)
             return torch.empty(out_shape, dtype=a.dtype, device="meta")
