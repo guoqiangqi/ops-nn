@@ -8,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 set(OPTENSOR_TAG_ID a8c3d7d895eac5d865aa56be57ed33617c76dd4f)
- feat(bmm): 内轴(K轴)非连续 sliceK 支持（新需求）
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
