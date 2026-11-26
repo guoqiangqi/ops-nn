@@ -73,7 +73,7 @@
           P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space 32\\
           $$
 
-        - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+        - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出scaleOut。
 
         - emax: 对应数据类型的最大正则数的指数位。
 
@@ -115,13 +115,14 @@
 
             $$
             shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
+            mxscale = 2^{shared\_exp}\\
             $$
 
             $$
             P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space 32\\
             $$
 
-          - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+          - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出scaleOut。
         - 当dstTypeMax != 6.0/7.0时：
           - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
           - 找到该块中数值的最大绝对值：
@@ -136,7 +137,7 @@
             S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
             $$
 
-          - 将块缩放因子$S_{fp32}^b$转换为FP4_E2M1格式下可表示的缩放值$S_{ue8m0}^b$。
+          - 将块缩放因子$S_{fp32}^b$转换为FP8_E8M0（UE8M0）格式下可表示的缩放值$S_{ue8m0}^b$。
           - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$。
           - 为保证量化时不溢出，对指数进行向上取整，且在FP4_E2M1可表示的范围内：
 
@@ -147,7 +148,7 @@
           - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
           - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
           - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
-          - 量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+          - 块内量化后的数据$d^i$按对应位置组成输出yOut，$S_{ue8m0}^b$按对应块组成输出scaleOut。
 
     <!-- end id8 -->
 
@@ -418,7 +419,7 @@ aclnnStatus aclnnRotateQuant(
   - axis目前只支持-1或者D-1，D为x的shape的维数。
   - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
   - scaleAlg支持取值0、1、2，当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时只支持0和1，当yOut的数据类型为FLOAT4_E2M1时只支持0和2。
-  - dstTypeMax：当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内，其余场景仅支持0.0。
+  - dstTypeMax：当scaleAlg=2时支持0.0（等价于6.0）或[6.0, 12.0]范围内的有限值，其余场景仅支持0.0。
   - trans目前只支持false。
 
 <!-- end id9 -->
@@ -565,7 +566,7 @@ int main()
                   isMx ? "FLOAT8_E8M0" : "FLOAT");
 
         // 2. 构造输入与输出，需要根据API的接口自定义构造
-        // 所有输入行共用一个二维旋转矩阵，取K=N，直接计算x @ rotation后量化。
+        // 所有输入行共用一个二维旋转矩阵，本例取K=64、N=256（N为K的整数倍），x按K分段与rotation相乘后量化。
         // x: (M, N), rot: (K, K), y: (M, N)
         // INT scale: (M,); MX scale: (M, CeilDiv(N, 64), 2)
         const int64_t M = 1024;

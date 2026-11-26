@@ -75,7 +75,7 @@
           P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space 32\\
           $$
 
-        - The quantized $P_{i}$ values form the output yOut according to the positions of the corresponding $V_{i}$, and mxscale values form the output mxscaleOut according to the corresponding groups along the axis dimension.
+        - The quantized $P_{i}$ values form the output yOut according to the positions of the corresponding $V_{i}$, and mxscale values form the output scaleOut according to the corresponding groups along the axis dimension.
 
         - emax: The exponent of the maximum normal number of the corresponding data type.
 
@@ -117,13 +117,14 @@
 
             $$
             shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{ if} the one/two bits preceding the high bits of the mantissa \text{ are 1, and the mantissa is not all 0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{ otherwise} \end{cases} \\
+            mxscale = 2^{shared\_exp}\\
             $$
 
             $$
             P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space 32\\
             $$
 
-          - The quantized $P_{i}$ values form the output yOut according to the positions of the corresponding $V_{i}$, and mxscale values form the output mxscaleOut according to the corresponding groups along the axis dimension.
+          - The quantized $P_{i}$ values form the output yOut according to the positions of the corresponding $V_{i}$, and mxscale values form the output scaleOut according to the corresponding groups along the axis dimension.
         - When dstTypeMax != 6.0/7.0:
           - Divide the long vector into blocks, each of length k. Compute a block scaling factor $S_{fp32}^b$ for each block separately, and then map all elements in the block to the target low-precision type using the same $S_{fp32}^b$. If the last block contains fewer than k elements, treat the missing values as 0 and process the block as a complete one.
           - Find the maximum absolute value in the block:
@@ -138,7 +139,7 @@
             S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
             $$
 
-          - Convert the block scaling factor $S_{fp32}^b$ to the scale value $S_{ue8m0}^b$ representable in FP4_E2M1 format.
+          - Convert the block scaling factor $S_{fp32}^b$ to the scale value $S_{ue8m0}^b$ representable in FP8_E8M0 (UE8M0) format.
           - Extract the unbiased exponent $E_{int}^b$ and mantissa $M_{fixp}^b$ from the block's floating-point scaling factor $S_{fp32}^b$.
           - To prevent overflow during quantization, round up the exponent, keeping it within the range representable by FP4_E2M1:
 
@@ -149,7 +150,7 @@
           - Calculate the block scale factor: $S_{ue8m0}^b=2^{E_{int}^b}$
           - Calculate the block conversion factor: $R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
           - The final step of quantization: for each element in the block, $d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$. The final quantized output is $\left(S^b, [d^i]_{i=1}^k\right)$, where $S^b$ denotes the block scaling factor, that is, $S_{ue8m0}^b$, and $[d^i]_{i=1}^k$ denotes the quantized data in the block.
-          - The quantized $P_{i}$ values form the output yOut according to the positions of the corresponding $V_{i}$, and mxscale values form the output mxscaleOut according to the corresponding groups along the axis dimension.
+          - The quantized values $d^i$ in each block form the output yOut according to their positions, and $S_{ue8m0}^b$ values form the output scaleOut according to their blocks.
 
     <!-- end id8 -->
 
@@ -420,7 +421,7 @@ aclnnStatus aclnnRotateQuant(
   - Currently, only -1 or D-1 is supported for axis, where D is the number of dimensions of the shape of x.
   - roundMode supports "rint", "round", and "floor". If a null pointer is passed in, the "rint" mode is used. When the data type of yOut is FLOAT8_E4M3FN or FLOAT8_E5M2, only "rint" is supported for roundMode.
   - The valid values of scaleAlg are 0, 1, and 2. When the data type of yOut is FLOAT8_E4M3FN or FLOAT8_E5M2, only 0 and 1 are supported; when the data type of yOut is FLOAT4_E2M1, only 0 and 2 are supported.
-  - dstTypeMax: When scaleAlg=2, dstTypeMax must be in the range [6.0, 12.0]. In other use cases, only 0.0 is supported.
+  - dstTypeMax: When scaleAlg=2, 0.0 (equivalent to 6.0) or a finite value in the range [6.0, 12.0] is supported. In other use cases, only 0.0 is supported.
   - trans currently supports only false.
 
 <!-- end id9 -->
@@ -567,7 +568,7 @@ int main()
                   isMx ? "FLOAT8_E8M0" : "FLOAT");
 
         // 2. Construct the input and output tensors based on the API definition.
-        // All input rows share a 2D rotation matrix, applied in groups of K elements before quantization.
+        // All input rows share a 2D rotation matrix. Here K=64 and N=256 (N is a multiple of K), and x is multiplied by rotation in groups of K elements before quantization.
         // x: (M, N), rot: (K, K), y: (M, N)
         // INT scale: (M,); MX scale: (M, CeilDiv(N, 64), 2)
         const int64_t M = 1024;

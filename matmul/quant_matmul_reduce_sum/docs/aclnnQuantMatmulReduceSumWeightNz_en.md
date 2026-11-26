@@ -30,7 +30,7 @@
 - Formula:
 
 $$
-out = \sum_{i=0}^{batch}(x1_i @ x2_i) * x1Scale * x2Scale
+out = \sum_{i=0}^{batch-1}\left((x1_i @ x2_i) * x1Scale_i * x2Scale\right)
 $$
 
 ## Function Prototype
@@ -487,7 +487,7 @@ The following sample code is for reference only. For details about compilation a
       return 0;
   }
 
-  int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream &stream)
+  int aclnnQuantMatmulReduceSumWeightNzTest(int32_t deviceId, aclrtStream &stream)
   {
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
@@ -551,7 +551,7 @@ The following sample code is for reference only. For details about compilation a
       dims = aclCreateIntArray(dimsData.data(), dimsData.size());
       CHECK_RET(dims != nullptr, return ret);
 
-      // 3. Call the CANN operator library API. Replace it with the specific API name.
+      // 3. Call the CANN operator library API.
       uint64_t workspaceSize = 0;
       aclOpExecutor *executor = nullptr;
       // Call the first-phase API of aclnnQuantMatmulReduceSumWeightNz.
@@ -596,8 +596,8 @@ The following sample code is for reference only. For details about compilation a
       // Set deviceId based on the actual device.
       int32_t deviceId = 0;
       aclrtStream stream;
-      auto ret = aclnnQuantMatmulWeightNzTest(deviceId, stream);
-      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzTest failed. ERROR: %d\n", ret);
+      auto ret = aclnnQuantMatmulReduceSumWeightNzTest(deviceId, stream);
+      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulReduceSumWeightNzTest failed. ERROR: %d\n", ret);
                     return ret);
 
       Finalize(deviceId, stream);
