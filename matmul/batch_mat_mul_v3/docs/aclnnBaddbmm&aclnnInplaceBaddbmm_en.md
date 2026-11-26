@@ -39,7 +39,7 @@ self must be able to broadcast to the result shape of batch1@batch2. Broadcast f
 
 - Example:
 
-  The shape of self is [1, M, K], the shape of batch1@batch2 is [A, M, 1], and the shape of the output out is [A, M, K]. The numbers in each dimension must be identical or one of them must be 1. In this case, if the shape of self is [2, M, K], the broadcast condition is not met and an error is reported.
+  The shape of self is [1, 3, 5], and the shape of batch1@batch2 is [2, 3, 5]. After self is broadcast along the batch dimension, the output shape of out is [2, 3, 5]. If the shape of batch1@batch2 is [2, 3, 1] and the shape of self is [1, 3, 5], the N dimension of the matrix multiplication result cannot be expanded from 1 to 5. Therefore, the output shape of out cannot be [2, 3, 5]; otherwise, an error is reported.
 
 ## Function Prototype
 
@@ -170,7 +170,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>out</td>
       <td>Output</td>
       <td>Output out in the Formula.</td>
-      <td><ul><li>The data type needs to keep consistent with self.</li><li>The shape needs to keep consistent with the last two dimensions of batch1@batch2.</li><li>The format needs to keep consistent with self and batch1@batch2.</li>
+      <td><ul><li>The data type needs to keep consistent with self.</li><li>The shape needs to keep consistent with the shape of batch1@batch2. Only self is broadcast to this shape, and batch1@batch2 cannot be expanded through broadcast.</li><li>The format needs to keep consistent with self and batch1@batch2.</li>
       </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -372,7 +372,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>batch1</td>
       <td>Input</td>
       <td>Input batch1 in the formula.</td>
-      <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of self and batch2 (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch2.</li><li>Supports empty tensors.</li></ul></td>
+      <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of selfRef and batch2 (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch2.</li><li>Supports empty tensors.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -382,7 +382,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>batch2</td>
       <td>Input</td>
       <td>The input batch2 in the Formula.</td>
-      <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of self and batch1 (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch1.</li><li>Supports empty tensors.</li></ul></td>
+      <td><ul><li>The data type needs to satisfy the data type derivation rule with the data types of selfRef and batch1 (See <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li><li>The shape needs to satisfy the bmm input constraint relationship with batch1.</li><li>Supports empty tensors.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -691,10 +691,10 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // Create the alpha aclScalar.
   alpha = aclCreateScalar(&alphaValue,aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha != nullptr, return ret);
+  CHECK_RET(alpha != nullptr, return -1);
   // Create the beta aclScalar.
   beta = aclCreateScalar(&betaValue,aclDataType::ACL_FLOAT);
-  CHECK_RET(beta != nullptr, return ret);
+  CHECK_RET(beta != nullptr, return -1);
   // Create the out aclTensor.
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
