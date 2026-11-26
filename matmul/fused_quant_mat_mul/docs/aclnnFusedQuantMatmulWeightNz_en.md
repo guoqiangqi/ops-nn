@@ -37,7 +37,7 @@
   - x1Scale, bias BFLOAT16/FLOAT16/FLOAT32 (this scenario has no offset):
 
     $$
-    qbmmout = x1@x2 * x2scale * x1Scale + bias
+    qbmmout = x1@x2 * x2Scale * x1Scale + bias
     $$
 
   - x1Scale without bias:
@@ -64,7 +64,7 @@
 
 Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). First call the "aclnnFusedQuantMatmulWeightNzGetWorkspaceSize" API to obtain the workspace size required for the computation and the executor that contains the operator computation process, and then call the "aclnnFusedQuantMatmulWeightNz" API to perform the computation.
 
-```c++
+```cpp
 aclnnStatus aclnnFusedQuantMatmulWeightNzGetWorkspaceSize(
   const aclTensor *x1,
   const aclTensor *x2,
@@ -83,7 +83,7 @@ aclnnStatus aclnnFusedQuantMatmulWeightNzGetWorkspaceSize(
   aclOpExecutor   **executor)
 ```
 
-```c++
+```cpp
 aclnnStatus aclnnFusedQuantMatmulWeightNz(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -413,7 +413,7 @@ The following sample code is for reference only. For details about compilation a
 
 x1 is INT8, x2 is INT8, x1Scale is FLOAT32, and x2Scale is FLOAT32.
 
-  ```Cpp
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -586,7 +586,7 @@ x1 is INT8, x2 is INT8, x1Scale is FLOAT32, and x2Scale is FLOAT32.
       int64_t groupSize = 0;
       const char fusedOpType[] = "gelu_tanh";
 
-      // 3. Call the CANN operator library API. Change it to the actual API name.
+      // 3. Call the CANN operator library API.
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       void* workspaceAddr = nullptr;
@@ -630,7 +630,7 @@ x1 is INT8, x2 is INT8, x1Scale is FLOAT32, and x2Scale is FLOAT32.
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 5. Obtain the output value and copy the result from the device side to the host side. Modify the code according to the definition of the specific API
+      // 5. Obtain the output value and copy the result from the device side to the host side
       auto size = GetShapeSize(outShape);
       std::vector<uint16_t> resultData(
           size, 0); // In C, fp16 data cannot be printed directly. Read the data as uint16 and manually convert it to fp16 through binary conversion

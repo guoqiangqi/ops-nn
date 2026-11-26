@@ -339,7 +339,7 @@ aclnnStatus aclnnMatmulWeightNz(
       }
       // Denormals
       float sig = f / 1024.0f;
-      float result = sig * pow(2, -24);
+      float result = sig * pow(2, -14);
       return s ? -result : result;
     } else if (e == 31) {
         // Infinity or NaN
@@ -440,7 +440,7 @@ aclnnStatus aclnnMatmulWeightNz(
     // Create the self aclTensor.
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT16, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // Create the other aclTensor.
+    // Create the mat2 aclTensor.
     ret = CreateAclTensorWeight(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT16, &mat2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // Create the out aclTensor.
@@ -878,8 +878,8 @@ aclnnStatus aclnnMatmulWeightNz(
       aclTensor* out = nullptr;
       aclTensor* mat2NZ = nullptr;
 
-      std::vector<uint16_t> selfHostData(m * k, 0x3F80); // bfloat16_t uses 0x3F80 to represent 1 in uint_16.
-      std::vector<uint16_t> mat2HostData(k * n, 0x3F80); // bfloat16_t uses 0x3F80 to represent 1 in uint_16.
+      std::vector<uint16_t> selfHostData(m * k, 0x3F80); // bfloat16_t uses 0x3F80 to represent 1 in uint16_t.
+      std::vector<uint16_t> mat2HostData(k * n, 0x3F80); // bfloat16_t uses 0x3F80 to represent 1 in uint16_t.
       std::vector<uint16_t> outHostData(m * n, 0);
       // weightNz requires space greater than or equal to the original [k,n] matrix and must be aligned to 16.
       int64_t kAlign = (k + 16 - 1) / 16 * 16;
@@ -929,11 +929,11 @@ aclnnStatus aclnnMatmulWeightNz(
           CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
       }
 
-      // Call the second-phase API aclnnNpuFormatCastGetWorkspaceSize.
+      // Call the second-phase API aclnnNpuFormatCast.
       ret = aclnnNpuFormatCast(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCast failed. ERROR: %d\n", ret); return ret);
 
-      // 4. Wait synchronously for the task execution to complete.
+      // Wait for aclnnNpuFormatCast to complete.
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -950,7 +950,7 @@ aclnnStatus aclnnMatmulWeightNz(
       ret = aclnnMatmulWeightNz(workspaceAddrMm, workspaceSizeMm, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
 
-      // 4. Wait synchronously for the task execution to complete.
+      // Wait for aclnnMatmulWeightNz to complete.
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
