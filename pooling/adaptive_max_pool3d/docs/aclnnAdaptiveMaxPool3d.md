@@ -54,11 +54,11 @@
   $$
 
   $$
-  output(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}],j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{max} input(N,C,i,j,k)
+  output(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}),j\in [H^m_{left},H^m_{right}), k \in [W^n_{left},W^n_{right}) }{max} input(N,C,i,j,k)
   $$
 
   $$
-  indices(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}],j\in [H^m_{left},H^m_{right}], k \in [W^n_{left},W^n_{right}] }{argmax} input(N,C,i,j,k)
+  indices(N,C,l,m,n)=\underset {i \in [D^{l}_{left}, D^{l}_{right}),j\in [H^m_{left},H^m_{right}), k \in [W^n_{left},W^n_{right}) }{argmax} input(N,C,i,j,k)
   $$
 
 ## 函数原型
@@ -124,8 +124,8 @@ aclnnStatus aclnnAdaptiveMaxPool3d(
         <td>输入</td>
         <td>输出窗口大小。</td>
         <td>表示输出结果在Dout，Hout，Wout维度上的空间大小。</td>
-        <td>-</td>
         <td>INT32</td>
+        <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
@@ -357,7 +357,7 @@ int main() {
   aclTensor* self = nullptr;
   aclTensor* out = nullptr;
   aclTensor* indices = nullptr;
-  std::vector<float> selfHostData = {0, 1, 2, 3, 4.1, 5, 6, 7,
+  std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7,
                                      8, 9, 10, 11, 12, 13, 14, 15};
   std::vector<float> outHostData = {0, 0, 0, 0.0};
   std::vector<int32_t> indicesHostData = {0, 0, 0, 0};
