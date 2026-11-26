@@ -31,7 +31,10 @@ ge::graphStatus GemmV3BasicAswtTiling::DoOpTiling()
 {
     // 复用 ASWT 切分；GemmV3 只注册 TENSOR_LEVEL + 非全载 + on-the-fly + BASIC 组合，
     // 跳过基类全载/fixpipe/切K 分支，直接固定模板参数。
-    MatMulV3AswTiling::DoOpTiling();
+    ge::graphStatus ret = MatMulV3AswTiling::DoOpTiling();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
 
     if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
         // 非 fixpipe 优化场景：ATrans(A转置、B不转置)时按 L1 容量调整 stepK，避免 A/B 同时驻留 L1 超限
