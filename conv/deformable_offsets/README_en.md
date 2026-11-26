@@ -153,10 +153,9 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The data types of `x`, `offsets`, and `y` only support DT_FLOAT16, DT_FLOAT, and DT_BF16, and the data types of the three must be the same. The data format is fixed to NHWC.
+- The data types of `x`, `offsets`, and `y` must be the same.
 - The shapes of `x` and `offsets` must both be 4-D (N, H, W, C).
-- Attribute length constraints: the lengths of `strides`, `pads`, and `dilations` must be 4; the length of `ksize` must be 2, and each element must be greater than 0.
-- The H/W components of `strides` (the 1st and 2nd elements under NHWC) must be greater than 0, and the N/C components (the 0th and 3rd elements) must be 1. The N/C components of `dilations` (the 0th and 3rd elements) must be 1.
+- Each element of `ksize` must be greater than 0. The H/W components of `strides` (the 1st and 2nd elements under NHWC) must be greater than 0, and the N/C components (the 0th and 3rd elements) must be 1. The N/C components of `dilations` (the 0th and 3rd elements) must be 1.
 - `modulated` only supports true (the default value is true), that is, each sampling point in `offsets` contains three components: the height offset, the width offset, and the mask.
 - The shape of `offsets` must satisfy the following (NHWC):
   - The N dimension is the same as the N dimension of `x`.
@@ -164,9 +163,7 @@ English | [简体中文](./README.md)
   - The C dimension is equal to `deformable_groups * ksize[0] * ksize[1] * 3` (3 is the number of components of each sampling point when modulated is true).
   - The value of the `deformable_groups` attribute must be consistent with the number of groups derived from the C dimension of `offsets`, and the C dimension of `x` must be divisible by `deformable_groups`.
 - The shape of the output `y` is (N, outH * ksize[0], outW * ksize[1], C), where the N and C dimensions are the same as those of `x`.
-- Empty tensors are not supported: at the Tiling stage, the C dimension of `x` must be greater than 0, and the derived convolution output height/width must both be greater than 0. When these are not satisfied, validation fails, and graph execution reports an error without producing a valid output.
-- Capacity limit: the total numbers of elements (shape product) of `x`, `offsets`, and `y` must all be within the int64 representable range. When the total number of elements of any input/output exceeds the int32 range (2147483647), the operator automatically switches to the 64-bit index execution branch.
-- Error codes and error reporting behavior: among the above constraints, the items explicitly validated by the operator (the supported dtype range of each tensor, the number of dimensions, the data format, the attribute list lengths, the strides/dilations component values, the modulated value, the offsets grouping relationship, and the output shape), when not satisfied, cause the operator validation to fail and return GRAPH_FAILED, and graph-mode execution reports an error (currently no operator-specific error code is defined; the framework-layer error code is a generic value). The `ksize` element values, the dtype consistency of the three tensors, and the divisibility of the C dimension of `offsets` are semantic requirements that are not explicitly validated by the operator; behavior is undefined when they exceed the semantic range. The specific failure cause is subject to the operator log, which carries the CANN predefined parameter validation error codes, such as invalid data type EZ0019, invalid shape dimension count EZ0011/EZ0013, invalid data format EZ0017/EZ0018, invalid attribute list length EZ0025, invalid strides/dilations component values EZ0027, invalid modulated value EZ0026, and inconsistent output shape EZ0009.
+- Empty tensors are not supported: the C dimension of `x` must be greater than 0, and the derived convolution output height/width must both be greater than 0.
 
 ## Invocation Description
 
