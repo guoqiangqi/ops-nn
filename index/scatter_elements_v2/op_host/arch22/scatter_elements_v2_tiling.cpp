@@ -807,7 +807,7 @@ static bool CanTransposeBoolRows(const gert::Shape& input, const gert::Shape& in
                                  size_t axis)
 {
     const size_t rank = input.GetDimNum();
-    if (rank < 2 || axis >= rank - 1 || indices.GetDimNum() != rank || updates.GetDimNum() != rank) {
+    if (rank < TWO_DIM || axis >= rank - 1 || indices.GetDimNum() != rank || updates.GetDimNum() != rank) {
         return false;
     }
     for (size_t i = 0; i < rank; ++i) {
