@@ -26,21 +26,85 @@ Golden 实现与 op_kernel ProcessOneElement 逻辑严格对齐（float32 累加
 """
 
 import sys
-import os
+import re
+from pathlib import Path
+
 import numpy as np
 
 
+SHAPE_PATTERN = re.compile(r"\(\s*\d+(?:\s*,\s*\d+)*\s*\)")
+GENERATED_FILES = (
+    "float32_input_avg_pool1_d.bin",
+    "float32_golden_avg_pool1_d.bin",
+    "float16_input_avg_pool1_d.bin",
+    "float16_golden_avg_pool1_d.bin",
+)
+
+
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip("(").strip(")")
-    shape_list = [int(x) for x in shape_str.split(",")]
-    return tuple(shape_list)
+    if (
+        not isinstance(shape_str, str)
+        or SHAPE_PATTERN.fullmatch(shape_str.strip()) is None
+    ):
+        raise ValueError("shape must use the form '(1, 3, 8)'")
+    shape_list = tuple(
+        int(value.strip()) for value in shape_str.strip()[1:-1].split(",")
+    )
+    if len(shape_list) < 2:
+        raise ValueError("shape must have at least 2 dimensions")
+    if any(dim <= 0 for dim in shape_list):
+        raise ValueError("shape dimensions must be positive integers")
+    return shape_list
 
 
 def parse_pads(pads_str):
-    parts = [int(x) for x in pads_str.split(",")]
-    if len(parts) != 2:
-        raise ValueError(f"pads must have 2 elements, got {len(parts)}")
+    if not isinstance(pads_str, str):
+        raise ValueError("pads must be a comma-separated pair of non-negative integers")
+    parts_str = [part.strip() for part in pads_str.split(",")]
+    if len(parts_str) != 2 or any(
+        re.fullmatch(r"\d+", part) is None for part in parts_str
+    ):
+        raise ValueError("pads must be a comma-separated pair of non-negative integers")
+    parts = [int(part) for part in parts_str]
     return parts[0], parts[1]
+
+
+def parse_positive_int(value, name):
+    value_str = str(value).strip()
+    if re.fullmatch(r"\d+", value_str) is None or int(value_str) <= 0:
+        raise ValueError(f"{name} must be a positive integer")
+    return int(value_str)
+
+
+def validate_inputs(
+    shape_str, d_type, ksize, strides, pads_str, ceil_mode, count_include_pad
+):
+    if d_type not in {"float32", "float16"}:
+        raise ValueError(f"unsupported dtype: {d_type}")
+    shape = parse_str_to_shape_list(shape_str)
+    ksize = parse_positive_int(ksize, "ksize")
+    strides = parse_positive_int(strides, "strides")
+    pad_left, pad_right = parse_pads(pads_str)
+    if str(ceil_mode).strip() not in {"0", "1"}:
+        raise ValueError("ceil_mode must be 0 or 1")
+    if str(count_include_pad).strip() not in {"0", "1"}:
+        raise ValueError("count_include_pad must be 0 or 1")
+    return (
+        shape,
+        ksize,
+        strides,
+        pad_left,
+        pad_right,
+        bool(int(ceil_mode)),
+        bool(int(count_include_pad)),
+    )
+
+
+def clean_generated_data_files(directory=Path(".")):
+    for name in GENERATED_FILES:
+        path = directory / name
+        if path.is_file():
+            path.unlink()
 
 
 def compute_l_out(L, ksize, strides, pad_left, pad_right, ceil_mode):
@@ -124,42 +188,54 @@ def avg_pool1_d_golden_numpy(
 def gen_data_and_golden(
     shape_str, d_type, ksize, strides, pads_str, ceil_mode, count_include_pad
 ):
+    (
+        shape,
+        ksize,
+        strides,
+        pad_left,
+        pad_right,
+        ceil_mode,
+        count_include_pad,
+    ) = validate_inputs(
+        shape_str, d_type, ksize, strides, pads_str, ceil_mode, count_include_pad
+    )
     d_type_dict = {"float32": np.float32, "float16": np.float16}
     np_type = d_type_dict[d_type]
-    shape = parse_str_to_shape_list(shape_str)
     size = int(np.prod(shape))
 
     # 随机数据 [-1, 1] 范围，适合 avg_pool1_d 除法运算
     tmp_input = np.random.uniform(-1.0, 1.0, size=size).reshape(shape).astype(np_type)
 
-    pad_left, pad_right = parse_pads(pads_str)
     tmp_golden = avg_pool1_d_golden_numpy(
         tmp_input,
-        int(ksize),
-        int(strides),
+        ksize,
+        strides,
         pad_left,
         pad_right,
-        bool(int(ceil_mode)),
-        bool(int(count_include_pad)),
+        ceil_mode,
+        count_include_pad,
     )
 
     tmp_input.astype(np_type).tofile(f"{d_type}_input_avg_pool1_d.bin")
     tmp_golden.astype(np_type).tofile(f"{d_type}_golden_avg_pool1_d.bin")
 
 
-if __name__ == "__main__":
+def main():
     if len(sys.argv) != 8:
         print(
             "Param num must be 8: shape dtype ksize strides pads ceil_mode count_include_pad"
         )
-        exit(1)
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(
-        sys.argv[1],
-        sys.argv[2],
-        sys.argv[3],
-        sys.argv[4],
-        sys.argv[5],
-        sys.argv[6],
-        sys.argv[7],
-    )
+        return 2
+    args = sys.argv[1:]
+    try:
+        validate_inputs(*args)
+        clean_generated_data_files()
+        gen_data_and_golden(*args)
+    except (OSError, ValueError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
