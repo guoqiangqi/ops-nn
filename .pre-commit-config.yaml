@@ -66,6 +66,22 @@ repos:
             "*.py,*.cpp,*.hpp,*.c,*.h",
           ]
 
+  # MD 双语配对检查（对齐 CI check-pr 门禁的 "md 双语检查"
+  # 生效分支：仅 master；其他任何分支一律跳过
+  - repo: local
+    hooks:
+      - id: md-bilingual-check
+        name: MD Bilingual Pair Check
+        entry: python scripts/ci/check_md_bilingual.py
+        language: python
+        additional_dependencies: [PyYAML==6.0.2]
+        files: \.md$
+        types: [file]
+        pass_filenames: true
+        require_serial: true
+        stages: [pre-commit]
+        verbose: true
+
   # OAT 合规性检查 (Open Source Audit Tool)
   - repo: https://gitcode.com/HiAgent/compliance
     rev: v1.0.6
@@ -97,6 +113,6 @@ repos:
         name: Host Python Script Regressions
         entry: python -m pytest -q tests/host
         language: python
-        additional_dependencies: [pytest==8.3.5]
+        additional_dependencies: [pytest==8.3.5, PyYAML==6.0.2]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
