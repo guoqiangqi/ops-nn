@@ -223,7 +223,7 @@ aclnnStatus aclnnSwish(
 
 ## 约束说明
 
-- BF16/FP16 输出保留 Inf/NaN（输出转换非饱和语义）。
+- BF16/FP16 输出保留 Inf/NaN（输出转换非饱和语义），限 beta 不为 0 的计算路径（betaOptional 为空指针时按默认值 1.0）；beta=0 时输出转换为饱和语义，Inf/NaN 不保留。
 - 确定性计算：
   - aclnnSwish默认确定性实现。
 

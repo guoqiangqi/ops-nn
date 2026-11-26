@@ -73,7 +73,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- BF16/FP16 outputs preserve Inf/NaN (output conversion is non-saturating).
+- BF16/FP16 outputs preserve Inf/NaN (output conversion is non-saturating) on the paths where scale is not 0 (including the default value 1.0); when scale is 0, output conversion is saturating and Inf/NaN are not preserved.
 
 ## Invocation Description
 
