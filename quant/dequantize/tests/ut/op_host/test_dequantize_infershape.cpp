@@ -79,3 +79,29 @@ TEST_F(DequantizeInfershape, dequantize_infershape_unknown_rank)
                           -2,
                       }});
 }
+
+// 负向场景：x 与 min_range 不满足广播兼容 → GRAPH_FAILED（EZ0010 正式首报）
+TEST_F(DequantizeInfershape, dequantize_infershape_broadcast_incompatible)
+{
+    std::vector<InfershapeContextPara::TensorDescription> inputs;
+    gert::StorageShape xShape;
+    xShape.MutableOriginShape().AppendDim(2);
+    xShape.MutableOriginShape().AppendDim(4);
+    xShape.MutableStorageShape().AppendDim(2);
+    xShape.MutableStorageShape().AppendDim(4);
+    inputs.emplace_back(xShape, ge::DT_INT8, ge::FORMAT_ND);
+    gert::StorageShape minShape;
+    minShape.MutableOriginShape().AppendDim(3);
+    minShape.MutableOriginShape().AppendDim(5);
+    minShape.MutableStorageShape().AppendDim(3);
+    minShape.MutableStorageShape().AppendDim(5);
+    inputs.emplace_back(minShape, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::StorageShape maxShape;
+    maxShape.MutableOriginShape().AppendDim(1);
+    maxShape.MutableStorageShape().AppendDim(1);
+    inputs.emplace_back(maxShape, ge::DT_FLOAT, ge::FORMAT_ND);
+    std::vector<InfershapeContextPara::TensorDescription> outputs;
+    outputs.emplace_back(gert::StorageShape(), ge::DT_FLOAT, ge::FORMAT_ND);
+    InfershapeContextPara para("Dequantize", inputs, outputs);
+    ExecuteTestCase(para, ge::GRAPH_FAILED);
+}
