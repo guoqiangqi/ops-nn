@@ -41,7 +41,7 @@ __aicore__ inline void StoreOut(const SmallShapeCtx<SrcT>& ctx)
         fpEqOne.params.ndNum = 1;
         fpEqOne.mSize = static_cast<uint16_t>(ctx.mLen);
         fpEqOne.nSize = static_cast<uint16_t>(ctx.ciSlice);
-        fpEqOne.srcStride = CeilDivU64(ctx.mLen, SS_C0) * SS_C0; // N轴源步长（M16对齐）
+        fpEqOne.srcStride = ctx.mLen16; // N轴源步长（M16对齐）
         fpEqOne.dstStride = ctx.cfg.cin;                         // D轴目的步长（相邻co）
         fpEqOne.quantPre = QuantMode_t::NoQuant;
         fpEqOne.unitFlag = 0;
@@ -51,8 +51,8 @@ __aicore__ inline void StoreOut(const SmallShapeCtx<SrcT>& ctx)
         fpNormal.mSize = static_cast<uint16_t>(ctx.hwK);
         fpNormal.nSize = static_cast<uint16_t>(ctx.ciSlice);
         fpNormal.params.srcNzMatrixStride = 1;
-        fpNormal.params.srcNzC0Stride = CeilDivU64(ctx.mLen, SS_C0) * SS_C0;
-        fpNormal.srcStride = ctx.hwK * CeilDivU64(ctx.mLen, SS_C0) * SS_C0;
+        fpNormal.params.srcNzC0Stride = ctx.mLen16;
+        fpNormal.srcStride = ctx.hwK * ctx.mLen16;
         fpNormal.dstStride = ctx.dhwK;
         fpNormal.params.dstDnMatrixStride = static_cast<uint64_t>(ctx.cfg.cin) * ctx.dhwK;
         fpNormal.quantPre = QuantMode_t::NoQuant;
@@ -80,7 +80,7 @@ __aicore__ inline void StoreOutWs(const SmallShapeCtx<SrcT>& ctx)
         fpEqOne.params.ndNum = 1;
         fpEqOne.mSize = static_cast<uint16_t>(ctx.mLen);
         fpEqOne.nSize = static_cast<uint16_t>(ctx.ciSlice);
-        fpEqOne.srcStride = CeilDivU64(ctx.mLen, SS_C0) * SS_C0;
+        fpEqOne.srcStride = ctx.mLen16;
         fpEqOne.dstStride = ctx.ciSlice; // 紧凑：行距=ciSlice
         fpEqOne.quantPre = QuantMode_t::NoQuant;
         fpEqOne.unitFlag = 0;
@@ -90,8 +90,8 @@ __aicore__ inline void StoreOutWs(const SmallShapeCtx<SrcT>& ctx)
         fpNormal.mSize = static_cast<uint16_t>(ctx.hwK);
         fpNormal.nSize = static_cast<uint16_t>(ctx.ciSlice);
         fpNormal.params.srcNzMatrixStride = 1;
-        fpNormal.params.srcNzC0Stride = CeilDivU64(ctx.mLen, SS_C0) * SS_C0;
-        fpNormal.srcStride = ctx.hwK * CeilDivU64(ctx.mLen, SS_C0) * SS_C0;
+        fpNormal.params.srcNzC0Stride = ctx.mLen16;
+        fpNormal.srcStride = ctx.hwK * ctx.mLen16;
         fpNormal.dstStride = ctx.hwK;                                  // 紧凑：n(=ci)步进=hwK
         fpNormal.params.dstDnMatrixStride = static_cast<uint64_t>(ctx.nLen); // 紧凑：dn(=co)步进=nLen
         fpNormal.quantPre = QuantMode_t::NoQuant;

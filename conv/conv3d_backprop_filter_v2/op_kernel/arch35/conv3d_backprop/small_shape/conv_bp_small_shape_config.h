@@ -94,6 +94,16 @@ struct SmallShapeConfig {
     uint32_t bl0Pbuffer;
 };
 
+// B侧H向窗口装载参数（stride/pad感知，与通用路径CalB1HiCopyParams钳位逻辑一致）：
+// 批首输出行srcHo覆盖hoRows个输出行，输入行跨度=(hoRows-1)*strideH+hk
+// （与host GetHiCal预算公式一致，L1足迹受tiling stride感知校验约束）；
+// 顶部越界钳位为padList[2]虚拟零行，底部越界截断到hi（padList[3]=255虚拟零行补齐）
+struct BHWindowParams {
+    uint32_t loadRows;   // 实际装载输入行数（顶/底钳位后，≥1由准入保证）
+    uint32_t padUpClamp; // padList[2]：顶部虚拟零行数（窗口起始行为负时的钳位量，≤padU）
+    uint32_t srcRow;     // GM起始输入行 = max(0, srcHo*strideH - padU)
+};
+
 // 三模块（LoadIn/MmadCompute/StoreOut）共享的精简上下文，由串联类一次派生
 template <typename SrcT>
 struct SmallShapeCtx {
@@ -104,7 +114,6 @@ struct SmallShapeCtx {
     uint32_t dhwO; // dout*ho*wo（dedy相邻cout步长）
     uint32_t dhwI; // di*hi*wi（fmap相邻cin步长）
     uint32_t hwI;  // hi*wi（fmap相邻din步长）
-    uint32_t kIter;
     uint32_t residencyK; // 驻留批K长上界 = min(stepKa,stepKb)*baseK，clamp至[baseK, min(SS_BATCH_K_MAX,howo)]
     // 核间切K（kSplit2Core）：本核K区间[kOffset, kOffset+kLenTotal)、bd区间[bdStart, bdStart+bdLenTotal)；
     // 不切时kOffset=0/kLenTotal=howo/bdStart=0/bdLenTotal=batch*dout
@@ -130,6 +139,31 @@ struct SmallShapeCtx {
     LocalTensor<SrcT> l0a;
     LocalTensor<SrcT> l0b;
     LocalTensor<float> l0c;
+    // 批级派生（串联类按批计算一次，Load/Mmad共享，替代模块内重复派生）：bStartW为批首列偏移
+    // （批首%wo，漂移项）、srcHo/hoRows为批首输出行/批覆盖输出行数、bh为B侧窗口装载参数
+    uint32_t bStartW;
+    uint32_t srcHo;
+    uint32_t hoRows;
+    BHWindowParams bh;
+    // shape级标量缓存（串联类DeriveBlock一次初始化，模块内仅patch逐批/逐子块变化字段，
+    // 消除逐子块重复的除法/结构体重建标量）：
+    uint32_t mLen16;  // Ceil(mLen,16)*16（load2d kStep、fixpipe srcNzC0Stride共用口径）
+    uint32_t ciSlice16; // Ceil(ciSlice,16)*16（B1装载NZ布局的16填充通道组宽）
+    uint32_t nExt;    // load3d N轴结构范围=mmad.n=Ceil(ciSlice,16)*16*hwK
+    uint32_t mmadM;   // mLen==1按m0补16后的mmad m
+    uint32_t smallMmad; // mmadM*nExt<SS_MMAD_BARRIER_THRESHOLD（小块补PIPE_M同步判据）
+    LoadData2DParamsV2 load2d;         // 静态：kStartPosition/mStartPosition/kStep/dstStride/ifTranspose；
+                                       // 逐批patch srcStride、逐子块patch mStep
+    LoadData3DParamsV2<SrcT> load3d;   // 静态：l1W/padList[0,1,3]/channelSize/kExtension/kStartPt/
+                                       // stride/filter等；逐批patch l1H/padList[2]、逐子块patch
+                                       // mStartPt/mExtension
+    MmadParams mmad;                   // 静态：m/n/unitFlag/kDirectionAlign/cmatrixSource；逐子块patch
+                                       // k/cmatrixInitVal
+    Dn2NzParams aNz;                   // A侧装载：静态 dnNum/dValue/srcDValue/dstNzNStride/
+                                       // dstNzMatrixStride；逐批patch nValue/dstNzC0Stride
+    Dn2NzParams bNz;                   // B侧装载：静态 dnNum/dValue/srcDValue/srcDnMatrixStride/
+                                       // dstNzNStride；逐批patch nValue/dstNzC0Stride/dstNzMatrixStride
+    LoadDataRepeatParamWithStride load3dRepeat; // 全静态：N轴16组数
     SmallShapeConfig cfg;
 };
 
@@ -155,29 +189,11 @@ __aicore__ inline uint32_t CalStreamkCoreNum(uint32_t streamkType, uint64_t batc
     return static_cast<uint32_t>(CeilDivU64(batch * dout, static_cast<uint32_t>(singleCoreBatchDout)));
 }
 
-// 当前K分块长度
-__aicore__ inline uint32_t ChunkKLen(const SmallShapeConfig& cfg, uint32_t k)
-{
-    const uint32_t kStart = k * cfg.baseK;
-    const uint32_t howo = cfg.ho * cfg.wo;
-    return (kStart + cfg.baseK <= howo) ? cfg.baseK : (howo - kStart);
-}
-
 // 驻留批长度（bStart为批首K起点，residencyK为批长上界，kEnd为本核K区间终点=kOffset+kLenTotal）
 __aicore__ inline uint32_t BatchKLen(uint32_t residencyK, uint32_t bStart, uint32_t kEnd)
 {
     return (bStart + residencyK <= kEnd) ? residencyK : (kEnd - bStart);
 }
-
-// B侧H向窗口装载参数（stride/pad感知，与通用路径CalB1HiCopyParams钳位逻辑一致）：
-// 批首输出行srcHo覆盖hoRows个输出行，输入行跨度=(hoRows-1)*strideH+hk
-// （与host GetHiCal预算公式一致，L1足迹受tiling stride感知校验约束）；
-// 顶部越界钳位为padList[2]虚拟零行，底部越界截断到hi（padList[3]=255虚拟零行补齐）
-struct BHWindowParams {
-    uint32_t loadRows;   // 实际装载输入行数（顶/底钳位后，≥1由准入保证）
-    uint32_t padUpClamp; // padList[2]：顶部虚拟零行数（窗口起始行为负时的钳位量，≤padU）
-    uint32_t srcRow;     // GM起始输入行 = max(0, srcHo*strideH - padU)
-};
 
 __aicore__ inline BHWindowParams CalBHWindow(const SmallShapeConfig& cfg, uint32_t srcHo, uint32_t hoRows)
 {

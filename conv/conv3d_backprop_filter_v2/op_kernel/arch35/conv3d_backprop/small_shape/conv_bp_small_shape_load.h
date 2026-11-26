@@ -31,39 +31,26 @@ namespace BpSmallShape {
 
 // dyRoundOff/fmapRoundOff：本轮(batch,dout)的A/B源基址（含本核m/n/dk块偏移，由串联类计算）
 // bStart/bKLen：驻留批K起点与批长（min(residencyK, howo-bStart)）
+// 参数结构体与静态字段由串联类DeriveBlock一次初始化（ctx.aNz/bNz），此处仅patch逐批变化字段
+// （A侧批K行数/Kpad步长、B侧实装行数与NZ步长）；B侧窗口参数bh/装载行由串联类按批派生经ctx直读
 template <typename SrcT>
-__aicore__ inline void LoadIn(const SmallShapeCtx<SrcT>& ctx, uint64_t dyRoundOff, uint64_t fmapRoundOff,
-                              uint32_t bStart, uint32_t bKLen)
+__aicore__ inline void LoadIn(SmallShapeCtx<SrcT>& ctx, uint64_t dyRoundOff, uint64_t fmapRoundOff, uint32_t bStart,
+                              uint32_t bKLen)
 {
     // A(dedy)：驻留批[bStart, +bKLen)的howo行 × 本核cout段（一次装载覆盖整批，MTE2命令数÷驻留深度；
     // dedy按输出位置索引，stride/pad不影响A侧）
-    Dn2NzParams aParams = {};
-    aParams.dnNum = 1;
-    aParams.nValue = bKLen;    // 批howo行数（K方向，w内层连续）
-    aParams.dValue = ctx.mLen; // cout段长（NZ内16对齐补齐）
-    aParams.srcDValue = ctx.dhwO;
-    aParams.dstNzC0Stride = CeilDivU64(bKLen, SS_C0) * SS_C0; // 批Kpad行距
-    aParams.dstNzNStride = 1;
-    aParams.dstNzMatrixStride = 1;
-    DataCopy(ctx.l1a, ctx.dyGm[dyRoundOff + bStart], aParams);
+    ctx.aNz.nValue = bKLen; // 批howo行数（K方向，w内层连续）
+    ctx.aNz.dstNzC0Stride = CeilDivU64(bKLen, SS_C0) * SS_C0; // 批Kpad行距
+    DataCopy(ctx.l1a, ctx.dyGm[dyRoundOff + bStart], ctx.aNz);
 
     // B(fmap)：驻留批窗口覆盖的输入行patch（一次含(hk-1)*dilation窗尾，摊薄块间窗尾重复搬运）；
     // H向行跨度=(hoRows-1)*strideH+hk（stride感知），顶部越界钳位为padList[2]虚拟零行、
-    // 底部截断到hi（padList[3]=255虚拟零行补齐），实际装载行数与GM起始行由CalBHWindow给出；
-    // hoRows为漂移感知的批覆盖输出行数（批首列偏移r=bStart%wo计入，r=0时退化为(bKLen-1)/wo+1）
-    const uint32_t srcHo = bStart / ctx.cfg.wo;
-    const uint32_t hoRows = (bStart % ctx.cfg.wo + bKLen - 1) / ctx.cfg.wo + 1;
-    const BHWindowParams bh = CalBHWindow(ctx.cfg, srcHo, hoRows);
-    Dn2NzParams bParams = {};
-    bParams.dnNum = 1;
-    bParams.nValue = static_cast<uint16_t>(bh.loadRows) * ctx.cfg.wi; // 实装输入行×wi（w内层连续）
-    bParams.dValue = ctx.ciSlice;                                     // ci段长（NZ内16对齐补齐）
-    bParams.srcDValue = ctx.dhwI;
-    bParams.srcDnMatrixStride = ctx.hwI;
-    bParams.dstNzC0Stride = bParams.nValue;
-    bParams.dstNzNStride = 1;
-    bParams.dstNzMatrixStride = CeilDivU64(ctx.ciSlice, SS_C0) * bParams.nValue * SS_C0;
-    DataCopy(ctx.l1b, ctx.fmapGm[fmapRoundOff + static_cast<uint64_t>(bh.srcRow) * ctx.cfg.wi], bParams);
+    // 底部截断到hi（padList[3]=255虚拟零行补齐），实际装载行数与GM起始行由CalBHWindow给出
+    //（串联类按批派生ctx.bh/ctx.hoRows，漂移感知公式见串联类Process）
+    ctx.bNz.nValue = static_cast<uint16_t>(ctx.bh.loadRows) * ctx.cfg.wi; // 实装输入行×wi（w内层连续）
+    ctx.bNz.dstNzC0Stride = ctx.bNz.nValue;
+    ctx.bNz.dstNzMatrixStride = ctx.ciSlice16 * ctx.bNz.nValue;
+    DataCopy(ctx.l1b, ctx.fmapGm[fmapRoundOff + static_cast<uint64_t>(ctx.bh.srcRow) * ctx.cfg.wi], ctx.bNz);
 }
 
 } // namespace BpSmallShape

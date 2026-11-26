@@ -108,16 +108,21 @@ public:
         uint32_t l1Seq = 0; // L1集游标：批粒度递增，保证集严格交替
         uint32_t l0Seq = 0; // L0半区游标：子块粒度递增，保证半区严格交替
         const uint32_t kEnd = ctx_.kOffset + ctx_.kLenTotal; // 本核K区间终点（不切时=howo）
+        // 批级标量外提（每批/每轮不变项，消除逐批重复派生）：resMis=驻留批长是否wo对齐；
+        // dyOff0/fmapOff0为本核m/n/dk块在dedy/fmap上的固定偏移（逐轮仅bIdx/oIdx分量变化）
+        const uint32_t resMis = ctx_.residencyK % ctx_.cfg.wo;
+        const uint64_t dyOff0 = static_cast<uint64_t>(mIdx_) * ctx_.cfg.baseM * ctx_.dhwO;
+        const uint64_t fmapOff0 = static_cast<uint64_t>(nIdx_) * ciBase_ * ctx_.dhwI +
+                                   static_cast<uint64_t>(dkIdx_) * ctx_.hwI;
         for (uint32_t bd = ctx_.bdStart; bd < ctx_.bdStart + ctx_.bdLenTotal; bd++) {
             const uint32_t bIdx = bd / ctx_.cfg.dout;
             const uint32_t oIdx = bd - bIdx * ctx_.cfg.dout;
             // 本轮A/B源基址：dedy[batch][cout段][dout]、fmap[batch][cin段][din=oIdx+dkIdx]
             // （D向pad=0/stride=1准入下 dinIdx=oIdx+dkIdx∈[0,di) 恒有效，无须有效性判断）
-            const uint64_t dyRound = (static_cast<uint64_t>(bIdx) * ctx_.cfg.cout + mIdx_ * ctx_.cfg.baseM) *
-                                         ctx_.dhwO +
-                                     oIdx * ctx_.howo;
-            const uint64_t fmapRound = (static_cast<uint64_t>(bIdx) * ctx_.cfg.cin + nIdx_ * ciBase_) * ctx_.dhwI +
-                                        (oIdx + dkIdx_) * ctx_.hwI;
+            const uint64_t dyRound =
+                static_cast<uint64_t>(bIdx) * ctx_.cfg.cout * ctx_.dhwO + dyOff0 + oIdx * ctx_.howo;
+            const uint64_t fmapRound =
+                static_cast<uint64_t>(bIdx) * ctx_.cfg.cin * ctx_.dhwI + fmapOff0 + oIdx * ctx_.hwI;
             // 驻留批循环：每批一次GM→L1装载（min(stepKa,stepKb)个baseK分块），尾批收缩；
             // 切K(HWOUT)时批首从kOffset起、批界收敛到本核K区间终点（kOffset为wo对齐）。
             // 角落场景（residencyK非wo对齐，即sK*baseK<LCM(wo,16)且wo∤sK*baseK）：
@@ -126,10 +131,19 @@ public:
             // bRows公式已覆盖），批序列在[全长批,行尾批]间交替，MTE2命令数仅为简单全钳位的~1/2
             for (uint32_t bStart = ctx_.kOffset; bStart < kEnd;) {
                 uint32_t bKLen = BatchKLen(ctx_.residencyK, bStart, kEnd);
-                if (ctx_.residencyK % ctx_.cfg.wo != 0 && bStart % ctx_.cfg.wo != 0) {
-                    const uint32_t rowTail = ctx_.cfg.wo - bStart % ctx_.cfg.wo;
+                ctx_.bStartW = bStart % ctx_.cfg.wo;
+                if (resMis != 0 && ctx_.bStartW != 0) {
+                    const uint32_t rowTail = ctx_.cfg.wo - ctx_.bStartW;
                     bKLen = (bKLen < rowTail) ? bKLen : rowTail;
                 }
+                // 批级派生一次（LoadIn/MmadCompute经ctx共享，替代原模块内各算一遍）：
+                // B侧窗口参数bh + load3d批级字段（l1H/顶部钳位）+ load2d/A1批Kpad步长
+                ctx_.srcHo = bStart / ctx_.cfg.wo;
+                ctx_.hoRows = (ctx_.bStartW + bKLen - 1) / ctx_.cfg.wo + 1;
+                ctx_.bh = CalBHWindow(ctx_.cfg, ctx_.srcHo, ctx_.hoRows);
+                ctx_.load2d.srcStride = CeilDivU64(bKLen, SS_C0); // 源内K行距=批Kpad/16
+                ctx_.load3d.l1H = static_cast<uint16_t>(ctx_.bh.loadRows);
+                ctx_.load3d.padList[2] = static_cast<uint8_t>(ctx_.bh.padUpClamp);
                 const uint32_t nChunk = CeilDivU64(bKLen, ctx_.cfg.baseK);
                 const uint32_t l1Set = l1Seq & l1DbMask_;
                 l1Seq++;
@@ -206,7 +220,6 @@ private:
         ctx_.dhwO = cfg.dout * ctx_.howo;
         ctx_.dhwI = cfg.di * cfg.hi * cfg.wi;
         ctx_.hwI = cfg.hi * cfg.wi;
-        ctx_.kIter = CeilDivU64(ctx_.howo, cfg.baseK);
         ctx_.yGm = yGm_;
         ctx_.wsGm = wsGm_;
 
@@ -256,7 +269,7 @@ private:
 
         // 驻留批K长上界：min(stepKa,stepKb)块×baseK（A/B同批装载同批消费取min；
         // sK<=min(stepKa,stepKb)保证批足迹≤AL1/BL1预算），clamp至[baseK, min(SS_BATCH_K_MAX,howo)]
-        // （uint16防御；kIter=1时收敛为howo单批，足迹不超过实批）
+        // （uint16防御；howo<批长上界时收敛为howo单批，足迹不超过实批）
         uint32_t sK = (cfg.stepKa < cfg.stepKb) ? cfg.stepKa : cfg.stepKb;
         sK = (sK < 1) ? 1 : sK;
         uint32_t residencyK = sK * cfg.baseK;
@@ -322,6 +335,58 @@ private:
         // L0C单视图按cl0Pbuffer分半（单子块全量累加无乒乓对象；块足迹≤L0C/cl0Pbuffer由dbL0C约束保证）
         const uint32_t cl0Db = (cfg.cl0Pbuffer > 1) ? SS_MAX_DB : 1;
         ctx_.l0c = LocalTensor<float>(TPosition::CO1, 0, TOTAL_L0C_SIZE / cl0Db / sizeof(float));
+
+        // shape级标量缓存（见SmallShapeCtx字段注释）：DeriveBlock一次初始化，模块内仅patch
+        // 逐批/逐子块变化字段，消除每批CalBHWindow×2、每子块参数结构体重建与重复Ceil除法
+        ctx_.mLen16 = CeilDivU64(ctx_.mLen, SS_C0) * SS_C0;
+        ctx_.ciSlice16 = CeilDivU64(ctx_.ciSlice, SS_C0) * SS_C0;
+        ctx_.nExt = ctx_.ciSlice16 * ctx_.hwK;
+        ctx_.mmadM = (ctx_.mLen == 1) ? SS_C0 : ctx_.mLen;
+        ctx_.smallMmad =
+            (static_cast<uint64_t>(ctx_.mmadM) * ctx_.nExt < SS_MMAD_BARRIER_THRESHOLD) ? 1U : 0U;
+        ctx_.load2d = {};
+        ctx_.load2d.mStartPosition = 0;
+        ctx_.load2d.kStartPosition = 0;
+        ctx_.load2d.kStep = ctx_.mLen16 / SS_C0; // M的m0组数
+        ctx_.load2d.dstStride = ctx_.load2d.kStep; // dst侧M组步进
+        ctx_.load2d.ifTranspose = 1;
+        ctx_.load3d = {};
+        ctx_.load3d.l1W = static_cast<uint16_t>(cfg.wi);
+        ctx_.load3d.padList[0] = static_cast<uint8_t>(cfg.padL);
+        ctx_.load3d.padList[1] = static_cast<uint8_t>(cfg.padR);
+        ctx_.load3d.padList[3] = SS_PAD_BOTTOM_COMPAT;
+        ctx_.load3d.channelSize = CeilDivU64(ctx_.nLen, ctx_.hwK * SS_C0) * SS_C0;
+        ctx_.load3d.kExtension = ctx_.nExt; // N轴结构范围（3510约束）
+        ctx_.load3d.kStartPt = 0;
+        ctx_.load3d.strideW = static_cast<uint8_t>(cfg.strideW);
+        ctx_.load3d.strideH = static_cast<uint8_t>(cfg.strideH);
+        ctx_.load3d.filterW = static_cast<uint8_t>(cfg.wk);
+        ctx_.load3d.filterH = static_cast<uint8_t>(cfg.hk);
+        ctx_.load3d.dilationFilterW = 1;
+        ctx_.load3d.dilationFilterH = 1;
+        ctx_.load3d.filterSizeW = false;
+        ctx_.load3d.filterSizeH = false;
+        ctx_.load3d.enTranspose = false;
+        ctx_.load3d.fMatrixCtrl = false;
+        ctx_.load3dRepeat = {0, 1, 0, static_cast<uint16_t>(CeilDivU64(ctx_.nExt, SS_C0))};
+        ctx_.mmad = {};
+        ctx_.mmad.m = ctx_.mmadM;
+        ctx_.mmad.n = ctx_.nExt;
+        ctx_.mmad.unitFlag = 0;
+        ctx_.mmad.kDirectionAlign = 0;
+        ctx_.mmad.cmatrixSource = 0;
+        ctx_.aNz = {};
+        ctx_.aNz.dnNum = 1;
+        ctx_.aNz.dValue = ctx_.mLen;
+        ctx_.aNz.srcDValue = ctx_.dhwO;
+        ctx_.aNz.dstNzNStride = 1;
+        ctx_.aNz.dstNzMatrixStride = 1;
+        ctx_.bNz = {};
+        ctx_.bNz.dnNum = 1;
+        ctx_.bNz.dValue = ctx_.ciSlice;
+        ctx_.bNz.srcDValue = ctx_.dhwI;
+        ctx_.bNz.srcDnMatrixStride = ctx_.hwI;
+        ctx_.bNz.dstNzNStride = 1;
     }
 
     // A/B同批装载同批消费，缓冲深度取两者pbuffer的min并收敛到[1,2]
