@@ -106,7 +106,7 @@ public:
         pipe_->InitBuffer(meanTmpBuf_, blockSize_);
         pipe_->InitBuffer(rstdTmpBuf_, blockSize_);
         // 精确行和的逐 lane 补偿累加：[0,VL) accHi；[VL,2VL) accLo；[2VL] 中心化基准 x0
-        pipe_->InitBuffer(meanAccBuf_, (8 * vlFp32_ + 8) * sizeof(float));
+        pipe_->InitBuffer(meanAccBuf_, (8 * vlFp32_ + 24) * sizeof(float));
 
         int64_t binaryAddBufSize = BLOCK_ALIGN((binaryAddNum_ / vlFp32_) * sizeof(float), blockSize_);
         if (binaryAddBufSize > 0) {
@@ -444,7 +444,8 @@ public:
                     biasOffset += copyLen;
                 }
             }
-            VFRefineVarFromAcc(rstdLocal, meanAccLocal, static_cast<float>(cols_), static_cast<uint32_t>(cols_), eps_);
+            VFRefineVarFromAcc(meanLocal, rstdLocal, meanAccLocal, static_cast<float>(cols_),
+                               static_cast<uint32_t>(cols_), eps_);
 
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventId);

@@ -549,10 +549,11 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckDynQuantWelfordTiling()
     int64_t tmpSliceNums = sizeof(float) * (this->bufferNum_ * this->outQuantNums_ + 1);
 
     // COUNT(tmpMean, tmpRstd, tmpMax1, tmpMax2) = 4
-    // meanAccBuf：kernel 里逐 lane 补偿累加 mean/Σ(xd-c)² 的 UB 常驻状态
-    // （4*vlFp32 + 8 个 float）。必须计入 UB 预算，否则 UB 被顶穿 → AIC 任务超时挂死。
+    // meanAccBuf：kernel 里逐 lane 补偿累加 mean/Σ(xd-c)²、Σdev、以及两份 2^-100 缩放兜底和的
+    // UB 常驻状态（最高用到 8*vlFp32 + 16 个 float，按 8*vlFp32 + 24 记）。必须计入 UB 预算，
+    // 否则 UB 被顶穿 → AIC 任务超时挂死。
     int64_t constTmpBufSize = this->bufferNum_ * this->outQuantNums_ * this->blockSize_ + this->blockSize_ * 4 +
-                              static_cast<int64_t>(8 * this->vlFp32_ + 8) * sizeof(float);
+                              static_cast<int64_t>(8 * this->vlFp32_ + 24) * sizeof(float);
     int64_t ubAvaliable = static_cast<int64_t>(this->ubSize_) - UB_RESERVED_BYTE - constTmpBufSize;
 
     this->colsPerLoop_ = ubAvaliable / (quantSliceNums + weightSliceNums + elewiseSliceNums + tmpSliceNums);
@@ -630,7 +631,7 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckStcQuantWelfordTiling()
     int64_t tmpSliceNums = sizeof(float) * (2 + 1);
 
     // meanAccBuf（kernel 逐 lane 补偿累加状态）必须计入 UB 预算，见 CheckDynQuantWelfordTiling
-    int64_t meanAccBufBytes = static_cast<int64_t>(8 * this->vlFp32_ + 8) * sizeof(float);
+    int64_t meanAccBufBytes = static_cast<int64_t>(8 * this->vlFp32_ + 24) * sizeof(float);
     int64_t ubAvaliable = static_cast<int64_t>(this->ubSize_) - UB_RESERVED_BYTE - meanAccBufBytes;
 
     this->colsPerLoop_ = ubAvaliable / (quantSliceNums + weightSliceNums + elewiseSliceNums + tmpSliceNums);

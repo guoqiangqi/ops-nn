@@ -40,6 +40,13 @@ namespace AddLayerNormQuantRegbase {
 using namespace AddLayerNorm;
 using namespace AscendC;
 
+// 行和溢出 fp32 时的均值兜底：精确和（Neumaier）上溢成 ±inf/NaN 时，改用「xd × 2^-100」的补偿和
+// 算 mean = fl32((Σscaled/n) × 2^100)，与 golden 的 fl32(fp64_Σxd/n) 同口径（真值超 FLT_MAX 时
+// 同样上溢成 ±inf）。2^-100 把最大值 6.8e38 缩到 5.4e13、行和上限 ~1e18，不会再上溢；幂次缩放
+// 与舍入可交换，精确和未溢出时仍走原路径、结果逐位不变。详见 helper 中 SUM_SCALE 注释。
+constexpr float SUM_SCALE_IN = 7.8886090522101180541172856528278622e-31F; // 2^-100
+constexpr float SUM_SCALE_OUT = 1.267650600228229401496703205376e+30F;    // 2^100
+
 // load one operand and cast to fp32; same instruction shape as the inline blocks of the shared loader
 template <typename T>
 __simd_callee__ inline void LoadInputToFp32V2(__ubuf__ T* addr, uint32_t offset, RegTensor<float>& dst, MaskReg& preg)
@@ -210,6 +217,9 @@ __aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Loca
         //   4VL 中心化基准 x0    4VL+1 位移 c    4VL+2 首块 Σxd    4VL+3 首块 Σxd²    4VL+4 首块元素数
         RegTensor<float> accHi;
         RegTensor<float> accLo;
+        RegTensor<float> accScaleHi;
+        RegTensor<float> accScaleLo;
+        RegTensor<float> scaledChunk;
         RegTensor<float> sqHi;
         RegTensor<float> sqLo;
         RegTensor<float> sqAcc;
@@ -225,6 +235,8 @@ __aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Loca
         if constexpr (INIT) {
             Duplicate(accHi, 0.0f, pregAcc);
             Duplicate(accLo, 0.0f, pregAcc);
+            Duplicate(accScaleHi, 0.0f, pregAcc);
+            Duplicate(accScaleLo, 0.0f, pregAcc);
             Duplicate(sqHi, 0.0f, pregAcc);
             Duplicate(sqLo, 0.0f, pregAcc);
             Duplicate(shiftC, 0.0f, pregAcc); // 首块按 c=0 累加，块末再换成首块均值
@@ -236,6 +248,8 @@ __aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Loca
         } else {
             LoadAlign(accHi, meanAccLocal);
             LoadAlign(accLo, meanAccLocal + VL_FP32);
+            LoadAlign(accScaleHi, meanAccLocal + 4 * VL_FP32 + 16);
+            LoadAlign(accScaleLo, meanAccLocal + 5 * VL_FP32 + 16);
             LoadAlign(sqHi, meanAccLocal + 2 * VL_FP32);
             LoadAlign(sqLo, meanAccLocal + 3 * VL_FP32);
             LoadAlign<float, LoadDist::DIST_BRC_B32>(anchor, meanAccLocal + 4 * VL_FP32);
@@ -256,6 +270,11 @@ __aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Loca
             // 直接带 pregLoop 调用会把 acc 的尾部 lane 清零、丢掉前序 chunk 的累积。
             Select(chunkMasked, x1, zero, pregLoop);
             CompensatedAdd(accHi, accLo, chunkMasked, pregAcc);
+            // 2^-100 缩放的补偿和：精确和上溢（±inf/NaN）时用它算 mean（见 SUM_SCALE_IN 注释）
+            // 兜底和也走 Neumaier：它决定「mean 有限 / 上溢 ±inf」的判定，普通求和 ~n·eps
+            // 的相对误差（cols=35100 时可达 2e-3）会把贴边行判反。
+            Muls(scaledChunk, chunkMasked, SUM_SCALE_IN, pregAcc);
+            CompensatedAdd(accScaleHi, accScaleLo, scaledChunk, pregAcc);
             // Σ(xd-c)²：尾块非活跃 lane 先补 0，再求和（=0-c 必须再掩一次）
             Sub(chunkDiff, chunkMasked, shiftC, pregAcc);
             Select(chunkDiff, chunkDiff, zero, pregLoop);
@@ -303,6 +322,8 @@ __aicore__ inline void VFWelfordParallelUpdateX1X2First(__ubuf__ X1_TYPE* x1Loca
         }
         StoreAlign(meanAccLocal, accHi, pregAcc);
         StoreAlign(meanAccLocal + VL_FP32, accLo, pregAcc);
+        StoreAlign(meanAccLocal + 4 * VL_FP32 + 16, accScaleHi, pregAcc);
+        StoreAlign(meanAccLocal + 5 * VL_FP32 + 16, accScaleLo, pregAcc);
         StoreAlign(meanAccLocal + 2 * VL_FP32, sqHi, pregAcc);
         StoreAlign(meanAccLocal + 3 * VL_FP32, sqLo, pregAcc);
     }

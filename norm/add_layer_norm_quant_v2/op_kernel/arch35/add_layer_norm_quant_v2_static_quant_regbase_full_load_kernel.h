@@ -120,8 +120,9 @@ public:
         pipe_->InitBuffer(meanBuf_, BLOCK_ALIGN(rowsPerLoop_ * sizeof(float), blockSize_));
         // 精确跨 lane 归约的 scratch + lo（2*VL + 8 个 float）
         // 2*MEAN_REFINE_GROUP 个 lane 块（每行 hi/lo 各一）+ 每行 (hi,lo) 双字结果 + 对齐余量
-        pipe_->InitBuffer(meanScratchBuf_,
-                          (2 * MEAN_REFINE_GROUP * vlFp32_ + 2 * MEAN_REFINE_GROUP + 8) * sizeof(float));
+        pipe_->InitBuffer(
+            meanScratchBuf_,
+            (2 * MEAN_REFINE_GROUP * vlFp32_ + 2 * MEAN_REFINE_GROUP + MEAN_REFINE_GROUP) * sizeof(float));
         pipe_->InitBuffer(rstdBuf_, BLOCK_ALIGN(rowsPerLoop_ * sizeof(float), blockSize_));
     }
 
