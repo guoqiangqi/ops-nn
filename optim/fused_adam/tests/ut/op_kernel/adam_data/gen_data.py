@@ -14,7 +14,6 @@ import sys
 import copy
 import glob
 import os
-import numpy as np
 import re
 
 
@@ -40,6 +39,8 @@ def parse_str_to_shape_list(shape_str):
 
 def compute_bias_correction(step, beta1, beta2):
     """Compute bias correction terms."""
+    import numpy as np
+
     bias_correction1 = 1.0 - beta1**step
     bias_correction2 = 1.0 - beta2**step
     bias_correction2_sqrt = np.sqrt(bias_correction2)
@@ -48,6 +49,8 @@ def compute_bias_correction(step, beta1, beta2):
 
 def float32_to_bf16_bytes(arr):
     """Convert float32 array to bfloat16 bytes (round-to-nearest-even)."""
+    import numpy as np
+
     u32 = arr.astype(np.float32).view(np.uint32)
     # Round to nearest even: add bias + (lsb of result)
     rounding_bias = np.where(u32 & 0x10000, 0x7FFF, 0x8000)
@@ -58,6 +61,8 @@ def float32_to_bf16_bytes(arr):
 
 def save_arr(arr, d_type, filename):
     """Save array to file with specified dtype."""
+    import numpy as np
+
     if d_type == "bfloat16":
         with open(filename, "wb") as f:
             f.write(float32_to_bf16_bytes(arr.astype(np.float32)))
@@ -67,6 +72,8 @@ def save_arr(arr, d_type, filename):
 
 
 def gen_data_and_golden(shape_str, d_type="float32"):
+    import numpy as np
+
     shape_list = parse_str_to_shape_list(shape_str)
 
     lr = 0.001
