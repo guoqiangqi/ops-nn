@@ -116,7 +116,7 @@ aclnnStatus aclnnLeakyReluBackward(
      <tr>
       <td>selfIsResult（bool）</td>
       <td>输入</td>
-      <td>-</td>
+      <td>表示输入self是否为前向计算的输出结果。</td>
       <td>selfIsResult为true时，negativeSlope不可以是负数。</td>
       <td>-</td>
       <td>-</td>
@@ -187,7 +187,7 @@ aclnnStatus aclnnLeakyReluBackward(
     <tr>
       <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="4">161002</td>
-      <td>gradOutput、self, negativeSlope的数据类型不在支持的范围之内。</td>
+      <td>gradOutput、self、negativeSlope的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>gradOutput、self或out的shape超过8维。</td>
