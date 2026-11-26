@@ -32,18 +32,18 @@ static gert::InfershapeContextPara MakePara(const gert::StorageShape& x1, const 
                                             const gert::StorageShape* bias = nullptr)
 {
     std::vector<TensorDesc> inputs = {
-        TensorDesc({x1, x1}, ge::DT_FLOAT, ge::FORMAT_ND),
-        TensorDesc({x2, x2}, ge::DT_FLOAT, ge::FORMAT_ND),
+        TensorDesc(x1, ge::DT_FLOAT, ge::FORMAT_ND),
+        TensorDesc(x2, ge::DT_FLOAT, ge::FORMAT_ND),
     };
     if (bias != nullptr) {
-        inputs.emplace_back(TensorDesc({*bias, *bias}, ge::DT_FLOAT, ge::FORMAT_ND));
+        inputs.emplace_back(TensorDesc(*bias, ge::DT_FLOAT, ge::FORMAT_ND));
     }
     std::vector<TensorDesc> outputs = {
-        TensorDesc({gert::StorageShape(), gert::StorageShape()}, ge::DT_FLOAT, ge::FORMAT_ND),
+        TensorDesc(gert::StorageShape(), ge::DT_FLOAT, ge::FORMAT_ND),
     };
     std::vector<OpAttr> attrs = {
-        OpAttr("transpose_x1", Ops::Math::AnyValue::CreateFrom<bool>(transposeX1)),
-        OpAttr("transpose_x2", Ops::Math::AnyValue::CreateFrom<bool>(transposeX2)),
+        OpAttr("transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transposeX1)),
+        OpAttr("transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transposeX2)),
     };
     return gert::InfershapeContextPara("MatmulFp32", inputs, outputs, attrs);
 }
