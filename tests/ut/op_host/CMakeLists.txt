@@ -80,6 +80,9 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
     add_executable(${OP_HOST_UT_EXE}
         test_op_host_main.cpp
         ${CMAKE_SOURCE_DIR}/tests/ut/acl_platform_stub.cpp
+        # Include the error-code registration constructors even when no log
+        # symbol pulls their object file out of opbase_ut_common.
+        $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
     )
 
     # 当前桩函数实现不完整，优先从环境变量中链接so
