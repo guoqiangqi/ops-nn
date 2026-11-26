@@ -128,18 +128,47 @@ check_qmmaq_arch92() (
     set -o pipefail
     local soc_version="$1"
     local architecture="$2"
-    local log_file passed
+    local log_file
     log_file=$(mktemp) || exit 1
     trap 'rm -f -- "$log_file"' EXIT
 
     echo "[EXECUTE_COMMAND] bash build.sh -u --opkernel --ops=quant_matmul_activation_quant ${cov} --soc=$soc_version"
     bash build.sh -u --opkernel --ops=quant_matmul_activation_quant ${cov} --soc="$soc_version" \
         --cann_3rd_lib_path="${ASCEND_3RD_LIB_PATH}" -j16 | tee "$log_file" || exit 1
-    if ! passed=$(grep -Ec "\[ +OK +\] ${architecture}/QuantMatmulActivationQuant[[:alnum:]]+Kernel\.ComputesValuesScalesAndPreservesGuards/" "$log_file"); then
-        echo "[ERROR] $soc_version: no passing QuantMatmulActivationQuant numerical kernel UT"
-        exit 1
-    fi
-    echo "$soc_version: $passed QuantMatmulActivationQuant numerical kernel UT cases passed"
+    local csv_file="matmul/quant_matmul_activation_quant/tests/ut/op_kernel/test_quant_matmul_activation_quant.csv"
+    python3 - "$architecture" "$csv_file" "$log_file" <<'PY'
+import csv
+import re
+import sys
+from collections import Counter
+
+architecture, csv_file, log_file = sys.argv[1:]
+with open(csv_file, encoding="utf-8-sig", newline="") as cases:
+    expected = Counter(
+        row["caseName"].strip()
+        for row in csv.DictReader(cases)
+        if row["socVersion"].strip() == architecture
+    )
+if not expected or any(count != 1 for count in expected.values()):
+    sys.exit(f"[ERROR] {architecture}: missing or duplicate numerical Kernel UT cases in CSV")
+
+pattern = re.compile(
+    rf"\[OK\]\s+{re.escape(architecture)}/QuantMatmulActivationQuant[A-Za-z0-9]+Kernel"
+    r"\.ComputesValuesScalesAndPreservesGuards/(\S+)"
+)
+passed = Counter()
+with open(log_file, encoding="utf-8", errors="replace") as log:
+    for line in log:
+        match = pattern.fullmatch(line.strip())
+        if match:
+            passed[match[1]] += 1
+if passed != expected:
+    sys.exit(
+        f"[ERROR] {architecture}: missing passes {dict(expected - passed)}, "
+        f"unexpected or repeated passes {dict(passed - expected)}"
+    )
+print(f"{architecture}: {len(passed)} QuantMatmulActivationQuant numerical Kernel UT cases passed")
+PY
 )
 
 for name in "${ops_name[@]}"

@@ -707,21 +707,6 @@ def _contiguous_strides(shape):
     return tuple(strides)
 
 
-def _aclnn_flips_nd_transpose(value, transpose):
-    """Match ACLNN's last-two-axis transpose detection for a left ND operand."""
-    shape = tuple(value.shape)
-    if not 2 <= len(shape) <= 6 or shape[-2:] == (1, 1):
-        return False
-    if isinstance(value, np.ndarray):
-        strides = tuple(stride // value.itemsize for stride in value.strides)
-        contiguous = value.flags.c_contiguous
-    else:
-        strides = value.stride()
-        contiguous = value.is_contiguous()
-    expected = _contiguous_strides(shape)[:-2] + (1, shape[-2])
-    return tuple(strides) == expected and (transpose or not contiguous)
-
-
 def _numpy_storage_view(value, physical_shape):
     """Recover the physical storage behind a possibly logical NumPy view."""
     owner = value
@@ -1393,19 +1378,8 @@ class QuantMatmulActivationQuantV2AclnnTestSpec:
         npu_device = _npu_golden_device(device)
         weight_nz_shape = None
         if _is_fractal_nz(kwargs.get("tensor_formats", ())):
-            if activationType in ("swiglu", "silu", "sigmoid"):
-                flip_x1 = _aclnn_flips_nd_transpose(x1, transposeX1)
-                if transposeX1 != flip_x1:
-                    raise ValueError(
-                        "SwiGLU, SiLU and sigmoid WeightNZ require transpose_x1=false after view normalization"
-                    )
-                if flip_x1:
-                    # Apply the removed transpose to the views so both Golden
-                    # paths compute the same matrix and per-group scale values.
-                    x1 = x1.swapaxes(-2, -1)
-                    if x1ScaleOptional is not None:
-                        x1ScaleOptional = x1ScaleOptional.swapaxes(-3, -2)
-                    transposeX1 = False
+            if activationType in ("swiglu", "silu", "sigmoid") and transposeX1:
+                raise ValueError("SwiGLU and SiLU WeightNZ require transpose_x1=false")
             # TTK passes a logical x2 view backed by the physical NZ storage.
             # Recover and decode that storage before _numpy() copies the view.
             weight_nz_shape = tuple(x2.shape)

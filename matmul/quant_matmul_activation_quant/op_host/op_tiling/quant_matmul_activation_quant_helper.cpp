@@ -92,7 +92,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
     this->adaptiveWin_.baseN = baseBlockRes.baseN;
     this->adaptiveWin_.baseK = baseBlockRes.baseK;
     if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        // Compute() guarantees nonzero blocks, and SwiGLU baseN is generated with SWIGLU_BASEN_ALIGN.
+        // Compute() guarantees nonzero blocks and applies the platform's SwiGLU baseN alignment.
         const uint64_t outputBaseN = this->adaptiveWin_.baseN / SWIGLU_BRANCH_COUNT;
         const uint64_t baseMAlign = this->inputParams_.transA ? GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE,
                                                                                      this->inputParams_.aDtype) :
@@ -108,7 +108,9 @@ template <typename BaseT>
 uint64_t QuantMatmulActivationQuantHelper<BaseT>::GetMinBaseNAlignSize() const
 {
     if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        return SWIGLU_BASEN_ALIGN;
+        const auto arch = this->compileInfo_.npuArch;
+        const bool isA6 = arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202;
+        return isA6 ? A6_SWIGLU_BASEN_ALIGN : DAV3510_SWIGLU_BASEN_ALIGN;
     }
     return MX_BASEN_ALIGN;
 }

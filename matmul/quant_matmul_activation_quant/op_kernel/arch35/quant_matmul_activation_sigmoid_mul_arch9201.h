@@ -102,19 +102,12 @@ private:
     static constexpr int8_t FLOAT_OVERFLOW_MODE_CTRL_BIT = 60;
 
     // Per-AIV UB layout: up to 128 rows x 256 columns; byte offsets from the UB base, aligned to 32B.
-    // Region start                   Byte range [begin, end)  Size     Storage
-    // 0                               [     0, 131072)         128 KiB  FP32 matmul input
-    // QUANT_OUTPUT_UB_OFFSET          [131072, 163840)          32 KiB  FP8 quantized output
-    // QUANT_SCALE_UB_OFFSET           [163840, 164864)           1 KiB  E8M0 scale bytes
-    // MUL_OUTPUT_UB_OFFSET            [164864, 230400)          64 KiB  BF16 B, then C in place
-    // GROUP_MAX_UB_OFFSET             [230400, 232448)           2 KiB  Group max exponent or abs bits
-    // SCALE_RECIPROCAL_UB_OFFSET      [232448, 234496)           2 KiB  BF16 scale reciprocal bits
-    // PADDED_QUANT_SCALE_UB_OFFSET    [234496, 238592)           4 KiB  Row-padded E8M0 scales
-    // Total: 238592 bytes (233 KiB) per AIV.
+    // The compact E8M0 rows have a readable tail for the last unaligned vector load.
     static constexpr uint64_t QUANT_OUTPUT_UB_OFFSET = static_cast<uint64_t>(MAX_TILE_ELEMENTS) * sizeof(DataTypeIn);
     static constexpr uint64_t QUANT_SCALE_UB_OFFSET = QUANT_OUTPUT_UB_OFFSET + MAX_TILE_ELEMENTS * sizeof(int8_t);
     static constexpr uint64_t MUL_OUTPUT_UB_OFFSET = QUANT_SCALE_UB_OFFSET +
-                                                     MAX_TILE_ELEMENTS / MX_GROUP_SIZE * sizeof(int8_t);
+                                                     MAX_TILE_ELEMENTS / MX_GROUP_SIZE * sizeof(int8_t) +
+                                                     DAV9201_SIGMOID_SCALE_READ_TAIL_BYTES;
     static constexpr uint64_t GROUP_MAX_UB_OFFSET = MUL_OUTPUT_UB_OFFSET + MAX_TILE_ELEMENTS * sizeof(bfloat16_t);
     static constexpr uint64_t SCALE_RECIPROCAL_UB_OFFSET = GROUP_MAX_UB_OFFSET +
                                                            MAX_TILE_ELEMENTS / MX_GROUP_SIZE * sizeof(uint16_t);
@@ -188,6 +181,7 @@ private:
     static __simd_vf__ inline void PadMxScaleRowsVf(__ubuf__ int8_t* src, __ubuf__ int8_t* dst, uint16_t rows,
                                                     uint32_t validCols, uint32_t srcRowStride, uint32_t copyCols)
     {
+        static_assert(DAV9201_SIGMOID_SCALE_READ_TAIL_BYTES >= asc_get_vf_len() + AscendC::ONE_BLK_SIZE);
         auto storeMask = AscendC::Reg::UpdateMask<int8_t>(copyCols);
         auto validMask = AscendC::Reg::UpdateMask<int8_t>(validCols);
         AscendC::Reg::RegTensor<int8_t> zero;

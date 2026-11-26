@@ -53,7 +53,6 @@ Sigmoid cases use `x3Pattern=signed_coordinate`: the BF16 input `x3` cycles thro
 | Kernel | `kernel` | [Kernel CSV](st/arch35/ttk_kernel_quant_matmul_activation_quant_st.csv) | `dyn_perf_us` (dynamic compilation by default) |
 | ACLNN ND | `aclnn` | [ND CSV](st/arch35/ttk_aclnn_quant_matmul_activation_quant_st.csv) | `op_perf_us` |
 | ACLNN NZ | `aclnn` | [NZ CSV](st/arch35/ttk_aclnn_quant_matmul_activation_quant_weight_nz_st.csv) | `op_perf_us` |
-| ACLNN Arch92 | `aclnn` | External case file `ttk_aclnn_quant_matmul_activation_quant_arch92_1000_st.csv` | `op_perf_us` |
 | E2E | `e2e` | [E2E CSV](st/arch35/ttk_e2e_quant_matmul_activation_quant_st.csv) | `eager_device_perf_us` |
 
 Run in the ops-test-kit directory, for example ACLNN ND:
@@ -67,18 +66,6 @@ python3 -m ttk aclnn \
 ```
 
 For the other paths, replace the subcommand and CSV according to the table. CPU Golden is used by default; check whether `precision_status` in the result CSV is `PASS`.
-
-Copy the external case file to each 960 DT and 960 PR environment with the current operator package installed. Run the following command from the ops-test-kit directory. Set `CASE_FILE` and `OP_DIR` to their actual paths, and set `SOC` to `ascend960pr` on the 960 PR environment.
-
-```bash
-CASE_FILE=/path/to/testcase/ttk_aclnn_quant_matmul_activation_quant_arch92_1000_st.csv
-OP_DIR=/path/to/ops-nn/matmul/quant_matmul_activation_quant
-SOC=ascend960dt
-python3 -m ttk aclnn -i "$CASE_FILE" --plugin "$OP_DIR/tests/assets/spec.py" \
-  --backend npu --golden-mode Enable -o "qmmaq_${SOC}_1000_result.csv"
-```
-
-Check each result CSV to confirm that all 1,000 cases returned results and that both outputs passed precision comparison.
 
 Sigmoid + mul uses 2D inputs. The shape of `x3` must match `y`. See [Sigmoid Scenario](../README_en.md#sigmoid-scenario) for the operator constraints.
 
