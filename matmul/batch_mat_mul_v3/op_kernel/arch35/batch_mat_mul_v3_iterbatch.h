@@ -69,8 +69,7 @@ __aicore__ inline void BatchMatMulIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
                                  tilingData.iterBatchL1,
                                  tilingData.iterBatchL0,
                                  static_cast<uint8_t>(tilingData.mmadParam),
-                                 static_cast<uint32_t>(tilingData.l2CacheDisable),
-                                 tilingData.rowStride};
+                                 static_cast<uint32_t>(tilingData.l2CacheDisable)};
 
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, tilingData.b}, // shape
