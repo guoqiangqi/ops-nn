@@ -114,19 +114,12 @@ double GetCubePerf(const MatMulV3Args& args, const MatMulV3RunInfo& runInfo, uin
     return cubePerf;
 }
 
-// fixup串行开销kCnt斜率按架构标定：9201/9202沿用经验值60（y=60.0*x+1000.0）；
-// DAV_3510按单算子profiling实测残差标定放大（m=1~896、N=1024、fp16，同形不同kCnt配对残差反推），
-// partial读写流量项各架构保持同口径
-constexpr double STREAMK_FIXUP_SLOPE_CYCLES_DAV3510 = 2200.0;
-
 double GetNegPerf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, int64_t kCnt, int64_t usedCoreNum,
                   fe::PlatFormInfos* platformInfo)
 {
     double realHbmBandwidth = MatMulV3TilingHelper::GetHbmBW(usedCoreNum, compileInfo, platformInfo);
     double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
-    double fixupSlopeCycles = compileInfo.npuArch == NpuArch::DAV_3510 ? STREAMK_FIXUP_SLOPE_CYCLES_DAV3510 : 60.0;
-    double vecCalPerf = (kCnt * fixupSlopeCycles + 1000.0) /
-                        (MatMulV3TilingHelper::GetCoreFreq(platformInfo) * TIME_CONVERT_UNIT);
+    double vecCalPerf = (kCnt * 60.0 + 1000.0) / (MatMulV3TilingHelper::GetCoreFreq(platformInfo) * TIME_CONVERT_UNIT);
     double vecHbmPerf = args.mValue * args.nValue * kCnt * DATA_SIZE_FP32 / (realHbmBandwidth * timeConvert);
     double dataTransferSize = args.mValue * args.nValue * (kCnt * DATA_SIZE_FP32 - args.aDtypeSize);
     double fixpPerf = static_cast<double>(dataTransferSize) / (realHbmBandwidth * timeConvert);
