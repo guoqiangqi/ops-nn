@@ -523,7 +523,7 @@ int AclnnDualLevelQuantMatmulWeightNz(int32_t deviceId, aclrtStream stream)
 
     // fp4的1.0二进制表示,0b0010，每个uint8_t表示两个fp4，用uint8_t承载fp4
     std::vector<uint8_t> x1HostData(GetShapeSize(x1Shape) / 2, 0b0010'0010);
-    std::vector<uint8_t> x2HostData(GetShapeSize(x2Shape), 0b0010'0010);
+    std::vector<uint8_t> x2HostData(GetShapeSize(x2Shape) / 2, 0b0010'0010);
     std::vector<float> biasHostData(n, 1002.0f);
     std::vector<float> x1Level0ScaleHostData(GetShapeSize(x1Level0ScaleShape), 1.0f);
     std::vector<float> x2Level0ScaleHostData(GetShapeSize(x2Level0ScaleShape), 1.0f);

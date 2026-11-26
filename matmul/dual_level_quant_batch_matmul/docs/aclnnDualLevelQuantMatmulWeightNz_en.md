@@ -514,7 +514,7 @@ int AclnnDualLevelQuantMatmulWeightNz(int32_t deviceId, aclrtStream stream)
 
     // Binary representation of 1.0 in fp4: 0b0010. Each uint8_t represents two fp4 values, and fp4 is carried in uint8_t.
     std::vector<uint8_t> x1HostData(GetShapeSize(x1Shape) / 2, 0b0010'0010);
-    std::vector<uint8_t> x2HostData(GetShapeSize(x2Shape), 0b0010'0010);
+    std::vector<uint8_t> x2HostData(GetShapeSize(x2Shape) / 2, 0b0010'0010);
     std::vector<float> biasHostData(n, 1002.0f);
     std::vector<float> x1Level0ScaleHostData(GetShapeSize(x1Level0ScaleShape), 1.0f);
     std::vector<float> x2Level0ScaleHostData(GetShapeSize(x2Level0ScaleShape), 1.0f);

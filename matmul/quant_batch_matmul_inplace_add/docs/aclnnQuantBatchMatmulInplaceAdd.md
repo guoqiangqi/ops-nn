@@ -452,28 +452,24 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       std::vector<int64_t> x2ScaleShape = {CeilDiv(K, 64), N, 2};
       std::vector<int64_t> yInputShape = {M, N};
       std::vector<int64_t> x1ScaleShape = {CeilDiv(K, 64), M, 2};
-      std::vector<int64_t> yOutShape = {M, N};
 
       void* x1DeviceAddr = nullptr;
       void* x2DeviceAddr = nullptr;
       void* x2ScaleDeviceAddr = nullptr;
       void* yInputDeviceAddr = nullptr;
       void* x1ScaleDeviceAddr = nullptr;
-      void* yOutputDeviceAddr = nullptr;
 
       aclTensor* x1 = nullptr;
       aclTensor* x2 = nullptr;
       aclTensor* x2Scale = nullptr;
       aclTensor* yInput = nullptr;
       aclTensor* x1Scale = nullptr;
-      aclTensor* yOutput = nullptr;
 
       std::vector<uint8_t> x1HostData(M * K, 1); // 示例填充值
       std::vector<uint8_t> x2HostData(N * K, 1); // 示例填充值
       std::vector<uint8_t> x2ScaleHostData(CeilDiv(K, 64) * N * 2, 1);
       std::vector<float> yInputHostData(M * N, 1);                        // fp32的1.0
       std::vector<uint8_t> x1ScaleHostData(M * CeilDiv(K, 64) * 2, 1);
-      std::vector<float> yOutputHostData(M * N, 1);
 
       // 创建x1 aclTensor
       ret = CreateAclTensor(x1HostData, x1Shape, &x1DeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &x1);
@@ -574,7 +570,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
 
   /*!
   * \file test_aclnn_quant_batch_matmul_inplace_add_TT.cpp
-  * \brief
+  * \brief HIFLOAT8 T-T场景下aclnnQuantBatchMatmulInplaceAdd的调用示例。
   */
 
   #include <cstdint>
@@ -661,6 +657,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
+      // 2. 构造HIFLOAT8输入、FP32量化因子和输入输出复用的yRef Tensor。
       int64_t m = 8;
       int64_t k = 16;
       int64_t n = 8;
@@ -720,6 +717,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
       bool transposeX2 = false;
       int64_t groupSize = 0;
 
+      // 3. 调用第一段接口获取workspace大小，并申请设备内存。
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor = nullptr;
       void* workspaceAddr = nullptr;
@@ -736,12 +734,15 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAdd(
           workspaceAddrPtr.reset(workspaceAddr);
       }
 
+      // 调用第二段接口执行原位矩阵乘累加。
       ret = aclnnQuantBatchMatmulInplaceAdd(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantBatchMatmulInplaceAdd failed. ERROR: %d\n", ret); return ret);
 
+      // 4. 同步Stream，等待计算完成。
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
+      // 5. 将yRef中的计算结果拷贝到Host侧并打印。
       std::vector<float> resultData(GetShapeSize(yRefShape), 0.0f);
       ret = aclrtMemcpy(
           resultData.data(), resultData.size() * sizeof(resultData[0]), yRefDeviceAddr,

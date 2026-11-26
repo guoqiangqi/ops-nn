@@ -212,7 +212,7 @@ aclnnStatus aclnnBatchMatmulQuant(
       <td>The data format of x1, x2, quantParam, or out is out of the supported range.</td>
     </tr>
     <tr>
-      <td>The dimension of quantParam is not 1, or not the size of the last dimension of output tensor (out) rounded up to a multiple of 16.</td>
+      <td>The shape size of quantParam is neither 1 nor the size of the last dimension of output tensor (out) rounded up to a multiple of 16.</td>
     </tr>
     <tr>
       <td>The input shapes of x1 and x2 do not satisfy the matmul relationship after processing based on the input transpose description.</td>
@@ -403,7 +403,7 @@ int aclnnBatchMatmulQuantTest(int32_t deviceId, aclrtStream &stream) {
   for (int64_t i = 0; i < quantParamSize; i++) {
     if (quantParamData == nullptr) {
         printf("ERROR: quantParamData[%ld] = nullptr", i);
-        return ACL_SUCCESS;
+        return ACL_ERROR_FAILURE;
     } else {
         printf("quantParamData[%ld] = %lu\n", i, quantParamData[i]);
     }
@@ -437,8 +437,8 @@ int aclnnBatchMatmulQuantTest(int32_t deviceId, aclrtStream &stream) {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // wtsFp16 aclTensor
   void* wtsFp16DeviceAddr = nullptr;
-  std::unique_ptr<void, aclError (*)(void *)> wtsFp16DeviceAddrPtr(wtsFp16DeviceAddr, aclrtFree);
   ret = CreateAclTensor(wtsHostData, wtsShape, &wtsFp16DeviceAddr, aclDataType::ACL_FLOAT16, &wtsFp16);
+  std::unique_ptr<void, aclError (*)(void *)> wtsFp16DeviceAddrPtr(wtsFp16DeviceAddr, aclrtFree);
   std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> wtsFp16Ptr(wtsFp16, aclDestroyTensor);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // quantPre aclTensor
@@ -467,7 +467,7 @@ int aclnnBatchMatmulQuantTest(int32_t deviceId, aclrtStream &stream) {
   std::unique_ptr<void, aclError (*)(void *)> fmapCastWorkspacePtr(nullptr, aclrtFree);
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&fmapCastWorkspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     fmapCastWorkspacePtr.reset(fmapCastWorkspaceAddr);
   }
   ret = aclnnCast(fmapCastWorkspaceAddr, workspaceSize, executor, stream);
@@ -484,7 +484,7 @@ int aclnnBatchMatmulQuantTest(int32_t deviceId, aclrtStream &stream) {
   std::unique_ptr<void, aclError (*)(void *)> wtsCastWorkspacePtr(nullptr, aclrtFree);
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&wtsCastWorkspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     wtsCastWorkspacePtr.reset(wtsCastWorkspaceAddr);
   }
   ret = aclnnCast(wtsCastWorkspaceAddr, workspaceSize, executor, stream);
@@ -502,7 +502,7 @@ int aclnnBatchMatmulQuantTest(int32_t deviceId, aclrtStream &stream) {
   std::unique_ptr<void, aclError (*)(void *)> mmWorkspacePtr(nullptr, aclrtFree);
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&mmWorkspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     mmWorkspacePtr.reset(mmWorkspaceAddr);
   }
   ret = aclnnBatchMatmulQuant(mmWorkspaceAddr, workspaceSize, executor, stream);
