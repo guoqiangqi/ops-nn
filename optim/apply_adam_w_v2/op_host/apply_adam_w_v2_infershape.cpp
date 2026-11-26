@@ -27,18 +27,22 @@ static ge::graphStatus InferShape4ApplyAdamWV2(gert::InferShapeContext* context)
     const gert::Shape* gradShape = context->GetInputShape(3);
     const gert::Shape* stepShape = context->GetInputShape(4);
     const gert::Shape* mgnShape = context->GetOptionalInputShape(5);
-    if (varShape == nullptr || mShape == nullptr || vShape == nullptr || gradShape == nullptr || stepShape == nullptr) {
-        OP_LOGE(context, "Get input shape failed, input shape must not be nullptr.");
-        return ge::GRAPH_FAILED;
-    }
-    if (*mShape != *varShape || *vShape != *varShape || *gradShape != *varShape) {
-        OP_LOGE(context, "The shapes of m, v, grad must be the same as that of var.");
-        return ge::GRAPH_FAILED;
-    }
-    if (stepShape->GetShapeSize() != 1) {
-        OP_LOGE(context, "Step should be a scalar(0D) or have shape size 1.");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(varShape == nullptr, OP_LOGE_WITH_INVALID_INPUT("ApplyAdamWV2", "input var"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(mShape == nullptr, OP_LOGE_WITH_INVALID_INPUT("ApplyAdamWV2", "input m"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(vShape == nullptr, OP_LOGE_WITH_INVALID_INPUT("ApplyAdamWV2", "input v"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gradShape == nullptr, OP_LOGE_WITH_INVALID_INPUT("ApplyAdamWV2", "input grad"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(stepShape == nullptr, OP_LOGE_WITH_INVALID_INPUT("ApplyAdamWV2", "input step"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*mShape != *varShape || *vShape != *varShape || *gradShape != *varShape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("ApplyAdamWV2", "var, m, v, grad",
+                                                       Ops::Base::ToString({varShape, mShape, vShape, gradShape}),
+                                                       "The shapes of m, v, grad must be the same as the shape of var"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(stepShape->GetShapeSize() != 1,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("ApplyAdamWV2", "step", Ops::Base::ToString(*stepShape),
+                                                      "Step should be a scalar(0D) or have shape size 1"),
+                return ge::GRAPH_FAILED);
     if (mgnShape != nullptr && *mgnShape != *varShape) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("ApplyAdamWV2", "var, max_grad_norm",
                                                Ops::Base::ToString({varShape, mgnShape}),
