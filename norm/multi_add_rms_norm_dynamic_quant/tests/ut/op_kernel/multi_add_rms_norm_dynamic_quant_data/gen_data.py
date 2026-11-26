@@ -16,14 +16,31 @@ import numpy as np
 import re
 import ml_dtypes
 
+SHAPE_LIST_PATTERN = re.compile(r"\s*(?:\{\s*\d+(?:\s*,\s*\d+)*\}\s*)+\Z")
+GENERATED_FILE_PATTERN = re.compile(
+    r"^(?:(?:float16|int32|bfloat16_t)_x1_\d+\.bin|x2\.bin|gamma\.bin|smooth1\.bin|smooth2\.bin)$"
+)
+
 
 def parse_str_to_shape_list(shape_str):
-    shape_list = []
-    shape_str_arr = re.findall(r"\{([0-9 ,]+)\}", shape_str)
-    for shape_str in shape_str_arr:
-        single_shape = [int(x) for x in shape_str.split(",")]
-        shape_list.append(single_shape)
+    if not SHAPE_LIST_PATTERN.fullmatch(shape_str):
+        raise ValueError(
+            "shape must contain one or more brace-delimited integer dimensions"
+        )
+
+    shape_str_arr = re.findall(r"\{([^{}]+)\}", shape_str)
+    shape_list = [
+        [int(dim.strip()) for dim in shape.split(",")] for shape in shape_str_arr
+    ]
+    if any(dim <= 0 for shape in shape_list for dim in shape):
+        raise ValueError("shape dimensions must be positive")
     return shape_list
+
+
+def remove_generated_files():
+    for filename in os.listdir("."):
+        if GENERATED_FILE_PATTERN.fullmatch(filename) and os.path.isfile(filename):
+            os.remove(filename)
 
 
 def gen_data_and_golden(nd_shape_str, length, d_type="float16"):
@@ -32,10 +49,22 @@ def gen_data_and_golden(nd_shape_str, length, d_type="float16"):
         "int32": np.int32,
         "bfloat16_t": ml_dtypes.bfloat16,
     }
+    if d_type not in d_type_dict:
+        supported_dtypes = ", ".join(sorted(d_type_dict))
+        raise ValueError(
+            f"unsupported dtype: {d_type}. Expected one of: {supported_dtypes}"
+        )
     np_type = d_type_dict[d_type]
     nd_shape_list = parse_str_to_shape_list(nd_shape_str)
+    try:
+        length = int(length)
+    except ValueError as error:
+        raise ValueError("length must be a positive integer") from error
+    if length <= 0:
+        raise ValueError("length must be a positive integer")
+    remove_generated_files()
 
-    for i in range(0, int(length)):
+    for i in range(length):
         x1 = np.array(nd_shape_list).astype(np_type)
         x1.tofile(f"{d_type}_x1_{i}.bin")
     x2 = np.array(nd_shape_list).astype(np_type)
@@ -51,6 +80,11 @@ def gen_data_and_golden(nd_shape_str, length, d_type="float16"):
 
 
 if __name__ == "__main__":
-    # 清理bin文件
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
+    if len(sys.argv) != 4:
+        print("Expected 3 arguments: shape, length, and dtype.", file=sys.stderr)
+        sys.exit(2)
+    try:
+        gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
+    except ValueError as error:
+        print(f"Invalid input: {error}", file=sys.stderr)
+        sys.exit(2)
