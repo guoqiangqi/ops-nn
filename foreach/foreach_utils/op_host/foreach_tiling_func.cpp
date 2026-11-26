@@ -120,6 +120,11 @@ static ge::graphStatus Tiling4ForeachSqrtTiling(gert::TilingContext* context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
+static ge::graphStatus Tiling4ForeachAcosTiling(gert::TilingContext* context)
+{
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+}
+
 ge::graphStatus ForeachBaseClass::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
@@ -167,6 +172,7 @@ MEMBASE_TILING(ForeachDivScalar, FOREACH_DIV_SCALAR_OP_CODE, ForeachInputType::T
 MEMBASE_TILING(ForeachDivScalarList, FOREACH_DIV_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR);
 MEMBASE_TILING(ForeachMulScalarList, FOREACH_MUL_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR);
 MEMBASE_TILING(ForeachSqrt, ZERO_OP_CODE, ForeachInputType::TYPE_TENSORS);
+MEMBASE_TILING(ForeachAcos, FOREACH_ACOS_OP_CODE, ForeachInputType::TYPE_TENSORS);
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddScalar, ForeachAddScalarMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddScalarList, ForeachAddScalarListMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalar, ForeachMulScalarMembaseTiling, 10000);
@@ -176,6 +182,7 @@ REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalar, ForeachDivScalarMembaseTiling, 10
 REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalarList, ForeachDivScalarListMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalarList, ForeachMulScalarListMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachSqrt, ForeachSqrtMembaseTiling, 10000);
+REGISTER_OPS_TILING_TEMPLATE(ForeachAcos, ForeachAcosMembaseTiling, 10000);
 
 static ge::graphStatus TilingPrepare4ForeachTiling([[maybe_unused]] gert::TilingParseContext* context)
 {
@@ -289,6 +296,10 @@ IMPL_OP_OPTILING(ForeachMulScalarList)
 
 IMPL_OP_OPTILING(ForeachSqrt)
     .Tiling(Tiling4ForeachSqrtTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachAcos)
+    .Tiling(Tiling4ForeachAcosTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 } // namespace optiling
