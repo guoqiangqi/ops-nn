@@ -35,21 +35,24 @@ struct AddRmsNormDynamicQuantRegbaseTilingData {
     uint32_t outQuant2Flag;
 };
 
+constexpr uint32_t ADD_RMS_DQ_EMPTY_OUTPUTS = 7;
+constexpr uint32_t ADD_RMS_DQ_EMPTY_MAX_DIMS = 8;
+constexpr uint32_t ADD_RMS_DQ_EMPTY_TILE_BYTES = 4096;
+
+struct AddRmsNormDynamicQuantEmptyOutput {
+    uint64_t elements;
+    uint64_t dims[ADD_RMS_DQ_EMPTY_MAX_DIMS];
+    uint64_t strides[ADD_RMS_DQ_EMPTY_MAX_DIMS];
+    uint32_t elementBytes;
+    uint32_t fillValue;
+    uint32_t rank; // Zero denotes a contiguous output.
+    uint32_t reserved;
+};
+
 struct AddRmsNormDynamicQuantEmptyTilingData {
-    uint64_t numM;
-    uint64_t hasSmoothScale1;
-    uint64_t hasSmoothScale2;
-    uint64_t usedCoreNum;
-    uint64_t mPerCore;
-    uint64_t mLastCore;
-    uint64_t ubSize;
-    uint64_t mPerUB;
-    uint64_t coreUbBlockCount;
-    uint64_t lastCoreBlockCount;
-    uint64_t mTailUb;
-    uint64_t mlastCoreTailUb;
-    uint32_t outQuant1Flag;
-    uint32_t outQuant2Flag;
+    AddRmsNormDynamicQuantEmptyOutput outputs[ADD_RMS_DQ_EMPTY_OUTPUTS];
+    uint32_t usedCoreNum;
+    uint32_t reserved;
 };
 
 #endif

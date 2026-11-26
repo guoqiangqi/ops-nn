@@ -8,178 +8,136 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file add_rms_norm_dynamic_quant_tiling_arch35.cpp
- * \brief
- */
-
 #include "add_rms_norm_dynamic_quant_tiling_arch35.h"
-#include "norm/norm_common/op_host/norm_tiling_check_common.h"
+#include <algorithm>
 
 namespace optiling {
-using namespace NormCheck;
-
-static constexpr uint32_t TWO = 2;
-static constexpr uint64_t BUFFER_NUM = 2;
-static constexpr uint64_t FLOATBYTESIZE = 4;
-static constexpr uint32_t MIN_WORKSPACE_SIZE = 0;
-
-static constexpr uint64_t PER_CORE_MAX_SIZE = 4096;
-
-const std::string OP_NAME = "AddRmsNormDynamicQuant";
+namespace {
+uint32_t EmptyFillValue(ge::DataType dtype)
+{
+    // Repeated bit patterns permit byte-exact stores for every output dtype.
+    switch (dtype) {
+        case ge::DT_FLOAT:
+            return 0x7fc00000U;
+        case ge::DT_FLOAT16:
+            return 0x7e007e00U;
+        case ge::DT_BF16:
+            return 0x7fc07fc0U;
+        case ge::DT_FLOAT8_E4M3FN:
+        case ge::DT_FLOAT8_E5M2:
+            return 0x7f7f7f7fU;
+        case ge::DT_HIFLOAT8:
+            return 0x80808080U;
+        default:
+            return 0; // Integer quantized placeholders have no NaN encoding.
+    }
+}
+} // namespace
 
 ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::SetInputParams()
 {
-    OP_LOGD(nodeName_.c_str(), "Enter AddRmsNormDynamicQuantEmptyTiling SetInputParams.");
-    // Set input dim
-    const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
-    auto x1InputShape = x1Shape->GetStorageShape();
-    const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
-    auto gammaInputShape = gammaShape->GetStorageShape();
-
-    size_t x1DimNum = x1InputShape.GetDimNum();
-    size_t gammaDimNum = gammaInputShape.GetDimNum();
-    uint64_t numM = 1;
-    uint64_t numN = 0;
-    for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-        numM *= x1InputShape.GetDim(i);
+    // Fixed kernel order: y1, y2, y3, y4, x, scale1, scale2. V1 has no y3/y4.
+    const int32_t indices[ADD_RMS_DQ_EMPTY_OUTPUTS] = {Y1_INDEX,
+                                                       Y2_INDEX,
+                                                       isV2_ ? Y3_INDEX : -1,
+                                                       isV2_ ? Y4_INDEX : -1,
+                                                       isV2_ ? X_INDEX_V2 : X_INDEX,
+                                                       isV2_ ? SCALE1_INDEX_V2 : SCALE1_INDEX,
+                                                       isV2_ ? SCALE2_INDEX_V2 : SCALE2_INDEX};
+    for (uint32_t i = 0; i < ADD_RMS_DQ_EMPTY_OUTPUTS; ++i) {
+        if (indices[i] < 0) {
+            continue;
+        }
+        const auto& shape = context_->GetOutputShape(indices[i])->GetStorageShape();
+        auto& output = tilingData_.outputs[i];
+        const int64_t elements = shape.GetShapeSize();
+        OP_CHECK_IF(elements < 0 || shape.GetDimNum() > ADD_RMS_DQ_EMPTY_MAX_DIMS,
+                    OP_LOGE(context_->GetNodeName(), "Invalid empty-template output shape."), return ge::GRAPH_FAILED);
+        if (elements == 0) {
+            continue;
+        }
+        const auto dtype = context_->GetOutputDesc(indices[i])->GetDataType();
+        const bool packed = dtype == ge::DT_INT4;
+        const int32_t elementBytes = packed ? 1 : ge::GetSizeByDataType(dtype);
+        OP_CHECK_IF(elementBytes <= 0 || elementBytes > static_cast<int32_t>(sizeof(uint32_t)),
+                    OP_LOGE(context_->GetNodeName(), "Unsupported empty-template output dtype."),
+                    return ge::GRAPH_FAILED);
+        output.elements = packed ? (static_cast<uint64_t>(elements) + 1) / 2 : elements;
+        output.elementBytes = elementBytes;
+        output.fillValue = EmptyFillValue(dtype);
+        const auto* strides = context_->GetOutputStride(indices[i]);
+        // ACLNN represents contiguous outputs with an empty stride descriptor.
+        if (strides == nullptr || strides->GetDimNum() == 0 || packed) {
+            continue;
+        }
+        OP_CHECK_IF(strides->GetDimNum() != shape.GetDimNum(),
+                    OP_LOGE(context_->GetNodeName(), "Output shape and stride ranks must match."),
+                    return ge::GRAPH_FAILED);
+        uint64_t denseStride = 1;
+        for (size_t d = shape.GetDimNum(); d > 0; --d) {
+            const auto stride = strides->GetStride(d - 1);
+            OP_CHECK_IF(stride < 0, OP_LOGE(context_->GetNodeName(), "Output strides must be nonnegative."),
+                        return ge::GRAPH_FAILED);
+            output.dims[d - 1] = shape.GetDim(d - 1);
+            output.strides[d - 1] = stride;
+            if (shape.GetDim(d - 1) > 1 && static_cast<uint64_t>(stride) != denseStride) {
+                output.rank = shape.GetDimNum();
+            }
+            denseStride *= shape.GetDim(d - 1);
+        }
     }
-
-    numM_ = numM;
-    numN_ = numN;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::GetPlatformInfo()
 {
-    OP_LOGD(nodeName_.c_str(), "Enter AddRmsNormDynamicQuantEmptyTiling GetPlatformInfo.");
-    auto platformInfo = context_->GetPlatformInfo();
-    if (platformInfo != nullptr) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
-        uint64_t ubSizePlatform;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-        ubSize_ = ubSizePlatform;
-    }
+    auto* platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    platform_ascendc::PlatformAscendC platform(platformInfo);
+    aivCoreNum_ = platform.GetCoreNumAiv();
+    OP_CHECK_IF(aivCoreNum_ == 0, OP_LOGE(context_->GetNodeName(), "AIV core count is zero."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 bool AddRmsNormDynamicQuantEmptyTiling::IsCapable() { return true; }
-
 ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
-
 ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = MIN_WORKSPACE_SIZE;
+    workspaceSize_ = 0;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::DoOpTiling()
+{
+    uint64_t tiles = 1;
+    for (const auto& output : tilingData_.outputs) {
+        if (output.elements != 0) {
+            const uint64_t tileElements = ADD_RMS_DQ_EMPTY_TILE_BYTES / output.elementBytes;
+            tiles = std::max(tiles, Ops::Base::CeilDiv(output.elements, tileElements));
+        }
+    }
+    tilingData_.usedCoreNum = std::min(aivCoreNum_, tiles);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::PostTiling()
 {
-    context_->SetBlockDim(usedCoreNum_);
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = workspaceSize_;
-    auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(sizeof(tilingData_) > rawTilingData->GetCapacity(),
-                OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-                        sizeof(tilingData_), rawTilingData->GetCapacity()),
-                return ge::GRAPH_FAILED);
-    auto capSize = rawTilingData->GetCapacity();
-    void* ptrData = rawTilingData->GetData();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
-    void* ptrStruct = static_cast<void*>(&tilingData_);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
-    OP_CHECK_IF(memcpy_s(ptrData, capSize, ptrStruct, sizeof(tilingData_)) != 0,
-                OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
-    rawTilingData->SetDataSize(sizeof(tilingData_));
+    context_->SetBlockDim(tilingData_.usedCoreNum);
+    auto* workspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
+    workspace[0] = workspaceSize_;
+    auto* raw = context_->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, raw);
+    OP_CHECK_IF(memcpy_s(raw->GetData(), raw->GetCapacity(), &tilingData_, sizeof(tilingData_)) != EOK,
+                OP_LOGE(context_->GetNodeName(), "Failed to save empty tiling data."), return ge::GRAPH_FAILED);
+    raw->SetDataSize(sizeof(tilingData_));
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t AddRmsNormDynamicQuantEmptyTiling::GetTilingKey() const
 {
-    AddRmsNormDynamicQuantTilingKey tilingKey;
-    tilingKey.SetComputeMode(ComputeMode::REDUCE_EMPTY, Y3Mode::NO_Y3, Y4Mode::NO_Y4);
-    return tilingKey.GetTilingKey();
+    AddRmsNormDynamicQuantTilingKey key;
+    key.SetComputeMode(ComputeMode::REDUCE_EMPTY, Y3Mode::NO_Y3, Y4Mode::NO_Y4);
+    return key.GetTilingKey();
 }
-
-uint64_t AddRmsNormDynamicQuantEmptyTiling::NearestLowerPowerOfTwo(uint64_t tmp)
-{
-    uint64_t power = 0;
-    uint64_t powerofTwoValue = 0;
-    while (power <= tmp) {
-        powerofTwoValue += 1;
-        power = std::pow(TWO, powerofTwoValue);
-    }
-    return powerofTwoValue - 1;
-}
-
-void AddRmsNormDynamicQuantEmptyTiling::CalcTilingData()
-{
-    uint64_t outputCount = (outQuant1Flag_ ? 1 : 0) + (outQuant2Flag_ ? 1 : 0);
-    if (ubSize_ >= (outputCount * BUFFER_NUM * (mPerCore_ * FLOATBYTESIZE))) {
-        coreUbBlockCount_ = 0;
-        mTailUb_ = mPerCore_;
-        lastCoreBlockCount_ = 0;
-        mlastCoreTailUb_ = mLastCore_;
-    } else {
-        uint64_t maxRowsNum_ = ubSize_ / (outputCount * BUFFER_NUM * FLOATBYTESIZE);
-        mPerUB_ = std::pow(TWO, NearestLowerPowerOfTwo(maxRowsNum_));
-        coreUbBlockCount_ = (mPerCore_ + mPerUB_ - 1) / mPerUB_ - 1;
-        mTailUb_ = mPerCore_ - mPerUB_ * coreUbBlockCount_;
-        if (mPerUB_ > mLastCore_) {
-            lastCoreBlockCount_ = 0;
-            mlastCoreTailUb_ = mLastCore_;
-        } else {
-            lastCoreBlockCount_ = (mLastCore_ + mPerUB_ - 1) / mPerUB_ - 1;
-            mlastCoreTailUb_ = mLastCore_ - mPerUB_ * lastCoreBlockCount_;
-        }
-    }
-}
-
-void AddRmsNormDynamicQuantEmptyTiling::CalcUsedCoreNum()
-{
-    if (numM_ <= PER_CORE_MAX_SIZE) {
-        usedCoreNum_ = 1;
-        mPerCore_ = numM_;
-        mLastCore_ = numM_;
-        coreUbBlockCount_ = 0;
-        mTailUb_ = mPerCore_;
-        mPerUB_ = mPerCore_;
-        lastCoreBlockCount_ = 0;
-        mlastCoreTailUb_ = mLastCore_;
-    } else {
-        usedCoreNum_ = aivCoreNum_;
-        mPerCore_ = Ops::Base::CeilDiv(numM_, usedCoreNum_);
-        mPerUB_ = mPerCore_;
-        mLastCore_ = numM_ - mPerCore_ * (usedCoreNum_ - 1);
-        CalcTilingData();
-    }
-}
-
-void AddRmsNormDynamicQuantEmptyTiling::LogTilingResult() { OP_LOGI(OP_NAME, "numN: %ld, numM: %ld", numN_, numM_); }
-
-ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::DoOpTiling()
-{
-    // split cores
-    CalcUsedCoreNum();
-
-    tilingData_.mPerUB = mPerUB_;
-    tilingData_.mTailUb = mTailUb_;
-    tilingData_.coreUbBlockCount = coreUbBlockCount_;
-    tilingData_.lastCoreBlockCount = lastCoreBlockCount_;
-    tilingData_.mlastCoreTailUb = mlastCoreTailUb_;
-    tilingData_.ubSize = ubSize_;
-    tilingData_.numM = numM_;
-    tilingData_.usedCoreNum = usedCoreNum_;
-    tilingData_.mPerCore = mPerCore_;
-    tilingData_.mLastCore = mLastCore_;
-    tilingData_.hasSmoothScale1 = hasSmoothScale1_;
-    tilingData_.hasSmoothScale2 = hasSmoothScale2_;
-    tilingData_.outQuant1Flag = outQuant1Flag_;
-    tilingData_.outQuant2Flag = outQuant2Flag_;
-    LogTilingResult();
-    return ge::GRAPH_SUCCESS;
-}
-
 } // namespace optiling
