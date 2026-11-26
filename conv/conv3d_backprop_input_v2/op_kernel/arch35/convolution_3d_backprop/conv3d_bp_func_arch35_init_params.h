@@ -271,6 +271,9 @@ __aicore__ inline void InitParamsPart2(Intf* self)
 template <class Intf>
 static __aicore__ inline void InitParamsForNormal(Intf* self)
 {
+    // 非kernel-split路径不会调用SetKernelSplitParams，先补默认值，
+    // 否则ComputeForNoTilingHWk中if (ctx.kSCoutFullLoad_)读到未初始化值
+    self->ctx.kSCoutFullLoad_ = 0;
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
         self->ctx.channelSize_ = C04_COUT_SIZE;
     } else {
@@ -299,6 +302,9 @@ __aicore__ inline void InitSingleShapeParams(Intf* self)
     self->ctx.singleShapeCout_ = 0;
     self->ctx.groupNzUbBytes_ = 0;
     self->ctx.vselrScatterPadElems_ = 0;
+    // NdDmaParams::constantValue无默认初始化，LoadUbDiag*只设置loopInfo，
+    // NDDMA DataCopy会读取该填充值字段，需先补默认0
+    self->ctx.groupCopyParams_.constantValue = static_cast<typename Intf::SrcBT>(0);
     self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         self->ctx.singleShapeHWk_ = self->ctx.tiling_->wk;

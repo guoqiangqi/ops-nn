@@ -85,7 +85,9 @@ struct SetWeight {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::SrcBT>& weight)
     {
-        self->ctx.weightGlobal_ = weight;
+        // 仅传递地址：整对象拷贝会读取入参GlobalTensor中未经SetGlobalBuffer(size)/SetShapeInfo
+        // 初始化的bufferSize_/shapeInfo_字段（80B），触发initcheck未初始化读
+        self->ctx.weightGlobal_.SetGlobalBuffer(weight.GetPhyAddr(0));
     }
 };
 
@@ -94,7 +96,8 @@ struct SetOutBackprop {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::SrcAT>& outBackprop)
     {
-        self->ctx.outBackPropGlobal_ = outBackprop;
+        // 仅传递地址：整对象拷贝会读取入参GlobalTensor中未初始化的bufferSize_/shapeInfo_字段
+        self->ctx.outBackPropGlobal_.SetGlobalBuffer(outBackprop.GetPhyAddr(0));
     }
 };
 
@@ -103,7 +106,8 @@ struct SetBias {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::BiasT>& bias)
     {
-        self->ctx.biasGlobal_ = bias;
+        // 仅传递地址：整对象拷贝会读取入参GlobalTensor中未初始化的bufferSize_/shapeInfo_字段
+        self->ctx.biasGlobal_.SetGlobalBuffer(bias.GetPhyAddr(0));
     }
 };
 
@@ -112,7 +116,8 @@ struct SetScale {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::ScaleT0>& scale)
     {
-        self->ctx.scale0Global_ = scale;
+        // 仅传递地址：整对象拷贝会读取入参GlobalTensor中未初始化的bufferSize_/shapeInfo_字段
+        self->ctx.scale0Global_.SetGlobalBuffer(scale.GetPhyAddr(0));
     }
 };
 

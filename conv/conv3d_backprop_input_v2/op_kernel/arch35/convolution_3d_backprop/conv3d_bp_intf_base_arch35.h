@@ -101,7 +101,8 @@ public:
     __aicore__ inline void SetScale1(const GlobalTensor<Scale1T>& scale)
     {
 #ifdef DTYPE_Y1
-        ctx.scale1Global_ = scale;
+        // 仅传递地址：整对象拷贝会读取入参GlobalTensor中未初始化的bufferSize_/shapeInfo_字段
+        ctx.scale1Global_.SetGlobalBuffer(scale.GetPhyAddr(0));
         ctx.hasSecondOutput_ = true;
 #endif
     }
