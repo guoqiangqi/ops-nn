@@ -63,6 +63,12 @@ def cleanup_stale_generated_files(d_type, shape_count):
             os.remove(file_name)
 
 
+def cleanup_generated_files():
+    for file_name in os.listdir("."):
+        if GENERATED_OUTPUT_PATTERN.fullmatch(file_name):
+            os.remove(file_name)
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
@@ -71,5 +77,15 @@ if __name__ == "__main__":
     if not shape_list:
         print("No shapes were provided.")
         sys.exit(1)
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
+    scalar = int(sys.argv[2])
+    if sys.argv[3] not in {"float32", "float16", "int32", "bfloat16_t"}:
+        print(f"Unsupported dtype: {sys.argv[3]}")
+        sys.exit(1)
+    generated = False
+    try:
+        gen_data_and_golden(sys.argv[1], scalar, sys.argv[3])
+        generated = True
+    finally:
+        if not generated:
+            cleanup_generated_files()
     cleanup_stale_generated_files(sys.argv[3], len(shape_list))
