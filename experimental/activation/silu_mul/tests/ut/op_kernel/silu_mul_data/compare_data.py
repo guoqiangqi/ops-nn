@@ -2,91 +2,126 @@
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 联通（广东）产业互联网有限公司.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-
-import sys
-import numpy as np
 import glob
+import math
+import mmap
 import os
+import struct
+import sys
+
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
+TOLERANCE = {
+    "float16": (1e-3, 1e-3),
+    "float32": (1e-4, 1e-4),
+    "bfloat16_t": (1e-1, 1e-1),
+}
+ITEMSIZE = {"float16": 2, "float32": 4, "bfloat16_t": 2}
+STRUCT_FORMAT = {"float16": "<e", "float32": "<f"}
 
-def compare_data(golden_file_lists, output_file_lists, d_type):
-    if d_type == "float16":
-        np_dtype = np.float16
-        rtol = 1.e-3
-        atol = 1.e-3
-    elif d_type == "float32":
-        np_dtype = np.float32
-        rtol = 1.e-4
-        atol = 1.e-4
-    elif d_type == "bfloat16":
-        # numpy does not support bfloat16, using float32 as placeholder if converted beforehand
-        np_dtype = np.float32
-        rtol = 1.e-1
-        atol = 1.e-1
-    else:
-        np_dtype = np.float32
-        rtol = 1.e-4
-        atol = 1.e-4
-    
+
+def iter_data(path, dtype):
+    if dtype == "bfloat16_t":
+        with open(path, "rb") as stream:
+            with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                for (bits,) in struct.iter_unpack("<H", data):
+                    yield struct.unpack("<f", struct.pack("<I", bits << 16))[0]
+        return
+
+    with open(path, "rb") as stream:
+        with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            for (value,) in struct.iter_unpack(STRUCT_FORMAT[dtype], data):
+                yield value
+
+
+def values_are_close(output, golden, dtype):
+    if output == golden:
+        return True
+    if math.isnan(output) and math.isnan(golden):
+        return True
+    rtol, atol = TOLERANCE[dtype]
+    return abs(output - golden) <= atol + rtol * abs(golden)
+
+
+def compare_data(golden_file_lists, output_file_lists, dtype):
+    if dtype not in TOLERANCE:
+        raise ValueError(f"unsupported dtype: {dtype}")
+    if not golden_file_lists:
+        print("FAILED: no golden files found")
+        return False
+
+    expected = {
+        os.path.join(
+            curr_dir,
+            os.path.basename(gold).replace("_golden_silu_mul", "_output_silu_mul", 1),
+        )
+        for gold in golden_file_lists
+    }
+    if expected != set(output_file_lists):
+        print("FAILED: expected matching golden and output files")
+        return False
+
     data_same = True
-    for gold, out in zip(golden_file_lists, output_file_lists):
-        try:
-            tmp_out = np.fromfile(out, np_dtype)
-            tmp_gold = np.fromfile(gold, np_dtype)
-        except Exception as e:
-            print(f"Read file failed: {e}")
-            continue
-
-        if tmp_out.shape != tmp_gold.shape:
-            print(f"Shape mismatch in {os.path.basename(out)}: output {tmp_out.shape} vs golden {tmp_gold.shape}")
+    for gold in sorted(golden_file_lists):
+        out = os.path.join(
+            curr_dir,
+            os.path.basename(gold).replace("_golden_silu_mul", "_output_silu_mul", 1),
+        )
+        gold_size = os.path.getsize(gold)
+        out_size = os.path.getsize(out)
+        if gold_size == 0 or out_size != gold_size:
+            print(f"FAILED: {os.path.basename(out)} sizes must match and be nonzero")
             data_same = False
             continue
+        if gold_size % ITEMSIZE[dtype]:
+            raise ValueError(f"incomplete {dtype} element in {gold}")
 
-        diff_res = np.isclose(tmp_out, tmp_gold, rtol=rtol, atol=atol, equal_nan=True)
-        
-        print(f"=== Preview first 5 elements for {os.path.basename(out)} ===")
-        for idx in range(min(5, tmp_out.size)):
-            print(f"index: {idx}, output: {tmp_out[idx]:.30f}, golden: {tmp_gold[idx]:.30f}")
-
-        if not np.all(diff_res):
-            data_same = False
-            diff_idx = np.where(diff_res == False)[0]
-            print(f"Comparison failed for {os.path.basename(out)}")
-            for idx in diff_idx[:5]:
-                print(f"index: {idx}, output: {tmp_out[idx]}, golden: {tmp_gold[idx]}")
-        else:
+        mismatches = []
+        for index, (gold_value, output_value) in enumerate(
+            zip(iter_data(gold, dtype), iter_data(out, dtype))
+        ):
+            if not values_are_close(output_value, gold_value, dtype):
+                mismatches.append((index, output_value, gold_value))
+        if not mismatches:
             print(f"Comparison passed for {os.path.basename(out)}")
+        else:
+            print(f"Comparison failed for {os.path.basename(out)}")
+            for index, output_value, gold_value in mismatches[:5]:
+                print(f"index: {index}, output: {output_value}, golden: {gold_value}")
+            data_same = False
 
-    if data_same:
-        print("PASSED!")
-    else:
-        print("FAILED!")
+    print("PASSED!" if data_same else "FAILED!")
     return data_same
 
-def get_file_lists():
-    golden_file_lists = sorted(glob.glob(os.path.join(curr_dir, "*golden*.bin")))
-    output_file_lists = sorted(glob.glob(os.path.join(curr_dir, "*output*.bin")))
+
+def get_file_lists(dtype):
+    golden_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_golden_silu_mul*.bin"))
+    )
+    output_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_output_silu_mul*.bin"))
+    )
     return golden_file_lists, output_file_lists
 
-def process(d_type):
-    golden_file_lists, output_file_lists = get_file_lists()
-    if len(golden_file_lists) != len(output_file_lists) or len(golden_file_lists) == 0:
-        print("Error: File count mismatch or no files found.")
-        print(f"Golden files: {len(golden_file_lists)}")
-        print(f"Output files: {len(output_file_lists)}")
-        return
-    compare_data(golden_file_lists, output_file_lists, d_type)
 
-if __name__ == '__main__':
-    if len(sys.argv) < 2:
-        print("Usage: python3 verify_result.py <dtype>")
-    else:
-        process(sys.argv[1])
+def process(dtype):
+    golden_file_lists, output_file_lists = get_file_lists(dtype)
+    return compare_data(golden_file_lists, output_file_lists, dtype)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print("Usage: python3 compare_data.py <dtype>")
+        sys.exit(1)
+    try:
+        sys.exit(0 if process(sys.argv[1]) else 1)
+    except (OSError, ValueError) as exc:
+        print(f"FAILED: {exc}")
+        sys.exit(1)
