@@ -2,9 +2,9 @@
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under terms and conditions of
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to License for details. You may not use this file except in compliance with License.
+# Please refer to the License for details. You may not use this file under compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the software repository for the full text of the License.
@@ -36,7 +36,11 @@ import torch
 import torch.nn.functional as F
 import math
 
-__golden__ = {"kernel": {"conv3d_backprop_input_v2": "conv3d_backprop_input_v2_golden"}}
+__golden__ = {
+    "kernel": {
+        "conv3d_backprop_input_v2": "conv3d_backprop_input_v2_golden"
+    }
+}
 
 NCDHW_FORMAT = "NCDHW"
 NDHWC_FORMAT = "NDHWC"
@@ -111,9 +115,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
     if isinstance(dtype_ref, str):
         module_name, dtype_name = dtype_ref.split(".")
         try:
-            dtype_cls = getattr(
-                __import__(module_name, fromlist=[dtype_name]), dtype_name
-            )
+            dtype_cls = getattr(__import__(module_name, fromlist=[dtype_name]), dtype_name)
         except (ImportError, AttributeError):
             # Fallback to float32 if ml_dtypes not available
             return out.astype(np.float32)
@@ -130,9 +132,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
 def to_NCDHW_from_NDC1HWC0(data, ori_shape):
     """Convert from NDC1HWC0 to NCDHW format."""
     n, c, d, h, w = ori_shape
-    c0 = determine_c0(
-        data.dtype.name if hasattr(data.dtype, "name") else str(data.dtype)
-    )
+    c0 = determine_c0(data.dtype.name if hasattr(data.dtype, 'name') else str(data.dtype))
     c1 = ceil_div(c, c0)
 
     # NDC1HWC0 shape: (n, d, c1, h, w, c0)
@@ -178,9 +178,8 @@ def to_NCDHW_from_FRACTAL_Z_3D(data, filter_ori_shape, groups=1):
                 dst_cin = e * cin_ori + ci
                 dst_cout = e * cout_ori + co
                 src_cout = g * cout_ori + co
-                result[src_cout, ci, :, :, :] = data[
-                    g // mag_factor, :, dst_cin // c0, :, :, dst_cout, dst_cin % c0
-                ]
+                result[src_cout, ci, :, :, :] = \
+                    data[g // mag_factor, :, dst_cin // c0, :, :, dst_cout, dst_cin % c0]
 
     return result
 
@@ -188,16 +187,12 @@ def to_NCDHW_from_FRACTAL_Z_3D(data, filter_ori_shape, groups=1):
 def to_NDC1HWC0_from_NCDHW(data, ori_shape):
     """Convert from NCDHW to NDC1HWC0 format."""
     n, c, d, h, w = ori_shape
-    c0 = determine_c0(
-        data.dtype.name if hasattr(data.dtype, "name") else str(data.dtype)
-    )
+    c0 = determine_c0(data.dtype.name if hasattr(data.dtype, 'name') else str(data.dtype))
     c1 = ceil_div(c, c0)
 
     if c1 * c0 > c:
         num_2_padding_in_c = c1 * c0 - c
-        zero_padding_array = np.zeros(
-            (n, num_2_padding_in_c, d, h, w), dtype=data.dtype
-        )
+        zero_padding_array = np.zeros((n, num_2_padding_in_c, d, h, w), dtype=data.dtype)
         data = np.concatenate((data, zero_padding_array), axis=1)
 
     data = data.reshape((n, c1, c0, d, h, w))
@@ -237,13 +232,10 @@ def to_FRACTAL_Z_3D_from_NCDHW(data, filter_ori_shape, groups=1):
                 dst_cin = e * cin_ori + ci
                 dst_cout = e * cout_ori + co
                 src_cout = g * cout_ori + co
-                weight_group[
-                    g // mag_factor, :, dst_cin // c0, :, :, dst_cout, dst_cin % c0
-                ] = data[src_cout, ci, :, :, :]
+                weight_group[g // mag_factor, :, dst_cin // c0, :, :, dst_cout, dst_cin % c0] = \
+                    data[src_cout, ci, :, :, :]
 
-    weight_group = weight_group.reshape(
-        (real_g * kd * cin1_g * kh * kw, cout1_g, c0, c0)
-    )
+    weight_group = weight_group.reshape((real_g * kd * cin1_g * kh * kw, cout1_g, c0, c0))
     return weight_group
 
 
@@ -285,23 +277,9 @@ def parse_pads(pads):
     """Parse padding parameter."""
     if isinstance(pads, (list, tuple)):
         if len(pads) == 6:
-            return (
-                int(pads[0]),
-                int(pads[1]),
-                int(pads[2]),
-                int(pads[3]),
-                int(pads[4]),
-                int(pads[5]),
-            )
+            return int(pads[0]), int(pads[1]), int(pads[2]), int(pads[3]), int(pads[4]), int(pads[5])
         elif len(pads) == 3:
-            return (
-                int(pads[0]),
-                int(pads[0]),
-                int(pads[1]),
-                int(pads[1]),
-                int(pads[2]),
-                int(pads[2]),
-            )
+            return int(pads[0]), int(pads[0]), int(pads[1]), int(pads[1]), int(pads[2]), int(pads[2])
         else:
             val = int(pads[0])
             return val, val, val, val, val, val
@@ -310,16 +288,11 @@ def parse_pads(pads):
         return val, val, val, val, val, val
 
 
-def parse_strides_dilations(param, spatial_idx=(2, 3, 4)):
-    """Parse strides or dilations parameter. spatial_idx 为 (D,H,W) 三轴在
-    5 元组中的下标: NCDHW (N,C,D,H,W) -> (2,3,4), NDHWC (N,D,H,W,C) -> (1,2,3)"""
+def parse_strides_dilations(param):
+    """Parse strides or dilations parameter."""
     if isinstance(param, (list, tuple)):
         if len(param) == 5:
-            return (
-                int(param[spatial_idx[0]]),
-                int(param[spatial_idx[1]]),
-                int(param[spatial_idx[2]]),
-            )
+            return int(param[2]), int(param[3]), int(param[4])
         elif len(param) == 3:
             return int(param[0]), int(param[1]), int(param[2])
         else:
@@ -330,19 +303,15 @@ def parse_strides_dilations(param, spatial_idx=(2, 3, 4)):
         return val, val, val
 
 
-def conv3d_backprop_input_v2_golden(
-    input_size,
-    filter,
-    out_backprop,
-    *,
-    strides: list,
-    pads: list,
-    dilations: list = [1, 1, 1, 1, 1],
-    groups: int = 1,
-    data_format: str = NDHWC_FORMAT,
-    enable_hf32: bool = False,
-    **kwargs,
-):
+def conv3d_backprop_input_v2_golden(input_size, filter, out_backprop,
+                                    *,
+                                    strides: list,
+                                    pads: list,
+                                    dilations: list = [1, 1, 1, 1, 1],
+                                    groups: int = 1,
+                                    data_format: str = NDHWC_FORMAT,
+                                    enable_hf32: bool = False,
+                                    **kwargs):
     """
     Kernel golden for conv3d_backprop_input_v2.
 
@@ -384,11 +353,7 @@ def conv3d_backprop_input_v2_golden(
 
     # Convert filter to NCDHW based on its storage format
     if filter_format == "FRACTAL_Z_3D":
-        filter_ncdhw = (
-            to_NCDHW_from_FRACTAL_Z_3D(filter, filter_ori_shape, groups)
-            if filter_ori_shape is not None
-            else filter
-        )
+        filter_ncdhw = to_NCDHW_from_FRACTAL_Z_3D(filter, filter_ori_shape, groups) if filter_ori_shape is not None else filter
     elif filter_format == "NCDHW":
         if filter.ndim == 4 and filter_ori_shape is not None:
             # FRACTAL_Z_3D (4D physical) -> NCDHW (5D logical)
@@ -404,17 +369,11 @@ def conv3d_backprop_input_v2_golden(
 
     # Convert out_backprop to NCDHW based on its storage format
     if out_backprop_format == "NDC1HWC0":
-        out_backprop_ncdhw = (
-            to_NCDHW_from_NDC1HWC0(out_backprop, out_backprop_ori_shape)
-            if out_backprop_ori_shape is not None
-            else out_backprop
-        )
+        out_backprop_ncdhw = to_NCDHW_from_NDC1HWC0(out_backprop, out_backprop_ori_shape) if out_backprop_ori_shape is not None else out_backprop
     elif out_backprop_format == "NCDHW":
         if out_backprop.ndim == 6 and out_backprop_ori_shape is not None:
             # NDC1HWC0 (6D physical) -> NCDHW (5D logical)
-            out_backprop_ncdhw = to_NCDHW_from_NDC1HWC0(
-                out_backprop, out_backprop_ori_shape
-            )
+            out_backprop_ncdhw = to_NCDHW_from_NDC1HWC0(out_backprop, out_backprop_ori_shape)
         else:
             out_backprop_ncdhw = out_backprop
     elif out_backprop_format == "NDHWC":
@@ -423,21 +382,14 @@ def conv3d_backprop_input_v2_golden(
         out_backprop_ncdhw = out_backprop
 
     # Parse parameters
-    # strides/dilations 的轴序随 data_format(与 host 侧按 y_ori_format 索引的口径一致):
-    # NCDHW: (N,C,D,H,W) -> D/H/W 取 [2][3][4]; NDHWC: (N,D,H,W,C) -> 取 [1][2][3]
-    spatial_idx = (2, 3, 4) if data_format == NCDHW_FORMAT else (1, 2, 3)
-    stride_d, stride_h, stride_w = parse_strides_dilations(strides, spatial_idx)
-    dilation_d, dilation_h, dilation_w = parse_strides_dilations(dilations, spatial_idx)
+    stride_d, stride_h, stride_w = parse_strides_dilations(strides)
+    dilation_d, dilation_h, dilation_w = parse_strides_dilations(dilations)
     pad_d_front, pad_d_back, pad_top, pad_bottom, pad_left, pad_right = parse_pads(pads)
 
     if enable_hf32 and filter_dtype_str == FP32_STR:
         calc_dtype = np.float32
-        filter_calc = simulate_hf32_precision(
-            filter_ncdhw.astype(np.float32), short_soc_version
-        )
-        out_backprop_calc = simulate_hf32_precision(
-            out_backprop_ncdhw.astype(np.float32), short_soc_version
-        )
+        filter_calc = simulate_hf32_precision(filter_ncdhw.astype(np.float32), short_soc_version)
+        out_backprop_calc = simulate_hf32_precision(out_backprop_ncdhw.astype(np.float32), short_soc_version)
     else:
         calc_dtype = np.float64 if filter_dtype_str == FP32_STR else np.float32
         filter_calc = filter_ncdhw.astype(calc_dtype)
@@ -466,11 +418,7 @@ def conv3d_backprop_input_v2_golden(
     if output_ori_shapes is not None and len(output_ori_shapes) > 0:
         target_shape = output_ori_shapes[0]
         n_index, d_index = data_format.index("N"), data_format.index("D")
-        h_index, w_index, c_index = (
-            data_format.index("H"),
-            data_format.index("W"),
-            data_format.index("C"),
-        )
+        h_index, w_index, c_index = data_format.index("H"), data_format.index("W"), data_format.index("C")
         target_d = int(target_shape[d_index])
         target_h = int(target_shape[h_index])
         target_w = int(target_shape[w_index])
@@ -511,9 +459,7 @@ def conv3d_backprop_input_v2_golden(
     extra_left = max(0, pad_left - pad_right)
     extra_right = max(0, pad_right - pad_left)
 
-    if any(
-        [extra_d_front, extra_d_back, extra_top, extra_bottom, extra_left, extra_right]
-    ):
+    if any([extra_d_front, extra_d_back, extra_top, extra_bottom, extra_left, extra_right]):
         n, c, d, h, w = result.shape
         slice_d_start = extra_d_front
         slice_d_end = d - extra_d_back if extra_d_back > 0 else d
@@ -521,18 +467,12 @@ def conv3d_backprop_input_v2_golden(
         slice_h_end = h - extra_bottom if extra_bottom > 0 else h
         slice_w_start = extra_left
         slice_w_end = w - extra_right if extra_right > 0 else w
-        result = result[
-            :,
-            :,
-            slice_d_start:slice_d_end,
-            slice_h_start:slice_h_end,
-            slice_w_start:slice_w_end,
-        ]
+        result = result[:, :, slice_d_start:slice_d_end,
+                               slice_h_start:slice_h_end,
+                               slice_w_start:slice_w_end]
 
     # Convert output dtype with overflow handling
-    result = convert_output_dtype(
-        result, output_dtype_str, enable_hf32, short_soc_version
-    )
+    result = convert_output_dtype(result, output_dtype_str, enable_hf32, short_soc_version)
 
     # Convert output format if needed
     output_format = output_formats[0] if output_formats else "NDC1HWC0"
