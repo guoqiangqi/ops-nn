@@ -14,6 +14,7 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include <string>
 
 using namespace ge;
 namespace ops {
@@ -22,6 +23,7 @@ static constexpr size_t GROUPNORMGRAD_IDX_IN_GAMMA = 4;
 static constexpr size_t GROUPNORMGRAD_IDX_OUT_DX = 0;
 static constexpr size_t GROUPNORMGRAD_IDX_OUT_DGAMMA = 1;
 static constexpr size_t GROUPNORMGRAD_IDX_OUT_DBETA = 2;
+static constexpr size_t MAX_DIM_NUM = 8;
 
 static ge::graphStatus GroupNormGradInferShape(gert::InferShapeContext* context)
 {
@@ -32,6 +34,21 @@ static ge::graphStatus GroupNormGradInferShape(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, dy_shape);
     const gert::Shape* gamma_shape = context->GetInputShape(GROUPNORMGRAD_IDX_IN_GAMMA);
     OP_CHECK_NULL_WITH_CONTEXT(context, gamma_shape);
+    // Public contract: rank must be <= 8.
+    OP_CHECK_IF(dy_shape->GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "group_norm_grad"),
+                    "dy", (std::to_string(dy_shape->GetDimNum()) + "D").c_str(),
+                    "the dim num of dy must be less than or equal to 8"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gamma_shape->GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "group_norm_grad"),
+                    "gamma", (std::to_string(gamma_shape->GetDimNum()) + "D").c_str(),
+                    "the dim num of gamma must be less than or equal to 8"),
+                return ge::GRAPH_FAILED);
     // get output shapes
     gert::Shape* dx_shape = context->GetOutputShape(GROUPNORMGRAD_IDX_OUT_DX);
     OP_CHECK_NULL_WITH_CONTEXT(context, dx_shape);
