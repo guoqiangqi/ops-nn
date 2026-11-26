@@ -187,9 +187,7 @@ void CpuSituGluGroupQuant(const std::vector<uint16_t>& xBf16, int64_t totalRows,
         }
         return (tanhResult * sigmoidResult) * beta;
     };
-    auto UpBranch = [linearBeta, &twoPathTanh](float u) {
-        return twoPathTanh(u / linearBeta) * linearBeta;
-    };
+    auto UpBranch = [linearBeta, &twoPathTanh](float u) { return twoPathTanh(u / linearBeta) * linearBeta; };
 
     for (int64_t r = 0; r < validRows; r++) {
         std::vector<float> act(epr);
@@ -382,11 +380,10 @@ int main()
 
     int failed = 0;
     // Case 1: 2 experts x 4 rows, all rows valid, EPR=128 (safe range)
-    failed += (RunGraphCase(session, 0, 8, 128, {4, 4}, 1.0f, 2.0f,
-                            "GR1: 2 experts x4 rows, EPR=128") != SUCCESS);
+    failed += (RunGraphCase(session, 0, 8, 128, {4, 4}, 1.0f, 2.0f, "GR1: 2 experts x4 rows, EPR=128") != SUCCESS);
     // Case 2: zero-token expert + padding rows (5/8 valid), hp=true
-    failed += (RunGraphCase(session, 1, 8, 128, {2, 0, 3}, 0.5f, 1.5f,
-                            "GR2: zero-token expert + padding rows") != SUCCESS);
+    failed += (RunGraphCase(session, 1, 8, 128, {2, 0, 3}, 0.5f, 1.5f, "GR2: zero-token expert + padding rows") !=
+               SUCCESS);
 
     delete session;
     ge::GEFinalize();
