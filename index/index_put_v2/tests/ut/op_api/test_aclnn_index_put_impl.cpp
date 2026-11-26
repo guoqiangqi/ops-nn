@@ -22,6 +22,61 @@ protected:
     static void TearDownTestCase() { std::cout << "l2_index_put_impl_test TearDown" << std::endl; }
 };
 
+static aclnnStatus GetMixedIndexWorkspaceStatus(const std::vector<int64_t>& selfShape,
+                                                const std::vector<int64_t>& valuesShape, const TensorDesc& firstIndex,
+                                                const TensorDesc& secondIndex)
+{
+    auto self = TensorDesc(selfShape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indices = TensorListDesc({firstIndex, secondIndex});
+    auto values = TensorDesc(valuesShape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnIndexPutImpl, INPUT(self, indices, values, false, false), OUTPUT());
+
+    uint64_t workspaceSize = 0;
+    return ut.TestGetWorkspaceSize(&workspaceSize);
+}
+
+TEST_F(l2_index_put_impl_test, bool_mask_before_integer_index)
+{
+    EXPECT_EQ(GetMixedIndexWorkspaceStatus({2, 3}, {1}, TensorDesc({2}, ACL_BOOL, ACL_FORMAT_ND),
+                                           TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND)),
+              ACLNN_SUCCESS);
+}
+
+TEST_F(l2_index_put_impl_test, two_dimensional_integer_index_before_bool_mask)
+{
+    EXPECT_EQ(GetMixedIndexWorkspaceStatus({2, 3}, {1, 2}, TensorDesc({1, 1}, ACL_INT32, ACL_FORMAT_ND),
+                                           TensorDesc({3}, ACL_BOOL, ACL_FORMAT_ND)),
+              ACLNN_SUCCESS);
+}
+
+TEST_F(l2_index_put_impl_test, integer_index_before_bool_mask)
+{
+    EXPECT_EQ(GetMixedIndexWorkspaceStatus({2, 3}, {2}, TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND),
+                                           TensorDesc({3}, ACL_BOOL, ACL_FORMAT_ND)),
+              ACLNN_SUCCESS);
+}
+
+TEST_F(l2_index_put_impl_test, two_dimensional_bool_mask_before_integer_index)
+{
+    EXPECT_EQ(GetMixedIndexWorkspaceStatus({2, 3, 5}, {1}, TensorDesc({2, 3}, ACL_BOOL, ACL_FORMAT_ND),
+                                           TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND)),
+              ACLNN_SUCCESS);
+}
+
+TEST_F(l2_index_put_impl_test, mixed_index_rejects_mismatched_bool_mask_shape)
+{
+    EXPECT_EQ(GetMixedIndexWorkspaceStatus({2, 3}, {1}, TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND),
+                                           TensorDesc({2}, ACL_BOOL, ACL_FORMAT_ND)),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_index_put_impl_test, mixed_index_rejects_too_many_indexed_axes)
+{
+    EXPECT_EQ(GetMixedIndexWorkspaceStatus({2, 3}, {1}, TensorDesc({2, 3}, ACL_BOOL, ACL_FORMAT_ND),
+                                           TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND)),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
 // 空tensor
 TEST_F(l2_index_put_impl_test, l2_index_put_impl_test_001)
 {
