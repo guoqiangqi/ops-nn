@@ -28,7 +28,7 @@ using namespace ge;
 using namespace ApplyAdamWV2RegbaseOp;
 
 namespace optiling {
-constexpr static int32_t OPTIONAL_INPUT_INDEX = 11;
+constexpr static int32_t OPTIONAL_INPUT_INDEX = 5;
 constexpr static int32_t SCALAR_INPUT_INDEX = 4;
 constexpr static int32_t INPUT_GRAD_INDEX = 3;
 constexpr static float ATTR_INIT_VALUE = 0.1;
@@ -126,6 +126,10 @@ ge::graphStatus ApplyAdamWV2RegbaseTiling::CheckMixAndOptionalInput(const gert::
     auto gradDtype = inputGradDesc->GetDataType();
     // check optional input
     auto maxGradNormDesc = tilingContext_->GetOptionalInputDesc(OPTIONAL_INPUT_INDEX);
+    OP_CHECK_IF(amsgradAttr_ && maxGradNormDesc == nullptr,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("ApplyAdamWV2", "max_grad_norm", "None",
+                                                      "max_grad_norm is required when amsgrad is true"),
+                return ge::GRAPH_FAILED);
     if (maxGradNormDesc != nullptr) {
         auto maxGradNormDtype = maxGradNormDesc->GetDataType();
         OP_CHECK_IF(maxGradNormDtype != gradDtype,
@@ -298,12 +302,17 @@ ge::graphStatus ApplyAdamWV2RegbaseTiling::GetAttributes()
 ge::graphStatus ApplyAdamWV2RegbaseTiling::RunTiling()
 {
     if (tilingContext_ == nullptr) {
+        const std::vector<const char*> msgKey = {"opName", "reason"};
+        const std::vector<const char*> msgValue = {
+            "ApplyAdamWV2", "RunTiling: TilingContext is nullptr. Check the GE tiling invocation."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+        OP_LOGE_WITHOUT_REPORT("ApplyAdamWV2", "RunTiling: TilingContext is nullptr. Check the GE tiling invocation.");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(CheckShapeAndType() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "Shape and Dtype check failed."),
+    OP_CHECK_IF(GetAttributes() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "GetAttributes failed"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetAttributes() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "GetAttributes failed"),
+    OP_CHECK_IF(CheckShapeAndType() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "Shape and Dtype check failed."),
                 return ge::GRAPH_FAILED);
 
     tiling_ = tilingContext_->GetTilingData<ApplyAdamWV2RegbaseTilingData>();
