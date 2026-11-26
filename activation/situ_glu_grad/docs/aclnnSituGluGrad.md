@@ -92,7 +92,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnSituGluGradGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSituGluGrad"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnSituGluGradGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnSituGluGrad”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnSituGluGradGetWorkspaceSize(
@@ -175,7 +175,7 @@ aclnnStatus aclnnSituGluGrad(
       <td>beta（double）</td>
       <td>输入</td>
       <td>公式中的输入beta，SiTU门控部分的缩放系数。</td>
-      <td>建议为非零值。</td>
+      <td>必须为非零值（beta=0时公式中gate/beta无定义，会导致NaN或错误结果）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
