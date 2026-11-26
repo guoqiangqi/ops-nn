@@ -515,6 +515,7 @@ uint64_t IndexNonContinuousTiling::GetTilingKey() const
         isPerf = inputDimNum_ == tensorNum_ && inputDimNum_ != 1;
         xDtype = GenXDtype();
     }
+    // Tail zero is IS_BROADCAST for Index and IS_GLOBAL_SORT for IndexPutV2; both legacy paths disable it.
     return GET_TPL_TILING_KEY(xDtype, 0, isPerf, 0, 1, isAccumulate, isOverlength, 0);
 }
 

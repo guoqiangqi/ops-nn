@@ -21,9 +21,13 @@ namespace ge {
 * Five inputs, including:
 * @li x: A ND Tensor. Must be one of the following types: int64, int32, float32, float16, bfloat16, int8, uint8, bool.
 * @li value: A Tensor of the same type as "x".
-* @li indexed_sizes: A 1D Tensor of int64 with shape (N). Sizes for each one of the indexed data.
-* @li indexed_strides: A 1D Tensor of int64 with shape (N). Strides for each one of the indexed data.
-* @li indices: Dynamic input. A ND Tensor of int64/int32. A Tensor of the indices.
+* @li indexed_sizes: A 1D Tensor of int64 with shape (rank(x)). 0/1 flags selecting self axes; the number of ones equals
+the indices count.
+* @li indexed_strides: A 1D Tensor of int64 with shape (N). Compatibility metadata; arch35 derives strides from
+contiguous shapes.
+* @li indices: Dynamic input. Contiguous ND int64/int32 tensors, already broadcast to the same shape.
+* Values must also be contiguous and already broadcast to the logical update shape.
+* Deterministic replacement selects the FIRST update for each repeated destination.
 
 * @par Attributes:
 * @li accumulate: Does it support self accumulation. Defaults to false.
