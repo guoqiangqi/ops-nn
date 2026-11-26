@@ -47,7 +47,9 @@ def _derive_shapes(num_keys, num_levels, dtype=torch.int32):
     num_levels = int(num_levels)
     if num_levels <= 0 or num_keys % num_levels != 0:
         raise ValueError(
-            "num_keys({}) must be divisible by num_levels({})".format(num_keys, num_levels)
+            "num_keys({}) must be divisible by num_levels({})".format(
+                num_keys, num_levels
+            )
         )
     per_level = num_keys // num_levels
     side = int(round(math.sqrt(per_level)))
@@ -177,9 +179,9 @@ def _prepare_inputs(input_data):
         value.shape[1], num_levels, dtype=spatial_shape.dtype
     )
     input_data.kwargs["spatialShape"] = derived_ss.to(spatial_shape.device).contiguous()
-    input_data.kwargs["levelStartIndex"] = (
-        derived_lsi.to(level_start_index.device).contiguous()
-    )
+    input_data.kwargs["levelStartIndex"] = derived_lsi.to(
+        level_start_index.device
+    ).contiguous()
 
 
 @register("executor_multi_scale_deformable_attention_grad")
