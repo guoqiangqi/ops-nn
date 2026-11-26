@@ -48,3 +48,13 @@ TEST_F(LogSoftmaxGradTest, log_softmax_grad_infershape_test)
     auto output0_desc = op.GetOutputDescByName("y");
     ASSERT_EQ(output0_desc.GetShape().GetDims(), expected_output_shape);
 }
+
+// rank > 8 应在 infershape 阶段被拒绝
+TEST_F(LogSoftmaxGradTest, log_softmax_grad_infershape_rank_gt_8_rejected)
+{
+    ge::op::LogSoftmaxGrad op;
+    op.UpdateInputDesc("grad", create_desc({1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("x", create_desc({2, 3, 4, 5}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
