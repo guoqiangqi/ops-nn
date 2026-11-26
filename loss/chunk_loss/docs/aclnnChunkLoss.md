@@ -6,7 +6,7 @@
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
 - <term>Atlas A2系列产品</term>：支持
@@ -374,11 +374,15 @@ aclnnStatus aclnnChunkLoss(
 - 不支持语言模型头bias，不支持label smoothing，不输出`weight`的梯度。
 - `labels`中非`ignoreIndex`的取值须落在$[0, V)$；越界行为未定义，由调用方保证。aclnn层不对label取值做逐元素拦截。
 - 支持输入/输出非连续Tensor：输入在内部转为连续后再计算，输出写回用户提供的Tensor视图。
+- 精度：Atlas A3系列产品的精度行为与Atlas A2系列产品一致，$Z$先以输入数据类型（FLOAT16/BFLOAT16）暂存，再转换为FLOAT32参与$\mathrm{logsumexp}$、$\mathrm{softmax}$、`loss`及`maxOut`/`sumOut`的统计；FLOAT16输入时要求$|Z| \le 65504$。
 - 确定性计算：
 
   <!-- npu="910b" id7 -->
   - <term>Atlas A2系列产品</term>：Kernel 默认按确定性归约实现（禁止多写者 AtomicAdd；loss/dH 为私有 partial + 固定序归约）。是否另支持通过 aclrtSetSysParamOpt 切换未单独分支。
   <!-- end id7 -->
+  <!-- npu="A3" id8 -->
+  - <term>Atlas A3系列产品</term>：Kernel默认按确定性归约实现（禁止多写者AtomicAdd；loss/dH为私有partial+固定序归约）。是否另支持通过aclrtSetSysParamOpt切换未单独分支。
+  <!-- end id8 -->
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：支持。开启确定性（如通过`aclrtSetSysParamOpt`设置`ACL_OPT_DETERMINISTIC`）后，Host tiling读取确定性开关，Kernel对`loss`/`dH`采用可复现的归约路径（私有 partial、有序归约或等价确定性累加），相同输入多次执行结果一致。
   <!-- end id9 -->
