@@ -97,6 +97,28 @@ if [[ $TOTAL -eq 0 ]]; then
     exit 1
 fi
 
+# GoogleTest lists all matching tests, but assigns only runnable tests to shards.
+# Partition that list once, before single-case filters reset the test ordinal to zero.
+if [[ -v GTEST_TOTAL_SHARDS || -v GTEST_SHARD_INDEX ]]; then
+    if [[ ! ${GTEST_TOTAL_SHARDS-} =~ ^[+]?[0-9]+$ || ! ${GTEST_SHARD_INDEX-} =~ ^[+]?[0-9]+$ ]]; then
+        echo "[ERROR] Expected numeric GTEST_TOTAL_SHARDS and GTEST_SHARD_INDEX"
+        exit 1
+    fi
+    shard_count=$((10#${GTEST_TOTAL_SHARDS#+}))
+    shard_index=$((10#${GTEST_SHARD_INDEX#+}))
+    if (( shard_index >= shard_count )); then
+        echo "[ERROR] GTEST_SHARD_INDEX must be less than GTEST_TOTAL_SHARDS"
+        exit 1
+    fi
+    shard_cases=()
+    for (( i=shard_index; i<TOTAL; i+=shard_count )); do
+        shard_cases+=("${CASES[i]}")
+    done
+    CASES=("${shard_cases[@]}")
+    TOTAL=${#CASES[@]}
+    unset GTEST_TOTAL_SHARDS GTEST_SHARD_INDEX GTEST_SHARD_STATUS_FILE
+fi
+
 echo "$DOTTED_LINE"
 echo "Running ${TOTAL} test cases (timeout=${CASE_TIMEOUT}s, symbolize=${ENABLE_SYMBOLIZE})"
 echo "$DOTTED_LINE"

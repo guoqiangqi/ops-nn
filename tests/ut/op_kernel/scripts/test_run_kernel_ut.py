@@ -60,6 +60,18 @@ class KernelUtRunnerTest(unittest.TestCase):
     def test_typed_and_plain(self):
         self.check_run("Typed/*:Plain.*", 0, "total=2, pass=2, fail=0, timeout=0")
 
+    def test_two_shards_partition_runnable_tests(self):
+        for index, expected in enumerate(("Typed/0.Pass", "Plain.Pass")):
+            with self.subTest(index=index):
+                output = self.check_run("Typed/*:Plain.*", 0, "total=1, pass=1, fail=0",
+                                        GTEST_TOTAL_SHARDS="2", GTEST_SHARD_INDEX=str(index))
+                executed = [line for line in output.splitlines() if line.startswith("[ RUN      ]")]
+                self.assertEqual(executed, ["[ RUN      ] " + expected])
+
+    def test_empty_shard(self):
+        self.check_run("Plain.Pass", 0, "total=0, pass=0, fail=0",
+                       GTEST_TOTAL_SHARDS="2", GTEST_SHARD_INDEX="1")
+
     def test_disabled_requested(self):
         self.check_run("Plain.DISABLED_*", 0, "total=1, pass=1, fail=0, timeout=0",
                        GTEST_ALSO_RUN_DISABLED_TESTS="1")
