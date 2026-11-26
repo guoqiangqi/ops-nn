@@ -70,6 +70,7 @@ __aicore__ inline void MatMulAL1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
          tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
          static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
          tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
+    // 驻留侧 A 在 GM 中的 batch 间距，单位为元素，0 表示广播。
     params.mmadParams.residentBatchStride = residentBatchStride;
     MatmulKernel mm;
     mm(params);

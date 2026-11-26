@@ -31,8 +31,11 @@ public:
 
 protected:
     struct BL1BatchPlan {
+        // 流式侧 A 沿 M 轴的普通块宽度。
         uint32_t panelM = 0;
+        // 单次 MMAD 的 K 长度。
         uint32_t baseK = 0;
+        // 流式侧单次 GM 到 L1 搬入的 K 长度。
         uint32_t kL1 = 0;
     };
     double StreamImportCost(uint64_t panelM, uint64_t kL1) const;
@@ -41,6 +44,7 @@ protected:
     bool HasAswOperandReload() const;
     bool TryBatchedResident();
     BL1BatchPlan batchPlan_{};
+    // 当前 tiling 是否启用独立 batch 驻留。
     bool batchedResident_ = false;
     bool IsCapable() override;
 
