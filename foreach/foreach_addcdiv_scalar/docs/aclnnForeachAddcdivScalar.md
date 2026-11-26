@@ -119,7 +119,7 @@ aclnnStatus aclnnForeachAddcdivScalar(
       <td>scalar（aclTensor*）</td>
       <td>输入</td>
       <td>表示混合运算中乘法的第二个输入张量。对应公式中的`scalar`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>元素个数为1。</li><li>数据类型与入参`x1`的数据类型具有一定对应关系：<ul><li>当`x1`的数据类型为FLOAT32，FLOAT16时，数据类型与`x1`的数据类型保持一致。</li><li>当`x1`的数据类型为BFLOAT16时，数据类型支持FLOAT32。</li></ul></li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>元素个数为1。</li><li>数据类型与入参`x1`的数据类型具有一定对应关系：<ul><li>当`x1`的数据类型为FLOAT32、FLOAT16时，数据类型与`x1`的数据类型保持一致。</li><li>当`x1`的数据类型为BFLOAT16时，数据类型支持FLOAT32。</li></ul></li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -252,7 +252,7 @@ aclnnStatus aclnnForeachAddcdivScalar(
 
 ## 约束说明
 
-- `x1`、`x2`、`x3`的Tensor列表长度必须一致，`out`的Tensor数量必须大于等于`x1`的tensor数量， 单个Tensor列表中Tensor的数量不超过256个。
+- `x1`、`x2`、`x3`的Tensor列表长度必须一致，`out`的Tensor数量必须大于等于`x1`的Tensor数量，单个Tensor列表中Tensor的数量不超过256个。
 - 确定性计算：
   - aclnnForeachAddcdivScalar默认确定性实现。
 

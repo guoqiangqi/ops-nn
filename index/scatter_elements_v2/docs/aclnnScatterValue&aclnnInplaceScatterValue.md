@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：将scalar value中的值按指定的轴和方向和对应的位置关系逐个填入tensor self中。value会被broadcast成和tensor index的shape一致的tensor src进行Scatter的计算。
+- 接口功能：将scalar value中的值按指定的轴和方向和对应的位置关系逐个填入tensor self中。value会被broadcast成和Tensor index的shape一致的Tensor src进行Scatter的计算。
 
 - 示例：
   对于一个3D tensor，self会按照如下的规则进行更新：
@@ -159,7 +159,7 @@
       <td rowspan="4">reduce</td>
       <td rowspan="4">输入</td>
       <td rowspan="4">选择应用的reduction操作。</td>
-      <td rowspan="4">选的操作选项以及对应的int值为(add, 1), (mul, 2)，(none, 0)。具体操作含义如下：<br>0：表示替换操作，将value按照index替换到out中的对应位置。<br>1：表示累加操作，将value按照index累加到out中的对应位置。<br>2：表示累乘操作，将value按照index累乘到out的对应位置。<br></td>
+      <td rowspan="4">选择的操作选项以及对应的int值为(add, 1)、(mul, 2)、(none, 0)。具体操作含义如下：<br>0：表示替换操作，将value按照index替换到out中的对应位置。<br>1：表示累加操作，将value按照index累加到out中的对应位置。<br>2：表示累乘操作，将value按照index累乘到out的对应位置。<br></td>
       <td rowspan="4">-</td>
       <td rowspan="4">-</td>
       <td rowspan="4">-</td>
@@ -370,7 +370,7 @@
         <td rowspan="4">reduce</td>
         <td rowspan="4">输入</td>
         <td rowspan="4">选择应用的reduction操作。</td>
-        <td rowspan="4">选的操作选项以及对应的int值为(add, 1), (mul, 2)，(none, 0)。具体操作含义如下：<br>0：表示替换操作，将value按照index替换到selfRef中的对应位置。<br>1：表示累加操作，将value按照index累加到selfRef中的对应位置<br>2：表示累乘操作，将value按照index累乘到selfRef的对应位置</td>
+        <td rowspan="4">选择的操作选项以及对应的int值为(add, 1)、(mul, 2)、(none, 0)。具体操作含义如下：<br>0：表示替换操作，将value按照index替换到selfRef中的对应位置。<br>1：表示累加操作，将value按照index累加到selfRef中的对应位置<br>2：表示累乘操作，将value按照index累乘到selfRef的对应位置</td>
         <td rowspan="4">-</td>
         <td rowspan="4">-</td>
         <td rowspan="4">-</td>
@@ -430,7 +430,7 @@
     <tr>
       <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="7">161002</td>
-      <td>selfRef、index、value的数据类型不在支持范围内</td>
+      <td>selfRef、index、value的数据类型不在支持范围内。</td>
     </tr>
     <tr>
       <td>selfRef、index的维度数不一致</td>
@@ -513,7 +513,7 @@
 
 **aclnnScatterValue示例代码：**
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -664,7 +664,7 @@ int main() {
 
 **aclnnInplaceScatterValue示例代码：**
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
