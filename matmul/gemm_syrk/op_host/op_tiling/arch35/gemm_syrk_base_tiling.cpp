@@ -150,20 +150,6 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
         return ret;
     }
 
-    // fill_mode up/low only needs one output image, so reuse the BMM basic
-    // tiling geometry directly (split-M keeps the per-AIV UB image within the
-    // budget) instead of applying the square-block L0C/2 clamp.
-    const auto* attrs = context_->GetAttrs();
-    const char* fillMode = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(3);
-    if (fillMode != nullptr && std::string(fillMode) != "full") {
-        const uint64_t commonBlock = std::min(runInfo_.baseM, runInfo_.baseN);
-        runInfo_.baseM = commonBlock;
-        runInfo_.baseN = commonBlock;
-        OP_LOGI("GemmSyrk", "fill_mode=%s reuses BMM tiling: baseM=%lu baseN=%lu", fillMode, runInfo_.baseM,
-                runInfo_.baseN);
-        return ge::GRAPH_SUCCESS;
-    }
-
     // Clamp the K-axis L1 pipeline depth before deriving the row budgets: the
     // ASW stepKa (tuned for generic matmul) inflates the kL1 window
     // (baseK * stepKa) and squeezes the symmetric-block row budget below the
@@ -177,7 +163,12 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     // Symmetric square caps from the hardware budgets and the ASW basic runInfo.
     const uint64_t mAlign = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     const uint64_t nAlign = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
-    const uint64_t l0cBlockMax = SyrkFloorSqrt16(compileInfo_.l0CSize / NUM_TWO / sizeof(float));
+    // Only FillMode=full use half L0C
+    const auto* attrs = context_->GetAttrs();
+    const char* fillMode = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(3);
+    const bool isUplo = (fillMode != nullptr) && (std::string(fillMode) != "full");
+    const uint64_t l0cBlockMax = isUplo ? SyrkFloorSqrt16(compileInfo_.l0CSize / sizeof(float)) :
+                                          SyrkFloorSqrt16(compileInfo_.l0CSize / NUM_TWO / sizeof(float));
     const uint64_t kL1 = std::max<uint64_t>(runInfo_.baseK * runInfo_.stepKa, BASIC_BLOCK_SIZE_16);
     uint64_t l1BlockMax = compileInfo_.l1Size / DB_SIZE / (NUM_TWO * args_.aDtypeSize * kL1);
     l1BlockMax = (l1BlockMax / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
@@ -193,7 +184,8 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
 
     const uint64_t syrkBase = SearchBestBlock(args_.mValue, args_.kValue, batchCnt, hardCap, coreBudget, kIters);
     OP_LOGI("GemmSyrk",
-            "syrk clamp inputs: baseM=%lu baseN=%lu stepM=%lu stepN=%lu baseK=%lu kL1=%lu l0cBlockMax=%lu "
+            "syrk clamp inputs: baseM=%lu baseN=%lu stepM=%lu stepN=%lu baseK=%lu "
+            "kL1=%lu l0cBlockMax=%lu "
             "l1BlockMax=%lu l0BlockMax=%lu coreBudget=%lu kIters=%lu -> baseBlock=%lu",
             runInfo_.baseM, runInfo_.baseN, runInfo_.stepM, runInfo_.stepN, runInfo_.baseK, kL1, l0cBlockMax,
             l1BlockMax, l0BlockMax, coreBudget, kIters, syrkBase);
