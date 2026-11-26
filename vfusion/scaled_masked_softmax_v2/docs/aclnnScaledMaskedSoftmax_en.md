@@ -238,7 +238,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
 
 The following sample code is for reference only. For details about compilation and execution, see [Compile and Run Samples](../../../docs/en/context/compile_and_run_sample.md).
 
-```c++
+```Cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -271,7 +271,7 @@ void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
                          *deviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]);
+    LOG_PRINT("softmax result[%ld] is: %f\n", i, resultData[i]);
   }
 }
 
@@ -342,7 +342,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   // attr
-  float scale = 1.0f;
+  double scale = 1.0;
   bool triuMask = false;
 
   uint64_t workspaceSize = 0;
@@ -379,11 +379,6 @@ int main() {
 
   // 5. Obtain the output values and copy the result on the device to the host. Modify the code based on the API definition of the specific API.
   PrintOutResult(yShape, &yDeviceAddr);
-
-  auto size = GetShapeSize(yShape);
-  std::vector<float> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr,
-                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
 
   // 6. Release aclTensor and aclScalar. Modify the code based on the API definition of the specific API.
   aclDestroyTensor(x);
