@@ -162,9 +162,9 @@
   - C 维等于 `deformable_groups × ksize[0] × ksize[1] × 3`（3 为 modulated=true 时每个采样点的分量数）；
   - `deformable_groups` 属性值须与由 `offsets` 的 C 维推导出的分组数一致，且 `x` 的 C 维须能被 `deformable_groups` 整除。
 - 输出 `y` 的 shape 为 (N, offsets_H × ksize[0], offsets_W × ksize[1], C)，其中 N、C 维与 `x` 一致。
-- 不支持空 tensor：Tiling 阶段要求 `x` 的 C 维大于 0，且推导出的卷积输出高/宽均大于 0；输入任一维度为 0 等空输入场景会校验失败，图执行报错且不产生有效输出。
+- 不支持空 tensor：Tiling 阶段要求 `x` 的 C 维大于 0，且推导出的卷积输出高/宽均大于 0；不满足时校验失败，图执行报错且不产生有效输出。
 - 容量上限：`x`、`offsets`、`y` 的元素总数（shape 乘积）均须在 int64 可表示范围内；当任一输入/输出的元素总数超过 int32 范围（2147483647）时，算子自动切换至 64 位索引的执行分支。
-- 错误码与报错行为：上述任一约束不满足时，算子校验失败并返回 GRAPH_FAILED，图模式执行报错（当前未定义算子专属错误码，框架层错误码为通用值）；具体失败原因以算子日志为准，日志中携带 CANN 预定义的参数校验错误码，如数据类型非法 EZ0019、shape 维度数非法 EZ0011/EZ0013、数据格式非法 EZ0017/EZ0018、属性列表长度非法 EZ0025、strides/dilations 分量取值非法 EZ0027、modulated 取值非法 EZ0026、输出 shape 不符 EZ0009 等。
+- 错误码与报错行为：上述约束中，由算子显式校验的项（各张量 dtype 支持范围、维度数、数据格式、属性列表长度、strides/dilations 分量取值、modulated 取值、offsets 分组关系、输出 shape）不满足时，算子校验失败并返回 GRAPH_FAILED，图模式执行报错（当前未定义算子专属错误码，框架层错误码为通用值）；`ksize` 各元素取值、三者 dtype 一致性、`offsets` C 维整除性为语义要求，当前未在算子侧显式校验，超出语义范围时行为未定义。具体失败原因以算子日志为准，日志中携带 CANN 预定义的参数校验错误码，如数据类型非法 EZ0019、shape 维度数非法 EZ0011/EZ0013、数据格式非法 EZ0017/EZ0018、属性列表长度非法 EZ0025、strides/dilations 分量取值非法 EZ0027、modulated 取值非法 EZ0026、输出 shape 不符 EZ0009 等。
 
 ## 调用说明
 
