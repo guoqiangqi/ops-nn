@@ -2,10 +2,10 @@
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -17,6 +17,10 @@ import re
 import tensorflow as tf
 import torch
 import torch.nn.functional as F
+
+GENERATED_OUTPUT_PATTERN = re.compile(
+    r"^(?:float32|float16|bfloat16_t)_(?:input|golden)_squared_relu\.bin$"
+)
 
 
 def parse_str_to_shape_list(shape_str):
@@ -44,10 +48,23 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="float32"):
     tmp_input.astype(np_type).tofile(f"{d_type}_input_squared_relu.bin")
     tmp_golden.astype(np_type).tofile(f"{d_type}_golden_squared_relu.bin")
 
+
+def cleanup_stale_generated_files(d_type):
+    expected_files = {
+        f"{d_type}_input_squared_relu.bin",
+        f"{d_type}_golden_squared_relu.bin",
+    }
+    for file_name in os.listdir("."):
+        if (
+            GENERATED_OUTPUT_PATTERN.fullmatch(file_name)
+            and file_name not in expected_files
+        ):
+            os.remove(file_name)
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4, actually is ", len(sys.argv))
-        exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
+        sys.exit(1)
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
+    cleanup_stale_generated_files(sys.argv[3])
