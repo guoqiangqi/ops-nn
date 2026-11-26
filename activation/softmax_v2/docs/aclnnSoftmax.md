@@ -162,8 +162,8 @@ aclnnStatus aclnnSoftmax(
       <td>传入的self、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>dim的类型不是int。</td>
     </tr>
     <tr>
@@ -171,6 +171,9 @@ aclnnStatus aclnnSoftmax(
     </tr>
     <tr>
       <td>self的数据类型不在支持的范围内。</td>
+    </tr>
+    <tr>
+      <td>self、out的数据格式不在支持的范围内（仅支持ND等价的连续排布格式，FRACTAL_NZ等私有格式不支持）。</td>
     </tr>
   </tbody></table>
 

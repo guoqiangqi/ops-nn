@@ -317,8 +317,8 @@ aclnnStatus aclnnGroupNormBackward(
       <td>当outputMask[2]为true，传入的gradBetaOut是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="13">161002</td>
       <td>gradOut数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -353,6 +353,9 @@ aclnnStatus aclnnGroupNormBackward(
     </tr>
     <tr>
       <td>gamma不为空指针且gamma的元素数量不为C。</td>
+    </tr>
+    <tr>
+      <td>各输入输出张量的数据格式不在支持的范围内（仅支持ND等价的连续排布格式，FRACTAL_NZ等私有格式不支持）。</td>
     </tr>
   </tbody></table>
 

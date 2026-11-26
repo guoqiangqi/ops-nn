@@ -317,8 +317,8 @@ aclnnStatus aclnnGroupNormBackward(
       <td>outputMask[2] is true but the passed-in gradBetaOut is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="13">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="13">161002</td>
       <td>The data type of gradOut is not in the supported range.</td>
     </tr>
     <tr>
@@ -353,6 +353,9 @@ aclnnStatus aclnnGroupNormBackward(
     </tr>
     <tr>
       <td>gamma is not a null pointer and the number of elements in gamma is not C.</td>
+    </tr>
+    <tr>
+      <td>The data format of input/output tensors is out of the supported range (only contiguous formats equivalent to ND are supported; private formats such as FRACTAL_NZ are not supported).</td>
     </tr>
   </tbody></table>
 
