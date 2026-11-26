@@ -1,4 +1,4 @@
-# AntiQuantV2MatMulFusionPass
+# MatmulToWeightQuantBatchMatmulFusion
 
 ## Fusion Patterns
 

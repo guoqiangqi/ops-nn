@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file anti_quant_v2_matmul_fusion_pass.cpp
- * \brief AntiQuantV2MatMulFusionPass
+ * \file matmul_to_weight_quant_batch_matmul_fusion.cpp
+ * \brief MatmulToWeightQuantBatchMatmulFusion
  *
  * Fusion pattern: fuse AscendAntiQuantV2 (+Transpose) + MatMul/BatchMatMul (+Add) (+AscendQuant[V2])
  * into A16W4 per-group WeightQuantBatchMatmulV2.
@@ -74,11 +74,11 @@
 #include "platform/platform_info.h"
 #include "securec.h"
 #include "version/ge-compiler_version.h"
-#include "anti_quant_v2_matmul_fusion_pass.h"
+#include "matmul_to_weight_quant_batch_matmul_fusion.h"
 
 namespace ops {
 namespace {
-const char* const kPassName = "AntiQuantV2MatMulFusionPass";
+const char* const kPassName = "MatmulToWeightQuantBatchMatmulFusion";
 const char* const kAntiQuantType = "AscendAntiQuantV2";
 const char* const kAddType = "Add";
 const char* const kConstType = "Const";
@@ -1059,7 +1059,7 @@ ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::GNode& m
 }
 } // namespace
 
-ge::Status AntiQuantV2MatMulFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
+ge::Status MatmulToWeightQuantBatchMatmulFusion::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
 {
     if (!CheckPlatform() || graph == nullptr || !graph->IsValid()) {
         return ge::GRAPH_NOT_CHANGED;
@@ -1085,7 +1085,7 @@ ge::Status AntiQuantV2MatMulFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassC
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(AntiQuantV2MatMulFusionPass).Stage(ge::CustomPassStage::kAfterOriginGraphOptimize);
+REG_FUSION_PASS(MatmulToWeightQuantBatchMatmulFusion).Stage(ge::CustomPassStage::kAfterOriginGraphOptimize);
 #endif
 
 } // namespace ops

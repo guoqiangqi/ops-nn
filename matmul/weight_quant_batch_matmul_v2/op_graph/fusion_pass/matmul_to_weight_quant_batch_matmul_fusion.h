@@ -8,18 +8,18 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef NN_ANTI_QUANT_V2_MATMUL_FUSION_PASS_H
-#define NN_ANTI_QUANT_V2_MATMUL_FUSION_PASS_H
+#ifndef NN_MATMUL_TO_WEIGHT_QUANT_BATCH_MATMUL_FUSION_H
+#define NN_MATMUL_TO_WEIGHT_QUANT_BATCH_MATMUL_FUSION_H
 
 #include "ge/fusion/pass/fusion_base_pass.h"
 
 namespace ops {
 
-class __attribute__((visibility("default"))) AntiQuantV2MatMulFusionPass : public ge::fusion::FusionBasePass {
+class __attribute__((visibility("default"))) MatmulToWeightQuantBatchMatmulFusion : public ge::fusion::FusionBasePass {
 public:
     ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext) override;
 };
 
 } // namespace ops
 
-#endif // NN_ANTI_QUANT_V2_MATMUL_FUSION_PASS_H
+#endif // NN_MATMUL_TO_WEIGHT_QUANT_BATCH_MATMUL_FUSION_H

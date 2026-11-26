@@ -21,7 +21,7 @@
 #include "ge/es_graph_builder.h"
 #include "platform/platform_info.h"
 #include "platform/platform_infos_def.h"
-#include "../../../op_graph/fusion_pass/anti_quant_v2_matmul_fusion_pass.h"
+#include "../../../op_graph/fusion_pass/matmul_to_weight_quant_batch_matmul_fusion.h"
 
 namespace {
 using namespace ge;
@@ -440,7 +440,7 @@ uint64_t ExpectedQuantScale(float scale, float offset)
     return result | 0x0000400000000000UL;
 }
 
-class AntiQuantV2MatMulFusionPassTest : public testing::Test {
+class MatmulToWeightQuantBatchMatmulFusionTest : public testing::Test {
 protected:
     void SetUp() override
     {
@@ -456,11 +456,11 @@ protected:
 
     void TearDown() override { fe::PlatformInfoManager::Instance().platform_info_map_.clear(); }
 
-    ops::AntiQuantV2MatMulFusionPass pass;
+    ops::MatmulToWeightQuantBatchMatmulFusion pass;
     CustomPassContext context;
 };
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, NdConstScaleOffsetAndAddFusion)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, NdConstScaleOffsetAndAddFusion)
 {
     Config config;
     config.withAdd = true;
@@ -497,7 +497,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, NdConstScaleOffsetAndAddFusion)
     EXPECT_EQ(reinterpret_cast<const uint16_t*>(bias.GetData())[0], fp16_t(2.0F).val);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, DynamicNzAndTransposeXFusion)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, DynamicNzAndTransposeXFusion)
 {
     Config config;
     config.weightFormat = FORMAT_FRACTAL_NZ;
@@ -518,7 +518,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, DynamicNzAndTransposeXFusion)
     EXPECT_EQ(fused.GetInDataNodesAndPortIndexs(3).first, nullptr);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, TransposedNdConstantIsAbsorbed)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, TransposedNdConstantIsAbsorbed)
 {
     Config config;
     config.transposeWeight = true;
@@ -535,7 +535,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, TransposedNdConstantIsAbsorbed)
     EXPECT_EQ(std::vector<uint8_t>(weight.GetData(), weight.GetData() + weight.GetSize()), expected);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, ExplicitTransposesAreAbsorbed)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, ExplicitTransposesAreAbsorbed)
 {
     Config config;
     config.transposeX = true;
@@ -555,7 +555,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, ExplicitTransposesAreAbsorbed)
     EXPECT_FALSE(transposeWeight);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, TransposedNzConstantIsAbsorbed)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, TransposedNzConstantIsAbsorbed)
 {
     Config config;
     config.weightFormat = FORMAT_FRACTAL_NZ;
@@ -573,7 +573,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, TransposedNzConstantIsAbsorbed)
     EXPECT_EQ(scale.GetTensorDesc().GetDataType(), DT_FLOAT16);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, BatchMatMulV3Fusion)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, BatchMatMulV3Fusion)
 {
     Config config;
     config.matmulType = "BatchMatMulV3";
@@ -588,7 +588,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, BatchMatMulV3Fusion)
     EXPECT_EQ(groupSize, 32);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, TransposedDynamicNzDoesNotFuse)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, TransposedDynamicNzDoesNotFuse)
 {
     Config config;
     config.weightFormat = FORMAT_FRACTAL_NZ;
@@ -601,7 +601,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, TransposedDynamicNzDoesNotFuse)
     EXPECT_FALSE(HasNode(graph, "WeightQuantBatchMatmulV2"));
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, InvalidGroupSizeDoesNotFuse)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, InvalidGroupSizeDoesNotFuse)
 {
     Config config;
     config.groups = 1;
@@ -610,7 +610,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, InvalidGroupSizeDoesNotFuse)
     EXPECT_FALSE(HasNode(graph, "WeightQuantBatchMatmulV2"));
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, ExistingBiasKeepsFollowingAdd)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, ExistingBiasKeepsFollowingAdd)
 {
     Config config;
     config.withExternalBias = true;
@@ -626,7 +626,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, ExistingBiasKeepsFollowingAdd)
     EXPECT_EQ(type, AscendString("Data"));
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, SqrtModeDoesNotFuse)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, SqrtModeDoesNotFuse)
 {
     Config config;
     config.sqrtMode = true;
@@ -635,7 +635,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, SqrtModeDoesNotFuse)
     EXPECT_FALSE(HasNode(graph, "WeightQuantBatchMatmulV2"));
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, PlatformWithoutS8S4DoesNotFuse)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, PlatformWithoutS8S4DoesNotFuse)
 {
     auto& info = fe::PlatformInfoManager::Instance().platform_info_map_["MC62CM12A"];
     info.ai_core_intrinsic_dtype_map["Intrinsic_mmad"] = {"s8s8"};
@@ -644,7 +644,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, PlatformWithoutS8S4DoesNotFuse)
     EXPECT_FALSE(HasNode(graph, "WeightQuantBatchMatmulV2"));
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, QuantV2PerTensorOffsetAndAddFusion)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, QuantV2PerTensorOffsetAndAddFusion)
 {
     Config config;
     config.withAdd = true;
@@ -670,7 +670,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, QuantV2PerTensorOffsetAndAddFusion)
     EXPECT_EQ(GetInputConst(fused, 6).GetTensorDesc().GetDataType(), DT_FLOAT16);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, QuantV2PerChannelWithDynamicNzWeight)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, QuantV2PerChannelWithDynamicNzWeight)
 {
     Config config;
     config.weightFormat = FORMAT_FRACTAL_NZ;
@@ -692,7 +692,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, QuantV2PerChannelWithDynamicNzWeight)
     EXPECT_EQ(data[N - 1], ExpectedQuantScale(0.25F, 4.0F));
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, QuantV1AttrFusion)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, QuantV1AttrFusion)
 {
     Config config;
     config.withQuant = true;
@@ -706,7 +706,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, QuantV1AttrFusion)
     EXPECT_EQ(*reinterpret_cast<const uint64_t*>(quantScale.GetData()), ExpectedQuantScale(0.25F, 0.0F));
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, QuantSqrtModeFallsBackToFp16)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, QuantSqrtModeFallsBackToFp16)
 {
     Config config;
     config.withQuant = true;
@@ -721,7 +721,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, QuantSqrtModeFallsBackToFp16)
     EXPECT_EQ(fused.GetInDataNodesAndPortIndexs(4).first, nullptr);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, NonConstQuantScaleFallsBackToFp16)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, NonConstQuantScaleFallsBackToFp16)
 {
     Config config;
     config.withQuant = true;
@@ -736,7 +736,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, NonConstQuantScaleFallsBackToFp16)
     EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, NonIntegerQuantOffsetFallsBackToFp16)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, NonIntegerQuantOffsetFallsBackToFp16)
 {
     Config config;
     config.withQuant = true;
@@ -751,7 +751,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, NonIntegerQuantOffsetFallsBackToFp16)
     EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, NonLastAxisQuantFallsBackToFp16)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, NonLastAxisQuantFallsBackToFp16)
 {
     Config config;
     config.withQuant = true;
@@ -768,7 +768,7 @@ TEST_F(AntiQuantV2MatMulFusionPassTest, NonLastAxisQuantFallsBackToFp16)
     EXPECT_EQ(fused.GetInDataNodesAndPortIndexs(4).first, nullptr);
 }
 
-TEST_F(AntiQuantV2MatMulFusionPassTest, NonLastAxisParamShapeFallsBackToFp16)
+TEST_F(MatmulToWeightQuantBatchMatmulFusionTest, NonLastAxisParamShapeFallsBackToFp16)
 {
     Config config;
     config.withQuant = true;
