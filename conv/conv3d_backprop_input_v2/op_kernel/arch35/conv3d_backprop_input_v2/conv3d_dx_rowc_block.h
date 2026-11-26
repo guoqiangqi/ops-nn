@@ -436,6 +436,9 @@ protected:
             nextHoStart = static_cast<int32_t>(nextMStart / this->dedx_.ctx.splitWi_) -
                           (this->tiling_->backpropPadUp >> 1);
         } else {
+            // 本 else 仅 NO_SPLIT 可达: KS-H 被准入门(IsCrossBlockPreloadEligible 的
+            // !=TPL_SPLIT_KERNEL_H)排除, 不经此处; KS-H 用 curBackPropPadUp_ 的分支
+            // 在上面 KS-HW constexpr 中
             nextHoStart = static_cast<int32_t>(nextMStart / this->tiling_->wi) - this->tiling_->backpropPadUp;
         }
         this->dedx_.ctx.curHoStartIdx_ = nextHoStart;
