@@ -381,78 +381,104 @@ __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
 template <typename T, typename T1>
 __simt_vf__ LAUNCH_BOUND(MAX_THREAD_NUM) __aicore__
     void ComputeGradXDeterministic(__gm__ T* gradGmAddr, __gm__ T* offsetsGmAddr, __gm__ T* yGradXGmAddr,
-                                   T1 targetProcessNum, T1 targetStartOffset, T1 kSizeH_, T1 kSizeW_,
+                                   T1 rowProcessNum, T1 rowStartOffset, T1 kSizeH_, T1 kSizeW_,
                                    T1 deformableGroup_, T1 offsetsChannel_, T1 outH_, T1 outW_, T1 inH_, T1 inW_,
                                    T1 inChannel_, T1 strideH_, T1 strideW_, T1 dilationH_, T1 dilationW_, T1 padsH_,
                                    T1 padsW_, T1 batchSize_)
 {
     T1 channelPerGroup = inChannel_ / deformableGroup_;
     T1 groupOffsetCount = deformableGroup_ * kSizeH_ * kSizeW_;
-    for (T1 idx = static_cast<T1>(threadIdx.x); idx < targetProcessNum; idx += static_cast<T1>(blockDim.x)) {
-        T1 curIdx = idx + targetStartOffset;
+    T1 gradXRowStride = inW_ * inChannel_;
+    for (T1 idx = static_cast<T1>(threadIdx.x); idx < rowProcessNum; idx += static_cast<T1>(blockDim.x)) {
+        T1 curIdx = idx + rowStartOffset;
+        // grad_x layout is [N, inH, inW, inC]; deterministic path accumulates per (N, inH) row.
+        T1 h = curIdx % inH_;
+        T1 iBatch = curIdx / inH_;
 
-        // grad_x layout is [N, inH, inW, inC], channel last
-        T1 c = curIdx % inChannel_;
-        T1 whIdx = curIdx / inChannel_;
-        T1 w = whIdx % inW_;
-        T1 hIdx = whIdx / inW_;
-        T1 h = hIdx % inH_;
-        T1 iBatch = hIdx / inH_;
+        T1 gradXRowBase = iBatch * inH_ * gradXRowStride + h * gradXRowStride;
+        T1 gradBatchBase = iBatch * inChannel_ * kSizeH_ * outH_ * kSizeW_ * outW_;
+        T1 offsetsBatchBase = iBatch * outH_ * outW_ * offsetsChannel_;
 
-        T1 iDg = c / channelPerGroup;
+        for (T1 iDg = 0; iDg < deformableGroup_; iDg++) {
+            for (T1 iHo = 0; iHo < outH_; iHo++) {
+                for (T1 iWo = 0; iWo < outW_; iWo++) {
+                    for (T1 iKh = 0; iKh < kSizeH_; iKh++) {
+                        for (T1 iKw = 0; iKw < kSizeW_; iKw++) {
+                            T1 posOffset = (iHo * outW_ + iWo) * offsetsChannel_ + iDg * kSizeH_ * kSizeW_ +
+                                           iKh * kSizeW_ + iKw;
+                            T1 offsetsWIdx = offsetsBatchBase + posOffset;
+                            T1 offsetsHIdx = offsetsWIdx + groupOffsetCount;
+                            T1 offsetsMaskIdx = offsetsWIdx + 2 * groupOffsetCount;
+                            float mask = static_cast<float>(offsetsGmAddr[offsetsMaskIdx]);
 
-        float acc = 0.0f;
+                            float hInPos = static_cast<float>(iHo * strideH_ + iKh * dilationH_ - padsH_);
+                            float wInPos = static_cast<float>(iWo * strideW_ + iKw * dilationW_ - padsW_);
+                            float originOffsetH = hInPos + static_cast<float>(offsetsGmAddr[offsetsHIdx]);
+                            float originOffsetW = wInPos + static_cast<float>(offsetsGmAddr[offsetsWIdx]);
 
-        T1 offsetsBatchIdx = iBatch * outH_ * outW_ * offsetsChannel_;
-        for (T1 iKh = 0; iKh < kSizeH_; iKh++) {
-            for (T1 iKw = 0; iKw < kSizeW_; iKw++) {
-                for (T1 iHo = 0; iHo < outH_; iHo++) {
-                    for (T1 iWo = 0; iWo < outW_; iWo++) {
-                        T1 posOffset = (iHo * outW_ + iWo) * offsetsChannel_ + iDg * kSizeH_ * kSizeW_ + iKh * kSizeW_ +
-                                       iKw;
-                        T1 offsetsWIdx = offsetsBatchIdx + posOffset;
-                        T1 offsetsHIdx = offsetsWIdx + groupOffsetCount;
-                        T1 offsetsMaskIdx = offsetsWIdx + 2 * groupOffsetCount;
-                        float mask = static_cast<float>(offsetsGmAddr[offsetsMaskIdx]);
+                            if (originOffsetH > -1 && originOffsetH < inH_ && originOffsetW > -1 &&
+                                originOffsetW < inW_) {
+                                T1 lowH = GetFloorValue<T1>(originOffsetH);
+                                T1 lowW = GetFloorValue<T1>(originOffsetW);
+                                float lh = originOffsetH - static_cast<float>(lowH);
+                                float lw = originOffsetW - static_cast<float>(lowW);
+                                float hh = 1.0f - lh;
+                                float hw = 1.0f - lw;
 
-                        float hInPos = static_cast<float>(iHo * strideH_ + iKh * dilationH_ - padsH_);
-                        float wInPos = static_cast<float>(iWo * strideW_ + iKw * dilationW_ - padsW_);
-                        float originOffsetH = hInPos + static_cast<float>(offsetsGmAddr[offsetsHIdx]);
-                        float originOffsetW = wInPos + static_cast<float>(offsetsGmAddr[offsetsWIdx]);
+                                T1 gradPixelIdx = gradBatchBase +
+                                                  inChannel_ *
+                                                      ((iHo * kSizeH_ + iKh) * outW_ * kSizeW_ + iWo * kSizeW_ + iKw) +
+                                                  iDg * channelPerGroup;
 
-                        if (originOffsetH > -1 && originOffsetH < inH_ && originOffsetW > -1 && originOffsetW < inW_) {
-                            T1 lowH = GetFloorValue<T1>(originOffsetH);
-                            T1 lowW = GetFloorValue<T1>(originOffsetW);
-                            float lh = originOffsetH - static_cast<float>(lowH);
-                            float lw = originOffsetW - static_cast<float>(lowW);
-                            float hh = 1.0f - lh;
-                            float hw = 1.0f - lw;
-
-                            T1 gradPixelIdx = iBatch * inChannel_ * kSizeH_ * outH_ * kSizeW_ * outW_ +
-                                              inChannel_ *
-                                                  ((iHo * kSizeH_ + iKh) * outW_ * kSizeW_ + iWo * kSizeW_ + iKw) +
-                                              c;
-                            float g = static_cast<float>(gradGmAddr[gradPixelIdx]);
-
-                            if (lowH >= 0 && lowW >= 0 && lowH == h && lowW == w) {
-                                acc += g * (mask * (hh * hw));
-                            }
-                            if (lowH >= 0 && (lowW + 1) < inW_ && lowH == h && (lowW + 1) == w) {
-                                acc += g * (mask * (hh * lw));
-                            }
-                            if ((lowH + 1) < inH_ && lowW >= 0 && (lowH + 1) == h && lowW == w) {
-                                acc += g * (mask * (lh * hw));
-                            }
-                            if ((lowH + 1) < inH_ && (lowW + 1) < inW_ && (lowH + 1) == h && (lowW + 1) == w) {
-                                acc += g * (mask * (lh * lw));
+                                if (lowH == h) {
+                                    if (lowW >= 0) {
+                                        float gradXW = mask * (hh * hw);
+                                        T1 targetBase = gradXRowBase + lowW * inChannel_ + iDg * channelPerGroup;
+                                        for (T1 c = 0; c < channelPerGroup; c++) {
+                                            float g = static_cast<float>(gradGmAddr[gradPixelIdx + c]);
+                                            yGradXGmAddr[targetBase + c] =
+                                                static_cast<T>(static_cast<float>(yGradXGmAddr[targetBase + c]) +
+                                                               g * gradXW);
+                                        }
+                                    }
+                                    if (lowW + 1 < inW_) {
+                                        float gradXW = mask * (hh * lw);
+                                        T1 targetBase = gradXRowBase + (lowW + 1) * inChannel_ + iDg * channelPerGroup;
+                                        for (T1 c = 0; c < channelPerGroup; c++) {
+                                            float g = static_cast<float>(gradGmAddr[gradPixelIdx + c]);
+                                            yGradXGmAddr[targetBase + c] =
+                                                static_cast<T>(static_cast<float>(yGradXGmAddr[targetBase + c]) +
+                                                               g * gradXW);
+                                        }
+                                    }
+                                } else if (lowH + 1 == h) {
+                                    if (lowW >= 0) {
+                                        float gradXW = mask * (lh * hw);
+                                        T1 targetBase = gradXRowBase + lowW * inChannel_ + iDg * channelPerGroup;
+                                        for (T1 c = 0; c < channelPerGroup; c++) {
+                                            float g = static_cast<float>(gradGmAddr[gradPixelIdx + c]);
+                                            yGradXGmAddr[targetBase + c] =
+                                                static_cast<T>(static_cast<float>(yGradXGmAddr[targetBase + c]) +
+                                                               g * gradXW);
+                                        }
+                                    }
+                                    if (lowW + 1 < inW_) {
+                                        float gradXW = mask * (lh * lw);
+                                        T1 targetBase = gradXRowBase + (lowW + 1) * inChannel_ + iDg * channelPerGroup;
+                                        for (T1 c = 0; c < channelPerGroup; c++) {
+                                            float g = static_cast<float>(gradGmAddr[gradPixelIdx + c]);
+                                            yGradXGmAddr[targetBase + c] =
+                                                static_cast<T>(static_cast<float>(yGradXGmAddr[targetBase + c]) +
+                                                               g * gradXW);
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-
-        yGradXGmAddr[curIdx] = static_cast<T>(acc);
     }
 }
 
@@ -479,6 +505,15 @@ __aicore__ inline void DeformableOffsetGrad<T, T1>::Process()
         blockStartOffset += tilingData_->blockFactorTail;
     }
 
+    T1 rowProcessNum = tilingData_->gradXRowFactor;
+    T1 rowStartOffset = tilingData_->gradXRowFactor * blockId_;
+    if (blockId_ < tilingData_->gradXRowFactorTail) {
+        rowProcessNum += 1;
+        rowStartOffset += blockId_;
+    } else {
+        rowStartOffset += tilingData_->gradXRowFactorTail;
+    }
+
     if (blockId_ < tilingData_->clearGradXCoreNum) {
         asc_vf_call<ComputeSetValueGradX<T, T1>>(
             dim3{MAX_THREAD_NUM, 1, 1}, (__gm__ T*)gradGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(),
@@ -498,10 +533,10 @@ __aicore__ inline void DeformableOffsetGrad<T, T1>::Process()
                 tilingData_->padsWidth, tilingData_->imgBatchNum);
         }
         SyncAll();
-        if (blockId_ < tilingData_->clearGradXCoreNum) {
+        if (blockId_ < tilingData_->gradXRowCoreNum) {
             asc_vf_call<ComputeGradXDeterministic<T, T1>>(
                 dim3{MAX_THREAD_NUM, 1, 1}, (__gm__ T*)gradGm_.GetPhyAddr(), (__gm__ T*)offsetsGm_.GetPhyAddr(),
-                (__gm__ T*)yGradXGm_.GetPhyAddr(), blockClearProcessNum, blockClearStartOffset, tilingData_->dimKHeight,
+                (__gm__ T*)yGradXGm_.GetPhyAddr(), rowProcessNum, rowStartOffset, tilingData_->dimKHeight,
                 tilingData_->dimKWidth, tilingData_->deformableGroups, offsetsChannel_, tilingData_->imgOutHeight,
                 tilingData_->imgOutWidth, tilingData_->imgHeight, tilingData_->imgWidth, tilingData_->imgChannel,
                 tilingData_->strideHeight, tilingData_->strideWidth, tilingData_->dilationHeight,
