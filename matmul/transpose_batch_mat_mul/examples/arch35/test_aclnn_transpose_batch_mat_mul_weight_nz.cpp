@@ -188,7 +188,7 @@ int main()
     void* formatCastWorkspaceAddr = nullptr;
     void* tbmmWorkspaceAddr = nullptr;
     // 计算目标tensor的shape和format
-    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
               return ret);
 

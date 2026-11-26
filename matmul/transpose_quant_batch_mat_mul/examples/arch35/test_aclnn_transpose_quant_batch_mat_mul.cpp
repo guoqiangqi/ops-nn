@@ -83,8 +83,7 @@ float bf16_to_float(uint16_t bf16)
         // 规格化数
         float f_exp = (float)(exp - 127);      // 偏移 127
         float f_mant = (float)mant / (1 << 7); // 7 位小数
-        float f = (sign ? -1.0f : 1.0f) * (1.0f + f_mant) * (1 << (int)f_exp);
-        return f;
+        return std::ldexp((sign ? -1.0f : 1.0f) * (1.0f + f_mant), static_cast<int>(f_exp));
     }
 }
 

@@ -210,8 +210,8 @@ The following sample code is for reference only. For details about the compilati
       std::unique_ptr<void, aclError (*)(void*)> deviceAddr##Ptr(deviceAddr, aclrtFree);                  \
       CHECK_RET(ret == ACL_SUCCESS, return ret)
 
-  #define CREATE_SPARSE_TENSOR(hostData, weightShape, storageShape, deviceAddr, dataType, tensor)          \
-      ret = CreateSparseTensor(hostData, weightShape, storageShape, &deviceAddr, dataType, &tensor);       \
+  #define CREATE_SPARSE_TENSOR(hostData, weightShape, storageShape, deviceAddr, dataType, format, tensor)  \
+      ret = CreateSparseTensor(hostData, weightShape, storageShape, &deviceAddr, dataType, format, &tensor); \
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> tensor##Ptr(tensor, aclDestroyTensor); \
       std::unique_ptr<void, aclError (*)(void*)> deviceAddr##Ptr(deviceAddr, aclrtFree);                  \
       CHECK_RET(ret == ACL_SUCCESS, return ret)
@@ -240,7 +240,7 @@ The following sample code is for reference only. For details about the compilati
   template <typename T>
   int CreateSparseTensor(
       const T* sparseWeightData, const std::vector<int64_t>& viewShape, const std::vector<int64_t>& storageShape,
-      void** deviceAddr, aclDataType dataType, aclTensor** tensor)
+      void** deviceAddr, aclDataType dataType, aclFormat format, aclTensor** tensor)
   {
       auto size = static_cast<uint64_t>(GetShapeSize(storageShape)) * sizeof(T);
 
@@ -259,8 +259,8 @@ The following sample code is for reference only. For details about the compilati
 
       // Call the aclCreateTensor API to create an aclTensor.
       *tensor = aclCreateTensor(
-          viewShape.data(), viewShape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, storageShape.data(),
-          storageShape.size(), *deviceAddr);
+          viewShape.data(), viewShape.size(), dataType, strides.data(), 0, format,
+          storageShape.data(), storageShape.size(), *deviceAddr);
       return 0;
   }
 
@@ -389,10 +389,12 @@ The following sample code is for reference only. For details about the compilati
       auto sparseWeightStorageShape = GenStorageShape(sparseWeightDims, sparseWeightDimsNum);
       CREATE_SPARSE_TENSOR(
           sparseWeightHostData, weightShape, sparseWeightStorageShape, sparseWeightDeviceAddr, aclDataType::ACL_INT8,
-          sparseWeight);
+          aclFormat::ACL_FORMAT_FRACTAL_NZ, sparseWeight);
 
       auto indexStorageShape = GenStorageShape(indexDims, indexDimsNum);
-      CREATE_SPARSE_TENSOR(indexHostData, indexShape, indexStorageShape, indexDeviceAddr, aclDataType::ACL_UINT8, index);
+      CREATE_SPARSE_TENSOR(
+          indexHostData, indexShape, indexStorageShape, indexDeviceAddr, aclDataType::ACL_UINT8,
+          aclFormat::ACL_FORMAT_ND, index);
       CREATE_TENSOR(biasHostData, biasShape, biasDeviceAddr, aclDataType::ACL_BF16, bias);
       CREATE_TENSOR(xScaleHostData, xScaleShape, xScaleDeviceAddr, aclDataType::ACL_FLOAT, xScale);
       CREATE_TENSOR(weightScaleHostData, weightScaleShape, weightScaleDeviceAddr, aclDataType::ACL_FLOAT, weightScale);
@@ -402,7 +404,8 @@ The following sample code is for reference only. For details about the compilati
       aclOpExecutor* executor;
       void* workspaceAddr = nullptr;
 
-      // Call the first-phase API of aclnnSparse4to2QuantMatmul.
+      // 3. Call the CANN operator library API.
+      // Call the first-phase API of aclnnSparse4to2QuantMatmulWeightNz.
       ret = aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(
           x, sparseWeight, index, xScale, weightScale, bias, out, &workspaceSize, &executor);
 

@@ -292,7 +292,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
       <td>The length of permX1, permX2, or permY is not equal to 3, or their values are not in the supported range.</td>
     </tr>
     <tr>
-      <td>The second dimension of x1 is not equal to the first dimension of x2, or the batch dimensions of x1 and x2 are not equal.</td>
+      <td>The reduce dimensions of x1 and x2 are not equal, or the batch dimensions of x1 and x2 are not equal.</td>
     </tr>
     <tr>
       <td>x1 or x2 is an empty tensor.</td>
@@ -856,7 +856,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
       void* formatCastWorkspaceAddr = nullptr;
       void* tbmmWorkspaceAddr = nullptr;
       // Compute the shape and format of the target tensor.
-      ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
       CHECK_RET(
           ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret); return ret);
 

@@ -268,7 +268,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <td>The data type of x1, x2, or out is not in the supported range.</td>
     </tr>
     <tr>
-      <td>The second dimension of x1 is not equal to the first dimension of x2.</td>
+      <td>The reduce dimension (K) of x1 is not equal to the reduce dimension (K) of x2.</td>
     </tr>
     <tr>
       <td>The dimension size of x1 or x2 is not equal to 3.</td>

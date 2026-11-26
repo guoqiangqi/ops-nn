@@ -84,8 +84,7 @@ float bf16_to_float(uint16_t bf16)
         // 规格化数
         float f_exp = (float)(exp - 127);      // 偏移 127
         float f_mant = (float)mant / (1 << 7); // 7 位小数
-        float f = (sign ? -1.0f : 1.0f) * (1.0f + f_mant) * (1 << (int)f_exp);
-        return f;
+        return std::ldexp((sign ? -1.0f : 1.0f) * (1.0f + f_mant), static_cast<int>(f_exp));
     }
 }
 
@@ -178,8 +177,8 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     aclTensor* x2NZ = nullptr;
     std::vector<int8_t> x1HostData(GetShapeSize(x1Shape), 0x38);
     std::vector<int8_t> x2HostData(GetShapeSize(x2Shape), 0x38);
-    std::vector<float> x1ScaleHostData(GetShapeSize(x1ScaleShape), 1);
-    std::vector<float> x2ScaleHostData(GetShapeSize(x2ScaleShape), 1);
+    std::vector<uint8_t> x1ScaleHostData(GetShapeSize(x1ScaleShape), 0x7F);
+    std::vector<uint8_t> x2ScaleHostData(GetShapeSize(x2ScaleShape), 0x7F);
     std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0); // bf16
 
     // 创建x1 aclTensor
@@ -225,8 +224,8 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
 
     uint64_t formatCastWorkspaceSize = 0;
     void* formatCastWorkspaceAddr = nullptr;
-    // 计算目标tensor的shape和format，29表NZ格式
-    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+    // 计算目标tensor的shape和format
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
               return ret);
 
@@ -260,7 +259,7 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     int32_t dtype = 27; // bf16
 
     // aclnnTransposeQuantBatchMatMulWeightNz接口调用示例
-    // 3. 调用CANN算子库API，需要修改为具体的API名称
+    // 5. 调用CANN算子库API
     // 调用aclnnTransposeQuantBatchMatMulWeightNz第一段接口
     ret = aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(x1, x2NZ, (const aclTensor*)nullptr, x1Scale, x2Scale,
                                                                  dtype, groupSize, permX1, permX2, permY,
@@ -280,11 +279,11 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNz failed. ERROR: %d\n", ret);
               return ret);
 
-    // 4. （固定写法）同步等待任务执行结束
+    // 6. 同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
+    // 7. 获取输出的值，将Device侧内存上的结果拷贝至Host侧
     auto size = GetShapeSize(outShape);
     std::vector<uint16_t> resultData(size, 0); // bf16
     ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,

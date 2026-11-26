@@ -449,8 +449,7 @@ float bf16_to_float(uint16_t bf16)
         // Normalized number
         float f_exp = (float)(exp - 127);      // Offset 127
         float f_mant = (float)mant / (1 << 7); // 7 fractional bits
-        float f = (sign ? -1.0f : 1.0f) * (1.0f + f_mant) * (1 << (int)f_exp);
-        return f;
+        return std::ldexp((sign ? -1.0f : 1.0f) * (1.0f + f_mant), static_cast<int>(f_exp));
     }
 }
 
@@ -545,8 +544,8 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     aclTensor* x2NZ = nullptr;
     std::vector<int8_t> x1HostData(GetShapeSize(x1Shape), 0x38);
     std::vector<int8_t> x2HostData(GetShapeSize(x2Shape), 0x38);
-    std::vector<float> x1ScaleHostData(GetShapeSize(x1ScaleShape), 1);
-    std::vector<float> x2ScaleHostData(GetShapeSize(x2ScaleShape), 1);
+    std::vector<uint8_t> x1ScaleHostData(GetShapeSize(x1ScaleShape), 0x7F);
+    std::vector<uint8_t> x2ScaleHostData(GetShapeSize(x2ScaleShape), 0x7F);
     std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0); // bf16
 
     // Create x1 aclTensor.
@@ -593,7 +592,7 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     uint64_t formatCastWorkspaceSize = 0;
     void* formatCastWorkspaceAddr = nullptr;
     // Calculate the shape and format of the target tensor.
-    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+    ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
               return ret);
 
@@ -628,7 +627,7 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     int32_t dtype = 27; // bf16
 
     // Example of calling the aclnnTransposeQuantBatchMatMulWeightNz API.
-    // 3. Call the CANN operator library API. Modify it to the specific API name.
+    // 5. Call the CANN operator library API.
     // Call the first-phase API aclnnTransposeQuantBatchMatMulWeightNz.
     ret = aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize(
         x1, x2NZ, (const aclTensor*)nullptr, x1Scale, x2Scale, dtype, groupSize, permX1, permX2, permY,
@@ -648,11 +647,11 @@ int AclnnTransposeQuantBatchMatMulWeightNzTest(int32_t deviceId, aclrtStream& st
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeQuantBatchMatMulWeightNz failed. ERROR: %d\n", ret);
               return ret);
 
-    // 4. (boilerplate) Synchronously wait for the task execution to complete
+    // 6. Synchronously wait for the task execution to complete
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    // 5. Obtain the output value, and copy the result on the Device side to the Host side. Modify as required by the specific API definition.
+    // 7. Obtain the output value, and copy the result on the Device side to the Host side.
     auto size = GetShapeSize(outShape);
     std::vector<uint16_t> resultData(size, 0); // bf16
     ret = aclrtMemcpy(
