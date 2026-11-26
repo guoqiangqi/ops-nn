@@ -200,7 +200,8 @@ private:
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         DataCopyParams copyParams;
         copyParams.blockCount = 1;
-        copyParams.blockLen = ConvolutionBackpropFunc::Ceil(clearSize * sizeof(float), ONE_BLOCK_SIZE);
+        copyParams.blockLen = CeilDivU64(static_cast<uint64_t>(clearSize) * sizeof(float),
+                                    static_cast<uint32_t>(ONE_BLOCK_SIZE));
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
         DataCopy(wsGm_[block_idx * ConvolutionBackpropFunc::CUBE_WORKSPACE], tempBuf, copyParams);
