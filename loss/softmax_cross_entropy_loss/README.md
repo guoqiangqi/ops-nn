@@ -25,6 +25,10 @@ AscendC 方式，与 kernel 共享 PyPTO 生成的 tiling 布局与 tiling key �
 
 ## 编译
 
+本算子的编译适配需要 CMake 3.19 或更高版本。算子目录中的
+`op_host/softmax_cross_entropy_loss_adapter.py` 在生成本算子的 Python 编译入口后追加
+weights 占位处理，使缺省权重也保留空指针参数，与 PyPTO kernel 的固定签名一致。
+
 ```bash
 source <ascend-toolkit>/set_env.sh
 bash build.sh --pkg --ops=softmax_cross_entropy_loss --soc=ascend950

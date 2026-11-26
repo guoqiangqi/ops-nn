@@ -27,6 +27,28 @@ if("${ASCEND_COMPUTE_UNIT}" STREQUAL "ascend950")
     # 的 codegen 与 opc 交付路径均按根目录定位
     add_all_modules_sources(OPTYPE softmax_cross_entropy_loss ACLNNTYPE aclnn
                             COMPUTE_UNIT ascend950 TILING_DIR arch35)
+    if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG AND NOT ENABLE_TEST)
+        if(CMAKE_VERSION VERSION_LESS 3.19)
+            message(FATAL_ERROR "SoftmaxCrossEntropyLoss compile adapter requires CMake 3.19 or later")
+        endif()
+        set_property(GLOBAL PROPERTY SCE_COMPILE_ADAPTER
+                     "${CMAKE_CURRENT_SOURCE_DIR}/op_host/softmax_cross_entropy_loss_adapter.py")
+        # The shared generator creates ascendc_impl_gen after operator subdirectories.
+        # Attach this operator's adapter once the target exists, before OPC consumes it.
+        function(softmax_cross_entropy_loss_attach_adapter)
+            if(TARGET ascendc_impl_gen)
+                get_property(adapter GLOBAL PROPERTY SCE_COMPILE_ADAPTER)
+                set(wrapper "${CMAKE_BINARY_DIR}/tbe/dynamic/softmax_cross_entropy_loss.py")
+                add_custom_command(TARGET ascendc_impl_gen POST_BUILD
+                    COMMAND ${ASCEND_PYTHON_EXECUTABLE} "${adapter}" "${wrapper}"
+                    VERBATIM)
+                if(ENABLE_PACKAGE)
+                    install(FILES "${wrapper}" DESTINATION ${IMPL_DYNAMIC_INSTALL_DIR})
+                endif()
+            endif()
+        endfunction()
+        cmake_language(DEFER DIRECTORY "${OPS_NN_DIR}" CALL softmax_cross_entropy_loss_attach_adapter)
+    endif()
 else()
     # 非 950：本算子为全新算子（def 仅注册 ascend950），PyPTO 内核之外无 host/api
     # 内容需要编译（区别于存量算子：如 pdist 在其余平台由 CANN 内置实现承接，需保留
