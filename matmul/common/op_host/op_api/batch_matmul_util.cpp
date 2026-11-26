@@ -674,6 +674,55 @@ NonContiguousMode CheckNonContiguousTranspose(const aclTensor* self, const aclTe
     return NonContiguousMode::B_NON_CONTINUOUS;
 }
 
+// B 矩阵的内轴 sliceK + 转置视图（.t() 得到）：逻辑 shape [b, K, N]（不转置），
+// 存储为 dn（K 连续 stride==1、N 跨步 stride>1，N 行距=K_total）；K 轴被 slice（storageSize>viewSize）。
+static bool IsBSliceKTransposedView(const aclTensor* tensor)
+{
+    const int64_t dimNum = tensor->GetViewShape().GetDimNum();
+    if (dimNum != NUM_TWO && dimNum != NUM_THREE && dimNum != 4) {
+        return false;
+    }
+    if (tensor->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        return false;
+    }
+    const auto& viewShape = tensor->GetViewShape();
+    const auto& viewStrides = tensor->GetViewStrides();
+    // K slice：视图大小严格小于存储大小
+    if (tensor->GetStorageShape().GetShapeSize() <= viewShape.GetShapeSize()) {
+        return false;
+    }
+    // 内两维转置视图：倒数第二维(K)连续 stride==1，最后一维(N)跨步 stride>1
+    if (viewStrides[dimNum - NUM_TWO] != 1 || viewStrides[dimNum - 1] <= 1) {
+        return false;
+    }
+    return true;
+}
+
+// AB 双侧内轴 sliceK 非连续判定：A 为 K 轴 slice（nd、不转置），B 为 K 轴 slice + 内两维转置视图（dn）。
+// 命中返回 AB_SLICEK_NON_CONTIGUOUS：aclnn 跳过 Contiguous，直通非连续视图给 kernel（iterbatch ProcessSliceK）。
+static NonContiguousMode CheckABSliceKNonContiguous(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
+{
+    // A：K 轴 slice（复用 matmul 的 nd slice 判定：末维连续 + slice）
+    if (!Ops::NN::IsSliceNonContiguous(self, mat2, cubeMathType)) {
+        return NonContiguousMode::CONTINUOUS;
+    }
+    // B：K 轴 slice + 内两维转置视图
+    if (!IsBSliceKTransposedView(mat2)) {
+        return NonContiguousMode::CONTINUOUS;
+    }
+    // 左右矩阵 dtype 需一致
+    if (self->GetDataType() != mat2->GetDataType()) {
+        return NonContiguousMode::CONTINUOUS;
+    }
+    // stream-k / merge-batch 等非连续不兼容路径需排除
+    if (CheckStreamKNonContiguousShapeSupport(self, mat2, cubeMathType) ||
+        CheckMergeBatchNonContiguousShapeSupport(self, mat2, nullptr, false, false, cubeMathType)) {
+        return NonContiguousMode::CONTINUOUS;
+    }
+    OP_LOGI("Hit inner-axis sliceK non-contiguous scenario; pass through without contiguous.");
+    return NonContiguousMode::AB_SLICEK_NON_CONTIGUOUS;
+}
+
 bool CheckSocIfBatchMatMulToMulDefault(const aclTensor* self, const aclTensor* mat2, bool adjX1, bool adjX2)
 {
     (void)self;
@@ -1103,6 +1152,9 @@ const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat
     bool isBNeedSwapInnerTwoDim = false; // 非连续场景下右矩阵转置属性
     NonContiguousMode nonContiguousMode = CheckNonContiguousTranspose(
         self, mat2, isANeedSwapInnerTwoDim, isBNeedSwapInnerTwoDim, bias, transposeSelf, transposeMat2, cubeMathType);
+    if (nonContiguousMode == NonContiguousMode::CONTINUOUS) {
+        nonContiguousMode = CheckABSliceKNonContiguous(self, mat2, cubeMathType);
+    }
     transposeMat2 = false;
 
     const aclTensor* reformatSelf = nullptr;
@@ -1131,50 +1183,71 @@ const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat
     auto contiguousSelf = reformatSelf;
     auto contiguousMat2 = reformatMat2;
 
-    if (nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
-        if (isANeedSwapInnerTwoDim) {
-            // Swap inner two axis (dim 1 & dim2) b1 b2 k m b1 b2 m k
-            contiguousSelf = executor->CreateView(
-                self, SwapLastTwoDimValue(self->GetViewShape(), LAST_DIM, PENULTIMATE_DIM), self->GetViewOffset());
-            op::Strides strides = self->GetViewStrides();
-            const size_t size = strides.size();
-            std::swap(strides[size - LAST_DIM], strides[size - NUM_TWO]);
-            const_cast<aclTensor*>(contiguousSelf)->SetViewStrides(strides);
-            transposeSelf = true;
+    if (nonContiguousMode == NonContiguousMode::AB_SLICEK_NON_CONTIGUOUS) {
+        // A：内轴 K slice（nd、不转置），保留视图直通、不转连续
+        contiguousSelf = reformatSelf;
+        transposeSelf = false;
+        // B：内两轴转置视图（.t() 后 [b,K,N]）→ 换回 [b,N,K]（K 末维连续）+ transB=true，保留 slice stride
+        contiguousMat2 = executor->CreateView(mat2, SwapLastTwoDimValue(mat2->GetViewShape()), mat2->GetViewOffset());
+        op::Strides bStrides = mat2->GetViewStrides();
+        const size_t bSize = bStrides.size();
+        std::swap(bStrides[bSize - LAST_DIM], bStrides[bSize - NUM_TWO]);
+        const_cast<aclTensor*>(contiguousMat2)->SetViewStrides(bStrides);
+        transposeMat2 = true;
+        {
+            auto bShape = contiguousMat2->GetViewShape();
+            OP_LOGI("sliceK B after swap: shape=[%ld,%ld,%ld,%ld] stride=[%ld,%ld,%ld,%ld] transB=1",
+                    (bShape.GetDimNum() > 0 ? bShape.GetDim(0) : -1), (bShape.GetDimNum() > 1 ? bShape.GetDim(1) : -1),
+                    (bShape.GetDimNum() > 2 ? bShape.GetDim(2) : -1), (bShape.GetDimNum() > 3 ? bShape.GetDim(3) : -1),
+                    (bSize > 0 ? bStrides[0] : -1), (bSize > 1 ? bStrides[1] : -1), (bSize > 2 ? bStrides[2] : -1),
+                    (bSize > 3 ? bStrides[3] : -1));
         }
     } else {
-        // 原内轴转置
-        transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
-        if (transposeSelf) {
-            contiguousSelf = executor->CreateView(self, SwapLastTwoDimValue(self->GetViewShape()),
-                                                  self->GetViewOffset());
+        if (nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
+            if (isANeedSwapInnerTwoDim) {
+                // Swap inner two axis (dim 1 & dim2) b1 b2 k m b1 b2 m k
+                contiguousSelf = executor->CreateView(
+                    self, SwapLastTwoDimValue(self->GetViewShape(), LAST_DIM, PENULTIMATE_DIM), self->GetViewOffset());
+                op::Strides strides = self->GetViewStrides();
+                const size_t size = strides.size();
+                std::swap(strides[size - LAST_DIM], strides[size - NUM_TWO]);
+                const_cast<aclTensor*>(contiguousSelf)->SetViewStrides(strides);
+                transposeSelf = true;
+            }
         } else {
-            contiguousSelf = l0op::Contiguous(self, executor);
+            // 原内轴转置
+            transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
+            if (transposeSelf) {
+                contiguousSelf = executor->CreateView(self, SwapLastTwoDimValue(self->GetViewShape()),
+                                                      self->GetViewOffset());
+            } else {
+                contiguousSelf = l0op::Contiguous(self, executor);
+            }
+            CHECK_RET(contiguousSelf != nullptr, nullptr);
         }
-        CHECK_RET(contiguousSelf != nullptr, nullptr);
-    }
 
-    if (static_cast<int32_t>(nonContiguousMode) >= static_cast<int32_t>(NonContiguousMode::B_NON_CONTINUOUS)) {
-        if (isBNeedSwapInnerTwoDim) {
-            // Swap inner two axis (dim 1 & dim2) b1 b2 n k b1 b2 k n
-            contiguousMat2 = executor->CreateView(
-                mat2, SwapLastTwoDimValue(mat2->GetViewShape(), LAST_DIM, PENULTIMATE_DIM), mat2->GetViewOffset());
-            op::Strides strides = mat2->GetViewStrides();
-            const size_t size = strides.size();
-            std::swap(strides[size - LAST_DIM], strides[size - NUM_TWO]);
-            const_cast<aclTensor*>(contiguousMat2)->SetViewStrides(strides);
-            transposeMat2 = true;
-        }
-    } else {
-        // 原内轴转置
-        transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
-        if (transposeMat2) {
-            contiguousMat2 = executor->CreateView(mat2, SwapLastTwoDimValue(mat2->GetViewShape()),
-                                                  mat2->GetViewOffset());
+        if (static_cast<int32_t>(nonContiguousMode) >= static_cast<int32_t>(NonContiguousMode::B_NON_CONTINUOUS)) {
+            if (isBNeedSwapInnerTwoDim) {
+                // Swap inner two axis (dim 1 & dim2) b1 b2 n k b1 b2 k n
+                contiguousMat2 = executor->CreateView(
+                    mat2, SwapLastTwoDimValue(mat2->GetViewShape(), LAST_DIM, PENULTIMATE_DIM), mat2->GetViewOffset());
+                op::Strides strides = mat2->GetViewStrides();
+                const size_t size = strides.size();
+                std::swap(strides[size - LAST_DIM], strides[size - NUM_TWO]);
+                const_cast<aclTensor*>(contiguousMat2)->SetViewStrides(strides);
+                transposeMat2 = true;
+            }
         } else {
-            contiguousMat2 = l0op::Contiguous(mat2, executor);
+            // 原内轴转置
+            transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
+            if (transposeMat2) {
+                contiguousMat2 = executor->CreateView(mat2, SwapLastTwoDimValue(mat2->GetViewShape()),
+                                                      mat2->GetViewOffset());
+            } else {
+                contiguousMat2 = l0op::Contiguous(mat2, executor);
+            }
+            CHECK_RET(contiguousMat2 != nullptr, nullptr);
         }
-        CHECK_RET(contiguousMat2 != nullptr, nullptr);
     }
 
     // weightnz storageshape刷新, 适配SwapLastTwoDimValue
@@ -1183,7 +1256,9 @@ const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat
     }
 
     // 复用原分类和预处理；TBMM未接收的调用继续执行旧BMM路径。
-    if (nonContiguousMode != NonContiguousMode::CONTINUOUS) {
+    // 内轴 sliceK 不走 TBMM 转置路由，直通 batch_mat_mul（kernel ProcessSliceK 处理）。
+    if (nonContiguousMode == NonContiguousMode::B_NON_CONTINUOUS ||
+        nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
         auto tbmmOut = TryRouteNonContiguousToTBMM(contiguousSelf, contiguousMat2, bias, out, cubeMathType, executor,
                                                    nonContiguousMode, transposeSelf, isBNeedSwapInnerTwoDim, isBaddbmm);
         if (tbmmOut != nullptr) {
@@ -1213,8 +1288,8 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(const aclTensor* self, cons
     CreateBatchMatmulOpInfo(self, mat2, bias, out, matmulOpInfo, cubeMathType, isBaddbmm);
 
     auto selfCast = self;
-    if (nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
-        // 刷新oriShape
+    if (static_cast<int32_t>(nonContiguousMode) >= static_cast<int32_t>(NonContiguousMode::AB_NON_CONTINUOUS)) {
+        // 刷新oriShape（AB 转置与内轴 sliceK 均保留非连续视图，不做 Cast 拷贝）
         selfCast = executor->CreateView(self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(),
                                         self->GetViewOffset());
         selfCast = SetTensorToNDFormat(selfCast);
