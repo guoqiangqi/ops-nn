@@ -303,6 +303,7 @@ public:
                 outCount.SetValue(copyNums, static_cast<COUNT_TYPE>(nextUniqueIdx - lastHeadIdx));
                 copyNums += 1;
             }
+            SimpleNativePipeSync<HardEvent::S_MTE3>();
             countQueue_.EnQue(outCount);
             CopyOutCount((copyOutOffset == 0) ? 0 : copyOutOffset - 1, copyNums);
         } else {
@@ -317,6 +318,7 @@ public:
                     outCount.SetValue(copyNums, static_cast<COUNT_TYPE>(nextUniqueIdx - lastHeadIdx));
                     copyNums += 1;
                 }
+                SimpleNativePipeSync<HardEvent::S_MTE3>();
                 countQueue_.EnQue(outCount);
                 CopyOutCount(copyOutOffset, copyNums);
             }
@@ -374,6 +376,7 @@ public:
     {
         LocalTensor<DTYPE_COUNT> outCount = countQueue_.template AllocTensor<DTYPE_COUNT>();
         outCount.SetValue(0, static_cast<DTYPE_COUNT>(countValue));
+        SimpleNativePipeSync<HardEvent::S_MTE3>();
         countQueue_.EnQue(outCount);
         CopyOutCount(offset, 1);
     }
