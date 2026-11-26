@@ -229,7 +229,10 @@ aclnnStatus aclnnIndexSelectGetWorkspaceSize(const aclTensor* self, int64_t dim,
     // 调用l0算子IndexSelect进行计算
     const aclTensor* selectResult = nullptr;
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        selectResult = l0op::GatherV2(selfContiguous, dim, indexParam, uniqueExecutor.get());
+        aclTensor* selfContiguous_new = executor->CreateView(
+            selfContiguous, selfContiguous->GetViewShape(), selfContiguous->GetStorageShape(),
+            selfContiguous->GetViewStrides(), selfContiguous->GetViewOffset());
+        selectResult = l0op::GatherV2(selfContiguous_new, dim, indexParam, uniqueExecutor.get());
     } else {
         selectResult = l0op::GatherV3(selfContiguous, dim, indexParam, uniqueExecutor.get());
     }
