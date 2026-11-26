@@ -502,49 +502,12 @@ inline float Fp16ToFloat(uint16_t bits)
     return result;
 }
 
-// float -> IEEE 754 half with round-to-nearest-even (the D7 FP32->FP16 bias conversion).
-inline uint16_t FloatToFp16(float value)
-{
-    uint32_t word = 0;
-    std::memcpy(&word, &value, sizeof(word));
-    const uint32_t sign = (word >> 16) & 0x8000U;
-    int32_t exponent = static_cast<int32_t>((word >> 23) & 0xFFU) - 127 + 15;
-    uint32_t mantissa = word & 0x7FFFFFU;
-    if (exponent >= 0x1F) {
-        // Overflow saturates to inf (finite inputs only reach here via huge magnitudes).
-        return static_cast<uint16_t>(sign | 0x7C00U);
-    }
-    if (exponent <= 0) {
-        if (exponent < -10) {
-            return static_cast<uint16_t>(sign);
-        }
-        // Subnormal half: shift the implicit one in and round.
-        mantissa |= 0x800000U;
-        const int32_t shift = 14 - exponent;
-        const uint32_t half = mantissa >> shift;
-        const uint32_t rem = mantissa & ((1U << shift) - 1U);
-        const uint32_t halfWay = 1U << (shift - 1);
-        uint16_t result = static_cast<uint16_t>(sign | half);
-        if (rem > halfWay || (rem == halfWay && (half & 1U) != 0U)) {
-            ++result;
-        }
-        return result;
-    }
-    const uint32_t half = mantissa >> 13;
-    const uint32_t rem = mantissa & 0x1FFFU;
-    uint16_t result = static_cast<uint16_t>(sign | (static_cast<uint32_t>(exponent) << 10) | half);
-    if (rem > 0x1000U || (rem == 0x1000U && (half & 1U) != 0U)) {
-        ++result;
-    }
-    return result;
-}
-
 // Read the Add node's constant bias input. The other input must come from the Dequant.
 // The bias side accepts a direct Const/Constant (or a const Data input) and additionally
-// a Const feeding the Add through a single Cast - the GE conversion inserted when an ONNX
-// FP32 initializer meets an FP16 Add. The Cast source dtype must be FP32/FP16 (validated
-// by the caller against the Add's dtype); reading through it keeps the graph's rounding
-// semantics in one place instead of rejecting a legitimate amct shape.
+// a Const feeding the Add through a single Cast - the GE conversion inserted when the
+// initializer dtype differs from the Add's dtype contract. The Cast is read through and
+// NOT reproduced: the re-materialized bias keeps the SOURCE Const's dtype at full
+// precision (the pergroup operators accept FP16 and FP32 alike - D7 revision 2).
 bool ReadAddBiasConst(const GraphPtr& graph, const GNode& addNode, const GNode& dequantNode, Tensor& weights,
                       int64_t& biasPort, bool& castWrapped)
 {
@@ -640,20 +603,14 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
                   GetNodeName(match.matmul).c_str(), static_cast<int32_t>(srcDtype));
         return false;
     }
-    // Re-materialization dtype (D7 revision): a direct Const keeps its own dtype (it already
-    // matches the Add); a Cast-wrapped constant is brought to the Add's output dtype so the
-    // fused operator receives the graph-visible bias precision. The fused output dtype itself
-    // stays decided by the pattern (R7): FP16 two-node / INT8 three-node pergroup.
+    // Re-materialization dtype (D7 revision 2): the fused bias keeps the SOURCE Const's
+    // dtype. The graph's Cast (inserted by the converter to meet the Add's dtype
+    // contract) is not part of the semantic bias: with the pergroup operators now
+    // accepting FP32 bias, an FP32 initializer cast down for an FP16 Add passes through
+    // at full precision (and skips the kernel-side UB cast); an FP16 initializer upcast
+    // for an FP32 Add keeps its native FP16. A direct Const already carries its own
+    // dtype. The fused output dtype stays decided by the pattern (R7).
     match.addBiasDtype = srcDtype;
-    if (castWrapped) {
-        const DataType targetDtype = addOutDesc.GetDataType();
-        if (targetDtype != DT_FLOAT16 && targetDtype != DT_FLOAT) {
-            OPS_LOG_I(PASS_NAME, "[MTQ_REJECT] node[%s] bias-add cast target dtype=%d (need FP32/FP16).",
-                      GetNodeName(match.matmul).c_str(), static_cast<int32_t>(targetDtype));
-            return false;
-        }
-        match.addBiasDtype = targetDtype;
-    }
     const size_t elemSize = srcDtype == DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float);
     const size_t count = weights.GetSize() / elemSize;
     if (count != static_cast<size_t>(n)) {
@@ -680,20 +637,14 @@ bool IsValidBiasAdd(const GraphPtr& graph, FusionMatch& match)
             return false;
         }
     }
-    // Build the re-materialized payload in the target dtype: direct FP16/FP32 keeps the
-    // original bit patterns (memcpy, no round trip); a dtype-changing Cast converts once
-    // here (FP32->FP16 round-to-nearest-even, FP16->FP32 exact widening).
-    match.addBiasBits.resize(count * (match.addBiasDtype == DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float)));
-    if (match.addBiasDtype == srcDtype) {
-        std::memcpy(match.addBiasBits.data(), weights.GetData(), match.addBiasBits.size());
-    } else if (match.addBiasDtype == DT_FLOAT16) {
-        auto* dst = reinterpret_cast<uint16_t*>(match.addBiasBits.data());
-        for (size_t i = 0; i < count; ++i) {
-            dst[i] = FloatToFp16(match.addBiasRaw[i]);
-        }
-    } else {
-        std::memcpy(match.addBiasBits.data(), match.addBiasRaw.data(), count * sizeof(float));
-    }
+    // Build the re-materialized payload: the source bits pass through verbatim - the
+    // dtype never changes (a wrapping Cast is read through, not reproduced).
+    match.addBiasBits.resize(weights.GetSize());
+    std::memcpy(match.addBiasBits.data(), weights.GetData(), weights.GetSize());
+    OPS_LOG_I(PASS_NAME,
+              "[MTQ_ADD_BIAS] node[%s] Add bias re-materialized as dtype=%d (%s source, castWrapped=%d, count=%zu).",
+              GetNodeName(match.matmul).c_str(), static_cast<int32_t>(match.addBiasDtype),
+              srcDtype == DT_FLOAT ? "FP32" : "FP16", static_cast<int32_t>(castWrapped), count);
     return true;
 }
 

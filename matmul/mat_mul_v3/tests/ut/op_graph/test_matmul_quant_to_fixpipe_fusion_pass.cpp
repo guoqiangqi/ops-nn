@@ -1914,8 +1914,9 @@ TEST_F(FixpipeFusionTest, PergroupTailGroupWithoutAttrIsNotAbsorbed)
     }
 }
 
-// Const -> Cast -> Add(FP16): the bias keeps the graph-visible FP16 semantics (one
-// conversion from the FP32 initializer, round-to-nearest-even).
+// Const(FP32) -> Cast -> Add(FP16): the Cast only existed to meet the Add's dtype
+// contract. The re-materialized bias keeps the SOURCE FP32 bits (the pergroup operators
+// accept FP32 bias; the graph's lossy downcast is not part of the bias semantics).
 TEST_F(FixpipeFusionTest, PergroupAddBiasReadsThroughCast)
 {
     graph = std::make_shared<Graph>("fixpipe_pergroup_add_cast");
@@ -1960,17 +1961,19 @@ TEST_F(FixpipeFusionTest, PergroupAddBiasReadsThroughCast)
     ASSERT_NE(fusedBias, nullptr);
     TensorDesc fusedBiasDesc;
     ASSERT_EQ(fusedBias->GetOutputDesc(0, fusedBiasDesc), GRAPH_SUCCESS);
-    EXPECT_EQ(fusedBiasDesc.GetDataType(), DT_FLOAT16);
+    // D7 revision 2: the Cast is read through and NOT reproduced - the fused bias keeps
+    // the SOURCE FP32 initializer at full precision even though the Add ran in FP16.
+    EXPECT_EQ(fusedBiasDesc.GetDataType(), DT_FLOAT);
     Tensor fusedValue;
     ASSERT_EQ(fusedBias->GetAttr("value", fusedValue), GRAPH_SUCCESS);
-    ASSERT_EQ(fusedValue.GetSize(), 64U * sizeof(uint16_t));
-    const auto* halves = reinterpret_cast<const uint16_t*>(fusedValue.GetData());
+    ASSERT_EQ(fusedValue.GetSize(), 64U * sizeof(float));
+    const auto* floats = reinterpret_cast<const float*>(fusedValue.GetData());
     for (size_t i = 0; i < 64U; ++i) {
-        EXPECT_EQ(halves[i], 0x3400U) << "index " << i; // round(0.25f) in FP16
+        EXPECT_EQ(floats[i], 0.25f) << "index " << i; // the original FP32 bits
     }
     EXPECT_EQ(graph->FindNodeByName("add"), nullptr);
-    // The Cast and its FP32 initializer stay as dead code (the const cleanup only removes
-    // Const nodes; GE's later DCE drops them) - not a fusion correctness concern.
+    // The Cast stays as dead code (the const cleanup only removes Const nodes; GE's later
+    // DCE drops it) - not a fusion correctness concern.
 }
 
 // A non-constant Add input rejects the _add match; the plain two-node pattern then
