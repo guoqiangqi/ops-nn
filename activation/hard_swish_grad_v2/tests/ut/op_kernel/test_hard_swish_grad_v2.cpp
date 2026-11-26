@@ -79,7 +79,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float_0)
     AscendC::GmFree((void*)out);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float32'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float32'"}));
 }
 
 TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
@@ -124,7 +124,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
     AscendC::GmFree((void*)out);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float16'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float16'"}));
 }
 
 TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
@@ -169,5 +169,5 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
     AscendC::GmFree((void*)out);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'bfloat16_t'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'bfloat16_t'"}));
 }
