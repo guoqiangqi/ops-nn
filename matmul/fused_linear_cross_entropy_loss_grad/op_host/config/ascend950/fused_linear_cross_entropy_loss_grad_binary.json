@@ -1,5 +1,6 @@
 {
   "op_type": "FusedLinearCrossEntropyLossGrad",
+  "optional_input_mode": "gen_placeholder",
   "op_list": [
     {
       "bin_filename": "FusedLinearCrossEntropyLossGrad_1463ec29bb712bb4e3bfcf104e71df38",
@@ -12,8 +13,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "input",
@@ -23,8 +23,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -34,8 +33,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target_mask",
@@ -45,8 +43,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "masked_target",
@@ -56,8 +53,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "logits_max",
@@ -67,8 +63,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "sum_expLogits",
@@ -78,8 +73,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "softmax",
@@ -89,8 +83,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -102,8 +95,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_grad_out",
@@ -113,15 +105,14 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         }
       ]
     },
@@ -136,8 +127,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "input",
@@ -147,8 +137,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -158,8 +147,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target_mask",
@@ -169,8 +157,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "masked_target",
@@ -180,8 +167,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "logits_max",
@@ -191,8 +177,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "sum_expLogits",
@@ -202,8 +187,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "softmax",
@@ -213,8 +197,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -226,8 +209,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_grad_out",
@@ -237,15 +219,14 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         }
       ]
     },
@@ -260,8 +241,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "input",
@@ -271,8 +251,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -282,8 +261,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target_mask",
@@ -293,8 +271,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "masked_target",
@@ -304,8 +281,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "logits_max",
@@ -315,8 +291,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "sum_expLogits",
@@ -326,8 +301,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "softmax",
@@ -337,8 +311,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -350,8 +323,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_grad_out",
@@ -361,15 +333,14 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         }
       ]
     },
@@ -384,8 +355,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "input",
@@ -395,8 +365,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -406,8 +375,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target_mask",
@@ -417,8 +385,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "masked_target",
@@ -428,8 +395,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "logits_max",
@@ -439,8 +405,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "sum_expLogits",
@@ -450,8 +415,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "softmax",
@@ -461,8 +425,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -474,8 +437,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_grad_out",
@@ -485,15 +447,14 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         }
       ]
     },
@@ -508,8 +469,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "input",
@@ -519,8 +479,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -530,8 +489,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target_mask",
@@ -541,8 +499,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "masked_target",
@@ -552,8 +509,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "logits_max",
@@ -563,8 +519,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "sum_expLogits",
@@ -574,8 +529,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "softmax",
@@ -585,8 +539,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -598,8 +551,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_grad_out",
@@ -609,15 +561,14 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         }
       ]
     },
@@ -632,8 +583,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "input",
@@ -643,8 +593,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -654,8 +603,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target_mask",
@@ -665,8 +613,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "masked_target",
@@ -676,8 +623,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "logits_max",
@@ -687,8 +633,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "sum_expLogits",
@@ -698,8 +643,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "softmax",
@@ -709,8 +653,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -722,8 +665,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_grad_out",
@@ -733,15 +675,14 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         }
       ]
     },
@@ -756,8 +697,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "input",
@@ -767,8 +707,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -778,8 +717,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target_mask",
@@ -789,8 +727,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "masked_target",
@@ -800,8 +737,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "logits_max",
@@ -811,8 +747,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "sum_expLogits",
@@ -822,8 +757,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "softmax",
@@ -833,8 +767,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -846,8 +779,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_grad_out",
@@ -857,15 +789,14 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         }
       ]
     },
@@ -880,8 +811,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "input",
@@ -891,8 +821,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -902,8 +831,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target_mask",
@@ -913,8 +841,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "masked_target",
@@ -924,8 +851,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "logits_max",
@@ -935,8 +861,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "sum_expLogits",
@@ -946,8 +871,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "softmax",
@@ -957,8 +881,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -970,8 +893,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_grad_out",
@@ -981,15 +903,14 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": 0.0
+          "value": null
         }
       ]
     }
