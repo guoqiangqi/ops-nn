@@ -24,15 +24,16 @@ GENERATED_OUTPUT_PATTERN = re.compile(
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
+    shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list), shape_list
+
 
 def gen_data_and_golden(input_shape_str, output_size_str, d_type="float32"):
     d_type_dict = {
         "float32": np.float32,
         "float16": np.float16,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype
+        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
     }
     np_type = d_type_dict[d_type]
     input_shape, _ = parse_str_to_shape_list(input_shape_str)
@@ -42,7 +43,7 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="float32"):
     tmp_input = np.random.random(size).reshape(input_shape).astype(np_type)
     x_tensor = torch.tensor(tmp_input.astype(np.float32), dtype=torch.float32)
 
-    y_golden =torch.square(F.relu(x_tensor))
+    y_golden = torch.square(F.relu(x_tensor))
     tmp_golden = np.array(y_golden).astype(np_type)
 
     tmp_input.astype(np_type).tofile(f"{d_type}_input_squared_relu.bin")
