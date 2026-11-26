@@ -149,7 +149,7 @@ struct SetFmap {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
     static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::SrcT>& fmap)
     {
-        self->ctx.fmapGlobal_ = fmap;
+        self->ctx.fmapGlobal_.SetGlobalBuffer(fmap.GetPhyAddr(0));
     }
 };
 
@@ -158,7 +158,7 @@ struct SetOutBackprop {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
     static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::SrcT>& outBackprop)
     {
-        self->ctx.outBackPropGlobal_ = outBackprop;
+        self->ctx.outBackPropGlobal_.SetGlobalBuffer(outBackprop.GetPhyAddr(0));
     }
 };
 

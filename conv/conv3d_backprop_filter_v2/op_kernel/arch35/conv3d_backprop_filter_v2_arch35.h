@@ -41,7 +41,7 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
 
     GM_ADDR user1 = nullptr;
     if (workSpace != nullptr) {
-        SetSysWorkspace(workSpace);
+        SetSysWorkspaceForce(workSpace);
         user1 = GetUserWorkspace(workSpace);
     }
     bool needUserWorkspace = false;
