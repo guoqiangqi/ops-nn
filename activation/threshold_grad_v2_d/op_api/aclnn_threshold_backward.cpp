@@ -8,7 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "aclnn_threshold_backward.h"
-#include "../../relu_grad/op_api/relu_grad.h"
 #include "threshold_grad.h"
 #include "../../threshold_grad_v2/op_api/threshold_grad_v2.h"
 #include "aclnn_kernels/contiguous.h"
@@ -25,6 +24,7 @@
 #include "opdev/make_op_executor.h"
 #include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -32,7 +32,6 @@ extern "C" {
 #endif
 
 namespace {
-float thresholdVal_ = 0.0;
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_INT8,
@@ -46,8 +45,6 @@ static const std::initializer_list<op::DataType> REGBASE_DTYPE_DTYPE_SUPPORT_LIS
     op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_INT8,
     op::DataType::DT_UINT8, op::DataType::DT_BF16,  op::DataType::DT_INT64};
 
-static bool IsFloatEqual(float a, float b) { return std::abs(a - b) <= std::numeric_limits<float>::epsilon(); }
-
 static bool CheckPtrValid(const aclTensor* gradOutput, const aclTensor* self)
 {
     OP_CHECK_NULL(gradOutput, return false);
@@ -58,13 +55,11 @@ static bool CheckPtrValid(const aclTensor* gradOutput, const aclTensor* self)
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-        if (Ops::NN::AclnnUtil::IsRegbase(curArch) && IsFloatEqual(thresholdVal_, 0.0)) {
-            // relugrad 支持int64
-            return REGBASE_DTYPE_DTYPE_SUPPORT_LIST;
-        } else {
-            return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
-        }
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        // ThresholdGradV2 支持int64
+        return REGBASE_DTYPE_DTYPE_SUPPORT_LIST;
+    } else if (curArch == Ops::Base::DAV_2201) {
+        return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_DTYPE_SUPPORT_LIST;
     }
@@ -114,7 +109,7 @@ aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     // 固定写法，参数检查
     CHECK_RET(threshold != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    thresholdVal_ = threshold->ToFloat();
+    const float thresholdVal = threshold->ToFloat();
     CHECK_RET(out != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(workspaceSize != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     auto ret = CheckParams(gradOutput, self, out);
@@ -144,17 +139,14 @@ aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 调用 ReluGrad or ThresholdGradV2D 算子kernel
+    // 调用 ThresholdGradV2 or ThresholdGradV2D 算子kernel
     const aclTensor* opOut;
-
-    if (IsFloatEqual(thresholdVal_, 0.0)) {
-        opOut = l0op::ReluGrad(gradOutputContiguous, selfContiguous, uniqueExecutor.get());
-    } else if (Ops::NN::AclnnUtil::IsRegbase()) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         auto thresholdTensor = uniqueExecutor->ConvertToTensor(threshold, selfContiguous->GetDataType());
         CHECK_RET(thresholdTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
         opOut = l0op::ThresholdGradV2(gradOutputContiguous, selfContiguous, thresholdTensor, uniqueExecutor.get());
     } else {
-        opOut = l0op::ThresholdGradV2D(gradOutputContiguous, selfContiguous, thresholdVal_, uniqueExecutor.get());
+        opOut = l0op::ThresholdGradV2D(gradOutputContiguous, selfContiguous, thresholdVal, uniqueExecutor.get());
     }
     CHECK_RET(opOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor

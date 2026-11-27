@@ -235,6 +235,7 @@ private:
     }
 
     __aicore__ inline void ComputeYVF(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr, __ubuf__ yCopyDtype* yAddr,
+                                      AscendC::Reg::RegTensor<float>& vregDupScale,
                                       AscendC::Reg::RegTensor<float>& vregDupOffset,
                                       AscendC::Reg::RegTensor<float>& vregDupRecip,
                                       AscendC::Reg::RegTensor<float>& vregDupNegScale, int32_t indexRow)
@@ -257,8 +258,8 @@ private:
             DataCopyInputVF(xAddr + indexRow * sizeHalfLen + j * VL, smoothAddr + j * VL, vregInput, preg2);
 
             if constexpr (isSymmetrical == true) {
-                // 默认 Div 非 0ULP，x*smooth 落在 (k+0.5)*scale 精确边界时商差 1ulp，
-                // round 后 y 差 1。统一用 Markstein 修正除法保证与 0ULP 除法逐位一致。
+                // 默认 Div 非 0ULP，x*smooth 落在 (k+0.5)*scale 精确边界时商差 1ulp，round 后 y 差 1。
+                // Markstein 修正除法：q0 = x*recip，rem = x - q0*scale（FMA，单次舍入），q = q0 + rem*recip。
                 AscendC::Reg::Mul(vregYFp32, vregInput, vregDupRecip, preg2);
                 AscendC::Reg::MulAddDst(vregInput, vregYFp32, vregDupNegScale, preg2);
                 AscendC::Reg::MulAddDst(vregYFp32, vregInput, vregDupRecip, preg2);
@@ -297,6 +298,7 @@ private:
 
     __aicore__ inline void ComputeScaleVF(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
                                           __ubuf__ float* scaleAddr, __ubuf__ float* offsetAddr,
+                                          AscendC::Reg::RegTensor<float>& vregDupScale,
                                           AscendC::Reg::RegTensor<float>& vregDupOffset,
                                           AscendC::Reg::RegTensor<float>& vregDupRecip,
                                           AscendC::Reg::RegTensor<float>& vregDupNegScale, int32_t indexRow)
@@ -316,7 +318,7 @@ private:
         AscendC::Reg::RegTensor<float> vregReduceMinXTail;
         AscendC::Reg::RegTensor<float> vregFinalMax;
         AscendC::Reg::RegTensor<float> vregFinalMin;
-        // 每行只做一次 0ULP 除法求 1/scale，逐元素由除法改为乘法或 Markstein 修正除法
+        // 每行只做一次 0ULP 除法求 1/scale，逐元素由除法改为 Markstein 修正除法
         AscendC::Reg::RegTensor<float> vregInvScale;
         AscendC::Reg::RegTensor<float> vregNegScale;
         AscendC::Reg::RegTensor<float> vregOne;
@@ -344,7 +346,7 @@ private:
             }
             AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregReduceMaxX, vregMaxX, preg1);
             AscendC::Reg::Muls(vregScale, vregReduceMaxX, maxValue, preg1);
-            // 每行一次 0ULP 除法求 1/scale，逐元素改乘法/Markstein，与非对称路径一致
+            // 每行一次 0ULP 除法求 1/scale，逐元素改 Markstein 修正除法，与非对称路径精度一致
             AscendC::Reg::Duplicate(vregOne, 1.0f, preg1);
             AscendC::Reg::Div<float, &mode>(vregInvScale, vregOne, vregScale, preg5);
             AscendC::Reg::Muls(vregNegScale, vregScale, NEGATIVE_ONE, preg5);
@@ -407,9 +409,10 @@ private:
             AscendC::Reg::RegTensor<float> vregDupNegScale;
 
             for (uint16_t indexRow = 0; indexRow < (uint16_t)multiRow; indexRow++) {
-                ComputeScaleVF(xAddr, smoothAddr, scaleAddr + indexRow, offsetAddr + indexRow, vregDupOffset,
-                               vregDupRecip, vregDupNegScale, indexRow);
-                ComputeYVF(xAddr, smoothAddr, yAddr, vregDupOffset, vregDupRecip, vregDupNegScale, indexRow);
+                ComputeScaleVF(xAddr, smoothAddr, scaleAddr + indexRow, offsetAddr + indexRow, vregDupScale,
+                               vregDupOffset, vregDupRecip, vregDupNegScale, indexRow);
+                ComputeYVF(xAddr, smoothAddr, yAddr, vregDupScale, vregDupOffset, vregDupRecip, vregDupNegScale,
+                           indexRow);
             }
         }
     }

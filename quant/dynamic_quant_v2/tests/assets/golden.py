@@ -260,8 +260,9 @@ def dynamic_quant_v2_golden(
             output_dtype_str,
         )
     if is_symmetrical and len(result) == 2:
-        # 对称量化不产生 offset，但算子固定有 3 个输出，补零保持数量一致
-        result = result + [np.zeros_like(result[1])]
+        # 对称量化不产生 offset，但算子固定有 3 个输出；补 None 保持槽位对齐，
+        # TTK 将 None golden 视为无语义输出（SUPPRESSED）跳过比对，仅比较 y/scale。
+        result = list(result) + [None]
     return result
 
 
@@ -295,8 +296,14 @@ def aclnn_dynamic_quant_v2_golden(
 
     output_dtype_str = str(kwargs.get("output_dtypes", ["int8"])[0])
 
+    # aclnnDynamicQuantV2 固定 pertoken；对称性由 offsetOut 是否为 None 决定
+    # （与 op_host/op_api/aclnn_dynamic_quant.cpp 中 isSymmetrical = (offsetOut == nullptr) 一致），
+    # 显式 attributes 优先，便于用例覆盖。
     quant_mode = kwargs.get("quant_mode", "pertoken")
-    is_symmetrical = kwargs.get("is_symmetrical", False)
+    if "is_symmetrical" in kwargs:
+        is_symmetrical = bool(kwargs["is_symmetrical"])
+    else:
+        is_symmetrical = offsetOut is None
 
     if quant_mode == "perchannel":
         result = _dynamic_quant_perchannel(

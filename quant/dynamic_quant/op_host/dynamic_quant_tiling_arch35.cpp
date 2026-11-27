@@ -302,11 +302,11 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckOpOutputShape(const gert::Tiling
 // 检查算子全部变量的shape
 ge::graphStatus DynamicQuantRegbaseTiling::CheckOpShape(const gert::TilingContext* context)
 {
-    OP_CHECK_IF((CheckOpInputShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "input shape check failed!"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckOpInputShape(context) != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context, "input shape check failed!"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((CheckOpOutputShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "output shape check failed!"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckOpOutputShape(context) != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context, "output shape check failed!"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -452,16 +452,16 @@ ge::graphStatus DynamicQuantRegbaseTiling::CheckAttrs(const gert::TilingContext*
 ge::graphStatus DynamicQuantRegbaseTiling::CheckOpParams(const gert::TilingContext* context)
 {
     OP_CHECK_IF((CheckInputDtype(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context, "x or smooth_scales dtype is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "x or smooth_scales dtype is invalid."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((CheckOutputDtype(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "op output dtype is invalid."),
+    OP_CHECK_IF((CheckOutputDtype(context) != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context, "op output dtype is invalid."), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF((CheckAttrs(context) != ge::GRAPH_SUCCESS), OP_LOGE_WITHOUT_REPORT(context, "op attrs is invalid."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((CheckAttrs(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "op attrs is invalid."),
-                return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF((CheckOpShape(context) != ge::GRAPH_SUCCESS), OP_LOGE(context, "input or output shape is invalid."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((CheckOpShape(context) != ge::GRAPH_SUCCESS),
+                OP_LOGE_WITHOUT_REPORT(context, "input or output shape is invalid."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -748,10 +748,13 @@ void DynamicQuantRegbaseTiling::IsCapableForRecompute(const gert::TilingContext*
         // 块数通常接近核数，容易整除不良导致关键核做两份、其余核空等。
         // split_m 的块数是 mBlockNum x nBlockNum 的乘积，块数多、分配更均匀。
         // 这里比较两者的核利用率，若 split_m 明显更优则放弃 recompute，让后续 IsCapableForSplitM 生效。
-        int64_t splitMBlockSize = (static_cast<int64_t>(maxUseUbSize) -
-                                   PER_CHANNEL_FLOAT_BUF_NUM * USE_BUFFER_NUM * sizeof(float) * nBlockSize) /
-                                  (nBlockSize * USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) +
-                                   USE_BUFFER_NUM * sizeof(int16_t));
+        // 估算同样必须全程 int64，避免大 nBlockSize/mLen 时的无符号回绕。
+        const int64_t maxUseUb = static_cast<int64_t>(maxUseUbSize);
+        const int64_t floatBufBytesPerN = static_cast<int64_t>(PER_CHANNEL_FLOAT_BUF_NUM) * USE_BUFFER_NUM * 4;
+        const int64_t xBytesPerElemsPerM = static_cast<int64_t>(USE_BUFFER_NUM) * 2;
+        const int64_t xOutBytesPerN = static_cast<int64_t>(USE_BUFFER_NUM) * 3;
+        int64_t splitMBlockSize = (maxUseUb - floatBufBytesPerN * nBlockSize) /
+                                  (nBlockSize * xOutBytesPerN + xBytesPerElemsPerM);
         if (splitMBlockSize > 0) {
             int64_t splitMBlockNum = Ops::Base::CeilDiv(mLen, splitMBlockSize);
             int64_t splitMTotalBlockNum = totalBatchLen * splitMBlockNum * nBlockNum;
@@ -956,9 +959,11 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
     isSymmetrical_ = (context->GetComputeNodeOutputNum() != OUTPUT_NUM_DYNAMIC_QUANT_V2);
 
     OP_CHECK_IF((GetCompileInfo(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context, "RunFusionKernelTiling GetCompileInfo failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "RunFusionKernelTiling GetCompileInfo failed."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF((CheckOpParams(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context, "RunFusionKernelTiling CheckOpParams failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "RunFusionKernelTiling CheckOpParams failed."),
+                return ge::GRAPH_FAILED);
 
     if (isEmptyTensor) {
         return DoEmptyTensorTiling(context);
