@@ -12,13 +12,14 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cmath>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
 #include "kernel_ut_data_helper.h"
 #include "kernel_ut_data_executor.h"
 
-#include "../../../op_kernel/fast_gelu_grad_apt.cpp"
+#include "../../../op_kernel/fast_gelu_grad.cpp"
 #include <cstdint>
 
 using namespace std;
@@ -51,7 +52,7 @@ TEST_F(fast_gelu_grad_test, test_case_fp32_1)
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/fast_gelu_grad/tests/ut/op_kernel/fast_gelu_grad_data",
                                     "fast_gelu_grad_data");
-    kernel_ut::RunGenData("./fast_gelu_grad_data", {"'(256)'", "float32"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./fast_gelu_grad_data", {"'(256)'", "float32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -77,6 +78,20 @@ TEST_F(fast_gelu_grad_test, test_case_fp32_1)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelFastGeluGrad, blockDim, dy, x, z, workspace, (uint8_t*)(tilingDatafromBin));
     WriteFile(path + "/fast_gelu_grad_data/output.bin", z, zByteSize);
+
+    const float* actual = reinterpret_cast<const float*>(z);
+    const float* inputX = reinterpret_cast<const float*>(x);
+    const float* inputDy = reinterpret_cast<const float*>(dy);
+    for (size_t i = 0; i < zByteSize / sizeof(float); ++i) {
+        const long double scaled = 1.702L * static_cast<long double>(inputX[i]);
+        const long double smallExp = std::exp(-std::fabs(scaled));
+        const long double sigmoid = inputX[i] >= 0.0f ? 1.0L / (1.0L + smallExp) : smallExp / (1.0L + smallExp);
+        const long double expected = static_cast<long double>(inputDy[i]) * sigmoid *
+                                     (1.0L + scaled * (1.0L - sigmoid));
+        EXPECT_TRUE(std::isfinite(actual[i])) << "index=" << i;
+        EXPECT_NEAR(static_cast<long double>(actual[i]), expected, 1e-6L + 1e-5L * std::fabs(expected))
+            << "index=" << i << " x=" << inputX[i] << " dy=" << inputDy[i];
+    }
 
     AscendC::GmFree(dy);
     AscendC::GmFree(x);

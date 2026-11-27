@@ -27,7 +27,6 @@ struct FastGeluGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
         uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
         uint16_t loopNum = CeilDivision(count, VL);
         uint32_t vlSize = VL;
-        T value1 = 1.702;
         T value2 = -1.702;
         T value3 = 1.0;
         T value4 = -1.0;
@@ -58,10 +57,12 @@ struct FastGeluGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
                 // temp2Reg = (1/(e^(-1.702x) + 1)) - 1
                 AscendC::Reg::Div<T, &mode>(divRes, constantOne, temp1Reg, mask);
                 AscendC::Reg::Adds(temp2Reg, divRes, value4, mask);
-                // divRes = (temp2Reg * -1.702x + 1) * 1/(e^(-1.702x) * dy
-                AscendC::Reg::Mul(temp2Reg, temp2Reg, value1MulsX, mask);
-                AscendC::Reg::Adds(temp2Reg, temp2Reg, value3, mask);
-                AscendC::Reg::Mul(divRes, temp2Reg, divRes, mask);
+                // Form the bounded sigmoid product before multiplying the original finite x.
+                // This avoids zero times infinity when -1.702 * x overflows.
+                AscendC::Reg::Mul(temp2Reg, temp2Reg, divRes, mask);
+                AscendC::Reg::Mul(temp2Reg, temp2Reg, x, mask);
+                AscendC::Reg::Muls(temp2Reg, temp2Reg, value2, mask);
+                AscendC::Reg::Add(divRes, divRes, temp2Reg, mask);
                 AscendC::Reg::LoadAlign(dy, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                 AscendC::Reg::Mul(divRes, dy, divRes, mask);
 
