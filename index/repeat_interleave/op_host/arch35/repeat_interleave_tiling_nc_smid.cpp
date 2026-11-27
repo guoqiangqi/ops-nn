@@ -132,7 +132,7 @@ void RepeatInterleaveTilingKernelNc::ComputeRowGroup()
     tailCoreRows_ = rowCount_ - rowsPerCore_ * (rowGroupNum_ - 1);
 }
 
-// UB 空间分配: repeats 给固定预算, 其余均分给 xIn/xOut 双缓冲(共 4 份),
+// UB 空间分配: repeats 给固定预算, 其余均分给 xIn 双缓冲(共 2 份, xOut 已随直通队列移除),
 // 返回单次填充上限 maxUbElems(UB 一次往进搬最多搬多少个元素, 32B 对齐)
 int64_t RepeatInterleaveTilingKernelNc::GetMaxInputElement()
 {
@@ -145,7 +145,7 @@ int64_t RepeatInterleaveTilingKernelNc::GetMaxInputElement()
         repeatCapacity_ = Ops::Base::CeilDiv(repeatCapacity_, UB_ALIGN) * UB_ALIGN;
     }
     int64_t repeatBytes = repeatCapacity_ * repeatElemBytes_;
-    return (ubSize_ - UB_RESERVED_BYTES - repeatBytes) / (4 * elemBytes_) / UB_ALIGN * UB_ALIGN;
+    return (ubSize_ - UB_RESERVED_BYTES - repeatBytes) / (2 * elemBytes_) / UB_ALIGN * UB_ALIGN;
 }
 
 // NDDMA 填充描述符规划: 对齐粒度 alignUnitSize_ / 层数 dmaLevel_ / 单次填充块长 copyBlockSize_
@@ -200,8 +200,8 @@ int64_t RepeatInterleaveTilingKernelNc::ComputeDesiredColTile()
 // 列 tile 落定: 每行切成 desiredColTileNum_ 块; tile 边界必须同时是 alignUnitSize(NDDMA 块边界)
 // 与 writeAlignElems(LoopMode 32B 写回对齐)的整数倍, 即二者最小公倍数;
 // 向上对齐后回算实际块数与二维核数, 最后一个块由 rowElemCount 截断。
-// 注: 行宽/块长非 32B 整除时不再否决切列——kernel WriteOut 对非整除场景走逐份单块
-// DataCopyPad 兜底写(无 LoopMode 步进约束), 切列的核间并行保留
+// 注: 行宽/块长非 32B 整除时不再否决切列——kernel 写回为 LoopMode 源零步进广播
+// (无步进对齐约束), 切列的核间并行保留
 void RepeatInterleaveTilingKernelNc::FinalizeColTile(int64_t targetTileSize)
 {
     // writeAlignElems 恒为 2 的幂(32B/元素宽度), 逐次翻倍至整除即得 lcm(alignUnitSize, writeAlignElems)
@@ -217,30 +217,6 @@ void RepeatInterleaveTilingKernelNc::FinalizeColTile(int64_t targetTileSize)
     usedCoreNum_ = rowGroupNum_ * colTileNum_;
 }
 
-void RepeatInterleaveTilingKernelNc::ComputeFillPlan()
-{
-    // 1) 粗切: 按可用核数决定期望列块数, 反推目标列块大小
-    int64_t targetTileSize = ComputeDesiredColTile();
-    // 2) NDDMA 描述符: UB 预算(内部 GetMaxInputElement) + 对齐粒度/层数/块长
-    ComputeNddmaPlan(targetTileSize);
-    // 写回对齐粒度: 32B 折算成元素数(供 FinalizeColTile 取 lcm, 最大化 LoopMode 快路径命中率)
-    writeAlignElems_ = std::max<int64_t>(1, MTE_ALIGN_BYTES / elemBytes_);
-    // 3) 列 tile 落定: 块长按 tileAlign 向上对齐 + 块数 + 二维核数
-    // (行宽/块长非 32B 整除不再否决切列, kernel WriteOut 对非整除场景走逐份单块 Pad 兜底写)
-    FinalizeColTile(targetTileSize);
-}
-
-void RepeatInterleaveTilingKernelNc::ComputeBufferSizes()
-{
-    // xIn 按实际填充长度定容(32B 对齐, 不超单次填充上限)
-    xInCapacity_ = std::min(Ops::Base::CeilDiv(copyBlockSize_, UB_ALIGN) * UB_ALIGN, maxUbElems_);
-
-    // xOut 拿剩余空间折成双缓冲元素数(xIn/xOut 双缓冲, GetMaxInputElement 已按 4 份预算保证 xOut >= xIn)
-    xOutCapacity_ = ((ubSize_ - UB_RESERVED_BYTES) - 2 * xInCapacity_ * elemBytes_ -
-                     repeatCapacity_ * repeatElemBytes_) /
-                    (2 * elemBytes_);
-}
-
 ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
 {
     // 元素宽度(供各计算函数使用)
@@ -253,8 +229,17 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
     if (repeatScalarValue_ == -1 && !isCumSumInUb_) {
         CumSumTiling(); // tensor repeats GM 档: 前缀和相位字段(cumSum*) + cast 预算
     }
-    ComputeFillPlan();
-    ComputeBufferSizes();
+    // 填充计划: 1) 粗切: 按可用核数决定期望列块数, 反推目标列块大小
+    int64_t targetTileSize = ComputeDesiredColTile();
+    // 2) NDDMA 描述符: UB 预算(内部 GetMaxInputElement) + 对齐粒度/层数/块长
+    ComputeNddmaPlan(targetTileSize);
+    // 写回对齐粒度: 32B 折算成元素数(供 FinalizeColTile 取 lcm, 最大化 LoopMode 快路径命中率)
+    writeAlignElems_ = std::max<int64_t>(1, MTE_ALIGN_BYTES / elemBytes_);
+    // 3) 列 tile 落定: 块长按 tileAlign 向上对齐 + 块数 + 二维核数
+    // (行宽/块长非 32B 整除不再否决切列: kernel 写回为 LoopMode 源零步进广播, 无步进对齐约束)
+    FinalizeColTile(targetTileSize);
+    // xIn 按实际填充长度定容(32B 对齐, 不超单次填充上限); 双缓冲共 2 份, 预算已覆盖
+    xInCapacity_ = std::min(Ops::Base::CeilDiv(copyBlockSize_, UB_ALIGN) * UB_ALIGN, maxUbElems_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -265,11 +250,8 @@ uint64_t RepeatInterleaveTilingKernelNc::GetTilingKey() const
 
 void RepeatInterleaveTilingKernelNc::SaveTilingData()
 {
-    tilingData_.set_rowCount(rowCount_);
-    tilingData_.set_rowElemCount(rowElemCount_);
     tilingData_.set_axisLen(axisLen_);
     tilingData_.set_axisStride(axisStride_);
-    tilingData_.set_outerCount(outerCount_);
     tilingData_.set_outerDimNum(outerDimNum_);
     tilingData_.set_outerDimSize(outerDimSize_);
     tilingData_.set_outerDimStride(outerDimStride_);
@@ -280,13 +262,9 @@ void RepeatInterleaveTilingKernelNc::SaveTilingData()
     tilingData_.set_dmaLevel(dmaLevel_);
     tilingData_.set_alignUnitSize(alignUnitSize_);
     tilingData_.set_copyBlockSize(copyBlockSize_);
-    tilingData_.set_xInCapacity(xInCapacity_);
-    tilingData_.set_xOutCapacity(xOutCapacity_);
     tilingData_.set_repeatCapacity(repeatCapacity_);
     tilingData_.set_usedCoreNum(usedCoreNum_);
     tilingData_.set_rowsPerCore(rowsPerCore_);
-    tilingData_.set_tailCoreRows(tailCoreRows_);
-    tilingData_.set_colTileNum(colTileNum_);
     tilingData_.set_colTileElemCount(colTileElemCount_);
     tilingData_.set_repeatScalarValue(repeatScalarValue_);
     tilingData_.set_isCumSumInUb(isCumSumInUb_ ? 1 : 0);
@@ -341,10 +319,9 @@ void RepeatInterleaveTilingKernelNc::DumpTilingInfo()
          << ", rowElemCount=" << rowElemCount_ << ", tailDimNum=" << tailDimNum_ << ", dmaLevel=" << dmaLevel_
          << ", alignUnitSize=" << alignUnitSize_ << ", copyBlockSize=" << copyBlockSize_
          << ", writeAlignElems=" << writeAlignElems_ << ", maxUbElems=" << maxUbElems_
-         << ", xInCapacity=" << xInCapacity_ << ", xOutCapacity=" << xOutCapacity_
-         << ", repeatCapacity=" << repeatCapacity_ << ", rowGroupNum=" << rowGroupNum_
-         << ", desiredColTileNum=" << desiredColTileNum_ << ", usedCoreNum=" << usedCoreNum_
-         << ", rowsPerCore=" << rowsPerCore_ << ", colTileNum=" << colTileNum_
+         << ", xInCapacity=" << xInCapacity_ << ", repeatCapacity=" << repeatCapacity_
+         << ", rowGroupNum=" << rowGroupNum_ << ", desiredColTileNum=" << desiredColTileNum_
+         << ", usedCoreNum=" << usedCoreNum_ << ", rowsPerCore=" << rowsPerCore_ << ", colTileNum=" << colTileNum_
          << ", colTileElemCount=" << colTileElemCount_ << ", repeatScalarValue=" << repeatScalarValue_
          << ", totalOutAxis=" << totalOutAxis_;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());

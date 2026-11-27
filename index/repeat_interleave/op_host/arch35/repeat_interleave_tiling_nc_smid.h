@@ -35,11 +35,10 @@ constexpr int64_t NC_TILING_KEY = 103;            // tensor repeats GM 档(apt �
 constexpr int64_t NC_TILING_KEY_CUMSUMINUB = 104; // tensor repeats UB 档(小 repeats 主核内扫描)
 
 BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataNc)
-TILING_DATA_FIELD_DEF(int64_t, rowCount);                             // 总行数 = outerCount * axisLen
-TILING_DATA_FIELD_DEF(int64_t, rowElemCount);                         // 每行(inner)元素数
+// 视图/输入描述与 host 决策字段; rowCount/rowElemCount/outerCount/colTileNum/xInCapacity 等
+// 均可由这些字段恒等式推出, 已下沉 kernel 派生, 不再下发
 TILING_DATA_FIELD_DEF(int64_t, axisLen);                              // repeat 轴长度 K
 TILING_DATA_FIELD_DEF(int64_t, axisStride);                           // repeat 轴步长
-TILING_DATA_FIELD_DEF(int64_t, outerCount);                           // outer 元素个数
 TILING_DATA_FIELD_DEF(int64_t, outerDimNum);                          // outer 中 size>1 的维数(0~3)
 TILING_DATA_FIELD_DEF_ARR(int64_t, NC_OUTER_DIM_NUM, outerDimSize);   // outer 维长度(外 -> 内)
 TILING_DATA_FIELD_DEF_ARR(int64_t, NC_OUTER_DIM_NUM, outerDimStride); // outer 维步长(外 -> 内)
@@ -50,13 +49,9 @@ TILING_DATA_FIELD_DEF_ARR(int64_t, NC_TAIL_DIM_NUM, tailDimStride);   // inner �
 TILING_DATA_FIELD_DEF(int64_t, dmaLevel);                             // 单次填充使用的 NDDMA 层数(1~3)
 TILING_DATA_FIELD_DEF(int64_t, alignUnitSize);     // 对齐粒度(最内若干 inner 维长度的乘积)
 TILING_DATA_FIELD_DEF(int64_t, copyBlockSize);     // 单次填充元素数
-TILING_DATA_FIELD_DEF(int64_t, xInCapacity);       // xIn 单缓冲元素数
-TILING_DATA_FIELD_DEF(int64_t, xOutCapacity);      // xOut 单缓冲元素数
-TILING_DATA_FIELD_DEF(int64_t, repeatCapacity);    // repeats 缓冲元素数
+TILING_DATA_FIELD_DEF(int64_t, repeatCapacity);    // repeats 缓冲元素数(host UB 预算契约, kernel 镜像分配)
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);       // 使用核数
 TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);       // 每核负责的行数
-TILING_DATA_FIELD_DEF(int64_t, tailCoreRows);      // 尾核行数
-TILING_DATA_FIELD_DEF(int64_t, colTileNum);        // 每行切分的列块数
 TILING_DATA_FIELD_DEF(int64_t, colTileElemCount);  // 每个列块的元素数
 TILING_DATA_FIELD_DEF(int64_t, repeatScalarValue); // -1: repeats 为 tensor; 否则为该标量值
 TILING_DATA_FIELD_DEF(int64_t, isCumSumInUb);      // 1: 前缀和由主核 UB 冗余扫描(免 apt 相位与 SyncAll)
@@ -95,8 +90,6 @@ private:
     void ComputeNddmaPlan(int64_t targetTileSize);
     int64_t ComputeDesiredColTile();
     void FinalizeColTile(int64_t targetTileSize);
-    void ComputeFillPlan();
-    void ComputeBufferSizes();
     void SaveTilingData();
 
     int64_t outerCount_{1};
@@ -117,7 +110,6 @@ private:
     int64_t elemBytes_{1};
     int64_t repeatElemBytes_{1};
     int64_t xInCapacity_{1};
-    int64_t xOutCapacity_{1};
     int64_t repeatCapacity_{1};
     int64_t rowGroupNum_{1};
     int64_t desiredColTileNum_{1};
