@@ -464,6 +464,11 @@ bool MatMulV3BasicStreamKTiling::IsCapable()
         OP_LOGD(args_.opName, "NonContiguous self does not support StreamK");
         return false;
     }
+    // int32仅FMA模板承接(cube内核分支已被编译期裁空, 接住会静默空跑), cube模板一律拒绝
+    if (args_.aType == ge::DT_INT32) {
+        OP_LOGD(args_.opName, "INT32 is only supported by the FMA template, StreamK rejects.");
+        return false;
+    }
     uint64_t aivToAicRatio = MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_);
     if (compileInfo_.aivNum != compileInfo_.aicNum * aivToAicRatio) {
         OP_LOGD(args_.opName, "streamk only support aivNum == aicNum * %lu", aivToAicRatio);

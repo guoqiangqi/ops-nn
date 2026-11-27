@@ -42,10 +42,10 @@ Ascend IR定义所在头文件路径：[mat_mul_v3_proto.h](../op_graph/mat_mul_
 
 ```cpp
 REG_OP(MatMulV3)
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT32}))
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT32}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT32}))
     .OPTIONAL_INPUT(offset_w, TensorType({DT_INT8, DT_INT4}))
     .ATTR(transpose_x1, Bool, false)
     .ATTR(transpose_x2, Bool, false)
@@ -58,11 +58,11 @@ REG_OP(MatMulV3)
 
 | 参数名 | 输入/属性/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度（shape） |
 | ------ | -------------- | ---- | -------- | -------- | -------- | ------------- |
-| x1 | 必选输入 | 矩阵乘运算的左矩阵，公式中的$op(x1)$。 | transpose_x1=false时，shape为(M, K)；transpose_x1=true时，shape为(K, M)，计算时逻辑转置为(M, K)参与计算。 | FLOAT16、BFLOAT16、FLOAT32 | ND、FRACTAL_NZ | 2 |
-| x2 | 必选输入 | 矩阵乘运算的右矩阵，公式中的$op(x2)$。 | transpose_x2=false时，shape为(K, N)；transpose_x2=true时，shape为(N, K)，计算时逻辑转置为(K, N)参与计算。FRACTAL_NZ格式下为4维：不转置时排布为(n1, k1, k0, n0)，转置时排布为(k1, n1, n0, k0)，其中k0=16、n0=16。 | FLOAT16、BFLOAT16、FLOAT32 | ND、FRACTAL_NZ | 2（ND）或4（NZ） |
-| bias | 可选输入 | 矩阵乘运算结果上累加的偏置向量，公式中的$bias$。 | 长度需与x2的N维一致。 | FLOAT16、BFLOAT16、FLOAT32 | ND | 1~2 |
+| x1 | 必选输入 | 矩阵乘运算的左矩阵，公式中的$op(x1)$。 | transpose_x1=false时，shape为(M, K)；transpose_x1=true时，shape为(K, M)，计算时逻辑转置为(M, K)参与计算。 | FLOAT16、BFLOAT16、FLOAT32、INT32 | ND、FRACTAL_NZ | 2 |
+| x2 | 必选输入 | 矩阵乘运算的右矩阵，公式中的$op(x2)$。 | transpose_x2=false时，shape为(K, N)；transpose_x2=true时，shape为(N, K)，计算时逻辑转置为(K, N)参与计算。FRACTAL_NZ格式下为4维：不转置时排布为(n1, k1, k0, n0)，转置时排布为(k1, n1, n0, k0)，其中k0=16、n0=16。 | FLOAT16、BFLOAT16、FLOAT32、INT32 | ND、FRACTAL_NZ | 2（ND）或4（NZ） |
+| bias | 可选输入 | 矩阵乘运算结果上累加的偏置向量，公式中的$bias$。 | 长度需与x2的N维一致。 | FLOAT16、BFLOAT16、FLOAT32、INT32 | ND | 1~2 |
 | offset_w | 可选输入 | 权重量化偏移矩阵。 | 预留参数，当前暂不支持。 | INT8、INT4 | ND | 2 |
-| y | 必选输出 | 矩阵乘运算的计算结果，公式中的$y$。 | - | FLOAT16、BFLOAT16、FLOAT32 | ND、FRACTAL_NZ | 2 |
+| y | 必选输出 | 矩阵乘运算的计算结果，公式中的$y$。 | - | FLOAT16、BFLOAT16、FLOAT32、INT32 | ND、FRACTAL_NZ | 2 |
 | transpose_x1 | 必选属性 | 指示左矩阵x1参与矩阵乘前是否转置。 | 默认值false；取值true时x1逻辑转置后参与计算。 | Bool | - | - |
 | transpose_x2 | 必选属性 | 指示右矩阵x2参与矩阵乘前是否转置。 | 默认值false；取值true时x2逻辑转置后参与计算。 | Bool | - | - |
 | offset_x | 必选属性 | 左矩阵x1的量化偏移。 | 预留参数，当前暂不支持。默认值0。 | Int | - | - |
@@ -70,6 +70,7 @@ REG_OP(MatMulV3)
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：仅x2支持FRACTAL_NZ格式。
+- <term>Ascend 950PR&950DT系列产品</term>：支持INT32数据类型（x1、x2、bias、y均为INT32），由vector FMA以整数直接乘实现：乘积取低32位、加法回绕累加，即模2^32整数算术，与CPU侧INT32矩阵乘逐位一致。INT32仅支持ND格式。
 <!-- end id7 -->
 <!-- npu="A3,910b" id8 -->
 - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：不支持FRACTAL_NZ格式，bias不支持BFLOAT16数据类型。

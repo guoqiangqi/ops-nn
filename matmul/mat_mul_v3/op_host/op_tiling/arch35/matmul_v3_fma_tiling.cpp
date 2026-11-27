@@ -31,14 +31,22 @@ MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3FmaTiling, DAV_9202, TO_FMA_MUL);
 
 bool MatMulV3FmaTiling::IsCapable()
 {
-    // 未使能高精度模式
-    if (!args_.isForceGrpAccForFp32) {
-        return false;
-    }
     if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
         return false;
     }
     if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND) {
+        return false;
+    }
+    // int32: vector FMA直接整数乘(低32位回绕语义), 整数算术本身即精确, 无需高精度开关;
+    // 仅2D连续ND输入(计算体按2D GM布局寻址, batch/3D slice场景不支持, 由ValidateDtype前置拦截)
+    if (args_.aType == ge::DT_INT32 && args_.bType == ge::DT_INT32 && args_.cType == ge::DT_INT32 &&
+        (!args_.hasBias || args_.biasType == ge::DT_INT32) &&
+        context_->GetInputShape(0)->GetOriginShape().GetDimNum() == 2UL &&
+        context_->GetInputShape(1)->GetOriginShape().GetDimNum() == 2UL) {
+        return true;
+    }
+    // fp32: 高精度模式(op_impl_mode_enum=0x4)才走FMA
+    if (!args_.isForceGrpAccForFp32) {
         return false;
     }
     // 仅支持fp32 bias

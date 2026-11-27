@@ -23,6 +23,7 @@
 #include "matmul_v3_compile_info_advanced.h"
 #include "matmul_v3_tiling_strategy.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "matmul_v3_tiling_helper.h"
 
 namespace {
 using namespace optiling;
@@ -363,6 +364,38 @@ ge::graphStatus MatMulV3Tiling::ValidateDtype()
     }
     // 其他架构：使用GetDtypeSupportList()
     auto supportList = GetDtypeSupportList();
+    // int32: FMA vector直接乘(vmul低32位+vadd回绕语义), 仅非batch的MatMulV3支持(batch int32由融合
+    // pass cast到fp32分解, 不会以int32进到本校验); 4元素组合对无bias场景按前3元素std::equal截断匹配
+    const bool isInt32Comb = strcmp(context_->GetNodeType(), "MatMulV3") == 0 && args_.aType == ge::DT_INT32 &&
+                             args_.bType == ge::DT_INT32 && args_.cType == ge::DT_INT32 &&
+                             (!args_.hasBias || args_.biasType == ge::DT_INT32);
+    if (isInt32Comb) {
+        // int32的合法性与FMA模板可达性必须等价: 校验FMA IsCapable的全部条件(连续2D ND),
+        // 不满足直接报错, 避免落到优先级链后段的cube模板(其内核分支已被编译期裁空, 会静默空跑)
+        if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                args_.opName, "a, b, c", "INT32",
+                "INT32 MatMulV3 only supports contiguous ND tensors, non-contiguous input is not supported");
+            return ge::GRAPH_FAILED;
+        }
+        if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND) {
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                args_.opName, "a, b, c", "INT32",
+                "INT32 MatMulV3 only supports the ND format, FRACTAL_NZ is not supported");
+            return ge::GRAPH_FAILED;
+        }
+        const auto x1Dims = context_->GetInputShape(0)->GetOriginShape().GetDimNum();
+        const auto x2Dims = context_->GetInputShape(1)->GetOriginShape().GetDimNum();
+        if (x1Dims != 2UL || x2Dims != 2UL) {
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                args_.opName, "a, b, c", Ops::NN::FormatString("%zu, %zu", x1Dims, x2Dims).c_str(),
+                "INT32 MatMulV3 only supports 2D inputs (no batch or 3D slice scenario)");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    if (strcmp(context_->GetNodeType(), "MatMulV3") == 0) {
+        supportList.push_back({ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32});
+    }
     for (auto& supported : supportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;
