@@ -745,7 +745,7 @@ public:
                                     if constexpr (IsSameType<DY_DTYPE, float>::value) {
                                         Mul(regX, regX, regDgammaOverR, pregMask);
                                     } else {
-                                        // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除
+                                        // fp16 输入的 golden 为 fp32 级（dtype 仅 fp16/fp32，由 proto 注册管控）：第三项 (xhat*dgamma)/R 先乘后除
                                         Mul(regX, regX, regDgammaTmp, pregMask);
                                         MicroAPI::Div(regX, regX, regCount, pregMask);
                                     }

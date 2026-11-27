@@ -691,7 +691,7 @@ private:
                     if constexpr (IsSameType<DY_TYPE, float>::value) {
                         MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR, pMask);
                     } else {
-                        // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除，逐项同序
+                        // fp16 输入的 golden 为 fp32 级（dtype 仅 fp16/fp32，由 proto 注册管控）：第三项 (xhat*dgamma)/R 先乘后除，逐项同序
                         MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                         MicroAPI::Div<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, countReg, pMask);
                     }
@@ -762,7 +762,7 @@ private:
                 if constexpr (IsSameType<DY_TYPE, float>::value) {
                     MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR, pMask);
                 } else {
-                    // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除，逐项同序
+                    // fp16 输入的 golden 为 fp32 级（dtype 仅 fp16/fp32，由 proto 注册管控）：第三项 (xhat*dgamma)/R 先乘后除，逐项同序
                     MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                     MicroAPI::Div<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, countReg, pMask);
                 }
