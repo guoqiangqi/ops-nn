@@ -64,7 +64,7 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
         if not np.all(diff_res):
             data_same = False
-            diff_idx = np.where(diff_res == False)[0]
+            diff_idx = np.where(~diff_res)[0]
             print(f"Comparison failed for {os.path.basename(out)}")
             for idx in diff_idx[:5]:
                 print(f"index: {idx}, output: {tmp_out[idx]}, golden: {tmp_gold[idx]}")
