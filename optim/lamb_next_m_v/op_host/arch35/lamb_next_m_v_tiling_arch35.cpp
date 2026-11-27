@@ -248,7 +248,7 @@ ge::graphStatus LambNextMVTiling::DoOpTiling()
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "broadcast shape bounds check failed"),
                     return ge::GRAPH_FAILED);
         // 先取返回值再判: 模板实参里的逗号会被预处理器当成 OP_CHECK_IF 的参数分隔符。
-        ge::graphStatus planRet = BuildLambBrcPlan<13, 4>(context_, coreNum_, ubSize_, dtSize, td_);
+        ge::graphStatus planRet = BuildLambBrcPlan<13, 4, true>(context_, coreNum_, ubSize_, dtSize, td_);
         OP_CHECK_IF(planRet != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "build broadcast plan failed"),
                     return ge::GRAPH_FAILED);

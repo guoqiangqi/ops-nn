@@ -273,7 +273,7 @@ void LambBrcStrides(const std::vector<std::vector<int64_t>>& ci, uint32_t rc, ui
     }
 }
 
-template <uint32_t NIN, uint32_t NOUT>
+template <uint32_t NIN, uint32_t NOUT, bool EnableRowTiling = false>
 ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum, uint64_t ubSize, uint32_t dtSize,
                                  LambBrcTilingData<NIN, NOUT>& td)
 {
@@ -308,10 +308,30 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
         LambBrcPlanFlat<NIN, NOUT>(coreNum, dtSize, total, tileLen, td);
         return ge::GRAPH_SUCCESS;
     }
+    if constexpr (EnableRowTiling) {
+        if (co.back() > tileLen) {
+            // Align core boundaries in output GM. A core may start or end inside a broadcast row.
+            LambBrcPlanFlat<NIN, NOUT>(coreNum, dtSize, total, tileLen, td);
+            td.tilingKey = LAMB_BRC_KEY_LONG_ROW;
+            td.splitAxis = rc - 1;
+            LambBrcStrides<NIN, NOUT>(ci, rc, td.splitAxis, td);
+            return ge::GRAPH_SUCCESS;
+        }
+    }
 
     uint32_t splitAxis = rc;
     uint64_t blockLen = 1;
     LambBrcChooseSplit<NIN, NOUT>(co, ci, rc, tileLen, td, splitAxis, blockLen);
+    if constexpr (EnableRowTiling) {
+        // Unaligned UB row starts prohibit batched DataCopyPad. NDDMA packs several rows
+        // directly into each input slot, whose starting address is always aligned.
+        if (total >= tileLen && (blockLen * dtSize) % LAMB_BRC_GM_BLOCK_BYTES != 0) {
+            LambBrcPlanFlat<NIN, NOUT>(coreNum, dtSize, total, tileLen, td);
+            td.tilingKey = LAMB_BRC_KEY_SHORT_ROW;
+            LambBrcStrides<NIN, NOUT>(ci, rc, rc, td);
+            return ge::GRAPH_SUCCESS;
+        }
+    }
     LambBrcCoreSplit<NIN, NOUT>(coreNum, dtSize, total, tileLen, splitAxis, blockLen, td);
     LambBrcStrides<NIN, NOUT>(ci, rc, splitAxis, td);
     return ge::GRAPH_SUCCESS;
