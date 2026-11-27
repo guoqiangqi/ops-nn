@@ -8,28 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef FE_FUSION_PASS_REGISTRY_UT_STUB_H_
-#define FE_FUSION_PASS_REGISTRY_UT_STUB_H_
-
+#ifndef FOREACH_ERFC_SCALAR_TILING_H
+#define FOREACH_ERFC_SCALAR_TILING_H
 #include <cstdint>
-#include <string>
-#include <vector>
-
-#include "fe_fusion_pass_registry_stub.h"
-
-// 桩登记 UT 的注册记录接口：fe_fusion_pass_registry_stub.cpp（UT stub 实现）记录每次
-// FusionPassRegistrar 构造，测试经 GetRecords() 断言登记表基线与门控行为
-namespace ut_stub_fe {
-
-struct RegRecord {
-    fe::GraphFusionPassType type;
-    std::string name;
-    fe::GraphPass* (*create_fn)();
-    fe::PassAttr attr;
-};
-
-std::vector<RegRecord>& GetRecords();
-
-} // namespace ut_stub_fe
-
-#endif // FE_FUSION_PASS_REGISTRY_UT_STUB_H_
+// Ordinary inputsTensorUbSize is a positive UB element count below this bit.
+// A flagged value stores only the scalar tensor count in the remaining bits.
+constexpr uint32_t FOREACH_ERFC_SCALAR_FLAG = uint32_t(1) << 31;
+#endif
