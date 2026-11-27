@@ -290,19 +290,19 @@ TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_test_rank_zero)
     gert::Range<gert::Shape> out_shape_range(&null1, &null2);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs"), nullptr);
-    auto shape_range_func = gert::OpImplRegistry::GetInstance()->GetOpImpl("BroadcastGradientArgs")->infer_shape_range;
+    auto shape_range_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs")->infer_shape_range;
     ASSERT_NE(shape_range_func, nullptr);
 
     auto context_holder = gert::InferShapeRangeContextFaker()
-    .IrInputNum(2)
-    .NodeIoNum(2, 2)
-    .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-    .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-    .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-    .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-    .InputShapeRanges({&x1_range, &x2_range})
-    .OutputShapeRanges({&out_shape_range, &out_shape_range})
-    .Build();
+                              .IrInputNum(2)
+                              .NodeIoNum(2, 2)
+                              .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .InputShapeRanges({&x1_range, &x2_range})
+                              .OutputShapeRanges({&out_shape_range, &out_shape_range})
+                              .Build();
 
     auto context = context_holder.GetContext<gert::InferShapeRangeContext>();
     EXPECT_EQ(shape_range_func(context), ge::GRAPH_SUCCESS);
@@ -311,8 +311,7 @@ TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_test_rank_zero)
     EXPECT_EQ(context->GetOutputShapeRange(1)->GetMin()->GetDim(0), 0);
     EXPECT_EQ(context->GetOutputShapeRange(0)->GetMax()->GetDim(0), 5);
     EXPECT_EQ(context->GetOutputShapeRange(1)->GetMax()->GetDim(0), 5);
-    }
-                
+}
 
 TEST_F(BroadcastGradientArgsOpUT, rt2_dtype_test)
 {
