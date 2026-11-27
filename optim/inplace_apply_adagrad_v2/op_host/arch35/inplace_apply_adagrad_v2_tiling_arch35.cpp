@@ -92,9 +92,13 @@ static ge::graphStatus QueryV2DPlatInfo(gert::TilingContext* ctx, uint64_t* ubCa
     OP_CHECK_NULL_WITH_CONTEXT(ctx, platInfo);
     auto platform = platform_ascendc::PlatformAscendC(platInfo);
     *aivCoreCnt = platform.GetCoreNumAiv();
-    OP_CHECK_IF(*aivCoreCnt == 0, OP_LOGE(ctx, "aiv core count is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*aivCoreCnt == 0,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "input", "aiv core count is 0"),
+                return ge::GRAPH_FAILED);
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubCapacity);
-    OP_CHECK_IF(*ubCapacity == 0, OP_LOGE(ctx, "ub capacity is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*ubCapacity == 0,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "input", "ub capacity is 0"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -106,14 +110,15 @@ static ge::graphStatus ValidateInputShapes(gert::TilingContext* context, const g
     auto inputGrad = context->GetInputShape(GRAD_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
 
-    OP_CHECK_IF(
-        inputAccum->GetStorageShape() != varShape || inputGrad->GetStorageShape() != varShape,
-        OP_LOGE(context,
-                "InplaceApplyAdagradV2: accum and grad shapes must exactly match var shape; actual accum "
-                "shape=%s, actual grad shape=%s, legal var shape=%s",
-                Ops::Base::ToString(inputAccum->GetStorageShape()).c_str(),
-                Ops::Base::ToString(inputGrad->GetStorageShape()).c_str(), Ops::Base::ToString(varShape).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputAccum->GetStorageShape() != varShape || inputGrad->GetStorageShape() != varShape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "input",
+                    (std::string(Ops::Base::ToString(inputAccum->GetStorageShape()).c_str()) + ", " +
+                     std::string(Ops::Base::ToString(inputGrad->GetStorageShape()).c_str()) + ", " +
+                     std::string(Ops::Base::ToString(varShape).c_str()))
+                        .c_str(),
+                    "accum and grad shapes must exactly match var shape; actual accum , actual grad , legal var"),
+                return ge::GRAPH_FAILED);
 
     *dim0 = NormalizeScalarShape(varShape).GetShapeSize();
     return ge::GRAPH_SUCCESS;
@@ -127,17 +132,21 @@ static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context, ge::
         auto inputDesc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
         OP_CHECK_IF(inputDesc->GetDataType() != ge::DT_FLOAT,
-                    OP_LOGE(context,
-                            "InplaceApplyAdagradV2: input[%u] unsupported dtype %d; input name=%s, legal "
-                            "dtype=FLOAT",
-                            i, static_cast<int>(inputDesc->GetDataType()), INPUT_NAMES[i]),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        context->GetNodeName(), "input",
+                        (std::to_string(i) + ", " + std::to_string(static_cast<int>(inputDesc->GetDataType())) + ", " +
+                         std::string(INPUT_NAMES[i]))
+                            .c_str(),
+                        "input unsupported dtype ; input , legal dtype FLOAT"),
                     return ge::GRAPH_FAILED);
         const auto format = inputDesc->GetFormat().GetStorageFormat();
         OP_CHECK_IF(format != ge::FORMAT_ND,
-                    OP_LOGE(context,
-                            "InplaceApplyAdagradV2: input[%u] format %d is unsupported; input name=%s, legal "
-                            "format=ND",
-                            i, static_cast<int>(format), INPUT_NAMES[i]),
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                        context->GetNodeName(), "input",
+                        (std::to_string(i) + ", " + std::to_string(static_cast<int>(format)) + ", " +
+                         std::string(INPUT_NAMES[i]))
+                            .c_str(),
+                        "input format is unsupported; input , legal format ND"),
                     return ge::GRAPH_FAILED);
     }
     *dataType = ge::DT_FLOAT;
@@ -147,10 +156,12 @@ static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context, ge::
         OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
         const auto format = outputDesc->GetFormat().GetStorageFormat();
         OP_CHECK_IF(format != ge::FORMAT_ND,
-                    OP_LOGE(context,
-                            "InplaceApplyAdagradV2: output[%u] format %d is unsupported; output name=%s, legal "
-                            "format=ND",
-                            i, static_cast<int>(format), OUTPUT_NAMES[i]),
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                        context->GetNodeName(), "input",
+                        (std::to_string(i) + ", " + std::to_string(static_cast<int>(format)) + ", " +
+                         std::string(OUTPUT_NAMES[i]))
+                            .c_str(),
+                        "output format is unsupported; output , legal format ND"),
                     return ge::GRAPH_FAILED);
     }
 
@@ -158,12 +169,13 @@ static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context, ge::
     auto scalarInput = context->GetInputShape(LR_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
     const auto& scalarShape = scalarInput->GetStorageShape();
-    OP_CHECK_IF(scalarShape.GetDimNum() != 1 || scalarShape.GetDim(0) != 1,
-                OP_LOGE(context,
-                        "InplaceApplyAdagradV2: input[%u] (lr) must have scalar shape [1]; actual shape=%s, legal "
-                        "shape=[1]",
-                        LR_INPUT_INDEX, Ops::Base::ToString(scalarShape).c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        scalarShape.GetDimNum() != 1 || scalarShape.GetDim(0) != 1,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "input",
+            (std::to_string(LR_INPUT_INDEX) + ", " + std::string(Ops::Base::ToString(scalarShape).c_str())).c_str(),
+            "[1"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -207,7 +219,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     const auto& varShape = inputVar->GetStorageShape();
     OP_CHECK_IF(
         varShape.GetDimNum() > MAX_SUPPORTED_RANK,
-        OP_LOGE(context, "InplaceApplyAdagradV2: var rank %zu exceeds supported range [0, 8]", varShape.GetDimNum()),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "input", std::to_string(varShape.GetDimNum()),
+                                                 "var rank exceeds supported range [0, 8"),
         return ge::GRAPH_FAILED);
 
     // shape 一致性校验
