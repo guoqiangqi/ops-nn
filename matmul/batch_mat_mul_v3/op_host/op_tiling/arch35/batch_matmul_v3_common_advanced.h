@@ -32,6 +32,19 @@ constexpr uint64_t BATCH_DIM_MAX = 6;
 constexpr uint64_t NUM_EIGHT = 8UL;
 constexpr uint64_t MAX_BIAS_DIM = 3UL;
 
+// Same average/max-work metric used by IterBatch. Resident scheduling assigns
+// whole independent batches; unlike IterBatch it has no iterBatchL1 grouping.
+inline double GetResidentBatchBalance(uint64_t batch, uint64_t cores)
+{
+    if (batch == 0 || cores == 0) {
+        return 0.0;
+    }
+    // 整 batch 分配下最忙核的任务数，用作均衡度分母。
+    const uint64_t maxBatchesPerCore = batch / cores + (batch % cores != 0 ? 1UL : 0UL);
+    return (static_cast<double>(batch) / static_cast<double>(cores)) /
+           static_cast<double>(maxBatchesPerCore);
+}
+
 inline bool IsInputNonContiguousTranspose(const gert::TilingContext* context, uint64_t inputIdx)
 {
     return context->InputIsView(inputIdx) &&
