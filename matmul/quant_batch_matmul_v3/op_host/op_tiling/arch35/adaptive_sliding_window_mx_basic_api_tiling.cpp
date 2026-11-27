@@ -309,10 +309,10 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
     const uint64_t l0bElements = GetShapeWithDataType(l0bBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM,
                                                       inputParams_.bDtype);
     // 9202 mirrors the CMCT kernel split semantics: ceil split points, longer dim first, keep-K.
-    const bool useCmctSplitSemantics = compileInfo_.npuArch == Ops::Base::DAV_9202;
+    const bool isDav9202 = compileInfo_.npuArch == Ops::Base::DAV_9202;
     // Prefer no split, then split N, then split M.
     uint64_t splitFactors[3][2] = {{1, 1}, {1, 2}, {2, 1}};
-    if (useCmctSplitSemantics && baseM > baseN) {
+    if (isDav9202 && baseM > baseN) {
         // DAV_9202 mirrors the CMCT kernel: the longer dimension is split first.
         splitFactors[1][0] = 2;
         splitFactors[1][1] = 1;
@@ -324,14 +324,14 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
                                    std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF));
     // DAV_9202 keeps the search's compute K (the tile splits instead of shrinking K), so the first
     // pass only accepts candidates whose K is unsqueezed; the second pass keeps the legacy fallback.
-    for (uint32_t pass = 0; pass < (useCmctSplitSemantics ? 2U : 1U); ++pass) {
+    for (uint32_t pass = 0; pass < (isDav9202 ? 2U : 1U); ++pass) {
         for (const auto& split : splitFactors) {
             if (baseM % split[0] != 0 || baseN % split[1] != 0) {
                 continue;
             }
             uint64_t m = baseM / split[0];
             uint64_t n = baseN / split[1];
-            if (useCmctSplitSemantics) {
+            if (isDav9202) {
                 // DAV_9202 mirrors the CMCT split point: the first half is ceiled up to the alignment
                 // boundary so asymmetric tiles (e.g. 96 -> 64 + 32) stay splittable; the remainder keeps
                 // the alignment because the full dim is alignment-checked below.
@@ -355,7 +355,7 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
             }
             // Avoid excessively small compute K; this is a performance threshold.
             if (k != 0 && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K) &&
-                (pass != 0 || !useCmctSplitSemantics || k == kCap)) {
+                (pass != 0 || !isDav9202 || k == kCap)) {
                 return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
             }
         }
