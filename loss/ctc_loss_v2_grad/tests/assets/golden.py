@@ -41,6 +41,16 @@ reduction             有（不参与计算，见下）      无此参数
 dtype：fp16/bf16 在 CPU aten 上不支持（实测 ``"ctc_loss_cpu" not implemented for
 'Half'/'BFloat16'``），统一抬 fp32 计算后按各入口契约舍回目标 dtype（与 NPU 内核
 fp32 累加一致，不抬 fp64）。整型 targets 统一转 int64 供 aten 使用。
+
+ranges 覆盖说明：aclnn / E2E 的 ``customize_inputs`` 同样会整体重写全部张量输入
+（长度属性除外），CSV ``input_data_ranges`` 中的 NaN/Inf/次正规/±3.4e38/±0.0（含
+符号位）等特殊值不会进入被测张量，且不保证保留 -0.0 的符号位。这些边界需用显式
+固定值用例表达或在测试设计中标注未覆盖，不能以 ranges 文本判定已覆盖。
+
+Kernel 输入插件依赖：kernel / GEIR 入口的 ``neg_log_likelihood`` / ``log_alpha`` 必须
+由同目录 ``input.py`` 的 ``__input__`` 插件生成。仅加载 golden.py 会让这两个前向中间量
+退化为按 ranges 随机填充而与输入不自洽。接口清单/执行计划必须同时登记
+``tests/assets/golden.py`` 与 ``tests/assets/input.py``。
 """
 
 import hashlib
@@ -53,6 +63,9 @@ try:
 except ImportError:  # pragma: no cover
     ml_dtypes = None
 
+# Kernel/GEIR CSV 的 op_name 必须写已安装接口名 ctc_loss_v2_grad（与下列注册键及
+# opInterface.value 一致），不要写驼峰 CTCLossV2Grad，否则 TTK 按原始 op_name 解析时
+# 会报 "Golden function for operator CTCLossV2Grad is not provided!"。
 __spec__ = {
     "ctc_loss_v2_grad": "CtcLossV2GradTestSpec",
     "aclnnCtcLossBackward": "AclnnCtcLossBackwardTestSpec",
@@ -190,6 +203,11 @@ def _ctc_loss_backward_core(
         （fp16/bf16 入参时为 fp32），由调用方按自身契约舍回目标 dtype。
     """
     compute = _compute_dtype(log_probs.dtype)
+    # N==0：aten 反向在 GPU 上可能以 SIGFPE 崩溃（参考进程 -8），
+    # 而算子契约对空 batch 直接成功。空梯度在数学上就是同 shape 的零张量，
+    # 直接返回，避免第三方参考被参考侧限制阻断。
+    if int(log_probs.shape[1]) == 0:
+        return torch.zeros(log_probs.shape, dtype=compute, device=log_probs.device)
     return torch.ops.aten._ctc_loss_backward(
         grad_out.to(compute),
         log_probs.to(compute),
@@ -235,6 +253,19 @@ def _forward_for_consistency(
     log_alpha 的无效行、列按数学定义清为 -inf，见 ``_sanitize_log_alpha``。
     """
     compute = _compute_dtype(log_probs.dtype)
+    # N==0：aten 前向会抛 "log_probs tensor must not be empty"，而算子契约
+    # 对空 batch 直接成功。空 batch 的 nll 为空、log_alpha 为 (0,T,2*S+1)
+    # 的 -inf（不可达状态），由调用方的 _align_log_alpha 再对齐声明形状。
+    if int(log_probs.shape[1]) == 0:
+        max_target = max((int(v) for v in target_lengths), default=0)
+        neg_log_likelihood = torch.empty((0,), dtype=compute, device=log_probs.device)
+        log_alpha = torch.full(
+            (0, int(log_probs.shape[0]), 2 * max_target + 1),
+            _NEG_INF,
+            dtype=compute,
+            device=log_probs.device,
+        )
+        return neg_log_likelihood, log_alpha
     neg_log_likelihood, log_alpha = torch.ops.aten._ctc_loss(
         log_probs.to(compute),
         targets.to(torch.int64),
@@ -356,6 +387,8 @@ class CtcLossV2GradTestSpec:
         "float16": {"standard": "stat_rel_err"},
         "bfloat16": {"standard": "stat_rel_err"},
         "float32": {"standard": "stat_rel_err"},
+        # FP64 走 AICPU 实现；cross_check 不支持 fp64，采用 stat_rel_err 诊断口径。
+        "float64": {"standard": "stat_rel_err"},
     }
 
 
@@ -629,6 +662,8 @@ class AclnnCtcLossBackwardTestSpec:
         "float16": {"standard": "stat_rel_err"},
         "bfloat16": {"standard": "stat_rel_err"},
         "float32": {"standard": "stat_rel_err"},
+        # FP64 走 AICPU 实现；cross_check 不支持 fp64，采用 stat_rel_err 诊断口径。
+        "float64": {"standard": "stat_rel_err"},
     }
 
 
@@ -1025,4 +1060,6 @@ class CtcLossBackwardE2eSpec:
         "float16": {"standard": "stat_rel_err"},
         "bfloat16": {"standard": "stat_rel_err"},
         "float32": {"standard": "stat_rel_err"},
+        # FP64 走 AICPU 实现；cross_check 不支持 fp64，采用 stat_rel_err 诊断口径。
+        "float64": {"standard": "stat_rel_err"},
     }
