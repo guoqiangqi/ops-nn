@@ -35,7 +35,11 @@ static Status ParseParamsNpuGru(const ge::Operator& op_src, ge::Operator& op_des
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
-            json attrs = json::parse(attrs_string.GetString());
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
             // 本插件不从 onnx 节点读取任何属性，解析结果无消费项：只需保证非法 JSON 返回 FAILED
             (void)attrs;
         } catch (const nlohmann::json::exception& e) {

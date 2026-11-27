@@ -126,7 +126,11 @@ static Status AvgUpdateAttrFromOnnx(const Operator& op_src, AvgLpPoolAttr& node_
     }
 
     try {
-        json attrs = json::parse(attrs_string.GetString());
+        const char* attrs_cstr = attrs_string.GetString();
+        if (attrs_cstr == nullptr) {
+            return FAILED;
+        }
+        json attrs = json::parse(attrs_cstr);
         if (!attrs.contains("attribute") || !attrs["attribute"].is_array()) {
             return SUCCESS;
         }

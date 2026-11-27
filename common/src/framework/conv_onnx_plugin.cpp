@@ -72,7 +72,11 @@ static Status SetAttrToOp(const ge::Operator& op_src, ge::Operator& op)
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
-            json attrs = json::parse(attrs_string.GetString());
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 逐条扫描的顺序 if/else 链、无 break：同名属性重复出现时后者生效
                 for (json& attr : attrs["attribute"]) {

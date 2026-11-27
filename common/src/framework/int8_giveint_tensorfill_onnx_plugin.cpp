@@ -26,7 +26,11 @@ static Status ParseParamsInt8GivenIntTensorFill(const ge::Operator& op_src, ge::
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
-            json attrs = json::parse(attrs_string.GetString());
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 逐条扫描全部属性、不校验 type、命中后不 break：同名属性重复出现时元素累计追加
                 for (json& attr : attrs["attribute"]) {

@@ -80,7 +80,11 @@ static Status SetInt8ConvInfo(const ge::Operator& op_src, ge::Operator& op_dest,
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
-            json attrs = json::parse(attrs_string.GetString());
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 逐条扫描的顺序 if/else 链、无 break：同名标量属性后者生效、列表属性追加；
                 // 属性 type 与算子声明不符时按缺失处理

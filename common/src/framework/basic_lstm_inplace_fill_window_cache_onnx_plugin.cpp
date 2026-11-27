@@ -166,7 +166,11 @@ static Status ParseParamBasicLSTMInplaceFillWindowCache(const ge::Operator& op_s
         return SUCCESS;
     }
     try {
-        json attrs = json::parse(attrs_string.GetString());
+        const char* attrs_cstr = attrs_string.GetString();
+        if (attrs_cstr == nullptr) {
+            return FAILED;
+        }
+        json attrs = json::parse(attrs_cstr);
         if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
             if (BasicLSTMInplaceFillWindowCacheAttrFromOnnx(attrs["attribute"], node_attr, op_dest) != SUCCESS) {
                 return FAILED;

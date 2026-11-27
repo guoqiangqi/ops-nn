@@ -39,7 +39,11 @@ static Status ParseParamsInt8Fc(const ge::Operator& op_src, ge::Operator& op_des
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
-            json attrs = json::parse(attrs_string.GetString());
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 逐条扫描全部属性、无 break：同名属性入 std::map 时后者覆盖前者；
                 // 属性 type 与算子声明不符时按缺失处理
