@@ -428,16 +428,18 @@ public:
             Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
 
-            uint32_t sreg0 = binaryAddRemainder;
             for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
-                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+                // 按轮计算掩码: 尾轮(i=remLoop-1)用尾块有效数(1~VL), 整轮用 >=VL(UpdateMask 全开)。
+                // 恒用总余数时, 总余数 > VL 的尾轮掩码截断为全通道激活, 放行越界数据进入归约。
+                uint32_t sreg0I = static_cast<uint32_t>(binaryAddRemainder) - i * VL_FP32;
+                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0I);
                 LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, i * VL_FP32);
                 LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
                 Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
                 Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
-                                                                               pregMerge);
+                                                                                pregMerge);
             }
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -500,11 +502,12 @@ public:
             Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
 
-            uint32_t sreg0 = binaryAddRemainder;
             uint32_t sreg1 = tailMain;
             uint32_t sreg2 = tailRemainder;
             for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
-                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+                // 按轮计算掩码: 尾轮用尾块有效数(1~VL), 整轮用 >=VL(UpdateMask 全开), 防止越界数据进入归约。
+                uint32_t sreg0I = static_cast<uint32_t>(binaryAddRemainder) - i * VL_FP32;
+                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0I);
                 Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
                 Reg::MaskReg pregTailReminderLoop = Reg::UpdateMask<float>(sreg2);
                 LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, i * VL_FP32);
@@ -520,7 +523,7 @@ public:
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregLoop);
                 Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
-                                                                               pregMerge);
+                                                                                pregMerge);
             }
 
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -653,9 +656,10 @@ public:
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr));
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
-            uint32_t sreg0 = binaryAddRemainder;
             for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
-                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+                // 按轮计算掩码: 尾轮用尾块有效数(1~VL), 整轮用 >=VL(UpdateMask 全开), 防止越界数据进入归约。
+                uint32_t sreg0I = static_cast<uint32_t>(binaryAddRemainder) - i * VL_FP32;
+                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0I);
                 LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, i * VL_FP32);
                 LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
 
@@ -746,11 +750,12 @@ public:
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr));
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
-            uint32_t sreg0 = binaryAddRemainder;
             uint32_t sreg1 = tailMain;
             uint32_t sreg2 = tailRemainder;
             for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
-                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+                // 按轮计算掩码: 尾轮用尾块有效数(1~VL), 整轮用 >=VL(UpdateMask 全开), 防止越界数据进入归约。
+                uint32_t sreg0I = static_cast<uint32_t>(binaryAddRemainder) - i * VL_FP32;
+                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0I);
                 Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
                 Reg::MaskReg pregTailReminderLoop = Reg::UpdateMask<float>(sreg2);
                 LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, i * VL_FP32);

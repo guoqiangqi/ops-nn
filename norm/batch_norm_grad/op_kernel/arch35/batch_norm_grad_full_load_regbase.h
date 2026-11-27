@@ -216,6 +216,7 @@ public:
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             for (uint16_t k = 0; k < static_cast<uint16_t>(a); k++) {
                 uint32_t aOffset = k * rAlign;
+                // 整轮循环掩码源: rem >= VL 时 UpdateMask 全开恰好覆盖整轮满块, 无需按轮计算(尾轮已单独用尾块有效数)。
                 uint32_t sreg0 = binaryAddRemainder;
                 for (uint16_t i = 0; i < remainderGeneral; i++) {
                     Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
@@ -227,7 +228,11 @@ public:
                                                                               pregMerge);
                 }
 
-                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+                // 尾轮单独处理: 掩码源改为尾块有效数(1~VL), 而非总余数。
+                // 总余数 > VL 时超出 UpdateMask 连续模式合法范围 [1, VL], 行为未定义(实测真机取 mod 恰好等于
+                // 尾块有效数, ICPU 仿真器 Select 路径表现为全开), 收敛到合法值消除对未定义行为的依赖。
+                uint32_t tailValid = static_cast<uint32_t>(binaryAddRemainder - VL_FP32 * remainderGeneral);
+                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(tailValid);
                 LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, aOffset + remainderGeneral * VL_FP32);
                 LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop,
                                        aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
@@ -359,6 +364,7 @@ public:
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             for (uint16_t k = 0; k < static_cast<uint16_t>(a); k++) {
                 uint32_t aOffset = k * rAlign;
+                // 整轮循环掩码源: rem >= VL 时 UpdateMask 全开恰好覆盖整轮满块, 无需按轮计算(尾轮已单独用尾块有效数)。
                 uint32_t sreg0 = binaryAddRemainder;
                 LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr) + k);
                 for (uint16_t i = 0; i < remainderGeneral; i++) {
@@ -380,7 +386,10 @@ public:
                                                                               pregMerge);
                 }
 
-                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+                // 尾轮单独处理: 掩码源改为尾块有效数(1~VL), 而非总余数(总余数 > VL 超出 UpdateMask
+                // 合法范围 [1, VL], 行为未定义, 收敛到合法值)。
+                uint32_t tailValid = static_cast<uint32_t>(binaryAddRemainder - VL_FP32 * remainderGeneral);
+                Reg::MaskReg pregLoop = Reg::UpdateMask<float>(tailValid);
                 LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, aOffset + remainderGeneral * VL_FP32);
                 LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop,
                                        aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
