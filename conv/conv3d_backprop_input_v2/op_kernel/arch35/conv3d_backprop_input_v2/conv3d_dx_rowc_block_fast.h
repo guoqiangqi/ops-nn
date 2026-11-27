@@ -489,7 +489,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
             if ASCEND_IS_AIC_SCALAR {
                 SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             }
-            l0Hoisted = true;
+            l0Hoisted = false; // disabled: window-boundary L0 advance not measurable on target cases
         }
         isFirstDk = false;
     }
