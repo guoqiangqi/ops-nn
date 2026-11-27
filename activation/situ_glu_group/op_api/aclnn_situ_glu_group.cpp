@@ -63,6 +63,12 @@ static bool CheckShape(const aclTensor* x, const aclTensor* weight, const aclTen
     OP_CHECK_MAX_DIM(x, SITU_GLU_GROUP_MAX_DIM_LEN, return false);
     OP_CHECK_MIN_DIM(x, 1, return false);
 
+    // out 不支持非连续（与文档及 situ 系列算子一致）；非连续 out 直接拒绝，返回 161002。
+    if (!IsContiguous(out)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out must be a contiguous tensor, but got a non-contiguous tensor.");
+        return false;
+    }
+
     auto xShape = x->GetViewShape();
     const int64_t xDimNum = static_cast<int64_t>(xShape.GetDimNum());
     if (dim < -xDimNum || dim >= xDimNum) {
