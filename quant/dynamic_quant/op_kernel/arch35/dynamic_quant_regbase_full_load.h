@@ -235,7 +235,6 @@ private:
     }
 
     __aicore__ inline void ComputeYVF(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr, __ubuf__ yCopyDtype* yAddr,
-                                      AscendC::Reg::RegTensor<float>& vregDupScale,
                                       AscendC::Reg::RegTensor<float>& vregDupOffset,
                                       AscendC::Reg::RegTensor<float>& vregDupRecip,
                                       AscendC::Reg::RegTensor<float>& vregDupNegScale, int32_t indexRow)
@@ -298,7 +297,6 @@ private:
 
     __aicore__ inline void ComputeScaleVF(__ubuf__ xDtype* xAddr, __ubuf__ xDtype* smoothAddr,
                                           __ubuf__ float* scaleAddr, __ubuf__ float* offsetAddr,
-                                          AscendC::Reg::RegTensor<float>& vregDupScale,
                                           AscendC::Reg::RegTensor<float>& vregDupOffset,
                                           AscendC::Reg::RegTensor<float>& vregDupRecip,
                                           AscendC::Reg::RegTensor<float>& vregDupNegScale, int32_t indexRow)
@@ -409,10 +407,9 @@ private:
             AscendC::Reg::RegTensor<float> vregDupNegScale;
 
             for (uint16_t indexRow = 0; indexRow < (uint16_t)multiRow; indexRow++) {
-                ComputeScaleVF(xAddr, smoothAddr, scaleAddr + indexRow, offsetAddr + indexRow, vregDupScale,
-                               vregDupOffset, vregDupRecip, vregDupNegScale, indexRow);
-                ComputeYVF(xAddr, smoothAddr, yAddr, vregDupScale, vregDupOffset, vregDupRecip, vregDupNegScale,
-                           indexRow);
+                ComputeScaleVF(xAddr, smoothAddr, scaleAddr + indexRow, offsetAddr + indexRow, vregDupOffset,
+                               vregDupRecip, vregDupNegScale, indexRow);
+                ComputeYVF(xAddr, smoothAddr, yAddr, vregDupOffset, vregDupRecip, vregDupNegScale, indexRow);
             }
         }
     }
