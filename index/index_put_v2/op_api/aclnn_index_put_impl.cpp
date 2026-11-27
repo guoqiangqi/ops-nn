@@ -403,18 +403,30 @@ static bool CheckBoolMaskShape(const aclTensor* selfRef, const aclTensorList* in
     }
     int64_t selfDimNum = static_cast<int64_t>(selfRef->GetViewShape().GetDimNum());
     int64_t consumedDims = 0;
+    const bool useMixedIndexRules = GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201;
     for (int64_t i = 0; i < indicesSize; i++) {
         const aclTensor* curIndex = (*indices)[i];
-        const bool isBoolMask = IsNonEmptyBoolMask(curIndex);
-        int64_t indexDimNum = isBoolMask ? static_cast<int64_t>(curIndex->GetViewShape().GetDimNum()) : 1;
+        if (useMixedIndexRules && !IsNonEmptyBoolMask(curIndex)) {
+            if (consumedDims >= selfDimNum) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "No dimension remains in selfRef for index at indices[%ld].", i);
+                return false;
+            }
+            consumedDims++;
+            continue;
+        }
+        if (curIndex == nullptr || curIndex->GetViewShape().GetShapeSize() == 0) {
+            consumedDims++;
+            continue;
+        }
+        int64_t indexDimNum = static_cast<int64_t>(curIndex->GetViewShape().GetDimNum());
         if (consumedDims + indexDimNum > selfDimNum) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The index at indices[%ld] consumes %ld dimensions, "
+                    "The bool mask at indices[%ld] has %ld dimensions, "
                     "but only %ld dimensions remain in selfRef (total %ld, already consumed %ld).",
                     i, indexDimNum, selfDimNum - consumedDims, selfDimNum, consumedDims);
             return false;
         }
-        for (int64_t j = 0; isBoolMask && j < indexDimNum; j++) {
+        for (int64_t j = 0; j < indexDimNum; j++) {
             int64_t srcIdx = consumedDims + j;
             if (curIndex->GetViewShape().GetDim(j) != selfRef->GetViewShape().GetDim(srcIdx)) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,

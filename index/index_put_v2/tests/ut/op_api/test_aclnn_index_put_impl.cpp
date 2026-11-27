@@ -13,6 +13,7 @@
 #include "../../../op_api/aclnn_index_put_impl.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/platform.h"
 
 using namespace std;
 class l2_index_put_impl_test : public testing::Test {
@@ -37,9 +38,14 @@ static aclnnStatus GetMixedIndexWorkspaceStatus(const std::vector<int64_t>& self
 
 TEST_F(l2_index_put_impl_test, bool_mask_before_integer_index)
 {
-    EXPECT_EQ(GetMixedIndexWorkspaceStatus({2, 3}, {1}, TensorDesc({2}, ACL_BOOL, ACL_FORMAT_ND),
-                                           TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND)),
-              ACLNN_SUCCESS);
+    const auto mask = TensorDesc({2}, ACL_BOOL, ACL_FORMAT_ND);
+    const auto integerIndex = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND);
+    for (const auto soc : {op::SocVersion::ASCEND910B, op::SocVersion::ASCEND910_93, op::SocVersion::ASCEND950}) {
+        SCOPED_TRACE(static_cast<int>(soc));
+        op::SocVersionManager versionManager(soc);
+        const auto expected = soc == op::SocVersion::ASCEND950 ? ACLNN_ERR_PARAM_INVALID : ACLNN_SUCCESS;
+        EXPECT_EQ(GetMixedIndexWorkspaceStatus({2, 3}, {1}, mask, integerIndex), expected);
+    }
 }
 
 TEST_F(l2_index_put_impl_test, two_dimensional_integer_index_before_bool_mask)
