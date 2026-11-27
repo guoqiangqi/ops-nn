@@ -304,9 +304,10 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 {
     constexpr bool preloadXTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
                                      Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
+    // enableC04Flag 冗余: C04 走 TPL_VEC_TO_L1_C04(b1=1), b1==GM_TO_L1(b1=0)已隐含排除
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
-                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
-                  preloadXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && preloadXTypeOk &&
+                  !std::is_same<typename Intf::SrcBT, int8_t>::value) {
         if (unlikely(self->ctx.vecGroupEnlarge_)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
             return false;
         }
@@ -329,7 +330,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
     constexpr bool armXTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
                                  Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
-                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
+                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 &&
                   armXTypeOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
         if (unlikely(self->ctx.vecGroupEnlarge_)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
             return;
