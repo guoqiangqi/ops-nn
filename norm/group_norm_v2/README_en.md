@@ -124,7 +124,7 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - `x` has 2 to 8 dimensions, with dimension 0 as N, dimension 1 as C, and the remaining dimensions merged; all dimensions must be greater than 0.
-- `gamma` and `beta` must be 1D inputs whose length equals C, and their data types must be the same as that of `x`; when `x` is FLOAT16 or BFLOAT16, `gamma` and `beta` can also both be FLOAT.
+- `gamma` and `beta` must be 1D inputs whose length equals C, and their data types must be the same as that of `x`.
 - `num_groups` must be greater than 0, and C must be divisible by `num_groups`.
 
 ## Invocation Description
