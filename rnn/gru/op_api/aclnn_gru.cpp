@@ -767,7 +767,8 @@ static aclnnStatus ProcessViewCopyOutputH(std::vector<const aclTensor*>& hOut, a
     //  SplitToConcat 可返回空指针（ConcatD 失败），未判空传入 ViewCopy 会解引用空指针；
     //  空列表（如空 params 场景）同样返回空，需受控失败而非崩溃。
     CHECK_RET(outputHConcat != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultOutputH = l0op::ViewCopy(outputHConcat, hy, executor);
+    auto hyCast = l0op::Cast(outputHConcat, hy->GetDataType(), executor);
+    auto viewCopyResultOutputH = l0op::ViewCopy(hyCast, hy, executor);
     CHECK_RET(viewCopyResultOutputH != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -1035,15 +1036,16 @@ static aclnnStatus ProcessViewCopy(std::tuple<const aclTensor*, const aclTensor*
     auto directionStart = strcmp(direction, "UNIDIRECTIONAL") == 0 ? 0 : 1;
     auto idx = paramsNumSingleLayer * numLayers + directionStart;
 
-    auto viewCopyResultR = l0op::ViewCopy(std::get<2>(layerResult), (*rOut)[idx], executor);
+    auto rC = l0op::Cast(std::get<2>(layerResult), (*rOut)[idx]->GetDataType(), executor);
+    auto viewCopyResultR = l0op::ViewCopy(rC, (*rOut)[idx], executor);
     CHECK_RET(viewCopyResultR != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultZ = l0op::ViewCopy(std::get<3>(layerResult), (*zOut)[idx], executor);
+    auto viewCopyResultZ = l0op::ViewCopy(l0op::Cast(std::get<3>(layerResult), (*zOut)[idx]->GetDataType(), executor), (*zOut)[idx], executor);
     CHECK_RET(viewCopyResultZ != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultN = l0op::ViewCopy(std::get<4>(layerResult), (*nOut)[idx], executor);
+    auto viewCopyResultN = l0op::ViewCopy(l0op::Cast(std::get<4>(layerResult), (*nOut)[idx]->GetDataType(), executor), (*nOut)[idx], executor);
     CHECK_RET(viewCopyResultN != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultNH = l0op::ViewCopy(std::get<5>(layerResult), (*hnOut)[idx], executor);
+    auto viewCopyResultNH = l0op::ViewCopy(l0op::Cast(std::get<5>(layerResult), (*hnOut)[idx]->GetDataType(), executor), (*hnOut)[idx], executor);
     CHECK_RET(viewCopyResultNH != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResultH = l0op::ViewCopy(std::get<1>(layerResult), (*hOut)[idx], executor);
+    auto viewCopyResultH = l0op::ViewCopy(l0op::Cast(std::get<1>(layerResult), (*hOut)[idx]->GetDataType(), executor), (*hOut)[idx], executor);
     CHECK_RET(viewCopyResultH != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
@@ -1212,6 +1214,26 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
         CHECK_RET(hxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
+    // F32ROUTE：fp16 用例全链升 fp32计算（复用量产 fp32 kernel，消除反馈量化与
+    // 中间 fp16 舍入），输出经出口自适应 Cast 回 fp16；l0op::Cast 同 dtype 为 no-op。
+    if (inputContiguous->GetDataType() == aclDataType::ACL_FLOAT16) {
+        auto inputF32 = l0op::Cast(inputContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+        CHECK_RET(inputF32 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        inputContiguous = inputF32;
+        op::FVector<const aclTensor*> paramsF32Vec;
+        for (uint64_t pi = 0U; pi < paramsContiguous->Size(); ++pi) {
+            auto pf = l0op::Cast((*paramsContiguous)[pi], op::DataType::DT_FLOAT, uniqueExecutor.get());
+            CHECK_RET(pf != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            paramsF32Vec.emplace_back(pf);
+        }
+        paramsContiguous = uniqueExecutor.get()->AllocTensorList(paramsF32Vec.data(), paramsF32Vec.size());
+        CHECK_RET(paramsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (hxContiguous != nullptr) {
+            hxContiguous = l0op::Cast(hxContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
+            CHECK_RET(hxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        input = inputF32;  // 后续 AllocTensor/l0op::Gru 全链按 fp32
+    }
     // batchFirst转置：(B, T, I) -> (T, B, I)
     auto curInput = inputContiguous;
     if (batchFirst) {
@@ -1310,7 +1332,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
             auto valuePerm = uniqueExecutor.get()->AllocIntArray(perm.data(), 3);
             outputY = l0op::Transpose(curInput, valuePerm, uniqueExecutor.get());
         }
-        auto viewCopyResultInput = l0op::ViewCopy(outputY, output, uniqueExecutor.get());
+        auto viewCopyResultInput = l0op::ViewCopy(l0op::Cast(outputY, output->GetDataType(), uniqueExecutor.get()), output, uniqueExecutor.get());
         CHECK_RET(viewCopyResultInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
         ret = ProcessViewCopyOutputH(hyVector, hy, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -1395,7 +1417,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
             auto valuePerm = uniqueExecutor.get()->AllocIntArray(perm.data(), 3);
             outY = l0op::Transpose(curInput, valuePerm, uniqueExecutor.get());
         }
-        auto viewCopyResultInput = l0op::ViewCopy(outY, output, uniqueExecutor.get());
+        auto viewCopyResultInput = l0op::ViewCopy(l0op::Cast(outY, output->GetDataType(), uniqueExecutor.get()), output, uniqueExecutor.get());
         CHECK_RET(viewCopyResultInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
         ret = ProcessViewCopyOutputH(hyVector, hy, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
