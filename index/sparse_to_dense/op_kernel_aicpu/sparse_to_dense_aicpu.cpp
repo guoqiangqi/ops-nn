@@ -636,8 +636,8 @@ uint32_t SparseToDenseCpuKernel::Compute(CpuKernelContext& ctx)
     }
     const auto valuesShape = sparseValues->GetTensorShape();
     if (valuesShape->GetDims() == 1 && sparseValues->NumElements() != sparseEntryCount) {
-        KERNEL_LOG_ERROR("Values has incorrect number of elements [%ld], should be [%ld].",
-                         sparseValues->NumElements(), sparseEntryCount);
+        KERNEL_LOG_ERROR("Values has incorrect number of elements [%ld], should be [%ld].", sparseValues->NumElements(),
+                         sparseEntryCount);
         return static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID);
     }
     if (sparseEntryCount == 0) {
