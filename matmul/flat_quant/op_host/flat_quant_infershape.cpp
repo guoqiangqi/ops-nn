@@ -58,6 +58,17 @@ static bool IsFlatQuantMxFp4DavidSupport()
             std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9202));
 }
 
+static bool IsFlatQuant5162Arch()
+{
+    char buf[64] = {0};
+    aclError ret = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf));
+    if (ret != ACL_SUCCESS) {
+        OP_LOGE("IsFlatQuant5162Arch", "get npu arch failed.");
+        return false;
+    }
+    return std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_5162);
+}
+
 static ge::graphStatus InferShape4FlatQuant(gert::InferShapeContext* context)
 {
     if (context == nullptr) {
@@ -214,6 +225,9 @@ static ge::graphStatus InferDataType4FlatQuant(gert::InferDataTypeContext* conte
             context->SetOutputDataType(0, ge::DT_INT4);
             context->SetOutputDataType(1, ge::DT_FLOAT);
         }
+    } else if (IsFlatQuant5162Arch()) { // For ascend5162: per-token int8 quantization
+        context->SetOutputDataType(0, ge::DT_INT8);
+        context->SetOutputDataType(1, ge::DT_FLOAT);
     } else { // For 910B
         context->SetOutputDataType(0, ge::DT_INT4);
         context->SetOutputDataType(1, ge::DT_FLOAT);
