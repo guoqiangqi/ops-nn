@@ -27,6 +27,37 @@ protected:
     static void TearDownTestCase() { std::cout << "InplaceUpdate Infershape Test TearDown" << std::endl; }
 };
 
+// Run one infershape case (x/v/y float32, indices int32, all ND) and copy the
+// inferred output shape into outputShape on success.
+static ge::graphStatus RunInferShape(gert::Shape& xShape, gert::Shape& indicesShape, gert::Shape& vShape,
+                                     gert::Shape& outputShape)
+{
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceUpdate");
+    if (opImpl == nullptr || opImpl->infer_shape == nullptr) {
+        // A missing registration must fail the test loudly instead of feeding
+        // the reject cases below with a status they expect.
+        ADD_FAILURE() << "infer_shape of InplaceUpdate is not registered";
+        return static_cast<ge::graphStatus>(-1);
+    }
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&xShape, &indicesShape, &vShape})
+                      .OutputShapes({&outputShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    auto ret = opImpl->infer_shape(context);
+    if (ret == ge::GRAPH_SUCCESS) {
+        outputShape = *context->GetOutputShape(0);
+    }
+    return ret;
+}
+
 TEST_F(InplaceUpdateInfershapeTest, infershape_1d_fp16)
 {
     fe::PlatformInfo platformInfo;
@@ -191,4 +222,143 @@ TEST_F(InplaceUpdateInfershapeTest, infershape_unknown_rank)
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     gert::Shape expectedOutputShape = {-2};
     ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expectedOutputShape));
+}
+
+// Unknown rank on x while v has a known rank: the output inherits the x
+// shape as is ({-2}), the concrete dims are left to the execution-time check.
+TEST_F(InplaceUpdateInfershapeTest, infershape_unknown_rank_x_known_v_passthrough_x)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceUpdate")->infer_shape;
+
+    gert::Shape x_shape = {-2};
+    gert::Shape indices_shape = {-2};
+    gert::Shape v_shape = {3, 4};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x_shape, &indices_shape, &v_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    gert::Shape expectedOutputShape = {-2};
+    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expectedOutputShape));
+}
+
+// The rank bounds of x (1D~8D) depend only on the rank of x itself, so an
+// illegal x rank is rejected even when another input has an unknown rank.
+TEST_F(InplaceUpdateInfershapeTest, x_zero_rank_with_unknown_rank_indices_reject)
+{
+    gert::Shape xShape = {};
+    gert::Shape indicesShape = {-2};
+    gert::Shape vShape = {};
+    gert::Shape outputShape = {};
+    EXPECT_EQ(RunInferShape(xShape, indicesShape, vShape, outputShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceUpdateInfershapeTest, x_zero_rank_with_unknown_rank_v_reject)
+{
+    gert::Shape xShape = {};
+    gert::Shape indicesShape = {2};
+    gert::Shape vShape = {-2};
+    gert::Shape outputShape = {};
+    EXPECT_EQ(RunInferShape(xShape, indicesShape, vShape, outputShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceUpdateInfershapeTest, x_over_max_dim_num_with_unknown_rank_indices_reject)
+{
+    gert::Shape xShape = {2, 1, 1, 1, 1, 1, 1, 1, 2};
+    gert::Shape indicesShape = {-2};
+    gert::Shape vShape = {2, 1, 1, 1, 1, 1, 1, 1, 2};
+    gert::Shape outputShape = {};
+    EXPECT_EQ(RunInferShape(xShape, indicesShape, vShape, outputShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceUpdateInfershapeTest, x_over_max_dim_num_with_unknown_rank_v_reject)
+{
+    gert::Shape xShape = {2, 1, 1, 1, 1, 1, 1, 1, 2};
+    gert::Shape indicesShape = {2};
+    gert::Shape vShape = {-2};
+    gert::Shape outputShape = {};
+    EXPECT_EQ(RunInferShape(xShape, indicesShape, vShape, outputShape), ge::GRAPH_FAILED);
+}
+
+// A legal x rank (1D, the lower bound) with an unknown-rank input still
+// infers normally and passes the x shape through.
+TEST_F(InplaceUpdateInfershapeTest, min_dim_num_with_unknown_rank_indices_passthrough_x)
+{
+    gert::Shape xShape = {45};
+    gert::Shape indicesShape = {-2};
+    gert::Shape vShape = {28};
+    gert::Shape outputShape = {};
+    ASSERT_EQ(RunInferShape(xShape, indicesShape, vShape, outputShape), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(Ops::Base::ToString(outputShape), Ops::Base::ToString(xShape));
+}
+
+// A legal x rank (8D, the upper bound) with an unknown-rank input still
+// infers normally and passes the x shape through.
+TEST_F(InplaceUpdateInfershapeTest, max_dim_num_with_unknown_rank_v_passthrough_x)
+{
+    gert::Shape xShape = {2, 1, 1, 1, 1, 1, 1, 2};
+    gert::Shape indicesShape = {2};
+    gert::Shape vShape = {-2};
+    gert::Shape outputShape = {};
+    ASSERT_EQ(RunInferShape(xShape, indicesShape, vShape, outputShape), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(Ops::Base::ToString(outputShape), Ops::Base::ToString(xShape));
+}
+
+// Reject case: x is a rank-0 tensor. The public contract supports 1D~8D and
+// reading dim 0 of a rank-0 shape would be an out-of-bounds access.
+TEST_F(InplaceUpdateInfershapeTest, x_zero_rank_reject)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceUpdate")->infer_shape;
+
+    gert::Shape x_shape = {};
+    gert::Shape indices_shape = {2};
+    gert::Shape v_shape = {};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x_shape, &indices_shape, &v_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// Reject case: x has 9 dims while the public contract supports 1D~8D.
+TEST_F(InplaceUpdateInfershapeTest, x_over_max_dim_num_reject)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceUpdate")->infer_shape;
+
+    gert::Shape x_shape = {2, 1, 1, 1, 1, 1, 1, 1, 2};
+    gert::Shape indices_shape = {2};
+    gert::Shape v_shape = {2, 1, 1, 1, 1, 1, 1, 1, 2};
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x_shape, &indices_shape, &v_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }

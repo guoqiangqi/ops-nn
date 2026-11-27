@@ -24,14 +24,11 @@ namespace ge {
 
 /**
  * @brief Updates specified rows with values in v.
- * Computes y = x; y[indices[i], ...] = v[i, ...]; return y.
+ * Computes y as a copy of x, then y[indices[i], ...] = v[i, ...].
  *
  * @par Inputs:
  * Three inputs, including:
  * @li x: A Tensor, Format is ND, Support 1D ~ 8D.
- *     Type must be one of the following types:
- *     float16, float32, int8, int16, uint16, uint8, int32, int64, uint32,
- *     uint64, double, bfloat16, complex32, complex64, complex128.
  * @li indices: A vector of type int32, Format is ND.
  *     Indices into the left-most dimension of "x".
  * @li v: A Tensor of the same type as "x", Format is ND.
@@ -40,7 +37,9 @@ namespace ge {
  *
  * @par Outputs:
  * y: A Tensor of the same type as "x", Format is ND.
- *    An alias of "x". The content of "y" is undefined if there are duplicates in indices.
+ *    A copy of "x" with the rows specified by "indices" updated from "v"
+ *    (the input "x" is not modified). The content of "y" is undefined if
+ *    there are duplicates in indices.
  *
  * @par Third-party framework compatibility
  * Compatible with the TensorFlow operator InplaceUpdate.
