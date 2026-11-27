@@ -49,7 +49,7 @@
   $$
 
   - 将过滤后的结果按sortedIndices还原到原始顺序。
-  $$out[b][v] = sortedValue[b][sortedIndices[b][v]]$$
+  $$out[b][sortedIndices[b][v]] = sortedValue[b][v]$$
   其中$0 \le b \lt logits.size(0), 0 \le v \lt logits.size(1)$。
 
 ## 参数说明

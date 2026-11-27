@@ -62,7 +62,7 @@
   $$
 
   - Restore the filtered results to the original order based on sortedIndices.
-  $out[b][v] = sortedValue[b][sortedIndices[b][v]]$
+  $out[b][sortedIndices[b][v]] = sortedValue[b][v]$
   where $0 \le b \lt logits.size(0), 0 \le v \lt logits.size(1)$.
 
 ## Function Prototype
