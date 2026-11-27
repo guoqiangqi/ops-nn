@@ -28,7 +28,7 @@ $$
 
 ## Parameters
 
-<table style="undefined;table-layout: fixed; width: 820px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 910px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
   <col style="width: 200px">
@@ -63,7 +63,7 @@ $$
       <td>Input</td>
       <td>Learning-rate scalar. It has the same type as "var".</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
-      <td>scalar</td>
+      <td>ND</td>
     </tr>
     <tr>
       <td>grad</td>
@@ -75,14 +75,14 @@ $$
     <tr>
       <td>var</td>
       <td>Output</td>
-      <td>The updated var tensor. During GE graph execution the output reuses the device memory of the input var (in-place view, implemented by graph runtime memory reuse), and the original input var value is not preserved.</td>
+      <td>The updated var tensor. See Constraints for output semantics.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>accum</td>
       <td>Output</td>
-      <td>The updated accum tensor. During GE graph execution the output reuses the device memory of the input accum (in-place view); when update_slots=false the output equals the input accum.</td>
+      <td>The updated accum tensor. See Constraints for output semantics.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -104,14 +104,13 @@ $$
 
 ## Constraints
 
-- **Shape constraints**: The input tensors var, accum, and grad must have exactly the same shape and data type; the input tensor lr must be a scalar (a tensor with one element, whose shape is scalar or single-element).
+- **Shape constraints**: The input tensors var, accum, and grad must have exactly the same shape and data type; the input tensor lr must be a scalar, that is, a tensor with exactly one element (for example, shape [] or [1]).
 - **Rank constraints**: The tensor rank range is [0, 8]; inputs with rank greater than 8 are rejected. Rank-0 scalar tensors and empty tensors containing zero-length dimensions are both accepted as inputs (the outputs of an empty tensor are also empty tensors).
 - **Dynamic shape/rank**: The operator declares support for dynamic shapes (unknown dimensions denoted by -1) and dynamic rank (denoted by -2, where the shape is derived from the input var); shapes must be concretized before graph execution.
 - **Format constraints**: All tensors are in ND format; inputs must be contiguous storage tensors, and non-contiguous inputs must be made contiguous by the caller first.
-- **In-place update semantics**: During GE graph execution the outputs var/accum reuse the device memory of the corresponding inputs (in-place update); the original input values are not preserved after the call. When update_slots=false, the accum output equals the accum input.
-- **update_slots behavior branch**: accum is updated if and only if update_slots=true; var is always computed based on the updated accum.
-- **Numeric behavior**: FLOAT16/BFLOAT16 inputs are accumulated and divided internally in FLOAT32 and then written back in the original type (rounded to nearest even); NaN/Inf inputs propagate per IEEE semantics; when accum+grad² is 0, the division produces Inf.
-- **Rejection scenarios**: When lr is not a scalar, var/accum/grad shapes are inconsistent, tensor dtypes are inconsistent or the var dtype is outside FLOAT16/BFLOAT16/FLOAT32, or the rank exceeds 8, the operator rejects the call with an error at the Tiling/compilation stage.
+- **In-place update semantics**: During GE graph execution the outputs var/accum reuse the device memory of the corresponding inputs (in-place update), and the original input values are not preserved after the call; accum is updated if and only if update_slots=true — when update_slots=false the accum output equals the accum input — and var is always computed based on the updated accum.
+- **Numeric behavior**: FLOAT16/BFLOAT16 inputs are accumulated and divided internally in FLOAT32 and then written back in the original type (rounded to nearest even); NaN/Inf inputs propagate per IEEE semantics; when accum=0 and grad≠0 the result is ±Inf, and when accum=0 and grad=0 the result is NaN.
+- **Rejection scenarios**: When lr is not a scalar, tensor dtypes are inconsistent, or the var dtype is outside FLOAT16/BFLOAT16/FLOAT32, the operator rejects the call with an error at the Tiling/compilation stage.
 
 ## Invocation Description
 
