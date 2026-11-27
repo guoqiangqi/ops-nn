@@ -276,7 +276,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
     if (mxL0CPingpongEligibility_.explicitPlan) {
         plan = SelectMxL0TilePlan(cube.baseM, cube.baseN, cube.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize,
                                   compileInfo_.l0cSize, inputParams_.transA, inputParams_.transB,
-                                  compileInfo_.npuArch == NpuArch::DAV_9202);
+                                  compileInfo_.npuArch == Ops::Base::DAV_9202);
     }
     tilingData_.adaptiveSlidingWin.mL0 = static_cast<uint16_t>(plan.mL0);
     tilingData_.adaptiveSlidingWin.nL0 = static_cast<uint16_t>(plan.nL0);
