@@ -31,15 +31,17 @@
   $$
   grad\_self_{i} =
   \begin{cases}
-    0,\ \ \ \ \ \ \ if \ \ self_{i}>max \\
-    0,\ \ \ \ \ \ \  if\ \ self_{i}<min \\
+    0,\ \ \ \ \ \ \ if \ \ self_{i}>=max \\
+    0,\ \ \ \ \ \ \  if\ \ self_{i}<=min \\
     1,\ \ \ \ \ \ \ \ \ \ \ \ otherwise \\
   \end{cases}
   $$
 
   $$
-  res_{i} = grad\_output_{i} \times grad\_self_{i}
+  res_{i} = \operatorname{Select}(grad\_self_{i}=1, grad\_output_{i}, 0)
   $$
+
+At self <= min or self >= max, the result is exactly zero; masked NaN/Inf upstream gradients do not contaminate it. NaN self retains the upstream gradient. FP16/BF16 features are promoted to float32 for comparison with float32 bounds converted from aclScalar. The output retains the upstream gradient dtype.
 
 ## Function Prototype
 
