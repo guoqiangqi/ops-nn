@@ -123,19 +123,22 @@ at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::op
         aclCubeMathType = USE_FP32_ADD;
     }
     OptionalScalar alphaResult = CreateOptionalFloatScalar(alpha);
+    if (alphaResult.status == OptionalScalar::Status::FAILED) {
+        TORCH_CHECK(false, "failed to create aclScalar for alpha");
+    }
     OptionalScalar betaResult = CreateOptionalFloatScalar(beta);
-    TORCH_CHECK(alphaResult.status != OptionalScalar::Status::FAILED, "failed to create aclScalar for alpha");
-    TORCH_CHECK(betaResult.status != OptionalScalar::Status::FAILED, "failed to create aclScalar for beta");
+    if (betaResult.status == OptionalScalar::Status::FAILED) {
+        // 进入 ACLNN_CMD 前失败：先释放已创建的 alpha scalar，避免泄漏
+        static const auto aclDestroyScalar = GET_OP_API_FUNC(DestroyScalar);
+        if (alphaResult.scalar != nullptr && aclDestroyScalar != nullptr) {
+            aclDestroyScalar(alphaResult.scalar);
+        }
+        TORCH_CHECK(false, "failed to create aclScalar for beta");
+    }
     aclScalar* alphaScalar = alphaResult.status == OptionalScalar::Status::OK ? alphaResult.scalar : nullptr;
     aclScalar* betaScalar = betaResult.status == OptionalScalar::Status::OK ? betaResult.scalar : nullptr;
+    // ACLNN_CMD 已通过 ReleaseConvertTypes 释放 aclScalar*，调用方不再释放（避免重复释放）
     ACLNN_CMD(aclnnFusedMatmulV2, x, x2, bias, x3, alphaScalar, betaScalar, fusedOpTypeString, aclCubeMathType, y);
-    static const auto aclDestroyScalar = GET_OP_API_FUNC(aclDestroyScalar);
-    if (alphaScalar != nullptr && aclDestroyScalar != nullptr) {
-        aclDestroyScalar(alphaScalar);
-    }
-    if (betaScalar != nullptr && aclDestroyScalar != nullptr) {
-        aclDestroyScalar(betaScalar);
-    }
     return y;
 }
 
