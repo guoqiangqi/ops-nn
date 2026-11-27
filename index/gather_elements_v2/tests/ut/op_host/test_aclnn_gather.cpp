@@ -422,3 +422,83 @@ TEST_F(l2Gather, ascend950_case_norm_int32)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
+
+TEST_F(l2Gather, case_3d_row_broadcast)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    for (const auto& tail : vector<vector<int64_t>>{{8, 32}, {1, 128}, {128, 1}, {1, 127}, {1, 129}, {3, 17}}) {
+        for (int64_t dim : {0, -3}) {
+            auto selfDesc = TensorDesc({31, tail[0], tail[1]}, ACL_FLOAT, ACL_FORMAT_ND);
+            auto indexDesc = TensorDesc({32, tail[0], tail[1]}, ACL_INT64, ACL_FORMAT_ND, {1, 0, 0}, 0, {32})
+                                 .ValueRange(0, 30);
+            auto outDesc = TensorDesc({32, tail[0], tail[1]}, ACL_FLOAT, ACL_FORMAT_ND);
+            auto ut = OP_API_UT(aclnnGather, INPUT(selfDesc, dim, indexDesc), OUTPUT(outDesc));
+            uint64_t workspaceSize = 0;
+            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+        }
+    }
+}
+
+TEST_F(l2Gather, case_3d_row_broadcast_strided_rows)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    for (int64_t rowStride : {0, 1, 2}) {
+        auto selfDesc = TensorDesc({31, 8, 32}, ACL_FLOAT, ACL_FORMAT_ND, {256, 32, 1}, 256, {32, 8, 32});
+        auto indexDesc = TensorDesc({32, 8, 32}, ACL_INT64, ACL_FORMAT_ND, {rowStride, 0, 0}, 1, {65})
+                             .ValueRange(0, 30);
+        auto outDesc = TensorDesc({32, 8, 32}, ACL_FLOAT, ACL_FORMAT_ND, {256, 1, 8}, 1, {8193});
+        auto ut = OP_API_UT(aclnnGather, INPUT(selfDesc, 0, indexDesc), OUTPUT(outDesc));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    }
+}
+
+TEST_F(l2Gather, case_3d_partial_tail_broadcast)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    for (const auto& tail : vector<vector<int64_t>>{{4, 32}, {8, 16}, {4, 16}}) {
+        auto selfDesc = TensorDesc({31, 8, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto indexDesc = TensorDesc({32, tail[0], tail[1]}, ACL_INT64, ACL_FORMAT_ND, {1, 0, 0}, 0, {32})
+                             .ValueRange(0, 30);
+        auto outDesc = TensorDesc({32, tail[0], tail[1]}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnGather, INPUT(selfDesc, 0, indexDesc), OUTPUT(outDesc));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    }
+}
+
+TEST_F(l2Gather, case_3d_row_broadcast_noncontiguous_source)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto selfDesc = TensorDesc({31, 8, 32}, ACL_FLOAT, ACL_FORMAT_ND, {256, 1, 8}, 0, {31, 32, 8});
+    auto indexDesc = TensorDesc({32, 8, 32}, ACL_INT64, ACL_FORMAT_ND, {1, 0, 0}, 0, {32})
+                         .ValueRange(0, 30);
+    auto outDesc = TensorDesc({32, 8, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnGather, INPUT(selfDesc, 0, indexDesc), OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(l2Gather, case_3d_row_broadcast_float16)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto selfDesc = TensorDesc({31, 8, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto indexDesc = TensorDesc({32, 8, 32}, ACL_INT64, ACL_FORMAT_ND, {1, 0, 0}, 0, {32})
+                         .ValueRange(0, 30);
+    auto outDesc = TensorDesc({32, 8, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnGather, INPUT(selfDesc, 0, indexDesc), OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(l2Gather, case_3d_row_broadcast_empty)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    auto selfDesc = TensorDesc({31, 8, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indexDesc = TensorDesc({0, 8, 32}, ACL_INT64, ACL_FORMAT_ND, {1, 0, 0}, 0, {0});
+    auto outDesc = TensorDesc({0, 8, 32}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnGather, INPUT(selfDesc, 0, indexDesc), OUTPUT(outDesc));
+    uint64_t workspaceSize = 1;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, 0U);
+}
