@@ -129,6 +129,9 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
     using clipValue0Type = float;
 #endif
 
+    SetSysWorkspace(workspace);
+    GM_ADDR user = GetUserWorkspace(workspace);
+
     ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
 
     // Weight partload (dedicated key, NZ weight only; not arch-gated — every build that
@@ -214,7 +217,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
                                      EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch, BatchOne, NoPad,
                                      SmallWeight, IsExtendConv2D::TRUE, output1Type, 0, ConvToL1, clipValue0Type>>
                 baseConv2d;
-            baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
+            baseConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams, user);
         } else {
             GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
                         Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, GroupType,
