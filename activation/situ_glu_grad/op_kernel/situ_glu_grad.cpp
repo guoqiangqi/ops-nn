@@ -25,29 +25,26 @@ extern "C" __global__ __aicore__ void situ_glu_grad(GM_ADDR gradYGM, GM_ADDR xGM
     }
     TPipe pipe;
 #if (ORIG_DTYPE_X == DT_FLOAT)
-    if (TILING_KEY_IS(1) || TILING_KEY_IS(2)) {
+    if (TILING_KEY_IS(1)) {
         GET_TILING_DATA_WITH_STRUCT(SituGluGradTilingData, tilingDataIn, tiling);
         const SituGluGradTilingData* __restrict__ tilingData = &tilingDataIn;
-        constexpr bool lbPos = (TILING_KEY_IS(1));
-        SituGluGradOps::SituGluGradBase<float, lbPos> op(&pipe);
+        SituGluGradOps::SituGluGradBase<float> op(&pipe);
         op.Init(gradYGM, xGM, gradXGM, tilingData);
         op.Process();
     }
 #elif (ORIG_DTYPE_X == DT_FLOAT16)
-    if (TILING_KEY_IS(1) || TILING_KEY_IS(2)) {
+    if (TILING_KEY_IS(1)) {
         GET_TILING_DATA_WITH_STRUCT(SituGluGradTilingData, tilingDataIn, tiling);
         const SituGluGradTilingData* __restrict__ tilingData = &tilingDataIn;
-        constexpr bool lbPos = (TILING_KEY_IS(1));
-        SituGluGradOps::SituGluGradBase<half, lbPos> op(&pipe);
+        SituGluGradOps::SituGluGradBase<half> op(&pipe);
         op.Init(gradYGM, xGM, gradXGM, tilingData);
         op.Process();
     }
 #elif (ORIG_DTYPE_X == DT_BF16)
-    if (TILING_KEY_IS(1) || TILING_KEY_IS(2)) {
+    if (TILING_KEY_IS(1)) {
         GET_TILING_DATA_WITH_STRUCT(SituGluGradTilingData, tilingDataIn, tiling);
         const SituGluGradTilingData* __restrict__ tilingData = &tilingDataIn;
-        constexpr bool lbPos = (TILING_KEY_IS(1));
-        SituGluGradOps::SituGluGradBase<bfloat16_t, lbPos> op(&pipe);
+        SituGluGradOps::SituGluGradBase<bfloat16_t> op(&pipe);
         op.Init(gradYGM, xGM, gradXGM, tilingData);
         op.Process();
     }

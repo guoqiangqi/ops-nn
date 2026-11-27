@@ -711,15 +711,6 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParse4QuantizeAddLayerNorm([[maybe_unused]] gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
-
-struct QuantizeAddLayerNormCompileInfo {}; // 必须定义，入图场景依赖
-
-IMPL_OP_OPTILING(QuantizeAddLayerNorm)
-    .Tiling(Tiling4QuantizeAddLayerNorm)
-    .TilingParse<QuantizeAddLayerNormCompileInfo>(TilingParse4QuantizeAddLayerNorm);
+IMPL_OP_OPTILING(QuantizeAddLayerNorm).Tiling(Tiling4QuantizeAddLayerNorm);
 
 } // namespace optiling

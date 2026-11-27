@@ -324,7 +324,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 bool IsMatMulTiling(const MatMulV3Args& args, NpuArch npuArch)
 {
-    if (!IsNpuArch3510Series(npuArch)) {
+    if (npuArch != Ops::Base::DAV_3510) {
         return args.batchInfo == nullptr;
     }
     return args.batchInfo == nullptr ||

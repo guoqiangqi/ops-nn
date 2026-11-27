@@ -163,7 +163,7 @@ aclnnStatus aclnnSwish(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的self、out、workspaceSize或executor是空指针。</td>
+      <td>传入的self或out是空指针。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
@@ -223,7 +223,6 @@ aclnnStatus aclnnSwish(
 
 ## 约束说明
 
-- BF16/FP16输出保留Inf/NaN（输出转换非饱和语义），限beta不为0的计算路径（betaOptional为空指针时按1.0处理）；beta=0（SwishZero路径）的输出转换未做饱和保证，其行为受运行时全局饱和配置影响。
 - 确定性计算：
   - aclnnSwish默认确定性实现。
 
@@ -318,7 +317,7 @@ int main() {
 
   // 创建betaOptional aclScalar
   betaOptional = aclCreateScalar(&betaValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(betaOptional != nullptr, return -1);
+  CHECK_RET(betaOptional != nullptr, return ret);
 
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);

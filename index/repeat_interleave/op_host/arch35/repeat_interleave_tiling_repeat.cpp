@@ -41,7 +41,6 @@ static constexpr int64_t MIN_CP_AXIS_LIMIT = 512;
 // Norm切核达标门限：模拟Norm的batch/CP切分后，usedCore达到totalCoreNum_的3/4（75%）即视为满足要求
 static constexpr int64_t CORE_USAGE_THRESHOLD_NUM = 3;
 static constexpr int64_t CORE_USAGE_THRESHOLD_DEN = 4;
-static constexpr int64_t MIN_SCALAR_CP_AXIS_LIMIT = 128;
 
 bool RepeatInterleaveTilingKernelRepeatTiling::IsCapable()
 {
@@ -53,9 +52,6 @@ bool RepeatInterleaveTilingKernelRepeatTiling::IsCapable()
     MergDimForTensor();
     // repeats为scalar/广播（shape为空或为1）时，接纳几乎所有场景的用例处理
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
-        if (mergedDim_[CP_AXIS] < MIN_SCALAR_CP_AXIS_LIMIT / ge::GetSizeByDataType(inputDtype_)) {
-            return false;
-        }
         int64_t allCpNums = mergedDim_[0] * yShape_.GetDim(axis_);
         if (allCpNums < totalCoreNum_ / DOUBLE &&
             (mergedDim_[CP_AXIS] * ge::GetSizeByDataType(inputDtype_) / (totalCoreNum_ / allCpNums) >
@@ -210,13 +206,7 @@ ge::graphStatus RepeatInterleaveTilingKernelRepeatTiling::PostTiling()
 {
     context_->SetBlockDim(std::max(cumSumCoreNum_, usedCoreNum_));
     context_->SetScheduleMode(1);
-    const auto ubBytes = ubSize_ - UB_FOR_SIMT_CACHE;
-    const auto status = context_->SetDynUBufSize(ubBytes);
-    if (status != ge::GRAPH_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "SetDynUBufSize failed: requestedBytes=%ld, rc=%u",
-                               static_cast<int64_t>(ubBytes), status);
-        return status;
-    }
+    context_->SetLocalMemorySize(ubSize_ - UB_FOR_SIMT_CACHE);
     SetRepeatKernelTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -244,9 +234,7 @@ void RepeatInterleaveTilingKernelRepeatTiling::DumpTilingInfo()
 ge::graphStatus RepeatInterleaveTilingKernelRepeatTiling::GetWorkspaceSize()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Missing platform information"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto sysWorkspace = ascendcPlatform.GetLibApiWorkSpaceSize();
     int64_t repeatsShape = repeatShape_.GetDimNum() == 0 ? 1 : repeatShape_.GetDim(0);
@@ -254,9 +242,7 @@ ge::graphStatus RepeatInterleaveTilingKernelRepeatTiling::GetWorkspaceSize()
                                                  static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_));
     sysWorkspace += repeatsShape * cumSumDataTypeSize + cumSumCoreNum_ * cumSumDataTypeSize;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_IF(currentWorkspace == nullptr,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Missing workspace size output"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;
     return ge::GRAPH_SUCCESS;
 }

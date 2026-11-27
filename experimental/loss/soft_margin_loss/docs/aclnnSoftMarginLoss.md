@@ -28,7 +28,7 @@ aclnnStatus aclnnSoftMarginLossGetWorkspaceSize(
     const aclTensor *self,
     const aclTensor *target,
     int64_t reduction,
-    aclTensor *out,
+    const aclTensor *out,
     uint64_t *workspaceSize,
     aclOpExecutor **executor);
 

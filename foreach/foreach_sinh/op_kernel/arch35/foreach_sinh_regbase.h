@@ -145,7 +145,6 @@ __aicore__ inline void SinhVF(__ubuf__ T* inAddr, __ubuf__ T* outAddr, uint32_t 
 template <typename T>
 struct SinhPolicy {
     static constexpr bool kUsesExtraUb = false;
-    static constexpr bool kScalarBatchEnabled = true;
 
     __aicore__ static inline void Run(LocalTensor<T>* inputs, LocalTensor<T> output, float scalar, uint32_t dataCount)
     {

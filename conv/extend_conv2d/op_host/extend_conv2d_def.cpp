@@ -425,7 +425,7 @@ public:
     }
 
 private:
-    void SetArchConfigInputs(OpAICoreConfig& aicoreConfig, const char* version) const
+    void SetArchConfigInputs(OpAICoreConfig& aicoreConfig, const char* version)
     {
         aicoreConfig.Input("x")
             .ParamType(REQUIRED)

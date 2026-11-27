@@ -419,11 +419,8 @@ ge::graphStatus ApplyAdamV2Tiling::DoEmptyTilingAndSet()
             tiling->outputShapes[i][d] = d < delta ? 1 : shape[d - delta];
         }
     }
-    const auto status = ctx_->SetBlockDim(1);
-    if (status != ge::GRAPH_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(ctx_->GetNodeName(), "SetBlockDim failed: rc=%u", status);
-    }
-    return status;
+    ctx_->SetBlockDim(1);
+    return GRAPH_SUCCESS;
 }
 
 template <int64_t R>
@@ -512,11 +509,7 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
     tiling->stepSizeVal = 0.0f; // kernel reads from GM if needed
     tiling->lrVal = 0.0f;       // kernel reads from GM if needed
 
-    const auto status = ctx_->SetBlockDim(tiling->multicore.numCores);
-    if (status != ge::GRAPH_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(ctx_->GetNodeName(), "SetBlockDim failed: rc=%u", status);
-        return status;
-    }
+    ctx_->SetBlockDim(tiling->multicore.numCores);
 
     OP_LOGI(ctx_->GetNodeName(),
             "TilingData: per_buf_bytes=%ld rank=%ld->R=%d "
