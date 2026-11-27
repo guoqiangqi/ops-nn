@@ -324,6 +324,92 @@ protected:
 #endif
     }
 
+    // ---- KS-H 跨块 A1 头预取武装: 仅同子kernel的下一空间块 ----
+    // KS-H 的块索引空间外层是 kS(子kernel): "下一块"是同 kS 的下一空间块时, KS 专属
+    // 状态(curBackPropPadUp_/splitHk 列表/除数/stepK/load3d filter/kernelIdx 相位)块间
+    // 全部不变, 武装只需切换空间索引, 与 rowc 版同构; kS 翻转(进入不同子kernel)时
+    // 上述状态整套变化, 参数链未镜像, 整体让位。B1 头预取不启用(其装载链读块内
+    // split 状态), 消费块入口自装载。
+    __aicore__ inline void PrefetchNextRoundA1HeadForSplitH(uint64_t nextJ, uint64_t blockNum, uint64_t blockIdx,
+                                                            uint32_t kSTailIdx, uint32_t kernelIdx)
+    {
+        const uint64_t nextBasicIdx = nextJ * blockNum + blockIdx;
+        const uint64_t mnCnt = this->mCnt_ * this->nCnt_;
+        const uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
+        const uint64_t batchDepthMNCnt = static_cast<uint64_t>(this->tiling_->batch) * depthMNCnt;
+        if (nextBasicIdx / batchDepthMNCnt != this->kSCoreIdx_) {
+            this->dedx_.ctx.xblkPreloadValid_ = 0; // kS 翻转: 让位
+            return;
+        }
+        uint32_t savedMCoreIdx = this->mCoreIdx_;
+        uint32_t savedNCoreIdx = this->nCoreIdx_;
+        uint32_t savedDCoreIdx = this->dCoreIdx_;
+        uint32_t savedBatchCoreIdx = this->batchCoreIdx_;
+        uint32_t savedBlockHoStart = this->curHoStartIdx_;
+        uint64_t savedOffsetA = this->offsetA_;
+        uint64_t savedOffsetB = this->offsetB_;
+        uint64_t savedOffsetC = this->offsetC_;
+        uint64_t savedOffsetBias = this->offsetBias_;
+        uint64_t savedOffsetScale = this->offsetScale_;
+        int32_t savedCtxHoStart = this->dedx_.ctx.curHoStartIdx_;
+
+        this->CalBasicBlockIdx(nextBasicIdx); // 同 kS: kSCoreIdx_ 不变, 空间索引切到下一块
+        if (kSTailIdx != 0 && kernelIdx >= kSTailIdx && this->mCoreIdx_ >= this->kSTailMCnt_) {
+            // 下一块是 kSTail 裁剪跳过块(与循环体 continue 同式): 不武装, 只还原
+            this->mCoreIdx_ = savedMCoreIdx;
+            this->nCoreIdx_ = savedNCoreIdx;
+            this->dCoreIdx_ = savedDCoreIdx;
+            this->batchCoreIdx_ = savedBatchCoreIdx;
+            this->dedx_.ctx.xblkPreloadValid_ = 0;
+            return;
+        }
+        uint64_t mCoreUse;
+        if (kSTailIdx != 0 && kernelIdx >= kSTailIdx) {
+            mCoreUse = (this->mCoreIdx_ == (this->kSTailMCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+        } else {
+            mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+        }
+        const uint64_t nextMStart = this->mCoreIdx_ * this->tiling_->singleCoreM;
+        const uint64_t nextDin = this->dCoreIdx_ * this->singleShapeDin_;
+        const uint64_t nextMIter = DivCeil(mCoreUse, this->tiling_->baseM);
+        const uint32_t nextTailM = static_cast<uint32_t>(mCoreUse - (nextMIter - 1) * this->tiling_->baseM);
+        const uint64_t nextNCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
+        const uint32_t nextBatchCoreIdx = this->batchCoreIdx_;
+        // KS-H: hoStart 用 per-子kernel pad(SetStartIdx 的 KS-H 分支同式, 同 kS 时
+        // curBackPropPadUp_ 即下一块的有效值)
+        const int32_t nextHoStart = static_cast<int32_t>(nextMStart / this->tiling_->wi) -
+                                    this->dedx_.ctx.curBackPropPadUp_;
+        this->dedx_.ctx.curHoStartIdx_ = nextHoStart;
+        this->CalBasicBlockOffset();
+        // KS-H 的 dy 源相位项: 与 CalcBlockKSOffset 的 offsetA_ 部分同式(同 kS ⇒
+        // offsetB_/offsetC_ 相位项块间不变, B1 头预取又未启用, 均无需在预取侧重算)
+        const int32_t alignedHoStart = nextHoStart < 0 ? 0 : nextHoStart;
+        // dedyFormat 为模板参数(依赖基类成员不可入 constexpr)
+        if constexpr (dedyFormat == FORMAT_NCDHW) {
+            this->offsetA_ += static_cast<uint64_t>(alignedHoStart) * this->tiling_->wo;
+        } else {
+            this->offsetA_ += static_cast<uint64_t>(alignedHoStart) * this->tiling_->wo * this->tiling_->cout;
+        }
+        auto nextOutBp = this->dedyGm_[this->offsetA_];
+
+        this->mCoreIdx_ = savedMCoreIdx;
+        this->nCoreIdx_ = savedNCoreIdx;
+        this->dCoreIdx_ = savedDCoreIdx;
+        this->batchCoreIdx_ = savedBatchCoreIdx;
+        this->curHoStartIdx_ = savedBlockHoStart;
+        this->offsetA_ = savedOffsetA;
+        this->offsetB_ = savedOffsetB;
+        this->offsetC_ = savedOffsetC;
+        this->offsetBias_ = savedOffsetBias;
+        this->offsetScale_ = savedOffsetScale;
+        this->dedx_.ctx.curHoStartIdx_ = savedCtxHoStart;
+
+        this->dedx_.ctx.xblkOutBp_ = nextOutBp;
+        this->dedx_.ctx.xblkPreloadValid_ = 0;
+        this->dedx_.ArmCrossBlockPreload(nextMStart, nextDin, nextHoStart, static_cast<uint32_t>(nextMIter), nextTailM,
+                                         static_cast<uint32_t>(nextNCoreUse), 0, nextBatchCoreIdx);
+    }
+
     __aicore__ inline void CalBasicBlockCoreForSplitH(uint64_t blockIdx, uint64_t blockNum)
     {
         uint32_t splitBaseHk = DivCeil(this->tiling_->hk, this->tiling_->strideH);
@@ -355,6 +441,16 @@ protected:
                 mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
             }
             this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
+
+            // KS-H 跨块 A1 头预取武装: 同子kernel的下一空间块(kS 翻转/裁剪跳过块/
+            // group>1/末块时函数内让位, 走原路径)
+            if (unlikely(this->dedx_.ctx.featuresActive_ != 0)) {
+                if (j + 1 < this->calRound_ && this->tiling_->group == 1) {
+                    this->PrefetchNextRoundA1HeadForSplitH(j + 1, blockNum, blockIdx, kSTailIdx, kernelIdx);
+                } else {
+                    this->dedx_.ctx.xblkPreloadValid_ = 0;
+                }
+            }
 
             if (unlikely(this->hasBias_)) {
                 this->IterateAllForBias(firstloadbias);

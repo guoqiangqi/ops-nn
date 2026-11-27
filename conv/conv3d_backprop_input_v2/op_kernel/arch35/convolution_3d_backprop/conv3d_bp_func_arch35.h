@@ -81,6 +81,48 @@ struct Init {
     }
 };
 
+// ---- Init 两段拆分: 前导软流水重排用 ----
+// Prologue 段: ctx 基础 + 参数种子 + A1/B1 队列初始化 — 之后可立即
+// 发射首窗搬运(PreIssueWindow0), MTE2 与后续标量重叠。
+template <class Intf>
+static __aicore__ inline void InitPrologue(Intf* self, const Conv3DBackpropInputArch35TilingData& tiling,
+                                           const bool hasBias, const bool hasSecondOutput = false)
+{
+    self->ctx.hasBias_ = hasBias;
+#ifdef DTYPE_Y1
+    self->ctx.hasSecondOutput_ = hasSecondOutput;
+#endif
+    self->ctx.tiling_ = &(tiling);
+    self->ctx.isLocalW_ = self->ctx.tiling_->enableLocalW == 1;
+    self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
+    if (self->ctx.tiling_->hf32Flag) {
+        SetHF32Mode(true);
+    }
+    CheckTiling<Intf>(self);
+    InitPrologueSeed<Intf>(self);
+    InitTqueAB<Intf>(self, hasBias);
+}
+
+// Rest 段: InitParams 大头 + 其余队列; 结束时落预发射标记(singleShape*
+// 重置保证块循环 SetSingleShape 的变更检测必然重派生 Part2 已清零的
+// mIter_/kIter_ 等)。
+template <class Intf>
+static __aicore__ inline void InitRest(Intf* self, const bool hasBias)
+{
+    InitParams<Intf>(self);
+    InitTqueRest<Intf>(self, hasBias);
+    // kernel拆分、切Dk、C04场景，Init()先空下一个CrossCoreSetFlag()来保证End()里下的CrossCoreWaitFlag()可以成对
+    CrossCoreSetHeadForMix<Intf>(self);
+    self->ctx.singleShapeM_ = 0;
+    self->ctx.singleShapeCin_ = 0;
+    self->ctx.singleShapeCout_ = 0;
+    self->ctx.singleShapeDin_ = 0;
+    if (unlikely(self->ctx.win0PreIssued_ != 0)) {
+        self->ctx.a1HeadPreloaded_ = 1;
+        self->ctx.b1HeadPreloaded_ = 1;
+    }
+}
+
 template <class Intf>
 struct FreeBiasTensor {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
@@ -159,7 +201,7 @@ struct SetSingleShape {
             }
         }
 
-        if (self->ctx.tiling_->enlarge > 1) {
+        if (unlikely(self->ctx.tiling_->enlarge > 1)) {
             self->ctx.curEnlarge = self->ctx.singleShapeCout_ / (self->ctx.tiling_->cout / self->ctx.tiling_->oriGroup);
             self->ctx.curEnlargeCin1_ = DivCeil16(self->ctx.curEnlarge *
                                                   (self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup));
@@ -304,11 +346,14 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 {
     constexpr bool preloadXTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
                                      Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
-    // enableC04Flag 冗余: C04 走 TPL_VEC_TO_L1_C04(b1=1), b1==GM_TO_L1(b1=0)已隐含排除
-    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
-                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && preloadXTypeOk &&
+    // KS-HW: 块边界 split 状态自同步; KS-H: 武装点以同子kernel为前提(KS块的武装函数
+    // 在 kS 翻转时让位), 子kernel内的 curBackPropPadUp_/split 列表状态块间不变。
+    // NO_HK 与 kernel 拆分互斥(tiling key 表无此组合), 不需 KS-H 特判
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && preloadXTypeOk &&
                   !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        // ENLARGE 冗余: enlarge 必然是 group 用例, 调用点的 group==1 已隐含排除
+        if (unlikely(self->ctx.vecGroupEnlarge_)) { // ENLARGE 运行时路由, constexpr 不可调运行时函数
+            return false;
+        }
         return !(self->ctx.enableSplitK_ || self->ctx.curEnableFullLoad_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
                  self->ctx.tiling_->bl1Pbuffer <= 1);
     }
@@ -327,8 +372,8 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
     // 依赖 curBatchCoreIdx_(NO_SPLIT 不读该字段, 换入无副作用)
     constexpr bool armXTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
                                  Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
-    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H &&
-                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && armXTypeOk &&
+    // 与 IsCrossBlockPreloadEligible 同源(NO_HK 与拆分互斥, 不设 KS-H 特判)
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && armXTypeOk &&
                   !std::is_same<typename Intf::SrcBT, int8_t>::value) {
         // ENLARGE 冗余: enlarge 必然是 group 用例, 调用点的 group==1 已隐含排除
         if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
@@ -355,11 +400,6 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             // Calc后把下一块值存入快照(供skip分支直接拷贝), 再恢复当前块值
             auto savedLoad3d = self->ctx.load3d_;
             auto savedRealWoSize = self->ctx.realWoSize_;
-            // KS-HW: split 状态同样被换入(见下方 switch-in), 保存现场值
-            auto savedSplitHIdx = self->ctx.splitHIndex_;
-            auto savedSplitWIdx = self->ctx.splitWIndex_;
-            auto savedRearrangeHIdx = self->ctx.rearrangeHIndex_;
-            auto savedRearrangeWIdx = self->ctx.rearrangeWIndex_;
             // 切换到下一块(其首个iterate的状态)
             self->ctx.curMStartIdx_ = nextMStart;
             self->ctx.curHoStartIdx_ = nextHoStart;
@@ -374,21 +414,11 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             // curWoLeftIdx_(跨窗字段, 块头不重置), 块头武装时该字段是上一块
             // 尾窗残留, 不切入则预取拷贝分形错误 -> 消费块首两个 m-block 损坏
             if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-                // NO_SPLIT 与 KS-H 共用: W-left 只依赖 W 几何(pad/wi/mStart相位),
-                // 与子kernel切分无关; KS-HW 的 W 相位由 splitWIndex_ 编码, 见下
+                // NO_SPLIT 与 KS-H 共用: W-left 只依赖 W 几何(pad/wi/mStart相位), 与
+                // 子kernel切分无关; KS-HW 的 splitW 状态切换在触发点侧处理
                 self->ctx.curWkIdx_ = 0;
                 self->ctx.curWoLeftIdx_ = self->ctx.kwDilation_ - 1 - self->ctx.tiling_->backpropPadLeft +
                                           (nextMStart % self->ctx.tiling_->wi);
-            }
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                // KS-HW: 武装时点 ctx 的 split 状态是上一块 IterateAll 内子kernel
-                // 遍历的尾部残留, 而下一块 A1 头需要块级常量 splitStart 状态
-                // (InitFirstIterState 同式); 不切入则 Calc 的 4KernelSplit 分支
-                // (subPad/realWo/末批 curHoSize 收缩)用错子kernel几何
-                self->ctx.splitHIndex_ = self->ctx.splitHStartIndex_;
-                self->ctx.splitWIndex_ = self->ctx.splitWStartIndex_;
-                self->ctx.rearrangeHIndex_ = 0;
-                self->ctx.rearrangeWIndex_ = 0;
             }
             UpdateL1ComputeInfo<Intf>(self);
             if (likely(self->ctx.needComputeFlag_)) {
@@ -422,7 +452,10 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                         self->ctx.xblkLoad3d_.kExtension = (self->ctx.kIter_ > 1) ? self->ctx.tiling_->baseK :
                                                                                     self->ctx.tailK_;
                         self->ctx.xblkRealWoSize_ = self->ctx.realWoSize_;
-                        if (self->ctx.tiling_->bl1Pbuffer > 1) {
+                        // KS-H 不做 B1 头预取: 其 B1 装载链(LoadToB1*ForKernelSplitH)读
+                        // 块内 split 状态, 预取侧未镜像; xblkB1Ok_ 保持 0, 消费块自装载
+                        if (self->ctx.tiling_->bl1Pbuffer > 1 &&
+                            Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_H) {
                             // B1内容随(kd,hk,wk)位置变化(LoadToB1源偏移含curDkIdx/curHkIdx_/curWkIdx_),
                             // 消费块LoadToB1整体跳过、所有位置复用同一驻留切片, 仅当块内
                             // 单一kernel位置(dkHkWk==1)时内容不变才正确; 多位置块(如kd=3且
@@ -466,10 +499,6 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             self->ctx.curBatchCoreIdx_ = savedBatchCoreIdx;
             self->ctx.load3d_ = savedLoad3d;
             self->ctx.realWoSize_ = savedRealWoSize;
-            self->ctx.splitHIndex_ = savedSplitHIdx;
-            self->ctx.splitWIndex_ = savedSplitWIdx;
-            self->ctx.rearrangeHIndex_ = savedRearrangeHIdx;
-            self->ctx.rearrangeWIndex_ = savedRearrangeWIdx;
             // 除数快照随现场恢复(switch-in 期间 UpdateL1ComputeInfo 已按下一块刷新):
             // splitIndex_ 未被 Arm 换动, 按当前块状态重取
             RefreshHkWkDivisor<Intf>(self);
