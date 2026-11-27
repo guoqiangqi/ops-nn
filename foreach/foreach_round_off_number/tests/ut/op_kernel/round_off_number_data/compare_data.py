@@ -63,10 +63,12 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             )
             data_same = False
             continue
-        if d_type in ("bfloat16", "bfloat16_t"):
+        if d_type in ("bfloat16", "bfloat16_t", "int16", "int32"):
             diff_idx = np.where(tmp_out != tmp_gold)[0]
         else:
-            diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
+            diff_res = np.isclose(
+                tmp_out, tmp_gold, rtol=0, atol=precision, equal_nan=True
+            )
             diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
