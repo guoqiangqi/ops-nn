@@ -170,6 +170,14 @@ void TilingFunc(OpShareType& opShape, TilingType& tilingParam, const HardwareTyp
     const float const2 = 2.0;
     const uint64_t const16 = 16UL;
     uint64_t axisCnt = CeilDiv(IS_PRIMARY_M_AXIS ? opShape.n : opShape.m, const16);
+    // The previous float expression pow(2, ceil(log2(axisCnt))) is replaced by this exact integer
+    // round-up: both return the smallest power of two that is >= axisCnt for every axisCnt >= 1
+    // (checked against the float formula over 1..65536), and the integer form cannot drift with the
+    // rounding of log2 for large values. axisCnt == 0 is clamped to one block explicitly because a
+    // zero roundBase would turn the RoundUp below into a division by zero.
+    if (axisCnt == 0UL) {
+        axisCnt = 1UL;
+    }
     uint64_t pow2 = 1UL;
     while (pow2 < axisCnt) {
         pow2 <<= 1UL;

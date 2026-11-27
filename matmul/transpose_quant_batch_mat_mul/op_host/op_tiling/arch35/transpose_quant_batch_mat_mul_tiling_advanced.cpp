@@ -189,7 +189,7 @@ ge::graphStatus TQBMMCheckPerm(const gert::ContinuousVector* aPermList, const ge
             args.opName, "permX2",
             Ops::NN::FormatString("[%ld, %ld, %ld]", bPerm[BATCH_IDX], bPerm[KB_IDX], bPerm[N_IDX]).c_str(),
             Ops::NN::FormatString("The value of %s must be in %s", "permX2",
-                                  isMXFP8 ? "{[0,1,2], [0,2,1]}" : "{[0,1,2]}")
+                                  (isMXFP8 || isHIFP8 || isHIFP4) ? "{[0,1,2], [0,2,1]}" : "{[0,1,2]}")
                 .c_str());
         return ge::GRAPH_FAILED;
     }

@@ -68,9 +68,13 @@ static bool IsPlatformHardwareInfoValid(gert::TilingContext* context)
 
 static ge::graphStatus TransposeQuantBatchMatMulTilingFunc(gert::TilingContext* context)
 {
+    // The context has to be validated before anything dereferences it: the platform check below reports
+    // through the operator name, so a null context would crash instead of returning GRAPH_FAILED.
+    OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("TransposeQuantBatchMatMul", "context is null"),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(
         !IsPlatformHardwareInfoValid(context),
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "invalid platform info: core number or buffer size is zero"),
+        CUBE_INNER_ERR_REPORT("TransposeQuantBatchMatMul", "invalid platform info: core number or buffer size is zero"),
         return ge::GRAPH_FAILED);
     const bool isW8a8 = transpose_batch_mat_mul::IsW8A8Mode(context);
     const bool isA2A3 = IsAscend910BOr910_93(context);

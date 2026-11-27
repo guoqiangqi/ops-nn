@@ -65,12 +65,14 @@ static bool IsPlatformHardwareInfoValid(gert::TilingContext* context)
 
 static ge::graphStatus TransposeBatchMatMulTilingFunc(gert::TilingContext* context)
 {
-    OP_TILING_CHECK(
-        !IsPlatformHardwareInfoValid(context),
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "invalid platform info: core number or buffer size is zero"),
-        return ge::GRAPH_FAILED);
+    // The context has to be validated before anything dereferences it: the platform check below reports
+    // through the operator name, so a null context would crash instead of returning GRAPH_FAILED.
     OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("TransposeBatchMatMul", "context is null"),
                     return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !IsPlatformHardwareInfoValid(context),
+        CUBE_INNER_ERR_REPORT("TransposeBatchMatMul", "invalid platform info: core number or buffer size is zero"),
+        return ge::GRAPH_FAILED);
     if (IsAdvancedSocVersion(context)) {
         return transpose_batch_mat_mul_advanced::TransposeBatchMatMulTiling(context).DoTiling();
     }
