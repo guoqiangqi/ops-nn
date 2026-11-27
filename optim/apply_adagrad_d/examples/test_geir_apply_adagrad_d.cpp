@@ -196,16 +196,19 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
     for (uint32_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
-    uint32_t data_len = size * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[data_len];
+    uint32_t elemSize = GetDataTypeSize(data_type);
+    uint32_t data_len = size * elemSize;
+    uint8_t* pData = new (std::nothrow) uint8_t[data_len];
     if (pData == nullptr) {
         return FAILED;
     }
-    g_genBuffers.push_back(reinterpret_cast<uint8_t*>(pData));
+    g_genBuffers.push_back(pData);
+    memset(pData, 0, data_len);
+    size_t copySize = elemSize < sizeof(value) ? elemSize : sizeof(value);
     for (size_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+        memcpy(pData + i * elemSize, &value, copySize);
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    input_tensor = Tensor(input_tensor_desc, pData, data_len);
     return SUCCESS;
 }
 
