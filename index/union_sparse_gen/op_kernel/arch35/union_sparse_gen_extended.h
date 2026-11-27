@@ -13,7 +13,8 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
                                                          __gm__ int32_t* usedQ, __gm__ int32_t* usedKv, int64_t work,
                                                          int64_t groups, int64_t batch, int64_t totalQ, int64_t topK,
                                                          int64_t capacity, int64_t width, int64_t y,
-                                                         int64_t fixedKvSeqlen, int64_t qSlotSize, bool residual)
+                                                         int64_t fixedKvSeqlen, int64_t qSlotSize, bool residual,
+                                                         bool compactTails = false, bool causal = true)
 {
     const int32_t tid = threadIdx.x;
     auto* stateWords = reinterpret_cast<__ubuf__ uint32_t*>(s);
@@ -41,11 +42,14 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
             s->kvLen = usedKv != nullptr ? usedKv[b] : (cuKv != nullptr ? cuKv[b + 1] - cuKv[b] : fixedKvSeqlen);
             s->logical = (s->kvLen + y - 1) / y;
             s->rows = length - s->local < width ? length - s->local : width;
+            const int64_t visibleBase = causal ? s->kvLen - s->qLen + s->local + 1 : s->kvLen;
             for (int32_t r = 0; r < s->rows; ++r) {
                 const int64_t count = counts[s->head * totalQ + s->qStart + r];
                 s->counts[r] = int32_t(count < 0 ? 0 : (count > topK ? topK : count));
                 s->inputCount += s->counts[r];
-                s->starts[r + 1] = s->starts[r] + s->counts[r] + (residual ? 1 : 0);
+                const int64_t visible = visibleBase + (causal ? r : 0);
+                const bool tail = residual && (!compactTails || (visible > 0 && (visible & (y - 1)) != 0));
+                s->starts[r + 1] = s->starts[r] + s->counts[r] + (tail ? 1 : 0);
             }
             s->recordCount = s->starts[s->rows];
             break;
@@ -242,7 +246,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void SampleOrderedOv
     asc_syncthreads();
 }
 
-template <typename OffsetT, bool Causal, bool Batch = false>
+template <typename OffsetT, bool Causal, bool Batch = false, bool ShortRows = false>
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMembership(
     __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __gm__ int32_t* idx, __gm__ int32_t* count, __gm__ int32_t* mask, __ubuf__ uint32_t* keys,
@@ -258,7 +262,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
         }
     }
     LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
-                      fixedKvSeqlen, qSlotSize, residual);
+                      fixedKvSeqlen, qSlotSize, residual, Batch, Causal);
     const bool encoded = Batch && s->logical <= Plan::kBatchLogicalLimit;
     if (!encoded || s->inputCount == 0) {
         ClearExtendedOutput(s, idx, mask, capacity, y);
@@ -270,27 +274,41 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
     const int32_t yShift = __builtin_ctz(uint32_t(y));
     const uint32_t invalid = encoded ? Plan::kBatchInvalidKey : Plan::kInvalidSortKey;
     // Each row contributes only its count prefix and its optional virtual slot.
-    for (int32_t row = 0; row < s->rows; ++row) {
+    // Distribute short rows across independent thread groups. For large K,
+    // all threads still cooperate on each row, preserving coalesced reads.
+    const int32_t columnShift = ShortRows ? (topK <= 64 ? 6 : (topK <= 128 ? 7 : (topK <= 256 ? 8 : 9))) : 9;
+    const int32_t columnThreads = 1 << columnShift;
+    const int32_t column = tid & (columnThreads - 1);
+    for (int32_t row = tid >> columnShift; row < s->rows; row += kThreadNum / columnThreads) {
         const int64_t start = s->starts[row];
-        for (int64_t col = tid; col < s->counts[row]; col += kThreadNum) {
+        for (int64_t col = column; col < s->counts[row]; col += columnThreads) {
             const int32_t block = input[(s->head * totalQ + s->qStart + row) * topK + col];
             const bool valid = ExtendedBlockValid<Causal>(s, row, block, yShift, residual);
             keys[start + col] = valid ? (encoded ? uint32_t(block) * Plan::kMinGroupWidth + row : uint32_t(block)) :
                                         invalid;
-            bits[start + col] = valid ? 1U << uint32_t(row) : 0U;
+            if (!encoded || !ShortRows) {
+                bits[start + col] = valid ? 1U << uint32_t(row) : 0U;
+            }
         }
-        if (residual && tid == 0) {
+        if (residual && column == 0) {
             const int64_t visible = Causal ? s->kvLen - s->qLen + s->local + row + 1 : s->kvLen;
             const bool tail = visible > 0 && (visible & (y - 1)) != 0;
-            keys[start + s->counts[row]] = tail ? (encoded ? uint32_t(visible >> yShift) * Plan::kMinGroupWidth + row :
-                                                             uint32_t(visible >> yShift)) :
-                                                  invalid;
-            bits[start + s->counts[row]] = tail ? 1U << uint32_t(row) : 0U;
+            if (tail || !Batch) {
+                keys[start + s->counts[row]] = tail ?
+                                                   (encoded ? uint32_t(visible >> yShift) * Plan::kMinGroupWidth + row :
+                                                              uint32_t(visible >> yShift)) :
+                                                   invalid;
+                if (!encoded || !ShortRows) {
+                    bits[start + s->counts[row]] = tail ? 1U << uint32_t(row) : 0U;
+                }
+            }
         }
     }
     for (int64_t i = s->recordCount + tid; i < allocated; i += kThreadNum) {
         keys[i] = invalid;
-        bits[i] = 0U;
+        if (!encoded || !ShortRows) {
+            bits[i] = 0U;
+        }
     }
     asc_syncthreads();
 }
