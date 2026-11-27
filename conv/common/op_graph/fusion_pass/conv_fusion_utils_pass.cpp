@@ -9,7 +9,7 @@
  */
 
 #include "conv_fusion_utils_pass.h"
-#include "acl/acl_platform.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
 #include "platform/platform_info.h"
@@ -92,15 +92,15 @@ bool ConvFusionUtilsPass::CheckSocList(const std::map<std::string, NpuArch>& soc
 
 bool ConvFusionUtilsPass::CheckArchList(const std::set<NpuArch>& archList, NpuArch& npuArch, bool supportFuse)
 {
-    char npuArchStr[kNpuArchStrLen] = {};
-    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
+    int32_t curArchValue = 0;
+    if (!ops::GetNpuArch(curArchValue)) {
         OP_LOGW(UTIL_NAME, "Get npu arch failed.");
         return false;
     }
-    const NpuArch curArch = static_cast<NpuArch>(std::atoi(npuArchStr));
+    const NpuArch curArch = static_cast<NpuArch>(curArchValue);
     if (archList.count(curArch) != 0) {
         npuArch = curArch;
-        OP_LOGD(UTIL_NAME, "Current NpuArch is DAV_%s.", npuArchStr);
+        OP_LOGD(UTIL_NAME, "Current NpuArch is DAV_%d.", curArchValue);
         return true;
     }
 
@@ -109,7 +109,7 @@ bool ConvFusionUtilsPass::CheckArchList(const std::set<NpuArch>& archList, NpuAr
         return true;
     }
 
-    OP_LOGD(UTIL_NAME, "Current arch %s not in check list %s.", npuArchStr, ArchListToString(archList).c_str());
+    OP_LOGD(UTIL_NAME, "Current arch %d not in check list %s.", curArchValue, ArchListToString(archList).c_str());
     return false;
 }
 

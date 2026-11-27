@@ -77,7 +77,6 @@ const std::vector<int64_t> HF32_PRECISION_MODES_INT = {0x1, 0x2, 0x40};
 
 const std::string NPU_ARCH_KEY_3510 = "3510";
 const std::string NPU_ARCH_KEY_FUSE = "FUSE";
-constexpr uint32_t kNpuArchStrLen = 32;
 
 #define FUSION_PASS_CHECK(condition, log_func, return_expr)                                                      \
     static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool"); \

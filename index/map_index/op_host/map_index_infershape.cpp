@@ -16,8 +16,7 @@
 #include "register/op_impl_registry.h"
 #include "op_common/op_host/util/shape_util.h"
 #include "op_common/op_host/util/op_const_def.h"
-#include "acl/acl_platform.h"
-#include <cstdlib>
+#include "common/inc/op_host/npu_arch_util.h"
 
 using namespace ge;
 namespace ops {
@@ -74,14 +73,12 @@ static ge::graphStatus InferShape4MapIndex(gert::InferShapeContext* context)
                                               "dynamic shape (unknown dim -1 / unknown rank -2) is not supported"),
         return ge::GRAPH_FAILED);
 
-    // arch 由 aclplatformGetDeviceInfo 运行时 API 获取
-    char archBuf[64] = {0};
-    aclError archRet = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, archBuf, sizeof(archBuf));
-    OP_CHECK_IF(archRet != ACL_SUCCESS,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "npu_arch", "runtime_api",
-                                                      "aclplatformGetDeviceInfo failed"),
-                return ge::GRAPH_FAILED);
-    const bool isArch35Family = IsArch35Family(std::atoi(archBuf));
+    int32_t npuArch = 0;
+    OP_CHECK_IF(
+        !GetNpuArch(npuArch),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "npu_arch", "runtime_api", "GetNpuArch failed"),
+        return ge::GRAPH_FAILED);
+    const bool isArch35Family = IsArch35Family(npuArch);
     const int64_t maxLen = isArch35Family ? 24000 : 400;
     const int64_t maxGear = isArch35Family ? 256 : 100;
     // x<=0: 0 为空张量, 负数为非法维
