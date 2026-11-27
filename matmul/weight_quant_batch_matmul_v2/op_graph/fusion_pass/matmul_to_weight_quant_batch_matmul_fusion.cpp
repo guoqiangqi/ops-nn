@@ -559,8 +559,8 @@ bool ReadConstFloats(const ge::GNodePtr& node, std::vector<float>& values)
     if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_UINT64) {
         return false;
     }
-    const size_t elementSize = 
-        dtype == ge::DT_UINT64 ? sizeof(uint64_t) : (dtype == ge::DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float));
+    const size_t elementSize = dtype == ge::DT_UINT64 ? sizeof(uint64_t) :
+                                                        (dtype == ge::DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float));
     if (tensor.GetSize() == 0UL || tensor.GetSize() % elementSize != 0UL) {
         return false;
     }
@@ -1048,7 +1048,7 @@ ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::GNode& m
     auto nodesToRemove = CollectNodesToRemove(ctx);
     std::unordered_set<std::string> removeNames;
     for (const auto& node : nodesToRemove) {
-        if(node == nullptr) {
+        if (node == nullptr) {
             continue;
         }
         ge::AscendString nodeName;
@@ -1065,7 +1065,7 @@ ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::GNode& m
             ge::AscendString nodeName;
             if (node.GetName(nodeName) != ge::GRAPH_SUCCESS || nodeName.GetString() == nullptr ||
                 removeNames.count(std::string(nodeName.GetString())) == 0U) {
-                    continue;
+                continue;
             }
             if (graph->RemoveNode(node) != ge::GRAPH_SUCCESS) {
                 OP_LOGW(kPassName, "Failed to remove old node after fusion");
@@ -1096,7 +1096,6 @@ ge::Status MatmulToWeightQuantBatchMatmulFusion::Run(ge::GraphPtr& graph, ge::Cu
             changed = true;
         } else if (status != ge::GRAPH_NOT_CHANGED) {
             return status;
-            
         }
     }
     return changed ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED;
