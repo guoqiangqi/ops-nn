@@ -95,11 +95,6 @@ double GetCoreFreq(fe::PlatFormInfos* platformInfo)
 // ASW-VC 仅承接 A16W4 pergroup：weight int4 FRACTAL_NZ + scale fp16，支持 A/B 转置
 bool WeightQuantBatchMatmulV2TilingASWVC::IsCapable()
 {
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    if (ascendcPlatform.GetCurNpuArch() != NpuArch::DAV_3510) {
-        OP_LOGI(opName_, "the ASW-VC template only supports DAV_3510");
-        return false;
-    }
     if (matmulInfoPtr_->bDtype != ge::DT_INT4 || matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ ||
         matmulInfoPtr_->antiQuantType != QuantType::PER_GROUP ||
         matmulInfoPtr_->antiQuantScaleDtype != ge::DT_FLOAT16) {

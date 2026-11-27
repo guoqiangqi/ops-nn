@@ -64,6 +64,7 @@ constexpr uint16_t ASWVC_EVT_MTE3_V_STAGING = 4; // 4/5：MTE3 搬完对应 stag
 constexpr uint64_t ASWVC_K_ROWS_PER_VEC = 8;
 // 每个 k 行 16 个 int4 = 8 字节
 constexpr uint64_t ASWVC_BYTES_PER_KROW_INT4 = 8;
+
 // 后端不支持位宽大于32的除法；K/N方向取值均小于 2^32，统一降位到uint32再除
 __aicore__ inline uint32_t DivAsU32(uint64_t a, uint64_t b)
 {
