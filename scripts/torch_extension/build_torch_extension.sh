@@ -28,6 +28,10 @@ while [[ $# -gt 0 ]]; do
     --soc=*)
       SOC_VERSION=${1#*=}
       ;;
+    *)
+      echo "Error: unknown option '$1'. Supported options are --ops=<ops>, -j<threads>, and --soc=<version>." >&2
+      exit 2
+      ;;
   esac
   shift
 done
