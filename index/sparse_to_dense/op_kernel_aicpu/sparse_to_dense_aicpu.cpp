@@ -628,6 +628,18 @@ uint32_t SparseToDenseCpuKernel::Compute(CpuKernelContext& ctx)
     }
     const auto indicesShape = indicesTensor->GetTensorShape();
     const int64_t sparseEntryCount = indicesShape->GetDims() == 0 ? 1 : indicesShape->GetDimSize(0);
+    const int64_t coordDims = indicesShape->GetDims() > 1 ? indicesShape->GetDimSize(1) : 1;
+    if (coordDims != static_cast<int64_t>(denseShape.size())) {
+        KERNEL_LOG_ERROR("Sparse_indices coordinate dims [%ld] must match dense rank [%zu].", coordDims,
+                         denseShape.size());
+        return static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID);
+    }
+    const auto valuesShape = sparseValues->GetTensorShape();
+    if (valuesShape->GetDims() == 1 && sparseValues->NumElements() != sparseEntryCount) {
+        KERNEL_LOG_ERROR("Values has incorrect number of elements [%ld], should be [%ld].",
+                         sparseValues->NumElements(), sparseEntryCount);
+        return static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID);
+    }
     if (sparseEntryCount == 0) {
         if (SetDefaultValue(ctx, defaultValueTensor, outputTensor, outputSize) !=
             static_cast<uint32_t>(KERNEL_STATUS_OK)) {

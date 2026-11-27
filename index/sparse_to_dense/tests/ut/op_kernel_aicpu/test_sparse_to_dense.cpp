@@ -97,6 +97,33 @@ TEST_F(SparseToDenseAicpuTest, EmptyIndicesRejectOutputTypeMismatch)
     EXPECT_EQ(output[0], 0.0);
 }
 
+TEST_F(SparseToDenseAicpuTest, EmptyIndicesRejectCoordDimMismatch)
+{
+    int32_t outputShape[1] = {3};
+    int32_t defaultValue = 7;
+    int32_t output[3] = {0};
+    vector<vector<int64_t>> shapes = {{0, 0}, {1}, {0}, {}, {3}};
+    vector<DataType> dataTypes = {DT_INT32, DT_INT32, DT_INT32, DT_INT32, DT_INT32};
+    vector<void*> datas = {nullptr, outputShape, nullptr, &defaultValue, output};
+    CREATE_NODEDEF(shapes, dataTypes, datas, true);
+    RUN_KERNEL(node_def, HOST, KERNEL_STATUS_PARAM_INVALID);
+    EXPECT_EQ(output[0], 0);
+}
+
+TEST_F(SparseToDenseAicpuTest, EmptyIndicesRejectNonemptyValues)
+{
+    int32_t outputShape[1] = {3};
+    int32_t defaultValue = 7;
+    int32_t values[1] = {7};
+    int32_t output[3] = {0};
+    vector<vector<int64_t>> shapes = {{0}, {1}, {1}, {}, {3}};
+    vector<DataType> dataTypes = {DT_INT32, DT_INT32, DT_INT32, DT_INT32, DT_INT32};
+    vector<void*> datas = {nullptr, outputShape, values, &defaultValue, output};
+    CREATE_NODEDEF(shapes, dataTypes, datas, true);
+    RUN_KERNEL(node_def, HOST, KERNEL_STATUS_PARAM_INVALID);
+    EXPECT_EQ(output[0], 0);
+}
+
 TEST_F(SparseToDenseAicpuTest, EmptyIndicesRejectInsufficientOutputCapacity)
 {
     int32_t outputShape[1] = {3};
