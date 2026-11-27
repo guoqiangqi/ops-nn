@@ -41,7 +41,8 @@ do
         shift
     ;;
     --*)
-        shift
+        echo "[ERROR] unknown option: $1" >&2
+        exit 2
     ;;
     *)
         break
