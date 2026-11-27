@@ -318,7 +318,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // Call the second-phase API of aclnnNanMedian.
   ret = aclnnNanMedian(workspaceAddr, workspaceSize, executor, stream);
@@ -336,7 +336,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. Release the aclTensor and aclScalar, which need to be modified based on the specific API definition.
+  // 6. Release the aclTensor objects created in this sample.
   aclDestroyTensor(self);
   aclDestroyTensor(valuesOut);
 

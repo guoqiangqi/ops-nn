@@ -93,7 +93,7 @@ aclnnStatus aclnnInplaceQuantScatterV2(
       <td>indices (aclTensor*)</td>
       <td>Input</td>
       <td>Index tensor.</td>
-      <td><ul><li>When the shape of indices is 1-dimensional, the value range of indices is [0, selfRef.shape(axis) - updates.shape(axis)).</li><li>When the shape of indices is 2-dimensional, the value range of the 0th element of each item in indices is [0, selfRef.shape(0)), and the value range of the 1st element of each item in indices is [0, selfRef.shape(axis) - updates.shape(axis)).</li></ul></td>
+      <td><ul><li>When indices is 1-dimensional, each index must satisfy 0 &le; index &le; selfRef.shape(axis) - updates.shape(axis).</li><li>When indices is 2-dimensional, the 0th element of each item is in the range [0, selfRef.shape(0)), and the 1st element must satisfy 0 &le; index &le; selfRef.shape(axis) - updates.shape(axis).</li></ul></td>
       <td>INT32, INT64</td>
       <td>ND</td>
       <td>1,2</td>

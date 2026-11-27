@@ -25,21 +25,22 @@
 
 ## Function
 
-- Description: Determines the interval index of each element in the input tensor based on the given boundaries array. For input value $x$ and boundaries array $boundaries = [b_0, b_1, ..., b_{n-1}]$, the output index $y_i$ satisfies:
-  - If $x \le b_0$, then $y_i = 0$
-  - If $b_{i-1} < x \le b_i$, then $y_i = i$ (default: left-open right-closed interval)
-  - If $x > b_{n-1}$, then $y_i = n$
+- Description: Determines the interval index of each element in the input tensor based on the given boundaries array. For input value $x$ and boundaries array $boundaries = [b_0, b_1, ..., b_{n-1}]$:
+  - When right=False (default, left-open right-closed), if $x \le b_0$, then $y_i = 0$; if $b_{j-1} < x \le b_j$ ($1 \le j < n$), then $y_i = j$; if $x > b_{n-1}$, then $y_i = n$.
+  - When right=True (left-closed right-open), if $x < b_0$, then $y_i = 0$; if $b_{j-1} \le x < b_j$ ($1 \le j < n$), then $y_i = j$; if $x \ge b_{n-1}$, then $y_i = n$.
 - Formula:
 
   When right=False (default, left-open right-closed interval):
   $$
   y_i = \min\{j \mid x_i \le b_j\}
   $$
+  If no such $j$ exists, $y_i = n$.
 
   When right=True (left-closed right-open interval):
   $$
   y_i = \min\{j \mid x_i < b_j\}
   $$
+  If no such $j$ exists, $y_i = n$.
 
 ## Function Prototype
 
@@ -302,6 +303,7 @@ The following sample code is for reference only. For details about compilation a
     }
 
    int main() {
+      // Map each element in self to an interval determined by boundaries.
       int32_t deviceId = 0;
       aclrtStream stream;
       auto ret = Init(deviceId, &stream);
@@ -317,7 +319,9 @@ The following sample code is for reference only. For details about compilation a
       aclTensor* boundaries = nullptr;
       aclTensor* out = nullptr;
 
+      // self covers values below, on, and above the boundaries to show boundary handling.
       std::vector<float> selfHostData = {-5, 10000, 150, 10, 5, 100};
+      // boundaries is sorted in ascending order and defines the bucket edges.
       std::vector<float> boundariesHostData = {0, 10, 100};
       std::vector<int64_t> outHostData = {0, 0, 0, 0, 0, 0};
 
@@ -333,18 +337,21 @@ The following sample code is for reference only. For details about compilation a
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
 
+      // outInt32=false selects INT64 output; right=false uses left-open right-closed intervals.
       bool outInt32 = false;
       bool right = false;
 
+      // Obtain the executor and required workspace size.
       ret = aclnnBucketizeGetWorkspaceSize(self, boundaries, outInt32, right, out, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBucketizeGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
       void* workspaceAddr = nullptr;
       if (workspaceSize > 0) {
           ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
       }
 
+      // Execute the operator, synchronize the stream, and copy the result to the host.
       ret = aclnnBucketize(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBucketize failed. ERROR: %d\n", ret); return ret);
 
@@ -360,6 +367,7 @@ The following sample code is for reference only. For details about compilation a
           LOG_PRINT("result[%ld] is: %ld\n", i, resultData[i]);
       }
 
+      // Release tensors, device memory, and runtime resources.
       aclDestroyTensor(self);
       aclDestroyTensor(boundaries);
       aclDestroyTensor(out);
@@ -383,7 +391,7 @@ The following sample code is for reference only. For details about compilation a
 
 ### Pytorch AtenIR
 
-```Cpp
+```yaml
 - func: bucketize.Tensor_out(Tensor self, Tensor boundaries, *, bool outInt32=False, bool right=False, Tensor(a!) out) -> Tensor(a!)
   dispatch:
     CPU: bucketize_out_cpu
@@ -394,7 +402,7 @@ The following sample code is for reference only. For details about compilation a
 
 | Type | Name | Description | Data Types Supported on GPU | Data Types Supported on CPU |
 | ---- | ------ | ---------------------------- | ----------------------------------------------------------------------------------------------- |---|
-| Input | input | Input tensor. | FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, DOUBLE | FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, DOUBLE|
+| Input | self | Input tensor. | FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, DOUBLE | FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, DOUBLE|
 | Input | boundaries | Boundary array, must be one-dimensional and monotonically increasing. | FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, DOUBLE | FLOAT, FLOAT16, BFLOAT16, INT8, INT16, INT32, INT64, UINT8, DOUBLE|
 | Attribute | outInt32 | Whether the output data type is int32. | bool | bool |
 | Attribute | right | Whether the interval includes the left boundary. | bool | bool |

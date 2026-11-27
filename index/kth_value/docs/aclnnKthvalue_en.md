@@ -111,7 +111,7 @@ aclnnStatus aclnnKthvalue(
         <td>keepdim</td>
         <td>Input</td>
         <td>bool data, indicating whether the output tensor keeps dim.</td>
-        <td><ul><li>True indicates that the sizes of valuesOut and indicesOut tensors are the same as that of self;</li><li>False indicates that dim is reduced, and the resulting tensor has one fewer dimension than input.</li></ul></td>
+        <td><ul><li>True indicates that the shapes of valuesOut and indicesOut match self in all dimensions except dim, whose size is 1;</li><li>False indicates that dim is squeezed, so the output has one fewer dimension than self.</li></ul></td>
         <td>BOOL</td>
         <td>-</td>
         <td>-</td>
@@ -360,7 +360,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // Call the second-phase API of aclnnKthvalue.
   ret = aclnnKthvalue(workspaceAddr, workspaceSize, executor, stream);

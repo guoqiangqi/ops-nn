@@ -31,7 +31,7 @@
     - Example 1:
 
       ```text
-      If keepDim is True, the size of the corresponding dimension is set to 1; if False, the corresponding dimension is removed.
+      If keepDim is true, the size of the corresponding dimension is set to 1; if false, the corresponding dimension is removed.
       If the shape of self is [2, 3, 4], dim = 1, and keepDim is true, the output shape is [2, 1, 4].
       If the shape of self is [2, 3, 4], dim = 1, and keepDim is false, the output shape is [2, 4].
       ```

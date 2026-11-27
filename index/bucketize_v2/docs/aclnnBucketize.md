@@ -23,21 +23,22 @@
 
 ## 功能说明
 
-- 接口功能：根据给定的边界数组（boundaries）确定输入张量中每个元素所属的区间索引。对于输入值$x$和边界数值$boundaries = [b_0, b_1, ..., b_{n-1}]$，输出索引 $y_i$ 满足：
-  - 如果 $x \le b_0$，则 $y_i = 0$
-  - 如果 $b_{i-1} < x \le b_i$，则 $y_i = i$（默认左开右闭区间）
-  - 如果 $x > b_{n-1}$，则 $y_i = n$
+- 接口功能：根据给定的边界数组（boundaries）确定输入张量中每个元素所属的区间索引。对于输入值$x$和边界数组$boundaries = [b_0, b_1, ..., b_{n-1}]$：
+  - 当right=False（默认，左开右闭）时，如果 $x \le b_0$，则 $y_i = 0$；如果 $b_{j-1} < x \le b_j$（$1 \le j < n$），则 $y_i = j$；如果 $x > b_{n-1}$，则 $y_i = n$。
+  - 当right=True（左闭右开）时，如果 $x < b_0$，则 $y_i = 0$；如果 $b_{j-1} \le x < b_j$（$1 \le j < n$），则 $y_i = j$；如果 $x \ge b_{n-1}$，则 $y_i = n$。
 - 计算公式：
 
   当right=False时（默认，左开右闭区间）：
   $$
   y_i = \min\{j \mid x_i \le b_j\}
   $$
+  当不存在满足条件的$j$时，$y_i = n$。
 
   当right=True时（左闭右开区间）：
   $$
   y_i = \min\{j \mid x_i < b_j\}
   $$
+  当不存在满足条件的$j$时，$y_i = n$。
 
 ## 函数原型
 
@@ -298,6 +299,7 @@ aclnnStatus aclnnBucketize(
     }
 
    int main() {
+      // 根据boundaries将self中的每个元素映射为区间索引。
       int32_t deviceId = 0;
       aclrtStream stream;
       auto ret = Init(deviceId, &stream);
@@ -313,7 +315,9 @@ aclnnStatus aclnnBucketize(
       aclTensor* boundaries = nullptr;
       aclTensor* out = nullptr;
 
+      // self包含边界以下、边界上和边界以上的值，用于展示边界处理。
       std::vector<float> selfHostData = {-5, 10000, 150, 10, 5, 100};
+      // boundaries按升序定义区间边界。
       std::vector<float> boundariesHostData = {0, 10, 100};
       std::vector<int64_t> outHostData = {0, 0, 0, 0, 0, 0};
 
@@ -329,18 +333,21 @@ aclnnStatus aclnnBucketize(
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
 
+      // outInt32=false表示输出为INT64；right=false使用左开右闭区间。
       bool outInt32 = false;
       bool right = false;
 
+      // 获取执行器和所需workspace大小。
       ret = aclnnBucketizeGetWorkspaceSize(self, boundaries, outInt32, right, out, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBucketizeGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
       void* workspaceAddr = nullptr;
       if (workspaceSize > 0) {
           ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
       }
 
+      // 执行算子并同步Stream，然后将结果拷贝到Host侧。
       ret = aclnnBucketize(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBucketize failed. ERROR: %d\n", ret); return ret);
 
@@ -356,6 +363,7 @@ aclnnStatus aclnnBucketize(
           LOG_PRINT("result[%ld] is: %ld\n", i, resultData[i]);
       }
 
+      // 释放Tensor、Device内存和运行环境资源。
       aclDestroyTensor(self);
       aclDestroyTensor(boundaries);
       aclDestroyTensor(out);
@@ -379,7 +387,7 @@ aclnnStatus aclnnBucketize(
 
 ### PyTorch AtenIR
 
-```cpp
+```yaml
 - func: bucketize.Tensor_out(Tensor self, Tensor boundaries, *, bool outInt32=False, bool right=False, Tensor(a!) out) -> Tensor(a!)
   dispatch:
     CPU: bucketize_out_cpu
@@ -390,7 +398,7 @@ aclnnStatus aclnnBucketize(
 
 | 类型 | 名称 | 描述 | GPU支持的数据类型 | CPU支持的数据类型 |
 | ---- | ------ | ---------------------------- | ----------------------------------------------------------------------------------------------- |---|
-| 输入 | input | 输入张量 | FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、DOUBLE | FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、DOUBLE|
+| 输入 | self | 输入张量 | FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、DOUBLE | FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、DOUBLE|
 | 输入 | boundaries | 边界数组，必须是一维且单调递增 | FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、DOUBLE | FLOAT、FLOAT16、BFLOAT16、INT8、INT16、INT32、INT64、UINT8、DOUBLE|
 | 属性 | outInt32 | 输出数据类型是否为int32 | bool | bool |
 | 属性 | right | 区间是否包含左边界 | bool | bool |

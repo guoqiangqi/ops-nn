@@ -109,7 +109,7 @@ aclnnStatus aclnnKthvalue(
         <td>keepdim</td>
         <td>输入</td>
         <td>bool类型数据，表示输出张量是否保留了dim。</td>
-        <td><ul><li>True表示valuesOut和indicesOut张量的大小都与self相同；</li><li>False表示dim将被压缩，得到的张量维数比input少1。</li></ul></td>
+        <td><ul><li>True表示valuesOut和indicesOut的shape与self在dim以外的维度一致，dim维度的size为1；</li><li>False表示dim维度被压缩，输出张量的维数比self少1。</li></ul></td>
         <td>BOOL</td>
         <td>-</td>
         <td>-</td>
@@ -358,7 +358,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnKthvalue第二段接口
   ret = aclnnKthvalue(workspaceAddr, workspaceSize, executor, stream);

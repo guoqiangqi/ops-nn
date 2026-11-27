@@ -91,7 +91,7 @@ aclnnStatus aclnnInplaceQuantScatterV2(
       <td>indices (aclTensor*)</td>
       <td>输入</td>
       <td>索引张量。</td>
-      <td><ul><li>当indices shape为1维时，indices的取值范围为[0, selfRef.shape(axis) - updates.shape(axis))</li><li>当indices shape为2维时，indices每项的第0个数据取值范围[0, selfRef.shape(0))，indices每项的第1个数据取值范围[0, selfRef.shape(axis) - updates.shape(axis))</li></ul></td>
+      <td><ul><li>当indices shape为1维时，取值须满足0 &le; index &le; selfRef.shape(axis) - updates.shape(axis)；</li><li>当indices shape为2维时，每项第0个数据的取值范围为[0, selfRef.shape(0))，第1个数据须满足0 &le; index &le; selfRef.shape(axis) - updates.shape(axis)。</li></ul></td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>1,2</td>
