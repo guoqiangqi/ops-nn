@@ -52,7 +52,15 @@ def gen(shape_str, dtype_str, limit_str):
 
     limit = float(limit_str)
     shape = parse_shape(shape_str)
+    if any(dim < 0 for dim in shape):
+        raise ValueError("shape dimensions must be non-negative")
+    if shape[-1] % 2 != 0:
+        raise ValueError("the last shape dimension must be even")
     size = int(np.prod(shape))
+
+    for file_name in MANAGED_OUTPUT_FILES:
+        if os.path.lexists(file_name):
+            os.remove(file_name)
 
     # finite boundary values: cover clamp edges (±limit), silu sat region, small/zero.
     pool = np.array(
@@ -92,9 +100,6 @@ def gen(shape_str, dtype_str, limit_str):
         f"{dtype_str}_golden_t_swiglu_clamp.bin": golden.astype(np_dtype),
     }
 
-    for file_name in MANAGED_OUTPUT_FILES:
-        if os.path.exists(file_name):
-            os.remove(file_name)
     for file_name, data in output_data.items():
         data.tofile(file_name)
 
