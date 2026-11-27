@@ -344,7 +344,6 @@ private:
     uint64_t kAlignTotal_ = 16;     // 按输入 k0 对齐的 K 大小，NZ GM 地址步长
     uint64_t nAlignTotal_ = 16;     // CeilAlign(n, 16)，NZ GM 的 n1 维块数
     uint64_t nMax_ = 16;            // 反量化输出的最大 n 宽度（16 对齐），用于 UB 定容
-    uint64_t weightC0_ = 16;        // 转置 NZ 的输入 k0，支持 16/64
     uint64_t scaleSingleElems_ = 0; // scale 单 buffer 元素数
     uint64_t vecLoopCnt_ = 0;       // chunk 计数，驱动 UB buffer 轮转
     uint64_t l1BufNum_ = 2;         // L1 buffer数量（2或4），来自tiling l1BufferNum
@@ -392,30 +391,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     DataCopyPadExtParams<wType> padParams;
     uint64_t gmOffset = 0;
     if constexpr (bTrans) {
-        // GM NZ (k1, n1, n0, k0)：按输出 k0=16 收拢每个 N 行的数据，UB 为紧凑 16x16 分形
-        const uint64_t inputK0Blocks = weightC0_ / BLOCK_CUBE;
+        // GM NZ (k1, n1, n0, k0)：输入 k0 固定为 16，UB 为紧凑 16x16 分形
         const uint64_t batchOffset = batchBOffset * nAlignTotal_ * kAlignTotal_;
-        if (weightC0_ == BLOCK_CUBE) {
-            intriParams.blockCount = 1;
-            intriParams.blockLen = static_cast<uint32_t>(nLen * ASWVC_BYTES_PER_KROW_INT4);
-            intriParams.srcStride = 0;
-            for (uint64_t k1Idx = 0; k1Idx < kAlignCur / BLOCK_CUBE; ++k1Idx) {
-                gmOffset = batchOffset + (kGmOffset + k1Idx * weightC0_) * nAlignTotal_ + nStart * weightC0_;
-                const uint64_t ubOffset = (vecLoopCnt_ & 1) * (nMax_ * kL1_ / 2) +
-                                          k1Idx * nLen * ASWVC_BYTES_PER_KROW_INT4;
-                DataCopyPad(ubWeightLowBit_[ubOffset].template ReinterpretCast<wType>(), wGlobal_[gmOffset],
-                            intriParams, padParams);
-            }
-            return;
-        }
-        intriParams.blockCount = static_cast<uint16_t>(nLen);
-        intriParams.blockLen = ASWVC_BYTES_PER_KROW_INT4;
-        intriParams.srcStride = (weightC0_ - BLOCK_CUBE) / 2;
+        intriParams.blockCount = 1;
+        intriParams.blockLen = static_cast<uint32_t>(nLen * ASWVC_BYTES_PER_KROW_INT4);
+        intriParams.srcStride = 0;
         for (uint64_t k1Idx = 0; k1Idx < kAlignCur / BLOCK_CUBE; ++k1Idx) {
-            const uint64_t inputK1Idx = k1Idx / inputK0Blocks;
-            const uint64_t inputK0Offset = (k1Idx % inputK0Blocks) * BLOCK_CUBE;
-            gmOffset = batchOffset + (kGmOffset + inputK1Idx * weightC0_) * nAlignTotal_ + nStart * weightC0_ +
-                       inputK0Offset;
+            gmOffset = batchOffset + (kGmOffset + k1Idx * BLOCK_CUBE) * nAlignTotal_ + nStart * BLOCK_CUBE;
             const uint64_t ubOffset = (vecLoopCnt_ & 1) * (nMax_ * kL1_ / 2) + k1Idx * nLen * ASWVC_BYTES_PER_KROW_INT4;
             DataCopyPad(ubWeightLowBit_[ubOffset].template ReinterpretCast<wType>(), wGlobal_[gmOffset], intriParams,
                         padParams);
@@ -587,11 +569,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     // V 路径：反量化参数、GM 地址与 UB 布局
     groupSize_ = tiling_->groupSize;
     nSize_ = tiling_->n;
-    weightC0_ = bTrans && tiling_->weightC0 != 0 ? tiling_->weightC0 : BLOCK_CUBE;
-    kAlignTotal_ = bTrans ? CeilAlign(static_cast<uint64_t>(tiling_->k), weightC0_) :
-                            CeilAlign(static_cast<uint64_t>(tiling_->k), BLOCK_CUBE);
+    kAlignTotal_ = CeilAlign(static_cast<uint64_t>(tiling_->k), BLOCK_CUBE);
     nAlignTotal_ = CeilAlign(nSize_, BLOCK_CUBE);
-    // GM→UB 时已收拢为 16x16 int4 分形，输出统一为 FP16 k0=16
+    // GM→UB 时为紧凑 16x16 int4 分形，输出统一为 FP16 k0=16
     nMax_ = CeilAlign(baseN_, BLOCK_CUBE);
     // 一个 chunk 覆盖的最多 group 行数（chunk 起点可能不在 group 边界，+1 兜底）
     scaleSingleElems_ = (CeilDivAsU32(kL1_, groupSize_) + 1) * nMax_;

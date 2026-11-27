@@ -56,7 +56,6 @@ constexpr int32_t DECIMAL_BASE = 10;
 constexpr int64_t DEFAULT_CORE_COUNT = 32;
 constexpr int64_t DEFAULT_DDR_RATE = 31;
 constexpr int64_t DEFAULT_L2_RATE = 100;
-constexpr uint64_t TRANS_B_WEIGHT_C0 = 64;
 constexpr uint64_t FOUR_BIT_ELEMENTS_PER_BYTE = 2;
 constexpr int32_t ASW_VC_PRIORITY = 10; // 介于 ITERBATCH(9) 与 ASW(11) 之间
 constexpr double BALANCE_RATE_EDGE = 0.9;
@@ -113,8 +112,7 @@ bool WeightQuantBatchMatmulV2TilingASWVC::IsCapable()
         return false;
     }
     const uint64_t weightC0 = matmulInfoPtr_->c0Size == 0UL ? CUBE_BLOCK : matmulInfoPtr_->c0Size;
-    if ((matmulInfoPtr_->transB && weightC0 != CUBE_BLOCK && weightC0 != TRANS_B_WEIGHT_C0) ||
-        (!matmulInfoPtr_->transB && weightC0 != CUBE_BLOCK)) {
+    if (weightC0 != CUBE_BLOCK) {
         OP_LOGI(opName_, "the ASW-VC template does not support weight C0 %lu for transB %d", weightC0,
                 static_cast<int32_t>(matmulInfoPtr_->transB));
         return false;
@@ -662,8 +660,6 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASWVC::DoLibApiTiling()
     vcTilingData_->stepKb = basicTiling_.stepKb;
     vcTilingData_->isBias = matmulInfoPtr_->hasBias;
     vcTilingData_->groupSize = static_cast<uint32_t>(matmulInfoPtr_->groupSize);
-    vcTilingData_->weightC0 = static_cast<uint32_t>(
-        matmulInfoPtr_->transB && matmulInfoPtr_->c0Size != 0UL ? matmulInfoPtr_->c0Size : CUBE_BLOCK);
     // baseM*baseN*4B*2不超过L0C时开启L0C双缓冲（另含scale约束，见CheckAntiQuantScale）
     vcTilingData_->l0cDB = static_cast<uint8_t>(basicTiling_.dbL0c);
     vcTilingData_->l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);

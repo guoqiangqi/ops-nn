@@ -379,6 +379,10 @@ TEST(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTilingDirect, DirectDoTili
     ASSERT_EQ(aswTiling.DoTiling(), ge::GRAPH_PARAM_INVALID);
     auto aswVcTiling = optiling::weight_quant_batch_matmul_v2::WeightQuantBatchMatmulV2TilingASWVC(tilingContext);
     ASSERT_EQ(aswVcTiling.DoTiling(), ge::GRAPH_SUCCESS);
+
+    aswVcTiling.matmulInfoPtr_->transB = true;
+    aswVcTiling.matmulInfoPtr_->c0Size = 64;
+    EXPECT_FALSE(aswVcTiling.IsCapable());
 }
 
 TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTiling, generalTest)
