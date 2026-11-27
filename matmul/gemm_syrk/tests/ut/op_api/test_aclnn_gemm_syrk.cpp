@@ -300,6 +300,23 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_reject_up_low_use_fp16)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
+// 接受: FLOAT16 输入 + cubeMathType=2（USE_FP16）+ up/low——
+// 整张量 FP16 转换只发生在 FLOAT32 路径，16 位输入无降精度回写问题
+TEST_F(l2_gemm_syrk_test, gemm_syrk_accept_up_low_use_fp16_half)
+{
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
+    auto a_desc = TensorDesc({64, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto c_desc = TensorDesc({64, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto utUp = OP_API_UT(aclnnGemmSyrk, INPUT(a_desc, c_desc, nullptr, nullptr), OUTPUT(), false, "up", USE_FP16);
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(utUp.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+
+    auto utLow = OP_API_UT(aclnnGemmSyrk, INPUT(a_desc, c_desc, nullptr, nullptr), OUTPUT(), false, "low", USE_FP16);
+    workspace_size = 0;
+    EXPECT_EQ(utLow.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
 // 拒绝: a 与 c 数据类型不一致
 TEST_F(l2_gemm_syrk_test, gemm_syrk_reject_dtype_mismatch)
 {

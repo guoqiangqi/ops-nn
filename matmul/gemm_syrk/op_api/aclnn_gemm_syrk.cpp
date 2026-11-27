@@ -207,15 +207,19 @@ static aclnnStatus CheckCubeMathType(const GemmSyrkParams& params)
         return ACLNN_ERR_PARAM_INVALID;
     }
     // fillMode "up"/"low" must keep the untouched triangle bit-exact in place.
-    // The USE_FP16 path casts the WHOLE c to FP16, runs the kernel on the
-    // reduced copy and casts the whole result back, so the retained triangle
-    // values would be silently rounded (or overflow to Inf) -- the in-place
-    // update contract of "up"/"low" cannot survive the FP16 round trip.
+    // The USE_FP16 path casts the WHOLE float32 c to FP16, runs the kernel on
+    // the reduced copy and casts the whole result back, so the retained
+    // triangle values would be silently rounded (or overflow to Inf) -- the
+    // in-place update contract of "up"/"low" cannot survive the FP16 round
+    // trip. Native 16-bit inputs have no such whole-tensor conversion, so the
+    // combination stays legal for FLOAT16/BFLOAT16.
     const char* fillMode = params.fillMode == nullptr ? "full" : params.fillMode;
-    if (strcmp(fillMode, "full") != 0 && params.cubeMathType == USE_FP16) {
+    if (params.a->GetDataType() == DataType::DT_FLOAT && params.cubeMathType == USE_FP16 &&
+        strcmp(fillMode, "full") != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "fillMode \"up\"/\"low\" is not supported with cubeMathType 2 (USE_FP16): the FP16 cast path "
-                "rewrites the whole tensor and would corrupt the untouched triangle; use 1/3 (HF32) instead.");
+                "For float32 input, fillMode \"up\"/\"low\" is not supported with cubeMathType 2 (USE_FP16): the "
+                "FP16 cast path rewrites the whole tensor and would corrupt the untouched triangle; use 1/3 (HF32) "
+                "instead.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
