@@ -15,6 +15,8 @@
  * \brief tiling implementation for InplaceUpdate
  */
 
+#include <limits>
+
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "platform/platform_ascendc.h"
@@ -31,8 +33,8 @@ using namespace Ops::NN::OpTiling;
 
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;
-// 输入张量最多支持 8 维（参见 README 约束说明：支持 1D~8D）
-static constexpr size_t MAX_INPUT_DIM_NUM = 8;
+constexpr int64_t INT32_MAX_VALUE = std::numeric_limits<int32_t>::max();
+constexpr int64_t INT64_MAX_VALUE = std::numeric_limits<int64_t>::max();
 
 struct InplaceUpdateCompileInfo {};
 
@@ -41,7 +43,11 @@ static ge::graphStatus InplaceUpdateTilingFunc(gert::TilingContext* context)
     OP_LOGD(context, "Enter TilingInplaceUpdate");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     int64_t coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        coreNum <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "coreNum", std::to_string(coreNum).c_str(),
+                                              "coreNum must be greater than 0"),
+        return ge::GRAPH_FAILED);
 
     auto xShape = context->GetInputShape(0);
     auto indicesShape = context->GetInputShape(1);
@@ -54,21 +60,48 @@ static ge::graphStatus InplaceUpdateTilingFunc(gert::TilingContext* context)
     auto indicesStorageShape = indicesShape->GetStorageShape();
     auto vStorageShape = vShape->GetStorageShape();
 
-    OP_CHECK_IF(xStorageShape.GetDimNum() > MAX_INPUT_DIM_NUM,
-                OP_LOGE(context, "input x dim num %zu not supported, max support %zu dims.", xStorageShape.GetDimNum(),
-                        MAX_INPUT_DIM_NUM),
+    OP_CHECK_IF(indicesStorageShape.GetDimNum() != 1,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "indices",
+                                             std::to_string(indicesStorageShape.GetDimNum()).c_str(), "1D"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(vStorageShape.GetDimNum() > MAX_INPUT_DIM_NUM,
-                OP_LOGE(context, "input v dim num %zu not supported, max support %zu dims.", vStorageShape.GetDimNum(),
-                        MAX_INPUT_DIM_NUM),
+    OP_CHECK_IF(xStorageShape.GetDimNum() == 0,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", "0D", "greater than 0D"),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(vStorageShape.GetDimNum() == 0,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "v", "0D", "greater than 0D"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xStorageShape.GetDim(0) < 0 || xStorageShape.GetDim(0) > INT32_MAX_VALUE || indicesStorageShape.GetDim(0) < 0 ||
+            indicesStorageShape.GetDim(0) > INT32_MAX_VALUE,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context->GetNodeName(), "x.shape[0], indices.shape[0]",
+            (std::to_string(xStorageShape.GetDim(0)) + ", " + std::to_string(indicesStorageShape.GetDim(0))).c_str(),
+            "shape dimensions must be non-negative and must not exceed int32 range"),
+        return ge::GRAPH_FAILED);
+    for (size_t d = 1; d < xStorageShape.GetDimNum(); d++) {
+        OP_CHECK_IF(xStorageShape.GetDim(d) < 0,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x.shape tail dimension",
+                                                          std::to_string(xStorageShape.GetDim(d)).c_str(),
+                                                          "shape dimensions must be non-negative"),
+                    return ge::GRAPH_FAILED);
+    }
 
     int32_t n = static_cast<int32_t>(xStorageShape.GetDim(0));
     int32_t k = static_cast<int32_t>(indicesStorageShape.GetDim(0));
     int64_t innerSize = 1;
     for (size_t d = 1; d < xStorageShape.GetDimNum(); d++) {
-        innerSize *= xStorageShape.GetDim(d);
+        int64_t dim = xStorageShape.GetDim(d);
+        OP_CHECK_IF(dim != 0 && innerSize > INT64_MAX_VALUE / dim,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x.shape tail dimensions", "overflow",
+                                                          "innerSize must not exceed int64 range"),
+                    return ge::GRAPH_FAILED);
+        innerSize *= dim;
     }
+    OP_CHECK_IF(innerSize != 0 && (xStorageShape.GetDim(0) > INT64_MAX_VALUE / innerSize ||
+                                   indicesStorageShape.GetDim(0) > INT64_MAX_VALUE / innerSize),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x and v element count", "overflow",
+                                                      "tensor element count must not exceed int64 range"),
+                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(vStorageShape.GetDim(0) != k, OP_LOGE(context, "v.shape[0] must equal indices length K"),
                 return ge::GRAPH_FAILED);
