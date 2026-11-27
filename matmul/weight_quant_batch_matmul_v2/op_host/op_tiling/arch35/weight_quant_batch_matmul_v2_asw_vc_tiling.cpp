@@ -615,11 +615,11 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASWVC::GetVcMmadParam(uint8_t& mma
 {
     const int32_t a16w8Shift = static_cast<int32_t>(static_cast<uint8_t>(shiftValue_));
     const int32_t vcFixShift = FIX_SHIFT_VAL_LEN_A16W16 - (FIX_SHIFT_VAL_LEN_A16W8 - a16w8Shift);
-    OP_TILING_CHECK(vcFixShift < FIX_SHIFT_VAL_MIN_F16XF16 || vcFixShift > FIX_SHIFT_VAL_MAX_F16XF16,
-                    OP_LOGE(opName_,
-                            "asw-vc fixShiftVal %d converted from a16w8 shift %d is out of valid range [%d, %d]",
-                            vcFixShift, a16w8Shift, FIX_SHIFT_VAL_MIN_F16XF16, FIX_SHIFT_VAL_MAX_F16XF16),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        vcFixShift < FIX_SHIFT_VAL_MIN_F16XF16 || vcFixShift > FIX_SHIFT_VAL_MAX_F16XF16,
+        OP_LOGE(opName_, "asw-vc fixShiftVal %d converted from a16w8 shift %d is out of valid range [%d, %d]",
+                vcFixShift, a16w8Shift, FIX_SHIFT_VAL_MIN_F16XF16, FIX_SHIFT_VAL_MAX_F16XF16),
+        return ge::GRAPH_FAILED);
     mmadParam = static_cast<uint8_t>(vcFixShift);
     return ge::GRAPH_SUCCESS;
 }
