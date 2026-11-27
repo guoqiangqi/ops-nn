@@ -58,6 +58,7 @@
 #include "graph/types.h"
 #include "register/op_def_registry.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_common/op_host/util/fp16.h"
 #include "op_common/log/log.h"
 #include "inplace_apply_adam_with_amsgrad_tiling_arch35.h"
 
@@ -75,7 +76,8 @@ constexpr int64_t kFp32K = 4;             // fp32: 4 fp32 intermediate TBufs (ba
 constexpr int64_t kFp16Bf16K = 13;        // fp16/bf16: 5 fp32 input + 4 fp32 output + 4 fp32 intermediate
 constexpr int64_t kExtraSizeBytes = 0;    // host reserves 0 B for framework overhead
 constexpr size_t kMaxTensorRank = 8;      // spec.yaml rank_range [0, 8] for var/m/v/vhat/grad
-// Scalar input index range: beta1_power(4) .. epsilon(9), all must be DT_FLOAT (_def.cpp:78-107).
+// Scalar input index range: beta1_power(4) .. epsilon(9), same dtype as var
+// (TF all-same-T contract); upcast to fp32 on read.
 constexpr size_t kScalarInputFirst = 4;
 constexpr size_t kScalarInputLast = 9;
 constexpr size_t kScalarInputCount = 6;
@@ -164,7 +166,12 @@ static inline bool StorageShapesEqual(const gert::StorageShape* a, const gert::S
 }
 
 // ---------------------------------------------------------------------------
-// ReadScalar — read a 1-element fp32 scalar input as float.
+// ReadScalar — read a 1-element scalar input as fp32, upcasting fp16/bf16 bits.
+// Scalar inputs (beta1_power/beta2_power/lr/beta1/beta2/epsilon, indices 4..9)
+// share the state dtype (TF all-same-T); fp16/bf16 values are converted to
+// fp32 on read (bf16 = high 16 bits of fp32, exact; fp16 via base-repo fp16_t).
+// Returns false when the scalar is not host-accessible; the caller then leaves
+// the output untouched and the kernel recomputes from GM.
 //
 // Scalar inputs (beta1_power/beta2_power/lr/beta1/beta2/epsilon, indices 4..9)
 // are passed as 1-element aclTensors.  In the aclnn runtime path the test
@@ -194,8 +201,29 @@ static bool ReadScalar(const gert::TilingContext* ctx, size_t index, float& out)
         OP_LOGI(ctx->GetNodeName(), "ReadScalar: input %zu device addr is nullptr (not staged).", index);
         return false;
     }
-    // Tensor is expected to be 1-element fp32 (host TilingFunc only reads
-    // scalar metadata; the dtype/rank contract is enforced by OpDef).
+    const auto* inputDesc = ctx->GetInputDesc(index);
+    const ge::DataType dtype = (inputDesc != nullptr) ? inputDesc->GetDataType() : ge::DT_FLOAT;
+    if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) {
+        // 16-bit scalar: copy raw bits, then upcast to fp32.
+        uint16_t bits = 0;
+        aclError rc = aclrtMemcpy(&bits, sizeof(bits), addr, sizeof(bits), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (rc != ACL_SUCCESS) {
+            if (memcpy_s(&bits, sizeof(bits), addr, sizeof(bits)) != EOK) {
+                return false;
+            }
+        }
+        if (dtype == ge::DT_FLOAT16) {
+            out = static_cast<float>(Ops::Base::fp16_t(bits));
+        } else {
+            const uint32_t fp32Bits = static_cast<uint32_t>(bits) << 16; // bf16 = high half of fp32
+            if (memcpy_s(&out, sizeof(out), &fp32Bits, sizeof(fp32Bits)) != EOK) {
+                return false;
+            }
+        }
+        return true;
+    }
+    // fp32 scalar (host TilingFunc reads scalar metadata; the dtype/rank
+    // contract is enforced by OpDef).
     aclError rc = aclrtMemcpy(&out, sizeof(float), addr, sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     if (rc != ACL_SUCCESS) {
         // Fallback: assume addr is a host pointer (UT path); use memcpy_s
@@ -245,7 +273,7 @@ static void ReadAndCheckScalars(const gert::TilingContext* context, float& alpha
 
 // ---------------------------------------------------------------------------
 // ValidateInputs — TilingFunc Steps 4-5 plus input validation: per-dtype
-// constants from var.dtype, scalar dtype check (inputs 4-9 must be DT_FLOAT),
+// constants from var.dtype, scalar dtype check (inputs 4-9 share the state dtype),
 // dim0 from the var shape, rank upper bound and five-tensor shape
 // consistency.  Fills dp/dim0 on success.
 // ---------------------------------------------------------------------------
@@ -265,7 +293,7 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
         return ge::GRAPH_FAILED;
     }
 
-    // ----- Scalar dtype check (inputs 4-9 must be DT_FLOAT per _def.cpp:78-107) -----
+    // ----- Scalar dtype check (inputs 4-9 must share the state dtype) -----
     for (size_t i = kScalarInputFirst; i <= kScalarInputLast; ++i) {
         const auto* scalarDesc = context->GetInputDesc(i);
         if (scalarDesc == nullptr) {
@@ -273,11 +301,11 @@ static ge::graphStatus ValidateInputs(const gert::TilingContext* context, DtypeP
             continue;
         }
         const ge::DataType scalarDtype = scalarDesc->GetDataType();
-        if (scalarDtype != ge::DT_FLOAT) {
+        if (scalarDtype != dtype) {
             static const char* scalarNames[kScalarInputCount] = {"beta1_power", "beta2_power", "lr",
                                                                  "beta1",       "beta2",       "epsilon"};
-            OP_LOGE(context->GetNodeName(), "Scalar input %s (index %zu) must be DT_FLOAT(%d), got dtype %d.",
-                    scalarNames[i - kScalarInputFirst], i, static_cast<int>(ge::DT_FLOAT),
+            OP_LOGE(context->GetNodeName(), "Scalar input %s (index %zu) must share the state dtype(%d), got dtype %d.",
+                    scalarNames[i - kScalarInputFirst], i, static_cast<int>(dtype),
                     static_cast<int>(scalarDtype));
             return ge::GRAPH_FAILED;
         }
