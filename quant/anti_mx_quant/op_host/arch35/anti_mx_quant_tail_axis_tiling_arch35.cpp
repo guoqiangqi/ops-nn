@@ -211,22 +211,36 @@ ge::graphStatus AntiMxQuantTailAxisTiling::DoTiling()
     auto xShape = xShapePtr->GetStorageShape();
     CalcAxisSize(xShape);
 
-    // AntiMxQuant: sliceSize is fixed at 512 (splitN=512, splitM=1)
-    tilingParam_.rowBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.rowNum, SPLIT_M);
-    tilingParam_.colBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.colNum, SPLIT_N);
+    if (tilingParam_.rowNum == 0 || tilingParam_.colNum == 0) {
+        // Empty input: no block can be scheduled. The kernel entry returns
+        // immediately for this case, so keep a single valid core and no tails.
+        tilingParam_.rowBlockLoopNum = 0;
+        tilingParam_.colBlockLoopNum = 0;
+        tilingParam_.rowTileNum = 1;
+        tilingParam_.colTileNum = 1;
+        tilingParam_.usedCoreNum = 1;
+        tilingParam_.rowNormalBlockNum = 1;
+        tilingParam_.colNormalBlockNum = 1;
+        tilingParam_.rowTailLen = 0;
+        tilingParam_.colTailLen = 0;
+    } else {
+        // AntiMxQuant: sliceSize is fixed at 512 (splitN=512, splitM=1)
+        tilingParam_.rowBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.rowNum, SPLIT_M);
+        tilingParam_.colBlockLoopNum = Ops::Base::CeilDiv(tilingParam_.colNum, SPLIT_N);
 
-    OP_CHECK_IF(AutoTiling() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_, "The auto tiling failed."),
-                return ge::GRAPH_FAILED);
+        OP_CHECK_IF(AutoTiling() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_, "The auto tiling failed."),
+                    return ge::GRAPH_FAILED);
 
-    tilingParam_.rowNormalBlockNum = Ops::Base::CeilDiv(tilingParam_.rowBlockLoopNum, tilingParam_.rowTileNum);
-    tilingParam_.colNormalBlockNum = Ops::Base::CeilDiv(tilingParam_.colBlockLoopNum, tilingParam_.colTileNum);
-    tilingParam_.rowTileNum = Ops::Base::CeilDiv(tilingParam_.rowBlockLoopNum, tilingParam_.rowNormalBlockNum);
-    tilingParam_.colTileNum = Ops::Base::CeilDiv(tilingParam_.colBlockLoopNum, tilingParam_.colNormalBlockNum);
-    tilingParam_.usedCoreNum = tilingParam_.rowTileNum * tilingParam_.colTileNum;
-    tilingParam_.rowTailLen = tilingParam_.rowNum -
-                              (tilingParam_.rowNormalBlockNum * (tilingParam_.rowTileNum - DIGIT_ONE));
-    tilingParam_.colTailLen = tilingParam_.colNum -
-                              (tilingParam_.colNormalBlockNum * SPLIT_N * (tilingParam_.colTileNum - DIGIT_ONE));
+        tilingParam_.rowNormalBlockNum = Ops::Base::CeilDiv(tilingParam_.rowBlockLoopNum, tilingParam_.rowTileNum);
+        tilingParam_.colNormalBlockNum = Ops::Base::CeilDiv(tilingParam_.colBlockLoopNum, tilingParam_.colTileNum);
+        tilingParam_.rowTileNum = Ops::Base::CeilDiv(tilingParam_.rowBlockLoopNum, tilingParam_.rowNormalBlockNum);
+        tilingParam_.colTileNum = Ops::Base::CeilDiv(tilingParam_.colBlockLoopNum, tilingParam_.colNormalBlockNum);
+        tilingParam_.usedCoreNum = tilingParam_.rowTileNum * tilingParam_.colTileNum;
+        tilingParam_.rowTailLen = tilingParam_.rowNum -
+                                  (tilingParam_.rowNormalBlockNum * (tilingParam_.rowTileNum - DIGIT_ONE));
+        tilingParam_.colTailLen = tilingParam_.colNum -
+                                  (tilingParam_.colNormalBlockNum * SPLIT_N * (tilingParam_.colTileNum - DIGIT_ONE));
+    }
 
     // Calculate maxUbBlockNum based on dtype combination
     int64_t bytesPerBlock = CalcBytesPerBlock();
