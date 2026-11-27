@@ -71,8 +71,8 @@ English | [简体中文](./README.md)
     <tr>
       <td>lambd</td>
       <td>Attribute</td>
-      <td>λ in the formula, threshold parameter, default value 0.5, with no restriction on its value.</td>
-      <td>FLOAT</td>
+      <td>λ in the formula, threshold parameter, default value 0.5. Numeric scalars except COMPLEX64 and COMPLEX128 are converted to FLOAT for computation; non-FLOAT types may lose precision and the value is not restricted.</td>
+      <td>Numeric scalar types except COMPLEX64 and COMPLEX128</td>
       <td>-</td>
     </tr>
   </tbody>

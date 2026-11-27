@@ -108,8 +108,8 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>lambd（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的λ。</td>
-      <td>取值无限制；数值标量内部转换为FLOAT参与计算（复数除外）；当λ为+inf（含超出FLOAT表示范围的值）时，非NaN元素输出0；当λ为NaN时，梯度全部透传。</td>
-      <td>FLOAT</td>
+      <td>取值无限制；数值标量内部转换为FLOAT参与计算（复数除外），非FLOAT类型存在精度转换（如DOUBLE按IEEE754舍入到FLOAT、大整数转换时可能损失精度或溢出），阈值精度敏感场景建议直接传入FLOAT标量；当λ为+inf（含超出FLOAT表示范围的值）时，非NaN元素输出0；当λ为NaN时，梯度全部透传。</td>
+      <td>除COMPLEX64、COMPLEX128外的数值标量类型</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -178,7 +178,7 @@ aclnnStatus aclnnHardshrinkBackward(
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="5">161002</td>
-      <td>gradOutput、self、lambd或gradInput的数据类型不在支持的范围之内。</td>
+      <td>gradOutput、self或gradInput的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>gradOutput与self的数据类型提升后的数据类型不能转换为gradInput的数据类型。</td>
@@ -238,6 +238,8 @@ aclnnStatus aclnnHardshrinkBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+- lambd支持除复数外的数值标量类型，接口内部统一转换为FLOAT后参与计算；非FLOAT类型存在精度转换，阈值精度敏感场景建议直接使用FLOAT标量。
 
 - 确定性计算：
   - aclnnHardshrinkBackward默认确定性实现。

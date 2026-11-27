@@ -69,8 +69,8 @@
     <tr>
       <td>lambd</td>
       <td>属性</td>
-      <td>公式中的λ，阈值参数，默认值0.5，取值无限制。</td>
-      <td>FLOAT</td>
+      <td>公式中的λ，阈值参数，默认值0.5；数值标量（复数除外）内部转换为FLOAT参与计算，非FLOAT类型存在精度转换，取值无限制。</td>
+      <td>除COMPLEX64、COMPLEX128外的数值标量类型</td>
       <td>-</td>
     </tr>
   </tbody>
