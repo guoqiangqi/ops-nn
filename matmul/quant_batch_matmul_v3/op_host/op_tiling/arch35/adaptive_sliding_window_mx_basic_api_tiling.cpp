@@ -317,8 +317,8 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         std::swap(splitFactors[1], splitFactors[2]);
     }
     // The natural compute-K budget when no L0 capacity squeezes it.
-    const uint64_t kCap = std::min(MMAD_DIM_LIMIT,
-                                   std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF));
+    const uint64_t naturalKLimit = std::min(
+        MMAD_DIM_LIMIT, std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF));
     // 9202 keeps the search's compute K (the tile splits instead of shrinking K): a candidate whose K
     // is squeezed is only remembered as the fallback, and an unsqueezed candidate wins even if it
     // comes later in the order. Other archs keep the legacy first-acceptable-wins behavior.
@@ -353,7 +353,7 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         }
         // Avoid excessively small compute K; this is a performance threshold.
         if (k != 0 && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K)) {
-            if (!isDav9202 || k == kCap) {
+            if (!isDav9202 || k == naturalKLimit) {
                 return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
             }
             if (!hasFallback) {
