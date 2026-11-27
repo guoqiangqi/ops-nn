@@ -35,7 +35,7 @@
   $$
 
   $$
-  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = 'mean'} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = ‘sum’}\\\{l_0,l_1,...,l_n\},&\text{if reductionOptional = ‘None’}\end{cases}
+  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = 'mean'} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = 'sum'}\\\{l_0,l_1,...,l_n\},&\text{if reductionOptional = 'none'}\end{cases}
   $$
 
   log\_prob formula:
@@ -126,7 +126,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>Input</td>
     <td>Indicates the label, y in the formula.</td>
     <td>-</td>
-    <td>INT32, INT64</td>
+    <td>INT32<span><sup>2</sup></span>, INT64</td>
     <td>ND</td>
     <td>(N)<br>N is the same as the 0th dimension of input. The value range is [0, C). When ignoreIndex is specified, the value of target can also be equal to ignoreIndex.</td>
     <td>√</td>
@@ -174,7 +174,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <tr>
     <td>lseSquareScaleForZloss (double)</td>
     <td>Input</td>
-    <td>Indicates the scale required for zloss computation. It is lse_square_scale_for_zloss in the formula.</td>
+    <td>Indicates the scale required for zloss computation. It is lseSquareScaleForZloss in the formula.</td>
     <td>The value is in the range [0, 1). Currently not supported.</td>
     <td>DOUBLE</td>
     <td>-</td>
@@ -287,7 +287,7 @@ aclnnStatus aclnnCrossEntropyLoss(
         <td>The shapes of input, target, or weightOptional are not in the supported range, or the shapes of lossOut/zlossOut are inconsistent with reductionOptional (they should match dim 0 of input when reductionOptional is "none", otherwise be [1]).</td>
       </tr>
       <tr>
-        <td>The values of reductionOptional and labelSmoothing are not in the supported range.</td>
+        <td>The values of reductionOptional, labelSmoothing, or ignoreIndex are not in the supported range.</td>
       </tr>
     </tbody>
     </table>
@@ -330,6 +330,12 @@ aclnnStatus aclnnCrossEntropyLoss(
       </tbody>
     </table>
 
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
+    - The superscript <span title="Not supported by Atlas A3/A2"><sup>2</sup></span> in the data type column of the preceding table indicates the data type not supported by these product series.
+    - INT32 is not supported for target.
+  <!-- end id7 -->
+
 - **Return Value**
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
@@ -339,6 +345,10 @@ aclnnStatus aclnnCrossEntropyLoss(
   - target supports only class label indices, not probability inputs.
   - zloss-related features are currently not supported. Passing related inputs, i.e., lseSquareScaleForZloss and returnZloss, will not take effect.
 
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR&950DT products</term>: When target is of the int32 type, the value of ignoreIndex must not be greater than 2147483647. Otherwise, parameter validation fails.
+  <!-- end id8 -->
+
   - Deterministic computation:
     - aclnnCrossEntropyLoss defaults to a deterministic implementation.
 
@@ -346,7 +356,7 @@ aclnnStatus aclnnCrossEntropyLoss(
 
 The following sample code is for reference only. For details about compilation and execution, see [Compile and Run Samples](../../../docs/en/context/compile_and_run_sample.md).
 
-```c++
+```C++
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -444,6 +454,7 @@ int main() {
     std::vector<float> inputHostData = {5, 0, 3, 3, 7,
                                             9, 3, 5, 2, 4};
     std::vector<int64_t> targetHostData = {0, 0};
+    std::vector<float> weightHostData = {1.0, 2.0, 3.0, 3.0, 7.0};
     std::vector<float> lossOutHostData = {1.0937543};
     std::vector<float> logProbOutHostData = {
         -2.159461, -7.159461, -4.159461, -4.159461, -0.159461,
@@ -454,8 +465,8 @@ int main() {
     // attr
     char* reduction = "mean";
     int64_t ignoreIndex = -100;
-    float labelSmoothing = 0.0;
-    float lseSquareScaleForZloss = 0.0;
+    double labelSmoothing = 0.0;
+    double lseSquareScaleForZloss = 0.0;
     bool returnZloss = 0;
 
     // Create the input aclTensor.
@@ -464,7 +475,9 @@ int main() {
     // Create the target aclTensor.
     ret = CreateAclTensor(targetHostData, targetShape, &targetDeviceAddr, aclDataType::ACL_INT64, &target);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-
+    // Create the weight aclTensor.
+    ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
     // Create the lossOut aclTensor.
     ret = CreateAclTensor(lossOutHostData, lossOutShape, &lossOutDeviceAddr, aclDataType::ACL_FLOAT, &lossOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -474,7 +487,7 @@ int main() {
     // Create the zloss aclTensor.
     ret = CreateAclTensor(zlossOutHostData, zlossOutShape, &zlossDeviceAddr, aclDataType::ACL_FLOAT, &zloss);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // lseForZloss aclTensor
+    // Create the lseForZloss aclTensor.
     ret = CreateAclTensor(lseForZlossOutHostData, lseForZlossOutShape, &lseForZlossDeviceAddr, aclDataType::ACL_FLOAT, &lseForZloss);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
@@ -539,14 +552,20 @@ int main() {
     // 6. Release aclTensor and aclScalar. Modify it based on the specific API definition.
     aclDestroyTensor(input);
     aclDestroyTensor(target);
+    aclDestroyTensor(weight);
     aclDestroyTensor(lossOut);
     aclDestroyTensor(logProbOut);
+    aclDestroyTensor(zloss);
+    aclDestroyTensor(lseForZloss);
 
     // 7. Release device resources.
     aclrtFree(inputDeviceAddr);
     aclrtFree(targetDeviceAddr);
+    aclrtFree(weightDeviceAddr);
     aclrtFree(lossOutDeviceAddr);
     aclrtFree(logProbOutDeviceAddr);
+    aclrtFree(zlossDeviceAddr);
+    aclrtFree(lseForZlossDeviceAddr);
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }

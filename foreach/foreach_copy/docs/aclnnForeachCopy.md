@@ -155,7 +155,7 @@ aclnnStatus aclnnForeachCopy(
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x和out的数据类型不一致。</td>
+      <td>x和out的数据类型不满足参数说明中的对应关系。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
@@ -217,6 +217,7 @@ aclnnStatus aclnnForeachCopy(
 
 - 确定性计算：
   - aclnnForeachCopy默认确定性实现。
+- 不支持x与out为同一存储且重叠场景，该场景下无法保证精度正确。
 
 ## 调用示例
 

@@ -105,7 +105,6 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
     auto& scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
     const bool isArch92S8S4 = IsNpuArch92() && isA8W4Int(x1, x2);
     const bool isMsd = isA8W4Msd(x1, x2, scale, pertokenScale);
-
     if ((isA8W4Float(x1, x2) || (isArch92S8S4 && !isMsd)) && x2Offset != nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "A8W4 requires x2Offset to be null in floating-point or npuArch DAV9201/9202 A8W4 "
@@ -119,7 +118,7 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported A8W4 [int8/4] scale combination.");
             return false;
         }
-        if (groupSize != 64 && groupSize != 128) {
+        if (groupSize != SUPPORTED_GROUP_SIZE_S8S4_64 && groupSize != SUPPORTED_GROUP_SIZE_S8S4_128) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "npuArch DAV9201/9202 A8W4 [int8/4] with FLOAT scales only supports groupSize 64 "
                     "or 128.");
@@ -297,6 +296,18 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor* x1, const 
         return ACLNN_ERR_PARAM_INVALID;
     }
 
+    // A2 的 A8W8 WeightNz 在原始 ND 后两维任一为 1 时首段返回 161002；
+    // 其它架构仍由 CheckWeightNzParamsDAV3510 执行既有校验。
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 &&
+        x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT8 &&
+        (x2->GetViewShape().GetDim(viewDimNum - PENULTIMATE_DIM) == 1 ||
+         x2->GetViewShape().GetDim(viewDimNum - 1) == 1)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "When x2 uses the weightNz feature, the k dimension and n dimension of x2 can not be 1, now are %ld "
+                "and %ld.",
+                x2->GetViewShape().GetDim(viewDimNum - PENULTIMATE_DIM), x2->GetViewShape().GetDim(viewDimNum - 1));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     auto ret = quant_matmul_v4::internal::CheckWeightNzParamsDAV3510(x1, x2, x1Scale, x2Scale, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 

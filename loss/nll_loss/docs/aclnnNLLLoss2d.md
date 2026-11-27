@@ -35,7 +35,7 @@
   w_{c} = \text{weight}[c] \cdot \mathbb{1}\{c \not= \text{ignoreIndex}\},
   $$
 
-  其中$x$是self，$y$是target， $w$是weight，$N$是batch的大小。如果`reduction`不是`'none'` ，那么：
+  其中$x$是self，$y$是target， $w$是weight，$N$是batch的大小。如果`reduction`不是`'none'`，那么：
 
   $$
   \ell(x, y) = \begin{cases}
@@ -101,7 +101,7 @@ aclnnStatus aclnnNLLLoss2d(
         <td>self（aclTensor*）</td>
         <td>输入</td>
         <td>待进行计算的张量。</td>
-        <td>输入公式中的x，shape为4维，第2维是C，C表示类别数。</td>
+        <td>输入公式中的x，shape为4维例如[N,C,H,W]，第2维是C，C表示类别数。</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>4</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnNLLLoss2d(
         <td>reduction（int64_t）</td>
         <td>输入</td>
         <td>指定要应用到输出的缩减。</td>
-        <td><ul>支持0(none)|1(mean)|2(sum)。<li>'none'表示不应用缩减</li><li>'mean'表示输出的总和将除以输出中的元素数</li><li>'sum'表示输出将被求和</li></ul></td>
+        <td><ul><li>支持0(none)|1(mean)|2(sum)</li><li>'none'表示不应用缩减</li><li>'mean'表示输出的总和将除以输出中的元素数</li><li>'sum'表示输出将被求和</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -162,7 +162,7 @@ aclnnStatus aclnnNLLLoss2d(
         <td>totalWeightOut（aclTensor*）</td>
         <td>输出</td>
         <td>公式中的totalWeightOut。</td>
-        <td>在reduction为非0(非none)下输出值有效，shape为(1,)。</td>
+        <td>在reduction为非0（非none）下输出值有效，shape为(1,)。</td>
         <td>数据类型和self保持一致。</td>
         <td>ND</td>
         <td>-</td>
@@ -193,7 +193,7 @@ aclnnStatus aclnnNLLLoss2d(
 
 - **返回值**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -289,7 +289,7 @@ aclnnStatus aclnnNLLLoss2d(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -373,7 +373,7 @@ int main() {
   aclTensor* out = nullptr;
   aclTensor* totalWeightOut = nullptr;
   std::vector<float> selfHostData = {0.1, 1.1, 2.1, 3.1, 4.1, 5.1, 6.1, 7.1, 8.1, 9.1, 10.1, 11.1};
-  std::vector<int32_t> targetHostData = {1, 0, 1, 1, 2, 1};
+  std::vector<int32_t> targetHostData = {1, 0, 1, 1, 1, 1};
   std::vector<float> weightHostData = {1.1, 1.2};
   std::vector<float> outHostData = {0, 0, 0, 0, 0, 0};
   std::vector<float> totalWeightOutHostData = {0};

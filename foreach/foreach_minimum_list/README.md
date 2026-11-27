@@ -62,7 +62,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示取最小值运算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。该参数中所有Tensor的数据类型保持一致。</td>
+      <td>表示取最小值运算的输出张量列表，对应公式中的`y`。数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape与入参`x1`的shape一致。该参数中所有Tensor的数据类型保持一致。</td>
       <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -72,7 +72,7 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 输入、输出均支持非连续Tensor。
 - <term>Ascend 950PR&950DT系列产品</term>：aclnn API或GE图模式单次调用支持1至256组张量；超过256组时需分批调用。
 
 ## 调用说明
@@ -80,4 +80,4 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | [test_aclnn_foreach_minimum_list](examples/test_aclnn_foreach_minimum_list.cpp) | 通过[aclnnForeachMinimumList](docs/aclnnForeachMinimumList.md)接口方式调用ForeachMinimumList算子。 |
-| GE图模式 | -  | 通过[算子IR](op_graph/foreach_minimum_list_proto.h)构图方式调用ForeachMinimumList算子。         |
+| GE图模式 | [test_geir_foreach_minimum_list](examples/test_geir_foreach_minimum_list.cpp) | 通过[算子IR](op_graph/foreach_minimum_list_proto.h)构图方式调用ForeachMinimumList算子。         |
