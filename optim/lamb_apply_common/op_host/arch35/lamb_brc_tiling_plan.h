@@ -225,10 +225,9 @@ void LambBrcCoreSplit(uint64_t coreNum, uint32_t dtSize, uint64_t total, uint32_
     // 行批处理要求每行在 UB 里的起始偏移 j*blockLen 落在 32 字节边界上, 否则 DataCopyPad 的
     // UB 侧地址不对齐。blockLen 不是 32 字节整数倍时退回每次一行(偏移恒为 0)。
     // 跨核不冲突由 rowsPerCore 的 32 字节对齐保证, 与本项无关。
-    bool blockAligned = ((blockLen * dtSize) % LAMB_BRC_GM_BLOCK_BYTES) == 0;
-    td.rowsPerTile = blockAligned ? static_cast<uint32_t>(std::max<uint64_t>(tileLen / blockLen, 1)) : 1U;
-    td.totalRows = total / blockLen;
-    // 每核行数取到 rowsPerGroup 的整数倍, 使 rowsPerCore*blockLen 是 32B 的整数倍。
+    // 行批非 32B 对齐时不再退化为 rowsPerTile=1: 聚合搬入/搬出都从槽位首址整批一次下发
+    // (长度的非对齐由 DataCopyPad 吸收), 唯一硬约束是批间 32B 边界 —— 由批步进取
+    // gmAlign/gcd(blockLen, gmAlign) 的整数倍保证, 该倍数同时使任意批首行的 GM 偏移对齐。
     uint64_t g = blockLen % gmAlign;
     uint64_t a = gmAlign;
     while (g != 0) {
@@ -237,6 +236,16 @@ void LambBrcCoreSplit(uint64_t coreNum, uint32_t dtSize, uint64_t total, uint32_
         g = t2;
     } // gcd(blockLen, gmAlign)
     uint64_t rowsPerGroup = gmAlign / a;
+    uint64_t cap = tileLen / blockLen;
+    bool blockAligned = ((blockLen * dtSize) % LAMB_BRC_GM_BLOCK_BYTES) == 0;
+    // 行批聚合(聚合搬入/搬出与广播展开): blockLen 非 32B 整倍时批步进取行组对齐, 保证任意
+    // 批首行的 GM 偏移落在 32B 边界。行内尾轴放大的单向量段约束(3510 上 Broadcast 大块
+    // gather 循环实测触发向量核错误)在 LambBrcSrcAnalyze 中按输入分别判定: 仅尾轴放大
+    // 形态(d > 1 且 blockLen 超单寄存器)无安全展开, 由该处把行批整体回退为逐行。
+    td.rowsPerTile = blockAligned ? static_cast<uint32_t>(std::max<uint64_t>(cap, 1)) :
+                                    static_cast<uint32_t>(cap >= rowsPerGroup ? cap / rowsPerGroup * rowsPerGroup : 1);
+    td.totalRows = total / blockLen;
+    // 每核行数取到 rowsPerGroup 的整数倍, 使 rowsPerCore*blockLen 是 32B 的整数倍。
     uint64_t cores = std::min<uint64_t>(coreNum, std::max<uint64_t>(td.totalRows, 1));
     uint64_t rowsPerCore = (td.totalRows + cores - 1) / cores;
     rowsPerCore = ((rowsPerCore + rowsPerGroup - 1) / rowsPerGroup) * rowsPerGroup;
@@ -269,6 +278,84 @@ void LambBrcStrides(const std::vector<std::vector<int64_t>>& ci, uint32_t rc, ui
                 st *= static_cast<uint64_t>(ci[i][d]);
             }
             td.effStride[i * LAMB_BRC_MAX_DIM + j] = st;
+        }
+    }
+}
+
+// 广播输入的行级源结构分析, 供 kernel 按批聚合装载/展开(替代逐行小 DMA)。
+// 设 j0 为 effStride 非 0 的最低行轴(最内侧行维): j0 以下的轴全是广播, 行推进不改变源;
+// j0 轴每推进 T_step 行使源前移 srcBlockLen(LambBrcStrides 的折叠结构使二者恒等, 防御性复核)。
+//   brcSegRows = T_step(0 = 行维全广播, 源全局恒定)
+//   brcLinRows = T_step * co[j0](digit 回绕前源段序列连续, 可一次聚合装载)
+// 行块或行批退化(rowsPerTile == 1)、或结构不满足恒等式时置 FALLBACK, kernel 保持逐行搬运。
+template <uint32_t NIN, uint32_t NOUT>
+void LambBrcSrcAnalyze(const std::vector<int64_t>& co, const std::vector<std::vector<int64_t>>& ci, uint32_t rc,
+                       uint32_t splitAxis, uint32_t dtSize, LambBrcTilingData<NIN, NOUT>& td)
+{
+    const uint64_t vfLen = LAMB_BRC_VREG_BYTES / dtSize;
+    bool vregSafe = true; // 尾轴放大形态须在单向量寄存器内展开, 否则该 tile 无安全批量路径
+    for (uint32_t i = 0; i < NIN; i++) {
+        td.brcSegRows[i] = LAMB_BRC_SEG_FALLBACK;
+        td.brcLinRows[i] = 0;
+        td.brcPeriodic[i] = 0;
+        if (td.inKind[i] != LAMB_BRC_KIND_BRC || td.rowsPerTile <= 1) {
+            continue;
+        }
+        uint64_t srcLen = td.srcBlockLen[i];
+        uint64_t d = td.blockLen / srcLen;
+        if (d > 1 && (d > vfLen || srcLen > vfLen)) {
+            vregSafe = false;
+            continue;
+        }
+        if (d > vfLen) {
+            continue;
+        }
+        // 切段且输入覆盖最内轴时, 行号最低位(段号)每行推进源一个 srcLen —— 属逐行线性形态
+        // (segRows = 1), 线性周期取段号不回绕的保守界 innerChunkCnt。
+        if (td.innerChunkCnt > 1 && ci[i][rc - 1] != 1) {
+            td.brcSegRows[i] = 1;
+            td.brcLinRows[i] = td.innerChunkCnt;
+            continue;
+        }
+        int32_t j0 = -1;
+        for (int32_t j = static_cast<int32_t>(splitAxis) - 1; j >= 0; j--) {
+            if (td.effStride[i * LAMB_BRC_MAX_DIM + j] != 0) {
+                j0 = j;
+                break;
+            }
+        }
+        if (j0 < 0) {
+            td.brcSegRows[i] = 0; // 行维全广播: 源恒定
+            continue;
+        }
+        if (td.effStride[i * LAMB_BRC_MAX_DIM + j0] != srcLen) {
+            continue;
+        }
+        uint64_t step = (td.innerChunkCnt > 1) ? td.innerChunkCnt : 1;
+        for (uint32_t k2 = static_cast<uint32_t>(j0) + 1; k2 < splitAxis; k2++) {
+            step *= static_cast<uint64_t>(co[k2]);
+        }
+        td.brcSegRows[i] = step;
+        td.brcLinRows[i] = step * static_cast<uint64_t>(co[j0]);
+        // j0 以下轴全广播时, 线性段回绕后源回到同一起点: 每 tile 驻留装载一次即可覆盖
+        // 全部子批, 消除逐线性段的小包装载。
+        bool belowAllBrc = true;
+        for (int32_t j = j0 - 1; j >= 0; j--) {
+            if (td.effStride[i * LAMB_BRC_MAX_DIM + j] != 0) {
+                belowAllBrc = false;
+                break;
+            }
+        }
+        td.brcPeriodic[i] = belowAllBrc ? 1U : 0U;
+    }
+    if (!vregSafe) {
+        // 存在无可安全展开的尾轴放大输入: 行批整体回退逐行(含 fallback 的单行展开),
+        // 保持修复前行为。
+        td.rowsPerTile = 1;
+        for (uint32_t i = 0; i < NIN; i++) {
+            td.brcSegRows[i] = LAMB_BRC_SEG_FALLBACK;
+            td.brcLinRows[i] = 0;
+            td.brcPeriodic[i] = 0;
         }
     }
 }
@@ -314,6 +401,7 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
     LambBrcChooseSplit<NIN, NOUT>(co, ci, rc, tileLen, td, splitAxis, blockLen);
     LambBrcCoreSplit<NIN, NOUT>(coreNum, dtSize, total, tileLen, splitAxis, blockLen, td);
     LambBrcStrides<NIN, NOUT>(ci, rc, splitAxis, td);
+    LambBrcSrcAnalyze<NIN, NOUT>(co, ci, rc, splitAxis, dtSize, td);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace optiling

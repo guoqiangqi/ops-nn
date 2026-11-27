@@ -112,6 +112,75 @@ __aicore__ inline void Store(__local_mem__ T* base, Reg::RegTensor<float>& src, 
     }
 }
 
+// UB 内非对齐拷贝: 源按向量寄存器整段对齐读, 目的侧任意偏移整段写(vstus/vstas)。
+// 用于行批聚合展开时把整批装载的连续源段铺到行偏移非 32B 对齐的槽位区间。
+// vstus/vstas 属 VF 指令, 必须在 __simd_vf__ 域内下发, 否则 ccec 后端报
+// "Do not know how to split the result of this operator"; 读写用等宽无符号寄存器
+// (half→uint16/float→uint32, 与 Broadcast 内部实现同型)。
+template <typename CopyT>
+__simd_vf__ inline void UbCopyUnalignedVf(__ubuf__ CopyT* dst, __ubuf__ CopyT* src, uint32_t n)
+{
+    // 源随行推进时目的与源都任意偏移, 读用非对齐三件套(vldus, 与 Broadcast 库内 BrcNlast
+    // 实现同型), 写用 vstus: LoadAlign 要求源 32B 对齐, 段重复/逐行线性展开的行源
+    // 偏移 (行号*srcLen) 不满足该约束。
+    constexpr uint32_t VF = Ops::Base::GetVRegSize() / sizeof(CopyT);
+    Reg::RegTensor<CopyT> reg;
+    Reg::UnalignRegForLoad uregL;
+    Reg::UnalignRegForStore uregS;
+    __ubuf__ CopyT* pd = dst;
+    uint32_t off = 0;
+    while (off < n) {
+        uint32_t cnt = (n - off < VF) ? (n - off) : VF;
+        __ubuf__ CopyT* ps = src + off;
+        Reg::LoadUnAlignPre<CopyT>(uregL, ps);
+        Reg::LoadUnAlign(reg, uregL, ps, cnt);
+        Reg::StoreUnAlign(pd, reg, uregS, cnt);
+        off += VF;
+    }
+    Reg::StoreUnAlignPost(pd, uregS, 0);
+}
+
+template <typename T>
+__aicore__ inline void UbCopyUnaligned(__local_mem__ T* dst, __local_mem__ T* src, uint32_t n)
+{
+    if (n == 0) {
+        return;
+    }
+    using CopyT = typename std::conditional<sizeof(T) == 4, uint32_t, uint16_t>::type;
+    UbCopyUnalignedVf<CopyT>((__ubuf__ CopyT*)dst, (__ubuf__ CopyT*)src, n);
+}
+
+// 行重复: 一行数据连续重复 times 份写到目的区(目的偏移任意)。times 大于单向量段可容纳的
+// 行数 rep 时, 先在调用方给的临时区构造一个 [行]*rep 的重复块, 再按块整段拷出(拷出用
+// 已验证的逐段非对齐拷贝) —— 调用量从行数降到 rep + times/rep; 小于 rep 时逐行拷贝。
+// 不能用单寄存器多写: vstus 的对齐状态(vector_align)随目的基址连续推进, 跨基址跳变写
+// 会得到错位数据(L1_022/L1_038 实测)。
+template <typename T>
+__aicore__ inline void UbRepeatRow(__local_mem__ T* dst, __local_mem__ T* src, uint32_t n, uint32_t times,
+                                   __local_mem__ T* blk)
+{
+    constexpr uint32_t VF = Ops::Base::GetVRegSize() / sizeof(T);
+    if (n == 0 || times == 0) {
+        return;
+    }
+    uint32_t rep = VF / n;
+    if (rep < 2 || times < rep) {
+        for (uint32_t t = 0; t < times; t++) {
+            UbCopyUnaligned(dst + static_cast<uint64_t>(t) * n, src, n);
+        }
+        return;
+    }
+    for (uint32_t t = 0; t < rep; t++) {
+        UbCopyUnaligned(blk + static_cast<uint64_t>(t) * n, src, n);
+    }
+    uint32_t done = 0;
+    while (done < times) {
+        uint32_t k = (times - done < rep) ? (times - done) : rep;
+        UbCopyUnaligned(dst + static_cast<uint64_t>(done) * n, blk, k * n);
+        done += k;
+    }
+}
+
 template <typename T, uint32_t NIN, uint32_t NOUT, class Compute>
 class BrcElementwiseKernel {
 public:
@@ -212,23 +281,21 @@ private:
         uint32_t rowsPerTile = tiling_->rowsPerTile;
 
         for (uint64_t r0 = begin; r0 < end; r0 += rowsPerTile) {
-            uint64_t batch = ((end - r0) < rowsPerTile) ? (end - r0) : rowsPerTile;
-            for (uint64_t j = 0; j < batch; j++) {
-                uint32_t dstOff = static_cast<uint32_t>(j) * blockLen;
-                for (uint32_t i = 0; i < NIN; i++) {
-                    uint32_t kind = tiling_->inKind[i];
-                    if (kind == LAMB_BRC_KIND_SCALAR) {
-                        continue; // 标量槽已整片铺好, 各行共用
-                    }
-                    uint64_t srcOff = RowSrcOffset(i, r0 + j);
-                    if (kind == LAMB_BRC_KIND_SAME) {
-                        CopyInRun(i, srcOff, blockLen, dstOff);
-                    } else {
-                        CopyInBrc(i, srcOff, dstOff);
-                    }
+            uint32_t batch = static_cast<uint32_t>(((end - r0) < rowsPerTile) ? (end - r0) : rowsPerTile);
+            for (uint32_t i = 0; i < NIN; i++) {
+                uint32_t kind = tiling_->inKind[i];
+                if (kind == LAMB_BRC_KIND_SCALAR) {
+                    continue; // 标量槽已整片铺好, 各行共用
+                }
+                if (kind == LAMB_BRC_KIND_SAME) {
+                    // SAME 输入行 r 的 GM 偏移恒等于 r*blockLen(折叠后行维同形), 整批一次搬入,
+                    // 不再逐行下发 blockLen*4 字节的小 DMA。rowsPerTile == 1 时即原逐行行为。
+                    CopyInRun(i, r0 * blockLen, batch * blockLen);
+                } else {
+                    ExpandBrcInput(i, r0, batch);
                 }
             }
-            ComputeAndOut(r0 * blockLen, static_cast<uint32_t>(batch) * blockLen);
+            ComputeAndOut(r0 * blockLen, batch * blockLen);
         }
     }
 
@@ -250,6 +317,227 @@ private:
             rem /= d;
         }
         return off;
+    }
+
+    // 展开子批共用的小同步对: 装载前等上一子批的向量读让出暂存槽, 装载后等 MTE2 数据就绪。
+    __aicore__ inline void WaitVToMte2()
+    {
+        event_t v2m2 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_MTE2>());
+        SetFlag<HardEvent::V_MTE2>(v2m2);
+        WaitFlag<HardEvent::V_MTE2>(v2m2);
+        GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE2>(v2m2);
+    }
+
+    __aicore__ inline void WaitMte2ToV()
+    {
+        event_t e2v = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
+        SetFlag<HardEvent::MTE2_V>(e2v);
+        WaitFlag<HardEvent::MTE2_V>(e2v);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(e2v);
+    }
+
+    // 逐行线性段展开(brcSegRows == 1): kRows 行的源段在 GM 中连续, 一次装载到暂存槽,
+    // 逐行尾轴放大成一行(d == 1 时装载区即行数据)再以非对齐拷贝落槽。所有向量写只落
+    // 对齐的暂存区, 落槽侧由 vstus 承接任意行偏移 —— 规避 Broadcast 大块 gather 通道
+    // (3510 上 dstSize 超过单向量寄存器时库内 Two 循环实测触发向量核错误 340)。
+    __aicore__ inline bool BrcLinearSeg(uint32_t i, uint64_t r, uint32_t kRows, uint32_t dstOff)
+    {
+        uint32_t blockLen = tiling_->blockLen;
+        uint32_t srcLen = static_cast<uint32_t>(tiling_->srcBlockLen[i]);
+        uint32_t d = blockLen / srcLen;
+        uint32_t loadLen = kRows * srcLen;
+        uint32_t gmAlignElems = LAMB_BRC_GM_BLOCK_BYTES / sizeof(T);
+        uint32_t bufOff = (loadLen + gmAlignElems - 1) / gmAlignElems * gmAlignElems;
+        WaitVToMte2();
+        DataCopyExtParams cp{1, static_cast<uint32_t>(loadLen * sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+        DataCopyPad(slot_[TMP_SLOT], inGm_[i][RowSrcOffset(i, r)], cp, pad);
+        WaitMte2ToV();
+        __local_mem__ T* tmp = (__local_mem__ T*)slot_[TMP_SLOT].GetPhyAddr();
+        for (uint32_t t = 0; t < kRows; t++) {
+            uint32_t rowOff = t * srcLen;
+            if (d > 1) {
+                uint32_t dst2[2] = {srcLen, d};
+                uint32_t src2[2] = {srcLen, 1U};
+                Broadcast<T, 2, 1>(slot_[TMP_SLOT][bufOff], slot_[TMP_SLOT][rowOff], dst2, src2);
+                PipeBarrier<PIPE_V>(); // 同上: mask 寄存器状态隔离
+                rowOff = bufOff;
+            }
+            UbCopyUnaligned<T>((__local_mem__ T*)slot_[i].GetPhyAddr() + static_cast<uint64_t>(dstOff + t) * blockLen,
+                               tmp + rowOff, blockLen);
+        }
+        PipeBarrier<PIPE_V>();
+        return true;
+    }
+
+    // 段重复展开(brcSegRows == 0 或 >= 2): 行源每 brcSegRows 行前移一个 srcLen 段, 段序列在
+    // brcLinRows 内连续。m 段一次装载, 每段尾轴放大成一行后按行重复落槽(段内行共享展开,
+    // 段间推进装载区)。同 BrcLinearSeg: 向量写只落对齐暂存区, 落槽走非对齐拷贝。
+    __aicore__ inline bool BrcSpreadSeg(uint32_t i, uint64_t r, uint32_t kRows, uint32_t dstOff, uint64_t kk,
+                                        bool resident = false, uint32_t bias = 0, uint32_t span = 0)
+    {
+        uint32_t blockLen = tiling_->blockLen;
+        uint32_t srcLen = static_cast<uint32_t>(tiling_->srcBlockLen[i]);
+        uint32_t d = blockLen / srcLen;
+        uint32_t m = static_cast<uint32_t>(kRows / kk);
+        uint32_t loadLen = m * srcLen;
+        uint32_t gmAlignElems = LAMB_BRC_GM_BLOCK_BYTES / sizeof(T);
+        // 驻留模式下暂存区前部是驻留源区, 展开缓冲必须排在其后, 防止踩源。
+        uint32_t baseLen = resident ? span : loadLen;
+        uint32_t bufOff = (baseLen + gmAlignElems - 1) / gmAlignElems * gmAlignElems;
+        if (!resident) {
+            WaitVToMte2();
+            DataCopyExtParams cp{1, static_cast<uint32_t>(loadLen * sizeof(T)), 0, 0, 0};
+            DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+            DataCopyPad(slot_[TMP_SLOT], inGm_[i][RowSrcOffset(i, r)], cp, pad);
+            WaitMte2ToV();
+        }
+        __local_mem__ T* tmp = (__local_mem__ T*)slot_[TMP_SLOT].GetPhyAddr();
+        for (uint32_t g = 0; g < m; g++) {
+            uint32_t rowOff = g * srcLen + bias;
+            if (d > 1) {
+                uint32_t dst2[2] = {srcLen, d};
+                uint32_t src2[2] = {srcLen, 1U};
+                Broadcast<T, 2, 1>(slot_[TMP_SLOT][bufOff], slot_[TMP_SLOT][rowOff], dst2, src2);
+                PipeBarrier<PIPE_V>(); // 同上: mask 寄存器状态隔离
+                rowOff = bufOff;
+            }
+            uint32_t base = dstOff + static_cast<uint32_t>(g * kk);
+            uint32_t buf2 = ((bufOff + blockLen + gmAlignElems - 1) / gmAlignElems) * gmAlignElems;
+            UbRepeatRow<T>((__local_mem__ T*)slot_[i].GetPhyAddr() + static_cast<uint64_t>(base) * blockLen,
+                           tmp + rowOff, blockLen, static_cast<uint32_t>(kk), tmp + buf2);
+        }
+        PipeBarrier<PIPE_V>();
+        return true;
+    }
+
+    // 单行展开: 行批聚合不可用时替代逐行 CopyInBrc 的安全落槽路径。修复前逐行搬运用
+    // rowsPerTile == 1、目的偏移恒 0, 落槽天然对齐; 行批聚合后逐行补齐的目的偏移
+    // j*blockLen 非 32B 对齐, 直接 Broadcast 落槽会在单源段(BrcDuplicate/StoreAlign)上
+    // 触发向量核对齐错误, 故一律先在对齐的暂存缓冲展开一行再用非对齐拷贝落槽。
+    __aicore__ inline void BrcRowFallback(uint32_t i, uint64_t r, uint32_t dstOff)
+    {
+        uint32_t blockLen = tiling_->blockLen;
+        uint32_t srcLen = static_cast<uint32_t>(tiling_->srcBlockLen[i]);
+        uint32_t gmAlignElems = LAMB_BRC_GM_BLOCK_BYTES / sizeof(T);
+        uint32_t bufOff = (srcLen + gmAlignElems - 1) / gmAlignElems * gmAlignElems;
+        WaitVToMte2();
+        DataCopyExtParams cp{1, static_cast<uint32_t>(srcLen * sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+        DataCopyPad(slot_[TMP_SLOT], inGm_[i][RowSrcOffset(i, r)], cp, pad);
+        WaitMte2ToV();
+        if (srcLen != blockLen) {
+            uint32_t dst2[2] = {srcLen, blockLen / srcLen};
+            uint32_t src2[2] = {srcLen, 1U};
+            Broadcast<T, 2, 1>(slot_[TMP_SLOT][bufOff], slot_[TMP_SLOT], dst2, src2);
+            PipeBarrier<PIPE_V>(); // Broadcast 改写 mask 寄存器, 后续向量访存前须隔离
+        } else {
+            bufOff = 0; // d == 1: 装载区即一行
+        }
+        UbCopyUnaligned<T>((__local_mem__ T*)slot_[i].GetPhyAddr() + static_cast<uint64_t>(dstOff) * blockLen,
+                           (__local_mem__ T*)slot_[TMP_SLOT].GetPhyAddr() + bufOff, blockLen);
+    }
+
+    // 广播输入的行批聚合展开。host 按 LambBrcSrcAnalyze 下发行级源结构; 不满足聚合前提
+    // (FALLBACK)时逐行补齐。拆分规则: 行区间 [r, r+k) 完整落在单个源段内时
+    // 用 {1, k, srcLen} 单段展开(行号不必对齐段头, 段内偏移不改变数据); 从段头出发的整段
+    // 序列截到线性段(brcLinRows)边界用 {m, segRows, srcLen} 多段展开。段内剩余 1 行时逐行,
+    // 保持与修复前逐行路径完全一致的行为。
+    __aicore__ inline void ExpandBrcInput(uint32_t i, uint64_t r0, uint32_t batch)
+    {
+        uint64_t segRows = tiling_->brcSegRows[i];
+        uint32_t blockLen = tiling_->blockLen;
+        if (segRows == LAMB_BRC_SEG_FALLBACK || batch <= 1) {
+            for (uint32_t j = 0; j < batch; j++) {
+                if (batch <= 1) {
+                    CopyInBrc(i, RowSrcOffset(i, r0 + j), j * blockLen);
+                } else {
+                    BrcRowFallback(i, r0 + j, j);
+                }
+            }
+            return;
+        }
+        if (segRows == 0) { // 行维全广播: 源全局恒定, 整 tile 一批
+            if (!BrcSpreadSeg(i, r0, batch, 0, batch)) {
+                for (uint32_t j = 0; j < batch; j++) {
+                    BrcRowFallback(i, r0 + j, j);
+                }
+            }
+            return;
+        }
+        uint64_t lin = tiling_->brcLinRows[i];
+        bool per = tiling_->brcPeriodic[i] != 0 && segRows >= 2;
+        bool perLoaded = false;
+        uint32_t srcLenU = static_cast<uint32_t>(tiling_->srcBlockLen[i]);
+        uint32_t j = 0;
+        while (j < batch) {
+            uint64_t r = r0 + j;
+            if (segRows == 1) { // 每行一段且段序列连续: 整段聚合到线性段边界
+                uint64_t k = lin - (r % lin);
+                if (k > static_cast<uint64_t>(batch - j)) {
+                    k = batch - j;
+                }
+                if (!BrcLinearSeg(i, r, static_cast<uint32_t>(k), j)) {
+                    for (uint64_t t = 0; t < k; t++) {
+                        BrcRowFallback(i, r + t, static_cast<uint32_t>(j + t));
+                    }
+                }
+                j += static_cast<uint32_t>(k);
+                continue;
+            }
+            uint64_t inSeg = segRows - (r % segRows); // 当前源段剩余行(含当前行)
+            if (inSeg > static_cast<uint64_t>(batch - j)) {
+                inSeg = batch - j;
+            }
+            bool headAligned = (r % segRows == 0);
+            uint64_t k = 0;
+            if (headAligned) { // 从段头出发: 截整数个源段, 不越过线性段边界
+                k = lin - (r % lin);
+                if (k > static_cast<uint64_t>(batch - j)) {
+                    k = batch - j;
+                }
+                k = (k / segRows) * segRows;
+            }
+            if (headAligned && k >= segRows) {
+                uint32_t bias = 0;
+                uint32_t linSpan = static_cast<uint32_t>(lin / segRows) * srcLenU;
+                if (per && !perLoaded && j + k < batch && linSpan <= tiling_->tileLen / 2) {
+                    // 周期驻留装载: 从线性段(周期)起点整周期一次装载, 后续子批(源周期回绕
+                    // 到同一起点)按相位偏移复用驻留源, 消除逐线性段的小包装载。
+                    // 周期跨度须整体落进暂存槽(与展开缓冲共用), 否则该输入退回逐子批装载。
+                    uint64_t linStart = r - (r % lin);
+                    WaitVToMte2();
+                    DataCopyExtParams cp{1, static_cast<uint32_t>(linSpan * sizeof(T)), 0, 0, 0};
+                    DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+                    DataCopyPad(slot_[TMP_SLOT], inGm_[i][RowSrcOffset(i, linStart)], cp, pad);
+                    WaitMte2ToV();
+                    perLoaded = true;
+                }
+                if (perLoaded) {
+                    bias = static_cast<uint32_t>((r % lin) / segRows) * srcLenU;
+                }
+                bool ok = perLoaded ? BrcSpreadSeg(i, r, static_cast<uint32_t>(k), j, segRows, true, bias, linSpan) :
+                                      BrcSpreadSeg(i, r, static_cast<uint32_t>(k), j, segRows, false, 0, 0);
+                if (!ok) {
+                    for (uint64_t t = 0; t < k; t++) {
+                        BrcRowFallback(i, r + t, static_cast<uint32_t>(j + t));
+                    }
+                }
+                j += static_cast<uint32_t>(k);
+                continue;
+            }
+            if (inSeg >= 2) { // 行区间完整落在当前段内(含段尾): 单段展开
+                if (!BrcSpreadSeg(i, r, static_cast<uint32_t>(inSeg), j, inSeg)) {
+                    for (uint64_t t = 0; t < inSeg; t++) {
+                        BrcRowFallback(i, r + t, static_cast<uint32_t>(j + t));
+                    }
+                }
+                j += static_cast<uint32_t>(inSeg);
+                continue;
+            }
+            BrcRowFallback(i, r, j); // 段内剩余 1 行: 逐行
+            j += 1;
+        }
     }
 
     __aicore__ inline void CopyInRun(uint32_t i, uint64_t srcOff, uint32_t len, uint32_t dstOff = 0)

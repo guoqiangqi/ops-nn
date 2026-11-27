@@ -34,6 +34,9 @@ constexpr uint32_t LAMB_BRC_KIND_SCALAR = 0; // 单元素, UB 槽位铺一次后
 constexpr uint32_t LAMB_BRC_KIND_SAME = 1;   // 与输出同形, 连续搬入
 constexpr uint32_t LAMB_BRC_KIND_BRC = 2;    // 行块内需展开广播
 
+// brcSegRows 的特殊取值: kernel 侧据此走逐行搬运(保持修复前行为)
+constexpr uint64_t LAMB_BRC_SEG_FALLBACK = ~0ULL;
+
 // tilingKey(数据内的分支, 与 binary 的 tilingKey 无关)
 constexpr uint32_t LAMB_BRC_KEY_FLAT = 0;  // 无需广播的输入 -> 纯线性分片, 不受行块大小约束
 constexpr uint32_t LAMB_BRC_KEY_BLOCK = 1; // 有需广播的输入 -> 按输出行块处理
@@ -58,6 +61,13 @@ struct LambBrcTilingData {
     uint32_t inKind[NIN] = {};
     uint32_t outShape[LAMB_BRC_MAX_DIM] = {};
     uint32_t inShape[NIN * LAMB_BRC_MAX_DIM] = {};
+    // 广播输入的行级源结构(修复逐行小 DMA 退化): brcSegRows[i] = 源恒定段行周期,
+    // 0 = 行维全广播(全局恒定), LAMB_BRC_SEG_FALLBACK = 逐行搬运; brcLinRows[i] = 段序列
+    // 连续推进的线性段行周期(源可一次聚合装载), 0 = 无界; brcPeriodic[i] = 线性段回绕后
+    // 源回到同一起点(j0 以下轴全广播), kernel 可每 tile 驻留装载一次、子批复用。
+    uint64_t brcSegRows[NIN] = {};
+    uint64_t brcLinRows[NIN] = {};
+    uint32_t brcPeriodic[NIN] = {};
 
     static constexpr uint32_t SlotNum() { return NIN + NOUT + 1; } // 入 + 出 + 1 广播暂存
 };
