@@ -52,6 +52,7 @@ private:
     uint64_t m_{0};
     uint64_t n_{0};
     uint64_t k_{0};
+    bool hasBias_{false};
     bool transX_{false};
     bool transW_{false};
     uint64_t aicNum_{0};

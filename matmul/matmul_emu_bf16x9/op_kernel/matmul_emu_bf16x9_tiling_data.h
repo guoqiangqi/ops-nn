@@ -30,6 +30,7 @@ struct alignas(8) MatmulEmuBf16x9TilingData {
     uint32_t aivLanes{0};
     uint8_t transX{0};
     uint8_t transW{0};
+    uint8_t hasBias{0};
 };
 #pragma pack(pop)
 

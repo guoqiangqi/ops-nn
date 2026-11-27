@@ -16,6 +16,7 @@
 namespace {
 const size_t kXIdx = 0;
 const size_t kWIdx = 1;
+const size_t kBiasIdx = 2;
 const size_t kYIdx = 0;
 const size_t kMinDimNum = 2;
 const size_t kIdxM = 0;

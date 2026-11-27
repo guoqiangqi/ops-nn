@@ -54,7 +54,8 @@ using LayoutDN = asc::te::dn_ext_layout_ptn;
     } while (0)
 
 template <int8_t A_TRANS, int8_t B_TRANS>
-__global__ __aicore__ void matmul_emu_bf16x9(GM_ADDR x, GM_ADDR w, GM_ADDR y, GM_ADDR workspace, GM_ADDR tilingGm)
+__global__ __aicore__ void matmul_emu_bf16x9(GM_ADDR x, GM_ADDR w, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
+                                             GM_ADDR tilingGm)
 {
     REGISTER_TILING_DEFAULT(MatmulEmuBf16x9TilingData);
     AscendC::InitSocState();

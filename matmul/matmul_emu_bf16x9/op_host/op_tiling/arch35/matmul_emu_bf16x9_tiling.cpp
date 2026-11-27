@@ -17,6 +17,7 @@
 namespace {
 static constexpr uint32_t INDEX_X = 0;
 static constexpr uint32_t INDEX_W = 1;
+static constexpr uint32_t INDEX_BIAS = 2;
 static constexpr uint32_t INDEX_Y = 0;
 static constexpr uint32_t INDEX_ATTR_TRANS_X = 0;
 static constexpr uint32_t INDEX_ATTR_TRANS_W = 1;
@@ -88,6 +89,8 @@ ge::graphStatus MatmulEmuBf16x9Tiling::ExtractShape()
     m_ = transX_ ? static_cast<uint64_t>(xShape.GetDim(1)) : static_cast<uint64_t>(xShape.GetDim(0));
     k_ = transX_ ? static_cast<uint64_t>(xShape.GetDim(0)) : static_cast<uint64_t>(xShape.GetDim(1));
     n_ = transW_ ? static_cast<uint64_t>(wShape.GetDim(0)) : static_cast<uint64_t>(wShape.GetDim(1));
+
+    hasBias_ = context_->GetOptionalInputDesc(INDEX_BIAS) != nullptr;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -162,6 +165,9 @@ ge::graphStatus MatmulEmuBf16x9Tiling::ValidateInputsNotNull()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(INDEX_X));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(INDEX_W));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(INDEX_W));
+    if (context_->GetOptionalInputDesc(INDEX_BIAS) != nullptr) {
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(INDEX_BIAS));
+    }
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(INDEX_Y));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputShape(INDEX_Y));
     return ge::GRAPH_SUCCESS;
@@ -211,6 +217,7 @@ void MatmulEmuBf16x9Tiling::SetTilingData()
     tilingData_.aivLanes = static_cast<uint32_t>(aivNum_);
     tilingData_.transX = static_cast<uint8_t>(transX_);
     tilingData_.transW = static_cast<uint8_t>(transW_);
+    tilingData_.hasBias = static_cast<uint8_t>(hasBias_);
 
     MatmulEmuBf16x9TilingKey tilingKeyObj;
     tilingKeyObj.SetTrans(transX_, transW_);

@@ -104,7 +104,32 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* w, const aclTen
     return true;
 }
 
-static bool CheckShape(const aclTensor* x, const aclTensor* w, const aclTensor* y)
+static bool CheckBiasValid(const aclTensor* bias, int64_t n)
+{
+    OP_CHECK(bias->GetViewShape().GetDimNum() <= DIM_LEN,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 kOpName, "bias", FormatString("%zu", bias->GetViewShape().GetDimNum()).c_str(),
+                 FormatString("The shape dim of %s must be <= %zu", "bias", DIM_LEN).c_str()),
+             return false);
+    int64_t biasNum = 1;
+    const auto& biasShape = bias->GetViewShape();
+    for (size_t i = 0; i < biasShape.GetDimNum(); ++i) {
+        biasNum *= biasShape[i];
+    }
+    OP_CHECK(biasNum == n,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "bias element count", FormatString("%ld", biasNum).c_str(),
+                 FormatString("The value of %s must be %ld", "bias element count", n).c_str()),
+             return false);
+    OP_CHECK(
+        bias->GetDataType() == op::DataType::DT_FLOAT,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "bias", op::ToString(bias->GetDataType()).GetString(),
+                                              FormatString("The dtype of %s must be %s", "bias", "float32").c_str()),
+        return false);
+    return true;
+}
+
+static bool CheckShape(const aclTensor* x, const aclTensor* w, const aclTensor* bias, const aclTensor* y)
 {
     OP_CHECK(x->GetViewShape().GetDimNum() == DIM_LEN,
              OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -158,28 +183,32 @@ static bool CheckShape(const aclTensor* x, const aclTensor* w, const aclTensor* 
                                               FormatString("The shape of %s must be [%ld, %ld]", "y", m, n).c_str()),
         return false);
 
+    if (bias != nullptr && !CheckBiasValid(bias, n)) {
+        return false;
+    }
+
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* w, const aclTensor* y)
+static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* w, const aclTensor* bias, const aclTensor* y)
 {
     CHECK_RET(CheckNotNull(x, w, y), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(x, w, y), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(x, w, y), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckShape(x, w, y), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(x, w, bias, y), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
 } // namespace
 
-aclnnStatus aclnnMatmulEmuBf16x9GetWorkspaceSize(const aclTensor* x, const aclTensor* w, const aclTensor* y,
-                                                 uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnMatmulEmuBf16x9GetWorkspaceSize(const aclTensor* x, const aclTensor* w, const aclTensor* bias,
+                                                 const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnMatmulEmuBf16x9, DFX_IN(x, w, y), DFX_OUT(y));
+    L2_DFX_PHASE_1(aclnnMatmulEmuBf16x9, DFX_IN(x, w, bias, y), DFX_OUT(y));
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParams(x, w, y);
+    auto ret = CheckParams(x, w, bias, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     bool transposeX = Ops::NN::IsTransposeLastTwoDims(x);
@@ -206,9 +235,15 @@ aclnnStatus aclnnMatmulEmuBf16x9GetWorkspaceSize(const aclTensor* x, const aclTe
         CHECK_RET(contiguousW != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
+    auto contiguousBias = bias;
+    if (bias != nullptr) {
+        contiguousBias = l0op::Contiguous(bias, uniqueExecutor.get());
+        CHECK_RET(contiguousBias != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
     auto outDtype = op::DataType::DT_FLOAT;
 
-    auto result = l0op::MatmulEmuBf16x9(contiguousX, contiguousW, outDtype, transposeX, transposeW,
+    auto result = l0op::MatmulEmuBf16x9(contiguousX, contiguousW, contiguousBias, outDtype, transposeX, transposeW,
                                         uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

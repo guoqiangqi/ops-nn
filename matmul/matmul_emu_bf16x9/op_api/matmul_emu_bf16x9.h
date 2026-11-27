@@ -13,8 +13,8 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor* MatmulEmuBf16x9(const aclTensor* x, const aclTensor* w, op::DataType outDtype, bool transposeX,
-                                 bool transposeW, aclOpExecutor* executor);
+const aclTensor* MatmulEmuBf16x9(const aclTensor* x, const aclTensor* w, const aclTensor* bias, op::DataType outDtype,
+                                 bool transposeX, bool transposeW, aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_API_INC_LEVEL0_MATMUL_EMU_BF16X9_H_

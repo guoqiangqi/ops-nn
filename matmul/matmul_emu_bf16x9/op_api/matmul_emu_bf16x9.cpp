@@ -22,10 +22,10 @@ namespace l0op {
 
 OP_TYPE_REGISTER(MatmulEmuBf16x9);
 
-const aclTensor* MatmulEmuBf16x9(const aclTensor* x, const aclTensor* w, op::DataType outDtype, bool transposeX,
-                                 bool transposeW, aclOpExecutor* executor)
+const aclTensor* MatmulEmuBf16x9(const aclTensor* x, const aclTensor* w, const aclTensor* bias, op::DataType outDtype,
+                                 bool transposeX, bool transposeW, aclOpExecutor* executor)
 {
-    L0_DFX(MatmulEmuBf16x9, x, w, outDtype, transposeX, transposeW);
+    L0_DFX(MatmulEmuBf16x9, x, w, bias, outDtype, transposeX, transposeW);
 
     auto out = executor->AllocTensor(outDtype, Format::FORMAT_ND, Format::FORMAT_ND);
     if (out == nullptr) {
@@ -34,7 +34,7 @@ const aclTensor* MatmulEmuBf16x9(const aclTensor* x, const aclTensor* w, op::Dat
         return nullptr;
     }
 
-    auto ret = INFER_SHAPE(MatmulEmuBf16x9, OP_INPUT(x, w), OP_OUTPUT(out), OP_ATTR(transposeX, transposeW));
+    auto ret = INFER_SHAPE(MatmulEmuBf16x9, OP_INPUT(x, w, bias), OP_OUTPUT(out), OP_ATTR(transposeX, transposeW));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR,
                                "Failed to infer the output shape for MatmulEmuBf16x9, error code: %d.",
