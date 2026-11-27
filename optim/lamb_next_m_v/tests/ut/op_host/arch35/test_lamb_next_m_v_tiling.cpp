@@ -122,7 +122,8 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
 static void RunLambNextMVBrcTilingCase(const std::vector<std::vector<int64_t>>& inputDims,
                                        const std::vector<int64_t>& outputDims, ge::DataType dtype,
                                        ge::graphStatus expectedStatus, uint64_t* totalNumOut = nullptr,
-                                       uint32_t* collapsedRankOut = nullptr)
+                                       uint32_t* collapsedRankOut = nullptr,
+                                       const ::LambBrcTilingData<13, 4>** planOut = nullptr)
 {
     constexpr size_t inputNum = 13;
     constexpr size_t outputNum = 4;
@@ -220,6 +221,9 @@ static void RunLambNextMVBrcTilingCase(const std::vector<std::vector<int64_t>>& 
         }
         if (collapsedRankOut != nullptr) {
             *collapsedRankOut = plan->collapsedRank;
+        }
+        if (planOut != nullptr) {
+            *planOut = plan;
         }
     }
 }
@@ -685,4 +689,167 @@ TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_bounds_reject_collapsed_input_over
     EXPECT_EQ(error.code, "EZ0009");
     EXPECT_EQ(ErrorValue(error, "param_name"), "input0");
     EXPECT_EQ(ErrorValue(error, "incorrect_shape"), "4294967296");
+}
+
+// LambBrcCoreSplit coverage (BLOCK mode): broadcast input over an output whose innermost
+// collapsed axis carries a large prime factor must not degenerate rowsPerTile to 1; the
+// row-batch step stays aligned to rowsPerGroup so every batch head lands on a 32B boundary.
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_block_rows_per_tile_not_degenerate)
+{
+    const std::vector<int64_t> same{2, 2, 2, 2, 2, 157107};
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = same;
+    inputDims[1] = same;
+    inputDims[3] = same;
+    inputDims[6] = same;
+    inputDims[4] = {2, 2, 1, 2, 1, 1};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, same, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->totalNum, 5027424ULL);
+    EXPECT_EQ(plan->collapsedRank, 4U);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->tileLen, 2752U);
+    EXPECT_EQ(plan->splitAxis, 3U);
+    EXPECT_EQ(plan->blockLen, 6U);
+    EXPECT_EQ(plan->innerChunk, 6U);
+    EXPECT_EQ(plan->innerChunkCnt, 52369U);
+    EXPECT_EQ(plan->totalRows, 837904ULL);
+    EXPECT_EQ(plan->inKind[0], LAMB_BRC_KIND_SAME);
+    EXPECT_EQ(plan->inKind[2], LAMB_BRC_KIND_SCALAR);
+    EXPECT_EQ(plan->inKind[4], LAMB_BRC_KIND_BRC);
+    EXPECT_GT(plan->rowsPerTile, 1U);
+    EXPECT_EQ(plan->rowsPerTile % 4U, 0U); // rowsPerGroup alignment (32B / gcd(6,8)=2 -> 4)
+    EXPECT_EQ(plan->rowsPerTile, 456U);
+    EXPECT_EQ(plan->rowsPerCore, 13096ULL);
+    EXPECT_EQ(plan->usedCoreNum, 64U);
+}
+
+// LambBrcSrcAnalyze coverage: broadcast input whose row dims are all broadcast (effStride
+// all zero below splitAxis) is a globally constant source, brcSegRows = 0.
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_src_analyze_global_constant)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = {8, 96};
+    inputDims[1] = {8, 96};
+    inputDims[3] = {8, 96};
+    inputDims[6] = {8, 96};
+    inputDims[4] = {1, 96};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {8, 96}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->blockLen, 96U);
+    EXPECT_EQ(plan->rowsPerTile, 28U);
+    EXPECT_EQ(plan->totalRows, 8ULL);
+    EXPECT_EQ(plan->srcBlockLen[4], 96ULL);
+    EXPECT_EQ(plan->brcSegRows[4], 0ULL);
+    EXPECT_EQ(plan->brcLinRows[4], 0ULL);
+    EXPECT_EQ(plan->brcPeriodic[4], 0U);
+}
+
+// LambBrcSrcAnalyze coverage: innermost row axis carries the source stride (j0 = 0, axes
+// below all broadcast) => periodic residency, brcSegRows = 1 / brcLinRows = co[0] / periodic = 1.
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_src_analyze_periodic)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = {1024, 64};
+    inputDims[1] = {1024, 64};
+    inputDims[3] = {1024, 64};
+    inputDims[6] = {1024, 64};
+    inputDims[4] = {1024, 1};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {1024, 64}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->blockLen, 64U);
+    EXPECT_EQ(plan->rowsPerTile, 43U);
+    EXPECT_EQ(plan->totalRows, 1024ULL);
+    EXPECT_EQ(plan->srcBlockLen[4], 1ULL);
+    EXPECT_EQ(plan->brcSegRows[4], 1ULL);
+    EXPECT_EQ(plan->brcLinRows[4], 1024ULL);
+    EXPECT_EQ(plan->brcPeriodic[4], 1U);
+}
+
+// FLAT boundary: all-scalar params keep the flat plan and never touch the brc source
+// structure fields (they stay zero-initialized).
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_flat_all_scalar_params)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {9, 5}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_FLAT);
+    EXPECT_EQ(plan->totalNum, 45ULL);
+    EXPECT_EQ(plan->perCoreElems, 48ULL);
+    EXPECT_EQ(plan->usedCoreNum, 1U);
+    EXPECT_EQ(plan->brcSegRows[0], 0ULL);
+    EXPECT_EQ(plan->brcLinRows[0], 0ULL);
+    EXPECT_EQ(plan->brcPeriodic[0], 0U);
+}
+
+// BLOCK boundary: non-32B-aligned blockLen with capacity below rowsPerGroup legitimately
+// degenerates rowsPerTile to 1 and keeps the per-row fallback contract (brcSegRows FALLBACK).
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_block_small_cap_degenerates_per_row)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = {4, 417};
+    inputDims[1] = {4, 417};
+    inputDims[3] = {4, 417};
+    inputDims[6] = {4, 417};
+    inputDims[4] = {1, 417};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {4, 417}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->blockLen, 417U);
+    EXPECT_EQ(plan->rowsPerTile, 1U);
+    EXPECT_EQ(plan->totalRows, 4ULL);
+    EXPECT_EQ(plan->brcSegRows[4], LAMB_BRC_SEG_FALLBACK);
+    EXPECT_EQ(plan->brcLinRows[4], 0ULL);
+    EXPECT_EQ(plan->brcPeriodic[4], 0U);
+}
+
+// BLOCK boundary: rowsPerTile may exceed totalRows (tiny output); the host plan stays
+// consistent and the kernel-side loop bound guards the excess.
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_block_rows_exceed_total_rows)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = {2, 64};
+    inputDims[1] = {2, 64};
+    inputDims[3] = {2, 64};
+    inputDims[6] = {2, 64};
+    inputDims[4] = {1, 64};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {2, 64}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->blockLen, 64U);
+    EXPECT_EQ(plan->rowsPerTile, 43U);
+    EXPECT_EQ(plan->totalRows, 2ULL);
+    EXPECT_EQ(plan->brcSegRows[4], 0ULL);
+}
+
+// LambBrcSrcAnalyze defensive branch: tail-amplified broadcast (d = blockLen/srcLen > vector
+// register) forces the whole tile back to per-row rowsPerTile = 1 with all inputs FALLBACK.
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_block_vreg_overflow_falls_back)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = {512, 99};
+    inputDims[1] = {512, 99};
+    inputDims[3] = {512, 99};
+    inputDims[6] = {512, 99};
+    inputDims[4] = {512, 1};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {512, 99}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->blockLen, 99U);
+    EXPECT_EQ(plan->rowsPerTile, 1U);
+    EXPECT_EQ(plan->totalRows, 512ULL);
+    EXPECT_EQ(plan->srcBlockLen[4], 1ULL);
+    EXPECT_EQ(plan->brcSegRows[4], LAMB_BRC_SEG_FALLBACK);
+    EXPECT_EQ(plan->brcSegRows[0], LAMB_BRC_SEG_FALLBACK);
+    EXPECT_EQ(plan->brcLinRows[4], 0ULL);
+    EXPECT_EQ(plan->brcPeriodic[4], 0U);
 }
