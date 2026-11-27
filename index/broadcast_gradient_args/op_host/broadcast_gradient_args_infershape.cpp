@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <algorithm>
 #include "log/log.h"
 #include "op_common/log/log.h"
 #include "util/shape_util.h"
@@ -210,7 +211,9 @@ ge::graphStatus InferShapeRange4BroadcastGradientArgs(gert::InferShapeRangeConte
 
     int64_t x1Max = (x1_range->GetMax()->GetDimNum() == 0U) ? 0 : x1_range->GetMax()->GetDim(0);
     int64_t x2Max = (x2_range->GetMax()->GetDimNum() == 0U) ? 0 : x2_range->GetMax()->GetDim(0);
-    int64_t outMax = x1Max > x2Max ? x1Max : x2Max;
+    // UNKNOWN_DIM(-1) 表示该输入长度无有限上界，不能参与数值比较：数值 max(-1, 有限值) 会把
+    // 无上界错误收窄为该有限值（issue 6355）。任一输入上界未知时输出上界保持 UNKNOWN_DIM。
+    int64_t outMax = (x1Max == UNKNOWN_DIM || x2Max == UNKNOWN_DIM) ? UNKNOWN_DIM : std::max(x1Max, x2Max);
 
     y1_range->GetMax()->SetDimNum(1);
     y1_range->GetMax()->SetDim(0, outMax);
