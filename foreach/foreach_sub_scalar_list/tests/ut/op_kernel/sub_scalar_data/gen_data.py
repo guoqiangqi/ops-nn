@@ -11,10 +11,13 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
+from pathlib import Path
 import numpy as np
 import re
 import tensorflow as tf
+
+
+SUPPORTED_DTYPES = ("float32", "float16", "int32", "bfloat16_t")
 
 
 def parse_str_to_shape_list(shape_str):
@@ -24,6 +27,15 @@ def parse_str_to_shape_list(shape_str):
         single_shape = [int(x) for x in shape_str.split(",")]
         shape_list.append(single_shape)
     return shape_list
+
+
+def clean_generated_bin_files():
+    for d_type in SUPPORTED_DTYPES:
+        for file_type in ("input", "golden", "output"):
+            pattern = f"{d_type}_{file_type}_t_foreach_sub*.bin"
+            for file_path in Path(".").glob(pattern):
+                if file_path.is_file():
+                    file_path.unlink()
 
 
 def gen_data_and_golden(shape_str, d_type="float32"):
@@ -47,6 +59,12 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
+    if sys.argv[3] not in SUPPORTED_DTYPES:
+        print(f"Unsupported dtype: {sys.argv[3]}")
+        exit(1)
+    if not parse_str_to_shape_list(sys.argv[1]):
+        print("No valid shapes found.")
+        exit(1)
+
+    clean_generated_bin_files()
     gen_data_and_golden(sys.argv[1], sys.argv[3])
