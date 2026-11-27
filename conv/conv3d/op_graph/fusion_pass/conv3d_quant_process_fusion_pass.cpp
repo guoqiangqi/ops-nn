@@ -15,7 +15,7 @@
 #include <set>
 #include <vector>
 
-#include "acl/acl_platform.h"
+#include "common/inc/op_host/npu_arch_util.h"
 
 #include "conv/common/op_graph/fusion_pass/tensor_desc_origin_dtype_api.h"
 #include "register/register_custom_pass.h"
@@ -103,12 +103,12 @@ const Conv3DQuantWhitelist* GetConv3DWhitelist(const NpuArch arch)
 
 NpuArch GetCurNpuArch()
 {
-    char npuArchStr[kNpuArchStrLen] = {};
-    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
+    int32_t curArchValue = 0;
+    if (!ops::GetNpuArch(curArchValue)) {
         OP_LOGW(FUSION_NAME, "Get npu arch failed.");
         return NpuArch::DAV_RESV;
     }
-    return static_cast<NpuArch>(std::atoi(npuArchStr));
+    return static_cast<NpuArch>(curArchValue);
 }
 
 // origin format 非 ND 直接放行（量化图 x/filter origin 为 NCHW/NCDHW/NDHWC/DHWCN/NDC1HWC0 等原生布局，不做列表校验）；

@@ -8,13 +8,30 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "acl/acl_platform.h"
+#include "acl/acl_rt.h"
 #include "platform/platform_info.h"
 #include <cstdio>
 
-aclError aclplatformGetDeviceInfo(aclplatformDevInfo infoType, char* value, uint32_t maxLen)
+#if defined(__has_include)
+#if __has_include("acl/acl_platform.h")
+#include "acl/acl_platform.h"
+#define OPS_NN_TEST_HAS_ACL_PLATFORM_H
+#endif
+#endif
+
+#ifdef OPS_NN_TEST_HAS_ACL_PLATFORM_H
+using AclPlatformDevInfo = aclplatformDevInfo;
+constexpr AclPlatformDevInfo kAclPlatformNpuArch = ACL_PLATFORM_NPU_ARCH;
+#else
+using AclPlatformDevInfo = int32_t;
+constexpr AclPlatformDevInfo kAclPlatformNpuArch = 15;
+#endif
+
+#undef OPS_NN_TEST_HAS_ACL_PLATFORM_H
+
+extern "C" aclError aclplatformGetDeviceInfo(AclPlatformDevInfo infoType, char* value, uint32_t maxLen)
 {
-    if (infoType != ACL_PLATFORM_NPU_ARCH || value == nullptr || maxLen == 0) {
+    if (infoType != kAclPlatformNpuArch || value == nullptr || maxLen == 0) {
         return static_cast<aclError>(-1);
     }
     value[0] = '\0';
