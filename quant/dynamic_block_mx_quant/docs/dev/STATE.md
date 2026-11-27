@@ -56,11 +56,13 @@
 见 `troubleshooting.md` 第 8 条。base.h -52 行、tiling.cpp -13 行、def.cpp -1 行，0 新增。
 回归：op_host UT 43/43、op_kernel UT 11/11、TTK 21/21（两卡两种子）、ctypes ST 15/15，与清理前一致。
 
-## 泛化 ST（317 条）
+## 泛化 ST（331 条，含大 shape）
 新增 `tests/st/arch35/ttk_kernel_dynamic_block_mx_quant_general.csv`：21 个 (x×y×alg) 三元组全覆盖、
 28 种形状（纳米/小于块/对齐/非对齐/大 shape/细长/3D）、18 种值域（正常/单向/全零/极值/次正规）+14 条关键点用例。
-TTK 两轮（device5 默认种子、device1 seed=2026）**317/317 全通过，matched_ratio 全部 1.000000**。
-生成器与结果留档在 `docs/dev/st/`。
+新增 14 条几千×几千大 shape（4M~25M 元素，对齐/非对齐/3D/次正规/±1e10）。
+TTK：常规 317 条两轮全通过（device5 默认种子、device1 seed=2026）；
+大 shape 14/14 通过（kernel 11~91µs）；全量 331/331 通过，matched_ratio 全 1.000000、
+fp4 走 binary_equal 逐字节相等。生成器与结果留档在 `docs/dev/st/`。
 
 ## 阶段
 - [x] 0 准备 / [x] 1 STATE / [x] 2 可编译基线 / [x] 3 定义 / [x] 4 设计（含确定性校验）/ [x] 5 测试套件
