@@ -8,13 +8,23 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "acl/acl_platform.h"
-#include "platform/platform_info.h"
 #include <cstdio>
+#include "op_common/op_host/npu_arch_util.h"
+#include "platform/platform_info.h"
 
-aclError aclplatformGetDeviceInfo(aclplatformDevInfo infoType, char* value, uint32_t maxLen)
+namespace ops {
+namespace ut {
+static bool g_aclPlatformQueryFailure = false;
+
+void SetAclPlatformQueryFailure(bool failure) { g_aclPlatformQueryFailure = failure; }
+} // namespace ut
+} // namespace ops
+
+extern "C" aclError aclplatformGetDeviceInfo(Ops::Base::npu_arch_detail::AclPlatformDevInfo infoType, char* value,
+                                             uint32_t maxLen)
 {
-    if (infoType != ACL_PLATFORM_NPU_ARCH || value == nullptr || maxLen == 0) {
+    if (infoType != Ops::Base::npu_arch_detail::kAclPlatformNpuArch || value == nullptr || maxLen == 0 ||
+        ops::ut::g_aclPlatformQueryFailure) {
         return static_cast<aclError>(-1);
     }
     value[0] = '\0';

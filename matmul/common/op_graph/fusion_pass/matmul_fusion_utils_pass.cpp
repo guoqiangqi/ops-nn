@@ -21,7 +21,7 @@
 #include "version/ge-compiler_version.h"
 #include "op_common/op_host/util/op_const_def.h"
 #include "acl/acl_rt.h"
-#include "acl/acl_platform.h"
+#include "common/inc/op_host/npu_arch_util.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -124,16 +124,15 @@ bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
 // 判断当前ARCH是否为DAV_3510或后续兼容版本，后续新增兼容ARCH在此函数内追加
 bool IsNpuArch3510Series()
 {
-    char buf[64] = {0};
-    aclError ret = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf));
-    if (ret != ACL_SUCCESS) {
+    int32_t npuArch = 0;
+    if (!GetNpuArch(npuArch)) {
         OPS_LOG_E("IsNpuArch3510Series", "get npu arch failed.");
         return false;
     }
 
-    return (std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_3510) ||
-            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9201) ||
-            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9202));
+    return (npuArch == static_cast<int32_t>(Ops::Base::DAV_3510) ||
+            npuArch == static_cast<int32_t>(Ops::Base::DAV_9201) ||
+            npuArch == static_cast<int32_t>(Ops::Base::DAV_9202));
 }
 
 constexpr int32_t kGeCompilerVersion900 = 90000000;

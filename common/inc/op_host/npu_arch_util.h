@@ -11,11 +11,15 @@
 #ifndef OP_HOST_NPU_ARCH_UTIL_H_
 #define OP_HOST_NPU_ARCH_UTIL_H_
 
+#include <cstdint>
 #include <string>
 #include "log/log.h"
 #include "runtime/runtime/base.h"
+#include "op_common/op_host/npu_arch_util.h"
 
 namespace ops {
+
+using Ops::Base::GetNpuArch;
 
 /**
  * @brief Check if current platform is DAV_3510 arch (covers both Ascend950 and Ascend350).

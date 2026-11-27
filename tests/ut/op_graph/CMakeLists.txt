@@ -50,7 +50,7 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
 
     target_compile_definitions(${OP_GRAPH_UT_EXE} PRIVATE LOG_CPP)
     target_compile_options(${OP_GRAPH_UT_EXE} PUBLIC -fPIE -fno-access-control)
-    target_include_directories(${OP_GRAPH_UT_EXE} PRIVATE ${ASCEND_DIR}/include)
+    target_include_directories(${OP_GRAPH_UT_EXE} PRIVATE ${ASCEND_DIR}/include ${OPBASE_INC_DIRS})
     add_dependencies(${OP_GRAPH_UT_EXE}
         json
         build_es_math
