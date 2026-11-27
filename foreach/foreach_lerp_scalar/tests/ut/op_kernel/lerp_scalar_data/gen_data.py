@@ -49,6 +49,7 @@ def clear_generated_files():
                 f"{d_type}_input_t_foreach_lerp_scalar*_1.bin",
                 f"{d_type}_input_t_foreach_lerp_scalar*_2.bin",
                 f"{d_type}_golden_t_foreach_lerp_scalar*.bin",
+                f"{d_type}_output_t_foreach_lerp_scalar*.bin",
             ]
         )
     for pattern in patterns:
@@ -61,34 +62,46 @@ def gen_data_and_golden(shape_str, scale_value=2.0, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype
+        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
     if d_type == "bfloat16_t":
-        scalar = np.array([scale_value for i in range(len(shape_list))]).astype(np.float32)
+        scalar = np.array([scale_value for i in range(len(shape_list))]).astype(
+            np.float32
+        )
     else:
         scalar = np.array([scale_value for i in range(len(shape_list))]).astype(np_type)
     for index, shape in enumerate(shape_list):
-        tmp_tensor1 = np.ones(shape)*10
+        tmp_tensor1 = np.ones(shape) * 10
         tmp_tensor1 = tmp_tensor1.astype(np_type)
-        tmp_tensor2 = np.ones(shape)*10
+        tmp_tensor2 = np.ones(shape) * 10
         tmp_tensor2 = tmp_tensor2.astype(np_type)
-        tmp_golden = np.ones(shape)*10
+        tmp_golden = np.ones(shape) * 10
         tmp_golden = tmp_golden.astype(np_type)
 
         if -0.5 < scalar[index] < 0.5:
             for i in range(len(tmp_golden)):
-                tmp_golden[i] = tmp_tensor1[i] + scalar[index] * (tmp_tensor2[i] - tmp_tensor1[i])
+                tmp_golden[i] = tmp_tensor1[i] + scalar[index] * (
+                    tmp_tensor2[i] - tmp_tensor1[i]
+                )
         else:
             for i in range(len(tmp_golden)):
-                tmp_golden[i] = tmp_tensor2[i] - (tmp_tensor2[i] - tmp_tensor1[i]) * (1 - scalar[index])
+                tmp_golden[i] = tmp_tensor2[i] - (tmp_tensor2[i] - tmp_tensor1[i]) * (
+                    1 - scalar[index]
+                )
 
         tmp_golden = tmp_golden.astype(np_type)
 
-        tmp_tensor1.astype(np_type).tofile(f"{d_type}_input_t_foreach_lerp_scalar{index}_1.bin")
-        tmp_tensor2.astype(np_type).tofile(f"{d_type}_input_t_foreach_lerp_scalar{index}_2.bin")
-        tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_lerp_scalar{index}.bin")
+        tmp_tensor1.astype(np_type).tofile(
+            f"{d_type}_input_t_foreach_lerp_scalar{index}_1.bin"
+        )
+        tmp_tensor2.astype(np_type).tofile(
+            f"{d_type}_input_t_foreach_lerp_scalar{index}_2.bin"
+        )
+        tmp_golden.astype(np_type).tofile(
+            f"{d_type}_golden_t_foreach_lerp_scalar{index}.bin"
+        )
 
 
 if __name__ == "__main__":
@@ -99,4 +112,3 @@ if __name__ == "__main__":
     scale_value = validate_inputs(shape_str, scale_value, d_type)
     clear_generated_files()
     gen_data_and_golden(shape_str, scale_value, d_type)
-
