@@ -18,6 +18,7 @@
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "es_nn_ops.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
 #include "../../../op_graph/fusion_pass/matmul_to_matmul_v3_fusion_pass.h"
@@ -46,22 +47,24 @@ void SetPlatformInfo910B1()
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
-void SetPlatformInfoDav3510()
+void SetPlatformInfoWithNpuArch(int32_t archType, const std::string& socName)
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.soc_info.arch_type = 3510;
+    platformInfo.soc_info.arch_type = archType;
     platformInfo.ai_core_spec.l1_size = 512 * 1024;
     platformInfo.soc_info.l2_size = 192 * 1024 * 1024;
-    optionalInfo.soc_version = "dav3510";
+    optionalInfo.soc_version = socName;
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_nd2nz"] = {"float16"};
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_l12bt"] = {"bf16"};
-    platformInfo.str_info.short_soc_version = "dav3510";
-    PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
+    platformInfo.str_info.short_soc_version = socName;
+    PlatformInfoManager::Instance().platform_info_map_[socName] = platformInfo;
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
+
+void SetPlatformInfoDav3510() { SetPlatformInfoWithNpuArch(static_cast<int32_t>(Ops::Base::DAV_3510), "dav3510"); }
 
 TensorDesc MakeTensorDesc(const std::vector<int64_t>& dims, DataType dtype, Format format = FORMAT_ND)
 {
@@ -361,6 +364,25 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32VectorHighPrecisionFusionSucces
     int64_t opImplModeEnum = 0;
     ASSERT_EQ(v3Node.GetAttr("_op_impl_mode_enum", opImplModeEnum), GRAPH_SUCCESS);
     EXPECT_EQ(opImplModeEnum, kOpImplModeFp32VectorHighPrecision);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32VectorHighPrecisionOnArchAfterA5FusionSuccess)
+{
+    // A5之后的芯片版本（ARCH >= 3510，如 DAV_9301）同样按 "_op_fp32_high_precision" 重映射
+    SetPlatformInfoWithNpuArch(static_cast<int32_t>(Ops::Base::DAV_9301), "dav9301");
+    auto graph = BuildMatMulLikeGraph("matMulFp32VectorHighPrecisionOnArchAfterA5", "MatMul", {122872, 6}, {6, 2},
+                                      {122872, 2}, DT_FLOAT, false, false, {}, -1, {}, true);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+
+    constexpr int64_t kOpImplModeFp32VectorHighPrecision = 0x20;
+    CheckFusedV3Node({false, false, 0, kOpImplModeFp32VectorHighPrecision}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32LegacyImplModeRemappedToHighPerformanceFusionSuccess)

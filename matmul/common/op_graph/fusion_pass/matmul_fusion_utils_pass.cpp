@@ -136,6 +136,22 @@ bool IsNpuArch3510Series()
             std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9202));
 }
 
+// 判断当前ARCH是否为A5(DAV_3510)及其之后的芯片版本：ARCH数值上A5及之后的芯片版本均 >= DAV_3510，
+// 预A5芯片(1001~3505)均 < DAV_3510，DAV_RESV(0xFFFF)表示未识别版本需排除，
+// 后续新增的更高版本ARCH无需追加即可自动命中
+bool IsNpuArch3510OrLater()
+{
+    char buf[64] = {0};
+    aclError ret = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf));
+    if (ret != ACL_SUCCESS) {
+        OPS_LOG_E("IsNpuArch3510OrLater", "get npu arch failed.");
+        return false;
+    }
+
+    int32_t npuArch = std::atoi(buf);
+    return npuArch >= static_cast<int32_t>(Ops::Base::DAV_3510) && npuArch != static_cast<int32_t>(Ops::Base::DAV_RESV);
+}
+
 constexpr int32_t kGeCompilerVersion900 = 90000000;
 
 int32_t GetGeCompilerVersionNum()
