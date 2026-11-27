@@ -17,16 +17,22 @@ BLOCK_FP8_QUANT_MODE = 0
 MX_QUANT_MODE = 1
 STATIC_HIFP8_QUANT_MODE = 2
 DYNAMIC_HIFP8_QUANT_MODE = 3
+HIF4_QUANT_MODE = 4
 MX_QUANT_V2_MODE = 5
 BLOCK_FP8_BLOCK_SIZE = 128
 MX_BLOCK_SIZE = 32
 MX_SCALE_ALIGN = 2
+GROUP_LIST_TYPE_COUNT = 1
+GROUP_LIST_TYPE_PAIR = 2
+HIF4_BLOCK_SIZE = 64
 TORCH_FLOAT8_E5M2 = 23
 TORCH_FLOAT8_E4M3FN = 24
 FLOAT8_E5M2 = 291
 FLOAT8_E4M3FN = 292
 FP4_E2M1 = 296
 FP4_E1M2 = 297
+HIFLOAT4 = 298
+HIFLOAT4_SCALE = 299
 
 
 def _ceil_div(value, factor):
@@ -46,8 +52,18 @@ def _is_fp4_dtype(dst_type):
     return dst_type in (FP4_E2M1, FP4_E1M2)
 
 
+def _is_hif4_quant_mode(quant_mode):
+    return quant_mode == HIF4_QUANT_MODE
+
+
+def _is_hifp8_quant_mode(quant_mode):
+    return quant_mode in (STATIC_HIFP8_QUANT_MODE, DYNAMIC_HIFP8_QUANT_MODE)
+
+
 def _quant_output_dtype(dst_type, quant_mode):
-    if quant_mode in (STATIC_HIFP8_QUANT_MODE, DYNAMIC_HIFP8_QUANT_MODE):
+    if _is_hif4_quant_mode(quant_mode):
+        return torch.uint8
+    if _is_hifp8_quant_mode(quant_mode):
         return torch.uint8
     if dst_type in (TORCH_FLOAT8_E5M2, FLOAT8_E5M2):
         return torch.float8_e5m2
@@ -62,9 +78,46 @@ def _quant_output_dtype(dst_type, quant_mode):
 
 def _quant_output_shape(x, dst_type, quant_mode):
     shape = _swiglu_shape(x)
-    if quant_mode == MX_QUANT_MODE and _is_fp4_dtype(dst_type):
-        shape[-1] = _ceil_div(shape[-1], 2)
+    swiglu_last_dim = shape[-1]
+    if _is_hif4_quant_mode(quant_mode):
+        shape[-1] = _ceil_div(swiglu_last_dim, 2)
+    elif quant_mode == MX_QUANT_MODE and _is_fp4_dtype(dst_type):
+        shape[-1] = _ceil_div(swiglu_last_dim, 2)
     return shape
+
+
+def _check_group_index(group_index, group_list_type, quant_mode):
+    torch._check(
+        group_list_type in (GROUP_LIST_TYPE_COUNT, GROUP_LIST_TYPE_PAIR),
+        lambda: f"group_list_type must be 1 or 2, got {group_list_type}",
+    )
+    if quant_mode == MX_QUANT_V2_MODE:
+        torch._check(
+            group_list_type == GROUP_LIST_TYPE_COUNT and group_index is None,
+            lambda: "quant_mode=5 requires group_list_type=1 and group_index=None",
+        )
+    if group_index is None:
+        torch._check(
+            group_list_type == GROUP_LIST_TYPE_COUNT,
+            lambda: "group_index is required when group_list_type=2",
+        )
+        return
+
+    torch._check(group_index.dtype == torch.int64, lambda: "group_index must be int64")
+    if group_list_type == GROUP_LIST_TYPE_PAIR:
+        torch._check(
+            group_index.dim() == 2 and group_index.size(1) == 2,
+            lambda: "group_index must have shape [E, 2] when group_list_type=2",
+        )
+        torch._check(
+            group_index.size(0) > 0,
+            lambda: "group_index must not be empty when group_list_type=2",
+        )
+    else:
+        torch._check(
+            group_index.dim() == 1,
+            lambda: "group_index must be 1D when group_list_type=1",
+        )
 
 
 def _scale_shape(x, group_index, quant_mode):
@@ -73,7 +126,7 @@ def _scale_shape(x, group_index, quant_mode):
         return [0]
     if quant_mode == DYNAMIC_HIFP8_QUANT_MODE:
         if group_index is not None:
-            return list(group_index.shape)
+            return [group_index.size(0)]
         return [1]
 
     shape = list(x.shape[:-1])
@@ -81,6 +134,8 @@ def _scale_shape(x, group_index, quant_mode):
         tail_dim = _ceil_div(swiglu_last_dim, MX_BLOCK_SIZE)
         tail_dim = _ceil_div(tail_dim, MX_SCALE_ALIGN)
         shape.extend([tail_dim, MX_SCALE_ALIGN])
+    elif _is_hif4_quant_mode(quant_mode):
+        shape.extend([_ceil_div(swiglu_last_dim, HIF4_BLOCK_SIZE), 1])
     else:
         shape.append(_ceil_div(swiglu_last_dim, BLOCK_FP8_BLOCK_SIZE))
     return shape
@@ -98,7 +153,7 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             "swiglu_group_quant(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
             "int dst_type=291, int quant_mode=0, int block_size=0, bool round_scale=False, "
             "float clamp_limit=-1.0, float dst_type_max=15.0, bool output_origin=False, "
-            "float alpha=1.0, float bias=0.0) -> (Tensor, Tensor, Tensor)"
+            "float alpha=1.0, float bias=0.0, int group_list_type=1) -> (Tensor, Tensor, Tensor)"
         )
 
     def register_meta(self):
@@ -118,7 +173,9 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             output_origin=False,
             alpha=1.0,
             bias=0.0,
+            group_list_type=GROUP_LIST_TYPE_COUNT,
         ):
+            _check_group_index(group_index, group_list_type, quant_mode)
             y = x.new_empty(
                 _quant_output_shape(x, dst_type, quant_mode),
                 dtype=_quant_output_dtype(dst_type, quant_mode),
@@ -155,7 +212,9 @@ def _swiglu_group_quant_npu(
     output_origin=False,
     alpha=1.0,
     bias=0.0,
+    group_list_type=GROUP_LIST_TYPE_COUNT,
 ):
+    _check_group_index(group_index, group_list_type, quant_mode)
     use_v2 = quant_mode == MX_QUANT_V2_MODE
     if use_v2 and (x.requires_grad or (weight is not None and weight.requires_grad)):
         raise RuntimeError(
@@ -175,6 +234,7 @@ def _swiglu_group_quant_npu(
         output_origin,
         alpha,
         bias,
+        group_list_type,
     )
     if use_v2:
         return tuple(output.detach() for output in outputs)
@@ -197,6 +257,7 @@ def swiglu_group_quant(
     output_origin=False,
     alpha=1.0,
     bias=0.0,
+    group_list_type=GROUP_LIST_TYPE_COUNT,
 ):
     return torch.ops.cann_ops_nn.swiglu_group_quant.default(
         x,
@@ -212,6 +273,7 @@ def swiglu_group_quant(
         output_origin=output_origin,
         alpha=alpha,
         bias=bias,
+        group_list_type=group_list_type,
     )
 
 
@@ -221,8 +283,11 @@ def _swiglu_group_quant_backward_autograd(ctx, grad_y, grad_y_scale, grad_y_orig
         return None, None, None, None
     if saved_weight is None:
         y_origin = None
+    if ctx.group_list_type == GROUP_LIST_TYPE_PAIR:
+        # SwigluGroupQuantGrad takes a contiguous 1D list of counts.
+        saved_group_index = saved_group_index.select(1, 1).contiguous()
     grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_quant_backward(
-        grad_y_origin,
+        grad_y_origin.contiguous(),
         saved_x,
         weight=saved_weight,
         y_origin=y_origin,
@@ -238,6 +303,7 @@ def _swiglu_group_quant_setup_context(ctx, inputs, keyword_only_inputs, output):
     _, _, y_origin = output
     ctx.save_for_backward(x, weight, group_index, y_origin)
     ctx.clamp_limit = keyword_only_inputs["clamp_limit"]
+    ctx.group_list_type = keyword_only_inputs["group_list_type"]
     ctx.set_materialize_grads(False)
 
 

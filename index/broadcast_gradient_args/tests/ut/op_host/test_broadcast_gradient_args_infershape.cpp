@@ -9,7 +9,9 @@
  */
 
 #include <gtest/gtest.h>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include <iostream>
+#include <utility>
 #include <memory>
 #include <vector>
 #include "exe_graph/runtime/storage_shape.h"
@@ -219,6 +221,56 @@ TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_test)
     EXPECT_EQ(context->GetOutputShapeRange(1)->GetMax()->GetDim(0), 5);
 }
 
+TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_preserves_unbounded_max)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs"), nullptr);
+    auto shape_range_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs")->infer_shape_range;
+    ASSERT_NE(shape_range_func, nullptr);
+
+    const auto run_case = [&](int64_t x1_min_dim, int64_t x1_max_dim, int64_t x2_min_dim, int64_t x2_max_dim) {
+        gert::Shape x1_in_min{x1_min_dim};
+        gert::Shape x1_in_max{x1_max_dim};
+        gert::Shape x2_in_min{x2_min_dim};
+        gert::Shape x2_in_max{x2_max_dim};
+        gert::Shape y1_in_min{};
+        gert::Shape y1_in_max{};
+        gert::Shape y2_in_min{};
+        gert::Shape y2_in_max{};
+
+        gert::Range<gert::Shape> x1_range(&x1_in_min, &x1_in_max);
+        gert::Range<gert::Shape> x2_range(&x2_in_min, &x2_in_max);
+        gert::Range<gert::Shape> y1_range(&y1_in_min, &y1_in_max);
+        gert::Range<gert::Shape> y2_range(&y2_in_min, &y2_in_max);
+
+        auto context_holder = gert::InferShapeRangeContextFaker()
+                                  .IrInputNum(2)
+                                  .NodeIoNum(2, 2)
+                                  .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .InputShapeRanges({&x1_range, &x2_range})
+                                  .OutputShapeRanges({&y1_range, &y2_range})
+                                  .Build();
+
+        auto context = context_holder.GetContext<gert::InferShapeRangeContext>();
+        EXPECT_EQ(shape_range_func(context), ge::GRAPH_SUCCESS);
+        return std::make_pair(context->GetOutputShapeRange(0)->GetMax()->GetDim(0),
+                              context->GetOutputShapeRange(1)->GetMax()->GetDim(0));
+    };
+
+    const auto expect_range = [&](int64_t x1_min_dim, int64_t x1_max_dim, int64_t x2_min_dim, int64_t x2_max_dim,
+                                  int64_t expected_max) {
+        const auto output_max = run_case(x1_min_dim, x1_max_dim, x2_min_dim, x2_max_dim);
+        EXPECT_EQ(output_max.first, expected_max);
+        EXPECT_EQ(output_max.second, expected_max);
+    };
+
+    expect_range(5, 5, 3, 3, 5);
+    expect_range(1, UNKNOWN_DIM, 3, 3, UNKNOWN_DIM);
+    expect_range(3, 3, 1, UNKNOWN_DIM, UNKNOWN_DIM);
+}
+
 // rank-0 range 输入：GetDim(0) 读到的是未初始化/残留值，必须按 0 处理
 // 通过 SetDim(0, 999) 在 rank-0 shape 上注入残留 dim（dim_num_ 仍为 0），
 // 模拟真实运行时 range 缓冲区脏内存：修复前 outMax 会被未初始化值污染，修复后取 x2 的 5
@@ -238,19 +290,19 @@ TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_test_rank_zero)
     gert::Range<gert::Shape> out_shape_range(&null1, &null2);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs"), nullptr);
-    auto shape_range_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs")->infer_shape_range;
+    auto shape_range_func = gert::OpImplRegistry::GetInstance()->GetOpImpl("BroadcastGradientArgs")->infer_shape_range;
     ASSERT_NE(shape_range_func, nullptr);
 
     auto context_holder = gert::InferShapeRangeContextFaker()
-                              .IrInputNum(2)
-                              .NodeIoNum(2, 2)
-                              .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .InputShapeRanges({&x1_range, &x2_range})
-                              .OutputShapeRanges({&out_shape_range, &out_shape_range})
-                              .Build();
+    .IrInputNum(2)
+    .NodeIoNum(2, 2)
+    .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+    .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+    .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+    .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+    .InputShapeRanges({&x1_range, &x2_range})
+    .OutputShapeRanges({&out_shape_range, &out_shape_range})
+    .Build();
 
     auto context = context_holder.GetContext<gert::InferShapeRangeContext>();
     EXPECT_EQ(shape_range_func(context), ge::GRAPH_SUCCESS);
@@ -259,7 +311,8 @@ TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_test_rank_zero)
     EXPECT_EQ(context->GetOutputShapeRange(1)->GetMin()->GetDim(0), 0);
     EXPECT_EQ(context->GetOutputShapeRange(0)->GetMax()->GetDim(0), 5);
     EXPECT_EQ(context->GetOutputShapeRange(1)->GetMax()->GetDim(0), 5);
-}
+    }
+                
 
 TEST_F(BroadcastGradientArgsOpUT, rt2_dtype_test)
 {
@@ -408,3 +461,61 @@ TEST_F(BroadcastGradientArgsOpUT, rt2_dtype_test)
 //   auto output0_desc2 = test_op.GetOutputDesc(1);
 //   EXPECT_EQ(output0_desc2.GetShape().GetDims(), expected_y2_shape);
 // }
+
+namespace {
+class BroadcastGradientArgsErrorCode : public testing::TestWithParam<int> {};
+
+TEST_P(BroadcastGradientArgsErrorCode, RejectsInvalidValuesWithSpecificError)
+{
+    // Exercise both template types and both rank-length comparison branches.
+    const int scenario = GetParam();
+    const bool useInt64 = scenario >= 2 && scenario < 4;
+    const bool shorterFirst = scenario % 2 == 0;
+    const bool mismatchedTypes = scenario >= 4;
+    const ge::DataType firstType = useInt64 || mismatchedTypes ? ge::DT_INT64 : ge::DT_INT32;
+    const ge::DataType secondType = mismatchedTypes ? ge::DT_INT32 : firstType;
+    const std::vector<int64_t> first = shorterFirst ? std::vector<int64_t>{2} : std::vector<int64_t>{3, 2};
+    const std::vector<int64_t> second = shorterFirst ? std::vector<int64_t>{3, 4} : std::vector<int64_t>{4};
+    std::unique_ptr<uint8_t[]> firstHolder;
+    std::unique_ptr<uint8_t[]> secondHolder;
+    auto makeTensor = [](const std::vector<int64_t>& values, ge::DataType type, std::unique_ptr<uint8_t[]>& owner) {
+        const gert::Shape shape{static_cast<int64_t>(values.size())};
+        if (type == ge::DT_INT64) {
+            return CreateConstTensor(shape, values, type, owner);
+        }
+        const std::vector<int32_t> values32(values.begin(), values.end());
+        return CreateConstTensor(shape, values32, type, owner);
+    };
+    auto* firstTensor = makeTensor(first, firstType, firstHolder);
+    auto* secondTensor = makeTensor(second, secondType, secondHolder);
+    ASSERT_NE(firstTensor, nullptr);
+    ASSERT_NE(secondTensor, nullptr);
+    gert::Shape output0;
+    gert::Shape output1;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("BroadcastGradientArgs")
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes(std::vector<void*>{firstTensor, secondTensor})
+                      .OutputShapes({&output0, &output1})
+                      .NodeInputTd(0, firstType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, secondType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, firstType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, firstType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    auto& manager = ErrorManager::GetInstance();
+    ASSERT_EQ(manager.Init(), 0);
+    (void)manager.GetRawErrorMessages();
+    EXPECT_EQ(impl->infer_shape(context), ge::GRAPH_FAILED);
+    const auto errors = manager.GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, mismatchedTypes ? "EZ0021" : "EZ0010");
+}
+
+INSTANTIATE_TEST_SUITE_P(Int32Int64AndDtype, BroadcastGradientArgsErrorCode, testing::Values(0, 1, 2, 3, 4));
+} // namespace

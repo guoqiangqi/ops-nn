@@ -145,6 +145,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
+    if (!CheckOutputPadding()) {
+        return ge::GRAPH_FAILED;
+    }
+
     isHiF8Flag_ = runInfo_.a_dtype == ge::DT_HIFLOAT8 && runInfo_.b_dtype == ge::DT_HIFLOAT8 &&
                   runInfo_.c_dtype == ge::DT_FLOAT;
     if (!CheckAttrs() || !CheckFormat() || !CheckKernelSize()) {
@@ -173,6 +177,35 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     InitTilingValue(tilingParams);
     SetTilingValue(dwt, tilingParams);
     return ge::GRAPH_SUCCESS;
+}
+
+bool Conv3DDWV2BasicBlockTilingArch35::CheckOutputPadding()
+{
+    OP_CHECK_IF(runInfo_.output_padding.output_padding_d >= runInfo_.stride_d &&
+                    runInfo_.output_padding.output_padding_d >= runInfo_.dilation_d,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    opName_, "output_padding_d", std::to_string(runInfo_.output_padding.output_padding_d).c_str(),
+                    FormatString("The value of output_padding_d must be smaller than dilation_d[%d] or stride_d[%d]",
+                                 runInfo_.dilation_d, runInfo_.stride_d)
+                        .c_str()),
+                return false);
+    OP_CHECK_IF(runInfo_.output_padding.output_padding_h >= runInfo_.stride_h &&
+                    runInfo_.output_padding.output_padding_h >= runInfo_.dilation_h,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    opName_, "output_padding_h", std::to_string(runInfo_.output_padding.output_padding_h).c_str(),
+                    FormatString("The value of output_padding_h must be smaller than dilation_h[%d] or stride_h[%d]",
+                                 runInfo_.dilation_h, runInfo_.stride_h)
+                        .c_str()),
+                return false);
+    OP_CHECK_IF(runInfo_.output_padding.output_padding_w >= runInfo_.stride_w &&
+                    runInfo_.output_padding.output_padding_w >= runInfo_.dilation_w,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    opName_, "output_padding_w", std::to_string(runInfo_.output_padding.output_padding_w).c_str(),
+                    FormatString("The value of output_padding_w must be smaller than dilation_w[%d] or stride_w[%d]",
+                                 runInfo_.dilation_w, runInfo_.stride_w)
+                        .c_str()),
+                return false);
+    return true;
 }
 
 int32_t Conv3DDWV2BasicBlockTilingArch35::CalcRealGroupMagFactor(int32_t groups)
@@ -282,7 +315,7 @@ void Conv3DDWV2BasicBlockTilingArch35::SetBasicBlockAttrsTiling()
     mmInfo_.nValue = static_cast<uint64_t>(runInfo_.kh) * runInfo_.kw * runInfo_.cin1_g *
                      static_cast<uint64_t>(BLOCK_CUBE);
     mmInfo_.kValue = static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo;
-    blockTiling_.usedCoreNum = platformInfo_.core_num;
+    blockTiling_.coreNum = platformInfo_.core_num;
 }
 
 bool Conv3DDWV2BasicBlockTilingArch35::IsCapable()
@@ -1002,7 +1035,7 @@ void Conv3DDWV2BasicBlockTilingArch35::TranslateTuningData(
     dwt.singleCoreCin = tunerTiling->singleCoreCin;
     dwt.singleCoreBatchDout = tunerTiling->singleCoreBatchDout;
     dwt.streamkType = tunerTiling->streamkType;
-    dwt.usedCoreNum = tunerTiling->usedCoreNum;
+    dwt.coreNum = tunerTiling->coreNum == 0 ? platformInfo_.core_num : tunerTiling->coreNum;
     dwt.singleCoreM = tunerTiling->singleCoreM;
     dwt.singleCoreN = tunerTiling->singleCoreN;
     dwt.singleCoreK = tunerTiling->singleCoreK;
@@ -1023,7 +1056,7 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
         return ge::GRAPH_SUCCESS;
     }
     conv_bp_v2_kernel::TConv3DDwTiling& dwt = tilingData_.dwTiling;
-    dwt.usedCoreNum = blockTiling_.usedCoreNum;
+    dwt.coreNum = blockTiling_.coreNum;
     dwt.singleCoreM = blockTiling_.singleCoreM;
     dwt.singleCoreN = blockTiling_.singleCoreN;
     dwt.singleCoreK = blockTiling_.singleCoreK;
@@ -1056,8 +1089,31 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+bool Conv3DDWV2BasicBlockTilingArch35::NeedWWindow() const
+{
+    // isSplitKernelHW 走独立实现（ComputeSplitKernelHW），kernel 侧不消费该标志
+    if (blockTiling_.isSplitKernelHW) {
+        return false;
+    }
+    const conv_bp_v2_kernel::TConv3DDwTiling& dwt = tilingData_.dwTiling;
+    // isSplitWo_ 时走切分路径，不属于 needWWindow_
+    if (dwt.splitWo != dwt.wo) {
+        return false;
+    }
+    // 与 kernel 原 InitParams 中 b1NaturalW 的计算保持一致：
+    // (wi + padL + padR - ((wk - 1) * dilationW + 1)) / strideW + 1
+    const int64_t strideW = static_cast<int64_t>(dwt.strideW);
+    const int64_t b1NaturalW = (static_cast<int64_t>(dwt.wi) + static_cast<int64_t>(dwt.padLeft) +
+                                static_cast<int64_t>(dwt.padRight) -
+                                (static_cast<int64_t>(dwt.wk) - 1) * static_cast<int64_t>(dwt.dilationW) - 1) /
+                                   strideW +
+                               1;
+    return b1NaturalW != static_cast<int64_t>(dwt.wo);
+}
+
 uint64_t Conv3DDWV2BasicBlockTilingArch35::GetTilingKey() const
 {
+    // STREAM_K/MN_STREAM_K 模板已合并，key 统一编码为 TPL_STREAM_K；
     const uint64_t tilingKey = GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, blockTiling_.isSplitKernelHW,
                                                   blockTiling_.groupEnlarge, 0, 0);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
@@ -1068,8 +1124,11 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::GetTilingKey() const
 
 ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
 {
+    // 非切分 W 窗口修正标志随 tilingData 下发，kernel 侧直接消费
+    tilingData_.dwTiling.needWWindow = NeedWWindow() ? 1U : 0U;
     size_t tilingData_size = sizeof(conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData);
-    OP_LOGD(opName_, "final tiling data size: %zu", tilingData_size);
+    OP_LOGD(opName_, "needWWindow: %lu, final tiling data size: %zu", tilingData_.dwTiling.needWWindow,
+            tilingData_size);
 
     OP_TILING_CHECK(tilingData_size % sizeof(uint64_t) != 0,
                     CUBE_INNER_ERR_REPORT(opName_, "tiling data size[%zu] not aligned to 8", tilingData_size),
@@ -1081,7 +1140,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::PostTiling()
         return ge::GRAPH_FAILED;
     }
 
-    context_->SetBlockDim(tilingData_.dwTiling.usedCoreNum);
+    // usedCoreNum不随tilingData下发(kernel侧不消费),host直接用于SetBlockDim;
+    // 为0表示模板未计算实际用核数（知识库回填/dload/winograd路径），回退coreNum保持原行为
+    uint32_t blockDim = blockTiling_.usedCoreNum > 0 ? blockTiling_.usedCoreNum : tilingData_.dwTiling.coreNum;
+    context_->SetBlockDim(blockDim);
     context_->GetRawTilingData()->SetDataSize(tilingData_size);
     // kernel使用CrossCoreSetFlag接口的模式0，建议开启batchmode模式，使算子独占全部所需核资源，否则多流场景可能导致死锁
     context_->SetScheduleMode(1);
@@ -1338,9 +1400,9 @@ void Conv3DDWV2BasicBlockTilingArch35::PrintTilingData()
        << " singleCoreCout: " << tiling.singleCoreCout << " singleCoreHo: " << tiling.singleCoreHo
        << " splitWo: " << tiling.splitWo << " singleCoreBatch: " << tiling.singleCoreBatch
        << " singleCoreCin: " << tiling.singleCoreCin << " singleCoreBatchDout: " << tiling.singleCoreBatchDout
-       << " streamkType: " << tiling.streamkType << " usedCoreNum: " << tiling.usedCoreNum
-       << " singleCoreM: " << tiling.singleCoreM << " singleCoreN: " << tiling.singleCoreN
-       << " singleCoreK: " << tiling.singleCoreK;
+       << " streamkType: " << tiling.streamkType << " coreNum: " << tiling.coreNum
+       << " usedCoreNum: " << blockTiling_.usedCoreNum << " singleCoreM: " << tiling.singleCoreM
+       << " singleCoreN: " << tiling.singleCoreN << " singleCoreK: " << tiling.singleCoreK;
     OP_LOGI(opName_, "api tiling: %s", ss.str().c_str());
     PrintInputsAttrs(tiling);
 }

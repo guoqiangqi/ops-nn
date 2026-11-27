@@ -16,12 +16,14 @@
 #include "aclnn_quant_batch_matmul_inplace_add.h"
 #include "quant_batch_matmul_inplace_add_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/common/op_host/op_api/quant_matmul_util.h"
 #include <dlfcn.h>
 #include "securec.h"
 #include "opdev/common_types.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "opdev/tensor_view_utils.h"
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -202,6 +204,11 @@ static inline bool IsHiFloat4Input(const aclTensor* x1, const aclTensor* x2)
 {
     return x1->GetDataType() == static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4) &&
            x2->GetDataType() == static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4);
+}
+
+static inline bool IsMx4Input(const aclTensor* x1, const aclTensor* x2)
+{
+    return x1->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
 }
 
 static bool CheckMKN(int64_t m, int64_t k, int64_t n)
@@ -485,12 +492,34 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
              OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "CheckShapeInfoMatch failed."),
              return ACLNN_ERR_PARAM_INVALID);
 
+    // MXFP4 packing requires even m and n (each byte holds two E2M1 elements).
+    if (IsMx4Input(params.x1, params.x2)) {
+        if (shapeInfo.mDim % 2 != 0 || shapeInfo.nDim % 2 != 0) {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "M, N",
+                FormatString("%ld, %ld", shapeInfo.mDim, shapeInfo.nDim).c_str(),
+                "when the dtypes of x1 and x2 are FLOAT4_E2M1, M and N must be even");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+
     if (!CheckMKN(shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckMKN failed.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (IsHiFloat4Input(params.x1, params.x2) && !CheckMKN4HIF4(params.x1, params.x2, shapeInfo.kDim)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckMKN4HIF4 failed.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    // PTA cannot recover the original orientation of a single packed FP4 byte.
+    // Require M*K > 2 and N*K > 2 only for non-empty inputs.
+    // Preserve empty-tensor behavior; division avoids element-count overflow.
+    if (IsMx4Input(params.x1, params.x2) && shapeInfo.mDim > 0 && shapeInfo.nDim > 0 && shapeInfo.kDim > 0 &&
+        (shapeInfo.mDim <= 2 / shapeInfo.kDim || shapeInfo.nDim <= 2 / shapeInfo.kDim)) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "M, K, N",
+            FormatString("%ld, %ld, %ld", shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim).c_str(),
+            "for non-empty FLOAT4_E2M1 inputs, M*K and N*K must both be greater than 2");
         return ACLNN_ERR_PARAM_INVALID;
     }
     OP_CHECK(CheckMxScaleLastDim(params) == ACLNN_SUCCESS,
@@ -536,7 +565,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
         swapedShape.SetDim(dimNum - kThirdLastDim, lastSecondDim); // kThirdLastDim: 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
-        mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
+        mxScaleTensor = Ops::NN::ContiguousMxScale(mxScaleTensor, executor);
     }
     CHECK_RET(mxScaleTensor != nullptr, false);
     return true;
@@ -667,8 +696,10 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     auto x2Dtype = params.x2->GetDataType();
     auto x1ScaleDtype = params.x1ScaleOptional->GetDataType();
     auto x2ScaleDtype = params.x2Scale->GetDataType();
-    if ((x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
-        (x2Dtype == DataType::DT_FLOAT8_E4M3FN || x2Dtype == DataType::DT_FLOAT8_E5M2)) {
+    const bool isMx8 = (x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
+                       (x2Dtype == DataType::DT_FLOAT8_E4M3FN || x2Dtype == DataType::DT_FLOAT8_E5M2);
+    const bool isMx4 = x1Dtype == DataType::DT_FLOAT4_E2M1 && x2Dtype == DataType::DT_FLOAT4_E2M1;
+    if (isMx8 || isMx4) {
         OP_CHECK(CheckScaleQuantDim(params, "mx") == ACLNN_SUCCESS,
                  OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "Check CheckScaleQuantDim for mx failed."),
                  return ACLNN_ERR_PARAM_INVALID);
@@ -676,7 +707,7 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     } else if (IsHiFloat8Input(params.x1, params.x2)) {
         return CheckHif8DtypeValid(params);
     } else if (IsHiFloat4Input(params.x1, params.x2)) {
-        if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_9201) {
+        if (GetCurrentPlatformInfo().GetCurNpuArch() != Ops::Base::DAV_9201) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1, x2",
                 FormatString("%s, %s", op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString()).c_str(),
@@ -842,9 +873,13 @@ static bool QBMMIAGetTransposeAttrValue(const aclTensor* tensor, bool transpose,
 static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, aclOpExecutor* executor)
 {
-    // torch非连续转连续处理
     CHECK_RET(CheckRequiredTensorsNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(op::IsContiguous(params.yRef),
+             OP_LOGE_FOR_INVALID_STRIDE("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "yRef",
+                                        op::ToString(params.yRef->GetViewStrides()).GetString(), "contiguous"),
+             return ACLNN_ERR_PARAM_INVALID);
+    // torch非连续转连续处理
     auto x2ScaleNd = SetTensorToNDFormat(params.x2Scale);
     CHECK_RET(x2ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto x1ScaleNd = SetTensorToNDFormat(params.x1ScaleOptional);
@@ -853,8 +888,16 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     params.x1ScaleOptional = x1ScaleNd;
     CHECK_RET(TensorContiguousProcess(params.x1, params.transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(TensorContiguousProcess(params.x2, params.transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(MxScaleContiguousProcess(params.x1ScaleOptional, executor), ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(MxScaleContiguousProcess(params.x2Scale, executor), ACLNN_ERR_INNER_NULLPTR);
+    if (IsHiFloat8Input(params.x1, params.x2)) {
+        // Normalize scalar scale views before tiling reads their storage/origin shapes.
+        params.x1ScaleOptional = l0op::Contiguous(params.x1ScaleOptional, executor);
+        CHECK_RET(params.x1ScaleOptional != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        params.x2Scale = l0op::Contiguous(params.x2Scale, executor);
+        CHECK_RET(params.x2Scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else {
+        CHECK_RET(MxScaleContiguousProcess(params.x1ScaleOptional, executor), ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(MxScaleContiguousProcess(params.x2Scale, executor), ACLNN_ERR_INNER_NULLPTR);
+    }
     auto ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(InferGroupSize(params), ACLNN_ERR_PARAM_INVALID);

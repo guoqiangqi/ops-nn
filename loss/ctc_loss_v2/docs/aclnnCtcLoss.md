@@ -32,7 +32,7 @@
   p(π|x)=\prod_{t=1}^{T}y^{t}_{π_{t}} , \forall π \in L'^{T}. \tag{1}
   $$
 
-  定义多对一(many to one)映射B: $L^{'T} \to L^{\leq T}$，通过映射B计算得到$l \in L^{\leq T}$的条件概率，等于对应于$l$的所有可能路径的概率之和，公式(2):
+  定义多对一(many to one)映射B: $L^{'T} \to L^{\leq T}$，通过映射B计算得到$l \in L^{\leq T}$的条件概率，等于对应于$l$的所有可能路径的概率之和，公式(2)：
 
   $$
   p(l|x)=\sum_{π \in B^{-1}(l)}p(π|x).\tag{2}
@@ -109,7 +109,7 @@ aclnnStatus aclnnCtcLoss(
         <td>-</td>
         <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>ND</td>
-        <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小，C为类别数，必须大于0，包括空白标识</td>
+        <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小(N需要小于等于8180)，C为类别数(C需要小于等于200000)，必须大于0，包括空白标识<br>N、C的上限仅FLOAT16/BFLOAT16输入时生效</td>
         <td>√</td>
       </tr>
       <tr>
@@ -155,7 +155,7 @@ aclnnStatus aclnnCtcLoss(
       <tr>
         <td>zeroInfinity（bool）</td>
         <td>输入</td>
-        <td>表示是否将无限损耗和相关梯度归零，公式中的zeroInfinity。</td>
+        <td>表示是否将无限损失和相关梯度归零，公式中的zeroInfinity。</td>
         <td>-</td>
         <td>BOOL</td>
         <td>-</td>
@@ -301,6 +301,10 @@ aclnnStatus aclnnCtcLoss(
   - `targetlengths`中的元素要求小于等于`inputLengths`中对应的元素。
 
   若不满足前三条值域约束，CPU/GPU可能存在越界行为，导致negLogLikelihoodOut和logAlphaOut的计算结果可能与CPU/GPU存在差异。若不满足第四条值域约束，logAlphaOut在对应batch上的计算结果与CPU/GPU存在差异。
+
+- **半精度规模限制：**
+  - `logProbs`数据类型为FLOAT16或BFLOAT16时，批次数N需小于等于8180，类别数C需小于等于200000，`targetlengths`的最大值需小于等于999（实现上由`logAlphaOut`尾维按8对齐后反算校验，实际生效边界为999），超出任一限制时接口返回`ACLNN_ERR_PARAM_INVALID`。
+  - `logProbs`数据类型为FLOAT或DOUBLE时，不受上述规模限制。
 
 - 确定性计算：
   - aclnnCtcLoss默认确定性实现。

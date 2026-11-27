@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算。本接口相较于aclnnSwiGlu，新增了部分输入参数：groupIndex、alpha、limit、bias、interleaved，用于支持GPT-OSS模型使用的变体SwiGlu以及MoE模型使用的分组场景。
+- 接口功能：带截断的Swish门控线性单元激活函数，实现x的SwiGLU计算。本接口相较于aclnnSwiGlu，新增了部分输入参数：groupIndexOptional、alpha、limit、bias、interleaved，用于支持GPT-OSS模型使用的变体SwiGLU以及MoE模型使用的分组场景。
 
 - 计算公式：
 
@@ -68,7 +68,7 @@
      $$
      B = x[ : , h : ]
      $$
-  4. 根据输入参数alpha、limit、bias进行变体SwiGlu计算，公式如下：
+  4. 根据输入参数alpha、limit、bias进行变体SwiGLU计算，公式如下：
 
      $$
      A = A.clamp(min=None, max=limit)
@@ -171,7 +171,7 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>alpha（double）</td>
       <td>输入</td>
-      <td>公式中的输入alpha，表示变体SwiGlu使用的参数。</td>
+      <td>公式中的输入alpha，表示变体SwiGLU使用的参数。</td>
       <td>建议为1.702。</td>
       <td>-</td>
       <td>-</td>
@@ -181,7 +181,7 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>limit（double）</td>
       <td>输入</td>
-      <td>公式中的输入limit，表示变体SwiGlu使用的门限值。</td>
+      <td>公式中的输入limit，表示变体SwiGLU使用的门限值。</td>
       <td>必须大于0，建议为7.0。</td>
       <td>-</td>
       <td>-</td>
@@ -191,7 +191,7 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>bias（double）</td>
       <td>输入</td>
-      <td>公式中的输入bias，表示变体SwiGlu使用的偏差参数。</td>
+      <td>公式中的输入bias，表示变体SwiGLU使用的偏差参数。</td>
       <td>建议为1.0。</td>
       <td>-</td>
       <td>-</td>
@@ -201,7 +201,7 @@ aclnnStatus aclnnClippedSwiglu(
     <tr>
       <td>interleaved（bool）</td>
       <td>输入</td>
-      <td>公式中的输入interleaved，表示切分x时是否按奇偶方式切分</td>
+      <td>公式中的输入interleaved，表示切分x时是否按奇偶方式切分。</td>
       <td>设置为true表示对x进行奇偶切分，设置为false表示对x进行前后切分。</td>
       <td>-</td>
       <td>-</td>
@@ -275,11 +275,13 @@ aclnnStatus aclnnClippedSwiglu(
       <td>传入的x、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
+      <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="2">561002</td>
       <td>输入或输出的参数维度不在支持的范围内。</td>
     </tr>
     <tr>
@@ -438,7 +440,7 @@ int main()
     std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-    int dim = -1;
+    int64_t dim = -1;
     float alpha = 1.702;
     float limit = 7.0;
     float bias = 1.0;
@@ -448,6 +450,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建groupIndex aclTensor
     ret = CreateAclTensor(groupIndexData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT64, &groupIndex);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建out aclTensor
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);

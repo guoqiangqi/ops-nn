@@ -18,6 +18,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace std;
 using namespace op;
@@ -200,6 +201,20 @@ TEST_F(l2_matmul_test, test_invalid_dtype)
     TensorDesc b2_desc = TensorDesc({16, 32}, ACL_BOOL, ACL_FORMAT_ND);
     TensorDesc out2_desc = TensorDesc({16, 16}, ACL_BOOL, ACL_FORMAT_ND);
     MatMulCommonTest(a2_desc, b2_desc, out2_desc, ACLNN_ERR_PARAM_INVALID);
+}
+
+// A2/A3 上 BF16 与 FP16/FP32 混合输入走默认推导，首段放行
+TEST_F(l2_matmul_test, dav2201_test_mixed_bf16_dtype)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_2201);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+
+    TensorDesc b_fp32_desc = TensorDesc({32, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_fp32_desc = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_fp32_desc, out_fp32_desc, ACL_SUCCESS);
 }
 
 TEST_F(l2_matmul_test, test_null_ptr_input)
@@ -747,6 +762,39 @@ TEST_F(l2_matmul_test, cubeMathType_4_fp32_fp32)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
+// fp32高精度 + TT：原先会走预转置+multi_mul，现由FMA直接承接，aclnn通路需正常完成
+TEST_F(l2_matmul_test, dav3510_cubeMathType_4_fp32_tt)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SetCubeCoreNum(32U);
+    auto tensor_1_desc = TensorDesc({1448, 3759}, ACL_FLOAT, ACL_FORMAT_ND, {1, 1448}, 0, {3759, 1448})
+                             .ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({3759, 560}, ACL_FLOAT, ACL_FORMAT_ND, {1, 3759}, 0, {560, 3759}).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({1448, 560}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = op::USE_FP32_ADD;
+    auto ut = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// fp32高精度 + NT：转置税场景不再预转置，由FMA承接
+TEST_F(l2_matmul_test, dav3510_cubeMathType_4_fp32_nt)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    op::SetCubeCoreNum(32U);
+    auto tensor_1_desc = TensorDesc({1448, 3759}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto tensor_2_desc = TensorDesc({3759, 560}, ACL_FLOAT, ACL_FORMAT_ND, {1, 3759}, 0, {560, 3759}).ValueRange(-2, 2);
+    auto out_tensor_desc = TensorDesc({1448, 560}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = op::USE_FP32_ADD;
+    auto ut = OP_API_UT(aclnnMatmul, INPUT(tensor_1_desc, tensor_2_desc), OUTPUT(out_tensor_desc), cube_math_type);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
 // TEST_F(l2_matmul_test, cubeMathType_3_fp32_fp32)
 // {
 //     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -760,9 +808,9 @@ TEST_F(l2_matmul_test, cubeMathType_4_fp32_fp32)
 //     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 // }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_slice_invalid)
+TEST_F(l2_matmul_test, dav3510_test_mm_slice_invalid)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto tensor_1_desc = TensorDesc({5, 2, 7}, ACL_FLOAT, ACL_FORMAT_ND, {42, 7, 1}, 21, {210}).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({7, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({15, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -771,12 +819,12 @@ TEST_F(l2_matmul_test, ascend950_test_mm_slice_invalid)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_slice_valid)
+TEST_F(l2_matmul_test, dav3510_test_mm_slice_valid)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     op::SetCubeCoreNum(32U);
     auto tensor_1_desc = TensorDesc({5, 3, 7}, ACL_FLOAT, ACL_FORMAT_ND, {42, 7, 1}, 21, {210}).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({7, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -789,9 +837,9 @@ TEST_F(l2_matmul_test, ascend950_test_mm_slice_valid)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_slice_k_large)
+TEST_F(l2_matmul_test, dav3510_test_mm_slice_k_large)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     op::SetCubeCoreNum(32U);
     // 2D K-slice: view [128, 64], storage [128, 128], K=64, fp16 -> K*dtype=128 bytes >= 32
     auto tensor_1_desc = TensorDesc({128, 64}, ACL_FLOAT16, ACL_FORMAT_ND, {128, 1}, 0, {16384}).ValueRange(-2, 2);
@@ -805,9 +853,9 @@ TEST_F(l2_matmul_test, ascend950_test_mm_slice_k_large)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_2d_slice_k_small)
+TEST_F(l2_matmul_test, dav3510_test_mm_2d_slice_k_small)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     op::SetCubeCoreNum(32U);
     // 2D K-slice: view [128, 2], storage [128, 18], K=2, fp16 -> K*dtype=4 bytes < 32, should be blocked
     auto tensor_1_desc = TensorDesc({128, 2}, ACL_FLOAT16, ACL_FORMAT_ND, {18, 1}, 0, {2304}).ValueRange(-2, 2);
@@ -821,9 +869,9 @@ TEST_F(l2_matmul_test, ascend950_test_mm_2d_slice_k_small)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_3d_slice_k_large)
+TEST_F(l2_matmul_test, dav3510_test_mm_3d_slice_k_large)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     op::SetCubeCoreNum(32U);
     // 3D K-slice: view [5, 3, 32], storage [5, 3, 64], K=32, fp16 -> K*dtype=64 bytes >= 32
     auto tensor_1_desc = TensorDesc({5, 3, 32}, ACL_FLOAT16, ACL_FORMAT_ND, {192, 64, 1}, 0, {960}).ValueRange(-2, 2);
@@ -837,9 +885,9 @@ TEST_F(l2_matmul_test, ascend950_test_mm_3d_slice_k_large)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_3d_slice_k_small)
+TEST_F(l2_matmul_test, dav3510_test_mm_3d_slice_k_small)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     op::SetCubeCoreNum(32U);
     // 3D K-slice: view [5, 3, 2], storage [5, 3, 18], K=2, fp16 -> K*dtype=4 bytes < 32, should be blocked
     auto tensor_1_desc = TensorDesc({5, 3, 2}, ACL_FLOAT16, ACL_FORMAT_ND, {54, 18, 1}, 0, {270}).ValueRange(-2, 2);
@@ -853,9 +901,9 @@ TEST_F(l2_matmul_test, ascend950_test_mm_3d_slice_k_small)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene1)
+TEST_F(l2_matmul_test, dav3510_test_bmm_transpose_scene1)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     op::SetCubeCoreNum(32U);
     auto tensor_1_desc = TensorDesc({512, 150, 150}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     // 原始shape排布k b n 转换后 b k n
@@ -874,9 +922,9 @@ TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene1)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene2)
+TEST_F(l2_matmul_test, dav3510_test_bmm_transpose_scene2)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     op::SetCubeCoreNum(32U);
     auto tensor_1_desc = TensorDesc({512, 150, 150}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     // 原始shape排布n b k [32 512 150] 转换后 b k n [512 150 32]
@@ -895,18 +943,18 @@ TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene2)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_fp16_fp16_fp32_output)
+TEST_F(l2_matmul_test, dav3510_fp16_fp16_fp32_output)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc a_desc = TensorDesc({128, 4096}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     TensorDesc b_desc = TensorDesc({4096, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     TensorDesc out_desc = TensorDesc({128, 256}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
     MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, KEEP_DTYPE);
 }
 
-TEST_F(l2_matmul_test, ascend950_bf16_bf16_fp32_output)
+TEST_F(l2_matmul_test, dav3510_bf16_bf16_fp32_output)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc a_desc = TensorDesc({128, 4096}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     TensorDesc b_desc = TensorDesc({4096, 256}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     TensorDesc out_desc = TensorDesc({128, 256}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -914,10 +962,10 @@ TEST_F(l2_matmul_test, ascend950_bf16_bf16_fp32_output)
 }
 // }
 
-// 接口整改异常用例 - 950
-TEST_F(l2_matmul_test, matmul_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
+// 接口整改异常用例 - dav_3510
+TEST_F(l2_matmul_test, matmul_dav3510_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -929,9 +977,9 @@ TEST_F(l2_matmul_test, matmul_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, matmul_dav3510_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -943,9 +991,9 @@ TEST_F(l2_matmul_test, matmul_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, matmul_dav3510_FP32_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({3, 4}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -957,9 +1005,9 @@ TEST_F(l2_matmul_test, matmul_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, matmul_dav3510_FP16_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -971,9 +1019,9 @@ TEST_F(l2_matmul_test, matmul_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, matmul_dav3510_FP16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({3, 4}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -985,9 +1033,9 @@ TEST_F(l2_matmul_test, matmul_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_950_BF16_BF16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, matmul_dav3510_BF16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_2_desc = TensorDesc({3, 4}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto out_tensor_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
@@ -1362,16 +1410,6 @@ aclTensor* MakeTensor(aclOpExecutor* executor, const std::initializer_list<int64
     return executor->AllocTensor(op::Shape(dims), dtype, format);
 }
 
-const aclTensor* MakeViewTensor(aclOpExecutor* executor, op::DataType dtype, const op::Shape& storageShape,
-                                const op::Shape& viewShape, const op::Strides& strides)
-{
-    auto* storage = executor->AllocTensor(storageShape, dtype, op::Format::FORMAT_ND);
-    if (storage == nullptr) {
-        return nullptr;
-    }
-    return executor->CreateView(storage, viewShape, storageShape, strides, 0);
-}
-
 bool CheckAscendCScenario2Case(
     const std::initializer_list<int64_t>& x1Dims, const std::initializer_list<int64_t>& x2Dims,
     op::DataType x1Dtype = op::DataType::DT_FLOAT16, op::DataType x2Dtype = op::DataType::DT_FLOAT16,
@@ -1521,109 +1559,9 @@ bool IsSliceCase(const std::initializer_list<int64_t>& storageDims, const std::i
     return matmul_util_whitebox::Ops::NN::IsSliceNonContiguous(self, mat2, cubeMathType);
 }
 
-bool IsCapableContiguousCase(const std::initializer_list<int64_t>& selfDims,
-                             const std::initializer_list<int64_t>& mat2Dims,
-                             op::DataType selfDtype = op::DataType::DT_FLOAT,
-                             op::DataType mat2Dtype = op::DataType::DT_FLOAT,
-                             op::Format selfFormat = op::Format::FORMAT_ND,
-                             op::Format mat2Format = op::Format::FORMAT_ND, bool hasBias = false,
-                             int8_t cubeMathType = op::USE_FP32_ADD)
-{
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    if (uniqueExecutor.get() == nullptr) {
-        ADD_FAILURE() << "CREATE_EXECUTOR failed";
-        return false;
-    }
-    auto* executor = uniqueExecutor.get();
-    const aclTensor* self = MakeTensor(executor, selfDims, selfDtype, selfFormat);
-    const aclTensor* mat2 = MakeTensor(executor, mat2Dims, mat2Dtype, mat2Format);
-    const aclTensor* bias = hasBias ? MakeTensor(executor, {4}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND) :
-                                      nullptr;
-    if (self == nullptr || mat2 == nullptr || (hasBias && bias == nullptr)) {
-        ADD_FAILURE() << "AllocTensor failed";
-        return false;
-    }
-    return matmul_util_whitebox::Ops::NN::IsCapableForMultiMul(self, mat2, bias, cubeMathType);
-}
-
-bool IsCapableViewCase(const std::initializer_list<int64_t>& selfStorageDims,
-                       const std::initializer_list<int64_t>& selfViewDims, const op::Strides& selfStrides,
-                       const std::initializer_list<int64_t>& mat2StorageDims,
-                       const std::initializer_list<int64_t>& mat2ViewDims, const op::Strides& mat2Strides)
-{
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    if (uniqueExecutor.get() == nullptr) {
-        ADD_FAILURE() << "CREATE_EXECUTOR failed";
-        return false;
-    }
-    auto* executor = uniqueExecutor.get();
-    auto* selfStorage = executor->AllocTensor(op::Shape(selfStorageDims), op::DataType::DT_FLOAT,
-                                              op::Format::FORMAT_ND);
-    auto* mat2Storage = executor->AllocTensor(op::Shape(mat2StorageDims), op::DataType::DT_FLOAT,
-                                              op::Format::FORMAT_ND);
-    if (selfStorage == nullptr || mat2Storage == nullptr) {
-        ADD_FAILURE() << "AllocTensor failed";
-        return false;
-    }
-    const aclTensor* self = executor->CreateView(selfStorage, op::Shape(selfViewDims), op::Shape(selfStorageDims),
-                                                 selfStrides, 0);
-    const aclTensor* mat2 = executor->CreateView(mat2Storage, op::Shape(mat2ViewDims), op::Shape(mat2StorageDims),
-                                                 mat2Strides, 0);
-    if (self == nullptr || mat2 == nullptr) {
-        ADD_FAILURE() << "CreateView failed";
-        return false;
-    }
-    return matmul_util_whitebox::Ops::NN::IsCapableForMultiMul(self, mat2, nullptr, op::USE_FP32_ADD);
-}
-
 } // namespace
 
 class MatmulUtilWhiteboxTest : public testing::Test {};
-
-TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_NoTransposeNeeded)
-{
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    ASSERT_NE(uniqueExecutor.get(), nullptr);
-    auto* executor = uniqueExecutor.get();
-    const aclTensor* self = MakeTensor(executor, {4, 8}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
-    const aclTensor* mat2 = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
-    ASSERT_NE(self, nullptr);
-    ASSERT_NE(mat2, nullptr);
-    bool transposeX2 = false;
-
-    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
-    EXPECT_FALSE(transposeX2);
-}
-
-TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_ATransposeOnly)
-{
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    ASSERT_NE(uniqueExecutor.get(), nullptr);
-    auto* executor = uniqueExecutor.get();
-    const aclTensor* self = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
-    const aclTensor* mat2 = MakeViewTensor(executor, op::DataType::DT_FLOAT, {4, 8}, {8, 4}, op::Strides{1, 8});
-    ASSERT_NE(self, nullptr);
-    ASSERT_NE(mat2, nullptr);
-    bool transposeX2 = false;
-
-    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
-    EXPECT_FALSE(transposeX2);
-}
-
-TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_BNotTransposed)
-{
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    ASSERT_NE(uniqueExecutor.get(), nullptr);
-    auto* executor = uniqueExecutor.get();
-    const aclTensor* self = MakeTensor(executor, {4, 8}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
-    const aclTensor* mat2 = MakeTensor(executor, {8, 4}, op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
-    ASSERT_NE(self, nullptr);
-    ASSERT_NE(mat2, nullptr);
-    bool transposeX2 = false;
-
-    EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, mat2, transposeX2, executor));
-    EXPECT_TRUE(transposeX2);
-}
 
 TEST_F(MatmulUtilWhiteboxTest, CheckAscendCScenario2_ScSplitKAl1FullLoad_Hit)
 {
@@ -2343,46 +2281,6 @@ TEST_F(MatmulUtilWhiteboxTest, IsSliceNonContiguous_ValidateRejects)
     EXPECT_FALSE(IsSliceCase({3, 64}, {4, 32}, op::Strides{64, 1}));
 }
 
-TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_Rejects)
-{
-    {
-        NpuArchManager archManager(NpuArch::DAV_3510);
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT,
-                                             op::Format::FORMAT_ND, op::Format::FORMAT_ND, false, kCubeMathKeepDtype));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT,
-                                             op::Format::FORMAT_ND, op::Format::FORMAT_ND, true));
-        EXPECT_FALSE(IsCapableContiguousCase({0, 8}, {8, 4}));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 0}));
-        EXPECT_FALSE(IsCapableContiguousCase({2, 4, 8}, {8, 4}));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {2, 8, 4}));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT,
-                                             op::Format::FORMAT_FRACTAL_NZ, op::Format::FORMAT_ND));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT,
-                                             op::Format::FORMAT_ND, op::Format::FORMAT_FRACTAL_NZ));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16));
-        EXPECT_FALSE(IsCapableContiguousCase({1, 8}, {8, 4}));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 1}));
-        EXPECT_FALSE(IsCapableContiguousCase({4, 1}, {1, 4}));
-    }
-    {
-        NpuArchManager archManager(NpuArch::DAV_2201);
-        EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}));
-    }
-}
-
-TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_True)
-{
-    NpuArchManager archManager(NpuArch::DAV_3510);
-    EXPECT_TRUE(IsCapableContiguousCase({4, 8}, {8, 4}));
-}
-
-TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_Transposed_True)
-{
-    NpuArchManager archManager(NpuArch::DAV_3510);
-    EXPECT_TRUE(IsCapableViewCase({4, 8}, {8, 4}, op::Strides{1, 8}, {8, 4}, {4, 8}, op::Strides{1, 4}));
-}
-
 TEST_F(MatmulUtilWhiteboxTest, L0_MatMulNdFp162Fp32)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -2483,4 +2381,112 @@ TEST_F(MatmulUtilWhiteboxTest, L0_MatMulV3NzNzNdFp162Fp32Adj)
     ASSERT_NE(x2, nullptr);
     EXPECT_NE(matmul_util_whitebox::l0op::MatMulV3NzNzNdFp162Fp32(x1, x2, nullptr, true, true, false, 0, executor),
               nullptr);
+}
+
+TEST_F(l2_matmul_test, ascend960dt_matmul_fp16_basic)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend960dt_matmul_fp16_trans)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    TensorDesc a_t_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, {1, 16}, 0, {32, 16});
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend960dt_matmul_fp32_splitk)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    TensorDesc a_desc = TensorDesc({16, 128}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({128, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend960dt_matmul_bf16)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend960dt_matmul_empty_tensor)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    TensorDesc a_desc = TensorDesc({0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend960dt_matmul_invalid_dtype)
+{
+    NpuArchManager archManager(NpuArch::DAV_9201);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_BOOL, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_BOOL, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_BOOL, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_matmul_test, ascend960pr_matmul_fp16_basic)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend960pr_matmul_fp16_trans)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    TensorDesc a_t_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND, {1, 16}, 0, {32, 16});
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_t_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend960pr_matmul_fp32_splitk)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    TensorDesc a_desc = TensorDesc({16, 128}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({128, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend960pr_matmul_bf16)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend960pr_matmul_empty_tensor)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    TensorDesc a_desc = TensorDesc({0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({0, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS);
+}
+
+TEST_F(l2_matmul_test, ascend960pr_matmul_invalid_dtype)
+{
+    NpuArchManager archManager(NpuArch::DAV_9202);
+    TensorDesc a_desc = TensorDesc({16, 32}, ACL_BOOL, ACL_FORMAT_ND);
+    TensorDesc b_desc = TensorDesc({32, 16}, ACL_BOOL, ACL_FORMAT_ND);
+    TensorDesc out_desc = TensorDesc({16, 16}, ACL_BOOL, ACL_FORMAT_ND);
+    MatMulCommonTest(a_desc, b_desc, out_desc, ACLNN_ERR_PARAM_INVALID);
 }

@@ -161,7 +161,7 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
     <tr>
       <td>gradY（aclTensor*）</td>
       <td>输入</td>
-      <td>梯度输出张量，来自下游层的梯度。</td>
+      <td>输出梯度张量，来自下游层的梯度。</td>
       <td><ul><li>shape=[..., H]，常用shape为[T, H]或[B, S, H]。</li><li>T为token数量，B为batch size，S为sequence length，H为hidden size。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
@@ -285,14 +285,14 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
       <td>必选参数gradY/x/gradXOut为nullptr。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>输入或输出的数据类型不在支持范围内。</td>
+      <td>必选输入或输出的数据类型不在支持范围内。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>多个输入tensor之间的shape信息不匹配、输入属性不在取值范围（详见参数说明）。</td>
+      <td>多个输入tensor之间的shape信息不匹配、输入属性不在取值范围、可选输入groupIndex的数据类型非INT64（详见参数说明）。</td>
     </tr>
   </tbody></table>
 
@@ -342,7 +342,7 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnSwigluGroupQuantGrad默认确定性实现。
+  - aclnnSwigluGroupQuantGrad默认确定性实现
 
 - 输入shape约束：
   - x最后一维必须为偶数（$2H$）

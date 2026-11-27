@@ -9,7 +9,25 @@
  */
 // Compile this source for each CSV dtype/layout group. The production entry uses DTYPE
 // macros, so each specialization needs its own translation unit and entry name.
-#if defined(QMMAQ_UT_E4M3_WEIGHT_NZ)
+#if defined(QMMAQ_UT_FP4) || defined(QMMAQ_UT_FP4_WEIGHT_NZ)
+#define DTYPE_X1 fp4x2_e2m1_t
+#define DTYPE_X2 fp4x2_e2m1_t
+#define DTYPE_Y fp4x2_e2m1_t
+#define ORIG_DTYPE_X1 DT_FLOAT4_E2M1
+#define ORIG_DTYPE_X2 DT_FLOAT4_E2M1
+#define ORIG_DTYPE_Y DT_FLOAT4_E2M1
+#if defined(QMMAQ_UT_FP4_WEIGHT_NZ)
+#define quant_matmul_activation_quant quant_matmul_activation_quant_fp4_weight_nz_ut
+#define QMMAQ_KERNEL_SUITE QuantMatmulActivationQuantFp4WeightNzKernel
+#define QMMAQ_CSV_SUITE QuantMatmulActivationQuantFp4WeightNzKernelCsv
+#define QMMAQ_CSV_TARGET "QMMAQ_FP4_WEIGHT_NZ"
+#else
+#define quant_matmul_activation_quant quant_matmul_activation_quant_fp4_ut
+#define QMMAQ_KERNEL_SUITE QuantMatmulActivationQuantFp4Kernel
+#define QMMAQ_CSV_SUITE QuantMatmulActivationQuantFp4KernelCsv
+#define QMMAQ_CSV_TARGET "QMMAQ_FP4"
+#endif
+#elif defined(QMMAQ_UT_E4M3_WEIGHT_NZ)
 #define DTYPE_X1 fp8_e4m3fn_t
 #define DTYPE_X2 fp8_e4m3fn_t
 #define DTYPE_Y fp8_e4m3fn_t
@@ -60,7 +78,7 @@
 #define __CCE_AICORE__ 310
 #endif
 #include "quant_matmul_activation_quant_cpu_debug_stub.h"
-#if defined(QMMAQ_UT_E4M3_WEIGHT_NZ)
+#if defined(QMMAQ_UT_E4M3_WEIGHT_NZ) || defined(QMMAQ_UT_FP4_WEIGHT_NZ)
 #if !defined(FORMAT_FRACTAL_NZ)
 #define FORMAT_FRACTAL_NZ 0x7FFFFFFF
 #define QMMAQ_UT_LOCAL_FORMAT_FRACTAL_NZ
@@ -97,7 +115,7 @@
 namespace {
 const QuantMatmulActivationQuantKernelCsvLoadResult& GetKernelCases()
 {
-    static const auto result = QuantMatmulActivationQuantKernelTestUtils::GetParams("Ascend950", QMMAQ_CSV_TARGET);
+    static const auto result = QuantMatmulActivationQuantKernelTestUtils::GetParams("Dav3510", QMMAQ_CSV_TARGET);
     return result;
 }
 
@@ -111,7 +129,7 @@ protected:
     }
 };
 
-QMMAQ_TEST(QMMAQ_CSV_SUITE, LoadsAscend950Cases)
+QMMAQ_TEST(QMMAQ_CSV_SUITE, LoadsDav3510Cases)
 {
     const auto& result = GetKernelCases();
     for (const auto& error : result.errors) {
@@ -123,13 +141,13 @@ QMMAQ_TEST(QMMAQ_CSV_SUITE, LoadsAscend950Cases)
 QMMAQ_TEST_P(QMMAQ_KERNEL_SUITE, ComputesValuesScalesAndPreservesGuards)
 {
 #ifdef __CCE_KT_TEST__
-    QuantMatmulActivationQuantKernelTestUtils::TestOneParamCase950(GetParam());
+    QuantMatmulActivationQuantKernelTestUtils::TestOneParamCaseDav3510(GetParam());
 #else
     GTEST_SKIP() << "Kernel CPU simulator is unavailable";
 #endif
 }
 
-QMMAQ_INSTANTIATE_TEST_SUITE_P(Ascend950, QMMAQ_KERNEL_SUITE, testing::ValuesIn(GetKernelCases().params),
+QMMAQ_INSTANTIATE_TEST_SUITE_P(Dav3510, QMMAQ_KERNEL_SUITE, testing::ValuesIn(GetKernelCases().params),
                                [](const testing::TestParamInfo<QuantMatmulActivationQuantKernelTestParam>& info) {
                                    return info.param.caseName;
                                });
