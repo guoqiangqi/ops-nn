@@ -8,6 +8,70 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 // Included inside UnionSparseGen. The four sort planes are reused for compaction.
+template <bool Causal>
+__aicore__ inline uint32_t PrepareVectorBatch(LocalTensor<uint32_t> keys, LocalTensor<uint32_t> rowWords,
+                                              LocalTensor<uint32_t> filteredWords, LocalTensor<uint32_t> encodedWords)
+{
+    auto state = extendedStateBuffer_.Get<int64_t>();
+    const int64_t qStart = state.GetValue(offsetof(UnionSparseGenA5GroupState, qStart) / sizeof(int64_t));
+    const int64_t head = state.GetValue(offsetof(UnionSparseGenA5GroupState, head) / sizeof(int64_t));
+    const int64_t qLen = state.GetValue(offsetof(UnionSparseGenA5GroupState, qLen) / sizeof(int64_t));
+    const int64_t kvLen = state.GetValue(offsetof(UnionSparseGenA5GroupState, kvLen) / sizeof(int64_t));
+    const int64_t local = state.GetValue(offsetof(UnionSparseGenA5GroupState, local) / sizeof(int64_t));
+    const int32_t rows = int32_t(state.GetValue(offsetof(UnionSparseGenA5GroupState, rows) / sizeof(int64_t)));
+    const int32_t logical = int32_t(state.GetValue(offsetof(UnionSparseGenA5GroupState, logical) / sizeof(int64_t)));
+    const int64_t y = tiling_->blockY;
+    const bool residual = tiling_->residualBlockMode != 0;
+    auto counts = state.ReinterpretCast<int32_t>()[offsetof(UnionSparseGenA5GroupState, counts) / Plan::kWordBytes];
+    const int64_t maskOffset = plan_->radixCapacity * Plan::kRadixRecordBytes + plan_->radixTmpBytes;
+    auto mask = extendedScratchBuffer_.Get<uint8_t>()[maskOffset];
+    auto rowData = rowWords.ReinterpretCast<int32_t>();
+    auto filtered = filteredWords.ReinterpretCast<int32_t>();
+    auto encoded = encodedWords.ReinterpretCast<int32_t>();
+    GlobalTensor<int32_t> input;
+    input.SetGlobalBuffer(sparseIdx_);
+    Duplicate(keys, Plan::kBatchInvalidKey, uint32_t(plan_->radixCapacity));
+    PipeBarrier<PIPE_V>();
+    uint32_t at = 0;
+    for (int32_t row = 0; row < rows; ++row) {
+        const uint32_t count = uint32_t(counts.GetValue(row));
+        const int64_t visible = Causal ? kvLen - qLen + local + row + 1 : kvLen;
+        const bool tail = residual && visible > 0 && visible % y != 0;
+        const int64_t visibleBlocks = visible > 0 ? visible / y : 0;
+        const int32_t upper = residual && visibleBlocks < logical ? int32_t(visibleBlocks) : logical;
+        if (count != 0) {
+            DataCopyPad(rowData, input[(head * tiling_->totalQ + qStart + row) * tiling_->topK],
+                        DataCopyExtParams{1, count * Plan::kWordBytes, 0, 0, 0},
+                        DataCopyPadExtParams<int32_t>{true, 0, 0, -1});
+            SetFlag<HardEvent::MTE2_V>(EVENT_ID1);
+            WaitFlag<HardEvent::MTE2_V>(EVENT_ID1);
+            CompareScalar(mask, rowData, 0, CMPMODE::GE, count);
+            PipeBarrier<PIPE_V>();
+            Select(filtered, mask, rowData, int32_t(Plan::kBatchInvalidKey), SELMODE::VSEL_TENSOR_SCALAR_MODE, count);
+            PipeBarrier<PIPE_V>();
+            CompareScalar(mask, filtered, upper, CMPMODE::LT, count);
+            PipeBarrier<PIPE_V>();
+            Muls(encoded, filtered, Plan::kMinGroupWidth, count);
+            PipeBarrier<PIPE_V>();
+            Adds(encoded, encoded, row, count);
+            PipeBarrier<PIPE_V>();
+            Select(keys[at].ReinterpretCast<int32_t>(), mask, encoded, int32_t(Plan::kBatchInvalidKey),
+                   SELMODE::VSEL_TENSOR_SCALAR_MODE, count);
+            SetFlag<HardEvent::V_MTE2>(EVENT_ID1);
+            WaitFlag<HardEvent::V_MTE2>(EVENT_ID1);
+        }
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        if (tail) {
+            keys.SetValue(at + count, uint32_t(visible / y) * Plan::kMinGroupWidth + uint32_t(row));
+        }
+        at += (count + uint32_t(tail) + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords;
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+    }
+    return at;
+}
+
 __aicore__ inline void BatchVectorToScalar()
 {
     SetFlag<HardEvent::V_S>(EVENT_ID0);

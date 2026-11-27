@@ -420,7 +420,7 @@ private:
     }
 #include "union_sparse_gen_batch.h"
 
-    template <typename OffsetT, bool Causal, bool ShortRows>
+    template <typename OffsetT, bool Causal, bool ShortRows, bool VectorRows = false>
     __aicore__ inline void LaunchRadixMembership(int64_t start, int64_t count, LocalTensor<uint32_t> scratch,
                                                  __ubuf__ UnionSparseGenA5GroupState* state)
     {
@@ -436,7 +436,7 @@ private:
         int32_t completedRank = -1;
         for (int64_t work = start; work < start + count; ++work) {
             asc_vf_call<PrepareRadixMembership<OffsetT, Causal, Algorithm == UnionSparseGenA5Algorithm::BatchMembership,
-                                               ShortRows>>(
+                                               ShortRows, VectorRows>>(
                 dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
                 unionCount_, exactMask_, reinterpret_cast<__ubuf__ uint32_t*>(keys.GetPhyAddr()),
                 reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, OffsetT(work),
@@ -452,12 +452,15 @@ private:
             if (stateWords.GetValue(kUnionSparseGenA5InputCountWord) == 0) {
                 continue;
             }
-            const uint32_t actual = uint32_t(stateWords.GetValue(kUnionSparseGenA5RecordCountWord));
+            uint32_t actual = uint32_t(stateWords.GetValue(kUnionSparseGenA5RecordCountWord));
             if constexpr (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
                 if (stateWords.GetValue(offsetof(UnionSparseGenA5GroupState, logical) / sizeof(int64_t)) <=
                     Plan::kBatchLogicalLimit) {
                     auto batchSorted = sortedKeys.ReinterpretCast<int32_t>();
                     auto batchKeys = keys.ReinterpretCast<int32_t>();
+                    if constexpr (VectorRows) {
+                        actual = PrepareVectorBatch<Causal>(keys, bits, sortedKeys, sortedBits);
+                    }
                     const uint32_t sortCount = (actual + Plan::kBatchRecordAlignment - 1) /
                                                Plan::kBatchRecordAlignment * Plan::kBatchRecordAlignment;
                     AscendC::Sort<int32_t, false>(batchSorted, batchKeys, temporary, sortCount);
@@ -530,6 +533,8 @@ private:
             // full-width preparation for larger rows to avoid extra indexing.
             if (Algorithm == UnionSparseGenA5Algorithm::BatchMembership && tiling_->topK <= 256) {
                 LaunchRadixMembership<OffsetT, Causal, true>(start, count, scratch, state);
+            } else if (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
+                LaunchRadixMembership<OffsetT, Causal, false, true>(start, count, scratch, state);
             } else {
                 LaunchRadixMembership<OffsetT, Causal, false>(start, count, scratch, state);
             }

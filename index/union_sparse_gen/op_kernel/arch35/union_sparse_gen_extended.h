@@ -246,7 +246,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void SampleOrderedOv
     asc_syncthreads();
 }
 
-template <typename OffsetT, bool Causal, bool Batch = false, bool ShortRows = false>
+template <typename OffsetT, bool Causal, bool Batch = false, bool ShortRows = false, bool VectorRows = false>
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMembership(
     __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __gm__ int32_t* idx, __gm__ int32_t* count, __gm__ int32_t* mask, __ubuf__ uint32_t* keys,
@@ -269,6 +269,11 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
     }
     if (WriteOnlyVirtualTails<OffsetT, Causal>(s, keys, bits, idx, count, mask, work, y, residual, capacity)) {
         return;
+    }
+    if constexpr (VectorRows) {
+        if (encoded) {
+            return;
+        }
     }
     const int32_t tid = threadIdx.x;
     const int32_t yShift = __builtin_ctz(uint32_t(y));
