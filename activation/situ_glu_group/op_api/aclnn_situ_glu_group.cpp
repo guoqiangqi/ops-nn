@@ -199,7 +199,7 @@ aclnnStatus aclnnSituGluGroupGetWorkspaceSize(const aclTensor* x, const aclTenso
                                      activateLeft, groupListType, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // out may be non-contiguous; copy the result into the user output.
+    // out is guaranteed contiguous (validated in CheckShape); copy the result into the user output.
     auto viewCopyResult = l0op::ViewCopy(result, out, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

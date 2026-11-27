@@ -38,7 +38,8 @@ extern "C" {
  * @param [in] linearBeta: up路径线性tanh缩放系数，float，必须为有限值；<=0时up路径不做变换。
  * @param [in] activateLeft: 切分x时gate是否为前半部分。
  * @param [in] groupListType: groupIndex语义，0=cumsum模式，1=count模式。
- * @param [out] out: 输出张量，dtype与x一致，dim轴大小为x的一半，其余维度与x一致；支持非连续。
+ * @param [out] out:
+ * 输出张量，dtype与x一致，dim轴大小为x的一半，其余维度与x一致；必须为连续Tensor，非连续out返回ACLNN_ERR_PARAM_INVALID(161002)。
  * @param [out] workspaceSize: 返回需要在Device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
