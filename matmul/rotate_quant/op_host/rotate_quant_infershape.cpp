@@ -22,7 +22,7 @@
 #include "util/math_util.h"
 #include "platform/platform_info.h"
 #include "op_common/op_host/util/op_const_def.h"
-#include "acl/acl_platform.h"
+#include "common/inc/op_host/npu_arch_util.h"
 
 namespace ops {
 
@@ -54,21 +54,18 @@ constexpr int64_t ALPHA_DIM_NUM = 1;
 constexpr int64_t ALPHA_DIM_SIZE = 1;
 constexpr int64_t MAX_GROUP_NUM = 1024;
 
-constexpr size_t ARCH_INFO_BUFFER_SIZE = 64U;
-
 const std::initializer_list<ge::DataType> INT_OUT_TYPE_LIST = {ge::DT_INT8, ge::DT_INT4};
 
 static bool IsRotateQuantDav3510Support()
 {
-    char buf[ARCH_INFO_BUFFER_SIZE] = {0};
-    aclError ret = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf));
-    if (ret != ACL_SUCCESS) {
+    int32_t npuArch = 0;
+    if (!GetNpuArch(npuArch)) {
         OP_LOGE("IsRotateQuantDav3510Support", "get npu arch failed.");
         return false;
     }
-    return (std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_3510) ||
-            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9201) ||
-            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9202));
+    return (npuArch == static_cast<int32_t>(Ops::Base::DAV_3510) ||
+            npuArch == static_cast<int32_t>(Ops::Base::DAV_9201) ||
+            npuArch == static_cast<int32_t>(Ops::Base::DAV_9202));
 }
 
 static bool IsGroupedRotateQuantSupport()

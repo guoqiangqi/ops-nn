@@ -9,6 +9,7 @@
  */
 #include <iostream>
 #include <limits>
+#include <map>
 #include "gtest/gtest.h"
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
@@ -17,10 +18,17 @@
 #include "op_common/op_host/util/op_const_def.h"
 #include "util/shape_util.h"
 #include "../../../../../common/inc/op_host/op_const_def_nn.h"
+#include "op_common/op_host/npu_arch_util.h"
 #include "../../../op_graph/flat_quant_proto.h"
 
 using namespace ge;
 using namespace op;
+
+namespace ops {
+namespace ut {
+void SetAclPlatformQueryFailure(bool failure);
+} // namespace ut
+} // namespace ops
 
 class FlatQuantProto : public testing::Test {
 protected:
@@ -28,6 +36,26 @@ protected:
 
     static void TearDownTestCase() { std::cout << "FlatQuantProto TearDown" << std::endl; }
 };
+
+TEST_F(FlatQuantProto, getNpuArch_fallbackWhenAclQueryFails)
+{
+    fe::PlatFormInfos platformInfo;
+    fe::OptionalInfos optionalInfo;
+    platformInfo.Init();
+    optionalInfo.Init();
+    optionalInfo.SetSocVersion("dav3510");
+    std::map<std::string, std::string> version = {{"NpuArch", "3510"}};
+    platformInfo.SetPlatformRes("version", version);
+    fe::PlatformInfoManager::Instance().platform_infos_map_["dav3510"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+
+    int32_t npuArch = 0;
+    ops::ut::SetAclPlatformQueryFailure(true);
+    const bool result = Ops::Base::GetNpuArch(npuArch);
+    ops::ut::SetAclPlatformQueryFailure(false);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(npuArch, static_cast<int32_t>(Ops::Base::DAV_3510));
+}
 
 TEST_F(FlatQuantProto, inferDtype_case_1)
 {

@@ -13,14 +13,13 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <fstream>
 #include <limits.h>
 #include <map>
 #include <set>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
-#include "acl/acl_platform.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "graph/attr_value.h"
 #include "graph/graph.h"
 #include "platform/platform_info.h"
@@ -52,12 +51,12 @@ bool IsTinyProduct()
 
 bool ResolveAippArch(NpuArch& npuArch)
 {
-    char npuArchStr[kNpuArchStrLen] = {};
-    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
+    int32_t curArchValue = 0;
+    if (!ops::GetNpuArch(curArchValue)) {
         OP_LOGW(FUSION_NAME, "Get npu arch failed, skip aipp adjust.");
         return false;
     }
-    npuArch = static_cast<NpuArch>(std::atoi(npuArchStr));
+    npuArch = static_cast<NpuArch>(curArchValue);
     return true;
 }
 
@@ -147,12 +146,12 @@ bool IsOriginFormatSupported(const ge::TensorDesc& inputDesc, const std::vector<
 
 NpuArch GetCurNpuArch()
 {
-    char npuArchStr[kNpuArchStrLen] = {};
-    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
+    int32_t curArchValue = 0;
+    if (!ops::GetNpuArch(curArchValue)) {
         OP_LOGW(FUSION_NAME, "Get npu arch failed.");
         return NpuArch::DAV_RESV;
     }
-    return static_cast<NpuArch>(std::atoi(npuArchStr));
+    return static_cast<NpuArch>(curArchValue);
 }
 } // namespace
 
