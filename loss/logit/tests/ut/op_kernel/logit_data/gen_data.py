@@ -37,6 +37,12 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="float32"):
     y_golden = torch.special.logit(x_tensor)
     tmp_golden = np.array(y_golden).astype(np_type)
 
+    for old_dtype in d_type_dict:
+        for data_kind in ("input", "golden", "output"):
+            file_name = f"{old_dtype}_{data_kind}_logit.bin"
+            if os.path.isfile(file_name):
+                os.remove(file_name)
+
     tmp_input.astype(np_type).tofile(f"{d_type}_input_logit.bin")
     tmp_golden.astype(np_type).tofile(f"{d_type}_golden_logit.bin")
 
@@ -45,6 +51,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4, actually is ", len(sys.argv))
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
