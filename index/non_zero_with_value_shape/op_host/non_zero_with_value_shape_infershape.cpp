@@ -18,6 +18,7 @@ constexpr size_t kIndexInputIndex = 1U;
 constexpr size_t kOutValueIndex = 0U;
 constexpr size_t kOutIndexIndex = 1U;
 constexpr size_t kDynamicOutputRank = 1U;
+constexpr size_t kIndexOutputRank = 2U;
 
 int64_t GetRangeMaxDim(const gert::Shape* shape)
 {
@@ -37,8 +38,9 @@ static ge::graphStatus InferShapeForNonZeroWithValueShape(gert::InferShapeContex
 
     outValueShape->SetDimNum(kDynamicOutputRank);
     outValueShape->SetDim(0, ge::UNKNOWN_DIM);
-    outIndexShape->SetDimNum(kDynamicOutputRank);
-    outIndexShape->SetDim(0, ge::UNKNOWN_DIM);
+    outIndexShape->SetDimNum(kIndexOutputRank);
+    outIndexShape->SetDim(0, 2);
+    outIndexShape->SetDim(1, ge::UNKNOWN_DIM);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -54,14 +56,23 @@ static ge::graphStatus InferShapeRangeForNonZeroWithValueShape(gert::InferShapeR
     OP_CHECK_NULL_WITH_CONTEXT(context, outIndexRange);
 
     outValueRange->GetMin()->SetDimNum(kDynamicOutputRank);
-    outValueRange->GetMin()->SetDim(0, 1);
+    outValueRange->GetMin()->SetDim(0, 0);
     outValueRange->GetMax()->SetDimNum(kDynamicOutputRank);
     outValueRange->GetMax()->SetDim(0, GetRangeMaxDim(valueRange->GetMax()));
 
-    outIndexRange->GetMin()->SetDimNum(kDynamicOutputRank);
-    outIndexRange->GetMin()->SetDim(0, 1);
-    outIndexRange->GetMax()->SetDimNum(kDynamicOutputRank);
-    outIndexRange->GetMax()->SetDim(0, GetRangeMaxDim(indexRange->GetMax()));
+    outIndexRange->GetMin()->SetDimNum(kIndexOutputRank);
+    outIndexRange->GetMin()->SetDim(0, 2);
+    outIndexRange->GetMin()->SetDim(1, 0);
+    outIndexRange->GetMax()->SetDimNum(kIndexOutputRank);
+    outIndexRange->GetMax()->SetDim(0, 2);
+    // The index holds 2 entries per value; take the tighter bound, keeping UNKNOWN_DIM if either side is unknown.
+    const int64_t valueMax = GetRangeMaxDim(valueRange->GetMax());
+    const int64_t indexMax = GetRangeMaxDim(indexRange->GetMax());
+    int64_t outIndexMax = ge::UNKNOWN_DIM;
+    if (valueMax != ge::UNKNOWN_DIM && indexMax != ge::UNKNOWN_DIM) {
+        outIndexMax = valueMax < indexMax / 2 ? valueMax : indexMax / 2;
+    }
+    outIndexRange->GetMax()->SetDim(1, outIndexMax);
     return ge::GRAPH_SUCCESS;
 }
 
