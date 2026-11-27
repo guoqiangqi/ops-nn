@@ -76,7 +76,8 @@ TILING_DATA_FIELD_DEF(uint32_t, l0bSlot2Elems);  // 第二层 L0B 缓冲槽元�
 TILING_DATA_FIELD_DEF(uint32_t, l0bElems);       // L0B 视图元素数
 TILING_DATA_FIELD_DEF(uint32_t, l0cElems);       // L0C 视图元素数
 
-TILING_DATA_FIELD_DEF(uint32_t, l0cStride); // 第一层 L0C 缓冲槽元素间距
+TILING_DATA_FIELD_DEF(uint32_t, l0cStride);  // 第一层 L0C 缓冲槽元素间距
+TILING_DATA_FIELD_DEF(uint32_t, l0cStride2); // 第二层 L0C 缓冲槽元素间距
 
 TILING_DATA_FIELD_DEF(uint32_t, w1Stage); // 第一层权重使用 L1 循环缓存的标志
 TILING_DATA_FIELD_DEF(uint32_t, w2Stage); // 第二层权重使用 L1 循环缓存的标志
@@ -111,6 +112,21 @@ TILING_DATA_FIELD_DEF(uint32_t, hasBias1); // 第一层偏置使能
 TILING_DATA_FIELD_DEF(uint32_t, hasBias2); // 第二层偏置使能
 TILING_DATA_FIELD_DEF(uint32_t, relu1);    // 第一层 ReLU 使能
 TILING_DATA_FIELD_DEF(uint32_t, relu2);    // 第二层 ReLU 使能
+
+// host 预计算派生量（§3.2 前置迁移 A1/A2/B4）：kernel 直接读 tiling 字段（常量传播，
+// 不转存成员）。conv2Tile/rowsPerRun/mRun/nRun 仅整宽专用路径（nwseg==1）使用，通用路径现算。
+TILING_DATA_FIELD_DEF(uint32_t, alignedCout1);   // 第一层 MMAD N 对齐（Align(cout1,16)）
+TILING_DATA_FIELD_DEF(uint32_t, alignedCout2);   // 第二层 MMAD N 对齐（Align(cout2,16)）
+TILING_DATA_FIELD_DEF(uint32_t, w1SegElems);     // 第一层单段权重元素数（l0bChunkK1×alignedCout1）
+TILING_DATA_FIELD_DEF(uint32_t, w2SegElems);     // 第二层单段权重元素数（l0bChunkK2×alignedCout2）
+TILING_DATA_FIELD_DEF(uint32_t, conv2TileN);     // 整宽路径第二层 M 块数
+TILING_DATA_FIELD_DEF(uint32_t, conv2TileBase);  // 整宽路径第二层 M 块基准
+TILING_DATA_FIELD_DEF(uint32_t, conv2TileExtra); // 整宽路径第二层 M 块余量
+TILING_DATA_FIELD_DEF(uint32_t, rowsPerRun);     // 每 run 输出行数（=hb，整宽路径）
+TILING_DATA_FIELD_DEF(uint32_t, mRun);           // 每 run M 位置数（=hb×wo2，整宽路径）
+TILING_DATA_FIELD_DEF(uint32_t, nRun);           // 连续 run 数（整宽路径恒 1）
+TILING_DATA_FIELD_DEF(uint32_t, fmBufferCount);  // fm 双缓冲槽数（1=band，2=M 块粒度）
+TILING_DATA_FIELD_DEF(uint32_t, midBufferCount); // mid 双缓冲槽数（1=串行，2=band 重叠）
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(FusedMultiConv2d, FusedMultiConv2dTilingData)
