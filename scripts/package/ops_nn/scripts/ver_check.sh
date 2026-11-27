@@ -24,29 +24,41 @@ logandprint() {
 }
 
 check_path_pre (){
-    in_checkpath_0="$1"
-    in_checkpath_1=$(echo ${in_checkpath_0} | cut -d"=" -f2 )
+    local in_checkpath_0="$1"
+    local in_checkpath_1
+    local arr index id len b i var_name check_all_path
+    in_checkpath_1=$(echo "${in_checkpath_0}" | cut -d"=" -f2 )
     if [ "${in_checkpath_1}" = "" ] ;then
         logandprint "[WARNING]: please input correct path"
         exit 1
     fi
-    arr=$(echo ${in_checkpath_1}|awk '{split($0,arr," ");for(i in arr) print arr[i]}')
+    arr=$(echo "${in_checkpath_1}"|awk '{split($0,arr," ");for(i in arr) print arr[i]}')
     index=0
-    for i in $arr;do id=$((${id:=-1}+1)); eval arr_$id=$i;index=$(expr $index + 1);done
+    id=-1
+    for i in $arr;do
+        id=$((id + 1))
+        # printf -v 按变量名赋值：路径里的 $( ) / 反引号只作为字符串保留
+        printf -v "arr_${id}" '%s' "$i"
+        index=$((index + 1))
+    done
     len="${index}"
     b=0
-    for i in $(seq 0 ${len}); do
-        select_last_dir_component "$(eval echo '$'arr_$i)"
+    for i in $(seq 0 $((len - 1))); do
+        var_name="arr_${i}"
+        select_last_dir_component "${!var_name}"
         ret=$last_component
         if [ "${ret}" != "" ] ;then
-            eval checked_path_temp_$b=$(eval echo '$'arr_$i)
-            b=$(expr $b + 1)
+            printf -v "checked_path_temp_${b}" '%s' "${!var_name}"
+            b=$((b + 1))
         fi
     done
     check_all_path=""
-    for i in $(seq 0 ${len}); do
-        check_all_path="$(eval echo '$'checked_path_temp_$i) $check_all_path"
-    done
+    if [ "${b}" -gt 0 ]; then
+        for i in $(seq 0 $((b - 1))); do
+            var_name="checked_path_temp_${i}"
+            check_all_path="${!var_name} ${check_all_path}"
+        done
+    fi
     checked_path="${check_all_path}"
     return
 }
