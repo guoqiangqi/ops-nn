@@ -86,6 +86,7 @@ private:
     int64_t addrRange_ = 0;
     ReverseInputInfo inputData_;
     bool isZero_ = false;
+    bool isDav9201_ = false;
 };
 
 } // namespace optiling

@@ -57,7 +57,7 @@ static string to_string(void* buf, size_t size)
 static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType seq_dtype, gert::StorageShape data_shape,
                             gert::StorageShape seq_shape, int64_t batchDim, int64_t seqDim, uint64_t tilingKeyValue,
                             string expectTilingData, ge::graphStatus status = ge::GRAPH_SUCCESS,
-                            std::vector<ErrorManager::ErrorItem>* errors = nullptr)
+                            bool isArch92 = false, std::vector<ErrorManager::ErrorItem>* errors = nullptr)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -69,7 +69,10 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType seq_dtype, ger
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    // arch92(960) 用例仅注入 NpuArch, 不用 soc 名区分; 非 960 沿用 950 soc 注入
+    std::map<std::string, std::string> soc_version_infos = isArch92 ?
+        std::map<std::string, std::string>{{"NpuArch", "9201"}} :
+        std::map<std::string, std::string>{{"Short_SoC_version", "Ascend950"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -248,6 +251,144 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_int8) // SAB
     ExecuteTestCase(ge::DT_INT8, ge::DT_INT64, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData, 0);
 }
 
+// 960(arch92): BSA 形态走 Scatter DMA 模板, aDim*dtypeSize=1024B 为 1KB 倍数触发 bank 消减(+256B)
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_bank_conflict)
+{
+    gert::StorageShape shape1 = {{3, 100, 512}, {3, 100, 512}};
+    gert::StorageShape shape2 = {{3}, {3}};
+    // bDim sDim aDim blockFactor blockTail bLoop sLoop ubFactorS dataUbBytes offsetUbBytes aLenBytes
+    // srcStrideBytes dtypeSize; ubPerBuf=122624, rows=122624/1288=95, srcStride=1024+256=1280
+    string expectTilingData = "3 100 512 0 6 6 3 2 95 121600 760 1024 1280 2 ";
+    uint64_t tilingKeyValue = 85; // BSA_DMA(5) | fp16(1<<4) | INT64(1<<6)
+    int64_t batchDim = 0;
+    int64_t seqDim = 1;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
+// 960(arch92): BSA 形态走 Scatter DMA 模板, 行距 512B 非 1KB 倍数不触发 bank 消减
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_no_bank_conflict)
+{
+    gert::StorageShape shape1 = {{4, 200, 128}, {4, 200, 128}};
+    gert::StorageShape shape2 = {{4}, {4}};
+    string expectTilingData = "4 200 128 0 4 4 4 1 200 102400 1600 512 512 4 ";
+    uint64_t tilingKeyValue = 101; // BSA_DMA(5) | fp32(2<<4) | INT64(1<<6)
+    int64_t batchDim = 0;
+    int64_t seqDim = 1;
+
+    ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData, 0,
+                    true);
+}
+
+// 960(arch92): SBA 形态走 Scatter DMA 模板
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma)
+{
+    gert::StorageShape shape1 = {{100, 20, 64}, {100, 20, 64}};
+    gert::StorageShape shape2 = {{20}, {20}};
+    // a1Dim sDim bDim aDim blockFactor blockTail a1Loop sLoop ubFactorS dataUbBytes offsetUbBytes seqUbBytes
+    // aLenBytes srcStrideBytes dtypeSize; seqBytes=96, rows=245152/5440=45, blocks=45*20=900
+    string expectTilingData = "1 100 20 64 0 3 3 1 3 45 115200 360 128 128 2 ";
+    uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
+    int64_t batchDim = 1;
+    int64_t seqDim = 0;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
+// 960(arch92): A1SBA 形态走 Scatter DMA 模板(复用 SBA DMA kernel, a1 作为外层循环)
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_a1sba_dma)
+{
+    gert::StorageShape shape1 = {{2, 100, 20, 64}, {2, 100, 20, 64}};
+    gert::StorageShape shape2 = {{20}, {20}};
+    string expectTilingData = "2 100 20 64 0 6 6 2 3 45 115200 360 128 128 2 ";
+    uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
+    int64_t batchDim = 2;
+    int64_t seqDim = 1;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
+// 960(arch92): SBA 形态 aLenBytes=1024 为 1KB 倍数触发 bank 消减(+256B), rows 按 padded stride 重算
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_bank_conflict)
+{
+    gert::StorageShape shape1 = {{100, 4, 512}, {100, 4, 512}};
+    gert::StorageShape shape2 = {{4}, {4}};
+    // srcStride=1280, rows=245248/(2*4*1288)=23, sLoop=5, dataUb=23*4*1280=117760, offsetUb=184
+    string expectTilingData = "1 100 4 512 0 5 5 1 5 23 117760 184 1024 1280 2 ";
+    uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
+    int64_t batchDim = 1;
+    int64_t seqDim = 0;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
+// 960(arch92): SBA 形态 seqLengths 为 int64, 重构后标量读取模板化支持, 仍走 DMA(不再回退)
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_int64_seq)
+{
+    gert::StorageShape shape1 = {{100, 20, 64}, {100, 20, 64}};
+    gert::StorageShape shape2 = {{20}, {20}};
+    // 与 int32 seq 用例同 shape: seq dtype 不进 tilingData, 期望序列一致
+    string expectTilingData = "1 100 20 64 0 3 3 1 3 45 115200 360 128 128 2 ";
+    uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
+    int64_t batchDim = 1;
+    int64_t seqDim = 0;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT64, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
+// 960(arch92): BSA 形态行字节不足 32B(8*2=16B), DMA 回退旧 BSA 模板
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_fallback)
+{
+    gert::StorageShape shape1 = {{10, 32, 8}, {10, 32, 8}};
+    gert::StorageShape shape2 = {{10}, {10}};
+    // DoUBTiling 迭代缩减 availableUb 换 loop 数: ubFactorB 收缩至 7(bLoop=2), inUbSize=7*256=1792
+    string expectTilingData = "10 32 8 0 2 7 32 8 2 1 1 1792 2 1 0 3 256 2 ";
+    uint64_t tilingKeyValue = 81; // BSA(1) | fp16(1<<4) | INT64(1<<6)
+    int64_t batchDim = 0;
+    int64_t seqDim = 1;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData, 0,
+                    true);
+}
+
+// 形态分发修复断言: A1SBA 形态被 A1SBATiling 守卫拒绝后必须回退 SIMT,
+// 不得被 SBATiling 以左移错乱维度接手(修复前实测 key=70/118, tiling data 维度错乱)
+// 官方包 acpw_000019: aLenBytes=24*1=24 < UB_BLOCK_BYTES(32), 第一道守卫即拒绝
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_small_alen)
+{
+    gert::StorageShape shape1 = {{25, 25, 8, 34, 24}, {25, 25, 8, 34, 24}};
+    gert::StorageShape shape2 = {{34}, {34}};
+    string expectTilingData = "34 8 24 816 63750 57216 64 2 6534 2 6534 512 2 ";
+    uint64_t tilingKeyValue = 0; // SIMT(idx0) | B8(0) | INT32(0), 修复后 A1SBA 不再被 SBATiling 错接
+
+    ExecuteTestCase(ge::DT_UINT8, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
+}
+
+// 官方包 acpw_000158: rowsByUb=budget/(2*9*(97856+8))=0, 不足 MIN_ROWS_DMA 拒绝
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_rows_zero)
+{
+    gert::StorageShape shape1 = {{6, 16, 5, 9, 12232}, {6, 16, 5, 9, 12232}};
+    gert::StorageShape shape2 = {{9}, {9}};
+    string expectTilingData = "9 5 12232 110088 825660 7152 64 116 3180 116 3180 512 2 ";
+    uint64_t tilingKeyValue = 48; // SIMT(idx0) | B64(3<<4) | INT32(0)
+
+    ExecuteTestCase(ge::DT_COMPLEX64, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
+}
+
+// 官方包 acpw_000157: rowsByUb=1 < MIN_ROWS_DMA(12) 拒绝, 修复前后均回退
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_min_rows)
+{
+    gert::StorageShape shape1 = {{56, 5, 5, 261, 62}, {56, 5, 5, 261, 62}};
+    gert::StorageShape shape2 = {{261}, {261}};
+    string expectTilingData = "261 5 62 16182 353982 7152 64 50 3534 50 3486 512 2 ";
+    uint64_t tilingKeyValue = 48; // SIMT(idx0) | B64(3<<4) | INT32(0)
+
+    ExecuteTestCase(ge::DT_COMPLEX64, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
 // 负例：seq_lengths dtype 非法（仅支持 INT32/INT64），内层正式码首报后外层包装仅日志
 TEST_F(ReverseSequenceTiling, test_tiling_ascendc_invalid_seq_dtype)
 {
@@ -255,7 +396,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_invalid_seq_dtype)
     gert::StorageShape shape2 = {{3}, {3}};
 
     std::vector<ErrorManager::ErrorItem> errors;
-    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT, shape1, shape2, 0, 1, 0, "", ge::GRAPH_FAILED, &errors);
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_FLOAT, shape1, shape2, 0, 1, 0, "", ge::GRAPH_FAILED, false, &errors);
 
     ASSERT_EQ(errors.size(), 1U);
     EXPECT_EQ(errors[0].error_id, "EZ0020");
