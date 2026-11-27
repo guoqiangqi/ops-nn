@@ -65,6 +65,9 @@ static Status ParseParamsNPUDeformableConv2D(const ge::Operator& op_src, ge::Ope
                 // 逐条扫描的顺序 if 链、无 break：strides/paddings 同名重复时累加，
                 // dilations 同名重复时先清空故后者生效
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     // 属性 type 校验，类型与声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;

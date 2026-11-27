@@ -33,6 +33,9 @@ static Status ParseParamsAdaptiveMaxPool2d(const ge::Operator& op_src, ge::Opera
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     std::string attr_name = attr.value("name", "");
                     // 属性 type 与声明不符（非 INTS）时按缺失处理，不写任何属性
                     int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;

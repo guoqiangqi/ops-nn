@@ -43,6 +43,9 @@ static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator& op_src, ge::Oper
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     if (attr_name == "epsilon" && !epsilon_found) {
                         epsilon_found = true;

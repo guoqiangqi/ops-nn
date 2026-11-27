@@ -49,6 +49,9 @@ static Status ParseParamsNpuLSTMCell(const ge::Operator& op_src, ge::Operator& o
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     // 属性 type 与声明不符时按缺失处理（type 非 INT 的属性不参与判定）
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
