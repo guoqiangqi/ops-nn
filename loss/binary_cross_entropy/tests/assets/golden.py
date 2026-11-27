@@ -2,7 +2,7 @@
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software; you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -11,6 +11,7 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
+import torch
 
 __spec__ = {
     "binary_cross_entropy": "BinaryCrossEntropyTestSpec",
@@ -25,6 +26,21 @@ __golden__ = {
 
 _REDUCTION_INT_TO_STR = {0: "none", 1: "mean", 2: "sum"}
 
+# Kernel DAG clamps the log RESULTS to -100 (dag.h: Reg::Maxs(regClipLogX,
+# regLogX, (U)-100.0)) instead of the log inputs, so x at the 0/1 boundary
+# yields a finite loss (100) rather than inf. Every reference below models the
+# device semantics instead of the raw formula.
+_LOG_CLAMP_MIN = -100.0
+
+# loss-family tolerance caliber (cf. binary_cross_entropy_grad /
+# cross_entropy_loss_grad kernel csvs): relative 1e-3 with a matching absolute
+# floor absorbs fp16/bf16 exit rounding and the hardware-vs-CPU log ULP gap.
+_TOLERANCE = {
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "bfloat16": {"standard": "cross_check", "level": "L1"},
+}
+
 
 def _demote_promoted(value):
     """Like ops-cv !2491: IR/ACLNN exclude FP64 tensors, so undo TTK promotion.
@@ -37,37 +53,58 @@ def _demote_promoted(value):
     return arr.astype(np.float32) if arr.dtype == np.float64 else value
 
 
+def _bce_loss_torch(x, y, weight):
+    """Elementwise BCE with device semantics (torch ops only, GOLDEN.06).
+
+    - log(x) and log(1-x) results are clamped to -100 (device DAG caliber);
+    - mean reduction pre-scales every element by 1/N before the reduction,
+      mirroring the kernel multiply-by-cof-then-sum order;
+    - torch ops only: no numpy arithmetic in the reference math.
+    """
+    log_x = torch.log(x).clamp(min=_LOG_CLAMP_MIN)
+    log_1mx = torch.log(1 - x).clamp(min=_LOG_CLAMP_MIN)
+    loss = -(y * log_x + (1 - y) * log_1mx)
+    if weight is not None:
+        loss = loss * weight
+    return loss
+
+
+def _reduce_torch(loss, reduction):
+    """Reduce with device semantics.
+
+    Empty-tensor caliber (aclnn IsEmpty Fill / kernel NaN-init): mean of an
+    empty tensor is NaN, sum is 0, none stays empty. torch.mean on an empty
+    tensor is NaN, but the device pre-scales by 1/N then sums, which crashes on
+    N=0 — branch explicitly instead.
+    """
+    if reduction == "mean":
+        numel = loss.numel()
+        if numel == 0:
+            return torch.full((), float("nan"), dtype=loss.dtype)
+        return (loss * (1.0 / numel)).sum()
+    if reduction == "sum":
+        return loss.sum()
+    return loss
+
+
 def aclnn_binary_cross_entropy_golden(
     self_t, target_t, weight_t, reduction, out_t=None, **kwargs
 ):
-    import torch.nn.functional as F
-
     self_t, target_t, weight_t = map(_demote_promoted, (self_t, target_t, weight_t))
     red = _REDUCTION_INT_TO_STR.get(int(reduction), "mean")
     # The API requires self/target/weight/out to share a dtype. TTK leaves the
     # pure output slot unpromoted, so its dtype restores the native reference
     # precision without inspecting any device output values.
     dtype = out_t.dtype if out_t is not None else self_t.dtype
-    self_f = self_t.detach().to(device="cpu", dtype=dtype)
-    target_f = target_t.detach().to(device="cpu", dtype=dtype)
-    weight_f = (
+    x = self_t.detach().to(device="cpu", dtype=dtype)
+    y = target_t.detach().to(device="cpu", dtype=dtype)
+    weight = (
         weight_t.detach().to(device="cpu", dtype=dtype)
         if weight_t is not None
         else None
     )
-    if weight_f is not None:
-        result = F.binary_cross_entropy(
-            self_f, target_f, weight=weight_f, reduction=red
-        )
-    else:
-        result = F.binary_cross_entropy(self_f, target_f, reduction=red)
-    return result
-
-
-class Constant:
-    CONST_MIN = -100
-    CONST_ONE = 1
-    CONST_NEG_ONE = -1
+    loss = _bce_loss_torch(x, y, weight)
+    return _reduce_torch(loss, red)
 
 
 def binary_cross_entropy_golden(
@@ -89,48 +126,21 @@ def binary_cross_entropy_golden(
         _demote_promoted, (input_data_x1, input_data_x2, input_data_weight)
     )
     ori_dtype = input_data_x1.dtype
-    shape = input_data_x1.shape
-    if ori_dtype == "float16" or ori_dtype == "bfloat16":
-        input_data_x1 = input_data_x1.astype("float32")
-        input_data_x2 = input_data_x2.astype("float32")
-        if input_data_weight is not None:
-            input_data_weight = input_data_weight.astype("float32")
-
-    x_log_tmp = np.log(input_data_x1)
-    x_log_tmp = np.maximum(x_log_tmp, Constant.CONST_MIN)
-    data_mul1 = np.multiply(x_log_tmp, input_data_x2)
-    x_neg_tmp = np.multiply(input_data_x1, Constant.CONST_NEG_ONE)
-    x1_tmp = np.add(x_neg_tmp, Constant.CONST_ONE)
-    y_neg_tmp = np.multiply(input_data_x2, Constant.CONST_NEG_ONE)
-    y1_tmp = np.add(y_neg_tmp, Constant.CONST_ONE)
-    x1_log_tmp = np.log(x1_tmp)
-    x1_log_tmp = np.maximum(x1_log_tmp, Constant.CONST_MIN)
-    data_mul2 = np.multiply(x1_log_tmp, y1_tmp)
-    data_sum = np.add(data_mul1, data_mul2)
-    result = np.multiply(data_sum, Constant.CONST_NEG_ONE)
-
-    if input_data_weight is not None:
-        result = np.multiply(result, input_data_weight)
-
-    reduce_elts = 1.0
-    for i in shape:
-        reduce_elts *= i
-    cof = reduce_elts ** (-1)
-
-    axis_d = []
-    for i, _ in enumerate(shape):
-        axis_d.append(i)
-    axis_d = tuple(axis_d)
-
-    if reduction == "mean":
-        result = np.multiply(result, cof)
-        result = np.sum(result, axis=axis_d, keepdims=False)
-    elif reduction == "sum":
-        result = np.sum(result, axis=axis_d, keepdims=False)
-    elif reduction == "none":
-        pass
-
-    return result.astype(ori_dtype)
+    # fp16/bf16 are computed in fp32 and cast back on exit (kernel golden
+    # caliber; exit rounding is absorbed by the tolerance contract).
+    compute_dtype = (
+        "float32" if ori_dtype in ("float16", "bfloat16") else str(ori_dtype)
+    )
+    x = torch.from_numpy(np.asarray(input_data_x1, dtype=compute_dtype))
+    y = torch.from_numpy(np.asarray(input_data_x2, dtype=compute_dtype))
+    weight = (
+        torch.from_numpy(np.asarray(input_data_weight, dtype=compute_dtype))
+        if input_data_weight is not None
+        else None
+    )
+    loss = _bce_loss_torch(x, y, weight)
+    loss = _reduce_torch(loss, reduction)
+    return loss.numpy().astype(ori_dtype)
 
 
 class BinaryCrossEntropyTestSpec:
@@ -138,12 +148,15 @@ class BinaryCrossEntropyTestSpec:
 
     golden = binary_cross_entropy_golden
     third_party = {"torch": "torch.nn.functional.binary_cross_entropy"}
+    tolerance = _TOLERANCE
 
 
 class AclnnBinaryCrossEntropyTestSpec:
     """BinaryCrossEntropy test spec (aclnn flow, torch.Tensor in and out)."""
 
     golden = aclnn_binary_cross_entropy_golden
+    third_party = {"torch": "torch.nn.functional.binary_cross_entropy"}
+    tolerance = _TOLERANCE
 
 
 def _e2e_bce_clamp_inputs(input, target, *rest, **kwargs):
@@ -179,8 +192,6 @@ def torch_binary_cross_entropy_golden(
     Match the legacy CPU framework reference at the input dtype, including
     intermediate rounding and overflow; do not promote the reference to float64.
     """
-    import torch
-
     weight_cpu = weight.detach().cpu() if weight is not None else None
     result = torch.nn.functional.binary_cross_entropy(
         input.detach().cpu(),
@@ -203,3 +214,5 @@ class TorchBinaryCrossEntropyTestSpec:
 
     golden = torch_binary_cross_entropy_golden
     customize_inputs = _e2e_bce_clamp_inputs
+    third_party = {"torch": "torch.nn.functional.binary_cross_entropy"}
+    tolerance = _TOLERANCE

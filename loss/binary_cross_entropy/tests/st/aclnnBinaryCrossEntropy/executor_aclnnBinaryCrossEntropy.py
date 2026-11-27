@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# -- coding: utf-8 --
+# -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software; you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -10,26 +10,38 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import torch
-import torch.nn.functional as F
 import numpy as np
+import torch
 from atk.configs.dataset_config import InputDataset
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 
+# Kernel DAG clamps the log RESULTS to -100 (Reg::Maxs(regClipLogX, regLogX,
+# (U)-100.0)): at the 0/1 boundary the per-element loss is a finite 100, not
+# inf. The expected values below model the device semantics.
+_LOG_CLAMP_MIN = -100.0
+
 
 @register("ascend_aclnn_binary_cross_entropy")
 class MethodBinaryCrossEntropyApi(BaseApi):
+    """ATK executor for aclnnBinaryCrossEntropy.
+
+    Contract notes:
+    - reduction is the aclnn API enumeration: 1 = mean, 2 = sum;
+    - mean pre-scales every element by 1/N before the sum (kernel
+      multiply-by-cof-then-reduce order);
+    - mean/sum outputs a rank-0 scalar (infershape SetDimNum(0)), never a
+      shape-[1] wrapper;
+    - empty tensor + mean is NaN (aclnn IsEmpty Fill(NAN)), sum is 0.
+    """
+
     def __init__(self, task_result: TaskResult):
         super(MethodBinaryCrossEntropyApi, self).__init__(task_result)
         OpsDataset.seed_everything()
-        self.change_flag = None
-
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-
         ori_dtype = input_data.kwargs['self'].dtype
 
         x = np.array(input_data.kwargs['self'].to(torch.float32)).astype(np.float32)
@@ -37,36 +49,25 @@ class MethodBinaryCrossEntropyApi(BaseApi):
         weight = np.array(input_data.kwargs['weight'].to(torch.float32)).astype(np.float32)
         reduction = np.array(input_data.kwargs['reduction'])
 
-        x_log_tmp = np.log(x)
-        x_log_tmp = np.maximum(x_log_tmp, -100)
+        x_log_tmp = np.maximum(np.log(x), _LOG_CLAMP_MIN)
         data_mul1 = np.multiply(x_log_tmp, target)
-        x_neg_tmp = np.multiply(x, -1)
-        x1_tmp = np.add(x_neg_tmp, 1)
-        y_neg_tmp = np.multiply(target, -1)
-        y1_tmp = np.add(y_neg_tmp, 1)
-        x1_log_tmp = np.log(x1_tmp)
-        x1_log_tmp = np.maximum(x1_log_tmp, -100)
+        x1_log_tmp = np.maximum(np.log(np.subtract(1.0, x)), _LOG_CLAMP_MIN)
+        y1_tmp = np.subtract(1.0, target)
         data_mul2 = np.multiply(x1_log_tmp, y1_tmp)
-        data_sum = np.add(data_mul1, data_mul2)
-        result = np.multiply(data_sum, -1)        
+        result = np.multiply(np.add(data_mul1, data_mul2), -1.0)
         result = np.multiply(result, weight)
 
-        reduce_elts = 1.0
-        for i in x.shape:
-            reduce_elts *= i 
-        cof = reduce_elts ** (-1)
+        axis_d = tuple(range(x.ndim))
 
-        axis_d = []
-        for i, _ in enumerate(x.shape):
-            axis_d.append(i)
-        axis_d = tuple(axis_d)
+        if reduction == 1:  # mean: pre-scale by 1/N, then reduce to a rank-0 scalar
+            reduce_elts = 1.0
+            for i in x.shape:
+                reduce_elts *= i
+            if reduce_elts == 0:
+                result = np.asarray(np.nan, dtype=np.float32)
+            else:
+                result = np.sum(np.multiply(result, reduce_elts ** -1.0), axis=axis_d, keepdims=False)
+        elif reduction == 2:  # sum: rank-0 scalar, no [1] wrapping
+            result = np.sum(result, axis=axis_d, keepdims=False)
 
-        if reduction == 1:
-            result = np.multiply(result, cof)
-            result = np.sum(result, axis = axis_d, keepdims = False)
-            result = np.array([result])
-        elif reduction == 2:
-            result = np.sum(result, axis = axis_d, keepdims = False)
-            result = np.array([result])
-
-        return torch.from_numpy(result).to(ori_dtype)
+        return torch.from_numpy(np.asarray(result)).to(ori_dtype)

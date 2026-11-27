@@ -259,7 +259,10 @@ ge::graphStatus BinaryCrossEntropyTiling::SetTilingData()
 ge::graphStatus BinaryCrossEntropyTiling::RunTiling(const BinaryCrossEntropyCompileInfo* compileInfo)
 {
     if (tilingContext == nullptr) {
+        // Null guard must return: the following GetNodeName() dereferences the
+        // context — logging-only turned the guard into a null deref (GEIR.02/2).
         OP_LOGE("BinaryCrossEntropy", "Tiling context is null");
+        return ge::GRAPH_FAILED;
     }
     OP_LOGD(tilingContext->GetNodeName(), "BinaryCrossEntropyTiling RunTiling enter.");
     // check input dtype
