@@ -65,6 +65,7 @@ from cannbotdsl.ops.reg import (
 )
 from cannbotdsl.ops.sync import (
     PIPE,
+    cube_busy_wait,
     cube_sync_pipe,
     cube_sync_all,
     global_sync_all,
@@ -135,11 +136,12 @@ class _MXQKVWeight:
     ``scale`` 为连续 uint8 视图的 E8M0 指数，逻辑形状 [out, in // (MX_GROUP*MX_PAIR), MX_PAIR]。
     """
 
-    def __init__(self, data, scale, x_fp8, x_scale):
+    def __init__(self, data, scale, x_fp8, x_scale, quant_flag):
         self.data = data
         self.scale = scale
         self.x_fp8 = x_fp8
         self.x_scale = x_scale
+        self.quant_flag = quant_flag
 
 
 @jit
@@ -201,6 +203,7 @@ class Projection:
             self.x_ub = RingBuffer(MemLoc.UB, dtypes.bfloat16, make_layout((self.rows, K_STEP)), depth=1)
             self.x_fp8_ub = RingBuffer(MemLoc.UB, dtypes.float8_e4m3fn, make_layout((self.rows, K_PANEL)), depth=1)
             self.x_scale_ub = RingBuffer(MemLoc.UB, dtypes.float8_e8m0, make_layout((self.rows, K_PANEL // MX_GROUP)), depth=1)
+            self.flag_ub = Buffer(MemLoc.UB, dtypes.int32, make_layout((1,)))
             return
         self.a = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((self.rows, K_PANEL)), depth=3 if not mx else 1)
         self.b = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((N_TILE, K_PANEL)), depth=4 if not mx else 1)
@@ -210,27 +213,29 @@ class Projection:
         self.c = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((self.rows * N_TILE,)), depth=1, data_format="nd")
         if mx:
             self.a_fp8 = RingBuffer(MemLoc.L1, dtypes.float8_e4m3fn, make_layout((self.rows, K_PANEL)), depth=2)
-            self.a_scale = RingBuffer(MemLoc.L1, dtypes.float8_e8m0, make_layout((K_PANEL // MX_GROUP, self.rows)), depth=2)
-            self.b_fp8 = RingBuffer(MemLoc.L1, dtypes.float8_e4m3fn, make_layout((N_TILE, K_PANEL)), depth=1)
-            self.b_scale = RingBuffer(MemLoc.L1, dtypes.float8_e8m0, make_layout((K_PANEL // MX_GROUP, N_TILE)), depth=1)
+            self.a_scale_full = RingBuffer(MemLoc.L1, dtypes.float8_e8m0, make_layout((HIDDEN_SIZE // MX_GROUP, self.rows)), depth=1)
+            self.b_fp8 = RingBuffer(MemLoc.L1, dtypes.float8_e4m3fn, make_layout((N_TILE, K_PANEL)), depth=2)
+            self.b_scale_full = RingBuffer(MemLoc.L1, dtypes.float8_e8m0, make_layout((HIDDEN_SIZE // MX_GROUP, N_TILE)), depth=1)
             self.l0a_mx = RingBuffer(MemLoc.L0A, dtypes.float8_e4m3fn, make_layout((self.rows, K_STEP)), depth=2)
             self.l0b_mx = RingBuffer(MemLoc.L0B, dtypes.float8_e4m3fn, make_layout((N_TILE, K_STEP)), depth=2)
 
     @jit
     def load_nz(self, weight, out_tile, k_tile, tile_rows: int, tile_k: int, l2_policy):
-        b = self.b.next_write().reinterpret(layout=make_layout((tile_k, tile_rows)), data_format="nz")
-        mem_copy(b, tile_slice(weight, (tile_k, tile_rows), (k_tile, out_tile)),
+        # weight 为 [out, in] NZ：读 [tile_rows, tile_k]（N 块, K 块）进 L1 的 [N, K]。
+        b = self.b.next_write().reinterpret(layout=make_layout((tile_rows, tile_k)), data_format="nz")
+        mem_copy(b, tile_slice(weight, (tile_rows, tile_k), (out_tile, k_tile)),
             options=copy_options(l2_cache_ctl=l2_policy))
-        return self.b.next_read().reinterpret(layout=make_layout((tile_k, tile_rows)), data_format="nz")
+        return self.b.next_read().reinterpret(layout=make_layout((tile_rows, tile_k)), data_format="nz")
 
     @jit
     def accumulate(self, c, a, b, initialize, short: bool = False):
+        # ``b`` 为 [N, K]，直接按 K 的 part 切进 L0B（[N, K_STEP]），无需转置。
         rows = 16 if const_expr(short) else self.rows
         for part in range(K_PANEL // K_STEP):
             left = self.l0a.next_write().reinterpret(layout=make_layout((rows, K_STEP)), data_format="nz")
-            right = self.l0b.next_write().reinterpret(layout=make_layout((b.shape[1], K_STEP)), data_format="nz")
+            right = self.l0b.next_write().reinterpret(layout=make_layout((b.shape[0], K_STEP)), data_format="nz")
             mem_copy(left, tile_slice(a, (rows, K_STEP), (0, part)))
-            mem_copy(right, tile_slice(b, (K_STEP, b.shape[1]), (part, 0)).permute(1, 0))
+            mem_copy(right, tile_slice(b, (b.shape[0], K_STEP), (0, part)))
             matmul(c, left, right, init=initialize and part == 0)
 
     @jit
@@ -268,19 +273,24 @@ class Projection:
             matmul(c, left, right, init=initialize and part == 0, mx_mode=True)
 
     @jit
-    def load_mx(self, weight, scale_w, out_tile, k_tile, tile_rows, l2_policy):
-        # 权重 [out, in] E4M3 + scale [out, in/64, 2] E8M0，out-major 直接进 L1。
+    def load_mx(self, weight, out_tile, k_tile, tile_rows, l2_policy):
+        # 权重 [out, in] E4M3，out-major 直接进 L1（scale 由调用方一次性预读）。
         b = self.b_fp8.next_write()
         mem_copy(b[0:tile_rows, 0:K_PANEL], tile_slice(weight, (tile_rows, K_PANEL), (out_tile, k_tile)),
                  options=copy_options(l2_cache_ctl=l2_policy))
-        bs = self.b_scale.next_write()
-        mem_copy(bs[0:K_PANEL // MX_GROUP, 0:tile_rows],
-                 tile_slice(scale_w, (tile_rows, K_PANEL // (MX_GROUP * MX_PAIR), MX_PAIR), (out_tile, k_tile, 0)).flatten(-2, -1).permute(1, 0),
-                 options=copy_options(l2_cache_ctl=l2_policy))
-        return self.b_fp8.next_read()[0:tile_rows, 0:K_PANEL], self.b_scale.next_read()[0:K_PANEL // MX_GROUP, 0:tile_rows]
+        return self.b_fp8.next_read()[0:tile_rows, 0:K_PANEL]
 
     @jit
-    def quant_qkv_x(self, x, x_fp8_gm, x_scale_gm, tokens):
+    def load_mx_scale(self, scale_w, out_tile, tile_rows, k_scale_len, l2_policy):
+        # 一次性读完整 K 的 weight scale [out, in/32] -> L1 [in/32, out]（permute 一次）。
+        sb = self.b_scale_full.next_write()
+        mem_copy(sb[0:k_scale_len, 0:tile_rows],
+                 tile_slice(scale_w, (tile_rows, k_scale_len), (out_tile, 0)).permute(1, 0),
+                 options=copy_options(l2_cache_ctl=l2_policy))
+        return self.b_scale_full.next_read()
+
+    @jit
+    def quant_qkv_x(self, x, x_fp8_gm, x_scale_gm, quant_flag, tokens):
         # 阶段 1：逐 K panel 动态量化 X，写入 GM scratch。每个 AIV 只处理自己
         # 负责的 M_TILE 行块（get_subblock_id 拆分 Vector 子块，避免重复量化）。
         aiv = get_block_idx() * 2 + get_subblock_id()
@@ -291,27 +301,53 @@ class Projection:
             valid = min(M_TILE, tokens - token)
             for panel in dsl_range(HIDDEN_SIZE // K_PANEL):
                 self.quant_stage(x, x_fp8_gm, x_scale_gm, token, valid, panel)
+            with vf(mode="simd"):
+                mask, _ = update_mask(1, elem_bits=32)
+                vstore(self.flag_ub, 0, vdups(1, dtypes.int32, mask=mask), mask)
+                vmem_bar("vst_vld")
+            mem_copy(quant_flag[tb:tb + 1,], self.flag_ub[0:1,])
+            vec_sync_all()
 
     @jit
-    def matmul_qkv_mx(self, x_fp8_gm, x_scale_gm, weight, scale_w, token_start, valid_rows, column_start, column_count, short: bool = False):
-        # 阶段 2：读回 GM + 权重，逐 panel MX matmul 累加。
+    def matmul_qkv_mx(self, x_fp8_gm, x_scale_gm, weight, scale_w, quant_flag, token_start, valid_rows, column_start, column_count, short: bool = False):
+        # 阶段 2：读回 GM + 权重，逐 panel MX matmul 累加。scale 一次性预读 L1。
         rows = 16 if const_expr(short) else self.rows
         c = self.c.next_write().reinterpret(layout=make_layout((rows, N_TILE)), data_format="nz")
-        for panel in range(HIDDEN_SIZE // K_PANEL):
-            k_gm = panel * K_PANEL
-            s_gm = k_gm // MX_GROUP
-            a = self.a_fp8.next_write()
-            mem_copy(a[0:valid_rows, 0:K_PANEL], x_fp8_gm[token_start:token_start + valid_rows, k_gm:k_gm + K_PANEL])
-            as_ = self.a_scale.next_write()
-            mem_copy(as_[0:K_PANEL // MX_GROUP, 0:valid_rows],
-                     x_scale_gm[token_start:token_start + valid_rows, s_gm:s_gm + K_PANEL // MX_GROUP].permute(1, 0))
-            if column_start % N_TILE == 0 and column_count == N_TILE:
-                b, bs = self.load_mx(weight, scale_w, column_start // N_TILE, panel, N_TILE, self.qkv_l2)
+        cube_busy_wait(quant_flag[token_start // M_TILE], 1)
+        # X scale 预读：完整 K 的 [in/32, M]，permute 一次，56 panel 复用。
+        sa_full = self.a_scale_full.next_write()
+        mem_copy(sa_full[0:HIDDEN_SIZE // MX_GROUP, 0:valid_rows],
+                 x_scale_gm[token_start:token_start + valid_rows, 0:HIDDEN_SIZE // MX_GROUP].permute(1, 0),
+                 options=copy_options(l2_cache_ctl=self.hidden_l2))
+        sa_slot = self.a_scale_full.next_read()
+        # weight scale 预读：完整 K 的 [in/32, N]，permute 一次，56 panel 复用。
+        if column_start % N_TILE == 0 and column_count == N_TILE:
+            sb_slot = self.load_mx_scale(scale_w, column_start // N_TILE, N_TILE, HIDDEN_SIZE // MX_GROUP, self.qkv_l2)
+            for panel in range(HIDDEN_SIZE // K_PANEL):
+                a = self.a_fp8.next_write()
+                mem_copy(a[0:valid_rows, 0:K_PANEL],
+                         x_fp8_gm[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL])
+                as_ = tile_slice(sa_slot, (K_PANEL // MX_GROUP, rows), (panel, 0))
+                b = self.load_mx(weight, column_start // N_TILE, panel, N_TILE, self.qkv_l2)
+                bs = tile_slice(sb_slot, (K_PANEL // MX_GROUP, N_TILE), (panel, 0))
                 self.accumulate_mx(c, a, as_, b, bs, panel == 0, short)
-            else:
+        else:
+            sb_slot = self.b_scale_full.next_write()
+            for half in range_constexpr(2):
+                if half * HEAD_DIM < column_count:
+                    mem_copy(sb_slot[0:HIDDEN_SIZE // MX_GROUP, half * HEAD_DIM:(half + 1) * HEAD_DIM],
+                             tile_slice(scale_w, (HEAD_DIM, HIDDEN_SIZE // MX_GROUP), (column_start // HEAD_DIM + half, 0)).permute(1, 0),
+                             options=copy_options(l2_cache_ctl=self.qkv_l2))
+            sb_slot = self.b_scale_full.next_read()
+            for panel in range(HIDDEN_SIZE // K_PANEL):
+                a = self.a_fp8.next_write()
+                mem_copy(a[0:valid_rows, 0:K_PANEL],
+                         x_fp8_gm[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL])
+                as_ = tile_slice(sa_slot, (K_PANEL // MX_GROUP, rows), (panel, 0))
                 for half in range_constexpr(2):
                     if half * HEAD_DIM < column_count:
-                        b, bs = self.load_mx(weight, scale_w, column_start // HEAD_DIM + half, panel, HEAD_DIM, self.qkv_l2)
+                        b = self.load_mx(weight, column_start // HEAD_DIM + half, panel, HEAD_DIM, self.qkv_l2)
+                        bs = tile_slice(sb_slot, (K_PANEL // MX_GROUP, HEAD_DIM), (panel, half))
                         self.accumulate_mx(c[0:rows, half * HEAD_DIM:(half + 1) * HEAD_DIM], a, as_, b, bs, panel == 0, short)
         return self.c.next_read().reinterpret(layout=make_layout((rows, N_TILE)), data_format="nz")
 
@@ -343,40 +379,41 @@ class Projection:
             a = self.a.next_write()
             mem_copy(a[0:valid_rows, 0:K_PANEL], x[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL],
                 options=copy_options(l2_cache_ctl=self.hidden_l2))
-            heads = beta_weight.shape[1]
+            heads = beta_weight.shape[0]
             columns = LOW_RANK + ((heads + 15) // 16) * 16
-            b = self.b.next_write().reinterpret(layout=make_layout((K_PANEL, columns)), data_format="nz")
-            mem_copy(b[0:K_PANEL, 0:LOW_RANK], tile_slice(fa_weight, (K_PANEL, LOW_RANK), (panel, 0)),
+            b = self.b.next_write().reinterpret(layout=make_layout((columns, K_PANEL)), data_format="nz")
+            mem_copy(b[0:LOW_RANK, 0:K_PANEL], tile_slice(fa_weight, (LOW_RANK, K_PANEL), (0, panel)),
                 options=copy_options(l2_cache_ctl=self.small_l2))
-            mem_copy(b[0:K_PANEL, LOW_RANK:LOW_RANK + heads], tile_slice(beta_weight, (K_PANEL, heads), (panel, 0)),
+            mem_copy(b[LOW_RANK:LOW_RANK + heads, 0:K_PANEL], tile_slice(beta_weight, (heads, K_PANEL), (0, panel)),
                 options=copy_options(l2_cache_ctl=self.small_l2))
-            b = self.b.next_read().reinterpret(layout=make_layout((K_PANEL, columns)), data_format="nz")
+            b = self.b.next_read().reinterpret(layout=make_layout((columns, K_PANEL)), data_format="nz")
             self.accumulate(c[0:self.rows, 0:columns], a, b, panel == 0)
         return self.c.next_read().reinterpret(layout=make_layout((self.rows, N_TILE)), data_format="nz")
 
     @jit
     def small_hidden(self, x, weight, token_start, valid_rows):
-        width = weight.shape[1]
+        width = weight.shape[0]
         columns = ((width + 15) // 16) * 16
         c = self.c.next_write().reinterpret(layout=make_layout((self.rows, N_TILE)), data_format="nz")
         for panel in range(HIDDEN_SIZE // K_PANEL):
             a = self.a.next_write()
             mem_copy(a[0:valid_rows, 0:K_PANEL], x[token_start:token_start + valid_rows, panel * K_PANEL:(panel + 1) * K_PANEL],
                 options=copy_options(l2_cache_ctl=self.hidden_l2))
-            b = self.b.next_write().reinterpret(layout=make_layout((K_PANEL, columns)), data_format="nz")
-            mem_copy(b[0:K_PANEL, 0:width], tile_slice(weight, (K_PANEL, width), (panel, 0)),
+            b = self.b.next_write().reinterpret(layout=make_layout((columns, K_PANEL)), data_format="nz")
+            mem_copy(b[0:width, 0:K_PANEL], tile_slice(weight, (width, K_PANEL), (0, panel)),
                 options=copy_options(l2_cache_ctl=self.small_l2))
-            b = self.b.next_read().reinterpret(layout=make_layout((K_PANEL, columns)), data_format="nz")
+            b = self.b.next_read().reinterpret(layout=make_layout((columns, K_PANEL)), data_format="nz")
             self.accumulate(c[0:self.rows, 0:columns], a, b, panel == 0)
         return self.c.next_read().reinterpret(layout=make_layout((self.rows, N_TILE)), data_format="nz")
 
     @jit
     def accumulate_low_rank(self, c, b, fa):
+        # ``b`` 为 [N, K]，直接按 K 的 part 切进 L0B，无需转置。
         for part in range(LOW_RANK // K_STEP):
             left = self.l0a.next_write()
-            right = self.l0b.next_write().reinterpret(layout=make_layout((b.shape[1], K_STEP)), data_format="nz")
+            right = self.l0b.next_write().reinterpret(layout=make_layout((b.shape[0], K_STEP)), data_format="nz")
             mem_copy(left, tile_slice(fa, (self.rows, K_STEP), (0, part)))
-            mem_copy(right, tile_slice(b, (K_STEP, b.shape[1]), (part, 0)).permute(1, 0))
+            mem_copy(right, tile_slice(b, (b.shape[0], K_STEP), (0, part)))
             matmul(c, left, right, init=part == 0)
 
     @jit
@@ -610,7 +647,7 @@ def initialize_history_flags(conv, history_gm, flags, metadata, cache_length, co
 @jit
 def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v,
                 metadata, record, pair, group: int, cache_length, conv_stride0):
-    # heads 从 metadata 读取，兼容 BF16（[in,out]）与 MXFP8（[out,in]）两种权重布局。
+    # heads 从 metadata 读取（权重统一为 [out,in] 布局，qkv 在 MX/BF16 下都是 out-major）。
     heads = metadata[HEADER_HEADS]
     batch = metadata[record]
     base = metadata[record + 1]
@@ -631,7 +668,7 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
             options=copy_options(l2_cache_ctl=projection.small_l2))
     if const_expr(isinstance(qkv_weight, _MXQKVWeight)):
         result = projection.matmul_qkv_mx(qkv_weight.x_fp8, qkv_weight.x_scale, qkv_weight.data, qkv_weight.scale,
-            token, valid, (group * heads + first_head) * HEAD_DIM, head_count * HEAD_DIM)
+            qkv_weight.quant_flag, token, valid, (group * heads + first_head) * HEAD_DIM, head_count * HEAD_DIM)
     else:
         result = projection.hidden(x, qkv_weight, token, valid, (group * heads + first_head) * HEAD_DIM, head_count * HEAD_DIM)
     publish_column = (group * heads + first_head) * HEAD_DIM
@@ -746,7 +783,7 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
 
 @jit
 def consume_auxiliary(projection, vector, x, fa_weight, beta_weight, beta_gm, metadata, record):
-    heads = beta_weight.shape[1]
+    heads = beta_weight.shape[0]
     token = metadata[record + 1] + metadata[record + 3] * M_TILE
     valid = min(M_TILE, metadata[record + 2] - metadata[record + 3] * M_TILE)
     result = projection.auxiliary(x, fa_weight, beta_weight, token, valid)
@@ -773,7 +810,7 @@ def consume_auxiliary(projection, vector, x, fa_weight, beta_weight, beta_gm, me
 
 @jit
 def consume_auxiliary_t256(projection, vector, x, fa_weight, beta_weight, beta_gm, metadata, record):
-    heads = beta_weight.shape[1]
+    heads = beta_weight.shape[0]
     token = metadata[record + 1] + metadata[record + 3] * M_TILE
     valid = min(M_TILE, metadata[record + 2] - metadata[record + 3] * M_TILE)
     result = projection.auxiliary(x, fa_weight, beta_weight, token, valid)
@@ -989,9 +1026,9 @@ def run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weig
 
 @kernel(profile=cannbotdsl.ProfileSpec(name="kda_prolog", op_type="KDAProlog",
     inputs=("x", "qkv_weight", "qkv_scale", "fa_weight", "fb_weight", "beta_weight", "conv_weight", "A_log", "dt_bias", "metadata"),
-    outputs=("q", "k", "v", "g", "beta"), inouts=("conv", "x_fp8", "x_scale")))
+    outputs=("q", "k", "v", "g", "beta"), inouts=("conv", "x_fp8", "x_scale", "quant_flag")))
 class kda_prolog_kernel:
-    def __call__(self, x: Tensor, qkv_weight: Tensor, qkv_scale: Tensor, x_fp8: Tensor, x_scale: Tensor,
+    def __call__(self, x: Tensor, qkv_weight: Tensor, qkv_scale: Tensor, x_fp8: Tensor, x_scale: Tensor, quant_flag: Tensor,
                  fa_weight: Tensor, fb_weight: Tensor, beta_weight: Tensor, conv_weight: Tensor, conv: Tensor,
                  A_log: Tensor, dt_bias: Tensor, metadata: Tensor, tail: Tensor, history: Tensor, flags: Tensor,
                  q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, chunk_size: int,
@@ -1004,10 +1041,9 @@ class kda_prolog_kernel:
             global_sync_all()
             onchip_rewind(reset_sync_id=True)
             if const_expr(qkv_scale.shape[0] > 1):
-                qkv = _MXQKVWeight(qkv_weight, qkv_scale, x_fp8, x_scale)
+                qkv = _MXQKVWeight(qkv_weight, qkv_scale, x_fp8, x_scale, quant_flag)
                 qproj = Projection(qkv_l2, small_l2, hidden_l2, output_l2, mx=True, quant_only=True)
-                qproj.quant_qkv_x(x, x_fp8, x_scale, x.shape[0])
-                global_sync_all()
+                qproj.quant_qkv_x(x, x_fp8, x_scale, quant_flag, x.shape[0])
             else:
                 qkv = qkv_weight
             run_row_pipeline(x, qkv, fa_weight, fb_weight, beta_weight, conv_weight, conv, history, tail, flags,
@@ -1017,13 +1053,13 @@ class kda_prolog_kernel:
 
 class KDAProlog:
     @host
-    def run(self, x: Tensor, qkv_weight: Tensor, qkv_scale: Tensor, x_fp8: Tensor, x_scale: Tensor,
+    def run(self, x: Tensor, qkv_weight: Tensor, qkv_scale: Tensor, x_fp8: Tensor, x_scale: Tensor, quant_flag: Tensor,
             fa_weight: Tensor, fb_weight: Tensor, beta_weight: Tensor, conv_weight: Tensor, conv: Tensor, A_log: Tensor,
             dt_bias: Tensor, metadata: Tensor, tail: Tensor, history: Tensor, flags: Tensor,
             q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, chunk_size: int,
             cache_length: int, conv_stride0: int, cores: int, qkv_l2: dtypes.int32, small_l2: dtypes.int32, hidden_l2: dtypes.int32, output_l2: dtypes.int32):
         op = kda_prolog_kernel()
-        op[cores](x, qkv_weight, qkv_scale, x_fp8, x_scale, fa_weight, fb_weight, beta_weight, conv_weight, conv,
+        op[cores](x, qkv_weight, qkv_scale, x_fp8, x_scale, quant_flag, fa_weight, fb_weight, beta_weight, conv_weight, conv,
             A_log, dt_bias, metadata, tail, history, flags, q, k, v, g, beta, lower_bound, chunk_size,
             cache_length, conv_stride0, qkv_l2, small_l2, hidden_l2, output_l2)
 
@@ -1042,17 +1078,19 @@ def _compile_kda_prolog(num_heads, mx=False):
     qkv = spec((total, heads * HEAD_DIM), low)
     if mx:
         qkv_weight_spec = spec((3 * heads * HEAD_DIM, HIDDEN_SIZE), dtypes.float8_e4m3fn)
-        qkv_scale_spec = spec((3 * heads * HEAD_DIM, HIDDEN_SIZE // (MX_GROUP * MX_PAIR), MX_PAIR), dtypes.float8_e8m0)
+        qkv_scale_spec = spec((3 * heads * HEAD_DIM, HIDDEN_SIZE // MX_GROUP), dtypes.float8_e8m0)
         x_fp8_spec = spec((total, HIDDEN_SIZE), dtypes.float8_e4m3fn)
         x_scale_spec = spec((total, HIDDEN_SIZE // MX_GROUP), dtypes.float8_e8m0)
+        quant_flag_spec = spec((cannbotdsl.Dim("TBLK"),), dtypes.int32)
     else:
-        qkv_weight_spec = nz((HIDDEN_SIZE, 3 * heads * HEAD_DIM))
+        qkv_weight_spec = nz((3 * heads * HEAD_DIM, HIDDEN_SIZE))
         qkv_scale_spec = spec((1,), dtypes.uint8)
         x_fp8_spec = spec((1,), dtypes.uint8)
         x_scale_spec = spec((1,), dtypes.uint8)
+        quant_flag_spec = spec((1,), dtypes.int32)
     return cannbotdsl.compile(KDAProlog().run,
-        spec((total, HIDDEN_SIZE), low), qkv_weight_spec, qkv_scale_spec, x_fp8_spec, x_scale_spec,
-        nz((HIDDEN_SIZE, LOW_RANK)), nz((LOW_RANK, heads * HEAD_DIM)), nz((HIDDEN_SIZE, heads)),
+        spec((total, HIDDEN_SIZE), low), qkv_weight_spec, qkv_scale_spec, x_fp8_spec, x_scale_spec, quant_flag_spec,
+        nz((LOW_RANK, HIDDEN_SIZE)), nz((heads * HEAD_DIM, LOW_RANK)), nz((heads, HIDDEN_SIZE)),
         spec((4, 3 * heads * HEAD_DIM), low), spec((conv_words,), low), spec((heads,), fp32),
         spec((heads, HEAD_DIM), fp32), spec((words,), dtypes.int32), spec((cannbotdsl.Dim("TAIL_WORDS"),), low),
         spec((history_words,), low), spec((cannbotdsl.Dim("FLAG_WORDS"),), dtypes.int32), qkv, qkv, qkv,
@@ -1102,8 +1140,8 @@ def _run_kda_prolog(
     """Return normalized Q and K, V, gate prefixes, beta and cache.
 
     Hidden states are contiguous BF16 [B,S,7168] or packed [T,7168]. The
-    four NZ projection weights have logical shapes [7168,3*N*128],
-    [7168,128], [128,N*128] and [7168,N]. No ND conversion occurs here.
+    four NZ projection weights have logical shapes [3*N*128,7168],
+    [128,7168], [N*128,128] and [N,7168]. No ND conversion occurs here.
     Conv weights are BF16 [4,3*N*128]. Conv cache is [pool,L,3*N*128].
     A_log and dt_bias are FP32 [N] and [N,128]. Gate prefixes reset per
     sequence and chunk_size (32 by default, or 64). ChunkFlashKDA applies
@@ -1122,8 +1160,8 @@ def _run_kda_prolog(
     heads = A_log.numel()
     device = hidden_states.device
     mx = qkv_projection_weight_mxscale is not None
-    if heads < 1 or heads > HEAD_DIM:
-        raise ValueError("KDA Prolog supports 1 through 128 heads")
+    if heads < 2 or heads > HEAD_DIM:
+        raise ValueError("KDA Prolog supports 2 through 128 heads")
     if mx:
         if (qkv_projection_weight.dtype != torch.float8_e4m3fn
                 or tuple(qkv_projection_weight.shape) != (3 * heads * HEAD_DIM, hidden)
@@ -1135,12 +1173,12 @@ def _run_kda_prolog(
                 or scale.device != device or not scale.is_contiguous()):
             raise ValueError("qkv_projection_weight_mxscale must be contiguous E8M0 [3*N*128, 7168/64, 2] on the input device")
     low_inputs = [("hidden_states", hidden_states, hidden_states.shape),
-        ("decay_projection_a_weight", decay_projection_a_weight, (hidden, LOW_RANK)),
-        ("decay_projection_b_weight", decay_projection_b_weight, (LOW_RANK, heads * HEAD_DIM)),
-        ("beta_projection_weight", beta_projection_weight, (hidden, heads)),
+        ("decay_projection_a_weight", decay_projection_a_weight, (LOW_RANK, hidden)),
+        ("decay_projection_b_weight", decay_projection_b_weight, (heads * HEAD_DIM, LOW_RANK)),
+        ("beta_projection_weight", beta_projection_weight, (heads, hidden)),
         ("conv1d_weight", conv1d_weight, (4, 3 * heads * HEAD_DIM))]
     if not mx:
-        low_inputs.insert(1, ("qkv_projection_weight", qkv_projection_weight, (hidden, 3 * heads * HEAD_DIM)))
+        low_inputs.insert(1, ("qkv_projection_weight", qkv_projection_weight, (3 * heads * HEAD_DIM, hidden)))
     for name, tensor, shape in low_inputs:
         if tensor.dtype != torch.bfloat16 or tuple(tensor.shape) != tuple(shape) or tensor.device != device or not tensor.is_contiguous():
             raise ValueError(f"{name} must be contiguous BF16 {tuple(shape)} on the input device")
@@ -1197,16 +1235,19 @@ def _run_kda_prolog(
     conv_flat = conv_state.as_strided((conv_flat_size,), (1,))
     if mx:
         wqkv = qkv_projection_weight
-        qkv_scale = (qkv_projection_weight_mxscale.view(torch.float8_e8m0fnu)
-                     if qkv_projection_weight_mxscale.dtype == torch.uint8 else qkv_projection_weight_mxscale)
+        scale_flat = (qkv_projection_weight_mxscale.view(torch.float8_e8m0fnu)
+                      if qkv_projection_weight_mxscale.dtype == torch.uint8 else qkv_projection_weight_mxscale)
+        qkv_scale = scale_flat.reshape(3 * heads * HEAD_DIM, hidden // MX_GROUP).contiguous()
         x_fp8 = torch.empty((tokens, hidden), dtype=torch.float8_e4m3fn, device=device)
         x_scale = torch.empty((tokens, hidden // MX_GROUP), dtype=torch.uint8, device=device).view(torch.float8_e8m0fnu)
+        quant_flag = torch.zeros((tokens + M_TILE - 1) // M_TILE, dtype=torch.int32, device=device)
     else:
         wqkv = qkv_projection_weight
         qkv_scale = torch.zeros(1, dtype=torch.uint8, device=device)
         x_fp8 = torch.zeros(1, dtype=torch.uint8, device=device)
         x_scale = torch.zeros(1, dtype=torch.uint8, device=device)
-    compiled(hidden_states.view(tokens, hidden), wqkv, qkv_scale, x_fp8, x_scale, decay_projection_a_weight,
+        quant_flag = torch.zeros(1, dtype=torch.int32, device=device)
+    compiled(hidden_states.view(tokens, hidden), wqkv, qkv_scale, x_fp8, x_scale, quant_flag, decay_projection_a_weight,
         decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_flat, A_log, dt_bias, metadata,
         tail, history.reshape(-1), flags, q.view(tokens, heads * HEAD_DIM), k.view(tokens, heads * HEAD_DIM), v.view(tokens, heads * HEAD_DIM),
         g.view(tokens, heads * HEAD_DIM), beta.view(tokens, heads), float(lower_bound), chunk_size,
@@ -1250,7 +1291,7 @@ def kda_prolog(
     ``qkv_projection_weight_mxscale``/``lower_bound``.
 
     H=7168, D=128. The four projection weights are complete BF16 NZ allocations
-    with logical [in,out] shapes [H,3*N*D], [H,D], [D,N*D] and [H,N].
+    with logical [out,in] shapes [3*N*D,H], [D,H], [N*D,D] and [N,H].
     ``conv1d_weight`` is Recipe-prepared BF16 [4,3*P].  ``conv_state`` is the
     [pool,L,3*P] cache; ``cache_indices`` selects its slots (slot zero is null).
     ``cu_seqlens`` marks TND packing.  ``initial_state_mode`` controls Conv

@@ -43,9 +43,9 @@ def quantize_mx_per_k(w):
 
 @dataclass
 class PrefillInputs:
-    """Packed TND 的单个 TP 分片；四个矩阵权重是 [in,out] 的 BF16 NZ。
+    """Packed TND 的单个 TP 分片；四个矩阵权重是 [out,in] 的 BF16 NZ。
 
-    ``qkv_weight`` 始终是 BF16 [in,out] NZ（metadata 推断 heads + 原版参考）。
+    ``qkv_weight`` 始终是 BF16 [out,in] NZ（metadata 推断 heads + 原版参考）。
     ``--mx`` 打开时，``qkv_weight_mx``/``qkv_weight_mxscale`` 分别是 MXFP8 的
     E4M3 [out,in] 载荷与 uint8 [out,in//64,2] scale；否则二者为 None。
     """
@@ -118,9 +118,9 @@ def original_prefill(data: PrefillInputs, lower_bound: float, routes=None):
     conv_cache = data.conv_cache.clone()
     initial = data.initial_state.clone()
 
-    qkv = x @ data.qkv_weight
-    raw_gate = ((x @ data.f_a_weight) @ data.f_b_weight).reshape(-1, data.a_log.numel(), HEAD_DIM).contiguous()
-    raw_beta = (x @ data.beta_weight).contiguous()
+    qkv = x @ data.qkv_weight.t()
+    raw_gate = ((x @ data.f_a_weight.t()) @ data.f_b_weight.t()).reshape(-1, data.a_log.numel(), HEAD_DIM).contiguous()
+    raw_beta = (x @ data.beta_weight.t()).contiguous()
     conv_backend = "network"
     try:
         mixed = torch.ops.cann_ops_transformer.causal_conv1d_fn(
@@ -219,20 +219,20 @@ def make_inputs(lengths, heads, device, seed, continuation, conv_cache_rows=10, 
     history = [int(continuation and (batch == 1 or i % 2 == 0)) for i in range(batch)]
     initial = rand((batch, heads, HEAD_DIM, HEAD_DIM), 0.03, torch.float32)
     initial *= torch.tensor(history, dtype=torch.float32, device=device).reshape(batch, 1, 1, 1)
-    qkv_bf16 = rand((HIDDEN, 3 * width), HIDDEN**-0.5)
+    qkv_bf16 = rand((3 * width, HIDDEN), HIDDEN**-0.5)
     qkv_weight = torch_npu.npu_format_cast(qkv_bf16, 29)
     qkv_weight_mx = None
     qkv_weight_mxscale = None
     if mx:
-        payload, scale = quantize_mx_per_k(qkv_bf16.detach().cpu().t().contiguous())
+        payload, scale = quantize_mx_per_k(qkv_bf16.detach().cpu().contiguous())
         qkv_weight_mx = payload.to(device).contiguous()
         qkv_weight_mxscale = scale.to(device).contiguous()
     return PrefillInputs(
         hidden=rand((sum(lengths), HIDDEN), 0.6),
         qkv_weight=qkv_weight,
-        f_a_weight=nz((HIDDEN, HEAD_DIM), HIDDEN**-0.5),
-        f_b_weight=nz((HEAD_DIM, width), HEAD_DIM**-0.5),
-        beta_weight=nz((HIDDEN, heads), HIDDEN**-0.5),
+        f_a_weight=nz((HEAD_DIM, HIDDEN), HIDDEN**-0.5),
+        f_b_weight=nz((width, HEAD_DIM), HEAD_DIM**-0.5),
+        beta_weight=nz((heads, HIDDEN), HIDDEN**-0.5),
         conv_weight=rand((CONV_TAPS, 3 * width), 0.2),
         conv_cache=rand((2 * batch + 2, 10, 3 * width), 0.1)[:, :conv_cache_rows].contiguous(),
         a_log=torch.linspace(-1.0, 0.5, heads, dtype=torch.float32, device=device),
@@ -328,8 +328,8 @@ def main():
     parser.add_argument("--rtol", type=float, default=0.005)
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
-    if min(args.lengths) <= 0 or not 1 <= args.heads <= 96:
-        parser.error("需要非零序列长度和 1 至 96 个本地头")
+    if min(args.lengths) <= 0 or not 2 <= args.heads <= 96:
+        parser.error("需要非零序列长度和 2 至 96 个本地头")
     if not -5 <= args.lower_bound <= 0 or not all(0 <= tol < float("inf") for tol in (args.atol, args.rtol)):
         parser.error("lower_bound 必须在 [-5,0]，精度阈值必须有限且非负")
 

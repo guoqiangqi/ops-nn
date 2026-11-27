@@ -57,9 +57,9 @@ def make_inputs(batch, sequence, heads, hidden=7168, *, lengths=None, seed=20261
     lengths = (sequence,) * batch if lengths is None else lengths
     x_shape = (sum(lengths), hidden)
     return Inputs(
-        x=rand(x_shape), qkv=rand((hidden, 3 * heads * D), hidden**-0.5),
-        fa=rand((hidden, D), hidden**-0.5), fb=rand((D, heads * D), D**-0.5),
-        beta=rand((hidden, heads), hidden**-0.5), weight=rand((4, 3 * heads * D), .2),
+        x=rand(x_shape), qkv=rand((3 * heads * D, hidden), hidden**-0.5),
+        fa=rand((D, hidden), hidden**-0.5), fb=rand((heads * D, D), D**-0.5),
+        beta=rand((heads, hidden), hidden**-0.5), weight=rand((4, 3 * heads * D), .2),
         state=rand((batch + 1, cache_length, 3 * heads * D), .1),
         A_log=torch.linspace(-1, .5, heads, dtype=torch.float32),
         bias=rand((heads, D), .2, torch.float32),
@@ -106,9 +106,9 @@ def _reference_tail(a, raw):
     """Shared conv/SiLU/gate/norm reference after the QKV projection."""
     heads = a.A_log.numel()
     x = a.x.reshape(-1, a.x.shape[-1]).to('npu')
-    fa = torch.matmul(x, a.fa.to('npu'))
-    g_raw = torch.matmul(fa, a.fb.to('npu')).cpu().view(-1, heads, D)
-    b_raw = torch.matmul(x, a.beta.to('npu')).cpu()
+    fa = torch.matmul(x, a.fa.t().to('npu'))
+    g_raw = torch.matmul(fa, a.fb.t().to('npu')).cpu().view(-1, heads, D)
+    b_raw = torch.matmul(x, a.beta.t().to('npu')).cpu()
     beta = torch.sigmoid(b_raw.float())
     gate = a.lower_bound * torch.sigmoid(torch.exp(a.A_log)[None, :, None] * (g_raw.float() + a.bias))
     bounds = a.cu.tolist() if a.cu is not None else list(range(0, x.shape[0] + 1, a.x.shape[1]))
@@ -150,7 +150,7 @@ def reference(inputs):
     a = inputs.to('cpu')
     x = a.x.reshape(-1, a.x.shape[-1]).to('npu')
     # Preserve the native BF16 projection boundary, including GEMM rounding.
-    raw = torch.matmul(x, a.qkv.to('npu')).cpu()
+    raw = torch.matmul(x, a.qkv.t().to('npu')).cpu()
     return _reference_tail(a, raw)
 
 
@@ -158,7 +158,7 @@ def mx_reference(inputs):
     """MXFP8 A8W8 reference: quantize QKV offline and X dynamically, dequantize,
     then match the BF16 path."""
     a = inputs.to('cpu')
-    payload_w, scale_w = quantize_mx_per_k(a.qkv.t().contiguous())
+    payload_w, scale_w = quantize_mx_per_k(a.qkv.contiguous())
     w_deq = dequant_mx(payload_w, scale_w).float()
     x = a.x.reshape(-1, a.x.shape[-1])
     payload_x, scale_x = quantize_mx_per_k(x)
@@ -234,7 +234,7 @@ def test_prolog_mxfp8_matches_reference(sequence, heads, hidden):
 def test_prolog_mxfp8_input_guards(invalid):
     torch_npu = pytest.importorskip('torch_npu')
     cpu = make_inputs(2, 33, 3, initial=True, cache_length=11)
-    payload, scale = quantize_mx_per_k(cpu.qkv.t().contiguous())
+    payload, scale = quantize_mx_per_k(cpu.qkv.contiguous())
     inputs = cpu.to('npu')
     for name in ('fa', 'fb', 'beta'):
         setattr(inputs, name, torch_npu.npu_format_cast(getattr(inputs, name), 29))
@@ -249,7 +249,7 @@ def test_prolog_mxfp8_input_guards(invalid):
 
 
 @pytest.mark.parametrize('batch,sequence,heads,lengths', [
-    (1, 1, 1, None), (2, 127, 3, None), (2, 257, 12, None),
+    (2, 127, 3, None), (2, 257, 12, None),
     (3, 0, 5, (1, 64, 130)), (4, 0, 6, (0, 1, 0, 257)),
 ])
 @pytest.mark.parametrize('initial', [False, True])

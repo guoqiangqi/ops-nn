@@ -48,10 +48,10 @@ def bench(seq, heads, device, iters=50, warmup=10):
         return (torch.randn(shape, generator=gen) * amp).to(device=device, dtype=dtype)
 
     x = rand((tokens, H), 0.6)
-    qkv_nz = torch_npu.npu_format_cast(rand((H, 3 * width), H ** -0.5), 29)
-    fa_nz = torch_npu.npu_format_cast(rand((H, D), H ** -0.5), 29)
-    fb_nz = torch_npu.npu_format_cast(rand((D, width), D ** -0.5), 29)
-    beta_nz = torch_npu.npu_format_cast(rand((H, heads), H ** -0.5), 29)
+    qkv_nz = torch_npu.npu_format_cast(rand((3 * width, H), H ** -0.5), 29)
+    fa_nz = torch_npu.npu_format_cast(rand((D, H), H ** -0.5), 29)
+    fb_nz = torch_npu.npu_format_cast(rand((width, D), D ** -0.5), 29)
+    beta_nz = torch_npu.npu_format_cast(rand((heads, H), H ** -0.5), 29)
     conv_weight = rand((4, 3 * width), 0.2)
     cache_length = 10
     state = rand((2, cache_length, 3 * width), 0.1)
@@ -65,8 +65,8 @@ def bench(seq, heads, device, iters=50, warmup=10):
     meta_module = load_sample("kda_prolog/kda_prolog_metadata.py")
     metadata = meta_module.kda_prolog_metadata(x, qkv_nz, state, indices, cu, initial)
 
-    qkv_cpu = rand((H, 3 * width), H ** -0.5).cpu()
-    payload, scale = quantize_mx_per_k(qkv_cpu.t().contiguous())
+    qkv_cpu = rand((3 * width, H), H ** -0.5).cpu()
+    payload, scale = quantize_mx_per_k(qkv_cpu.contiguous())
     qkv_mx = payload.to(device).contiguous()
     qkv_scale = scale.to(device).contiguous()
 
@@ -79,26 +79,26 @@ def bench(seq, heads, device, iters=50, warmup=10):
         )
 
     def run_four_matmul():
-        y_qkv = x @ qkv_nz
-        y_fa = x @ fa_nz
-        y_g = y_fa @ fb_nz
-        y_beta = x @ beta_nz
+        y_qkv = x @ qkv_nz.t()
+        y_fa = x @ fa_nz.t()
+        y_g = y_fa @ fb_nz.t()
+        y_beta = x @ beta_nz.t()
 
     prolog_us = timed(run_prolog, iters, warmup)
     matmul_us = timed(run_four_matmul, iters, warmup)
 
     # 也分别测 4 个 Matmul 的耗时（用于诊断）。
     def m_qkv():
-        return x @ qkv_nz
+        return x @ qkv_nz.t()
 
     def m_fa():
-        return x @ fa_nz
+        return x @ fa_nz.t()
 
     def m_fb():
-        return (x @ fa_nz) @ fb_nz
+        return (x @ fa_nz.t()) @ fb_nz.t()
 
     def m_beta():
-        return x @ beta_nz
+        return x @ beta_nz.t()
 
     t_qkv = timed(m_qkv, iters, warmup)
     t_fa = timed(m_fa, iters, warmup)

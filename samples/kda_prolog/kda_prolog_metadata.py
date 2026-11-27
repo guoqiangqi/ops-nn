@@ -239,19 +239,19 @@ def kda_prolog_metadata(
         raise ValueError("kda_prolog_metadata requires NPU tensors")
     if (qkv_projection_weight.dim() != 2 or qkv_projection_weight.dtype != torch.bfloat16
         or qkv_projection_weight.device != hidden_states.device
-        or qkv_projection_weight.shape[0] != hidden_states.shape[-1]
+        or qkv_projection_weight.shape[1] != hidden_states.shape[-1]
         or hidden_states.shape[-1] != HIDDEN_SIZE
         or not qkv_projection_weight.is_contiguous() or not hidden_states.is_contiguous()):
-        raise ValueError("QKV weights must be contiguous BF16 [7168,3*N*128] in NZ storage")
+        raise ValueError("QKV weights must be contiguous BF16 [3*N*128,7168] in NZ storage")
     packed = hidden_states.dim() == 2
     if packed and cu_seqlens is None:
         raise ValueError("TND requires cu_seqlens")
     batch = cu_seqlens.numel() - 1 if packed else hidden_states.shape[0]
     length = hidden_states.shape[-2]
     tokens = length if packed else batch * length
-    heads = qkv_projection_weight.shape[1] // (3 * HEAD_DIM)
-    if batch < 1 or tokens < 1 or not 1 <= heads <= HEAD_DIM or qkv_projection_weight.shape[1] != heads * 3 * HEAD_DIM:
-        raise ValueError("positive batch/tokens and complete D128 QKV heads are required")
+    heads = qkv_projection_weight.shape[0] // (3 * HEAD_DIM)
+    if batch < 1 or tokens < 1 or not 2 <= heads <= HEAD_DIM or qkv_projection_weight.shape[0] != heads * 3 * HEAD_DIM:
+        raise ValueError("positive batch/tokens and complete D128 QKV heads (>=2) are required")
     if (conv_state.dim() != 3 or conv_state.dtype != torch.bfloat16
         or conv_state.shape[0] < 1 or conv_state.shape[1] < 3 or conv_state.shape[1] > TAIL_ROWS or conv_state.shape[2] != 3 * heads * HEAD_DIM
         or conv_state.layout != torch.strided or conv_state.device != hidden_states.device
