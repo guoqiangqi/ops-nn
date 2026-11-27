@@ -322,45 +322,50 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
     // The natural compute-K budget when no L0 capacity squeezes it.
     const uint64_t kCap = std::min(MMAD_DIM_LIMIT,
                                    std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF));
-    // DAV_9202 keeps the search's compute K (the tile splits instead of shrinking K), so the first
-    // pass only accepts candidates whose K is unsqueezed; the second pass keeps the legacy fallback.
-    for (uint32_t pass = 0; pass < (isDav9202 ? 2U : 1U); ++pass) {
-        for (const auto& split : splitFactors) {
-            if (baseM % split[0] != 0 || baseN % split[1] != 0) {
-                continue;
+    // 9202 keeps the search's compute K (the tile splits instead of shrinking K): a candidate whose K
+    // is squeezed is only remembered as the fallback, and an unsqueezed candidate wins even if it
+    // comes later in the order. Other archs keep the legacy first-acceptable-wins behavior.
+    MxL0TilePlan fallback{};
+    bool hasFallback = false;
+    for (const auto& split : splitFactors) {
+        if (baseM % split[0] != 0 || baseN % split[1] != 0) {
+            continue;
+        }
+        uint64_t m = baseM / split[0];
+        uint64_t n = baseN / split[1];
+        if (isDav9202) {
+            // DAV_9202 mirrors the CMCT split point: the first half is ceiled up to the alignment
+            // boundary so asymmetric tiles (e.g. 96 -> 64 + 32) stay splittable; the remainder keeps
+            // the alignment because the full dim is alignment-checked below.
+            if (split[0] == 2 && baseM % mAlign == 0 && baseM > mAlign) {
+                m = ops::CeilAlign(ops::CeilDiv(baseM, 2UL), mAlign);
             }
-            uint64_t m = baseM / split[0];
-            uint64_t n = baseN / split[1];
-            if (isDav9202) {
-                // DAV_9202 mirrors the CMCT split point: the first half is ceiled up to the alignment
-                // boundary so asymmetric tiles (e.g. 96 -> 64 + 32) stay splittable; the remainder keeps
-                // the alignment because the full dim is alignment-checked below.
-                if (split[0] == 2 && baseM % mAlign == 0 && baseM > mAlign) {
-                    m = ops::CeilAlign(ops::CeilDiv(baseM, 2UL), mAlign);
-                }
-                if (split[1] == 2 && baseN % nAlign == 0 && baseN > nAlign) {
-                    n = ops::CeilAlign(ops::CeilDiv(baseN, 2UL), nAlign);
-                }
+            if (split[1] == 2 && baseN % nAlign == 0 && baseN > nAlign) {
+                n = ops::CeilAlign(ops::CeilDiv(baseN, 2UL), nAlign);
             }
-            if (m > MMAD_DIM_LIMIT || n > MMAD_DIM_LIMIT || m % mAlign != 0 || n % nAlign != 0 ||
-                m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
-                continue;
-            }
-            uint64_t k = std::min(
-                {MMAD_DIM_LIMIT, l0aElements / m, l0bElements / n,
-                 std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF)});
-            k = k / qmmv3_tiling_const::MXFP_DIVISOR_SIZE * qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
-            while (k != 0 && kL1 % k != 0) {
-                k -= qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
-            }
-            // Avoid excessively small compute K; this is a performance threshold.
-            if (k != 0 && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K) &&
-                (pass != 0 || !isDav9202 || k == kCap)) {
+        }
+        if (m > MMAD_DIM_LIMIT || n > MMAD_DIM_LIMIT || m % mAlign != 0 || n % nAlign != 0 ||
+            m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
+            continue;
+        }
+        uint64_t k = std::min({MMAD_DIM_LIMIT, l0aElements / m, l0bElements / n,
+                               std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF)});
+        k = k / qmmv3_tiling_const::MXFP_DIVISOR_SIZE * qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
+        while (k != 0 && kL1 % k != 0) {
+            k -= qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
+        }
+        // Avoid excessively small compute K; this is a performance threshold.
+        if (k != 0 && k >= std::min(kL1 / qmmv3_tiling_const::NUM_HALF, MIN_COMPUTE_K)) {
+            if (!isDav9202 || k == kCap) {
                 return {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
+            }
+            if (!hasFallback) {
+                fallback = {static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k)};
+                hasFallback = true;
             }
         }
     }
-    return {};
+    return fallback;
 }
 
 // Caller has checked three-buffer eligibility and that the original window exceeds L1 capacity.
