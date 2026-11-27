@@ -31,6 +31,9 @@ static Status ParseParamsShrink(const ge::Operator& op_src, ge::Operator& op_des
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     std::string attr_name = attr.value("name", "");
                     int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_name == "bias" && attr_type == ATTR_TYPE_FLOAT) {

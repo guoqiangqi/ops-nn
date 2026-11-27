@@ -32,6 +32,9 @@ static Status ParseParamsThresholdedRelu(const ge::Operator& op_src, ge::Operato
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     // 对 alpha 无 type 校验、无 break：任何 name=="alpha" 的属性都参与解析，
                     // 同名属性重复出现时后出现者生效。
                     if (attr.value("name", "") == "alpha") {

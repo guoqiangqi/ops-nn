@@ -27,6 +27,9 @@ static Status ParseParamsNPUAscendQuantV2(const ge::Operator& opSrc, ge::Operato
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     std::string attr_name = attr.value("name", "");
                     if (attr_name != "axis" && attr_name != "dtype") {
                         continue;

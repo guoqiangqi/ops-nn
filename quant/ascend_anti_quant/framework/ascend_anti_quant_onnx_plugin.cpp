@@ -37,6 +37,9 @@ static Status ParseParamsAscendAntiQuant(const ge::Operator& op_src, ge::Operato
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     std::string attr_name = attr.value("name", "");
                     if (attr_name == "scale" && !scale_found && attr.value("type", 0) == ATTR_TYPE_FLOAT) {
                         // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，

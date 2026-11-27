@@ -26,6 +26,9 @@ static Status ParseParamsNpuGroupQuant(const ge::Operator& op_src, ge::Operator&
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     // 对 dst_type 无 type 校验、无 break：仅按 name 命中即读 i 值，
                     // 同名属性重复出现时前者非法即失败（不读后面的值）。
                     if (attr.value("name", "") == "dst_type") {

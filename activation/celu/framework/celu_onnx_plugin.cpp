@@ -28,6 +28,9 @@ static Status ParseParamsCelu(const ge::Operator& op_src, ge::Operator& op_dest)
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     // 属性 type 与声明不符（非 FLOAT）时按缺失处理，保留默认值
                     if (attr.value("type", 0) != 1) {
                         continue;
