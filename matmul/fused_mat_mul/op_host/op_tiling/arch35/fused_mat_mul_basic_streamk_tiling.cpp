@@ -26,6 +26,8 @@ MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulStreamKTiling, DAV_3510, BAS
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchStreamKTiling, DAV_3510, BATCH_STREAM_K_INHERITED_FROM_BMMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulStreamKTiling, DAV_9201, BASIC_STREAM_K_INHERITED_FROM_MMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulStreamKTiling, DAV_9202, BASIC_STREAM_K_INHERITED_FROM_MMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchStreamKTiling, DAV_9201, BATCH_STREAM_K_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchStreamKTiling, DAV_9202, BATCH_STREAM_K_INHERITED_FROM_BMMV3);
 
 bool FusedMatMulStreamKTiling::IsCapable()
 {
@@ -38,10 +40,11 @@ bool FusedMatMulStreamKTiling::IsCapable()
         return false;
     }
     const std::string opType(opTypePtr);
-    if ((compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) &&
-        opType != "relu" && opType != "16cast32" && opType != "add" && opType != "mul") {
-        // dav9201/dav9202: MM add/mul runs the Blaze stream-k epilogue (FuseAndOut), whose
-        // aivMte2Num_/kCnt grouping is GetTaskRation-adaptive (ratio == 1 degenerates cleanly).
+    const bool isGelu = IsGeluOpType(opType);
+    const bool isSingleAiv = MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_) == NUM_ONE;
+    if (isSingleAiv && !isGelu && opType != "relu" && opType != "16cast32" && opType != "add" && opType != "mul") {
+        // Single-AIV archs: relu/16cast32 run the AIC fixpipe path, gelu runs the cmct streamk
+        // epilogue, add/mul run the Blaze streamk epilogue (FuseAndOut) — all ratio-adaptive.
         return false;
     }
     // Only the op types in FusedOpTypeSupportStreamK support Stream-K.
