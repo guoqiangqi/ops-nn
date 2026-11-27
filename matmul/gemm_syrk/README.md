@@ -33,11 +33,11 @@
     Mmad 链产出 C[i,j]，AIV sub0 以 nz2nd fixpipe 写出 (i,j)、AIV sub1 以
     nz2dn fixpipe（硬件转置）写出镜像 (j,i)，无 GM 回读、无软件转置，
     cube 计算量约为通用矩阵乘的一半；
-  - fill_mode 三角输出：`"up"`（上三角，含对角）裁掉 sub1 的镜像 fixpipe 与
-    epilogue（仅保留握手）、`"low"`（下三角，含对角）裁掉 sub0 并由 sub1 接管
-    对角块；对角块内按元素粒度掩码（向量处理 32B 对齐内部 + 标量补算边界区），
+  - fill_mode三角输出：`"up"`（上三角，含对角）裁掉sub1的镜像fixpipe与
+    epilogue（仅保留握手）、`"low"`（下三角，含对角）裁掉sub0并由sub1接管
+    对角块；对角块内按元素粒度掩码（向量处理32B对齐内部 + 标量补算边界区），
     未写出三角保持原值不动，写出流量减半；
-  - 特殊路径：k = 0 或 α = 0 时由 aclnn 层路由为逐元素C = β × C（`l0op::Muls`），不启动 matmul kernel（fill_mode 为 "up"/"low" 时该退化路径不可用，报参数错误）；
+  - 特殊路径：k = 0 或α = 0时由aclnn层路由为逐元素C = β × C（`l0op::Muls`），不启动matmul kernel（fill_mode为"up"/"low"时该退化路径不可用，报参数错误）；
   - HF32/FP16：FP32 输入可通过 `cubeMathType=1/3` 以 HF32（TF32 尾数）cube 模式运行，
     累加器与输出仍为 FP32；也可通过 `cubeMathType=2` 转为 FP16 计算后再转回 FP32 输出；
     m 或 batch 为 0 时直接返回成功（空张量 no-op）。
@@ -68,7 +68,7 @@
 - m、k、n各维度及多维batch乘积的取值范围为 [0, 2147483647]。
 - 暂不支持图模式直接调用（proto IR 已定义但 infer-shape 未注册，构图期输出 shape 无法推导）；
   请使用 aclnn 或 torch 接口。
-- `fill_mode` 支持 "full"/"up"/"low"；k = 0 或 alpha = 0 的退化路径仅支持 "full"。
+- `fill_mode`支持"full"/"up"/"low"；k = 0 或alpha = 0的退化路径仅支持"full"。
 - 对称方块 tiling 契约（host 侧已强制）：`baseM == baseN == mL1 == nL1`
   （对称块尺寸，16 对齐）、每轴单尾块（不做核间尾块切分）、
   `baseM × baseN × 4B ≤ L0C_SIZE / 2`（单累加器位于一个 L0C 槽，槽粒度即 L0C/2；
