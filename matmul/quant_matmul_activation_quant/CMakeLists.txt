@@ -8,16 +8,59 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+set(qmmaq_compat_define ASCEND_OP_COMPATIBILITY_MODE=1)
+
+set(qmmaq_build_920x FALSE)
+foreach(qmmaq_soc IN LISTS ASCEND_COMPUTE_UNIT)
+    get_npu_arch_by_soc_version("${qmmaq_soc}" qmmaq_arch)
+    if(NOT qmmaq_arch)
+        string(TOLOWER "${qmmaq_soc}" qmmaq_arch)
+    endif()
+    if(qmmaq_arch STREQUAL "dav_9201" OR qmmaq_arch STREQUAL "dav_9202")
+        set(qmmaq_build_920x TRUE)
+    endif()
+endforeach()
+
+# TARGET_DIRECTORY is required to scope the definition to this operator's sources.
+if(qmmaq_build_920x AND CMAKE_VERSION VERSION_LESS 3.18)
+    message(FATAL_ERROR "QuantMatmulActivationQuant 920x build requires CMake 3.18 or newer")
+endif()
+
 add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
     DEPENDENCIES quant_batch_matmul_v3
 )
+
+if(qmmaq_build_920x)
+    file(GLOB qmmaq_opapi_sources "${CMAKE_CURRENT_SOURCE_DIR}/op_api/*.cpp")
+    file(GLOB_RECURSE qmmaq_tiling_sources "${CMAKE_CURRENT_SOURCE_DIR}/op_host/op_tiling/*.cpp")
+    file(GLOB qmmaq_infershape_sources "${CMAKE_CURRENT_SOURCE_DIR}/op_host/*_infershape*.cpp")
+    set_property(SOURCE ${qmmaq_opapi_sources}
+        TARGET_DIRECTORY ${OPHOST_NAME}_opapi_obj
+        APPEND PROPERTY COMPILE_DEFINITIONS ${qmmaq_compat_define}
+    )
+    set_property(SOURCE ${qmmaq_tiling_sources}
+        TARGET_DIRECTORY ${OPHOST_NAME}_tiling_obj
+        APPEND PROPERTY COMPILE_DEFINITIONS ${qmmaq_compat_define}
+    )
+    set_property(SOURCE ${qmmaq_infershape_sources}
+        TARGET_DIRECTORY ${OPHOST_NAME}_infer_obj
+        APPEND PROPERTY COMPILE_DEFINITIONS ${qmmaq_compat_define}
+    )
+endif()
 
 add_kernel_sources(
     KERNEL_SRC arch35/quant_matmul_activation_quant.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-Werror"
+)
+
+add_kernel_sources(
+    KERNEL_SRC arch35/quant_matmul_activation_quant.cpp
+    COMPUTE_UNITS ascend960dt ascend960pr
+    AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush" "-D${qmmaq_compat_define}"
 )
 
 add_kernel_sources(
