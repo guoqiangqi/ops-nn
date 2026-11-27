@@ -102,12 +102,12 @@ English | [简体中文](./README.md)
 
 ## Parameters
 
-<table style="undefined;table-layout: fixed; width: 970px"><colgroup>
-  <col style="width: 181px">
-  <col style="width: 144px">
-  <col style="width: 273px">
-  <col style="width: 256px">
-  <col style="width: 116px">
+<table style="undefined;table-layout: fixed; width: 910px"><colgroup>
+  <col style="width: 170px">
+  <col style="width: 170px">
+  <col style="width: 200px">
+  <col style="width: 200px">
+  <col style="width: 170px">
   </colgroup>
   <thead>
     <tr>
@@ -121,14 +121,14 @@ English | [简体中文](./README.md)
     <tr>
       <td>x</td>
       <td>Input</td>
-      <td>Input x in the formula. The number of dimensions must be greater than 0, and the dimension corresponding to the input parameter dim must be even.</td>
+      <td>Input x in the formula. The number of dimensions (rank) must be greater than 0, and the dimension corresponding to the input parameter dim must be even.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>group_index</td>
       <td>Optional input</td>
-      <td>Input group_index in the formula. It must be a 1D tensor. Each element must be an integer greater than or equal to 0, the sum of all elements must be greater than 0, and the sum must be less than or equal to the product of all dimensions before the dim axis in the shape of x (that is, the total number of rows). When dim=0, there is no dimension before the dim axis, the product is regarded as 1, and the sum of all elements must be greater than 0 and less than or equal to 1. The number of supported groups is determined by the UB space size.</td>
+      <td>Input group_index in the formula. It must be a 1D tensor. Each element must be an integer greater than or equal to 0, the sum of all elements must be greater than 0, and the sum must be less than or equal to the product of all dimensions before the dim axis in the shape of x (that is, the total number of rows). When dim=0, there is no dimension before the dim axis, the product is regarded as 1, and the sum of all elements must be greater than 0 and less than or equal to 1. The number of supported groups is determined by the UB space size. On the <term>Ascend 950PR&950DT products</term>, the number of elements must be greater than 0 and no more than 8192.</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -188,12 +188,17 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None.
+- Rank constraint: the number of dimensions (rank) of the input x and output y is 1-8 as the contract. On the <term>Ascend 950PR&950DT products</term>, out-of-range inputs fail validation. On the <term>Atlas A3 products</term> and <term>Atlas A2 products</term>, the current version does not enforce an upper limit on the rank, and inputs beyond 1-8 are not supported.
+- Empty tensor constraint: on the <term>Ascend 950PR&950DT products</term>, empty tensors are not supported, and a validation error is reported when the number of elements of x or y is 0; on the <term>Atlas A3 products</term> and <term>Atlas A2 products</term>, x and y support empty tensors.
+- Dynamic shape and dynamic rank: in the GE graph mode on the <term>Ascend 950PR&950DT products</term>, dynamic shapes and dynamic ranks are supported. An unknown dimension is represented by -1, and an unknown rank is represented by [-2]; any dimension of x can be an unknown dimension, and the corresponding dimension of the output y is also unknown; when the input rank is unknown, the output y has an unknown rank and no shape inference is performed; after the shape is specified, it must meet the dimension and value constraints in the parameter description (including that the dimension corresponding to dim must be even).
+- Memory semantics: this operator is not an in-place operator. The output y cannot overlap (alias) the input x or group_index in memory; the contents of x and group_index remain unchanged after the call.
+- Computation precision: FLOAT16 and BFLOAT16 inputs are promoted to FLOAT32 for intermediate computation (clamp, sigmoid, and multiply-add), and the results are written back in the original data type; FLOAT32 inputs are computed in FLOAT32 throughout. According to the clamp semantics of the formula, Inf inputs are clamped to the clamp boundaries (when clamp_mode is 0, A has only the upper bound limit, and B has the ±limit boundaries); the behavior of NaN inputs is not guaranteed in the current version, and finite inputs are recommended.
 
 ## Invocation Description
 
-| Invocation method | Invocation sample                                                                   | Description                                                             |
+| Invocation method | Sample code                                                                   | Description                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn invocation | [test_aclnn_clipped_swiglu](./examples/test_aclnn_clipped_swiglu.cpp) | Invoke the ClippedSwiglu operator through the [aclnnClippedSwiglu](./docs/aclnnClippedSwiglu_en.md) interface.    |
-| aclnn invocation | [test_aclnn_clipped_swiglu_v2](./examples/test_aclnn_clipped_swiglu_v2.cpp) | Invoke the ClippedSwiglu operator through the [aclnnClippedSwigluV2](./docs/aclnnClippedSwigluV2_en.md) interface.    |
-| Graph-mode invocation | - | Invoke the ClippedSwiglu operator by constructing a graph through the [operator IR](./op_graph/clipped_swiglu_proto.h).    |
+| aclnn API | [test_aclnn_clipped_swiglu](./examples/test_aclnn_clipped_swiglu.cpp) | Invoke the ClippedSwiglu operator through the [aclnnClippedSwiglu](./docs/aclnnClippedSwiglu_en.md) interface.    |
+| aclnn API | [test_aclnn_clipped_swiglu_v2](./examples/test_aclnn_clipped_swiglu_v2.cpp) | Invoke the ClippedSwiglu operator through the [aclnnClippedSwigluV2](./docs/aclnnClippedSwigluV2_en.md) interface.    |
+| GE graph mode | - | Invoke the ClippedSwiglu operator by constructing a graph through the [operator IR](./op_graph/clipped_swiglu_proto.h).    |
+| PyTorch API | - | Invoke the ClippedSwiglu operator through the [clipped_swiglu](./docs/torchapi_clipped_swiglu_en.md) interface.    |

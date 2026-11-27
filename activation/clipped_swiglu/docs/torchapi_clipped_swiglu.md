@@ -143,6 +143,7 @@ cann_ops_nn.clipped_swiglu(
 - 该接口支持单算子模式和 TorchAir 图模式调用。
 - `x`、`group_index` 均需为 NPU Tensor；可选 Tensor 可以传 `None`。
 - `clamp_mode` 仅支持取值 `0` 或 `1`；当目标芯片未注册 `aclnnClippedSwigluV2` 内核时，会调用 `aclnnClippedSwiglu`，传入 `clamp_mode=1` 会被忽略并按 `clamp_mode=0` 执行。
+- 内存语义：该接口为非原地接口，返回新分配的输出 Tensor，不修改输入 `x` 与 `group_index`，调用完成后输入内容保持不变；输出与输入不支持内存重叠（别名）。
 
 ## 确定性计算
 
