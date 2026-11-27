@@ -27,8 +27,9 @@ using namespace RepeatInterleave;
 
 #define BATCH_TILING_REPEAT_SCALAR 101
 #define BATCH_TILING_REPEAT_TENSOR 102
-#define BATCH_TILING_REPEAT_TENSOR_NC 103
-#define BATCH_TILING_REPEAT_TENSOR_NC_CUMSUMINUB 104
+#define BATCH_TILING_SMID_NON_CONTIGUOUS 103
+#define BATCH_TILING_SMID_NON_CONTIGUOUS_CUMSUMINUB 104
+#define BATCH_TILING_SMID_NON_CONTIGUOUS_PREFIX_UB 105
 #define SPLIT_REPEAT_REPEAT_INT32_CAST_TRUE_SHAPE_INT64 3011
 #define SPLIT_REPEAT_REPEAT_INT32_CAST_FALSE_SHAPE_INT64 3001
 #define SPLIT_REPEAT_REPEAT_INT32_CAST_FALSE_SHAPE_INT32 3000
@@ -89,7 +90,7 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         RepeatInterleave::RepeatInterleaveImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();
-    } else if (TILING_KEY_IS(BATCH_TILING_REPEAT_TENSOR_NC)) {
+    } else if (TILING_KEY_IS(BATCH_TILING_SMID_NON_CONTIGUOUS)) {
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNc, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataNc& tilingInfo = tilingData;
         if (tilingInfo.repeatScalarValue == -1) {
@@ -103,14 +104,24 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
             SyncAll();
             pipe.Reset();
         }
-        RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
+        RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS, BATCH_TILING_SMID_NON_CONTIGUOUS> op(
+            tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();
-    } else if (TILING_KEY_IS(BATCH_TILING_REPEAT_TENSOR_NC_CUMSUMINUB)) {
-        // CUMSUMINUB 档: 小 repeats 前缀和由主核 UB 冗余扫描, 免 apt 相位 CumSumExclusive + SyncAll
+    } else if (TILING_KEY_IS(BATCH_TILING_SMID_NON_CONTIGUOUS_CUMSUMINUB)) {
+        // 现扫档(key 104, <512B): 前缀由主核标量现扫, 免 apt 相位 CumSumExclusive + SyncAll
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNc, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataNc& tilingInfo = tilingData;
-        RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
+        RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS, BATCH_TILING_SMID_NON_CONTIGUOUS_CUMSUMINUB>
+            op(tilingInfo, pipe);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(BATCH_TILING_SMID_NON_CONTIGUOUS_PREFIX_UB)) {
+        // UB 表档(key 105, [512B,8KB)): 前缀表由每核 VF 矩阵双扫描驻 UB(核间零依赖), 免 apt 相位 + SyncAll
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNc, tilingData, tiling);
+        const RepeatInterleaveTilingKernelDataNc& tilingInfo = tilingData;
+        RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS, BATCH_TILING_SMID_NON_CONTIGUOUS_PREFIX_UB> op(
+            tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();
     } else if (TILING_KEY_IS(SPLIT_BATCH_SIMT_ADDR_INT32)) {

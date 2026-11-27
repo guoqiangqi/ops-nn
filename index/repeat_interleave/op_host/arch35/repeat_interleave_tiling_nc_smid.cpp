@@ -33,6 +33,8 @@ static constexpr int64_t MIN_TILE_BYTES = 256;
 static constexpr int64_t NC_CUMSUMINUB_REPEATS_BYTES = 8192;
 // NDDMA src stride 位域上限(元素单位)
 static constexpr int64_t STRIDE_LIMIT = (1LL << 40);
+// LoopMode 部分行写回要求 blockLen/目的地址/步长按 32B 对齐(MTE 非原子搬运)
+
 bool RepeatInterleaveTilingKernelNc::IsCapable()
 {
     // 架构门控: 仅 RegBase 架构(950/350/960dt/960pr/5162a)存在 NDDMA/SIMT kernel
@@ -115,9 +117,17 @@ void RepeatInterleaveTilingKernelNc::ComputeRowDims()
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
         repeatScalarValue_ = totalOutAxis_ / axisLen_;
     }
-    // CUMSUMINUB 档: tensor repeats 且总字节 < 阈值 -> 前缀和主核 UB 冗余扫描
-    // (小 repeats 物化在单块缓冲内, 逐值累加的代价远低于 apt 相位 + SyncAll 的固定开销)
-    isCumSumInUb_ = (repeatScalarValue_ == -1) && (axisLen_ * repeatElemBytes_ < NC_CUMSUMINUB_REPEATS_BYTES);
+    // 前缀三档(按 repeats 总字节): <512B 现扫档(标量现扫免机器) / <8KB UB 表档(VF 扫描成表驻 UB)
+    // / 其余 GM 档(apt 相位 + prefixGm 查表); 标量 repeats 无前缀机器, 沿用 GM key(apt 相位按标量短路)
+    if (repeatScalarValue_ > -1) {
+        prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY; // 标量无前缀机器, 沿用 GM key(apt 相位按标量短路)
+    } else if (axisLen_ * repeatElemBytes_ < NC_PREFIX_SCAN_REPEATS_BYTES) {
+        prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY_CUMSUMINUB;
+    } else if (axisLen_ * repeatElemBytes_ < NC_CUMSUMINUB_REPEATS_BYTES) {
+        prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY_PREFIX_UB;
+    } else {
+        prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY;
+    }
 }
 
 void RepeatInterleaveTilingKernelNc::ComputeRowGroup()
@@ -142,7 +152,16 @@ int64_t RepeatInterleaveTilingKernelNc::GetMaxInputElement()
         repeatCapacity_ = Ops::Base::CeilDiv(repeatCapacity_, UB_ALIGN) * UB_ALIGN;
     }
     int64_t repeatBytes = repeatCapacity_ * repeatElemBytes_;
-    return (ubSize_ - UB_RESERVED_BYTES - repeatBytes) / (2 * elemBytes_) / UB_ALIGN * UB_ALIGN;
+    // UB 表档扫描缓冲(与 kernel InitBuffer 口径一致): 矩阵双扫描 tmp + int32 repeats 的 int64 前缀缓冲
+    int64_t scanBytes = 0;
+    if (prefixMode_ == REPEAT_INTERLEAVE_SMID_TILING_KEY_PREFIX_UB) {
+        scanBytes = Ops::Base::CeilDiv(static_cast<int64_t>(axisLen_ * sizeof(int64_t)), UB_ALIGN) * UB_ALIGN +
+                    UB_ALIGN;
+        if (repeatElemBytes_ != sizeof(int64_t)) {
+            scanBytes *= 2;
+        }
+    }
+    return (ubSize_ - UB_RESERVED_BYTES - repeatBytes - scanBytes) / (2 * elemBytes_) / UB_ALIGN * UB_ALIGN;
 }
 
 // NDDMA 填充描述符规划: 对齐粒度 alignUnitSize_ / 层数 dmaLevel_ / 单次填充块长 copyBlockSize_
@@ -216,7 +235,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
     // -> 填充计划(NDDMA 描述符/列 tile 落定) -> UB 缓冲定容; 校验已前置到 IsCapable/基类 CheckShape·CheckDtype
     ComputeRowDims();
     ComputeRowGroup();
-    if (repeatScalarValue_ == -1 && !isCumSumInUb_) {
+    if (repeatScalarValue_ == -1 && prefixMode_ == REPEAT_INTERLEAVE_SMID_TILING_KEY) {
         CumSumTiling(); // tensor repeats GM 档: 前缀和相位字段(cumSum*) + cast 预算
     }
     // 填充计划: 1) 粗切: 按可用核数决定期望列块数, 反推目标列块大小
@@ -230,10 +249,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t RepeatInterleaveTilingKernelNc::GetTilingKey() const
-{
-    return isCumSumInUb_ ? static_cast<uint64_t>(NC_TILING_KEY_CUMSUMINUB) : static_cast<uint64_t>(NC_TILING_KEY);
-}
+uint64_t RepeatInterleaveTilingKernelNc::GetTilingKey() const { return static_cast<uint64_t>(prefixMode_); }
 
 void RepeatInterleaveTilingKernelNc::SaveTilingData()
 {
@@ -254,7 +270,6 @@ void RepeatInterleaveTilingKernelNc::SaveTilingData()
     tilingData_.set_rowsPerCore(rowsPerCore_);
     tilingData_.set_colTileElemCount(colTileElemCount_);
     tilingData_.set_repeatScalarValue(repeatScalarValue_);
-    tilingData_.set_isCumSumInUb(isCumSumInUb_ ? 1 : 0);
     // 前缀和相位字段(仅 tensor repeats 有效; mergedDims[1] = repeat 轴长, coreSum 的 workspace 元素偏移)
     tilingData_.set_cumSumCoreNum(cumSumCoreNum_);
     tilingData_.set_cumSumNormalCoreRepeatsCount(cumSumNormalCoreRepeatsCount_);
@@ -284,12 +299,12 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::GetWorkspaceSize()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     size_t sysWorkspace = ascendcPlatform.GetLibApiWorkSpaceSize();
-    if (repeatScalarValue_ == -1 && !isCumSumInUb_) {
+    if (repeatScalarValue_ == -1 && prefixMode_ == REPEAT_INTERLEAVE_SMID_TILING_KEY) {
         // tensor repeats GM 档: 用户区为前缀和相位产物 [prefix: axisLen×8B][coreSum: cumSumCoreNum×8B],
         // 裸拼接无 32B 对齐(CumSumExclusive 标量访存, 与 SIMT GM 档口径一致)
         sysWorkspace += static_cast<size_t>(totalRepeatSum_ + cumSumCoreNum_) * sizeof(int64_t);
     } else {
-        // scalar repeats / CUMSUMINUB 档: 无前缀和相位, 仅预留用户空间保证 Kernel 侧 GetUserWorkspace 非空
+        // scalar repeats / 免相位档(现扫/UB 表): 无前缀和相位, 仅预留用户空间保证 Kernel 侧 GetUserWorkspace 非空
         sysWorkspace += static_cast<size_t>(totalCoreNum_) * CACHELINE_SIZE;
     }
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);

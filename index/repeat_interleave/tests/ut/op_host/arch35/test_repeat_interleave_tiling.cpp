@@ -585,6 +585,34 @@ TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm)
     ExecuteNcViewTestCase({2049, 8}, {2049, 12}, {12, 1}, {2049}, {8196, 8}, 0, expect, "3510", ge::DT_FLOAT16, 103U);
 }
 
+// 现扫档上界(64×int32=256B < 512): 走现扫档(key 104), 每核标量现扫免相位
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_TinyRepeats_Scan)
+{
+    NcTilingExpect expect{64, 16, 0, 256, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({64, 8}, {128, 8}, {16, 1}, {64}, {256, 8}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
+}
+
+// UB 表档下界(128×int32=512B): 走 UB 表档(key 105), 每核 VF 扫描成表驻 UB 免相位
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_LowerBound)
+{
+    NcTilingExpect expect{128, 16, 0, 512, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({128, 8}, {256, 8}, {16, 1}, {128}, {512, 8}, 0, expect, "3510", ge::DT_FLOAT16, 105U);
+}
+
+// UB 表档上界(2047×int32=8188B < 8192): 仍走 UB 表档(key 105)
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_MidRepeats_UbTable_UpperBound)
+{
+    NcTilingExpect expect{2047, 16, 0, 8188, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2047, 8}, {2047, 16}, {16, 1}, {2047}, {8188, 8}, 0, expect, "3510", ge::DT_FLOAT16, 105U);
+}
+
+// GM 档下界(2048×int32=8192B, 非严格小于): 回落 GM 档(key 103)
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm_LowerBound)
+{
+    NcTilingExpect expect{2048, 16, 0, 8192, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2048, 8}, {2048, 16}, {16, 1}, {2048}, {8192, 8}, 0, expect, "3510", ge::DT_FLOAT16, 103U);
+}
+
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)
 {
     OpsParamInfosRepeatInterleave opsParamInfos;
