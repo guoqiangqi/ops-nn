@@ -705,7 +705,7 @@ TEST(TransposeBatchMatMulCheckScaleTest, ScaleRejectRankTwo)
     tiling.args_.opName = "TransposeBatchMatMul";
     // A rank-2 scale such as [b*n, 1] does not satisfy the scale shape contract and must be rejected
     // before GetDim(0) is used.
-    gert::Shape scaleShape{512};
+    gert::Shape scaleShape{512, 1};
     EXPECT_EQ(tiling.CheckScale(scaleShape), ge::GRAPH_FAILED);
 }
 
