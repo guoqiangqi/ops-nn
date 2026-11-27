@@ -140,7 +140,7 @@
       <td>out (aclTensor*)</td>
       <td>Output</td>
       <td>out in the formula.</td>
-      <td>The data type must be convertible from the data types derived for self and other, and the shape must be the shape after self and other are broadcast.</td>
+      <td>The data type must be convertible from the data type derived for self and other. Integer output data types are not supported when that derived data type is floating point. The shape must match the broadcast shape of self and other.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, INT64</td>
       <td>ND</td>
       <td>0-8</td>

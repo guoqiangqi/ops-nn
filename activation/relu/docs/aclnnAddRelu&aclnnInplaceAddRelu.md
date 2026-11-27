@@ -138,7 +138,7 @@
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的out。</td>
-      <td>数据类型需要是self与other推导之后可转换的数据类型，shape需要是self与other broadcast之后的shape。</td>
+      <td>数据类型需要是self与other推导之后可转换的数据类型；当推导结果为浮点类型时，不支持整型out。shape需要是self与other broadcast之后的shape。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
       <td>ND</td>
       <td>0-8</td>
