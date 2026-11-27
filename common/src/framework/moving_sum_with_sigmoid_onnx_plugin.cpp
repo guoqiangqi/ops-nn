@@ -28,6 +28,9 @@ static Status ParseParamsMovingSumWithSigmoid(const ge::Operator& op_src, ge::Op
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     // 仅按属性名命中，不做 type 校验
                     if (attr.value("name", "") == "ksize") {
                         // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时 ksize 实际值为 0，不落回默认值

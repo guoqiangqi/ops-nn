@@ -38,6 +38,9 @@ static Status ParseParamsInt8Dequantize(const ge::Operator& op_src, ge::Operator
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     // 按属性名子串匹配，且两处为独立 if：同一个名字同时命中两个子串时两处都更新。
                     if (attr_name.find("scale") != std::string::npos) {

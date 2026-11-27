@@ -25,6 +25,9 @@ static Status ParseParamsGlobalLpPool(const ge::Operator& op_src, ge::Operator& 
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     // 遍历所有属性、不比较属性名、不校验 type，逐个覆盖 p，最后一个属性生效。
                     // GE 序列化会省略值为 0 的 "i" 字段，此时该属性取 0，不回落默认值 2。
                     p = static_cast<float>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);

@@ -146,6 +146,9 @@ static Status ParseParamsConstantOfShape(const ge::Operator& op_src, ge::Operato
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 逐条扫描全部属性、命中后不 break：同名属性重复出现时后出现者生效
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     if (attr.value("name", "") != "value") {
                         continue;
                     }

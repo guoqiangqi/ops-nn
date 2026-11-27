@@ -72,6 +72,9 @@ static Status UpdateOnnxAttrFromOnnx(const ge::Operator& op_src, OnnxAttr& onnx_
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 逐条扫描属性、无 break：列表类属性重复出现时追加，标量类属性后出现者生效
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     // 属性 type 校验：type 与声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;

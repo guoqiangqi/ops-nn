@@ -140,6 +140,9 @@ static Status SetAttrToOpConvTranspose(const ge::Operator& op_src, ge::Operator&
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 逐条扫描全部属性、命中后不 break：同名属性重复出现时后者生效
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     // 属性 type 校验：类型与声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;

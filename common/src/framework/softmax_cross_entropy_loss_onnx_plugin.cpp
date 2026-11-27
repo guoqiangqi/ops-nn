@@ -32,6 +32,9 @@ static Status ParseParamsSoftmaxCrossEntropyLoss(const ge::Operator& op_src, ge:
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     const int64_t attr_type = attr.contains("type") ? attr["type"].get<int64_t>() : 0;
                     // 属性 type 校验：type 与声明不符（含 type 缺省）时按属性缺失处理，

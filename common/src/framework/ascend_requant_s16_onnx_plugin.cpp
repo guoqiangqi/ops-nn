@@ -27,6 +27,9 @@ static Status ParseParamsAscendRequantS16(const ge::Operator& op_src, ge::Operat
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 不做 type 校验，只按属性名命中且 i 非 0 置位，命中即结束该属性扫描
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     if (attr.value("name", "") == "dual_output" && attr.contains("i") &&
                         attr["i"].get<int64_t>() != 0) {
                         dual_output = true;
@@ -34,6 +37,9 @@ static Status ParseParamsAscendRequantS16(const ge::Operator& op_src, ge::Operat
                     }
                 }
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     if (attr.value("name", "") == "relu_flag" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
                         relu_flag = true;
                         break;

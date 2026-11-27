@@ -25,6 +25,9 @@ static Status ParseParamsSparseToDense(const ge::Operator& op_src, ge::Operator&
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     // 不做 type 校验，仅按属性名匹配；同名属性重复出现时后出现者生效
                     if (attr.value("name", "") == "validate_indices") {
                         // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时按 0 处理

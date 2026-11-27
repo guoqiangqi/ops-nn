@@ -55,6 +55,9 @@ static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     if (attr_name == "transA" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
                         trans_a = true;

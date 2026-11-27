@@ -41,6 +41,9 @@ static Status ParseParamsInt8Transpose(const ge::Operator& op_src, ge::Operator&
                 // 逐条扫描全部属性、无 break：仅 type 为 INTS(7) 的 "axes" 参与解析，
                 // 同名属性重复出现时元素依次追加
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     if (attr_name != "axes") {
                         continue;

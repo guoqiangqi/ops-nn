@@ -133,6 +133,9 @@ static Status AvgUpdateAttrFromOnnx(const Operator& op_src, AvgLpPoolAttr& node_
         // 按属性名命中即取、else-if 链、无 type 校验、无 break：
         // 列表类属性重复出现时追加（不覆盖），标量类属性后出现者生效。
         for (json& attr : attrs["attribute"]) {
+            if (!attr.is_object()) {
+                continue;
+            }
             const std::string attr_name = attr.value("name", "");
             if (attr_name == "auto_pad") {
                 // proto3 省略空串，缺 "s" 键时取空串，后续映射表校验会判失败

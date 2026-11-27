@@ -35,6 +35,9 @@ static Status ParseParamsCommonGRU(const ge::Operator& op_src, ge::Operator& op_
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 属性 type 与声明不符时按缺失处理；逐条覆盖、无 break，同名属性后者生效
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_name == "hidden_size" && attr_type == ATTR_TYPE_INT) {
