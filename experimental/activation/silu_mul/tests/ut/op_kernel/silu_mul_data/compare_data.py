@@ -43,6 +43,7 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             tmp_gold = np.fromfile(gold, np_dtype)
         except Exception as e:
             print(f"Read file failed: {e}")
+            data_same = False
             continue
 
         if tmp_out.shape != tmp_gold.shape:
@@ -82,11 +83,12 @@ def process(d_type):
         print("Error: File count mismatch or no files found.")
         print(f"Golden files: {len(golden_file_lists)}")
         print(f"Output files: {len(output_file_lists)}")
-        return
-    compare_data(golden_file_lists, output_file_lists, d_type)
+        return False
+    return compare_data(golden_file_lists, output_file_lists, d_type)
 
 if __name__ == '__main__':
     if len(sys.argv) < 2:
-        print("Usage: python3 verify_result.py <dtype>")
-    else:
-        process(sys.argv[1])
+        print("Usage: python3 compare_data.py <dtype>")
+        sys.exit(2)
+    if not process(sys.argv[1]):
+        sys.exit(1)
