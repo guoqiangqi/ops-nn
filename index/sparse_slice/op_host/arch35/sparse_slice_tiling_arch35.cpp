@@ -39,7 +39,6 @@ constexpr int64_t DIGIT_THREE = 3;
 constexpr int64_t DIGIT_FOUR = 4;
 constexpr int64_t DIGIT_SIX = 6;
 constexpr int64_t DIGIT_SEVEN = 7;
-constexpr int64_t DIGIT_TWENTYFOUR = 24;
 constexpr int64_t DIGIT_TEN_THOUSAND = 10000;
 constexpr int64_t SIZE_OF_INT64 = 8;
 constexpr int64_t RESERVED_UB_SIZE = 8 * 1024;
@@ -220,7 +219,7 @@ ge::graphStatus SparseSliceTiling::CheckShape()
     auto valueNumbers = static_cast<int64_t>(indicesShape.GetDim(0));
     auto rankNumbers = static_cast<int64_t>(indicesShape.GetDim(1));
     OP_TILING_CHECK(
-        rankNumbers > DIGIT_TWENTYFOUR || rankNumbers < DIGIT_ONE,
+        rankNumbers > RANK_DIM_LIMIT || rankNumbers < DIGIT_ONE,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "x_indices[1]", std::to_string(rankNumbers),
                                               "The value of x_indices[1] must be in range [1, 24]"),
         return ge::GRAPH_FAILED);
