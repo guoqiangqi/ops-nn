@@ -1138,7 +1138,17 @@ inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPe
             }
             BandLite band;
             MakeBandLite(flat, bandIndex, segmentIndex, band);
-            const long long cube = EstimateBandCubeCost(geometry, band);
+            long long cube = EstimateBandCubeCost(geometry, band);
+            // 跨 chunk 的 halo 显式折价：同一核上多个 chunk 是串行执行的，每个 chunk 为
+            // 边界重算的 (kh2-1) 行 mid 是纯损失。按额外一倍的 conv1 cube 计入，
+            // 让模型在大 chunksPerCore 时倾向更大的 band（更少的 halo）。
+            if (chunksPerCore > 1 && band.midReal > band.nRun * band.rowsPerRun) {
+                const int haloRows = band.midReal - band.nRun * band.rowsPerRun;
+                const int cout1A = Align(geometry.inputs.outputChannels1, MMAD_M0);
+                const int kFactor1 = (geometry.inputs.inputElementBytes == 2) ? 16 : 32;
+                cube += (long long)(Align(haloRows * band.wSub, MMAD_M0) / MMAD_M0) * (cout1A / MMAD_M0) *
+                        (geometry.reductionLength1 / kFactor1);
+            }
             const long long mte1 = EstimateBandMte1Cost(geometry, band);
             const long long mte2 = EstimateBandMte2Cost(geometry, band);
             const long long fix = EstimateBandFixCost(geometry, band);
