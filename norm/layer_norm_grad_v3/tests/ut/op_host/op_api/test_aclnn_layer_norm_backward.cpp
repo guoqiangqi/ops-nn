@@ -28,6 +28,32 @@ protected:
     static void TearDownTestCase() { cout << "layer_norm_backward_test TearDown" << endl; }
 };
 
+TEST_F(l2_layer_norm_backward_test, ascend950_aclnnLayerNormBackward_scalar_shape_limits)
+{
+    // M=N=1: element counts alone cannot distinguish scalar and rank-one tensors.
+    const vector<int64_t> shape = {1};
+    const vector<int64_t> scalarShape = {};
+    for (int scenario = 0; scenario < 7; ++scenario) {
+        SCOPED_TRACE(scenario);
+        auto inputDesc = TensorDesc(shape, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+        auto normalizedShape = IntArrayDesc(shape);
+        auto meanDesc = TensorDesc(scenario <= 1 ? scalarShape : shape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto rstdDesc = TensorDesc(scenario == 0 || scenario == 2 ? scalarShape : shape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto weightDesc = TensorDesc(shape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto gradWeightDesc = TensorDesc(scenario == 3 || scenario == 5 ? scalarShape : shape, ACL_FLOAT,
+                                         ACL_FORMAT_ND);
+        auto gradBiasDesc = TensorDesc(scenario == 4 || scenario == 5 ? scalarShape : shape, ACL_FLOAT, ACL_FORMAT_ND);
+        auto outputMask = BoolArrayDesc(
+            vector<bool>{false, scenario == 3 || scenario == 6, scenario == 4 || scenario == 6});
+        auto ut = OP_API_UT(
+            aclnnLayerNormBackward,
+            INPUT(inputDesc, inputDesc, normalizedShape, meanDesc, rstdDesc, weightDesc, weightDesc, outputMask),
+            OUTPUT(inputDesc, gradWeightDesc, gradBiasDesc));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), scenario < 5 ? ACLNN_ERR_PARAM_INVALID : ACL_SUCCESS);
+    }
+}
+
 // nchw, float32
 TEST_F(l2_layer_norm_backward_test, ascend910B2_aclnnLayerNormBackward_float32_nd_float32_nd)
 {
