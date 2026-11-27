@@ -8,7 +8,6 @@
 
 #!/usr/bin/python3
 import sys
-import os
 import math
 import numpy as np
 import random
@@ -43,6 +42,5 @@ def gen_golden_data_simple(dtype, shape, shape_step, input_range):
     step.tofile(f"step.bin")
 
 if __name__ == "__main__":
-    os.system("rm -rf *.bin")
     gen_golden_data_simple(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
 
