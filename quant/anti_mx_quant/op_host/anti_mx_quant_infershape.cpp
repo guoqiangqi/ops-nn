@@ -60,6 +60,17 @@ graphStatus InferShapeForAntiMxQuant(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
+    // The tiling stage enforces the mxscale rank as well; validate it at the
+    // shape-inference gate so an out-of-range rank is not accepted here first.
+    if (!Ops::Base::IsUnknownRank(*mxscaleShape)) {
+        const size_t mxscaleRank = mxscaleShape->GetDimNum();
+        OP_CHECK_IF(mxscaleRank < MIN_MXSCALE_DIM_NUM || mxscaleRank > MAX_MXSCALE_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "mxscale",
+                                                             std::to_string(mxscaleRank).c_str(),
+                                                             "The rank of mxscale must be in range [2, 8]"),
+                    return ge::GRAPH_FAILED);
+    }
+
     // Output y has the same shape as input x
     *yShape = *xShape;
 
