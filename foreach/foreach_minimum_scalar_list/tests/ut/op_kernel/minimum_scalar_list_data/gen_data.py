@@ -26,6 +26,15 @@ def parse_str_to_shape_list(shape_str):
     return shape_list
 
 
+def cleanup_generated_files():
+    generated_file_pattern = re.compile(
+        r"(?:float32|float16|int32|bfloat16_t)_(?:input|golden|output)_t_foreach_minimum\d+\.bin"
+    )
+    for file_name in os.listdir("."):
+        if generated_file_pattern.fullmatch(file_name) and os.path.isfile(file_name):
+            os.remove(file_name)
+
+
 def gen_data_and_golden(shape_str, d_type="float32"):
     d_type_dict = {
         "float32": np.float32,
@@ -34,6 +43,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "bfloat16_t": tf.bfloat16.as_numpy_dtype,
     }
     np_type = d_type_dict[d_type]
+    cleanup_generated_files()
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
         tmp_input = np.random.rand(*shape) * 2 - 1
@@ -49,6 +59,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[3])
