@@ -63,8 +63,12 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
 
 def get_file_lists(dtype):
-    golden_file_lists = sorted(glob.glob(os.path.join(curr_dir, f"{dtype}_golden*.bin")))
-    output_file_lists = sorted(glob.glob(os.path.join(curr_dir, f"{dtype}_output*.bin")))
+    golden_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_golden*.bin"))
+    )
+    output_file_lists = sorted(
+        glob.glob(os.path.join(curr_dir, f"{dtype}_output*.bin"))
+    )
     return golden_file_lists, output_file_lists
 
 
