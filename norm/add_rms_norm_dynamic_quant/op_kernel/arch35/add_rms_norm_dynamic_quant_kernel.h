@@ -38,10 +38,10 @@ using namespace AscendC;
 REGISTER_TILING_DEFAULT(AddRmsNormDynamicQuantRegbaseTilingData);
 
 template <int8_t COMPUTE_MODE, bool Y3_MODE, bool Y4_MODE>
-__aicore__ void add_rms_norm_dynamic_quant_impl(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smoothScale1,
-                                                GM_ADDR smoothScale2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR y3,
-                                                GM_ADDR y4, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2,
-                                                GM_ADDR workspace, GM_ADDR tiling)
+static __aicore__ void add_rms_norm_dynamic_quant_impl(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smoothScale1,
+                                                       GM_ADDR smoothScale2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
+                                                       GM_ADDR y3, GM_ADDR y4, GM_ADDR x, GM_ADDR scale1,
+                                                       GM_ADDR scale2, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
     if constexpr (COMPUTE_MODE == COMPUTE_MODE_REDUCE_EMPTY) {
