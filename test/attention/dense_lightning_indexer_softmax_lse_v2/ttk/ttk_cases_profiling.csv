@@ -1,0 +1,2 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,attributes,is_enabled,golden_api,remark
+LSE-P01,dsl_lse_cases.run,"((1, 128, 8, 128), (1, 256, 1, 128), (1, 128, 8))","('float16', 'float16', 'float32')","{}",true,disable,Upstream sample shape

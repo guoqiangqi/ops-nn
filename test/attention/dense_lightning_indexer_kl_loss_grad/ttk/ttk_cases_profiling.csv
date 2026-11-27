@@ -1,0 +1,2 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,attributes,is_enabled,golden_api,remark
+LIG-P01,dsl_lig_cases.run,"((1, 64, 8, 128), (1, 256, 1, 128), (1, 64, 8), (1, 64, 16, 512), (1, 256, 1, 512), (1, 1, 64, 16))","('float16', 'float16', 'float32', 'float16', 'float16', 'float32')","{}",true,disable,Full producer and consumer chain

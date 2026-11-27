@@ -1,0 +1,3 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,attributes,is_enabled,golden_api,remark
+LSE-F01,dsl_lse_cases.run,"((2, 9, 8, 128), (2, 73, 1, 128), (2, 9, 8))","('float16', 'float16', 'float32')","{}",true,,BSND across two batches with a key tail
+LSE-F02,dsl_lse_cases.run,"((1, 7, 4, 128), (1, 3, 1, 128), (1, 7, 4))","('bfloat16', 'bfloat16', 'float32')","{'mask_mode': 3}",true,,Causal empty prefix

@@ -1,0 +1,2 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,attributes,is_enabled,golden_api,remark
+LIG-F01,dsl_lig_cases.run,"((2, 9, 8, 128), (2, 73, 1, 128), (2, 9, 8), (2, 9, 16, 512), (2, 73, 1, 512), (2, 1, 9, 16))","('float16', 'float16', 'float32', 'float16', 'float16', 'float32')","{'target_mass': 0.5}",true,,Pass both real producer outputs
