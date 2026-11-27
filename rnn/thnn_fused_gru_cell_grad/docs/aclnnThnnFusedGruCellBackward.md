@@ -233,8 +233,8 @@ aclnnStatus aclnnThnnFusedGruCellBackward(
       <td>gradHy、storage、gradInputGatesOut、gradHiddenGatesOut、gradHxOut、workspaceSize、executor存在空指针；或 hasBias=true 时 gradInputBiasOutOptional、gradHiddenBiasOutOptional 存在空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4"> ACLNN_ERR_PARAM_INVALID </td>
-      <td rowspan="4"> 161002 </td>
+      <td rowspan="7"> ACLNN_ERR_PARAM_INVALID </td>
+      <td rowspan="7"> 161002 </td>
       <td>gradHy或storage的数据类型不在支持的范围之内（仅支持FLOAT、FLOAT16、BFLOAT16）。</td>
     </tr>
     <tr>
@@ -247,9 +247,13 @@ aclnnStatus aclnnThnnFusedGruCellBackward(
       <td>storage的shape不满足 (B, 5H) 约束（B维与gradHy不一致或第二维不为5*H）。</td>
     </tr>
     <tr>
-      <td> ACLNN_ERR_INNER </td>
-      <td> 561000 </td>
-      <td>当前芯片非 ascend950 系列（IsRegbase 门控拒绝：本算子仅支持 ascend950）。</td>
+      <td>输出的数据类型与gradHy不一致（gradInputGatesOut、gradHiddenGatesOut、gradHxOut必检；gradInputBiasOutOptional、gradHiddenBiasOutOptional在hasBias=true时检查）。</td>
+    </tr>
+    <tr>
+      <td>输出的shape与派生期望不符（gradInputGatesOut、gradHiddenGatesOut期望(B, 3H)，gradHxOut期望(B, H)，两路bias在hasBias=true时期望(3H,)）。</td>
+    </tr>
+    <tr>
+      <td>当前芯片非 ascend950 系列（IsRegbase 门控拒绝：本算子仅支持 ascend950/RegBase 平台）。</td>
     </tr>
     </tbody></table>
 
@@ -292,6 +296,22 @@ aclnnStatus aclnnThnnFusedGruCellBackward(
 - 空Tensor：支持空Tensor输入。B=0（空batch）或H=0（空hidden）为合法退化——门梯度与gradHx输出为空；hasBias=true且B=0时两路bias输出为全零 (3H,)；hasBias=false时两路bias输出为空张量 (0,)（该形态下两槽亦可传空指针或任意张量，原样返回不读不写）。
 
 - <term>Ascend 950PR&950DT系列产品</term>：仅支持该产品型号，不支持其他产品。
+
+## torch（aten 层）约束与 CUDA 实现对标
+
+经 torch 侧调用（`nn.GRUCell` → `aten::gru_cell` → `aten::_thnn_fused_gru_cell_backward`，由 op-plugin 注册 NPU 实现）时的入参约束按 CUDA 参考实现对齐，异常矩阵已逐用例真机对拍（GPU torch 2.14.1 CUDA 实现为基准；本算子为反向算子，对标范围为反向 21 用例，前向算子不在本仓范围）：
+
+| 约束项 | CUDA 行为（实测基准） | NPU 对齐 |
+|---|---|---|
+| 反向：grad_hy / workspace 须 2D，workspace 须 (B, 5H) 且 B 维与 grad_hy 一致 | 拒绝，报维度/尺寸错误 | 对齐（PR 5993 反向入参校验，消息语义一致） |
+| 反向：has_bias=false | bias 两路输出返回 undefined（None） | 对齐 |
+| 反向：dtype 一致性、跨设备、None workspace | 拒绝 | 对齐（None workspace 用显式消息替代 CUDA 的 sym_strides 崩溃，行为同拒） |
+| 反向 dtype 覆盖：fp32 / fp16 / bf16 | 支持，计算结果与 NPU 数值对拍一致（含 inf/nan/极大极小传播位型） | 对齐 |
+
+**有意差异（按裁定）**：
+
+- fp64：CUDA 反向支持计算，NPU 不支持（显式拒绝）——按范围决策不纳入。
+
 
 ## 调用示例
 
