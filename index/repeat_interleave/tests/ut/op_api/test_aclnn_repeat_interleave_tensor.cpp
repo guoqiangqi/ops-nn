@@ -106,3 +106,15 @@ TEST_F(l2_repeat_interleave_tensor_test, l2_repeat_interleave_tensor_test_05)
     // repeats empty
     test_run({0}, ACL_INT64, ACL_FORMAT_ND, {2, 2}, 0, {0}, ACL_INT64, ACL_FORMAT_ND);
 }
+
+TEST_F(l2_repeat_interleave_tensor_test, arch35_empty_tensor_validates_output)
+{
+    SocVersionManager soc(SocVersion::RESERVED_VERSION);
+    NpuArchManager platform(NpuArch::DAV_3510);
+
+    test_run({0}, ACL_INT64, ACL_FORMAT_ND, {0, 0}, 0, {0}, ACL_INT64, ACL_FORMAT_ND);
+    test_run_invalid({0}, ACL_INT64, ACL_FORMAT_ND, {0, 0}, 6, {6}, ACL_INT64, ACL_FORMAT_ND);
+    test_run_invalid({0}, ACL_INT64, ACL_FORMAT_ND, {0, 0}, 0, {6}, ACL_INT64, ACL_FORMAT_ND);
+    test_run_invalid({0}, ACL_INT64, ACL_FORMAT_ND, {0, 0}, 6, {0}, ACL_INT64, ACL_FORMAT_ND);
+    test_run_invalid({1}, ACL_INT64, ACL_FORMAT_ND, {1, 1}, 1, {0}, ACL_INT64, ACL_FORMAT_ND);
+}
