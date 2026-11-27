@@ -46,7 +46,6 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdint>
-#include <cstdlib>
 #include <memory>
 #include <string>
 #include <vector>
@@ -65,7 +64,7 @@
 #include "platform/platform_info.h"
 #include "platform/soc_spec.h"
 #include "version/ge-compiler_version.h"
-#include "acl/acl_platform.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "acl/acl_rt.h"
 
 // The preprocessor form of kTargetGeCompilerVersion (a #if guard cannot use a constexpr): the
@@ -497,9 +496,8 @@ bool CheckMatmulCommon(const GNode& matmulNode, bool isDav3510)
 // Prefer the runtime arch. Fall back to short_soc when the arch query is unavailable at compile time.
 bool IsA2A3DirectPlatform()
 {
-    char buf[64] = {0};
-    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf)) == ACL_SUCCESS &&
-        std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_2201)) {
+    int32_t npuArch = 0;
+    if (GetNpuArch(npuArch) && npuArch == static_cast<int32_t>(Ops::Base::DAV_2201)) {
         return true;
     }
     PlatformInfo platformInfo;
