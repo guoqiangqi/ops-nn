@@ -1729,16 +1729,10 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                 }
             }
             gradXQueue_.EnQue(gradXLocal);
-            CopyTileOut(gradXLocal, currentTileRows, globalRowOffset);
             if constexpr (HAS_Y_ORIGIN) {
-                SynchronizeVectorToMte3();
                 gradWeightQueue_.EnQue(gradWeightLocal);
-                LocalTensor<float> gradWeightOutLocal = gradWeightQueue_.DeQue<float>();
-                DataCopyExtParams gradWeightCopyParams = {1, static_cast<uint32_t>(currentTileRows * FP32_ELEMENT_BYTES),
-                                                          0, 0, 0};
-                DataCopyPad(gradWeightGlobal_[globalRowOffset], gradWeightOutLocal, gradWeightCopyParams);
-                gradWeightQueue_.FreeTensor(gradWeightOutLocal);
             }
+            CopyTileOut(gradXLocal, currentTileRows, globalRowOffset);
             gradYQueue_.FreeTensor(gradYLocal);
             inputQueue_.FreeTensor(inputLocal);
             if constexpr (HAS_WEIGHT && HAS_Y_ORIGIN) {
@@ -1788,7 +1782,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
             __ubuf__ float* gradYAddress = (__ubuf__ float*)gradYFloatLocal.GetPhyAddr();
             __ubuf__ float* inputAddress = (__ubuf__ float*)inputFloatLocal.GetPhyAddr();
             __ubuf__ DataType* gradXAddress = (__ubuf__ DataType*)gradXLocal.GetPhyAddr();
-            if constexpr (HAS_Y_ORIGIN && HAS_GROUP_INDEX) {
+            if constexpr (HAS_Y_ORIGIN) {
                 ProcessGradWeightFallback(gradYAddress, inputAddress, gradXAddress, weightAddress, yOriginAddress,
                                           gradWeightAddress, currentTileRows, globalRowOffset, validRowCount,
                                           hiddenSizeU32);
@@ -1806,16 +1800,10 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
                 }
             }
             gradXQueue_.EnQue(gradXLocal);
-            CopyTileOut(gradXLocal, currentTileRows, globalRowOffset);
             if constexpr (HAS_Y_ORIGIN) {
-                SynchronizeVectorToMte3();
                 gradWeightQueue_.EnQue(gradWeightLocal);
-                LocalTensor<float> gradWeightOutLocal = gradWeightQueue_.DeQue<float>();
-                DataCopyExtParams gradWeightCopyParams = {1, static_cast<uint32_t>(currentTileRows * FP32_ELEMENT_BYTES),
-                                                          0, 0, 0};
-                DataCopyPad(gradWeightGlobal_[globalRowOffset], gradWeightOutLocal, gradWeightCopyParams);
-                gradWeightQueue_.FreeTensor(gradWeightOutLocal);
             }
+            CopyTileOut(gradXLocal, currentTileRows, globalRowOffset);
         }
         if constexpr (HAS_WEIGHT) {
             weightQueue_.FreeTensor(weightLocal);
