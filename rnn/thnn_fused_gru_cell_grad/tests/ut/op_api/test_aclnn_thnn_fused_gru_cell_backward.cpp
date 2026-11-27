@@ -552,3 +552,129 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_int32_input_invalid)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// ── null 槽位看护补全（161001 全槽位）：CheckNotNull 对 gradHy/storage 与三路主输出
+//    各有独立 OP_CHECK_NULL（N1-N5），此前 UT 仅覆盖 hasBias=true 的两路 bias 槽，
+//    其余槽位任一被置空（如调用方漏传主输出）须同样拒绝，逐槽独立回归 ──
+
+// 防御性负向用例：gradHy 传 nullptr 应被 null 校验拦截（161001，N1）
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_nullptr_grad_hy_invalid)
+{
+    vector<int64_t> storage_shape = {4, 40};
+    vector<int64_t> gates_shape = {4, 24};
+    vector<int64_t> hx_shape = {4, 8};
+    vector<int64_t> bias_shape = {24};
+
+    auto storage = TensorDesc(storage_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(nullptr, storage, true),
+                        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional,
+                               gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 防御性负向用例：storage 传 nullptr 应被 null 校验拦截（161001，N2）
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_nullptr_storage_invalid)
+{
+    vector<int64_t> grad_hy_shape = {4, 8};
+    vector<int64_t> gates_shape = {4, 24};
+    vector<int64_t> hx_shape = {4, 8};
+    vector<int64_t> bias_shape = {24};
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(gradHy, nullptr, true),
+                        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional,
+                               gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 防御性负向用例：gradInputGatesOut 传 nullptr 应被 null 校验拦截（161001，N3）
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_nullptr_grad_input_gates_out_invalid)
+{
+    vector<int64_t> grad_hy_shape = {4, 8};
+    vector<int64_t> storage_shape = {4, 40};
+    vector<int64_t> gates_shape = {4, 24};
+    vector<int64_t> hx_shape = {4, 8};
+    vector<int64_t> bias_shape = {24};
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(storage_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+                        OUTPUT(nullptr, gradHiddenGatesOut, gradHxOut, gradInputBiasOutOptional,
+                               gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 防御性负向用例：gradHiddenGatesOut 传 nullptr 应被 null 校验拦截（161001，N4）
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_nullptr_grad_hidden_gates_out_invalid)
+{
+    vector<int64_t> grad_hy_shape = {4, 8};
+    vector<int64_t> storage_shape = {4, 40};
+    vector<int64_t> gates_shape = {4, 24};
+    vector<int64_t> hx_shape = {4, 8};
+    vector<int64_t> bias_shape = {24};
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(storage_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHxOut = TensorDesc(hx_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+                        OUTPUT(gradInputGatesOut, nullptr, gradHxOut, gradInputBiasOutOptional,
+                               gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 防御性负向用例：gradHxOut 传 nullptr 应被 null 校验拦截（161001，N5）
+TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_nullptr_grad_hx_out_invalid)
+{
+    vector<int64_t> grad_hy_shape = {4, 8};
+    vector<int64_t> storage_shape = {4, 40};
+    vector<int64_t> gates_shape = {4, 24};
+    vector<int64_t> bias_shape = {24};
+
+    auto gradHy = TensorDesc(grad_hy_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(storage_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenGatesOut = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradInputBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradHiddenBiasOutOptional = TensorDesc(bias_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedGruCellBackward, INPUT(gradHy, storage, true),
+                        OUTPUT(gradInputGatesOut, gradHiddenGatesOut, nullptr, gradInputBiasOutOptional,
+                               gradHiddenBiasOutOptional));
+
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
