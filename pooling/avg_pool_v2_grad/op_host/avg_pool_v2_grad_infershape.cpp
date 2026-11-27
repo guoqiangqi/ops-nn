@@ -75,9 +75,9 @@ static ge::graphStatus CheckNonSpatialDimIsOne(const gert::InferShapeContext* co
 }
 
 static ge::graphStatus CheckAttrDimsPositive(const gert::InferShapeContext* context, const int64_t* attrData,
-                                             const char* attrName)
+                                             const char* attrName, const size_t attrSize)
 {
-    for (size_t idx = 0; idx < ATTR_LIST_SHAPE_SIZE; ++idx) {
+    for (size_t idx = 0; idx < attrSize; ++idx) {
         if (attrData[idx] <= 0) {
             std::string attrDimName = std::string(attrName) + "[" + std::to_string(idx) + "]";
             OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), attrDimName.c_str(),
@@ -156,7 +156,7 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
-    ge::graphStatus ret = CheckAttrDimsPositive(context, ksize_data, "ksize");
+    ge::graphStatus ret = CheckAttrDimsPositive(context, ksize_data, "ksize", ksize->GetSize());
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
@@ -181,7 +181,7 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
-    ret = CheckAttrDimsPositive(context, strides_data, "strides");
+    ret = CheckAttrDimsPositive(context, strides_data, "strides", strides->GetSize());
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
