@@ -243,9 +243,26 @@ check_install_path() {
     if [ "$(id -u)" -eq 0 ]; then
       TARGET_INSTALL_PATH="/root$temp_path_value"
     else
-      local home_path=$(eval echo "${USER}")
-      home_path=$(echo "${home_path}%/")
-      TARGET_INSTALL_PATH="$home_path$temp_path_value"
+      if [ -z "${HOME}" ]; then
+        echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Cannot expand '~': HOME is not set."
+        exitlog
+        exit 1
+      fi
+      local home_path="${HOME}"
+      home_path="${home_path%/}"
+      TARGET_INSTALL_PATH="${home_path}${temp_path_value}"
+    fi
+    # 展开后要按与入参相同的规则再校验一次：HOME 可能为空或含空格，
+    # 若只校验原始的 "~/cann"，最终路径会带着空串/空格进入 mkdir、test -w 与 rm -rf。
+    if [ "x${TARGET_INSTALL_PATH}" = "x" ]; then
+      echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Cannot expand '~': HOME is not set."
+      exitlog
+      exit 1
+    fi
+    if echo "x${TARGET_INSTALL_PATH}" | grep -q " "; then
+      echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:The expanded install path contains space character: ${TARGET_INSTALL_PATH}"
+      exitlog
+      exit 1
     fi
   fi
 }
@@ -475,7 +492,7 @@ mkdir_install_path() {
   fi
 
   if [ -d "${TARGET_INSTALL_PATH}" ]; then
-    test -w ${TARGET_INSTALL_PATH} >>/dev/null 2>&1
+    test -w "${TARGET_INSTALL_PATH}" >>/dev/null 2>&1
     if [ "$?" -ne 0 ]; then
       #All paths exist with write permission
       logandprint "[ERROR]: ERR_NO:${PERM_DENIED};ERR_DES:${PERM_DENIED_DES}. The ${TARGET_USERNAME} do\
@@ -483,7 +500,7 @@ mkdir_install_path() {
       exit 1
     fi
   else
-    test -w ${base_dir} >>/dev/null 2>&1
+    test -w "${base_dir}" >>/dev/null 2>&1
     if [ "$?" -ne 0 ]; then
       #All paths exist with write permission
       logandprint "[ERROR]: ERR_NO:${PERM_DENIED};ERR_DES:${PERM_DENIED_DES}. The ${TARGET_USERNAME} do\
