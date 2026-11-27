@@ -220,6 +220,9 @@ aclnnStatus aclnnGeluV2(
 
 - Deterministic computation:
   - aclnnGeluV2 defaults to a deterministic implementation.
+- Empty tensors: When input x is empty, the API returns successfully with workspaceSize set to 0, and output y is not written.
+- Special values: According to the selected GELU formula, +Inf input produces +Inf, while -Inf or NaN input produces NaN.
+- Workspace: workspaceSize may be 0. Allocate workspace memory only when workspaceSize is greater than 0.
 
 ## Example
 
