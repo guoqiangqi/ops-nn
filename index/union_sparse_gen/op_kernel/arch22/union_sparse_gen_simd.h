@@ -129,9 +129,13 @@ private:
         if (by_ == Plan::kGatherBlockY) {
             pipe_.InitBuffer(broadcastBuf_, tile_ * Plan::kGatherBlockY * sizeof(uint32_t));
             broadcastOffsets_ = broadcastBuf_.Get<uint32_t>();
-            for (int32_t i = 0; i < tile_ * Plan::kGatherBlockY; ++i) {
-                broadcastOffsets_.SetValue(i, uint32_t(i / Plan::kGatherBlockY * Plan::kWordBytes));
-            }
+            const uint32_t count = uint32_t(tile_ * Plan::kGatherBlockY);
+            ArithProgression(broadcastOffsets_.ReinterpretCast<int32_t>(), 0, 1, count);
+            PipeBarrier<PIPE_V>();
+            ShiftRight(broadcastOffsets_, broadcastOffsets_, uint32_t(2), count);
+            PipeBarrier<PIPE_V>();
+            ShiftLeft(broadcastOffsets_, broadcastOffsets_, uint32_t(2), count);
+            PipeBarrier<PIPE_V>();
         }
     }
 
@@ -327,13 +331,16 @@ private:
         bool vectorDone = entries == 0;
 
         const bool residentVector = CanVectorResident();
-        if (vectorKeysValid && entries >= Plan::kMinBatchedEntries && countActive > 1) {
+        // Residency is a capacity constraint; the measured work model decides
+        // whether partially filled rows amortize vector setup. A count of 510
+        // must not bypass the model merely because storage holds 512 entries.
+        if (vectorKeysValid && entries > 0 && countActive > 1) {
             for (int32_t r = 0; r < Width(); ++r) {
                 inputRuns += (int64_t(limit_[r]) + kVectorLanes - 1) / kVectorLanes;
                 packedProposals += (int64_t(limit_[r]) + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords;
             }
         }
-        if (vectorKeysValid && entries >= Plan::kMinBatchedEntries && countActive > 1 &&
+        if (vectorKeysValid && entries > 0 && countActive > 1 &&
             (residentVector ? PreferVectorWork(entries, countActive, inputRuns, packedProposals, false) :
                               PreferStreamingVectorWork(entries, countActive, inputRuns, packedProposals))) {
             if (residentVector) {

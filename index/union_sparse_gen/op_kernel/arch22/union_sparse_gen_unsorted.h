@@ -37,18 +37,24 @@ __aicore__ inline void InitMembershipOffsets(LocalTensor<uint32_t> scratch, int3
     InitVectorOffsets(scratch, int64_t(allocated) * Plan::kResidentRecordWords);
     if (initialize) {
         auto shifts = scratch[kPackingVector * kVectorStride + Plan::kPairWords * kVectorLanes];
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
         for (int32_t stage = kBasePrefixStages; stage < kExtendedPrefixStages; ++stage) {
-            for (int32_t i = 0; i < kVectorLanes; ++i) {
-                shifts.SetValue((stage + kExtendedShiftBias) * kVectorLanes + i,
-                                uint32_t((i >= (1 << stage) ? i - (1 << stage) : kVectorLanes) * Plan::kWordBytes));
-            }
+            const int32_t distance = 1 << stage;
+            auto table = shifts[(stage + kExtendedShiftBias) * kVectorLanes];
+            ArithProgression(table.ReinterpretCast<int32_t>(), -distance * Plan::kWordBytes, Plan::kWordBytes,
+                             kVectorLanes);
+            PipeBarrier<PIPE_V>();
+            Duplicate(table, uint32_t(kVectorLanes * Plan::kWordBytes),
+                      uint32_t(distance < kVectorLanes ? distance : kVectorLanes));
         }
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
     }
 }
 
-__aicore__ inline void PackMembershipRows(LocalTensor<uint32_t> words, LocalTensor<uint32_t> temporary,
-                                          LocalTensor<uint32_t> scratch, int32_t stride, int32_t allocated,
-                                          bool resident)
+__aicore__ inline void PackMembershipRows(LocalTensor<uint32_t> words, LocalTensor<uint32_t> scratch,
+                                          const int32_t* starts, int32_t allocated, bool resident)
 {
     for (int32_t row = 0; row < rows_; ++row) {
         const int64_t visible = nonCausal_ ? kvLen_ : kvLen_ - qLen_ + q0_ + row + 1;
@@ -60,23 +66,27 @@ __aicore__ inline void PackMembershipRows(LocalTensor<uint32_t> words, LocalTens
             for (int32_t at = 0; at < limit; at += kVectorLanes) {
                 const int32_t n = limit - at < kVectorLanes ? limit - at : kVectorLanes;
                 const int32_t capacity = (n + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords;
-                PackVectorWindow<true>(temporary, scratch, (head_ * totalQ_ + qStart_ + row) * topK_ + at, n, capacity,
-                                       1U << uint32_t(row), previous, -1, upper,
-                                       resident ? int32_t(row * topK_ + at) : -1);
+                // Sort32 consumes separate key/member planes. Compact directly
+                // into those planes instead of interleaving each input window
+                // and immediately extracting the two planes again.
+                auto ids = LoadVectorWindow((head_ * totalQ_ + qStart_ + row) * topK_ + at, n, -1,
+                                            resident ? int32_t(row * topK_ + at) : -1);
+                auto selected = scratch[kPackingVector * kVectorStride + Plan::kPairWords * kVectorLanes +
+                                        kExtendedShiftTables * kVectorLanes]
+                                    .ReinterpretCast<uint8_t>();
+                FilterVectorWindow<true>(scratch, ids, n, previous, upper);
                 uint64_t extracted = 0;
-                GatherMask(words[row * stride + at], temporary, uint8_t(Plan::kGatherKeyPattern), true,
-                           uint32_t(capacity * Plan::kPairWords),
+                GatherMask(words[starts[row] + at], scratch[kEncodedVector * kVectorStride],
+                           selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
                            GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, extracted);
-                GatherMask(words[allocated + row * stride + at], temporary, uint8_t(Plan::kGatherMemberPattern), true,
-                           uint32_t(capacity * Plan::kPairWords),
-                           GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, extracted);
+                Duplicate(words[allocated + starts[row] + at], 1U << uint32_t(row), uint32_t(capacity));
                 SetFlag<HardEvent::V_S>(EVENT_ID0);
                 WaitFlag<HardEvent::V_S>(EVENT_ID0);
             }
         }
         if (residual_ && visible > 0 && visible % by_ != 0) {
-            words.SetValue(row * stride + int32_t(topK_), kVectorKey - uint32_t(visible / by_));
-            words.SetValue(allocated + row * stride + int32_t(topK_), 1U << uint32_t(row));
+            words.SetValue(starts[row] + limit, kVectorKey - uint32_t(visible / by_));
+            words.SetValue(allocated + starts[row] + limit, 1U << uint32_t(row));
         }
     }
 }
@@ -155,12 +165,31 @@ __aicore__ inline void EmitMembershipRuns(LocalTensor<uint32_t> sorted, LocalTen
 __aicore__ inline void MergeUnsortedBatch(int32_t stride)
 {
     BeginGroupMerge();
-    const int32_t allocated = int32_t(Width()) * stride;
+    // Keep row destinations DMA aligned, but only align the complete group
+    // to Sort32. A possible tail must not reserve 32 slots for every row.
+    int32_t starts[Plan::kMaxGroupWidth];
+    int32_t allocated = 0;
+    for (int32_t row = 0; row < rows_; ++row) {
+        starts[row] = allocated;
+        const int64_t count = cnt_.GetValue(row);
+        const int32_t limit = int32_t(count < 0 ? 0 : (count > topK_ ? topK_ : count));
+        const int64_t visible = nonCausal_ ? kvLen_ : kvLen_ - qLen_ + q0_ + row + 1;
+        const int32_t tail = residual_ && visible > 0 && visible % by_ != 0 ? 1 : 0;
+        allocated += (limit + tail + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords;
+    }
+    allocated = (allocated + Plan::kSort32Elements - 1) / Plan::kSort32Elements * Plan::kSort32Elements;
+    if (allocated == 0) {
+        FinishGroupCount();
+        return;
+    }
     const bool resident = LoadMembershipInput();
     auto words = algorithmBuf_.Get<uint32_t>();
     auto temporary = words[allocated * Plan::kPairWords];
-    auto scratch = words[allocated * Plan::kResidentRecordWords];
-    InitMembershipOffsets(scratch, allocated);
+    // Keep lookup tables at their reserved address as group counts change.
+    // Only the sort planes use the tighter active record count.
+    const int32_t reserved = int32_t(Width()) * stride;
+    auto scratch = words[reserved * Plan::kResidentRecordWords];
+    InitMembershipOffsets(scratch, reserved);
     SetFlag<HardEvent::S_V>(EVENT_ID0);
     WaitFlag<HardEvent::S_V>(EVENT_ID0);
     Duplicate(words, uint32_t(0), uint32_t(allocated * Plan::kPairWords));
@@ -168,7 +197,7 @@ __aicore__ inline void MergeUnsortedBatch(int32_t stride)
     if (resident) {
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID5);
     }
-    PackMembershipRows(words, temporary, scratch, stride, allocated, resident);
+    PackMembershipRows(words, scratch, starts, allocated, resident);
     SetFlag<HardEvent::S_V>(EVENT_ID0);
     WaitFlag<HardEvent::S_V>(EVENT_ID0);
     Sort32(temporary.ReinterpretCast<float>(), words.ReinterpretCast<float>(), words[allocated],
