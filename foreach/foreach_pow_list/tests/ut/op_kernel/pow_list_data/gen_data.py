@@ -15,6 +15,19 @@ import numpy as np
 import re
 import tensorflow as tf
 
+
+GENERATED_BIN_PATTERN = re.compile(
+    r"(?:float32|float16|int32|bfloat16_t)_"
+    r"(?:input_t_foreach_pow[0-9]+_[12]|golden_t_foreach_pow[0-9]+)\.bin"
+)
+
+
+def cleanup_generated_bin_files():
+    for file_name in os.listdir("."):
+        if GENERATED_BIN_PATTERN.fullmatch(file_name):
+            os.remove(file_name)
+
+
 def parse_str_to_shape_list(shape_str):
     shape_list = []
     shape_str_arr = re.findall(r"\{([0-9 ,]+)\}", shape_str)
@@ -33,6 +46,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
+    if not shape_list:
+        raise ValueError("No valid shapes found in shape string")
+    cleanup_generated_bin_files()
     for index, shape in enumerate(shape_list):
         tmp_input_1 = np.ones(shape) * 4 + 1
         tmp_input_2 = np.ones(shape) * 4 + 1
@@ -47,6 +63,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])
