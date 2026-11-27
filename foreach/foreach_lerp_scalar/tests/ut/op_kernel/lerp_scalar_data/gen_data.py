@@ -12,9 +12,12 @@
 
 import sys
 import os
+import glob
 import numpy as np
 import re
 import tensorflow as tf
+
+SUPPORTED_DTYPES = ("float32", "float16", "int32", "bfloat16_t")
 
 
 def parse_str_to_shape_list(shape_str):
@@ -24,6 +27,33 @@ def parse_str_to_shape_list(shape_str):
         single_shape = [int(x) for x in shape_str.split(",")]
         shape_list.append(single_shape)
     return shape_list
+
+
+def validate_inputs(shape_str, scale_value, d_type):
+    if d_type not in SUPPORTED_DTYPES:
+        raise ValueError(f"Unsupported dtype: {d_type}")
+    try:
+        scale_value = float(scale_value)
+    except ValueError as error:
+        raise ValueError(f"Invalid scale value: {scale_value}") from error
+    if not parse_str_to_shape_list(shape_str):
+        raise ValueError(f"Invalid shape string: {shape_str}")
+    return scale_value
+
+
+def clear_generated_files():
+    patterns = []
+    for d_type in SUPPORTED_DTYPES:
+        patterns.extend(
+            [
+                f"{d_type}_input_t_foreach_lerp_scalar*_1.bin",
+                f"{d_type}_input_t_foreach_lerp_scalar*_2.bin",
+                f"{d_type}_golden_t_foreach_lerp_scalar*.bin",
+            ]
+        )
+    for pattern in patterns:
+        for file_path in glob.glob(pattern):
+            os.remove(file_path)
 
 
 def gen_data_and_golden(shape_str, scale_value=2.0, d_type="float32"):
@@ -65,7 +95,8 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
+    shape_str, scale_value, d_type = sys.argv[1:]
+    scale_value = validate_inputs(shape_str, scale_value, d_type)
+    clear_generated_files()
+    gen_data_and_golden(shape_str, scale_value, d_type)
 
