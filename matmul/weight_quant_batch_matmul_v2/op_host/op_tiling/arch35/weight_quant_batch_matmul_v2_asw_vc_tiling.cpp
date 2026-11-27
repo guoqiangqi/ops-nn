@@ -461,8 +461,7 @@ void WeightQuantBatchMatmulV2TilingASWVC::CalL1Tiling()
         }
         const bool condNoRes = resKL1 == 0;
         const bool condKAlign256B = curKL1 % GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->aDtype) == 0;
-        const bool condKAlign = resKL1 % kAlignUnit != 0 &&
-                                (condKAlign256B || (!condKAlign256B && singleMteSize < L1_SINGLE_SIZE_LIMIT));
+        const bool condKAlign = resKL1 % kAlignUnit != 0 && (condKAlign256B || singleMteSize < L1_SINGLE_SIZE_LIMIT);
         const bool condMteSize = resKL1 % kAlignUnit == 0 && curKL1 % kAlignUnit == 0 &&
                                  singleMteSize < L1_SINGLE_SIZE_LIMIT;
         if (condNoRes || condKAlign || condMteSize) {
