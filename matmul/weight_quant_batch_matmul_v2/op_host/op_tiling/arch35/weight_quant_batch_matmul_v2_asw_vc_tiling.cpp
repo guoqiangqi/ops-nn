@@ -10,14 +10,7 @@
 
 /*!
  * \file weight_quant_batch_matmul_v2_asw_vc_tiling.cpp
- * \brief ASW-VC 模板 tiling：独立实现 baseM/baseN/baseK 搜索、L1/L0 预算、
- *        尾块与 batch 参数计算，差异点：
- *        1. B 侧反量化后为 fp16，L1/L0 估算口径与 ASW 的 aDtype 口径一致，无需修改；
- *        2. L1 预算不再为反量化 scale 预留（scale 由 AIV 在 UB 消费）；INT8 per-channel 输出量化
- *           另为 quantScale 预留单 buffer；
- *        3. groupSize 写入 tiling data，供 AIV 按 group 定位 scale；
- *        4. NZ 场景尾块重切分（mTailCnt/nTailCnt）无法保证 n 方向 16 对齐（NZ n1 块边界），
- *           v1 固定 1x1 不重切，避免 NZ 偏移越界（性能优化项，见设计文档 5.2/第 6 节）。
+ * \brief ASW-VC 模板 tiling：独立实现 baseM/baseN/baseK 搜索、L1/L0 预算、尾块与 batch 参数计算。
  */
 
 #include "weight_quant_batch_matmul_v2_asw_vc_tiling.h"
