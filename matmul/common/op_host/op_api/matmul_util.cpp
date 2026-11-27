@@ -367,9 +367,10 @@ static MmOpInfo GetMatmulOpInfoWithTrans(const aclTensor* self, const aclTensor*
     mmOpInfo.enableHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     mmOpInfo.enableForceGrpAccForFp32 = cubeMathType == USE_FP32_ADD &&
-                                        (npuArch == NpuArch::DAV_2201 || IsNpuArch3510Series());
-    // A5（3510系列）：0x20 为 fp32 vector 高精度模式，0x2 为 fp32 cube 高性能模式；其他平台沿用原有取值
-    mmOpInfo.opImplModeEnum = IsNpuArch3510Series() ?
+                                        (npuArch == NpuArch::DAV_2201 || IsNpuArch3510OrLater());
+    // A5（3510系列）及其之后的芯片版本：0x20 为 fp32 vector 高精度模式，0x2 为 fp32 cube 高性能模式；
+    // 其他平台沿用原有取值
+    mmOpInfo.opImplModeEnum = IsNpuArch3510OrLater() ?
                                   (mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x20 : 0x2)) :
                                   (mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1));
     OP_LOGD("opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d", mmOpInfo.opImplModeEnum,
@@ -491,7 +492,9 @@ static const aclTensor* GetGemmV3Op(const aclTensor* x1, const aclTensor* x2, co
 static bool CheckMatmulV3Support(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo,
                                  const bool transposeX1, const bool transposeX2, const int64_t opImplModeEnum)
 {
-    bool enableForceGrpAccForFp32 = opImplModeEnum == 0x4 && mmOpInfo.shapeInfo.kDim >= 2048 &&
+    // 0x4为低于A5芯片版本下发的 fp32 vector 高精度模式取值，A5及之后的芯片版本下发 0x20
+    bool enableForceGrpAccForFp32 = (opImplModeEnum == 0x4 || opImplModeEnum == 0x20) &&
+                                    mmOpInfo.shapeInfo.kDim >= 2048 &&
                                     mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT;
     bool isFP32Wnz = mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
                      mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
@@ -1151,9 +1154,10 @@ MmOpInfo GetMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, const acl
     mmOpInfo.enableHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     mmOpInfo.enableForceGrpAccForFp32 = cubeMathType == USE_FP32_ADD &&
-                                        (npuArch == NpuArch::DAV_2201 || IsNpuArch3510Series());
-    // A5（3510系列）：0x20 为 fp32 vector 高精度模式，0x2 为 fp32 cube 高性能模式；其他平台沿用原有取值
-    mmOpInfo.opImplModeEnum = IsNpuArch3510Series() ?
+                                        (npuArch == NpuArch::DAV_2201 || IsNpuArch3510OrLater());
+    // A5（3510系列）及其之后的芯片版本：0x20 为 fp32 vector 高精度模式，0x2 为 fp32 cube 高性能模式；
+    // 其他平台沿用原有取值
+    mmOpInfo.opImplModeEnum = IsNpuArch3510OrLater() ?
                                   (mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x20 : 0x2)) :
                                   (mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1));
     OP_LOGD("opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d",
@@ -1224,9 +1228,10 @@ aclnnStatus CreateMatmulOpInfo(const aclTensor* self, const aclTensor* mat2, con
     mmOpInfo.enableHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     mmOpInfo.enableForceGrpAccForFp32 = cubeMathType == USE_FP32_ADD &&
-                                        (npuArch == NpuArch::DAV_2201 || IsNpuArch3510Series());
-    // A5（3510系列）：0x20 为 fp32 vector 高精度模式，0x2 为 fp32 cube 高性能模式；其他平台沿用原有取值
-    mmOpInfo.opImplModeEnum = IsNpuArch3510Series() ?
+                                        (npuArch == NpuArch::DAV_2201 || IsNpuArch3510OrLater());
+    // A5（3510系列）及其之后的芯片版本：0x20 为 fp32 vector 高精度模式，0x2 为 fp32 cube 高性能模式；
+    // 其他平台沿用原有取值
+    mmOpInfo.opImplModeEnum = IsNpuArch3510OrLater() ?
                                   (mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x20 : 0x2)) :
                                   (mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1));
     OP_LOGD("opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d",

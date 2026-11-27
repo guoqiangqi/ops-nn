@@ -37,8 +37,8 @@ constexpr int32_t kBatchMatMulIrInputNum = 2;
 constexpr uint64_t kHf32EnableBit = 0x40UL;
 // torchair hidden attr marking that the matmul node requires the fp32 vector high precision mode.
 constexpr char kAttrFp32HighPrecision[] = "_op_fp32_high_precision";
-// op_impl_mode_enum values on A5 (3510 series): 0x20 selects the fp32 vector high precision
-// mode (enable_float_32_execution), 0x2 selects the fp32 cube high performance mode.
+// op_impl_mode_enum values on A5 (3510 series) and later SoCs: 0x20 selects the fp32 vector
+// high precision mode (enable_float_32_execution), 0x2 selects the fp32 cube high performance mode.
 constexpr int64_t kFp32VectorHighPrecisionMode = 0x20;
 constexpr int64_t kFp32CubeHighPerformanceMode = 0x2;
 
@@ -263,11 +263,11 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     FUSION_PASS_CHECK(!GetMatchedNodeAttrs(matchedNode, isBatch, transX1, transX2, opImplModeEnum, enableHf32),
                       OPS_LOG_E(kPassName, "Get matched node attrs failed."), return nullptr);
 
-    // On A5 (3510 series), the fp32 matmul execution mode is decided by the torchair hidden
-    // attr "_op_fp32_high_precision": when it exists and is true, the fused MatMulV3 uses the
-    // fp32 vector high precision mode (0x20); otherwise the fp32 cube high performance mode
+    // On A5 (3510 series) and later SoCs, the fp32 matmul execution mode is decided by the torchair
+    // hidden attr "_op_fp32_high_precision": when it exists and is true, the fused MatMulV3 uses
+    // the fp32 vector high precision mode (0x20); otherwise the fp32 cube high performance mode
     // (0x2). The hf32 bit (0x40) derived from the global allow_hf32 config is kept.
-    if (IsNpuArch3510Series()) {
+    if (IsNpuArch3510OrLater()) {
         bool fp32HighPrecision = false;
         if (matchedNode.GetAttr(kAttrFp32HighPrecision, fp32HighPrecision) != GRAPH_SUCCESS) {
             fp32HighPrecision = false;
