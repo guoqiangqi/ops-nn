@@ -26,6 +26,8 @@
 #include "register/op_impl_registry.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "test_cube_util.h"
+#include "../../../../op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
+#include "../../../../op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_key.h"
 
 using namespace std;
 using namespace ge;
@@ -55,6 +57,9 @@ struct Conv3DBpFilterV2CovParam {
     bool enable_hf32;
     bool tiling_result;
     std::vector<int64_t> output_padding{0, 0, 0, 0, 0};
+    string soc_version = "3510"; // "3510": DLoad baseM=128; "9201"/"9202": DLoad baseM=96
+    // When != 0, the case is expected to hit DLoad: verify tilingKey == TPL_DLOAD and baseM/singleCoreM
+    uint32_t expect_base_m = 0;
 };
 
 const string DW_COV_CI_950 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
@@ -67,7 +72,20 @@ const string DW_COV_CI_950 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tilin
                           "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32,
                           "cube_core_cnt": 32, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"}
-                          })";
+                          }})";
+
+// 960 (DAV_9201/9202): 64 cube cores, C:V = 1:1
+const string DW_COV_CI_960 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
+                          "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
+                          "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
+                          "intrinsic_fix_pipe_l0c2out_f322bf16": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
+                          "Intrinsic_fix_pipe_pre_conv_cast": true,
+                          "Intrinsic_data_move_l12bt": true,
+                          "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64,
+                          "cube_core_cnt": 64, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"}
+                          }})";
 
 static ge::DataType DwCovDtype(const string& dtype)
 {
@@ -81,6 +99,27 @@ static ge::DataType DwCovDtype(const string& dtype)
         return ge::DT_HIFLOAT8;
     }
     return ge::DT_FLOAT16;
+}
+
+// Verify the tiling result of a case expected to hit the DLoad template:
+// tilingKey must be TPL_DLOAD and the fixed block schedule must match the SoC.
+static void VerifyDLoadTiling(const Conv3DBpFilterV2CovParam& param, gert::TilingContext* tiling_context,
+                              gert::TilingData* tiling_data)
+{
+    const uint64_t* tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
+    const uint64_t expect_key = GET_TPL_TILING_KEY(TPL_DLOAD, 0, 0, TPL_WINOGRAD_DISABLE, 0);
+    ASSERT_EQ(*tiling_key, expect_key);
+    ASSERT_GE(tiling_data->GetDataSize(), sizeof(AscendC::conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData));
+    const auto* dload_data = reinterpret_cast<const AscendC::conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData*>(
+        tiling_data->GetData());
+    const auto& dwt = dload_data->dwTiling;
+    EXPECT_EQ(dwt.baseM, param.expect_base_m);
+    EXPECT_EQ(dwt.singleCoreM, param.expect_base_m);
+    EXPECT_EQ(dwt.baseN, 144U); // 16 cin x hkwk(3x3)
+    EXPECT_EQ(dwt.baseK, 16U);
+    EXPECT_EQ(dwt.hf32Flag, 1U);
+    EXPECT_EQ(dwt.streamkType, 0U);
+    EXPECT_EQ(dwt.coreNum, param.soc_version == "3510" ? 32U : 64U);
 }
 
 static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
@@ -99,19 +138,23 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
+    const string& compile_info_str = param.soc_version == "9201" || param.soc_version == "9202" ? DW_COV_CI_960 :
+                                                                                                  DW_COV_CI_950;
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs(
-                                 {const_cast<char*>(DW_COV_CI_950.c_str()), reinterpret_cast<void*>(&platform_info)})
+                                 {const_cast<char*>(compile_info_str.c_str()), reinterpret_cast<void*>(&platform_info)})
                              .Outputs({&compile_info})
                              .Build();
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> soc_version;
-    GetPlatFormInfos(DW_COV_CI_950.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
-    map<string, string> soc_version_infos = {{"SoC_version", "3510"}, {"Short_SoC_version", "3510"}};
-    map<string, string> npuarchs = {{"SoC_version", "3510"}, {"Short_SoC_version", "3510"}, {"NpuArch", "3510"}};
+    GetPlatFormInfos(compile_info_str.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    map<string, string> soc_version_infos = {{"SoC_version", param.soc_version},
+                                             {"Short_SoC_version", param.soc_version}};
+    map<string, string> npuarchs = {
+        {"SoC_version", param.soc_version}, {"Short_SoC_version", param.soc_version}, {"NpuArch", param.soc_version}};
 
     std::string op_type("Conv3DBackpropFilterV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -169,6 +212,9 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
     auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     std::cout << ">>>>>tilingKey=" << *tiling_key << " blockDim=" << *block_dim << std::endl;
+    if (param.expect_base_m != 0) {
+        VerifyDLoadTiling(param, tiling_context, tiling_data.get());
+    }
 }
 
 class Conv3DBpFilterV2CovSuite : public testing::TestWithParam<Conv3DBpFilterV2CovParam> {};
@@ -685,6 +731,112 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              false,
                              false,
                              {0, 0, 1, 0, 0}},
+
+    // ===== DLoad whitelist cases (float/hf32, kernel 3x3x3, stride/dilation 1, six pad values 1, groups 1) =====
+    // 960 (9201, coreNum=64): cout/cin=384/384, dhw=6^3, baseM=96 new branch
+    Conv3DBpFilterV2CovParam{"cov_dload_960_384_384_d6_b8",
+                             "float32",
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             {384, 384, 3, 3, 3},
+                             {384, 384, 3, 3, 3},
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             {1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1},
+                             1,
+                             "NCDHW",
+                             "",
+                             true,
+                             true,
+                             {0, 0, 0, 0, 0},
+                             "9201",
+                             96},
+    // 960 (9201, coreNum=64): cout/cin=384/768, dhw=6^3, baseM=96 new branch (192 blocks, 3 full rounds)
+    Conv3DBpFilterV2CovParam{"cov_dload_960_384_768_d6_b8",
+                             "float32",
+                             {8, 768, 6, 6, 6},
+                             {8, 768, 6, 6, 6},
+                             {384, 768, 3, 3, 3},
+                             {384, 768, 3, 3, 3},
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             {1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1},
+                             1,
+                             "NCDHW",
+                             "",
+                             true,
+                             true,
+                             {0, 0, 0, 0, 0},
+                             "9201",
+                             96},
+    // 960 (9201, coreNum=64): cout/cin=768/768, dhw=3^3, baseM=96 new branch
+    Conv3DBpFilterV2CovParam{"cov_dload_960_768_768_d3_b8",
+                             "float32",
+                             {8, 768, 3, 3, 3},
+                             {8, 768, 3, 3, 3},
+                             {768, 768, 3, 3, 3},
+                             {768, 768, 3, 3, 3},
+                             {8, 768, 3, 3, 3},
+                             {8, 768, 3, 3, 3},
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             {1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1},
+                             1,
+                             "NCDHW",
+                             "",
+                             true,
+                             true,
+                             {0, 0, 0, 0, 0},
+                             "9201",
+                             96},
+    // 950 (3510, coreNum=32): whitelist shape still uses baseM=128, covers the 950 operand of the ternary
+    Conv3DBpFilterV2CovParam{"cov_dload_950_384_384_d6_b8",
+                             "float32",
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             {384, 384, 3, 3, 3},
+                             {384, 384, 3, 3, 3},
+                             {8, 384, 6, 6, 6},
+                             {8, 384, 6, 6, 6},
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             ge::FORMAT_NCDHW,
+                             {1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1, 1},
+                             {1, 1, 1, 1, 1},
+                             1,
+                             "NCDHW",
+                             "",
+                             true,
+                             true,
+                             {0, 0, 0, 0, 0},
+                             "3510",
+                             128},
 };
 
 INSTANTIATE_TEST_SUITE_P(Conv3DBpFilterV2Cov, Conv3DBpFilterV2CovSuite, testing::ValuesIn(dw_cov_cases));
