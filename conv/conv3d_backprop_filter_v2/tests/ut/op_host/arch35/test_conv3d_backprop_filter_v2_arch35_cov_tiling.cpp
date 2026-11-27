@@ -68,7 +68,7 @@ const string DW_COV_CI_950 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tilin
                           "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32,
                           "cube_core_cnt": 32, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"}
-                          }})";
+                          })";
 
 // 960 (DAV_9201/9202): 64 cube cores, C:V = 1:1
 const string DW_COV_CI_960 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
@@ -81,7 +81,7 @@ const string DW_COV_CI_960 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tilin
                           "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64,
                           "cube_core_cnt": 64, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"}
-                          }})";
+                          })";
 
 static ge::DataType DwCovDtype(const string& dtype)
 {
