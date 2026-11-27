@@ -109,10 +109,9 @@ static void VerifyDLoadTiling(const Conv3DBpFilterV2CovParam& param, gert::Tilin
     const uint64_t* tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
     const uint64_t expect_key = GET_TPL_TILING_KEY(TPL_DLOAD, 0, 0, TPL_WINOGRAD_DISABLE, 0);
     ASSERT_EQ(*tiling_key, expect_key);
-    ASSERT_GE(tiling_data->GetDataSize(),
-              sizeof(AscendC::conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData));
-    const auto* dload_data = reinterpret_cast<
-        const AscendC::conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData*>(tiling_data->GetData());
+    ASSERT_GE(tiling_data->GetDataSize(), sizeof(AscendC::conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData));
+    const auto* dload_data = reinterpret_cast<const AscendC::conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData*>(
+        tiling_data->GetData());
     const auto& dwt = dload_data->dwTiling;
     EXPECT_EQ(dwt.baseM, param.expect_base_m);
     EXPECT_EQ(dwt.singleCoreM, param.expect_base_m);
@@ -139,9 +138,8 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
-    const string& compile_info_str = param.soc_version == "9201" || param.soc_version == "9202" ?
-                                         DW_COV_CI_960 :
-                                         DW_COV_CI_950;
+    const string& compile_info_str = param.soc_version == "9201" || param.soc_version == "9202" ? DW_COV_CI_960 :
+                                                                                                  DW_COV_CI_950;
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs(
@@ -155,9 +153,8 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
     GetPlatFormInfos(compile_info_str.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
     map<string, string> soc_version_infos = {{"SoC_version", param.soc_version},
                                              {"Short_SoC_version", param.soc_version}};
-    map<string, string> npuarchs = {{"SoC_version", param.soc_version},
-                                    {"Short_SoC_version", param.soc_version},
-                                    {"NpuArch", param.soc_version}};
+    map<string, string> npuarchs = {
+        {"SoC_version", param.soc_version}, {"Short_SoC_version", param.soc_version}, {"NpuArch", param.soc_version}};
 
     std::string op_type("Conv3DBackpropFilterV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
