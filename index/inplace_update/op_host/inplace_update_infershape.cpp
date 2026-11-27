@@ -38,7 +38,15 @@ static ge::graphStatus InferShapeInplaceUpdate(gert::InferShapeContext* context)
     gert::Shape* yShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    // Unknown rank (-2) 场景：任一输入 rank 未知时跳过维度校验，输出透传 x shape（x 为 {-2} 时输出亦为 {-2}）
+    // 校验0: x 必须至少 1 维（公开契约 rank>=1，rank=0 时读取第 0 维属越界访问）
+    // 该校验仅依赖 x 自身的已知 rank，先于 unknown rank 提前返回执行
+    if (!Ops::Base::IsUnknownRank(*xShape)) {
+        OP_CHECK_IF(xShape->GetDimNum() == 0,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", "0D", "greater than 0D"),
+                    return GRAPH_FAILED);
+    }
+
+    // Unknown rank (-2) 场景：任一输入 rank 未知时无法做跨输入的维度校验，输出直接继承 x shape
     if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*indicesShape) ||
         Ops::Base::IsUnknownRank(*vShape)) {
         OP_LOGD(context->GetNodeName(), "Input has unknown rank (-2), pass through x shape");
