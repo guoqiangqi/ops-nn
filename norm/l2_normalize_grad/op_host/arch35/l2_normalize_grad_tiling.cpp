@@ -325,7 +325,8 @@ static int64_t DeriveFullLoadUbFactor(uint64_t ubSize, int64_t dimLen, int64_t v
         const int64_t rows = factor / colsAlignVL;
         const int64_t reduceBytes = rows * colsAlignVL * FLOAT_BYTE;
         const int64_t tmpBytes = CeilDiv(rows, vlElems) * vlElems * FLOAT_BYTE;
-        const int64_t totalBytes = STRIDED_BUF_NUM * BUFFER_NUM * factor * FLOAT_BYTE + 2 * reduceBytes + 2 * tmpBytes;
+        const int64_t totalBytes = STRIDED_BUF_NUM * BUFFER_NUM * factor * FLOAT_BYTE +
+                                   2 * reduceBytes + 2 * tmpBytes;
         if (totalBytes <= ubAvail) {
             return factor;
         }
