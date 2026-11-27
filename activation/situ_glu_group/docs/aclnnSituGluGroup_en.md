@@ -99,8 +99,8 @@ aclnnStatus aclnnSituGluGroupGetWorkspaceSize(
     const aclTensor *weightOptional,
     const aclTensor *groupIndexOptional,
     int64_t          dim,
-    double           beta,
-    double           linearBeta,
+    float            beta,
+    float            linearBeta,
     bool             activateLeft,
     int64_t          groupListType,
     const aclTensor *out,
@@ -183,7 +183,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>-</td>
     </tr>
     <tr>
-      <td>beta (double)</td>
+      <td>beta (float)</td>
       <td>Input</td>
       <td>The beta input in the formula, the scaling factor of the SiTU gated part.</td>
       <td>It must be a non-zero value; passing 0 returns a parameter validation failure.</td>
@@ -193,7 +193,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>-</td>
     </tr>
     <tr>
-      <td>linearBeta (double)</td>
+      <td>linearBeta (float)</td>
       <td>Input</td>
       <td>linearBeta in the formula, the scaling coefficient of linear tanh in the up path. If the value is less than or equal to 0, no transformation is performed on the up path.</td>
       <td>-</td>
@@ -451,8 +451,8 @@ int main()
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
     int64_t dim = -1;
-    double beta = 1.0;
-    double linear_beta = 0.0;
+    float beta = 1.0f;
+    float linear_beta = 0.0f;
     bool activate_left = true;
     // group_list_type: 0 is cumsum mode; 1 is count mode.
     int64_t group_list_type = 1;

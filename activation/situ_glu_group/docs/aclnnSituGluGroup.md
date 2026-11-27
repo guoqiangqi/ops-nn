@@ -99,8 +99,8 @@ aclnnStatus aclnnSituGluGroupGetWorkspaceSize(
     const aclTensor *weightOptional,
     const aclTensor *groupIndexOptional,
     int64_t          dim,
-    double           beta,
-    double           linearBeta,
+    float            beta,
+    float            linearBeta,
     bool             activateLeft,
     int64_t          groupListType,
     const aclTensor *out,
@@ -183,7 +183,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>-</td>
     </tr>
     <tr>
-      <td>beta（double）</td>
+      <td>beta（float）</td>
       <td>输入</td>
       <td>公式中的输入beta，SiTU门控部分的缩放系数。</td>
       <td>必须为非零值，传入0会返回参数校验失败。</td>
@@ -193,7 +193,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>-</td>
     </tr>
     <tr>
-      <td>linearBeta（double）</td>
+      <td>linearBeta（float）</td>
       <td>输入</td>
       <td>公式中的输入linearBeta，up路径线性tanh的缩放系数。小于等于0时up路径不进行变换。</td>
       <td>-</td>
@@ -451,8 +451,8 @@ int main()
                                       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
     int64_t dim = -1;
-    double beta = 1.0;
-    double linear_beta = 0.0;
+    float beta = 1.0f;
+    float linear_beta = 0.0f;
     bool activate_left = true;
     // group_list_type: 0为cumsum模式，1为count模式。
     int64_t group_list_type = 1;
