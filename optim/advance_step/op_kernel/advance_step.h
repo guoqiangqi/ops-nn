@@ -22,6 +22,7 @@
 
 namespace AdvanceStepNs {
 using namespace AscendC;
+constexpr int64_t CACHE_LINE_ELEMENTS = 64 / sizeof(int64_t);
 
 template <typename T>
 class KernelAdvanceStep {
@@ -46,7 +47,7 @@ private:
     int64_t num_seqs;
     int64_t num_queries;
     int64_t block_size;
-    int64_t per_core_queries;
+    int64_t total_core_num;
 };
 
 template <typename T>
@@ -63,68 +64,56 @@ __aicore__ inline void KernelAdvanceStep<T>::Init(GM_ADDR input_tokens, GM_ADDR 
     block_tables_ptr.SetGlobalBuffer((__gm__ T*)block_tables);
 
     blockIdx = GetBlockIdx();
+    total_core_num = tilingData->needCoreNum;
     block_tables_stride = tilingData->blockTablesStride;
     num_seqs = tilingData->numSeqs;
     num_queries = tilingData->numQueries;
     block_size = tilingData->blockSize;
-    per_core_queries = tilingData->perCoreSeqs;
 }
 
 template <typename T>
 __aicore__ inline void KernelAdvanceStep<T>::Process()
 {
-    int64_t n_pad = num_seqs - num_queries;
-    if (n_pad && blockIdx == 0) {
-        int64_t offset = num_queries;
-        for (int64_t i = 0; i < n_pad; ++i) {
-            input_tokens_ptr.SetValue(offset + i, 0);
-            input_positions_ptr.SetValue(offset + i, 0);
-            slot_mapping_ptr.SetValue(offset + i, -1);
-        }
-    }
-
-    // 更新 [0, numQueries) 的 query 行（REQUIREMENTS §4.1 公式），多核分块切分：核 b 处理
-    // [b*perCoreQueries, min((b+1)*perCoreQueries, numQueries))，各核行区间连续且之并为全量。
-    // perCoreQueries 来自 tiling（多核时 CeilDiv(numQueries, aivNum)、单核时 = numQueries）。
-    // blockTables 查表列号 q = pos/blockSize 由 GM 数据值（seqLens）驱动，host 侧无法校验：
-    // 契约要求 max(seqLens)/blockSize < blockTablesStride；契约外输入（越列、跨行平坦
-    // 下标、负值）防御性 slot 写 0 且不读 GM——与 V2 路径 qMask 掩码语义一致。
-    // 查表公式与 V2 及 issue #6573 修正对齐：物理块号按平坦下标 stride*i + q 读取。
-    const int64_t rowStart = blockIdx * per_core_queries;
-    if (rowStart >= num_queries) {
+    // 防御：needCoreNum 异常为 0 时 chunk_stride 为 0，分片循环空转不结束；
+    // 正常 tiling 流程 CheckAttrs 已拒绝 num_queries < 1，此处为 kernel 侧兜底。
+    if (total_core_num <= 0) {
         return;
     }
-    int64_t rowEnd = rowStart + per_core_queries;
-    if (rowEnd > num_queries) {
-        rowEnd = num_queries;
-    }
-    for (int64_t index = rowStart; index < rowEnd; index++) {
-        // Update input_tokens
-        input_tokens_ptr.SetValue(index, sampled_token_ids_ptr.GetValue(index));
+    const int64_t chunk_stride = total_core_num * CACHE_LINE_ELEMENTS;
+    for (int64_t chunk = blockIdx * CACHE_LINE_ELEMENTS; chunk < num_seqs; chunk += chunk_stride) {
+        const int64_t chunk_end = chunk + CACHE_LINE_ELEMENTS < num_seqs ? chunk + CACHE_LINE_ELEMENTS : num_seqs;
+        for (int64_t index = chunk; index < chunk_end; ++index) {
+            if (index >= num_queries) {
+                input_tokens_ptr.SetValue(index, 0);
+                input_positions_ptr.SetValue(index, 0);
+                slot_mapping_ptr.SetValue(index, -1);
+                continue;
+            }
 
-        int64_t seq_len = seq_lens_ptr.GetValue(index);
-        int64_t next_seq_len = seq_len + 1;
-        int64_t next_input_pos = next_seq_len - 1;
+            input_tokens_ptr.SetValue(index, sampled_token_ids_ptr.GetValue(index));
 
-        // Update seq_lens
-        seq_lens_ptr.SetValue(index, next_seq_len);
-        input_positions_ptr.SetValue(index, next_input_pos);
+            int64_t seq_len = seq_lens_ptr.GetValue(index);
+            int64_t next_seq_len = seq_len + 1;
+            int64_t next_input_pos = next_seq_len - 1;
 
-        int64_t block_index = next_input_pos / block_size; // 第几个q块
-        int64_t block_offset = next_input_pos % block_size;
+            seq_lens_ptr.SetValue(index, next_seq_len);
+            input_positions_ptr.SetValue(index, next_input_pos);
 
-        // 行内列校验（0 ≤ block_index < stride，q 由 GM 数据驱动、host 侧无法校验）：
-        // 契约要求 max(seqLens)/blockSize < blockTablesStride；契约外（负值/越列/跨行
-        // 平坦下标）防御性写 0——块号与余数同时屏蔽（与 V2 qMask 掩码语义一致，兑现
-        // "越界防御性写 0"公开契约），行内蕴含平坦下标落在张量内、不发生 GM 越界读
-        const bool inRow = block_index >= 0 && block_index < block_tables_stride;
-        int64_t slot_num = 0;
-        if (inRow) {
-            const int64_t physical_block = block_tables_ptr.GetValue(block_tables_stride * index + block_index);
-            slot_num = physical_block * block_size + block_offset;
+            int64_t block_index = next_input_pos / block_size; // 第几个q块
+            int64_t block_offset = next_input_pos % block_size;
+            // 行内列校验（0 ≤ block_index < stride，q 由 GM 数据驱动、host 侧无法校验）：
+            // 契约要求 max(seqLens)/blockSize < blockTablesStride；契约外（负值/越列/跨行
+            // 平坦下标）防御性写 0——块号与余数同时屏蔽（与 V2 qMask 掩码语义一致，兑现
+            // "越界防御性写 0"公开契约），行内蕴含平坦下标落在张量内、不发生 GM 越界读
+            const bool inRow = block_index >= 0 && block_index < block_tables_stride;
+            int64_t slot_num = 0;
+            if (inRow) {
+                const int64_t physical_block = block_tables_ptr.GetValue(block_tables_stride * index + block_index);
+                slot_num = physical_block * block_size + block_offset;
+            }
+            // Update slot_mapping
+            slot_mapping_ptr.SetValue(index, slot_num);
         }
-        // Update slot_mapping
-        slot_mapping_ptr.SetValue(index, slot_num);
     }
 }
 } // namespace AdvanceStepNs

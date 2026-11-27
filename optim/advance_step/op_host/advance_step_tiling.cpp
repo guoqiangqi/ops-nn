@@ -511,8 +511,16 @@ ge::graphStatus AdvanceStepTilingHelper::PostTiling(AdvanceStepTilingData* tilin
 {
     OP_LOGD(context_, "Enter PostTiling");
     // set tiling data
-    context_->SetBlockDim(this->needCoreNum_);
-    tilingData->set_needCoreNum(this->needCoreNum_);
+    uint32_t tilingKey = static_cast<uint32_t>(this->ubTilingPolicy_);
+    int64_t needCoreNum = this->needCoreNum_;
+    if (tilingKey == 1) {
+        needCoreNum = static_cast<int64_t>(this->aivNum_);
+        if (needCoreNum > this->numQueries_) {
+            needCoreNum = this->numQueries_;
+        }
+    }
+    context_->SetBlockDim(needCoreNum);
+    tilingData->set_needCoreNum(needCoreNum);
     tilingData->set_blockTablesStride(this->blockTablesStride_);
     tilingData->set_numSeqs(this->numSeqs_);
     tilingData->set_numQueries(this->numQueries_);
@@ -526,7 +534,6 @@ ge::graphStatus AdvanceStepTilingHelper::PostTiling(AdvanceStepTilingData* tilin
             this->perCoreSeqs_, this->lastCoreSeqs_, this->specNum_);
 
     // set tiling key
-    uint32_t tilingKey = static_cast<uint32_t>(this->ubTilingPolicy_);
     context_->SetTilingKey(tilingKey);
     tilingData->SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData->GetDataSize());

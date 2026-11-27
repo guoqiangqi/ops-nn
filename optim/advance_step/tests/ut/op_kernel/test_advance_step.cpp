@@ -9,6 +9,7 @@
  */
 
 #include <array>
+#include <algorithm>
 #include <cstring>
 #include <vector>
 #include <iostream>
@@ -56,9 +57,9 @@ TEST_F(advance_step_test, test_advance_step_int_0)
     uint8_t* block_tables = (uint8_t*)AscendC::GmAlloc(inputTokenSize);
 
     uint64_t tilingKey = 1;
-    uint32_t blockDim = 1;
+    uint32_t blockDim = 8;
     size_t workspaceFileSize = 16781184;
-    int64_t needCoreNum = 40;
+    int64_t needCoreNum = blockDim;
     int64_t blockTablesStride = 1;
     int64_t numSeqs = 16;
     int64_t numQueries = 8;
@@ -519,7 +520,8 @@ TEST_F(advance_step_test, test_advance_step_wide_block_tables)
     memcpy(block_tables, tablesHost, tableSize);
 
     AdvanceStepTilingDataTest* tilingData = reinterpret_cast<AdvanceStepTilingDataTest*>(tiling);
-    tilingData->needCoreNum = kNeedCoreNum;
+    const uint32_t blockDim = static_cast<uint32_t>(std::min<int64_t>(kNeedCoreNum, kNumQueries));
+    tilingData->needCoreNum = blockDim;
     tilingData->blockTablesStride = kTableStride;
     tilingData->numSeqs = kNumSeqs;
     tilingData->numQueries = kNumQueries;
@@ -529,8 +531,8 @@ TEST_F(advance_step_test, test_advance_step_wide_block_tables)
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(advance_step, 1, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping, block_tables,
-                nullptr, nullptr, input_tokens, input_positions, seq_lens, slot_mapping, workspace,
+    ICPU_RUN_KF(advance_step, blockDim, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping,
+                block_tables, nullptr, nullptr, input_tokens, input_positions, seq_lens, slot_mapping, workspace,
                 (uint8_t*)tilingData);
 
     const int64_t expectedSlot[kNumSeqs] = {28, 168, -1};
@@ -582,7 +584,8 @@ static void RunLegacyQueryCase(int64_t kNumQueries)
     memcpy(slot_mapping, slots.data(), seqSize);
     memcpy(block_tables, tables.data(), tableSize);
     auto* tilingData = reinterpret_cast<AdvanceStepTilingDataTest*>(tiling);
-    tilingData->needCoreNum = kNeedCoreNum;
+    const uint32_t blockDim = static_cast<uint32_t>(std::min<int64_t>(kNeedCoreNum, kNumQueries));
+    tilingData->needCoreNum = blockDim;
     tilingData->blockTablesStride = kTableStride;
     tilingData->numSeqs = kNumSeqs;
     tilingData->numQueries = kNumQueries;
@@ -591,8 +594,8 @@ static void RunLegacyQueryCase(int64_t kNumQueries)
     tilingData->perCoreSeqs = kNumQueries;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1);
-    ICPU_RUN_KF(advance_step, 1, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping, block_tables,
-                nullptr, nullptr, input_tokens, input_positions, seq_lens, slot_mapping, workspace,
+    ICPU_RUN_KF(advance_step, blockDim, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping,
+                block_tables, nullptr, nullptr, input_tokens, input_positions, seq_lens, slot_mapping, workspace,
                 (uint8_t*)tilingData);
     for (int64_t i = 0; i < kNumQueries; ++i) {
         EXPECT_EQ(reinterpret_cast<int64_t*>(input_tokens)[i], sampled[i]);
