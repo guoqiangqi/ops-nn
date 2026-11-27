@@ -234,26 +234,44 @@ MatmulReplacementInputs CreateMatmulReplacementInputs(EsGraphBuilder& builder, i
     return inputs;
 }
 
-// BatchMatMul has no bias anchor. Probing index 2 on it makes GE log an error for a missing
-// anchor. MatMul / MatMulV2 / MatMulV3 and BatchMatMulV2 / BatchMatMulV3 declare that optional input.
-bool HasBiasInput(const GNode& matmulNode)
+// GEIR (offline aclgrphBuild) does not allocate anchors for unused optional inputs. Probing a
+// missing index with GetInDataNodesAndPortIndexs / GetInputDesc logs E18888. IR type lists are
+// not enough: MatMulV2 declares offset_w, but a 2-input instance still has no index 3.
+// These three helpers are the only legal by-index input accessors in this pass.
+bool HasInputSlot(const GNode& node, int64_t index)
 {
-    AscendString nodeType;
-    if (matmulNode.GetType(nodeType) != GRAPH_SUCCESS) {
-        return false;
-    }
-    return nodeType == kOpTypeMatMul || nodeType == kOpTypeMatMulV2 || nodeType == kOpTypeMatMulV3 ||
-           nodeType == kOpTypeBatchMatMulV2 || nodeType == kOpTypeBatchMatMulV3;
+    return index >= 0 && node.GetInputsSize() > static_cast<size_t>(index);
 }
 
-// The fused node's inputs inherit the matmul input descs, shared by both replace functions.
-// Stop at x2 when the IR has no bias anchor: GetInputDesc(2) on BatchMatMul makes GE log an error.
+GNodePtr GetConnectedInput(const GNode& node, int64_t index)
+{
+    if (!HasInputSlot(node, index)) {
+        return nullptr;
+    }
+    return node.GetInDataNodesAndPortIndexs(index).first;
+}
+
+bool TryGetInputDesc(const GNode& node, int64_t index, TensorDesc& desc)
+{
+    if (!HasInputSlot(node, index)) {
+        return false;
+    }
+    return node.GetInputDesc(index, desc) == SUCCESS;
+}
+
+bool HasConnectedInput(const GNode& node, int64_t index)
+{
+    return GetConnectedInput(node, index) != nullptr;
+}
+
+// Copy x1/x2 and bias when that slot exists on this instance. Do not walk to offset_w.
 void InheritMatmulInputDescs(GNode& fusedMatMulNode, const GNode& matmulNode)
 {
     TensorDesc matmulInputDesc;
-    const int64_t lastInputIdx = HasBiasInput(matmulNode) ? kBiasInputIdx : kX2InputIdx;
+    const int64_t inputNum = static_cast<int64_t>(matmulNode.GetInputsSize());
+    const int64_t lastInputIdx = std::min(inputNum - 1, kBiasInputIdx);
     for (int64_t inputIdx = 0; inputIdx <= lastInputIdx; inputIdx++) {
-        if (matmulNode.GetInputDesc(inputIdx, matmulInputDesc) == GRAPH_SUCCESS) {
+        if (TryGetInputDesc(matmulNode, inputIdx, matmulInputDesc)) {
             fusedMatMulNode.UpdateInputDesc(inputIdx, matmulInputDesc);
         }
     }
@@ -312,18 +330,6 @@ std::vector<GNode> GetMatmulNodes(const GraphPtr& graph, bool directPath)
     return matmulNodes;
 }
 
-// MatMul / BatchMatMul have no offset_w anchor. Probing index 3 on them makes GE log an error
-// for a missing anchor. MatMulV2/V3 and BatchMatMulV2/V3 declare that optional input.
-bool HasOffsetWInput(const GNode& matmulNode)
-{
-    AscendString nodeType;
-    if (matmulNode.GetType(nodeType) != GRAPH_SUCCESS) {
-        return false;
-    }
-    return nodeType == kOpTypeMatMulV2 || nodeType == kOpTypeMatMulV3 || nodeType == kOpTypeBatchMatMulV2 ||
-           nodeType == kOpTypeBatchMatMulV3;
-}
-
 // Shared prologue of both fusion loops: no output consumer, or offset_w present.
 bool IsMatmulSkippable(const GNode& matmulNode)
 {
@@ -331,7 +337,7 @@ bool IsMatmulSkippable(const GNode& matmulNode)
         OPS_LOG_D(kPassName, "Matmul out nodes is empty, don't need process.");
         return true;
     }
-    if (HasOffsetWInput(matmulNode) && matmulNode.GetInDataNodesAndPortIndexs(kOffsetWInputIdx).first != nullptr) {
+    if (HasConnectedInput(matmulNode, kOffsetWInputIdx)) {
         OPS_LOG_D(kPassName, "Matmul with offset_w is not supported, no fusion.");
         return true;
     }
@@ -342,8 +348,8 @@ bool CheckMatmulFormat(const GNode& matmulNode)
 {
     TensorDesc x1Desc;
     TensorDesc x2Desc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != SUCCESS ||
-                          matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != SUCCESS,
+    FUSION_PASS_CHECK(!TryGetInputDesc(matmulNode, kX1InputIdx, x1Desc) ||
+                          !TryGetInputDesc(matmulNode, kX2InputIdx, x2Desc),
                       OPS_LOG_W(kPassName, "Failed to get matmul input desc."), return false);
 
     FUSION_PASS_CHECK(std::find(kMatmulFormatSupportList.begin(), kMatmulFormatSupportList.end(), x1Desc.GetFormat()) ==
@@ -415,15 +421,15 @@ bool CheckMatmulDtype(const GNode& matmulNode, bool hasBias, bool isDav3510)
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc outputDesc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != SUCCESS ||
-                          matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != SUCCESS ||
+    FUSION_PASS_CHECK(!TryGetInputDesc(matmulNode, kX1InputIdx, x1Desc) ||
+                          !TryGetInputDesc(matmulNode, kX2InputIdx, x2Desc) ||
                           matmulNode.GetOutputDesc(0, outputDesc) != SUCCESS,
                       OPS_LOG_W(kPassName, "Failed to get matmul input/output desc."), return false);
 
     std::vector<DataType> matmulDtypes = {x1Desc.GetDataType(), x2Desc.GetDataType(), outputDesc.GetDataType()};
     if (hasBias) {
         TensorDesc biasDesc;
-        FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
+        FUSION_PASS_CHECK(!TryGetInputDesc(matmulNode, kBiasInputIdx, biasDesc),
                           OPS_LOG_W(kPassName, "Failed to get bias input desc."), return false);
         matmulDtypes.emplace_back(biasDesc.GetDataType());
     }
@@ -454,7 +460,7 @@ bool CheckMatmulDtype(const GNode& matmulNode, bool hasBias, bool isDav3510)
 bool CheckMatmulBiasShape(const GNode& matmulNode, bool isDav3510)
 {
     TensorDesc biasDesc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
+    FUSION_PASS_CHECK(!TryGetInputDesc(matmulNode, kBiasInputIdx, biasDesc),
                       OPS_LOG_D(kPassName, "Failed to get bias input desc."), return false);
     const Shape biasShape = biasDesc.GetShape();
     const size_t biasDimNum = biasShape.GetDimNum();
@@ -474,8 +480,7 @@ bool CheckMatmulBiasShape(const GNode& matmulNode, bool isDav3510)
 // replace functions re-resolve it from the graph.
 bool CheckMatmulCommon(const GNode& matmulNode, bool isDav3510)
 {
-    const bool hasBias = HasBiasInput(matmulNode) &&
-                         matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
+    const bool hasBias = HasConnectedInput(matmulNode, kBiasInputIdx);
     if (hasBias && !CheckMatmulBiasShape(matmulNode, isDav3510)) {
         OPS_LOG_D(kPassName, "Matmul bias shape not supported, no fusion.");
         return false;
@@ -599,8 +604,8 @@ bool CheckMatmulShape3510(const GNode& matmulNode, bool transX1)
 
     TensorDesc x1Desc;
     TensorDesc x2Desc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != SUCCESS ||
-                          matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != SUCCESS,
+    FUSION_PASS_CHECK(!TryGetInputDesc(matmulNode, kX1InputIdx, x1Desc) ||
+                          !TryGetInputDesc(matmulNode, kX2InputIdx, x2Desc),
                       OPS_LOG_W(kPassName, "Failed to get matmul input desc."), return false);
 
     const Shape x1Shape = x1Desc.GetShape();
@@ -637,23 +642,22 @@ Status ReplaceDirectWithFusedMatMul(GNode& matmulNode, const GNodePtr& reluNode,
     GetTransposeAttrs(matmulNode, transX1, transX2);
     // enable_hf32 is only read for the FP32 input, otherwise FusedMatMul keeps false (canndev).
     TensorDesc matmulX1Desc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, matmulX1Desc) != SUCCESS,
+    FUSION_PASS_CHECK(!TryGetInputDesc(matmulNode, kX1InputIdx, matmulX1Desc),
                       OPS_LOG_E(kPassName, "Failed to get matmul x1 desc."), return FAILED);
     const bool enableHf32 = (matmulX1Desc.GetDataType() == DT_FLOAT) ?
                                 GetEnableHf32FromMatmul(matmulNode, &passContext) :
                                 false;
 
-    const bool hasBias = HasBiasInput(matmulNode) &&
-                         matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
+    const bool hasBias = HasConnectedInput(matmulNode, kBiasInputIdx);
 
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc biasDesc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != SUCCESS ||
-                          matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != SUCCESS,
+    FUSION_PASS_CHECK(!TryGetInputDesc(matmulNode, kX1InputIdx, x1Desc) ||
+                          !TryGetInputDesc(matmulNode, kX2InputIdx, x2Desc),
                       OPS_LOG_E(kPassName, "Failed to get matmul input desc."), return FAILED);
     if (hasBias) {
-        FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
+        FUSION_PASS_CHECK(!TryGetInputDesc(matmulNode, kBiasInputIdx, biasDesc),
                           OPS_LOG_E(kPassName, "Failed to get bias input desc."), return FAILED);
     }
 
@@ -825,7 +829,7 @@ public:
                 continue;
             }
             TensorDesc inputDesc;
-            if (fusedNode.GetInputDesc(backup.index, inputDesc) != SUCCESS) {
+            if (!TryGetInputDesc(fusedNode, backup.index, inputDesc)) {
                 return FAILED;
             }
             inputDesc.SetDataType(DT_FLOAT16);
@@ -889,16 +893,16 @@ private:
     // Save the descs of the whole-FP32 chain; any non-FP32 member cancels the collection.
     bool CollectChainFloatDescs()
     {
-        const size_t inputNum = matmulNode_->GetInputsSize();
-        for (size_t i = 0; i < inputNum; i++) {
-            const auto anchor = matmulNode_->GetInDataNodesAndPortIndexs(static_cast<int64_t>(i)).first;
-            if (static_cast<int64_t>(i) == kBiasInputIdx && anchor == nullptr) {
-                continue;
-            }
-            if (anchor == nullptr || !SaveFloatDesc(matmulNode_, static_cast<int64_t>(i), true)) {
+        const int64_t requiredInputs[] = {kX1InputIdx, kX2InputIdx};
+        for (int64_t idx : requiredInputs) {
+            if (!HasConnectedInput(*matmulNode_, idx) || !SaveFloatDesc(matmulNode_, idx, true)) {
                 descBackups_.clear();
                 return false;
             }
+        }
+        if (HasConnectedInput(*matmulNode_, kBiasInputIdx) && !SaveFloatDesc(matmulNode_, kBiasInputIdx, true)) {
+            descBackups_.clear();
+            return false;
         }
         if (!SaveFloatDesc(matmulNode_, 0, false) ||
             (reluNode_ != nullptr && (!SaveFloatDesc(reluNode_, 0, true) || !SaveFloatDesc(reluNode_, 0, false))) ||
@@ -928,8 +932,9 @@ private:
             return false;
         }
         TensorDesc desc;
-        const Status ret = isInput ? node->GetInputDesc(index, desc) : node->GetOutputDesc(index, desc);
-        if (ret != SUCCESS || desc.GetDataType() != DT_FLOAT) {
+        const bool gotDesc = isInput ? TryGetInputDesc(*node, index, desc) :
+                                       (node->GetOutputDesc(index, desc) == SUCCESS);
+        if (!gotDesc || desc.GetDataType() != DT_FLOAT) {
             return false;
         }
         descBackups_.push_back({node, NodeName(*node), index, isInput, desc});
@@ -969,7 +974,7 @@ GNodePtr GetMatmulNodePtr(const GNode& matmulNode)
     FUSION_PASS_CHECK(outDataNodes.empty(), OPS_LOG_D(kPassName, "Matmul out nodes is empty."), return nullptr);
     FUSION_PASS_CHECK(outDataNodes[0].first == nullptr, OPS_LOG_D(kPassName, "Matmul out node is null."),
                       return nullptr);
-    GNodePtr nodePtr = outDataNodes[0].first->GetInDataNodesAndPortIndexs(outDataNodes[0].second).first;
+    GNodePtr nodePtr = GetConnectedInput(*outDataNodes[0].first, outDataNodes[0].second);
     FUSION_PASS_CHECK(nodePtr == nullptr, OPS_LOG_D(kPassName, "Failed to resolve matmul node ptr."), return nullptr);
     AscendString name;
     AscendString selfName;
@@ -1131,7 +1136,7 @@ Status RemoveOrphanReluNodes(const GraphPtr& graph)
         if (node.GetType(nodeType) != GRAPH_SUCCESS || nodeType != kOpTypeRelu) {
             continue;
         }
-        if (node.GetInDataNodesAndPortIndexs(0).first == nullptr && node.GetOutDataNodesAndPortIndexs(0).empty()) {
+        if (GetConnectedInput(node, 0) == nullptr && node.GetOutDataNodesAndPortIndexs(0).empty()) {
             orphanNodes.emplace_back(node);
         }
     }
@@ -1219,8 +1224,7 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
     FUSION_PASS_CHECK(fusedOpType.empty(), OPS_LOG_E(kPassName, "Fusion op list is not supported by FusedMatMul."),
                       return FAILED);
 
-    const bool hasBias = HasBiasInput(matmulNode) &&
-                         matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
+    const bool hasBias = HasConnectedInput(matmulNode, kBiasInputIdx);
     const bool hasX3 = (fusedOpType == kFusedOpTypeQuant) || (fusedOpType == kFusedOpTypeReluQuant);
 
     bool transX1 = false;
@@ -1231,11 +1235,11 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
     TensorDesc x2Desc;
     TensorDesc biasDesc;
     TensorDesc x3Desc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != SUCCESS ||
-                          matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != SUCCESS,
+    FUSION_PASS_CHECK(!TryGetInputDesc(matmulNode, kX1InputIdx, x1Desc) ||
+                          !TryGetInputDesc(matmulNode, kX2InputIdx, x2Desc),
                       OPS_LOG_E(kPassName, "Failed to get matmul input desc."), return FAILED);
     if (hasBias) {
-        FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
+        FUSION_PASS_CHECK(!TryGetInputDesc(matmulNode, kBiasInputIdx, biasDesc),
                           OPS_LOG_E(kPassName, "Failed to get bias input desc."), return FAILED);
     }
     if (trailingQuantNode != nullptr) {
@@ -1252,7 +1256,7 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
                           return FAILED);
     }
     if (hasX3) {
-        FUSION_PASS_CHECK(postCubeNode->GetInputDesc(kPostCubeQuantScale0Idx, x3Desc) != SUCCESS,
+        FUSION_PASS_CHECK(!TryGetInputDesc(*postCubeNode, kPostCubeQuantScale0Idx, x3Desc),
                           OPS_LOG_E(kPassName, "Failed to get FixPipe quant_scale_0 desc."), return FAILED);
     }
 

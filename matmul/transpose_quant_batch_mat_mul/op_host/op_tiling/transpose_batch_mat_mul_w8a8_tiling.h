@@ -86,6 +86,7 @@ inline uint64_t Gcd(uint64_t a, uint64_t b)
 }
 inline uint32_t VectorRows(uint32_t m, uint32_t n, uint64_t ub)
 {
+    constexpr uint32_t kRowHalve = 2U;
     uint32_t rows = std::min(m, 64U);
     while (rows != 0) {
         const uint64_t alignedRows = (rows + 7U) / 8U * 8U;
@@ -93,7 +94,7 @@ inline uint32_t VectorRows(uint32_t m, uint32_t n, uint64_t ub)
         if (bytes <= ub) {
             return rows;
         }
-        rows /= 2;
+        rows /= kRowHalve;
     }
     return 0;
 }
