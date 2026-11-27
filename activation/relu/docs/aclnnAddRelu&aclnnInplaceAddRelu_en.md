@@ -141,7 +141,7 @@
       <td>Output</td>
       <td>out in the formula.</td>
       <td>The data type must be convertible from the data types derived for self and other, and the shape must be the shape after self and other are broadcast.</td>
-      <td>BFLOAT16, FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, INT64</td>
+      <td>BFLOAT16, FLOAT16, FLOAT32, DOUBLE, INT8, UINT8, INT16, INT32, INT64</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
