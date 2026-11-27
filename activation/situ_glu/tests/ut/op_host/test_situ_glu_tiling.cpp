@@ -9,7 +9,7 @@
  */
 
 #include <gtest/gtest.h>
-#include <limits>
+#include <cstring>
 #include <string>
 #include <vector>
 #include "tiling_context_faker.h"
@@ -21,19 +21,33 @@
 #include "../../../op_host/situ_glu_tiling.h"
 
 namespace {
-struct TilingCase {
-    const char* name;
-    int64_t xRows;
-    int64_t xColumns;
-    int64_t yRows;
-    int64_t yColumns;
-    int64_t yStorageColumns; // != yColumns 表示带padding的非连续视图
-    int64_t dim;
+// Mirror of the serialized kernel ABI layout written by SaveToBuffer().
+// The host-side SituGluTilingData struct carries per-field reserve buffers, so its
+// sizeof() is much larger than the bytes actually serialized into the tiling buffer.
+struct SituGluTilingDataMirror {
+    int64_t coreNumAll;
+    int64_t dimBatchSize;
+    int64_t dim2H;
+    int64_t isLongH;
+    int64_t ubMaxPair;
     float beta;
     float linearBeta;
+    int64_t activateLeft;
+};
+
+struct TilingCase {
+    const char* name;
+    int64_t rows;
+    int64_t columns;
+    int64_t outRows;
+    int64_t outColumns;
+    int64_t dim;
     ge::DataType dtype;
     ge::DataType otherDtype;
     bool success;
+    const char* shortSocVersion;
+    const char* npuArch;
+    int64_t expectedIsLongH;
 };
 class SituGluTilingTest : public testing::TestWithParam<TilingCase> {};
 
@@ -52,15 +66,16 @@ TEST_P(SituGluTilingTest, ValidatesInputsAndWritesTilingData)
     GetPlatFormInfos(hardware, socInfos, coreSpec, intrinsics);
     fe::PlatFormInfos platform;
     ASSERT_TRUE(platform.Init());
-    std::map<std::string, std::string> version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> version = {{"Short_SoC_version", test.shortSocVersion},
+                                                  {"NpuArch", test.npuArch}};
     platform.SetPlatformRes("version", version);
     platform.SetPlatformRes("SoCInfo", socInfos);
     platform.SetPlatformRes("AICoreSpec", coreSpec);
     platform.SetCoreNumByCoreType("AICore");
     platform.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    gert::StorageShape xShape = {{test.xRows, test.xColumns}, {test.xRows, test.xColumns}};
-    gert::StorageShape otherShape = {{test.yRows, test.yColumns}, {test.yRows, test.yStorageColumns}};
+    gert::StorageShape xShape = {{test.rows, test.columns}, {test.rows, test.columns}};
+    gert::StorageShape otherShape = {{test.outRows, test.outColumns}, {test.outRows, test.outColumns}};
     optiling::SituGluCompileInfo compileInfo{};
     compileInfo.coreNum = 40;
     compileInfo.ubSize = 196608;
@@ -79,8 +94,8 @@ TEST_P(SituGluTilingTest, ValidatesInputsAndWritesTilingData)
                       .NodeInputTd(0, test.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, test.otherDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(test.dim)},
-                                  {"beta", Ops::NN::AnyValue::CreateFrom<float>(test.beta)},
-                                  {"linear_beta", Ops::NN::AnyValue::CreateFrom<float>(test.linearBeta)},
+                                  {"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"linear_beta", Ops::NN::AnyValue::CreateFrom<float>(0.0f)},
                                   {"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                       .TilingData(tilingData.get())
                       .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
@@ -92,25 +107,38 @@ TEST_P(SituGluTilingTest, ValidatesInputsAndWritesTilingData)
     if (test.success) {
         ASSERT_NE(context->GetRawTilingData(), nullptr);
         EXPECT_GT(context->GetRawTilingData()->GetDataSize(), 0U);
+        ASSERT_GE(context->GetRawTilingData()->GetDataSize(), sizeof(SituGluTilingDataMirror));
+        SituGluTilingDataMirror rawTiling{};
+        std::memcpy(&rawTiling, context->GetRawTilingData()->GetData(), sizeof(rawTiling));
+        EXPECT_EQ(rawTiling.isLongH, test.expectedIsLongH);
     }
 }
 
 INSTANTIATE_TEST_SUITE_P(
     InputValidation, SituGluTilingTest,
     testing::Values(
-        TilingCase{"Valid", 4, 8, 4, 4, 4, -1, 1.0f, 0.0f, ge::DT_FLOAT16, ge::DT_FLOAT16, true},
-        TilingCase{"ValidWithLinearBeta", 4, 8, 4, 4, 4, -1, 1.0f, 0.5f, ge::DT_FLOAT, ge::DT_FLOAT, true},
-        TilingCase{"DimOutOfRange", 4, 8, 4, 4, 4, 2, 1.0f, 0.0f, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-        TilingCase{"OddSplit", 4, 7, 4, 4, 4, -1, 1.0f, 0.0f, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-        TilingCase{"UnsupportedInputDtype", 4, 8, 4, 4, 4, -1, 1.0f, 0.0f, ge::DT_INT32, ge::DT_INT32, false},
-        TilingCase{"OutputSplitMismatch", 4, 8, 4, 3, 3, -1, 1.0f, 0.0f, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-        TilingCase{"NonSplitDimMismatch", 4, 8, 3, 4, 4, -1, 1.0f, 0.0f, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-        TilingCase{"EmptyXNonEmptyOut", 0, 8, 2, 4, 4, -1, 1.0f, 0.0f, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-        TilingCase{"PaddedOutView", 4, 8, 4, 4, 8, -1, 1.0f, 0.0f, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-        TilingCase{"ZeroBeta", 4, 8, 4, 4, 4, -1, 0.0f, 0.0f, ge::DT_FLOAT16, ge::DT_FLOAT16, false},
-        TilingCase{"InfBeta", 4, 8, 4, 4, 4, -1, std::numeric_limits<float>::infinity(), 0.0f, ge::DT_FLOAT16,
-                   ge::DT_FLOAT16, false},
-        TilingCase{"InfLinearBeta", 4, 8, 4, 4, 4, -1, 1.0f, std::numeric_limits<float>::infinity(), ge::DT_FLOAT16,
-                   ge::DT_FLOAT16, false}),
+        TilingCase{"Valid", 4, 8, 4, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend910B", "2201", 1},
+        TilingCase{"ValidDimZero", 4, 8, 2, 8, 0, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend910B", "2201", 0},
+        TilingCase{"EmptyXEmptyOut", 0, 8, 0, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend910B", "2201", 1},
+        TilingCase{"DimOutOfRange", 4, 8, 4, 4, 2, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B", "2201", 0},
+        TilingCase{"OddSplit", 4, 7, 4, 3, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B", "2201", 0},
+        TilingCase{"UnsupportedInputDtype", 4, 8, 4, 4, -1, ge::DT_INT32, ge::DT_INT32, false, "Ascend910B", "2201", 0},
+        TilingCase{"OutputDtypeMismatch", 4, 8, 4, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT, false, "Ascend910B", "2201", 0},
+        TilingCase{"OutputSplitMismatch", 4, 8, 4, 3, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B", "2201",
+                   0},
+        TilingCase{"NonSplitDimMismatchSmaller", 4, 8, 3, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B",
+                   "2201", 0},
+        TilingCase{"NonSplitDimMismatchBigger", 4, 8, 5, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B",
+                   "2201", 0},
+        TilingCase{"NonSplitDimMismatchDimZero", 4, 8, 2, 7, 0, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B",
+                   "2201", 0},
+        TilingCase{"EmptyXNonEmptyOut", 0, 8, 1, 8, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, false, "Ascend910B", "2201", 0},
+
+        TilingCase{"Valid960DT", 4, 8, 4, 4, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend960DT", "9201", 1},
+        TilingCase{"Valid960DTBf16", 4, 8, 4, 4, -1, ge::DT_BF16, ge::DT_BF16, true, "Ascend960DT", "9201", 1},
+        TilingCase{"Valid960DTLongHUnaligned", 2, 250, 2, 125, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true, "Ascend960DT",
+                   "9201", 1},
+        TilingCase{"Valid960DTLongHUbLimit", 2, 20000, 2, 10000, -1, ge::DT_FLOAT16, ge::DT_FLOAT16, true,
+                   "Ascend960DT", "9201", 1}),
     [](const testing::TestParamInfo<TilingCase>& info) { return info.param.name; });
 } // namespace

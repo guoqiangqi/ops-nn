@@ -19,6 +19,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -73,7 +74,7 @@ static inline bool CheckFormat(const aclTensorList* minimumScalarSelf, const acl
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto minimumScalarArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (Ops::NN::AclnnUtil::IsRegbase(minimumScalarArch) || minimumScalarArch == NpuArch::DAV_2201) {
+    if (Ops::NN::AclnnUtil::IsRegbase(minimumScalarArch) || minimumScalarArch == Ops::Base::DAV_2201) {
         return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
@@ -116,7 +117,19 @@ static inline bool CheckDtypeValid(const aclTensorList* minimumScalarSelf, const
     return true;
 }
 
-static inline bool CheckShape(const aclTensorList* minimumScalarSelf, const aclTensorList* out)
+static inline bool CheckScalarShape(const aclTensor* scalar)
+{
+    // scalar 维度不超过8维，且只含一个元素（与 arch35 tiling 契约对齐）
+    OP_CHECK_MAX_DIM(scalar, MAX_SUPPORT_DIMS_NUMS, return false);
+    if (scalar->GetViewShape().GetShapeSize() != 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The scalar tensor must contain exactly one element, but got %ld.",
+                scalar->GetViewShape().GetShapeSize());
+        return false;
+    }
+    return true;
+}
+
+static inline bool CheckShape(const aclTensorList* minimumScalarSelf, const aclTensor* scalar, const aclTensorList* out)
 {
     // tensor 维度检查
     for (uint64_t k = 0; k < minimumScalarSelf->Size(); k++) {
@@ -126,6 +139,11 @@ static inline bool CheckShape(const aclTensorList* minimumScalarSelf, const aclT
     // self和out的shape必须一致
     for (uint64_t k = 0; k < minimumScalarSelf->Size(); k++) {
         OP_CHECK_SHAPE_NOT_EQUAL((*minimumScalarSelf)[k], (*out)[k], return false);
+    }
+
+    // scalar维度与元素个数检查
+    if (!CheckScalarShape(scalar)) {
+        return false;
     }
     return true;
 }
@@ -147,7 +165,7 @@ static inline aclnnStatus CheckParams(const aclTensorList* minimumScalarSelf, co
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(minimumScalarSelf, scalar, out), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查shape是否满足约束
-    CHECK_RET(CheckShape(minimumScalarSelf, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(minimumScalarSelf, scalar, out), ACLNN_ERR_PARAM_INVALID);
     // 4. 检查Format是否满足约束
     CHECK_RET(CheckFormat(minimumScalarSelf, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
@@ -180,8 +198,17 @@ static aclnnStatus ExecForeachMinimumScalarGetWorkspaceSize(const aclTensorList*
     auto contiguousOut = ForeachMakeContiguousTensorList(out, minimumScalarExecutor.get());
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 复用V2桥接，scalar(aclTensor*)直接透传，输出到连续buffer
-    auto result = l0op::ForeachMinimumScalarV2(contiguousTensors, scalar, contiguousOut, minimumScalarExecutor.get());
+    // scalar 可能是带 offset 的 0-D view，需归一化为独立的 1 元素连续 tensor，
+    // 避免 tiling 按 storage shape 误判 scalar 元素个数
+    const aclTensor* contiguousScalar = scalar;
+    if (!(op::IsContiguous(scalar) && scalar->GetStorageShape() == scalar->GetViewShape())) {
+        contiguousScalar = l0op::Contiguous(scalar, minimumScalarExecutor.get());
+        CHECK_RET(contiguousScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    // 复用V2桥接，输出到连续buffer
+    auto result = l0op::ForeachMinimumScalarV2(contiguousTensors, contiguousScalar, contiguousOut,
+                                               minimumScalarExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）

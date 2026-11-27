@@ -25,7 +25,7 @@
 
 - 接口功能：
 
-  将输入Tensor执行一个反量化的计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输入的outputScale以及outputZeroPoint执行量化。
+  将输入Tensor执行反量化计算，再根据输入的weight、bias、epsilon执行归一化，最后根据输入的outputScale以及outputZeroPoint执行量化。
 - 计算公式：
 
   1. 反量化计算：
@@ -45,6 +45,8 @@
      $$
      output = round(\frac{y}{outputScale} + outputZeroPoint)
      $$
+
+     `round`表示舍入到最近整数，恰好处于两个整数中间时向远离0的方向舍入。例如，`round(0.5) = 1`，`round(-0.5) = -1`。
 
 ## 函数原型
 
@@ -115,7 +117,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>mean（aclTensor*）</td>
       <td>输入</td>
       <td>表示模型输入数据的均值，对应公式中的`mean`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与输入`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -125,7 +127,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>var（aclTensor*）</td>
       <td>输入</td>
       <td>表示模型输入数据的方差，对应公式中的`var`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与输入`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -135,7 +137,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>inputScale（aclScalar*）</td>
       <td>输入</td>
       <td>表示模型输入数据的缩放系数，对应公式中的`inputScale`。</td>
-      <td>-</td>
+      <td>支持0和负值，按上述反量化公式计算。</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>-</td>
@@ -145,7 +147,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>inputZeroPoint（aclScalar*）</td>
       <td>输入</td>
       <td>表示模型输入数据的偏置，对应公式中的`inputZeroPoint`。</td>
-      <td>传入值不能超过`input`对应数据类型的上下边界，例如INT8上下边界为[-128,127]。</td>
+      <td>转换为FLOAT32后参与反量化计算。常规量化时，建议在`input`数据类型的表示范围内选取零点，例如INT8为[-128,127]。</td>
       <td>INT32</td>
       <td>ND</td>
       <td>-</td>
@@ -155,7 +157,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>outputScale（aclScalar*）</td>
       <td>输入</td>
       <td>表示模型输出数据的缩放系数，对应公式中的`outputScale`。</td>
-      <td>-</td>
+      <td>量化时作为除数，计算公式要求其不为0。支持负值。</td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>-</td>
@@ -165,7 +167,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>outputZeroPoint（aclScalar*）</td>
       <td>输入</td>
       <td>表示模型输出数据的偏置，对应公式中的`outputZeroPoint`。</td>
-      <td>传入值不能超过`input`对应数据类型的上下边界，例如INT8上下边界为[-128,127]。</td>
+      <td>转换为FLOAT32后参与量化计算。常规量化时，建议在`output`数据类型的表示范围内选取零点，例如INT8为[-128,127]。</td>
       <td>INT32</td>
       <td>ND</td>
       <td>-</td>
@@ -175,7 +177,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>weight（aclTensor*）</td>
       <td>输入</td>
       <td>可选参数，表示归一化权重，对应公式中的`weight`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>默认值为：1。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>默认值为：1。</li><li>shape长度与输入`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -185,7 +187,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>bias（aclTensor*）</td>
       <td>输入</td>
       <td>可选参数，表示归一化偏置，对应公式中的`bias`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>默认值为：0。</li><li>shape长度与入参`input`中channel轴的长度相等。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>默认值为：0。</li><li>shape长度与输入`input`中channel轴的长度相等。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -194,8 +196,8 @@ aclnnStatus aclnnQuantizedBatchNorm(
     <tr>
       <td>epsilon（float）</td>
       <td>输入</td>
-      <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`epsilon`。</td>
-      <td>-</td>
+      <td>表示添加到方差中的值，以避免出现除以零的情况，对应公式中的`epsilon`。</td>
+      <td>计算公式要求每个通道的var + epsilon &gt; 0。满足该条件时，epsilon可以为0或负数。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -206,7 +208,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
       <td>输出</td>
       <td>表示模型输出的量化后的数据，对应公式中的`output`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape、数据格式、数据类型与输入`input`保持一致。</li></ul></td>
-      <td>INT8，UINT8，INT32</td>
+      <td>INT8、UINT8、INT32</td>
       <td>NCHW</td>
       <td>4</td>
       <td>√</td>
@@ -261,7 +263,7 @@ aclnnStatus aclnnQuantizedBatchNorm(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>数据类型不在支持的范围之内，或者参数不满足上述约束。</td>
+      <td>Tensor或标量的数据类型，或Tensor的shape、元素个数、格式未通过参数校验。</td>
     </tr>
   </tbody></table>
 
@@ -308,10 +310,17 @@ aclnnStatus aclnnQuantizedBatchNorm(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
+  ACLNN_ERR_INNER_NULLPTR（561103）表示执行过程中发生内部空指针异常，可能由不支持的数据格式等原因触发，需结合错误日志定位。
+
 ## 约束说明
+
+- input和output仅支持NCHW格式。传入ND或NHWC等不支持的格式时，错误码可能在第二段接口返回，调用方需检查两段接口的返回值。
+- INT32零点超出对应量化数据类型的表示范围时，仍按公式计算。计算结果受零点转换为FLOAT32时的精度及输出数据类型影响。
 
 - 确定性计算：
   - aclnnQuantizedBatchNorm默认确定性实现。
+
+- outputScale为0或var + epsilon <= 0时，公式涉及除零或实数定义域问题。当前接口仍可能返回成功，数值结果需结合上述公式条件判断。
 
 ## 调用示例
 

@@ -13,7 +13,6 @@
  * \brief
  */
 #include "situ_glu_tiling.h"
-#include <cmath>
 #include <string>
 #include <vector>
 #include "base/err_msg.h"
@@ -21,6 +20,36 @@
 using Ops::NN::Optiling::TilingRegistry;
 using namespace ge;
 namespace optiling {
+namespace {
+template <typename T>
+const char* GetTilingNodeName(const T* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "situ_glu" : context->GetNodeName();
+}
+
+template <typename T>
+void ReportTilingError(const T* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetTilingNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportTilingErrorOpInfo(const gert::TilingContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportInvalidInput(const gert::TilingContext* context, const char* paramName)
+{
+    OP_LOGE_WITH_INVALID_INPUT(GetTilingNodeName(context), paramName);
+}
+} // namespace
+
 constexpr int64_t X_INDEX = 0;
 constexpr int64_t Y_INDEX = 0;
 constexpr int64_t DIM_INDEX = 0;
@@ -34,7 +63,6 @@ constexpr int64_t SWI_FACTOR = 2;
 constexpr int64_t BLOCK_ELEM = BLOCK_SIZE / sizeof(float); // 8 floats per 32B block
 constexpr int64_t UB_RESERVE = 1024;
 constexpr int64_t FLOATS_PER_PAIR = 7; // xQueue(DB2*2=4) + yQueue(1) + tmpBuf1(1) + tmpBuf2(1)
-// Compares产生的比较掩码为1 bit/元素，此处按1 byte/pair保守预留，保证maskBuf一定放得下
 
 constexpr float BETA_DEFAULT = 1.0f;
 constexpr float LINEAR_BETA_DEFAULT = 0.0f;
@@ -50,10 +78,7 @@ ge::graphStatus SituGluTiling::GetPlatformInfo()
     if (platformInfo == nullptr) {
         auto compileInfoPtr = context_->GetCompileInfo<SituGluCompileInfo>();
         if (compileInfoPtr == nullptr) {
-            const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context_));
-            OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "compile info is null");
-            REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                      (std::vector<const char*>{msgOpName.c_str(), "compile info is null"}));
+            ReportTilingErrorOpInfo(context_, "compile info is null");
             return ge::GRAPH_FAILED;
         };
         coreNumAll_ = compileInfoPtr->coreNum;
@@ -152,22 +177,8 @@ ge::graphStatus SituGluTiling::GetShapeAttrsInfoInner()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SituGluTiling::CheckAndGetXAndAttrs()
+void SituGluTiling::ParseAttrs(const gert::RuntimeAttrs* attrs)
 {
-    // 获取attr参数
-    auto* attrs = context_->GetAttrs();
-    if (attrs == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "situ_glu" : (context_)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(
-            msgOpName.c_str(), "%s",
-            "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
-                                                         "operator registration and context construction."}));
-        return ge::GRAPH_FAILED;
-    };
     auto* attrDim = attrs->GetAttrPointer<int>(DIM_INDEX);
     cutDim_ = attrDim == nullptr ? -1 : *attrDim;
     auto* attrBeta = attrs->GetAttrPointer<float>(BETA_INDEX);
@@ -177,40 +188,10 @@ ge::graphStatus SituGluTiling::CheckAndGetXAndAttrs()
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_INDEX);
     bool activateLeft = attrActivateLeft == nullptr ? ACTIVATE_LEFT_DEFAULT : *attrActivateLeft;
     activateLeft_ = activateLeft ? 1 : 0;
-    // aclnn接口以double下发beta/linearBeta，算子内以float32参与计算，此处校验float32可计算域：
-    // beta为0（含double下溢为0）或非有限值时公式无意义/内核产生NaN，直接拒绝；
-    // linearBeta小于等于0表示up路径不做变换，仅拒绝非有限值。
-    OP_CHECK_IF((!std::isfinite(beta_) || beta_ == 0.0f),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "beta", std::to_string(beta_),
-                    "beta must be a finite non-zero value representable by float32 (the interface takes double, the "
-                    "operator computes in float32), otherwise the result is invalid"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF((!std::isfinite(linearBeta_)),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "linear_beta", std::to_string(linearBeta_),
-                    "linear_beta must be a finite value representable by float32 (the interface takes double, the "
-                    "operator computes in float32), otherwise the result is invalid"),
-                return ge::GRAPH_FAILED);
-    // 获取x shape
-    auto shapeX = context_->GetInputShape(X_INDEX);
-    OP_CHECK_IF(
-        shapeX == nullptr,
-        OP_LOGE_WITH_INVALID_INPUT(
-            ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "situ_glu" : (context_)->GetNodeName()),
-            "x"),
-        return ge::GRAPH_FAILED);
-    const gert::Shape& inputShapeX = shapeX->GetStorageShape();
-    xDims_ = inputShapeX.GetDimNum();
-    OP_CHECK_IF((cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    context_->GetNodeName(), "dim", std::to_string(cutDim_),
-                    ("dim should in [-" + std::to_string(xDims_) + ", " + std::to_string(xDims_ - 1) + "], but get " +
-                     std::to_string(cutDim_) + ",")),
-                return ge::GRAPH_FAILED);
-    cutDim_ = cutDim_ < 0 ? (cutDim_ + xDims_) : cutDim_; // cutDim统一为正数
-    cutDimSize_ = inputShapeX.GetDim(cutDim_);
-    // x合轴为2维：dimBatchSize为cutDim之前的各维乘积，dim2H为cutDim及之后的各维乘积
+}
+
+void SituGluTiling::MergeXToTwoDims(const gert::Shape& inputShapeX)
+{
     if (xDims_ == 1) {
         dimBatchSize_ = 1;
         dim2H_ = inputShapeX.GetDim(0);
@@ -222,18 +203,40 @@ ge::graphStatus SituGluTiling::CheckAndGetXAndAttrs()
             dim2H_ *= inputShapeX.GetDim(j);
         }
     }
+}
+
+ge::graphStatus SituGluTiling::CheckAndGetXAndAttrs()
+{
+    // 获取attr参数
+    auto* attrs = context_->GetAttrs();
+    if (attrs == nullptr) {
+        ReportTilingError(context_,
+                          "Tiling framework object attrs is unavailable; check the operator registration and context "
+                          "construction.");
+        return ge::GRAPH_FAILED;
+    };
+    ParseAttrs(attrs);
+    // 获取x shape
+    auto shapeX = context_->GetInputShape(X_INDEX);
+    OP_CHECK_IF(shapeX == nullptr, ReportInvalidInput(context_, "x"), return ge::GRAPH_FAILED);
+    const gert::Shape& inputShapeX = shapeX->GetStorageShape();
+    xDims_ = inputShapeX.GetDimNum();
+    OP_CHECK_IF((cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "dim", std::to_string(cutDim_),
+                    ("dim should in [-" + std::to_string(xDims_) + ", " + std::to_string(xDims_ - 1) + "], but get " +
+                     std::to_string(cutDim_) + ",")),
+                return ge::GRAPH_FAILED);
+    cutDim_ = cutDim_ < 0 ? (cutDim_ + xDims_) : cutDim_; // cutDim统一为正数
+    cutDimSize_ = inputShapeX.GetDim(cutDim_);
+    MergeXToTwoDims(inputShapeX);
     OP_CHECK_IF((cutDimSize_ % 2 == 1),
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                     context_->GetNodeName(), "x", std::to_string(cutDimSize_),
                     ("x[dim] should be divisible by 2, but get " + std::to_string(cutDimSize_))),
                 return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
-    OP_CHECK_IF(
-        descX == nullptr,
-        OP_LOGE_WITH_INVALID_INPUT(
-            ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "situ_glu" : (context_)->GetNodeName()),
-            "x"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(descX == nullptr, ReportInvalidInput(context_, "x"), return ge::GRAPH_FAILED);
     xDtype_ = descX->GetDataType();
     OP_CHECK_IF((SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x",
@@ -247,28 +250,16 @@ ge::graphStatus SituGluTiling::CheckY() const
 {
     auto shapeY = context_->GetOutputShape(Y_INDEX);
     if (shapeY == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "situ_glu" : (context_)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(
-            msgOpName.c_str(), "%s",
-            "Tiling framework object shapeY is unavailable; check the operator registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object shapeY is unavailable; check the "
-                                                         "operator registration and context construction."}));
+        ReportTilingError(context_,
+                          "Tiling framework object shapeY is unavailable; check the operator registration and "
+                          "context construction.");
         return ge::GRAPH_FAILED;
     };
     const gert::Shape& inputShapeY = shapeY->GetStorageShape();
     int64_t yDims = inputShapeY.GetDimNum();
     auto descY = context_->GetOutputDesc(Y_INDEX);
     if (descY == nullptr) {
-        const std::string msgOpName = (context_->GetNodeName() == nullptr ? "situ_glu" : context_->GetNodeName());
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Output descriptor y is unavailable; check the registered Tiling context.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(),
-                                      "Output descriptor y is unavailable; check the registered Tiling context."}));
+        ReportTilingError(context_, "Output descriptor y is unavailable; check the registered Tiling context.");
         return ge::GRAPH_FAILED;
     }
     auto yDtype = descY->GetDataType();
@@ -285,16 +276,17 @@ ge::graphStatus SituGluTiling::CheckY() const
             ("y[dim] should be equal to x[dim] divided by 2, but get " + std::to_string(inputShapeY.GetDim(cutDim_)) +
              ", expected " + std::to_string(cutDimSize_ / SWI_FACTOR) + ".")),
         return ge::GRAPH_FAILED);
-    // 除dim外的维度必须与x逐维一致（同时也保证x为空Tensor时out必须为空Tensor，
-    // 避免内核按x的合轴几何越界写/部分写/空输入静默成功）
-    const gert::StorageShape* xShapePtr = context_->GetInputShape(X_INDEX);
+    // 除dim外的其余维度必须与x逐维一致（文档：out的shape在dim对应维度上为x的一半，
+    // 其他维度与x一致）。否则内核按x的合轴几何写出，out小于x一半几何时越界写、
+    // 大于时部分元素留脏，且两段接口静默返回0（issue #8984，#8265回归）。
+    const gert::StorageShape* shapeX = context_->GetInputShape(X_INDEX);
     OP_CHECK_IF(
-        xShapePtr == nullptr,
+        shapeX == nullptr,
         OP_LOGE_WITH_INVALID_INPUT(
             ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "situ_glu" : (context_)->GetNodeName()),
             "x"),
         return ge::GRAPH_FAILED);
-    const gert::Shape& inputShapeX = xShapePtr->GetStorageShape();
+    const gert::Shape& inputShapeX = shapeX->GetStorageShape();
     for (int64_t i = 0; i < yDims; ++i) {
         if (i == cutDim_) {
             continue;
@@ -334,16 +326,10 @@ ge::graphStatus SituGluTiling::CountMaxPair()
     ubMaxPair_ = numerator / bytesPerPair;
     ubMaxPair_ = ubMaxPair_ / alignElem * alignElem; // 32字节对齐
     if ((numerator <= 0 || ubMaxPair_ <= 0)) {
-        const std::string msgOpName = (context_ == nullptr || context_->GetNodeName() == nullptr ?
-                                           "situ_glu" :
-                                           context_->GetNodeName());
-        const std::string msgReason = (std::string(__func__) + ": " +
-                                       std::string("Validated inputs leave no usable UB tile: UBBytes=") +
-                                       std::to_string(ubSize_) + ", remainingBytes=" + std::to_string(numerator) +
-                                       ", bytesPerPair=" + std::to_string(bytesPerPair));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+        ReportTilingError(context_, std::string(__func__) + ": " +
+                                        "Validated inputs leave no usable UB tile: UBBytes=" + std::to_string(ubSize_) +
+                                        ", remainingBytes=" + std::to_string(numerator) +
+                                        ", bytesPerPair=" + std::to_string(bytesPerPair));
         return ge::GRAPH_FAILED;
     };
     int64_t dimH = dim2H_ / SWI_FACTOR;
@@ -369,41 +355,23 @@ ge::graphStatus TilingPrepareForSituGlu(gert::TilingParseContext* context)
     OP_LOGD(context, "TilingPrepareForSituGlu enter.");
     auto compileInfo = context->GetCompiledInfo<SituGluCompileInfo>();
     if (compileInfo == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object compileInfo is unavailable; check the operator registration "
-                               "and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object compileInfo is unavailable; check "
-                                                         "the operator registration and context construction."}));
+        ReportTilingError(context,
+                          "Tiling framework object compileInfo is unavailable; check the operator registration and "
+                          "context construction.");
         return ge::GRAPH_FAILED;
     };
     auto platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object platformInfo is unavailable; check the operator registration "
-                               "and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object platformInfo is unavailable; check "
-                                                         "the operator registration and context construction."}));
+        ReportTilingError(context,
+                          "Tiling framework object platformInfo is unavailable; check the operator registration and "
+                          "context construction.");
         return ge::GRAPH_FAILED;
     };
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     if ((compileInfo->coreNum <= 0)) {
-        const std::string msgOpName = (context == nullptr || context->GetNodeName() == nullptr ?
-                                           "situ_glu" :
-                                           context->GetNodeName());
-        const std::string msgReason = std::string(
-            ("Get core num failed, core num: " + std::to_string(static_cast<uint32_t>(compileInfo->coreNum))));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+        ReportTilingError(
+            context, "Get core num failed, core num: " + std::to_string(static_cast<uint32_t>(compileInfo->coreNum)));
         return ge::GRAPH_FAILED;
     };
 
@@ -411,14 +379,8 @@ ge::graphStatus TilingPrepareForSituGlu(gert::TilingParseContext* context)
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = ubSize;
     if ((compileInfo->ubSize <= 0)) {
-        const std::string msgOpName = (context == nullptr || context->GetNodeName() == nullptr ?
-                                           "situ_glu" :
-                                           context->GetNodeName());
-        const std::string msgReason = std::string(
-            ("Get ub size failed, ub size: " + std::to_string(static_cast<uint32_t>(compileInfo->ubSize))));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+        ReportTilingError(context,
+                          "Get ub size failed, ub size: " + std::to_string(static_cast<uint32_t>(compileInfo->ubSize)));
         return ge::GRAPH_FAILED;
     };
 

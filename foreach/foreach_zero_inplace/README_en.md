@@ -70,4 +70,4 @@ English | [简体中文](./README.md)
 | aclnn invocation  | [test_aclnn_foreach_zero_inplace](examples/test_aclnn_foreach_zero_inplace.cpp) | Invokes the ForeachZeroInplace operator through the [aclnnForeachZeroInplace](docs/aclnnForeachZeroInplace_en.md) API. |
 | Graph mode | [ForeachZeroInplace IR](op_graph/foreach_zero_inplace_proto.h) | Constructs a graph through the [operator IR](op_graph/foreach_zero_inplace_proto.h); the dynamic ref output `x` observes the in-place updated data. |
 | Kernel validation | [Ascend C Kernel](op_kernel/arch35/foreach_zero_inplace.cpp) | Directly validates dynamic, static, and binary kernels through TTK Kernel mode. |
-| PyTorch eager / TorchAir | - | This operator package does not provide these routes; the PyTorch API is only a competitor semantic reference. |
+| PyTorch API | - | The `torch._foreach_zero_` interface registered by the torch_npu plugin is called (the op-plugin repository has already implemented it). |

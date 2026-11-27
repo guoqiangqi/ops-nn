@@ -182,6 +182,12 @@ void ConvTilingAlgorithmBBmode::CalcAvalibleL1Size()
 
 void ConvTilingAlgorithmBBmode::CalcWeightCoeff()
 {
+    if (tilingIns_->descInfo.weightType.format == ConvFormat::FRACTAL_Z ||
+        tilingIns_->descInfo.weightType.format == ConvFormat::FRACTAL_Z_C04) {
+        weightCoeff = FMAP_WEIGHT_BANDWIDTH_COEFF_1V1;
+        return;
+    }
+
     if (!tilingIns_->optGroupFlag) {
         if (tilingIns_->shapeInfo.orgkH * tilingIns_->shapeInfo.orgkW == KERNEL_1X1 ||
             tilingIns_->descInfo.weightType.format == ConvFormat::NHWC ||
@@ -681,7 +687,7 @@ void ConvTilingAlgorithmBBmode::GetKL0() const
 {
     uint64_t kAL1 = tilingIns_->l1TilingInfo.kAL1;
     uint64_t kBL1 = tilingIns_->l1TilingInfo.kBL1;
-    uint64_t kL1 = min(kAL1, kBL1) / tilingIns_->cubeInfo.k0;
+    uint64_t kL1 = Gcd(kAL1, kBL1) / tilingIns_->cubeInfo.k0;
     uint64_t l0ASize = tilingIns_->platformInfo.l0ASize;
     uint64_t l0BSize = tilingIns_->platformInfo.l0BSize;
     uint64_t kL0Max = min(l0ASize / fMapDTypeSize / DOUBLE_BUFFER_NUM / basicBlockInfoPtr->mTile /
@@ -1347,5 +1353,5 @@ void ConvTilingAlgorithmBBmode::ScaleBiasUbTilingDecision() const
     tilingIns_->ubTilingInfo.nUb = nL0; // nUb fullload nL0 by default;
 }
 
-void ConvTilingAlgorithmBBmode::GetUbTiling() { ScaleBiasUbTilingDecision(); }
+void ConvTilingAlgorithmBBmode::GetUbTiling() const { ScaleBiasUbTilingDecision(); }
 } // namespace conv_tiling_algo_bb

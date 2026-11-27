@@ -10,6 +10,8 @@
 #include "convolution_backward_checker.h"
 #include "matmul/common/op_host/log_format_util.h"
 
+#include <algorithm>
+
 using namespace op;
 using namespace l0op;
 using namespace Ops::NN;
@@ -124,7 +126,9 @@ bool CheckResolutionGEKernelShape(const op::Shape& inputShape, const op::Shape& 
 {
     int64_t dimOrder = dimIdx - 2; // 2: the dim N and D
     int64_t filterDimDilation = (weightShape[dimIdx] - 1) * (*params.dilation)[dimOrder] + 1;
-    int64_t outputPad = params.transposed ? (*params.outputPadding)[dimOrder] : 0;
+    int64_t outputPad = params.transposed ?
+                            GetTransposedOutputPadding(params.outputPadding, dimIdx - CONV_NON_SPATIAL_DIM_NUM) :
+                            0;
     int64_t dimInput = inputShape.GetDim(dimIdx) - outputPad + (*params.padding)[dimOrder] * 2 -
                        filterDimDilation; // 2 : pad two dim
     bool dimInputExpect = dimInput >= 0;
@@ -146,11 +150,56 @@ int64_t GetExpectNum(const op::Shape& inputShape, const op::Shape& weightShape, 
 {
     int64_t dimOrder = dimIdx - 2; // 2: the dim N and D
     int64_t filterDimDilation = (weightShape[dimIdx] - 1) * (*params.dilation)[dimOrder] + 1;
-    int64_t outputPad = params.transposed ? (*params.outputPadding)[dimOrder] : 0;
+    int64_t outputPad = params.transposed ?
+                            GetTransposedOutputPadding(params.outputPadding, dimIdx - CONV_NON_SPATIAL_DIM_NUM) :
+                            0;
     int64_t dimInput = inputShape.GetDim(dimIdx) - outputPad + (*params.padding)[dimOrder] * 2 -
                        filterDimDilation; // 2 : pad two dim
     int64_t dimExpect = dimInput / (*params.stride)[dimOrder] + 1;
     return dimExpect;
+}
+
+// 2D卷积的padding支持4维（上、下、左、右），此时单个维度的padding为上、下（或左、右）之和
+static int64_t GetSpatialPadSize(const aclIntArray* padding, int64_t dimOrder)
+{
+    if (padding == nullptr) {
+        return 0;
+    }
+    if (padding->Size() == CONV2DINPUTDIM) {
+        return dimOrder == 0 ? (*padding)[kPadding4UpIdx] + (*padding)[kPadding4DownIdx] :
+                               (*padding)[kPadding4LeftIdx] + (*padding)[kPadding4RightIdx];
+    }
+    return 2 * (*padding)[dimOrder];
+}
+
+// 2D卷积输出维度的期望值，4维padding按上、下（或左、右）分别求和
+static int64_t GetExpectNumWithSpatialPad(const op::Shape& inputShape, const op::Shape& weightShape,
+                                          const ConvolutionBackwardParams& params, int64_t dimIdx)
+{
+    int64_t dimOrder = dimIdx - 2; // 2: the dim N and C
+    int64_t filterDimDilation = (weightShape[dimIdx] - 1) * (*params.dilation)[dimOrder] + 1;
+    int64_t dimInput = inputShape.GetDim(dimIdx) + GetSpatialPadSize(params.padding, dimOrder) - filterDimDilation;
+    return dimInput / (*params.stride)[dimOrder] + 1;
+}
+
+// 与CheckResolutionGEKernelShape一致，但padding按GetSpatialPadSize的规则求和，避免4维padding下校验偏差
+static bool CheckResolutionGEKernelShapeWithSpatialPad(const op::Shape& inputShape, const op::Shape& weightShape,
+                                                       const ConvolutionBackwardParams& params, int64_t dimIdx)
+{
+    int64_t dimOrder = dimIdx - 2; // 2: the dim N and C
+    int64_t filterDimDilation = (weightShape[dimIdx] - 1) * (*params.dilation)[dimOrder] + 1;
+    int64_t padSize = GetSpatialPadSize(params.padding, dimOrder);
+    int64_t dimInput = inputShape.GetDim(dimIdx) + padSize - filterDimDilation;
+    OP_CHECK(dimInput >= 0,
+             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                 ACLNN_CONVOLUTION_BACKWARD_NAME, "input, padding",
+                 FormatString("%ld,%ld", inputShape.GetDim(dimIdx), padSize),
+                 FormatString("(in_dim + pad_dim) should be greater than or equal to "
+                              "((weight_shape - 1) * dilation + 1), current in_dim=%ld, pad_dim=%ld, weight_shape=%ld, "
+                              "dilation=%ld",
+                              inputShape.GetDim(dimIdx), padSize, weightShape[dimIdx], (*params.dilation)[dimOrder])),
+             return false);
+    return true;
 }
 
 bool GetExpectValueDHW_95(const ConvolutionBackwardInputTensor& inputTensor, const ConvolutionBackwardParams& params,
@@ -301,7 +350,8 @@ bool ConvolutionBackwardChecker::CheckDataTypeValidForGradInput()
     OP_CHECK(outputTensor_.gradInput->GetDataType() == inputTensor_.input->GetDataType(),
              OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                  ACLNN_CONVOLUTION_BACKWARD_NAME, "gradInput, input",
-                 FormatString("%s,%s", outputTensor_.gradInput->GetDataType(), inputTensor_.input->GetDataType()),
+                 FormatString("%s,%s", op::ToString(outputTensor_.gradInput->GetDataType()).GetString(),
+                              op::ToString(inputTensor_.input->GetDataType()).GetString()),
                  "the dtypes of [gradInput, input] must be the same"),
              return false);
     return true;
@@ -320,7 +370,8 @@ bool ConvolutionBackwardChecker::CheckDataTypeValidForGradWeight()
     OP_CHECK(outputTensor_.gradWeight->GetDataType() == inputTensor_.weight->GetDataType(),
              OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                  ACLNN_CONVOLUTION_BACKWARD_NAME, "gradWeight, weight",
-                 FormatString("%s,%s", outputTensor_.gradWeight->GetDataType(), inputTensor_.weight->GetDataType()),
+                 FormatString("%s,%s", op::ToString(outputTensor_.gradWeight->GetDataType()).GetString(),
+                              op::ToString(inputTensor_.weight->GetDataType()).GetString()),
                  "the dtypes of [gradWeight, weight] must be the same"),
              return false);
     return true;
@@ -380,9 +431,11 @@ bool ConvolutionBackwardChecker::InterceptConvFor8bit()
             IsConv8bit(outputTensor_.gradWeight->GetDataType())) {
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                 ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradInput, gradWeight",
-                FormatString("%s,%s,%s,%s,%s", inputTensor_.gradOutput->GetDataType(),
-                             inputTensor_.input->GetDataType(), inputTensor_.weight->GetDataType(),
-                             outputTensor_.gradInput->GetDataType(), outputTensor_.gradWeight->GetDataType()),
+                FormatString("%s,%s,%s,%s,%s", op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
+                             op::ToString(inputTensor_.input->GetDataType()).GetString(),
+                             op::ToString(inputTensor_.weight->GetDataType()).GetString(),
+                             op::ToString(outputTensor_.gradInput->GetDataType()).GetString(),
+                             op::ToString(outputTensor_.gradWeight->GetDataType()).GetString()),
                 "the dtypes of [gradBias, gradOutput] must not be the DT_HIFLOAT8 or DT_FLOAT8_E4M3FN");
             return false;
         }
@@ -415,24 +468,27 @@ bool ConvolutionBackwardChecker::CheckDtypeValidFor8bit(const DataType& dType)
         OP_CHECK(!is8bitFlag || all8bitFlag,
                  OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                      ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradInput, gradBias",
-                     FormatString("%s,%s,%s,%s,%s", inputTensor_.gradOutput->GetDataType(),
-                                  inputTensor_.input->GetDataType(), inputTensor_.weight->GetDataType(),
-                                  outputTensor_.gradInput->GetDataType(), outputTensor_.gradBias->GetDataType()),
+                     FormatString("%s,%s,%s,%s,%s", op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
+                                  op::ToString(inputTensor_.input->GetDataType()).GetString(),
+                                  op::ToString(inputTensor_.weight->GetDataType()).GetString(),
+                                  op::ToString(outputTensor_.gradInput->GetDataType()).GetString(),
+                                  op::ToString(outputTensor_.gradBias->GetDataType()).GetString()),
                      FormatString("the dtypes of [gradOutput, input, weight, gradInput, gradBias] must be the %s,"
                                   "when any input or output data types is %s",
                                   op::ToString(dType).GetString(), op::ToString(dType).GetString())),
                  return false);
     } else {
-        OP_CHECK(
-            !is8bitFlag || all8bitFlag,
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradInput",
-                FormatString("%s,%s,%s,%s", inputTensor_.gradOutput->GetDataType(), inputTensor_.input->GetDataType(),
-                             inputTensor_.weight->GetDataType(), outputTensor_.gradInput->GetDataType()),
-                FormatString("the dtypes of [gradOutput, input, weight, gradInput] must be the %s,"
-                             "when any input or output data types is %s",
-                             op::ToString(dType).GetString(), op::ToString(dType).GetString())),
-            return false);
+        OP_CHECK(!is8bitFlag || all8bitFlag,
+                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                     ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradInput",
+                     FormatString("%s,%s,%s,%s", op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
+                                  op::ToString(inputTensor_.input->GetDataType()).GetString(),
+                                  op::ToString(inputTensor_.weight->GetDataType()).GetString(),
+                                  op::ToString(outputTensor_.gradInput->GetDataType()).GetString()),
+                     FormatString("the dtypes of [gradOutput, input, weight, gradInput] must be the %s,"
+                                  "when any input or output data types is %s",
+                                  op::ToString(dType).GetString(), op::ToString(dType).GetString())),
+                 return false);
     }
     return true;
 }
@@ -455,24 +511,27 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
         OP_CHECK(!is8bitFlag || all8bitFlag,
                  OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                      ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradWeight, gradBias",
-                     FormatString("%s,%s,%s,%s,%s", inputTensor_.gradOutput->GetDataType(),
-                                  inputTensor_.input->GetDataType(), inputTensor_.weight->GetDataType(),
-                                  outputTensor_.gradWeight->GetDataType(), outputTensor_.gradBias->GetDataType()),
+                     FormatString("%s,%s,%s,%s,%s", op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
+                                  op::ToString(inputTensor_.input->GetDataType()).GetString(),
+                                  op::ToString(inputTensor_.weight->GetDataType()).GetString(),
+                                  op::ToString(outputTensor_.gradWeight->GetDataType()).GetString(),
+                                  op::ToString(outputTensor_.gradBias->GetDataType()).GetString()),
                      FormatString("the dtypes of [gradOutput, input, weight, gradWeight, gradBias] must be the %s,"
                                   "when outputMask[1] = true, any input or gradBias data types is %s",
                                   op::ToString(dType).GetString(), op::ToString(dType).GetString())),
                  return false);
     } else {
-        OP_CHECK(
-            !is8bitFlag || all8bitFlag,
-            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradWeight",
-                FormatString("%s,%s,%s,%s", inputTensor_.gradOutput->GetDataType(), inputTensor_.input->GetDataType(),
-                             inputTensor_.weight->GetDataType(), outputTensor_.gradWeight->GetDataType()),
-                FormatString("the dtypes of [gradOutput, input, weight, gradWeight] must be the %s,"
-                             "when one of them dtype is %s",
-                             op::ToString(dType).GetString(), op::ToString(dType).GetString())),
-            return false);
+        OP_CHECK(!is8bitFlag || all8bitFlag,
+                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                     ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradWeight",
+                     FormatString("%s,%s,%s,%s", op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
+                                  op::ToString(inputTensor_.input->GetDataType()).GetString(),
+                                  op::ToString(inputTensor_.weight->GetDataType()).GetString(),
+                                  op::ToString(outputTensor_.gradWeight->GetDataType()).GetString()),
+                     FormatString("the dtypes of [gradOutput, input, weight, gradWeight] must be the %s,"
+                                  "when one of them dtype is %s",
+                                  op::ToString(dType).GetString(), op::ToString(dType).GetString())),
+                 return false);
     }
 
     bool isGradOutputFp8 = inputTensor_.gradOutput->GetDataType() == DataType::DT_FLOAT8_E4M3FN;
@@ -485,14 +544,19 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
     }
 
     bool isFp8Flag = isGradOutputFp8 || isInputFp8 || isWeightFp8 || isGradWeightFp8 || isGradBiasFp8;
-    OP_CHECK(!isFp8Flag,
-             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                 ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradWeight, gradBias",
-                 FormatString("%s,%s,%s,%s,%s", inputTensor_.gradOutput->GetDataType(),
-                              inputTensor_.input->GetDataType(), inputTensor_.weight->GetDataType(),
-                              outputTensor_.gradWeight->GetDataType(), outputTensor_.gradBias->GetDataType()),
-                 "the dtypes of [gradOutput, input, weight, gradWeight, gradBias] must not be DT_FLOAT8_E4M3FN"),
-             return false);
+    std::string gradBiasDtypeStr = outputTensor_.gradBias != nullptr ?
+                                       op::ToString(outputTensor_.gradBias->GetDataType()).GetString() :
+                                       "nullptr";
+    OP_CHECK(
+        !isFp8Flag,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput, input, weight, gradWeight, gradBias",
+            FormatString("%s,%s,%s,%s,%s", op::ToString(inputTensor_.gradOutput->GetDataType()).GetString(),
+                         op::ToString(inputTensor_.input->GetDataType()).GetString(),
+                         op::ToString(inputTensor_.weight->GetDataType()).GetString(),
+                         op::ToString(outputTensor_.gradWeight->GetDataType()).GetString(), gradBiasDtypeStr.c_str()),
+            "the dtypes of [gradOutput, input, weight, gradWeight, gradBias] must not be DT_FLOAT8_E4M3FN"),
+        return false);
     return true;
 }
 
@@ -515,15 +579,26 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                          "the shape dim of [stride], [dilation] and [outputPadding] must be 2 less than the shape dim "
                          "of input"),
                      return false);
-            for (uint64_t i = 0; i < params.outputPadding->Size(); ++i) {
-                OP_CHECK((*params.outputPadding)[i] < (*params.stride)[i] ||
-                             (*params.outputPadding)[i] < (*params.dilation)[i],
-                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                             ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding",
-                             AclarrayToString(params.outputPadding).c_str(),
-                             "when transposed=true, the value of outputPadding must be less than stride or dilation"),
-                         return false);
-            }
+        }
+        // 2D的outputPadding可为4维[padH0,padH1,padW0,padW1], 按i/2映射到空间维[sH,sW];
+        // checkDim取min(opSize, 2*strideSize, 2*dilationSize)截断, 保证spatialIdx不越界
+        const bool isFullDimOutputPadding = inputDim == CONV2DINPUTDIM &&
+                                            params.outputPadding->Size() == CONV2DINPUTDIM;
+        const uint64_t checkDim = isFullDimOutputPadding ?
+                                      std::min({params.outputPadding->Size(),
+                                                params.stride->Size() * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP,
+                                                params.dilation->Size() * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP}) :
+                                      std::min({params.outputPadding->Size(), params.stride->Size(),
+                                                params.dilation->Size()});
+        for (uint64_t i = 0; i < checkDim; ++i) {
+            const uint64_t spatialIdx = isFullDimOutputPadding ? i / CONV2D_OUTPUT_PADDING_SPATIAL_GROUP : i;
+            OP_CHECK(
+                (*params.outputPadding)[i] < (*params.stride)[spatialIdx] ||
+                    (*params.outputPadding)[i] < (*params.dilation)[spatialIdx],
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding", AclarrayToString(params.outputPadding).c_str(),
+                    "when transposed=true, the value of outputPadding must be less than stride or dilation"),
+                return false);
         }
     } else if (params.outputPadding != nullptr) { // !transposed, outputPadding value is unneeded
         for (uint64_t i = 0; i < params.outputPadding->Size(); ++i) {
@@ -906,6 +981,50 @@ bool ConvolutionBackwardChecker::CheckConv2DTransposedShape(const op::Shape& inp
     return true;
 }
 
+bool ConvolutionBackwardChecker::CheckConv1DNonTransposedShape(const op::Shape& inputShape,
+                                                               const op::Shape& weightShape,
+                                                               const op::Shape& gradOutShape)
+{
+    int64_t widthIdx = 2; // NCL
+    if (!CheckResolutionGEKernelShapeWithSpatialPad(inputShape, weightShape, params_, widthIdx)) {
+        return false;
+    }
+    struct ExpectValue expectValue = {};
+    expectValue.woExpect = GetExpectNumWithSpatialPad(inputShape, weightShape, params_, widthIdx);
+    bool expectCheck = expectValue.woExpect == gradOutShape.GetDim(widthIdx);
+    OP_CHECK(expectCheck,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                 ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput", op::ToString(gradOutShape).GetString(),
+                 FormatString("shape of gradOutput should equal to [%ld, %ld, %ld]", gradOutShape.GetDim(0),
+                              gradOutShape.GetDim(1), expectValue.woExpect)),
+             return false);
+    return true;
+}
+
+bool ConvolutionBackwardChecker::CheckConv2DNonTransposedShape(const op::Shape& inputShape,
+                                                               const op::Shape& weightShape,
+                                                               const op::Shape& gradOutShape)
+{
+    int64_t heightIdx = 2; // NCHW
+    int64_t widthIdx = 3;  // NCHW
+    if (!CheckResolutionGEKernelShapeWithSpatialPad(inputShape, weightShape, params_, heightIdx) ||
+        !CheckResolutionGEKernelShapeWithSpatialPad(inputShape, weightShape, params_, widthIdx)) {
+        return false;
+    }
+    struct ExpectValue expectValue = {};
+    expectValue.hoExpect = GetExpectNumWithSpatialPad(inputShape, weightShape, params_, heightIdx);
+    expectValue.woExpect = GetExpectNumWithSpatialPad(inputShape, weightShape, params_, widthIdx);
+    bool expectCheck = expectValue.hoExpect == gradOutShape.GetDim(heightIdx) &&
+                       expectValue.woExpect == gradOutShape.GetDim(widthIdx);
+    OP_CHECK(expectCheck,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                 ACLNN_CONVOLUTION_BACKWARD_NAME, "gradOutput", op::ToString(gradOutShape).GetString(),
+                 FormatString("shape of gradOutput should equal to [%ld, %ld, %ld, %ld]", gradOutShape.GetDim(0),
+                              gradOutShape.GetDim(1), expectValue.hoExpect, expectValue.woExpect)),
+             return false);
+    return true;
+}
+
 bool ConvolutionBackwardChecker::CheckConvShapePlus()
 {
     op::Shape inputShape = params_.transposed ? inputTensor_.gradOutput->GetViewShape() :
@@ -920,11 +1039,17 @@ bool ConvolutionBackwardChecker::CheckConvShapePlus()
         }
         return CheckConv3DNonTransposedShape(inputShape, weightShape, gradOutShape);
     }
-    if (inputDim == CONV1DINPUTDIM && params_.transposed) {
-        return CheckConv1DTransposedShape(inputShape, weightShape, gradOutShape);
+    if (inputDim == CONV1DINPUTDIM) {
+        if (params_.transposed) {
+            return CheckConv1DTransposedShape(inputShape, weightShape, gradOutShape);
+        }
+        return CheckConv1DNonTransposedShape(inputShape, weightShape, gradOutShape);
     }
-    if (inputDim == CONV2DINPUTDIM && params_.transposed) {
-        return CheckConv2DTransposedShape(inputShape, weightShape, gradOutShape);
+    if (inputDim == CONV2DINPUTDIM) {
+        if (params_.transposed) {
+            return CheckConv2DTransposedShape(inputShape, weightShape, gradOutShape);
+        }
+        return CheckConv2DNonTransposedShape(inputShape, weightShape, gradOutShape);
     }
     return true;
 }
@@ -1127,13 +1252,14 @@ bool ConvolutionBackwardChecker::CheckShapeTransposed()
     int64_t weightCo = inputTensor_.weight->GetViewShape().GetDim(0);
     OP_CHECK(weightCo > 0,
              OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "weightCo", std::to_string(weightCo).c_str(),
-                                          "0"),
+                                          "greater than 0"),
              return false);
-    OP_CHECK(weightCo == inputC,
-             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                 ACLNN_CONVOLUTION_BACKWARD_NAME, "inputC, weightCo",
-                 (std::to_string(inputC) + "," + std::to_string(weightCo)).c_str(), "inputC"),
-             return false);
+    OP_CHECK(
+        weightCo == inputC,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "inputC, weightCo",
+                                                  (std::to_string(inputC) + "," + std::to_string(weightCo)).c_str(),
+                                                  "the value of weightCo must be equal to inputC"),
+        return false);
     return true;
 }
 
