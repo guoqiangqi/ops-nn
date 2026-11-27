@@ -373,5 +373,7 @@ bash build.sh --pkg --experimental --soc=ascend950 --ops=rotate_dual_level_quant
 ```
 
 前三条分别演示普通、count 分组和 cumsum 分组的非空计算；最后一条演示合法空输入及空执行计划。
-非空计算的中间结果保存在 UB，用户 GM scratch 为零；Host 预留 16MiB 系统 workspace。
+非空计算预留 16 MiB 系统 workspace。共享旋转且每个 AIV 持有完整 512 列量化组时，中间结果保存在 UB。
+独立旋转的同轮交换路径使用 `M * (N / K) * sizeof(float)` 字节保存切片最大值。
+分组、尾块等通用路径使用 `M * N * sizeof(uint16_t)` 字节暂存 BF16 旋转结果。
 ACLNN 返回的实际 workspace 还可能包含连续化及输出回写所需空间，调用方须按接口返回值分配。

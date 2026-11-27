@@ -108,36 +108,45 @@ TEST_P(RotateDualLevelQuantTiling, HostContract)
                                                             (c.target == ge::DT_FLOAT8_E4M3FN ? 448.0f : 57344.0f);
     EXPECT_FLOAT_EQ(data.level0MaxValue, maxValue);
     EXPECT_FLOAT_EQ(data.level0InvMaxValue, 1.0f / maxValue);
-    EXPECT_EQ(data.userWorkspaceSize, 0);
     if (c.m == 0 || c.n == 0) {
+        EXPECT_EQ(data.userWorkspaceSize, 0);
         EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0);
         return;
     }
-    EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 16UL * 1024 * 1024);
+    const auto mode = data.quantSchedule;
+    const uint64_t b = data.rotationMatricesPerGroup;
+    const uint64_t gmBytes = mode == RDLQ::QuantSchedule::Local ? 0 :
+        (mode == RDLQ::QuantSchedule::Exchange ? c.m * b * sizeof(float) : uint64_t{c.m} * c.n * sizeof(uint16_t));
+    EXPECT_EQ(data.userWorkspaceSize, gmBytes);
+    EXPECT_EQ(context->GetWorkspaceSizes(1)[0], RDLQ::SYSTEM_WORKSPACE_BYTES + gmBytes);
     EXPECT_EQ(data.aivNumRatio, 2);
     EXPECT_EQ(data.splitM, 1);
     EXPECT_EQ(data.mL1 % 16, 0);
     EXPECT_EQ(data.maxRowsPerAiv, (data.mL1 + 1) / 2);
     EXPECT_EQ(data.ubPitchGran, 16);
-    const uint64_t pitch = (static_cast<uint64_t>(data.baseN) + 15) / 16 * 16;
-    const uint64_t receiveBytes = (data.maxRowsPerAiv * pitch * 2 + 512 + 31) / 32 * 32;
-    const uint64_t workspaceBytes = 55296 + static_cast<uint64_t>(data.maxRowsPerAiv) * 512 * 2 + 512 +
-                                    data.maxRowsPerAiv * 32;
-    const uint64_t privateEnd = receiveBytes + workspaceBytes;
+    EXPECT_GT(data.quantRows, 0);
+    EXPECT_LE(data.quantRows, std::min(data.maxRowsPerAiv, RDLQ::MAX_ROWS_PER_AIV));
+    const uint64_t receiveBytes = data.maxRowsPerAiv * c.k * sizeof(uint16_t) + RDLQ::FIXPIPE_READ_GUARD_BYTES;
+    const uint64_t peerBytes = mode == RDLQ::QuantSchedule::Exchange ? (512 / c.k) * data.maxRowsPerAiv * sizeof(float) : 0;
+    const uint64_t privateEnd = receiveBytes + data.mxWorkspaceBytes + data.quantRows * 32 + peerBytes;
     EXPECT_EQ(data.fixpipeReceiveBytes, receiveBytes);
-    EXPECT_EQ(data.quantWorkspaceBytes, workspaceBytes);
-    EXPECT_LE(data.totalUbBytes, c.ub);
+    EXPECT_EQ(data.quantWorkspaceBytes, privateEnd - receiveBytes);
+    EXPECT_EQ(data.level0ScaleUbOffset, RDLQ::MX_WORKSPACE_BYTES);
+    EXPECT_EQ(data.level0ScaleUbBytes, data.quantRows * 32);
     EXPECT_LE(privateEnd, data.ubDB == 2 ? c.ub / 2 : c.ub);
     EXPECT_EQ(data.totalUbBytes, data.ubDB == 2 ? std::max(privateEnd, c.ub / 2 + receiveBytes) : privateEnd);
-    EXPECT_EQ(data.collectUbOffset, data.mxWorkspaceBytes);
-    EXPECT_GE(data.collectUbBytes, data.maxRowsPerAiv * 512 * 2 + 512);
-    EXPECT_GE(data.level0ScaleUbOffset, data.collectUbOffset + data.collectUbBytes);
-    EXPECT_EQ(data.level0ScaleUbOffset + data.level0ScaleUbBytes, data.quantWorkspaceBytes);
     EXPECT_LE(2UL * data.baseK * data.baseN * 2, 65536UL);
-    const uint64_t tasks = ((c.m + data.mL1 - 1) / data.mL1) * static_cast<uint64_t>((c.n + 511) / 512);
+    const uint64_t rows = b == 1 ? uint64_t{c.m} * (c.n / c.k) : c.m;
+    const uint64_t tasks = (rows + data.mL1 - 1) / data.mL1 * b;
     EXPECT_EQ(data.taskCount, c.grouped ? 0 : tasks);
+    EXPECT_EQ(data.usedCoreNum, c.grouped ? 32 : std::min<uint64_t>(32, tasks));
     EXPECT_EQ(context->GetBlockDim(), data.usedCoreNum);
-    EXPECT_EQ(data.ubDB, (c.grouped || c.n > c.k || tasks > data.usedCoreNum) && privateEnd <= c.ub / 2 ? 2 : 1);
+    if (c.grouped || c.n % 512) {
+        EXPECT_EQ(mode, RDLQ::QuantSchedule::Workspace);
+    } else if (c.m == 128 && c.n == 1536) {
+        EXPECT_EQ(mode, c.perBlock ? RDLQ::QuantSchedule::Exchange : RDLQ::QuantSchedule::Local);
+        EXPECT_EQ(data.usedCoreNum, 24);
+    }
     if (c.expectedRows != 0) {
         EXPECT_EQ(data.mL1, c.expectedRows);
     }
@@ -172,40 +181,29 @@ std::vector<TilingCase> Cases()
     c.n = 32;
     c.expectedUbDB = 1;
     cases.push_back(c);
-    c = TilingCase{"one_task_sixteen_fixpipe_results"};
-    c.m = 1;
-    c.n = 512;
-    c.expectedUbDB = 2;
+    c = TilingCase{"independent_M128_N1536_K128"};
+    c.m = 128;
+    c.n = 1536;
+    c.k = 128;
+    c.perBlock = true;
+    c.expectedRows = 64;
+    c.expectedUbDB = 1;
+    cases.push_back(c);
+    c.name = "shared_M128_N1536_K256";
+    c.k = 256;
+    c.perBlock = false;
+    c.expectedRows = 32;
     cases.push_back(c);
     c = TilingCase{"single_slot_exact_capacity"};
     c.m = 1;
     c.n = 512;
-    c.ub = 65280;
+    c.ub = 1024 + RDLQ::MX_WORKSPACE_BYTES + RDLQ::LEVEL0_SCALE_ROW_BYTES;
     c.expectedRows = 16;
     c.expectedUbDB = 1;
     cases.push_back(c);
-    c.name = "single_slot_missing_receive_space";
-    c.ub = 65248;
+    --c.ub;
+    c.name = "single_slot_missing_scale_space";
     c.expected = ge::GRAPH_FAILED;
-    cases.push_back(c);
-    c = TilingCase{"double_slot_exact_capacity"};
-    c.m = 1;
-    c.n = 512;
-    c.ub = 130560;
-    c.expectedRows = 16;
-    c.expectedUbDB = 2;
-    cases.push_back(c);
-    c.name = "double_slot_falls_back_without_shrinking_rows";
-    c.ub = 130528;
-    c.expectedUbDB = 1;
-    cases.push_back(c);
-    c = TilingCase{"receive_space_limits_rows"};
-    c.m = 4097;
-    c.n = 1024;
-    c.k = 256;
-    c.ub = 98304;
-    c.expectedRows = 48;
-    c.expectedUbDB = 1;
     cases.push_back(c);
     c = TilingCase{"empty_m"};
     c.m = 0;

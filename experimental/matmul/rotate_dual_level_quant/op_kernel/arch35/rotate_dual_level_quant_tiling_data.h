@@ -25,12 +25,10 @@ constexpr uint32_t MX_WORKSPACE_BYTES = 54 * 1024;
 constexpr uint32_t UB_ALIGNMENT_BYTES = 32;
 constexpr uint32_t FIXPIPE_ROW_PITCH_GRAN = UB_ALIGNMENT_BYTES / sizeof(uint16_t);
 constexpr uint32_t FIXPIPE_READ_GUARD_BYTES = 512;
-constexpr uint32_t COLLECT_READ_GUARD_BYTES = 512;
 constexpr uint32_t LEVEL0_SCALE_ROW_BYTES = 32;
 constexpr uint64_t SYSTEM_WORKSPACE_BYTES = 16UL * 1024UL * 1024UL;
 
-// Host/device contract for the ops-tensor components. A complete task owns
-// mL1 original rows and one 512-wide column block; each Cube micro-tile is only rotK wide.
+enum class QuantSchedule : uint32_t { Workspace, Local, Exchange };
 #pragma pack(push, 8)
 struct alignas(8) RotateDualLevelQuantTilingData {
     uint32_t M = 0; // Product of input dimensions preceding the last dimension.
@@ -54,8 +52,8 @@ struct alignas(8) RotateDualLevelQuantTilingData {
     uint32_t hasAlpha = 0;
     uint32_t usedCoreNum = 0;
     uint32_t aivNumRatio = AIV_NUM_RATIO;
-    uint32_t splitM = 1; // Partition original rows, never the folded M*(N/rotK) view.
-    uint32_t mL1 = 0;    // Full original-row capacity before Split-M, 16-aligned.
+    uint32_t splitM = 1; // Split the actual Cube tile between both AIVs.
+    uint32_t mL1 = 0;    // Rotation rows before Split-M, folded for shared rotation.
     uint32_t nL1 = 0;
     uint32_t kL1 = 0;
     uint32_t baseM = 0;
@@ -68,8 +66,6 @@ struct alignas(8) RotateDualLevelQuantTilingData {
     uint32_t quantWorkspaceBytes = 0;              // One private workspace, independent of the receive slot index.
     // All offsets below are relative to fixpipeReceiveBytes in each AIV.
     uint32_t mxWorkspaceBytes = MX_WORKSPACE_BYTES; // Includes the in-place BF16 normalization input.
-    uint32_t collectUbOffset = 0;
-    uint32_t collectUbBytes = 0; // [rotation slice][maxRowsPerAiv][rotK], BF16, plus readable guard.
     uint32_t level0ScaleUbOffset = 0;
     uint32_t level0ScaleUbBytes = 0; // One FP32 value per 32-byte UB row.
     uint32_t totalUbBytes = 0;       // Highest reserved UB end address, including any gap before receive slot 1.
@@ -79,7 +75,9 @@ struct alignas(8) RotateDualLevelQuantTilingData {
     float invDstTypeMax = 0.0f;
     uint64_t logicalBlockCount = 0; // Per-row level0 blocks M*CeilDiv(N,512), not the task count.
     uint64_t taskCount = 0;         // Exact ordinary count; grouped count is resolved from device groupList.
-    uint64_t userWorkspaceSize = 0; // Intermediate results stay in UB; system workspace is separate.
+    uint64_t userWorkspaceSize = 0;
+    QuantSchedule quantSchedule = QuantSchedule::Workspace;
+    uint32_t quantRows = 0; // Original rows per private MX workspace batch.
 };
 #pragma pack(pop)
 

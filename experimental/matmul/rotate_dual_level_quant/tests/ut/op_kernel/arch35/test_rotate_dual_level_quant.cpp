@@ -9,7 +9,6 @@
  */
 #include <gtest/gtest.h>
 #include <algorithm>
-#include <array>
 #include <cstring>
 #include <vector>
 #include "tikicpulib.h"
@@ -22,21 +21,6 @@ extern "C" __global__ __aicore__ void rotate_dual_level_quant(GM_ADDR x, GM_ADDR
 namespace {
 namespace RDLQ = RotateDualLevelQuantNS;
 
-struct KernelTilingFixture {
-    uint32_t rows;
-    uint32_t k;
-    uint32_t baseK;
-    uint32_t receiveBytes;
-    uint32_t workspaceBytes;
-};
-
-// Fixed Ascend950 configurations for these kernel cases. Host UT verifies the
-// resource selection through the registered tiling entry, independently of these fixtures.
-constexpr std::array<KernelTilingFixture, 5> KERNEL_TILING_FIXTURES = {{{16, 32, 32, 1024, 64256},
-                                                                        {16, 64, 64, 1536, 64256},
-                                                                        {16, 128, 128, 2560, 64256},
-                                                                        {16, 256, 64, 4608, 64256},
-                                                                        {48, 32, 32, 2048, 81152}}};
 constexpr uint32_t TEST_UB_BYTES = 253952;
 
 class GmBuffer {
@@ -51,12 +35,9 @@ public:
 // This target instantiates BF16 -> FP4. All six input/output dtype combinations
 // are covered by Host/API UT and can use the TTK golden adapters on Ascend950.
 void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool grouped, int32_t groupType,
-                 bool varyingColumn = false, uint32_t receiveSlots = 2, uint32_t tileRows = 16)
+                 bool varyingColumn = false, uint32_t receiveSlots = 2, uint32_t tileRows = 16,
+                 RDLQ::QuantSchedule mode = RDLQ::QuantSchedule::Workspace, bool clamp = false)
 {
-    const auto fixture = std::find_if(
-        KERNEL_TILING_FIXTURES.begin(), KERNEL_TILING_FIXTURES.end(),
-        [tileRows, k](const auto& value) { return value.rows == tileRows && value.k == k; });
-    ASSERT_NE(fixture, KERNEL_TILING_FIXTURES.end());
     ASSERT_TRUE(receiveSlots == 1 || receiveSlots == 2);
     RDLQ::RotateDualLevelQuantTilingData data;
     data.M = m;
@@ -74,25 +55,33 @@ void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool groupe
     data.logicalBlockCount = static_cast<uint64_t>(m) * data.level0ScalesPerRow;
     data.aivNumRatio = 2;
     data.splitM = 1;
-    data.mL1 = data.baseM = fixture->rows;
+    data.mL1 = data.baseM = tileRows;
     data.nL1 = data.baseN = data.kL1 = k;
-    data.baseK = fixture->baseK;
-    data.maxRowsPerAiv = fixture->rows / 2;
+    data.baseK = k == 256 ? 64 : k;
+    data.quantSchedule = mode;
+    data.hasAlpha = clamp;
+    data.maxRowsPerAiv = tileRows / 2;
+    data.quantRows = std::min(data.maxRowsPerAiv, RDLQ::MAX_ROWS_PER_AIV);
     data.ubDB = receiveSlots;
-    data.ubPitchGran = RDLQ::FIXPIPE_ROW_PITCH_GRAN;
-    data.fixpipeReceiveBytes = fixture->receiveBytes;
-    data.quantWorkspaceBytes = fixture->workspaceBytes;
-    data.collectUbOffset = data.mxWorkspaceBytes;
-    data.collectUbBytes = data.maxRowsPerAiv * 512 * 2 + 512;
-    data.level0ScaleUbOffset = data.collectUbOffset + data.collectUbBytes;
-    data.level0ScaleUbBytes = data.maxRowsPerAiv * 32;
+    data.fixpipeReceiveBytes = data.maxRowsPerAiv * k * 2 + RDLQ::FIXPIPE_READ_GUARD_BYTES;
+    data.level0ScaleUbOffset = data.mxWorkspaceBytes;
+    data.level0ScaleUbBytes = data.quantRows * RDLQ::LEVEL0_SCALE_ROW_BYTES;
+    data.quantWorkspaceBytes = data.level0ScaleUbOffset + data.level0ScaleUbBytes;
+    const uint64_t viewRows = perColumn ? m : uint64_t{m} * (n / k);
+    data.taskCount = grouped ? 0 : (viewRows + tileRows - 1) / tileRows * data.rotationMatricesPerGroup;
+    data.usedCoreNum = 1;
+    if (mode == RDLQ::QuantSchedule::Exchange) {
+        ASSERT_EQ(receiveSlots, 1);
+        data.usedCoreNum = 512 / k;
+        data.quantWorkspaceBytes += data.maxRowsPerAiv * data.usedCoreNum * sizeof(float);
+        data.userWorkspaceSize = uint64_t{m} * data.rotationMatricesPerGroup * sizeof(float);
+    } else if (mode == RDLQ::QuantSchedule::Workspace) {
+        data.userWorkspaceSize = uint64_t{m} * n * sizeof(uint16_t);
+    }
     const uint32_t privateEnd = data.fixpipeReceiveBytes + data.quantWorkspaceBytes;
     ASSERT_LE(privateEnd, receiveSlots == 2 ? TEST_UB_BYTES / 2 : TEST_UB_BYTES);
-    ASSERT_EQ(data.level0ScaleUbOffset + data.level0ScaleUbBytes, data.quantWorkspaceBytes);
     data.totalUbBytes = receiveSlots == 2 ? std::max(privateEnd, TEST_UB_BYTES / 2 + data.fixpipeReceiveBytes) :
                                             privateEnd;
-    data.usedCoreNum = 1;
-    data.taskCount = grouped ? 0 : ((m + data.mL1 - 1) / data.mL1) * static_cast<uint64_t>((n + 511) / 512);
     const size_t rotations = (grouped ? 3 : 1) * data.rotationMatricesPerGroup;
     GmBuffer x(static_cast<size_t>(m) * n * 2);
     GmBuffer rot(rotations * k * k * 2);
@@ -100,7 +89,12 @@ void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool groupe
     GmBuffer y(static_cast<size_t>(m) * n / 2);
     GmBuffer s0(static_cast<size_t>(m) * data.level0ScalesPerRow * sizeof(float));
     GmBuffer s1(static_cast<size_t>(m) * data.level1ScalesPerRow);
+    GmBuffer alpha(sizeof(uint16_t));
+    ASSERT_NE(alpha.data, nullptr);
+    *reinterpret_cast<uint16_t*>(alpha.data) = 0x3f00; // BF16 0.5
     GmBuffer tiling(sizeof(data));
+    GmBuffer workspace(RDLQ::SYSTEM_WORKSPACE_BYTES + data.userWorkspaceSize);
+    ASSERT_NE(workspace.data, nullptr);
     ASSERT_NE(x.data, nullptr);
     ASSERT_NE(rot.data, nullptr);
     ASSERT_NE(groups.data, nullptr);
@@ -134,8 +128,8 @@ void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool groupe
     std::memcpy(tiling.data, &data, sizeof(data));
     ICPU_SET_TILING_KEY(grouped ? 1 : 0);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(rotate_dual_level_quant, data.usedCoreNum, x.data, rot.data, nullptr, grouped ? groups.data : nullptr,
-                y.data, s0.data, s1.data, nullptr, tiling.data);
+    ICPU_RUN_KF(rotate_dual_level_quant, data.usedCoreNum, x.data, rot.data, clamp ? alpha.data : nullptr,
+                grouped ? groups.data : nullptr, y.data, s0.data, s1.data, workspace.data, tiling.data);
     ICPU_SET_TILING_KEY(0);
     for (uint32_t row = 0; row < m; ++row) {
         const bool processed = !grouped || row == 0;
@@ -144,7 +138,7 @@ void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool groupe
         }
         for (uint32_t block = 0; block < data.level0ScalesPerRow; ++block) {
             EXPECT_FLOAT_EQ(reinterpret_cast<float*>(s0.data)[row * data.level0ScalesPerRow + block],
-                            processed ? (block == 0 && !varyingColumn ? 1.0f : 2.0f) : -7.0f);
+                            processed ? (block == 0 && !varyingColumn ? 1.0f : 2.0f) * (clamp ? 0.5f : 1.0f) : -7.0f);
         }
         for (uint32_t scale = 0; scale < data.level1ScalesPerRow; ++scale) {
             const uint8_t expected = !processed ?
@@ -153,6 +147,14 @@ void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool groupe
             EXPECT_EQ(s1.data[row * data.level1ScalesPerRow + scale], expected);
         }
     }
+}
+
+TEST(RotateDualLevelQuantKernel, LocalFoldedRowsAndMultiplePeerWaves)
+{
+    RunIdentity(32, 1024, 128, false, false, 0, false, 2, 16, RDLQ::QuantSchedule::Local);
+    // Four peers share the first level0 scale. Its maximum is on the final peer.
+    RunIdentity(32, 1024, 128, true, false, 0, true, 1, 16, RDLQ::QuantSchedule::Exchange);
+    RunIdentity(16, 512, 32, true, false, 0, true, 1, 16, RDLQ::QuantSchedule::Exchange, true);
 }
 
 TEST(RotateDualLevelQuantKernel, Complete512AcrossSixteenRotations)

@@ -25,14 +25,14 @@ extern "C" __global__ __aicore__ void rotate_dual_level_quant(GM_ADDR x, GM_ADDR
     if (data.M == 0 || data.N == 0) {
         return;
     }
-    (void)workspace; // Host reserves system workspace; intermediate results stay in per-AIV UB.
+    GM_ADDR scratch = data.userWorkspaceSize ? AscendC::GetUserWorkspace(workspace) : nullptr;
     if (TILING_KEY_IS(0)) {
         RotateDualLevelQuantNS::RotateDualLevelQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_LEVEL0_SCALE,
                                                                 DTYPE_LEVEL1_SCALE, false>(
-            x, rot, alpha, groupList, y, level0Scale, level1Scale, data);
+            x, rot, alpha, groupList, y, level0Scale, level1Scale, scratch, data);
     } else if (TILING_KEY_IS(1)) {
         RotateDualLevelQuantNS::RotateDualLevelQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_LEVEL0_SCALE,
                                                                 DTYPE_LEVEL1_SCALE, true>(
-            x, rot, alpha, groupList, y, level0Scale, level1Scale, data);
+            x, rot, alpha, groupList, y, level0Scale, level1Scale, scratch, data);
     }
 }
