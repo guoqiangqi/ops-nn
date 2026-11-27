@@ -27,9 +27,10 @@ static ge::graphStatus InferDataTypeInplaceUpdate(gert::InferDataTypeContext* co
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeInplaceUpdate");
 
-    // 设置输出的dtype，输出 y 的 dtype 与输入 x 相同
-    ge::DataType sizeDtype = context->GetInputDataType(IDX_0);
-    context->SetOutputDataType(IDX_0, sizeDtype);
+    // InferDataType is a backend-neutral shared inference layer: it only
+    // derives the output dtype and must not reject input dtypes. dtype
+    // legality is enforced by the tiling entry of the executing backend.
+    context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_0));
 
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeInplaceUpdate");
     return GRAPH_SUCCESS;
