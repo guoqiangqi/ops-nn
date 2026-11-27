@@ -49,18 +49,18 @@ constexpr event_t OVL_L0A_RDY_A  = (event_t)3, OVL_L0A_RDY_B  = (event_t)4;
 constexpr event_t OVL_L0B_RDY_A  = (event_t)5, OVL_L0B_RDY_B  = (event_t)6;
 constexpr event_t OVL_MID_RDY_A  = (event_t)0, OVL_MID_RDY_B  = (event_t)1;
 constexpr event_t OVL_MID_FREE_A = (event_t)0, OVL_MID_FREE_B = (event_t)1;
-// v4.2：fm 双缓冲 A/B 许可与就绪（MTE1_MTE2 / MTE2_MTE1 各自独立命名空间）
+// fm 双缓冲 A/B 许可与就绪。
 constexpr event_t OVL_INPUT_FREE_A = (event_t)0, OVL_INPUT_FREE_B = (event_t)1;
 constexpr event_t OVL_INPUT_RDY_A = (event_t)1, OVL_INPUT_RDY_B = (event_t)2;
 constexpr event_t OVL_W_LANDED = (event_t)0;
 constexpr event_t OVL_BT_RDY    = (event_t)7;
-// v4.2 ring 权重流事件（MTE2_MTE1 就绪 / MTE1_MTE2 空闲，与 W_LANDED/INPUT_RDY 共用命名空间）
+// ring 权重流事件（就绪 / 空闲）。
 constexpr event_t OVL_W1_RDY_A = (event_t)3, OVL_W1_RDY_B = (event_t)4;
 constexpr event_t OVL_W2_RDY_A = (event_t)5, OVL_W2_RDY_B = (event_t)6;
 constexpr event_t OVL_W1_FREE_A = (event_t)2, OVL_W1_FREE_B = (event_t)3;
 constexpr event_t OVL_W2_FREE_A = (event_t)4, OVL_W2_FREE_B = (event_t)5;
 
-// v4.2 overlap 执行器：模板参 W1_RING/W2_RING 选择权重整套落位或环形逐段补装。
+// overlap 执行器：模板参选择权重整套落位或环形逐段补装。
 template <typename C, bool W1_RING = false, bool W2_RING = false, typename TilingT = FusedMultiConv2dTilingData>
 class OverlapExecutor {
     using FmT = typename C::FmT;
@@ -106,10 +106,10 @@ class OverlapExecutor {
     int fixPingpong = 0;
     int taskBegin, taskEnd;
     int l0SlotParity = 0;
-    // v4.2 ring 权重流记账（已发射段数 / 已释放段数 / 总段数；每个 M 块走一遍全部 K 段）。
+    // ring 权重流记账（已发射 / 已释放 / 总段数）。
     int w1StreamSent = 0, w1SegCursor = 0, w1StreamTotal = 0;
     int w2StreamSent = 0, w2SegCursor = 0, w2StreamTotal = 0;
-    // 当前 band 第一个段的全局序号（环槽奇偶按全局段序推进；band 尾按段数累加）。
+    // 当前 band 首段的全局序号（环槽奇偶按全局段序推进）。
     int w1SegBase = 0;
     int w2SegBase = 0;
 
@@ -121,7 +121,7 @@ class OverlapExecutor {
         int conv1TileN, conv1TileBase, conv1TileExtra;
         int conv2TileN, conv2TileBase, conv2TileExtra;
     } bandCtx[2];
-    // L0B 统一槽跨距：两层取较大者，槽 1 越过两层各自区域，避免层间互相覆写。
+    // L0B 统一槽跨距：两层取较大者，避免层间覆写。
     int l0bSlotStride = 0;
 
 public:
@@ -150,7 +150,7 @@ public:
             return;
         }
         Bootstrap();
-        // ring 层总段数 = 每 band 全部 M 块 × 每块 K 段（用于 Refill 终止判断）。
+        // ring 层总段数 = 每 band 全部 M 块 × 每块 K 段。
         if constexpr (W1_RING || W2_RING) {
             BandCtx probe;
             for (int task = taskBegin; task < taskEnd; ++task) {
@@ -185,7 +185,7 @@ private:
     {
         alignedCout1 = Geom::Align(tiling.cout1, MMAD_M0);
         alignedCout2 = Geom::Align(tiling.cout2, MMAD_M0);
-        // mid 单槽字节跨度：tiling.midElems 为单槽元素数，槽 1 基址 = midAddr + 单槽字节数。
+        // mid 单槽字节跨度。
         midStride = tiling.midElems * (int)sizeof(MidT);
         // P4r 修正：按 dtype-path 链式门控（同 impl.h InitGeometry 逻辑）
         fixShiftIn1 = C::CONV1_USES_FIX_SHIFT ? (int)tiling.fixedShift1 : 0;
@@ -198,14 +198,13 @@ private:
 
     __aicore__ inline void InitLocalTensors()
     {
-        // fm 单槽视图（band 粒度窗口）；fm 双缓冲时 slot 1 基址按字节偏移。
+        // fm 单槽视图；双缓冲时 slot 1 基址按字节偏移。
         inputL1[0] = TensorAt<TPosition::A1, FmT>(tiling.fmAddr, tiling.fmElems);
         fmDouble = (tiling.fmBufferCount == 2) ? 1 : 0;
-        // L0B 统一槽跨距：两层取较大者。
+        // L0B 统一槽跨距。
         l0bSlotStride = MaxI(tiling.l0bSlot1Elems, tiling.l0bSlot2Elems);
         if (fmDouble != 0) {
-            // v4.2 精度修复：TensorAt 首参为字节地址，slot 1 基址 = fmAddr + fmElems × sizeof(FmT)
-            // （曾误写成 fmAddr + fmElems，把元素数当字节偏移，slot 1 落到槽 0 尾部）。
+            // 精度修复：TensorAt 首参是字节地址，slot 1 基址须乘 sizeof(FmT)。
             inputL1[1] = TensorAt<TPosition::A1, FmT>(tiling.fmAddr + tiling.fmElems * (int)sizeof(FmT),
                                                       tiling.fmElems);
         }
@@ -246,7 +245,7 @@ private:
         if (fmDouble != 0) {
             SetFlag<HardEvent::MTE1_MTE2>(OVL_INPUT_FREE_B);
         }
-        // ring 层：两槽各预置一个空闲许可，Bootstrap 尾部据此预装两段。
+        // ring 层两槽各预置一个空闲许可。
         if constexpr (W1_RING) {
             SetFlag<HardEvent::MTE1_MTE2>(OVL_W1_FREE_A);
             SetFlag<HardEvent::MTE1_MTE2>(OVL_W1_FREE_B);
@@ -257,7 +256,7 @@ private:
         }
     }
 
-    // 补装一段第一层权重到环槽（MTE2 队列）：等该槽空闲许可 → GM2L1 → 发布就绪许可。
+    // 补装一段第一层权重到环槽：等空闲 → GM2L1 → 发布就绪。
     __aicore__ inline void RefillW1Ring()
     {
         if (w1StreamSent < w1StreamTotal) {
@@ -285,8 +284,7 @@ private:
         }
     }
 
-    // 段末钩子（第一层）：须在该段末次 L0NZ2NZ 刚入队后调用——FREE 事件按 MTE1 队列序排于其后，
-    // MTE2 补装严格晚于该段全部 L1→L0B 拷贝；游标推进后立即补装，维持已发射领先消费 2 段。
+    // 段末钩子（第一层）：段末 L0NZ2NZ 入队后释放环槽并补装，保持发射领先消费 2 段。
     __aicore__ inline void ReleaseW1Segment()
     {
         SetFlag<HardEvent::MTE1_MTE2>((w1SegCursor & 1) ? OVL_W1_FREE_B : OVL_W1_FREE_A);
@@ -342,7 +340,7 @@ private:
         // BT_RDY：BT 写入完成（MTE1），M 队列首条 MMAD_BIAS 等 BT 就绪
         SetFlag<HardEvent::MTE1_M>(OVL_BT_RDY);
         WaitFlag<HardEvent::MTE1_M>(OVL_BT_RDY);
-        // ring 层预装两段（FREE 许可已预置，READY 供首个段首 L0NZ2NZ 等候）
+        // ring 层预装两段
         if constexpr (W1_RING) {
             RefillW1Ring();
             RefillW1Ring();
@@ -411,7 +409,7 @@ private:
     }
 
     // ==== conv1：一个 band 全部 M 块（MMAD + fixpipe → mid[slot]） ====
-    // fmSlot 选择 fm 读槽；slot 为 mid 写槽。ring 层每段独立补装（W1_RING）。
+    // fmSlot 为 fm 读槽，slot 为 mid 写槽。
     __aicore__ inline void Conv1Band(int taskIdx, BandCtx& b, int slot, int fmSlot)
     {
         WaitFlag<HardEvent::MTE1_FIX>(slot ? OVL_MID_FREE_B : OVL_MID_FREE_A);
@@ -428,7 +426,7 @@ private:
             LOAD3D_PREPARE<FmT>(load3dCtx1, posStart, tiling.tileK1, posCount);
             LocalTensor<AccT> accum = accumulatorL0C;
 
-            // 块 0 预装（段 0 首块）；ring 层等段 0 就绪。
+            // 块 0 预装（段 0 首块）。
             {
                 const int s0 = l0SlotParity & 1;
                 const int b0 = (tiling.l0bSlot1Elems != 0) ? s0 : 0;
@@ -436,8 +434,7 @@ private:
                 if constexpr (W1_RING) {
                     WaitFlag<HardEvent::MTE2_MTE1>((serial0 & 1) ? OVL_W1_RDY_B : OVL_W1_RDY_A);
                 }
-                // 流水优化点1：B 先装——权重整套已落 L1（ring 段由 W1_RDY 等候），
-                // 除首次外不等 MTE2；A 后装，fm 可能仍在 MTE2 途中，装前才等 INPUT_RDY。
+                // B 先装（权重已在 L1）；A 后装（fm 可能仍在途中，装前等就绪）。
                 WaitFlag<HardEvent::M_MTE1>(b0 ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
                 if constexpr (W1_RING) {
                     L0NZ2NZ(weightL0B[b0 * l0bSlotStride], weight1L1[(serial0 & 1) * tiling.w1SegElems],
@@ -448,14 +445,13 @@ private:
                 }
                 SetFlag<HardEvent::MTE1_M>(b0 ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                 if constexpr (W1_RING) {
-                    // P0-1：tilesPerChunk==1 时块 0 即完整段，段末释放须紧跟块 0 的 L0NZ2NZ，
-                    // 否则游标每 M 块滞后一段（末段永不释放，补装断供）。
+                    // tpc==1 时块 0 即完整段，须立即段末释放。
                     if (tiling.tilesPerChunk1 == 1) {
                         ReleaseW1Segment();
                     }
                 }
                 if (tileIdx == 0) {
-                    // fm 就绪许可每 band 仅一次（首个 M 块消费；后续 M 块 fm 已在 L1）。
+                    // fm 就绪许可每 band 仅一次。
                     WaitFlag<HardEvent::MTE2_MTE1>(fmSlot ? OVL_INPUT_RDY_B : OVL_INPUT_RDY_A);
                 }
                 WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
@@ -502,7 +498,7 @@ private:
                             ReleaseW1Segment();
                         }
                     }
-                    // A 后装（流水优化点1）：fm 已在 L1，无 MTE2 等待。
+                    // A 后装。
                     WaitFlag<HardEvent::M_MTE1>(nxtSlot ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
                     LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(nxtSlot), inputL1[fmSlot],
                                     kOff + tiling.tileK1);
@@ -568,7 +564,7 @@ private:
             LOAD3D_PREPARE<MidT>(load3dCtx2, posStart, tiling.tileK2, posCount);
             LocalTensor<AccT> accum = accumulatorL0C;
 
-            // 块 0 预装（段 0 首块）；ring 层等段 0 就绪。
+            // 块 0 预装（段 0 首块）。
             {
                 const int s0 = l0SlotParity & 1;
                 const int b0 = (tiling.l0bSlot2Elems != 0) ? s0 : 0;
@@ -576,8 +572,7 @@ private:
                 if constexpr (W2_RING) {
                     WaitFlag<HardEvent::MTE2_MTE1>((serial0 & 1) ? OVL_W2_RDY_B : OVL_W2_RDY_A);
                 }
-                // 流水优化点1：B 先装——权重在 L1 已就绪（ring 段由 W2_RDY 等候）；
-                // A 后装，mid 由 FIX 管道落 L1，装前才等 MID_RDY。
+                // B 先装（权重已在 L1）；A 后装（mid 装前等就绪）。
                 WaitFlag<HardEvent::M_MTE1>(b0 ? OVL_L0B_FREE_B : OVL_L0B_FREE_A);
                 if constexpr (W2_RING) {
                     L0NZ2NZ(weightL0B[b0 * l0bSlotStride], weight2L1[(serial0 & 1) * tiling.w2SegElems],
@@ -588,13 +583,13 @@ private:
                 }
                 SetFlag<HardEvent::MTE1_M>(b0 ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                 if constexpr (W2_RING) {
-                    // P0-1：tilesPerChunk==1 时块 0 即完整段，段末释放须紧跟块 0 的 L0NZ2NZ。
+                    // tpc==1 时块 0 即完整段，须立即段末释放。
                     if (tiling.tilesPerChunk2 == 1) {
                         ReleaseW2Segment();
                     }
                 }
                 if (tileIdx == 0) {
-                    // mid 就绪许可每 band 仅一次（首个 M 块消费；后续 M 块 mid 已在 L1）。
+                    // mid 就绪许可每 band 仅一次。
                     WaitFlag<HardEvent::FIX_MTE1>(slot ? OVL_MID_RDY_B : OVL_MID_RDY_A);
                 }
                 WaitFlag<HardEvent::M_MTE1>(s0 ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
@@ -638,7 +633,7 @@ private:
                             ReleaseW2Segment();
                         }
                     }
-                    // A 后装（流水优化点1）：mid 已在 L1，无 FIX 等待。
+                    // A 后装。
                     WaitFlag<HardEvent::M_MTE1>(nxtSlot ? OVL_L0A_FREE_B : OVL_L0A_FREE_A);
                     LOAD3D_RUN<MidT>(load3dCtx2, midL0A.get(nxtSlot), midL1[slot], kOff + tiling.tileK2);
                     SetFlag<HardEvent::MTE1_M>(nxtSlot ? OVL_L0A_RDY_B : OVL_L0A_RDY_A);

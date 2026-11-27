@@ -522,9 +522,8 @@ inline void Flatten(const ConvTilingGeometry& geometry, int chunksPerCore, FlatG
     flat.midBufferCount = geometry.midBufferCount;
 }
 
-// 流水优化点2：权重轮换（ring）成本门槛。开启条件：一次权重装入 L1（LoadB→L1）所支持的
-// n 轮（LoadL0→L0B + 矩阵乘累加）总耗时不低于权重载入 L1 本身的耗时，否则不开 ring（纯白搬）。
-// n = 段内 K 分块数（每段装载恰好服务一个 M 块的 tilesPerChunk 轮 L0 装载与累加）。
+// 权重轮换成本门槛：一次段装载支持的 n 轮（L0 装载 + 矩阵乘累加）总耗时不低于
+// 段装载本身耗时才开 ring；n = 段内 K 分块数。
 inline bool RingLoadWorthwhile(int outputChannels, int segmentK, int tileK, int positions, int weightBytes,
                                int inputBytes)
 {
@@ -775,12 +774,7 @@ inline int ConfigureAccumulatorBuffers(const ConvTilingInputs& inputs, ConvTilin
     return inputs.outputChannels1 > BT_SLOT_ELEMS || inputs.outputChannels2 > BT_SLOT_ELEMS ? RJ_BT : RJ_OK;
 }
 
-// 按驻留优先级选择 L1 权重布局；inputs/geometry 为配置及容量，l1Budget 为可用字节数。
-// v4 布局（计划第 4 点新计算逻辑，参考 tiling_data_v4 设计.md）：
-// 分配优先级：权重双全载 > mid×2（band 重叠）> fm×2（M 块预取）> 降级
-// （midBufferCount→1 → fmBufferCount→1 → 权重 ring 单层→双层）。
-// fmBufferCount=2 时 fm 窗口缩为单 M 块粒度，按 mMax1 收缩档位（1/1·1/2·1/4·1/8）重试。
-// midBufferCount=2 且 shared L0C 时，band 成本 = max(layer1, layer2) 而非 layer1+layer2。
+// 按 L1 预算选择布局：overlap（mid×2 + 两层 L0B 双槽）或常规（mid×1/fm×1）。
 inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTilingGeometry& geometry,
                             bool overlapLayout = false)
 {
@@ -793,7 +787,7 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
     const int w2Ring = 2 * Align(inputs.outputChannels2, MMAD_M0) * geometry.weightSegmentK2;
     const int w1CanStage = (geometry.weightSegmentCount1 > 1) && (w1Ring < w1Full);
     const int w2CanStage = (geometry.weightSegmentCount2 > 1) && (w2Ring < w2Full);
-    // 流水优化点2：ring 开启成本门槛（一次段装载支持的 n 轮 L0+MMAD 耗时 ≥ 段装载耗时）。
+    // ring 开启成本门槛（n 轮 L0+MMAD 耗时 ≥ 段装载耗时）。
     const auto ringWorthwhile = [&](int layer) -> bool {
         if (layer == 1) {
             return RingLoadWorthwhile(inputs.outputChannels1, geometry.weightSegmentK1, geometry.tileK1,
@@ -803,9 +797,7 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
                                   geometry.tileMMax2, WeightElemBytes(inputs), MidElemBytes(inputs));
     };
 
-    // 单次布局尝试：设置 geometry 字段并检查 L1 预算。
-    // midElems 为单槽元素数（行×列×cout1；双缓冲时按 32B 对齐，保证槽 1 基址对齐）；
-    // fm 恒为 band 粒度窗口（双缓冲时按 32B 对齐）。
+    // 单次布局尝试：设置 geometry 字段并检查 L1 预算（mid/fm 双缓冲时单槽按 32B 对齐）。
     auto tryLayout = [&](int stage1, int stage2, int midBufferCount, int fmBufferCount) -> bool {
         geometry.fmBufferCount = fmBufferCount;
         geometry.midBufferCount = midBufferCount;
@@ -824,7 +816,7 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
         return geometry.l1UsedBytes <= budget;
     };
 
-    // overlap 布局（mid 双缓冲 + 两层 L0B 双槽）：全载 → 小层 ring → 大层 ring → 双 ring，fm2 优先。
+    // overlap 布局：全载 → 小层 ring → 大层 ring → 双 ring，fm2 优先。
     if (overlapLayout) {
         if (geometry.l0bPingPong1 == 0 || geometry.l0bPingPong2 == 0) {
             return RJ_L1;
@@ -851,9 +843,8 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
                 return RJ_OK;
             }
         }
-        // 17.10 问题3 兜底一（ring 缩段逐级减半）：段预算逐级减半（slot/2、slot/4）重选，
-        // 每级取该预算下最大合法段（段数/MTE1 次数尽量少），缩段后补调 ConfigureOperandBuffers
-        // 保持 l0bSlot/l0bElems 紧致，再重试八档。
+        // 兜底一（ring 缩段）：段预算逐级减半（slot/2、slot/4）重选并重试八档；
+        // 缩段后补调 ConfigureOperandBuffers 保持 L0B 视图紧致。
         for (int level = 2; level <= 4; level *= 2) {
             const int segmentBudget = L0B_SLOT_BYTES / level;
             int count1 = geometry.weightSegmentCount1, segK1 = geometry.weightSegmentK1;
@@ -890,8 +881,7 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
         return RJ_L1;
     }
 
-    // 常规布局（P0-2）：仅 mid×1/fm×1——mid×2 只能由 overlap 路径（overlapLayout=true，
-    // 两层强制 L0B 双槽）产出，避免非 overlap 模板收到 midBufferCount=2 的非法组合。
+    // 常规布局仅 mid×1/fm×1：mid×2 只能由 overlap 路径产出。
     struct LayoutTry { int s1, s2, midBufferCount, fmBufferCount; };
     const LayoutTry fullLoad[] = {{0, 0, 1, 1}};
     const LayoutTry ringDegrade[] = {{1, 0, 1, 1}, {0, 1, 1, 1}, {1, 1, 1, 1}};
@@ -929,7 +919,7 @@ inline int DeriveWith(const ConvTilingInputs& inputs, int hb, int nwseg, int l1B
     if (status != RJ_OK) {
         return status;
     }
-    // P0-2：单次推导——overlap 布局由调用方显式指定，不再做 overlap/常规双试回退。
+    // 单次推导：overlap 布局由调用方显式指定。
     const auto attempt = [&](int tileKCap1, int tileKCap2) -> int {
         int s = DeriveConvolutionGeometry(inputs, geometry);
         if (s != RJ_OK) {
@@ -951,9 +941,7 @@ inline int DeriveWith(const ConvTilingInputs& inputs, int hb, int nwseg, int l1B
         return RJ_OK;
     };
     status = attempt(0, 0);
-    // 17.10 问题3 兜底二（tileK 逐级减半重建）：L1 放不下时 tileK 逐级减半（/2、/4…）重推
-    // （tileK 减半 → 段更小、环更小、A 槽更小）；常规与 overlap 路径均启用
-    // （原一次性减半仅 overlap，形状覆盖不足且常规路径无阶段三兜底）。
+    // 兜底二（tileK 逐级减半）：L1 放不下时 tileK 减半重推，常规与 overlap 均启用。
     while (status == RJ_L1) {
         const int cap1 = geometry.tileK1 / 2;
         const int cap2 = geometry.tileK2 / 2;
@@ -1159,9 +1147,7 @@ inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPe
         residentWeightBytes += (long long)Align(geometry.inputs.outputChannels2, MMAD_M0) * geometry.reductionLength2 *
                                WeightElemBytes(geometry.inputs);
     }
-    // 17.10 问题1：旧 5/8、17/20 折减无物理依据（v4.3 起 overlap 候选多为 l0cStride=0/0，
-    // 不再有 shared L0C 前提），改为 pipeMax 四流水建模：首 band 全串行，
-    // 其后每 band 代价 = 四流水（cube/mte1/mte2/fix）最慢段 + scalar。
+    // pipeMax 四流水建模：首 band 全串行，其后每 band = 最慢流水段 + scalar。
     const long long serialBand = worst.cube + worst.mte1 + worst.mte2 + worst.fix + worst.scalar;
     long long bandTotal = (long long)chunksPerCore * serialBand;
     if (overlapPipelined && chunksPerCore >= 2) {
@@ -1228,7 +1214,7 @@ struct SplitBandChoice {
 };
 
 // 搜索完整行带；inputs 为输入，outputHeight/aicNum/l1Budget 为搜索约束，返回最优行带和失败原因。
-// P1-3：恢复保守偏好——stagedLayers 最少优先，rounds × intermediateRows 次级排名。
+// stagedLayers 最少优先，rounds × intermediateRows 次级排名。
 inline RowBandChoice SearchFullWidthBands(const ConvTilingInputs& inputs, int outputHeight, int aicNum, int l1Budget)
 {
     RowBandChoice best;
@@ -1290,7 +1276,7 @@ inline SearchCostBounds CollectSearchCosts(const ConvTilingInputs& inputs, int o
 }
 
 // 确定可接受的代价区间；bounds 为各驻留等级的最优代价，返回切列许可及阈值。
-// P1-3：恢复梯级 stagedLayers 选择 + 切列 20% 预制 + 2% cutoff。
+// 梯级 stagedLayers 选择 + 切列 20% + 2% cutoff。
 inline SearchPreference ChooseSearchPreference(const SearchCostBounds& bounds)
 {
     SearchPreference preference;
@@ -1317,7 +1303,7 @@ inline SearchPreference ChooseSearchPreference(const SearchCostBounds& bounds)
 
 // 在代价区间内择优；inputs 为卷积配置，outputHeight/maxSegments 为搜索范围，
 // aicNum/l1Budget 为资源，preference 为代价及驻留筛选规则。
-// P1-3：恢复 stagedLayers 过滤 + cutoff + 均衡（chunksPerCore）排名。
+// stagedLayers 过滤 + cutoff + 均衡排名。
 inline SplitBandChoice SearchSplitBands(const ConvTilingInputs& inputs, int outputHeight, int maxSegments, int aicNum,
                                         int l1Budget, const SearchPreference& preference)
 {
@@ -1350,7 +1336,7 @@ inline SplitBandChoice SearchSplitBands(const ConvTilingInputs& inputs, int outp
 }
 
 // 搜索行带高和列段数；inputs 为输入，aicNum/l1Budget 为资源，geometry 接收最终可执行几何。
-// P1-3：恢复全宽均衡捷径（板测保守基线）。
+// 全宽均衡捷径（板测保守基线）。
 inline int PickBandGeometry(const ConvTilingInputs& inputs, int aicNum, int l1Budget, ConvTilingGeometry& geometry)
 {
     if (aicNum <= 0) {
@@ -1380,12 +1366,9 @@ inline int PickBandGeometry(const ConvTilingInputs& inputs, int aicNum, int l1Bu
     return rowChoice.height == 0 ? rowChoice.firstReject : DeriveWith(inputs, rowChoice.height, 1, l1Budget, geometry);
 }
 
-// v4.2 overlap 专属搜索（P0-2 / 17.10 问题2）：hb 全枚举，仅每核 ≥2 band 的 hb 参与。
-// 分类：bestLanded（双全载 + fm2）/ bestRingFm2（ring + fm2）/ bestFm1（fm1 桶，含 landed+fm1
-// 与 ring+fm1）。门槛：landed 用未精化基础档（cost×7 ≤ base×8）；ring+fm2 用精化基础档
-// （函数内部 RefineComputeTiles + PreferSharedAccumulatorSlots 后的 refinedBaseCost——
-// PickHb 未采纳 overlap 时即跑这两步，与未精化比较会在精化收益大的用例虚胜）；
-// fm1 无独立门槛，仅按 ≥1/8 更优（fm1×8 ≤ fm2 胜者×7）取代，对冲未建模的 fm 流水损失。
+// overlap 专属搜索：hb 全枚举（仅每核 ≥2 band），分 landed+fm2 / ring+fm2 / fm1 三桶。
+// landed 门槛对未精化基础档、ring+fm2 对精化基础档（均为 cost×7 ≤ base×8）；
+// fm1 仅按 ≥1/8 更优（fm1×8 ≤ fm2×7）取代。
 inline bool TryPickOverlap(const ConvTilingInputs& inputs, int aicNum, int l1Budget,
                            const ConvTilingGeometry& unrefinedBase, ConvTilingGeometry& geometry)
 {
@@ -1427,7 +1410,7 @@ inline bool TryPickOverlap(const ConvTilingInputs& inputs, int aicNum, int l1Bud
             bucketBest[bucket] = probe;
         }
     }
-    // fm2 侧决胜：landed 与 ringFm2 各自过门槛后取优（landed ≤ ringFm2 时取 landed）。
+    // fm2 侧决胜：各自过门槛后取优（landed ≤ ringFm2 时取 landed）。
     const bool landedQualifies = bucketCost[0] >= 0 && bucketCost[0] * 7 <= unrefinedBaseCost * 8;
     const bool ringFm2Qualifies = bucketCost[1] >= 0 && bucketCost[1] * 7 <= refinedBaseCost * 8;
     int winner = -1;
@@ -1436,8 +1419,7 @@ inline bool TryPickOverlap(const ConvTilingInputs& inputs, int aicNum, int l1Bud
     } else if (ringFm2Qualifies) {
         winner = 1;
     }
-    // fm1 取代已过门的 fm2 胜者：须同时满足精化门槛（fm1×7 ≤ refined×8）与
-    // ≥1/8 更优（fm1×8 ≤ fm2×7）；无 fm2 胜者时 fm1 按精化门槛兜底。
+    // fm1 取代 fm2 胜者：须同时满足精化门槛与 ≥1/8 更优；无 fm2 胜者时按精化门槛兜底。
     const bool fm1Qualifies = bucketCost[2] >= 0 && bucketCost[2] * 7 <= refinedBaseCost * 8;
     if (winner >= 0 && fm1Qualifies && bucketCost[2] * 8 <= bucketCost[winner] * 7) {
         winner = 2;
@@ -1453,13 +1435,12 @@ inline bool TryPickOverlap(const ConvTilingInputs& inputs, int aicNum, int l1Bud
 }
 
 // 先确定行带和列段，再优化内部计算分块；inputs/aicNum/l1Budget 为输入及资源，geometry 接收结果。
-// P0-2：基础路径行为不变（Refine → PreferShared）；overlap 竞争胜出则直接采用 overlap 几何，
-// 不再跑 PreferShared（overlap 布局已定型）。
+// 基础路径行为不变；overlap 胜出直接采用 overlap 几何（不跑 PreferShared）。
 inline int PickHb(const ConvTilingInputs& inputs, int aicNum, int l1Budget, ConvTilingGeometry& geometry)
 {
     const int status = PickBandGeometry(inputs, aicNum, l1Budget, geometry);
     if (status == RJ_OK) {
-        // 未精化基础档：landed 门槛的比较基准；精化基准由 TryPickOverlap 内部自行推导。
+        // 未精化基础档：landed 门槛的比较基准。
         ConvTilingGeometry unrefinedBase = geometry;
         RefineComputeTiles(inputs, l1Budget, geometry);
         ConvTilingGeometry overlapGeometry;
