@@ -227,6 +227,9 @@ aclnnStatus aclnnGeluV2(
 
 - 确定性计算：
   - aclnnGeluV2默认确定性实现。
+- 空Tensor：输入x为空Tensor时，接口正常返回，workspaceSize为0，输出y不会被写入。
+- 特殊值：按所选GELU公式计算，输入为+Inf时输出+Inf；输入为-Inf或NaN时输出NaN。
+- workspace：workspaceSize可能为0；仅当workspaceSize大于0时需要申请workspace内存。
 
 ## 调用示例
 
