@@ -18,12 +18,33 @@ import tensorflow as tf
 
 
 def parse_str_to_shape_list(shape_str):
+    shape_matches = list(re.finditer(r"\{([^{}]*)\}", shape_str))
+    if not shape_matches or shape_str.count("{") != shape_str.count("}"):
+        raise ValueError(f"Invalid shape string: {shape_str}")
+
     shape_list = []
-    shape_str_arr = re.findall(r"\{([0-9 ,]+)\}", shape_str)
-    for shape_str in shape_str_arr:
-        single_shape = [int(x) for x in shape_str.split(",")]
+    for match in shape_matches:
+        dimensions = [value.strip() for value in match.group(1).split(",")]
+        if any(not re.fullmatch(r"[0-9]+", value) for value in dimensions):
+            raise ValueError(f"Invalid shape string: {shape_str}")
+        single_shape = [int(value) for value in dimensions]
+        if any(dimension <= 0 for dimension in single_shape):
+            raise ValueError(f"Invalid shape string: {shape_str}")
         shape_list.append(single_shape)
+
+    remainder = re.sub(r"\{[^{}]*\}", "", shape_str)
+    if remainder.strip(" \t\r\n,{}"):
+        raise ValueError(f"Invalid shape string: {shape_str}")
     return shape_list
+
+
+def cleanup_generated_files():
+    generated_file_pattern = re.compile(
+        r"(?:float32|float16|int32|bfloat16_t)_(?:input|golden|output)_t_foreach_minimum\d+\.bin"
+    )
+    for file_name in os.listdir("."):
+        if generated_file_pattern.fullmatch(file_name) and os.path.isfile(file_name):
+            os.remove(file_name)
 
 
 def gen_data_and_golden(shape_str, d_type="float32"):
@@ -35,6 +56,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
+    if not shape_list:
+        raise ValueError("No valid shapes were provided")
+    cleanup_generated_files()
     for index, shape in enumerate(shape_list):
         tmp_input = np.random.rand(*shape) * 2 - 1
         tmp_golden = np.minimum(tmp_input, index)
@@ -49,6 +73,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[3])
