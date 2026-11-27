@@ -11,13 +11,12 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
 import numpy as np
-import re
+from pathlib import Path
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
+    shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list)
 
@@ -29,7 +28,6 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     }
     np_type = d_type_dict[d_type]
     shape = parse_str_to_shape_list(shape_str)
-    size = np.prod(shape)
 
     if d_type == "float16":
         # 先生成 float16 数据，用 float32 计算 atan，再转回 float16
@@ -44,6 +42,11 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         input_x3 = np.random.uniform(-10, 10, size=shape).astype(np.float32)
         golden = np.where(input_x2 > 0, input_x1, input_x3)
 
+    for pattern in ("*_input?_t_index_fill_d.bin", "*_golden_t_index_fill_d.bin"):
+        for output_path in Path.cwd().glob(pattern):
+            if output_path.is_file():
+                output_path.unlink()
+
     input_x1.astype(np_type).tofile(f"{d_type}_input1_t_index_fill_d.bin")
     input_x2.astype(np_type).tofile(f"{d_type}_input2_t_index_fill_d.bin")
     input_x3.astype(np_type).tofile(f"{d_type}_input3_t_index_fill_d.bin")
@@ -54,6 +57,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])
