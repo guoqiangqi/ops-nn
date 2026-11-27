@@ -1,7 +1,5 @@
 # aclnnInplaceScatterUpdate
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/scatter)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -208,7 +206,7 @@ aclnnStatus aclnnInplaceScatterUpdate(
       <td>data、updates的维度数不一致。</td>
       </tr>
       <tr>
-      <td>indices的维度不是零维，一维或二维。</td>
+      <td>indices的维度不是零维、一维或二维。</td>
       </tr>
       <tr>
       <td>indices维度为0时，updates的第0轴不为1。</td>
@@ -406,7 +404,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(selfRef);
   aclDestroyTensor(indices);
   aclDestroyTensor(updates);

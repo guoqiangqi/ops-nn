@@ -1,7 +1,5 @@
 # aclnnApplyAdamWV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/optim/apply_adam_w_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -355,7 +353,7 @@ aclnnStatus aclnnApplyAdamWV2(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

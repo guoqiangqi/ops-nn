@@ -1,7 +1,5 @@
 # aclnnFusedAdamw
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/optim/fused_adamw)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -145,7 +143,7 @@ aclnnStatus aclnnFusedAdamw(
       <tr>
         <td>expAvgSqsRef（aclTensorList*）</td>
         <td>输入/输出</td>
-        <td><ul><li>不支持空Tensor。</li><li>二阶动量列表，公式中的v，不能为负数。</li></ul></td>
+        <td><ul><li>不支持空Tensor。</li><li>二阶矩列表，公式中的v，不能为负数。</li></ul></td>
         <td>-</td>
         <td>与“paramsRef”参数一致。</td>
         <td>ND</td>

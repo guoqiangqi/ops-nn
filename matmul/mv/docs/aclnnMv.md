@@ -34,11 +34,16 @@
 
 - 示例：
 
-  ```text
+  ```python
   a = tensor([[1, 2, 3],
               [4, 5, 6]],dtype=float)
   b = tensor([1, 1, 1], dtype=float)
   c = mv(a, b)
+  ```
+
+  预期输出如下。
+
+  ```text
   c: tensor([6, 15],dtype=float)
   ```
 
@@ -136,7 +141,7 @@ aclnnStatus aclnnMv(
     </tr>
     <tr>
       <td>workspaceSize</td>
-      <td>出参</td>
+      <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
       <td>-</td>
@@ -146,7 +151,7 @@ aclnnStatus aclnnMv(
     </tr>
     <tr>
       <td>executor</td>
-      <td>出参</td>
+      <td>输出</td>
       <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
       <td>-</td>
@@ -194,9 +199,9 @@ aclnnStatus aclnnMv(
       <td>传入的self、vec或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
-      <td>self,vec和out的数据类型不在支持的范围之内。</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
+      <td>self，vec和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>self，vec和out的数据类型不同。</td>
@@ -256,7 +261,7 @@ aclnnStatus aclnnMv(
 - 确定性说明：
 
   <!-- npu="910,310p" id9 -->
-  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnMv默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnMv默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id9 -->
   <!-- npu="950" id10 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnMv默认确定性实现。
@@ -267,7 +272,7 @@ aclnnStatus aclnnMv(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

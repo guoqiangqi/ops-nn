@@ -16,6 +16,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "base/err_mgr.h"
 
 using namespace std;
 
@@ -24,6 +25,48 @@ protected:
     static void SetUpTestCase() { cout << "l2_trans_quant_param_test SetUp" << endl; }
     static void TearDownTestCase() { cout << "l2_trans_quant_param_test TearDown" << endl; }
 };
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
+}
 
 TEST_F(l2_trans_quant_param_test, ascend910B2_test_normal_input1)
 {
@@ -127,7 +170,8 @@ TEST_F(l2_trans_quant_param_test, ascend910B2_test_abnormal_input_Size)
     uint64_t* result = nullptr;
     uint64_t resultSize = 0;
     aclnnStatus aclRet = aclnnTransQuantParam(scaleArray, scaleSize, offsetArray, offsetSize, &result, &resultSize);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    // scaleArray空指针返回161001, 与EZ1011空指针上报语义一致(不再被外层覆盖为161002)
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
 
 TEST_F(l2_trans_quant_param_test, ascend910B2_test_abnormal_input_scaleSize_with_nullptr)
@@ -153,3 +197,37 @@ TEST_F(l2_trans_quant_param_test, ascend910B2_test_abnormal_input_offsetSize_wit
     aclnnStatus aclRet = aclnnTransQuantParam(scaleArray, scaleSize, offsetArray, offsetSize, &result, &resultSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// namespace error_message
+
+// After each test, verify no EZ9999 internal code was captured
+class Tqp1NoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"l2_trans_quant_param_test"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (HasEZCode("EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_tqp1 = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new Tqp1NoEz9999Check());
+    return 0;
+}();

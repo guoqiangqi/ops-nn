@@ -1,7 +1,5 @@
 # aclnnForeachMulScalarV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_mul_scalar)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -93,7 +91,7 @@ aclnnStatus aclnnForeachMulScalarV2(
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>scalar（aclScalar*）</td>
@@ -113,7 +111,7 @@ aclnnStatus aclnnForeachMulScalarV2(
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -346,7 +344,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建alpha aclScalar
   alpha = aclCreateScalar(&alphaValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(alpha != nullptr, return ret);
+  CHECK_RET(alpha != nullptr, LOG_PRINT("aclCreateScalar failed. ERROR\n"); return -1);
   // 创建out1 aclTensor
   ret = CreateAclTensor(out1HostData, outShape1, &out1DeviceAddr, aclDataType::ACL_FLOAT, &out1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

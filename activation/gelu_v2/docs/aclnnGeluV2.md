@@ -1,7 +1,5 @@
 # aclnnGeluV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/gelu_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -31,6 +29,12 @@
 
   $$
   y_{i}=GeluV2(x_{i})=x_{i}×Φ(x_{i})
+  $$
+
+  当approximate取值为1时，采用tanh近似计算：
+
+  $$
+  y_{i}=GeluV2(x_{i})=0.5x_{i}(1+tanh(\sqrt{2/\pi}(x_{i}+0.044715x_{i}^{3})))
   $$
 
 ## 函数原型
@@ -161,8 +165,8 @@ aclnnStatus aclnnGeluV2(
       <td>传入的x或y是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>x和y的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -170,6 +174,9 @@ aclnnStatus aclnnGeluV2(
     </tr>
     <tr>
       <td>x和y的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>approximate的数值不在支持的范围之内。</td>
     </tr>
   </tbody></table>
 

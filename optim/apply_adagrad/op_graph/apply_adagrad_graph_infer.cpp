@@ -38,7 +38,7 @@ VERIFY_FUNC_REG(ApplyAdagrad, VerifyApplyAdagrad);
 namespace ops {
 using namespace ge;
 
-static ge::graphStatus InferDataTypeApplyAdagrad(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeApplyAdagrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeApplyAdagrad");
     const ge::DataType varDtype = context->GetInputDataType(INPUT_VAR_INDEX);

@@ -7,11 +7,13 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cstdint>
 #include <iostream>
 #include <fstream>
 #include <vector>
 #include <gtest/gtest.h>
 
+#include "base/err_mgr.h"
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
@@ -20,6 +22,8 @@
 #include "../../../op_host/flat_quant_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "base/err_mgr.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace ut_util;
 using namespace std;
@@ -884,7 +888,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_int4_tiling_001)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -964,7 +968,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_int4_tiling_002)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1044,7 +1048,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_001)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1123,7 +1127,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_002)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1203,7 +1207,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_003)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1283,7 +1287,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_004)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1362,7 +1366,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_005)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1441,7 +1445,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_006)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1519,7 +1523,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_007)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1597,7 +1601,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_008)
     struct FlatQuantCompileInfo {
         int64_t aicNum = 32;
         int64_t aivNum = 64;
-        NpuArch npuArch = NpuArch::DAV_3510;
+        NpuArch npuArch = Ops::Base::DAV_3510;
     } compile_info;
 
     std::string op_type("FlatQuant");
@@ -1639,4 +1643,80 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_008)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+} // namespace
+
+// ============================================================================
+// Error code verification UT for E*9*** remediation (2026-10-21)
+// Reads ErrorManager output only for FlatQuantTiling; asserts no EZ9999.
+// ============================================================================
+namespace {
+bool HasFlatQuantError(const std::vector<error_message::ErrMsgRawItem>& errors, const std::string& code)
+{
+    for (const auto& error : errors) {
+        if (error.error_id != nullptr && code == error.error_id.get()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Verify the real report/read channel, including reporting after a consuming read.
+TEST_F(FlatQuantTiling, error_capture_channel_self_check)
+{
+    const std::string marker = "FlatQuant capture channel liveness";
+    EXPECT_EQ(error_message::ReportUserDefinedErrMsg("EU0000", "%s", marker.c_str()), 0);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    bool found = false;
+    for (const auto& error : errors) {
+        if (error.error_id != nullptr && std::string(error.error_id.get()) == "EU0000" &&
+            error.error_message != nullptr &&
+            std::string(error.error_message.get()).find(marker) != std::string::npos) {
+            found = true;
+        }
+    }
+    EXPECT_TRUE(found) << "ErrorManager did not retain the reported code and marker";
+
+    EXPECT_EQ(error_message::ReportUserDefinedErrMsg("EU0000", "%s", marker.c_str()), 0);
+    EXPECT_EQ(error_message::ReportInnerErrMsg(__FILE__, __FUNCTION__, __LINE__, "EZ9999", "%s", marker.c_str()), 0);
+    // Consume the deliberate EZ9999 here so the listener only checks unexpected errors.
+    const auto subsequentErrors = error_message::GetErrMgrRawErrorMessages();
+    EXPECT_TRUE(HasFlatQuantError(subsequentErrors, "EU0000"));
+    EXPECT_TRUE(HasFlatQuantError(subsequentErrors, "EZ9999"))
+        << "EZ9999 guard stopped observing reports after an ordinary error or a consuming read";
+}
+
+class FLAT_QUANTNoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        if (std::string(test_info.test_suite_name()) != "FlatQuantTiling") {
+            return;
+        }
+        savedContext_ = error_message::GetErrMgrContext();
+        auto context = savedContext_;
+        context.work_stream_id = reinterpret_cast<std::uintptr_t>(this);
+        // Reporting initializes ErrorManager lazily in its default INTERNAL_MODE.
+        // Use a private context without changing the process-wide error mode.
+        error_message::SetErrMgrContext(context);
+        (void)error_message::GetErrMgrRawErrorMessages();
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        if (std::string(test_info.test_suite_name()) != "FlatQuantTiling") {
+            return;
+        }
+        const auto errors = error_message::GetErrMgrRawErrorMessages();
+        error_message::SetErrMgrContext(savedContext_);
+        if (HasFlatQuantError(errors, "EZ9999")) {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+
+private:
+    error_message::ErrorManagerContext savedContext_;
+};
+static const auto _inst_FLAT_QUANT = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new FLAT_QUANTNoEz9999Check());
+    return 0;
+}();
 } // namespace

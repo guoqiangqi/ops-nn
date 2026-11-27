@@ -1,7 +1,5 @@
 # aclnnThresholdBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/threshold_grad_v2_d)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -25,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：完成[aclnnThreshold](../../threshold/docs/aclnnThreshold&aclnnInplaceThreshold.md)的反向。
+- 接口功能：完成[aclnnThreshold](../../threshold_v2/docs/aclnnThreshold&aclnnInplaceThreshold.md)的反向。
 - 计算公式：
 
   $$

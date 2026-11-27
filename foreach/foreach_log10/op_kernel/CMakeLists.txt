@@ -14,8 +14,9 @@ add_kernel_sources(
     AUTO_SYNC false
 )
 
+# arch35: dav_3510
 add_kernel_sources(
     KERNEL_SRC arch35/foreach_log10.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS dav_3510
     AUTO_SYNC false
 )

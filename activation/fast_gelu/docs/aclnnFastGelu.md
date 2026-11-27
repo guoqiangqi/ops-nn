@@ -1,7 +1,5 @@
 # aclnnFastGelu
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/fast_gelu)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -88,7 +86,7 @@ aclnnStatus aclnnFastGelu(
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>out（aclTensor*）</td>
@@ -98,7 +96,7 @@ aclnnStatus aclnnFastGelu(
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
      <tr>
       <td>workspaceSize（uint64_t*）</td>

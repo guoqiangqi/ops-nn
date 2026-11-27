@@ -42,6 +42,11 @@ bool IndexPutV2SimdTiling::IsCapable()
 {
     auto valueType = context_->GetInputDesc(VALUE_IDX)->GetDataType();
     auto indicesType = context_->GetInputDesc(INDICES_IDX)->GetDataType();
+    // SIMD accumulates linear offsets in the signed indices type. Use SIMT
+    // when an int32 index can address an element beyond that range.
+    if (indicesType == ge::DT_INT32 && inputLength_ > INT32_MAX) {
+        return false;
+    }
     valueTypeSize = ge::GetSizeByDataType(valueType);
     indicesTypeSize = ge::GetSizeByDataType(indicesType);
 
@@ -260,21 +265,27 @@ void IndexPutV2SimdTiling::AutoTilingRowCol(int64_t& rowTileNum, int64_t& colTil
     colTileNum = static_cast<uint16_t>(allTiling[0][1]);
 }
 
+// 统计 indexedSizes_ 中为 1 的维度数（rank 压缩维）
+int32_t IndexPutV2SimdTiling::CalcRankDim() const
+{
+    int32_t rankDim = 0;
+    for (int64_t i = 0; i < indexedSizesNum_; i++) {
+        if (indexedSizes_[i] == 1) {
+            rankDim++;
+        }
+    }
+    return rankDim;
+}
+
 // 核间切UB
 void IndexPutV2SimdTiling::DoUBTiling()
 {
     uint64_t availableUbsize = ubSize_ - MAX_DIM * MAX_DIM * TWO;
     int64_t minRows = 8;
     int64_t doubleB = 2;
-    int32_t rankDim = 0;
     uint64_t oneRowBuffer = 0;
     uint64_t ubBlockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
-
-    for (int64_t i = 0; i < indexedSizesNum_; i++) {
-        if (indexedSizes_[i] == 1) {
-            rankDim++;
-        }
-    }
+    int32_t rankDim = CalcRankDim();
 
     minRows = std::min(minRows, normalCoreRowsNum_);
     uint64_t tmpBuf = minRows * Ops::Base::CeilAlign(normalCoreColsNum_ * valueTypeSize, ubBlockSize) * doubleB +
@@ -298,7 +309,11 @@ void IndexPutV2SimdTiling::DoUBTiling()
 ge::graphStatus IndexPutV2SimdTiling::DoOpTiling()
 {
     auto curIndexShape = context_->GetDynamicInputShape(INDICES_IDX, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
+    OP_CHECK_IF(curIndexShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context_->GetNodeName(), "indices",
+                    "the indices input is invalid: no shape is accessible for the first indices tensor"),
+                return ge::GRAPH_FAILED);
     auto const indexSizeVal = curIndexShape->GetStorageShape();
     indexedLength_ = indexSizeVal.GetShapeSize();
 

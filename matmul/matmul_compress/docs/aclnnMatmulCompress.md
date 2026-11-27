@@ -116,7 +116,7 @@ aclnnStatus aclnnMatmulCompress(
       <td>compressIndex</td>
       <td>输入</td>
       <td>表示矩阵乘右输入的压缩索引表。</td>
-      <td>通过示例中的msModelSlim工具中获取</td>
+      <td>通过示例中的msModelSlim工具获取</td>
       <td>INT8</td>
       <td>ND</td>
       <td>1</td>
@@ -126,7 +126,7 @@ aclnnStatus aclnnMatmulCompress(
       <td>out</td>
       <td>输出</td>
       <td>输出Tensor。</td>
-      <td>通过示例中的msModelSlim工具中获取</td>
+      <td>-</td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -232,8 +232,8 @@ aclnnStatus aclnnMatmulCompress(
 
 - 确定性说明：
 
-  <!-- npu="910,310p" id7 -->
-  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnMatmulCompress默认确定性实现。
+  <!-- npu="310p" id7 -->
+  - <term>Atlas推理系列产品</term>：aclnnMatmulCompress默认确定性实现。
 
   <!-- end id7 -->
 
@@ -318,7 +318,7 @@ aclnnStatus aclnnMatmulCompress(
 
     示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-    ```Cpp
+    ```cpp
     #include <iostream>
     #include <vector>
     #include <acl/acl.h>

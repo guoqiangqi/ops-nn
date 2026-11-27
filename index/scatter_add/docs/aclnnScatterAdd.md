@@ -1,7 +1,5 @@
 # aclnnScatterAdd
 
-📄 [查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/scatter_elements_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -45,7 +43,7 @@
 - 示例：
 
   输入tensor $self = \begin{bmatrix} [1&2&3] \\ [4&5&6] \\ [7&8&9] \end{bmatrix}$，
-  索引tensor $index = \begin{bmatrix} [0&2&1] \\ [0&0&1] \end{bmatrix}$， dim = 1，
+  索引tensor $index = \begin{bmatrix} [0&2&1] \\ [0&0&1] \end{bmatrix}$，dim = 1，
   源tensor $src = \begin{bmatrix} [10&11&12] \\ [13&14&15] \end{bmatrix}$，
   输出tensor $output = \begin{bmatrix} [11&14&14] \\ [31&20&6] \\ [7&8&9] \end{bmatrix}$
 
@@ -158,7 +156,7 @@ aclnnStatus aclnnScatterAdd(
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>-</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>out（aclTensor*）</td>
@@ -168,7 +166,7 @@ aclnnStatus aclnnScatterAdd(
         <td>BFLOAT16、FLOAT16、FLOAT32、DOUBLE、INT64、INT32、INT16、INT8、UINT8、BOOL、COMPLEX64、COMPLEX128</td>
         <td>ND</td>
         <td>-</td>
-        <td>×</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>workspaceSize（uint64_t*）</td>
@@ -420,7 +418,7 @@ int main() {
   aclDestroyTensor(index);
   aclDestroyTensor(src);
   aclDestroyTensor(out);
-  // 7. 释放device资源，需要根据具体API的接口定义参数
+  // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(selfDeviceAddr);
   aclrtFree(indexDeviceAddr);
   aclrtFree(srcDeviceAddr);

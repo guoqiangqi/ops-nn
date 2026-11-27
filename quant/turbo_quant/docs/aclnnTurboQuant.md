@@ -1,7 +1,5 @@
 # aclnnTurboQuant
 
-[查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/turbo_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -250,7 +248,7 @@ aclnnStatus aclnnTurboQuant(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <cmath>
 #include <iostream>
 #include <vector>

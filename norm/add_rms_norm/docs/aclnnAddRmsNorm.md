@@ -1,7 +1,5 @@
 # aclnnAddRmsNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_rms_norm)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -311,6 +309,9 @@ aclnnStatus aclnnAddRmsNorm(
 
 - 确定性计算：
   - aclnnAddRmsNorm默认确定性实现。
+- Batch一致性说明：
+
+  默认非Batch一致性实现，支持通过aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, 3)开启Batch一致性。开启后，非归约轴的计算结果与所在批次大小、位置无关；归约轴不支持Batch一致性。开启Batch一致性后，性能可能存在劣化。
 
 ## 调用示例
 
@@ -394,7 +395,7 @@ int main()
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-    // 2. 构造输入与输出，需要根据API的接口自定义构造
+    // 2. 构造输入与输出，需要根据API的接口自定义
     std::vector<int64_t> xShape = {2, 16};
     std::vector<int64_t> gammaShape = {16};
     std::vector<int64_t> yShape = {2, 16};

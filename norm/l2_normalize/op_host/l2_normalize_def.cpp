@@ -21,7 +21,8 @@
 //   - AICore config: 仅 ascend950，PrecisionReduceFlag(false)（fp16 内部 fp32 提升）
 // =============================================================================
 
-#include "register/op_def_registry.h" // OpDef base class, OP_ADD macro
+#include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 
@@ -57,7 +58,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
             .ExtendCfgInfo("opFile.value", "l2_normalize");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
     }
 };
 

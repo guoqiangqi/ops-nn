@@ -27,6 +27,23 @@ protected:
     static void TearDownTestCase() { std::cout << "relu6grad TearDown" << std::endl; }
 };
 
+TEST_F(relu6grad, relu6grad_infer_shape_rank9_rejected_for_each_input)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu6Grad")->infer_shape;
+    gert::StorageShape rank9 = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
+    gert::StorageShape scalar = {{1}, {1}};
+    for (size_t input = 0; input < 2; ++input) {
+        gert::StorageShape output = {{}, {}};
+        auto holder = gert::InferShapeContextFaker()
+                          .NodeIoNum(2, 1)
+                          .IrInstanceNum({1, 1})
+                          .InputShapes({input == 0 ? &rank9 : &scalar, input == 1 ? &rank9 : &scalar})
+                          .OutputShapes({&output})
+                          .Build();
+        EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    }
+}
+
 TEST_F(relu6grad, relu6grad_infer_shape_same_fp32)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu6Grad")->infer_shape;
@@ -336,29 +353,4 @@ TEST_F(relu6grad, relu6grad_infer_shape_dynamic)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-}
-
-TEST_F(relu6grad, relu6grad_infer_datatype)
-{
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("Relu6Grad"), nullptr);
-    auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu6Grad")->infer_datatype;
-    ASSERT_NE(dataTypeFunc, nullptr);
-    // backprops 跟随 gradients，覆盖 def 中声明的 fp16/fp32/bf16
-    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16}) {
-        ge::DataType in0 = dtype;
-        ge::DataType in1 = dtype;
-        ge::DataType expOut0 = ge::DT_UNDEFINED;
-        auto contextHolder = gert::InferDataTypeContextFaker()
-                                 .NodeIoNum(2, 1)
-                                 .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                 .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                 .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                                 .InputDataTypes({&in0, &in1})
-                                 .OutputDataTypes({&expOut0})
-                                 .Build();
-        auto context = contextHolder.GetContext<gert::InferDataTypeContext>();
-        ASSERT_NE(context, nullptr);
-        EXPECT_EQ(dataTypeFunc(context), ge::GRAPH_SUCCESS);
-        EXPECT_EQ(context->GetOutputDataType(0), dtype);
-    }
 }

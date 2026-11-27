@@ -55,6 +55,7 @@ struct TilingValueDwArch35 {
 
 struct BasicBlockTilingParamsArch35 {
     uint32_t usedCoreNum = 0;
+    uint32_t coreNum = 0;
     uint32_t blockBaseM = 128;
     uint32_t blockBaseN = 128;
     uint32_t blockBaseK = 128;
@@ -129,10 +130,15 @@ protected:
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
 
+    // 非切分路径是否需要修正 B1 的 W 窗口（!isSplitWo_ && b1NaturalW != wo），供 tilingData 下发
+    bool NeedWWindow() const;
+
     // Conv3DBackpropFilterV2Tiling orginial methods
     void Reset();
 
-    bool IsSocVersion91095();
+    bool IsArchAfter35();
+
+    bool IsSocVersion960();
 
     bool CheckVectorCoreNum();
 
@@ -143,6 +149,8 @@ protected:
     bool CheckFormat();
 
     bool CheckKernelSize();
+
+    bool CheckOutputPadding();
 
     bool GetTbeTilingDavid();
 
@@ -239,6 +247,7 @@ protected:
     PlatformCompileInfo platformInfo_;
     uint32_t channelVal_ = 0;
     uint32_t libApiWorkSpaceSize_ = 0;
+    uint32_t coreNum_ = 1;
     bool isHiF8Flag_ = false;
     int32_t dtypeByte_ = 2;
     const char* opName_ = "";

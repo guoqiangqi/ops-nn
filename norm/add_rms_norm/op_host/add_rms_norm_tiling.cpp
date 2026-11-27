@@ -13,9 +13,11 @@
  * \brief
  */
 
+#include <cmath>
 #include <limits>
 #include "op_host/tiling_util.h"
 #include "add_rms_norm_tiling.h"
+#include "../../norm_common/op_host/norm_error_report.h"
 
 namespace optiling {
 constexpr uint32_t RMS_NORM_KEY = 0;
@@ -61,6 +63,8 @@ constexpr int32_t PERFORMANC_DIM_THREE = 3;
 constexpr int32_t PERFORMANC_DIM_ONE_MAX = 512;
 constexpr int32_t PERFORMANC_DIM_TWO_MAX = 8;
 constexpr int32_t PERFORMANC_DIM_THREE_MAX = 5120;
+constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
+constexpr uint32_t BATCH_INVARIANT_KEY = 10000;
 uint32_t norm_key = 0;
 
 platform_ascendc::SocVersion addRmsNormSocVersion;
@@ -266,12 +270,24 @@ static bool CheckRstdGammaShapeByMode(const gert::TilingContext* context, const 
 
 static bool CheckInputOutputShape(const gert::TilingContext* context)
 {
-    OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE(context, "Input Dim invalid."), return false);
+    // InplaceAddRmsNorm 的 rstdOut 为必选输出，且资料声明不支持空Tensor。空 rstdOut 会在
+    // CheckNullptr 的模式推导中被误判为 PRE_RMS_NORM 而跳过 rstd 相关校验，导致第一段
+    // 静默通过、第二段执行失败（#7407 实测 361001）。此处按算子类型显式拒绝，
+    // 第一段返回 561002；不影响 AddRmsNorm 以空 rstd 选择 PRE/POST 模式的既有用法。
+    const gert::StorageShape* rstd_shape = context->GetOutputShape(RMS_OUTPUT_RSTD_INDEX);
+    if (std::string(context->GetNodeType()) == "InplaceAddRmsNorm" && rstd_shape != nullptr &&
+        rstd_shape->GetOriginShape().GetShapeSize() <= 0) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rstdOut",
+                                              Ops::Base::ToString(rstd_shape->GetOriginShape()).c_str(),
+                                              "rstdOut cannot be an empty tensor for InplaceAddRmsNorm");
+        return false;
+    }
+
+    OP_CHECK_IF(!CheckInputOutputDim(context), OP_LOGE_WITHOUT_REPORT(context, "Input Dim invalid."), return false);
     const gert::StorageShape* x1_shape = context->GetInputShape(RMS_INPUT_X1_INDEX);
     const gert::StorageShape* x2_shape = context->GetInputShape(RMS_INPUT_X2_INDEX);
     const gert::StorageShape* gamma_shape = context->GetInputShape(RMS_INPUT_GAMMA_INDEX);
     const gert::StorageShape* y_shape = context->GetOutputShape(RMS_OUTPUT_Y_INDEX);
-    const gert::StorageShape* rstd_shape = context->GetOutputShape(RMS_OUTPUT_RSTD_INDEX);
     const gert::StorageShape* x_shape = context->GetOutputShape(RMS_OUTPUT_X_INDEX);
 
     size_t x1DimNum = x1_shape->GetStorageShape().GetDimNum();
@@ -369,9 +385,11 @@ static ge::graphStatus CalculateRowAndColParameters(gert::TilingContext* context
     for (size_t i = 0; i < x1DimNum - gammaDimNum; ++i) {
         numRowTmp *= static_cast<uint64_t>(x1_shape.GetDim(i));
     }
-    OP_CHECK_IF(numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
-                OP_LOGE(context, "Invalid shape: numRow %lu or numCol %lu exceeds uint32 max.", numRowTmp, numColTmp),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        numRowTmp > std::numeric_limits<uint32_t>::max() || numColTmp > std::numeric_limits<uint32_t>::max(),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(x1_shape).c_str(),
+                                              "The outer and reduction dimension products must fit in uint32_t"),
+        return ge::GRAPH_FAILED);
     numRow = static_cast<uint32_t>(numRowTmp);
     numCol = static_cast<uint32_t>(numColTmp);
     return ge::GRAPH_SUCCESS;
@@ -382,9 +400,11 @@ static ge::graphStatus GetEpsilonParameter(gert::TilingContext* context, float& 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     epsilon = *attrs->GetFloat(0);
-    OP_CHECK_IF(epsilon < 0,
+    // 用 !std::isfinite(epsilon) || epsilon < 0 而非 epsilon < 0：NaN 与任何比较恒为假，
+    // 且 +Inf >= 0 为真，二者都会被 epsilon < 0 放行并污染全部输出（issue #7397）。
+    OP_CHECK_IF(!std::isfinite(epsilon) || epsilon < 0,
                 OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "epsilon", std::to_string(epsilon).c_str(),
-                                          "greater than or equal to zero"),
+                                          "a finite value greater than or equal to zero"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -480,9 +500,9 @@ static void SetTilingParameters(AddRMSNormTilingData* tiling, uint32_t num_row, 
 }
 
 static void SaveTilingData(gert::TilingContext* context, AddRMSNormTilingData* tiling, uint32_t dtype_key,
-                           uint32_t mode_key)
+                           uint32_t mode_key, uint32_t batchInvariantKey)
 {
-    const uint32_t tiling_key = (dtype_key * 10 + mode_key) + norm_key;
+    const uint32_t tiling_key = (dtype_key * 10 + mode_key) + norm_key + batchInvariantKey;
     context->SetTilingKey(tiling_key);
     tiling->SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling->GetDataSize());
@@ -499,9 +519,9 @@ static void SetWorkspaceSize(gert::TilingContext* context)
 }
 
 static void LogTilingResults(gert::TilingContext* context, AddRMSNormTilingData* tiling, uint32_t mode_key,
-                             uint32_t dtype_key, uint32_t use_core_num, float epsilon)
+                             uint32_t dtype_key, uint32_t use_core_num, float epsilon, uint32_t batchInvariantKey)
 {
-    OP_LOGI(context, "Tiling Key: %u", (dtype_key * TEN + mode_key) + norm_key);
+    OP_LOGI(context, "Tiling Key: %u", (dtype_key * TEN + mode_key) + norm_key + batchInvariantKey);
     OP_LOGI(context, "Block Dim: %u", use_core_num);
     OP_LOGI(context, "usr Workspace: 256");
     OP_LOGI(context,
@@ -513,8 +533,10 @@ static void LogTilingResults(gert::TilingContext* context, AddRMSNormTilingData*
 static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
 {
     OP_LOGI("Tiling4AddRmsNorm", "Enter Tiling4AddRmsNorm");
-    OP_CHECK_IF(!CheckNullptr(context), OP_LOGE(context, "Input shape invalid (nullptr)."), return false);
-    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckNullptr(context), OP_LOGE_WITHOUT_REPORT(context, "Input shape invalid (nullptr)."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE_WITHOUT_REPORT(context, "Input shape invalid."),
+                return ge::GRAPH_FAILED);
 
     AddRMSNormTilingData tiling;
     uint32_t num_core;
@@ -522,17 +544,23 @@ static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
 
     GetCompileParameters(context, num_core, ub_size);
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        // regbase 仅支持普通模式，PRE/POST 的空输出会越界写，统一拦截。
+        OP_CHECK_IF(norm_key == PRE_RMS_NORM || norm_key == POST_RMS_NORM,
+                    OP_LOGE(context, "AddRmsNorm does not support PreRmsNorm/PostRmsNorm mode on this SoC, "
+                                     "rstdOut and xOut are both required."),
+                    return ge::GRAPH_FAILED);
         return optiling::addRmsNormRegbase::TilingAddRmsNormRegbase(context);
     }
 
     uint32_t num_row;
     uint32_t num_col;
     OP_CHECK_IF(CalculateRowAndColParameters(context, num_row, num_col) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "Calculate row and col parameters failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "Calculate row and col parameters failed."), return ge::GRAPH_FAILED);
 
     float epsilon = 0;
     GetEpsilonParameter(context, epsilon);
-    if (epsilon < 0) {
+    // 与 GetEpsilonParameter 一致，用 !std::isfinite(epsilon) || epsilon < 0 拦截 NaN/±Inf（issue #7397）。
+    if (!std::isfinite(epsilon) || epsilon < 0) {
         return ge::GRAPH_FAILED;
     }
 
@@ -553,16 +581,19 @@ static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
     const gert::Shape x1_shape = context->GetInputShape(0)->GetStorageShape();
     const gert::Shape gamma_shape = context->GetInputShape(2)->GetStorageShape();
     uint8_t isPerformance = getPerformanceFlag(num_col, x1_shape, gamma_shape, dtype_key);
+    bool enableBatchInvariant = (context->GetDeterministicLevel() == BATCH_INVARIANT_LEVEL);
+    OP_LOGD(context, "Tiling4AddRmsNorm enableBatchInvariant: %d", static_cast<int32_t>(enableBatchInvariant));
+    const uint32_t batchInvariantKey = enableBatchInvariant ? BATCH_INVARIANT_KEY : 0U;
     DetermineModeParameters(&tiling, num_col, ub_factor, row_factor, block_factor, latsBlockFactor, data_type,
                             dtype_key, ub_size, data_per_block, numColAlign, mode_key, isPerformance);
 
     SetTilingParameters(&tiling, num_row, num_col, numColAlign, block_factor, latsBlockFactor, row_factor, ub_factor,
                         epsilon);
-    SaveTilingData(context, &tiling, dtype_key, mode_key);
+    SaveTilingData(context, &tiling, dtype_key, mode_key, batchInvariantKey);
 
     SetWorkspaceSize(context);
 
-    LogTilingResults(context, &tiling, mode_key, dtype_key, use_core_num, epsilon);
+    LogTilingResults(context, &tiling, mode_key, dtype_key, use_core_num, epsilon, batchInvariantKey);
     return ge::GRAPH_SUCCESS;
 }
 

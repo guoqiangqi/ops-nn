@@ -1,7 +1,5 @@
 # aclnnSwish
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/swish)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -319,7 +317,7 @@ int main() {
 
   // 创建betaOptional aclScalar
   betaOptional = aclCreateScalar(&betaValue, aclDataType::ACL_FLOAT);
-  CHECK_RET(betaOptional != nullptr, return ret);
+  CHECK_RET(betaOptional != nullptr, return -1);
 
   // 创建out aclTensor
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);

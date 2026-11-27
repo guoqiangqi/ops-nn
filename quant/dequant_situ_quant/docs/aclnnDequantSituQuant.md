@@ -43,9 +43,9 @@
 
    - BF16/FLOAT16路径（预反量化）
 
-    $$
-    dequantOut_i = cast\_to\_float(x_i)
-    $$
+     $$
+     dequantOut_i = cast\_to\_float(x_i)
+     $$
 
 2. Situ激活
 
@@ -85,7 +85,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnDequantSituQuantGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnDequantSituQuant"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDequantSituQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDequantSituQuant”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnDequantSituQuantGetWorkspaceSize(
@@ -96,8 +96,8 @@ aclnnStatus aclnnDequantSituQuantGetWorkspaceSize(
     const aclTensor* quantScaleOptional,
     const aclTensor* quantOffsetOptional,
     const aclTensor* groupIndexOptional,
-    float             beta,
-    float             linearBeta,
+    double            beta,
+    double            linearBeta,
     bool              activateLeft,
     char*             quantTypeOptional,
     const aclTensor*  yOut,
@@ -184,7 +184,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>quantScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的scale。</td>
-      <td><ul><li>不支持空Tensor。</li><li>`quantTypeOptional`为static时必选，shape为(H,)或(1,)。</li><li>`quantTypeOptional`为dynamic时可选，作为smoothScale使用。</li><li>仅INT8使用。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>quantTypeOptional为static时必选，shape为(H,)或(1,)。</li><li>quantTypeOptional为dynamic时可选，作为smoothScale使用。</li><li>仅INT8使用。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -194,7 +194,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>quantOffsetOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的offset。</td>
-      <td><ul><li>不支持空Tensor。</li><li>当`quantTypeOptional`为static时必选，shape同`quantScaleOptional`。</li><li>当`quantTypeOptional`为dynamic时可选。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>当`quantTypeOptional`为static时可选（缺省按0处理），shape同`quantScaleOptional`。</li><li>当`quantTypeOptional`为dynamic时不使用，须为空。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -211,7 +211,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>x</td>
     </tr>
     <tr>
-      <td>beta（float）</td>
+      <td>beta（double）</td>
       <td>输入</td>
       <td>Situ激活的beta参数。</td>
       <td>不能为0。默认4.0。</td>
@@ -221,7 +221,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>-</td>
     </tr>
     <tr>
-      <td>linearBeta（float）</td>
+      <td>linearBeta（double）</td>
       <td>输入</td>
       <td>Situ激活的linear_beta参数。</td>
       <td>当值≤0时不启用。默认25.0。</td>
@@ -329,7 +329,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
   <tr>
     <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
     <td rowspan="6">161002</td>
-    <td>x、yOut、yScaleOut为空tensor。</td>
+    <td>x、yOut、yScaleOut为空Tensor。</td>
   </tr>
   <tr>
     <td>x、weightScaleOptional等的数据类型不在支持的范围之内。</td>
@@ -349,7 +349,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
   <tr>
     <td>ACLNN_ERR_RUNTIME_ERROR</td>
     <td>361001</td>
-    <td>当前平台不在支持的平台范围内。</td>
+    <td>当前平台不在支持的范围内。</td>
   </tr>
 </tbody></table>
 
@@ -405,8 +405,11 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 - beta参数不能为0。
 - INT8：必须提供`weightScaleOptional`，禁止`activationScaleOptional`和`groupIndexOptional`。
 - INT32：必须提供`weightScaleOptional`和`activationScaleOptional`，禁止`quantScaleOptional`和`quantOffsetOptional`。
-- BF16/FLOAT16：所有可选输入均不使用（预反量化模式）。
+- BF16/FLOAT16：除`groupIndexOptional`外其余可选输入均不使用（预反量化模式）；`groupIndexOptional`可选，
+  为各专家连续排布的行计数（INT64段长），计数总和不超过x行数，超出计数总和的尾行不参与计算、输出保持0。
 - 当`quantTypeOptional`为static时，`quantScaleOptional`必须提供。
+- 当`quantTypeOptional`为static时，`quantOffsetOptional`可选，缺省按0处理；当`quantTypeOptional`为dynamic时，
+  `quantOffsetOptional`须为空（不使用）。
 - 当`quantTypeOptional`为dynamic时，`quantScaleOptional`可选（作为smoothScale使用）。
 
 ## 调用示例
@@ -513,8 +516,8 @@ int main()
     ret = CreateAclTensor(yScaleHostData, yScaleShape, &yScaleDeviceAddr, aclDataType::ACL_FLOAT, &yScale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    float beta = 4.0;
-    float linearBeta = 25.0;
+    double beta = 4.0;
+    double linearBeta = 25.0;
     bool activateLeft = true;
 
     // 3. 调用CANN算子库API，需要修改为具体的API名称
@@ -551,7 +554,7 @@ int main()
         LOG_PRINT("y[%ld] is: %d\n", i, yResult[i]);
     }
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    // 6. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(x);
     aclDestroyTensor(ws);
     aclDestroyTensor(y);

@@ -1,7 +1,5 @@
 # aclnnNanMedianDim
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/nan_median)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -303,7 +301,7 @@
 - 确定性计算：
   - aclnnNanMedianDim默认确定性实现。
 
-  - self的数据类型不为FLOAT、FLOAT16、BFLOAT16时，tensor size过大可能会导致算子执行超时（aicpu error类型报错，报错reason=[aicpu timeout]）具体类型最大size(与机器具体剩余内存强相关)限制如下：
+  - self的数据类型不为FLOAT、FLOAT16、BFLOAT16时，Tensor size过大可能会导致算子执行超时（aicpu error类型报错，报错reason=[aicpu timeout]）具体类型最大size(与机器具体剩余内存强相关)限制如下：
     - INT64类型：150000000
     - UINT8、INT8、INT16、INT32类型：725000000
   - 当self为BFLOAT16数据类型时，不支持dim所在轴为1且不支持标量。
@@ -312,7 +310,7 @@
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include <cmath>
