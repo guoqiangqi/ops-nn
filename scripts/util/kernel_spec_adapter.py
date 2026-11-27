@@ -47,11 +47,13 @@ class KernelSpecAdapter:
 
     @staticmethod
     def plan(argv):
-        result = Path(argv[0])
-        if len(result.parents) > 3 and result.parents[2].name == "results":
-            (result.parents[3] / "install.cmake").unlink(missing_ok=True)
-        result.parent.mkdir(parents=True, exist_ok=True)
-        result.write_text(json.dumps({"status": "failed", "source": "", "reason": "OPC task has not completed"}))
+        pending = json.dumps({"status": "failed", "source": "", "reason": "OPC task has not completed"})
+        for result_path in argv:
+            result = Path(result_path)
+            if len(result.parents) > 3 and result.parents[2].name == "results":
+                (result.parents[3] / "install.cmake").unlink(missing_ok=True)
+            result.parent.mkdir(parents=True, exist_ok=True)
+            result.write_text(pending)
 
     @staticmethod
     def run(argv):

@@ -297,6 +297,8 @@ main() {
   fi
 
   opc_soc_version=$(trans_soc ${soc_version})
+  local spec_adapter="${topdir}/scripts/util/kernel_spec_adapter.py"
+  local -a spec_results=()
 
   # 所有算子的kernel  onebyone 进行编译
   local thread_num=$(cat ${binary_config_file} | grep bin_filename | wc -l)
@@ -381,8 +383,7 @@ main() {
           local spec_id="${impl_mode_name}_${i}"
           local spec_input="${ASCENDC_KERNEL_SPEC_WORK}/input/${soc_version_lower}/${op_type}/${spec_id}"
           local spec_result="${ASCENDC_KERNEL_SPEC_WORK}/results/${soc_version_lower}/${op_type}/${spec_id}.json"
-          local spec_adapter="${topdir}/scripts/util/kernel_spec_adapter.py"
-          ${python_arg} "${spec_adapter}" plan "${spec_result}" || exit $?
+          spec_results+=("${spec_result}")
           cmd="${python_arg} ${spec_adapter} run ${spec_result} ${spec_input} ${cmd} --kernel-spec=${ASCENDC_KERNEL_SPEC_MODE} --kernel-spec-dir=${spec_input}"
         fi
         echo "[INFO] op:${op_type} do opc cmd is ${cmd}"
@@ -393,6 +394,9 @@ main() {
       }
     done
   done
+  if ((${#spec_results[@]})); then
+    ${python_arg} "${spec_adapter}" plan "${spec_results[@]}" || exit $?
+  fi
   exit 0
 }
 set -o pipefail

@@ -35,7 +35,7 @@ SUPPORTED_LONG_OPTS=(
    "jit" "pkg" "asan" "valgrind" "make_clean_all" "make_clean" "no_force" "ops_only"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
   "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension" "pkg-type="
-  "ut_mode=" "ut_timeout="
+  "ut_mode=" "ut_timeout=" "kernel-spec-mode="
 )
 
 in_array() {
@@ -157,6 +157,8 @@ usage() {
         echo "    --pkg                  Build run pkg with kernel bin"
         echo "    --pkg-type=<TYPE>      Specify package type(TYPE options: run/rpm/deb/all), Default: run"
         echo "    --jit                  Build run pkg without kernel bin"
+        echo "    --kernel-spec-mode=<MODE>"
+        echo "                           JIT resources (None/Normal/SK), default SK for built-in dynamic RUN packages, None otherwise"
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --vendor_name=name     Specify custom operator pkg vendor name"
         echo "    --ops_only             Publish only the operators listed in --ops in a custom RUN package."
@@ -412,6 +414,7 @@ usage() {
   echo "    --opkernel_aicpu build aicpu kernel"
   echo "    --opkernel_aicpu_test build and run aicpu opkernel unit tests"
   echo "    --pkg build run pkg"
+  echo "    --kernel-spec-mode=<MODE> JIT resources (None/Normal/SK), default SK for built-in dynamic RUN packages, None otherwise"
   echo "    --jit build run pkg without kernel bin"
   echo "    --torch_extension Build torch_extension whl only, support --ops for single op packaging"
   echo "    --experimental Build experimental version"
@@ -724,6 +727,7 @@ checkopts() {
   EXAMPLE_MODE=""
   USE_CMD="$*"
   KERNEL_TEMPLATE_INPUT=""
+  KERNEL_SPEC_MODE=""
 
   BUILD_TYPE="Release"
   ENABLE_MSSANITIZER=FALSE
@@ -984,6 +988,13 @@ checkopts() {
           check_pkg_type "${PACKAGE_TYPE}"
           PACKAGE_TYPE_SET=TRUE
           ;;
+        kernel-spec-mode=*)
+          KERNEL_SPEC_MODE=${OPTARG#*=}
+          if [[ ! "$KERNEL_SPEC_MODE" =~ ^(None|Normal|SK)$ ]]; then
+            print_error "--kernel-spec-mode only supports None/Normal/SK"
+            exit 1
+          fi
+          ;;
         ut_mode=*)
           UT_MODE=${OPTARG#*=}
           if [[ "$UT_MODE" == "fast" ]]; then
@@ -1137,9 +1148,7 @@ custom_cmake_args() {
 
 assemble_cmake_args() {
   CMAKE_ARGS="-DBUILD_PATH=${BUILD_PATH}"
-  if [[ -n "${KERNEL_SPEC_MODE}" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_MODE=${KERNEL_SPEC_MODE}"
-  fi
+  CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_MODE=${KERNEL_SPEC_MODE:-}"
   if [[ -n "${KERNEL_SPEC_CMAKE_PATH}" ]]; then
     CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_CMAKE_PATH=${KERNEL_SPEC_CMAKE_PATH}"
   fi
@@ -1355,12 +1364,8 @@ build_binary() {
   rm -f ${tilingSo}  # 临时方案，简单实现，强制先删再编，tiling代码不变时仅浪费链接时间
   local TMP_BUILD_LIBS=${BUILD_LIBS}
   local TMP_CMAKE_ARGS=${CMAKE_ARGS}
-  # Override the cached publication flag for the temporary Tiling library.
-  # TMP_CMAKE_ARGS restores the requested mode for the RUN package.
-  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL} -DOPS_ONLY=FALSE"
-  if [[ "${KERNEL_SPEC_MODE:-None}" != "None" ]]; then
-    CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_MODE=None"
-  fi
+  # Restore the requested publication and Kernel Spec settings after building Tiling.
+  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL} -DOPS_ONLY=FALSE -DKERNEL_SPEC_MODE=None"
   BUILD_LIBS+=("${tilingLib}")
   build_lib
   BUILD_LIBS=${TMP_BUILD_LIBS}

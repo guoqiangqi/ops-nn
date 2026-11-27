@@ -49,6 +49,10 @@
         <file value="libophost_nn.so" file_type="shared" install_mod="555"/>
     </file_info>
 
+    <file_info value="op_jit" src_path="" dst_path="opp/built-in/op_impl/ai_core/tbe/op_jit/lib/linux/$(ARCH)" install_path="opp/built-in/op_impl/ai_core/tbe/op_jit/lib/linux/$(ARCH)">
+        <file value="libopjit_nn.so" file_type="shared" optional="true" install_mod="555"/>
+    </file_info>
+
     <file_info value="kernel_src" src_path="op_host" dst_path="opp/built-in/op_impl/ai_core/tbe/impl" install_path="opp/built-in/op_impl/ai_core/tbe/impl">
         <file value="ops_nn" entity="true" install_mod="555"/>
     </file_info>
