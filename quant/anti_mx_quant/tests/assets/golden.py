@@ -90,10 +90,28 @@ def _dtype_hint(meta, index):
 
 def _as_numpy(value):
     if hasattr(value, "detach"):
-        return value.detach().cpu().numpy()
+        import torch
+
+        tensor = value.detach().cpu()
+        if tensor.dtype == torch.bfloat16:
+            return tensor.view(torch.int16).numpy().view(bfloat16)
+        if str(tensor.dtype) in ("torch.float8_e4m3fn", "torch.float8_e5m2"):
+            # torch does not implement .numpy() for FP8; view as raw bytes and
+            # let the declared dtype drive decoding.
+            return tensor.contiguous().view(torch.uint8).numpy()
+        try:
+            return tensor.numpy()
+        except TypeError:
+            return tensor.float().numpy()
     if hasattr(value, "numpy"):
         return value.numpy()
     return np.asarray(value)
+
+
+def _shape_of(value):
+    if hasattr(value, "shape"):
+        return tuple(int(v) for v in value.shape)
+    return tuple(int(v) for v in np.asarray(value).shape)
 
 
 def _logical_view_shape(value, meta):
@@ -191,8 +209,12 @@ def _decode_x_values(value, declared_dtype, logical_shape):
     arr = _as_numpy(value)
     actual = _canonical_dtype(getattr(arr.dtype, "name", arr.dtype))
     declared = _canonical_dtype(declared_dtype)
-    name = actual or declared
+    name = declared if declared in _FLOAT4_NAMES + _FP8_NAMES else actual
     expected = int(np.prod(logical_shape, dtype=np.int64)) if logical_shape else arr.size
+
+    if np.issubdtype(arr.dtype, np.floating) and actual not in _FLOAT4_NAMES + _FP8_NAMES:
+        # Promote/ACLNN may hand over already-decoded numeric values.
+        return arr.astype(np.float32).reshape(-1)[:expected]
 
     if "float4" in name:
         table = _FP4_E1M2 if "e1m2" in name else _FP4_E2M1
@@ -236,16 +258,16 @@ def _decode_scale_values(value, declared_dtype, rows, blocks):
     arr = _as_numpy(value)
     actual = _canonical_dtype(getattr(arr.dtype, "name", arr.dtype))
     declared = _canonical_dtype(declared_dtype)
-    name = actual or declared
+    name = declared if declared in ("float8_e8m0", "float8_e4m3fn") else actual
     if blocks == 0:
         return np.empty((rows, 0), dtype=np.float32)
 
-    if "float8" in name or actual in ("uint8", "int8", "void"):
-        raw = np.ascontiguousarray(arr).view(np.uint8)
-    elif np.issubdtype(arr.dtype, np.floating):
-        # Promote 模式：scale 已解码。
+    if np.issubdtype(arr.dtype, np.floating):
+        # Promote/ACLNN may hand over already-decoded numeric scale values.
         values = arr.astype(np.float32).reshape(rows, -1)
         return values[:, :blocks]
+    if "float8" in name or actual in ("uint8", "int8", "void"):
+        raw = np.ascontiguousarray(arr).view(np.uint8)
     else:
         raise TypeError(f"Not support {arr.dtype} mxscale yet!")
 
@@ -281,7 +303,7 @@ def anti_mx_quant(input_x, mxscale, axis=-1, anti_result_dtype="bfloat16", *, lo
     :return: anti-quantized result
     """
     if logical_shape is None:
-        logical_shape = tuple(int(v) for v in np.asarray(input_x).shape)
+        logical_shape = _shape_of(input_x)
     x_shape = tuple(int(v) for v in logical_shape)
     rank = len(x_shape)
     if rank < 1:
