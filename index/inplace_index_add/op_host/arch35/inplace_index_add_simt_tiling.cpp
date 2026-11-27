@@ -20,6 +20,16 @@
 #include "error_util.h"
 
 namespace optiling {
+static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {
+        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+
 constexpr int64_t SIMT_DB_BUFFER = 1;
 
 constexpr int64_t GM_ALIGN = 512;
