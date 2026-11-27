@@ -48,6 +48,9 @@ static Status ParseParamsUnique(const ge::Operator& op_src, ge::Operator& op_des
                 // 逐条扫描的单向判定（无 break）：任一同名 sorted 属性命中且取值为 0 即置 false，
                 // 之后出现 sorted=1 也不会回置为 true
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     // 属性 type 校验，类型与声明不符时按缺失处理
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;

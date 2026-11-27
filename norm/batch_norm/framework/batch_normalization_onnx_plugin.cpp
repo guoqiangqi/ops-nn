@@ -35,6 +35,9 @@ static Status ParseParamsBatchNorm(const ge::Operator& op_src, ge::Operator& op_
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     if (attr.value("name", "") != "epsilon") {
                         continue;
                     }
@@ -56,6 +59,9 @@ static Status ParseParamsBatchNorm(const ge::Operator& op_src, ge::Operator& op_
                     break;
                 }
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     if (attr.value("name", "") != "training_mode") {
                         continue;
                     }

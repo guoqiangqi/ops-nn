@@ -36,6 +36,9 @@ static Status ParseParamsNpuGroupNormSilu(const ge::Operator& op_src, ge::Operat
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     std::string attr_name = attr.value("name", "");
                     int64_t attr_type = attr.contains("type") ? attr["type"].get<int64_t>() : -1;
                     if ((attr_name == "group" || attr_name == "num_groups") && attr_type == ONNX_ATTR_TYPE_INT) {

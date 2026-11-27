@@ -46,6 +46,9 @@ static Status parse_params_lp_normalization(const ge::Operator& op_src, ge::Oper
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const std::string attr_name = attr.value("name", "");
                     // 属性 type 与算子声明不符（非 INT）时按缺失处理，保留默认值
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;

@@ -34,6 +34,9 @@ static Status ParseParamsScatterElements(const ge::Operator& op_src, ge::Operato
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // axis：不做 type 校验、无 break，同名属性重复出现时后出现者生效
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     if (attr.value("name", "") == "axis") {
                         // GE 序列化 attr 时会省略值为 0 的 "i" 字段，此时取值为 0，不回落默认值
                         axis = attr.contains("i") ? static_cast<int>(attr["i"].get<int64_t>()) : 0;
@@ -41,6 +44,9 @@ static Status ParseParamsScatterElements(const ge::Operator& op_src, ge::Operato
                 }
                 // reduction：有 type 校验且首个合法属性生效（break）
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr.value("name", "") == "reduction" && attr_type == ATTR_TYPE_STRING) {
                         // GE 序列化 attr 时会省略空串的 "s" 字段，此时 reduction 实际值为 ""，
