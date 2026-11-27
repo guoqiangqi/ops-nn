@@ -120,7 +120,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- Only `NHWC` is supported for `data_format`; other values will return an error.
 
 ## Invocation Description
 

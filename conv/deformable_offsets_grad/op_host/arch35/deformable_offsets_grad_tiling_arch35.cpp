@@ -157,7 +157,14 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::Init(const int64_t coreN
                 OP_LOGE(context_->GetNodeName(), "Failed to get or check attribute value."), return ge::GRAPH_FAILED);
 
     offsetValueDim_ = isModulated_ ? POINT_WEIGHT_SIZE : POINT_NOT_WEIGHT_SIZE;
-    deformableGroups_ = offsetChannel_ / (dimKh_ * dimKw_ * offsetValueDim_);
+    int64_t offsetChannelPerGroup = dimKh_ * dimKw_ * offsetValueDim_;
+    OP_CHECK_IF(offsetChannelPerGroup <= 0,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    context_->GetNodeName(), "ksize, offsets and modulated",
+                    ("offsetChannelPerGroup:" + std::to_string(offsetChannelPerGroup)).c_str(),
+                    "ksizeH * ksizeW * valueDim must be greater than 0"),
+                return ge::GRAPH_FAILED);
+    deformableGroups_ = offsetChannel_ / offsetChannelPerGroup;
     OP_CHECK_IF(
         strideH_ <= 0 || strideW_ <= 0,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
@@ -209,6 +216,20 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetinputInfoAndCheck()
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "offsets",
                                   ge::TypeUtils::DataTypeToSerialString(offsetsDType).c_str(), "fp32, fp16 or bf16"),
         return ge::GRAPH_FAILED);
+    auto gradDescPtr = context_->GetInputDesc(INPUT_GRAD_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gradDescPtr);
+    auto gradDType = gradDescPtr->GetDataType();
+    auto xDescPtr = context_->GetInputDesc(INPUT_X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xDescPtr);
+    auto xDType = xDescPtr->GetDataType();
+    OP_CHECK_IF((gradDType != offsetsDType) || (xDType != offsetsDType),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "grad, x and offsets",
+                                                       (ge::TypeUtils::DataTypeToSerialString(gradDType) + ", " +
+                                                        ge::TypeUtils::DataTypeToSerialString(xDType) + " and " +
+                                                        ge::TypeUtils::DataTypeToSerialString(offsetsDType))
+                                                           .c_str(),
+                                                       "The dtypes of grad, x and offsets must be same"),
+                return ge::GRAPH_FAILED);
     auto inputOffset = context_->GetInputShape(INPUT_OFFSET_INDEX);
     OP_CHECK_IF(inputOffset == nullptr, OP_LOGE(context_->GetNodeName(), "Get input offset failed"),
                 return ge::GRAPH_FAILED);
@@ -279,6 +300,18 @@ ge::graphStatus DeformableOffsetsGradAscendCTilingImpl::GetOutputInfoAndCheck(
                                                 ge::TypeUtils::DataTypeToSerialString(outputGradXDataType))
                                                    .c_str(),
                                                "The dtypes of grad_offsets and grad_x must be same"),
+        return ge::GRAPH_FAILED);
+    auto inputGradDescPtr = context_->GetInputDesc(INPUT_GRAD_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputGradDescPtr);
+    auto inputGradDType = inputGradDescPtr->GetDataType();
+    OP_CHECK_IF(
+        (outGradOffsetsType != inputGradDType) || (outputGradXDataType != inputGradDType),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "grad_x, grad_offsets and grad",
+                                               (ge::TypeUtils::DataTypeToSerialString(outputGradXDataType) + ", " +
+                                                ge::TypeUtils::DataTypeToSerialString(outGradOffsetsType) + " and " +
+                                                ge::TypeUtils::DataTypeToSerialString(inputGradDType))
+                                                   .c_str(),
+                                               "The dtypes of grad_x and grad_offsets must be same as grad"),
         return ge::GRAPH_FAILED);
     deformableOffsetsGradOffset.gradOffsetsBatchNum = outputGradOffsetsShape_.GetDim(LIST_INDEX_0);
     deformableOffsetsGradOffset.gradOffsetsImgOutHeight = outputGradOffsetsShape_.GetDim(LIST_INDEX_1);
