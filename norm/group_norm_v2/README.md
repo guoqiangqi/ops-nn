@@ -78,7 +78,7 @@
      <tr>
       <td>data_format</td>
       <td>可选属性</td>
-      <td>输入数据格式，支持"NHWC"。</td>
+      <td>预留属性，不生效；通道维固定为x的dim[1]。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -121,7 +121,9 @@
 
 ## 约束说明
 
-无
+- 算子原型规定输入`x`支持2~8维；Ascend 950与Ascend 350的arch35 Host tiling要求各维度均大于0。计算逻辑将`dim[0]`和`dim[1]`分别作为`N`和通道维`C`，其余维度合并处理。`data_format`为预留属性，不影响通道维定义。
+- `gamma`和`beta`均须为长度等于`C`的一维输入，且二者数据类型相同。Ascend 950与Ascend 350的arch35 Host tiling要求二者与`x`类型相同；若`x`为FLOAT16或BFLOAT16，二者也可均为FLOAT。
+- Ascend 950与Ascend 350的arch35 Host tiling要求`num_groups`大于0，且`C`能被`num_groups`整除。
 
 ## 调用说明
 
