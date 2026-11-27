@@ -20,6 +20,16 @@
 
 namespace optiling {
 
+static ge::graphStatus ReportTilingExecutionFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {
+        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+
 static ge::graphStatus Tiling4ScatterUpdate(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "ScatterUpdateTiling running begin");
@@ -31,17 +41,23 @@ ge::graphStatus TilingPrepareScatterUpdateForAscendC(gert::TilingParseContext* c
 {
     OP_LOGD(context->GetNodeName(), "Start init ScatterUpdate Tiling.");
     auto compile_info = context->GetCompiledInfo<ScatterUpdateCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
+    if (compile_info == nullptr) {
+        return ReportTilingExecutionFailure(context->GetNodeName(), "compile info storage is null in TilingParse");
+    }
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    if (platformInfo == nullptr) {
+        return ReportTilingExecutionFailure(context->GetNodeName(), "platform info is null in TilingParse");
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compile_info->core_num = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compile_info->core_num <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+    OP_CHECK_IF((compile_info->core_num <= 0),
+                ReportTilingExecutionFailure(context->GetNodeName(), "failed to get core num in TilingParse"),
                 return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compile_info->ub_size = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compile_info->ub_size <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
+    OP_CHECK_IF((compile_info->ub_size <= 0),
+                ReportTilingExecutionFailure(context->GetNodeName(), "failed to get ub size in TilingParse"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

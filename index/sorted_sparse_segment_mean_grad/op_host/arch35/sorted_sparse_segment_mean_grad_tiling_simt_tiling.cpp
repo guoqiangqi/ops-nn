@@ -166,7 +166,15 @@ ge::graphStatus SortedSparseSegmentMeanGradSimtTiling::GetWorkspaceSize()
     sysWorkspace += ((inputData.segmentNum + 1) * WORKSPACE_INPUT_NUM + inputData.outputDim0 + 1) * sizeof(int64_t);
 
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    if (currentWorkspace == nullptr) {
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {
+            context_->GetNodeName(),
+            "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "workspace sizes is null");
+        return ge::GRAPH_FAILED;
+    }
     currentWorkspace[0] = sysWorkspace;
 
     return ge::GRAPH_SUCCESS;
