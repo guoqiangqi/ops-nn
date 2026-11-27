@@ -17,6 +17,7 @@
 #include "index/common/op_api/gather_elements.h"
 #include "gather_elements_v2.h"
 #include "op_api/gather_v2.h"
+#include "level0/tensor_move.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/slice.h"
@@ -63,6 +64,8 @@ static const int32_t UPPER_LIMIT = 122400;
 static const int32_t LOWER_LIMIT = 512;
 static const int64_t SHAPE_PRODUCT_LIMIT = 256;
 static const int32_t MOE_DIM_NUM = 2;
+static const int32_t ROW_BROADCAST_DIM_NUM = 3;
+static const int64_t ROW_BROADCAST_MIN_ROWS = 16;
 static const int32_t INDEX_DIM_NUM = 1;
 static const int32_t FIRST_DIM = 0;
 static const int32_t SECOND_DIM = 1;
@@ -383,6 +386,90 @@ static bool IfMoeUseV2(const int64_t dim, const aclTensor* self, const aclTensor
     return dimCheckFlag && strideCheckFlag && (inferOutputDim == realOutputDim);
 }
 
+static bool IfRowBroadcastUseV2(const int64_t dim, const aclTensor* self, const aclTensor* index)
+{
+    const auto& selfShape = self->GetViewShape();
+    const auto& indexShape = index->GetViewShape();
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201 || dim != FIRST_DIM ||
+        selfShape.GetDimNum() != ROW_BROADCAST_DIM_NUM || indexShape.GetDimNum() != ROW_BROADCAST_DIM_NUM ||
+        indexShape.GetDim(FIRST_DIM) < ROW_BROADCAST_MIN_ROWS || self->GetDataType() != DataType::DT_FLOAT ||
+        index->GetDataType() != DataType::DT_INT64 || !IsContiguous(self) ||
+        IsPrivateFormat(self->GetStorageFormat()) || IsPrivateFormat(index->GetStorageFormat())) {
+        return false;
+    }
+    // Cache-line aligned rows avoid the GatherV2 narrow-row hotspot slowdown.
+    const int64_t selfRows = selfShape.GetDim(FIRST_DIM);
+    const int64_t rowSize = self->Numel() / selfRows;
+    if (rowSize % (CAHELINE / sizeof(float)) != 0) {
+        return false;
+    }
+    const auto& strides = index->GetViewStrides();
+    if (strides.size() != ROW_BROADCAST_DIM_NUM || strides[FIRST_DIM] < STRIDE_ZERO) {
+        return false;
+    }
+    const int64_t indexRows = indexShape.GetDim(FIRST_DIM);
+    const int64_t indexOffset = index->GetViewOffset();
+    if (indexOffset != 0) {
+        const int64_t storageSize = index->GetStorageShape().GetShapeSize();
+        if (indexOffset < 0 || indexOffset >= storageSize) {
+            return false;
+        }
+        // CreateView shortens the storage span by the offset, which Contiguous
+        // still includes when validating the last element of the compact view.
+        const int64_t viewStorageSize = storageSize - indexOffset;
+        const int64_t rowStride = strides[FIRST_DIM];
+        if (indexOffset >= viewStorageSize ||
+            (rowStride > 0 && indexRows - 1 > (viewStorageSize - indexOffset - 1) / rowStride)) {
+            return false;
+        }
+    }
+    for (int32_t i = SECOND_DIM; i < ROW_BROADCAST_DIM_NUM; i++) {
+        if (indexShape.GetDim(i) != selfShape.GetDim(i) || (indexShape.GetDim(i) > 1 && strides[i] != STRIDE_ZERO)) {
+            return false;
+        }
+    }
+    // Prefer the original path when it can read self without transposing it and
+    // the fast path would snapshot more source rows than it gathers.
+    bool dtypeAndSocCheckFlag = false;
+    return selfRows <= indexRows ||
+           !IfUseGatherElementsV2(self, index, dim, ROW_BROADCAST_DIM_NUM, dtypeAndSocCheckFlag);
+}
+
+static const aclTensor* CalRowBroadcastGatherV2(const aclTensor* self, const aclTensor* index, const aclTensor* out,
+                                                aclOpExecutor* executor)
+{
+    // Preserve the row stride and offset before making only the compact indices contiguous.
+    op::Shape rowShape{index->GetViewShape().GetDim(FIRST_DIM)};
+    op::Strides rowStrides{index->GetViewStrides()[FIRST_DIM]};
+    auto rowIndex = executor->CreateView(index, rowShape, index->GetStorageShape(), rowStrides, index->GetViewOffset());
+    CHECK_RET(rowIndex != nullptr, nullptr);
+    auto rowIndexContiguous = l0op::Contiguous(rowIndex, executor);
+    CHECK_RET(rowIndexContiguous != nullptr, nullptr);
+    auto indexCopy = executor->AllocTensor(rowShape, rowIndexContiguous->GetDataType());
+    CHECK_RET(indexCopy != nullptr, nullptr);
+    auto indices = l0op::TensorMove(rowIndexContiguous, indexCopy, executor);
+    CHECK_RET(indices != nullptr, nullptr);
+    auto selfContiguous = l0op::Contiguous(self, executor);
+    CHECK_RET(selfContiguous != nullptr, nullptr);
+    // For noncontiguous outputs, ViewCopy writes back in a separate operation.
+    if (!IsContiguous(out)) {
+        return l0op::GatherV2(selfContiguous, FIRST_DIM, indices, executor, 0, true);
+    }
+    // A contiguous output may be bound directly to GatherV2. Keep the smaller tensor in workspace.
+    if (out->Numel() < selfContiguous->Numel()) {
+        auto result = l0op::GatherV2(selfContiguous, FIRST_DIM, indices, executor, 0, true);
+        CHECK_RET(result != nullptr, nullptr);
+        auto resultCopy = executor->AllocTensor(result->GetViewShape(), result->GetDataType());
+        CHECK_RET(resultCopy != nullptr, nullptr);
+        return l0op::TensorMove(result, resultCopy, executor);
+    }
+    auto selfCopy = executor->AllocTensor(selfContiguous->GetViewShape(), selfContiguous->GetDataType());
+    CHECK_RET(selfCopy != nullptr, nullptr);
+    auto input = l0op::TensorMove(selfContiguous, selfCopy, executor);
+    CHECK_RET(input != nullptr, nullptr);
+    return l0op::GatherV2(input, FIRST_DIM, indices, executor, 0, true);
+}
+
 static bool IsUseNoContiguous(const aclTensor* self, const aclTensor* index)
 {
     if (!Ops::NN::AclnnUtil::IsRegbase() || self->GetDataType() == DataType::DT_DOUBLE) {
@@ -473,7 +560,9 @@ aclnnStatus aclnnGatherGetWorkspaceSize(const aclTensor* self, const int64_t dim
     int64_t dimSize = static_cast<int64_t>(selfReshape->GetViewShape().GetDimNum());
     int64_t dimFinal = (dim >= 0) ? dim : dim + dimSize;
     const aclTensor* gatherElementsResult = nullptr;
-    if (IsUseNoContiguous(selfReshape, indexReshape) && !IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
+    if (IfRowBroadcastUseV2(dimFinal, selfReshape, indexReshape)) {
+        gatherElementsResult = CalRowBroadcastGatherV2(selfReshape, indexReshape, out, uniqueExecutor.get());
+    } else if (IsUseNoContiguous(selfReshape, indexReshape) && !IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
         gatherElementsResult = CalNoContiguous(selfReshape, dimFinal, indexReshape, uniqueExecutor.get());
     } else {
         // self如果非连续，需要转连续
