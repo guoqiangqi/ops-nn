@@ -590,6 +590,14 @@ ge::fusion::GraphUniqPtr FusedQuantMatMulFusionPass::Replacement(const std::uniq
         }
     } else if (match->isThreeNodePattern) {
         // Perchannel requant: deq_scale x quant_scale re-encoded into a new UINT64 const.
+        // The scale boundary slot (input 2) is still created so the replacement graph's
+        // input indexes stay continuous and count-consistent with the boundary - the
+        // boundary maps positionally (input k receives the k-th boundary producer), and
+        // the ES builder rejects non-continuous indexes. The slot is simply left
+        // unwired, the same treatment replaced scale slots get in
+        // MatmulQuantToFixpipeFusionPass. Dropping it while the bias kept index 3
+        // produced "graph input indexes are not continuous" for the requant+bias form.
+        (void)builder.CreateInput(2);
         GNode scale;
         TensorDesc scaleDesc;
         if (CreateEncodedScale(graph, *match, scale) != GRAPH_SUCCESS ||
@@ -637,7 +645,13 @@ ge::Status FusedQuantMatMulFusionPass::Fuse(ge::GraphPtr& graph, ge::CustomPassC
 
 // Same compile-time gate as the migrated MatmulQuantToFixpipeFusionPass (PR 12771).
 #if defined(GE_COMPILER_VERSION_NUM) && GE_COMPILER_VERSION_NUM >= 90200000
+// canndev parity: the original REG_PASS ran in SECOND_ROUND_BUILT_IN_GRAPH_PASS so this
+// pass sees the qbmmv3/v4 nodes MatmulQuantToFixpipeFusionPass produced in the first
+// round. Registering both passes at kCompatibleInherited lost that ordering - this pass
+// could run before pass1 (same stage, no ordering guarantee), find no qbmm node and
+// never re-run. kAfterBuiltinFusionPass is the CustomPass equivalent of the second
+// round (the same stage the norm/softmax consumers of other passes' outputs use).
 REG_FUSION_PASS(FusedQuantMatMulFusionPass)
-    .Stage(IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
+    .Stage(ge::CustomPassStage::kAfterBuiltinFusionPass);
 #endif
 } // namespace ops
