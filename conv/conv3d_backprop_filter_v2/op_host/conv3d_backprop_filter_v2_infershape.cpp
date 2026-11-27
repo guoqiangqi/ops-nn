@@ -39,7 +39,7 @@ static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferSha
     const auto runtime_attrs = context->GetAttrs();
     OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs"),
                 return ge::GRAPH_FAILED);
-    const int32_t fromDepthwiseIdx = AttrIndexIn(*bpParamIdx.layout, "from_depthwise");
+    const int32_t fromDepthwiseIdx = AttrIndexIn(bpParamIdx.layout, bpParamIdx.layoutSize, "from_depthwise");
     if (fromDepthwiseIdx < 0 || runtime_attrs->GetAttrNum() <= static_cast<size_t>(fromDepthwiseIdx)) {
         return ret;
     }
@@ -72,7 +72,7 @@ static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferSha
 
 static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext* context)
 {
-    BpParamIdx bpParamIdx = {&C3D_BP_FILTER_V2_LAYOUT, nullptr, kConv3dDimSizeLimit};
+    const BpParamIdx bpParamIdx = MakeBpParamIdx(C3D_BP_FILTER_V2_LAYOUT, kConv3dDimSizeLimit);
     OP_CHECK_IF(CheckOutputPaddingListSize(context, bpParamIdx) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "check output_padding failed."), return ge::GRAPH_FAILED);
     auto const_tensor = context->GetInputTensor(1);
@@ -93,7 +93,7 @@ static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext
 
     // filter_size const编译期不可见时补推C/N维(from_depthwise场景语义不同，跳过)
     const auto runtime_attrs = context->GetAttrs();
-    const int32_t fromDepthwiseIdx = AttrIndexIn(*bpParamIdx.layout, "from_depthwise");
+    const int32_t fromDepthwiseIdx = AttrIndexIn(bpParamIdx.layout, bpParamIdx.layoutSize, "from_depthwise");
     if (runtime_attrs != nullptr && fromDepthwiseIdx >= 0 &&
         runtime_attrs->GetAttrNum() > static_cast<size_t>(fromDepthwiseIdx)) {
         const bool* from_depthwise = runtime_attrs->GetBool(static_cast<size_t>(fromDepthwiseIdx));
