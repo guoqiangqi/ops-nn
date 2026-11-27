@@ -103,7 +103,7 @@ aclnnStatus aclnnNLLLoss2dBackward(
         <td>target (aclTensor*)</td>
         <td>Input</td>
         <td>Represents the ground-truth labels.</td>
-        <td><ul><li>y in the formula, with a 3D shape.</li><li>The shape of the 0th, 1st, and 2nd dimensions of target must be consistent with that of the 0th, 2nd, and 3rd dimensions of self.</li><li>The value range of each element is [0, C - 1], or equal to ignoreIndex (the value is ignored).</li></ul></td>
+        <td><ul><li>y in the formula, with a 3D shape.</li><li>The shape of the 0th, 1st, and 2nd dimensions of target must be consistent with that of the 0th, 2nd, and 3rd dimensions of self.</li><li>The value range of each element is [0, C - 1].</li></ul></td>
         <td>INT64, UINT8, INT32</td>
         <td>ND</td>
         <td>-</td>
@@ -123,7 +123,7 @@ aclnnStatus aclnnNLLLoss2dBackward(
         <td>reduction(int64_t)</td>
         <td>Input</td>
         <td>Specifies the reduction to apply to the output.</td>
-        <td><ul>Supported values: 0(none)|1(mean)|2(sum).<li>'none' means no reduction is applied</li><li>'mean' means the sum of the output is divided by the sum of weights totalWeight (i.e. Σw_{y_n})</li><li>'sum' means the output is summed</li><li>When reduction is 0, target and gradOutput must have consistent shapes. Otherwise, an error is returned.</li></ul></td>
+        <td><ul>Supported values: 0(none)|1(mean)|2(sum).<li>'none' means no reduction is applied</li><li>'mean' means the sum of the output is divided by the number of elements in the output</li><li>'sum' means the output is summed</li><li>When reduction is 0, target and gradOutput must have consistent shapes. Otherwise, an error is returned.</li><li>The default value of the corresponding operator attribute reduction is "mean", equivalent to reduction=1.</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnNLLLoss2dBackward(
         <td>Input</td>
          <td>Specifies a target value to be ignored. The value does not affect the input gradient.
         </td>
-        <td><ul><li>The value can be any int64 value: elements in target equal to this value do not participate in the gradient computation (the corresponding output positions are 0).</li><li>When the value is not within [0, C-1], no target element is ignored.</li></ul></td>
+        <td><ul><li>The value can be any int64 value: elements in target equal to this value do not participate in the gradient computation (the corresponding output positions are 0).</li><li>When the value is not within [0, C-1], no target element is ignored.</li><li>The default value of the corresponding operator attribute ignore_index is -100.</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -289,6 +289,7 @@ aclnnStatus aclnnNLLLoss2dBackward(
 - Deterministic computation:
     - aclnnNLLLoss2dBackward defaults to a deterministic implementation.
 - self supports ranks of 4D (N, C, H, W) only; other ranks return an error; when self is 4D, the H and W dimensions must be positive integers.
+- Dynamic shape is supported: -1 in a shape denotes an unknown dimension; unknown-rank input (marked by -2) is supported, in which case the inferred output shape is unknown rank (-2).
 - Only the ND data format is supported.
 
 ## Example

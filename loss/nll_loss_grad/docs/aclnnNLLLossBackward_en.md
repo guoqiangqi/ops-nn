@@ -31,8 +31,8 @@
 
     $$
     x\_grad_{target(t)} =\begin{cases}
-    (-gradOutput * w_{(target(t))}) / totalweight &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    (-gradOutput * w_{(target(t))}) / totalweight &, target(t)=1 \\
+    0 &, target(t)=0
     \end{cases}
     $$
 
@@ -40,8 +40,8 @@
 
     $$
     x\_grad_{target(t)} =\begin{cases}
-    -gradOutput * w_{(target(t))} &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    -gradOutput * w_{(target(t))} &, target(t)=1 \\
+    0 &, target(t)=0
     \end{cases}
     $$
 
@@ -49,8 +49,8 @@
 
     $$
     x\_grad_{target(t)} =\begin{cases}
-    -gradOutput_t * w_{(target(t))} &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    -gradOutput_t * w_{(target(t))} &, target(t)=1 \\
+    0 &, target(t)=0
     \end{cases}
     $$
 
@@ -130,7 +130,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>target (aclTensor*)</td>
         <td>Input</td>
         <td>Denotes the ground-truth labels.</td>
-        <td>The shape is (N) or (), where the value range of valid class elements is [0, C - 1]; ignored target elements should be set to ignoreIndex.</td>
+        <td>The shape is (N) or (), with each element in the range [0, C - 1].</td>
         <td>INT64, UINT8, INT32</td>
         <td>ND</td>
         <td>-</td>
@@ -150,7 +150,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>reduction (int64_t)</td>
         <td>Input</td>
         <td>Specifies the calculation method of the loss function.</td>
-        <td><ul>Supports 0(none)|1(mean)|2(sum).<li>'none' indicates that no reduction is applied</li><li>'mean' indicates that the sum of the output will be divided by the sum of weights totalWeight (i.e. Σw_{y_n})</li><li>'sum' indicates that the output will be summed</li></ul></td>
+        <td><ul>Supports 0(none)|1(mean)|2(sum).<li>'none' indicates that no reduction is applied</li><li>'mean' indicates that the sum of the output will be divided by the number of elements in the output</li><li>'sum' indicates that the output will be summed</li><li>The default value of the corresponding operator attribute reduction is "mean", equivalent to reduction=1</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -161,7 +161,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>Input</td>
          <td>Specifies a target value that is ignored and does not affect the input gradient.
         </td>
-        <td><ul><li>The value can be any int64 value: elements in target equal to this value do not participate in the gradient computation (the corresponding output positions are 0).</li><li>When the value is not within [0, C-1], no target element is ignored.</li></ul></td>
+        <td><ul><li>The value can be any int64 value: elements in target equal to this value do not participate in the gradient computation (the corresponding output positions are 0).</li><li>When the value is not within [0, C-1], no target element is ignored.</li><li>The default value of the corresponding operator attribute ignore_index is -100.</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -316,6 +316,7 @@ aclnnStatus aclnnNLLLossBackward(
 - Deterministic computation:
     - aclnnNLLLossBackward defaults to a deterministic implementation.
 - self supports ranks of 1D (C,) or 2D (N, C) only; other ranks return an error.
+- Dynamic shape is supported: -1 in a shape denotes an unknown dimension; unknown-rank input (marked by -2) is supported, in which case the inferred output shape is unknown rank (-2).
 - Only the ND data format is supported.
 
 ## Example
