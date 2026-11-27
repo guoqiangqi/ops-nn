@@ -153,8 +153,8 @@ aclnnStatus aclnnRepeatInterleaveTensor(
         <td>repeats or out is a null pointer.</td>
       </tr>
       <tr>
-        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="4">161002</td>
+        <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="5">161002</td>
         <td>The data type of repeats is not within the supported range.</td>
       </tr>
       <tr>
@@ -165,6 +165,9 @@ aclnnStatus aclnnRepeatInterleaveTensor(
       </tr>
       <tr>
         <td>The result of the repeatInterleave computation is inconsistent with the shape of out.</td>
+      </tr>
+      <tr>
+        <td>outputSize is nonzero when repeats or out is empty, or out is nonempty when repeats is empty.</td>
       </tr>
     </tbody></table>
 
@@ -218,6 +221,7 @@ aclnnStatus aclnnRepeatInterleaveTensor(
 - Input value range constraints: The values in the repeats tensor must be natural numbers.
 - Other constraints:
   - The value of outputSize must equal the sum of the values of repeats.
+  - When repeats is empty, outputSize must be 0 and out must be empty.
   - The value of outputSize cannot exceed 2^22.
 
 ## Example
