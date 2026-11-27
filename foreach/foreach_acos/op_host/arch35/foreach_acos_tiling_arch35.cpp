@@ -85,6 +85,33 @@ static bool IsForeachAcosDtype(ge::DataType dtype)
     return dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT || dtype == ge::DT_BF16;
 }
 
+// An empty tensor list is legal (consistent with the aclnn entry): tiling succeeds and the
+// kernel runs as a single-core no-op. The shared flat runner skips a range whose endOffset == -1
+// without resolving any tensor pointer, so no GM access happens. This must run before
+// ValidateHomogeneous, which rejects a list of size 0 and would turn the legal no-op entry into
+// a tiling failure.
+static ge::graphStatus ForeachAcosEmptyListNoOp(gert::TilingContext* context)
+{
+    int64_t maxCoreNum = 0;
+    int64_t ubSize = 0;
+    OP_CHECK_IF(GetPlatformInfoFallback(context, maxCoreNum, ubSize) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
+    ForeachFlatTilingData* tilingData = context->GetTilingData<ForeachFlatTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
+    *tilingData = ForeachFlatTilingData{};
+    tilingData->tileElems = 1U; // keep the mover's InitBuffer positive on the no-op core
+    tilingData->tensorEndOffsetList[0] = -1;
+    auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize));
+    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
+                return ge::GRAPH_FAILED);
+    size_t* workspaceSizes = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
+    workspaceSizes[0] = 0;
+    context->SetBlockDim(1);
+    context->SetTilingKey(0);
+    return ge::GRAPH_SUCCESS;
+}
+
 /*
  * Ascend950 transport: RegBase flat tiling.  The shared Build<1> fills a ForeachFlatTilingData
  * (the caller already ran the same ValidateHomogeneous<1>), sets the block dim / UB and requests a
@@ -151,6 +178,15 @@ static ge::graphStatus ForeachAcosTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, socPlatformInfo);
     auto socPlatform = platform_ascendc::PlatformAscendC(socPlatformInfo);
     if (socPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
+        // Empty-list short-circuit must precede ValidateHomogeneous, which rejects a list of
+        // size 0 and would turn the legal aclnn no-op entry into a tiling failure.
+        auto computeNodeInfoEarly = context->GetComputeNodeInfo();
+        OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoEarly);
+        auto instanceInfoEarly = computeNodeInfoEarly->GetInputInstanceInfo(INPUT_IDX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoEarly);
+        if (instanceInfoEarly->GetInstanceNum() == 0) {
+            return ForeachAcosEmptyListNoOp(context);
+        }
         // Validate tensor-list size, dtype homogeneity, rank and output capacity.
         if (ForeachFlatRegbaseValidation::ValidateHomogeneous<1>(context, IsForeachAcosDtype) != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
