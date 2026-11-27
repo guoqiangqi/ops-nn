@@ -145,6 +145,17 @@ public:
             }
             // 计算 rstd
             NormCommon::ComputeRstdNewtonRaphson<true, true>(rstdLocal, rstdLocal, curM, epsilon_, avgFactor_, VL_FP32);
+            wideRows_ = false;
+            if (NeedsWideRstdCheck<T_X>(epsilon_)) {
+                WaitForRstdValues();
+                for (uint32_t j = 0; j < curM; ++j) {
+                    if (rstdLocal.GetValue(j) == 0.0f) {
+                        wideRows_ = true;
+                        ComputeOneLineXSquareSum<true>(rstdLocal, (i * baseM_ + j) * numN_, j);
+                        FinishWideRstd(rstdLocal[j], rstdLocal[j], epsilon_);
+                    }
+                }
+            }
             if (rstdFlag_ != 0) {
                 outQueueRstd_.EnQue<float>(rstdLocal);
                 rstdLocal = outQueueRstd_.DeQue<float>();
@@ -320,6 +331,7 @@ public:
         }
     }
 
+    template <bool WIDE = false>
     __aicore__ inline void ComputeOneLineXSquareSum(LocalTensor<float>& rstdLocal, int64_t offset, uint32_t rowIndex)
     {
         DataCopyPadExtParams<T_X> padParams{false, 0, 0, 0};
@@ -345,23 +357,23 @@ public:
             inQueueX_.EnQue<T_X>(xLocal);
 
             xLocal = inQueueX_.DeQue<T_X>();
-            if (r < mainFoldCount_) {
-                xFoldDataCopyExtParams.blockLen = baseN_ * sizeof(T_X);
+            if constexpr (WIDE) {
+                WideSquareSum(xLocal, xFp32Tmp, baseN_, avgFactor_);
+            }
+            const uint32_t fold = r < mainFoldCount_ ? baseN_ : (r == mainFoldCount_ ? foldTail_ : 0);
+            if (fold != 0) {
+                xFoldDataCopyExtParams.blockLen = fold * sizeof(T_X);
                 LocalTensor<T_X> xFoldLocal = inQueueXFold_.AllocTensor<T_X>();
                 DataCopyPad(xFoldLocal, xGm_[xGmOffset2], xFoldDataCopyExtParams, padParams);
                 inQueueXFold_.EnQue<T_X>(xFoldLocal);
                 xFoldLocal = inQueueXFold_.DeQue<T_X>();
-                FoldBlockVF(xLocal, xFoldLocal, xFp32Tmp, baseN_, baseN_);
+                if constexpr (WIDE) {
+                    WideSquareSum<T_X, true>(xFoldLocal, xFp32Tmp, fold, avgFactor_);
+                } else {
+                    FoldBlockVF(xLocal, xFoldLocal, xFp32Tmp, fold, baseN_);
+                }
                 inQueueXFold_.FreeTensor(xFoldLocal);
-            } else if (r == mainFoldCount_ && foldTail_ > 0) {
-                xFoldDataCopyExtParams.blockLen = foldTail_ * sizeof(T_X);
-                LocalTensor<T_X> xFoldLocal = inQueueXFold_.AllocTensor<T_X>();
-                DataCopyPad(xFoldLocal, xGm_[xGmOffset2], xFoldDataCopyExtParams, padParams);
-                inQueueXFold_.EnQue<T_X>(xFoldLocal);
-                xFoldLocal = inQueueXFold_.DeQue<T_X>();
-                FoldBlockVF(xLocal, xFoldLocal, xFp32Tmp, foldTail_, baseN_);
-                inQueueXFold_.FreeTensor(xFoldLocal);
-            } else { // cast 输入到 fp32
+            } else if constexpr (!WIDE) { // cast 输入到 fp32
                 if constexpr (IsSameType<T_X, float>::value) {
                     Mul<float>(xFp32Tmp, xLocal, xLocal, baseN_);
                 } else {
@@ -369,8 +381,10 @@ public:
                     Mul<float>(xFp32Tmp, xFp32Tmp, xFp32Tmp, baseN_);
                 }
             }
-            NormCommon::NormCommonRegbase::CalculateReduceSum(
-                xFp32Tmp, xFp32Tmp, binaryAddBuf_, baseN_, static_cast<uint32_t>(binAddQuotient_)); // 整块 ub 二分累加
+            if constexpr (!WIDE) {
+                NormCommon::NormCommonRegbase::CalculateReduceSum(xFp32Tmp, xFp32Tmp, binaryAddBuf_, baseN_,
+                                                                  static_cast<uint32_t>(binAddQuotient_));
+            }
             int64_t cacheId = GetCacheId(r);
             UpdateCache(cacheLocal, xFp32Tmp, cacheId, AR_RECOMPUTE_SUM_LEN);
             inQueueX_.FreeTensor(xLocal);
@@ -383,7 +397,7 @@ public:
         {
             RegTensor<float> a;
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            LoadAlign<float, LoadDist::DIST_NORM>(a, cachePtr);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(a, cachePtr);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + rowIndex, a, pregOne);
         }
     }
@@ -402,9 +416,9 @@ public:
             RegTensor<float> aReg, bReg;
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
-            LoadAlign(aReg, (__ubuf__ float*)src);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, src);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                LoadAlign(bReg, dst + j * innerLoopStride);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, dst + j * innerLoopStride);
                 Add(aReg, aReg, bReg, pregOne);
             }
             StoreAlign((__ubuf__ float*)cache, aReg, pregOne);
@@ -463,6 +477,7 @@ public:
         SetOverflowMode<T_Y>(0);
         uint32_t sreg = (uint32_t)count;
         uint16_t repeatTimes = CeilDivision(count, VL_FP32);
+        const bool wide = wideRows_;
         __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
@@ -493,7 +508,7 @@ public:
         if constexpr (NEED_BRC) {
             __VEC_SCOPE__
             {
-                RegTensor<float> xRegFp32, gammaRegFp32, rstdReg, betaRegFp32;
+                RegTensor<float> xRegFp32, gammaRegFp32, rstdReg, betaRegFp32, factor;
                 RegTensor<float> scales1RegFp32, zeroPoints1RegFp32;
                 RegTensor<float> scales2RegFp32, zeroPoints2RegFp32;
                 RegTensor<float> y1Reg, y2Reg;
@@ -511,6 +526,9 @@ public:
                     LoadScalarForDtypeTIn<T_ZEROPOINTS>(zeroPoints2Addr, zeroPoints2RegFp32, pregFull, 0);
                 }
                 LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
+                if (wide) {
+                    SplitWideRstd(rstdReg, factor);
+                }
                 for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                     maskReg = UpdateMask<float>(sreg);
                     LoadTensorForDtypeTIn<T_X>(xAddr, xRegFp32, maskReg, i * VL_FP32);
@@ -519,6 +537,9 @@ public:
                         LoadTensorForDtypeTIn<T_X>(betaAddr, betaRegFp32, maskReg, i * VL_FP32);
                     }
                     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
+                    if (wide) {
+                        Mul(xRegFp32, xRegFp32, factor, maskReg);
+                    }
                     Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                     if constexpr (HAS_BETA) {
                         Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
@@ -550,13 +571,16 @@ public:
         } else {
             __VEC_SCOPE__
             {
-                RegTensor<float> xRegFp32, gammaRegFp32, rstdReg, betaRegFp32;
+                RegTensor<float> xRegFp32, gammaRegFp32, rstdReg, betaRegFp32, factor;
                 RegTensor<float> scales1RegFp32, zeroPoints1RegFp32;
                 RegTensor<float> scales2RegFp32, zeroPoints2RegFp32;
                 RegTensor<float> y1Reg, y2Reg;
                 MaskReg maskReg;
                 MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
                 LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
+                if (wide) {
+                    SplitWideRstd(rstdReg, factor);
+                }
                 for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                     maskReg = UpdateMask<float>(sreg);
                     LoadTensorForDtypeTIn<T_X>(xAddr, xRegFp32, maskReg, i * VL_FP32);
@@ -575,6 +599,9 @@ public:
                         LoadTensorForDtypeTIn<T_X>(betaAddr, betaRegFp32, maskReg, i * VL_FP32);
                     }
                     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
+                    if (wide) {
+                        Mul(xRegFp32, xRegFp32, factor, maskReg);
+                    }
                     Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                     if constexpr (HAS_BETA) {
                         Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
@@ -726,6 +753,7 @@ private:
 
 private:
     TPipe* pipe_ = nullptr;
+    bool wideRows_{false};
     // GM Buffer
     GlobalTensor<T_X> xGm_, gammaGm_, betaGm_;
     GlobalTensor<T_SCALES> scales1Gm_, scales2Gm_;

@@ -161,6 +161,110 @@ __aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float
     }
 }
 
+// Exceptional rows only. Each partial represents mean(x^2) * 2^-130, so even
+// FLT_MAX inputs fit. Include the row length before squaring, not after summation.
+constexpr float WIDE_RMS_SCALE = 0x1p-65f;
+// For scaledRms = rms * 2^-65, rstd = 2^-65 / scaledRms. Below 2^-126,
+// the FP32 result is an integer mantissa in units of 2^-149.
+constexpr float SCALED_RMS_AT_MIN_NORMAL_RSTD = 0x1p61f; // 2^-65 / 2^-126
+constexpr float RSTD_MANTISSA_NUMERATOR = 0x1p84f;       // 2^-65 / 2^-149
+constexpr uint32_t FP32_MIN_NORMAL_BITS = 0x00800000U;
+// Both factors are normal; their product is one FP32 subnormal unit (2^-149).
+constexpr float RSTD_MANTISSA_FACTOR = 0x1p-85f;
+constexpr float RSTD_REMAINING_FACTOR = 0x1p-64f;
+
+template <typename T, bool APPEND = false>
+__aicore__ inline void WideSquareSum(LocalTensor<T> x, LocalTensor<float> partial, uint32_t n, float avg)
+{
+    __ubuf__ T* src = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ float* dst = (__ubuf__ float*)partial.GetPhyAddr();
+    const uint16_t groups = n / VL_FP32;
+    const uint16_t tail = n % VL_FP32;
+    __VEC_SCOPE__
+    {
+        RegTensor<float> value, weight, total, group;
+        MaskReg all = CreateMask<float, MaskPattern::ALL>();
+        MaskReg one = CreateMask<float, MaskPattern::VL1>();
+        Duplicate(weight, avg, all);
+        Sqrt(weight, weight, all);
+        Muls(weight, weight, WIDE_RMS_SCALE, all);
+        if constexpr (APPEND) {
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(total, dst);
+        } else {
+            Duplicate(total, 0.0f, one);
+        }
+        for (uint16_t i = 0; i < groups; ++i) {
+            LoadTensorForDtypeTIn(src, value, all, i * VL_FP32);
+            Mul(value, value, weight, all);
+            Mul(value, value, value, all);
+            ReduceSum(group, value, all);
+            Add(total, total, group, one);
+        }
+        for (uint16_t i = 0; i < tail; ++i) {
+            LoadScalarForDtypeTIn(src, value, one, groups * VL_FP32 + i);
+            Mul(value, value, weight, one);
+            Mula(total, value, value, one);
+        }
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dst, total, one);
+    }
+}
+
+__aicore__ inline void FinishWideRstd(LocalTensor<float> partial, LocalTensor<float> out, float eps)
+{
+    __ubuf__ float* src = (__ubuf__ float*)partial.GetPhyAddr();
+    __ubuf__ float* dst = (__ubuf__ float*)out.GetPhyAddr();
+    __VEC_SCOPE__
+    {
+        RegTensor<float> value, scale, result;
+        RegTensor<int32_t> mantissa;
+        MaskReg tiny;
+        MaskReg one = CreateMask<float, MaskPattern::VL1>();
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(value, src);
+        Adds(value, value, (eps * WIDE_RMS_SCALE) * WIDE_RMS_SCALE, one);
+        Sqrt(value, value, one);
+        Duplicate(scale, WIDE_RMS_SCALE, one);
+        Div(result, scale, value, one);
+        // A finite normal x can give a subnormal rstd. Round its mantissa in units
+        // of 2^-149 without asking an FP32 arithmetic instruction to retain it.
+        CompareScalar<float, CMPMODE::GT>(tiny, value, SCALED_RMS_AT_MIN_NORMAL_RSTD, one);
+        Duplicate(scale, RSTD_MANTISSA_NUMERATOR, tiny);
+        Div(scale, scale, value, tiny);
+        Cast<int32_t, float, castTraitFp322Int32>(mantissa, scale, tiny);
+        Select((RegTensor<int32_t>&)result, mantissa, (RegTensor<int32_t>&)result, tiny);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dst, result, one);
+    }
+}
+
+// Split a subnormal rstd into two normal factors when normalizing x. This uses
+// the same rounded FP32 statistic as the public output, even in default FTZ mode.
+__aicore__ inline void SplitWideRstd(RegTensor<float>& rstd, RegTensor<float>& factor)
+{
+    MaskReg all = CreateMask<float, MaskPattern::ALL>();
+    MaskReg tiny;
+    RegTensor<float> scaled, low;
+    CompareScalar<uint32_t, CMPMODE::LT>(tiny, (RegTensor<uint32_t>&)rstd, FP32_MIN_NORMAL_BITS, all);
+    Cast<float, int32_t, castTraitInt322Fp32>(scaled, (RegTensor<int32_t>&)rstd, tiny);
+    Muls(scaled, scaled, RSTD_MANTISSA_FACTOR, tiny);
+    Select(rstd, scaled, rstd, tiny);
+    Duplicate(low, RSTD_REMAINING_FACTOR, all);
+    Duplicate(factor, 1.0f, all);
+    Select(factor, low, factor, tiny);
+}
+
+template <typename T>
+__aicore__ inline bool NeedsWideRstdCheck(float eps)
+{
+    // FP16 squares cannot overflow the reduction for an addressable row.
+    return !IsSameType<T, half>::value || eps >= 0x1p126f;
+}
+
+__aicore__ inline void WaitForRstdValues()
+{
+    auto id = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(id);
+    WaitFlag<HardEvent::V_S>(id);
+}
+
 template <typename T_OUT>
 __aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& xRegFp32, MaskReg& preg,
                                                MaskReg& mask4Int4, uint32_t offset)

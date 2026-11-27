@@ -271,18 +271,18 @@ static aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& 
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus PreDealData(const aclTensor*& gamma, const aclTensor*& beta, aclOpExecutor* executor)
+static aclnnStatus FlattenNormParam(const aclTensor*& tensor, aclOpExecutor* executor)
 {
-    if (gamma != nullptr && gamma->GetViewShape().GetDimNum() == DIMS_TWO_NUMS) {
-        auto gammaReshape = l0op::Reshape(gamma, {gamma->GetViewShape()[1]}, executor);
-        CHECK_RET(gammaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        gamma = gammaReshape;
+    if (tensor == nullptr || tensor->GetViewShape().GetDimNum() != DIMS_TWO_NUMS) {
+        return ACLNN_SUCCESS;
     }
-    if (beta != nullptr && beta->GetViewShape().GetDimNum() == DIMS_TWO_NUMS) {
-        auto betaReshape = l0op::Reshape(beta, {beta->GetViewShape()[1]}, executor);
-        CHECK_RET(betaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        beta = betaReshape;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        // Reshape cannot flatten a broadcast or strided view before it is materialized.
+        tensor = l0op::Contiguous(tensor, executor);
+        CHECK_RET(tensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
+    tensor = l0op::Reshape(tensor, {tensor->GetViewShape()[1]}, executor);
+    CHECK_RET(tensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -363,8 +363,8 @@ aclnnStatus aclnnRmsNormQuantV3GetWorkspaceSize(const aclTensor* x, const aclTen
     // 预处理gamma和beta的shape（2D→1D）
     const aclTensor* gammaProc = gamma;
     const aclTensor* betaProc = beta;
-    auto preDealRet = PreDealData(gammaProc, betaProc, uniqueExecutor.get());
-    CHECK_RET(preDealRet == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(FlattenNormParam(gammaProc, uniqueExecutor.get()) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(FlattenNormParam(betaProc, uniqueExecutor.get()) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
     // 将输入转换成连续的tensor
     auto xCont = l0op::Contiguous(x, uniqueExecutor.get());
