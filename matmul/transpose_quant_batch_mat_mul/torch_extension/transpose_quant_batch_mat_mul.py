@@ -49,6 +49,46 @@ _HIFLOAT8_ACL = _acl_override_code("hifloat8", _ACL_CODE_HIFLOAT8)
 _HIFLOAT4_ACL = _acl_override_code("hifloat4", _ACL_CODE_HIFLOAT4)
 _HIFLOAT4_SCALE_ACL = _acl_override_code("hifloat4_scale", _ACL_CODE_HIFLOAT4_SCALE)
 
+# Plain torch dtype -> raw ACL code (acl_base.h). An explicit table is required
+# because at::ScalarType ordinals and ACL codes overlap numerically: torch.float32
+# is ScalarType 6 while ACL_FLOAT is 0 and ACL_INT16 is 6, so a range check cannot
+# tell "torch.float32" apart from "raw ACL code 6".
+_TORCH_DTYPE_ACL_PAIRS = (
+    ("float32", 0),
+    ("float16", 1),
+    ("int8", 2),
+    ("int32", 3),
+    ("uint8", 4),
+    ("int16", 6),
+    ("uint16", 7),
+    ("uint32", 8),
+    ("int64", 9),
+    ("uint64", 10),
+    ("float64", 11),
+    ("bool", 12),
+    ("complex64", 16),
+    ("complex128", 17),
+    ("bfloat16", 27),
+    ("complex32", 33),
+    ("hifloat8", 34),
+    ("float8_e5m2", 35),
+    ("float8_e4m3fn", 36),
+    ("float8_e8m0fnu", 37),
+)
+
+
+def _build_torch_dtype_to_acl():
+    """Build the table, skipping dtypes this torch build does not expose."""
+    table = {}
+    for name, acl_code in _TORCH_DTYPE_ACL_PAIRS:
+        dtype = getattr(torch, name, None)
+        if isinstance(dtype, torch.dtype):
+            table[dtype] = acl_code
+    return table
+
+
+_TORCH_DTYPE_TO_ACL = _build_torch_dtype_to_acl()
+
 # All supported acl dtype codes (int values for x1_dtype/x2_dtype overrides)
 _SUPPORTED_ACL_DTYPES = tuple(
     d
@@ -63,7 +103,31 @@ _SUPPORTED_ACL_DTYPES = tuple(
 
 
 def _normalize_acl_dtype(dtype_code):
-    """Accept both the DType enum code (ACL + 256) and the raw ACL code."""
+    """Normalize a dtype argument into the torch_npu DType space (ACL + 256).
+
+    The op schema types the dtype parameters as plain ``int``, so three
+    different things reach this helper:
+
+    * a ``torch_npu.<dtype>`` attr (already ACL + 256) -- returned unchanged;
+    * a raw ACL code (``< 256``) -- kept for backward compatibility;
+    * a plain ``torch.dtype``, e.g. ``torch.int64`` for a HIFP8 x2_scale or
+      ``torch.float32`` for an FP8 scale.
+
+    The third form previously fell through untouched, so it either failed later
+    in pybind with an opaque type error or -- once the caller turned it into an
+    int -- got shifted by +256 into an unrelated ACL type. Plain dtypes are
+    resolved through an explicit table because ScalarType ordinals and ACL
+    codes are numerically ambiguous.
+    """
+    if isinstance(dtype_code, torch.dtype):
+        acl_code = _TORCH_DTYPE_TO_ACL.get(dtype_code)
+        if acl_code is None:
+            raise NotImplementedError(
+                "unsupported dtype %s for x1_dtype/x2_dtype/x1_scale_dtype/"
+                "x2_scale_dtype; pass the equivalent torch_npu.<dtype> attr "
+                "instead" % dtype_code
+            )
+        return _ACL_OFFSET + acl_code
     if isinstance(dtype_code, int) and dtype_code < _ACL_OFFSET:
         return dtype_code + _ACL_OFFSET
     return dtype_code
