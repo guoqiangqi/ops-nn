@@ -40,9 +40,8 @@
 
 namespace Convolution3DBackpropFunc {
 
-// Minimum kIter for V2 to amortize the block-entry parameter setup
-// (Phase1 Calc + window-size divisions) against per-iteration savings;
-// below this the original path is cheaper.
+// V2 准入的 kIter 下限: 块入口参数设置(Phase1 Calc + 窗口尺寸除法)
+// 的开销须摊回每迭代收益, 低于此值原路径更省
 constexpr uint32_t KFAST_MIN_KITER = 4;
 
 // ============================================================
@@ -262,7 +261,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const uint64_t kdOff = static_cast<uint64_t>(curInnerKdIdx) * self->ctx.hkWk_;
     const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(cinG));
 
-    // ---- Phase 3: initial A1/B1 load (kIdx=0) ----
+    // ---- Phase 3: 首窗 A1/B1 装载(kIdx=0) ----
     // 跨块预取/驻留消费按各自标志独立判定(等价于原 featuresActive 聚合门:
     // 标志全 0 时各分支均走直装路径); kIdx=0 窗口参数: coutIdx=0,
     // A1 偏移退化为 srcAOff0, B1 偏移只剩固定成分
@@ -277,9 +276,8 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
             self->ctx.load3d_.mStartPt = savedMStartPt;
             self->ctx.load3d_.mExtension = savedMExtension;
             self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
-            // The snapshot fmatrix is invalid here (overwritten by the next
-            // round of arming before consumption); Phase 1 already computed
-            // this block's own fmatrix, so recompute to undo the clobber.
+            // 快照 fmatrix 在此无效(被下一轮武装在消费前覆写); Phase 1 已算出
+            // 本块自己的 fmatrix, 此处重算以消除覆写
             Convolution3DBackpropFunc::CalcSetFmatrixParams<Intf>(
                 self, self->ctx.curHoSize_, Convolution3DBackpropFunc::CalcA1FmatrixWoExpand<Intf>(self));
         } else {
@@ -384,10 +382,10 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                             srcBOffT = static_cast<uint64_t>(coutIdxT) * cinAlign * dkHkWk + curCinIdx +
                                        kdOff * cinAlign;
                         } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-                            // gm shape (cout, cin, dk, hk, wk)
+                            // gm 布局 (cout, cin, dk, hk, wk)
                             srcBOffT = static_cast<uint64_t>(coutIdxT) * cinG * dkHkWk + curCinIdx * dkHkWk + kdOff;
                         } else {
-                            // NDHWC (cout, dk, hk, wk, cin)
+                            // NDHWC 布局 (cout, dk, hk, wk, cin)
                             srcBOffT = static_cast<uint64_t>(coutIdxT) * cinG * dkHkWk + curCinIdx + kdOff * cinG;
                         }
                         const uint32_t csB = (nextB1KIdx >= tailBoundaryB) ? tailCoutSizeB : midCoutSizeB;
