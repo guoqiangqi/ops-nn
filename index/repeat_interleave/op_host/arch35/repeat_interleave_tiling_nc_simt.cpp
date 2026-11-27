@@ -15,7 +15,7 @@
  *        与 Norm 模板并列注册, 由注册表按优先级选取(IsCapable 命中视图输入即走本模板, 不判 stride 连续性)
  */
 
-#include "repeat_interleave_tiling_simt.h"
+#include "repeat_interleave_tiling_nc_simt.h"
 #include "op_host/tiling_templates_registry.h"
 #include "log/log.h"
 
@@ -355,7 +355,7 @@ void RepeatInterleaveTilingKernelSimt::DumpSimtTilingInfo()
     return;
 }
 
-// priority 越小优先级越高: NC(0, 见 repeat_interleave_tiling_nc.cpp)先认领非尾轴视图;
+// priority 越小优先级越高: NC(0, 见 repeat_interleave_tiling_nc_smid.cpp)先认领非尾轴视图;
 // SIMT(1) 兜底其余视图输入(repeat 尾轴/BOOL 输入/NC 让出场景), 未命中落回 priority 2/3 存量模板;
 // 与 NC 不得使用相同 priority(重复注册会被注册表拒绝)
 REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelSimt, 1);

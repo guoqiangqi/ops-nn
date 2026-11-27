@@ -20,14 +20,15 @@
 #include "arch35/cum_sum_split_batch_simt.h"
 #include "arch35/cum_sum_split_repeat_simt.h"
 #include "arch35/repeat_interleave_repeat.h"
-#include "arch35/repeat_interleave_nc.h"
-#include "arch35/repeat_interleave_simt.h"
+#include "arch35/repeat_interleave_nc_smid.h"
+#include "arch35/repeat_interleave_nc_simt.h"
 
 using namespace RepeatInterleave;
 
 #define BATCH_TILING_REPEAT_SCALAR 101
 #define BATCH_TILING_REPEAT_TENSOR 102
 #define BATCH_TILING_REPEAT_TENSOR_NC 103
+#define BATCH_TILING_REPEAT_TENSOR_NC_CUMSUMINUB 104
 #define SPLIT_REPEAT_REPEAT_INT32_CAST_TRUE_SHAPE_INT64 3011
 #define SPLIT_REPEAT_REPEAT_INT32_CAST_FALSE_SHAPE_INT64 3001
 #define SPLIT_REPEAT_REPEAT_INT32_CAST_FALSE_SHAPE_INT32 3000
@@ -102,6 +103,13 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
             SyncAll();
             pipe.Reset();
         }
+        RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
+        op.Init(x, repeats, y, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(BATCH_TILING_REPEAT_TENSOR_NC_CUMSUMINUB)) {
+        // CUMSUMINUB 档: 小 repeats 前缀和由主核 UB 冗余扫描, 免 apt 相位 CumSumExclusive + SyncAll
+        GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNc, tilingData, tiling);
+        const RepeatInterleaveTilingKernelDataNc& tilingInfo = tilingData;
         RepeatInterleave::RepeatInterleaveNcImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();

@@ -530,7 +530,7 @@ static void ExecuteNcViewTestCase(const std::vector<int64_t>& viewDims, const st
 
     ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tilingContext->GetTilingKey(), expectedKey);
-    if (expectedKey != 103U) {
+    if (expectedKey != 103U && expectedKey != 104U) {
         // 让出用例(SIMT/存量模板接管): 仅验证路由, NC 镜像断言不适用
         return;
     }
@@ -562,14 +562,15 @@ TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_950)
 {
     // view (4,8) strides (16,1): axis=0 左侧无 outer, 右侧 dim1 为 inner
     NcTilingExpect expect{4, 8, 4, 16, 1, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510");
+    // repeats (4,)×int32 = 16B < 8192 -> CUMSUMINUB 档(key 104), 免 apt 相位
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_FLOAT16, 104U);
 }
 
 // dav_9201(ascend960dt) 同样具备 NDDMA 指令, NC 对非尾轴视图同样认领
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_960dt)
 {
     NcTilingExpect expect{4, 8, 4, 16, 1, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "9201");
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "9201", ge::DT_FLOAT16, 104U);
 }
 
 // repeat 轴为尾轴: NC 让出(输出为源行元素逐点展开, NDDMA 无优势), SIMT 逐元素映射接管;
@@ -585,7 +586,15 @@ TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_TailAxis_ToSimt)
 TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_Bool_View)
 {
     NcTilingExpect expect{4, 8, 4, 16, 1, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
-    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_BOOL, 103U);
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_BOOL, 104U);
+}
+
+// 大 repeats(2049×int32=8196B >= 8192): 走 GM 档(key 103), 前缀和由 apt 相位算好落 workspace
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_LargeRepeats_Gm)
+{
+    // view (2049,8) strides (12,1) storage (2049,12): slice 族, axis=0 非尾轴
+    NcTilingExpect expect{2049, 8, 2049, 12, 1, 0, 8196, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({2049, 8}, {2049, 12}, {12, 1}, {2049}, {8196, 8}, 0, expect, "3510", ge::DT_FLOAT16, 103U);
 }
 
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)

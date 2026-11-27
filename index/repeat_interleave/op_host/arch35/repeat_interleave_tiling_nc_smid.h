@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file repeat_interleave_tiling_nc.h
+ * \file repeat_interleave_tiling_nc_smid.h
  * \brief RepeatInterleave 非连续输入(NDDMA 直读) tiling, 4 维及以内视图, repeat 轴可为任意维。
  *
  * 形状抽象: 以 repeat 轴把 view 切成 (outer, K, inner) 三段;
@@ -31,7 +31,8 @@ namespace optiling {
 constexpr int64_t NC_DIM_NUM = 4;
 constexpr int64_t NC_TAIL_DIM_NUM = 3;
 constexpr int64_t NC_OUTER_DIM_NUM = 3;
-constexpr int64_t NC_TILING_KEY = 103;
+constexpr int64_t NC_TILING_KEY = 103;            // tensor repeats GM 档(apt 相位前缀和)
+constexpr int64_t NC_TILING_KEY_CUMSUMINUB = 104; // tensor repeats UB 档(小 repeats 主核内扫描)
 
 BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataNc)
 TILING_DATA_FIELD_DEF(int64_t, rowCount);                             // 总行数 = outerCount * axisLen
@@ -58,6 +59,7 @@ TILING_DATA_FIELD_DEF(int64_t, tailCoreRows);      // 尾核行数
 TILING_DATA_FIELD_DEF(int64_t, colTileNum);        // 每行切分的列块数
 TILING_DATA_FIELD_DEF(int64_t, colTileElemCount);  // 每个列块的元素数
 TILING_DATA_FIELD_DEF(int64_t, repeatScalarValue); // -1: repeats 为 tensor; 否则为该标量值
+TILING_DATA_FIELD_DEF(int64_t, isCumSumInUb);      // 1: 前缀和由主核 UB 冗余扫描(免 apt 相位与 SyncAll)
 // cumSum* 与 mergedDims: 前缀和相位消费(apt 侧 CumSumExclusive 直接读该组字段, 参照 SIMT GM 档),
 // 仅在 tensor repeats(非标量)时有效; mergedDims[1] = repeat 轴长, 为 coreSum 的 workspace 元素偏移
 TILING_DATA_FIELD_DEF(int64_t, cumSumCoreNum);
@@ -71,6 +73,7 @@ TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_MERGED_DIM_LENGTH, mergedDi
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RepeatInterleave_103, RepeatInterleaveTilingKernelDataNc)
+REGISTER_TILING_DATA_CLASS(RepeatInterleave_104, RepeatInterleaveTilingKernelDataNc)
 
 class RepeatInterleaveTilingKernelNc : public RepeatInterleaveBaseTiling {
 public:
@@ -88,11 +91,9 @@ protected:
 private:
     void ComputeRowDims();
     void ComputeRowGroup();
-    bool RowIsWideEnoughToSplit() const;
     int64_t GetMaxInputElement();
     void ComputeNddmaPlan(int64_t targetTileSize);
     int64_t ComputeDesiredColTile();
-    void UpdateColTileByWriteAlign();
     void FinalizeColTile(int64_t targetTileSize);
     void ComputeFillPlan();
     void ComputeBufferSizes();
@@ -126,6 +127,7 @@ private:
     int64_t rowsPerCore_{1};
     int64_t tailCoreRows_{1};
     int64_t repeatScalarValue_{-1};
+    bool isCumSumInUb_{false}; // 小 repeats: 前缀和主核 UB 冗余扫描, 免 apt 相位
     int64_t totalOutAxis_{0};
     RepeatInterleaveTilingKernelDataNc tilingData_;
 };

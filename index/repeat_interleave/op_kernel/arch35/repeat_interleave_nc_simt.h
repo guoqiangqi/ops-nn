@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file repeat_interleave_simt.h
+ * \file repeat_interleave_nc_simt.h
  * \brief RepeatInterleave SIMT kernel: 支持 rank≤4/任意 axis/任意非零 strides 的非连续视图输入。
  *        无状态逐元素映射: 输出全局下标 -> 行主序坐标分解(魔数除法, 无符号域) -> repeat 轴换源行
  *        -> stride 点积。Process 两个入口: 标量 repeats 无前缀和无表, 源行 = 输出行 ÷ r0 现算

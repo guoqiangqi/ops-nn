@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file repeat_interleave_nc.h
+ * \file repeat_interleave_nc_smid.h
  * \brief RepeatInterleave 非连续输入 kernel: NDDMA 直读 + VF 展开 + 写回。
  *
  * 视图按 repeat 轴切成 (outer, K, inner), 总行数 = outerCount * K; repeat 轴可在任意维。
@@ -32,6 +32,8 @@ namespace RepeatInterleave {
 using namespace AscendC;
 
 constexpr int64_t NC_MAX_COPIES_PER_LOOP = 65535;
+// LoopMode 硬件对齐要求(字节); DataCopyPad 单块允许非对齐, LoopMode blockLen/步长必须整除
+constexpr int64_t NC_MTE_ALIGN_BYTES = 32;
 
 // 非连续视图行读取(原 repeat_interleave_nc_reader.h 并入): NDDMA 多维搬运(GM->UB)。
 // 视图按 repeat 轴切成 (outer, K, inner); 调用方给出当前行 (o..., k) 的 GM 元素偏移 rowBase,
@@ -246,8 +248,15 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U>::Process()
     int64_t prefixBefore = 0;
     if (tilingData_.repeatScalarValue > -1) {
         prefixBefore = axisIdx * tilingData_.repeatScalarValue;
+    } else if (tilingData_.isCumSumInUb != 0) {
+        // CUMSUMINUB 档: 小 repeats 单块覆盖全轴, 本核冗余扫描前缀, 免 apt 相位与 SyncAll
+        LoadRepeatsChunk(0);
+        prefixBefore = 0;
+        for (int64_t k = 0; k < axisIdx; ++k) {
+            prefixBefore += GetRepeatValue(k);
+        }
     } else {
-        // apt 相位 CumSumExclusive 已算好前缀和, 主核直接查表(参照 SIMT GM 档)
+        // apt 相位 CumSumExclusive 已算好前缀和, 主核直接查表(GM 档)
         prefixBefore = prefixGm_.GetValue(axisIdx);
     }
     int64_t outElemCursor = outerIdx * tilingData_.totalOutAxis * tilingData_.rowElemCount +
@@ -353,6 +362,22 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U>::WriteOut(const LocalTensor<
         /* 整行: repeatCopies 份在输出中连续 */
         outParams.blockLen = static_cast<uint32_t>(repeatCopies * copyElemCount * sizeof(T));
         DataCopyPad(yGm_[dstElemOffset], xOutLocal, outParams);
+        return;
+    }
+    /* 列切分但 32B 非整除(行宽/块长/尾块任一非 LoopMode 兼容): 逐份单块 DataCopyPad 直写。
+     * Pad 语义允许非对齐 blockLen/目的地址(与整行分支同原语), 无 LoopMode 步进约束;
+     * 保证行宽非整除场景仍可列切分多核并行, 避免"不切列→行数少核空闲"的性能塌陷 */
+    if (copyElemCount * sizeof(T) % NC_MTE_ALIGN_BYTES != 0 ||
+        tilingData_.rowElemCount * sizeof(T) % NC_MTE_ALIGN_BYTES != 0) {
+        DataCopyExtParams perParams;
+        perParams.blockCount = 1;
+        perParams.blockLen = static_cast<uint32_t>(copyElemCount * sizeof(T));
+        perParams.srcStride = 0;
+        perParams.dstStride = 0;
+        for (int64_t r = 0; r < repeatCopies; ++r) {
+            DataCopyPad(yGm_[dstElemOffset + r * tilingData_.rowElemCount],
+                        xOutLocal[static_cast<int32_t>(r * copyElemCount)], perParams);
+        }
         return;
     }
     /* 部分行: 每份 copyElemCount 个元素; 源上按 copyElemCount 步进, 输出上按 rowElemCount 步进 */

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file repeat_interleave_tiling_simt.h
+ * \file repeat_interleave_tiling_nc_simt.h
  * \brief RepeatInterleave SIMT(非连续视图输入) tiling 模板: 继承 RepeatInterleaveBaseTiling,
  *        与 Norm 模板兄弟并列注册, 由 tiling 注册表按优先级选取(Simt 优先, 未命中落回 Norm)
  */
