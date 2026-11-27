@@ -10,7 +10,7 @@
 
 /*!
  * \file weight_quant_batch_matmul_v2_asw_vc.h
- * \brief ASW-VC kernel（vector 反量化 + 内联手写指令版 mmad），运行于 1952 CV 耦合架构
+ * \brief ASW-VC kernel（vector 反量化 + 内联手写指令版 mmad），运行于 CV 耦合架构
  *        （MIXCORE，C:V=1:1，无 ASCEND_IS_AIV / ASCEND_IS_AIC 之分，V 与 C 流水同核并行）。
  *        场景：A16W4 pergroup（x fp16 ND，weight int4 FRACTAL_NZ，scale fp16，支持 A/B 转置，
  *        B 非转置时 scale 为 [ceil(k/gs), n]，转置时为 [n, ceil(k/gs)]，antiquantOffset 为可选输入，
@@ -69,7 +69,7 @@ constexpr uint64_t ASWVC_BYTES_PER_KROW_INT4 = 8;
 #define __VEC_SCOPE__
 #endif
 
-// dav-510r2 后端不支持位宽大于32的除法；K/N方向取值均小于 2^32，统一降位到uint32再除
+// 后端不支持位宽大于32的除法；K/N方向取值均小于 2^32，统一降位到uint32再除
 __aicore__ inline uint32_t DivAsU32(uint64_t a, uint64_t b)
 {
     ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!"); });

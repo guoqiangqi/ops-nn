@@ -232,7 +232,7 @@ bool GetTransposePerm(const ge::GNode& node, std::vector<int64_t>& perm)
     }
     const auto dtype = tensor.GetTensorDesc().GetDataType();
     if (dtype == ge::DT_INT32) {
-        if (tensor.GetSize() < 2 * sizeof(int32_t)) {
+        if (tensor.GetSize() != 2 * sizeof(int32_t)) {
             return false;
         }
         const auto* data = reinterpret_cast<const int32_t*>(tensor.GetData());
@@ -240,7 +240,7 @@ bool GetTransposePerm(const ge::GNode& node, std::vector<int64_t>& perm)
         return true;
     }
     if (dtype == ge::DT_INT64) {
-        if (tensor.GetSize() < 2 * sizeof(int64_t)) {
+        if (tensor.GetSize() != 2 * sizeof(int64_t)) {
             return false;
         }
         const auto* data = reinterpret_cast<const int64_t*>(tensor.GetData());

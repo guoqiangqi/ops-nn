@@ -80,9 +80,9 @@ private:
     uint64_t CalcUbSize(uint64_t baseN, uint64_t kL1) const;
     void MapRunInfoToTiling();
     bool CheckAntiQuantScale(uint64_t baseN, uint64_t dbL0c = 1) const;
-    void SetTilingData();
+    ge::graphStatus SetTilingData();
     void SetBatchParams();
-    uint8_t GetVcMmadParam() const;
+    ge::graphStatus GetVcMmadParam(uint8_t& mmadParam) const;
     void LogTilingData() const;
     wqbmmv2_tiling::L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const;
     uint64_t GetShapeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;

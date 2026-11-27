@@ -365,6 +365,33 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckInputShape(const gert::Stora
                         (std::to_string(inputParams_.kSize) + ", " + std::to_string(kBSize)).c_str(),
                         "the k dim of x and weight must be equal"),
                     return false);
+
+    if (inputParams_.bDtype == ge::DT_INT4) {
+        const auto& storageShape = weightShape->GetStorageShape();
+        OP_TILING_CHECK(storageShape.GetDimNum() != 4,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            inputParams_.opName, "weight", Ops::Base::ToString(storageShape).c_str(),
+                            "the storage shape of INT4 FRACTAL_NZ weight must be 4D"),
+                        return false);
+        const uint64_t c0 = static_cast<uint64_t>(storageShape.GetDim(3));
+        OP_TILING_CHECK(c0 != 16UL && c0 != 64UL,
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, "weight C0", std::to_string(c0).c_str(),
+                            "the C0 of INT4 FRACTAL_NZ weight must be 16 or 64"),
+                        return false);
+        const uint64_t expectedN1 = ops::CeilDiv(inputParams_.nSize, 16UL);
+        const uint64_t expectedK1 = ops::CeilDiv(inputParams_.kSize, c0);
+        OP_TILING_CHECK(static_cast<uint64_t>(storageShape.GetDim(0)) != expectedN1 ||
+                            static_cast<uint64_t>(storageShape.GetDim(1)) != expectedK1 ||
+                            static_cast<uint64_t>(storageShape.GetDim(2)) != 16UL,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            inputParams_.opName, "weight", Ops::Base::ToString(storageShape).c_str(),
+                            ("the storage shape of INT4 FRACTAL_NZ weight must be [" +
+                             std::to_string(expectedN1) + ", " + std::to_string(expectedK1) + ", 16, " +
+                             std::to_string(c0) + "]")
+                                .c_str()),
+                        return false);
+    }
     return true;
 }
 

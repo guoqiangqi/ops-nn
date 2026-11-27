@@ -87,6 +87,11 @@ double GetCoreFreq(fe::PlatFormInfos* platformInfo)
 // ASW-VC 仅承接 A16W4 pergroup：weight int4 FRACTAL_NZ + scale fp16，支持 A/B 转置
 bool WeightQuantBatchMatmulV2TilingASWVC::IsCapable()
 {
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    if (ascendcPlatform.GetCurNpuArch() != NpuArch::DAV_3510) {
+        OP_LOGI(opName_, "the ASW-VC template only supports DAV_3510");
+        return false;
+    }
     if (matmulInfoPtr_->bDtype != ge::DT_INT4 || matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ ||
         matmulInfoPtr_->antiQuantType != QuantType::PER_GROUP ||
         matmulInfoPtr_->antiQuantScaleDtype != ge::DT_FLOAT16) {
@@ -139,7 +144,8 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASWVC::DoOpTiling()
     CalL1Tiling();
     CalL1BufferNum();
     MapRunInfoToTiling();
-    SetTilingData();
+    OP_TILING_CHECK(SetTilingData() == ge::GRAPH_FAILED, OP_LOGE(opName_, "failed to set tiling data"),
+                    return ge::GRAPH_FAILED);
     SetBatchParams();
     return ge::GRAPH_SUCCESS;
 }
@@ -594,27 +600,28 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASWVC::SetDisableL2cac
     return cacheMode;
 }
 
-void WeightQuantBatchMatmulV2TilingASWVC::SetTilingData()
+ge::graphStatus WeightQuantBatchMatmulV2TilingASWVC::SetTilingData()
 {
     vcTilingData_->mTailCnt = 1;
     vcTilingData_->nTailCnt = 1;
-    vcTilingData_->mmadParam = GetVcMmadParam();
+    OP_TILING_CHECK(GetVcMmadParam(vcTilingData_->mmadParam) == ge::GRAPH_FAILED,
+                    OP_LOGE(opName_, "failed to get vc mmad param"), return ge::GRAPH_FAILED);
     vcTilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
                                                       basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN);
+    return ge::GRAPH_SUCCESS;
 }
 
-uint8_t WeightQuantBatchMatmulV2TilingASWVC::GetVcMmadParam() const
+ge::graphStatus WeightQuantBatchMatmulV2TilingASWVC::GetVcMmadParam(uint8_t& mmadParam) const
 {
     const int32_t a16w8Shift = static_cast<int32_t>(static_cast<uint8_t>(shiftValue_));
-    int32_t vcFixShift = FIX_SHIFT_VAL_LEN_A16W16 - (FIX_SHIFT_VAL_LEN_A16W8 - a16w8Shift);
-    if (vcFixShift < FIX_SHIFT_VAL_MIN_F16XF16 || vcFixShift > FIX_SHIFT_VAL_MAX_F16XF16) {
-        OP_LOGW(opName_,
-                "asw-vc fixShiftVal %d converted from a16w8 shift %d is out of valid range [%d, %d], "
-                "clamped for f16xf16 mmad",
-                vcFixShift, a16w8Shift, FIX_SHIFT_VAL_MIN_F16XF16, FIX_SHIFT_VAL_MAX_F16XF16);
-        vcFixShift = vcFixShift < FIX_SHIFT_VAL_MIN_F16XF16 ? FIX_SHIFT_VAL_MIN_F16XF16 : FIX_SHIFT_VAL_MAX_F16XF16;
-    }
-    return static_cast<uint8_t>(vcFixShift);
+    const int32_t vcFixShift = FIX_SHIFT_VAL_LEN_A16W16 - (FIX_SHIFT_VAL_LEN_A16W8 - a16w8Shift);
+    OP_TILING_CHECK(vcFixShift < FIX_SHIFT_VAL_MIN_F16XF16 || vcFixShift > FIX_SHIFT_VAL_MAX_F16XF16,
+                    OP_LOGE(opName_,
+                            "asw-vc fixShiftVal %d converted from a16w8 shift %d is out of valid range [%d, %d]",
+                            vcFixShift, a16w8Shift, FIX_SHIFT_VAL_MIN_F16XF16, FIX_SHIFT_VAL_MAX_F16XF16),
+                    return ge::GRAPH_FAILED);
+    mmadParam = static_cast<uint8_t>(vcFixShift);
+    return ge::GRAPH_SUCCESS;
 }
 
 void WeightQuantBatchMatmulV2TilingASWVC::SetBatchParams()
