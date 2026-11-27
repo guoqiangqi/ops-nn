@@ -40,9 +40,12 @@ float32, bfloat16. \n
 
 *@par Outputs:
 *Three outputs, including:
-* @li output0: A ND tensor specifying updated second moment. Support float16, float32, bfloat16.
-* @li output1: A ND tensor specifying updated first moment. Support float16, float32, bfloat16.
-* @li output2: A ND tensor specifying updated parameters. Support float16, float32, bfloat16. \n
+* @li output0: A ND tensor specifying updated second moment. Has the same shape as the broadcasted shape of the
+*first four inputs. Support float16, float32, bfloat16.
+* @li output1: A ND tensor specifying updated first moment. Has the same shape as the broadcasted shape of the
+*first four inputs. Support float16, float32, bfloat16.
+* @li output2: A ND tensor specifying updated parameters. Has the same shape as the broadcasted shape of the
+*first four inputs. Support float16, float32, bfloat16. \n
 *\n
 * output0 = input0^2 * mul3_x + input1 * mul2_x
 *\n

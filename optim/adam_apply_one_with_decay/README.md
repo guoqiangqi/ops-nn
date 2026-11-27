@@ -173,6 +173,6 @@ $output_2 = input_3 - ((\frac{output_1}{\sqrt(output_0) + add_2\_y}) + input_3 \
 
 ## 调用说明
 
-| 样例代码 | 说明                                                           |
-|------------------------------------------------------------------------|--------------------------------------------------------------|
-| [test_geir_adam_apply_one_with_decay](./examples/test_geir_adam_apply_one_with_decay.cpp)   | 通过[算子IR](./op_graph/adam_apply_one_with_decay_proto.h)构图方式调用AdamApplyOneWithDecay算子（GE图模式）。 |
+| 调用方式 | 调用样例 | 说明 |
+|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
+| 图模式调用 | [test_geir_adam_apply_one_with_decay](./examples/test_geir_adam_apply_one_with_decay.cpp)   | 通过[算子IR](./op_graph/adam_apply_one_with_decay_proto.h)构图方式调用AdamApplyOneWithDecay算子。 |
