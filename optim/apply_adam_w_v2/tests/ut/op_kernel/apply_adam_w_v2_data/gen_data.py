@@ -213,9 +213,7 @@ if __name__ == "__main__":
         step_size = "float32"
 
     valid_dtypes = {"float32", "float16", "bfloat16", "int64"}
-    if dtype not in valid_dtypes or (
-        dtype2 is not None and dtype2 not in valid_dtypes
-    ):
+    if dtype not in valid_dtypes or (dtype2 is not None and dtype2 not in valid_dtypes):
         raise ValueError("Unsupported dtype")
 
     shape, input_range = [30, 4, 2], [-10, 10]
