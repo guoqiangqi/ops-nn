@@ -31,7 +31,7 @@ __aicore__ inline void AswAL1FullLoadKernelCopyInA1(BLOCK_TYPE& block, const Mat
                                                     bool isMMultiCore, GlobalTensor<A_T>& aGlobal,
                                                     TQue<QuePosition::A1, 1>& InQueueAL1, LocalTensor<A_T>& al1Local)
 {
-    uint64_t innerAlignedBlock = BLOCK_BYTE_SIZE / sizeof(A_T);
+    uint64_t innerAlignedBlock = ::BLOCK_BYTE_SIZE / sizeof(A_T);
     uint64_t mAligned = MMV3CeilAlign(matmulv3TilingData->tCubeTiling.singleCoreM, BLOCK_SIZE);
     uint64_t kAligned = MMV3CeilAlign(matmulv3TilingData->tCubeTiling.Ka, innerAlignedBlock);
     if constexpr (A_TYPE::isTrans) {
@@ -136,17 +136,17 @@ __aicore__ inline void CalCopyBL1Nz2NzParams(const BLOCK_TYPE& block, const MatM
     if (B_TYPE::isTrans && isNMultiCore) {
         dataCopyParams.blockCount = MMV3DivCeil(matmulv3TilingData->tCubeTiling.Kb, block.params_.kbAlignSize);
         dataCopyParams.blockLen = block.params_.kbAlignSize * MMV3CeilAlign(instrN, block.params_.nAlignSize) *
-                                  sizeof(B_T) / BLOCK_BYTE_SIZE;
+                                  sizeof(B_T) / ::BLOCK_BYTE_SIZE;
         dataCopyParams.srcStride = block.params_.kbAlignSize *
                                    (MMV3CeilAlign(matmulv3TilingData->tCubeTiling.N, block.params_.nAlignSize) -
                                     MMV3CeilAlign(instrN, block.params_.nAlignSize)) *
-                                   sizeof(B_T) / BLOCK_BYTE_SIZE;
+                                   sizeof(B_T) / ::BLOCK_BYTE_SIZE;
         dataCopyParams.dstStride = 0;
 
     } else {
         dataCopyParams.blockCount = 1;
         dataCopyParams.blockLen = MMV3CeilAlign(matmulv3TilingData->tCubeTiling.Kb, block.params_.kbAlignSize) *
-                                  MMV3CeilAlign(instrN, block.params_.nAlignSize) * sizeof(B_T) / BLOCK_BYTE_SIZE;
+                                  MMV3CeilAlign(instrN, block.params_.nAlignSize) * sizeof(B_T) / ::BLOCK_BYTE_SIZE;
         dataCopyParams.srcStride = 0;
         dataCopyParams.dstStride = 0;
     }

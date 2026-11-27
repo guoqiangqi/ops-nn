@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <type_traits>
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_matmul_fma_mul.h"
@@ -27,42 +28,47 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAY
 __aicore__ inline void MatMulFmaMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR workspaceGM,
                                              const MatMulFmaTilingData& tilingData, int64_t batch = 0)
 {
-    // 定义L1和L0的TileShape
-    using L1TileShape = AscendC::Shape<_0, _0, _0>;
-    using L0TileShape = AscendC::Shape<_0, _0, _0>;
+    // FMA计算体为同dtype设计(fp32×4高精度模式/int32×4直接乘, 由tiling路由保证);
+    // 混合dtype(如fp16计算fp32输出)的tilingkey实例为死代码, 编译为空体仅保可编译性
+    if constexpr (std::is_same_v<A_TYPE, C_TYPE> && std::is_same_v<B_TYPE, C_TYPE> &&
+                  std::is_same_v<BIAS_TYPE, C_TYPE>) {
+        // 定义L1和L0的TileShape
+        using L1TileShape = AscendC::Shape<_0, _0, _0>;
+        using L0TileShape = AscendC::Shape<_0, _0, _0>;
 
-    // 定义矩阵的类型和布局
-    using AType = A_TYPE;
-    using BType = B_TYPE;
-    using BiasType = BIAS_TYPE;
-    using OutType = C_TYPE;
+        // 定义矩阵的类型和布局
+        using AType = A_TYPE;
+        using BType = B_TYPE;
+        using BiasType = BIAS_TYPE;
+        using OutType = C_TYPE;
 
-    using LayoutA = A_LAYOUT;
-    using LayoutB = B_LAYOUT;
-    using LayoutC = C_LAYOUT;
+        using LayoutA = A_LAYOUT;
+        using LayoutB = B_LAYOUT;
+        using LayoutC = C_LAYOUT;
 
-    // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = BuiltInFmaScheduler;
+        // 定义scheduler类型 来自block_scheduler_policy.h
+        using BlockScheduler = BuiltInFmaScheduler;
 
-    // 定义MMAD类型
-    using BlockMmad = Block::BlockMmadBuilder<AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,
-                                              L1TileShape, L0TileShape, BlockScheduler, MatmulFmaMul<>>;
+        // 定义MMAD类型
+        using BlockMmad = Block::BlockMmadBuilder<AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,
+                                                  L1TileShape, L0TileShape, BlockScheduler, MatmulFmaMul<>>;
 
-    // 定义BlockEpilogue类型
-    using BlockEpilogue = Block::BlockEpilogueEmpty;
+        // 定义BlockEpilogue类型
+        using BlockEpilogue = Block::BlockEpilogueEmpty;
 
-    // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = MatmulShape;
+        // 定义shape的形状，tuple保存 m n k batch
+        using ProblemShape = MatmulShape;
 
-    // 定义Kernel类型
-    using MatmulKernel = Kernel::KernelMatmulFmaMul<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
-    using Params = typename MatmulKernel::Params;
-    Params params = {{tilingData.m, tilingData.n, tilingData.k, batch},          // shape
-                     {aGM, bGM, yGM, biasGM},                                    // gm addr
-                     {},                                                         // epilogue and fusion args
-                     {&tilingData, tilingData.mTileFull, tilingData.baseMTail}}; // schParams(含尾波均摊)
+        // 定义Kernel类型
+        using MatmulKernel = Kernel::KernelMatmulFmaMul<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+        using Params = typename MatmulKernel::Params;
+        Params params = {{tilingData.m, tilingData.n, tilingData.k, batch},          // shape
+                         {aGM, bGM, yGM, biasGM},                                    // gm addr
+                         {},                                                         // epilogue and fusion args
+                         {&tilingData, tilingData.mTileFull, tilingData.baseMTail}}; // schParams(含尾波均摊)
 
-    MatmulKernel mm;
-    mm(params);
+        MatmulKernel mm;
+        mm(params);
+    }
 }
 } // namespace MatmulV3Advanced

@@ -76,17 +76,18 @@ public:
     using AType = typename BlockMmadBuilder::AType;
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
+    using BiasType = typename BlockMmadBuilder::BiasType;
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using ParamsShape = Shape<uint64_t, uint64_t, uint64_t>;
 
     // ND layout
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
 
-    // GM Tensor
-    AscendC::GlobalTensor<float> aGlobal_;
-    AscendC::GlobalTensor<float> bGlobal_;
-    AscendC::GlobalTensor<float> cGlobal_;
-    AscendC::GlobalTensor<float> biasGlobal_;
+    // GM Tensor(类型随bin的DTYPE_X1/X2/Y/BIAS实例化: fp32高精度/int32直接乘共用本模板)
+    AscendC::GlobalTensor<AType> aGlobal_;
+    AscendC::GlobalTensor<BType> bGlobal_;
+    AscendC::GlobalTensor<CType> cGlobal_;
+    AscendC::GlobalTensor<BiasType> biasGlobal_;
 
     // Shape
     TupleShape problemShape_{};
@@ -126,12 +127,12 @@ public:
         b_ = Get<MNK_B>(problemShape_);
 
         // Init GlobalTensor
-        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.aGmAddr));
-        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.bGmAddr));
-        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.cGmAddr));
+        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams_.aGmAddr));
+        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(blockMmadParams_.bGmAddr));
+        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(blockMmadParams_.cGmAddr));
         if (blockMmadParams_.biasGmAddr != nullptr) {
             hasBias_ = true;
-            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.biasGmAddr));
+            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasType*>(blockMmadParams_.biasGmAddr));
         }
     }
 
@@ -170,9 +171,14 @@ public:
                          params.schParams.tilingData->mr, params.schParams.tilingData->ns,
                          params.schParams.tilingData->singleCoreK);
         int64_t tileNum = bs.GetTileNum();
+        const int64_t batchNum = bs.GetBatchNum();
+        const int64_t tilesPerBatch = mTileNum * nTileNum;
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-            int64_t tileIdxN = tileIdx % nTileNum;
-            int64_t tileIdxM = tileIdx / nTileNum;
+            // batch-major展开: 每批内与2D完全一致(m-major/n-minor), 偏移仅叠加批基址
+            const int64_t batchIdx = tileIdx / tilesPerBatch;
+            const int64_t tileIdxInBatch = tileIdx % tilesPerBatch;
+            int64_t tileIdxN = tileIdxInBatch % nTileNum;
+            int64_t tileIdxM = tileIdxInBatch / nTileNum;
             // 尾波均摊: tile行数/行偏移按调度器查表(满波tile=baseM, 尾波tile=baseMTail, 末tile=余量)
             blockMmadOp.SetTailM(bs.TileRows(tileIdxM));
             if (tileIdxN == nTileNum - 1) {
@@ -181,22 +187,26 @@ public:
                 blockMmadOp.SetTailN(baseN);
             }
             const int64_t rowOff = bs.TileRowOffset(tileIdxM);
+            // batch基址: 每批矩阵GM内连续(transA存[k,m]取向批跨距k_*m_, transB存[n,k]取向批跨距n_*k_)
+            const int64_t batchAOff = transA ? batchIdx * k_ * m_ : batchIdx * m_ * k_;
+            const int64_t batchBOff = transB ? batchIdx * n_ * k_ : batchIdx * k_ * n_;
+            const int64_t batchCOff = batchIdx * m_ * n_;
             int64_t offsetA;
             int64_t offsetB;
             if constexpr (transA) {
                 // A为[k, m]行优先, m分块为列偏移(k分块行偏移由BlockMmad内CopyInA计算)
-                offsetA = rowOff;
+                offsetA = batchAOff + rowOff;
             } else {
-                offsetA = rowOff * k_;
+                offsetA = batchAOff + rowOff * k_;
             }
             if constexpr (transB) {
                 // B为[n, k]行优先, n分块为行偏移(k分块行内偏移由BlockMmad内CopyInB计算)
-                offsetB = tileIdxN * baseN * k_;
+                offsetB = batchBOff + tileIdxN * baseN * k_;
             } else {
                 // B为(k, n)行优先, n分块仅为行内偏移
-                offsetB = tileIdxN * baseN;
+                offsetB = batchBOff + tileIdxN * baseN;
             }
-            int64_t offsetC = rowOff * n_ + tileIdxN * baseN;
+            int64_t offsetC = batchCOff + rowOff * n_ + tileIdxN * baseN;
             blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB],
                         hasBias_ ? biasGlobal_[tileIdxN * baseN] : biasGlobal_);
         }

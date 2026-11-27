@@ -27,6 +27,7 @@ namespace batch_matmul_v3_advanced {
 namespace strategy {
 constexpr int32_t BATCH_MATMUL_INPUT_K_EQUAL_ZERO = 0;
 constexpr int32_t BATCH_MATMUL_TO_MUL = 1;
+constexpr int32_t BATCH_FMA_MUL = 10;
 constexpr int32_t BATCH_STREAM_K = 2;
 constexpr int32_t MERGE_BATCH_BASICAPI = 3;
 constexpr int32_t ITER_BATCH_BROADCAST_BASICAPI = 4;
@@ -39,18 +40,18 @@ constexpr int32_t BASE = 999;
 
 const static std::map<NpuArch, std::vector<int32_t>> BatchMatMulV3PrioritiesMap = {
     {Ops::Base::DAV_3510,
-     {strategy::BATCH_MATMUL_INPUT_K_EQUAL_ZERO, strategy::BATCH_MATMUL_TO_MUL, strategy::BATCH_STREAM_K,
-      strategy::MERGE_BATCH_BASICAPI, strategy::ITER_BATCH_BROADCAST_BASICAPI, strategy::ITER_BATCH_BASICAPI,
-      strategy::ITER_BATCH, strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC,
-      strategy::BASE}},
+     {strategy::BATCH_MATMUL_INPUT_K_EQUAL_ZERO, strategy::BATCH_MATMUL_TO_MUL, strategy::BATCH_FMA_MUL,
+      strategy::BATCH_STREAM_K, strategy::MERGE_BATCH_BASICAPI, strategy::ITER_BATCH_BROADCAST_BASICAPI,
+      strategy::ITER_BATCH_BASICAPI, strategy::ITER_BATCH, strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC,
+      strategy::ASW_BASIC, strategy::BASE}},
     {NpuArch::DAV_9201,
-     {strategy::BATCH_MATMUL_INPUT_K_EQUAL_ZERO, strategy::BATCH_MATMUL_TO_MUL, strategy::MERGE_BATCH_BASICAPI,
-      strategy::ITER_BATCH_BROADCAST_BASICAPI, strategy::ITER_BATCH_BASICAPI, strategy::AL1_FULL_LOAD_BASIC,
-      strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC, strategy::BASE}},
+     {strategy::BATCH_MATMUL_INPUT_K_EQUAL_ZERO, strategy::BATCH_MATMUL_TO_MUL, strategy::BATCH_FMA_MUL,
+      strategy::MERGE_BATCH_BASICAPI, strategy::ITER_BATCH_BROADCAST_BASICAPI, strategy::ITER_BATCH_BASICAPI,
+      strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC, strategy::BASE}},
     {NpuArch::DAV_9202,
-     {strategy::BATCH_MATMUL_INPUT_K_EQUAL_ZERO, strategy::BATCH_MATMUL_TO_MUL, strategy::MERGE_BATCH_BASICAPI,
-      strategy::ITER_BATCH_BROADCAST_BASICAPI, strategy::ITER_BATCH_BASICAPI, strategy::AL1_FULL_LOAD_BASIC,
-      strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC, strategy::BASE}},
+     {strategy::BATCH_MATMUL_INPUT_K_EQUAL_ZERO, strategy::BATCH_MATMUL_TO_MUL, strategy::BATCH_FMA_MUL,
+      strategy::MERGE_BATCH_BASICAPI, strategy::ITER_BATCH_BROADCAST_BASICAPI, strategy::ITER_BATCH_BASICAPI,
+      strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC, strategy::BASE}},
     {NpuArch::DAV_RESV,
      {strategy::ITER_BATCH_BASICAPI, strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC,
       strategy::BASE}},

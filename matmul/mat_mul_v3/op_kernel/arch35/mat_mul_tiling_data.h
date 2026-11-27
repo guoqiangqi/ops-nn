@@ -244,5 +244,7 @@ struct MatMulFmaTilingData {
     uint32_t mTileFull = 0;
     uint32_t baseMTail = 0;
     uint32_t singleCoreK = 0;
+    // batch轴(batchMatMul FMA): 全局tile数按batchNum展开, 非batch保持1
+    uint32_t batchNum = 1;
 };
 #pragma pack(pop)

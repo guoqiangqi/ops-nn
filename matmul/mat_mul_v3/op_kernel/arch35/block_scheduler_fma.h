@@ -42,6 +42,8 @@ public:
     // 尾波均摊: 满波tile数/尾波tile行数(见MatMulFmaTilingData)
     int64_t mTileFull_{0};
     int64_t baseMTail_{0};
+    // batch轴: tile空间按batchNum展开(batchIdx-major), 非batch(含batch<=0)恒为1
+    int64_t batchNum_{1};
 
     using TupleShape = Shape<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
@@ -81,11 +83,15 @@ public:
         tailK_ = k_ % baseK_ == 0 ? baseK_ : k_ % baseK_;
         loopK_ = CeilDiv(k_, baseK_);
         nTileNum_ = CeilDiv(n_, baseN_);
+        batchNum_ = shape.b > 0 ? shape.b : 1;
     }
 
     __aicore__ inline int64_t GetRealBlockNum() { return usedCoreNum_; }
 
-    __aicore__ inline int64_t GetTileNum() { return mTileNum_ * nTileNum_; }
+    // batch展开后全局tile数: batchNum * mTileNum * nTileNum(batchIdx-major, 每批内m-major/n-minor)
+    __aicore__ inline int64_t GetTileNum() { return batchNum_ * mTileNum_ * nTileNum_; }
+
+    __aicore__ inline int64_t GetBatchNum() { return batchNum_; }
 
     __aicore__ inline TupleShape GetBlockInfo() { return {baseM_, baseN_, mTileNum_, nTileNum_}; }
 
