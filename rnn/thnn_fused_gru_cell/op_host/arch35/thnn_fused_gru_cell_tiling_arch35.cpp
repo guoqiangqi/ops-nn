@@ -183,7 +183,7 @@ static int64_t DtypeElemBytes(ge::DataType dtype) { return (dtype == ge::DT_FLOA
 // 非 32B 对齐 H 由 kernel 侧行对齐填充（paddedHidden）处理，不再强制退化到形态 A
 // 形态 B 的 aI 上限 ceil(B/coreNum) 保证 totalTiles ≥ coreNum，充分利用多核并行
 // 产出的 axis 已是 RANK=4 maxBroShape 坐标系内的最终值
-// 3-buffer pipeline UB budget (per-element bytes)
+// 4-buffer pipeline UB budget (per-element bytes)
 //   fp32: 4 fp32 TBufs (rg / hn_inner / n_sum(rg·hn 的 FMA 累加器) / a=gi_n+b1_n),
 //         each tileElems × 4 bytes → 16 bytes/elem
 //   bf16/fp16: 4 fp32 TBufs + 1 T TBuf (cast input), → 18 bytes/elem
@@ -794,7 +794,7 @@ private:
                                                  tiling->multicore)) {
             return ge::GRAPH_FAILED;
         }
-        tiling->perBufBytes = thnn_fused_gru_cell::AlignDownUbBytes(ubPerCore / PHYS_NODES); // 3 fp32 work bufs
+        tiling->perBufBytes = thnn_fused_gru_cell::AlignDownUbBytes(ubPerCore / PHYS_NODES); // 4 fp32 work bufs
         tiling->tileElems = ubPerCore / thnn_fused_gru_cell::PerTileElemBytes(dtype_);
         tiling->paddedHidden = paddedHidden;
 

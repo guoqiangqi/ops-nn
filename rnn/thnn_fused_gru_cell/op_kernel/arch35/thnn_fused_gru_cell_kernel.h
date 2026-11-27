@@ -114,7 +114,7 @@ __simd_vf__ inline void TanhFixVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, uint
 // ============================================================
 // ThnnFusedGruCellKernel — Broadcast Standard 单模板
 //   ND = min(RANK, 5)：NDDMA 硬件上限 5 维，RANK=4 → ND=4 单次 DataCopy 覆盖全部维
-//   3-buffer pipeline：3 fp32 work TBufs (buf_[0..2]) + 1 T TBuf (tBuf_，bf16/fp16 cast 专用)
+//   4-buffer pipeline：4 fp32 work TBufs (buf_[0..3]，rg/zg/hn_inner/n_sum) + 1 T TBuf (tBuf_，bf16/fp16 cast 专用)
 // ============================================================
 template <typename T, int64_t RANK>
 class ThnnFusedGruCellKernel {
@@ -131,7 +131,7 @@ class ThnnFusedGruCellKernel {
     const ThnnFusedGruCellTilingData<RANK>* td_;
     AscendC::GlobalTensor<T> gmIn_[MAX_INPUT_SLOTS];   // 5 槽：gates/hx/b1/b2（缺省 bias 槽不绑定）
     AscendC::GlobalTensor<T> gmOut_[MAX_OUTPUT_SLOTS]; // 2 槽：hy / storage
-    TBufT buf_[PHYS_NODES];                            // 3 fp32 工作缓冲（tileElems × sizeof(float) each）
+    TBufT buf_[PHYS_NODES];                            // 4 fp32 工作缓冲（tileElems × sizeof(float) each）
     TBufT tBuf_; // T cast 缓冲（bf16/fp16 载入/转存，tileElems × sizeof(T)；fp32 不分配）
     AscendC::MultiCopyParams<T, ND>
         nddmaParams_[MAX_INPUT_SLOTS]{}; // NDDMA 静态参数（Init 预计算；值初始化兜底未显式赋值字段）
@@ -184,7 +184,7 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Init(GM_ADDR inputs[MAX_
         gmOut_[i].SetGlobalBuffer((__gm__ T*)outputs[i]);
     }
 
-    // 3) TBuf 初始化：3 fp32 工作缓冲（tileElems × sizeof(float) each）
+    // 3) TBuf 初始化：4 fp32 工作缓冲（tileElems × sizeof(float) each）
     //    bf16/fp16 额外分配 1 T cast 缓冲（tileElems × sizeof(T)）
     //    空 Tensor 防御：tileElems=0 时用 32B 最小占位（Process 循环不执行，无数据访问）
     int64_t fp32Bytes = td->tileElems > 0 ? td->tileElems * (int64_t)sizeof(float) : 32;
@@ -247,7 +247,7 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Init(GM_ADDR inputs[MAX_
 }
 
 // Process — 多核 tile 循环 + 每 tile 六相位链 R → HN → RHN → N → Z → HY
-// 3-buffer pipeline：rg 跨 HN 在 buf1 存活；ng 跨 Z 在 buf1 存活；就地累加
+// 4-buffer pipeline：rg 跨 HN 在 buf1 存活；ng 跨 Z 在 buf1 存活；n_sum 累加用 buf3；就地累加
 // （bf16/fp16 与 fp32 两形态经 NEED_CAST 编译期分派）
 template <typename T, int64_t RANK>
 __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
