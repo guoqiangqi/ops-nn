@@ -164,6 +164,14 @@ __aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float
 // Exceptional rows only. Each partial represents mean(x^2) * 2^-130, so even
 // FLT_MAX inputs fit. Include the row length before squaring, not after summation.
 constexpr float WIDE_RMS_SCALE = 0x1p-65f;
+// For scaledRms = rms * 2^-65, rstd = 2^-65 / scaledRms. Below 2^-126,
+// the FP32 result is an integer mantissa in units of 2^-149.
+constexpr float SCALED_RMS_AT_MIN_NORMAL_RSTD = 0x1p61f; // 2^-65 / 2^-126
+constexpr float RSTD_MANTISSA_NUMERATOR = 0x1p84f;       // 2^-65 / 2^-149
+constexpr uint32_t FP32_MIN_NORMAL_BITS = 0x00800000U;
+// Both factors are normal; their product is one FP32 subnormal unit (2^-149).
+constexpr float RSTD_MANTISSA_FACTOR = 0x1p-85f;
+constexpr float RSTD_REMAINING_FACTOR = 0x1p-64f;
 
 template <typename T, bool APPEND = false>
 __aicore__ inline void WideSquareSum(LocalTensor<T> x, LocalTensor<float> partial, uint32_t n, float avg)
@@ -218,8 +226,8 @@ __aicore__ inline void FinishWideRstd(LocalTensor<float> partial, LocalTensor<fl
         Div(result, scale, value, one);
         // A finite normal x can give a subnormal rstd. Round its mantissa in units
         // of 2^-149 without asking an FP32 arithmetic instruction to retain it.
-        CompareScalar<float, CMPMODE::GT>(tiny, value, 0x1p61f, one);
-        Duplicate(scale, 0x1p84f, tiny);
+        CompareScalar<float, CMPMODE::GT>(tiny, value, SCALED_RMS_AT_MIN_NORMAL_RSTD, one);
+        Duplicate(scale, RSTD_MANTISSA_NUMERATOR, tiny);
         Div(scale, scale, value, tiny);
         Cast<int32_t, float, castTraitFp322Int32>(mantissa, scale, tiny);
         Select((RegTensor<int32_t>&)result, mantissa, (RegTensor<int32_t>&)result, tiny);
@@ -234,11 +242,11 @@ __aicore__ inline void SplitWideRstd(RegTensor<float>& rstd, RegTensor<float>& f
     MaskReg all = CreateMask<float, MaskPattern::ALL>();
     MaskReg tiny;
     RegTensor<float> scaled, low;
-    CompareScalar<uint32_t, CMPMODE::LT>(tiny, (RegTensor<uint32_t>&)rstd, 0x00800000U, all);
+    CompareScalar<uint32_t, CMPMODE::LT>(tiny, (RegTensor<uint32_t>&)rstd, FP32_MIN_NORMAL_BITS, all);
     Cast<float, int32_t, castTraitInt322Fp32>(scaled, (RegTensor<int32_t>&)rstd, tiny);
-    Muls(scaled, scaled, 0x1p-85f, tiny);
+    Muls(scaled, scaled, RSTD_MANTISSA_FACTOR, tiny);
     Select(rstd, scaled, rstd, tiny);
-    Duplicate(low, 0x1p-64f, all);
+    Duplicate(low, RSTD_REMAINING_FACTOR, all);
     Duplicate(factor, 1.0f, all);
     Select(factor, low, factor, tiny);
 }

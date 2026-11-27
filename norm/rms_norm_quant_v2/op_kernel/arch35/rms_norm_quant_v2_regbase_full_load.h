@@ -231,7 +231,7 @@ public:
         } else {
             pipe_->InitBuffer(rstdBuf, rstdAlign * sizeof(float));
         }
-        // reduceTmpBuffer
+        // Keep this per-row allocation in sync with tmpUBSize in RmsNormQuantV2RegbaseTilingFullLoad::IsCapable.
         const int64_t vl = vectorLenB32;
         const int64_t partials = CeilDiv(binaryAdd, vl);
         const int64_t tmpRowBytes = xGammaBetaAlign <= 2 * vl ? blockSize : CeilDiv(partials, vl) * vl * sizeof(float);
