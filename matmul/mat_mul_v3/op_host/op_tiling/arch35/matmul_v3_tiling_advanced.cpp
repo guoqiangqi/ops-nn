@@ -363,6 +363,11 @@ ge::graphStatus MatMulV3Tiling::ValidateDtype()
     }
     // 其他架构：使用GetDtypeSupportList()
     auto supportList = GetDtypeSupportList();
+    // int32: FMA vector直接乘(vmul低32位+vadd回绕语义), 仅非batch的MatMulV3支持(batch int32由融合
+    // pass cast到fp32分解, 不会以int32进到本校验); 4元素组合对无bias场景按前3元素std::equal截断匹配
+    if (strcmp(context_->GetNodeType(), "MatMulV3") == 0) {
+        supportList.push_back({ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32});
+    }
     for (auto& supported : supportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;

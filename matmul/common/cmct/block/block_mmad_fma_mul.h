@@ -53,6 +53,10 @@ public:
     using A_T = typename AType::T;
     using B_T = typename BType::T;
     using C_T = typename CType::T;
+    // FMA计算体: fp32走MulAddDst, int32走Mul+Add(低32位回绕); 其他dtype的实例为死代码
+    // (tiling不为fp16/bf16选FMA模型), 仅需可编译, 故不做dtype静态断言
+    using T = C_T;
+    static constexpr bool IS_INT32 = std::is_same_v<T, int32_t>;
     // 转置标记由MatmulType编译期推导(builder的LayoutA/LayoutB tag -> TagToTrans -> isTrans)
     static constexpr bool TRANS_A = AType_::isTrans;
     static constexpr bool TRANS_B = BType_::isTrans;
@@ -150,7 +154,7 @@ public:
         ubOffsetIdx_ = ubOffsetBT_ + baseK_ * baseN_;
         // idx[lane j] = j * FMA_BSTRIDE(元素粒度, DataCopyGather per-lane索引单位为元素);
         // 表项数=baseN_(128窄2块/256宽4块, 每块64 lane)
-        AscendC::LocalTensor<uint32_t> idxTab = ubLocal_.ReinterpretCast<uint32_t>()[ubOffsetIdx_];
+        AscendC::LocalTensor<uint32_t> idxTab = ubLocal_.template ReinterpretCast<uint32_t>()[ubOffsetIdx_];
         for (uint32_t j = 0U; j < baseN_; ++j) {
             idxTab.SetValue(j, j * FMA_BSTRIDE);
         }
@@ -158,29 +162,26 @@ public:
 
     // 搬入A矩阵分块(tailM, currentK); transA时A存储为[k, m]行优先, tile以[K, baseM]原生取向驻留,
     // 行内右补零至alignM, VF广播地址k*baseM+m由FmaVf编译期步长交换, 与NN指令数逐条相同
-    __aicore__ inline void CopyInA(const AscendC::GlobalTensor<float>& aGlobal,
-                                   const AscendC::LocalTensor<float>& aubLocal)
+    __aicore__ inline void CopyInA(const AscendC::GlobalTensor<T>& aGlobal, const AscendC::LocalTensor<T>& aubLocal)
     {
         if constexpr (TRANS_A) {
             // M尾垃圾列[tailM, alignM)补零, [alignM, baseM)驻留旧值均不读; K尾垃圾行不搬运
             uint32_t alignM = AscendC::CeilAlign(tailM_, ALIGN_NUM);
             uint8_t rightPadding = static_cast<uint8_t>(alignM - tailM_);
-            AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0};
-            uint32_t srcStride = static_cast<uint32_t>((m_ - tailM_) * sizeof(float));
+            AscendC::DataCopyPadExtParams<T> copyPadParams{true, 0, rightPadding, 0};
+            uint32_t srcStride = static_cast<uint32_t>((m_ - tailM_) * sizeof(T));
             uint32_t dstStride = static_cast<uint32_t>((baseM_ - alignM) / ALIGN_NUM);
             AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(currentK_),
-                                                  static_cast<uint32_t>(tailM_ * sizeof(float)), srcStride, dstStride,
-                                                  0};
+                                                  static_cast<uint32_t>(tailM_ * sizeof(T)), srcStride, dstStride, 0};
             AscendC::DataCopyPad(aubLocal, aGlobal, copyParams, copyPadParams);
         } else {
             uint32_t alignK = AscendC::CeilAlign(currentK_, ALIGN_NUM);
             uint8_t rightPadding = static_cast<uint8_t>(alignK - currentK_);
-            AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0};
-            uint32_t srcStride = static_cast<uint32_t>((k_ - currentK_) * sizeof(float));
+            AscendC::DataCopyPadExtParams<T> copyPadParams{true, 0, rightPadding, 0};
+            uint32_t srcStride = static_cast<uint32_t>((k_ - currentK_) * sizeof(T));
             uint32_t dstStride = static_cast<uint32_t>((baseK_ - alignK) / ALIGN_NUM);
-            AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(tailM_),
-                                                  static_cast<uint32_t>(currentK_ * sizeof(float)), srcStride,
-                                                  dstStride, 0};
+            AscendC::DataCopyExtParams copyParams{
+                static_cast<uint16_t>(tailM_), static_cast<uint32_t>(currentK_ * sizeof(T)), srcStride, dstStride, 0};
             AscendC::DataCopyPad(aubLocal, aGlobal, copyParams, copyPadParams);
         }
     }
@@ -188,32 +189,29 @@ public:
     // 搬入B矩阵分块; transB时B存储为[n, k]行优先, 原生[N, BSTRIDE行距]取向搬入staging缓冲(此为
     // 两步直转第一步, 仅MTE2原生搬入), 转置由Process内TransposeTileVfT转pass完成;
     // N尾垃圾行不搬运(驻留旧值, gather索引恒在staging界内安全); K尾垃圾列右补零防御不读
-    __aicore__ inline void CopyInB(const AscendC::GlobalTensor<float>& bGlobal,
-                                   const AscendC::LocalTensor<float>& bubLocal)
+    __aicore__ inline void CopyInB(const AscendC::GlobalTensor<T>& bGlobal, const AscendC::LocalTensor<T>& bubLocal)
     {
         if constexpr (TRANS_B) {
             uint32_t padK = AscendC::CeilAlign(currentK_, ALIGN_NUM);
             uint8_t rightPadding = static_cast<uint8_t>(padK - currentK_);
-            AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0};
-            uint32_t srcStride = static_cast<uint32_t>((k_ - currentK_) * sizeof(float));
+            AscendC::DataCopyPadExtParams<T> copyPadParams{true, 0, rightPadding, 0};
+            uint32_t srcStride = static_cast<uint32_t>((k_ - currentK_) * sizeof(T));
             uint32_t dstStride = static_cast<uint32_t>((FMA_BSTRIDE - padK) / ALIGN_NUM);
             for (uint32_t row = 0U; row < tailN_; row += FMA_COPY_ROWS) {
                 uint32_t rows = (tailN_ - row < FMA_COPY_ROWS) ? (tailN_ - row) : FMA_COPY_ROWS;
-                AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(rows),
-                                                      static_cast<uint32_t>(currentK_ * sizeof(float)), srcStride,
-                                                      dstStride, 0};
+                AscendC::DataCopyExtParams copyParams{
+                    static_cast<uint16_t>(rows), static_cast<uint32_t>(currentK_ * sizeof(T)), srcStride, dstStride, 0};
                 AscendC::DataCopyPad(bubLocal[row * FMA_BSTRIDE], bGlobal[row * k_], copyParams, copyPadParams);
             }
         } else {
             // B为(k, n)行优先, 每行n方向tailN个连续数据, 行宽为baseN_
             uint32_t alignN = AscendC::CeilAlign(tailN_, ALIGN_NUM);
             uint8_t rightPadding = static_cast<uint8_t>(alignN - tailN_);
-            AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0};
-            uint32_t srcStride = static_cast<uint32_t>((n_ - tailN_) * sizeof(float));
+            AscendC::DataCopyPadExtParams<T> copyPadParams{true, 0, rightPadding, 0};
+            uint32_t srcStride = static_cast<uint32_t>((n_ - tailN_) * sizeof(T));
             uint32_t dstStride = static_cast<uint32_t>((baseN_ - alignN) / ALIGN_NUM);
             AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(currentK_),
-                                                  static_cast<uint32_t>(tailN_ * sizeof(float)), srcStride, dstStride,
-                                                  0};
+                                                  static_cast<uint32_t>(tailN_ * sizeof(T)), srcStride, dstStride, 0};
             AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
         }
     }
@@ -222,13 +220,13 @@ public:
     // 尾部只补零至8对齐(rightPadding*4B<=32B为MTE2 pad硬件上限, 与CopyInB同款模式,
     // 超限会触发DataCopyPad断言trap), [alignN, baseN)驻留旧值不读: bias垃圾列仅落CopyOut裁剪区, 无害;
     // (bias与转置布局无关, 仅与C列对应); 每tile按自身n段搬一次, 同tile的k组经预填充复用
-    __aicore__ inline void CopyInBias(const AscendC::GlobalTensor<float>& biasGlobal,
-                                      const AscendC::LocalTensor<float>& biasLocal)
+    __aicore__ inline void CopyInBias(const AscendC::GlobalTensor<T>& biasGlobal,
+                                      const AscendC::LocalTensor<T>& biasLocal)
     {
         uint32_t alignN = AscendC::CeilAlign(tailN_, ALIGN_NUM);
         uint8_t rightPadding = static_cast<uint8_t>(alignN - tailN_);
-        AscendC::DataCopyPadExtParams<float> copyPadParams{true, 0, rightPadding, 0.0f};
-        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(tailN_ * sizeof(float)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<T> copyPadParams{true, 0, rightPadding, 0};
+        AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(tailN_ * sizeof(T)), 0, 0, 0};
         AscendC::DataCopyPad(biasLocal, biasGlobal, copyParams, copyPadParams);
     }
 
@@ -237,20 +235,20 @@ public:
     // 在operator()预填充阶段调用(V管线), 与k循环首组的MTE2搬入并行, 墙钟时间被完全隐藏;
     // V管程序序保证填充先于FmaMulKernel首组从CPing装载, 无需跨管同步; VF硬约束: 单层uint16_t循环
     template <uint32_t NBC>
-    static __simd_vf__ inline void BiasFillVfT(__ubuf__ float* dstPtr, __ubuf__ float* biasPtr, uint64_t rows,
+    static __simd_vf__ inline void BiasFillVfT(__ubuf__ T* dstPtr, __ubuf__ T* biasPtr, uint64_t rows,
                                                uint32_t rowStride)
     {
-        AscendC::Reg::RegTensor<float> regTensorB[NBC];
-        AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::RegTensor<T> regTensorB[NBC];
+        AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
 #pragma unroll
         for (uint32_t nb = 0; nb < NBC; ++nb) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB[nb], biasPtr + nb * FMA_SUB_N);
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB[nb], biasPtr + nb * FMA_SUB_N);
         }
         for (uint16_t r = 0; r < static_cast<uint16_t>(rows); ++r) {
-            AscendC::Reg::AddrReg rAddr = AscendC::Reg::CreateAddrReg<float>(r, rowStride);
+            AscendC::Reg::AddrReg rAddr = AscendC::Reg::CreateAddrReg<T>(r, rowStride);
 #pragma unroll
             for (uint32_t nb = 0; nb < NBC; ++nb) {
-                AscendC::Reg::DataCopy<float>(dstPtr + nb * FMA_SUB_N, regTensorB[nb], rAddr, pregAll);
+                AscendC::Reg::DataCopy<T>(dstPtr + nb * FMA_SUB_N, regTensorB[nb], rAddr, pregAll);
             }
         }
     }
@@ -273,80 +271,93 @@ public:
     // 次k组为预清零的CPong, 其余k组为UB累积值(乒乓接力, 多k组由调用方按周期flush清零重累分块有界),
     // bias语义完全由预填充内容承载
     template <bool TRANS_A, uint32_t MR, uint32_t NS>
-    static __simd_vf__ inline void FmaMulKernel(__ubuf__ float* cubPtr, __ubuf__ float* aubPtr, __ubuf__ float* bubPtr,
+    static __simd_vf__ inline void FmaMulKernel(__ubuf__ T* cubPtr, __ubuf__ T* aubPtr, __ubuf__ T* bubPtr,
                                                 uint64_t mAub, uint64_t kBub, uint64_t aStride, uint32_t bRowStride)
     {
         const uint32_t aMStride = TRANS_A ? 1U : static_cast<uint32_t>(aStride);
         const uint32_t aKStride = TRANS_A ? static_cast<uint32_t>(aStride) : 1U;
-        AscendC::Reg::RegTensor<float> regA[MR];
-        AscendC::Reg::RegTensor<float> regB[NS];
-        AscendC::Reg::RegTensor<float> regC[MR][NS];
-        AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::RegTensor<T> regA[MR];
+        AscendC::Reg::RegTensor<T> regB[NS];
+        AscendC::Reg::RegTensor<T> regC[MR][NS];
+        AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
         uint16_t mNum = static_cast<uint16_t>(mAub);
         // m方向MR行一组, 尾部不足由后续逐行循环处理
         uint16_t mIdx = 0;
         for (; mIdx + MR <= mNum; mIdx += MR) {
-            __ubuf__ float* cBase = cubPtr + mIdx * bRowStride;
+            __ubuf__ T* cBase = cubPtr + mIdx * bRowStride;
 #pragma unroll
             for (uint32_t idx = 0; idx < MR * NS; ++idx) {
                 const uint32_t r = idx / NS;
                 const uint32_t nb = idx % NS;
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    regC[r][nb], cBase + r * bRowStride + nb * FMA_SUB_N);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_NORM>(regC[r][nb],
+                                                                              cBase + r * bRowStride + nb * FMA_SUB_N);
             }
-            __ubuf__ float* aRowBase = aubPtr + static_cast<uint32_t>(mIdx) * aMStride;
+            __ubuf__ T* aRowBase = aubPtr + static_cast<uint32_t>(mIdx) * aMStride;
             for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
-                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, bRowStride);
-                AscendC::Reg::AddrReg aAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, aKStride);
+                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<T>(kIdx, bRowStride);
+                AscendC::Reg::AddrReg aAddr = AscendC::Reg::CreateAddrReg<T>(kIdx, aKStride);
 #pragma unroll
                 for (uint32_t nb = 0; nb < NS; ++nb) {
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regB[nb], bubPtr + nb * FMA_SUB_N,
-                                                                                      bAddr);
+                    AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_NORM>(regB[nb], bubPtr + nb * FMA_SUB_N,
+                                                                                  bAddr);
                 }
 #pragma unroll
                 for (uint32_t r = 0; r < MR; ++r) {
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(
-                        regA[r], aRowBase + r * aMStride, aAddr);
+                    AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_BRC_B32>(regA[r], aRowBase + r * aMStride,
+                                                                                     aAddr);
                 }
 #pragma unroll
                 for (uint32_t idx = 0; idx < MR * NS; ++idx) {
                     const uint32_t r = idx / NS;
                     const uint32_t nb = idx % NS;
-                    AscendC::Reg::MulAddDst(regC[r][nb], regA[r], regB[nb], pregAll);
+                    if constexpr (IS_INT32) {
+                        // int32直接乘: vmul取低32位 + vadd回绕累加(与vmla同形, 借一条中间寄存器)
+                        AscendC::Reg::RegTensor<T> regMul;
+                        AscendC::Reg::Mul(regMul, regA[r], regB[nb], pregAll);
+                        AscendC::Reg::Add(regC[r][nb], regC[r][nb], regMul, pregAll);
+                    } else {
+                        AscendC::Reg::MulAddDst(regC[r][nb], regA[r], regB[nb], pregAll);
+                    }
                 }
             }
 #pragma unroll
             for (uint32_t idx = 0; idx < MR * NS; ++idx) {
                 const uint32_t r = idx / NS;
                 const uint32_t nb = idx % NS;
-                AscendC::Reg::StoreAlign<float>(cBase + r * bRowStride + nb * FMA_SUB_N, regC[r][nb], pregAll);
+                AscendC::Reg::StoreAlign<T>(cBase + r * bRowStride + nb * FMA_SUB_N, regC[r][nb], pregAll);
             }
         }
         // m方向尾部不足MR行, 逐行计算(所有k组统一UB装载路径)
         for (; mIdx < mNum; ++mIdx) {
-            __ubuf__ float* cRow = cubPtr + mIdx * bRowStride;
+            __ubuf__ T* cRow = cubPtr + mIdx * bRowStride;
 #pragma unroll
             for (uint32_t nb = 0; nb < NS; ++nb) {
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regC[0][nb], cRow + nb * FMA_SUB_N);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_NORM>(regC[0][nb], cRow + nb * FMA_SUB_N);
             }
-            __ubuf__ float* aRow = aubPtr + static_cast<uint32_t>(mIdx) * aMStride;
+            __ubuf__ T* aRow = aubPtr + static_cast<uint32_t>(mIdx) * aMStride;
             for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
-                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, bRowStride);
-                AscendC::Reg::AddrReg aAddr = AscendC::Reg::CreateAddrReg<float>(kIdx, aKStride);
+                AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<T>(kIdx, bRowStride);
+                AscendC::Reg::AddrReg aAddr = AscendC::Reg::CreateAddrReg<T>(kIdx, aKStride);
 #pragma unroll
                 for (uint32_t nb = 0; nb < NS; ++nb) {
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regB[nb], bubPtr + nb * FMA_SUB_N,
-                                                                                      bAddr);
+                    AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_NORM>(regB[nb], bubPtr + nb * FMA_SUB_N,
+                                                                                  bAddr);
                 }
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regA[0], aRow, aAddr);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_BRC_B32>(regA[0], aRow, aAddr);
 #pragma unroll
                 for (uint32_t nb = 0; nb < NS; ++nb) {
-                    AscendC::Reg::MulAddDst(regC[0][nb], regA[0], regB[nb], pregAll);
+                    if constexpr (IS_INT32) {
+                        AscendC::Reg::RegTensor<T> regMul;
+                        AscendC::Reg::Mul(regMul, regA[0], regB[nb], pregAll);
+                        AscendC::Reg::Add(regC[0][nb], regC[0][nb], regMul, pregAll);
+                    } else {
+                        AscendC::Reg::MulAddDst(regC[0][nb], regA[0], regB[nb], pregAll);
+                    }
                 }
             }
 #pragma unroll
             for (uint32_t nb = 0; nb < NS; ++nb) {
-                AscendC::Reg::StoreAlign<float>(cRow + nb * FMA_SUB_N, regC[0][nb], pregAll);
+                AscendC::Reg::StoreAlign<T>(cRow + nb * FMA_SUB_N, regC[0][nb], pregAll);
             }
         }
     }
@@ -357,27 +368,32 @@ public:
     // Process按tiling的baseN运行时分发); N尾垃圾行复制为BT垃圾列(索引恒在staging界内, 越界读驻留旧值
     // 安全), K尾循环界与FmaVf同kBub不读; VF硬约束: 单层uint16_t循环/无分支, NB*2个RegTensor
     template <uint32_t NB>
-    static __simd_vf__ inline void TransposeTileVfT(__ubuf__ float* dstPtr, __ubuf__ float* srcPtr,
-                                                    __ubuf__ uint32_t* idxPtr, uint64_t kBub)
+    static __simd_vf__ inline void TransposeTileVfT(__ubuf__ T* dstPtr, __ubuf__ T* srcPtr, __ubuf__ uint32_t* idxPtr,
+                                                    uint64_t kBub)
     {
-        AscendC::Reg::RegTensor<uint32_t> regIdx[NB];
-        AscendC::Reg::RegTensor<float> regT[NB];
-        AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-        // idx[nb][lane i] = (nb*64+i)*BSTRIDE, 表由InitTranspose一次性生成(项数=baseN_)
-#pragma unroll
-        for (uint32_t nb = 0; nb < NB; ++nb) {
-            AscendC::Reg::DataCopy<uint32_t, AscendC::Reg::LoadDist::DIST_NORM>(regIdx[nb], idxPtr + nb * FMA_VL_FP32);
-        }
-        constexpr uint32_t rowPitch = NB * FMA_VL_FP32;
-        for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
-            // BT[k][n] = staging[n][k]: base逐行k滑动(列内元素粒度), idx跨行收集
+        // DataCopyGather索引位宽须与数据位宽匹配(u32配b32); 2B dtype(fp16等)不路由FMA模型,
+        // 其实例为死代码, 编译为空体保可编译性
+        if constexpr (sizeof(T) == 4) {
+            AscendC::Reg::RegTensor<uint32_t> regIdx[NB];
+            AscendC::Reg::RegTensor<T> regT[NB];
+            AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
+            // idx[nb][lane i] = (nb*64+i)*BSTRIDE, 表由InitTranspose一次性生成(项数=baseN_)
 #pragma unroll
             for (uint32_t nb = 0; nb < NB; ++nb) {
-                AscendC::Reg::DataCopyGather(regT[nb], srcPtr + kIdx, regIdx[nb], pregAll);
+                AscendC::Reg::DataCopy<uint32_t, AscendC::Reg::LoadDist::DIST_NORM>(regIdx[nb],
+                                                                                    idxPtr + nb * FMA_VL_FP32);
             }
+            constexpr uint32_t rowPitch = NB * FMA_VL_FP32;
+            for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
+                // BT[k][n] = staging[n][k]: base逐行k滑动(列内元素粒度), idx跨行收集
 #pragma unroll
-            for (uint32_t nb = 0; nb < NB; ++nb) {
-                AscendC::Reg::DataCopy<float>(dstPtr + kIdx * rowPitch + nb * FMA_VL_FP32, regT[nb], pregAll);
+                for (uint32_t nb = 0; nb < NB; ++nb) {
+                    AscendC::Reg::DataCopyGather(regT[nb], srcPtr + kIdx, regIdx[nb], pregAll);
+                }
+#pragma unroll
+                for (uint32_t nb = 0; nb < NB; ++nb) {
+                    AscendC::Reg::DataCopy<T>(dstPtr + kIdx * rowPitch + nb * FMA_VL_FP32, regT[nb], pregAll);
+                }
             }
         }
     }
@@ -391,17 +407,17 @@ public:
     //             查表分发到编译期模板实例; C自UB装载累积(多k组由调用方按周期分块flush有界)
     __aicore__ inline void Process(uint64_t ubOffsetA, uint64_t ubOffsetB, uint64_t ubOffsetC)
     {
-        AscendC::LocalTensor<float> aubLocal = ubLocal_[ubOffsetA];
-        AscendC::LocalTensor<float> bubLocal = ubLocal_[ubOffsetB];
-        AscendC::LocalTensor<float> cubLocal = ubLocal_[ubOffsetC];
-        __ubuf__ float* cubPtr = (__ubuf__ float*)cubLocal.GetPhyAddr();
-        __ubuf__ float* bPtr = (__ubuf__ float*)bubLocal.GetPhyAddr();
-        __ubuf__ float* aubPtr = (__ubuf__ float*)aubLocal.GetPhyAddr();
+        AscendC::LocalTensor<T> aubLocal = ubLocal_[ubOffsetA];
+        AscendC::LocalTensor<T> bubLocal = ubLocal_[ubOffsetB];
+        AscendC::LocalTensor<T> cubLocal = ubLocal_[ubOffsetC];
+        __ubuf__ T* cubPtr = (__ubuf__ T*)cubLocal.GetPhyAddr();
+        __ubuf__ T* bPtr = (__ubuf__ T*)bubLocal.GetPhyAddr();
+        __ubuf__ T* aubPtr = (__ubuf__ T*)aubLocal.GetPhyAddr();
         // A tile行距: NN为baseK, TN为baseM([K, baseM]原生取向)
         const uint64_t aStride = TRANS_A ? baseM_ : baseK_;
         if constexpr (TRANS_B) {
-            __ubuf__ float* btPtr = (__ubuf__ float*)ubLocal_[ubOffsetBT_].GetPhyAddr();
-            __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)ubLocal_.ReinterpretCast<uint32_t>()[ubOffsetIdx_]
+            __ubuf__ T* btPtr = (__ubuf__ T*)ubLocal_[ubOffsetBT_].GetPhyAddr();
+            __ubuf__ uint32_t* idxPtr = (__ubuf__ uint32_t*)ubLocal_.template ReinterpretCast<uint32_t>()[ubOffsetIdx_]
                                             .GetPhyAddr();
             switch (baseN_ / FMA_VL_FP32) {
                 case 1:
@@ -450,15 +466,14 @@ public:
         }
     }
 
-    __aicore__ inline void CopyOut(const AscendC::GlobalTensor<float>& cGlobal,
-                                   const AscendC::LocalTensor<float>& outubLocal)
+    __aicore__ inline void CopyOut(const AscendC::GlobalTensor<T>& cGlobal, const AscendC::LocalTensor<T>& outubLocal)
     {
         uint16_t blockCount = static_cast<uint16_t>(tailM_);
-        uint32_t blockLen = static_cast<uint32_t>(tailN_ * sizeof(float));
+        uint32_t blockLen = static_cast<uint32_t>(tailN_ * sizeof(T));
         if ((baseN_ - tailN_) % ALIGN_NUM == 0) {
             // 常规2D搬运: UB侧行距(srcStride)以32B为单位, 要求(baseN-tailN)被8整除(即tailN%8==0)
             uint32_t srcStride = static_cast<uint32_t>((baseN_ - tailN_) / ALIGN_NUM);
-            uint32_t dstStride = static_cast<uint32_t>((n_ - tailN_) * sizeof(float));
+            uint32_t dstStride = static_cast<uint32_t>((n_ - tailN_) * sizeof(T));
             AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstStride, 0};
             AscendC::DataCopyPad(cGlobal, outubLocal, copyParams);
         } else {
@@ -470,10 +485,9 @@ public:
         }
     }
 
-    __aicore__ inline void operator()(const AscendC::GlobalTensor<float>& cGlobal,
-                                      const AscendC::GlobalTensor<float>& aGlobal,
-                                      const AscendC::GlobalTensor<float>& bGlobal,
-                                      const AscendC::GlobalTensor<float>& biasGlobal)
+    __aicore__ inline void operator()(const AscendC::GlobalTensor<T>& cGlobal, const AscendC::GlobalTensor<T>& aGlobal,
+                                      const AscendC::GlobalTensor<T>& bGlobal,
+                                      const AscendC::GlobalTensor<T>& biasGlobal)
     {
         // transB: B乒乓为单staging缓冲([N, BSTRIDE行距], pass即时释放复用), 无BPong无Out,
         //         分块累加: CPing兼任全局累加器, CPong为工作块, 周期flush(CPing += CPong),
@@ -535,8 +549,8 @@ public:
                     // 置于CopyIn之后使MTE2搬入与上一tile CopyOut(MTE3)并行, 残余暴露仅为两者时差
                     AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
                     if (hasBias_) {
-                        __ubuf__ float* cpingPtr = (__ubuf__ float*)ubLocal_[ubOffsetCPing].GetPhyAddr();
-                        __ubuf__ float* biasPtr = (__ubuf__ float*)ubLocal_[ubOffsetBias_].GetPhyAddr();
+                        __ubuf__ T* cpingPtr = (__ubuf__ T*)ubLocal_[ubOffsetCPing].GetPhyAddr();
+                        __ubuf__ T* biasPtr = (__ubuf__ T*)ubLocal_[ubOffsetBias_].GetPhyAddr();
                         switch (baseN_ / FMA_SUB_N) {
                             case 1:
                                 AscendC::VF_CALL<BiasFillVfT<1>>(cpingPtr, biasPtr, baseM_,
@@ -556,12 +570,12 @@ public:
                                 break;
                         }
                     } else {
-                        AscendC::Duplicate<float>(ubLocal_[ubOffsetCPing], 0, static_cast<int32_t>(baseM_ * baseN_));
+                        AscendC::Duplicate<T>(ubLocal_[ubOffsetCPing], 0, static_cast<int32_t>(baseM_ * baseN_));
                     }
                     // CPong清零: 多k组为工作块0初值(各k组Process均累加其上, 周期flush后清零重累),
                     // 单k组免Out直读CPing, CPong不读无需清
                     if (loopK_ > 1U) {
-                        AscendC::Duplicate<float>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
+                        AscendC::Duplicate<T>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
                     }
                 }
             } else {
@@ -574,8 +588,8 @@ public:
                         AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
                     }
                     if (hasBias_) {
-                        __ubuf__ float* cpingPtr = (__ubuf__ float*)ubLocal_[ubOffsetCPing].GetPhyAddr();
-                        __ubuf__ float* biasPtr = (__ubuf__ float*)ubLocal_[ubOffsetBias_].GetPhyAddr();
+                        __ubuf__ T* cpingPtr = (__ubuf__ T*)ubLocal_[ubOffsetCPing].GetPhyAddr();
+                        __ubuf__ T* biasPtr = (__ubuf__ T*)ubLocal_[ubOffsetBias_].GetPhyAddr();
                         switch (baseN_ / FMA_SUB_N) {
                             case 1:
                                 AscendC::VF_CALL<BiasFillVfT<1>>(cpingPtr, biasPtr, baseM_,
@@ -595,12 +609,12 @@ public:
                                 break;
                         }
                     } else {
-                        AscendC::Duplicate<float>(ubLocal_[ubOffsetCPing], 0, static_cast<int32_t>(baseM_ * baseN_));
+                        AscendC::Duplicate<T>(ubLocal_[ubOffsetCPing], 0, static_cast<int32_t>(baseM_ * baseN_));
                     }
                     // CPong清零: 多k组为次组块的0初值(周期flush后清零重累), 单k组免Out直读CPing,
                     // CPong不读无需清
                     if (loopK_ > 1U) {
-                        AscendC::Duplicate<float>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
+                        AscendC::Duplicate<T>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
                     }
                 }
             }
@@ -622,7 +636,7 @@ public:
                     // 的Wait完成), CPong为工作块, 原地累加dst==src0后工作块清零
                     AscendC::Add(ubLocal_[ubOffsetCPing], ubLocal_[ubOffsetCPing], ubLocal_[ubOffsetCPong],
                                  static_cast<int32_t>(baseM_ * baseN_));
-                    AscendC::Duplicate<float>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
+                    AscendC::Duplicate<T>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
                 } else {
                     if (j + 1U == flushGroups_) {
                         // 首次flush直接定义Out(=CPing+CPong)免清零; Out为上一tile CopyOut读对象,
@@ -638,8 +652,8 @@ public:
                                      static_cast<int32_t>(baseM_ * baseN_));
                     }
                     // 块清零: 下一周期从0重累(bias仅由j==0预填充进入一次)
-                    AscendC::Duplicate<float>(ubLocal_[ubOffsetCPing], 0, static_cast<int32_t>(baseM_ * baseN_));
-                    AscendC::Duplicate<float>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
+                    AscendC::Duplicate<T>(ubLocal_[ubOffsetCPing], 0, static_cast<int32_t>(baseM_ * baseN_));
+                    AscendC::Duplicate<T>(ubLocal_[ubOffsetCPong], 0, static_cast<int32_t>(baseM_ * baseN_));
                 }
             }
         }
@@ -712,7 +726,7 @@ private:
     constexpr static uint32_t FMA_BSTRIDE = 72;
     // strided 2D DataCopyPad单批行数上限分块(staging按n方向分批搬入)
     constexpr static uint32_t FMA_COPY_ROWS = 32;
-    AscendC::LocalTensor<float> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+    AscendC::LocalTensor<T> ubLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
 };
 } // namespace Block
 } // namespace Gemm

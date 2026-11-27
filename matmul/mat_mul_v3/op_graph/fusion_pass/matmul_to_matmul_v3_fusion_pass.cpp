@@ -135,7 +135,7 @@ bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1,
 }
 
 void CreateV3InputsAndCast(const GNode& matchedNode, es::EsGraphBuilder& builder, DataType x1Dtype, DataType x2Dtype,
-                           es::EsTensorHolder& rX1, es::EsTensorHolder& rX2, es::EsTensorHolder v3Input[],
+                           bool isBatch, es::EsTensorHolder& rX1, es::EsTensorHolder& rX2, es::EsTensorHolder v3Input[],
                            TensorDesc v3InputDesc[], TensorDesc& outputDesc)
 {
     TensorDesc matchedInputDesc;
@@ -158,20 +158,25 @@ void CreateV3InputsAndCast(const GNode& matchedNode, es::EsGraphBuilder& builder
         v3InputDesc[kX2InputIdx].SetDataType(x1Dtype);
         outputDesc.SetDataType(x1Dtype);
     } else if (x1Dtype == DT_INT32 && x2Dtype == DT_INT32) {
-        // 对齐canndev vector实现语义: int32先cast到fp32计算, 结果cast回int32(fp32近似语义)
-        OPS_LOG_I(kPassName,
-                  "MatMul int32 inputs fused to fp32 cube compute (cast int32->fp32, cast result back to int32); "
-                  "result approximates integer arithmetic and loses low bits when |input/accumulation| exceeds 2^24.");
-        rX1 = CreateCastNode(v3Input[kX1InputIdx], matchedNode, kX1InputIdx, DT_FLOAT);
-        rX2 = CreateCastNode(v3Input[kX2InputIdx], matchedNode, kX2InputIdx, DT_FLOAT);
-        v3InputDesc[kX1InputIdx].SetDataType(DT_FLOAT);
-        v3InputDesc[kX2InputIdx].SetDataType(DT_FLOAT);
-        TensorDesc biasDesc;
-        if (matchedNode.GetInputDesc(kBiasInputIdx, biasDesc) == GRAPH_SUCCESS && biasDesc.GetDataType() == DT_INT32) {
-            v3Input[kBiasInputIdx] = CreateCastNode(v3Input[kBiasInputIdx], matchedNode, kBiasInputIdx, DT_FLOAT);
-            v3InputDesc[kBiasInputIdx].SetDataType(DT_FLOAT);
+        if (isBatch) {
+            // batch暂无int32直接乘kernel: 保留cast到fp32分解(fp32近似语义), 走batch fp32既有kernel
+            rX1 = CreateCastNode(v3Input[kX1InputIdx], matchedNode, kX1InputIdx, DT_FLOAT);
+            rX2 = CreateCastNode(v3Input[kX2InputIdx], matchedNode, kX2InputIdx, DT_FLOAT);
+            v3InputDesc[kX1InputIdx].SetDataType(DT_FLOAT);
+            v3InputDesc[kX2InputIdx].SetDataType(DT_FLOAT);
+            TensorDesc biasDesc;
+            if (matchedNode.GetInputDesc(kBiasInputIdx, biasDesc) == GRAPH_SUCCESS &&
+                biasDesc.GetDataType() == DT_INT32) {
+                v3Input[kBiasInputIdx] = CreateCastNode(v3Input[kBiasInputIdx], matchedNode, kBiasInputIdx, DT_FLOAT);
+                v3InputDesc[kBiasInputIdx].SetDataType(DT_FLOAT);
+            }
+            outputDesc.SetDataType(DT_FLOAT);
+        } else {
+            // 950系(本pass已被l12bt-bf16平台门控限定): FMA vector kernel原生int32直接乘(vmul低32位+vadd回绕语义),
+            // 无需cast分解, int32直连MatMulV3; 非该平台域本pass不生效, int32维持原图路径
+            OPS_LOG_I(kPassName,
+                      "MatMul int32 inputs fused to MatMulV3 vector FMA int32 compute (wrap-around semantics).");
         }
-        outputDesc.SetDataType(DT_FLOAT);
     }
 }
 
@@ -212,7 +217,8 @@ bool CheckInputDtype(const GNode& nodeMatmul)
     const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8};
     const bool allowedPair = std::find(allowedDtypes.begin(), allowedDtypes.end(), x1Dtype) != allowedDtypes.end() &&
                              std::find(allowedDtypes.begin(), allowedDtypes.end(), x2Dtype) != allowedDtypes.end();
-    // int32仅双int32成对放行: 单侧int32混合dtype无对应cast分支, 会生成非法dtype组合的MatMulV3
+    // int32仅双int32成对放行: 单侧int32混合dtype无对应实现路径, 会生成非法dtype组合的MatMulV3;
+    // batch双int32走cast到fp32分解(batch暂无int32 kernel), 非batch直连int32直接乘
     return allowedPair || (x1Dtype == DT_INT32 && x2Dtype == DT_INT32);
 }
 
@@ -310,7 +316,7 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     es::EsTensorHolder rX2;
     es::EsTensorHolder v3Input[kV3InputNum];
     TensorDesc v3InputDesc[kV3InputNum];
-    CreateV3InputsAndCast(matchedNode, replaceGraphBuilder, inputDtypes[0], inputDtypes[1], rX1, rX2, v3Input,
+    CreateV3InputsAndCast(matchedNode, replaceGraphBuilder, inputDtypes[0], inputDtypes[1], isBatch, rX1, rX2, v3Input,
                           v3InputDesc, matchedOutputDesc);
 
     auto rY = BuildV3Op(isBatch, rX1, rX2, v3Input, transX1, transX2, opImplModeEnum, enableHf32);
@@ -320,8 +326,9 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node, kPassName), OPS_LOG_E(kPassName, "Copy other attrs failed."),
                       return nullptr);
 
-    if (inputDtypes[0] == DT_INT32 && inputDtypes[1] == DT_INT32) {
-        // EsCast建边时的peer desc取自holder快照, 需在V3节点desc更新后重新获取holder, 避免跨子图边丢失shape
+    if (isBatch && inputDtypes[0] == DT_INT32 && inputDtypes[1] == DT_INT32) {
+        // batch int32经cast分解: EsCast建边时的peer desc取自holder快照, 需在V3节点desc更新后重新获取holder,
+        // 避免折叠后跨子图边丢shape; 输出Cast须挂完整声明desc恢复int32
         rY = es::EsTensorHolder(replaceGraphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(v3Node, 0));
         rY = CreateOutputCastNode(rY, matchedNode, matchedOutDtype);
     }
