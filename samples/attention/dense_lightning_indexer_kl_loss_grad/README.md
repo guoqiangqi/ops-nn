@@ -1,28 +1,145 @@
 # Dense Lightning Indexer KL Loss Grad
 
-计算 `y = exp(indexer_logits - softmax_lse)`，有效 Key 内对 logits 的导数为 `y × sum(p) - p`，其中 `p = attn_softmax_l1_norm`。Vector 计算 logits、概率和 ReLU 梯度，Cube 计算 dQ 和 dK，矩阵输入的 ReLU 导数沿用参考的低精度转换。参考为 `cann/ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f` 的 Ascend 950 `aclnnDenseLightningIndexerKLLossGrad`。
+以 MLA 目标分布和 Indexer LSE 计算 Indexer 梯度，并返回有效 Key 上的 Indexer 概率。
+
+## 算子介绍
+
+对每个 Query 行，令 $p$ 为 MLA 的目标概率，$z$ 为 Indexer logits，$\ell$ 为 Indexer LSE。有效区内的计算为
+
+$$
+y_j = \exp(z_j-\ell),\qquad
+\frac{\partial L}{\partial z_j} = y_j\sum_{k\in\mathcal V}p_k - p_j.
+$$
+
+梯度对同一行的 $p$ 求和，保留它的实际概率质量。即使 $\sum p < 1$，也可将 MLA 的结果直接作为目标分布。
+
+| 特性 | 支持范围 |
+| --- | --- |
+| 布局 | BSND、TND，Q 和 K 使用相同布局 |
+| 数据类型 | Q/K/dQ/dK 同为 FP16 或 BF16，W、LSE、P、dW、softmax 为 FP32 |
+| Head | Q 为 1–128 个 head，K 为 1 个 head，D=128 |
+| Mask | `0` 使用全部有效 Key，`3` 使用右下对齐的 causal 前缀 |
+| 目标分布 | 按稠密 Key 坐标排列，允许有效区概率和小于 1 |
+| 设备 | Ascend 950 系列，已在 Ascend950PR_9599 验证 |
+
+`dense_lightning_indexer_kl_loss_grad.py` 提供 metadata 和计算入口。融合路径在一个 kernel 内完成 QK、行归约、dW、dQ 和 dK。Vector 生成 ReLU 梯度并转换为输入低精度，Cube 在同步后完成两个梯度矩阵乘。打分梯度工作区超过 64 MiB 时使用分块路径。 [Transformer 源码](https://gitcode.com/cann/ops-transformer/tree/888e30e8e8816e0a92b388cecdde0d44d286cd9f/attention/dense_lightning_indexer_kl_loss_grad)
+
+## 快速开始
+
+加载 CANN 环境，在仓库根目录运行。下例使用两项生产端的真实输出，目标分布的概率和约为 0.5。
+
+```bash
+source /path/to/CANN/set_env.sh
+export PYTHONPATH="$PWD:${PYTHONPATH:-}"
+```
 
 ```python
+import math
+
+import torch
+import torch_npu
+
 from samples.attention.dense_lightning_indexer_kl_loss_grad.dense_lightning_indexer_kl_loss_grad import (
     dense_lightning_indexer_kl_loss_grad,
     dense_lightning_indexer_kl_loss_grad_metadata,
 )
-
-attrs = dict(layout_q="BSND", layout_k="BSND")
-meta = dense_lightning_indexer_kl_loss_grad_metadata(q, k, **attrs)
-dq, dk, dw, softmax_out = dense_lightning_indexer_kl_loss_grad(
-    q, k, w, p, indexer_lse, metadata=meta, **attrs,
+from samples.attention.dense_lightning_indexer_softmax_lse_v2.dense_lightning_indexer_softmax_lse_v2 import (
+    dense_lightning_indexer_softmax_lse_v2,
+    dense_lightning_indexer_softmax_lse_v2_metadata,
 )
+from samples.attention.sparse_flash_mla_softmax_l1_norm.sparse_flash_mla_softmax_l1_norm import (
+    sparse_flash_mla_softmax_l1_norm,
+    sparse_flash_mla_softmax_l1_norm_metadata,
+)
+
+b, s1, s2, heads = 2, 9, 73, 8
+q = (0.1 * torch.randn(b, s1, heads, 128)).half().npu()
+k = (0.1 * torch.randn(b, s2, 1, 128)).half().npu()
+w = torch.randn(b, s1, heads, dtype=torch.float32).npu()
+mla_q = (0.1 * torch.randn(b, s1, heads, 512)).half()
+mla_k = (0.1 * torch.randn(b, s2, 1, 512)).half()
+scale = 1 / math.sqrt(512)
+mla_scores = torch.einsum("bqhd,bkd->bqhk", mla_q.float(), mla_k[:, :, 0].float()) * scale
+mla_lse = (mla_scores.logsumexp(-1) + math.log(2)).unsqueeze(1).npu()
+mla_q, mla_k = mla_q.npu(), mla_k.npu()
+attrs = dict(layout_q="BSND", layout_k="BSND")
+
+p_metadata = sparse_flash_mla_softmax_l1_norm_metadata(mla_q, mla_k, **attrs)
+p = sparse_flash_mla_softmax_l1_norm(
+    mla_q, mla_k, mla_lse, metadata=p_metadata, softmax_scale=scale, **attrs,
+)
+lse_metadata = dense_lightning_indexer_softmax_lse_v2_metadata(q, k, **attrs)
+lse = dense_lightning_indexer_softmax_lse_v2(q, k, w, metadata=lse_metadata, **attrs)
+metadata = dense_lightning_indexer_kl_loss_grad_metadata(q, k, **attrs)
+dq, dk, dw, softmax = dense_lightning_indexer_kl_loss_grad(q, k, w, p, lse, metadata=metadata, **attrs)
+assert (dq.shape, dk.shape, dw.shape, softmax.shape) == (q.shape, k.shape, w.shape, p.shape)
 ```
 
-Q/K 为同 dtype 的 FP16 或 BF16，D 固定 128，K 的 head 数为 1。W 为 FP32，shape 为 Q 去掉 D。目标分布为 FP32 的 `[B,S1,1,S2]` 或 `[T1,1,MAX_SEQ_K]`。Indexer LSE 为 FP32 的 `[B,1,S1]` 或 `[1,T1]`。返回顺序为 `dq, dk, dw, softmax_out`，对应 Q、K、W 和目标分布的 shape。无效区填零。
+## 接口说明
 
-TND 传入 `cu_seqlens_q/k`，可通过 `seqused_q/k` 限制各序列长度。右下对齐 causal mask 与压缩余量应和生产端一致。metadata 为 INT32 64 元素连续张量，头部采用 950 的行调度字段。主入口根据设备核数及实际 Q 行数校验 metadata。
+### `dense_lightning_indexer_kl_loss_grad_metadata()`
 
-使用 dense L1 Norm 输出的目标概率、LSE V2 输出的 Indexer LSE 即可构造兼容链路。主 Attention 的 per-head LSE 由 MLA 生产端消费。联测覆盖目标分布质量为 0.5 的情况。
+接收 Q、K 和主入口共用的布局、序列长度、mask 与压缩参数。返回设备上的连续 `int32[64]` 调度张量，与本次 Q 行范围和设备核数对应。
 
-在 10090 Ascend950PR_9599 上，固定参考和候选在 BSND FP16 `B=2,S1=9,S2=73,H=8` 用例均通过四项输出精度检查。使用生产端真实输出的链路中，dQ、dK、dW 和 softmax 的最大绝对误差分别为 `1.91e-6`、`9.54e-7`、`1.14e-8` 和 `9.31e-9`。
+### `dense_lightning_indexer_kl_loss_grad()`
 
-融合路径在一个 `MIX_AIC` 任务内执行 QK、目标概率质量求和、dW、dQ 和 dK。BSND 与 TND 共用这条路径。dQ/dK 复用按批保存的低精度打分梯度，通过设备侧同步等待工作区写完。打分梯度工作区超过 64 MiB 时保留原有的分块路径。
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `q` | 必传 | BSND `[B,S1,N1,128]` 或 TND `[T1,N1,128]` |
+| `k` | 必传 | BSND `[B,S2,1,128]` 或 TND `[T2,1,128]` |
+| `w` | 必传 | FP32，BSND `[B,S1,N1]` 或 TND `[T1,N1]` |
+| `attn_softmax_l1_norm` | 必传 | FP32，BSND `[B,S1,1,S2]` 或 TND `[T1,1,max_seqlen_k]` |
+| `softmax_lse` | 必传 | FP32，BSND `[B,1,S1]` 或 TND `[1,T1]` |
+| `metadata` | None | metadata 入口的返回值，参数须与本次调用一致 |
+| `layout_q / layout_k` | TND | 支持 BSND 和 TND |
+| `cu_seqlens_q / cu_seqlens_k` | None | TND 必传，设备 INT32，物理长度前缀和，首元素为 0，共 `B+1` 个元素 |
+| `seqused_q / seqused_k` | None | 设备 INT32，逐 batch 有效长度，默认使用物理长度 |
+| `mask_mode` | 0 | 0 为全部有效 Key，3 为右下对齐 causal 前缀 |
+| `cmp_ratio / cmp_residual_k` | 1 / None | 压缩比 1–128。压缩 causal 传逐 batch 余量，余量在 `[0, cmp_ratio)` |
+| 返回值 `(dq, dk, dw, softmax_out)` | — | 四项 shape 分别同 Q、K、W、目标分布，定义明确的无效区域填零 |
 
-CANN `9.3.0~weekly.20261028.01` 和 cannbot-dsl 0.8.4 下，冷 L2 `msprof` 交错采样每端 50 次。参考单个计算 kernel 的 `Task Duration` 中位数为 `17.012 µs`，DSL 为 `15.803 µs`。测试入口见 [TTK](../../../test/attention/dense_lightning_indexer_kl_loss_grad/ttk/README.md)。
+[稠密 L1 Norm](../sparse_flash_mla_softmax_l1_norm/README.md) 和 [LSE V2](../dense_lightning_indexer_softmax_lse_v2/README.md) 可直接接入。Q/K/W 对应的行、Key 顺序、有效区和 LSE V2 的 mask 参数须与梯度一致。
+
+## 精度测试
+
+TTK 对照 CPU FP64 golden，检查 dQ、dK、dW、softmax，覆盖实际生产端输出、目标概率质量 0.5、causal 空行和非法输入。另在 TND 上联测两项生产端及梯度，检验未使用的 Q/K 槽填 `NaN` 时的有效区。
+
+在仓库根目录执行，`TTK_ROOT` 指向 ops-test-kit `be8a90e372738a9c785fdcb9d4bfc2c89e6f23a1` 的检出。
+
+```bash
+export TTK_ROOT=/path/to/ops-test-kit
+test_dir="$PWD/test/attention/dense_lightning_indexer_kl_loss_grad"
+export PYTHONPATH="$PWD:$test_dir:$TTK_ROOT:${PYTHONPATH:-}"
+cd "$test_dir/ttk"
+for suite in stc invalid generalized profiling; do
+    python -m ttk e2e -i "ttk_cases_$suite.csv" --plugin ../dsl_lig_cases.py --validate
+done
+for suite in stc invalid generalized; do
+    python -m ttk e2e -i "ttk_cases_$suite.csv" --plugin ../dsl_lig_cases.py \
+        --pc 1 --device-whitelist 0 --run 1 --warmup false --task-prof=false
+done
+```
+
+## 性能对比
+
+在 10090 Ascend950PR_9599 device 0 测量，使用 CANN `9.3.0~weekly.20261028.01`、cannbot-dsl 0.8.4 和 `cann/ops-transformer@888e30e8e8816e0a92b388cecdde0d44d286cd9f` 的 Ascend 950 Release 基线。每个场景预热 10 次，冷 L2 同卡交错采集两端各 50 次。表中为单个主计算 kernel 的 `msprof Task Duration` 中位数。
+
+两端在以下全部场景通过独立 CPU FP64 golden。倍率为 Transformer 耗时除以 DSL 耗时。
+
+| 场景 | 布局 | 物理长度 | Q head 数 | Q/K dtype | Transformer（µs） | DSL（µs） | Transformer / DSL |
+| --- | --- | --- | ---: | --- | ---: | ---: | ---: |
+| 单 Query | BSND | `1/1/128` | 8 | FP16 | 16.439 | 48.414 | 0.34× |
+| 双 batch 尾块 | BSND | `2/9/73` | 8 | FP16 | 17.747 | 15.661 | 1.13× |
+| 对齐长度 | BSND | `1/32/256` | 8 | FP16 | 21.611 | 19.216 | 1.12× |
+| 四 batch | BSND | `4/16/512` | 16 | BF16 | 26.010 | 85.746 | 0.30× |
+| 较长 Query | BSND | `1/64/1024` | 16 | FP16 | 31.809 | 142.238 | 0.22× |
+| 多 head | BSND | `1/32/512` | 64 | BF16 | 23.337 | 152.501 | 0.15× |
+| 长 KV | BSND | `1/1/4096` | 16 | FP16 | 46.313 | 1259.409 | 0.04× |
+| Causal 尾块 | BSND | `1/32/211` | 8 | BF16 | 20.034 | 19.183 | 1.04× |
+| Causal 压缩，比率 2 | BSND | `2/9/129` | 8 | FP16 | 17.453 | 19.264 | 0.91× |
+| 变长序列 | TND | `[3,9] / [65,131]` | 8 | FP16 | 18.551 | 22.485 | 0.83× |
+| 变长 Causal 压缩，比率 2 | TND | `[5,12] / [33,130]` | 8 | BF16 | 17.866 | 22.806 | 0.78× |
+
+BSND 的物理长度按 `B/S1/S2` 表示，TND 按各 batch 的 Q/K 长度列表表示。压缩场景的余量为 `[1,0]`。变长 Causal 压缩用例的有效 Q/K 长度分别为 `[4,9]` 和 `[31,129]`。目标分布的有效概率和设置为 0.5。
+
+DSL 在 3/11 个场景更快。长 KV 单 Query 的差距最大，DSL 为 1259.409 µs，Transformer 为 46.313 µs。
