@@ -142,14 +142,19 @@ int32_t EncodeFloatToBuffer(DataType dt, float value, uint8_t* buffer)
         float f = value;
         uint32_t* fi = reinterpret_cast<uint32_t*>(&f);
         uint32_t sign = (*fi >> 16) & 0x8000;
-        uint32_t exp = ((*fi >> 23) & 0xFF) - 127 + 15;
+        int32_t exp32 = static_cast<int32_t>((*fi >> 23) & 0xFF);
         uint32_t mant = (*fi >> 13) & 0x3FF;
-        if (exp <= 0)
-            v = sign;
-        else if (exp >= 31)
-            v = sign | 0x7C00;
-        else
-            v = sign | (exp << 10) | mant;
+        if (exp32 == 0xFF) {
+            v = sign | (((*fi) & 0x7FFFFF) != 0 ? 0x7E00 : 0x7C00);
+        } else {
+            int32_t exp = exp32 - 127 + 15;
+            if (exp <= 0)
+                v = sign;
+            else if (exp >= 31)
+                v = sign | 0x7C00;
+            else
+                v = sign | (exp << 10) | mant;
+        }
         memcpy(buffer, &v, sizeof(uint16_t));
     } else if (dt == ge::DT_BF16) {
         // BF16 与 FP32 共享相同的 8-bit 指数（偏置 127），直接截断 FP32 低 16 位 mantissa
@@ -172,7 +177,7 @@ int32_t GenDataByDtype(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc&
         size *= shapes[i];
     }
     DataType dt = input_tensor_desc.GetDataType();
-    uint32_t data_len = size * GetDataTypeSize(dt);
+    size_t data_len = size * GetDataTypeSize(dt);
     uint8_t* pData = new (std::nothrow) uint8_t[data_len];
     if (pData == nullptr) {
         printf("%s - ERROR - [XIR]: Allocate input data buffer failed\n", GetTime().c_str());
@@ -214,8 +219,12 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
         printf("%s - ERROR - [XIR]: Open dump file %s failed\n", GetTime().c_str(), bin_file.c_str());
         return FAILED;
     }
-    fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
     fclose(fp);
+    if (written != data_size) {
+        printf("%s - ERROR - [XIR]: Write dump file %s incomplete\n", GetTime().c_str(), bin_file.c_str());
+        return FAILED;
+    }
     return SUCCESS;
 }
 

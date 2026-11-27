@@ -191,7 +191,7 @@ class _TfApplyFtrl:
         inputs = (var, accum, linear, grad, lr, l1, l2, lr_power)
         if not all(tf.is_tensor(value) for value in inputs):
             raise TypeError("TF third_party requires provider Tensor inputs")
-        if var.dtype not in (tf.float16, tf.bfloat16, tf.float32):
+        if var.dtype not in (tf.float16, tf.bfloat16, tf.float32, tf.float64):
             raise TypeError("ApplyFtrl third_party requires floating-point inputs")
         for name, value in zip(_INPUT_NAMES, inputs):
             if value.dtype != var.dtype:
