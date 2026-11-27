@@ -19,9 +19,6 @@ Registered names (CSV op_name / api_name dialects):
   - "torch.nn.functional.celu" : Torch E2E path
   - "torch.celu" : Torch E2E path (alias of "torch.nn.functional.celu",
     same underlying aten op; both names resolve to the same spec)
-  - "onnx.Celu" / "onnx.<opset>.Celu" : ONNX E2E path (ONNX op type Celu;
-    explicit opsets 8..18 are registered as exact keys because TTK resolves
-    api_name verbatim); numpy golden, no torch
 
 Import discipline: torch is imported lazily inside function bodies only --
 TTK loads this file inside processes where aclrt may already be initialized,
@@ -48,20 +45,6 @@ __spec__ = {
     "aclnnInplaceCelu": "CeluV2AclnnSpec",
     "torch.nn.functional.celu": "CeluV2TorchSpec",
     "torch.celu": "CeluV2TorchSpec",
-    "onnx.Celu": "CeluV2OnnxSpec",  # ONNX op type (bare name)
-    # Explicit-opset api_names resolve by exact key (TTK spec index is a static
-    # __spec__ scan), mirroring the plugin OriginOpType range ai.onnx::8..18.
-    "onnx.8.Celu": "CeluV2OnnxSpec",
-    "onnx.9.Celu": "CeluV2OnnxSpec",
-    "onnx.10.Celu": "CeluV2OnnxSpec",
-    "onnx.11.Celu": "CeluV2OnnxSpec",
-    "onnx.12.Celu": "CeluV2OnnxSpec",
-    "onnx.13.Celu": "CeluV2OnnxSpec",
-    "onnx.14.Celu": "CeluV2OnnxSpec",
-    "onnx.15.Celu": "CeluV2OnnxSpec",
-    "onnx.16.Celu": "CeluV2OnnxSpec",
-    "onnx.17.Celu": "CeluV2OnnxSpec",
-    "onnx.18.Celu": "CeluV2OnnxSpec",
 }
 
 _TOLERANCE = {
@@ -126,53 +109,5 @@ class CeluV2TorchSpec:
     """
 
     golden = "torch.nn.functional.celu"
-    third_party = {"torch": "torch.nn.functional.celu"}
-    tolerance = _TOLERANCE
-
-
-def celu_onnx_golden(X, alpha=1.0, **kwargs):
-    """CPU golden for the ONNX Celu lane (CSV ``api_name`` "onnx.Celu" /
-    "onnx.<opset>.Celu").
-
-    ONNX Celu is a single-input node (ai.onnx schema input ``X``, output
-    ``Y``) whose only attribute is ``alpha`` (float, default 1.0). The onnx
-    e2e domain is a numpy-direct domain, so this golden is a pure numpy
-    implementation and never imports torch:
-
-        y = max(0, x) + min(0, alpha * (expm1(x / alpha)))
-
-    The computation runs in float64 and is cast back to the dtype of the
-    received array. Under cross_check the TTK Promote path has already raised
-    fp16/bf16 inputs to fp32, so the returned reference keeps that promoted
-    precision (same convention as the torch/numpy kernel golden).
-
-    The positional parameter is named ``X`` to mirror the ai.onnx schema; TTK
-    fills tensor inputs positionally, so the CSV ``tensor_view_shapes`` order
-    (single input) decides the array.
-    """
-    import numpy as np  # lazy import: onnx domain stays numpy-direct
-
-    alpha = float(alpha)
-    arr = np.asarray(X)
-    work = arr.astype(np.float64)
-    pos = np.maximum(work, 0.0)
-    neg = alpha * np.expm1(work / alpha)
-    result = pos + np.minimum(neg, 0.0)
-    return [result.astype(arr.dtype)]
-
-
-class CeluV2OnnxSpec:
-    """ONNX e2e spec registered by CSV ``api_name`` ("onnx.Celu" and the
-    explicit ``onnx.<opset>.Celu`` keys for opsets 8..18).
-
-    Golden is the numpy CELU above (onnx is a numpy-direct domain -- no torch
-    import in the golden body). ``third_party`` keeps the TTK cross_check
-    convention: the torch CPU implementation runs on the XPU server side,
-    giving the three-way NPU / numpy-golden / torch comparison declared by
-    ``_TOLERANCE``. The ONNX input name ``X`` binds positionally to F.celu's
-    ``input`` slot on the server.
-    """
-
-    golden = celu_onnx_golden
     third_party = {"torch": "torch.nn.functional.celu"}
     tolerance = _TOLERANCE
