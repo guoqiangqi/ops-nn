@@ -45,6 +45,24 @@
  *                                   |
  *                              out (fp16/int8)
  *
+ * INT8 output fusion:
+ *
+ *   MatMul/BatchMatMul (fp16)
+ *                  |
+ *           AscendQuant[V2] --- scale [offset]
+ *                  |
+ *               out (int8)
+ *
+ *            -------->
+ *
+ *   fp16_input   int4_weight   antiquant_scale   [antiquant_offset]   quant_scale(uint64)   [bias]
+ *        \             |               |                    |                 |                /
+ *         WeightQuantBatchMatmulV2 (output quantization fused, dtype=INT8)
+ *                                   |
+ *                                out (int8)
+ *
+ * quant_scale(uint64) encodes the quantization scale and integer offset.
+ *
  * A following Add with an (N,) constant is folded into bias only when it is the sole MatMul consumer.
  * INT8 output quantization is absorbed only when AscendQuant[V2] is the sole consumer and its scale/offset
  * are readable constants or attributes. Quant scale and integer offset are encoded into quant_scale(uint64);
