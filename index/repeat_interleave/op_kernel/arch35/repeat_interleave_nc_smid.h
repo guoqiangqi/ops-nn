@@ -35,11 +35,9 @@ using namespace AscendC;
 // 前缀三档 = 三个 tiling key(与 apt.cpp 宏、host tiling 常量一致), apt 按 key 选择模板参:
 // 103 = GM 相位(多核 CumSumExclusive + prefixGm 查表) / 104 = 现扫档(<512B, 每核标量现扫)
 // / 105 = UB 表档([512B,8KB): 每核 VF 扫描成表驻 UB, 核间零依赖, 免相位免 SyncAll)
-constexpr int64_t SMID_PREFIX_KEY_GM = 103;
 constexpr int64_t SMID_PREFIX_KEY_SCAN = 104;
 constexpr int64_t SMID_PREFIX_KEY_UB_TABLE = 105;
 
-constexpr int64_t NC_MAX_COPIES_PER_LOOP = 65535;
 // LoopMode 硬件对齐要求(字节); DataCopyPad 单块允许非对齐, LoopMode blockLen/步长必须整除
 constexpr int64_t NC_MTE_ALIGN_BYTES = 32;
 // 队列缓冲粒度(元素), 与 host tiling 的 UB_ALIGN 一致: xIn 容量 = copyBlockSize 按此上取整
@@ -210,6 +208,10 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U, kPrefixKey>::ScanPrefixUb()
     // UB 表档(key 105): 每核冗余扫描(核间零依赖), 复用 apt 相位的 ComputeSingleLoopPrefixSumVf
     // 原位矩阵双扫描, 包容式前缀驻留 UB; U=int64 原位(chunk 变身前缀表), U=int32 先扩宽独立缓冲
     LoadRepeatsChunk(0);
+    // 装载 -> V 管道可见性: 相位/SIMT 样板同款 MTE2_V 事件(LoadRepeatsChunk 内建的是 MTE2_S)
+    auto vWaitMteEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(vWaitMteEventID);
+    WaitFlag<HardEvent::MTE2_V>(vWaitMteEventID);
     __ubuf__ U* repeatsAddr = (__ubuf__ U*)repeatChunkLocal_.GetPhyAddr();
     __ubuf__ int64_t* prefixAddr = nullptr;
     if constexpr (std::is_same_v<U, int64_t>) {
@@ -235,7 +237,10 @@ __aicore__ inline void RepeatInterleaveNcImpl<T, U, kPrefixKey>::ScanPrefixUb()
     }
     ComputeSingleLoopPrefixSumVf<U, int64_t>(repeatsAddr, prefixAddr, tmpAddr, vfLen, rows, cols, size0, size1,
                                              tailSize1, vfLenB64, loopB64);
-    DataSyncBarrier<MemDsbT::UB>(); // VF 扫描落 UB 后再供标量侧查表
+    // 扫描 -> 标量消费: 相位样板同款 V_S 事件(SIMT 的 DataSyncBarrier 是 V->V 形态, 不对位)
+    auto sWaitVEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(sWaitVEventID);
+    WaitFlag<HardEvent::V_S>(sWaitVEventID);
 }
 
 template <typename T, typename U, int64_t kPrefixKey>

@@ -119,11 +119,12 @@ void RepeatInterleaveTilingKernelNc::ComputeRowDims()
     }
     // 前缀三档(按 repeats 总字节): <512B 现扫档(标量现扫免机器) / <8KB UB 表档(VF 扫描成表驻 UB)
     // / 其余 GM 档(apt 相位 + prefixGm 查表); 标量 repeats 无前缀机器, 沿用 GM key(apt 相位按标量短路)
+    const int64_t repeatBytes = axisLen_ * repeatElemBytes_;
     if (repeatScalarValue_ > -1) {
         prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY; // 标量无前缀机器, 沿用 GM key(apt 相位按标量短路)
-    } else if (axisLen_ * repeatElemBytes_ < NC_PREFIX_SCAN_REPEATS_BYTES) {
+    } else if (repeatBytes < NC_PREFIX_SCAN_REPEATS_BYTES) {
         prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY_CUMSUMINUB;
-    } else if (axisLen_ * repeatElemBytes_ < NC_CUMSUMINUB_REPEATS_BYTES) {
+    } else if (repeatBytes < NC_CUMSUMINUB_REPEATS_BYTES) {
         prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY_PREFIX_UB;
     } else {
         prefixMode_ = REPEAT_INTERLEAVE_SMID_TILING_KEY;
