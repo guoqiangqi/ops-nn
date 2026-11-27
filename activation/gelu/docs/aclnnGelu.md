@@ -211,6 +211,8 @@ aclnnStatus aclnnGelu(
 
 - 确定性计算：
   - aclnnGelu默认确定性实现。
+- 空Tensor：当输入`self`为空Tensor时，第一段接口返回成功，`workspaceSize`为0，不会执行计算或写入`out`。
+- 特殊值：浮点输入为`+Inf`时输出`+Inf`，为`-Inf`或`NaN`时输出`NaN`。
 
 ## 调用示例
 

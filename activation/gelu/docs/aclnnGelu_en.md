@@ -213,6 +213,8 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 - Deterministic computation:
   - aclnnGelu defaults to a deterministic implementation.
+- Empty tensor: When the input `self` is empty, the first-phase API returns successfully with `workspaceSize` set to 0. No computation is performed and `out` is not written.
+- Special values: For floating-point inputs, `+Inf` produces `+Inf`, while `-Inf` and `NaN` produce `NaN`.
 
 ## Example
 
