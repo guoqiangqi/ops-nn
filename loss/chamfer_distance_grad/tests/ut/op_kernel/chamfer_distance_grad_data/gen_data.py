@@ -23,10 +23,8 @@ output_path = os.path.join(project_path, "build/output")
 
 
 def write_file(inputs, outputs):
-    if not os.path.exists(input_path):
-        os.makedirs(input_path)
-    if not os.path.exists(output_path):
-        os.makedirs(output_path)
+    os.makedirs(input_path, exist_ok=True)
+    os.makedirs(output_path, exist_ok=True)
     for input_name in inputs:
         inputs[input_name].tofile(os.path.join(input_path, input_name+".bin"))
     for output_name in outputs:
