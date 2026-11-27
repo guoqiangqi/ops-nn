@@ -21,16 +21,21 @@ namespace l0op {
  * Allocates the output tensor y (same shape as x with the dim axis halved) and registers the kernel
  * in the launch list. Optional tensor inputs (weight, groupIndex) can be nullptr when not provided.
  *
- * @param x             Required input: x tensor, dim axis must be even
+ * Preconditions: x is non-null with rank >= 1, dim (after negative-axis normalization) is in
+ * [0, x.rank), and the split axis length at dim is even. The caller is expected to validate these
+ * (as aclnnSituGluGroupGetWorkspaceSize does); this function also rejects violations defensively
+ * and returns nullptr.
+ *
+ * @param x             Required input: x tensor (rank >= 1), split axis at dim must be even
  * @param weight        Optional input: per-row scalar weight (FLOAT), can be nullptr
  * @param groupIndex    Optional input: 1-D int64 group token counts, can be nullptr
- * @param dim           Axis of x to split
+ * @param dim           Axis of x to split; normalized value must be in [0, x.rank)
  * @param beta          SiTU gate scale factor (float)
  * @param linearBeta    Linear tanh scale factor for up path (float)
  * @param activateLeft  Whether the gate is the front half of x
  * @param groupListType Semantics of groupIndex (0=cumsum, 1=count)
  * @param executor      Op executor for tensor allocation and kernel registration
- * @return the allocated output tensor, or nullptr on failure
+ * @return the allocated output tensor, or nullptr on failure (including invalid x/dim/even-axis)
  */
 const aclTensor* SituGluGroup(const aclTensor* x, const aclTensor* weight, const aclTensor* groupIndex, int64_t dim,
                               float beta, float linearBeta, bool activateLeft, int64_t groupListType,

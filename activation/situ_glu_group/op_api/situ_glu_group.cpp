@@ -29,14 +29,34 @@ const aclTensor* SituGluGroup(const aclTensor* x, const aclTensor* weight, const
                               float beta, float linearBeta, bool activateLeft, int64_t groupListType,
                               aclOpExecutor* executor)
 {
+    // 防御性校验：本 L0 接口假设入参已由上层(L2)校验，但仍自行拒绝非法 x/dim/shape，
+    // 避免调用方绕过校验时对 op::Shape 做越界下标访问或按错误 shape 分配 out。
+    if (x == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "x is nullptr.");
+        return nullptr;
+    }
+
     L0_DFX(SituGluGroup, x, weight, groupIndex, dim, beta, linearBeta, activateLeft, groupListType);
 
     constexpr int64_t SPLIT_NUM = 2;
     op::Shape outShape = x->GetViewShape();
     const int64_t dimNum = static_cast<int64_t>(outShape.GetDimNum());
+    if (dimNum < 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x must have rank >= 1, but got %ld.", dimNum);
+        return nullptr;
+    }
     const int64_t sliceDim = dim < 0 ? dim + dimNum : dim;
+    if (sliceDim < 0 || sliceDim >= dimNum) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dim out of range: dim=%ld, x rank=%ld.", dim, dimNum);
+        return nullptr;
+    }
     const size_t sliceDimIdx = static_cast<size_t>(sliceDim);
-    outShape.SetDim(sliceDimIdx, outShape.GetDim(sliceDimIdx) / SPLIT_NUM);
+    const int64_t axisSize = outShape.GetDim(sliceDimIdx);
+    if (axisSize % SPLIT_NUM != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "split axis length must be divisible by 2, but got %ld.", axisSize);
+        return nullptr;
+    }
+    outShape.SetDim(sliceDimIdx, axisSize / SPLIT_NUM);
 
     auto out = executor->AllocTensor(outShape, x->GetDataType(), Format::FORMAT_ND);
     if (out == nullptr) {
