@@ -151,8 +151,8 @@ aclnnStatus aclnnRepeatInterleaveTensor(
         <td>repeats或out是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="4">161002</td>
+        <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="5">161002</td>
         <td>repeats的数据类型不在支持范围内。</td>
       </tr>
       <tr>
@@ -163,6 +163,9 @@ aclnnStatus aclnnRepeatInterleaveTensor(
       </tr>
       <tr>
         <td>repeatInterleave计算的结果与out的shape不一致。</td>
+      </tr>
+      <tr>
+        <td>repeats或out为空Tensor时，outputSize不为0，或repeats为空Tensor且out非空。</td>
       </tr>
     </tbody></table>
 
@@ -216,6 +219,7 @@ aclnnStatus aclnnRepeatInterleaveTensor(
 - 输入值域限制：repeats tensor中的值必须为自然数。
 - 其他限制：
   - outputSize的值必须等于repeats的值之和。
+  - 当repeats为空Tensor时，outputSize必须为0，且out必须为空Tensor。
   - outputSize的值不能超过2^22。
 
 ## 调用示例
