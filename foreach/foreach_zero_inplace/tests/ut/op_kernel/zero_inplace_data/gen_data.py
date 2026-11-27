@@ -26,6 +26,13 @@ def parse_str_to_shape_list(shape_str):
     return shape_list
 
 
+def cleanup_generated_files():
+    for file_name in os.listdir("."):
+        if file_name.endswith(".bin") and "_t_foreach_zero_inplace_" in file_name:
+            if os.path.isfile(file_name):
+                os.remove(file_name)
+
+
 def gen_data_and_golden(shape_str, d_type="float32"):
     type_info = {
         "float32": ("float32", 4),
@@ -37,6 +44,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     if d_type not in type_info:
         raise ValueError(f"Unsupported dtype: {d_type}")
 
+    cleanup_generated_files()
     shape_list = parse_str_to_shape_list(shape_str)
     rng = random.Random(0)
     for index, shape in enumerate(shape_list):
@@ -75,6 +83,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])
