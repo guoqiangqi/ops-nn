@@ -622,7 +622,8 @@ ge::graphStatus TilingGroupNormGrad(gert::TilingContext* context)
     }
     context->SetScheduleMode(SCHEDULE_MODE);
     GroupNormGradTiling tilingObject(context);
-    tilingObject.Init();
+    OP_TILING_CHECK(tilingObject.Init() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "GroupNormGrad tiling init failed."), return ge::GRAPH_FAILED);
     return tilingObject.SetKernelTiling();
 }
 
