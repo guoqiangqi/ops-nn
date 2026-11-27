@@ -178,6 +178,61 @@ def judge_params_info(old_params_dict, params_dict):
     return True
 
 
+_DTYPE_TO_ID = {
+    "float32": 0, "float": 0,
+    "float16": 1, "fp16": 1,
+    "bfloat16": 27, "bf16": 27,
+    "int32": 3, "int64": 9,
+    "uint8": 4, "int8": 5,
+    "bool": 12,
+}
+
+
+def _fix_optional_dtype_in_key(simlified_key, support_info):
+    """Rebuild simplifiedKey dtype entries from supportInfo.inputs.
+
+    asc_opc fills optional input positions with the primary input dtype and
+    may omit the last entry (trailing slash produces an empty part). This
+    causes TTK kernel-channel key mismatch since TTK generates keys from
+    actual test-case dtypes. Rebuild all dtype,format segments from
+    supportInfo.inputs so the key reflects the true interface contract.
+    Only applies when at least one input is optional.
+    """
+    if not simlified_key or not isinstance(simlified_key, list):
+        return simlified_key
+    inputs = support_info.get("inputs") or []
+    if not any(
+        isinstance(inp, dict) and inp.get("paramType") == "optional"
+        for inp in inputs
+    ):
+        return simlified_key
+    fixed_keys = []
+    for key_str in simlified_key:
+        if not isinstance(key_str, str):
+            fixed_keys.append(key_str)
+            continue
+        parts = key_str.split("/")
+        if len(parts) < 3:
+            fixed_keys.append(key_str)
+            continue
+        prefix = "/".join(parts[:2]) + "/"  # op_type/d=?,p=?/
+        for i, inp in enumerate(inputs):
+            dtype_id = _DTYPE_TO_ID.get(inp.get("dtype", ""), "")
+            fmt_id = "2"  # ND
+            if dtype_id == "":
+                # keep original if dtype unknown
+                pos = i + 2
+                if pos < len(parts) and "," in parts[pos]:
+                    fmt_id = parts[pos].split(",")[1]
+                dtype_id = "0"
+            if i == 0:
+                prefix = f"{prefix}{dtype_id},{fmt_id}"
+            else:
+                prefix = f"{prefix}/{dtype_id},{fmt_id}"
+        fixed_keys.append(prefix)
+    return fixed_keys
+
+
 def add_simplified_config(
     op_type, core_type, task_ration, support_info, bin_path, config
 ):
@@ -238,6 +293,7 @@ def add_simplified_config(
     list_name = index_list_name(support_info, "binaryList")
     bin_list = op_cfg.setdefault(list_name, [])
     simlified_key = support_info.get("simplifiedKey")
+    simlified_key = _fix_optional_dtype_in_key(simlified_key, support_info)
     if core_type == 0 and task_ration == "tilingKey":
         bin_list.append(
             {

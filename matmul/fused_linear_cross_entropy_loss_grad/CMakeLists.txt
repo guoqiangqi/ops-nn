@@ -23,6 +23,7 @@ add_kernel_sources(
 add_kernel_sources(
     KERNEL_SRC arch35/fused_linear_cross_entropy_loss_grad.cpp
     COMPUTE_UNITS ascend950
+    SIMPLIFIED_KEY 1
 )
 
 # ascend910b/ascend910_93 kernel CPU-sim UT (standard path).
