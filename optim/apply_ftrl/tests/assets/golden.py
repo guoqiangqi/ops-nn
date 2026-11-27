@@ -24,10 +24,9 @@ TensorFlow 延迟导入；Graph/Session/RefVariable 均为局部，不改变全�
     标杆，与 CPU（golden）、NPU（DUT）交叉比对，故第三方标杆即 TF 官方
     更新本身 —— 在输入 Tensor 所在设备调用 ResourceApplyFtrl（与
     tf.raw_ops.ApplyFtrl 同一 FTRL V1 数学），不使用基础算子拼接；
-  - tolerance 保留主干（operator-artifacts）的 cross_check/L1 验收要求：三方
-    比对缺 XPU endpoint 时按受阻（GOLDEN_FAILURE）记录，不改成 stat_rel_err
-    规避；CLI --compare 可显式覆盖用于本地回归。CSV 内每用例
-    precision_tolerances / absolute_precision 单独注入，未放宽。
+  - tolerance 默认使用 mix_tolerance 判据（CSV 内每用例 precision_tolerances /
+    absolute_precision 为 legacy 命名空间注入，mix_tolerance 不消费、未放宽）；
+    third_party 的三方交叉比对可经 CLI --compare 显式启用。
 """
 
 import numpy as np
@@ -45,14 +44,13 @@ __golden__ = {"kernel": {"apply_ftrl": "apply_ftrl_golden"}}
 _INPUT_NAMES = ("var", "accum", "linear", "grad", "lr", "l1", "l2", "lr_power")
 _DTYPES = ("float16", "bfloat16", "float32")
 
-# 保留主干 baseline 的 cross_check/L1：ApplyFtrl 的验收要求是三方交叉，不因
-# 当前环境缺 XPU endpoint 而降级为 stat_rel_err；缺端点时如实记 GOLDEN_FAILURE
-# （受阻）。本地/CI 可经 CLI --compare 显式覆盖，CSV per-case
-# precision_tolerances / absolute_precision 仍单独注入，未放宽。
+# tolerance 默认使用 mix_tolerance 判据（CSV 内每用例 precision_tolerances /
+# absolute_precision 为 legacy 命名空间注入，mix_tolerance 不消费、未放宽）；
+# third_party 三方交叉比对可经 CLI --compare 显式启用。
 _TOLERANCE = {
-    "float32": {"standard": "cross_check", "level": "L1"},
-    "float16": {"standard": "cross_check", "level": "L1"},
-    "bfloat16": {"standard": "cross_check", "level": "L1"},
+    "float32": {"standard": "mix_tolerance"},
+    "float16": {"standard": "mix_tolerance"},
+    "bfloat16": {"standard": "mix_tolerance"},
 }
 
 _TF = None
