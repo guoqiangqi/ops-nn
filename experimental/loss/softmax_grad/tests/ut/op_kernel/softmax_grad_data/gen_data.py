@@ -55,9 +55,17 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float16": np.float16,
         "bfloat16": "bfloat16",
     }
-    np_type = d_type_dict[d_type]
+    np_type = d_type_dict.get(d_type)
+    if np_type is None:
+        raise ValueError(f"Unsupported dtype: {d_type}")
     shape = parse_str_to_shape_list(shape_str)
+    if shape.size < 2 or np.any(shape < 0):
+        raise ValueError("shape must have at least two non-negative dimensions")
     size = np.prod(shape)
+
+    for file_name in MANAGED_OUTPUT_FILES:
+        if os.path.lexists(file_name):
+            os.remove(file_name)
 
     # 生成随机测试数据（含边界值、特殊值）
     val_pool = [-2.0, -0.5, 0.0, 0.5, 1.0, 2.0]
@@ -86,9 +94,6 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             f"{d_type}_golden_dx_t_softmax_grad.bin": golden.astype(np_type),
         }
 
-    for file_name in MANAGED_OUTPUT_FILES:
-        if os.path.exists(file_name):
-            os.remove(file_name)
     for file_name, data in output_data.items():
         data.tofile(file_name)
 
