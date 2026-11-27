@@ -59,8 +59,12 @@ static bool IsPlatformHardwareInfoValid(gert::TilingContext* context)
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, l0cSize);
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Size);
     // HOST-3: platform parameters must be range-checked before use (unsigned types compare with == 0).
-    return (platform.GetCoreNumAic() != 0U) && (platform.GetCoreNumAiv() != 0U) && (ubSize != 0UL) && (l1Size != 0UL) &&
-           (l0aSize != 0UL) && (l0bSize != 0UL) && (l0cSize != 0UL) && (l2Size != 0UL);
+    // The AIV core count is deliberately not required here: TransposeBatchMatMul only uses the vector
+    // cores in the MIX/ON_THE_FLY scenarios, and the arch35 tiling validates aivNum itself when it
+    // actually consumes it. Requiring a non-zero aivNum at this entry rejected cube-only platforms
+    // that used to tile fine.
+    return (platform.GetCoreNumAic() != 0U) && (ubSize != 0UL) && (l1Size != 0UL) && (l0aSize != 0UL) &&
+           (l0bSize != 0UL) && (l0cSize != 0UL) && (l2Size != 0UL);
 }
 
 static ge::graphStatus TransposeBatchMatMulTilingFunc(gert::TilingContext* context)
