@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：计算输入self的组归一化结果out，均值meanOut，标准差的倒数rstdOut，以及silu的输出。
+- 接口功能：计算输入self的组归一化结果out，均值meanOut，标准差的倒数rstdOut，以及Silu的输出。
 - 计算公式：
   - **GroupNorm：**
 
@@ -71,7 +71,7 @@ aclnnStatus aclnnGroupNormSiluV2(
     void *         workspace,
     uint64_t       workspaceSize,
     aclOpExecutor *executor,
-    aclrtStream    stream)
+    aclrtStream    stream);
 ```
 
 ## aclnnGroupNormSiluV2GetWorkspaceSize
@@ -134,7 +134,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>group（int64_t）</td>
         <td>输入</td>
         <td>表示将输入self的第2维分为group组。</td>
-        <td>group需可以整除self的第二维度。</td>
+        <td>group需可以整除self的第2维。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -174,7 +174,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>meanOut（aclTensor*）</td>
         <td>输出</td>
         <td>公式中的meanOut。</td>
-        <td>数据类型与self保持一致，shape中N是self第1维的大小。</td>
+        <td>数据类型与self保持一致（Ascend 950PR&950DT系列产品当gamma或beta不为空时，要求与gamma或beta相同），shape中N是self第1维的大小。</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
@@ -184,7 +184,7 @@ aclnnStatus aclnnGroupNormSiluV2(
         <td>rstdOut（aclTensor*）</td>
         <td>输出</td>
         <td>公式中的rstdOut。</td>
-        <td>数据类型与self保持一致，shape中N是self第1维的大小。</td>
+        <td>数据类型与self保持一致（Ascend 950PR&950DT系列产品当gamma或beta不为空时，要求与gamma或beta相同），shape中N是self第1维的大小。</td>
         <td>FLOAT16、FLOAT、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
