@@ -153,7 +153,7 @@ aclnnStatus aclnnInplaceScatterUpdateGetWorkspaceSize(aclTensor* data, const acl
     // view shape/stride/storage shape 与 offset 一起透传到 tiling，由 tiling 在 dtype promotion
     // 前做对齐判断，避免 promoted 类型访问未对齐地址。
     // 5 参数构造会把 offset 同步到 op::Tensor(TensorV2)（依赖 opbase PR 1239），tiling 可直接读取。
-    if (updatesContiguous->GetViewOffset() != 0) {
+    if (Ops::NN::AclnnUtil::IsRegbase() && updatesContiguous->GetViewOffset() != 0) {
         auto updatesView = uniqueExecutor->CreateView(updatesContiguous, updatesContiguous->GetViewShape(),
                                                       updates->GetStorageShape(), updatesContiguous->GetViewStrides(),
                                                       updatesContiguous->GetViewOffset());
