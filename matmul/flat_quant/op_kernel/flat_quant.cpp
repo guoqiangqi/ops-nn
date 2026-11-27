@@ -13,6 +13,26 @@
  * \brief
  */
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+#include "arch51/flat_quant.h"
+#include "arch51/flat_quant_decode.h"
+
+extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR kronecker_p2,
+                                                 GM_ADDR group_list, GM_ADDR out, GM_ADDR quant_scale,
+                                                 GM_ADDR workspace, GM_ADDR tiling)
+{
+    GET_TILING_DATA_WITH_STRUCT(FlatQuantArch51TilingData, tilingData, tiling);
+    if (TILING_KEY_IS(7)) {
+        FlatQuantNS::FlatQuant op;
+        op.Init(x, kronecker_p1, kronecker_p2, out, quant_scale, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(8)) {
+        FlatQuantNS::FlatQuantDecode op;
+        op.Init(x, kronecker_p1, kronecker_p2, out, quant_scale, &tilingData);
+        op.Process();
+    }
+}
+#else
 #include "flat_quant_vec.h"
 #include "flat_quant_cube.h"
 #include "flat_quant_vec_one.h"
@@ -88,3 +108,4 @@ extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1
         INVOKE_FLAT_QUANT_IMPL(DTYPE_X);
     }
 }
+#endif // __NPU_ARCH__ == 5162
