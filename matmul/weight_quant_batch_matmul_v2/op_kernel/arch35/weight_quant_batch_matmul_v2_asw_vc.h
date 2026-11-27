@@ -97,6 +97,7 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
     const uint16_t segCnt = (kLen <= firstEnd) ? static_cast<uint16_t>(1) :
                                                  static_cast<uint16_t>(1 + CeilDivAsU32(kLen - firstEnd, groupSize));
 
+    __VEC_SCOPE__
     {
         Reg::RegTensor<xType> scaleVreg;
         Reg::RegTensor<xType> offsetVreg;
@@ -160,6 +161,7 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupTransVf(uint64_t n1Cnt, uint6
     const uint16_t k1Total = static_cast<uint16_t>(kAlignCur / BLOCK_CUBE);
     const uint32_t gLo = DivAsU32(kGmOffset, groupSize);
 
+    __VEC_SCOPE__
     {
         Reg::RegTensor<xType> scaleVreg;
         Reg::RegTensor<xType> offsetVreg;
