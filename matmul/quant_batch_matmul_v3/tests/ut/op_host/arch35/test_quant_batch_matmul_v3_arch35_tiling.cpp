@@ -643,6 +643,7 @@ public:
     {
         inputParams_.Reset();
         inputParams_.aDtype = inputParams_.bDtype = dtype;
+        compileInfo_.npuArch = Ops::Base::DAV_9201;
     }
 };
 constexpr uint64_t L0_AB_BYTES = 65536;
@@ -736,16 +737,20 @@ TEST(MxL0TilePlan, CeilsSplitPointsOnDav9202)
     // unsplittable by exact division. The 16 KiB half-L0A budget bounds K to 64 at 96 rows, which
     // forces the split; 64 rows restore K = 128.
     MxTiling fp8;
-    const auto splitM = fp8.SelectMxL0TilePlan(96, 128, 256, 16384, 65536, 262144, true, false, true);
+    fp8.compileInfo_.npuArch = Ops::Base::DAV_9202;
+    const auto splitM = fp8.SelectMxL0TilePlan(96, 128, 256, 16384, 65536, 262144, true, false);
     EXPECT_EQ(splitM.mL0, 64U);
     EXPECT_EQ(splitM.nL0, 128U);
     EXPECT_EQ(splitM.baseK, 128U);
-    EXPECT_EQ(fp8.SelectMxL0TilePlan(96, 128, 256, 16384, 65536, 262144, true, false, false).mL0, 0U);
-    const auto splitN = fp8.SelectMxL0TilePlan(128, 96, 256, 65536, 16384, 262144, true, false, true);
+    fp8.compileInfo_.npuArch = Ops::Base::DAV_9201;
+    EXPECT_EQ(fp8.SelectMxL0TilePlan(96, 128, 256, 16384, 65536, 262144, true, false).mL0, 0U);
+    fp8.compileInfo_.npuArch = Ops::Base::DAV_9202;
+    const auto splitN = fp8.SelectMxL0TilePlan(128, 96, 256, 65536, 16384, 262144, true, false);
     EXPECT_EQ(splitN.mL0, 128U);
     EXPECT_EQ(splitN.nL0, 64U);
     EXPECT_EQ(splitN.baseK, 128U);
-    EXPECT_EQ(fp8.SelectMxL0TilePlan(128, 96, 256, 65536, 16384, 262144, true, false, false).mL0, 0U);
+    fp8.compileInfo_.npuArch = Ops::Base::DAV_9201;
+    EXPECT_EQ(fp8.SelectMxL0TilePlan(128, 96, 256, 65536, 16384, 262144, true, false).mL0, 0U);
 }
 
 TEST(MxL0TilePlan, KeepsComputeKBySplittingLongerDimOnDav9202)
@@ -753,12 +758,15 @@ TEST(MxL0TilePlan, KeepsComputeKBySplittingLongerDimOnDav9202)
     // DAV_9202 keeps the search's compute K: a squeezed no-split (K would drop to 128) is
     // rejected and the longer dim splits instead, restoring K = 320/256 as the CMCT kernel did.
     MxTiling fp4(ge::DT_FLOAT4_E2M1);
-    const auto splitN = fp4.SelectMxL0TilePlan(128, 320, 640, 65536, 65536, 524288, true, false, true);
+    fp4.compileInfo_.npuArch = Ops::Base::DAV_9202;
+    const auto splitN = fp4.SelectMxL0TilePlan(128, 320, 640, 65536, 65536, 524288, true, false);
     EXPECT_EQ(splitN.mL0, 128U);
     EXPECT_EQ(splitN.nL0, 192U);
     EXPECT_EQ(splitN.baseK, 320U);
-    EXPECT_EQ(fp4.SelectMxL0TilePlan(128, 320, 640, 65536, 65536, 524288, true, false, false).baseK, 128U);
-    const auto splitM = fp4.SelectMxL0TilePlan(320, 128, 512, 65536, 65536, 524288, true, true, true);
+    fp4.compileInfo_.npuArch = Ops::Base::DAV_9201;
+    EXPECT_EQ(fp4.SelectMxL0TilePlan(128, 320, 640, 65536, 65536, 524288, true, false).baseK, 128U);
+    fp4.compileInfo_.npuArch = Ops::Base::DAV_9202;
+    const auto splitM = fp4.SelectMxL0TilePlan(320, 128, 512, 65536, 65536, 524288, true, true);
     EXPECT_EQ(splitM.mL0, 192U);
     EXPECT_EQ(splitM.nL0, 128U);
     EXPECT_EQ(splitM.baseK, 256U);

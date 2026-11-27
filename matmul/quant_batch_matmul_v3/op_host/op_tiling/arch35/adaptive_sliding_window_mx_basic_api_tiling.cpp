@@ -275,8 +275,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
     MxL0TilePlan plan{};
     if (mxL0CPingpongEligibility_.explicitPlan) {
         plan = SelectMxL0TilePlan(cube.baseM, cube.baseN, cube.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize,
-                                  compileInfo_.l0cSize, inputParams_.transA, inputParams_.transB,
-                                  compileInfo_.npuArch == Ops::Base::DAV_9202);
+                                  compileInfo_.l0cSize, inputParams_.transA, inputParams_.transB);
     }
     tilingData_.adaptiveSlidingWin.mL0 = static_cast<uint16_t>(plan.mL0);
     tilingData_.adaptiveSlidingWin.nL0 = static_cast<uint16_t>(plan.nL0);
@@ -292,7 +291,7 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling() { return
 // Native MX, FP32 accumulation. Input dtype determines L0 capacity and transpose alignment.
 AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL0TilePlan(
     uint64_t baseM, uint64_t baseN, uint64_t kL1, uint64_t l0aBytes, uint64_t l0bBytes, uint64_t l0cBytes, bool transA,
-    bool transB, bool cmctParity) const
+    bool transB) const
 {
     constexpr uint64_t MAX_TILE_DIM = std::numeric_limits<uint16_t>::max();
     constexpr uint64_t MIN_COMPUTE_K = 128;
@@ -309,6 +308,8 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
                                                       inputParams_.aDtype);
     const uint64_t l0bElements = GetShapeWithDataType(l0bBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM,
                                                       inputParams_.bDtype);
+    // 9202 mirrors the CMCT kernel split semantics: ceil split points, longer dim first, keep-K.
+    const bool cmctParity = compileInfo_.npuArch == Ops::Base::DAV_9202;
     // Prefer no split, then split N, then split M.
     uint64_t splitFactors[3][2] = {{1, 1}, {1, 2}, {2, 1}};
     if (cmctParity && baseM > baseN) {
