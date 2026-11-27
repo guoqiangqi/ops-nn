@@ -9,10 +9,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ======================================================================================================================
-import sys
-import numpy as np
 import glob
 import os
+import sys
+
+import numpy as np
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
@@ -22,6 +23,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     if d_type == "float16":
         np_dtype = np.float16
         precision = 1 / 1000
+    elif d_type in ("bfloat16", "bfloat16_t"):
+        np_dtype = np.uint16
+        precision = 0
     elif d_type == "float32":
         precision = 1 / 10000
     elif d_type == "int32":
@@ -33,12 +37,37 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     else:
         precision = 1 / 10
 
+    if not golden_file_lists or len(golden_file_lists) != len(output_file_lists):
+        print(
+            "FAILED! expected matching non-empty golden and output file lists, "
+            f"got {len(golden_file_lists)} golden and {len(output_file_lists)} output files"
+        )
+        return False
+
+    golden_names = [os.path.basename(path) for path in golden_file_lists]
+    output_names = [os.path.basename(path) for path in output_file_lists]
+    expected_output_names = [
+        name.replace("golden", "output", 1) for name in golden_names
+    ]
+    if expected_output_names != output_names:
+        print("FAILED! golden and output file names do not match")
+        return False
+
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
-        diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
-        diff_idx = np.where(~diff_res)[0]
+        if tmp_out.size != tmp_gold.size:
+            print(
+                f"FAILED! file size mismatch: output {tmp_out.size}, golden {tmp_gold.size}"
+            )
+            data_same = False
+            continue
+        if d_type in ("bfloat16", "bfloat16_t"):
+            diff_idx = np.where(tmp_out != tmp_gold)[0]
+        else:
+            diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
+            diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
         else:
