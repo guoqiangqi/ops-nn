@@ -8,9 +8,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+if(ENABLE_MSSANITIZER)
+    set(_ms_sanitizer_options "-g" "-O2" "-sanitizer")
+endif()
+
 add_kernel_sources(
     KERNEL_SRC conv3d_transpose_v2.cpp
     COMPUTE_UNITS ascend950 ascend350 ascend960dt ascend960pr
     AUTO_SYNC false
-    OPTIONS "-DFORCE_TILING_CONST_PROPAGATION" "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
+    OPTIONS "-DFORCE_TILING_CONST_PROPAGATION" "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true" ${_ms_sanitizer_options}
 )
