@@ -74,6 +74,11 @@ __aicore__ inline void KernelAdvanceStep<T>::Init(GM_ADDR input_tokens, GM_ADDR 
 template <typename T>
 __aicore__ inline void KernelAdvanceStep<T>::Process()
 {
+    // 防御：needCoreNum 异常为 0 时 chunk_stride 为 0，分片循环空转不结束；
+    // 正常 tiling 流程 CheckAttrs 已拒绝 num_queries < 1，此处为 kernel 侧兜底。
+    if (total_core_num <= 0) {
+        return;
+    }
     const int64_t chunk_stride = total_core_num * CACHE_LINE_ELEMENTS;
     for (int64_t chunk = blockIdx * CACHE_LINE_ELEMENTS; chunk < num_seqs; chunk += chunk_stride) {
         const int64_t chunk_end = chunk + CACHE_LINE_ELEMENTS < num_seqs ? chunk + CACHE_LINE_ELEMENTS : num_seqs;
