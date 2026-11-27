@@ -1,6 +1,5 @@
 # aclnnCrossEntropySumExpAndIndexLogit
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -24,7 +23,7 @@
 
 ## 功能说明
 
-- **接口功能**：本算子为vocab并行（Tensor Parallel）场景下CrossEntropy本地计算段的融合算子。对按vocab维切分后的TP rank本地logits，在`all_reduce(MAX)`之后、`predictedLogits` / `sumExpLogits`的`all_reduce(SUM)`之前，一次性完成logits平移（减全局最大值）、target越界mask判定、本地target offset计算、target对应logit的gather，以及`exp`与沿vocab维的本地求和，降低小算子launch、GM读写和中间tensor materialization开销。面向超大词表大模型训练场景。
+- **接口功能**：本算子为vocab并行（Tensor Parallelism）场景下CrossEntropy本地计算段的融合算子。对按vocab维切分后的TP rank本地logits，在`all_reduce(MAX)`之后、`predictedLogits` / `sumExpLogits`的`all_reduce(SUM)`之前，一次性完成logits平移（减全局最大值）、target越界mask判定、本地target offset计算、target对应logit的gather，以及`exp`与沿vocab维的本地求和，降低小算子launch、GM读写和中间tensor materialization开销。面向超大词表大模型训练场景。
 
 - **计算公式**：
 
@@ -140,7 +139,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>globalLogitsMax (aclTensor*)</td>
       <td>输入</td>
       <td>all_reduce(MAX) 后得到的全局最大logit，公式中的globalLogitsMax。</td>
-      <td>不支持空Tensor。数据类型需与vocabParallelLogits一致。数值上需满足 globalLogitsMax[i] >= max_j(vocabParallelLogits[i, j])（即大于等于同token在本rank内所有logits）。</td>
+      <td>不支持空Tensor。数据类型需与vocabParallelLogits一致。数值上需满足globalLogitsMax[i] >= max_j(vocabParallelLogits[i, j])（即大于等于同token在本rank内所有logits）。</td>
       <td>同vocabParallelLogits</td>
       <td>ND</td>
       <td>shape与target完全一致。</td>

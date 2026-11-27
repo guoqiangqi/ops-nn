@@ -51,9 +51,10 @@
  *        - [rows, C] 行主序（C=最后一维）；每核 (行范围/通道段, c 窗口) 二维职责；
  *        - channelSplit（mode=1，C 大）：每核独占通道段扫全部行，零通信零 workspace；
  *          段长 > 窗预算时 c 窗口化（窗口外层 × 行 tile 内层，元素恰读一次，C 无上限）；
- *        - rowSplit（mode=2，C 小）：每核独占行段×全部 C，0 号核覆盖写输出 + SyncAll +
- *          其余核浮点原子加直写（零 workspace——TTK bin 模式实测 ws 段 DataCopyPad 写入
- *          触发 VECTOR_CORE_EXCEPTION，故弃 ws 两段归约；原子和顺序不定，误差 O(eps)）
+ *        - rowSplit（mode=2，C 小）：每核独占行段×全部 C；缺省 0 号核覆盖写输出 + SyncAll +
+ *          其余核浮点原子加直写（零 ws——原子和顺序不定，误差 O(eps)）；ge.deterministic=1 时
+ *          切换两段确定性归约（各核部分和落用户 ws 固定槽 → SyncAll → 固定布局 gather+RA 归约，
+ *          相同输入逐位复现；ws 取 GetUserWorkspace 用户区，直绑原始地址会踩 16MB 系统区）
  *          ——并行度恒=核数（G22 C==1 单核 DMA-bound 的解法）；
  *        - 计算体与慢路 ComputeTile 同构（VL 块外层 × 行内层 + 块内寄存器累加器，每
  *          tile 每块仅一次 acc UB RMW——实测安全的唯一累加器结构），mean/rstd 按 64
@@ -75,8 +76,10 @@ namespace BNTrainingUpdateGradOps {
 using namespace AscendC;
 using AscendC::MicroAPI::CreateMask;
 using AscendC::MicroAPI::LoadDist;
+using AscendC::MicroAPI::LocalMemBar;
 using AscendC::MicroAPI::MaskPattern;
 using AscendC::MicroAPI::MaskReg;
+using AscendC::MicroAPI::MemType;
 using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::StoreDist;
 using AscendC::MicroAPI::UpdateMask;
@@ -156,7 +159,13 @@ public:
         varGm_.SetGlobalBuffer((__gm__ float*)batchVar, tl_->numC);
         diffScaleGm_.SetGlobalBuffer((__gm__ float*)diffScale, tl_->numC);
         diffOffsetGm_.SetGlobalBuffer((__gm__ float*)diffOffset, tl_->numC);
-        (void)workspace; // rowSplit 原子加直写输出：零 workspace（ws 段写实测 VECTOR_CORE_EXCEPTION）
+        // 确定性 rowSplit：用户区 ws [核数][2][cLenCap] fp32。必须经 GetUserWorkspace 取用户区
+        // 起始——950 运行时 workspace 头部保留 16MB 系统区（ffts 跨核同步 SyncAll 信箱所在），
+        // 直绑原始地址写入会踩信箱触发 VECTOR_CORE_EXCEPTION（bn_training_reduce/lp_norm_reduce
+        // 同款先例；当初 ws 尝试即败于此，非 ws 通路本身不可用）。绑定为 bn3d 同款单参形态。
+        if (tl_->isNhwc != 0 && tl_->nhwcSplitMode == 2 && tl_->isDeterministic != 0) {
+            wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(GetUserWorkspace(workspace)));
+        }
 
         if (tl_->isNhwc != 0) {
             InitNhwcBuffer();
@@ -307,6 +316,11 @@ private:
         pipe_->InitBuffer(kahanOff_, (window + VL_FP32) * sizeof(float));
         pipe_->InitBuffer(kahanScale_, (window + VL_FP32) * sizeof(float));
         pipe_->InitBuffer(reduceTmp_, REDUCE_TMP_BYTES);
+        if (tl_->nhwcSplitMode == 2 && tl_->isDeterministic != 0) {
+            // 确定性 Phase2 收集暂存：[VL] fp32（逐核 1D 收集 + 固定序向量累加）；
+            // host 侧 p2StageBytes_ 已计入 tileRows/chunk 预算，UB 不越界
+            pipe_->InitBuffer(p2Que_, 1, VL_FP32 * sizeof(float));
+        }
         if (tl_->numC == 1) {
             // C==1 reroute：AccumChunk 的 scratch/尾槽/归约 dst（ND 快路同款尺寸口径）
             pipe_->InitBuffer(accRowG_, (tileRows + 2 * VL_FP32) * sizeof(float));
@@ -339,16 +353,24 @@ private:
         }
     }
 
-    // rowSplit：本核行段 [cStart_, cStart_+cRangeLen_)×全部 C（单窗）；0 号核覆盖写输出 →
-    // SyncAll → 其余核 SetAtomicAdd 原子加直写（bn_training_reduce 同款已验证形态：
-    // SetAtomicAdd + DataCopyPad + SetAtomicNone），零 workspace、零两段归约——TTK bin 模式
-    // 实测 ws 段 DataCopyPad 写入触发 VECTOR_CORE_EXCEPTION（ws 段走 HUGE_PAGE_ONLY 分配），
-    // 原子加直写输出 GM 无此问题。SyncAll 要求所有核同波常驻（tiling 侧 rowSplit 分支已设
-    // SetScheduleMode(1) batch mode）。
-    // 输出为各核部分和的浮点原子和：顺序不定但误差 O(eps)（部分和数量 = 核数 ≤64）。
+    // rowSplit：本核行段 [cStart_, cStart_+cRangeLen_)×全部 C（单窗）
+    // isDeterministic=1（ge.deterministic=1）：两段确定性归约（bn_training_reduce 确定性变体同款）
+    //   Phase1 各核部分和写用户 ws 固定槽（槽序=核序）→ 全核 SyncAll → Phase2 全核按 C 段并行
+    //   2D gather [核数,64] + ReduceSum(RA) 固定布局归约 → 直写输出；相同输入逐位复现。
+    // isDeterministic=0（默认）：0 号核覆盖写输出 + SyncAll + 其余核浮点原子加直写（零 ws；
+    // SetAtomicAdd + DataCopyPad + SetAtomicNone，bn_training_reduce 同款已验证形态）。原子和
+    // 顺序不定但误差 O(eps)（部分和数量 = 核数 ≤64）——性能优先的缺省形态。
+    // ws 注意：两段归约的 ws 必须经 GetUserWorkspace 取用户区（Init 已绑定）——直写原始 workspace
+    // 指针会踩头部 16MB 系统区（ffts SyncAll 信箱）触发 VECTOR_CORE_EXCEPTION，当初"弃 ws"的根因。
     __aicore__ inline void ProcessNhwcRowSplit()
     {
         ProcessNhwcWindow(0, tl_->numC, cStart_, cStart_ + cRangeLen_);
+        if (tl_->isDeterministic != 0) {
+            RowSplitWritePartialsToWs();
+            SyncAll();
+            RowSplitGatherReduce();
+            return;
+        }
         if (GetBlockIdx() == 0) {
             // 0 号核覆盖写（初值无关）→ 全核栅障 → 其余核原子加：总和等价于"清零后全
             // 原子加"，输出对调用方的初始内容零依赖（TTK 输出预填全 1 亦正确）。
@@ -365,6 +387,123 @@ private:
         SetAtomicNone();
     }
 
+    // 确定性 Phase1：本核部分和 [C] 落用户 ws 固定槽（槽序=核序，Phase2 gather 布局由此固定）。
+    // 槽布局 [核][2][cLenCap]（off 在前、scale 在后）；经 WriteAccToGm 的 outQue EnQue/DeQue
+    // 完成 V→MTE3 同步，随后 SyncAll 栅障（跨核 GM 可见性由 barrier 保证，bn_training_reduce 同款）。
+    __aicore__ inline void RowSplitWritePartialsToWs()
+    {
+        int64_t core = static_cast<int64_t>(GetBlockIdx());
+        int64_t slot = tl_->cLenCap; // ws 槽宽（64 对齐，host/kernel 共用 cLenCap）
+        // For C=1 the aligned workspace slot has room for the reduction residual.
+        const int64_t count = tl_->numC == 1 ? RESIDUAL_INDEX + 1 : tl_->numC;
+        WriteAccToGm(wsGm_[core * 2 * slot], (__ubuf__ float*)accOff_.Get<float>().GetPhyAddr(), count);
+        WriteAccToGm(wsGm_[core * 2 * slot + slot], (__ubuf__ float*)accScale_.Get<float>().GetPhyAddr(), count);
+    }
+
+    // 确定性 Phase2：全核按 C 段并行（前多后少均分），每段固定布局收集全部核的部分和并归约。
+    // 输出只由唯一归属核覆写（无原子），段内求和序 = ws 槽序 = 核序（跨段不交换）——逐位确定。
+    __aicore__ inline void RowSplitGatherReduce()
+    {
+        int64_t cores = tl_->channelCores;
+        int64_t cTotal = tl_->numC;
+        int64_t core = static_cast<int64_t>(GetBlockIdx());
+        int64_t cPer = (cTotal + cores - 1) / cores;
+        int64_t c0 = core * cPer;
+        int64_t c1 = (c0 + cPer < cTotal) ? (c0 + cPer) : cTotal;
+        for (int64_t base = c0; base < c1; base += static_cast<int64_t>(VL_FP32)) {
+            int64_t w = (c1 - base < static_cast<int64_t>(VL_FP32)) ? (c1 - base) : static_cast<int64_t>(VL_FP32);
+            GatherReduceChunk(base, w, 0, diffOffsetGm_);
+            GatherReduceChunk(base, w, 1, diffScaleGm_);
+        }
+    }
+
+    // 单段确定性归约：逐核 1D DataCopyPad 整槽收集（blockLen 恒 VL*4=256B ≥ 32B 且无 padding，
+    // 规避 rightPadding≤32B/sizeof(T) 的 MTE 约束——补零式收集的 rightPad=63 会触发 AI Core
+    // MTE 异常 78；槽内 [w,64) 为 Phase1 未写的驻留垃圾，KahanAccumulateFrom 按 w 截断不进累加器）
+    // + 固定核序 Kahan 向量累加（KahanAddReg 已验证形态，含 ±Inf 部和 NaN 防护），求和序 =
+    // ws 槽序 = 核序——逐位确定。跨核部分和 ~cores 次裸 fp32 顺序加在 |acc|≫|partial| 的深
+    // 归约下每步 0.5 ULP(|acc|) 截断（139 万行例 24 部分和偏 1 ULP 致 rmse 比值超限），Kahan
+    // 压回 O(eps)；补偿位复用 Phase2 空闲的 kahanScale_。
+    __aicore__ inline void GatherReduceChunk(int64_t c0, int64_t w, int64_t outIdx, GlobalTensor<float>& outGm)
+    {
+        int64_t cores = tl_->channelCores;
+        int64_t slot = tl_->cLenCap;
+        __ubuf__ float* accAddr = (__ubuf__ float*)kahanOff_.Get<float>().GetPhyAddr();    // Phase2 空闲复用
+        __ubuf__ float* compAddr = (__ubuf__ float*)kahanScale_.Get<float>().GetPhyAddr(); // Phase2 空闲(补偿位)
+        ZeroBuf(kahanOff_, static_cast<int64_t>(VL_FP32));                                 // 死 lane 恒 0
+        ZeroBuf(kahanScale_, static_cast<int64_t>(VL_FP32));                               // 补偿位清零
+        for (int64_t g = 0; g < cores; g++) {
+            LocalTensor<float> stage = p2Que_.AllocTensor<float>();
+            DataCopyExtParams cpIn{1, static_cast<uint32_t>(VL_FP32 * sizeof(float)), 0, 0, 0};
+            DataCopyPadExtParams<float> padIn{false, 0, 0, 0.0f};
+            DataCopyPad(stage, wsGm_[g * 2 * slot + outIdx * slot + c0], cpIn, padIn);
+            p2Que_.EnQue(stage);
+            stage = p2Que_.DeQue<float>();
+            __ubuf__ float* stageAddr = (__ubuf__ float*)stage.GetPhyAddr();
+            if (tl_->numC == 1) {
+                __VEC_SCOPE__
+                {
+                    RegTensor<float> acc, partial, comp, next, err, zero;
+                    MaskReg mask = CreateMask<float, MaskPattern::ALL>();
+                    Duplicate(zero, 0.0f);
+                    DataCopy<float, LoadDist::DIST_NORM>(acc, accAddr);
+                    DataCopy<float, LoadDist::DIST_NORM>(partial, stageAddr);
+                    DataCopy<float, LoadDist::DIST_NORM>(comp, compAddr);
+                    SumWithError(next, err, acc, partial, mask);
+                    SanitizeCompReg(err, zero, mask);
+                    Sub(comp, comp, err, mask);
+                    DataCopy<float, StoreDist::DIST_NORM>(accAddr, next, mask);
+                    DataCopy<float, StoreDist::DIST_NORM>(compAddr, comp, mask);
+                }
+                PipeBarrier<PIPE_V>();
+            } else {
+                KahanAccumulateFrom(stageAddr, accAddr, compAddr, w);
+            }
+            p2Que_.FreeTensor(stage);
+        }
+        if (tl_->numC == 1) {
+            __VEC_SCOPE__
+            {
+                RegTensor<float> hi, comp, lo, loComp;
+                MaskReg mask = CreateMask<float, MaskPattern::VL1>();
+                DataCopy<float, LoadDist::DIST_NORM>(hi, accAddr);
+                DataCopy<float, LoadDist::DIST_NORM>(comp, compAddr);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(lo, accAddr + RESIDUAL_INDEX);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(loComp, compAddr + RESIDUAL_INDEX);
+                Sub(lo, lo, loComp, mask);
+                Sub(lo, lo, comp, mask);
+                Add(hi, hi, lo, mask);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(accAddr, hi, mask);
+            }
+            PipeBarrier<PIPE_V>();
+        }
+        WriteAccToGm(outGm[c0], accAddr, w);
+    }
+
+    // Phase2 Kahan 向量累加：src → acc（comp 为补偿位），逐 lane 独立补偿；loads 不带 mask、
+    // 算子/存储按 cnt 截断（AccumulateFrom 同款形态），死 lane 垃圾不入累加器。
+    __aicore__ inline void KahanAccumulateFrom(__ubuf__ float* srcAddr, __ubuf__ float* accAddr,
+                                               __ubuf__ float* compAddr, int64_t cnt)
+    {
+        VfLoops lp = MakeVfLoops(cnt);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> srcReg;
+            MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+            for (uint16_t i = 0; i < lp.fullLoops; i++) {
+                uint32_t offset = i * VL_FP32;
+                DataCopy<float, LoadDist::DIST_NORM>(srcReg, srcAddr + offset);
+                KahanAddReg(accAddr + offset, compAddr + offset, srcReg, fullMask);
+            }
+            for (uint16_t i = lp.fullLoops; i < lp.totalLoops; i++) {
+                MaskReg tailMask = UpdateMask<float>(lp.tailCount);
+                uint32_t offset = i * VL_FP32;
+                DataCopy<float, LoadDist::DIST_NORM>(srcReg, srcAddr + offset);
+                KahanAddReg(accAddr + offset, compAddr + offset, srcReg, tailMask);
+            }
+        }
+    }
+
     // 一个 (c 窗口, 行范围)：staging 窗口统计量 + 清 acc/kahan + 行 tile 循环（2D
     // DataCopyPad + ComputeNhwcTile）；行 tile 数由 tiling 的 sliceR=tileRows 下发
     __aicore__ inline void ProcessNhwcWindow(int64_t cw0, int64_t cnt, int64_t r0, int64_t r1)
@@ -379,11 +518,15 @@ private:
             WaitFlag<HardEvent::V_S>(eventVS);
             float meanVal = meanUb.GetValue(0);
             float rstdVal = rstdBuf_.Get<float>().GetValue(0);
-            ZeroBuf(accOff_, 1);
-            ZeroBuf(accScale_, 1);
+            ZeroBuf(accOff_, VL_FP32); // 位置化 Kahan 累加器：全 64 lane 需清零
+            ZeroBuf(accScale_, VL_FP32);
             ZeroBuf(kahanOff_, VL_FP32);
             ZeroBuf(kahanScale_, VL_FP32);
+            if (tl_->isDeterministic != 0 || tl_->numN == 1) {
+                rstdLow_ = RstdResidual(varUb.GetValue(0), rstdVal);
+            }
             ProcessNhwcWindowC1(r0, r1, meanVal, rstdVal);
+            FinalizeLaneAcc(); // 64 lane 累加器 → 标量（lane0），下游 WritePartials/rowSplit 不变
             statMeanQue_.FreeTensor(meanUb);
             statVarQue_.FreeTensor(varUb);
             return;
@@ -407,8 +550,18 @@ private:
             gUb = gQue_.DeQue<T>();
             xQue_.EnQue(xUb);
             xUb = xQue_.DeQue<T>();
-            ComputeNhwcTile((__ubuf__ T*)gUb.GetPhyAddr(), (__ubuf__ T*)xUb.GetPhyAddr(), nr, cnt,
-                            (__ubuf__ float*)meanUb.GetPhyAddr());
+            auto* g = (__ubuf__ T*)gUb.GetPhyAddr();
+            auto* x = (__ubuf__ T*)xUb.GetPhyAddr();
+            auto* mean = (__ubuf__ float*)meanUb.GetPhyAddr();
+            if constexpr (std::is_same<T, float>::value) {
+                if (tl_->nhwcSplitMode == 1 && tl_->isDeterministic && tl_->numN > 1) {
+                    ComputeNhwcTile<true>(g, x, nr, cnt, mean, r + nr == r1);
+                } else {
+                    ComputeNhwcTile<false>(g, x, nr, cnt, mean, false);
+                }
+            } else {
+                ComputeNhwcTile<false>(g, x, nr, cnt, mean, false);
+            }
             gQue_.FreeTensor(gUb);
             xQue_.FreeTensor(xUb);
         }
@@ -417,32 +570,38 @@ private:
     }
 
     // C==1 特化（ND C==1 reroute 场景）：行宽 1 元素逐行 DMA 效率 1/64；改为整段连续 1D
-    // 大块 DMA + 位置化 scratch + 两发 ReduceSum（ND 快路 AccumChunk 同款已验证形态——
-    // mean/rstd 为标量，免展开系数；fp32 精度由调用方 Kahan 缓冲承接）
+    // 大块 DMA + 64 lane 位置化 Kahan 累加（跨 chunk 只累加 lane，不落中间标量；最终
+    // FinalizeLaneAcc 一次 64 lane 归约）。深对消下避免「整 chunk 一次 fp32 ReduceSum +
+    // chunk 部分和再次舍入」的两级 ULP 损失（issue110：2M 元素 C==1 精度 FAIL 根因）。
     __aicore__ inline void ProcessNhwcWindowC1(int64_t r0, int64_t r1, float meanVal, float rstdVal)
     {
         for (int64_t r = r0; r < r1; r += tl_->sliceR) {
             int64_t eff = (r1 - r < tl_->sliceR) ? (r1 - r) : tl_->sliceR;
-            AccumChunk(r, eff, meanVal, rstdVal);
+            AccumChunkLane(r, eff, meanVal, rstdVal);
         }
     }
 
-    // 行 tile 搬运：逐行 1D DataCopyPad 写 UB 行基址 row*W（V3 ProcessNhwcRows 同款已验证
-    // 形态——GM 行起点任意字节、UB 行基址 W*T 恒 32B 对齐；避免 2D dstStride 的平台语义
-    // 风险）。行数 nr 小（UB 反推的 tileRows），逐行 DMA 的条数开销可忽略。
-    // C==1 特化（ND C==1 reroute 场景）：行宽 1 元素逐行 DMA 效率 1/64，且行段在 GM 连续
-    // （行 i 基址 = i），改为整段一发 1D 大块 DMA（tile 容量 nr 元素按 UB 预算另行收窄——
-    // 见 host tiling 对 rowSplit C==1 的 tileRows 钳制），UB 侧布局不变（W=64 行距）。
+    // Copy all rows with one DMA per input. GM stride is measured in bytes;
+    // UB stride counts 32-byte blocks after the rounded-up payload.
     __aicore__ inline void NhwcCopyRowTile(LocalTensor<T>& gUb, LocalTensor<T>& xUb, int64_t cw0, int64_t cnt,
                                            int64_t r0, int64_t nr)
     {
-        DataCopyExtParams cpRow{1, static_cast<uint32_t>(cnt * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padRow{false, 0, 0, 0};
-        int64_t window = tl_->cLenCap;
-        for (int64_t i = 0; i < nr; i++) {
-            int64_t gmBase = (r0 + i) * tl_->numC + cw0;
-            DataCopyPad(gUb[i * window], gradsGm_[gmBase], cpRow, padRow);
-            DataCopyPad(xUb[i * window], xGm_[gmBase], cpRow, padRow);
+        const uint32_t bytes = cnt * sizeof(T);
+        const uint64_t gap = static_cast<uint64_t>(tl_->numC - cnt) * sizeof(T);
+        DataCopyExtParams cp{1, bytes, 0, 0, 0};
+        DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+        const int64_t base = r0 * tl_->numC + cw0;
+        if (gap <= 0xffffffffULL) {
+            cp.blockCount = static_cast<uint16_t>(nr);
+            cp.srcStride = static_cast<uint32_t>(gap);
+            cp.dstStride = tl_->cLenCap * sizeof(T) / 32 - (bytes + 31) / 32;
+            DataCopyPad(gUb, gradsGm_[base], cp, pad);
+            DataCopyPad(xUb, xGm_[base], cp, pad);
+        } else {
+            for (int64_t i = 0; i < nr; ++i) {
+                DataCopyPad(gUb[i * tl_->cLenCap], gradsGm_[base + i * tl_->numC], cp, pad);
+                DataCopyPad(xUb[i * tl_->cLenCap], xGm_[base + i * tl_->numC], cp, pad);
+            }
         }
     }
 
@@ -450,8 +609,9 @@ private:
     // 结构），mean/rstd 从驻留 UB 直加载（免展开系数）；每 tile 每块一次 KahanAddReg 落
     // acc（UB RMW 频次 = 行 tile 数 × 块数，比逐行 RMW 低 3 个数量级）。尾窗 cnt<W 的死
     // lane：mean/rstd 驻留残渣 × tile pad 零 → 垃圾进 acc 死 lane，最终只写 [cnt] 元素。
+    template <bool compensateScale>
     __aicore__ inline void ComputeNhwcTile(__ubuf__ T* gAddr, __ubuf__ T* xAddr, int64_t nr, int64_t cnt,
-                                           __ubuf__ float* meanAddr)
+                                           __ubuf__ float* meanAddr, bool finalTile)
     {
         int64_t window = tl_->cLenCap;
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdBuf_.Get<float>().GetPhyAddr();
@@ -471,33 +631,77 @@ private:
                 DataCopy<float, LoadDist::DIST_NORM>(sReg, rstdAddr + offset);
                 Duplicate(accGReg, 0.0f);
                 Duplicate(accPReg, 0.0f);
+                RegTensor<float> low, zero, negativeMean;
+                if constexpr (compensateScale) {
+                    DataCopy<float, LoadDist::DIST_NORM>(accPReg, accScaleAddr + offset);
+                    DataCopy<float, LoadDist::DIST_NORM>(low, kahanScaleAddr + offset);
+                    Duplicate(zero, 0.0f);
+                    Sub(negativeMean, zero, mReg, fullMask);
+                }
                 for (uint16_t row = 0; row < nrU; row++) {
                     LoadToFp32(gAddr + row * window, gReg, fullMask, offset);
                     LoadToFp32(xAddr + row * window, xReg, fullMask, offset);
-                    Sub(tReg, xReg, mReg, fullMask);
-                    Mul(tReg, tReg, sReg, fullMask);
-                    Mul(tReg, gReg, tReg, fullMask); // 运算序 sub→mul rstd→mul grads 对齐 golden/A2
                     Add(accGReg, accGReg, gReg, fullMask);
-                    Add(accPReg, accPReg, tReg, fullMask);
+                    if constexpr (compensateScale) {
+                        // Preserve the existing high-word operation order and IEEE results.
+                        // Carry the discarded product and addition bits across tile boundaries.
+                        RegTensor<float> d, de, norm, ne, productError, next, addError;
+                        SumWithError(d, de, xReg, negativeMean, fullMask);
+                        Mul(norm, d, sReg, fullMask);
+                        Sub(ne, zero, norm, fullMask);
+                        MulAddDst(ne, d, sReg, fullMask);
+                        MulAddDst(ne, de, sReg, fullMask);
+                        Mul(tReg, gReg, norm, fullMask);
+                        Sub(productError, zero, tReg, fullMask);
+                        MulAddDst(productError, gReg, norm, fullMask);
+                        MulAddDst(productError, gReg, ne, fullMask);
+                        SanitizeCompReg(productError, zero, fullMask);
+                        SumWithError(next, addError, accPReg, tReg, fullMask);
+                        SanitizeCompReg(addError, zero, fullMask);
+                        Add(low, low, productError, fullMask);
+                        Add(low, low, addError, fullMask);
+                        Adds(accPReg, next, 0.0f, fullMask);
+                    } else {
+                        Sub(tReg, xReg, mReg, fullMask);
+                        Mul(tReg, tReg, sReg, fullMask);
+                        Mul(tReg, gReg, tReg, fullMask);
+                        Add(accPReg, accPReg, tReg, fullMask);
+                    }
                 }
                 KahanAddReg(accOffAddr + offset, kahanOffAddr + offset, accGReg, fullMask);
-                KahanAddReg(accScaleAddr + offset, kahanScaleAddr + offset, accPReg, fullMask);
+                if constexpr (compensateScale) {
+                    if (finalTile) {
+                        Add(accPReg, accPReg, low, fullMask);
+                    }
+                    DataCopy<float, StoreDist::DIST_NORM>(accScaleAddr + offset, accPReg, fullMask);
+                    DataCopy<float, StoreDist::DIST_NORM>(kahanScaleAddr + offset, low, fullMask);
+                } else {
+                    KahanAddReg(accScaleAddr + offset, kahanScaleAddr + offset, accPReg, fullMask);
+                }
             }
         }
     }
 
     // Kahan 补偿累加（寄存器源变体）：tileSumReg → acc，comp 为补偿位。KahanAdd（UB 源）
     // 保留供快路；深 rows 部分和上万次顺序累加的 fp32 截断由 Kahan 压到 O(eps)。
+    // 非有限防护：部分和为 ±Inf 时补偿位 c=(t-sum)-y=Inf-Inf=NaN，后续 y=src-c=NaN 会
+    // 毒化累加器（三方校验实测：golden/GPU 输出 ±Inf 而 NPU 输出 NaN）。NaN lane 补偿位
+    // 清零后，非有限路径退化为 IEEE 普通加法语义（对齐 golden/torch.sum）；有限路径
+    // c!=c 恒 false 原值保留，Kahan 精度不受影响。
     __aicore__ inline void KahanAddReg(__ubuf__ float* accAddr, __ubuf__ float* compAddr, RegTensor<float>& srcReg,
                                        MaskReg& mask)
     {
-        RegTensor<float> sumReg, cReg, yReg, tReg;
+        RegTensor<float> sumReg, cReg, yReg, tReg, zeroReg;
+        MaskReg nanMask;
         DataCopy<float, LoadDist::DIST_NORM>(sumReg, accAddr);
         DataCopy<float, LoadDist::DIST_NORM>(cReg, compAddr);
         Sub(yReg, srcReg, cReg, mask); // y = src - c
         Add(tReg, sumReg, yReg, mask); // t = sum + y
         Sub(cReg, tReg, sumReg, mask); // (t - sum)
         Sub(cReg, cReg, yReg, mask);   // c = (t - sum) - y
+        Duplicate(zeroReg, 0.0f);
+        MicroAPI::Compare<float, CMPMODE::NE>(nanMask, cReg, cReg, mask); // c != c ⟺ NaN lane
+        MicroAPI::Select(cReg, zeroReg, cReg, nanMask);                   // c = nan ? 0 : c
         DataCopy<float, StoreDist::DIST_NORM>(accAddr, tReg, mask);
         DataCopy<float, StoreDist::DIST_NORM>(compAddr, cReg, mask);
     }
@@ -533,12 +737,15 @@ private:
     // Kahan 补偿累加(全 lane 同算,仅 lane0 有意义):src → acc,comp 为补偿位。
     // 深 R 下 chunk 部分和上千次顺序累加的 fp32 截断是精度瓶颈(实测 1x8x18.7M 例
     // 重对消 channel 误差 3.2e-3 超联合容差);Kahan 把累加误差从 O(n·eps) 降到 O(eps)。
+    // 非有限防护:同 KahanAddReg——±Inf 部分和下补偿位 c=Inf-Inf=NaN,NaN lane 清零
+    // 退化为 IEEE 普通加法(对齐 golden/torch.sum),有限路径 Kahan 精度不变。
     __aicore__ inline void KahanAdd(__ubuf__ float* accAddr, __ubuf__ float* compAddr, __ubuf__ float* srcAddr)
     {
         __VEC_SCOPE__
         {
-            RegTensor<float> srcReg, sumReg, cReg, yReg, tReg;
+            RegTensor<float> srcReg, sumReg, cReg, yReg, tReg, zeroReg;
             MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+            MaskReg nanMask;
             DataCopy<float, LoadDist::DIST_NORM>(srcReg, srcAddr);
             DataCopy<float, LoadDist::DIST_NORM>(sumReg, accAddr);
             DataCopy<float, LoadDist::DIST_NORM>(cReg, compAddr);
@@ -546,6 +753,9 @@ private:
             Add(tReg, sumReg, yReg, fullMask); // t = sum + y
             Sub(cReg, tReg, sumReg, fullMask); // (t - sum)
             Sub(cReg, cReg, yReg, fullMask);   // c = (t - sum) - y
+            Duplicate(zeroReg, 0.0f);
+            MicroAPI::Compare<float, CMPMODE::NE>(nanMask, cReg, cReg, fullMask); // c != c ⟺ NaN lane
+            MicroAPI::Select(cReg, zeroReg, cReg, nanMask);                       // c = nan ? 0 : c
             DataCopy<float, StoreDist::DIST_NORM>(accAddr, tReg, fullMask);
             DataCopy<float, StoreDist::DIST_NORM>(compAddr, cReg, fullMask);
         }
@@ -662,6 +872,335 @@ private:
         }
         gQue_.FreeTensor(gUb);
         xQue_.FreeTensor(xUb);
+    }
+
+    // 块尾 Kahan 合并（同族 bn3d_training_reduce 的块补偿形态）：blk → acc，comp 为补偿位。
+    // c=(t-acc)-y 在 ±Inf 下退化为 NaN，必须 SanitizeCompReg 清零（否则回灌污染 acc）。
+    __aicore__ inline void KahanMergeBlock(RegTensor<float>& acc, RegTensor<float>& comp, RegTensor<float>& blk,
+                                           RegTensor<float>& y, RegTensor<float>& t, RegTensor<float>& zeroReg,
+                                           MaskReg& mask)
+    {
+        Sub(y, blk, comp, mask);
+        Add(t, acc, y, mask);
+        Sub(comp, t, acc, mask);
+        Sub(comp, comp, y, mask);
+        SanitizeCompReg(comp, zeroReg, mask);
+        Adds(acc, t, 0.0f, mask); // 寄存器搬移：+0 对有限值逐位精确，inf/nan 按 IEEE 保留
+    }
+
+    // 补偿量非有限值清零（同族 SanitizeComp）：+/-Inf 参与 TwoSum/Kahan 误差式会生成 NaN，
+    // 主值已是正确传播结果，误差项按 0 处理；复用一个 MaskReg 避免额外寄存器。
+    __aicore__ inline void SanitizeCompReg(RegTensor<float>& comp, RegTensor<float>& zeroReg, MaskReg& mask)
+    {
+        constexpr float FP32_MAX_FINITE = 3.4028234663852886e38f;
+        MaskReg inFiniteRange;
+        AscendC::Reg::Compares<float, CMPMODE::LE>(inFiniteRange, comp, FP32_MAX_FINITE, mask);
+        Select(comp, comp, zeroReg, inFiniteRange);
+        AscendC::Reg::Compares<float, CMPMODE::GE>(inFiniteRange, comp, -FP32_MAX_FINITE, mask);
+        Select(comp, comp, zeroReg, inFiniteRange);
+    }
+
+    // C==1 位置化 Kahan 累加（NHWC rowSplit 专供）：products 按 lane 位置跨 chunk/跨段累加进
+    // accOff_/accScale_（64 lane）与补偿位 kahanOff_/kahanScale_。
+    // 动机：原「整 chunk(≈9792 元素) 一次 fp32 ReduceSum → 标量 → Kahan 跨 chunk」在深对消
+    // （|Σ| ≪ Σ|项|，如 2M 元素求和结果 ~1e4 而 Σ|项| ~8e6）下有两级不可补偿舍入：
+    // ① chunk 内求和自身误差 ~1e-3；② 每个 chunk 部分和落到 fp32 的舍入 ~ulp(部分和)。
+    // 位置化 Kahan 让每个 lane 的累加误差保持 O(eps)，chunk 边界不再产生标量舍入；
+    // 最终仅由 FinalizeLaneAcc 做一次 64 lane 归约（≤~0.5 ULP）。
+    // Dekker product residual for normal fp32 intermediates. Splitting by bits
+    // avoids an overflowing multiplication by the usual splitter constant.
+    __aicore__ inline float ProductResidual(float a, float b, float product)
+    {
+        uint32_t ahBits = __builtin_bit_cast(uint32_t, a) & 0xfffff000U;
+        uint32_t bhBits = __builtin_bit_cast(uint32_t, b) & 0xfffff000U;
+        float ah = __builtin_bit_cast(float, ahBits);
+        float bh = __builtin_bit_cast(float, bhBits);
+        float al = a - ah;
+        float bl = b - bh;
+        return (((ah * bh - product) + ah * bl) + al * bh) + al * bl;
+    }
+
+    __aicore__ inline float SumResidual(float a, float b, float sum)
+    {
+        float tmp = sum - a;
+        return (a - (sum - tmp)) + (b - tmp);
+    }
+
+    __aicore__ inline float RstdResidual(float var, float r)
+    {
+        float v = var + epsilon_;
+        float rr = r * r;
+        float vrr = v * rr;
+        float residual = ((1.0f - vrr) - ProductResidual(v, rr, vrr)) -
+                         (v * ProductResidual(r, r, rr) + SumResidual(var, epsilon_, v) * rr);
+        float dr = (0.5f * residual) * r;
+        return __builtin_isfinite(dr) && vrr > 0.5f && vrr < 1.5f ? dr : 0.0f;
+    }
+
+    __aicore__ inline void SumWithError(RegTensor<float>& sum, RegTensor<float>& err, RegTensor<float>& a,
+                                        RegTensor<float>& b, MaskReg& mask)
+    {
+        RegTensor<float> v, t;
+        Add(sum, a, b, mask);
+        Sub(v, sum, a, mask);
+        Sub(t, sum, v, mask);
+        Sub(err, a, t, mask);
+        Sub(t, b, v, mask);
+        Add(err, err, t, mask);
+    }
+
+    // Track the high word and the accumulated error separately. Existing UB
+    // compensation buffers store the negative low word (Kahan convention).
+    __aicore__ inline void AccumPrecise(__ubuf__ T* grads, __ubuf__ T* x, uint32_t count, float mean, float rstd)
+    {
+        __ubuf__ float* off = (__ubuf__ float*)accOff_.Get<float>().GetPhyAddr();
+        __ubuf__ float* scale = (__ubuf__ float*)accScale_.Get<float>().GetPhyAddr();
+        __ubuf__ float* offComp = (__ubuf__ float*)kahanOff_.Get<float>().GetPhyAddr();
+        __ubuf__ float* scaleComp = (__ubuf__ float*)kahanScale_.Get<float>().GetPhyAddr();
+        const uint16_t blocks = (count + VL_FP32 - 1) / VL_FP32;
+        const float dr = rstdLow_;
+        __VEC_SCOPE__
+        {
+            MaskReg full = CreateMask<float, MaskPattern::ALL>();
+            RegTensor<float> oh, oc, sh, sc, g, xv, m, r, rl, zero;
+            RegTensor<float> d, de, norm, ne, prod, pe, next, err;
+            DataCopy<float, LoadDist::DIST_NORM>(oh, off);
+            DataCopy<float, LoadDist::DIST_NORM>(oc, offComp);
+            DataCopy<float, LoadDist::DIST_NORM>(sh, scale);
+            DataCopy<float, LoadDist::DIST_NORM>(sc, scaleComp);
+            Duplicate(m, -mean);
+            Duplicate(r, rstd);
+            Duplicate(rl, dr);
+            Duplicate(zero, 0.0f);
+            uint32_t remaining = count;
+            for (uint16_t block = 0; block < blocks; ++block) {
+                MaskReg active = UpdateMask<float>(remaining);
+                uint32_t pos = block * VL_FP32;
+                LoadToFp32(grads, g, active, pos);
+                LoadToFp32(x, xv, active, pos);
+                SumWithError(d, de, xv, m, active);
+                Mul(norm, d, r, active);
+                Sub(ne, zero, norm, active);
+                MulAddDst(ne, d, r, active);
+                MulAddDst(ne, de, r, active);
+                MulAddDst(ne, d, rl, active);
+                Mul(prod, g, norm, active);
+                Sub(pe, zero, prod, active);
+                MulAddDst(pe, g, norm, active);
+                MulAddDst(pe, g, ne, active);
+                Select(prod, prod, zero, active);
+                Select(g, g, zero, active);
+                Select(pe, pe, zero, active);
+                SanitizeCompReg(pe, zero, full);
+                SumWithError(next, err, sh, prod, full);
+                SanitizeCompReg(err, zero, full);
+                Sub(sc, sc, err, full);
+                Sub(sc, sc, pe, full);
+                Adds(sh, next, 0.0f, full);
+                SumWithError(next, err, oh, g, full);
+                SanitizeCompReg(err, zero, full);
+                Sub(oc, oc, err, full);
+                Adds(oh, next, 0.0f, full);
+            }
+            DataCopy<float, StoreDist::DIST_NORM>(off, oh, full);
+            DataCopy<float, StoreDist::DIST_NORM>(offComp, oc, full);
+            DataCopy<float, StoreDist::DIST_NORM>(scale, sh, full);
+            DataCopy<float, StoreDist::DIST_NORM>(scaleComp, sc, full);
+        }
+        PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void AccumChunkLane(int64_t gmOff, int64_t eff, float meanVal, float rstdVal)
+    {
+        DataCopyExtParams cpIn{1, static_cast<uint32_t>(eff * sizeof(T)), 0, 0, 0};
+        uint32_t misalign = cpIn.blockLen & 31U;
+        uint8_t rightPad = static_cast<uint8_t>(misalign == 0U ? 0U : (32U - misalign) / sizeof(T));
+        DataCopyPadExtParams<T> padIn{true, 0, rightPad, static_cast<T>(0)};
+
+        LocalTensor<T> gUb = gQue_.AllocTensor<T>();
+        DataCopyPad(gUb, gradsGm_[gmOff], cpIn, padIn);
+        gQue_.EnQue(gUb);
+        gUb = gQue_.DeQue<T>();
+        LocalTensor<T> xUb = xQue_.AllocTensor<T>();
+        DataCopyPad(xUb, xGm_[gmOff], cpIn, padIn);
+        xQue_.EnQue(xUb);
+        xUb = xQue_.DeQue<T>();
+
+        if (tl_->isDeterministic != 0 || tl_->numN == 1) {
+            AccumPrecise((__ubuf__ T*)gUb.GetPhyAddr(), (__ubuf__ T*)xUb.GetPhyAddr(), static_cast<uint32_t>(eff),
+                         meanVal, rstdVal);
+            gQue_.FreeTensor(gUb);
+            xQue_.FreeTensor(xUb);
+            return;
+        }
+
+        __ubuf__ float* accOffAddr = (__ubuf__ float*)accOff_.Get<float>().GetPhyAddr();
+        __ubuf__ float* accScaleAddr = (__ubuf__ float*)accScale_.Get<float>().GetPhyAddr();
+        __ubuf__ float* kahanOffAddr = (__ubuf__ float*)kahanOff_.Get<float>().GetPhyAddr();
+        __ubuf__ float* kahanScaleAddr = (__ubuf__ float*)kahanScale_.Get<float>().GetPhyAddr();
+
+        int64_t eff64 = eff / static_cast<int64_t>(VL_FP32) * static_cast<int64_t>(VL_FP32);
+        if (eff64 > 0) {
+            __ubuf__ T* gAddr = (__ubuf__ T*)gUb.GetPhyAddr();
+            __ubuf__ T* xAddr = (__ubuf__ T*)xUb.GetPhyAddr();
+            uint16_t blocks = static_cast<uint16_t>(eff64 / static_cast<int64_t>(VL_FP32));
+            float negMean = -meanVal; // MicroAPI 无 Subs:x+(-mean) 与 x-mean IEEE 逐位一致
+            // 同族 bn3d_training_reduce 的分块 Kahan（KAHAN_BLOCK_CHUNKS=8）：块内 8 个 VL 块
+            // 朴素累加（2 条/块），块尾一次 Kahan 合并（10 条/块组），摊到每块 2+10/8 条。
+            // 逐块 Kahan 会因寄存器链与指令数使该用例 16.8us→75us；K=8 与同族实测结论一致。
+            // acc/comp 常驻寄存器，仅在 scope 进出各一次 UB 读写（无 RMW hazard，无需 LocalMemBar）。
+            constexpr uint16_t KAHAN_BLOCK_BLOCKS = 8;
+            __VEC_SCOPE__
+            {
+                RegTensor<float> accGReg, compGReg, accPReg, compPReg;
+                RegTensor<float> blkGReg, blkPReg, gReg, xReg, yReg, tReg, zeroReg;
+                MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+                Duplicate(zeroReg, 0.0f);
+                DataCopy<float, LoadDist::DIST_NORM>(accGReg, accOffAddr);
+                DataCopy<float, LoadDist::DIST_NORM>(compGReg, kahanOffAddr);
+                DataCopy<float, LoadDist::DIST_NORM>(accPReg, accScaleAddr);
+                DataCopy<float, LoadDist::DIST_NORM>(compPReg, kahanScaleAddr);
+                const uint16_t fullGroups = static_cast<uint16_t>(blocks / KAHAN_BLOCK_BLOCKS);
+                const uint16_t tailBlocks = static_cast<uint16_t>(blocks - fullGroups * KAHAN_BLOCK_BLOCKS);
+                for (uint16_t gi = 0; gi < fullGroups; gi++) {
+                    Duplicate(blkGReg, 0.0f);
+                    Duplicate(blkPReg, 0.0f);
+                    for (uint16_t k = 0; k < KAHAN_BLOCK_BLOCKS; k++) {
+                        uint32_t offset = static_cast<uint32_t>(gi * KAHAN_BLOCK_BLOCKS + k) * VL_FP32;
+                        LoadToFp32(gAddr, gReg, fullMask, offset);
+                        LoadToFp32(xAddr, xReg, fullMask, offset);
+                        Adds(xReg, xReg, negMean, fullMask);
+                        Muls(xReg, xReg, rstdVal, fullMask);
+                        Mul(xReg, gReg, xReg, fullMask); // xReg 复用为乘积 p
+                        Add(blkGReg, blkGReg, gReg, fullMask);
+                        Add(blkPReg, blkPReg, xReg, fullMask);
+                    }
+                    KahanMergeBlock(accGReg, compGReg, blkGReg, yReg, tReg, zeroReg, fullMask);
+                    KahanMergeBlock(accPReg, compPReg, blkPReg, yReg, tReg, zeroReg, fullMask);
+                }
+                if (tailBlocks > 0) {
+                    Duplicate(blkGReg, 0.0f);
+                    Duplicate(blkPReg, 0.0f);
+                    for (uint16_t k = 0; k < tailBlocks; k++) {
+                        uint32_t offset = static_cast<uint32_t>(fullGroups * KAHAN_BLOCK_BLOCKS + k) * VL_FP32;
+                        LoadToFp32(gAddr, gReg, fullMask, offset);
+                        LoadToFp32(xAddr, xReg, fullMask, offset);
+                        Adds(xReg, xReg, negMean, fullMask);
+                        Muls(xReg, xReg, rstdVal, fullMask);
+                        Mul(xReg, gReg, xReg, fullMask);
+                        Add(blkGReg, blkGReg, gReg, fullMask);
+                        Add(blkPReg, blkPReg, xReg, fullMask);
+                    }
+                    KahanMergeBlock(accGReg, compGReg, blkGReg, yReg, tReg, zeroReg, fullMask);
+                    KahanMergeBlock(accPReg, compPReg, blkPReg, yReg, tReg, zeroReg, fullMask);
+                }
+                DataCopy<float, StoreDist::DIST_NORM>(accOffAddr, accGReg, fullMask);
+                DataCopy<float, StoreDist::DIST_NORM>(kahanOffAddr, compGReg, fullMask);
+                DataCopy<float, StoreDist::DIST_NORM>(accScaleAddr, accPReg, fullMask);
+                DataCopy<float, StoreDist::DIST_NORM>(kahanScaleAddr, compPReg, fullMask);
+            }
+        }
+        // 标量尾(<64 元素):独立 64 槽尾缓冲,补零后整 VL 位置化累加（与主块同 lane 布局）
+        int64_t rem = eff - eff64;
+        if (rem > 0) {
+            event_t eventMS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+            SetFlag<HardEvent::MTE2_S>(eventMS);
+            WaitFlag<HardEvent::MTE2_S>(eventMS);
+            // 标量覆写 tail 缓冲前需等上一轮向量 Kahan 读完（V→S 危险,同 AccumChunk）
+            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
+            LocalTensor<float> tailG = expMean_.Get<float>();
+            LocalTensor<float> tailP = expRstd_.Get<float>();
+            for (int64_t k = eff64; k < eff; k++) {
+                float gv = ScalarToFp32(gUb, static_cast<uint32_t>(k));
+                float xv = ScalarToFp32(xUb, static_cast<uint32_t>(k));
+                tailG.SetValue(static_cast<uint32_t>(k - eff64), gv);
+                tailP.SetValue(static_cast<uint32_t>(k - eff64), gv * ((xv - meanVal) * rstdVal));
+            }
+            for (int64_t k = rem; k < static_cast<int64_t>(VL_FP32); k++) { // 显式补零
+                tailG.SetValue(static_cast<uint32_t>(k), 0.0f);
+                tailP.SetValue(static_cast<uint32_t>(k), 0.0f);
+            }
+            event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+            SetFlag<HardEvent::S_V>(eventSV);
+            WaitFlag<HardEvent::S_V>(eventSV);
+            __ubuf__ float* tailGAddr = (__ubuf__ float*)tailG.GetPhyAddr();
+            __ubuf__ float* tailPAddr = (__ubuf__ float*)tailP.GetPhyAddr();
+            __VEC_SCOPE__
+            {
+                RegTensor<float> tgReg, tpReg;
+                MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+                DataCopy<float, LoadDist::DIST_NORM>(tgReg, tailGAddr);
+                DataCopy<float, LoadDist::DIST_NORM>(tpReg, tailPAddr);
+                KahanAddReg(accOffAddr, kahanOffAddr, tgReg, fullMask);
+                KahanAddReg(accScaleAddr, kahanScaleAddr, tpReg, fullMask);
+            }
+        }
+        gQue_.FreeTensor(gUb);
+        xQue_.FreeTensor(xUb);
+    }
+
+    // 64 lane 累加器 → 标量：同族 bn3d_training_reduce 的 CompensatedReduceSum——Knuth TwoSum
+    // 补偿二叉树逐层携带低位，最后 hi+lo 落一次。普通 ReduceSum/Σacc-Σcomp 会在「大输出
+    // 临界舍入点」丢 1 ULP（同族注释同款结论）。
+    __aicore__ inline void CompensatedReduceToScalar(__ubuf__ float* accAddr, __ubuf__ float* compAddr,
+                                                     __ubuf__ float* outAddr)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> hi, comp, lo, lhsHi, rhsHi, lhsLo, rhsLo, tmp, err, zeroReg;
+            RegTensor<int32_t> evenIndex, oddIndex;
+            MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+            Duplicate(zeroReg, 0.0f);
+            DataCopy<float, LoadDist::DIST_NORM>(hi, accAddr);
+            DataCopy<float, LoadDist::DIST_NORM>(comp, compAddr);
+            Muls(lo, comp, -1.0f, fullMask); // 更高精度的真值 = hi - comp
+            AscendC::Reg::Arange(evenIndex, static_cast<int32_t>(0));
+            ShiftLefts(evenIndex, evenIndex, static_cast<int16_t>(1), fullMask);
+            Adds(oddIndex, evenIndex, static_cast<int32_t>(1), fullMask);
+            for (uint16_t activeCount = static_cast<uint16_t>(VL_FP32 / 2U); activeCount > 0;
+                 activeCount = static_cast<uint16_t>(activeCount / 2U)) {
+                uint32_t activeWidth = activeCount;
+                MaskReg activeMask = UpdateMask<float>(activeWidth);
+                AscendC::Reg::Gather<float, uint32_t>(lhsHi, hi, (RegTensor<uint32_t>&)evenIndex);
+                AscendC::Reg::Gather<float, uint32_t>(rhsHi, hi, (RegTensor<uint32_t>&)oddIndex);
+                AscendC::Reg::Gather<float, uint32_t>(lhsLo, lo, (RegTensor<uint32_t>&)evenIndex);
+                AscendC::Reg::Gather<float, uint32_t>(rhsLo, lo, (RegTensor<uint32_t>&)oddIndex);
+                Add(hi, lhsHi, rhsHi, activeMask); // s
+                Sub(tmp, hi, lhsHi, activeMask);   // bb = s - a
+                Sub(err, hi, tmp, activeMask);     // s - bb
+                Sub(err, lhsHi, err, activeMask);  // a - (s - bb)
+                Sub(tmp, rhsHi, tmp, activeMask);  // b - bb
+                Add(err, err, tmp, activeMask);    // TwoSum 误差项
+                SanitizeCompReg(err, zeroReg, activeMask);
+                Add(lo, lhsLo, rhsLo, activeMask);
+                Add(lo, lo, err, activeMask); // 低位随层传播
+            }
+            // Preserve the low word in the padding of each deterministic C=1 slot.
+            Add(tmp, hi, lo, fullMask);
+            Sub(err, tmp, hi, fullMask);
+            Sub(lhsLo, tmp, err, fullMask);
+            Sub(lhsLo, hi, lhsLo, fullMask);
+            Sub(err, lo, err, fullMask);
+            Add(err, lhsLo, err, fullMask);
+            SanitizeCompReg(err, zeroReg, fullMask);
+            MaskReg oneMask = CreateMask<float, MaskPattern::VL1>();
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(outAddr, tmp, oneMask);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(outAddr + RESIDUAL_INDEX, err, oneMask);
+        }
+    }
+
+    // 位置化累加器 → 标量（写回 accOff_/accScale_ lane0），下游 WritePartials/rowSplit 不变。
+    __aicore__ inline void FinalizeLaneAcc()
+    {
+        __ubuf__ float* accOffAddr = (__ubuf__ float*)accOff_.Get<float>().GetPhyAddr();
+        __ubuf__ float* accScaleAddr = (__ubuf__ float*)accScale_.Get<float>().GetPhyAddr();
+        __ubuf__ float* kahanOffAddr = (__ubuf__ float*)kahanOff_.Get<float>().GetPhyAddr();
+        __ubuf__ float* kahanScaleAddr = (__ubuf__ float*)kahanScale_.Get<float>().GetPhyAddr();
+        CompensatedReduceToScalar(accOffAddr, kahanOffAddr, accOffAddr);
+        CompensatedReduceToScalar(accScaleAddr, kahanScaleAddr, accScaleAddr);
+        PipeBarrier<PIPE_V>();
     }
 
     // R==1 且 C>1 的微形态(如 256x3):整平面 [N*C] 一次 1D 搬入(channel c 的元素在
@@ -1173,6 +1712,7 @@ private:
     }
 
 private:
+    static constexpr int64_t RESIDUAL_INDEX = 8; // 32-byte aligned, inside the padded C=1 slot
     static constexpr uint32_t DOUBLE_BUFFER = 2;
     static constexpr int64_t REDUCE_TMP_BYTES = 1024; // ReduceSum sharedTmpBuffer（reuse-source 路径实际不用）
 
@@ -1183,6 +1723,7 @@ private:
     int64_t qCap_ = 0;
     int64_t pitchElems_ = 0;
     int64_t cLenPad_ = 0; // 归约 dst 行距上限（align8(cLenCap)，32B 对齐）
+    float rstdLow_ = 0.0f;
     float epsilon_ = 0.0f;
 
     GlobalTensor<T> gradsGm_;
@@ -1197,9 +1738,11 @@ private:
     TQue<QuePosition::VECIN, 1> statMeanQue_;
     TQue<QuePosition::VECIN, 1> statVarQue_;
     TQue<QuePosition::VECOUT, 1> outQue_;
-    TBuf<> accRowG_; // grads 二维累加器 [cLen*sliceR]（跨 n 行按位累加）
-    TBuf<> accRowP_; // grads*xnorm 二维累加器
-    TBuf<> dstG_;    // ReduceSum AR 结果 [cLen]
+    TQue<QuePosition::VECIN, 1> p2Que_; // 确定性 rowSplit Phase2 gather 暂存 [核数, VL] fp32
+    GlobalTensor<float> wsGm_;          // 确定性 rowSplit 用户区 ws（GetUserWorkspace 绑定）
+    TBuf<> accRowG_;                    // grads 二维累加器 [cLen*sliceR]（跨 n 行按位累加）
+    TBuf<> accRowP_;                    // grads*xnorm 二维累加器
+    TBuf<> dstG_;                       // ReduceSum AR 结果 [cLen]
     TBuf<> dstP_;
     TBuf<> accOff_;     // 核内 diff_offset 部分和 [cLen]（跨 rSlice 累加）
     TBuf<> accScale_;   // 核内 diff_scale 部分和 [cLen]

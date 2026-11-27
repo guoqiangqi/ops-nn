@@ -63,6 +63,12 @@ bool CopyOtherAttrs(const ge::GNode& matchedNode, ge::GNode& v3Node, const std::
 void ReportFusion(const std::vector<ge::GNode>& nodesBeforeFuse, const std::vector<ge::GNode>& nodesAfterFuse,
                   ge::CustomPassContext& passContext, const std::string& passName);
 
+// 上报一次结构匹配（记 match_times, 不改变 effect_times）。Run 式 pass 在匹配到目标结构
+// 但未生效/主动让位（如 QUANT_UNDEFINED）的场景调用, 对齐旧框架 match_times 全托管的语义。
+// ReportMatch 为 GE 9.2.0+ 接口, 弱符号探测, 旧运行时自动跳过。
+void ReportMatch(const std::vector<ge::GNode>& matchedNodes, ge::CustomPassContext& passContext,
+                 const std::string& passName);
+
 ge::es::EsTensorHolder CreateMatMulLikeNode(ge::es::EsGraphBuilder& graphBuilder, const char* opType,
                                             const ge::es::EsTensorHolder& x1, const ge::es::EsTensorHolder& x2,
                                             const ge::es::EsTensorHolder& bias, const ge::es::EsTensorHolder& offsetW);
@@ -73,6 +79,21 @@ std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulPatterns(const std::stri
 std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulV2Patterns(const std::string& prefix);
 
 bool GetTransposePermFromConst(const ge::GNode& transposeNode, std::vector<int64_t>& permValue);
+
+// The dtype override described by the compile option (aligned with the canndev OpCustomizeDtype).
+struct CustomizeDtype {
+    std::vector<ge::DataType> inputDtypes;
+    std::vector<ge::DataType> outputDtypes;
+};
+
+// Read the compile-time precision mode (atc --precision_mode, e.g. "force_fp16") from the pass
+// context. Returns an empty string when the option is absent (e.g. in the UT environment), the
+// caller skips the precision-reduction logic accordingly.
+std::string GetPrecisionModeStr(const ge::CustomPassContext& passContext);
+
+// Check whether the compile option customize_dtypes overrides the given selector (the operator
+// type or the operator instance name). Returns false when no override is specified.
+bool GetCustomizeDtypeBySelector(const ge::CustomPassContext& passContext, const std::string& selector);
 
 } // namespace ops
 

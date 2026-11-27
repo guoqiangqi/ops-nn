@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_logit_grad.h"
+#include <limits>
 #include "logit_grad_l0op.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
@@ -20,6 +21,7 @@
 #include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -30,15 +32,14 @@ const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {DataType::DT_BF16, D
 
 bool CheckSocVersion()
 {
-    switch (GetCurrentPlatformInfo().GetSocVersion()) {
-        case SocVersion::ASCEND910B:
-        case SocVersion::ASCEND910_93:
-        case SocVersion::ASCEND950:
-            return true;
-        default:
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "LogitGrad only supports Ascend 910B, 910_93 and 950.");
-            return false;
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    // ASCEND910B/ASCEND910_93 对应 DAV_2201；Ascend950/Ascend960DT/Ascend960PR 均为 RegBase 架构
+    if (npuArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
+        return true;
     }
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+            "LogitGrad only supports Ascend 910B, 910_93, Ascend950, Ascend960DT and Ascend960PR.");
+    return false;
 }
 
 aclnnStatus CheckParams(const aclTensor* x, const aclTensor* dy, const aclTensor* out)
@@ -53,10 +54,6 @@ aclnnStatus CheckParams(const aclTensor* x, const aclTensor* dy, const aclTensor
     OP_CHECK_MAX_DIM(x, MAX_LOGIT_GRAD_DIM_NUM, return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_SHAPE_NOT_EQUAL(x, dy, return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_SHAPE_NOT_EQUAL(x, out, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(x->GetViewFormat() == Format::FORMAT_ND && x->GetStorageFormat() == Format::FORMAT_ND &&
-                 dy->GetViewFormat() == Format::FORMAT_ND && dy->GetStorageFormat() == Format::FORMAT_ND &&
-                 out->GetViewFormat() == Format::FORMAT_ND && out->GetStorageFormat() == Format::FORMAT_ND,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "LogitGrad only supports ND format."), return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 } // namespace
@@ -93,7 +90,14 @@ aclnnStatus aclnnLogitGradGetWorkspaceSize(const aclTensor* x, const aclTensor* 
     }
     CHECK_RET(kernelOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto result = l0op::LogitGrad(xContiguous, dyContiguous, static_cast<float>(eps), kernelOut, uniqueExecutor.get());
+    // Preserve no-clamp mode before narrowing; a negative double may become -0.0F.
+    float kernelEps = eps < 0.0 ? -1.0F : static_cast<float>(eps);
+    if (eps > 0.0 && kernelEps == 0.0F) {
+        // All supported input values lie on the float grid. Its smallest positive
+        // value preserves x >= eps here, while both upper bounds round to 1.
+        kernelEps = std::numeric_limits<float>::denorm_min();
+    }
+    auto result = l0op::LogitGrad(xContiguous, dyContiguous, kernelEps, kernelOut, uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (needsViewCopy) {
         CHECK_RET(l0op::ViewCopy(result, out, uniqueExecutor.get()) != nullptr, ACLNN_ERR_INNER_NULLPTR);

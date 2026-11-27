@@ -47,23 +47,27 @@ constexpr int64_t DTYPE_LEN_FP32 = 4;
 constexpr int64_t FP32_WORK_BUF_BYTES = 3 * DTYPE_LEN_FP32;
 constexpr int64_t TARGET_BUF_BYTES = DTYPE_LEN_FP32;
 // 累加器 ceAcc | fwAcc | redTmp | rowVal
-constexpr int64_t ACC_BUF_NUM = 4;
+constexpr int64_t ACC_BUF_NUM = 6; // ce/fw 的行标量 + 各自的低位残差
 constexpr int64_t ACC_ALIGN_ELEM = 8;
+// UB 的对齐粒度(32B): 行槽粒度 = 一个块能放的 float 数, 与 kernel 的 StoreAlign 约束一致
+constexpr int64_t UB_BLOCK_BYTES = 32;
+constexpr int64_t ROW_SLOT_ELEM = UB_BLOCK_BYTES / DTYPE_LEN_FP32;
+constexpr int64_t CE_FW_NUM = 2; // ce 与 fw 两个行标量
 // SIMD/SIMT 共用的 dcache, 与参照算子一致预留
 constexpr uint64_t SIMD_SIMT_DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
-constexpr size_t WORKSPACE_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 constexpr int32_t TILING_ITER = 2;
 
 // 本算子不做跨样本归约: 输出 shape 恒等于 pred(infershape 钉死), 一行内所有元素同值 = Σce × Σfw,
-// 装不下 mean/sum 需要的标量。A2(canndev softmax_focal_loss.py:211) 同样只放行 "none", 其余取值报错。
-// 这里做同样的闸, 避免"接受了一个自己不实现的取值"后静默按 none 返回。大小写不敏感(A2 侧同为宽松比较)。
+// 装不下 mean/sum 需要的标量。当前只放行 "none", 其余取值报错。
+// 这里做同样的闸, 避免"接受了一个自己不实现的取值"后静默按 none 返回。大小写不敏感。
 ge::graphStatus CheckReduction(gert::TilingContext* context, const char* reduction)
 {
     std::string red(reduction);
     std::transform(red.begin(), red.end(), red.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (red != "none") {
-        OP_LOGE(context->GetNodeName(), "attr reduction only supports none, got %s", reduction);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduction", reduction,
+                                              "The value of reduction must be none");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -80,6 +84,7 @@ public:
 private:
     ge::graphStatus CheckInput();
     ge::graphStatus CalUbSplit();
+    ge::graphStatus CalSingleColumnSplit();
     void CalCoreSplit();
     void PrintTilingData();
 
@@ -161,6 +166,28 @@ void SoftmaxFocalLossTiling::CalCoreSplit()
     tilingData_->tailBlockFactor = a - blockFactor * (realCoreNum - 1);
 }
 
+ge::graphStatus SoftmaxFocalLossTiling::CalSingleColumnSplit()
+{
+    // Contiguous rows become vector lanes. Keep every core's output start aligned,
+    // including fp16, so only the final core may end in a partial 32B block.
+    int64_t rowUnits = Ops::Base::CeilDiv(tilingData_->a, vlFp32_);
+    tilingData_->blockFactor = Ops::Base::CeilDiv(rowUnits, coreNum_) * vlFp32_;
+    tilingData_->realCoreNum = Ops::Base::CeilDiv(tilingData_->a, tilingData_->blockFactor);
+    tilingData_->tailBlockFactor = tilingData_->a - tilingData_->blockFactor * (tilingData_->realCoreNum - 1);
+
+    // pred(T), target(int32), optional weight(TW), output(T), and output fp32 scratch.
+    // No row accumulators or reduction buffers are allocated by this specialization.
+    int64_t bytesPerElem = 2 * predDtypeLen_ + TARGET_BUF_BYTES + weightDtypeLen_ + DTYPE_LEN_FP32;
+    int64_t tile = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_) / bytesPerElem, vlFp32_);
+    OP_CHECK_IF((tile < vlFp32_),
+                OP_LOGE(context_->GetNodeName(), "ub size %lu is too small for a single-column tile", ubSize_),
+                return ge::GRAPH_FAILED);
+    tilingData_->rowsPerTile = std::min(tile, tilingData_->blockFactor);
+    tilingData_->colsPerChunk = 1;
+    tilingData_->chunkNum = 1;
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SoftmaxFocalLossTiling::CalUbSplit()
 {
     int64_t r = tilingData_->r;
@@ -205,7 +232,10 @@ ge::graphStatus SoftmaxFocalLossTiling::CalUbSplit()
                                            minValue);
         int64_t accBytes = ACC_BUF_NUM * Ops::Base::CeilAlign(tilingData_->rowsPerTile, ACC_ALIGN_ELEM) *
                            DTYPE_LEN_FP32;
-        reserve = static_cast<int64_t>(maxValue) + accBytes;
+        // dfBuf: 精确行求和的 (hi, lo) 车道暂存
+        // ce/fw 各一组行槽(hi/lo), 每行 ROW_SLOT_ELEM 个 float
+        int64_t dfBytes = CE_FW_NUM * 2 * vlFp32_ * ROW_SLOT_ELEM * DTYPE_LEN_FP32;
+        reserve = static_cast<int64_t>(maxValue) + accBytes + dfBytes;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -257,7 +287,7 @@ ge::graphStatus SoftmaxFocalLossTiling::DoTiling()
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "pred", std::to_string(dimNum), "> 0"),
                 return ge::GRAPH_FAILED);
     // 任一维长度为 0 时输入退化为空张量, 类别维语义随之失效(对 0 个类别做归约无定义)。
-    // 对齐 A2: 前向 softmax_focal_loss.py 把动态 shape 的取值范围声明为 [(1, None), (1, None)]
+    // 前向 softmax_focal_loss.py 把动态 shape 的取值范围声明为 [(1, None), (1, None)]
     // (每维下界为 1、不含 0), 反向 tiling 更是逐维查 0 直接报错。
     for (size_t i = 0; i < dimNum; ++i) {
         OP_CHECK_IF((storageShape.GetDim(i) == 0),
@@ -288,23 +318,39 @@ ge::graphStatus SoftmaxFocalLossTiling::DoTiling()
             tilingData_->alpha = *alpha;
         }
     }
-    // 缺省值取 "none"(本算子唯一支持的取值), 属性未下发时按缺省处理即可通过。
-    // 【已批准差异】A2 的 IR 缺省是 "mean", 但 A2 实现同样只放行 "none", 那个缺省值在 A2 上必然报错、
-    // 不可用; 此处把缺省对齐到支持面内, 避免"缺省即非法"。
+    // 原型缺省值为 "mean", 当前只支持 "none": 取不到属性指针时按缺省值 "mean" 处理,
+    // 由 CheckReduction 拒收, 不回落成 "none" 静默跑通。
     const char* reduction = nullptr;
     if (attrNum > ATTR_REDUCTION_IDX) {
         reduction = attrs->GetAttrPointer<char>(ATTR_REDUCTION_IDX);
     }
-    if (CheckReduction(context_, reduction == nullptr ? "none" : reduction) != ge::GRAPH_SUCCESS) {
+    if (CheckReduction(context_, reduction == nullptr ? "mean" : reduction) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
-    CalCoreSplit();
-    OP_CHECK_IF((CalUbSplit() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalUbSplit failed"),
-                return ge::GRAPH_FAILED);
+    // The dense path is limited to the FP16 / FP32-weight single-column workload.
+    const uint64_t denseRows = tilingData_->r == 1 && predDtypeLen_ == DTYPE_LEN_FP16 &&
+                               weightDtypeLen_ == DTYPE_LEN_FP32 && tilingData_->a >= coreNum_ * vlFp32_;
+    if (denseRows) {
+        OP_CHECK_IF((CalSingleColumnSplit() != ge::GRAPH_SUCCESS),
+                    OP_LOGE(context_->GetNodeName(), "CalSingleColumnSplit failed"), return ge::GRAPH_FAILED);
+    } else {
+        CalCoreSplit();
+        OP_CHECK_IF((CalUbSplit() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalUbSplit failed"),
+                    return ge::GRAPH_FAILED);
+    }
     PrintTilingData();
 
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(hasWeight_, weightIsHalf_);
+    // Compensate streamed FP32 rows without weight, and weighted FP32 rows with nonpositive gamma.
+    const bool compensateFw = predDtypeLen_ == DTYPE_LEN_FP32 && tilingData_->chunkNum > 1 &&
+                              (hasWeight_ == 0 || (weightDtypeLen_ == DTYPE_LEN_FP32 && tilingData_->gamma <= 0.0f));
+    // Long single rows otherwise use only one AIV. Preserve chunk boundaries for both FP16 and FP32.
+    const bool splitRow = tilingData_->a == 1 && coreNum_ > 1 && tilingData_->chunkNum >= 2 * coreNum_;
+    const uint64_t kernelMode = splitRow ? (compensateFw ? 4 : 3) : (denseRows ? 1 : (compensateFw ? 2 : 0));
+    if (splitRow) {
+        tilingData_->realCoreNum = coreNum_;
+    }
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(hasWeight_, weightIsHalf_, kernelMode);
     context_->SetTilingKey(tilingKey);
     // 空 tensor 时不进核, 但 blockDim 必须合法
     context_->SetBlockDim(tilingData_->realCoreNum > 0 ? tilingData_->realCoreNum : 1);
@@ -312,7 +358,12 @@ ge::graphStatus SoftmaxFocalLossTiling::DoTiling()
     context_->SetLocalMemorySize(ubSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = WORKSPACE_SIZE;
+    workspaces[0] = 0;
+    if (splitRow) {
+        auto platform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+        workspaces[0] = static_cast<size_t>(tilingData_->chunkNum) * 4 * UB_BLOCK_BYTES +
+                        platform.GetLibApiWorkSpaceSize();
+    }
     return ge::GRAPH_SUCCESS;
 }
 

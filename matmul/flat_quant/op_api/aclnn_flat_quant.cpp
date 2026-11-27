@@ -10,7 +10,7 @@
 
 /*!
  * \file aclnn_flat_quant.cpp
- * \brief
+ * \brief aclnn entry for the FlatQuant operator (parameter checks, executor build and output packing).
  */
 
 #include "aclnn_flat_quant.h"
@@ -18,15 +18,18 @@
 #include "aclnn_flat_quant_v3.h"
 #include "flat_quant.h"
 #include "aclnn_kernels/contiguous.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_log.h"
+#include "log/log.h"
+#include "flat_quant_op_util.h"
 #include "opdev/op_dfx.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
 #include "op_api/aclnn_util.h"
+#include "common/inc/op_host/op_const_def_nn.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -38,16 +41,19 @@ static constexpr int64_t GROUP_LIST_SPARSE_TYPE = 2;
 static constexpr int64_t MAX_GROUP_LIST_SIZE = 1024;
 static constexpr int32_t DIM_NUM = 3;
 static constexpr int32_t P_DIM_NUM = 2;
+static constexpr const char* KRONECKER_MATRIX_EXPECTED_RANK = "2";
 static constexpr int32_t SCALE_DIM_NUM = 1;
 static constexpr int32_t INDEX_0 = 0;
 static constexpr int32_t INDEX_1 = 1;
 static constexpr int32_t INDEX_2 = 2;
-static constexpr int32_t K_INDEX = INDEX_0;
-static constexpr int32_t M_INDEX = INDEX_1;
-static constexpr int32_t N_INDEX = INDEX_2;
-static constexpr int32_t CEIL_SIZE = 16;
-static constexpr int32_t MAX_K_SIZE = 262144;
-static constexpr int32_t MAX_MN_SIZE = 256;
+static constexpr int32_t M_INDEX = INDEX_0;
+static constexpr int32_t N1_INDEX = INDEX_1;
+static constexpr int32_t N2_INDEX = INDEX_2;
+static constexpr int32_t MAX_M_SIZE = 262144;
+static constexpr int32_t MAX_N1_N2_SIZE = 256;
+static constexpr int32_t DOUBLE_CEIL_SIZE = 64;
+static constexpr int32_t HIF4_SCALE_LAST_DIM = 1;
+static constexpr int32_t MXFP4_SCALE_LAST_DIM = 2;
 static constexpr double ZERO = 0.0;
 static constexpr double ONE = 1.0;
 static constexpr double SIX = 6.0;
@@ -63,25 +69,45 @@ static const std::initializer_list<op::DataType> GROUP_LIST_DTYPE_SUPPORT_LIST =
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
                                                                            op::DataType::DT_INT4};
 
+// DAV_3510: int quantization only
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_REGBASE = {
     op::DataType::DT_INT32, op::DataType::DT_INT4, op::DataType::DT_FLOAT4_E2M1};
+
+// DAV_9201/DAV_9202 (v121) only: hif4 quantization (checked separately, not in REGBASE to keep DAV_3510 clean)
+// hif4 dtype uses Ops::NN constants for legacy toolchain compatibility; older runtimes have no hif4 tensors, so the
+// match simply misses
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIF4 = {Ops::NN::DT_HIFLOAT4};
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_REGBASE = {op::DataType::DT_FLOAT,
                                                                                      op::DataType::DT_FLOAT8_E8M0};
 
+static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 = {Ops::NN::DT_HIFLOAT4_SCALE};
+
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &IN_DTYPE_SUPPORT_LIST}};
+    {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST},
+    {Ops::Base::DAV_3510, &IN_DTYPE_SUPPORT_LIST},
+    {Ops::Base::DAV_9201, &IN_DTYPE_SUPPORT_LIST},
+    {Ops::Base::DAV_9202, &IN_DTYPE_SUPPORT_LIST}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_GROUP_LIST_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &GROUP_LIST_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &GROUP_LIST_DTYPE_SUPPORT_LIST}};
+    {NpuArch::DAV_2201, &GROUP_LIST_DTYPE_SUPPORT_LIST},
+    {Ops::Base::DAV_3510, &GROUP_LIST_DTYPE_SUPPORT_LIST},
+    {Ops::Base::DAV_9201, &GROUP_LIST_DTYPE_SUPPORT_LIST},
+    {Ops::Base::DAV_9202, &GROUP_LIST_DTYPE_SUPPORT_LIST}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_REGBASE}};
+    {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST},
+    {Ops::Base::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_REGBASE},
+    {Ops::Base::DAV_9201, &OUT_DTYPE_SUPPORT_LIST_REGBASE},
+    {Ops::Base::DAV_9202, &OUT_DTYPE_SUPPORT_LIST_REGBASE}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_REGBASE}};
+    {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST},
+    {Ops::Base::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_REGBASE},
+    {Ops::Base::DAV_9201, &SCALE_DTYPE_SUPPORT_LIST_REGBASE},
+    {Ops::Base::DAV_9202, &SCALE_DTYPE_SUPPORT_LIST_REGBASE}};
 
 static bool IsDoubleEqual(double a, double b) { return std::abs(a - b) <= std::numeric_limits<double>::epsilon(); }
 
@@ -93,26 +119,33 @@ static const std::initializer_list<op::DataType>& GetDtypeSupportList(
     if (found != socSupportDtypes.end()) {
         return *(found->second);
     }
-    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for arch %u is not implemented", static_cast<uint32_t>(curArch));
+    const std::vector<const char*> ez3002Key = {"optype", "opskernel", "reason"};
+    // Bind to a named local first; a temporary std::string would die at the end of the vector declaration and leave
+    // .c_str() dangling
+    const std::string ez3002Reason = "the current NPU arch " + std::to_string(static_cast<uint32_t>(curArch)) +
+                                     " is not supported by this implementation; use a supported SoC";
+    const std::vector<const char*> ez3002Value = {"FlatQuant", "AiCore", ez3002Reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ3002", ez3002Key, ez3002Value);
     return EMPTY_LIST;
 }
 
-static aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& outTensor, const op::DataType& outDtype,
-                                          aclOpExecutor* executor)
+static aclnnStatus Pack4BitOutputToInt32View(const aclTensor* out, const aclTensor*& outTensor,
+                                             const op::DataType& outDtype, aclOpExecutor* executor)
 {
-    OP_CHECK(outDtype == op::DataType::DT_INT32, OP_LOGD("aclnnFlatQuant output do not need to pack."),
+    // INT32 output is already packed, no view conversion needed.
+    OP_CHECK(outDtype == op::DataType::DT_INT32, OP_LOGD("aclnnFlatQuant output is int32, no need to pack."),
              return ACLNN_SUCCESS);
 
-    // if outType is int32, pack output
-    auto viewShape = y->GetViewShape();
+    // INT4/mxfp4/hif4 outputs are 4-bit packed; create an INT32 view for ViewCopy.
+    auto viewShape = out->GetViewShape();
     auto viewShapeDim = viewShape.GetDimNum();
     viewShape[viewShapeDim - 1] /= INT4_NUMS_IN_INT32_SPACE;
-    auto outTemp = executor->CreateView(y, viewShape, y->GetViewOffset());
+    auto outTemp = executor->CreateView(out, viewShape, out->GetViewOffset());
     CHECK_RET(outTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     outTemp->SetDataType(DataType::DT_INT32);
     outTensor = outTemp;
-    OP_LOGD("aclnnFlatQuant output real dtype is int4, pack to int32 to out.");
+    OP_LOGD("aclnnFlatQuant 4-bit output packed to int32 view for copy.");
 
     return ACLNN_SUCCESS;
 }
@@ -121,16 +154,22 @@ static bool CheckSpecialIOShape(const aclTensor* x, const aclTensor* out, const 
 {
     // output with data type int4/int32
     auto dimNum = static_cast<int64_t>(x->GetViewShape().GetDimNum());
-    OP_CHECK(dimNum == DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x tensor should be 3D."), return false);
+    OP_CHECK(
+        dimNum == DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "x", std::to_string(x->GetViewShape().GetDimNum()).c_str(), "3"),
+        return false);
 
-    OP_CHECK(out->GetViewShape().GetDimNum() == DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out tensor should be 3D."),
+    OP_CHECK(out->GetViewShape().GetDimNum() == DIM_NUM,
+             OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "out",
+                                          std::to_string(out->GetViewShape().GetDimNum()).c_str(), "3"),
              return false);
 
     // other dims should be same
     for (int64_t i = 0; i < dimNum - 1; ++i) {
         OP_CHECK(x->GetViewShape().GetDim(i) == out->GetViewShape().GetDim(i),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the dim(%ld) of x must be same with out, x is (%ld), out is (%ld).",
-                         i, x->GetViewShape().GetDim(i), out->GetViewShape().GetDim(i)),
+                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "x",
+                                                          std::to_string(x->GetViewShape().GetDim(i)).c_str(),
+                                                          "dim of x must be the same as the corresponding dim of out"),
                  return false);
     }
 
@@ -138,19 +177,17 @@ static bool CheckSpecialIOShape(const aclTensor* x, const aclTensor* out, const 
     auto xLastDim = x->GetViewShape().GetDim(dimNum - 1);
     auto outLastDim = out->GetViewShape().GetDim(dimNum - 1);
     if (outDtype == op::DataType::DT_INT32) {
-        OP_CHECK(xLastDim == outLastDim * INT4_NUMS_IN_INT32_SPACE,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "if outType is int32, the out last dim must be 1/8 of x last dim,"
-                         " x last dim is (%ld), out last dim is (%ld).",
-                         xLastDim, outLastDim),
-                 return false);
+        OP_CHECK(
+            xLastDim == outLastDim * INT4_NUMS_IN_INT32_SPACE,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "out", std::to_string(outLastDim).c_str(),
+                                                     "if outType is int32, the out last dim must be 1/8 of x last dim"),
+            return false);
     } else {
-        OP_CHECK(xLastDim == outLastDim,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "if outType is int4, x last dim must be equal with out last dim. "
-                         "x last dim is (%ld), out last dim is (%ld).",
-                         xLastDim, outLastDim),
-                 return false);
+        OP_CHECK(
+            xLastDim == outLastDim,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "x", std::to_string(xLastDim).c_str(),
+                                                     "if outType is int4, x last dim must be equal with out last dim"),
+            return false);
     }
     return true;
 }
@@ -164,52 +201,141 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
     auto outShape = out->GetViewShape();
     auto quantScaleShape = quantScale->GetViewShape();
     if (out->GetDataType() == op::DataType::DT_INT32 || out->GetDataType() == op::DataType::DT_INT4) {
-        OP_CHECK(quantScaleShape.GetDimNum() == SCALE_DIM_NUM,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScaleShape dim should be 1."), return false);
-        OP_CHECK(p2Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 tensor should be 2D."),
+        OP_CHECK(p2Shape.GetDimNum() == P_DIM_NUM,
+                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "kroneckerP2",
+                                              std::to_string(p2Shape.GetDimNum()).c_str(), "2"),
                  return false);
     }
-    OP_CHECK(p1Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 tensor should be 2D."),
-             return false);
-    OP_CHECK(xShape.GetDimNum() == DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x tensor should be 3D."), return false);
-    if (out->GetDataType() == DataType::DT_FLOAT4_E2M1) {
-        // mxfp4的out是2维，scale是3维
-        OP_CHECK(outShape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out tensor should be 2D."),
+    OP_CHECK(
+        p1Shape.GetDimNum() == P_DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "kroneckerP1", std::to_string(p1Shape.GetDimNum()).c_str(), "2"),
+        return false);
+    OP_CHECK(
+        xShape.GetDimNum() == DIM_NUM,
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "x", std::to_string(x->GetViewShape().GetDimNum()).c_str(), "3"),
+        return false);
+    if (out->GetDataType() == DataType::DT_FLOAT4_E2M1 || out->GetDataType() == Ops::NN::DT_HIFLOAT4) {
+        // mxfp4/hif4: out is 2D, scale is 3D
+        OP_CHECK(outShape.GetDimNum() == P_DIM_NUM,
+                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "out",
+                                              std::to_string(out->GetViewShape().GetDimNum()).c_str(), "2"),
                  return false);
         OP_CHECK(quantScaleShape.GetDimNum() == DIM_NUM,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale tensor should be 3D."), return false);
+                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "quantScale",
+                                              std::to_string(quantScaleShape.GetDimNum()).c_str(), "3"),
+                 return false);
     } else {
-        OP_CHECK(outShape.GetDimNum() == DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out tensor should be 3D."),
+        OP_CHECK(outShape.GetDimNum() == DIM_NUM,
+                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "out",
+                                              std::to_string(out->GetViewShape().GetDimNum()).c_str(), "3"),
                  return false);
         OP_CHECK(quantScaleShape.GetDimNum() == SCALE_DIM_NUM,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale tensor should be 1D."), return false);
+                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "quantScale",
+                                              std::to_string(quantScaleShape.GetDimNum()).c_str(), "1"),
+                 return false);
     }
-    int64_t K = xShape.GetDim(K_INDEX);
-    int64_t M = xShape.GetDim(M_INDEX);
-    int64_t N = xShape.GetDim(N_INDEX);
-    OP_CHECK(K > 0 && M > 0 && N > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x sizes should greater than 0."), return false);
-    OP_CHECK(K <= MAX_K_SIZE && M <= MAX_MN_SIZE && N <= MAX_MN_SIZE,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x dim0 should not exceed %ld, x dim1 and dim2 should not exceed %ld.",
-                     MAX_K_SIZE, MAX_MN_SIZE),
+    int64_t dimM = xShape.GetDim(M_INDEX);
+    int64_t dimN1 = xShape.GetDim(N1_INDEX);
+    int64_t dimN2 = xShape.GetDim(N2_INDEX);
+    OP_CHECK(dimM > 0 && dimN1 > 0 && dimN2 > 0,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnFlatQuant", "x", op::ToString(x->GetViewShape()).GetString(),
+                                                   "x sizes (M, N1, N2) should all be greater than 0"),
+             return false);
+    OP_CHECK(dimM <= MAX_M_SIZE,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 "aclnnFlatQuant", "x", std::to_string(dimM).c_str(),
+                 (std::string("x dim0 (M) should not exceed ") + std::to_string(MAX_M_SIZE)).c_str()),
+             return false);
+    OP_CHECK(dimN1 <= MAX_N1_N2_SIZE,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 "aclnnFlatQuant", "x", std::to_string(dimN1).c_str(),
+                 (std::string("x dim1 (N1) should not exceed ") + std::to_string(MAX_N1_N2_SIZE)).c_str()),
+             return false);
+    OP_CHECK(dimN2 <= MAX_N1_N2_SIZE,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 "aclnnFlatQuant", "x", std::to_string(dimN2).c_str(),
+                 (std::string("x dim2 (N2) should not exceed ") + std::to_string(MAX_N1_N2_SIZE)).c_str()),
              return false);
     if (out->GetDataType() == op::DataType::DT_INT32) {
-        OP_CHECK(N % INT4_NUMS_IN_INT32_SPACE == 0,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "if outType is int32, x last dim must be divisible by %ld.",
-                         INT4_NUMS_IN_INT32_SPACE),
+        OP_CHECK(dimN2 % INT4_NUMS_IN_INT32_SPACE == 0,
+                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                     "aclnnFlatQuant", "x", std::to_string(dimN2).c_str(),
+                     (std::string("if outType is int32, x last dim must be divisible by ") +
+                      std::string(std::to_string(INT4_NUMS_IN_INT32_SPACE)))
+                         .c_str()),
                  return false);
     } else {
-        OP_CHECK(N % P_DIM_NUM == 0,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x last dim must be divisible by %ld.", P_DIM_NUM), return false);
+        OP_CHECK(
+            dimN2 % P_DIM_NUM == 0,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                "aclnnFlatQuant", "x", std::to_string(dimN2).c_str(),
+                (std::string("x last dim must be divisible by ") + std::string(std::to_string(P_DIM_NUM))).c_str()),
+            return false);
     }
-    OP_CHECK(p1Shape.GetDim(INDEX_0) == M && p1Shape.GetDim(INDEX_1) == M,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 dim0 and dim1 should be same with x dim1."), return false);
-    if (out->GetDataType() != DataType::DT_FLOAT4_E2M1) {
-        OP_CHECK(p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 dim0 and dim1 should be same with x dim2."),
+    OP_CHECK(p1Shape.GetDim(INDEX_0) == dimN1 && p1Shape.GetDim(INDEX_1) == dimN1,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "kroneckerP1",
+                                                      std::to_string(p1Shape.GetDim(INDEX_0)).c_str(),
+                                                      "dim0 and dim1 of kroneckerP1 should be the same as dim1 of x"),
+             return false);
+    if (out->GetDataType() != DataType::DT_FLOAT4_E2M1 && out->GetDataType() != Ops::NN::DT_HIFLOAT4) {
+        OP_CHECK(p2Shape.GetDim(INDEX_0) == dimN2 && p2Shape.GetDim(INDEX_1) == dimN2,
+                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                     "aclnnFlatQuant", "kroneckerP2", std::to_string(p2Shape.GetDim(INDEX_0)).c_str(),
+                     "dim0 and dim1 of kroneckerP2 should be the same as dim2 of x"),
                  return false);
     }
-    OP_CHECK(quantScaleShape.GetDim(INDEX_0) == K,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale dim0 should be same with x dim0."), return false);
+    OP_CHECK(quantScaleShape.GetDim(INDEX_0) == dimM,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "quantScale",
+                                                      std::to_string(quantScaleShape.GetDim(INDEX_0)).c_str(),
+                                                      "dim0 of quantScale should be the same as dim0 of x"),
+             return false);
+
+    // hif4/mxfp4: validate the dim values of out and quantScale, plus the shape of p2
+    if (out->GetDataType() == DataType::DT_FLOAT4_E2M1 || out->GetDataType() == Ops::NN::DT_HIFLOAT4) {
+        // p2: aligned with tiling CheckShapes, [0,0] (hasP2=false) or 2D [N,N] is allowed
+        bool isP2ZeroShape = (p2Shape.GetDimNum() >= P_DIM_NUM && p2Shape.GetDim(INDEX_0) == 0 &&
+                              p2Shape.GetDim(INDEX_1) == 0);
+        if (!isP2ZeroShape) {
+            OP_CHECK(p2Shape.GetDimNum() == P_DIM_NUM,
+                     OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnFlatQuant", "kroneckerP2",
+                                                  std::to_string(p2Shape.GetDimNum()).c_str(),
+                                                  KRONECKER_MATRIX_EXPECTED_RANK),
+                     return false);
+            OP_CHECK(
+                p2Shape.GetDim(INDEX_0) == dimN2 && p2Shape.GetDim(INDEX_1) == dimN2,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    "aclnnFlatQuant", "kroneckerP2",
+                    (std::to_string(p2Shape.GetDim(INDEX_0)) + ", " + std::to_string(p2Shape.GetDim(INDEX_1))).c_str(),
+                    "dim0 and dim1 of kroneckerP2 should be the same as dim2 of x"),
+                return false);
+        }
+        // out: [M, N1*N2] for both mxfp4 and hif4 (element count, 4-bit packing handled by framework)
+        OP_CHECK(outShape.GetDim(INDEX_0) == dimM,
+                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "out",
+                                                          std::to_string(outShape.GetDim(INDEX_0)).c_str(),
+                                                          "dim0 of out should be the same as dim0 of x"),
+                 return false);
+        int64_t expectedOutDim1 = dimN1 * dimN2;
+        OP_CHECK(outShape.GetDim(INDEX_1) == expectedOutDim1,
+                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "out",
+                                                          std::to_string(outShape.GetDim(INDEX_1)).c_str(),
+                                                          "dim1 of out should be x dim1 * x dim2"),
+                 return false);
+        // quantScale: [M, ceil(N1*N2/64), lastDim], lastDim=1(hif4)/2(mxfp4)
+        int64_t expectedScaleDim1 = (dimN1 * dimN2 + DOUBLE_CEIL_SIZE - 1) / DOUBLE_CEIL_SIZE;
+        OP_CHECK(quantScaleShape.GetDim(INDEX_1) == expectedScaleDim1,
+                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "quantScale",
+                                                          std::to_string(quantScaleShape.GetDim(INDEX_1)).c_str(),
+                                                          "dim1 of quantScale should be ceil(x dim1 * x dim2 / 64)"),
+                 return false);
+        int64_t expectedScaleLastDim = (out->GetDataType() == Ops::NN::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM :
+                                                                                      MXFP4_SCALE_LAST_DIM;
+        OP_CHECK(quantScaleShape.GetDim(INDEX_2) == expectedScaleLastDim,
+                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "quantScale",
+                                                          std::to_string(quantScaleShape.GetDim(INDEX_2)).c_str(),
+                                                          "dim2 of quantScale should be 1 for hif4 or 2 for mxfp4"),
+                 return false);
+    }
 
     return true;
 }
@@ -217,14 +343,18 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
 static bool CheckShape(const aclTensor* x, const aclTensor* kroneckerP1, const aclTensor* kroneckerP2,
                        const aclTensor* out, const aclTensor* quantScale)
 {
-    // 维度限制校验
+    // Validate dimension limits.
     OP_CHECK(CheckDim(x, kroneckerP1, kroneckerP2, out, quantScale),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "check input / output shape failed."), return false);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID,
+                                    "check input / output shape failed; propagate lower-layer first error"),
+             return false);
 
     auto outputDtype = out->GetDataType();
-    if (outputDtype != DataType::DT_FLOAT4_E2M1) {
+    if (outputDtype != DataType::DT_FLOAT4_E2M1 && outputDtype != Ops::NN::DT_HIFLOAT4) {
         OP_CHECK(CheckSpecialIOShape(x, out, outputDtype),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "check output shape failed."), return false);
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID,
+                                        "check output shape failed; propagate lower-layer first error"),
+                 return false);
     }
     return true;
 }
@@ -237,7 +367,12 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* out, const aclTenso
     bool noSupportFormat = ((xFormat == Format::FORMAT_FRACTAL_NZ) || (outFormat == Format::FORMAT_FRACTAL_NZ) ||
                             (quantScaleFormat == Format::FORMAT_FRACTAL_NZ));
     if (noSupportFormat) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, " op [flat_quant] currently only supports ND format.");
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            "aclnnFlatQuant", "x,out,quantScale",
+            (std::string(op::ToString(xFormat).GetString()) + ", " + op::ToString(outFormat).GetString() + ", " +
+             op::ToString(quantScaleFormat).GetString())
+                .c_str(),
+            "only ND format is supported");
         return false;
     }
     return true;
@@ -246,11 +381,66 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* out, const aclTenso
 static bool CheckNotNull(const aclTensor* x, const aclTensor* kroneckerP1, const aclTensor* kroneckerP2,
                          const aclTensor* out, const aclTensor* quantScale)
 {
-    OP_CHECK_NULL(x, return false);
-    OP_CHECK_NULL(kroneckerP1, return false);
-    OP_CHECK_NULL(kroneckerP2, return false);
-    OP_CHECK_NULL(out, return false);
-    OP_CHECK_NULL(quantScale, return false);
+    OP_CHECK(x != nullptr, flat_quant_util::ReportNullPointerError(__func__, "x"), return false);
+    OP_CHECK(kroneckerP1 != nullptr, flat_quant_util::ReportNullPointerError(__func__, "kroneckerP1"), return false);
+    OP_CHECK(kroneckerP2 != nullptr, flat_quant_util::ReportNullPointerError(__func__, "kroneckerP2"), return false);
+    OP_CHECK(out != nullptr, flat_quant_util::ReportNullPointerError(__func__, "out"), return false);
+    OP_CHECK(quantScale != nullptr, flat_quant_util::ReportNullPointerError(__func__, "quantScale"), return false);
+    return true;
+}
+
+static bool CheckOutDtypeValid(const aclTensor* out)
+{
+    auto outDtype = out->GetDataType();
+    auto outList = GetDtypeSupportList(SOC_OUT_SUPPORT_DTYPES);
+    if (std::find(outList.begin(), outList.end(), outDtype) != outList.end()) {
+        return true;
+    }
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    // hif4 is only supported on DAV_9201/DAV_9202 (v121); check separately to keep other arch list clean.
+    if ((curArch == Ops::Base::DAV_9201 || curArch == Ops::Base::DAV_9202) &&
+        std::find(OUT_DTYPE_SUPPORT_LIST_HIF4.begin(), OUT_DTYPE_SUPPORT_LIST_HIF4.end(), outDtype) !=
+            OUT_DTYPE_SUPPORT_LIST_HIF4.end()) {
+        return true;
+    }
+    // Build the full supported list string for the error message (include hif4 for v121).
+    std::string fullListStr = "[";
+    bool isFirst = true;
+    auto appendDtypeStr = [&fullListStr, &isFirst](const std::initializer_list<op::DataType>& dtypeList) {
+        for (auto dtype : dtypeList) {
+            if (!isFirst) {
+                fullListStr += ",";
+            }
+            fullListStr += op::ToString(dtype).GetString();
+            isFirst = false;
+        }
+    };
+    appendDtypeStr(outList);
+    if (curArch == Ops::Base::DAV_9201 || curArch == Ops::Base::DAV_9202) {
+        appendDtypeStr(OUT_DTYPE_SUPPORT_LIST_HIF4);
+    }
+    fullListStr += "]";
+    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+        "aclnnFlatQuant", "out", op::ToString(outDtype).GetString(),
+        (std::string("the dtype of out must be in the dtype support list ") + fullListStr).c_str());
+    return false;
+}
+
+static bool CheckScaleDtypeValid(const aclTensor* quantScale, const aclTensor* out)
+{
+    auto outDtype = out->GetDataType();
+    auto scaleDtype = quantScale->GetDataType();
+    const std::initializer_list<op::DataType>* scaleList = &GetDtypeSupportList(SOC_SCALE_SUPPORT_DTYPES);
+    if (outDtype == Ops::NN::DT_HIFLOAT4) {
+        scaleList = &SCALE_DTYPE_SUPPORT_LIST_HIF4;
+    }
+    OP_CHECK(std::find(scaleList->begin(), scaleList->end(), scaleDtype) != scaleList->end(),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                 "aclnnFlatQuant", "quantScale", op::ToString(scaleDtype).GetString(),
+                 (std::string("the dtype of quantScale must be in the dtype support list ") +
+                  op::ToString(*scaleList).GetString())
+                     .c_str()),
+             return false);
     return true;
 }
 
@@ -261,16 +451,12 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* kroneckerP1, co
     OP_CHECK_DTYPE_NOT_SUPPORT(kroneckerP1, GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES), return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(kroneckerP2, GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES), return false);
 
-    auto outList = GetDtypeSupportList(SOC_OUT_SUPPORT_DTYPES);
-    auto scaleList = GetDtypeSupportList(SOC_SCALE_SUPPORT_DTYPES);
-    OP_CHECK(std::find(outList.begin(), outList.end(), out->GetDataType()) != outList.end(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor out should be in dtype support list %s",
-                     op::ToString(outList).GetString()),
-             return false);
-    OP_CHECK(std::find(scaleList.begin(), scaleList.end(), quantScale->GetDataType()) != scaleList.end(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor scale should be in dtype support list %s",
-                     op::ToString(scaleList).GetString()),
-             return false);
+    if (!CheckOutDtypeValid(out)) {
+        return false;
+    }
+    if (!CheckScaleDtypeValid(quantScale, out)) {
+        return false;
+    }
     OP_CHECK_DTYPE_NOT_SAME(x, kroneckerP1, return false);
     OP_CHECK_DTYPE_NOT_SAME(x, kroneckerP2, return false);
     return true;
@@ -278,17 +464,18 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* kroneckerP1, co
 
 static bool CheckRatioValid(double clipRatio)
 {
-    OP_CHECK(
-        clipRatio > ZERO && clipRatio <= ONE,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "clipRatio must be within the range of (0,1], clipRatio [%f].", clipRatio),
-        return false);
+    OP_CHECK(clipRatio > ZERO && clipRatio <= ONE,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnFlatQuant", "clipRatio", std::to_string(clipRatio).c_str(),
+                                                   "clipRatio must be within the range of (0,1]"),
+             return false);
     return true;
 }
 
 static bool CheckMaxValid(double dstTypeMax)
 {
     OP_CHECK(IsDoubleEqual(dstTypeMax, ZERO) || (dstTypeMax >= SIX && dstTypeMax <= TWELVE),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0 or in range [6, 12], dstTypeMax [%f].", dstTypeMax),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnFlatQuant", "dstTypeMax", std::to_string(dstTypeMax).c_str(),
+                                                   "dstTypeMax must be 0 or in range [6, 12]"),
              return false);
     return true;
 }
@@ -306,31 +493,38 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* kroneckerP1,
 static bool CheckGroupList(const aclTensor* groupListOptional, int64_t groupListType)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_3510) {
+    if (curArch == Ops::Base::DAV_3510 || curArch == Ops::Base::DAV_9201 || curArch == Ops::Base::DAV_9202) {
         OP_CHECK(groupListOptional == nullptr,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "For ascend950, groupListOptional only support nullptr."),
+                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON("aclnnFlatQuant", "groupListOptional",
+                                                          "for ascend950, groupListOptional only supports nullptr"),
                  return false);
     }
     if (curArch == NpuArch::DAV_2201 && groupListOptional != nullptr) {
         OP_CHECK(groupListType >= 0 && groupListType <= GROUP_LIST_SPARSE_TYPE,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groupListType must be one of [0, 1, 2]."), return false);
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnFlatQuant", "groupListType",
+                                                       std::to_string(groupListType).c_str(),
+                                                       "groupListType must be one of [0, 1, 2]"),
+                 return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(groupListOptional, GetDtypeSupportList(SOC_GROUP_LIST_SUPPORT_DTYPES), return false);
         auto groupListShape = groupListOptional->GetViewShape();
         if (groupListType == GROUP_LIST_SPARSE_TYPE) {
-            OP_CHECK(
-                groupListShape.GetDimNum() == GROUP_LIST_SPARSE_DIM &&
-                    groupListShape.GetDim(INDEX_1) == GROUP_LIST_SPARSE_DIM,
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groupListOptional shape should be [G, 2] when groupListType is 2."),
-                return false);
+            OP_CHECK(groupListShape.GetDimNum() == GROUP_LIST_SPARSE_DIM &&
+                         groupListShape.GetDim(INDEX_1) == GROUP_LIST_SPARSE_DIM,
+                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnFlatQuant", "groupListOptional",
+                                                           op::ToString(groupListShape).GetString(),
+                                                           "shape should be [G, 2] when groupListType is 2"),
+                     return false);
         } else {
-            OP_CHECK(
-                groupListShape.GetDimNum() == GROUP_LIST_DENSE_DIM,
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groupListOptional shape should be [G] when groupListType is 0 or 1."),
-                return false);
+            OP_CHECK(groupListShape.GetDimNum() == GROUP_LIST_DENSE_DIM,
+                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnFlatQuant", "groupListOptional",
+                                                           op::ToString(groupListShape).GetString(),
+                                                           "shape should be [G] when groupListType is 0 or 1"),
+                     return false);
         }
         OP_CHECK(groupListShape.GetDim(0) <= MAX_GROUP_LIST_SIZE,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groupListOptional dim0[%ld] should be less than or equal to 1024.",
-                         groupListShape.GetDim(0)),
+                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("aclnnFlatQuant", "groupListOptional",
+                                                          std::to_string(groupListShape.GetDim(0)).c_str(),
+                                                          "dim0 should be less than or equal to 1024"),
                  return false);
     }
     return true;
@@ -342,16 +536,16 @@ aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* 
                                            aclTensor* quantScale, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnFlatQuant, DFX_IN(x, kroneckerP1, kroneckerP2, clipRatio), DFX_OUT(out, quantScale));
-    // 固定写法，创建OpExecutor
+    // Boilerplate: create the OpExecutor.
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    // 固定写法，参数检查
+    // Boilerplate: parameter checks.
     auto ret = CheckParams(x, kroneckerP1, kroneckerP2, out, quantScale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     CHECK_RET(CheckRatioValid(clipRatio), ACLNN_ERR_PARAM_INVALID);
 
-    // x如果非连续，需要转连续
+    // Make x contiguous if it is not.
     auto selfContiguous = l0op::Contiguous(x, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -370,20 +564,23 @@ aclnnStatus aclnnFlatQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* 
     const aclTensor* quantScaleTensor = std::get<1>(result);
     CHECK_RET(resultTensor != nullptr && quantScaleTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 如果输出是Int4，需要转成Int32，8个Int4输出拼成1个Int32
+    // 4-bit outputs (INT4/mxfp4/hif4) need an INT32 view, 8 4-bit elements packed into 1 INT32.
     auto outDtype = out->GetDataType();
     const aclTensor* outTensor = resultTensor;
-    ret = Int42Int32PackedTensor(resultTensor, outTensor, outDtype, uniqueExecutor.get());
+    ret = Pack4BitOutputToInt32View(resultTensor, outTensor, outDtype, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto outResult = l0op::ViewCopy(outTensor, out, uniqueExecutor.get());
-    CHECK_RET(outResult != nullptr, ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(outResult != nullptr,
+             OP_LOGE_WITHOUT_REPORT("aclnnFlatQuant",
+                                    "l0op::ViewCopy failed for out; check the executor state and output storage"),
+             return ACLNN_ERR_PARAM_INVALID);
     auto scaleResult = l0op::ViewCopy(quantScaleTensor, quantScale, uniqueExecutor.get());
     CHECK_RET(scaleResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，获取计算过程中需要使用的workspace大小
+    // Boilerplate: get the workspace size needed for the computation.
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor
+    uniqueExecutor.ReleaseTo(executor); // Transfer the executor held by uniqueExecutor to executor.
     return ACLNN_SUCCESS;
 }
 
@@ -394,17 +591,17 @@ aclnnStatus aclnnFlatQuantV2GetWorkspaceSize(const aclTensor* x, const aclTensor
 {
     L2_DFX_PHASE_1(aclnnFlatQuantV2, DFX_IN(x, kroneckerP1, kroneckerP2, clipRatio, dstTypeMax),
                    DFX_OUT(out, quantScale));
-    // 固定写法，创建OpExecutor
+    // Boilerplate: create the OpExecutor.
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    // 固定写法，参数检查
+    // Boilerplate: parameter checks.
     auto ret = CheckParams(x, kroneckerP1, kroneckerP2, out, quantScale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     CHECK_RET(CheckRatioValid(clipRatio), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckMaxValid(dstTypeMax), ACLNN_ERR_PARAM_INVALID);
 
-    // x如果非连续，需要转连续
+    // Make x contiguous if it is not.
     auto selfContiguous = l0op::Contiguous(x, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -423,20 +620,23 @@ aclnnStatus aclnnFlatQuantV2GetWorkspaceSize(const aclTensor* x, const aclTensor
     const aclTensor* quantScaleTensor = std::get<1>(result);
     CHECK_RET(resultTensor != nullptr && quantScaleTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 如果输出是Int4，需要转成Int32，8个Int4输出拼成1个Int32
+    // 4-bit outputs (INT4/mxfp4/hif4) need an INT32 view, 8 4-bit elements packed into 1 INT32.
     auto outDtype = out->GetDataType();
     const aclTensor* outTensor = resultTensor;
-    ret = Int42Int32PackedTensor(resultTensor, outTensor, outDtype, uniqueExecutor.get());
+    ret = Pack4BitOutputToInt32View(resultTensor, outTensor, outDtype, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto outResult = l0op::ViewCopy(outTensor, out, uniqueExecutor.get());
-    CHECK_RET(outResult != nullptr, ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(outResult != nullptr,
+             OP_LOGE_WITHOUT_REPORT("aclnnFlatQuant",
+                                    "l0op::ViewCopy failed for out; check the executor state and output storage"),
+             return ACLNN_ERR_PARAM_INVALID);
     auto scaleResult = l0op::ViewCopy(quantScaleTensor, quantScale, uniqueExecutor.get());
     CHECK_RET(scaleResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，获取计算过程中需要使用的workspace大小
+    // Boilerplate: get the workspace size needed for the computation.
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor
+    uniqueExecutor.ReleaseTo(executor); // Transfer the executor held by uniqueExecutor to executor.
     return ACLNN_SUCCESS;
 }
 
@@ -448,18 +648,18 @@ aclnnStatus aclnnFlatQuantV3GetWorkspaceSize(const aclTensor* x, const aclTensor
     L2_DFX_PHASE_1(aclnnFlatQuantV3,
                    DFX_IN(x, kroneckerP1, kroneckerP2, groupListOptional, clipRatio, dstTypeMax, groupListType),
                    DFX_OUT(out, quantScale));
-    // 固定写法，创建OpExecutor
+    // Boilerplate: create the OpExecutor.
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    // 固定写法，参数检查
+    // Boilerplate: parameter checks.
     auto ret = CheckParams(x, kroneckerP1, kroneckerP2, out, quantScale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     CHECK_RET(CheckRatioValid(clipRatio), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckMaxValid(dstTypeMax), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckGroupList(groupListOptional, groupListType), ACLNN_ERR_PARAM_INVALID);
 
-    // x如果非连续，需要转连续
+    // Make x contiguous if it is not.
     auto selfContiguous = l0op::Contiguous(x, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -483,19 +683,22 @@ aclnnStatus aclnnFlatQuantV3GetWorkspaceSize(const aclTensor* x, const aclTensor
     const aclTensor* quantScaleTensor = std::get<1>(result);
     CHECK_RET(resultTensor != nullptr && quantScaleTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 如果输出是Int4，需要转成Int32，8个Int4输出拼成1个Int32
+    // 4-bit outputs (INT4/mxfp4/hif4) need an INT32 view, 8 4-bit elements packed into 1 INT32.
     const aclTensor* outTensor = resultTensor;
-    ret = Int42Int32PackedTensor(resultTensor, outTensor, out->GetDataType(), uniqueExecutor.get());
+    ret = Pack4BitOutputToInt32View(resultTensor, outTensor, out->GetDataType(), uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto outResult = l0op::ViewCopy(outTensor, out, uniqueExecutor.get());
-    CHECK_RET(outResult != nullptr, ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(outResult != nullptr,
+             OP_LOGE_WITHOUT_REPORT("aclnnFlatQuant",
+                                    "l0op::ViewCopy failed for out; check the executor state and output storage"),
+             return ACLNN_ERR_PARAM_INVALID);
     auto scaleResult = l0op::ViewCopy(quantScaleTensor, quantScale, uniqueExecutor.get());
     CHECK_RET(scaleResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，获取计算过程中需要使用的workspace大小
+    // Boilerplate: get the workspace size needed for the computation.
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor
+    uniqueExecutor.ReleaseTo(executor); // Transfer the executor held by uniqueExecutor to executor.
     return ACLNN_SUCCESS;
 }
 

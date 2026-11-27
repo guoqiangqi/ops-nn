@@ -11,13 +11,13 @@
 
 """SGD multi-path TestSpec golden (kernel + GEIR).
 
-The CPU true-value path is a composition of Torch tensor operators.  Its
-arithmetic is kept identical to the legacy ``sgd_golden`` entry:
+The CPU true-value path is a composition of Torch tensor operators following
+the operator's formula:
 
     grad     = gradient + parameters * weight_decay      (when weight_decay != 0)
     accum_t  = accum * momentum + grad                   (unconditional)
     accum_t -= grad * (1 - stat) * dampening             (when dampening != 0)
-    p_out    = p - (grad*lr + accum_t*m*lr)               (Nesterov)
+    p_out    = p - (grad + accum_t*m)*lr                 (Nesterov)
                p - accum_t*lr                            (otherwise)
 
 ``momentum == 0`` only masks the accum/stat writeback; it never skips the
@@ -25,15 +25,15 @@ arithmetic is kept identical to the legacy ``sgd_golden`` entry:
 NaN into parameters according to IEEE 754, while accum/stat retain their input
 bit patterns (including NaN payloads and negative zero).
 
-The third-party implementation deliberately differs only in the Nesterov
-parenthesization: arch35 ``sgd_dag.h`` computes
-``p - (grad + accum_t * momentum) * learning_rate`` to satisfy its TensorScalar
-slot constraint.  Cross-check must reproduce that actual device operation
-order, then cast all three writeback values to the NPU input dtype.
+The Nesterov update direction is summed before multiplication by learning rate.
+Distributing that multiplication changes IEEE 754 results for infinite learning
+rates. Both references retain this grouping and cast writeback values to the
+requested output dtype.
 
-Promote contract: half/bfloat16 inputs may be lifted to float32 for CPU support;
-float32 and float64 inputs are never narrowed.  TTK promotes both inputs and
-``output_dtypes`` before invoking this Spec when ``cross_check`` is active.
+The CPU oracle evaluates intermediate arithmetic in float64 to avoid sharing
+float32 overflow with the device. The independent third-party composition keeps
+the device's float32 operation order. Output conversion still follows TTK's
+requested dtypes, and masked accum/stat writeback preserves the original bits.
 """
 
 import numpy as np
@@ -45,12 +45,12 @@ except ImportError:  # pragma: no cover - TTK normally provides ml_dtypes.
     _NP_BFLOAT16 = None
 
 
-__spec__ = {"sgd": "SgdKernelSpec"}
+__spec__ = {"sgd": "SgdKernelSpec", "SGD": "SgdKernelSpec"}
 
 # Compatibility entry for existing kernel CSVs and callers.  Both entries call
 # the same _compute function; this mapping must remain until all old loaders have
 # migrated to TestSpec.
-__golden__ = {"kernel": {"sgd": "sgd_golden"}}
+__golden__ = {"kernel": {"sgd": "sgd_golden", "SGD": "sgd_golden"}}
 
 
 _TOL = {
@@ -81,6 +81,18 @@ def _attr(kwargs, name, default):
     return value
 
 
+def _f32_attr(value):
+    """Quantize one float attribute to float32 (GOLDEN.04/1).
+
+    Host tiling stores ``dampening``/``weight_decay`` as float32 before
+    selecting the zero/non-zero DAG branch.  An attribute in ``(0, 2^-150]``
+    is non-zero as a Python float64 but rounds to float32 zero; both the
+    branch decision and the arithmetic must follow the quantized value, or
+    the reference diverges from the device for legal inputs.
+    """
+    return float(np.float32(float(value)))
+
+
 def _numpy_to_torch(array):
     """Convert a contiguous NumPy/ML-dtypes array without changing its value.
 
@@ -95,13 +107,6 @@ def _numpy_to_torch(array):
     return torch.from_numpy(value)
 
 
-def _f32_floor(tensor):
-    """Lift only fp16/bf16; preserve fp32/fp64 supplied by Promote."""
-    if tensor.dtype in (torch.float16, torch.bfloat16):
-        return tensor.to(torch.float32)
-    return tensor
-
-
 def _scalar_value(tensor):
     """Read an already-quantized scalar without rebuilding it from a literal."""
     return float(tensor.reshape(-1)[0].item())
@@ -114,21 +119,27 @@ def _compute(
     accum,
     momentum,
     stat,
-    dampening=0.0,
-    weight_decay=0.0,
-    nesterov=False,
+    dampening=None,
+    weight_decay=None,
+    nesterov=None,
     **kwargs,
 ):
-    """Torch competitor composition shared by TestSpec and legacy entry.
+    """CPU reference shared by TestSpec and the legacy entry.
 
     Inputs and outputs are Torch tensors.  This is the high-precision CPU
-    true-value path, so it keeps the legacy expanded Nesterov formula; the
-    independent ``_SgdCompose`` below follows the grouped arch35 DAG order.
+    true-value path. It preserves the formula's grouping for nonfinite values;
+    the independent ``_SgdCompose`` below uses float32 intermediates.
+
+    Attribute defaults are ``None`` so that ``_attr`` can resolve each one
+    from the ``attributes`` container when the caller did not pass a named
+    value; pre-filling ``0.0`` here would silently shadow container values
+    (GOLDEN.02/1).
     """
-    if kwargs.get("golden_mode") == "Promote":
-        p, g, a, s = parameters, gradient, accum, stat
-    else:
-        p, g, a, s = map(_f32_floor, (parameters, gradient, accum, stat))
+    # Keep the CPU oracle independent from the device's float32 intermediates.
+    # Products may exceed float32 even when the final mathematical result fits.
+    p, g, a, s = (
+        value.to(torch.float64) for value in (parameters, gradient, accum, stat)
+    )
     learning_rate_value = _scalar_value(learning_rate)
     momentum_value = _scalar_value(momentum)
 
@@ -138,8 +149,10 @@ def _compute(
         "nesterov": nesterov,
         **kwargs,
     }
-    dampening_value = float(_attr(attrs, "dampening", 0.0))
-    weight_decay_value = float(_attr(attrs, "weight_decay", 0.0))
+    # Both float attributes participate in zero/non-zero branch decisions on
+    # the device as float32 values, so quantize before deciding (GOLDEN.04/1).
+    dampening_value = _f32_attr(_attr(attrs, "dampening", 0.0))
+    weight_decay_value = _f32_attr(_attr(attrs, "weight_decay", 0.0))
     use_nesterov = bool(_attr(attrs, "nesterov", False))
 
     # Step 1: the zero branch is genuinely absent; writing ``p * 0`` would
@@ -154,13 +167,9 @@ def _compute(
     if dampening_value != 0.0:
         accum_t = accum_t - grad * ((1.0 - s) * dampening_value)
 
-    # Preserve the already-validated legacy true-value ordering.  This is
-    # mathematically equivalent to the grouped DAG form, but intentionally
-    # independent from it for cross-checking.
+    # Sum the update direction before multiplying by a possibly infinite rate.
     if use_nesterov:
-        p_new = p - (
-            grad * learning_rate_value + accum_t * momentum_value * learning_rate_value
-        )
+        p_new = p - (grad + accum_t * momentum_value) * learning_rate_value
     else:
         p_new = p - accum_t * learning_rate_value
 
@@ -219,11 +228,15 @@ def _torch_to_numpy(tensor, target_dtype=None, reference=None):
             )
         return bits.view(_NP_BFLOAT16)
 
-    # Legacy raw-bf16 input representation.  A masked writeback tensor is still
-    # bfloat16 and must preserve its bits; computed float tensors retain the old
-    # numeric astype(uint16) behaviour.
-    if target_name == "uint16" and result.dtype == torch.bfloat16:
-        return result.view(torch.uint16).numpy().copy()
+    # Legacy raw-bf16 input representation: uint16 arrays carry bf16 BITS
+    # (symmetric with ``_numpy_to_torch``'s ``view(np.uint16)`` decoding).
+    # Masked writeback tensors are already bfloat16 and keep their bits;
+    # computed float tensors are rounded to bfloat16 — matching the device
+    # CAST_RINT writeback — and then viewed as bits.  A numeric
+    # astype(uint16) would truncate fractions, reject negatives and wrap
+    # out-of-range values, matching neither the bit pattern nor the value.
+    if target_name == "uint16":
+        return result.to(torch.bfloat16).view(torch.uint16).numpy().copy()
 
     if result.dtype == torch.bfloat16:
         result = result.to(torch.float32)
@@ -238,9 +251,9 @@ def _kernel_golden(
     accum,
     momentum,
     stat,
-    dampening=0.0,
-    weight_decay=0.0,
-    nesterov=False,
+    dampening=None,
+    weight_decay=None,
+    nesterov=None,
     **kwargs,
 ):
     """Kernel/GEIR container shell: NumPy in, NumPy out."""
@@ -276,9 +289,9 @@ def sgd_golden(
     accum,
     momentum,
     stat,
-    dampening=0.0,
-    weight_decay=0.0,
-    nesterov=False,
+    dampening=None,
+    weight_decay=None,
+    nesterov=None,
     **kwargs,
 ):
     """Compatibility ``__golden__`` entry; delegates to the shared core."""
@@ -301,9 +314,9 @@ class _SgdCompose:
 
     def __init__(
         self,
-        dampening=0.0,
-        weight_decay=0.0,
-        nesterov=False,
+        dampening=None,
+        weight_decay=None,
+        nesterov=None,
         **kwargs,
     ):
         attrs = {
@@ -366,8 +379,7 @@ class _SgdCompose:
             dampening_term = torch.mul(grad, stat_active_damped)
             accum_t = torch.sub(accum_t, dampening_term)
 
-        # Step 4: reproduce the real grouped Nesterov DAG, not the expanded
-        # legacy true-value expression.
+        # Step 4: sum the Nesterov update direction before scaling it.
         if self.nesterov:
             accum_t_momentum = torch.mul(accum_t, momentum_value)
             nesterov_sum = torch.add(grad, accum_t_momentum)
@@ -388,7 +400,7 @@ class _SgdCompose:
 
 
 class SgdKernelSpec:
-    """Kernel and GEIR share the snake_case ``sgd`` registration."""
+    """Kernel and GEIR accept both snake_case and graph operator names."""
 
     def golden(
         parameters,
@@ -397,9 +409,9 @@ class SgdKernelSpec:
         accum,
         momentum,
         stat,
-        dampening=0.0,
-        weight_decay=0.0,
-        nesterov=False,
+        dampening=None,
+        weight_decay=None,
+        nesterov=None,
         **kwargs,
     ):
         return _kernel_golden(
@@ -421,5 +433,4 @@ class SgdKernelSpec:
 
 # 【不存在】ACLNN 通路：optim/sgd/CMakeLists.txt 使用 ACLNNTYPE
 # aclnn_exclude，且算子目录没有 op_api/aclnn_sgd 实现；因此 __spec__ 不注册 aclnnSgd。
-# 【不存在】e2e 通路：需求明确不提供本算子的 torch_npu 绑定，也没有可调用的
-# aclnnSgd 底层接口；因此不保留 TorchSpec 空壳。
+# 本目录未交付 torch_npu 绑定或可调用的 aclnnSgd 实现，因此不注册 TorchSpec。

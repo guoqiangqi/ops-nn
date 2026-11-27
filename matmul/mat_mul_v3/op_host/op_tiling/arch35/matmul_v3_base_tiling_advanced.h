@@ -14,6 +14,9 @@
  */
 #pragma once
 
+#include <map>
+#include <type_traits>
+
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul_base_tiling.h"
 #include "matmul_v3_common_advanced.h"
@@ -22,6 +25,7 @@
 #include "matmul_v3_tiling_data.h"
 #include "error_util.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 namespace optiling {
 namespace matmul_v3_advanced {
@@ -246,6 +250,29 @@ protected:
         return ge::GRAPH_SUCCESS;
     };
 
+    // 基础API/低阶tiling路径：不走matmul_tiling高阶API，由args直接填充TCubeTiling公共字段。
+    // 切分字段（singleCore*/base*/depth*/step*/dbL0C等）统一由GetTilingDataProcess按runInfo_赋值；
+    // 无L1/L0C共享及双缓冲诉求，share*/dbL0A/dbL0B显式置0，tensor-level内核不消费这些字段。
+    ge::graphStatus InitTCubeTilingDataBasic(::TCubeTiling& tCubeTiling) const
+    {
+        tCubeTiling.M = static_cast<int32_t>(args_.mValue);
+        tCubeTiling.N = static_cast<int32_t>(args_.nValue);
+        tCubeTiling.Ka = static_cast<int32_t>(args_.kValue);
+        tCubeTiling.Kb = static_cast<int32_t>(args_.kValue);
+        tCubeTiling.isBias = args_.hasBias ? 1 : 0;
+        tCubeTiling.batchM = 1;
+        tCubeTiling.batchN = 1;
+        tCubeTiling.singleBatchM = 1;
+        tCubeTiling.singleBatchN = 1;
+        tCubeTiling.shareMode = 0;
+        tCubeTiling.shareL1Size = 0;
+        tCubeTiling.shareL0CSize = 0;
+        tCubeTiling.shareUbSize = 0;
+        tCubeTiling.dbL0A = 0;
+        tCubeTiling.dbL0B = 0;
+        return ge::GRAPH_SUCCESS;
+    };
+
     ge::graphStatus InitTCubeTilingData(::TCubeTiling& tCubeTiling) const
     {
         matmul_tiling::MultiCoreMatmulTiling mm;
@@ -324,10 +351,16 @@ protected:
         return 1UL;
     }
 
+    // 是否使用matmul_tiling高阶API初始化TCubeTiling；基础API/低阶实现可覆写为false。
+    virtual bool UseHighLevelTilingApi() const { return true; }
+
     // MM高阶API模板GetTilingDataProcess
     virtual ge::graphStatus GetTilingDataProcess(MatMulV3TilingData& tilingData) const
     {
-        ge::graphStatus ret = InitTCubeTilingData(tilingData.tCubeTiling);
+        const bool useHighLevelApi = UseHighLevelTilingApi();
+        ge::graphStatus ret = useHighLevelApi ? InitTCubeTilingData(tilingData.tCubeTiling) :
+                                                InitTCubeTilingDataBasic(tilingData.tCubeTiling);
+        // 切分字段统一按runInfo_填充，高阶/低阶路径共用
         tilingData.tCubeTiling.usedCoreNum = runInfo_.usedCoreNum;
         tilingData.tCubeTiling.singleCoreM = runInfo_.singleCoreM;
         tilingData.tCubeTiling.singleCoreN = runInfo_.singleCoreN;
@@ -357,6 +390,16 @@ protected:
                                                       tilingData.tCubeTiling.baseK * tilingData.tCubeTiling.stepKa,
                                                       tilingData.tCubeTiling.baseK * tilingData.tCubeTiling.stepKb,
                                                       tilingData.tCubeTiling.baseN * tilingData.tCubeTiling.stepN);
+        // 低阶路径的切分字段全部来自runInfo_，且不支持L1/L0C共享（shareMode必须为0、共享尺寸为0）。
+        // 子类未完成切分计算或打开共享时必须拦截，避免下发baseK/singleCoreK为0或按0尺寸共享的非法tiling
+        OP_TILING_CHECK(
+            !useHighLevelApi && (tilingData.tCubeTiling.shareMode != 0 || tilingData.tCubeTiling.baseM <= 0 ||
+                                 tilingData.tCubeTiling.baseN <= 0 || tilingData.tCubeTiling.baseK <= 0 ||
+                                 tilingData.tCubeTiling.singleCoreK <= 0),
+            OP_LOGE(args_.opName, "invalid basic tiling: shareMode=%d, baseM=%d, baseN=%d, baseK=%d, singleCoreK=%d",
+                    tilingData.tCubeTiling.shareMode, tilingData.tCubeTiling.baseM, tilingData.tCubeTiling.baseN,
+                    tilingData.tCubeTiling.baseK, tilingData.tCubeTiling.singleCoreK),
+            return ge::GRAPH_FAILED);
         return ret;
     };
 
@@ -419,10 +462,16 @@ protected:
         tilingData.m = args_.mValue;
         tilingData.n = args_.nValue;
         tilingData.k = args_.kValue;
-        tilingData.mL1 = static_cast<uint32_t>(
-            std::min(ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16), runInfo_.baseM * runInfo_.stepM));
-        tilingData.nL1 = static_cast<uint32_t>(
-            std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * runInfo_.stepN));
+        // mL1/nL1已使能的模板直接下发runInfo_记录值，未使能模板按baseM*stepM/baseN*stepN推算
+        if (runInfo_.mL1 != 0UL && runInfo_.nL1 != 0UL) {
+            tilingData.mL1 = static_cast<uint32_t>(runInfo_.mL1);
+            tilingData.nL1 = static_cast<uint32_t>(runInfo_.nL1);
+        } else {
+            tilingData.mL1 = static_cast<uint32_t>(
+                std::min(ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16), runInfo_.baseM * runInfo_.stepM));
+            tilingData.nL1 = static_cast<uint32_t>(
+                std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * runInfo_.stepN));
+        }
         int32_t stepKa = std::min(runInfo_.stepKb, runInfo_.stepKa);
         int32_t STEPKA_THERSHOLD = 4;
         stepKa = std::min(STEPKA_THERSHOLD, stepKa);
@@ -448,6 +497,8 @@ protected:
         tilingData.srcNdStride = sliceInfo.srcNdStride;
         tilingData.rowStride = sliceInfo.rowStride;
         tilingData.innerBatch = runInfo_.innerBatch;
+        tilingData.splitM = runInfo_.splitM;
+        tilingData.aswWindowLen = static_cast<uint8_t>(GetAswWindowLen());
         return ge::GRAPH_SUCCESS;
     };
 
@@ -528,15 +579,16 @@ protected:
         return ge::GRAPH_SUCCESS;
     }
 
-    virtual ge::graphStatus GetTilingDataProcess(MatMulToVectorBasicTilingData& matmulToVectorBasicData) const
+    // FMA模板: 基础切分字段 + MR/NS等计算体参数由FmaTiling覆写追加
+    virtual ge::graphStatus GetTilingDataProcess(MatMulFmaTilingData& matmulFmaData) const
     {
-        matmulToVectorBasicData.usedCoreNum = runInfo_.usedCoreNum;
-        matmulToVectorBasicData.m = args_.mValue;
-        matmulToVectorBasicData.n = args_.nValue;
-        matmulToVectorBasicData.k = args_.kValue;
-        matmulToVectorBasicData.baseM = runInfo_.baseM;
-        matmulToVectorBasicData.baseN = runInfo_.baseN;
-        matmulToVectorBasicData.baseK = runInfo_.baseK;
+        matmulFmaData.usedCoreNum = runInfo_.usedCoreNum;
+        matmulFmaData.m = args_.mValue;
+        matmulFmaData.n = args_.nValue;
+        matmulFmaData.k = args_.kValue;
+        matmulFmaData.baseM = runInfo_.baseM;
+        matmulFmaData.baseN = runInfo_.baseN;
+        matmulFmaData.baseK = runInfo_.baseK;
         return ge::GRAPH_SUCCESS;
     }
 
@@ -548,19 +600,40 @@ protected:
     MatMulV3TilingKey* tilingKeyObj;
 
 private:
+    // matmul_tiling::DataType::DT_HIFLOAT4 仅新版 CANN 提供。旧版 CANN 的枚举中没有该成员，
+    // 直接引用CI会编译失败；这里用编译期探测决定是否注册该映射（旧版跳过，新版正常注册）。
+    template <typename T, typename = void>
+    struct Hif4DtypeProvider {
+        static void Add(std::map<ge::DataType, matmul_tiling::DataType>&) {}
+    };
+    template <typename T>
+    struct Hif4DtypeProvider<T, std::void_t<decltype(T::DT_HIFLOAT4)>> {
+        static void Add(std::map<ge::DataType, matmul_tiling::DataType>& dtypeMap)
+        {
+            dtypeMap.emplace(Ops::NN::DT_HIFLOAT4, T::DT_HIFLOAT4);
+        }
+    };
+
+    static std::map<ge::DataType, matmul_tiling::DataType> BuildDtypeMap()
+    {
+        std::map<ge::DataType, matmul_tiling::DataType> dtypeMap = {
+            {ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16},
+            {ge::DT_FLOAT, matmul_tiling::DataType::DT_FLOAT},
+            {ge::DT_BF16, matmul_tiling::DataType::DT_BF16},
+            {ge::DT_FLOAT8_E5M2, matmul_tiling::DataType::DT_FLOAT8_E5M2},
+            {ge::DT_FLOAT8_E4M3FN, matmul_tiling::DataType::DT_FLOAT8_E4M3FN},
+            {ge::DT_HIFLOAT8, matmul_tiling::DataType::DT_HIFLOAT8},
+            {ge::DT_FLOAT4_E2M1, matmul_tiling::DataType::DT_FLOAT4_E2M1},
+            {ge::DT_INT8, matmul_tiling::DataType::DT_INT8}};
+        Hif4DtypeProvider<matmul_tiling::DataType>::Add(dtypeMap);
+        return dtypeMap;
+    }
+
     bool enableUncache_ = false;
     static constexpr int64_t ORI_SHIFT_VALUE = 42; // 未设置shiftValue或设置为0，则使用默认值进行计算
     int64_t shiftValue_ = 0;
     bool supportMmadS8S4_ = false;
-    const std::map<ge::DataType, matmul_tiling::DataType> dtypeMap_ = {
-        {ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16},
-        {ge::DT_FLOAT, matmul_tiling::DataType::DT_FLOAT},
-        {ge::DT_BF16, matmul_tiling::DataType::DT_BF16},
-        {ge::DT_FLOAT8_E5M2, matmul_tiling::DataType::DT_FLOAT8_E5M2},
-        {ge::DT_FLOAT8_E4M3FN, matmul_tiling::DataType::DT_FLOAT8_E4M3FN},
-        {ge::DT_HIFLOAT8, matmul_tiling::DataType::DT_HIFLOAT8},
-        {ge::DT_FLOAT4_E2M1, matmul_tiling::DataType::DT_FLOAT4_E2M1},
-        {ge::DT_INT8, matmul_tiling::DataType::DT_INT8}};
+    const std::map<ge::DataType, matmul_tiling::DataType> dtypeMap_ = BuildDtypeMap();
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling

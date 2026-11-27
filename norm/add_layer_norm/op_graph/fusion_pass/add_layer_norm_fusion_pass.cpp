@@ -21,15 +21,15 @@
 #include <vector>
 
 #include "acl/acl_rt.h"
+#include "arch_utils.h"
 #include "common/inc/error_util.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "ge/ge_utils.h"
 #include "graph/operator_factory.h"
-#include "ge/fusion/graph_rewriter.h"
+#include "norm/common/op_graph/fusion_report_utils.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "ge/fusion/subgraph_boundary.h"
-#include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
 
 namespace ge {
@@ -97,7 +97,7 @@ constexpr int32_t kMean = 1;
 constexpr int32_t kRstd = 2;
 constexpr int32_t kFusedX = 3;
 
-const std::set<std::string> kSupportedNpuArch = {"3510", "5102"};
+const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
 
 struct InputSpec {
     NodeIo inside;
@@ -173,6 +173,16 @@ bool IsSameNode(const GNode& lhs, const GNode& rhs)
 
 GNodePtr Producer(const GNode& node, const int32_t index) { return node.GetInDataNodesAndPortIndexs(index).first; }
 
+GNodePtr Producer(const GNode& node, const int32_t port, const char* inputName)
+{
+    auto queryNode = node;
+    int32_t index = -1;
+    if (queryNode.GetInputIndexByName(AscendString(inputName), index) != GRAPH_SUCCESS || index != port) {
+        return nullptr;
+    }
+    return Producer(node, port);
+}
+
 bool GetInputDesc(const GNode& node, const int32_t index, TensorDesc& desc)
 {
     return node.GetInputDesc(index, desc) == GRAPH_SUCCESS;
@@ -234,23 +244,6 @@ size_t ExternalConsumerCount(const GNode& node, const int32_t port, const std::v
 
 bool IsSingleConsumer(const GNode& node) { return node.GetOutDataNodesAndPortIndexs(0).size() == 1U; }
 
-bool GetNpuArch(std::string& npuArch)
-{
-    fe::PlatFormInfos platformInfos;
-    fe::OptionalInfos optionalInfos;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfos, optionalInfos) != SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "Failed to get platform info.");
-        return false;
-    }
-    if (!platformInfos.GetPlatformRes("version", "NpuArch", npuArch)) {
-        OPS_LOG_D(kPassName.c_str(), "NpuArch is unavailable in platform info.");
-        return false;
-    }
-    return !npuArch.empty();
-}
-
-bool IsSupportedPlatform(const std::string& npuArch) { return kSupportedNpuArch.count(npuArch) != 0U; }
-
 bool CheckAxis(const GNode& layerNorm, const bool isV4, const TensorDesc& xDesc)
 {
     const auto xDims = xDesc.GetShape().GetDims();
@@ -304,8 +297,8 @@ bool PrepareScaleInputs(Candidate& candidate, const bool allowMixPrecision)
 {
     const int32_t gammaPort = candidate.isV4 ? kGamma : 1;
     const int32_t betaPort = candidate.isV4 ? kBeta : 2;
-    const GNodePtr gammaProducer = Producer(candidate.layerNorm, gammaPort);
-    const GNodePtr betaProducer = Producer(candidate.layerNorm, betaPort);
+    const GNodePtr gammaProducer = Producer(candidate.layerNorm, gammaPort, "gamma");
+    const GNodePtr betaProducer = Producer(candidate.layerNorm, betaPort, "beta");
 
     candidate.fillGamma = candidate.isV4 && gammaProducer == nullptr;
     candidate.fillBeta = candidate.isV4 && betaProducer == nullptr;
@@ -672,8 +665,8 @@ bool TryMakeGeneralCandidate(const GNode& layerNorm, const bool isTrain, const b
     TensorDesc raw1;
     const bool input0IsCast = NodeType(*inputProducer0) == "Cast";
     const bool input1IsCast = NodeType(*inputProducer1) == "Cast";
-    const bool hasRaw0 = GetInputDesc(*inputProducer0, 0, raw0);
-    const bool hasRaw1 = GetInputDesc(*inputProducer1, 0, raw1);
+    const bool hasRaw0 = inputProducer0->GetInputsSize() > 0U && GetInputDesc(*inputProducer0, 0, raw0);
+    const bool hasRaw1 = inputProducer1->GetInputsSize() > 0U && GetInputDesc(*inputProducer1, 0, raw1);
     if (input0IsCast && !hasRaw0)
         return false;
     if (input1IsCast && !hasRaw1)
@@ -724,14 +717,14 @@ bool TryMakeGeneralCandidate(const GNode& layerNorm, const bool isTrain, const b
         }
     }
 
-    if (NodeType(candidate.gamma.inside.node) == "Cast") {
+    if (!candidate.fillGamma && NodeType(candidate.gamma.inside.node) == "Cast") {
         candidate.internalNodes.push_back(candidate.gamma.inside.node);
         if (ExternalConsumerCount(candidate.gamma.inside.node, 0, {layerNorm}) > 0U &&
             !AddOutput(candidate, candidate.gamma.inside.node, 0, OutputKind::GAMMA)) {
             return false;
         }
     }
-    if (NodeType(candidate.beta.inside.node) == "Cast") {
+    if (!candidate.fillBeta && NodeType(candidate.beta.inside.node) == "Cast") {
         candidate.internalNodes.push_back(candidate.beta.inside.node);
         if (ExternalConsumerCount(candidate.beta.inside.node, 0, {layerNorm}) > 0U &&
             !AddOutput(candidate, candidate.beta.inside.node, 0, OutputKind::BETA)) {
@@ -1149,7 +1142,7 @@ std::unique_ptr<Graph> BuildReplacement(const Candidate& candidate)
     return graph;
 }
 
-Status ReplaceCandidate(Graph& graph, const Candidate& candidate)
+Status ReplaceCandidate(Graph& graph, const Candidate& candidate, CustomPassContext& passContext)
 {
     (void)graph;
     auto boundary = BuildBoundary(candidate);
@@ -1159,7 +1152,7 @@ Status ReplaceCandidate(Graph& graph, const Candidate& candidate)
     }
     // Replace inherits external execution dependencies for the entire
     // replacement. Keep its control relays, including dependencies on Cast/Fill.
-    return SubgraphRewriter::Replace(*boundary, *replacement);
+    return ops::fusion::ReplaceSubgraphWithReport(*boundary, *replacement, passContext);
 }
 
 } // namespace
@@ -1167,6 +1160,9 @@ Status ReplaceCandidate(Graph& graph, const Candidate& candidate)
 Status AddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
     if (graph == nullptr) {
+        return GRAPH_NOT_CHANGED;
+    }
+    if (!ops::CheckNpuArch(kPassName, kSupportedNpuArchs)) {
         return GRAPH_NOT_CHANGED;
     }
     if (!CanUsePassContextOptionsForVersion(GetRuntimeGeCompilerVersion())) {
@@ -1190,17 +1186,13 @@ Status AddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& passConte
     }
     const bool isTrain = IsTrainGraphRunMode(graphRunMode);
     const bool allowMixPrecision = IsAllowMixPrecision(precisionMode);
-    std::string npuArch;
-    if (!GetNpuArch(npuArch) || !IsSupportedPlatform(npuArch)) {
-        OPS_LOG_D(kPassName.c_str(), "Unsupported NpuArch=%s.", npuArch.c_str());
-        return GRAPH_NOT_CHANGED;
-    }
 
     struct ScheduledNorm {
         GNode node;
         std::string type;
         std::string name;
         std::string outputCastName;
+        bool replaced = false;
     };
     std::vector<ScheduledNorm> norms;
     for (const GNode& node : graph->GetDirectNode()) {
@@ -1226,7 +1218,10 @@ Status AddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& passConte
             }
             return lhs.type != rhs.type ? lhs.type < rhs.type : lhs.name < rhs.name;
         });
-        for (const ScheduledNorm& scheduled : norms) {
+        for (ScheduledNorm& scheduled : norms) {
+            if (scheduled.replaced) {
+                continue;
+            }
             const GNode& node = scheduled.node;
             // Earlier replacements may invalidate this node or change its
             // producers/consumers. Never reuse a Candidate captured beforehand.
@@ -1251,11 +1246,12 @@ Status AddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& passConte
             if (!matched) {
                 continue;
             }
-            const Status status = ReplaceCandidate(*graph, candidate);
+            const Status status = ReplaceCandidate(*graph, candidate, passContext);
             if (status != SUCCESS) {
                 OPS_LOG_E(kPassName.c_str(), "Failed to replace candidate %s.", NodeName(node).c_str());
                 return status;
             }
+            scheduled.replaced = true;
             changed = true;
         }
     }

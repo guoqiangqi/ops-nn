@@ -22,6 +22,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -35,7 +36,7 @@ static const std::initializer_list<DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {Da
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_SUPPORT_LIST;
@@ -81,7 +82,7 @@ static inline bool CheckShape(const aclTensor* gradOutput, const aclTensor* self
 
     // 检查weight的元素个数是否为1, 或shape是否满足self的通道数约束
     int64_t weightNum = weight->Numel();
-    int64_t selfDimNum = self->GetViewShape().GetDimNum();
+    size_t selfDimNum = self->GetViewShape().GetDimNum();
     if (weightNum != 1) {
         // 不支持0维Tensor
         OP_CHECK_MIN_DIM(self, 1, return false);

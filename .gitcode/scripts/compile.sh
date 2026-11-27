@@ -45,7 +45,7 @@ echo "OS_TYPE: ${OS_TYPE}"
 echo "task_name: ${task_name}"
 
 cd ${WORKSPACE}
-echo $(grep -E "^VERSION_ID=" /etc/os-release | cut -d'"' -f2)
+grep -E "^VERSION_ID=" /etc/os-release | cut -d'"' -f2
 if [[ "${task_name}" == *ubuntu24* ]]; then
     if sudo update-alternatives --set gcc /usr/bin/gcc-16 2>/dev/null; then
         echo "Switched to gcc-16"
@@ -184,7 +184,7 @@ case "${task_name}" in
         echo "exec cmd: [bash build.sh --pkg --jit -f --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
         ;;
     Compile_Ascend_experimental*)
-        sh scripts/ci/check_experimental_pkg.sh "pr_filelist.txt"
+        bash scripts/ci/check_experimental_pkg.sh "pr_filelist.txt"
         DP_ASSERT_EQUAL $? 0 "build ${task_name}"
         echo "exec cmd: [sh scripts/ci/check_experimental_pkg.sh pr_filelist.txt]"
         if [ ! -f "build_out/"*.run ]; then

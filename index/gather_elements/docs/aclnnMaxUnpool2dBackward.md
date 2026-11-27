@@ -1,6 +1,5 @@
 # aclnnMaxUnpool2dBackward
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -32,7 +31,7 @@
   out[n][c][i] = gradOutput[n][c][indices[n][c][i]]
   $$
 
-  其中out、gradOutput、indices是最后两轴合为一轴，经过reshape得到的，H，W分别代表最后两轴，$i ∈ [0, H*W)$。
+  其中out、gradOutput、indices是最后两轴合为一轴，经过reshape得到的，H、W分别代表最后两轴，$i ∈ [0, H*W)$。
 
 ## 函数原型
 
@@ -211,7 +210,7 @@ aclnnStatus aclnnMaxUnpool2dBackward(
       <td>当self为3维时，self与gradOutput在C维度上的size不一致。</td>
     </tr>
     <tr>
-      <td>当self为4维时，self与gradOutput在N，C维度上的size不一致。</td>
+      <td>当self为4维时，self与gradOutput在N、C维度上的size不一致。</td>
     </tr>
     <tr>
       <td>self、indices、out的shape不一致。</td>
@@ -272,6 +271,8 @@ aclnnStatus aclnnMaxUnpool2dBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+> **警告**：indices中每个元素的取值必须满足`0 <= indices[i] < outputSize[0] * outputSize[1]`，上界为gradOutput最后两维的乘积。本接口不检查indices的数据取值范围，由调用者保证其合法性；传入越界值（含负值）时，行为未定义。
 
 - 确定性计算：
   - aclnnMaxUnpool2dBackward默认确定性实现。

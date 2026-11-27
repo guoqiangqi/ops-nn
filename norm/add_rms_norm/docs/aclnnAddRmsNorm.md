@@ -119,7 +119,7 @@ aclnnStatus aclnnAddRmsNorm(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td><ul><li>epsilon的值需要大于等于零。</li><li>建议值为1e-6。</li></ul></td>
+      <td><ul><li>epsilon的值需要大于等于零。</li><li>建议值为1e-6。</li><li>该参数实际按float32精度承载：绝对值小于约1.4e-45的数值会下溢为±0（此时与传入0.0的行为一致），绝对值介于约1.4e-45与约1.18e-38之间的数值以非规格化数形式承载（非零但精度下降）。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -309,6 +309,9 @@ aclnnStatus aclnnAddRmsNorm(
 
 - 确定性计算：
   - aclnnAddRmsNorm默认确定性实现。
+- Batch一致性说明：
+
+  默认非Batch一致性实现，支持通过aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, 3)开启Batch一致性。开启后，非归约轴的计算结果与所在批次大小、位置无关；归约轴不支持Batch一致性。开启Batch一致性后，性能可能存在劣化。
 
 ## 调用示例
 

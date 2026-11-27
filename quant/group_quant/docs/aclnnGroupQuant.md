@@ -84,7 +84,7 @@ aclnnStatus aclnnGroupQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示需要执行量化的输入，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li>如果`dstType`为3(INT32)，shape的最后一维需要能被8整除。<li>如果`dstType`为29(INT4)，shape的最后一维需要能被2整除。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>如果`dstType`为3(INT32)，shape的最后一维需要能被8整除。</li><li>如果`dstType`为29(INT4)，shape的最后一维需要能被2整除。</li></ul></td>
       <td>FLOAT32，FLOAT16，BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -188,8 +188,8 @@ aclnnStatus aclnnGroupQuant(
       <td>传入的x、scale、groupIndex、y是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x、scale、groupIndex、offsetOptional、y的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
