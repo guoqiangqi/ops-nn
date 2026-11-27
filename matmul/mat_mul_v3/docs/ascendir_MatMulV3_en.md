@@ -42,10 +42,10 @@ The header file containing the Ascend IR definition is located at: [mat_mul_v3_p
 
 ```cpp
 REG_OP(MatMulV3)
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT32}))
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT32}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT32}))
     .OPTIONAL_INPUT(offset_w, TensorType({DT_INT8, DT_INT4}))
     .ATTR(transpose_x1, Bool, false)
     .ATTR(transpose_x2, Bool, false)
@@ -58,11 +58,11 @@ REG_OP(MatMulV3)
 
 | Parameter name | Input/Attribute/Output | Description | Usage instructions | Data type | Data format | Dimensions (shape) |
 | ------ | -------------- | ---- | -------- | -------- | -------- | ------------- |
-| x1 | Mandatory input | Left matrix of the matrix multiplication, corresponding to $op(x1)$ in the formula. | When transpose_x1=false, the shape is (M, K); when transpose_x1=true, the shape is (K, M), and x1 is logically transposed to (M, K) during computation. | FLOAT16, BFLOAT16, FLOAT32 | ND, FRACTAL_NZ | 2 |
-| x2 | Mandatory input | Right matrix of the matrix multiplication, corresponding to $op(x2)$ in the formula. | When transpose_x2=false, the shape is (K, N); when transpose_x2=true, the shape is (N, K), and x2 is logically transposed to (K, N) during computation. In FRACTAL_NZ format, x2 is 4-dimensional: when not transposed, the layout is (n1, k1, k0, n0); when transposed, the layout is (k1, n1, n0, k0), where k0=16 and n0=16. | FLOAT16, BFLOAT16, FLOAT32 | ND, FRACTAL_NZ | 2 (ND) or 4 (NZ) |
-| bias | Optional input | Bias vector accumulated on the matrix multiplication result, corresponding to $bias$ in the formula. | The length must be consistent with the N dimension of x2. | FLOAT16, BFLOAT16, FLOAT32 | ND | 1~2 |
+| x1 | Mandatory input | Left matrix of the matrix multiplication, corresponding to $op(x1)$ in the formula. | When transpose_x1=false, the shape is (M, K); when transpose_x1=true, the shape is (K, M), and x1 is logically transposed to (M, K) during computation. | FLOAT16, BFLOAT16, FLOAT32, INT32 | ND, FRACTAL_NZ | 2 |
+| x2 | Mandatory input | Right matrix of the matrix multiplication, corresponding to $op(x2)$ in the formula. | When transpose_x2=false, the shape is (K, N); when transpose_x2=true, the shape is (N, K), and x2 is logically transposed to (K, N) during computation. In FRACTAL_NZ format, x2 is 4-dimensional: when not transposed, the layout is (n1, k1, k0, n0); when transposed, the layout is (k1, n1, n0, k0), where k0=16 and n0=16. | FLOAT16, BFLOAT16, FLOAT32, INT32 | ND, FRACTAL_NZ | 2 (ND) or 4 (NZ) |
+| bias | Optional input | Bias vector accumulated on the matrix multiplication result, corresponding to $bias$ in the formula. | The length must be consistent with the N dimension of x2. | FLOAT16, BFLOAT16, FLOAT32, INT32 | ND | 1~2 |
 | offset_w | Optional input | Weight quantization offset matrix. | Reserved parameter, currently not supported. | INT8, INT4 | ND | 2 |
-| y | Mandatory output | Computation result of the matrix multiplication, corresponding to $y$ in the formula. | - | FLOAT16, BFLOAT16, FLOAT32 | ND, FRACTAL_NZ | 2 |
+| y | Mandatory output | Computation result of the matrix multiplication, corresponding to $y$ in the formula. | - | FLOAT16, BFLOAT16, FLOAT32, INT32 | ND, FRACTAL_NZ | 2 |
 | transpose_x1 | Mandatory attribute | Indicates whether the left matrix x1 is transposed before participating in the matrix multiplication. | The default value is false; when the value is true, x1 participates in the computation after logical transposition. | Bool | - | - |
 | transpose_x2 | Mandatory attribute | Indicates whether the right matrix x2 is transposed before participating in the matrix multiplication. | The default value is false; when the value is true, x2 participates in the computation after logical transposition. | Bool | - | - |
 | offset_x | Mandatory attribute | Quantization offset of the left matrix x1. | Reserved parameter, currently not supported. The default value is 0. | Int | - | - |
@@ -70,6 +70,7 @@ REG_OP(MatMulV3)
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT products</term>: only x2 supports the FRACTAL_NZ format.
+- <term>Ascend 950PR&950DT products</term>: support the INT32 data type (x1, x2, bias, and y are all INT32). The computation is implemented as integer direct multiply on the vector FMA: products take the low 32 bits and additions wrap around, that is, modulo-2^32 integer arithmetic, bitwise consistent with INT32 matmul on the CPU. INT32 supports only the ND format.
 <!-- end id7 -->
 <!-- npu="A3,910b" id8 -->
 - <term>Atlas A3 products</term> and <term>Atlas A2 products</term>: the FRACTAL_NZ format is not supported, and bias does not support the BFLOAT16 data type.

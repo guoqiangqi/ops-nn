@@ -20,12 +20,13 @@ namespace optiling {
 namespace matmul_v3_advanced {
 class MatMulV3AswTiling : public MatMulV3BaseTiling {
 public:
-    MatMulV3AswTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3BaseTiling(context, cfg){};
+    MatMulV3AswTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3BaseTiling(context, cfg) {};
 
     ~MatMulV3AswTiling() override = default;
 
 protected:
-    bool IsCapable() override { return true; };
+    // int32仅FMA模板承接(cube内核分支已被编译期裁空, 接住会静默空跑), cube模板一律拒绝
+    bool IsCapable() override { return args_.aType != ge::DT_INT32; };
 
     ge::graphStatus DoOpTiling() override;
 

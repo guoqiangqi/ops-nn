@@ -23,6 +23,7 @@
 #include "matmul_v3_compile_info_advanced.h"
 #include "matmul_v3_tiling_strategy.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "matmul_v3_tiling_helper.h"
 
 namespace {
 using namespace optiling;
@@ -365,6 +366,25 @@ ge::graphStatus MatMulV3Tiling::ValidateDtype()
     }
     // 其他架构：使用GetDtypeSupportList()
     auto supportList = GetDtypeSupportList();
+    // int32: FMA vector直接乘(vmul低32位+vadd回绕语义), 仅非batch的MatMulV3支持(batch int32由融合
+    // pass cast到fp32分解, 不会以int32进到本校验); 含int32的dtype组合(含混合)统一走单点谓词判定,
+    // 保证"dtype合法==FMA模板可达"契约: 不满足直接报错, 不会落到优先级链后段的cube模板
+    // (其内核分支已被编译期裁空, 接住会静默空跑)
+    if (strcmp(context_->GetNodeType(), "MatMulV3") == 0 &&
+        (args_.aType == ge::DT_INT32 || args_.bType == ge::DT_INT32)) {
+        if (!MatMulV3TilingHelper::IsInt32FmaDirectSupported(args_, context_)) {
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                args_.opName, "a, b, c",
+                Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(args_.aType).c_str(),
+                                      Ops::Base::ToString(args_.bType).c_str(),
+                                      Ops::Base::ToString(args_.cType).c_str())
+                    .c_str(),
+                "INT32 MatMulV3 is only supported by the vector FMA direct-multiply path, which requires all "
+                "INT32 dtypes (a, b, c; bias INT32 or none), contiguous 2D ND inputs");
+            return ge::GRAPH_FAILED;
+        }
+        return ge::GRAPH_SUCCESS;
+    }
     for (auto& supported : supportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;

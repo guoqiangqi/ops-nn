@@ -33,7 +33,8 @@ MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicAswtTiling, DAV_RESV, BASIC_A
 bool MatMulV3BasicAswtTiling::IsCapable()
 {
     OP_LOGI(args_.opName, "operator launched with BasicAswt module.");
-    return true;
+    // int32仅FMA模板承接(cube内核分支已被编译期裁空, 接住会静默空跑), cube模板一律拒绝
+    return args_.aType != ge::DT_INT32;
 }
 
 void MatMulV3BasicAswtTiling::ResetFullLoadLoadBalance()

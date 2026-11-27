@@ -1,5 +1,5 @@
 pyyaml
-numpy<2.0
+numpy
 decorator
 sympy
 scipy
