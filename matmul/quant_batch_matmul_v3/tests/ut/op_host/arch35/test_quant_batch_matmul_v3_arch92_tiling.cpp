@@ -1273,6 +1273,8 @@ TEST_F(Dav9201PingpongProbe, UsesExplicitL0TilePlanForMultiRoundCases)
     tiling.compileInfo_.l0cSize = 256UL * 1024UL;
     cube.dbL0C = 1U;
     cube.baseK = 64U;
+    // 用短 K 的 compute-light shape 验证 explicit plan 正路径；大 K 的 compute-bound case 由准入模型拒绝。
+    tiling.inputParams_.kSize = 512U;
     ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
     EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 128U);
     EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.nL0, 128U);
@@ -1314,14 +1316,90 @@ TEST(QuantBatchMatmulV3MxL0CAdmission, Dav92RejectsSplitPlanWhenDbBenefitIsInsuf
 
     // 160x112 需要 split N；fixpipe 1.39us 的 DB 收益不足以覆盖 L1->L0 重搬和额外 L0 迭代。
     EXPECT_FALSE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 112UL, 128UL, 4UL));
-    // 不拆 N 时 DB 仍然有利。
-    EXPECT_TRUE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 224UL, 128UL, 4UL));
+    // 该 case 是 compute-bound，fixpipe 只占 compute 的 ~1.6%；即使不拆 N 也不值得开 DB。
+    EXPECT_FALSE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 224UL, 128UL, 4UL));
+
+    QuantBatchMatmulInfo shortK;
+    shortK.Reset();
+    shortK.opName = "MxL0CAdmissionShortK";
+    shortK.mSize = 1024;
+    shortK.nSize = 32768;
+    shortK.kSize = 512;
+    shortK.aDtype = shortK.bDtype = ge::DT_FLOAT8_E4M3FN;
+    shortK.cDtype = ge::DT_BF16;
+    shortK.scaleDtype = shortK.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+    shortK.isMxPerGroup = true;
+    shortK.transA = false;
+    shortK.transB = true;
+    shortK.batchA = shortK.batchB = shortK.batchC = 1;
+    // 短 K、大输出：fixpipe 占 compute 的比例高，DB 收益足以覆盖拆 N 的开销。
+    EXPECT_TRUE(optiling::ShouldUseMxL0CExplicitPlan(shortK, info, 256UL, 256UL, 128UL, 256UL, 128UL, 128UL, 4UL));
+
     // 3510 保持原有行为。
     info.npuArch = NpuArch::DAV_3510;
     EXPECT_TRUE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 112UL, 128UL, 4UL));
     // 9202 同样使用新准入。
     info.npuArch = NpuArch::DAV_9202;
     EXPECT_FALSE(optiling::ShouldUseMxL0CExplicitPlan(input, info, 160UL, 224UL, 128UL, 160UL, 112UL, 128UL, 4UL));
+}
+
+TEST(QuantBatchMatmulV3MxL0CAdmission, MatchesProfilerCalibration)
+{
+    struct Case {
+        uint64_t m;
+        uint64_t n;
+        uint64_t k;
+        bool transA;
+        bool transB;
+        uint64_t baseM;
+        uint64_t baseN;
+        uint64_t baseK;
+        uint64_t planM;
+        uint64_t planN;
+        uint64_t planK;
+        uint64_t stepK;
+        bool expected;
+    };
+    const Case cases[] = {
+        // profiler: 命中且 DB 有收益
+        {4096UL, 3584UL, 512UL, true, false, 256UL, 224UL, 128UL, 128UL, 224UL, 128UL, 2UL, true},
+        // profiler: 原先未命中但 DB 有收益
+        {1024UL, 32768UL, 512UL, false, true, 256UL, 256UL, 128UL, 256UL, 128UL, 128UL, 4UL, true},
+        {12288UL, 512UL, 512UL, false, true, 192UL, 256UL, 128UL, 192UL, 128UL, 128UL, 2UL, true},
+        {689UL, 7168UL, 2048UL, false, true, 176UL, 224UL, 128UL, 176UL, 112UL, 128UL, 2UL, true},
+        {2244UL, 7168UL, 2048UL, false, true, 192UL, 224UL, 128UL, 192UL, 112UL, 128UL, 2UL, true},
+        // profiler: 未命中且 ASW 更优
+        {1256UL, 7168UL, 9216UL, false, true, 160UL, 224UL, 128UL, 160UL, 112UL, 128UL, 2UL, false},
+        {7836UL, 4096UL, 7168UL, false, true, 112UL, 208UL, 128UL, 112UL, 208UL, 128UL, 2UL, false},
+        {5136UL, 4096UL, 7168UL, false, true, 144UL, 256UL, 128UL, 144UL, 128UL, 128UL, 2UL, false},
+    };
+
+    QuantBatchMatmulV3CompileInfo info{};
+    info.npuArch = NpuArch::DAV_9201;
+    info.aicNum = 64;
+    info.socSpec.freq = 1.8;
+    info.socSpec.hbmBw = 7.5;
+    info.socSpec.l2Bw = 13.0;
+
+    for (const auto& c : cases) {
+        SCOPED_TRACE(::testing::Message() << c.m << "x" << c.n << "x" << c.k);
+        QuantBatchMatmulInfo input;
+        input.Reset();
+        input.opName = "MxL0CProfilerCalibration";
+        input.mSize = c.m;
+        input.nSize = c.n;
+        input.kSize = c.k;
+        input.transA = c.transA;
+        input.transB = c.transB;
+        input.aDtype = input.bDtype = ge::DT_FLOAT8_E4M3FN;
+        input.cDtype = ge::DT_BF16;
+        input.scaleDtype = input.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+        input.isMxPerGroup = true;
+        input.batchA = input.batchB = input.batchC = 1;
+        EXPECT_EQ(optiling::ShouldUseMxL0CExplicitPlan(input, info, c.baseM, c.baseN, c.baseK, c.planM, c.planN,
+                                                       c.planK, c.stepK),
+                  c.expected);
+    }
 }
 
 TEST_F(Dav9201PingpongProbe, RejectsExplicitPlanWhenL0cDbCostExceedsBenefit)
