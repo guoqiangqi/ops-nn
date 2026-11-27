@@ -3789,7 +3789,12 @@ TEST_F(convolution_test, ascend_test_conv3DTransPose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        // 本平台转置卷积 dtype 白名单不含 8-bit：CheckConvParamsDtype 校验拒绝并返回 ACLNN_ERR_PARAM_INVALID
+        if (ValidList[i] == ACL_FLOAT16 || ValidList[i] == ACL_BF16) {
+            EXPECT_EQ(aclRet, ACL_SUCCESS);
+        } else {
+            EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+        }
         // ut.TestPrecision();
     }
 }
@@ -3828,7 +3833,12 @@ TEST_F(convolution_test, ascend_test_conv2DTransPose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        // 本平台转置卷积 dtype 白名单不含 8-bit：CheckConvParamsDtype 校验拒绝并返回 ACLNN_ERR_PARAM_INVALID
+        if (ValidList[i] == ACL_FLOAT16 || ValidList[i] == ACL_BF16) {
+            EXPECT_EQ(aclRet, ACL_SUCCESS);
+        } else {
+            EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+        }
         // ut.TestPrecision();
     }
 }
@@ -4016,7 +4026,12 @@ TEST_F(convolution_test, ascend_test_conv1DTranspose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        // 本平台转置卷积 dtype 白名单不含 8-bit：CheckConvParamsDtype 校验拒绝并返回 ACLNN_ERR_PARAM_INVALID
+        if (ValidList[i] == ACL_FLOAT16 || ValidList[i] == ACL_BF16) {
+            EXPECT_EQ(aclRet, ACL_SUCCESS);
+        } else {
+            EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+        }
     }
 }
 
