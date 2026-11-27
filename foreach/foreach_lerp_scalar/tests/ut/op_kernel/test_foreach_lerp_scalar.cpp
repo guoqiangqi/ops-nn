@@ -39,9 +39,8 @@ TEST_F(foreach_lerp_scalar_test, test_case_float_1)
     system("cp -rf "
            "../../../../foreach/foreach_lerp_scalar/tests/ut/op_kernel/lerp_scalar_data ./");
     system("chmod -R 755 ./lerp_scalar_data/");
-    const int genStatus = std::system(
-        "cd ./lerp_scalar_data/ && "
-        "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'");
+    const int genStatus = std::system("cd ./lerp_scalar_data/ && "
+                                      "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'");
     ASSERT_EQ(genStatus, 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
@@ -80,9 +79,8 @@ TEST_F(foreach_lerp_scalar_test, test_case_float16_2)
     system("cp -rf "
            "../../../../foreach/foreach_lerp_scalar/tests/ut/op_kernel/lerp_scalar_data ./");
     system("chmod -R 755 ./lerp_scalar_data/");
-    const int genStatus = std::system(
-        "cd ./lerp_scalar_data/ && "
-        "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float16'");
+    const int genStatus = std::system("cd ./lerp_scalar_data/ && "
+                                      "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float16'");
     ASSERT_EQ(genStatus, 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
@@ -121,9 +119,8 @@ TEST_F(foreach_lerp_scalar_test, test_case_bfloat16_3)
     system("cp -rf "
            "../../../../foreach/foreach_lerp_scalar/tests/ut/op_kernel/lerp_scalar_data ./");
     system("chmod -R 755 ./lerp_scalar_data/");
-    const int genStatus = std::system(
-        "cd ./lerp_scalar_data/ && "
-        "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'bfloat16_t'");
+    const int genStatus = std::system("cd ./lerp_scalar_data/ && "
+                                      "python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'bfloat16_t'");
     ASSERT_EQ(genStatus, 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
