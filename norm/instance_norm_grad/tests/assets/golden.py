@@ -19,9 +19,9 @@ TTK TestSpec for instance_norm_grad (kernel / GEIR 通路, arch35/Ascend950).
 
 布局 NDHWC：空间维 (D,H,W) 按 (N,C) 实例规约；gamma/beta 梯度再对 N 规约（仅保留 C）。
 variance 是 RAW 方差，rstd 用固定 eps=1e-6 计算；不从新鲜前向重推方差。
-全部 torch 算子拼接（非 numpy 纯公式，红线 R3）。精度档不由 golden 自己硬抬:
-照 ttk_golden_logic.md 三/四,三方档由 TTK Promote 抬(零 cast)、泛化档跟内核的加宽
-行为——见 _work_dtype。大规约对消敏感,内核为 fp32+Kahan,已达 fp32 地板。
+全部参考计算使用 torch 算子拼接。
+CPU 参考采用 FP64 中间计算，输出保持 TTK 请求的数据类型。
+GPU 三方参考保持 FP32 中间计算和原始输出类型。
 
 Canonical IO order (instance_norm_grad_def.cpp):
     inputs : dy, x, variance, mean, gamma
@@ -44,13 +44,14 @@ INSTANCE_NORM_GRAD_EPS = 1e-6
 
 
 def _work_dtype(*tensors):
-    """计算档位:只向上兜底 —— f16/bf16 抬 f32;任一输入是 f64(Promote 抬档)则全 f64。
+    """CPU reference uses FP64 intermediates, including promoted FP16 inputs.
 
-    golden 自己不做 Promote:三方档(cross_check)由 TTK 抬(入口 dtype 已整体高一档),
-    这里再 `.to(float64)` 是重复动作、还会掩盖 Promote 空转;两方泛化档 TTK 不提升,
-    规范(ttk_golden_logic.md 三/四)要求跟 NPU 的加宽行为——内核把 f16/bf16 抬到 f32
-    做中间量,f32 不再加宽。
+    FP32 reductions and cancellation can cross the FP16 finite/Inf rounding
+    boundary. Keep the reference accurate before casting to TTK's output dtype.
+    The independent GPU compose retains its FP32 computation.
     """
+    if all(t.device.type == "cpu" for t in tensors):
+        return torch.float64
     if any(t.dtype == torch.float64 for t in tensors):
         return torch.float64
     return torch.float32

@@ -107,6 +107,19 @@ __aicore__ inline void ComputeRstd(__local_mem__ float* varUb, __local_mem__ flo
             Sqrt(s, var, preg);
             Duplicate(one, 1.0f, preg);
             Div(rstd, one, s, preg);
+            // Refine reciprocal sqrt before its error is amplified by rstd cubed.
+            RegTensor<float> residual, scaled, correction, refined;
+            Mul(scaled, var, rstd, preg);
+            Muls(scaled, scaled, -1.0f, preg);
+            Duplicate(residual, 1.0f, preg);
+            MulAddDst(residual, scaled, rstd, preg);
+            Muls(correction, rstd, 0.5f, preg);
+            Move(refined, rstd, preg);
+            MulAddDst(refined, correction, residual, preg);
+            // Preserve the original special-value behavior if refinement is undefined.
+            MaskReg valid;
+            Compare<float, CMPMODE::EQ>(valid, refined, refined, preg);
+            Select(rstd, refined, rstd, valid);
             DataCopy(rstdUb + i * VL_FP32, rstd, preg);
         }
     }
