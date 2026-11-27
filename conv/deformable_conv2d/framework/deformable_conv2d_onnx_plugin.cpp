@@ -69,7 +69,11 @@ static Status ParseParamsNPUDeformableConv2D(const ge::Operator& op_src, ge::Ope
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
-            json attrs = json::parse(attrs_string.GetString());
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 逐条扫描的顺序 if 链、无 break：strides/paddings 同名重复时累加，
                 // dilations 同名重复时先清空故后者生效
