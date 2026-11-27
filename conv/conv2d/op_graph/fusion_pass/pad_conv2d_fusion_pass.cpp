@@ -15,7 +15,7 @@
 #include <utility>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
-#include "acl/acl_platform.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "graph/graph.h"
 #include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
@@ -73,13 +73,13 @@ std::set<AscendString> PadConv2dFusionPass::GetNodeTypes() const { return {CONV2
 
 void PadConv2dFusionPass::InitPlatform()
 {
-    char npuArchStr[kNpuArchStrLen] = {};
-    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
+    int32_t curArchValue = 0;
+    if (!ops::GetNpuArch(curArchValue)) {
         OP_LOGW(convDescInfo.nodeNameStr, "Get npu arch failed, keep default arch.");
         return;
     }
 
-    auto curArch = static_cast<NpuArch>(std::atoi(npuArchStr));
+    auto curArch = static_cast<NpuArch>(curArchValue);
     if (ARCH_LIST.count(curArch) != 0U) {
         npuArch = curArch;
     }
