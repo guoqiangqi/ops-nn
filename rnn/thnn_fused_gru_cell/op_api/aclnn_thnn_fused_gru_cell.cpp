@@ -68,7 +68,8 @@ static bool CheckDtypeValid(const aclTensor* inputGates, const aclTensor* hidden
 
 // shape 契约：以 hx 为锚点，inputGates == (B, 3H)、hx == hyOut == (B, H)、storageOut == (B, 5H)，
 // 在位 bias 为 rank 1 且 numel == 3H；空 Tensor（B == 0 或 H == 0）为合法 shape，由调用方短路处理。
-// 注：storage format 不校验——ND 语义即支持任意 format，非连续布局由 Contiguous/ViewCopy 归一
+// 注：本函数只校验 shape，不校验 storage format；format 由 CheckInputFormat/CheckOutputFormat
+// （及 tiling 侧 format 校验）负责，非连续布局由 Contiguous/ViewCopy 归一
 static bool CheckShape(const aclTensor* inputGates, const aclTensor* hiddenGates, const aclTensor* hx,
                        const aclTensor* inputBiasOptional, const aclTensor* hiddenBiasOptional, const aclTensor* hyOut,
                        const aclTensor* storageOut)
