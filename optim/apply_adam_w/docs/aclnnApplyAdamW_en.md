@@ -140,7 +140,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0lax"></td>
       <td class="tg-0lax">FLOAT16, BFLOAT16, FLOAT32</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">1-8</td>
+      <td class="tg-0lax">0-8</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -150,7 +150,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0lax">The shape is required to remain consistent with the input varRef.</td>
       <td class="tg-0lax">Remain consistent with varRef</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">1-8</td>
+      <td class="tg-0lax">0-8</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -160,7 +160,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0pky">The shape must remain consistent with that of the input varRef.</td>
       <td class="tg-0pky">Remain consistent with varRef</td>
       <td class="tg-0pky">ND</td>
-      <td class="tg-0pky">1-8</td>
+      <td class="tg-0pky">0-8</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
@@ -240,7 +240,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0lax">The shape must remain consistent with input varRef.</td>
       <td class="tg-0lax">Remains consistent with varRef.</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">1-8</td>
+      <td class="tg-0lax">0-8</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -250,7 +250,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0lax">The shape must remain consistent with input varRef.</td>
       <td class="tg-0lax">Remain consistent with varRef.</td>
       <td class="tg-0lax">ND</td>
-      <td class="tg-0lax">1-8</td>
+      <td class="tg-0lax">0-8</td>
       <td class="tg-0lax">√</td>
     </tr>
     <tr>
@@ -295,6 +295,17 @@ aclnnStatus aclnnApplyAdamW(
     </tr>
   </tbody></table>
 
+**Parameter value range constraints:**
+
+- vRef: value must be >= 0 (sqrt operation domain requirement).
+- beta1Power and beta2Power: value range is the (0,1) open interval.
+- beta1 and beta2: value range is the [0,1] closed interval.
+- eps: value must be > 0.
+- lr: generally in the (0,1) range such as 1e-3, 1e-6, or 1e-9.
+- weightDecay: generally in the [0,1) range such as 1e-2.
+
+**Scalar shape constraint:** The shape element count of beta1Power, beta2Power, lr, weightDecay, beta1, beta2, and eps must be 1 ([1] or rank-0 scalar is supported; [0] is rejected).
+
 - **Return value**
 
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
@@ -333,7 +344,7 @@ aclnnStatus aclnnApplyAdamW(
       <td class="tg-0pky">When the shapes of the incoming computation inputs are inconsistent.</td>
     </tr>
     <tr>
-      <td class="tg-0pky">When amsgrad is true and the data type or shape of maxGradNormOptional and varRef is inconsistent.</td>
+      <td class="tg-0pky">When the data type or shape of maxGradNormOptional and varRef is inconsistent (regardless of the amsgrad value).</td>
     </tr>
     <tr>
       <td class="tg-0pky">The shape size of beta1Power, beta2Power, lr, weightDecay, beta1, beta2, or eps is not 1.</td>
@@ -386,6 +397,8 @@ aclnnStatus aclnnApplyAdamW(
 
 ## Constraints
 
+- Tensor rank supports 0 (scalar) and 1 to 8 dimensions. rank>8 is experimentally accepted but not fully verified. Dynamic shape (-1) and unknown rank (-2) markers are supported.
+- Empty tensor support: Each route behaves differently. The kernel tiling route rejects empty tensors and returns ERROR_CODE_UNSPECIFIED. The GEIR route executes. The aclnn route returns success early without updating outputs.
 - Deterministic computation:
   - aclnnApplyAdamW defaults to a deterministic implementation.
 
