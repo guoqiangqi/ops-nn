@@ -56,7 +56,7 @@ static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
     // 检查self的数据类型是否在hardswish算子的支持列表内
-    bool is910BSocVersion = CheckSocVersionGe910B() || Ops::NN::AclnnUtil::IsRegbase();
+    bool is910BSocVersion = CheckSocVersionGe910B();
     const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = is910BSocVersion ? DTYPE_SUPPORT_910B_LIST :
                                                                                   DTYPE_SUPPORT_910_LIST;
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
