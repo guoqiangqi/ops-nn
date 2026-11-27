@@ -268,15 +268,10 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
         // 其他方向要跳过计算，K可以不判断了
         return;
     }
-    // needComputeFlag_ 仅依赖 din 层字段(curDinIdx_/curDkIdx_ 固定 0), 同 din 的
-    // m/n 块输出完全相同, 用 din 去重守护跳过重算; 命中时须回放缓存结果:
-    // UpdateL1ComputeInfo 在本函数前已把 needComputeFlag_ 无条件置 true,
-    // 直接早退会让禁算块(上一窗同 din 判 false)被误翻转成计算块
-    if (self->ctx.kComputeDinIdx_ == self->ctx.curDinIdx_) {
-        self->ctx.needComputeFlag_ = (self->ctx.kComputeNeedResult_ != 0);
-        return;
-    }
-    self->ctx.kComputeDinIdx_ = self->ctx.curDinIdx_;
+    // 去重守护已删除: 命中回放缓存值会让 KS 模板首次走进 NoNeedCompute
+    // 跳算分支(该分支从未被 KS 用例验证), ID4520 类用例精度崩;
+    // 命中早退则被上游无条件置 true 污染(禁算块误翻成计算块)。
+    // 恢复每次重算(master 同式), kd 扫描仅数次迭代, 成本可忽略。
     const uint32_t strideD = self->ctx.tiling_->strideD;
     const int64_t strideDThreshold = static_cast<int64_t>(self->ctx.strideDMulDout_);
     const bool strideDgtOne = self->ctx.strideDgtOne_ != 0;
@@ -293,7 +288,6 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
     }
 
     self->ctx.needComputeFlag_ = isKNeedCompute;
-    self->ctx.kComputeNeedResult_ = isKNeedCompute ? 1 : 0;
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
         UpdateHkComputeStatus<Intf>(self);
     }

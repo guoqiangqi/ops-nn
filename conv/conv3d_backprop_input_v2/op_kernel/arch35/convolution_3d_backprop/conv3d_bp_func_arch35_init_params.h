@@ -364,8 +364,6 @@ __aicore__ inline void InitParams(Intf* self)
     // 步长 D 派生常量与 K 计算去重哨兵: 原每块重算搬移至此
     self->ctx.strideDMulDout_ = static_cast<int64_t>(self->ctx.tiling_->dout) * self->ctx.tiling_->strideD;
     self->ctx.strideDgtOne_ = self->ctx.tiling_->strideD > 1 ? 1 : 0;
-    self->ctx.kComputeDinIdx_ = static_cast<uint64_t>(-1);
-    self->ctx.kComputeNeedResult_ = 0;
     // Mmad 常量字段: 原每块 InitMmadParams 重写搬移至此, 该函数仅剩 m/n 更新
     self->ctx.mmad_.k = self->ctx.tiling_->baseK;
     self->ctx.mmad_.unitFlag = 0;
@@ -441,8 +439,6 @@ __aicore__ inline void InitPrologueSeed(Intf* self)
     }
     self->ctx.strideDMulDout_ = static_cast<int64_t>(self->ctx.tiling_->dout) * self->ctx.tiling_->strideD;
     self->ctx.strideDgtOne_ = self->ctx.tiling_->strideD > 1 ? 1 : 0;
-    self->ctx.kComputeDinIdx_ = static_cast<uint64_t>(-1);
-    self->ctx.kComputeNeedResult_ = 0;
     // 游标/装载簿记字段从确定值出发(裸字段在 decache 下不清零):
     // singleShape* 清零同时保证 InitRest 后块循环 SetSingleShape 的
     // 变更检测必然触发(Part2 已把 mIter_/kIter_ 等清零, 须重派生)

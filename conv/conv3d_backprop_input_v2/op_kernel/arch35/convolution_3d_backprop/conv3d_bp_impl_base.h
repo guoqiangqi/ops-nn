@@ -137,10 +137,6 @@ public:
         // 步长 D 派生常量: dout*strideD 与 strideD>1, 两处每块重算搬移至此
         DEFINE_STUCT_FIELD(int64_t, strideDMulDout_);
         DEFINE_STUCT_FIELD(uint8_t, strideDgtOne_);
-        // K 计算状态去重: needComputeFlag_ 仅依赖 din 层字段, 同 din 的 m/n 块免重算;
-        // kComputeNeedResult_ 缓存去重命中的计算结果(命中时直接回放, 防上游无条件置 true)
-        DEFINE_STUCT_FIELD(uint64_t, kComputeDinIdx_);
-        DEFINE_STUCT_FIELD(uint8_t, kComputeNeedResult_);
 
         DEFINE_STUCT_FIELD(bool, enableSplitK_);
         DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);
