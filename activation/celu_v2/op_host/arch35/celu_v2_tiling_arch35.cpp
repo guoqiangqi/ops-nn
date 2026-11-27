@@ -63,7 +63,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "invalid dtype");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "dtype", "invalid dtype");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -119,7 +119,9 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
         }
     }
     OP_LOGI(context, "CeluV2 tiling: attr a final value = %f", alpha);
-    OP_CHECK_IF(std::fabs(alpha) < 1e-7f, OP_LOGE(context, "alpha is zero or near zero"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(std::fabs(alpha) < 1e-7f,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "input", "alpha is zero or near zero"),
+                return ge::GRAPH_FAILED);
     float invAlpha = 1.0f / alpha;
 
     uint32_t typeLength = 0;
