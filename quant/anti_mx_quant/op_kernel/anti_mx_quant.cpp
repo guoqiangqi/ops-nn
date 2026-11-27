@@ -42,6 +42,11 @@ __global__ __aicore__ void anti_mx_quant(GM_ADDR x, GM_ADDR mxScale, GM_ADDR y, 
     GET_TILING_DATA_WITH_STRUCT(AntiMxQuantTilingData, tilingData, tiling);
 
     (void)workspace; // Tail-axis path does not use workspace
+    // Empty input: tiling keeps one valid core but the kernel must not enter
+    // CopyIn/Compute/CopyOut with zero-width blocks.
+    if (tilingData.rowNum == 0 || tilingData.colNum == 0) {
+        return;
+    }
 
 #if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
