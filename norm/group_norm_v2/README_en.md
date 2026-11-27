@@ -80,7 +80,7 @@ English | [简体中文](./README.md)
      <tr>
       <td>data_format</td>
       <td>Optional attribute</td>
-      <td>Input data format. "NHWC" is supported.</td>
+      <td><ul><li>Reserved attribute that does not take effect.</li><li>Default value: "NHWC".</li></ul></td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -123,7 +123,9 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None.
+- `x` has 2 to 8 dimensions, with dimension 0 as N, dimension 1 as C, and the remaining dimensions merged; all dimensions must be greater than 0.
+- `gamma` and `beta` must be 1D inputs whose length equals C, and their data types must be the same as that of `x`.
+- `num_groups` must be greater than 0, and C must be divisible by `num_groups`.
 
 ## Invocation Description
 

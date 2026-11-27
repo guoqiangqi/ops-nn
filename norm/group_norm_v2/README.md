@@ -78,7 +78,7 @@
      <tr>
       <td>data_format</td>
       <td>可选属性</td>
-      <td>输入数据格式，支持"NHWC"。</td>
+      <td><ul><li>预留属性，不生效。</li><li>默认值为"NHWC"。</li></ul></td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -121,7 +121,9 @@
 
 ## 约束说明
 
-无
+- `x`的维度为2~8，第0维为N、第1维为通道维C，其余维度合并处理，且各维度必须大于0。
+- `gamma`和`beta`必须为长度等于C的一维输入，数据类型与`x`一致。
+- `num_groups`必须大于0，且C能被`num_groups`整除。
 
 ## 调用说明
 
