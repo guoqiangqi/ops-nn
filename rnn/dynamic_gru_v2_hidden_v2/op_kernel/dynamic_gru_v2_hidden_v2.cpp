@@ -12,17 +12,9 @@
  * \file dynamic_gru_v2_hidden_v2.cpp
  * \brief DynamicGRUV2HiddenV2 AscendC kernel (pure vector, FP32 compute domain).
  *
- * UB layout (fp32, per-gate padded):
- *   HP = AlignUp(H, 8); xw / gates / tmp are [tileRows][3][HP]; H sequences are [tileRows][HP].
- *   Every vector-op offset is a multiple of HP (32B aligned).
- *
- * Sync policy (explicit events, no UB->UB copies on the recurrent path):
- *   MTE2 -> V  : after every GM->UB load, before vector reads
- *   V -> S     : before GetValue() reads the previous hidden state
- *   V -> MTE3  : before writing results back to GM
- *   MTE3 -> V  : before reusing a UB buffer that was just written to GM (fp16 store temp)
- *   V -> MTE2  : before the next DMA overwrites a UB buffer still read by vector ops
- *                (wRow_ / xw_ / h0_ / bias_ / halfTmp_ reuse)
+ * All cross-pipe reuse of a UB buffer needs an explicit event. The V->MTE2 barriers in
+ * LoadWeightRow/LoadXw/LoadInitialH/LoadBias are correctness-critical: without them the DMA
+ * may overwrite a row still being read by vector ops. Details: docs/design.md.
  */
 
 #include "kernel_operator.h"
@@ -36,10 +28,8 @@ constexpr int64_t ALIGN_FP16 = 16; // 32B / 2
 
 __aicore__ inline int64_t AlignUp(int64_t v, int64_t a) { return (v + a - 1) / a * a; }
 
-// DataCopyExtParams.blockLen is in bytes (the legacy DataCopyParams is a block-count based interface);
-// padding is expressed in elements of the element type and only widens the UB row to 32B.
-// 32B-aligned rows go through plain DataCopy (BlockCount/BlockLen semantics are *32B blocks* there);
-// unaligned rows use the padding interface with BlockLen in bytes.
+// 32B-aligned rows use DataCopy (BlockLen in 32B units); unaligned rows use DataCopyPad
+// (BlockLen in bytes, right padding in elements) to widen the UB row to 32B.
 __aicore__ inline DataCopyParams BlkRow(int64_t lenBytes)
 {
     return DataCopyParams(1, static_cast<uint16_t>(lenBytes / 32), 0, 0);
@@ -194,7 +184,6 @@ private:
         nTmp_ = bufNTmp_.Get<float>();
     }
 
-    // ---- explicit cross-pipe syncs -------------------------------------------------------------
     __aicore__ inline void SyncM2toV()
     {
         event_t id = static_cast<event_t>(pipe_.FetchEventID(HardEvent::MTE2_V));
@@ -237,7 +226,6 @@ private:
         WaitFlag<HardEvent::MTE3_V>(id);
     }
 
-    // ---- per-tile main loop -------------------------------------------------------------------
     __aicore__ inline void RunTile(int64_t rowStart, int64_t tr)
     {
         LoadInitialH(rowStart, tr);
@@ -250,7 +238,6 @@ private:
             ComputeHiddenGates(tr, prevH);
             ComputeGates(t, rowStart, tr, prevH, curH);
             StoreStep(t, rowStart, tr, curH);
-            // swap hidden buffers: next step's prevH was produced by vector ops of this step
             LocalTensor<float> swap = prevH;
             prevH = curH;
             curH = swap;
@@ -259,7 +246,6 @@ private:
 
     __aicore__ inline void LoadInitialH(int64_t rowStart, int64_t tr)
     {
-        // h0_ is read by vector ops of the previous tile/chunk: order those reads before the next MTE2 load.
         SyncVtoM2();
         for (int64_t r = 0; r < tr; ++r) {
             if (hasInit_) {
@@ -288,7 +274,6 @@ private:
 
     __aicore__ inline void LoadXw(int64_t t, int64_t rowStart, int64_t tr)
     {
-        // xw_ is read by vector ops of the previous time step: order those reads before this MTE2 load.
         SyncVtoM2();
         for (int64_t r = 0; r < tr; ++r) {
             int64_t base = (t * B_ + rowStart + r) * 3 * H_;
@@ -309,8 +294,7 @@ private:
             }
         }
         PipeBarrier<PIPE_V>();
-        // prevH is produced by vector ops of the previous step (or by Duplicate/MTE2 on the first step):
-        // one V->S sync before the scalar-read loop is enough, prevH is not modified inside it.
+        // prevH is only read below; one V->S sync before the scalar-read loop is enough.
         SyncVtoS();
 
         for (int64_t k = 0; k < H_; ++k) {
@@ -342,8 +326,7 @@ private:
 
     __aicore__ inline void LoadWeightRow(int64_t k)
     {
-        // wRow_ is re-loaded every k iteration and read by the vector Muls of the previous k:
-        // without this V->MTE2 barrier the DMA may overwrite the row while vector still reads it.
+        // wRow_ is re-loaded every k; V->MTE2 prevents the DMA from overwriting a row still read by Muls.
         SyncVtoM2();
         int64_t base = k * 3 * H_;
         if constexpr (std::is_same_v<T, float>) {
@@ -402,9 +385,7 @@ private:
             Sigmoid(zGate_[ro], zGate_[ro], static_cast<uint32_t>(HP_));
             PipeBarrier<PIPE_V>();
 
-            // hidden_new = W_hn_n h + b_n is the n-gate slice of gates_; no UB->UB copy is needed
-            // (gates_ is not overwritten afterwards, and the slice feeds both the candidate and the output).
-            // new = tanh(xw_n + r * hn)  (tanh writes to a separate buffer: in-place dst==src is unsafe)
+            // gates_ n-slice is hidden_new; tanh writes to nGate_ (in-place dst==src is unsafe).
             Mul(nTmp_[ro], rGate_[ro], gates_[gb + gn * HP_], static_cast<uint32_t>(HP_));
             PipeBarrier<PIPE_V>();
             Add(nTmp_[ro], nTmp_[ro], xw_[gb + gn * HP_], static_cast<uint32_t>(HP_));
@@ -425,8 +406,7 @@ private:
         }
     }
 
-    // h = (h - h_prev) * mask + h_prev ; the int32-length form is expressed as a per-row 0/1 mask so that
-    // no UB->UB copy is needed (keeps the recurrent buffer written by vector ops only).
+    // h = prev + (h - prev) * mask; int32 lengths are folded into a per-row 0/1 mask.
     __aicore__ inline void ApplyMask(int64_t t, int64_t rowStart, int64_t tr, LocalTensor<float>& prevH,
                                      LocalTensor<float>& curH)
     {
@@ -469,7 +449,7 @@ private:
                 CopyOutRow(gm[base], src[r * HP_], H_ * static_cast<int64_t>(sizeof(float)));
             } else {
                 Cast(halfTmp_, src[r * HP_], RoundMode::CAST_RINT, static_cast<uint32_t>(H_));
-                // SYNC-06: 跨 pipe 出 GM 不能用 PipeBarrier<PIPE_V>，必须显式 V->MTE3
+                // V->MTE3 must be explicit here; PipeBarrier<PIPE_V> is not enough for GM stores.
                 SyncVtoM3();
                 CopyOutRow(gm[base], halfTmp_, H_ * static_cast<int64_t>(sizeof(half)));
                 SyncM3toV();
@@ -486,7 +466,7 @@ private:
                 CopyOutRow(gm[base], src, H_ * static_cast<int64_t>(sizeof(float)));
             } else {
                 Cast(halfTmp_, src, RoundMode::CAST_RINT, static_cast<uint32_t>(H_));
-                // SYNC-06: 跨 pipe 出 GM 不能用 PipeBarrier<PIPE_V>，必须显式 V->MTE3
+                // V->MTE3 must be explicit here; PipeBarrier<PIPE_V> is not enough for GM stores.
                 SyncVtoM3();
                 CopyOutRow(gm[base], halfTmp_, H_ * static_cast<int64_t>(sizeof(half)));
                 SyncM3toV();
@@ -509,8 +489,7 @@ private:
             SyncVtoM3();
             StoreGateSlice(hnGm_, t, rowStart, tr, td_->gateN);
         }
-        // the stores above read UB buffers (curH / gate tensors) that the next time step overwrites:
-        // order MTE3 before the following vector writes, otherwise the async copy is silently clobbered.
+        // order the MTE3 reads before the next time step overwrites these UB buffers.
         SyncM3toV();
     }
 
@@ -547,10 +526,10 @@ extern "C" __global__ __aicore__ void dynamic_gru_v2_hidden_v2(GM_ADDR xWeightIn
         return;
     }
     REGISTER_TILING_DEFAULT(DynamicGruV2HiddenV2TilingData);
-    // pure vector op: AIV only (no cube/matmul object is registered in this kernel)
+    // pure vector op: AIV only
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     GET_TILING_DATA_WITH_STRUCT(DynamicGruV2HiddenV2TilingData, tilingData, tiling);
-    // DTYPE_Y selects the storage instance: instance 0 = float (FP32 path), 1 = half.
+    // DTYPE_Y selects the stored dtype: 0 = float, 1 = half.
     DynamicGruV2HiddenV2Kernel<DTYPE_Y> op;
     op.Init(xWeightInput, weightHidden, biasHidden, seqLength, initH, y, outputH, update, reset, newG, hiddenNew,
             workspace, &tilingData);
