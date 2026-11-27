@@ -130,8 +130,8 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>unsafe</td>
         <td>输入</td>
-        <td>是否跳过索引越界检查的标志位。</td>
-        <td><ul><li>unsafe为True时，不检查索引是否越界；</li><li>unsafe为False时，检查索引是否越界。</li></ul></td>
+        <td>预留的 Host 侧布尔参数。</td>
+        <td>当前版本暂不支持通过此参数控制索引越界检查。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
