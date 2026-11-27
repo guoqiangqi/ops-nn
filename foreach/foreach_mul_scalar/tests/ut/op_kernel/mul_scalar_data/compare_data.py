@@ -17,12 +17,14 @@ import os
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
+
 def _read_data(path, d_type):
     if d_type == "bfloat16_t":
         # bfloat16 stores the high 16 bits of the corresponding float32 value.
         values = np.fromfile(path, np.uint16).astype(np.uint32)
         return (values << 16).view(np.float32)
     return np.fromfile(path, np_dtype_map[d_type])
+
 
 np_dtype_map = {
     "float16": np.float16,
@@ -31,15 +33,16 @@ np_dtype_map = {
     "bfloat16_t": np.uint16,
 }
 
+
 def compare_data(golden_file_lists, output_file_lists, d_type):
     if d_type == "float16":
-        precision = 1/1000
+        precision = 1 / 1000
     elif d_type == "float32":
-        precision = 1/10000
+        precision = 1 / 10000
     elif d_type == "int32":
         precision = 0
     elif d_type == "bfloat16_t":
-        precision = 1/10
+        precision = 1 / 10
     else:
         print(f"Unsupported dtype: {d_type}")
         return False
@@ -63,7 +66,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         tmp_out = _read_data(out, d_type)
         tmp_gold = _read_data(gold, d_type)
         if tmp_out.shape != tmp_gold.shape:
-            print(f"FAILED! Element count differs: {out} ({tmp_out.size}) vs {gold} ({tmp_gold.size})")
+            print(
+                f"FAILED! Element count differs: {out} ({tmp_out.size}) vs {gold} ({tmp_gold.size})"
+            )
             data_same = False
             continue
         if d_type == "int32":
@@ -80,17 +85,20 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             data_same = False
     return data_same
 
+
 def get_file_lists(dtype):
     golden_file_lists = sorted(glob.glob(curr_dir + f"/{dtype}_golden*.bin"))
     output_file_lists = sorted(glob.glob(curr_dir + f"/{dtype}_output*.bin"))
     return golden_file_lists, output_file_lists
+
 
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
     result = compare_data(golden_file_lists, output_file_lists, d_type)
     return result
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     if len(sys.argv) != 2:
         print("Usage: compare_data.py <dtype>", file=sys.stderr)
         sys.exit(2)

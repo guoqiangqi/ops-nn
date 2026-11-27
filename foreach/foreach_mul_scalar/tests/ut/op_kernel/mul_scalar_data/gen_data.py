@@ -33,6 +33,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     }
     if d_type == "bfloat16_t":
         import tensorflow as tf
+
         np_type = tf.bfloat16.as_numpy_dtype
     else:
         try:
@@ -41,7 +42,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             raise ValueError(f"Unsupported dtype: {d_type}") from exc
 
     shape_list = parse_str_to_shape_list(shape_str)
-    if not shape_list or any(not shape or any(dim <= 0 for dim in shape) for shape in shape_list):
+    if not shape_list or any(
+        not shape or any(dim <= 0 for dim in shape) for shape in shape_list
+    ):
         raise ValueError(f"Invalid shape string: {shape_str}")
 
     for old_file in Path(".").glob(f"{d_type}_*foreach_mul*.bin"):

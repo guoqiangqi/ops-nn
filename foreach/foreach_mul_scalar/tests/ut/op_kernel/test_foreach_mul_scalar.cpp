@@ -113,8 +113,7 @@ TEST_F(foreach_mul_scalar_test, test_case_int32_3)
     system("cp -rf "
            "../../../../foreach/foreach_mul_scalar/tests/ut/op_kernel/mul_scalar_data ./");
     system("chmod -R 755 ./mul_scalar_data/");
-    ASSERT_EQ(system("cd ./mul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'int32'"),
-              0);
+    ASSERT_EQ(system("cd ./mul_scalar_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'int32'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
