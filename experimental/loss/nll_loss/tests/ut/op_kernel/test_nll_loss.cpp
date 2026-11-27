@@ -18,6 +18,7 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cstdlib>
 #include "gtest/gtest.h"
 
 #ifdef __CCE_KT_TEST__
@@ -62,7 +63,7 @@ TEST_F(NllLossTest, test_case_float32_mean)
     uint32_t blockDim = 1;
     uint32_t rowNum = 4;
     uint32_t classNum = 8;
-    system("cd ./nll_loss_data/ && python3 gen_data.py '(4, 8)' 'float32'");
+    ASSERT_EQ(system("cd ./nll_loss_data/ && python3 gen_data.py '(4, 8)' 'float32'"), 0);
 
     size_t xByteSize = rowNum * classNum * sizeof(float);
     size_t targetByteSize = rowNum * sizeof(int32_t);
@@ -113,5 +114,5 @@ TEST_F(NllLossTest, test_case_float32_mean)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./nll_loss_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./nll_loss_data/ && python3 compare_data.py 'float32'"), 0);
 }
