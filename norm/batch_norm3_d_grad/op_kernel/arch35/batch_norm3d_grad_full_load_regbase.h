@@ -355,6 +355,8 @@ public:
                         BatchNorm3DGrad::ExactTermXSubMeanRstdMulDy(xVal, termErr, xVal, meanReg, rstdReg, dyVal, pm);
                         MicroAPI::Select(termErr, termErr, zero, pm);
                     } else {
+                        static_assert(IsSameType<DY_TYPE, half>::value,
+                                      "该 golden 契约分支仅覆盖 fp16/fp32；新增 dtype 须先定契约档位");
                         // 乘序与 golden/契约/三方一致：((x-mean)*rstd)*dy
                         MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(xVal, xVal, meanReg, pm);
                         MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xVal, xVal, rstdReg, pm);
@@ -432,6 +434,8 @@ public:
                     if constexpr (IsSameType<DY_TYPE, float>::value) {
                         Mul(mulDgamma, mulDgamma, dgammaOverR, pregR);
                     } else {
+                        static_assert(IsSameType<DY_TYPE, half>::value,
+                                      "该 golden 契约分支仅覆盖 fp16/fp32；新增 dtype 须先定契约档位");
                         // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除，逐项同序
                         Mul(mulDgamma, mulDgamma, dgammaValue, pregR);
                         MicroAPI::Div(mulDgamma, mulDgamma, countReg, pregR);

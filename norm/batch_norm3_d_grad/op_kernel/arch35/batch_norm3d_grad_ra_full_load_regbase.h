@@ -556,6 +556,8 @@ public:
                         if constexpr (IsSameType<DY_TYPE, float>::value) {
                             Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR, pMask);
                         } else {
+                            static_assert(IsSameType<DY_TYPE, half>::value,
+                                          "该 golden 契约分支仅覆盖 fp16/fp32；新增 dtype 须先定契约档位");
                             // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除
                             Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                             AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg,

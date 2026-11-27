@@ -233,6 +233,8 @@ private:
                     BatchNorm3DGrad::ClampResidual(errAcc, pregAll); // 项含 inf 时误差肢为 NaN，钳 0 保持 inf 传播
                     AccumulateWithError(hi, lo, errAcc, pregAll);
                 } else {
+                    static_assert(IsSameType<DY_TYPE, half>::value,
+                                  "该 golden 契约分支仅覆盖 fp16/fp32；新增 dtype 须先定契约档位");
                     for (uint16_t j = 0; j < static_cast<uint16_t>(rLength); ++j) {
                         int32_t offset = i * VL_FP32 + j * aFactorAlign_;
                         LoadOneTensor<DY_TYPE>(xAddr, val, pMask, offset);
@@ -691,6 +693,8 @@ private:
                     if constexpr (IsSameType<DY_TYPE, float>::value) {
                         MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR, pMask);
                     } else {
+                        static_assert(IsSameType<DY_TYPE, half>::value,
+                                      "该 golden 契约分支仅覆盖 fp16/fp32；新增 dtype 须先定契约档位");
                         // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除，逐项同序
                         MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                         MicroAPI::Div<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, countReg, pMask);
@@ -762,6 +766,8 @@ private:
                 if constexpr (IsSameType<DY_TYPE, float>::value) {
                     MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaOverR, pMask);
                 } else {
+                    static_assert(IsSameType<DY_TYPE, half>::value,
+                                  "该 golden 契约分支仅覆盖 fp16/fp32；新增 dtype 须先定契约档位");
                     // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除，逐项同序
                     MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                     MicroAPI::Div<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, countReg, pMask);

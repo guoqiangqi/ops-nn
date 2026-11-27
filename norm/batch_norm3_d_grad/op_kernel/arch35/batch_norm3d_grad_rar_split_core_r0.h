@@ -745,6 +745,8 @@ public:
                                     if constexpr (IsSameType<DY_DTYPE, float>::value) {
                                         Mul(regX, regX, regDgammaOverR, pregMask);
                                     } else {
+                                        static_assert(IsSameType<DY_DTYPE, half>::value,
+                                                      "该 golden 契约分支仅覆盖 fp16/fp32；新增 dtype 须先定契约档位");
                                         // fp16 golden 的 dx 为 fp32 级：第三项是 (xhat*dgamma)/R 先乘后除
                                         Mul(regX, regX, regDgammaTmp, pregMask);
                                         MicroAPI::Div(regX, regX, regCount, pregMask);

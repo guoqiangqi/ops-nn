@@ -765,6 +765,8 @@ public:
                     MicroAPI::Mul(dx, dx, gammaValue, pregR);
                     MicroAPI::Mul(dx, dx, rstdValue, pregR);
                 } else {
+                    static_assert(IsSameType<DY_TYPE, half>::value,
+                                  "该 golden 契约分支仅覆盖 fp16/fp32；新增 dtype 须先定契约档位");
                     MicroAPI::Sub(xSubMean, xValue, meanValue, pregR);
                     MicroAPI::Mul(xHat, xSubMean, rstdValue, pregR);
                     MicroAPI::Mul(mulDgamma, xHat, dgammaValue, pregR);
