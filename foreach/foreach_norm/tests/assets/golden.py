@@ -14,17 +14,13 @@ import numpy as np
 
 
 __golden__ = {
-    "kernel": {
-        "foreach_norm": "foreach_norm_golden"
-    },
-    "aclnn": {
-        "aclnnForeachNorm": "aclnn_foreach_norm_golden"
-    }
+    "kernel": {"foreach_norm": "foreach_norm_golden"},
+    "aclnn": {"aclnnForeachNorm": "aclnn_foreach_norm_golden"},
 }
 
 
 def foreach_norm_golden(x, scalar, **kwargs):
-    '''
+    """
     Golden function for foreach_norm.
     All the parameters (names and order) follow @foreach_norm_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -35,7 +31,7 @@ def foreach_norm_golden(x, scalar, **kwargs):
 
     Returns:
         Tuple of output tensors
-    '''
+    """
     import torch
 
     scalar_val = scalar[0] if isinstance(scalar, np.ndarray) else scalar
@@ -43,8 +39,12 @@ def foreach_norm_golden(x, scalar, **kwargs):
     dtype = x[0].dtype
     dtype_str = str(dtype)
 
-    if math.isinf(scalar_val):
-        mode = float('inf')
+    # kernel routes the ord attribute: 1 -> L1, inf -> Linf, anything else
+    # (including nan, which would crash int()) -> L2
+    if math.isnan(scalar_val):
+        mode = 2
+    elif math.isinf(scalar_val):
+        mode = float("inf")
     elif int(scalar_val) == 1:
         mode = 1
     else:
@@ -52,7 +52,7 @@ def foreach_norm_golden(x, scalar, **kwargs):
 
     input_pts = []
     for inp in x:
-        if 'float16' in dtype_str:  # bfloat16 & float16
+        if "float16" in dtype_str:  # bfloat16 & float16
             inp = inp.astype(np.float64)
         else:
             inp = inp.astype(np.float64)
@@ -66,7 +66,7 @@ def foreach_norm_golden(x, scalar, **kwargs):
 
 
 def aclnn_foreach_norm_golden(x, scalar, out, **kwargs):
-    '''
+    """
     Aclnn golden for aclnnForeachNorm.
     All the parameters (name & order) follow
         function `aclnnForeachNormGetWorkspaceSize` in aclnn_foreach_norm.h
@@ -80,12 +80,22 @@ def aclnn_foreach_norm_golden(x, scalar, out, **kwargs):
 
     Returns:
         Output tensors.
-    '''
+    """
     import torch
 
-    if math.isinf(scalar):
-        mode = float('inf')
-    elif int(scalar) == 1:
+    val = scalar
+    if isinstance(val, (list, tuple)) and len(val) == 1:
+        val = val[0]
+    if hasattr(val, "item"):
+        val = val.item()
+
+    # kernel routes the ord attribute: 1 -> L1, inf -> Linf, anything else
+    # (including nan, which would crash int()) -> L2
+    if math.isnan(val):
+        mode = 2
+    elif math.isinf(val):
+        mode = float("inf")
+    elif int(val) == 1:
         mode = 1
     else:
         mode = 2
@@ -93,13 +103,15 @@ def aclnn_foreach_norm_golden(x, scalar, out, **kwargs):
     dtype = x[0].dtype
     input_pts: list = []
     for inp in x:
-        in_dtype = inp.dtype
-        if 'float16' in str(in_dtype):  # bfloat16 & float16
-            inp = inp.to(torch.float64)
-        else:
-            inp = inp.to(torch.float64)
-        input_pts.append(inp)
+        input_pts.append(inp.to(torch.float64))
 
     result_pts = torch._foreach_norm(input_pts, mode)
 
-    return tuple(result_pt.to(dtype) for result_pt in result_pts)
+    # aclnn out TensorList carries (1,)-shaped tensors while torch._foreach_norm
+    # returns 0-dim results — reshape to match the out layout
+    results = []
+    for result_pt in result_pts:
+        if getattr(result_pt, "shape", None) == ():
+            result_pt = result_pt.reshape(1)
+        results.append(result_pt.to(dtype))
+    return tuple(results)
