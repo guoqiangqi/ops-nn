@@ -23,6 +23,7 @@
 #include "conv2d_v2_config.h"
 #include "conv2d_v2_dma_impl.h"
 #include "conv2d_v2_util.h"
+#include "conv2d_v2_weight_5hd_impl.h"
 #include "conv2d_v2_weight_ub_trans_impl.h"
 #include "conv2d_v2_instr.h"
 
@@ -62,6 +63,9 @@ static __aicore__ inline void A16W8KIterKAL0Updata(Intf* self)
     self->ctx.kAL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW %
                          self->ctx.convTilingData->kL0;
     self->ctx.kAL0Tail = self->ctx.kAL0Tail == 0 ? self->ctx.convTilingData->kL0 : self->ctx.kAL0Tail;
+    self->ctx.kL0Tail = AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW %
+                        self->ctx.convTilingData->kL0;
+    self->ctx.kL0Tail = self->ctx.kL0Tail == 0 ? self->ctx.convTilingData->kL0 : AlignB(self->ctx.kL0Tail, Intf::k0);
     // update A16W8 loopk iter num
     self->ctx.ddr2l0LoopK = CeilDiv(
         AlignB(self->ctx.singleCoreCi, Intf::k0FmapTail) * self->ctx.convTilingData->kernelHxkernelW,
@@ -157,6 +161,8 @@ struct Init {
                 self->ctx.singleGroupOpt = self->ctx.convTilingData->singleCoreGroupOpt;
             } else if constexpr (Intf::c04NDFlag) {
                 self->ctx.c04ProcessTools.C04InitIterValue(self);
+            } else if constexpr (Intf::weight5HDFlag) {
+                self->ctx.weight5HDProcessTools.Weight5HDAicInit(self);
             } else if constexpr (Intf::weightUbTrans) {
                 self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
             } else if constexpr (Intf::isDmaFlag) {

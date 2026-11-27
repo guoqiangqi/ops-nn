@@ -17,6 +17,7 @@
 #include <vector>
 #include "op_host/tiling_util.h"
 #include "add_layer_norm_tiling.h"
+#include "norm/norm_common/op_host/norm_error_report.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -441,7 +442,8 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
     const gert::StorageShape* rstdShape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
     const gert::StorageShape* xShape = context->GetOutputShape(OUTPUT_X_INDEX);
     OP_CHECK_IF(!CheckNotNullAll({x1Shape, x2Shape, gammaShape, betaShape, yShape, meanShape, rstdShape, xShape}),
-                OP_LOGE("CheckAddLn", "In/Out have Null."), return false);
+                Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Missing input or output shape metadata"),
+                return false);
     size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
     size_t x2DimNum = x2Shape->GetStorageShape().GetDimNum();
     size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
@@ -454,7 +456,8 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
             x2DimNum, gammaDimNum, betaDimNum);
     OP_LOGI("CheckAddLn", "y DimNum = %zu, mean DimNum = %zu, rstd DimNum = %zu, x DimNum = %zu.", yDimNum, meanDimNum,
             rstdDimNum, xDimNum);
-    OP_CHECK_IF(!CheckDimLimit(x1DimNum, gammaDimNum), OP_LOGE("CheckAddLn", "Bad Input DimNum."), return false);
+    OP_CHECK_IF(!CheckDimLimit(x1DimNum, gammaDimNum), OP_LOGE_WITHOUT_REPORT("CheckAddLn", "Bad Input DimNum."),
+                return false);
     OP_CHECK_IF(
         !CheckEqualsAll<size_t>({x1DimNum, x2DimNum, yDimNum, xDimNum, meanDimNum, rstdDimNum}),
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
@@ -505,7 +508,7 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
                                                        "The shapes of mean and rstd should be the same"),
                 return false);
     OP_CHECK_IF(!CheckX1GammaMean(x1Shape, gammaShape, meanShape, x1DimNum, gammaDimNum),
-                OP_LOGE("CheckAddLn", "Shape x1/gamma/mean check failed."), return false);
+                OP_LOGE_WITHOUT_REPORT("CheckAddLn", "Shape x1/gamma/mean check failed."), return false);
     bool x1ShapeEmpty = !HasNoZero(x1Shape, x1DimNum);
     bool gammaShapeEmpty = !HasNoZero(gammaShape, gammaDimNum);
     bool meanShapeEmpty = !HasNoZero(meanShape, meanDimNum);
@@ -537,24 +540,30 @@ static bool CheckInputShape4AddLayerNorm(const gert::TilingContext* context)
 
 static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
 {
-    OP_CHECK_IF(!CheckInputShape4AddLayerNorm(context), OP_LOGE(context, "Input shape invalid."),
+    OP_CHECK_IF(!CheckInputShape4AddLayerNorm(context), OP_LOGE_WITHOUT_REPORT(context, "Input shape invalid."),
                 return ge::GRAPH_FAILED);
     AddLayerNormTilingData tiling;
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr,
+                Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Missing attributes metadata"),
+                return ge::GRAPH_FAILED);
 
     const float* epsPtr = attrs->GetFloat(0);
-    OP_CHECK_IF(nullptr == epsPtr, OP_LOGE(context, "Get required attr epsPtr failed. "), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(nullptr == epsPtr,
+                Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Missing required epsilon attribute"),
+                return ge::GRAPH_FAILED);
     float eps = *epsPtr;
 
     const bool* enableAdditionalOutputPtr = attrs->GetBool(1);
-    OP_CHECK_IF(nullptr == enableAdditionalOutputPtr,
-                OP_LOGE(context, "Get required attr enableAdditionalOutputPtr failed. "), return false);
+    OP_CHECK_IF(
+        nullptr == enableAdditionalOutputPtr,
+        Ops::NN::ErrorReport::TilingFailure(context->GetNodeName(), "Missing required additional_output attribute"),
+        return ge::GRAPH_FAILED);
     auto enableAdditionalOutput = *enableAdditionalOutputPtr;
     tiling.set_eps(eps);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    bool is310P = npuArch == NpuArch::DAV_2002 ? true : false;
+    bool is310P = npuArch == Ops::Base::DAV_2002 ? true : false;
     uint64_t maxUbSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, maxUbSize);
     auto maxCoreNum = ascendcPlatform.GetCoreNumAiv();
@@ -715,7 +724,7 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
     rawTilingData->SetDataSize(tiling.GetDataSize());
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     size_t sysWorkspaceSize = RESERVED_WORKSPACE_SIZE_910B;
-    if (npuArch == NpuArch::DAV_2002) {
+    if (npuArch == Ops::Base::DAV_2002) {
         sysWorkspaceSize = static_cast<size_t>(RESERVED_WORKSPACE_SIZE_310P);
     }
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
@@ -728,7 +737,7 @@ static ge::graphStatus TilingAddLayerNorm(gert::TilingContext* context)
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto curArch = ascendcPlatform.GetCurNpuArch();
-    bool isAscendRegbase = (IsRegbaseSocVersion(context) || curArch == NpuArch::DAV_5102) ? true : false;
+    bool isAscendRegbase = (IsRegbaseSocVersion(context) || curArch == Ops::Base::DAV_5102) ? true : false;
     if (isAscendRegbase) {
         OP_LOGD(context, "AddLayerNorm Regbase tiling start");
         AddLayerNormRegbaseTiling addLayerNormTiling(context);
@@ -748,7 +757,7 @@ static ge::graphStatus TilingPrepare4AddLayerNorm(gert::TilingParseContext* cont
     compileInfo->aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
     compileInfo->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    compileInfo->isAscend950_ = (IsRegbaseSocVersion(context) || npuArch == NpuArch::DAV_5102) ? true : false;
+    compileInfo->isAscend950_ = (IsRegbaseSocVersion(context) || npuArch == Ops::Base::DAV_5102) ? true : false;
     uint64_t ubSizePlatform;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
     compileInfo->ubSize_ = ubSizePlatform;

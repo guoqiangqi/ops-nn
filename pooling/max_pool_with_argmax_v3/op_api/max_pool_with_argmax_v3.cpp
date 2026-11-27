@@ -19,6 +19,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -32,12 +33,13 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_REGBASE_LIST = {
 static const int DTYPE_INT32 = 3;
 static const int DTYPE_INT64 = 9;
 
-static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion()
+static const inline std::initializer_list<op::DataType> GetDtypeSupportListByNpuArch()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
-        case NpuArch::DAV_3510:
-        case NpuArch::DAV_9201:
+        case Ops::Base::DAV_3510:
+        case Ops::Base::DAV_9202:
+        case Ops::Base::DAV_9201:
             return DTYPE_SUPPORT_REGBASE_LIST;
         default:
             return DTYPE_SUPPORT_DEFAULT_LIST;
@@ -47,7 +49,7 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySoc
 // 根据芯片类型、dtype判断算子是否支持走aicore
 static inline bool IsAiCoreSupport(const aclTensor* self)
 {
-    const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListBySocVersion();
+    const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListByNpuArch();
     if (!CheckType(self->GetDataType(), dtypeSupportList)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self dtype not supported. support list is %s",
                 op::ToString(dtypeSupportList).GetString());
