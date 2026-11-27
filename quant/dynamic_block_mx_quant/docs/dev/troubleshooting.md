@@ -77,3 +77,21 @@
   自建 ctypes ST 15/15 —— 与清理前完全一致。
 - 注意：删同名 Reg 寄存器时不能简单按字符串替换（`x0BF16` 在 ComputeOcp/ComputeDdr 里是**在用**的），
   需按函数作用域定位，否则会误删。
+
+## 9. ttk 测试"卡死"并打印全线程栈的真实原因（非 ttk/TBE 缺陷）
+- 现象：整轮跑到后面输出一大段
+  `Thread 0x... (most recent call first): ... simple_command.py:157 in _dump_and_default`、
+  `knowledge_base.py:64`、`tbe/.../multiprocess_util.py:73 in run`，之后无汇总表。
+- 误判：看起来像 ttk 的 KnowledgeBase 进程或 TBE 的 multiprocessing.Manager 死锁。
+- 实际：`_dump_and_default` 是 ttk worker 注册的 **SIGTERM 处理器**
+  （`simple_command.py:145 _install_crash_diagnostics`：先 `faulthandler.dump_traceback()`
+  再按默认语义赴死）。只有进程收到 SIGTERM 才会打印这种栈。
+  即：**主进程被外部信号杀掉**（用后台命令 + shell 超时/中断时，`kill` 打到整个进程组），
+  不是 ttk 自己挂住。旁证：卡住那轮日志里没有任何异常；未开始的用例一条日志都没有；
+  主进程消失、设备上留孤儿 worker。
+- 处理：用 `setsid nohup ... &` 启动，让 ttk 脱离当前 shell 的进程组，脚本超时/中断就不会误杀它。
+  另加 `--proc-timeout=<秒>`（默认 3600，单用例一卡就是一小时）与 `--npu-timeout`。
+- 提速：`--task-prof=false`（关 msprof，省大量磁盘与时间）+ `--run=1`（精度验证不需要重复 3 次）
+  + 多卡 `--devices=4,5,6,7`：331 条从单卡约 17min 降到约 3.5min。
+- 附带：`--task-prof=true` 会持续写 `msprof/`、`kernel_meta/`（实测累计 273MB + 1.9GB），
+  跑多轮后需清理，否则会顶满根分区（本机曾出现 `/` 100% 导致 run 包安装失败）。

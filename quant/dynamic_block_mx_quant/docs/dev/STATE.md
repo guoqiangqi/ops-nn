@@ -64,6 +64,13 @@ TTK：常规 317 条两轮全通过（device5 默认种子、device1 seed=2026�
 大 shape 14/14 通过（kernel 11~91µs）；全量 331/331 通过，matched_ratio 全 1.000000、
 fp4 走 binary_equal 逐字节相等。生成器与结果留档在 `docs/dev/st/`。
 
+## rebase 到最新 upstream/master（解冲突）
+上游 `cann/ops-nn` 有两个文档质量整改提交改过 `docs/aclnnDynamicBlockMxQuant.md`：
+`a7d5c7ee9c`（```Cpp → ```cpp）、`82aa56b9aa`（目的数据类型→目标数据类型、冒号/句号）。
+rebase 后自动合并（改动行不重叠），我们的改动零丢失，仅该文件带入上游 5 处整改。
+rebase 后重新验证：op_host UT 43/43、op_kernel UT 11/11、打包成功、
+TTK 全量 331/331 通过（matched_ratio 全 1.000000）。强推 `dd9b17adc5 -> 442ad309f0`。
+
 ## 阶段
 - [x] 0 准备 / [x] 1 STATE / [x] 2 可编译基线 / [x] 3 定义 / [x] 4 设计（含确定性校验）/ [x] 5 测试套件
 - [x] 6 实现（三批增量 + tiling 修正）/ [x] 7 验证（可执行项全部通过）/ [x] 7.5 test_gate=off（跳过）/ [x] 8 收尾
