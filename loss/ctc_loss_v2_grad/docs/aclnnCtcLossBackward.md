@@ -127,8 +127,8 @@ aclnnStatus aclnnCtcLossBackward(
       <td>targets（aclTensor*）</td>
       <td>输入</td>
       <td>表示包含目标序列的标签。</td>
-      <td>当shape为(N,S)，S为不小于targetLengths中的最大值的值；或者shape为(SUM(targetLengths))，假设targets是未填充的而且在1维内级联的。数值必须小于C且大于等于0。</td>
-      <td>INT64、INT32</td>
+      <td>当shape为(N,S)，S为不小于targetLengths中的最大值的值；或者shape为(SUM(targetLengths))，假设targets是未填充的而且在1维内级联的。数值必须小于C且大于等于0。非INT32/INT64类型在内部Cast为INT64后参与计算。</td>
+      <td>INT64、INT32、BOOL、FLOAT、FLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>√</td>
@@ -137,7 +137,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>inputLengths（aclIntArray*）</td>
       <td>输入</td>
       <td>表示输入序列的实际长度。</td>
-      <td>数组长度为N，数组中的每个值必须小于等于T。</td>
+      <td>数组长度为N（必填，无默认值），数组中的每个值必须大于等于0且小于等于T。</td>
       <td>INT64、INT32</td>
       <td>-</td>
       <td>-</td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>targetLengths（aclIntArray*）</td>
       <td>输入</td>
       <td>表示目标序列的实际长度。</td>
-      <td>数组长度为N，当targets的shape为(N,S)时，数组中的每个值必须小于等于S，最大值为maxTargetLength。</td>
+      <td>数组长度为N（必填，无默认值），数组中的每个值必须大于等于0；当targets的shape为(N,S)时，每个值必须小于等于S，最大值为maxTargetLength。</td>
       <td>INT64、INT32</td>
       <td>-</td>
       <td>-</td>

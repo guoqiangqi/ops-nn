@@ -28,11 +28,19 @@ CTCLossV2Grad 的两个输入 neg_log_likelihood 与 log_alpha 是 CTC【前向�
 
 【长度来源】input_lengths/target_lengths 经 CSV `attributes` 以确定 tuple 注入
 （pickup_by_names），抵达本插件时已是确定值，直接采用；不再随机。
+
+【特殊值覆盖】CSV 的 input_data_ranges 中的 NaN/Inf/次正规/±3.4e38/±0.0（含符号位）
+等特殊值不会被采用：本插件为保证 nll/log_alpha 与 log_probs/targets 严格自洽，会整体
+重写全部张量，浮点随机化与 log_softmax 不保证保留 -0.0 的符号位。此类边界必须用显式
+固定值用例表达，或在测试设计中明确标注未覆盖；不能以 ranges 文本作为已覆盖证据。
 """
 
 import hashlib
 import numpy as np
 
+# 本文件是 kernel/GEIR 入口的必需配套插件：golden.py 不声明 customize_inputs，
+# 仅加载 golden.py 会令 nll/log_alpha 退化为随机填充。接口清单/执行计划必须把
+# tests/assets/input.py 与 tests/assets/golden.py 一起登记。
 __input__ = {"kernel": {"ctc_loss_v2_grad": "ctc_loss_v2_grad_input"}}
 
 
@@ -83,9 +91,11 @@ def ctc_loss_v2_grad_input(
     # ---- 长度：采用注入的确定值；缺省则退化为合法构造 ----
     il = _int_list(input_lengths)
     tl = _int_list(target_lengths)
-    if len(il) != N or any(v <= 0 for v in il):
+    if len(il) != N:
         il = [T] * N
-    il = [min(int(v), T) for v in il]  # input_length 不得超过 T
+    # 0 是合法边界（kernel 有 inputLength==0 的跳过分支），必须原样保留；
+    # 不能因任一 batch 为 0 就把整组改为 [T]*N，否则零点用例被静默覆盖。
+    il = [max(0, min(int(v), T)) for v in il]  # 0 <= input_length <= T
 
     # targets 形状 (N, S)；S 取列宽（= max(target_lengths)）
     if tgt_arr.ndim == 2:
@@ -111,13 +121,43 @@ def ctc_loss_v2_grad_input(
         tgt_2d[:, :] = 0
     tgt_i64 = torch.from_numpy(tgt_2d)
 
+    # ---- 可行性校验：zero_infinity=False 时禁止不可达输入静默 PASS ----
+    # CTC 目标序列相邻重复标签之间必须插入 blank，故最短可行输入长度为
+    # target_length + 相邻重复对数；il 小于该值时前向必为 -inf、反向为 NaN，
+    # 两侧 NaN 比对会被当作 PASS，无法验证 target 路径。zero_infinity=True 的
+    # 不可达组合是刻意构造的零梯度语义用例，保留。
+    if not bool(zero_infinity):
+        for b in range(N):
+            labels = tgt_2d[b, : tl[b]]
+            repeats = (
+                int(np.count_nonzero(labels[1:] == labels[:-1]))
+                if labels.size > 1
+                else 0
+            )
+            min_len = tl[b] + repeats
+            if il[b] < min_len:
+                raise ValueError(
+                    f"CTC 输入不可行（zero_infinity=False）：batch {b} "
+                    f"input_length={il[b]} < target_length={tl[b]} + 相邻重复 "
+                    f"{repeats} = {min_len}；前向必为 -inf、反向为 NaN，"
+                    f"PASS 不构成对 target 路径的验证。请修正用例长度，"
+                    f"或将该 batch 作为 zero_infinity 零梯度语义用例。"
+                )
+
     # ---- 前向：产生与输入自洽的 nll / log_alpha ----
-    nll_t, la_t = torch.ops.aten._ctc_loss(
-        lp_t, tgt_i64, il, tl, int(blank), bool(zero_infinity)
-    )
+    # N==0 时 aten CPU/GPU 前向会抛 "log_probs tensor must not be empty"，
+    # 而算子契约（aclnn 对 dim1==0 直接成功返回空）支持空 batch，故直接给出
+    # 与空 batch 一致的空中间量，避免参考侧阻断零尺寸用例。
+    exp_last = 2 * S + 1
+    if N == 0:
+        nll_t = torch.empty((0,), dtype=torch.float32)
+        la_t = torch.full((0, T, exp_last), float("-inf"), dtype=torch.float32)
+    else:
+        nll_t, la_t = torch.ops.aten._ctc_loss(
+            lp_t, tgt_i64, il, tl, int(blank), bool(zero_infinity)
+        )
 
     # log_alpha 第三维应为 2*S+1；如与声明不符则对齐（一般恒等）
-    exp_last = 2 * S + 1
     la_np = la_t.numpy().astype(np.float32)
     if la_np.shape[-1] != exp_last:
         fixed = np.full((N, T, exp_last), -np.inf, dtype=np.float32)
@@ -134,7 +174,27 @@ def ctc_loss_v2_grad_input(
 
     out_grad_out = cast(go_np, grad_out_dtype)
     out_log_probs = cast(lp_t.numpy(), lp_dtype)
-    out_targets = cast(tgt_2d, tgt_dtype)
+
+    # targets 必须与 CSV 声明的 rank 一致：1 维契约是 sum(target_lengths) 的
+    # 未填充拼接序列，kernel 以 sum(前序 target_lengths) 作为 batch offset 读取；
+    # 若这里恒返回 (N,S)，设备按 flat offset 读第 0 行、golden 按第 b 行读，
+    # 比较的是两组不同标签，FAIL 属无效比较。
+    if tgt_arr.ndim == 1:
+        concat_len = int(sum(tl))
+        if int(tgt_arr.shape[0]) != concat_len:
+            raise ValueError(
+                f"1 维 targets 声明长度 {int(tgt_arr.shape[0])} 与 "
+                f"sum(target_lengths)={concat_len} 不一致；请修正 CSV 声明，"
+                f"否则设备与 golden 将读取不同的标签布局。"
+            )
+        out_targets = cast(
+            np.concatenate([tgt_2d[b, : tl[b]] for b in range(N)])
+            if N
+            else np.empty(0, dtype=np.int64),
+            tgt_dtype,
+        )
+    else:
+        out_targets = cast(tgt_2d, tgt_dtype)
     out_input_lengths = cast(np.asarray(il), np.asarray(input_lengths).dtype)
     out_target_lengths = cast(np.asarray(tl), np.asarray(target_lengths).dtype)
     out_nll = cast(nll_t.numpy(), nll_dtype)

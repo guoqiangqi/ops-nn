@@ -129,8 +129,8 @@ aclnnStatus aclnnCtcLossBackward(
       <td>targets (aclTensor*)</td>
       <td>Input</td>
       <td>Labels containing the target sequences.</td>
-      <td>When the shape is (N,S), S is not less than the maximum value in targetLengths; or the shape is (SUM(targetLengths)), assuming that targets is unpadded and concatenated in 1 dimension. The values must be less than C and greater than or equal to 0.</td>
-      <td>INT64, INT32</td>
+      <td>When the shape is (N,S), S is not less than the maximum value in targetLengths; or the shape is (SUM(targetLengths)), assuming that targets is unpadded and concatenated in 1 dimension. The values must be less than C and greater than or equal to 0. Values of types other than INT32/INT64 are cast to INT64 internally before computation.</td>
+      <td>INT64, INT32, BOOL, FLOAT, FLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>√</td>
@@ -139,7 +139,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>inputLengths (aclIntArray*)</td>
       <td>Input</td>
       <td>Indicates the actual lengths of the input sequences.</td>
-      <td>The array length is N. Each value in the array must be less than or equal to T.</td>
+      <td>The array length is N (required, no default). Each value in the array must be greater than or equal to 0 and less than or equal to T.</td>
       <td>INT64, INT32</td>
       <td>-</td>
       <td>-</td>
@@ -149,7 +149,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>targetLengths(aclIntArray*)</td>
       <td>Input</td>
       <td>Indicates the actual lengths of target sequences.</td>
-      <td>The array length is N. When the shape of targets is (N,S), each value in the array must be less than or equal to S, and the maximum value is maxTargetLength.</td>
+      <td>The array length is N (required, no default). Each value in the array must be greater than or equal to 0. When the shape of targets is (N,S), each value must be less than or equal to S, and the maximum value is maxTargetLength.</td>
       <td>INT64, INT32</td>
       <td>-</td>
       <td>-</td>
