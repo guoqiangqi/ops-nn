@@ -16,9 +16,8 @@
 #include "weight_quant_batch_matmul_v2_asw_vc_tiling.h"
 
 #include <array>
-#include <cerrno>
 #include <cstdint>
-#include <cstdlib>
+#include <exception>
 #include <string>
 
 #include "../weight_quant_batch_matmul_v2_tiling_key.h"
@@ -47,11 +46,18 @@ constexpr uint64_t L1_SINGLE_SIZE_LIMIT = 48 * 1024UL;
 constexpr uint64_t MAX_STEP_K = 8;
 constexpr uint32_t NUM_TWO = 2;
 constexpr uint32_t NUM_FOUR = 4;
+constexpr std::array<uint64_t, NUM_FOUR> BASE_K_CANDIDATES = {128, 64, 32, 16};
 constexpr uint32_t NUM_EIGHT = 8;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint64_t KB_SIZE = 1024;
 constexpr uint64_t THOUSAND_NUM = 1000;
+constexpr int32_t DECIMAL_BASE = 10;
+constexpr int64_t DEFAULT_CORE_COUNT = 32;
+constexpr int64_t DEFAULT_DDR_RATE = 31;
+constexpr int64_t DEFAULT_L2_RATE = 100;
+constexpr uint64_t TRANS_B_WEIGHT_C0 = 64;
+constexpr uint64_t FOUR_BIT_ELEMENTS_PER_BYTE = 2;
 constexpr int32_t ASW_VC_PRIORITY = 10; // 介于 ITERBATCH(9) 与 ASW(11) 之间
 constexpr double BALANCE_RATE_EDGE = 0.9;
 constexpr double CUBE_BOUND_RATIO = 0.85;
@@ -67,18 +73,21 @@ int64_t StrToInt64WithDefault(const std::string& str, int64_t defaultValue)
     if (str.empty()) {
         return defaultValue;
     }
-    char* endPtr = nullptr;
-    errno = 0;
-    long long parsed = std::strtoll(str.c_str(), &endPtr, 10);
-    if (errno != 0 || endPtr == str.c_str() || *endPtr != '\0' || parsed < 0) {
+    try {
+        size_t pos = 0;
+        long long parsed = std::stoll(str, &pos, DECIMAL_BASE);
+        if (pos != str.size() || parsed < 0) {
+            return defaultValue;
+        }
+        return static_cast<int64_t>(parsed);
+    } catch (const std::exception&) {
         return defaultValue;
     }
-    return static_cast<int64_t>(parsed);
 }
 
 double GetCoreFreq(fe::PlatFormInfos* platformInfo)
 {
-    std::string freqStr = "1650";
+    std::string freqStr = std::to_string(static_cast<int64_t>(DEFAULT_CUBE_FREQ));
     platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
     return StrToInt64WithDefault(freqStr, static_cast<int64_t>(DEFAULT_CUBE_FREQ)) / static_cast<double>(THOUSAND_NUM);
 }
@@ -104,7 +113,7 @@ bool WeightQuantBatchMatmulV2TilingASWVC::IsCapable()
         return false;
     }
     const uint64_t weightC0 = matmulInfoPtr_->c0Size == 0UL ? CUBE_BLOCK : matmulInfoPtr_->c0Size;
-    if ((matmulInfoPtr_->transB && weightC0 != CUBE_BLOCK && weightC0 != 64UL) ||
+    if ((matmulInfoPtr_->transB && weightC0 != CUBE_BLOCK && weightC0 != TRANS_B_WEIGHT_C0) ||
         (!matmulInfoPtr_->transB && weightC0 != CUBE_BLOCK)) {
         OP_LOGI(opName_, "the ASW-VC template does not support weight C0 %lu for transB %d", weightC0,
                 static_cast<int32_t>(matmulInfoPtr_->transB));
@@ -187,16 +196,16 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASWVC::CalRebalanceBlock()
 WeightQuantBatchMatmulV2TilingASWVC::PlatformPerf WeightQuantBatchMatmulV2TilingASWVC::GetPlatformPerf(
     fe::PlatFormInfos* platformInfo) const
 {
-    std::string coreCntStr = "32";
-    std::string ddrRateStr = "31";
-    std::string l2RateStr = "100";
+    std::string coreCntStr = std::to_string(DEFAULT_CORE_COUNT);
+    std::string ddrRateStr = std::to_string(DEFAULT_DDR_RATE);
+    std::string l2RateStr = std::to_string(DEFAULT_L2_RATE);
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
     const double coreFreq = GetCoreFreq(platformInfo);
-    const int64_t coreCnt = StrToInt64WithDefault(coreCntStr, 32);
-    return {coreFreq, coreFreq * coreCnt * StrToInt64WithDefault(ddrRateStr, 31) / KB_SIZE,
-            coreFreq * coreCnt * StrToInt64WithDefault(l2RateStr, 100) / KB_SIZE};
+    const int64_t coreCnt = StrToInt64WithDefault(coreCntStr, DEFAULT_CORE_COUNT);
+    return {coreFreq, coreFreq * coreCnt * StrToInt64WithDefault(ddrRateStr, DEFAULT_DDR_RATE) / KB_SIZE,
+            coreFreq * coreCnt * StrToInt64WithDefault(l2RateStr, DEFAULT_L2_RATE) / KB_SIZE};
 }
 
 WeightQuantBatchMatmulV2TilingASWVC::BaseBlockLimits WeightQuantBatchMatmulV2TilingASWVC::CalcBaseBlockLimits(
@@ -425,8 +434,7 @@ void WeightQuantBatchMatmulV2TilingASWVC::CalBaseK()
                                          GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->aDtype));
         return;
     }
-    constexpr std::array<uint64_t, 4> baseKCandidate = {128, 64, 32, 16};
-    for (uint64_t baseK : baseKCandidate) {
+    for (uint64_t baseK : BASE_K_CANDIDATES) {
         if (baseK >= kC0B && maxBaseK >= baseK) {
             runInfo_.baseK = baseK;
             return;
@@ -501,7 +509,7 @@ uint64_t WeightQuantBatchMatmulV2TilingASWVC::CalcUbSize(uint64_t baseN, uint64_
     uint64_t nMax = ops::CeilAlign(baseN, CUBE_BLOCK);
     uint64_t scaleSingleElems = (ops::CeilDiv(kL1, matmulInfoPtr_->groupSize) + 1UL) * nMax;
     uint64_t stagingBytes = DB_SIZE * GetSizeWithDataType(nMax * kL1, matmulInfoPtr_->aDtype);
-    uint64_t lowBitBytes = DB_SIZE * (nMax * kL1 / 2UL);
+    uint64_t lowBitBytes = DB_SIZE * (nMax * kL1 / FOUR_BIT_ELEMENTS_PER_BYTE);
     uint64_t scaleBytes = DB_SIZE * GetSizeWithDataType(scaleSingleElems, matmulInfoPtr_->antiQuantScaleDtype);
     uint64_t offsetBytes = matmulInfoPtr_->hasAntiQuantOffset ? scaleBytes : 0UL;
     return stagingBytes + lowBitBytes + scaleBytes + offsetBytes;
@@ -525,7 +533,7 @@ uint64_t WeightQuantBatchMatmulV2TilingASWVC::GetShapeWithDataType(uint64_t shap
 {
     bool is4BitInput = (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4);
     if (is4BitInput) {
-        return shapeSize + shapeSize;
+        return shapeSize * FOUR_BIT_ELEMENTS_PER_BYTE;
     }
     return shapeSize / static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
 }
@@ -535,12 +543,12 @@ uint64_t WeightQuantBatchMatmulV2TilingASWVC::GetSizeWithDataType(uint64_t shape
     bool is4BitInput = (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4);
     if (is4BitInput) {
         OP_TILING_CHECK(
-            shapeSize % 2 != 0,
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_, "elements", std::to_string(shapeSize).c_str(),
+            shapeSize % FOUR_BIT_ELEMENTS_PER_BYTE != 0,
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_, "elements", std::to_string(shapeSize),
                                                       "When the dtype of the input is FLOAT4 or INT4, the shape size "
                                                       "of the input must be a positive even number"),
             return 0);
-        return shapeSize / 2;
+        return shapeSize / FOUR_BIT_ELEMENTS_PER_BYTE;
     }
     return shapeSize * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
 }

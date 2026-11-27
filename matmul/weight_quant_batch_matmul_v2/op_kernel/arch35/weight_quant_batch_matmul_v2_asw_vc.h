@@ -64,11 +64,6 @@ constexpr uint16_t ASWVC_EVT_MTE3_V_STAGING = 4; // 4/5：MTE3 搬完对应 stag
 constexpr uint64_t ASWVC_K_ROWS_PER_VEC = 8;
 // 每个 k 行 16 个 int4 = 8 字节
 constexpr uint64_t ASWVC_BYTES_PER_KROW_INT4 = 8;
-// 向量指令作用域标记（CANN 头文件提供；本地兜底为普通作用域）
-#ifndef __VEC_SCOPE__
-#define __VEC_SCOPE__
-#endif
-
 // 后端不支持位宽大于32的除法；K/N方向取值均小于 2^32，统一降位到uint32再除
 __aicore__ inline uint32_t DivAsU32(uint64_t a, uint64_t b)
 {
@@ -101,7 +96,6 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
     const uint16_t segCnt = (kLen <= firstEnd) ? static_cast<uint16_t>(1) :
                                                  static_cast<uint16_t>(1 + CeilDivAsU32(kLen - firstEnd, groupSize));
 
-    __VEC_SCOPE__
     {
         Reg::RegTensor<xType> scaleVreg;
         Reg::RegTensor<xType> offsetVreg;
@@ -165,7 +159,6 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupTransVf(uint64_t n1Cnt, uint6
     const uint16_t k1Total = static_cast<uint16_t>(kAlignCur / BLOCK_CUBE);
     const uint32_t gLo = DivAsU32(kGmOffset, groupSize);
 
-    __VEC_SCOPE__
     {
         Reg::RegTensor<xType> scaleVreg;
         Reg::RegTensor<xType> offsetVreg;

@@ -94,6 +94,8 @@
 #include "version/ge-compiler_version.h"
 #include "matmul_to_weight_quant_batch_matmul_fusion.h"
 
+#define MIN_GE_COMPILER_VERSION_FOR_REPLACE_WITH_CTX 90100000
+
 namespace ops {
 namespace {
 const char* const kPassName = "MatmulToWeightQuantBatchMatmulFusion";
@@ -117,13 +119,28 @@ constexpr int64_t kAntiOffsetPort = 2;
 constexpr int64_t kMmBiasPort = 2;
 constexpr int64_t kQuantNodeScalePort = 1;
 constexpr int64_t kQuantNodeOffsetPort = 2;
+constexpr int64_t kTransposePermPort = 1;
+constexpr int64_t kAddFirstInputPort = 0;
+constexpr int64_t kAddSecondInputPort = 1;
+constexpr int64_t kInvalidInputIndex = -1;
+constexpr int64_t kQuantLastAxis = -1;
+constexpr int64_t kDefaultOutputDtype = -1;
+constexpr int32_t kMc62ArchType = 5102;
 constexpr int64_t kNzBlock = 16;
 constexpr int64_t kMinGroupSize = 32;
 constexpr size_t kMinXDimNum = 2;
 constexpr size_t kMaxXDimNum = 6;
 constexpr size_t kWeightDimNum = 2;
 constexpr size_t kNzDimNum = 4;
+constexpr size_t kTransposePermSize = 2;
+constexpr size_t kNzInnerNDimIndex = 2;
+constexpr size_t kNzInnerKDimIndex = 3;
+constexpr size_t kSingleConsumerCount = 1;
 constexpr size_t kPerTensorParamSize = 1;
+constexpr size_t kInt4ElementsPerByte = 2;
+constexpr uint8_t kInt4LowNibbleMask = 0x0FU;
+constexpr uint8_t kInt4HighNibbleMask = 0xF0U;
+constexpr uint8_t kInt4HighNibbleShift = 4;
 constexpr uint32_t kDeqScaleMask = 0xFFFFE000U;
 constexpr uint64_t kQuantOffsetValueShift = 37UL;
 constexpr uint64_t kQuantOffsetValueMask = 0x00001FE000000000UL;
@@ -131,6 +148,7 @@ constexpr uint64_t kQuantOffsetSignMask = 0x0000200000000000UL;
 constexpr uint64_t kQuantSignedFlagMask = 0x0000400000000000UL;
 constexpr float kQuantOffsetMin = -128.0F;
 constexpr float kQuantOffsetMax = 127.0F;
+const std::vector<int64_t> kTransposeSwapPerm{1, 0};
 
 struct FusionCtx {
     ge::GNodePtr nodeMatmul;
@@ -157,8 +175,8 @@ struct FusionCtx {
     int64_t kDim = 0;
     int64_t nDim = 0;
     int64_t groupSize = 0;
-    int64_t weightInputIndex = -1;
-    int64_t biasInputIndex = -1;
+    int64_t weightInputIndex = kInvalidInputIndex;
+    int64_t biasInputIndex = kInvalidInputIndex;
     bool transposeX = false;
     bool transposeWeight = false;
     bool inlineWeight = false;
@@ -206,13 +224,15 @@ bool CheckPlatform()
         const bool supportS8S4 = mmad != platformInfo.ai_core_intrinsic_dtype_map.end() &&
                                  std::find(mmad->second.begin(), mmad->second.end(), "s8s4") != mmad->second.end();
         const std::string soc = platformInfo.str_info.short_soc_version;
-        const bool supportSoc = soc.find("MC62") != std::string::npos || platformInfo.soc_info.arch_type == 5102;
+        const bool supportSoc = soc.find("MC62") != std::string::npos ||
+                                platformInfo.soc_info.arch_type == kMc62ArchType;
         if (!supportS8S4 || !supportSoc) {
             OP_LOGD(kPassName, "A16W4 fusion requires MC62 and mmad s8s4 support");
             return false;
         }
         return true;
     }
+
     OP_LOGD(kPassName, "Failed to get platform info");
     return false;
 }
@@ -226,13 +246,15 @@ bool GetTransposePerm(const ge::GNode& node, std::vector<int64_t>& perm)
     if (type != kTransposeType) {
         return false;
     }
+
     ge::Tensor tensor;
-    if (!GetConstTensor(node.GetInDataNodesAndPortIndexs(1).first, tensor)) {
+    if (!GetConstTensor(node.GetInDataNodesAndPortIndexs(kTransposePermPort).first, tensor)) {
         return false;
     }
+
     const auto dtype = tensor.GetTensorDesc().GetDataType();
     if (dtype == ge::DT_INT32) {
-        if (tensor.GetSize() != 2 * sizeof(int32_t)) {
+        if (tensor.GetSize() != kTransposePermSize * sizeof(int32_t)) {
             return false;
         }
         const auto* data = reinterpret_cast<const int32_t*>(tensor.GetData());
@@ -240,7 +262,7 @@ bool GetTransposePerm(const ge::GNode& node, std::vector<int64_t>& perm)
         return true;
     }
     if (dtype == ge::DT_INT64) {
-        if (tensor.GetSize() != 2 * sizeof(int64_t)) {
+        if (tensor.GetSize() != kTransposePermSize * sizeof(int64_t)) {
             return false;
         }
         const auto* data = reinterpret_cast<const int64_t*>(tensor.GetData());
@@ -252,11 +274,12 @@ bool GetTransposePerm(const ge::GNode& node, std::vector<int64_t>& perm)
 
 bool IsFusibleTranspose(const ge::GNodePtr& node)
 {
-    if (node == nullptr || node->GetOutDataNodesAndPortIndexs(0).size() != 1 || !node->GetOutControlNodes().empty()) {
+    if (node == nullptr || node->GetOutDataNodesAndPortIndexs(0).size() != kSingleConsumerCount ||
+        !node->GetOutControlNodes().empty()) {
         return false;
     }
     std::vector<int64_t> perm;
-    return GetTransposePerm(*node, perm) && perm == std::vector<int64_t>{1, 0};
+    return GetTransposePerm(*node, perm) && perm == kTransposeSwapPerm;
 }
 
 bool MatchXInput(FusionCtx& ctx)
@@ -265,6 +288,7 @@ bool MatchXInput(FusionCtx& ctx)
     if (input == nullptr) {
         return false;
     }
+
     const std::string type = GetNodeType(*input);
     if (type == kTransposeType || type == kTransposeDType) {
         if (ctx.transposeX || !IsFusibleTranspose(input)) {
@@ -274,6 +298,7 @@ bool MatchXInput(FusionCtx& ctx)
         ctx.transposeX = true;
         return input->GetInputDesc(0, ctx.xDesc) == ge::GRAPH_SUCCESS;
     }
+
     return ctx.nodeMatmul->GetInputDesc(kXPort, ctx.xDesc) == ge::GRAPH_SUCCESS;
 }
 
@@ -283,6 +308,7 @@ bool MatchAntiQuant(FusionCtx& ctx)
     if (input == nullptr) {
         return false;
     }
+
     const std::string type = GetNodeType(*input);
     if (type == kTransposeType || type == kTransposeDType) {
         if (ctx.transposeWeight || !IsFusibleTranspose(input)) {
@@ -292,10 +318,12 @@ bool MatchAntiQuant(FusionCtx& ctx)
         ctx.transposeWeight = true;
         input = input->GetInDataNodesAndPortIndexs(0).first;
     }
+
     if (input == nullptr || GetNodeType(*input) != kAntiQuantType ||
-        input->GetOutDataNodesAndPortIndexs(0).size() != 1) {
+        input->GetOutDataNodesAndPortIndexs(0).size() != kSingleConsumerCount) {
         return false;
     }
+
     ctx.nodeAntiQuant = input;
     ctx.nodeWeight = input->GetInDataNodesAndPortIndexs(kAntiWeightPort).first;
     ctx.nodeScale = input->GetInDataNodesAndPortIndexs(kAntiScalePort).first;
@@ -303,7 +331,7 @@ bool MatchAntiQuant(FusionCtx& ctx)
     return ctx.nodeWeight != nullptr && ctx.nodeScale != nullptr;
 }
 
-int64_t CeilDiv16(int64_t value) { return value / kNzBlock + ((value % kNzBlock) == 0 ? 0 : 1); }
+int64_t CeilDivNzBlock(int64_t value) { return value / kNzBlock + ((value % kNzBlock) == 0 ? 0 : 1); }
 
 bool GetElementNum(const std::vector<int64_t>& dims, size_t& elementNum)
 {
@@ -344,16 +372,20 @@ bool CheckWeightDesc(FusionCtx& ctx)
         ctx.inlineWeight = true;
         return true;
     }
-    if (format != ge::FORMAT_FRACTAL_NZ || storage.size() != kNzDimNum || storage[2] != kNzBlock ||
-        storage[3] != kNzBlock) {
+    if (format != ge::FORMAT_FRACTAL_NZ || storage.size() != kNzDimNum || storage[kNzInnerNDimIndex] != kNzBlock ||
+        storage[kNzInnerKDimIndex] != kNzBlock) {
         return false;
     }
+
     const std::vector<int64_t> expected = ctx.transposeWeight ?
-                                              std::vector<int64_t>{CeilDiv16(ctx.kDim), CeilDiv16(ctx.nDim), 16, 16} :
-                                              std::vector<int64_t>{CeilDiv16(ctx.nDim), CeilDiv16(ctx.kDim), 16, 16};
+                                              std::vector<int64_t>{CeilDivNzBlock(ctx.kDim), CeilDivNzBlock(ctx.nDim),
+                                                                   kNzBlock, kNzBlock} :
+                                              std::vector<int64_t>{CeilDivNzBlock(ctx.nDim), CeilDivNzBlock(ctx.kDim),
+                                                                   kNzBlock, kNzBlock};
     if (storage != expected) {
         return false;
     }
+
     if (ctx.transposeWeight) {
         if (!IsConst(ctx.nodeWeight)) {
             OP_LOGD(kPassName, "Transposed dynamic weight is not fused");
@@ -450,15 +482,16 @@ bool CheckShapesAndAttrs(FusionCtx& ctx)
     }
 
     const auto consumers = ctx.nodeMatmul->GetOutDataNodesAndPortIndexs(0);
-    if (!ctx.hasExternalBias && consumers.size() == 1 && consumers.front().first != nullptr &&
+    if (!ctx.hasExternalBias && consumers.size() == kSingleConsumerCount && consumers.front().first != nullptr &&
         GetNodeType(*consumers.front().first) == kAddType) {
         auto add = consumers.front().first;
         const int64_t chainPort = consumers.front().second;
-        if (chainPort == 0 || chainPort == 1) {
-            auto bias = add->GetInDataNodesAndPortIndexs(1 - chainPort).first;
+        if (chainPort == kAddFirstInputPort || chainPort == kAddSecondInputPort) {
+            const int64_t biasPort = kAddSecondInputPort - chainPort;
+            auto bias = add->GetInDataNodesAndPortIndexs(biasPort).first;
             ge::TensorDesc biasDesc;
             ge::TensorDesc addOutDesc;
-            if (IsConst(bias) && add->GetInputDesc(1 - chainPort, biasDesc) == ge::GRAPH_SUCCESS &&
+            if (IsConst(bias) && add->GetInputDesc(biasPort, biasDesc) == ge::GRAPH_SUCCESS &&
                 add->GetOutputDesc(0, addOutDesc) == ge::GRAPH_SUCCESS &&
                 (biasDesc.GetDataType() == ge::DT_FLOAT16 || biasDesc.GetDataType() == ge::DT_FLOAT) &&
                 biasDesc.GetOriginShape().GetDims() == std::vector<int64_t>{ctx.nDim} &&
@@ -483,19 +516,23 @@ bool ReadFp16Const(const ge::GNodePtr& node, const std::vector<int64_t>& expecte
     if (!GetConstTensor(node, tensor)) {
         return false;
     }
+
     const auto& tensorDesc = tensor.GetTensorDesc();
     if (tensorDesc.GetShape().GetDims() != expectedDims) {
         return false;
     }
+
     size_t elementNum = 0;
     if (!GetElementNum(expectedDims, elementNum) || elementNum > std::numeric_limits<size_t>::max() / sizeof(float)) {
         return false;
     }
+
     const auto dtype = tensorDesc.GetDataType();
     const size_t elementSize = dtype == ge::DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float);
     if ((dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT) || tensor.GetSize() < elementNum * elementSize) {
         return false;
     }
+
     result.resize(elementNum);
     if (dtype == ge::DT_FLOAT16) {
         const auto* data = reinterpret_cast<const uint16_t*>(tensor.GetData());
@@ -555,15 +592,18 @@ bool ReadConstFloats(const ge::GNodePtr& node, std::vector<float>& values)
     if (!GetConstTensor(node, tensor)) {
         return false;
     }
+
     const auto dtype = tensor.GetTensorDesc().GetDataType();
     if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_UINT64) {
         return false;
     }
+
     const size_t elementSize = dtype == ge::DT_UINT64 ? sizeof(uint64_t) :
                                                         (dtype == ge::DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float));
     if (tensor.GetSize() == 0UL || tensor.GetSize() % elementSize != 0UL) {
         return false;
     }
+
     const size_t elementNum = tensor.GetSize() / elementSize;
     if (dtype == ge::DT_FLOAT) {
         const auto* data = reinterpret_cast<const float*>(tensor.GetData());
@@ -592,6 +632,7 @@ bool CheckQuantSemantics(const ge::GNode& node)
     if (sqrtMode) {
         return false;
     }
+
     ge::AscendString roundMode;
     if (node.GetAttr(ge::AscendString("round_mode"), roundMode) == ge::GRAPH_SUCCESS) {
         std::string mode(roundMode.GetString());
@@ -620,6 +661,7 @@ bool CheckQuantParamShape(const ge::GNodePtr& node, int64_t nDim)
     if (!GetConstTensor(node, tensor)) {
         return false;
     }
+
     const auto dims = tensor.GetTensorDesc().GetShape().GetDims();
     if (dims.empty() || (dims.back() != 1 && dims.back() != nDim)) {
         return false;
@@ -632,9 +674,9 @@ bool CheckQuantAxis(const ge::GNode& quantNode, int64_t outRank, bool perChannel
     if (!perChannel) {
         return true;
     }
-    int64_t axis = -1;
+    int64_t axis = kQuantLastAxis;
     (void)quantNode.GetAttr(ge::AscendString("axis"), axis);
-    return axis == -1 || axis == outRank - 1;
+    return axis == kQuantLastAxis || axis == outRank - 1;
 }
 
 bool ReadV2QuantParams(const ge::GNodePtr& quantNode, int64_t nDim, std::vector<float>& quantScale,
@@ -646,6 +688,7 @@ bool ReadV2QuantParams(const ge::GNodePtr& quantNode, int64_t nDim, std::vector<
         !CheckQuantParamShape(scaleNode, nDim)) {
         return false;
     }
+
     auto offsetNode = quantNode->GetInDataNodesAndPortIndexs(kQuantNodeOffsetPort).first;
     if (offsetNode == nullptr) {
         return true;
@@ -684,20 +727,23 @@ bool MatchQuantFusion(FusionCtx& ctx)
 {
     const auto outputNode = ctx.nodeAdd != nullptr ? ctx.nodeAdd : ctx.nodeMatmul;
     const auto consumers = outputNode->GetOutDataNodesAndPortIndexs(0);
-    if (consumers.size() != 1 || consumers.front().first == nullptr) {
+    if (consumers.size() != kSingleConsumerCount || consumers.front().first == nullptr) {
         return false;
     }
+
     auto quantNode = consumers.front().first;
     const std::string type = GetNodeType(*quantNode);
     if (type != kQuantType && type != kQuantV2Type) {
         return false;
     }
+
     ge::TensorDesc quantOutDesc;
     if (quantNode->GetOutputDesc(0, quantOutDesc) != ge::GRAPH_SUCCESS || quantOutDesc.GetDataType() != ge::DT_INT8 ||
         quantOutDesc.GetOriginShape().GetDims() != ctx.outDesc.GetOriginShape().GetDims() ||
         !CheckQuantSemantics(*quantNode)) {
         return false;
     }
+
     std::vector<float> quantScale;
     std::vector<float> quantOffset;
     const bool paramsValid = type == kQuantType ? ReadV1QuantParams(*quantNode, quantScale, quantOffset) :
@@ -710,6 +756,7 @@ bool MatchQuantFusion(FusionCtx& ctx)
         !EncodeQuantParams(quantScale, quantOffset, ctx.nDim, ctx.quantScaleData)) {
         return false;
     }
+
     ctx.nodeQuant = quantNode;
     if (type == kQuantV2Type) {
         ctx.nodeQuantScale = quantNode->GetInDataNodesAndPortIndexs(kQuantNodeScalePort).first;
@@ -721,18 +768,27 @@ bool MatchQuantFusion(FusionCtx& ctx)
 
 uint8_t GetInt4(const uint8_t* data, size_t index)
 {
-    const uint8_t value = data[index / 2];
-    return (index % 2 == 0) ? (value & 0x0FU) : ((value >> 4) & 0x0FU);
+    const uint8_t value = data[index / kInt4ElementsPerByte];
+    if (index % kInt4ElementsPerByte == 0) {
+        return value & kInt4LowNibbleMask;
+    }
+    return (value >> kInt4HighNibbleShift) & kInt4LowNibbleMask;
 }
 
 void SetInt4(std::vector<uint8_t>& data, size_t index, uint8_t value)
 {
-    uint8_t& target = data[index / 2];
-    if (index % 2 == 0) {
-        target = (target & 0xF0U) | (value & 0x0FU);
+    uint8_t& target = data[index / kInt4ElementsPerByte];
+    if (index % kInt4ElementsPerByte == 0) {
+        target = (target & kInt4HighNibbleMask) | (value & kInt4LowNibbleMask);
     } else {
-        target = (target & 0x0FU) | ((value & 0x0FU) << 4);
+        target = (target & kInt4LowNibbleMask) | ((value & kInt4LowNibbleMask) << kInt4HighNibbleShift);
     }
+}
+
+size_t GetNzElementIndex(int64_t row, int64_t col, int64_t rowBlockNum)
+{
+    const int64_t blockIndex = col / kNzBlock * rowBlockNum + row / kNzBlock;
+    return static_cast<size_t>((blockIndex * kNzBlock + row % kNzBlock) * kNzBlock + col % kNzBlock);
 }
 
 bool PackWeightToNz(FusionCtx& ctx)
@@ -741,35 +797,37 @@ bool PackWeightToNz(FusionCtx& ctx)
     if (!GetConstTensor(ctx.nodeWeight, tensor) || tensor.GetTensorDesc().GetDataType() != ge::DT_INT4) {
         return false;
     }
+
     size_t sourceElementNum = 0;
     if (!GetElementNum(ctx.weightDesc.GetShape().GetDims(), sourceElementNum) ||
-        tensor.GetSize() < (sourceElementNum + 1) / 2) {
+        tensor.GetSize() < (sourceElementNum + kInt4ElementsPerByte - 1) / kInt4ElementsPerByte) {
         return false;
     }
-    const int64_t n1 = CeilDiv16(ctx.nDim);
-    const int64_t k1 = CeilDiv16(ctx.kDim);
+
+    const int64_t n1 = CeilDivNzBlock(ctx.nDim);
+    const int64_t k1 = CeilDivNzBlock(ctx.kDim);
     const std::vector<int64_t> nzDims{n1, k1, kNzBlock, kNzBlock};
     size_t nzElementNum = 0;
     if (!GetElementNum(nzDims, nzElementNum)) {
         return false;
     }
-    ctx.packedWeight.assign(nzElementNum / 2, 0U);
+
+    ctx.packedWeight.assign(nzElementNum / kInt4ElementsPerByte, 0U);
     const auto* source = tensor.GetData();
     const bool sourceNz = ctx.weightDesc.GetFormat() == ge::FORMAT_FRACTAL_NZ;
+
     for (int64_t k = 0; k < ctx.kDim; ++k) {
         for (int64_t n = 0; n < ctx.nDim; ++n) {
             size_t sourceIndex = 0;
             if (ctx.transposeWeight) {
-                sourceIndex = sourceNz ? static_cast<size_t>(((k / 16 * n1 + n / 16) * 16 + n % 16) * 16 + k % 16) :
-                                         static_cast<size_t>(n * ctx.kDim + k);
+                sourceIndex = sourceNz ? GetNzElementIndex(n, k, n1) : static_cast<size_t>(n * ctx.kDim + k);
             } else {
-                sourceIndex = sourceNz ? static_cast<size_t>(((n / 16 * k1 + k / 16) * 16 + k % 16) * 16 + n % 16) :
-                                         static_cast<size_t>(k * ctx.nDim + n);
+                sourceIndex = sourceNz ? GetNzElementIndex(k, n, k1) : static_cast<size_t>(k * ctx.nDim + n);
             }
             if (sourceIndex >= sourceElementNum) {
                 return false;
             }
-            const size_t targetIndex = static_cast<size_t>(((n / 16 * k1 + k / 16) * 16 + k % 16) * 16 + n % 16);
+            const size_t targetIndex = GetNzElementIndex(k, n, k1);
             SetInt4(ctx.packedWeight, targetIndex, GetInt4(source, sourceIndex));
         }
     }
@@ -783,10 +841,12 @@ bool PrepareConstants(FusionCtx& ctx)
         OP_LOGD(kPassName, "antiquant_scale must be a readable FP16/FP32 constant");
         return false;
     }
+
     if (ctx.hasOffset && !ReadFp16Const(ctx.nodeOffset, scaleDims, ctx.offsetData)) {
         OP_LOGD(kPassName, "antiquant_offset must be a readable FP16/FP32 constant");
         return false;
     }
+
     if (ctx.nodeAdd != nullptr && !ReadFp16Const(ctx.nodeAddBias, {ctx.nDim}, ctx.biasData)) {
         return false;
     }
@@ -848,11 +908,13 @@ ge::es::EsTensorHolder CreateInt4NzConst(ge::es::EsGraphBuilder& builder, const 
     if (graph == nullptr) {
         return ge::es::EsTensorHolder(nullptr);
     }
+
     ge::Tensor tensor(desc, ctx.packedWeight);
     ge::AttrValue value;
     if (value.SetAttrValue(tensor) != ge::GRAPH_SUCCESS) {
         return ge::es::EsTensorHolder(nullptr);
     }
+
     auto node = ge::es::CompliantNodeBuilder(graph)
                     .OpType(kConstType)
                     .Name("weight_nz_const")
@@ -872,7 +934,7 @@ ge::fusion::GraphUniqPtr BuildReplacementGraph(FusionCtx& ctx)
                                   ctx.xDesc.GetShape().GetDims());
     int64_t nextInputIndex = 1;
 
-    const std::vector<int64_t> nzDims{CeilDiv16(ctx.nDim), CeilDiv16(ctx.kDim), kNzBlock, kNzBlock};
+    const std::vector<int64_t> nzDims{CeilDivNzBlock(ctx.nDim), CeilDivNzBlock(ctx.kDim), kNzBlock, kNzBlock};
     const auto inlineWeightDesc = MakeDesc(nzDims, {ctx.kDim, ctx.nDim}, ge::DT_INT4, ge::FORMAT_FRACTAL_NZ);
     ge::es::EsTensorHolder rWeight(nullptr);
     if (ctx.inlineWeight) {
@@ -915,7 +977,7 @@ ge::fusion::GraphUniqPtr BuildReplacementGraph(FusionCtx& ctx)
         return nullptr;
     }
 
-    const int64_t outputDtype = ctx.nodeQuant != nullptr ? static_cast<int64_t>(ge::DT_INT8) : -1;
+    const int64_t outputDtype = ctx.nodeQuant != nullptr ? static_cast<int64_t>(ge::DT_INT8) : kDefaultOutputDtype;
     auto rOut = ge::es::WeightQuantBatchMatmulV2(rX, rWeight, rScale, rOffset, rQuantScale, nullptr, rBias,
                                                  ctx.transposeX, false, ctx.groupSize, outputDtype);
     auto* fusedNode = rOut.GetProducer();
@@ -947,6 +1009,7 @@ std::unique_ptr<ge::fusion::SubgraphBoundary> BuildBoundary(const FusionCtx& ctx
     if (boundary->AddInput(0, std::move(xInput)) != ge::SUCCESS) {
         return nullptr;
     }
+
     if (!ctx.inlineWeight) {
         ge::fusion::SubgraphInput weightInput;
         weightInput.AddInput({*ctx.nodeAntiQuant, kAntiWeightPort});
@@ -954,6 +1017,7 @@ std::unique_ptr<ge::fusion::SubgraphBoundary> BuildBoundary(const FusionCtx& ctx
             return nullptr;
         }
     }
+
     if (ctx.hasExternalBias) {
         ge::fusion::SubgraphInput biasInput;
         biasInput.AddInput({*ctx.nodeMatmul, kMmBiasPort});
@@ -961,6 +1025,7 @@ std::unique_ptr<ge::fusion::SubgraphBoundary> BuildBoundary(const FusionCtx& ctx
             return nullptr;
         }
     }
+
     auto outputNode = ctx.nodeQuant != nullptr ? ctx.nodeQuant :
                                                  (ctx.nodeAdd != nullptr ? ctx.nodeAdd : ctx.nodeMatmul);
     ge::fusion::SubgraphOutput output({*outputNode, 0});
@@ -979,7 +1044,7 @@ void AddNodeToRemove(std::vector<ge::GNodePtr>& nodes, const ge::GNodePtr& node)
 
 void AddOrphanConstToRemove(std::vector<ge::GNodePtr>& nodes, const ge::GNodePtr& node)
 {
-    if (IsConst(node) && node->GetOutDataNodesAndPortIndexs(0).size() <= 1) {
+    if (IsConst(node) && node->GetOutDataNodesAndPortIndexs(0).size() <= kSingleConsumerCount) {
         AddNodeToRemove(nodes, node);
     }
 }
@@ -996,10 +1061,12 @@ std::vector<ge::GNodePtr> CollectNodesToRemove(const FusionCtx& ctx)
     AddOrphanConstToRemove(nodes, ctx.nodeScale);
     AddOrphanConstToRemove(nodes, ctx.nodeOffset);
     AddOrphanConstToRemove(nodes, ctx.nodeAddBias);
+
     if (ctx.nodeQuant != nullptr) {
         AddOrphanConstToRemove(nodes, ctx.nodeQuantScale);
         AddOrphanConstToRemove(nodes, ctx.nodeQuantOffset);
     }
+
     if (ctx.inlineWeight) {
         AddOrphanConstToRemove(nodes, ctx.nodeWeight);
     }
@@ -1010,7 +1077,7 @@ ge::Status ReplaceSubgraph(const ge::fusion::SubgraphBoundary& boundary, const g
                            ge::CustomPassContext& passContext)
 {
     passContext.SetPassName(ge::AscendString(kPassName));
-#if GE_COMPILER_VERSION_NUM >= 90100000
+#if GE_COMPILER_VERSION_NUM >= MIN_GE_COMPILER_VERSION_FOR_REPLACE_WITH_CTX
     using ReplaceWithCtxFn = ge::Status (*)(const ge::fusion::SubgraphBoundary&, const ge::Graph&,
                                             ge::CustomPassContext&);
     auto replaceWithCtx = static_cast<ReplaceWithCtxFn>(&ge::fusion::SubgraphRewriter::Replace);
@@ -1029,6 +1096,7 @@ ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::GNode& m
     if (!CheckShapesAndAttrs(ctx)) {
         return ge::GRAPH_NOT_CHANGED;
     }
+
     try {
         (void)MatchQuantFusion(ctx);
         if (!PrepareConstants(ctx)) {
@@ -1047,6 +1115,7 @@ ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::GNode& m
     }
     auto nodesToRemove = CollectNodesToRemove(ctx);
     std::unordered_set<std::string> removeNames;
+
     for (const auto& node : nodesToRemove) {
         if (node == nullptr) {
             continue;
@@ -1056,10 +1125,12 @@ ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::GNode& m
             removeNames.insert(std::string(nodeName.GetString()));
         }
     }
+
     if (ReplaceSubgraph(*boundary, *replacement, passContext) != ge::SUCCESS) {
         OP_LOGW(kPassName, "SubgraphRewriter::Replace failed");
         return ge::GRAPH_NOT_CHANGED;
     }
+
     if (!removeNames.empty()) {
         for (auto& node : graph->GetDirectNode()) {
             ge::AscendString nodeName;
@@ -1072,6 +1143,7 @@ ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::GNode& m
             }
         }
     }
+
     OP_LOGI(kPassName, "Fused AscendAntiQuantV2 and MatMul into WeightQuantBatchMatmulV2");
     return ge::SUCCESS;
 }
@@ -1082,6 +1154,7 @@ ge::Status MatmulToWeightQuantBatchMatmulFusion::Run(ge::GraphPtr& graph, ge::Cu
     if (!CheckPlatform() || graph == nullptr || !graph->IsValid()) {
         return ge::GRAPH_NOT_CHANGED;
     }
+
     std::vector<ge::GNode> matmulNodes;
     for (auto& node : graph->GetDirectNode()) {
         ge::AscendString type;
@@ -1089,6 +1162,7 @@ ge::Status MatmulToWeightQuantBatchMatmulFusion::Run(ge::GraphPtr& graph, ge::Cu
             matmulNodes.emplace_back(node);
         }
     }
+
     bool changed = false;
     for (auto& node : matmulNodes) {
         const auto status = ProcessSingleNodeFusion(graph, node, passContext);
@@ -1101,7 +1175,7 @@ ge::Status MatmulToWeightQuantBatchMatmulFusion::Run(ge::GraphPtr& graph, ge::Cu
     return changed ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED;
 }
 
-#if GE_COMPILER_VERSION_NUM >= 90100000
+#if GE_COMPILER_VERSION_NUM >= MIN_GE_COMPILER_VERSION_FOR_REPLACE_WITH_CTX
 REG_FUSION_PASS(MatmulToWeightQuantBatchMatmulFusion).Stage(ge::CustomPassStage::kAfterOriginGraphOptimize);
 #endif
 
