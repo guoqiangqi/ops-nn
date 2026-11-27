@@ -68,10 +68,31 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp32)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    ReadFile(path + "/fake_quant_affine_cachemask_data/data.bin", x_size, x, x_size);
-    ReadFile(path + "/fake_quant_affine_cachemask_data/scale.bin", scale_size, scale, scale_size);
-    ReadFile(path + "/fake_quant_affine_cachemask_data/zero_point.bin", zero_point_size, zero_point, zero_point_size);
-    ReadFile(path + "/fake_quant_affine_cachemask_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
+    auto freeTestData = [&]() {
+        AscendC::GmFree(x);
+        AscendC::GmFree(scale);
+        AscendC::GmFree(zero_point);
+        AscendC::GmFree(y);
+        AscendC::GmFree(mask);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+        free(path_);
+    };
+
+    bool readSuccess = ReadFile(path + "/fake_quant_affine_cachemask_data/data.bin", x_size, x, x_size);
+    readSuccess = ReadFile(path + "/fake_quant_affine_cachemask_data/scale.bin", scale_size, scale, scale_size) &&
+                  readSuccess;
+    readSuccess = ReadFile(path + "/fake_quant_affine_cachemask_data/zero_point.bin", zero_point_size, zero_point,
+                           zero_point_size) &&
+                  readSuccess;
+    readSuccess = ReadFile(path + "/fake_quant_affine_cachemask_data/tiling.bin", tiling_data_size, tiling,
+                           tiling_data_size) &&
+                  readSuccess;
+    if (!readSuccess) {
+        freeTestData();
+        ADD_FAILURE() << "Failed to read FakeQuantAffineCachemask FP32 test data files";
+        return;
+    }
 
     FakeQuantAffineCachemaskTilingData* tilingDatafromBin = reinterpret_cast<FakeQuantAffineCachemaskTilingData*>(
         tiling);
@@ -89,14 +110,7 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp32)
     ICPU_RUN_KF(fake_quant_affine_cachemask, blockDim, x, scale, zero_point, y, mask, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
-    AscendC::GmFree(x);
-    AscendC::GmFree(scale);
-    AscendC::GmFree(zero_point);
-    AscendC::GmFree(y);
-    AscendC::GmFree(mask);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-    free(path_);
+    freeTestData();
 }
 
 TEST_F(fake_quant_affine_achemask_test, test_case_fp16)
@@ -130,10 +144,31 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp16)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    ReadFile(path + "/fake_quant_affine_cachemask_data/data.bin", x_size, x, x_size);
-    ReadFile(path + "/fake_quant_affine_cachemask_data/scale.bin", scale_size, scale, scale_size);
-    ReadFile(path + "/fake_quant_affine_cachemask_data/zero_point.bin", zero_point_size, zero_point, zero_point_size);
-    ReadFile(path + "/fake_quant_affine_cachemask_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
+    auto freeTestData = [&]() {
+        AscendC::GmFree(x);
+        AscendC::GmFree(scale);
+        AscendC::GmFree(zero_point);
+        AscendC::GmFree(y);
+        AscendC::GmFree(mask);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+        free(path_);
+    };
+
+    bool readSuccess = ReadFile(path + "/fake_quant_affine_cachemask_data/data.bin", x_size, x, x_size);
+    readSuccess = ReadFile(path + "/fake_quant_affine_cachemask_data/scale.bin", scale_size, scale, scale_size) &&
+                  readSuccess;
+    readSuccess = ReadFile(path + "/fake_quant_affine_cachemask_data/zero_point.bin", zero_point_size, zero_point,
+                           zero_point_size) &&
+                  readSuccess;
+    readSuccess = ReadFile(path + "/fake_quant_affine_cachemask_data/tiling.bin", tiling_data_size, tiling,
+                           tiling_data_size) &&
+                  readSuccess;
+    if (!readSuccess) {
+        freeTestData();
+        ADD_FAILURE() << "Failed to read FakeQuantAffineCachemask FP16 test data files";
+        return;
+    }
 
     FakeQuantAffineCachemaskTilingData* tilingDatafromBin = reinterpret_cast<FakeQuantAffineCachemaskTilingData*>(
         tiling);
@@ -151,14 +186,7 @@ TEST_F(fake_quant_affine_achemask_test, test_case_fp16)
     ICPU_RUN_KF(fake_quant_affine_cachemask, blockDim, x, scale, zero_point, y, mask, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
-    AscendC::GmFree(x);
-    AscendC::GmFree(scale);
-    AscendC::GmFree(zero_point);
-    AscendC::GmFree(y);
-    AscendC::GmFree(mask);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-    free(path_);
+    freeTestData();
 }
 
 TEST_F(fake_quant_affine_achemask_test, test_case_fp16_mask_range_beyond_half_precision)
