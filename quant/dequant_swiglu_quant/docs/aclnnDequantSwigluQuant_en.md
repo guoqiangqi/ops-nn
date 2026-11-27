@@ -300,7 +300,7 @@ aclnnStatus aclnnDequantSwigluQuant(
   <tr>
     <td>ACLNN_ERR_INNER_TILING_ERROR</td>
     <td>561002</td>
-    <td>The tensor memory size of the input exceeds the upper limit.</td>
+    <td>An internal error occurred during operator tiling.</td>
   </tr>
   </tbody>
   </table>
@@ -356,7 +356,7 @@ aclnnStatus aclnnDequantSwigluQuant(
 <!-- npu="A3,910b" id9 -->
 - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
   - The last dimension of x must be a multiple of 2, and the dimension of x must be greater than 1.
-  - The operator imposes an upper limit on the memory size of input tensors. Verification formula: weightScaleOptional tensor memory size + biasOptional tensor memory size + quantScaleOptional tensor memory size + quantOffsetOptional tensor memory size + (activationScaleOptional tensor memory size + scaleOut tensor memory size) / 40 + x tensor last dimension H memory size * 10 < 192 KB.
+  - The operator dynamically splits the input based on the actual Unified Buffer (UB) size of the chip, and does not validate the memory size of input tensors against a fixed byte upper limit (such as 192 KB).
 <!-- end id9 -->
 <!-- npu="950" id10 -->
 - <term>Ascend 950PR&950DT products</term>:
