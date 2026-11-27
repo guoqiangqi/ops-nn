@@ -24,6 +24,8 @@
 #include <string>
 #include "../op_kernel/arch35/update_tensor_desc_tiling_data.h"
 
+#include <limits>
+
 using namespace ge;
 
 namespace ops {
@@ -49,6 +51,11 @@ static ge::graphStatus InferShape4UpdateTensorDesc(gert::InferShapeContext* cont
         if (dims[i] < 0) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "shape", std::to_string(dims[i]).c_str(),
                                                      "all dimensions must be non-negative.");
+            return ge::GRAPH_FAILED;
+        }
+        if (dims[i] != 0 && numel > std::numeric_limits<int64_t>::max() / dims[i]) {
+            OP_LOGE(nodeName, "numel(attr shape) overflows int64 at dimension %ld: numel=%ld, dim=%ld", i, numel,
+                    dims[i]);
             return ge::GRAPH_FAILED;
         }
         numel *= dims[i];
