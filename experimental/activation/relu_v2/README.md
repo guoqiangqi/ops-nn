@@ -58,7 +58,7 @@ $$
 
 ## 约束说明
 
-- 无
+- 通过 ACLNN 调用时，aclnnReluV2 的 self、out 以及 aclnnInplaceReluV2 的 selfRef 还支持 UINT8；图模式的 x、y 不支持 UINT8。
 
 ## 调用说明
 
