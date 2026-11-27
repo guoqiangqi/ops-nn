@@ -144,9 +144,10 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckDataTypeAndAttrs()
                 return ge::GRAPH_FAILED);
     auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
     if (indicesShape.GetDimNum() != NCHW_DIMS) {
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
-                                        "AdaptiveMaxPool2d: indices shape dim = %zu, should be 4",
-                                        indicesShape.GetDimNum());
+        const std::string reason = "argmax output storage rank is " + std::to_string(indicesShape.GetDimNum()) +
+                                   "; SIMT tiling requires rank " + std::to_string(NCHW_DIMS);
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context_->GetNodeName(), reason.c_str()}));
         return ge::GRAPH_FAILED;
     }
 
