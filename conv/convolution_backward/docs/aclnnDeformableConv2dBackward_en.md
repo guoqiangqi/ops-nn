@@ -73,7 +73,7 @@
 
     where the computation of the gradient of the offset involves the backward propagation of bilinear interpolation. The partial derivative of the input value with respect to the offset must be computed. This partial derivative reflects the impact of offset changes on the sampling point position.
 
-    The channel order of gradOffset is consistent with that of offset, consisting of the dx, dy, and mask blocks. The gradient of the dx and dy blocks is computed by multiplying the mask value, while the gradient of the mask block is computed without multiplying the mask value.
+    The channel order of gradOffset is consistent with that of offset. When modulated is True, it consists of the dx, dy, and mask blocks; when modulated is False, it consists of only the dx and dy blocks. The gradient of the dx and dy blocks is computed by multiplying the mask value, while the gradient of the mask block is computed without multiplying the mask value.
 
 ## Function Prototype
 
@@ -179,7 +179,7 @@ aclnnStatus aclnnDeformableConv2dBackward(
       <td>offset</td>
       <td>Input</td>
       <td>Indicates the x-y coordinate offset and mask for forward propagation.</td>
-      <td><ul><li>Does not support empty Tensor.</li><li>The data type and data format keep consistent with input.</li><li>If modulated is True, the shape is [N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, H<sub>out</sub>, W<sub>out</sub>].</li><li>The C dimension consists of three consecutive blocks in the order of x-direction offset (dx), y-direction offset (dy), and mask. Each block contains deformableGroups * K<sub>H</sub> * K<sub>W</sub> channels. The channel index within a block is dg * K<sub>H</sub> * K<sub>W</sub> + kh * K<sub>W</sub> + kw, where dg, kh, and kw are the indexes of the deformable group, the K<sub>H</sub> direction, and the K<sub>W</sub> direction, respectively. The first block (dx) acts on the W direction, and the second block (dy) acts on the H direction.</li></ul></td>
+      <td><ul><li>Does not support empty Tensor.</li><li>The data type and data format keep consistent with input.</li><li>If modulated is True, the shape is [N, 3 * deformableGroups * K<sub>H</sub> * K<sub>W</sub>, H<sub>out</sub>, W<sub>out</sub>].</li><li>If modulated is True, the C dimension consists of the dx, dy, and mask blocks; if modulated is False, the C dimension consists of only the dx and dy blocks. The block order is x-direction offset (dx), y-direction offset (dy), and mask. Each block contains deformableGroups * K<sub>H</sub> * K<sub>W</sub> channels. The channel index within a block is dg * K<sub>H</sub> * K<sub>W</sub> + kh * K<sub>W</sub> + kw, where dg, kh, and kw are the indexes of the deformable group, the K<sub>H</sub> direction, and the K<sub>W</sub> direction, respectively. The first block (dx) acts on the W direction, and the second block (dy) acts on the H direction.</li></ul></td>
       <td>Consistent with input</td>
       <td>NCHW</td>
       <td>4</td>
@@ -363,7 +363,7 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
       <td>The modulated parameter is not true.</td>
     </tr>
     <tr>
-      <td>The current platform does not support this API (for example, Atlas A2 products and Atlas A3 products), and npuarch does not match.</td>
+      <td>The current platform does not support this API, and npuarch does not match.</td>
     </tr>
     <tr>
      <td>ACLNN_ERR_INNER_NULLPTR</td>
