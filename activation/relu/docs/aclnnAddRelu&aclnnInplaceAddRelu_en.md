@@ -130,7 +130,7 @@
       <td>alpha (aclScalar*)</td>
       <td>Input</td>
       <td>alpha in the formula.</td>
-      <td>The data type must be convertible to the derived data type of self and other.</td>
+      <td>The data type must be convertible to the promoted data type of self and other. When the promoted data type is an integer type, alpha must be an integer scalar; floating-point alpha is not supported.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, INT64</td>
       <td>-</td>
       <td>-</td>
@@ -307,7 +307,7 @@
       <td>alpha (aclScalar*)</td>
       <td>Input</td>
       <td>alpha in the formula.</td>
-      <td>The data type must be convertible to the deduced data type of selfRef and other.</td>
+      <td>The data type must be convertible to the promoted data type of selfRef and other. When the promoted data type is an integer type, alpha must be an integer scalar; floating-point alpha is not supported.</td>
       <td>BFLOAT16, FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, INT64</td>
       <td>-</td>
       <td>-</td>

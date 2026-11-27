@@ -128,7 +128,7 @@
       <td>alpha（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的alpha。</td>
-      <td>数据类型需要可转换成self与other推导后的数据类型。</td>
+      <td>数据类型需要可转换成self与other推导后的数据类型；当推导结果为整型时，alpha必须为整型标量，不支持浮点alpha。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -305,7 +305,7 @@
       <td>alpha（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的alpha。</td>
-      <td>数据类型需要可转换成selfRef与other推导后的数据类型。</td>
+      <td>数据类型需要可转换成selfRef与other推导后的数据类型；当推导结果为整型时，alpha必须为整型标量，不支持浮点alpha。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT8、UINT8、INT16、INT32、INT64</td>
       <td>-</td>
       <td>-</td>
