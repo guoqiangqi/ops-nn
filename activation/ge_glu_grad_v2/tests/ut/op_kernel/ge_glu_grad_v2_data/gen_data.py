@@ -100,8 +100,6 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     try:
         gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
     except Exception:
