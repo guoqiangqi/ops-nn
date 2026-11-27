@@ -21,7 +21,7 @@ extern "C" {
  * @brief aclnnRelu的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  *
- * 算子功能：完成加法计算
+ * 算子功能：完成 ReLU 计算
  * 计算公式：
  * $$ output_i = xi if xi > 0 else 0
  *
@@ -51,7 +51,7 @@ ACLNN_API aclnnStatus aclnnReluGetWorkspaceSize(const aclTensor* self, const acl
 
 /**
  * @brief aclnnRelu的第二段接口，用于执行计算。
- * 算子功能：完成加法计算
+ * 算子功能：完成 ReLU 计算
  * 计算公式：
  * $$ output_i = xi if xi > 0 else 0
  *
@@ -77,7 +77,7 @@ ACLNN_API aclnnStatus aclnnRelu(void* workspace, uint64_t workspaceSize, aclOpEx
  * @brief aclnnInplaceRelu的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  *
- * 算子功能：完成加法计算
+ * 算子功能：完成 ReLU 计算
  * 计算公式：
  * $$ output_i = xi if xi > 0 else 0
  *
@@ -85,12 +85,12 @@ ACLNN_API aclnnStatus aclnnRelu(void* workspace, uint64_t workspaceSize, aclOpEx
  * api计算的基本路径：
  * ```mermaid
  * graph LR
- *     A[(self)] -->B([L0::Contiguous])
+ *     A[(selfRef)] -->B([L0::Contiguous])
  *     B --> C([L0::Relu])
  *     C --> D([L0::ViewCopy])
- *     D --> E[(out)]
+ *     D --> E[(selfRef)]
 ```
- * @param [in] self: npu
+ * @param [in] selfRef: npu
  * device侧的aclTensor，数据类型支持
 FLOAT、FLOAT16、INT8、INT32、UINT8、BFLOAT16（在Ascend910及之前芯片上不支持该数据类型），
  * 支持非连续的Tensor，数据格式支持ND
@@ -103,7 +103,7 @@ ACLNN_API aclnnStatus aclnnInplaceReluGetWorkspaceSize(aclTensor* selfRef, uint6
 
 /**
  * @brief aclnnInplaceRelu的第二段接口，用于执行计算。
- * 算子功能：完成加法计算
+ * 算子功能：完成 ReLU 计算
  * 计算公式：
  * $$ output_i = xi if xi > 0 else 0
  *
@@ -111,10 +111,10 @@ ACLNN_API aclnnStatus aclnnInplaceReluGetWorkspaceSize(aclTensor* selfRef, uint6
  * api计算的基本路径：
  * ```mermaid
  * graph LR
- *     A[(self)] -->B([L0::Contiguous])
+ *     A[(selfRef)] -->B([L0::Contiguous])
  *     B --> C([L0::Relu])
  *     C --> D([L0::ViewCopy])
- *     D --> E[(out)]
+ *     D --> E[(selfRef)]
  * ```
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnInplaceReluGetWorkspaceSize获取。
