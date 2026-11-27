@@ -39,15 +39,26 @@ def pack_as_bf16(arr_fp32):
     return bf16_u16
 
 
+def cleanup_generated_bin_files():
+    for d_type in ("float32", "float16", "bfloat16"):
+        for suffix in ("y_t_tanh_grad", "dy_t_tanh_grad", "golden_t_tanh_grad"):
+            file_name = f"{d_type}_{suffix}.bin"
+            if os.path.exists(file_name):
+                os.remove(file_name)
+
+
 def gen_data_and_golden(shape_str, d_type="float32"):
     d_type_dict = {
         "float32": np.float32,
         "float16": np.float16,
         "bfloat16": "bfloat16",
     }
-    np_type = d_type_dict[d_type]
+    np_type = d_type_dict.get(d_type)
+    if np_type is None:
+        raise ValueError(f"Unsupported dtype: {d_type}")
     shape = parse_str_to_shape_list(shape_str)
     size = np.prod(shape)
+    cleanup_generated_bin_files()
 
     val_pool = [-2.0, -0.5, 0.0, 0.5, 1.0, 2.0]
     tmp_y = np.random.choice(val_pool, size=size).reshape(shape)
@@ -72,5 +83,4 @@ if __name__ == "__main__":
     if len(sys.argv) < 3:
         print("Usage: gen_data.py <shape_str> <d_type>")
         exit(1)
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])
