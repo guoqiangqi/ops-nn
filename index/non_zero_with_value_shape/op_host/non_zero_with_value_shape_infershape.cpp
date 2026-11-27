@@ -65,7 +65,14 @@ static ge::graphStatus InferShapeRangeForNonZeroWithValueShape(gert::InferShapeR
     outIndexRange->GetMin()->SetDim(1, 0);
     outIndexRange->GetMax()->SetDimNum(kIndexOutputRank);
     outIndexRange->GetMax()->SetDim(0, 2);
-    outIndexRange->GetMax()->SetDim(1, GetRangeMaxDim(valueRange->GetMax()));
+    // The index holds 2 entries per value; take the tighter bound, keeping UNKNOWN_DIM if either side is unknown.
+    const int64_t valueMax = GetRangeMaxDim(valueRange->GetMax());
+    const int64_t indexMax = GetRangeMaxDim(indexRange->GetMax());
+    int64_t outIndexMax = ge::UNKNOWN_DIM;
+    if (valueMax != ge::UNKNOWN_DIM && indexMax != ge::UNKNOWN_DIM) {
+        outIndexMax = valueMax < indexMax / 2 ? valueMax : indexMax / 2;
+    }
+    outIndexRange->GetMax()->SetDim(1, outIndexMax);
     return ge::GRAPH_SUCCESS;
 }
 
