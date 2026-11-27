@@ -313,11 +313,8 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
     // Prefer no split, then split N, then split M.
     uint64_t splitFactors[3][2] = {{1, 1}, {1, 2}, {2, 1}};
     if (isDav9202 && baseM > baseN) {
-        // DAV_9202 mirrors the CMCT kernel: the longer dimension is split first.
-        splitFactors[1][0] = 2;
-        splitFactors[1][1] = 1;
-        splitFactors[2][0] = 1;
-        splitFactors[2][1] = 2;
+        // 9202 mirrors the CMCT kernel: the longer dimension is split first.
+        std::swap(splitFactors[1], splitFactors[2]);
     }
     // The natural compute-K budget when no L0 capacity squeezes it.
     const uint64_t kCap = std::min(MMAD_DIM_LIMIT,
