@@ -19,16 +19,28 @@ import tensorflow as tf
 
 GENERATED_BIN_PATTERN = re.compile(
     r"(?:float32|float16|int32|bfloat16_t)_"
-    r"(?:input_t_foreach_lerp_scalar\d+_[12]|golden_t_foreach_lerp_scalar\d+)\.bin"
+    r"(?:input_t_foreach_lerp_scalar\d+_[12]|(?:golden|output)_t_foreach_lerp_scalar\d+)\.bin"
 )
 
 
 def parse_str_to_shape_list(shape_str):
+    shape_matches = list(re.finditer(r"\{([^{}]*)\}", shape_str))
+    if not shape_matches or shape_str.count("{") != shape_str.count("}"):
+        raise ValueError(f"Invalid shape string: {shape_str}")
+
     shape_list = []
-    shape_str_arr = re.findall(r"\{([0-9 ,]+)\}", shape_str)
-    for shape_str in shape_str_arr:
-        single_shape = [int(x) for x in shape_str.split(",")]
+    for match in shape_matches:
+        dimensions = [value.strip() for value in match.group(1).split(",")]
+        if any(not re.fullmatch(r"[0-9]+", value) for value in dimensions):
+            raise ValueError(f"Invalid shape string: {shape_str}")
+        single_shape = [int(value) for value in dimensions]
+        if any(dimension <= 0 for dimension in single_shape):
+            raise ValueError(f"Invalid shape string: {shape_str}")
         shape_list.append(single_shape)
+
+    remainder = re.sub(r"\{[^{}]*\}", "", shape_str)
+    if remainder.strip(" \t\r\n,{}"):
+        raise ValueError(f"Invalid shape string: {shape_str}")
     return shape_list
 
 
