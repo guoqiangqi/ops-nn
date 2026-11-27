@@ -47,11 +47,49 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
 {
     bool isFirstDk = (self->ctx.curDkIdx_ == 0);
     const uint32_t strideD = self->ctx.tiling_->strideD;
-    const int64_t strideDMulDout = self->ctx.tiling_->dout * strideD;
-    const bool strideDgtOne = strideD > 1;
+    const int64_t strideDMulDout = self->ctx.strideDMulDout_;
+    const bool strideDgtOne = self->ctx.strideDgtOne_ != 0;
+    // 重构版 V2 K 循环(参数寄存器化+精简循环体), 不满足准入的模板走原路径。
+    // V2 仅准入 NO_SPLIT 模板: KS-HW/KS-H 一律走原路径(其 4KernelSplit 分支按
+    // subPad/realWo/curHoSize 对 A1 源偏移逐窗修正, V2 的增量偏移公式与之不等价)。
+    // 支持全部 loadB2Condition 和 cType(NCDHW/NDHWC);
+    // stepK 尾部切换: kIterStepKaTail==0 时整个K循环是一个尾窗, 必须从 kIdx=0 切换
+    // stepKa/stepKb 与 tailK/baseK 可不相等
+    // 支持 strideH/strideW > 1 和 realWoSize < wo
+    // 排除 DHWCN/FRACTAL_Z 布局与 int8(A16W8 Fz)、ENLARGE(AIV transdata)
+    // 准入在块入口一次判定存本地位: kIter_/splitIndex_ 仅在块边界(子kernel切换)刷新,
+    // 块内不变; kd循环仅剩一次位测试, 避免多字段读取比较留在热循环(取指窗/标量开销)
+    bool v2Active = false;
+    {
+        constexpr bool v2XTypeOk = (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
+                                    Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC);
+        // V2 仅准入 NO_SPLIT: V2 的窗口预载偏移是增量公式
+        // (srcAOff0 + coutIdx*doHoWo), 只与 NO_SPLIT 下
+        // CalcA1Dn2NzLoadParams 的逐窗重算等价; KS-HW/KS-H 的 4KernelSplit
+        // 分支按 subPad/realWo/curHoSize 对 A1 源偏移做逐窗空间修正, 增量公式
+        // 从第 2 窗起偏离正确值(读错 dy 行, stride-2 KS 用例 W 相位位置
+        // ±1~2 小偏差损坏) — KS 模板交回原路径, 后续如需恢复需逐窗调用原 Calc。
+        constexpr bool v2TemplateOk = (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL);
+        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && Intf::conv3dConfig.enableC04Flag == false &&
+                      !hasBias && v2XTypeOk && v2TemplateOk && !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+            // ENLARGE(AIV transdata) 路由为运行时判定(tiling 字段), constexpr
+            // 条件不可调用运行时函数, 收敛为运行时门
+            const bool v2NotEnlarge = !self->ctx.vecGroupEnlarge_;
+            // 负 backpropPad 走原路径: V2 固定按全量 pad 公式预计算窗口参数
+            const bool v2PadOk = (self->ctx.tiling_->backpropPadLeft >= 0 && self->ctx.tiling_->backpropPadRight >= 0);
+            // kIter 下限门: 过少时块入口的参数设置(Phase1 Calc + 窗口尺寸除法)
+            // 摊不回精简循环的每迭代收益, 原路径更省。
+            // ksCoutFullLoad 的窗口尺寸语义(curCoutSize=singleCoreCout 等全载分支)只在
+            // 原路径 ComputeForKIter<true> 的模板分派里生效, V2 固定按非全载窗口数学
+            // 预计算, 必须在准入排除(V2 内部对该语义硬编码 false)。
+            v2Active = v2NotEnlarge && !self->ctx.enableSplitK_ && !self->ctx.kSCoutFullLoad_ &&
+                       !self->ctx.curEnableFullLoad_ && self->ctx.tiling_->al1Pbuffer > 1 &&
+                       self->ctx.tiling_->bl1Pbuffer > 1 && self->ctx.kIter_ >= KFAST_MIN_KITER && v2PadOk;
+        }
+    }
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
          curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
-        if (EnableVecGroupEnlarge(self)) {
+        if (unlikely(self->ctx.vecGroupEnlarge_)) {
             self->ctx.groupIterIdx_ = 0;
         }
 
@@ -61,12 +99,19 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             continue;
         }
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
+        const bool isLastKd = (curInnerKdIdx + 1 >= self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk);
+        if (unlikely(v2Active)) {
+            ComputeForKIterV2<Intf, hasBias>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk, l0PingPongFlag,
+                                             isLastKd);
+            isFirstDk = false;
+            continue;
+        }
         if (self->ctx.kSCoutFullLoad_) {
             ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                 l0PingPongFlag);
+                                                 l0PingPongFlag, isLastKd);
         } else {
             ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                  l0PingPongFlag);
+                                                  l0PingPongFlag, isLastKd);
         }
         isFirstDk = false;
     }
@@ -223,9 +268,15 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
         // 其他方向要跳过计算，K可以不判断了
         return;
     }
+    // needComputeFlag_ 仅依赖 din 层字段(curDinIdx_/curDkIdx_ 固定 0), 同 din 的
+    // m/n 块输出完全相同, 用 din 去重守护跳过重算
+    if (self->ctx.kComputeDinIdx_ == self->ctx.curDinIdx_) {
+        return;
+    }
+    self->ctx.kComputeDinIdx_ = self->ctx.curDinIdx_;
     const uint32_t strideD = self->ctx.tiling_->strideD;
-    const int64_t strideDThreshold = self->ctx.tiling_->dout * strideD;
-    const bool strideDgtOne = strideD > 1;
+    const int64_t strideDThreshold = static_cast<int64_t>(self->ctx.strideDMulDout_);
+    const bool strideDgtOne = self->ctx.strideDgtOne_ != 0;
     const int64_t DkThreshold = self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk;
     bool isKNeedCompute = false;
     for (uint64_t curKdIdx = self->ctx.curDkIdx_; curKdIdx < DkThreshold; curKdIdx++) {
@@ -298,20 +349,14 @@ static __aicore__ inline void UpdateL1ComputeInfo(Intf* self)
 {
     self->ctx.baseUseM_ = (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        uint32_t Hd = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
-        uint32_t Wd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
-        // load3d指令的padList[3]固定为255
-        uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
-        uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + backpropPadDown;
-        uint32_t Wp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 +
-                      self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
-        uint64_t M = (Hp - Hd + 1) * (Wp - Wd + 1);
-        if (unlikely(M < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {
-            self->ctx.baseUseM_ = M;
+        // 钳制常量已在 InitParams 预计算(纯每核常量), 此处仅保留钳制比较
+        if (unlikely(self->ctx.noSplitClampM_ < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {
+            self->ctx.baseUseM_ = self->ctx.noSplitClampM_;
         }
     }
     self->ctx.baseUseN_ = (self->ctx.curNIdx_ + 1 == self->ctx.nIter_) ? self->ctx.tailN_ : self->ctx.tiling_->baseN;
     self->ctx.needComputeFlag_ = true;
+    RefreshHkWkDivisor<Intf>(self); // 块边界收口刷新: 除数随块内首子kernel状态取快照
     UpdateCurHoSize<Intf>(self);
     UpdateKComputeStatus<Intf>(self);
     UpdateFullLoadL1Status<Intf>(self);
