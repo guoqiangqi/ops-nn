@@ -82,6 +82,7 @@ std::string Configuration::GetPrecisionModeStr()
 namespace {
 
 constexpr char kOpTypeFusedMatMul[] = "FusedMatMul";
+constexpr char kOpTypeMatMulV2[] = "MatMulV2";
 constexpr char kOpTypeMatMulV3[] = "MatMulV3";
 constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
 constexpr char kOpTypeBatchMatMulV3[] = "BatchMatMulV3";
@@ -219,53 +220,67 @@ std::shared_ptr<Graph> BuildMatmulReluGraph(const MatmulReluGraphParam& param)
     return graphBuilder.BuildAndReset({reluOut});
 }
 
-// BatchMatMul IR declares only x1/x2. The node must not grow a bias anchor just to be fused.
-std::shared_ptr<Graph> BuildBatchMatMulReluGraph()
+// GEIR-style node: only the connected x1/x2 IR slots exist. Optional bias / offset_w anchors
+// are omitted, matching offline aclgrphBuild of a 2-input MatMulV2 / BatchMatMul.
+std::shared_ptr<Graph> BuildTwoInputMatmulGraph(const char* opType, bool withRelu)
 {
     const DataType dtype = DT_FLOAT16;
-    const std::vector<int64_t> x1Dims = {2, 8, 16};
-    const std::vector<int64_t> x2Dims = {2, 16, 32};
-    const std::vector<int64_t> yDims = {2, 8, 32};
+    const bool isBatch = (std::string(opType) == kOpTypeBatchMatMul);
+    const std::vector<int64_t> x1Dims = isBatch ? std::vector<int64_t>{2, 8, 16} : std::vector<int64_t>{256, 128};
+    const std::vector<int64_t> x2Dims = isBatch ? std::vector<int64_t>{2, 16, 32} : std::vector<int64_t>{128, 256};
+    const std::vector<int64_t> yDims = isBatch ? std::vector<int64_t>{2, 8, 32} : std::vector<int64_t>{256, 256};
+    const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
+    const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
 
-    auto graphBuilder = es::EsGraphBuilder("fused_mat_mul_batch_matmul_relu_test_graph");
+    auto graphBuilder = es::EsGraphBuilder("fused_mat_mul_two_input_matmul_test_graph");
     auto x1 = graphBuilder.CreateInput(0, "x1", dtype, FORMAT_ND, x1Dims);
     auto x2 = graphBuilder.CreateInput(1, "x2", dtype, FORMAT_ND, x2Dims);
 
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
-    auto bmmNode = es::CompliantNodeBuilder(graph)
-                       .OpType(kOpTypeBatchMatMul)
-                       .Name(kOpTypeBatchMatMul)
-                       .IrDefInputs({
-                           {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                           {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                       })
-                       .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                       .IrDefAttrs({
-                           {"adj_x1", es::CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
-                           {"adj_x2", es::CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
-                       })
-                       .Build();
-    if (AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), bmmNode, 0) != GRAPH_SUCCESS ||
-        AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), bmmNode, 1) != GRAPH_SUCCESS) {
+    auto matmulBuilderNode = es::CompliantNodeBuilder(graph)
+                                 .OpType(opType)
+                                 .Name(opType)
+                                 .IrDefInputs({
+                                     {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                     {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                 })
+                                 .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                                 .IrDefAttrs({
+                                     {transAttr1, es::CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+                                     {transAttr2, es::CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+                                 })
+                                 .Build();
+    if (AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), matmulBuilderNode, 0) !=
+            GRAPH_SUCCESS ||
+        AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), matmulBuilderNode, 1) !=
+            GRAPH_SUCCESS) {
         return nullptr;
     }
-    auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(bmmNode, 0);
-    auto bmmOut = es::EsTensorHolder(yHolder);
-    auto reluOut = MakeReluNode(graphBuilder, bmmOut);
+    auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(matmulBuilderNode, 0);
+    auto matmulOut = es::EsTensorHolder(yHolder);
 
     SetNodeOutputDesc(*x1.GetProducer(), x1Dims, dtype);
     SetNodeOutputDesc(*x2.GetProducer(), x2Dims, dtype);
 
-    GNode matmulNode = *bmmOut.GetProducer();
+    GNode matmulNode = *matmulOut.GetProducer();
     SetNodeInputDesc(matmulNode, 0, x1Dims, dtype);
     SetNodeInputDesc(matmulNode, 1, x2Dims, dtype);
     SetNodeOutputDesc(matmulNode, yDims, dtype);
 
+    if (!withRelu) {
+        return graphBuilder.BuildAndReset({matmulOut});
+    }
+
+    auto reluOut = MakeReluNode(graphBuilder, matmulOut);
     GNode reluNode = *reluOut.GetProducer();
     SetNodeInputDesc(reluNode, 0, yDims, dtype);
     SetNodeOutputDesc(reluNode, yDims, dtype);
-
     return graphBuilder.BuildAndReset({reluOut});
+}
+
+std::shared_ptr<Graph> BuildBatchMatMulReluGraph()
+{
+    return BuildTwoInputMatmulGraph(kOpTypeBatchMatMul, true);
 }
 
 // Build graph: x1/x2 -> MatMulV3 -> Relu -> AscendQuant, only relu part should be fused.
@@ -694,6 +709,34 @@ TEST_F(FusedMatMulFusionPassTest, batchMatMulNoBiasA2A3DirectFusionSuccess)
     GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
     ASSERT_NE(fusedMatMul, nullptr);
     EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeRelu);
+}
+
+// 2-input MatMulV2 has no offset_w (index 3) or bias (index 2) anchor. Direct fusion must not
+// probe those slots; GEIR logs E18888 when the anchor is missing.
+TEST_F(FusedMatMulFusionPassTest, matmulV2TwoInputA2A3DirectFusionSuccess)
+{
+    SetA2A3DirectPlatform();
+    std::shared_ptr<Graph> graph = BuildTwoInputMatmulGraph(kOpTypeMatMulV2, true);
+    ASSERT_NE(graph, nullptr);
+
+    Status status = RunFusedMatMulFusionPass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV2), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 0);
+}
+
+// Same 2-input MatMulV2 without Relu: IsMatmulSkippable still ran and used to probe index 3.
+TEST_F(FusedMatMulFusionPassTest, matmulV2TwoInputNoReluNotFused)
+{
+    SetA2A3DirectPlatform();
+    std::shared_ptr<Graph> graph = BuildTwoInputMatmulGraph(kOpTypeMatMulV2, false);
+    ASSERT_NE(graph, nullptr);
+
+    Status status = RunFusedMatMulFusionPass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV2), 1);
 }
 
 // unsupported platform (neither DAV_3510, A2/A3, nor s8s4 mmad) does not fuse.
