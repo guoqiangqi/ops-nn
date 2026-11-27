@@ -14,7 +14,6 @@
  */
 #include "conv_backprop_infershape.h"
 
-#include <algorithm>
 #include <cstring>
 
 namespace {
@@ -51,11 +50,14 @@ constexpr size_t kCDimIndexOfHWCN = 2;
 constexpr size_t kNDimIndexOfHWCN = 3;
 // 通道后置format中C维在倒数第二位(HWCN/DHWCN)时距末维的偏移
 constexpr size_t kSecondLastDimOffset = 2;
-int32_t AttrIndexIn(const std::vector<const char*>& layout, const char* attrName)
+int32_t AttrIndexIn(const char* const* layout, size_t layoutSize, const char* attrName)
 {
-    const auto iter = std::find_if(layout.begin(), layout.end(),
-                                   [attrName](const char* name) { return strcmp(name, attrName) == 0; });
-    return iter == layout.end() ? -1 : static_cast<int32_t>(iter - layout.begin());
+    for (size_t idx = 0; idx < layoutSize; idx++) {
+        if (strcmp(layout[idx], attrName) == 0) {
+            return static_cast<int32_t>(idx);
+        }
+    }
+    return -1;
 }
 
 // geir通路的output_padding元素个数校验：模板未声明该属性、或属性总数不足模板(旧def或L0直调布局)时
@@ -65,14 +67,14 @@ ge::graphStatus CheckOutputPaddingListSize(gert::InferShapeContext* context, con
     if (bpParamIdx.layout == nullptr) {
         return ge::GRAPH_SUCCESS;
     }
-    const int32_t outputPaddingIdx = AttrIndexIn(*bpParamIdx.layout, "output_padding");
+    const int32_t outputPaddingIdx = AttrIndexIn(bpParamIdx.layout, bpParamIdx.layoutSize, "output_padding");
     if (outputPaddingIdx < 0) {
         return ge::GRAPH_SUCCESS;
     }
     const auto runtime_attrs = context->GetAttrs();
     OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs"),
                 return ge::GRAPH_FAILED);
-    if (runtime_attrs->GetAttrNum() < bpParamIdx.layout->size()) {
+    if (runtime_attrs->GetAttrNum() < bpParamIdx.layoutSize) {
         return ge::GRAPH_SUCCESS;
     }
     const auto output_padding_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(outputPaddingIdx);
@@ -90,13 +92,13 @@ ge::graphStatus CheckOutputPaddingListSize(gert::InferShapeContext* context, con
 const bool* GetFromDepthwiseAttr(const gert::RuntimeAttrs* runtimeAttrs, const BpParamIdx& bpParamIdx)
 {
     if (runtimeAttrs != nullptr && bpParamIdx.layout != nullptr) {
-        const int32_t idx = AttrIndexIn(*bpParamIdx.layout, "from_depthwise");
-        if (idx >= 0 && runtimeAttrs->GetAttrNum() >= bpParamIdx.layout->size()) {
+        const int32_t idx = AttrIndexIn(bpParamIdx.layout, bpParamIdx.layoutSize, "from_depthwise");
+        if (idx >= 0 && runtimeAttrs->GetAttrNum() >= bpParamIdx.layoutSize) {
             return runtimeAttrs->GetBool(static_cast<size_t>(idx));
         }
     }
     if (runtimeAttrs != nullptr && bpParamIdx.fallbackLayout != nullptr) {
-        const int32_t idx = AttrIndexIn(*bpParamIdx.fallbackLayout, "from_depthwise");
+        const int32_t idx = AttrIndexIn(bpParamIdx.fallbackLayout, bpParamIdx.fallbackLayoutSize, "from_depthwise");
         if (idx >= 0 && runtimeAttrs->GetAttrNum() > static_cast<size_t>(idx)) {
             return runtimeAttrs->GetBool(static_cast<size_t>(idx));
         }
@@ -412,7 +414,7 @@ ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* conte
     const auto runtime_attrs = context->GetAttrs();
     OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs"),
                 return ge::GRAPH_FAILED);
-    BpParamIdx bpParamIdx = {&C2D_BP_FILTER_LAYOUT, &C2D_BP_FILTER_V2_LAYOUT, kConv2dDimSizeLimit};
+    const BpParamIdx bpParamIdx = MakeBpParamIdx(C2D_BP_FILTER_LAYOUT, C2D_BP_FILTER_V2_LAYOUT, kConv2dDimSizeLimit);
     const bool* from_depthwise = GetFromDepthwiseAttr(runtime_attrs, bpParamIdx);
     if (from_depthwise == nullptr || !*from_depthwise) {
         return PartialInferFilterShapeWhenConstInvisible(context);
