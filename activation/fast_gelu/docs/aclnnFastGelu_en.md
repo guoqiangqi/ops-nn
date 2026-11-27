@@ -88,7 +88,7 @@ aclnnStatus aclnnFastGelu(
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>out (aclTensor*)</td>
@@ -208,6 +208,9 @@ aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../
 
 ## Constraints
 
+- Input and output layouts:
+  - Non-contiguous `self` tensors are not supported.
+  - `out` supports non-contiguous tensors when its shape, data type, and data format match `self`.
 - deterministic computation:
   - aclnnFastGelu defaults to a deterministic implementation.
 

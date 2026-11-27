@@ -96,7 +96,7 @@ aclnnStatus aclnnFastGelu(
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
      <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -206,6 +206,9 @@ aclnnStatus aclnnFastGelu(
 
 ## 约束说明
 
+- 输入与输出布局：
+  - `self` 不支持非连续Tensor。
+  - `out` 支持非连续Tensor，但其shape、数据类型和数据格式必须与`self`一致。
 - 确定性计算：
   - aclnnFastGelu默认确定性实现。
 
