@@ -49,7 +49,10 @@ main() {
     echo -e "[ERROR] [$op_type]build_binary_opc_gen_task failed with ErrorCode[$gen_res]."
     echo -e "Command executed: build_binary_opc_gen_task.sh $op_type $soc_version $output_path $task_path $cmake_build_type $enable_oom $dump_cce $enable_mssanitizer bisheng_flags=$bisheng_flags kernel_template_input=$kernel_template_input"
     echo -e "Error output: \n $result"
-    return
+    if [[ "${ASCENDC_KERNEL_SPEC_MODE:-None}" != "None" ]]; then
+      return "$gen_res"
+    fi
+    return 0
   fi
   echo "$result"
 }
