@@ -32,7 +32,7 @@
 
       [7, 8, 9]]
 
-  若dim = 0，index = [0, 2]， value = 0时，算子的计算结果为：
+  若dim = 0，index = [0, 2]，value = 0时，算子的计算结果为：
 
       [[0, 0, 0],
 
@@ -40,7 +40,7 @@
 
       [0, 0, 0]]
 
-  若dim = 1，index = [0, 2]， value = 0时，算子的计算结果为：
+  若dim = 1，index = [0, 2]，value = 0时，算子的计算结果为：
 
       [[0, 2, 0],
 
@@ -163,9 +163,9 @@
         <td>输出</td>
         <td>指定的输出张量。</td>
         <td>-</td>
-        <td>与self一致</td>
+        <td>与self数据类型范围一致</td>
         <td>ND</td>
-        <td>与self一致</td>
+        <td>与self数据类型范围一致</td>
         <td>√</td>
       </tr>
       <tr>
@@ -339,7 +339,7 @@
         <td>value</td>
         <td>输入</td>
         <td>指定填充的数据值。</td>
-        <td>-</td>
+        <td>需要可转化为self的数据类型。</td>
         <td>与selfRef数据类型范围一致</td>
         <td>-</td>
         <td>-</td>
@@ -603,7 +603,7 @@ int main() {
 }
 ```
 
-**aclnnInplaceIndexFill调用示例：**
+### aclnnInplaceIndexFill调用示例
 
 ```Cpp
 #include <iostream>

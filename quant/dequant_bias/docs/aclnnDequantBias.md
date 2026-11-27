@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入x反量化操作，将输入的INT32的数据转化为FLOAT16/BFLOAT16输出。
+- 接口功能：对输入x进行反量化操作，将输入的INT32数据转化为FLOAT16/BFLOAT16输出。
 - 计算公式：
 
   $$
@@ -84,14 +84,14 @@ aclnnStatus aclnnDequantBias(
       <th>使用说明</th>
       <th>数据类型</th>
       <th>数据格式</th>
-      <th>维度(shape)</th>
+      <th>维度（shape）</th>
       <th>非连续Tensor</th>
     </tr></thead>
   <tbody>
      <tr>
       <td>x（aclTensor*）</td>
       <td>输入</td>
-      <td>表示反量化操作的输入tensor，公式中的A。</td>
+      <td>表示反量化操作的输入Tensor，公式中的A。</td>
     <td><ul><li>支持空Tensor（空输入返回空输出）。</li><li>shape为[M，N]。</li></ul></td>
       <td>INT32</td>
       <td>ND</td>
@@ -103,7 +103,7 @@ aclnnStatus aclnnDequantBias(
       <td>输入</td>
       <td>表示反量化操作输入N维度上乘法的权重，公式中的输入weight_scale。</td>
       <td><ul><li>支持空Tensor（x为空时weightScale可为空）。</li><li>shape为[N]，长度与x的N维长度一致。</li></ul></td>
-      <td>FLOAT，BFLOAT16</td>
+      <td>FLOAT、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -123,7 +123,7 @@ aclnnStatus aclnnDequantBias(
       <td>输入</td>
       <td>表示反量化操作输入N维度上加法的权重，公式中的输入bias。</td>
       <td><ul><li>shape为[N]，长度与x的N维长度一致。</li><li>可选输入：传入空Tensor视为不参与计算（与传空指针等价），传入时shape须为[N]。</li></ul></td>
-      <td>FLOAT，BFLOAT16，FLOAT16，INT32</td>
+      <td>FLOAT、BFLOAT16、FLOAT16、INT32</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -195,16 +195,16 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <td>输入x、weightScale或输出out的Tensor是空指针。</td>
   </tr>
   <tr>
-    <td>ACLNN_ERR_PARAM_INVALID</td>
-    <td>161002</td>
+    <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+    <td rowspan="2">161002</td>
     <td>输入x、weightScale或输出out的数据类型不在支持的范围内。</td>
   </tr>
   <tr>
-    <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
-    <td rowspan="2">561002</td>
     <td>输入activateScaleOptional、biasOptional的数据类型不在支持的范围内。</td>
   </tr>
   <tr>
+    <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+    <td>561002</td>
     <td>输入和输出的shape中N和M的取值不满足参数要求和约束（例如M>25000）。</td>
   </tr>
 </tbody>
@@ -412,10 +412,16 @@ int main() {
 
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(input);
+  aclDestroyTensor(weight);
+  aclDestroyTensor(activation);
+  aclDestroyTensor(bias);
   aclDestroyTensor(y);
 
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(inputDeviceAddr);
+  aclrtFree(weightDeviceAddr);
+  aclrtFree(activationDeviceAddr);
+  aclrtFree(biasDeviceAddr);
   aclrtFree(yDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);

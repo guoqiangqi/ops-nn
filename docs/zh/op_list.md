@@ -1129,6 +1129,16 @@
     <td>实现2D深度卷积功能，每个输入通道独立卷积，等价于groups为通道数的Conv2D，经融合pass替换为Conv2D执行。</td>
   </tr>
   <tr>
+    <td>conv</td>
+    <td><a href="../../conv/extend_conv_transpose/README.md">extend_conv_transpose</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算三维转置卷积（反卷积），用于量化推理场景。</td>
+  </tr>
+  <tr>
     <td>foreach</td>
     <td><a href="../../foreach/foreach_abs/README.md">foreach_abs</a></td>
     <td>✓</td>
@@ -2906,7 +2916,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>计算负对数似然损失值。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -5537,6 +5547,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>在SwiGlu激活函数后添加mx_quant操作，实现输入x的SwigluMxQuant计算，支持FP8或FP4量化输出。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/situ_glu_group_quant/README.md">situ_glu_group_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将SiTU门控激活与分组MX量化融合，实现输入x的分组SituGluGroupQuant计算，支持FP8量化输出，支持可选weight逐token缩放与group_index变长分组。</td>
   </tr>
   <tr>
     <td>quant</td>
