@@ -321,18 +321,28 @@ class Matmul:
         )
 
     @jit
-    def load_q(self, q_tile_gm):
-        q = q_tile_gm.view(self.tile_cube_m, D_QK)
+    def load_q(self, q_tile_gm, qr_tile_gm):
+        split_rope = qr_tile_gm is not None
+        q_cols = D if const_expr(split_rope) else D_QK
+        q = q_tile_gm.view(self.tile_cube_m, q_cols)
+        if const_expr(split_rope):
+            qr = qr_tile_gm.view(self.tile_cube_m, D_QK - D)
         if const_expr(self.general_heads or self.tile_cube_m % 32 != 0):
             rows = self.valid_heads
             mem_copy(self.q_lower_heads_l1[0:rows, 0:384], q[0:rows, 0:384], copy_options(l2_cache_ctl=4))
-            mem_copy(self.q_upper_heads_l1[0:rows, 0:192], q[0:rows, 384:576], copy_options(l2_cache_ctl=4))
+            if const_expr(split_rope):
+                mem_copy(self.q_upper_heads_l1[0:rows, 0:128], q[0:rows, 384:D], copy_options(l2_cache_ctl=4))
+                mem_copy(self.q_upper_heads_l1[0:rows, 128:192], qr[0:rows, 0:64], copy_options(l2_cache_ctl=4))
+            else:
+                mem_copy(self.q_upper_heads_l1[0:rows, 0:192], q[0:rows, 384:D_QK], copy_options(l2_cache_ctl=4))
         else:
             for half in range_constexpr(2):
                 target = self.q_lower_heads_l1 if half == 0 else self.q_upper_heads_l1
                 lo = half * self.tile_vec_m
                 hi = lo + self.tile_vec_m
-                mem_copy(target[0:self.tile_vec_m, 0:576], q[lo:hi, 0:576], copy_options(l2_cache_ctl=4))
+                mem_copy(target[0:self.tile_vec_m, 0:q_cols], q[lo:hi, 0:q_cols], copy_options(l2_cache_ctl=4))
+                if const_expr(split_rope):
+                    mem_copy(target[0:self.tile_vec_m, D:D_QK], qr[lo:hi, 0:64], copy_options(l2_cache_ctl=4))
 
 
 
@@ -1264,6 +1274,8 @@ class SfaKernel:
         addr_ws_gm: Tensor = None,
         pa_rows: dtypes.int32 = 1,
         pa_window: dtypes.int32 = 128,
+        query_rope_gm: Tensor = None,
+        key_rope_gm: Tensor = None,
     ):
         # Scalar GM reads are cached. Reused allocations may contain old input
         # lines from earlier launches; invalidate before reading this invocation.
@@ -1293,6 +1305,12 @@ class SfaKernel:
         self.matmul.head_group = self._head_group
         self.matmul.total_heads = self.total_heads
         self._q = q_gm
+        self._qr = query_rope_gm
+        self._kr = key_rope_gm
+        self.split_rope = key_rope_gm is not None
+        self.q_cols = D if const_expr(self.split_rope) else D_QK
+        self.kv_row_bytes = self.q_cols * 2
+        self.pa_sides = 2 if const_expr(self.split_rope) else 1
         self._sinks = sinks_gm
         self._out = out_gm
         self._lse = softmax_lse
@@ -1317,7 +1335,7 @@ class SfaKernel:
             self.pa_length_offset = self.pa_index_offset + ((pa_rows * pa_window + 7) // 8) * 8
             self.pa_input_ring = RingBuffer(MemLoc.UB, dtypes.int32, make_layout((1, _PA_INPUT_ELEMS)), depth=2)
             self.pa_output_ring = RingBuffer(MemLoc.UB, dtypes.int64, make_layout((1, _PA_OUTPUT_ELEMS)), depth=2)
-            self._addr_tab = addr_ws_gm.view(dtypes.uint32 if const_expr(self.pa_narrow) else dtypes.int64).view(self._ori_idx.shape[0], self.pa_cols)
+            self._addr_tab = addr_ws_gm.view(dtypes.uint32 if const_expr(self.pa_narrow) else dtypes.int64).view(self._ori_idx.shape[0], self.pa_sides * self.pa_cols)
 
         # ASC arch35 InitCalcParamsEach: each query is one basic task (S2 is
         # not a scheduling weight). Split-G pairs share the same query interval.
@@ -1642,13 +1660,19 @@ class SfaKernel:
     def gather_batch(self, raw_half, half, kv_pool, blk_table, blk_size,
                      s2_start: int, valid_rows, actual_n, idx_tab=None, idx_row=None, batch=None, chunk_start=0):
         raw_bytes = reinterpret(raw_half, dtype=dtypes.uint8, layout=make_layout((self._raw_rows, 1152)))
-        key_bytes = kv_pool.view((kv_pool.shape[0]-1)*kv_pool.stride[0] + blk_size*1152)
+        row_bytes = self.kv_row_bytes
+        key_bytes = kv_pool.view((kv_pool.shape[0]-1)*kv_pool.stride[0] + blk_size*row_bytes)
+        if const_expr(self.split_rope):
+            rope_bytes = self._kr.view((self._kr.shape[0]-1)*self._kr.stride[0] + blk_size*KV_ROW_BYTES_ROPE)
         full_chunks = valid_rows // 4
         fragment_start = s2_start + half * 64 + self.subblock_idx * 32 + chunk_start * 16
         for chunk in range(full_chunks):
             key_addrs = []
             pair_key_lo = []
             pair_key_hi = []
+            rope_addrs = []
+            pair_rope_lo = []
+            pair_rope_hi = []
             all_pairs_ok = dtypes.int32(1)
             for pair in range_constexpr(2):
                 c0 = fragment_start + chunk * 4 + pair * 2
@@ -1657,47 +1681,84 @@ class SfaKernel:
                     c0 = min(c0, s2_start + actual_n - 1)
                     c1 = min(c1, s2_start + actual_n - 1)
                 a0, a1 = dtypes.int64(0), dtypes.int64(0)
+                if const_expr(self.split_rope):
+                    r0, r1 = dtypes.int64(0), dtypes.int64(0)
                 if const_expr(_addr_vec_mode() != "off"):
                     a0, a1 = self.pa_load_pair(idx_row, c0, c1, 0)
+                    if const_expr(self.split_rope):
+                        r0, r1 = self.pa_load_pair(idx_row, c0, c1, self.pa_cols)
                 else:
                     i0, i1 = _i64(idx_tab, idx_row, c0), _i64(idx_tab, idx_row, c1)
                     p0, o0 = self.kvcache.pa_blk_off(blk_table, i0, batch, blk_size)
                     p1, o1 = self.kvcache.pa_blk_off(blk_table, i1, batch, blk_size)
-                    a0, a1 = p0*kv_pool.stride[0]+o0*1152, p1*kv_pool.stride[0]+o1*1152
-                # Both sides must use one token permutation.
+                    a0, a1 = p0*kv_pool.stride[0]+o0*row_bytes, p1*kv_pool.stride[0]+o1*row_bytes
+                    if const_expr(self.split_rope):
+                        r0 = p0*self._kr.stride[0]+o0*KV_ROW_BYTES_ROPE
+                        r1 = p1*self._kr.stride[0]+o1*KV_ROW_BYTES_ROPE
                 ka, kb = min(a0, a1), max(a0, a1)
-                kgap = kb-ka-1152
+                kgap = kb-ka-row_bytes
                 key_addrs.append(a0)
                 key_addrs.append(a1)
                 pair_key_lo.append(ka)
                 pair_key_hi.append(kb)
-                all_pairs_ok = all_pairs_ok if kgap >= 0 and kgap <= _DMA_SOURCE_STRIDE_MAX_BYTES else dtypes.int32(0)
+                if const_expr(self.split_rope):
+                    # Apply the NoPE token permutation to the RoPE rows.
+                    ra = r0 if a0 <= a1 else r1
+                    rb = r1 if a0 <= a1 else r0
+                    rgap = rb-ra-KV_ROW_BYTES_ROPE
+                    rope_addrs.append(r0)
+                    rope_addrs.append(r1)
+                    pair_rope_lo.append(ra)
+                    pair_rope_hi.append(rb)
+                    all_pairs_ok = all_pairs_ok if kgap >= 0 and kgap <= _DMA_SOURCE_STRIDE_MAX_BYTES and rgap >= 0 and rgap <= _DMA_SOURCE_STRIDE_MAX_BYTES else dtypes.int32(0)
+                else:
+                    all_pairs_ok = all_pairs_ok if kgap >= 0 and kgap <= _DMA_SOURCE_STRIDE_MAX_BYTES else dtypes.int32(0)
             all_pairs_ok = dtypes.int32(0) if self._batch_consistency != 0 else all_pairs_ok
             if all_pairs_ok != 0:
                 for pair in range_constexpr(2):
                     row = chunk * 4 + pair * 2
                     ka,kb = pair_key_lo[pair],pair_key_hi[pair]
-                    mem_copy(raw_bytes[row:row+2, 0:1152],
-                             (key_bytes[ka:ka+1152,].view(1,1152), key_bytes[kb:kb+1152,].view(1,1152)),
+                    mem_copy(raw_bytes[row:row+2, 0:row_bytes],
+                             (key_bytes[ka:ka+row_bytes,].view(1,row_bytes), key_bytes[kb:kb+row_bytes,].view(1,row_bytes)),
                              copy_options(l2_cache_ctl=self._ori_l2_hint))
+                    if const_expr(self.split_rope):
+                        dma_ra, dma_rb = pair_rope_lo[pair], pair_rope_hi[pair]
+                        mem_copy(raw_bytes[row:row+2, row_bytes:1152],
+                                 (rope_bytes[dma_ra:dma_ra+KV_ROW_BYTES_ROPE,].view(1,KV_ROW_BYTES_ROPE),
+                                  rope_bytes[dma_rb:dma_rb+KV_ROW_BYTES_ROPE,].view(1,KV_ROW_BYTES_ROPE)),
+                                 copy_options(l2_cache_ctl=self._ori_l2_hint))
             else:
                 for lane in range_constexpr(4):
                     row = chunk * 4 + lane
                     ka = key_addrs[lane]
-                    mem_copy(raw_bytes[row:row+1,0:1152], key_bytes[ka:ka+1152,].view(1,1152), copy_options(l2_cache_ctl=self._ori_l2_hint))
+                    mem_copy(raw_bytes[row:row+1, 0:row_bytes], key_bytes[ka:ka+row_bytes,].view(1,row_bytes),
+                             copy_options(l2_cache_ctl=self._ori_l2_hint))
+                    if const_expr(self.split_rope):
+                        single_ra = rope_addrs[lane]
+                        mem_copy(raw_bytes[row:row+1, row_bytes:1152], rope_bytes[single_ra:single_ra+KV_ROW_BYTES_ROPE,].view(1,KV_ROW_BYTES_ROPE),
+                                 copy_options(l2_cache_ctl=self._ori_l2_hint))
 
         # Fewer than four rows remain. These copies use only live indices.
         for row in range(full_chunks * 4, valid_rows):
             col = fragment_start + row
             ka = dtypes.int64(0)
+            if const_expr(self.split_rope):
+                tail_ra = dtypes.int64(0)
             if const_expr(_addr_vec_mode() != "off"):
                 ka = dtypes.int64(self._addr_tab[idx_row, col])
+                if const_expr(self.split_rope):
+                    tail_ra = dtypes.int64(self._addr_tab[idx_row, self.pa_cols + col])
             else:
                 index = _i64(idx_tab, idx_row, col)
                 page, off = self.kvcache.pa_blk_off(blk_table, index, batch, blk_size)
-                ka = page * kv_pool.stride[0] + off * 1152
-            mem_copy(raw_bytes[row:row+1, 0:1152], key_bytes[ka:ka+1152,].view(1,1152),
+                ka = page * kv_pool.stride[0] + off * row_bytes
+                if const_expr(self.split_rope):
+                    tail_ra = page * self._kr.stride[0] + off * KV_ROW_BYTES_ROPE
+            mem_copy(raw_bytes[row:row+1, 0:row_bytes], key_bytes[ka:ka+row_bytes,].view(1,row_bytes),
                      copy_options(l2_cache_ctl=self._ori_l2_hint))
+            if const_expr(self.split_rope):
+                mem_copy(raw_bytes[row:row+1, row_bytes:1152], rope_bytes[tail_ra:tail_ra+KV_ROW_BYTES_ROPE,].view(1,KV_ROW_BYTES_ROPE),
+                         copy_options(l2_cache_ctl=self._ori_l2_hint))
 
 
     @jit
@@ -1812,16 +1873,22 @@ class SfaKernel:
         bt = _pa_input_view(slot, 0, self.pa_bt_width)
         win = dtypes.int32(self.pa_window)
         win_cols = (win+127)//128*128
-        cols = win_cols
+        cols = win_cols * self.pa_sides
         page_size = dtypes.uint32(self._pa_bs_rt)
         reciprocal = dtypes.uint32((dtypes.int64(4294967296)+self._pa_bs_rt-1)//self._pa_bs_rt)
         ks = dtypes.int64(self._pa_phys.stride[0])
         klo, khi = dtypes.uint32(ks), dtypes.uint32(ks//4294967296)
+        if const_expr(self.split_rope):
+            rs = dtypes.int64(self._kr.stride[0])
+            rlo, rhi = dtypes.uint32(rs), dtypes.uint32(rs//4294967296)
         with vf(mode="simd"):
             mask = rr.full_mask(elem_bits=32)
             lane = rr.varange(0, dtypes.uint32)
             kl = rr.vdups(klo, dtypes.uint32)
             kh = rr.vdups(khi, dtypes.uint32)
+            if const_expr(self.split_rope):
+                rl = rr.vdups(rlo, dtypes.uint32)
+                rh = rr.vdups(rhi, dtypes.uint32)
             for row in cannbotdsl.range(dtypes.int32(0), dtypes.int32(nr), dtypes.int32(1), unroll=1):
                 length = rr.vload_broadcast(lengths, row)
                 active = rr.vgts(length, 0, mask=mask)
@@ -1841,14 +1908,18 @@ class SfaKernel:
                         in_page = rr.vsub(logical,rr.vmuls(page,page_size,mask=mask),mask=mask)
                     physical = rr.vgather(bt,page,mask=active)
                     physical = rr.vselect(rr.vreinterpret(physical,dtypes.uint32),rr.vdups(0,dtypes.uint32),cond_mask=active)
-                    self.pa_store_byte_offsets(words,row*cols+chunk*64,physical,in_page,kl,kh,1152,mask)
+                    self.pa_store_byte_offsets(words,row*cols+chunk*64,physical,in_page,kl,kh,self.kv_row_bytes,mask)
+                    if const_expr(self.split_rope):
+                        self.pa_store_byte_offsets(words,row*cols+win_cols+chunk*64,physical,in_page,rl,rh,KV_ROW_BYTES_ROPE,mask)
         ready = self.pa_output_ring.next_read()
         source = reinterpret(ready, dtype=dtypes.uint32 if const_expr(self.pa_narrow) else dtypes.int64, layout=make_layout((nr, cols)))
         if self.pa_window == self._ori_idx.shape[1]:
-            mem_copy(self._addr_tab[first:first+nr, 0:self.pa_cols], source)
+            mem_copy(self._addr_tab[first:first+nr, 0:self.pa_sides*self.pa_cols], source)
         else:
             count = min(dtypes.int64(win_cols), self.pa_cols-col)
             mem_copy(self._addr_tab[first:first+nr,col:col+count],source[0:nr,0:count])
+            if const_expr(self.split_rope):
+                mem_copy(self._addr_tab[first:first+nr,self.pa_cols+col:self.pa_cols+col+count],source[0:nr,win_cols:win_cols+count])
 
     @jit
     def pa_precompute(self, m_count):
@@ -1879,7 +1950,7 @@ class SfaKernel:
         a0, a1 = dtypes.int64(0), dtypes.int64(0)
         if const_expr(self.pa_narrow):
             if col0 % 2 == 0 and col1 == col0+1:
-                packed = self._addr_tab.view(dtypes.uint64).view(self._ori_idx.shape[0],self.pa_cols//2)[row,(side+col0)//2]
+                packed = self._addr_tab.view(dtypes.uint64).view(self._ori_idx.shape[0],self.pa_sides*self.pa_cols//2)[row,(side+col0)//2]
                 a0 = dtypes.int64(dtypes.uint32(packed))
                 a1 = dtypes.int64(packed//dtypes.uint64(4294967296))
             else:
@@ -2114,13 +2185,20 @@ class SfaKernel:
 
     def query_view(self, m_seq):
         start = self._m_idx(m_seq) * self.total_heads + self.head_start
-        return self._q[start:start+self.tile_cube_m, 0:D_QK]
+        return self._q[start:start+self.tile_cube_m, 0:self.q_cols]
+
+    def query_rope_view(self, m_seq):
+        qr = None
+        if const_expr(self.split_rope):
+            start = self._m_idx(m_seq) * self.total_heads + self.head_start
+            qr = self._qr[start:start+self.tile_cube_m, 0:64]
+        return qr
 
     @jit
     def pipeline_cube(self, row_count):
         m_seq, width = self.next_query(dtypes.int64(0), row_count)
         if m_seq < row_count:
-            self.matmul.load_q(self.query_view(m_seq))
+            self.matmul.load_q(self.query_view(m_seq), self.query_rope_view(m_seq))
             kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(False)
             self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1, min(self.tile_n, width))
             active_rows = dtypes.int64(0)
@@ -2152,7 +2230,7 @@ class SfaKernel:
                     kv_upper_rows_l1,
                 )
                 if next_m < row_count:
-                    self.matmul.load_q(self.query_view(next_m))
+                    self.matmul.load_q(self.query_view(next_m), self.query_rope_view(next_m))
                     kv_lower_rows_l1, kv_upper_rows_l1 = self.next_kv(False)
                     self.matmul_qk(kv_lower_rows_l1, kv_upper_rows_l1, min(self.tile_n, next_width))
                 self.cube_pv(
@@ -2431,25 +2509,30 @@ def _run_sfa(q_gm: Tensor, key_gm: Tensor,
              sparse_mode: dtypes.int32, q_s1: dtypes.int32,
              q_actual_provided: dtypes.int32, flags: dtypes.int32,
              pa_rows: dtypes.int32, pa_window: dtypes.int32,
-             addr_gm: Tensor = None):
+             addr_gm: Tensor = None, qr_gm: Tensor = None, kr_gm: Tensor = None):
     rows = q_gm.shape[0]*q_gm.shape[1]
+    qr = qr_gm.view(rows, D_QK - D) if const_expr(qr_gm is not None) else None
     sinks = sinks_gm.view(1,q_gm.shape[1]) if const_expr(sinks_gm is not None) else None
     op = SfaKernel(_kernel_head_tile(q_gm.shape[1]), (_kernel_head_tile(q_gm.shape[1])+1)//2,
                     TILE_N, _kernel_head_groups(q_gm.shape[1]), q_gm.shape[1])
     blocks = workspace_gm.shape[0]//_LAUNCH_BYTES_PER_CORE
-    op[blocks](out_gm.view(rows,D),q_gm.view(rows,D_QK),sinks,key_gm,bt_gm,workspace_gm,
+    op[blocks](out_gm.view(rows,D),q_gm.view(rows,q_gm.shape[2]),sinks,key_gm,bt_gm,workspace_gm,
                idx_gm.view(idx_gm.shape[0],idx_gm.shape[2]),cu_q_gm.view(1,cu_q_gm.shape[0]),
                lse_gm.view(2*lse_gm.shape[1]*lse_gm.shape[2]),None,actual_kv_gm,
                scale,consistency,sparse_mode,q_s1,q_actual_provided,flags,addr_gm,
-               pa_rows,pa_window)
+               pa_rows,pa_window,qr,kr_gm)
 
 
-def _pa_configuration(key, table, indices):
+def _pa_configuration(key, rope, table, indices):
     k = indices.shape[-1]
     bt = max(64, (table.shape[1]+7)//8*8)
-    span_bytes = ((key.shape[0] - 1) * key.stride(0) + key.shape[1] * 576) * key.element_size()
+    sides = (key,) if rope is None else (key, rope)
+    span_bytes = max(
+        ((tensor.shape[0] - 1) * tensor.stride(0) + tensor.shape[1] * tensor.shape[-1])
+        * tensor.element_size() for tensor in sides
+    )
     narrow = span_bytes <= 2**32 and os.environ.get('SFA_PA_OFFSET_WIDTH', 'auto') != '64'
-    size = 4 if narrow else 8
+    size = (4 if narrow else 8) * len(sides)
     cols = _addr_tab_w(k)
     rows = min(18 if narrow else 9, (_PA_INPUT_ELEMS-bt-64)//k, 46080//(cols*size))
     window = k
@@ -2470,15 +2553,17 @@ def _pa_configuration(key, table, indices):
     return mode,narrow,rows,window
 
 
-def _compile_sfa(heads,dtype,has_sink,mode,narrow):
+def _compile_sfa(heads,dtype,has_sink,mode,narrow,split_rope):
     qtype = _q_storage_dtype()
     rows,batch = Dim('T',min=1),Dim('B',min=1)
     bs,pages = Dim('BS',min=1,max=1024),Dim('PAGES',min=1)
     k,bt = Dim('K',min=1),Dim('BT',min=1)
     ks = Dim('KS', min=1)
     ws = Dim('WS',min=_LAUNCH_BYTES_PER_CORE,multiple_of=_LAUNCH_BYTES_PER_CORE)
-    specs = [TensorSpec((rows,heads,576),qtype),
-             TensorSpec((pages,bs,1,1152),dtypes.uint8,stride=(ks,1152,1152,1)),
+    q_cols = D if split_rope else D_QK
+    row_bytes = q_cols * 2
+    specs = [TensorSpec((rows,heads,q_cols),qtype),
+             TensorSpec((pages,bs,1,row_bytes),dtypes.uint8,stride=(ks,row_bytes,row_bytes,1)),
              TensorSpec((rows,1,k),dtypes.int32),TensorSpec((batch,bt),dtypes.int32),
              TensorSpec((rows,heads,512),qtype),
              TensorSpec((heads,),dtypes.float32) if has_sink else None,
@@ -2486,11 +2571,17 @@ def _compile_sfa(heads,dtype,has_sink,mode,narrow):
              TensorSpec((ws,),dtypes.uint8),TensorSpec((2,Dim('STATS_ROWS',min=1),heads),dtypes.float32),
              dtypes.float32,*([dtypes.int32]*7),
              TensorSpec((Dim('ADDR',min=1),),dtypes.uint8) if mode!='off' else None]
-    return cannbotdsl.compile(_run_sfa,*specs)
+    qr_spec = TensorSpec((rows,heads,D_QK-D),qtype) if split_rope else None
+    kr_spec = None
+    if split_rope:
+        rope_stride = Dim('RS', min=1)
+        kr_spec = TensorSpec((pages,bs,1,KV_ROW_BYTES_ROPE), dtypes.uint8,
+                             stride=(rope_stride,KV_ROW_BYTES_ROPE,KV_ROW_BYTES_ROPE,1))
+    return cannbotdsl.compile(_run_sfa,*specs,qr_spec,kr_spec)
 
 
-def _get_compiled_sfa(heads,dtype,has_sink,mode,narrow):
-    key = heads,dtype,has_sink,mode,narrow if mode != "off" else False
+def _get_compiled_sfa(heads,dtype,has_sink,mode,narrow,split_rope):
+    key = heads,dtype,has_sink,mode,narrow if mode != "off" else False,split_rope
     with _COMPILED_KERNEL_LOCK:
         if key not in _COMPILED_KERNELS:
             global _Q_DTYPE_OVERRIDE,_ADDR_VEC_OVERRIDE,_PA_NARROW_OVERRIDE
@@ -2509,7 +2600,7 @@ def sparse_flash_attention(query,key,value,sparse_indices,scale_value,*,
                            layout_query='BSND',layout_kv='BSND',sparse_mode=3,
                            pre_tokens=(1<<63)-1,next_tokens=(1<<63)-1,
                            attention_mode=2,return_softmax_lse=False):
-    """Validate packed inputs and launch the selected SFA kernel."""
+    """Launch SFA for split (key width 512) or packed (key width 576) RoPE."""
     if layout_query not in ('BSND','TND') or layout_kv!='PA_BSND':
         raise ValueError('requires BSND/TND Q and PA_BSND KV')
     if (sparse_block_size,attention_mode)!=(1,2) or sparse_mode not in (0,3):
@@ -2518,27 +2609,36 @@ def sparse_flash_attention(query,key,value,sparse_indices,scale_value,*,
         raise ValueError('pre_tokens/next_tokens must be INT64_MAX')
     if not math.isfinite(scale_value) or scale_value<=0:
         raise ValueError('scale must be finite and positive')
-    if query.dtype not in (torch.bfloat16,torch.float16) or query.shape[-1]!=576:
-        raise ValueError('query requires BF16/FP16 and 576 packed dimensions')
-    heads=query.shape[-2]
-    if heads not in (64,96,128):
+    if key.ndim != 4 or key.shape[2] != 1 or key.shape[3] not in (D, D_QK) or key.dtype != query.dtype:
+        raise ValueError('key must be [pages,page_size,1,512 or 576] in Q dtype')
+    q_cols = key.shape[-1]
+    split_rope = q_cols == D
+    expected_rank = 4 if layout_query == 'BSND' else 3
+    if query.ndim != expected_rank or query.dtype not in (torch.bfloat16, torch.float16) or query.shape[-1] != q_cols:
+        raise ValueError(f'query requires the layout rank, BF16/FP16 and {q_cols} dimensions to match key')
+    heads = query.shape[-2]
+    if heads not in (64, 96, 128):
         raise ValueError('requires N64/N96/N128')
-    device=query.device
-    if query_rope is not None:
-        raise ValueError('pass the contiguous 576-element Q row in query')
-    if key.dtype!=query.dtype or key.ndim!=4 or key.shape[2:]!=(1,576):
-        raise ValueError('key must be [pages,page_size,1,576] in Q dtype')
-    if key_rope is not None:
-        raise ValueError('pass the contiguous 576-element KV row in key')
-    if value is not None:
-        raise ValueError('packed SFA requires value=None and uses the first 512 key columns for PV')
-    _validate_pa_side(key.view(torch.uint8),block_table,name='key',row_bytes=1152)
+    device = query.device
+    if split_rope:
+        if query_rope is None or query_rope.shape != query.shape[:-1] + (D_QK-D,) or query_rope.dtype != query.dtype:
+            raise ValueError('query_rope must match Q with 64 features in split mode')
+        if key_rope is None or key_rope.shape != key.shape[:-1] + (D_QK-D,) or key_rope.dtype != key.dtype:
+            raise ValueError('key_rope must match K with 64 features in split mode')
+        if value is not None and (value.shape != key.shape or value.dtype != key.dtype):
+            raise ValueError('MLA value must match key shape and dtype')
+        _validate_pa_side(key_rope.view(torch.uint8),block_table,name='key_rope',row_bytes=KV_ROW_BYTES_ROPE)
+    else:
+        if query_rope is not None or key_rope is not None:
+            raise ValueError('query_rope and key_rope must be None when key has 576 packed dimensions')
+        if value is not None:
+            raise ValueError('packed SFA requires value=None and uses the first 512 key columns for PV')
+    _validate_pa_side(key.view(torch.uint8),block_table,name='key',row_bytes=q_cols*2)
     batch=block_table.shape[0]
     s1=query.shape[1] if layout_query=='BSND' else 0
-    expected_rank=4 if layout_query=='BSND' else 3
-    if query.ndim!=expected_rank or (layout_query=='BSND' and query.shape[0]!=batch):
-        raise ValueError('invalid query layout shape')
-    rows=query.numel()//(heads*576)
+    if layout_query=='BSND' and query.shape[0]!=batch:
+        raise ValueError('invalid query batch size')
+    rows=query.numel()//(heads*q_cols)
     if sparse_indices.shape!=query.shape[:-2]+(1,sparse_indices.shape[-1]):
         raise ValueError('invalid sparse_indices shape')
     idx=sparse_indices.contiguous().view(rows,1,-1)
@@ -2553,8 +2653,8 @@ def sparse_flash_attention(query,key,value,sparse_indices,scale_value,*,
     for x in (query_rope,key,key_rope,value,sparse_indices,block_table,sinks):
         if x is not None and x.device!=device:
             raise ValueError('all tensors must be on Q device')
-    mode,narrow,pa_rows,window=_pa_configuration(key,block_table,idx)
-    size=4 if narrow else 8
+    mode,narrow,pa_rows,window=_pa_configuration(key,key_rope,block_table,idx)
+    size=(4 if narrow else 8)*(2 if split_rope else 1)
     addr_bytes=rows*_addr_tab_w(idx.shape[-1])*size if mode!='off' else 0
     whole=construct_workspace(query,addr_bytes)
     ws=whole[:-addr_bytes] if addr_bytes else whole
@@ -2564,12 +2664,14 @@ def sparse_flash_attention(query,key,value,sparse_indices,scale_value,*,
     actual_q_provided=actual_seq_lengths_query is not None
     cu_q=actual_seq_lengths_query if actual_q_provided else actual_seq_lengths_kv
     dtype='float16' if query.dtype==torch.float16 else 'bfloat16'
-    compiled=_get_compiled_sfa(heads,dtype,sinks is not None,mode,narrow)
-    args=[query.contiguous().view(rows,heads,576),
+    compiled=_get_compiled_sfa(heads,dtype,sinks is not None,mode,narrow,split_rope)
+    qr=query_rope.contiguous().view(rows,heads,D_QK-D) if split_rope else None
+    kr=key_rope.view(torch.uint8) if split_rope else None
+    args=[query.contiguous().view(rows,heads,q_cols),
           key.view(torch.uint8),idx,block_table.contiguous(),out.view(rows,heads,512),
           sinks.contiguous() if sinks is not None else None,cu_q.contiguous(),actual_seq_lengths_kv.contiguous(),ws,stats,
           float(scale_value),int(_batch_consistency_enabled()),int(sparse_mode),s1,int(actual_q_provided),
-          (1 if layout_query=='BSND' else 0)|(2 if return_softmax_lse else 0),pa_rows,window,addr]
+          (1 if layout_query=='BSND' else 0)|(2 if return_softmax_lse else 0),pa_rows,window,addr,qr,kr]
     compiled(*(x for x in args if x is not None))
     global _LAST_PA_CONFIG,_LAST_ADDR_TABLE
     _LAST_PA_CONFIG=dict(mode=mode,narrow=narrow,rows=pa_rows,window=window,bytes=addr_bytes)
@@ -2590,18 +2692,19 @@ def clear_caches():
 
 @export("sfa")
 def export_sfa():
-    """Collect the 36 distinct public SFA profiles for N64/N96/N128."""
+    """Collect the 72 public profiles for both RoPE formats and N64/N96/N128."""
     import itertools
     import json
 
-    defaults = dict(heads=64, dtype="bfloat16", has_sink=True, mode="vector", narrow=True)
+    defaults = dict(heads=64, dtype="bfloat16", has_sink=True, mode="vector", narrow=True, split_rope=False)
     profiles = [
-        dict(heads=heads, dtype=dtype, has_sink=has_sink, mode=mode, narrow=narrow)
-        for heads, dtype, has_sink, (mode, narrow) in itertools.product(
+        dict(heads=heads, dtype=dtype, has_sink=has_sink, mode=mode, narrow=narrow, split_rope=split_rope)
+        for heads, dtype, has_sink, (mode, narrow), split_rope in itertools.product(
             (64, 96, 128),
             ("bfloat16", "float16"),
             (False, True),
             (("off", False), ("vector", True), ("vector", False)),
+            (False, True),
         )
     ]
     profile_path = os.environ.get("CANNBOTDSL_DS41_PROFILES")
@@ -2616,15 +2719,16 @@ def export_sfa():
         for profile in profiles:
             if not isinstance(profile, dict) or set(profile) - defaults.keys():
                 raise ValueError("Invalid SFA export profile fields")
-            heads, dtype, has_sink, mode, narrow = dict(defaults, **profile).values()
+            heads, dtype, has_sink, mode, narrow, split_rope = dict(defaults, **profile).values()
             if (
                 type(heads) is not int or heads not in (64, 96, 128)
                 or dtype not in ("bfloat16", "float16")
                 or mode not in ("off", "vector")
                 or type(has_sink) is not bool or type(narrow) is not bool
+                or type(split_rope) is not bool
             ):
                 raise ValueError(f"Invalid SFA export profile: {profile}")
-            key = (heads, dtype, has_sink, mode, narrow if mode == "vector" else False)
+            key = (heads, dtype, has_sink, mode, narrow if mode == "vector" else False, split_rope)
             if key not in seen:
                 seen.add(key)
                 _get_compiled_sfa(*key)

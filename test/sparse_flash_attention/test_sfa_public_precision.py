@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "samples/sparse_fla
 import sparse_flash_attention as sfa
 
 
-def _inputs(heads, *, layout, rows):
+def _inputs(heads, *, layout, rows, split_rope=False):
     tnd = layout == "TND"
     kvlen, topk = (131072, 2048) if tnd else (192, 129)
     page = 128
@@ -68,6 +68,11 @@ def _inputs(heads, *, layout, rows):
         scale_value=scale, layout_query=layout, layout_kv="PA_BSND",
         sparse_mode=sparse_mode, return_softmax_lse=True,
     )
+    if split_rope:
+        for name in ("query", "key"):
+            tensor = args[name]
+            args[name] = tensor[..., :512].contiguous()
+            args[name + "_rope"] = tensor[..., 512:].contiguous()
     return (out, maximum, denominator), {
         name: value.npu() if isinstance(value, torch.Tensor) else value
         for name, value in args.items()
@@ -111,10 +116,11 @@ def _addresses(inputs):
         pytest.param(128, "TND", 8, id="tnd-pa-decode-128"),
     ],
 )
-def test_sfa_public_precision(heads, layout, rows):
+@pytest.mark.parametrize("split_rope", [False, True], ids=["packed-rope", "split-rope"])
+def test_sfa_public_precision(heads, layout, rows, split_rope):
     torch.npu.set_device(0)
     torch.set_num_threads(2)
-    expected, args = _inputs(heads, layout=layout, rows=rows)
+    expected, args = _inputs(heads, layout=layout, rows=rows, split_rope=split_rope)
     eager = sfa.sparse_flash_attention(**args)
     torch.npu.synchronize()
     _validate(expected, eager)
@@ -134,3 +140,27 @@ def test_sfa_public_precision(heads, layout, rows):
         assert _addresses(args) == inputs
         assert tuple(tensor.data_ptr() for tensor in captured) == outputs
         _validate(expected, captured)
+
+
+@pytest.mark.parametrize(
+    ("key_width", "query_width", "rope_args", "message"),
+    [
+        (512, 576, True, "512 dimensions to match key"),
+        (576, 512, False, "576 dimensions to match key"),
+        (512, 512, False, "query_rope must match Q"),
+        (576, 576, True, "must be None"),
+    ],
+)
+def test_sfa_rejects_mixed_rope_format(key_width, query_width, rope_args, message):
+    with pytest.raises(ValueError, match=message):
+        sfa.sparse_flash_attention(
+            query=torch.empty((1, 96, query_width), dtype=torch.bfloat16),
+            key=torch.empty((1, 128, 1, key_width), dtype=torch.bfloat16),
+            query_rope=torch.empty((1, 96, 64), dtype=torch.bfloat16) if rope_args else None,
+            key_rope=torch.empty((1, 128, 1, 64), dtype=torch.bfloat16) if rope_args else None,
+            value=None,
+            sparse_indices=torch.zeros((1, 1, 1), dtype=torch.int32),
+            scale_value=576 ** -0.5,
+            layout_query="TND",
+            layout_kv="PA_BSND",
+        )
