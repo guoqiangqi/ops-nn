@@ -1739,12 +1739,16 @@ std::vector<uint16_t> HalfBiasPattern()
 
 TEST_F(FixpipeFusionTest, PergroupAddBiasAbsorbedInOriginalDtype)
 {
-    for (const DataType addDtype : {DT_FLOAT16, DT_FLOAT}) {
+    // (weight type, Add dtype) pairs: x2 INT8/INT4 both fuse (the X2 per-group kernels
+    // take either), and the bias keeps the Add's own dtype.
+    const std::vector<std::pair<DataType, DataType>> cases = {{DT_INT8, DT_FLOAT16}, {DT_INT8, DT_FLOAT},
+                                                              {DT_INT4, DT_FLOAT16}, {DT_INT4, DT_FLOAT}};
+    for (const auto& [weightType, addDtype] : cases) {
         graph = std::make_shared<Graph>("fixpipe_pergroup_add");
         nodes.clear();
         const int64_t n = 64;
         auto a = Make("a", "Data", Desc(DT_INT8, FORMAT_ND, {4, 128}));
-        auto b = Make("b", "Data", Desc(DT_INT8, FORMAT_ND, {128, n}));
+        auto b = Make("b", "Data", Desc(weightType, FORMAT_ND, {128, n}));
         auto m = Make("m", "MatMulV2", Desc(DT_INT32, FORMAT_ND, {4, n}), 3);
         Link(a, m, 0);
         Link(b, m, 1);
@@ -2028,6 +2032,24 @@ TEST_F(FixpipeFusionTest, PergroupAddWithNonConstBiasFallsBackToTwoNode)
     AscendString producerName;
     ASSERT_EQ(addInput.first->GetName(producerName), GRAPH_SUCCESS);
     EXPECT_EQ(producerName.GetString(), targetName.GetString());
+}
+
+// A8W4 x perchannel two-node: the x2 gate accepts INT4 weights on the perchannel
+// (AscendRequant successor, UINT64 1-D scale) route exactly like INT8 - the operator
+// checker stays the combination authority downstream.
+TEST_F(FixpipeFusionTest, Int4WeightsFuseOnPerchannelTwoNode)
+{
+    Case c; // default: two-node AscendRequant, UINT64 scale, FP16-capable chain
+    c.bType = DT_INT4;
+    Build(c);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    auto target = Target();
+    ASSERT_NE(target, nullptr);
+    AscendString type;
+    ASSERT_EQ(target->GetType(type), GRAPH_SUCCESS);
+    EXPECT_EQ(type, "QuantBatchMatmulV3");
+    EXPECT_EQ(graph->FindNodeByName("m"), nullptr);
+    EXPECT_EQ(graph->FindNodeByName("q"), nullptr);
 }
 
 } // namespace

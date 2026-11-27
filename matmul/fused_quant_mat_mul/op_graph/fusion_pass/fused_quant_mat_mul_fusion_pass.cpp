@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "acl/acl_rt.h"
+#include "common/inc/error_util.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "graph/utils/type_utils.h"
@@ -154,28 +155,43 @@ bool PrepareFusionMatch(FusionMatch& match)
         match.qbmm.GetInputDesc(1, match.x2Desc) != GRAPH_SUCCESS ||
         match.qbmm.GetInputDesc(ScalePort(match), match.scaleDesc) != GRAPH_SUCCESS ||
         match.qbmm.GetOutputDesc(0, match.outputDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REJECT] node[%s] desc read failed.", GetNodeName(match.qbmm).c_str());
         return false;
     }
     const auto biasSource = GetInputSource(match.qbmm, BiasPort(match));
     if (biasSource.first && match.qbmm.GetInputDesc(BiasPort(match), match.biasDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REJECT] node[%s] bias desc read failed.", GetNodeName(match.qbmm).c_str());
         return false;
     }
     // Guard 7.4-1: qbmmv4 already carries the requant inside (before relu). Fusing a
     // further Relu on top of it reorders requant/relu - reject defensively; the amct
     // graph never produces this shape.
     if (match.isV4 && GetInputSource(match.qbmm, V4_Y_SCALE).first) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REJECT] node[%s] is a v4 with y_scale: relu-after-requant is a semantic "
+                  "reorder; the amct graph never produces this shape.",
+                  GetNodeName(match.qbmm).c_str());
         return false;
     }
-    // Dtype contract (canndev parity): A8W8 with FP16/INT8 output.
-    if (match.x1Desc.GetDataType() != DT_INT8 || match.x2Desc.GetDataType() != DT_INT8) {
+    // Dtype contract: A8W8 and A8W4 with FP16/INT8 output. INT4 weights share the X2
+    // per-group kernels (X2PerGroupWeightTraits) and run single-op a8w4 graphs; the
+    // fqmm checker and the info library stay the combination authority downstream.
+    const auto x2Type = match.x2Desc.GetDataType();
+    if (match.x1Desc.GetDataType() != DT_INT8 || (x2Type != DT_INT8 && x2Type != DT_INT4)) {
+        OPS_LOG_I(PASS_NAME,
+                  "[FQM_REJECT] node[%s] dtype contract: x1 dtype=%d (need INT8), x2 dtype=%d (need INT8/INT4).",
+                  GetNodeName(match.qbmm).c_str(), static_cast<int32_t>(match.x1Desc.GetDataType()),
+                  static_cast<int32_t>(x2Type));
         return false;
     }
     const DataType outType = match.outputDesc.GetDataType();
     if (outType != DT_FLOAT16 && outType != DT_INT8) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REJECT] node[%s] output dtype=%d (need FP16/INT8).",
+                  GetNodeName(match.qbmm).c_str(), static_cast<int32_t>(outType));
         return false;
     }
     if (match.qbmm.GetAttr("transpose_x1", match.transposeA) != GRAPH_SUCCESS ||
         match.qbmm.GetAttr("transpose_x2", match.transposeB) != GRAPH_SUCCESS) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REJECT] node[%s] transpose attr read failed.", GetNodeName(match.qbmm).c_str());
         return false;
     }
     // Pergroup recognition: the multi-dim FP32 deq_scale produced by pass1 (amct A8W8/A8W4
@@ -185,21 +201,35 @@ bool PrepareFusionMatch(FusionMatch& match)
     if (match.isPergroup) {
         int64_t groupSize = 0;
         if (match.qbmm.GetAttr("group_size", groupSize) != GRAPH_SUCCESS || groupSize <= 0) {
+            OPS_LOG_I(PASS_NAME,
+                      "[FQM_REJECT] node[%s] pergroup qbmm lacks a positive group_size attr (pass1 must relay it).",
+                      GetNodeName(match.qbmm).c_str());
             return false;
         }
         // Pergroup bias is FP16/FP32 [N] (AIV epilogue domain; FP32 loads straight into the
         // FP32 UB buffer and skips the cast - D7 revision), carried through unchanged.
         if (biasSource.first && match.biasDesc.GetDataType() != DT_FLOAT16 &&
             match.biasDesc.GetDataType() != DT_FLOAT) {
+            OPS_LOG_I(PASS_NAME, "[FQM_REJECT] node[%s] pergroup bias dtype=%d (need FP16/FP32).",
+                      GetNodeName(match.qbmm).c_str(), static_cast<int32_t>(match.biasDesc.GetDataType()));
             return false;
         }
+        OPS_LOG_I(PASS_NAME,
+                  "[FQM_MATCH] node[%s] pergroup relu fusion accepted: x2 dtype=%d, groupSize=%ld, y dtype=%d.",
+                  GetNodeName(match.qbmm).c_str(), static_cast<int32_t>(x2Type), groupSize,
+                  static_cast<int32_t>(outType));
         return true;
     }
     // Perchannel (canndev parity): 1D scale, INT32 bias (FixPipe domain).
     if (match.scaleDesc.GetShape().GetDims().size() != 1) {
+        OPS_LOG_I(PASS_NAME,
+                  "[FQM_REJECT] node[%s] non-pergroup scale rank=%zu (perchannel needs 1-D).",
+                  GetNodeName(match.qbmm).c_str(), match.scaleDesc.GetShape().GetDims().size());
         return false;
     }
     if (biasSource.first && match.biasDesc.GetDataType() != DT_INT32) {
+        OPS_LOG_I(PASS_NAME, "[FQM_REJECT] node[%s] perchannel bias dtype=%d (need INT32).",
+                  GetNodeName(match.qbmm).c_str(), static_cast<int32_t>(match.biasDesc.GetDataType()));
         return false;
     }
     if (match.isThreeNodePattern) {
@@ -210,6 +240,9 @@ bool PrepareFusionMatch(FusionMatch& match)
             match.quant.GetAttr("scale", quantScale) != GRAPH_SUCCESS ||
             match.quant.GetAttr("offset", quantOffset) != GRAPH_SUCCESS || !std::isfinite(quantScale) ||
             quantScale <= 0.0f) {
+            OPS_LOG_I(PASS_NAME,
+                      "[FQM_REJECT] node[%s] perchannel requant scale encode failed (quant scale=%f, offset=%f).",
+                      GetNodeName(match.qbmm).c_str(), quantScale, quantOffset);
             return false;
         }
         const size_t count = weights.GetSize() / sizeof(uint64_t);

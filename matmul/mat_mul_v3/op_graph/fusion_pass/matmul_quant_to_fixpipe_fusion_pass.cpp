@@ -315,11 +315,16 @@ bool ReadMatmulDescriptors(FusionMatch& match)
         return false;
     }
     const auto x1Type = match.x1Desc.GetDataType();
-    if ((x1Type != DT_INT8 && x1Type != DT_FLOAT16 && x1Type != DT_FLOAT) || match.x2Desc.GetDataType() != DT_INT8) {
+    const auto x2Type = match.x2Desc.GetDataType();
+    // A8W8 and A8W4 both fuse: the X2 per-group kernels take INT8/INT4 weights
+    // (X2PerGroupWeightTraits), and the perchannel route runs single-op a8w4 graphs as
+    // well - the operator-side checker and the info library stay the dtype authority.
+    if ((x1Type != DT_INT8 && x1Type != DT_FLOAT16 && x1Type != DT_FLOAT) ||
+        (x2Type != DT_INT8 && x2Type != DT_INT4)) {
         OPS_LOG_I(PASS_NAME,
-                  "[MTQ_REJECT] node[%s] dtype mismatch: x1 dtype=%d (need INT8/FP16/FP32), x2 dtype=%d (need INT8).",
-                  GetNodeName(match.matmul).c_str(), static_cast<int32_t>(x1Type),
-                  static_cast<int32_t>(match.x2Desc.GetDataType()));
+                  "[MTQ_REJECT] node[%s] dtype mismatch: x1 dtype=%d (need INT8/FP16/FP32), x2 dtype=%d (need "
+                  "INT8/INT4).",
+                  GetNodeName(match.matmul).c_str(), static_cast<int32_t>(x1Type), static_cast<int32_t>(x2Type));
         return false;
     }
     match.isWeightOnly = x1Type != DT_INT8;
