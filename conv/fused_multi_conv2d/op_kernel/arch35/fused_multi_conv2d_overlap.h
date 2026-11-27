@@ -11,7 +11,7 @@
 #ifndef FUSED_MULTI_CONV2D_OVERLAP_H
 #define FUSED_MULTI_CONV2D_OVERLAP_H
 
-// 计划第 4 点：跨 band 层间重叠执行器。conv1 band N+1 与 conv2 band N 并行，
+// 跨 band 层间重叠执行器。conv1 band N+1 与 conv2 band N 并行，
 // mid 区双缓冲（band 级 ping-pong）消除层间数据冒险。标量入队序：
 //   [conv1_band0] [conv1_band1 + conv2_band0] [conv1_band2 + conv2_band1] ... [conv2_last]
 // M 队列内 conv1 和 conv2 的 MMAD 顺序排列，FIX 队列内两者的 fixpipe 交错，
@@ -22,12 +22,12 @@
 // 仅依赖公共工具（tensorutils/common/geometry）。
 //
 // 第二轮修复（第一轮见 10c7ee6a38）：
-// B5r 块 0 预装：K 循环前插入 preamble（原 K 循环只预装 k+1，块 0 从未装载）
-// P2r Bias 全链路：构造函数存 GM 张量、InitLocalTensors 建 L1 视图、Bootstrap 装
+// 块 0 预装：K 循环前插入 preamble（原 K 循环只预装 k+1，块 0 从未装载）
+// Bias 全链路：构造函数存 GM 张量、InitLocalTensors 建 L1 视图、Bootstrap 装
 //       表到 BT、首 K 块用 MMAD_BIAS（Conv1/Conv2 同理）
-// P3r int8 requant 路径：StoreIntermediate/StoreOutput 按 C::NEEDS_Q1_TABLE /
+// int8 requant 路径：StoreIntermediate/StoreOutput 按 C::NEEDS_Q1_TABLE /
 //       NEEDS_DEQ_TABLE / MID_IS_FP16 分支（VREQ8/VDEQF16/DEQF16 三路）
-// P4r fixShift 门控：按 C::CONV1_USES_FIX_SHIFT / CONV2_USES_FIX_SHIFT /
+// fixShift 门控：按 C::CONV1_USES_FIX_SHIFT / CONV2_USES_FIX_SHIFT /
 //       MID_IS_FP16 链式条件，用 FIX_SHIFT_LEN_A16W16 常量
 #include "fused_multi_conv2d_tensorutils.h"
 #include "fused_multi_conv2d_geometry.h"
@@ -187,7 +187,7 @@ private:
         alignedCout2 = Geom::Align(tiling.cout2, MMAD_M0);
         // mid 单槽字节跨度。
         midStride = tiling.midElems * (int)sizeof(MidT);
-        // P4r 修正：按 dtype-path 链式门控（同 impl.h InitGeometry 逻辑）
+        // 按 dtype-path 链式门控（同 impl.h InitGeometry 逻辑）
         fixShiftIn1 = C::CONV1_USES_FIX_SHIFT ? (int)tiling.fixedShift1 : 0;
         fixShiftIn2 = C::CONV2_USES_FIX_SHIFT ? (int)tiling.fixedShift2 : 0;
         fixShiftOut1 = C::MID_IS_FP16 ? (int)(FIX_SHIFT_LEN_A16W16 - (int)tiling.fixedShift1) : 0;
@@ -213,7 +213,7 @@ private:
         midL1[1] = TensorAt<TPosition::A1, MidT>(tiling.midAddr + midStride, tiling.midElems);
         weight1L1 = TensorAt<TPosition::A1, WtT>(tiling.w1Addr, tiling.w1Elems);
         weight2L1 = TensorAt<TPosition::A1, WtT>(tiling.w2Addr, tiling.w2Elems);
-        // P2r 修正：bias/quant L1 视图
+        // bias/quant L1 视图
         constexpr int SEG_TENSOR_ALIGN = 64;
         bias1L1 = TensorAt<TPosition::A1, BiasT>(tiling.b1Addr,
                      Geom::Align(tiling.cout1 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT));
@@ -511,7 +511,7 @@ private:
                 WaitFlag<HardEvent::MTE1_M>(curB ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                 const bool lastK = (kIdx + 1 == totalK1);
                 const uint8_t unitFlag = lastK ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-                // P2r 修正：首 K 块带 bias 用 MMAD_BIAS
+                // 首 K 块带 bias 用 MMAD_BIAS
                 if (kIdx == 0 && tiling.hasBias1 != 0) {
                     MMAD_BIAS(accum, inputL0A.get(curSlot),
                               weightL0B[curB * l0bSlotStride],
@@ -529,7 +529,7 @@ private:
                 l0SlotParity++;
             }
 
-            // P3r 修正：按 dtype-path 分支
+            // 按 dtype-path 分支
             if constexpr (C::NEEDS_Q1_TABLE) {
                 L0C2L1_VREQ8(midL1[slot][posStart * tiling.midC0], accum, quant1L1,
                              posCount, tiling.cout1, b.conv1MPerBand, posCount,
@@ -644,7 +644,7 @@ private:
                 WaitFlag<HardEvent::MTE1_M>(curB ? OVL_L0B_RDY_B : OVL_L0B_RDY_A);
                 const bool lastK = (kIdx + 1 == totalK2);
                 const uint8_t unitFlag = lastK ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-                // P2r 修正：首 K 块带 bias
+                // 首 K 块带 bias
                 if (kIdx == 0 && tiling.hasBias2 != 0) {
                     MMAD_BIAS(accum, midL0A.get(curSlot),
                               weightL0B[curB * l0bSlotStride],
@@ -662,7 +662,7 @@ private:
                 l0SlotParity++;
             }
 
-            // P3r 修正：按 dtype-path 三路分支
+            // 按 dtype-path 三路分支
             if constexpr (C::NEEDS_DEQ_TABLE) {
                 L0C2GM_NZ2DN_VDEQF16(outputGlobal[outBase + posStart], accum, dequant2L1,
                                     posCount, tiling.cout2, tiling.yPlaneM, posCount,

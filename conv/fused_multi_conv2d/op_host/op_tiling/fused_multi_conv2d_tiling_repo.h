@@ -348,7 +348,7 @@ inline int ValidateKnowledge(const CaseSignature& signature, const FlatGeom& fla
         flat.l0cElems < flat.l0cStride2 + l0c2) {
         return KB_L0C_OVERFLOW;
     }
-    // v4.2：midBufferCount=2 的 overlap 模板自带 band 间事件同步，不再要求 shared L0C 槽。
+    // midBufferCount=2 的 overlap 模板自带 band 间事件同步，不要求 shared L0C 槽。
     return KB_OK;
 }
 
@@ -379,7 +379,7 @@ inline bool TryGetTiling(gert::TilingContext* context, const CaseSignature& sign
     // 保证 KB 命中与在线路径下发的 tiling 完全一致。
     flat.alignedCout1 = Align(flat.cout1, MMAD_M0);
     flat.alignedCout2 = Align(flat.cout2, MMAD_M0);
-    // v4 双缓冲字段（旧条目缺字段读零时补默认 1；条目带值则保留）
+    // 双缓冲字段（旧条目缺字段读零时补默认 1；条目带值则保留）
     if (flat.fmBufferCount == 0) {
         flat.fmBufferCount = 1;
     }

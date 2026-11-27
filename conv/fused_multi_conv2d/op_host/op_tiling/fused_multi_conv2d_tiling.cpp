@@ -208,7 +208,7 @@ struct ConvTilingGeometry {
     int inputBufferElements;        // L1 输入缓冲元素数
     int intermediateBufferElements; // L1 中间缓冲单槽元素数
     int fmBufferCount;                        // fm 双缓冲槽数（1=band 粗粒度窗口，2=M 块粒度 pingpong）
-    int midBufferCount;                       // mid 双缓冲槽数（1=串行，2=计划4 band 重叠）
+    int midBufferCount;                       // mid 双缓冲槽数（1=串行，2=band 重叠）
     int weightBufferElements1;      // L1 第一层权重元素数
     int weightBufferElements2;      // L1 第二层权重元素数
     int inputBufferAddress;         // L1 输入缓冲字节地址
