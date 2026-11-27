@@ -25,6 +25,9 @@
  * 采用基于UB容量约束的二分搜索求解最优tile长度。
  */
 
+#include <cstdint>
+#include <limits>
+
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
@@ -187,7 +190,10 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
 
     // 2. 获取输入信息
     auto dt = context->GetInputDesc(0)->GetDataType();
-    uint32_t inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+    const uint64_t inputNum64 = static_cast<uint64_t>(context->GetInputShape(0)->GetStorageShape().GetShapeSize());
+    OP_CHECK_IF(inputNum64 > std::numeric_limits<uint32_t>::max(),
+                OP_LOGE(context, "input element count exceeds the tiling limit"), return ge::GRAPH_FAILED);
+    const uint32_t inputNum = static_cast<uint32_t>(inputNum64);
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(dt, typeLength);
 
@@ -205,8 +211,8 @@ static ge::graphStatus HuberLossGradTilingFunc(gert::TilingContext* context)
     uint32_t tileBlockNum = (tileDataNum * typeLength) / BLOCK_SIZE;
 
     // 5. 核间负载均衡
-    uint32_t inputLength = inputNum * typeLength;
-    uint32_t inputLengthAlgin32 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
+    const uint64_t inputLength = static_cast<uint64_t>(inputNum) * typeLength;
+    const uint64_t inputLengthAlgin32 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
     coreNum = (coreNum < inputLengthAlgin32 / BLOCK_SIZE) ? coreNum : inputLengthAlgin32 / BLOCK_SIZE;
     coreNum = (coreNum >= 1) ? coreNum : 1;
 
