@@ -380,13 +380,8 @@ ge::graphStatus ScatterTiling::PromoteDtype()
         return ge::GRAPH_SUCCESS;
     }
     originalDtypeSize = dtypeSize;
-    // The view offset is in elements of the original dtype. Promotion widens the element type,
-    // so the GM base must be aligned to the promoted width to keep the wider access safe.
-    // Find the shape-based promotion target first; if that target cannot be aligned with the
-    // view offset, skip promotion entirely instead of falling back to a smaller width.
-    // InputIsView/GetInputOffset are the standard tiling APIs for view metadata: a plain tensor
-    // has no view offset (0); if the view offset is unknown (-1), skip promotion instead of
-    // treating it as aligned.
+    // Promotion widens the element type, so the GM base must align with the promoted width.
+    // If the view offset is unavailable or the target width is not aligned, skip promotion.
     int64_t updatesViewOffset = 0;
     if (context_->InputIsView(UPDATES_INDEX)) {
         updatesViewOffset = context_->GetInputOffset(UPDATES_INDEX);
