@@ -275,6 +275,10 @@ private:
                                    bool& btUsed) const
     {
         SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        // Group scale/relu reload token: FIX_MTE2, because the L1 scale/relu
+        // buffers are read by the Fixpipe (FIX queue), not by MTE1. The FIX
+        // queue is empty here, so this arm fires immediately.
+        SetFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
         for (uint32_t groupIter = 0; groupIter < scheme_.GroupIters(blockCtx); groupIter++) {
             GroupPlan groupPlan = scheme_.GroupAt(blockCtx, tiling, groupIter);
             if (!groupPlan.valid) {
@@ -298,6 +302,9 @@ private:
             if (tiling.hasBias) {
                 WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
             }
+            // Hold the scale/relu reload until the previous group's last
+            // Fixpipe finished reading the L1 vector scale/relu buffers.
+            WaitFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
             loadBiasScale_(blockCtx, tiling, biasGm, gm.scale0Gm, gm.scale1Gm, gm.reluWeight0Gm, gm.reluWeight1Gm, l1);
             SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
@@ -319,8 +326,12 @@ private:
             if (tiling.hasBias) {
                 SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
             }
+            // Enqueued on the FIX queue behind this group's Fixpipes: releases
+            // the next group's scale/relu reload once they all completed.
+            SetFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
         }
         WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        WaitFlag<HardEvent::FIX_MTE2>(EVT_GROUP_SCALE_DONE);
     }
 
     // One inner batch: spatial-chunk loop. FULL mode: block window GM-loaded once per
