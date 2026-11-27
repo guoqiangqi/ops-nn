@@ -209,7 +209,7 @@ TEST_F(EluGradV2TilingTest, elu_grad_v2_empty_tensor_success)
 
 TEST_F(EluGradV2TilingTest, elu_grad_v2_rejects_length_above_tiling_limit)
 {
-    RunTilingCase({"length_above_tiling_limit", ge::DT_FLOAT16, ge::DT_FLOAT16, {65536, 65536}, 1.0F, 1.0F, 1.0F,
-                   false},
-                  ge::GRAPH_FAILED);
+    RunTilingCase(
+        {"length_above_tiling_limit", ge::DT_FLOAT16, ge::DT_FLOAT16, {65536, 65536}, 1.0F, 1.0F, 1.0F, false},
+        ge::GRAPH_FAILED);
 }
