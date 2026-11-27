@@ -104,7 +104,11 @@ __aicore__ inline void FakeQuantWithMinMaxVarsGradientRegbase<SchMode>::Init(GM_
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(backpropsWrtX));
     minOutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(backpropsWrtMin));
     maxOutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(backpropsWrtMax));
-    wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
+    // WHY: the kernel workspace head is a CANN system-reserved region (used by SyncAll etc.);
+    // user partials must start at GetUserWorkspace. Writing from the raw base would collide with
+    // the reserved region and overrun the tiling-declared workspace (same lesson as the
+    // per_channel_gradient sibling, PR review finding).
+    wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(AscendC::GetUserWorkspace(workspace)));
 
     if (GetBlockIdx() == 0) {
         InitGlobalMemory<float>(maxOutGm_, 1, static_cast<float>(0));
@@ -304,7 +308,10 @@ __aicore__ inline void FakeQuantWithMinMaxVarsGradientRegbase<SchMode>::ComputeP
         uint32_t remaining = static_cast<uint32_t>(dataCount);
         for (uint16_t i = 0; i < vfLoopNum; ++i) {
             uint32_t procCount = (remaining > static_cast<uint32_t>(VL)) ? static_cast<uint32_t>(VL) : remaining;
-            mask = AscendC::Reg::UpdateMask<float>(procCount);
+            // UpdateMask consumes its by-reference count (post-update, see the sibling
+            // per_channel_gradient usage), so pass a copy and decrement with the intact value.
+            uint32_t maskCount = procCount;
+            mask = AscendC::Reg::UpdateMask<float>(maskCount);
             remaining -= procCount;
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vG, gAddr + i * VL);
             AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yAddr + i * VL, vG, mask);
@@ -357,13 +364,19 @@ __aicore__ inline void FakeQuantWithMinMaxVarsGradientRegbase<SchMode>::ComputeN
         AscendC::Reg::Duplicate(vZero, 0.0f);
         AscendC::Reg::Duplicate(vOne, 1.0f);
         AscendC::Reg::Duplicate(vSignMask, FQ_GRAD_FP32_SIGN_MASK);
+        // per-tile accumulators must start from zero: the loop below reads them before the
+        // running-partial reload (which happens only after ReduceSum) — PR review finding.
+        AscendC::Reg::Duplicate(vAccMin, 0.0f);
+        AscendC::Reg::Duplicate(vAccMax, 0.0f);
 
         AscendC::Reg::MaskReg preg1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
         uint32_t remaining = static_cast<uint32_t>(dataCount);
         for (uint16_t i = 0; i < vfLoopNum; ++i) {
             uint32_t procCount = (remaining > static_cast<uint32_t>(VL)) ? static_cast<uint32_t>(VL) : remaining;
-            mask = AscendC::Reg::UpdateMask<float>(procCount);
+            // UpdateMask consumes its by-reference count (post-update), so pass a copy.
+            uint32_t maskCount = procCount;
+            mask = AscendC::Reg::UpdateMask<float>(maskCount);
             remaining -= procCount;
 
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vG, gAddr + i * VL);

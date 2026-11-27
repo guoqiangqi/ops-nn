@@ -15,7 +15,8 @@
  * Key differences from args version:
  *  - 4 inputs (gradients, x, min, max) vs 2 inputs (gradients, x)
  *  - 3 outputs (backprops_wrt_x, backprops_wrt_min, backprops_wrt_max) vs 1 output (y)
- *  - Workspace = 2*max(numCore,1)*float for deterministic two-stage reduce
+ *  - Workspace = 16MB system-reserved head + 2*max(numCore,1)*float user area
+ *    (accessed via GetUserWorkspace) for deterministic two-stage reduce
  *    (block partials in fixed slots, single-writer Kahan combine; no atomics)
  */
 
