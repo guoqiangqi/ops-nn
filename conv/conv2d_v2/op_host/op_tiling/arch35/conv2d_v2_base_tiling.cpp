@@ -261,7 +261,7 @@ bool Conv2dBaseTiling::IsEnableC04()
         return false;
     }
 
-    if (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_DMA_FLAG || descInfo_.weightFormat == ge::Format::FORMAT_NHWC) {
+    if (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_DMA_FLAG) {
         return false;
     }
 
@@ -647,6 +647,9 @@ ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
 
 bool Conv2dBaseTiling::IsMNFullLoadKPartia()
 {
+    if (isExtendConv2D(paramInfo_.nodeType) || isQuantConv2D(paramInfo_.nodeType)) {
+        return false;
+    }
     return (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
            descInfo_.fMapFormat == ge::Format::FORMAT_NCHW && descInfo_.weightFormat == ge::Format::FORMAT_NCHW &&
            descInfo_.outFormat == ge::Format::FORMAT_NCHW && tilingKeyPara_.fmpTiling == ONLY_M_FULLLOAD_AL1_AL0 &&
@@ -696,7 +699,6 @@ void Conv2dBaseTiling::FillMNFullLoadKPartialTiling(Ops::NN::Conv2dV2::Conv2DMNF
     tiling.hf32TransMode = tilingData_.get_hf32TransMode();
     tiling.hasBias = tilingData_.get_hasBias();
     tiling.offsetx = tilingData_.get_offsetx();
-    // weight 5HD（WeightUbTrans=OPEN 时非 0；NHWC 直读场景为 0，kernel 侧不使用）
     tiling.bUbNStep = tilingData_.get_bUbNStep();
     tiling.bUbKStep = tilingData_.get_bUbKStep();
 }
