@@ -13,6 +13,7 @@
  * \brief
  */
 #include "ge_glu_v2_tiling.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -23,6 +24,41 @@
 #include "base/err_msg.h"
 
 namespace optiling {
+namespace {
+const char* GetTilingNodeName(const gert::TilingParseContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "ge_glu_v2" : context->GetNodeName();
+}
+
+const char* GetTilingNodeName(const gert::TilingContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "ge_glu_v2" : context->GetNodeName();
+}
+
+void ReportTilingError(const gert::TilingParseContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetTilingNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportTilingError(const gert::TilingContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetTilingNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportTilingErrorOpInfo(const gert::TilingParseContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+} // namespace
 using namespace Ops::NN::OpTiling;
 static const uint32_t INPUT_IDX = 0;
 static const uint32_t DIM_0 = 0;
@@ -401,7 +437,8 @@ static ge::graphStatus CheckInputParams(gert::TilingContext* context)
     int32_t typeSize = ge::GetSizeByDataType(dtype);
 
     OP_CHECK_IF(dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16 && dtype != ge::DT_FLOAT,
-                OP_LOGE(context, "input dtype only support fp16, fp32, bf16 currently, please check."),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(dtype).c_str(),
+                                                      "supported dtypes are float16, bfloat16 and float32"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((typeSize <= 0), OP_LOGE(context, "typeSize is invalid %d, please check.", typeSize),
@@ -417,44 +454,28 @@ static ge::graphStatus TilingPrepare4GeGluV2(gert::TilingParseContext* context)
 
     auto compileInfo = context->GetCompiledInfo<GeGluV2CompileInfo>();
     if (compileInfo == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object compileInfo is unavailable; check the operator registration "
-                               "and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object compileInfo is unavailable; check "
-                                                         "the operator registration and context construction."}));
+        ReportTilingError(context,
+                          "Tiling framework object compileInfo is unavailable; check the operator registration and "
+                          "context construction.");
         return ge::GRAPH_FAILED;
     };
     auto platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object platformInfo is unavailable; check the operator registration "
-                               "and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object platformInfo is unavailable; check "
-                                                         "the operator registration and context construction."}));
+        ReportTilingError(context,
+                          "Tiling framework object platformInfo is unavailable; check the operator registration and "
+                          "context construction.");
         return ge::GRAPH_FAILED;
     };
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_LOGD(context, "Tiling totalCoreNum: %d", compileInfo->totalCoreNum);
-    if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_2002) {
+    if (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_2002) {
         compileInfo->totalCoreNum = compileInfo->totalCoreNum + ascendcPlatform.GetCoreNumVector();
     }
     OP_LOGD(context, "Tiling totalCoreNum: %d", compileInfo->totalCoreNum);
 
     if ((compileInfo->totalCoreNum <= 0)) {
-        const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "TilingPrepare4GeGluV2 fail to get core num.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "TilingPrepare4GeGluV2 fail to get core num."}));
+        ReportTilingErrorOpInfo(context, "TilingPrepare4GeGluV2 fail to get core num.");
         return ge::GRAPH_FAILED;
     };
 
@@ -462,15 +483,11 @@ static ge::graphStatus TilingPrepare4GeGluV2(gert::TilingParseContext* context)
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
     if ((compileInfo->ubSizePlatForm <= 0)) {
-        const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "TilingPrepare4GeGluV2 fail to get ub size.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "TilingPrepare4GeGluV2 fail to get ub size."}));
+        ReportTilingErrorOpInfo(context, "TilingPrepare4GeGluV2 fail to get ub size.");
         return ge::GRAPH_FAILED;
     };
 
-    compileInfo->isAscend310P = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_2002;
+    compileInfo->isAscend310P = ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_2002;
     compileInfo->isRegbase = IsRegbaseSocVersion(context);
     OP_LOGD(context, "TilingPrepare4GeGluV2 exit. coreNum: %d ubSize: %lu", compileInfo->totalCoreNum,
             compileInfo->ubSizePlatForm);
@@ -515,14 +532,19 @@ static size_t GetAttrSplitDim(const gert::TilingContext* context)
     size_t splitDimU = splitDim < 0 ? splitDim + inputShapeSize : splitDim;
 
     OP_CHECK_IF((splitDimU >= inputShapeSize),
-                OP_LOGE(context, "The value of attr [dim] must be in the range [-%zu, %zu], but got [%zu].",
-                        inputShapeSize, inputShapeSize, splitDimU),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(splitDimU).c_str(),
+                                                      ("dim must be in the range [-" + std::to_string(inputShapeSize) +
+                                                       ", " + std::to_string(inputShapeSize) + "]")
+                                                          .c_str()),
                 return SPLIT_ERROR_STATUS);
 
-    OP_CHECK_IF((inputShape.GetDim(splitDimU) % SPLIT_FACTOR != 0),
-                OP_LOGE(context, "The dim of: %zu can not be split with factor: %u on value %ld.", splitDimU,
-                        SPLIT_FACTOR, inputShape.GetDim(splitDimU)),
-                return SPLIT_ERROR_STATUS);
+    OP_CHECK_IF(
+        (inputShape.GetDim(splitDimU) % SPLIT_FACTOR != 0),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(inputShape.GetDim(splitDimU)).c_str(),
+            ("the split dim " + std::to_string(splitDimU) + " must be divisible by " + std::to_string(SPLIT_FACTOR))
+                .c_str()),
+        return SPLIT_ERROR_STATUS);
 
     return splitDimU;
 }
@@ -531,29 +553,16 @@ static ge::graphStatus GetTilingAttr(const gert::TilingContext* context, TilingP
 {
     auto* attrs = context->GetAttrs();
     if (attrs == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(
-            msgOpName.c_str(), "%s",
-            "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
-                                                         "operator registration and context construction."}));
+        ReportTilingError(context,
+                          "Tiling framework object attrs is unavailable; check the operator registration and context "
+                          "construction.");
         return ge::GRAPH_FAILED;
     };
 
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ATTR_ACTIVATE_LEFT_INDEX);
     if (attrActivateLeft == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object attrActivateLeft is unavailable; check the operator "
-                               "registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrActivateLeft is unavailable; "
-                                                         "check the operator registration and context construction."}));
+        ReportTilingError(context, "Tiling framework object attrActivateLeft is unavailable; check the operator "
+                                   "registration and context construction.");
         return ge::GRAPH_FAILED;
     };
     auto activateLeft = *attrActivateLeft;
@@ -562,21 +571,15 @@ static ge::graphStatus GetTilingAttr(const gert::TilingContext* context, TilingP
 
     auto* attrApproximate = attrs->GetAttrPointer<int64_t>(ATTR_APPROXIMATE_INDEX);
     if (attrApproximate == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_v2" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object attrApproximate is unavailable; check the operator "
-                               "registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrApproximate is unavailable; "
-                                                         "check the operator registration and context construction."}));
+        ReportTilingError(context, "Tiling framework object attrApproximate is unavailable; check the operator "
+                                   "registration and context construction.");
         return ge::GRAPH_FAILED;
     };
     auto approximate = static_cast<int64_t>(*attrApproximate);
     OP_CHECK_IF(
         (approximate != 0 && approximate != 1),
-        OP_LOGE(context, "The value of attr [approximate] must be in the enum [0, 1], but got [%ld].", approximate),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "approximate",
+                                              std::to_string(approximate).c_str(), "supported values are 0 and 1"),
         return ge::GRAPH_FAILED);
     tilingParam.approximate = approximate;
 
@@ -603,7 +606,10 @@ static ge::graphStatus GetTillingParam(const gert::TilingContext* context, Tilin
         }
     }
     int64_t ny = n * y;
-    OP_CHECK_IF((x == 0 || ny == 0), OP_LOGE(context, "Get input tensor is empty."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (x == 0 || ny == 0),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x", "0", "x must not be an empty tensor"),
+        return ge::GRAPH_FAILED);
 
     auto compileInfo = context->GetCompileInfo<GeGluV2CompileInfo>();
     tilingParam.x = x;

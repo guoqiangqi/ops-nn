@@ -22,12 +22,13 @@
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
-                                               static_cast<int32_t>(NpuArch::DAV_9201),
-                                               static_cast<int32_t>(NpuArch::DAV_9202)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_3510),
+                                               static_cast<int32_t>(Ops::Base::DAV_9201),
+                                               static_cast<int32_t>(Ops::Base::DAV_9202)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MIX_ASW;
 } // namespace
 
@@ -100,11 +101,11 @@ ge::graphStatus AdaptiveSlidingWindowMixTiling::GetWorkspaceSize()
 
 bool AdaptiveSlidingWindowMixTiling::CalcBasicBlock()
 {
-    // DAV_9201/9202(960DT/960PR)使用负载均衡基块搜索，其余架构沿用DEFAULT。
-    BaseBlockMode mode = (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) ?
+    // DAV_9201/DAV_9202使用负载均衡基块搜索，其余架构沿用DEFAULT。
+    BaseBlockMode mode = (compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) ?
                              BaseBlockMode::LOAD_BALANCE :
                              BaseBlockMode::DEFAULT;
-    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), context_->GetPlatformInfo());
+    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), true);
     if (!calculator.Compute(mode)) {
         return false;
     }

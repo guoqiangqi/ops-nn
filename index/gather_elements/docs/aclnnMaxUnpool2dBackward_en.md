@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: backward propagation of the MaxPool2d inverse operation [aclnnMaxUnpool2d](../../scatter_elements/docs/aclnnMaxUnpool2d.md). Fills elements of gradOutput into out based on the indices.
+- Description: backward propagation of the MaxPool2d inverse operation [aclnnMaxUnpool2d](../../scatter_elements/docs/aclnnMaxUnpool2d_en.md). Fills elements of gradOutput into out based on the indices.
 
 - Formula:
 
@@ -271,6 +271,8 @@ aclnnStatus aclnnMaxUnpool2dBackward(
   aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+> **Warning**: Each element of **indices** must satisfy `0 <= indices[i] < outputSize[0] * outputSize[1]`. The upper bound is the product of the last two dimensions of **gradOutput**. This interface does not check the data value range of **indices**. The caller must ensure that all indices are valid; out-of-range values (including negative values) result in undefined behavior.
 
 - Deterministic computation:
   - aclnnMaxUnpool2dBackward defaults to a deterministic implementation.

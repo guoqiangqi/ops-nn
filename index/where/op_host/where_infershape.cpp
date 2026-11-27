@@ -26,7 +26,8 @@ const int64_t kMaxDimSize = 8;
 static ge::graphStatus ReportInferShapeFailure(const char* opName, const std::string& reason)
 {
     const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {opName, reason.c_str()};
+    const std::vector<const char*> values = {
+        opName, "Operator shape inference execution failed. Preserve the execution logs and contact operator support."};
     REPORT_PREDEFINED_ERR_MSG("EZ1014", keys, values);
     OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
     return ge::GRAPH_FAILED;
@@ -97,6 +98,7 @@ static ge::graphStatus InferShape4Where(gert::InferShapeContext* context)
                                                          "the rank of input x must be at most 8"),
                 return ge::GRAPH_FAILED);
 
+    outShape->SetDimNum(2U);
     if (Ops::Base::IsUnknownRank(*inShape)) {
         OP_LOGW("InferShape4Where", "the input shape is [-2], set output shape is [-1, -1]!");
         // input shape: unknown rank

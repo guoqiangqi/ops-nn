@@ -20,6 +20,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "embedding_bag_regbase_tiling.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 
@@ -27,7 +28,8 @@ namespace {
 ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
 {
     const std::vector<const char*> keys = {"opName", "reason"};
-    const std::vector<const char*> values = {opName, reason.c_str()};
+    const std::vector<const char*> values = {
+        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
     REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
     OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
     return ge::GRAPH_FAILED;
@@ -96,7 +98,7 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetPlatformInfo()
     }
     totalCoreNum_ = aivNum;
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    isSupportGatterDMA_ = (npuArch == NpuArch::DAV_9201);
+    isSupportGatterDMA_ = (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202);
 
     return ge::GRAPH_SUCCESS;
 }

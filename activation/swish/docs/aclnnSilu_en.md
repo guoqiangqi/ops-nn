@@ -151,8 +151,8 @@ aclnnStatus aclnnSilu(
       <td>self or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>The data types of self and out are not in the supported range.</td>
     </tr>
     <tr>
@@ -208,6 +208,7 @@ aclnnStatus aclnnSilu(
 
 ## Constraints
 
+- BF16/FP16 outputs preserve Inf/NaN (output conversion is non-saturating).
 - Deterministic computation:
   - aclnnSilu defaults to a deterministic implementation.
 

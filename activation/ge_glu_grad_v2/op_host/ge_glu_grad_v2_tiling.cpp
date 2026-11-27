@@ -13,6 +13,7 @@
  * \brief
  */
 #include <map>
+#include "op_common/op_host/util/op_const_def.h"
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -27,6 +28,39 @@ namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 constexpr char NODE_NAME[] = "GeGluGradV2";
+
+namespace {
+const char* GetTilingNodeName(const gert::TilingContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "ge_glu_grad_v2" : context->GetNodeName();
+}
+
+const char* GetTilingNodeName(const gert::TilingParseContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "ge_glu_grad_v2" : context->GetNodeName();
+}
+
+template <typename T>
+void ReportTilingError(const T* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetTilingNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportTilingErrorConst(const std::string& msgOpName, const std::string& msgReason)
+{
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+void ReportInvalidInput(const gert::TilingContext* context, const char* paramName)
+{
+    OP_LOGE_WITH_INVALID_INPUT(GetTilingNodeName(context), paramName);
+}
+} // namespace
 
 constexpr uint32_t DY_INDEX = 0;
 constexpr uint32_t X_INDEX = 1;
@@ -65,6 +99,7 @@ constexpr int32_t DOUBLE_BUFFER = 2;
 constexpr int32_t NUM_ONE = 1;
 constexpr int32_t NUM_TWO = 2;
 constexpr int32_t NUM_HUNDRED = 100;
+constexpr int64_t REGBASE_FP32_PIPELINE_MIN_ELEMENTS = 2048;
 
 static const std::map<ge::DataType, int32_t> DTYPE_BUF_CNT_MAP_TANH = {
     {ge::DT_BF16, TANH_BUF_CNT_BFP16}, {ge::DT_FLOAT16, TANH_BUF_CNT_FP16}, {ge::DT_FLOAT, TANH_BUF_CNT_FP32}};
@@ -84,6 +119,7 @@ public:
 
 private:
     ge::graphStatus Init();
+    ge::graphStatus ParseAttrs();
     ge::graphStatus CheckParams();
     void FillTilingData();
 
@@ -189,95 +225,70 @@ ge::graphStatus GeGluGradV2Tiling::RunTiling4GeGluGradV2()
 ge::graphStatus GeGluGradV2Tiling::Init()
 {
     auto inputDy = tilingContext->GetInputTensor(DY_INDEX);
-    OP_CHECK_IF(inputDy == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ?
-                                                "ge_glu_grad_v2" :
-                                                (tilingContext)->GetNodeName()),
-                                           "dy"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputDy == nullptr, ReportInvalidInput(tilingContext, "dy"), return ge::GRAPH_FAILED);
     dyShape = inputDy->GetStorageShape();
     dyDtype = tilingContext->GetInputDesc(DY_INDEX)->GetDataType();
 
     auto inputX = tilingContext->GetInputTensor(X_INDEX);
-    OP_CHECK_IF(inputX == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ?
-                                                "ge_glu_grad_v2" :
-                                                (tilingContext)->GetNodeName()),
-                                           "x"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputX == nullptr, ReportInvalidInput(tilingContext, "x"), return ge::GRAPH_FAILED);
     xShape = inputX->GetStorageShape();
 
     auto inputYgelu = tilingContext->GetInputTensor(GELU_INDEX);
-    OP_CHECK_IF(inputYgelu == nullptr,
-                OP_LOGE_WITH_INVALID_INPUT(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ?
-                                                "ge_glu_grad_v2" :
-                                                (tilingContext)->GetNodeName()),
-                                           "gelu"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputYgelu == nullptr, ReportInvalidInput(tilingContext, "gelu"), return ge::GRAPH_FAILED);
     geluShape = inputYgelu->GetStorageShape();
 
     auto outputDx = tilingContext->GetOutputShape(DX_INDEX);
     if (outputDx == nullptr) {
-        const std::string msgOpName = std::string(
-            ((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" :
-                                                                                       (tilingContext)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object outputDx is unavailable; check the operator registration and "
-                               "context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object outputDx is unavailable; check the "
-                                                         "operator registration and context construction."}));
+        ReportTilingError(tilingContext,
+                          "Tiling framework object outputDx is unavailable; check the operator registration and "
+                          "context construction.");
         return ge::GRAPH_FAILED;
     };
     dxShape = outputDx->GetStorageShape();
 
     auto attrs = tilingContext->GetAttrs();
     if (attrs == nullptr) {
-        const std::string msgOpName = std::string(
-            ((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" :
-                                                                                       (tilingContext)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(
-            msgOpName.c_str(), "%s",
-            "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
-                                                         "operator registration and context construction."}));
+        ReportTilingError(tilingContext,
+                          "Tiling framework object attrs is unavailable; check the operator registration and context "
+                          "construction.");
         return ge::GRAPH_FAILED;
     };
+    if (ParseAttrs() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_LOGD(NODE_NAME, "Attr info: dimAttr: %ld, approximateAttr: %ld, activateLeftAttr: %s, dyDtype: %d.", dimAttr,
+            approximateAttr, activateLeftAttr ? "true" : "false", static_cast<int32_t>(dyDtype));
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GeGluGradV2Tiling::ParseAttrs()
+{
+    auto attrs = tilingContext->GetAttrs();
     const int64_t* ptrDim = attrs->GetAttrPointer<int64_t>(DIM_ATTR_INDEX);
     if (ptrDim == nullptr) {
-        const std::string msgOpName = std::string(
-            ((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" :
-                                                                                       (tilingContext)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(
-            msgOpName.c_str(), "%s",
-            "Tiling framework object ptrDim is unavailable; check the operator registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object ptrDim is unavailable; check the "
-                                                         "operator registration and context construction."}));
+        ReportTilingError(tilingContext,
+                          "Tiling framework object ptrDim is unavailable; check the operator registration and context "
+                          "construction.");
         return ge::GRAPH_FAILED;
     };
     dimAttr = *ptrDim;
     const int64_t* ptrApproximate = attrs->GetAttrPointer<int64_t>(APPROXIMATE_ATTR_INDEX);
     // 310P donot support bfloat16 and erf mode
-    const bool is310p = ptrCompileInfo->curSocVersion == NpuArch::DAV_2002;
+    const bool is310p = ptrCompileInfo->curSocVersion == Ops::Base::DAV_2002;
     if (ptrApproximate == nullptr) {
-        const std::string msgOpName = std::string(
-            ((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" :
-                                                                                       (tilingContext)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object ptrApproximate is unavailable; check the operator registration "
-                               "and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object ptrApproximate is unavailable; check "
-                                                         "the operator registration and context construction."}));
+        ReportTilingError(tilingContext,
+                          "Tiling framework object ptrApproximate is unavailable; check the operator registration "
+                          "and context construction.");
         return ge::GRAPH_FAILED;
     };
     approximateAttr = *ptrApproximate;
+    OP_CHECK_IF(
+        approximateAttr != 0 && approximateAttr != 1,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "approximate",
+                                              std::to_string(approximateAttr), "approximate must be 0(erf) or 1(tanh)"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(approximateAttr == 0 && is310p,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "approximate",
                                                       std::to_string(approximateAttr),
@@ -285,23 +296,11 @@ ge::graphStatus GeGluGradV2Tiling::Init()
                 return ge::GRAPH_FAILED);
     const bool* ptrActivateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_ATTR_INDEX);
     if (ptrActivateLeft == nullptr) {
-        const std::string msgOpName = std::string(
-            ((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" :
-                                                                                       (tilingContext)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object ptrActivateLeft is unavailable; check the operator "
-                               "registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object ptrActivateLeft is unavailable; "
-                                                         "check the operator registration and context construction."}));
+        ReportTilingError(tilingContext, "Tiling framework object ptrActivateLeft is unavailable; check the operator "
+                                         "registration and context construction.");
         return ge::GRAPH_FAILED;
     };
     activateLeftAttr = *ptrActivateLeft;
-
-    OP_LOGD(NODE_NAME, "Attr info: dimAttr: %ld, approximateAttr: %ld, activateLeftAttr: %s, dyDtype: %d.", dimAttr,
-            approximateAttr, activateLeftAttr ? "true" : "false", static_cast<int32_t>(dyDtype));
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -314,7 +313,7 @@ ge::graphStatus GeGluGradV2Tiling::CheckParams()
                 return ge::GRAPH_FAILED);
 
     // 310P donot support bfloat16 and erf mode
-    const bool is310p = ptrCompileInfo->curSocVersion == NpuArch::DAV_2002;
+    const bool is310p = ptrCompileInfo->curSocVersion == Ops::Base::DAV_2002;
     OP_CHECK_IF(dyDtype == ge::DT_BF16 && is310p,
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "dy",
                                                       ge::TypeUtils::DataTypeToSerialString(dyDtype),
@@ -329,7 +328,9 @@ ge::graphStatus GeGluGradV2Tiling::CheckParams()
 
     auto xDtype = tilingContext->GetInputDesc(X_INDEX)->GetDataType();
     auto geluDtype = tilingContext->GetInputDesc(GELU_INDEX)->GetDataType();
-    auto dxDtype = tilingContext->GetInputDesc(DX_INDEX)->GetDataType();
+    auto outputDxDesc = tilingContext->GetOutputDesc(DX_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDxDesc);
+    auto dxDtype = outputDxDesc->GetDataType();
     OP_CHECK_IF(dyDtype != geluDtype || xDtype != dxDtype || dyDtype != xDtype,
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "dy, x, gelu, dx",
                                                        ge::TypeUtils::DataTypeToSerialString(dyDtype) + ", " +
@@ -440,7 +441,14 @@ void GeGluGradV2Tiling::ProcessTilingCore()
     int64_t ubLoopNum = 0;
     int64_t repeatDataCount = static_cast<int64_t>(TRANSPOSE_REPEAT_SIZE / dtypeSize);
     int64_t maxPerfCount = maxProcCount / repeatDataCount;
-    if ((ptrCompileInfo->curSocVersion == NpuArch::DAV_2201 || ptrCompileInfo->isRegbase) && valueM <= maxPerfCount) {
+    // Pack/transpose has a fixed setup cost. On regbase, require at least two waves of
+    // rows before paying that cost; tiny N is better served by the direct path.
+    bool usePerfPath = (ptrCompileInfo->curSocVersion == Ops::Base::DAV_2201 || ptrCompileInfo->isRegbase) &&
+                       valueM <= maxPerfCount;
+    if (ptrCompileInfo->isRegbase && valueN < static_cast<int64_t>(ptrCompileInfo->totalCoreNum) * NUM_TWO) {
+        usePerfPath = false;
+    }
+    if (usePerfPath) {
         tilingKey = static_cast<GeGluGradV2TilingKey>(static_cast<int32_t>(tilingKey) + NUM_TWO);
         groupNum = AlignA2B(maxProcCount / valueM, repeatDataCount);
         ubLoopNum = Ops::Base::CeilDiv(valueN, groupNum);
@@ -448,10 +456,44 @@ void GeGluGradV2Tiling::ProcessTilingCore()
     } else if (valueM <= maxProcCount) {
         int64_t alignValueM = Ops::Base::CeilDiv(valueM, static_cast<int64_t>((BLOCK_SIZE / dtypeSize))) *
                               (BLOCK_SIZE / dtypeSize);
-        groupNum = maxProcCount / alignValueM;
+        int64_t groupUb = maxProcCount / alignValueM;
+        if (groupUb < NUM_ONE) {
+            groupUb = NUM_ONE;
+        }
+        if (ptrCompileInfo->isRegbase) {
+            // Size tasks from the per-core row budget, including padding through
+            // groupUb. Use the minimum number of UB waves and balance their row
+            // counts instead of always targeting two waves. ceil(rows / waves)
+            // cannot exceed groupUb, and avoids multiplying N by padded M.
+            int64_t rowsPerCore = Ops::Base::CeilDiv(valueN, static_cast<int64_t>(ptrCompileInfo->totalCoreNum));
+            int64_t waves = Ops::Base::CeilDiv(rowsPerCore, groupUb);
+            // Larger FP32 erf tasks benefit from retaining two rounds of MTE/VF
+            // overlap even when the row budget fits in a single UB tile.
+            // Tanh keeps the minimum wave count to avoid added task overhead.
+            // Compare in rows to include padding without multiplying N by M.
+            if (dyDtype == ge::DT_FLOAT && approximateAttr == 0 && waves == NUM_ONE && rowsPerCore > NUM_ONE &&
+                rowsPerCore >= Ops::Base::CeilDiv(REGBASE_FP32_PIPELINE_MIN_ELEMENTS, alignValueM)) {
+                waves = NUM_TWO;
+            }
+            groupNum = Ops::Base::CeilDiv(rowsPerCore, waves);
+        } else {
+            groupNum = groupUb;
+        }
         ubLoopNum = Ops::Base::CeilDiv(valueN, groupNum);
         tailUbLoopNum = groupNum == 0 ? valueN : valueN % groupNum;
     } else {
+        // Balance the last M tile on regbase. Using the raw UB capacity directly
+        // can create a full tile followed by a tiny tail (for example M=capacity+1),
+        // leaving the tail task with the same setup cost but almost no useful work.
+        // The forward GeGluV2 tiling uses the same balanced split policy.
+        if (ptrCompileInfo->isRegbase) {
+            int64_t tileNum = Ops::Base::CeilDiv(valueM, maxProcCount);
+            int64_t balancedTile = Ops::Base::CeilDiv(valueM, tileNum);
+            int64_t alignCount = BLOCK_SIZE / dtypeSize;
+            // Round up: rounding down can create an extra, tiny third tile.
+            // Since the original capacity is aligned, this cannot exceed it.
+            maxProcCount = Ops::Base::CeilDiv(balancedTile, alignCount) * alignCount;
+        }
         groupNum = Ops::Base::CeilDiv(valueM, maxProcCount);
         ubLoopNum = valueN * groupNum;
         tilingKey = static_cast<GeGluGradV2TilingKey>(static_cast<int32_t>(tilingKey) + NUM_ONE);
@@ -487,38 +529,23 @@ ge::graphStatus TilingPrepare4GeGluGradV2(gert::TilingParseContext* context)
 {
     auto compileInfo = context->GetCompiledInfo<GeGluGradV2CompileInfo>();
     if (compileInfo == nullptr) {
-        const std::string msgOpName = std::string((
-            (context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object compileInfo is unavailable; check the operator registration "
-                               "and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object compileInfo is unavailable; check "
-                                                         "the operator registration and context construction."}));
+        ReportTilingError(context,
+                          "Tiling framework object compileInfo is unavailable; check the operator registration and "
+                          "context construction.");
         return ge::GRAPH_FAILED;
     };
     auto platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        const std::string msgOpName = std::string((
-            (context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "Tiling framework object platformInfo is unavailable; check the operator registration "
-                               "and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object platformInfo is unavailable; check "
-                                                         "the operator registration and context construction."}));
+        ReportTilingError(context,
+                          "Tiling framework object platformInfo is unavailable; check the operator registration and "
+                          "context construction.");
         return ge::GRAPH_FAILED;
     };
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     if ((compileInfo->totalCoreNum <= 0)) {
-        const std::string msgOpName = std::string(NODE_NAME);
-        const std::string msgReason = (std::string(__func__) + ": " + "TilingPrepare4GeGluGradV2 get core num failed.");
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+        ReportTilingErrorConst(std::string(NODE_NAME),
+                               std::string(__func__) + ": " + "TilingPrepare4GeGluGradV2 get core num failed.");
         return ge::GRAPH_FAILED;
     };
 
@@ -526,11 +553,8 @@ ge::graphStatus TilingPrepare4GeGluGradV2(gert::TilingParseContext* context)
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
     if ((compileInfo->ubSizePlatForm <= 0)) {
-        const std::string msgOpName = std::string(NODE_NAME);
-        const std::string msgReason = (std::string(__func__) + ": " + "TilingPrepare4GeGluGradV2 get ub size failed.");
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+        ReportTilingErrorConst(std::string(NODE_NAME),
+                               std::string(__func__) + ": " + "TilingPrepare4GeGluGradV2 get ub size failed.");
         return ge::GRAPH_FAILED;
     };
 

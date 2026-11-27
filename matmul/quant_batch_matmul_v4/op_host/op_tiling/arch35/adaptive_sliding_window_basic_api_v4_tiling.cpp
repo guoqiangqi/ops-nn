@@ -25,6 +25,7 @@
 #include "quant_batch_matmul_v4_checker_for_mmads8s4.h"
 #include "quant_batch_matmul_v4_tiling.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using Ops::NN::MathUtil;
 
@@ -124,7 +125,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::IsCapable()
     auto* platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    if (!(ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510)) {
+    if (!(ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_3510)) {
         return false;
     }
     if (!CheckPertileDtype()) {
@@ -350,7 +351,8 @@ uint64_t AdaptiveSlidingWindowBasicTilingV4::GetTilingKey() const
     uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
     KernelTemplateType kernelType = isAFullLoad_ ? KernelTemplateType::LUT_AL1FULL : KernelTemplateType::LUT_ASW;
     return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(QuantType::PER_TILE), static_cast<uint64_t>(false),
-                              static_cast<uint64_t>(false), static_cast<uint64_t>(kernelType));
+                              static_cast<uint64_t>(false), static_cast<uint64_t>(false),
+                              static_cast<uint64_t>(kernelType));
 }
 
 } // namespace optiling
