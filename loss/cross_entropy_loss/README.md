@@ -89,7 +89,7 @@
 
 ### 空Tensor与零长维
 
-- 动态Shape声明（DynamicShapeSupportFlag与DynamicRankSupportFlag均为true）下，Shape推导不显式拒绝N为0或C为0的输入；此类边界输入的行为（如loss是否为空Tensor、mean归约是否得到NaN）未在仓内用例覆盖，调用方不应依赖其具体取值。
+- 动态Shape声明（DynamicShapeSupportFlag与DynamicRankSupportFlag均为true）下，Shape推导不显式拒绝N为0或C为0的输入；但C为0且N不为0时，<term>Ascend 950PR&950DT系列产品</term>的Tiling校验会拒绝该输入（见下方错误与拒绝条件）。N为0等其余边界输入的行为（如loss是否为空Tensor、mean归约是否得到NaN）未在仓内用例覆盖，调用方不应依赖其具体取值。
 
 ### 动态Shape与动态Rank
 
@@ -115,7 +115,7 @@
 | input的Rank不等于2，或target的Rank不等于1 | 形状校验失败 |
 | target的第0维与input的第0维不相等 | 形状校验失败 |
 | weight的第0维与input的第1维不相等 | 形状校验失败 |
-| input的N不为0且C为0 | 形状校验失败 |
+| input的N不为0且C为0（仅Ascend 950PR&950DT系列产品） | 形状校验失败 |
 | reduction不在{none, mean, sum}内 | 属性取值校验失败 |
 | label_smoothing不在[0.0, 1.0]内 | 属性取值校验失败 |
 

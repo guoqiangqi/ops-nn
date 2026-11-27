@@ -33,7 +33,7 @@
   $$
 
   $$
-  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = ‘mean’} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = ‘sum’}\\\{l_0,l_1,...,l_n\},&\text{if reductionOptional = ‘None’}\end{cases}
+  loss=\begin{cases}\sum_{n=1}^N\frac{1}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}}l_n,&\text{if reductionOptional = ‘mean’} \\\sum_{n=1}^Nl_n,&\text {if reductionOptional = ‘sum’}\\\{l_0,l_1,...,l_{N-1}\},&\text{if reductionOptional = ‘none’}\end{cases}
   $$
 
   log\_prob计算公式为：
@@ -315,7 +315,7 @@ aclnnStatus aclnnCrossEntropyLoss(
         <td>传入的weightOptional第零维与input第一维不相等。</td>
       </tr>
       <tr>
-        <td>传入的input的N不为0且C为0。</td>
+        <td>传入的input的N不为0且C为0（仅Ascend 950PR&950DT系列产品）。</td>
       </tr>
       <tr>
         <td>传入的reductionOptional不在{"none", "mean", "sum"}内。</td>
@@ -465,15 +465,13 @@ int main() {
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> inputShape = {2, 5};
     std::vector<int64_t> targetShape = {2,};
-    std::vector<int64_t> weightShape = {5,};
     std::vector<int64_t> lossOutShape = {1,};
     std::vector<int64_t> logProbOutShape = {2,5};
     std::vector<int64_t> zlossOutShape = {1,};
-    std::vector<int64_t> lseForZlossOutShape = {2,};
+    std::vector<int64_t> lseForZlossOutShape = {1,};
 
     void* inputDeviceAddr = nullptr;
     void* targetDeviceAddr = nullptr;
-    void* weightDeviceAddr = nullptr;
 
     void* lossOutDeviceAddr = nullptr;
     void* logProbOutDeviceAddr = nullptr;
@@ -496,13 +494,13 @@ int main() {
         -2.159461, -7.159461, -4.159461, -4.159461, -0.159461,
         -0.0280476, -6.0280476, -4.0280476, -7.0280476, -5.0280476};
     std::vector<float> zlossOutHostData = {0};
-    std::vector<float> lseForZlossOutHostData = {0, 0};
+    std::vector<float> lseForZlossOutHostData = {0};
 
     // attr
     char* reduction = "mean";
     int64_t ignoreIndex = -100;
-    float labelSmoothing = 0.0;
-    float lseSquareScaleForZloss = 0.0;
+    double labelSmoothing = 0.0;
+    double lseSquareScaleForZloss = 0.0;
     bool returnZloss = 0;
 
     // 创建input aclTensor
@@ -588,12 +586,16 @@ int main() {
     aclDestroyTensor(target);
     aclDestroyTensor(lossOut);
     aclDestroyTensor(logProbOut);
+    aclDestroyTensor(zloss);
+    aclDestroyTensor(lseForZloss);
 
     // 7. 释放device资源
     aclrtFree(inputDeviceAddr);
     aclrtFree(targetDeviceAddr);
     aclrtFree(lossOutDeviceAddr);
     aclrtFree(logProbOutDeviceAddr);
+    aclrtFree(zlossDeviceAddr);
+    aclrtFree(lseForZlossDeviceAddr);
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }
