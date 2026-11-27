@@ -123,9 +123,9 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The operator prototype defines that the input `x` supports 2 to 8 dimensions; the arch35 host tiling on Ascend 950 and Ascend 350 requires that all dimensions be greater than 0. The computation logic takes `dim[0]` and `dim[1]` as `N` and the channel dimension `C` respectively, and the remaining dimensions are merged. `data_format` is a reserved attribute and does not affect the definition of the channel dimension.
-- `gamma` and `beta` must be 1D inputs whose length equals `C`, and they must have the same data type. The arch35 host tiling on Ascend 950 and Ascend 350 requires them to have the same data type as `x`; if `x` is FLOAT16 or BFLOAT16, they can also both be FLOAT.
-- The arch35 host tiling on Ascend 950 and Ascend 350 requires `num_groups` to be greater than 0 and `C` to be divisible by `num_groups`.
+- `x` has 2 to 8 dimensions, with dimension 0 as N, dimension 1 as C, and the remaining dimensions merged; all dimensions must be greater than 0.
+- `gamma` and `beta` must be 1D inputs whose length equals C, and their data types must be the same as that of `x`; when `x` is FLOAT16 or BFLOAT16, `gamma` and `beta` can also both be FLOAT.
+- `num_groups` must be greater than 0, and C must be divisible by `num_groups`.
 
 ## Invocation Description
 

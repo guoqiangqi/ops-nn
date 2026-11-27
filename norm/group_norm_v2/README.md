@@ -121,9 +121,9 @@
 
 ## 约束说明
 
-- 算子原型规定输入`x`支持2~8维；Ascend 950与Ascend 350的arch35 Host tiling要求各维度均大于0。计算逻辑将`dim[0]`和`dim[1]`分别作为`N`和通道维`C`，其余维度合并处理。`data_format`为预留属性，不影响通道维定义。
-- `gamma`和`beta`均须为长度等于`C`的一维输入，且二者数据类型相同。Ascend 950与Ascend 350的arch35 Host tiling要求二者与`x`类型相同；若`x`为FLOAT16或BFLOAT16，二者也可均为FLOAT。
-- Ascend 950与Ascend 350的arch35 Host tiling要求`num_groups`大于0，且`C`能被`num_groups`整除。
+- `x`的维度为2~8，第0维为N、第1维为通道维C，其余维度合并处理，且各维度必须大于0。
+- `gamma`和`beta`必须为长度等于C的一维输入，数据类型与`x`一致；`x`为FLOAT16或BFLOAT16时，`gamma`和`beta`也可均为FLOAT。
+- `num_groups`必须大于0，且C能被`num_groups`整除。
 
 ## 调用说明
 
