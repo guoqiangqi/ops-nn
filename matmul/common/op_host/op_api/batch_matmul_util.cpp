@@ -1184,23 +1184,36 @@ const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat
     auto contiguousMat2 = reformatMat2;
 
     if (nonContiguousMode == NonContiguousMode::AB_SLICEK_NON_CONTIGUOUS) {
-        // A：内轴 K slice（nd、不转置），保留视图直通、不转连续
-        contiguousSelf = reformatSelf;
+        // A：内轴 K slice（nd、不转置）。5 参 CreateView 刷新 oriShape，使 tiling InputIsView=true。
+        contiguousSelf = executor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
+                                              self->GetViewStrides(), self->GetViewOffset());
         transposeSelf = false;
-        // B：内两轴转置视图（.t() 后 [b,K,N]）→ 换回 [b,N,K]（K 末维连续）+ transB=true，保留 slice stride
-        contiguousMat2 = executor->CreateView(mat2, SwapLastTwoDimValue(mat2->GetViewShape()), mat2->GetViewOffset());
+        {
+            auto aShape = contiguousSelf->GetViewShape();
+            auto aStrides = contiguousSelf->GetViewStrides();
+            const size_t aSize = aStrides.size();
+            OP_LOGI("sliceK A: shape=[%ld,%ld,%ld,%ld] stride=[%ld,%ld,%ld,%ld] transA=0",
+                    (aShape.GetDimNum() > 0 ? aShape.GetDim(0) : -1), (aShape.GetDimNum() > 1 ? aShape.GetDim(1) : -1),
+                    (aShape.GetDimNum() > 2 ? aShape.GetDim(2) : -1), (aShape.GetDimNum() > 3 ? aShape.GetDim(3) : -1),
+                    (aSize > 0 ? aStrides[0] : -1), (aSize > 1 ? aStrides[1] : -1), (aSize > 2 ? aStrides[2] : -1),
+                    (aSize > 3 ? aStrides[3] : -1));
+        }
+        // B：内两轴转置视图（.t() 后 [b,K,N]）→ 换回 [b,N,K]（K 末维连续）+ transB=true，保留 slice stride。
+        // 同样用 5 参 CreateView 登记 view。
+        op::Shape bShape = SwapLastTwoDimValue(mat2->GetViewShape());
         op::Strides bStrides = mat2->GetViewStrides();
         const size_t bSize = bStrides.size();
         std::swap(bStrides[bSize - LAST_DIM], bStrides[bSize - NUM_TWO]);
-        const_cast<aclTensor*>(contiguousMat2)->SetViewStrides(bStrides);
+        contiguousMat2 = executor->CreateView(mat2, bShape, mat2->GetStorageShape(), bStrides, mat2->GetViewOffset());
         transposeMat2 = true;
         {
-            auto bShape = contiguousMat2->GetViewShape();
+            auto swappedShape = contiguousMat2->GetViewShape();
             OP_LOGI("sliceK B after swap: shape=[%ld,%ld,%ld,%ld] stride=[%ld,%ld,%ld,%ld] transB=1",
-                    (bShape.GetDimNum() > 0 ? bShape.GetDim(0) : -1), (bShape.GetDimNum() > 1 ? bShape.GetDim(1) : -1),
-                    (bShape.GetDimNum() > 2 ? bShape.GetDim(2) : -1), (bShape.GetDimNum() > 3 ? bShape.GetDim(3) : -1),
-                    (bSize > 0 ? bStrides[0] : -1), (bSize > 1 ? bStrides[1] : -1), (bSize > 2 ? bStrides[2] : -1),
-                    (bSize > 3 ? bStrides[3] : -1));
+                    (swappedShape.GetDimNum() > 0 ? swappedShape.GetDim(0) : -1),
+                    (swappedShape.GetDimNum() > 1 ? swappedShape.GetDim(1) : -1),
+                    (swappedShape.GetDimNum() > 2 ? swappedShape.GetDim(2) : -1),
+                    (swappedShape.GetDimNum() > 3 ? swappedShape.GetDim(3) : -1), (bSize > 0 ? bStrides[0] : -1),
+                    (bSize > 1 ? bStrides[1] : -1), (bSize > 2 ? bStrides[2] : -1), (bSize > 3 ? bStrides[3] : -1));
         }
     } else {
         if (nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
