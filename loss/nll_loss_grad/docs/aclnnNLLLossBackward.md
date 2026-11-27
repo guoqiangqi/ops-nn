@@ -29,8 +29,8 @@
 
     $$
     x\_grad_{target(t)} =\begin{cases}
-    (-gradOutput * w_{(target(t))}) / totalweight &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    (-gradOutput * w_{(target(t))}) / totalweight &, target(t)=1 \\
+    0 &, target(t)=0
     \end{cases}
     $$
 
@@ -38,8 +38,8 @@
 
     $$
     x\_grad_{target(t)} =\begin{cases}
-    -gradOutput * w_{(target(t))} &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    -gradOutput * w_{(target(t))} &, target(t)=1 \\
+    0 &, target(t)=0
     \end{cases}
     $$
 
@@ -47,8 +47,8 @@
 
     $$
     x\_grad_{target(t)} =\begin{cases}
-    -gradOutput_t * w_{(target(t))} &, target(t) \neq ignoreIndex \\
-    0 &, target(t) = ignoreIndex
+    -gradOutput_t * w_{(target(t))} &, target(t)=1 \\
+    0 &, target(t)=0
     \end{cases}
     $$
 
@@ -108,7 +108,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>gradOutput（aclTensor*）</td>
         <td>输入</td>
         <td>输入aclTensor。</td>
-        <td>shape为(N)、一维（且元素个数为1）或()。<ul><li>当reduction为0，且self的shape为(N,C)时，shape支持(N)。</li><li>当reduction为0，且self的shape为(C)时，shape支持一维（且元素个数为1）或()。</li><li>当reduction不为0时，shape支持一维（且元素个数为1）或()。</li></ul></td>
+        <td>shape为(N)、一维（且元素个数为1）或()。<ul><li>当reduction为0，且self的shape为(N,C)时，shape支持(N)。</li><li>当reduction为0，且self的shape为(C)时，shape支持一维（且元素个数为1）或()。</li><li>当reduction不为0，shape支持一维（且元素个数为1）或()。</li></ul></td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>-</td>
@@ -128,7 +128,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>target（aclTensor*）</td>
         <td>输入</td>
         <td>表示真实标签。</td>
-        <td>shape为(N)或者()，其中有效类别元素的取值范围是[0, C - 1]；被忽略的目标元素应设置为ignoreIndex。</td>
+        <td>shape为(N)或者()，其中每个元素的取值范围是[0, C - 1]。</td>
         <td>INT64、UINT8、INT32</td>
         <td>ND</td>
         <td>-</td>
@@ -139,7 +139,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>输入</td>
         <td>表示每个类别的缩放权重。</td>
         <td>公式中的w，shape为(C,)。</td>
-        <td>数据类型与self一致。</td>
+        <td>数据类型和self保持一致。</td>
         <td>ND</td>
         <td>(C)</td>
         <td>√</td>
@@ -148,7 +148,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>reduction（int64_t）</td>
         <td>输入</td>
         <td>指定损失函数的计算方式。</td>
-        <td><ul>支持0(none)|1(mean)|2(sum)。<li>'none'表示不应用缩减</li><li>'mean'表示输出的总和将除以权重之和totalWeight（即Σw_{y_n}）</li><li>'sum'表示输出将被求和</li></ul></td>
+        <td><ul>支持0(none)|1(mean)|2(sum)。<li>'none'表示不应用缩减</li><li>'mean'表示输出的总和将除以输出中的元素数</li><li>'sum'表示输出将被求和</li><li>对应算子属性reduction的默认值为"mean"，等价于reduction=1</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -159,7 +159,7 @@ aclnnStatus aclnnNLLLossBackward(
         <td>输入</td>
          <td>指定一个被忽略且不影响输入梯度的目标值。
         </td>
-        <td><ul><li>取值可为任意int64值：target中等于该值的元素不参与梯度计算（对应输出位置为0）。</li><li>当该值不在[0, C-1]范围内时，不会忽略任何target元素。</li></ul></td>
+        <td><ul><li>取值可为任意int64值：target中等于该值的元素不参与梯度计算（对应输出位置为0）。</li><li>当该值不在[0, C-1]范围内时，不会忽略任何target元素。</li><li>对应算子属性ignore_index的默认值为-100。</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -210,7 +210,7 @@ aclnnStatus aclnnNLLLossBackward(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -314,13 +314,14 @@ aclnnStatus aclnnNLLLossBackward(
 - 确定性计算：
     - aclnnNLLLossBackward默认确定性实现。
 - self支持的维度边界为1D (C,)或2D (N, C)，其它维度返回错误。
+- 支持动态shape：shape中可用-1表示未知维度；支持动态rank输入（以-2标记未知秩），此时输出shape推导为未知秩(-2)。
 - 数据格式仅支持ND。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```cpp
+```Cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

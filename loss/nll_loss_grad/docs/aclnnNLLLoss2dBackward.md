@@ -101,7 +101,7 @@ aclnnStatus aclnnNLLLoss2dBackward(
         <td>target（aclTensor*）</td>
         <td>输入</td>
         <td>表示真实标签。</td>
-        <td><ul><li>公式中的y，shape为3维</li><li>target的第0维、第1维、第2维的shape分别与self的第0维、第2维、第3维的shape一致</li><li>其中每个元素的取值范围是[0, C - 1]，或等于ignoreIndex（该值被忽略）</li></ul></td>
+        <td><ul><li>公式中的y，shape为3维</li><li>target的第0维、第1维、第2维的shape分别与self的第0维、第2维、第3维的shape一致</li><li>其中每个元素的取值范围是[0, C - 1]</li></ul></td>
         <td>INT64、UINT8、INT32</td>
         <td>ND</td>
         <td>-</td>
@@ -121,7 +121,7 @@ aclnnStatus aclnnNLLLoss2dBackward(
         <td>reduction（int64_t）</td>
         <td>输入</td>
         <td>指定要应用到输出的缩减。</td>
-        <td><ul>支持0(none)|1(mean)|2(sum)。<li>'none'表示不应用缩减</li><li>'mean'表示输出的总和将除以权重之和totalWeight（即Σw_{y_n}）</li><li>'sum'表示输出将被求和</li><li>当reduction为0时，要求target的shape与gradOutput的shape一致，否则报错。</li></ul></td>
+        <td><ul>支持0(none)|1(mean)|2(sum)。<li>'none'表示不应用缩减</li><li>'mean'表示输出的总和将除以输出中的元素数</li><li>'sum'表示输出将被求和</li><li>当reduction为0时，要求target的shape与gradOutput的shape一致，否则报错。</li><li>对应算子属性reduction的默认值为"mean"，等价于reduction=1。</li></ul></td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -213,19 +213,19 @@ aclnnStatus aclnnNLLLoss2dBackward(
       <td> gradOutput、self、weight、totalWeight、out的数据类型不一致。</td>
       </tr>
       <tr>
-      <td> target非3维Tensor，self非4维Tensor。</td>
+      <td> target非3维tensor，self非4维tensor。</td>
       </tr>
        <tr>
       <td>weight的元素个数不是C。</td>
       </tr>
       <tr>
-      <td>self的第0、2、3维的元素个数和target的第0、1、2维元素个数不相等。</td>
+      <td>self的第0，2，3维的元素个数和target的第0，1，2维元素个数不相等。</td>
       </tr>
       <tr>
       <td> totalWeight的元素个数不是1。</td>
       </tr>
       <tr>
-      <td>reduction是none时，gradOutput的维数不是3或者gradOutput的第0、1、2维的元素个数和target的第0、1、2维元素个数不相等。</td>
+      <td>reduction是none时，gradOutput的维数不是3或者gradOutput的第0，1，2维的元素个数和target的第0，1，2维元素个数不相等。</td>
       </tr>
       <tr>
       <td>reduction不是none时，gradOutput的维数大于1或者元素个数不为1。</td>
@@ -287,13 +287,14 @@ aclnnStatus aclnnNLLLoss2dBackward(
 - 确定性计算：
     - aclnnNLLLoss2dBackward默认确定性实现。
 - self支持的维度边界为4D (N, C, H, W)，其它维度返回错误；当self为4D时，H、W维必须为正整数。
+- 支持动态shape：shape中可用-1表示未知维度；支持动态rank输入（以-2标记未知秩），此时输出shape推导为未知秩(-2)。
 - 数据格式仅支持ND。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```cpp
+```Cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"

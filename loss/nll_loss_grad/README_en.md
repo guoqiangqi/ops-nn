@@ -113,6 +113,7 @@ $$
 - The shape of y_grad varies with reduction and the shape of x: when reduction is "none", y_grad is (N) if x is (N, C), () if x is (C,), and (N, H, W) if x is (N, C, H, W); when reduction is "mean" or "sum", y_grad is a single-element tensor.
 - x, y_grad, weight, total_weight and x_grad must have the same data type.
 - x supports ranks of 1D (C), 2D (N, C) and 4D (N, C, H, W) only; other ranks return an error; when x is 4D, H and W must be positive integers.
+- Empty tensor behavior: when x is an empty tensor (with zero elements, including zero-length dimensions), the two-phase aclnn API returns success directly after input validation with workspaceSize set to 0, performs no computation, and leaves the output content unchanged; on the GE/kernel path, inputs containing zero-length dimensions return an error in the current version.
 - Dynamic shape support: -1 in a shape denotes an unknown dimension; unknown-rank input (marked by -2) is supported, in which case the inferred output shape is unknown rank (-2).
 - Only the ND data format is supported.
 
