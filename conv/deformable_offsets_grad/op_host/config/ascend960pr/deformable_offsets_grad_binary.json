@@ -97,6 +97,11 @@
           "name": "modulated",
           "dtype": "bool",
           "value": null
+        },
+        {
+          "name": "deterministic",
+          "dtype": "bool",
+          "value": null
         }
       ]
     },
@@ -196,6 +201,11 @@
           "name": "modulated",
           "dtype": "bool",
           "value": null
+        },
+        {
+          "name": "deterministic",
+          "dtype": "bool",
+          "value": null
         }
       ]
     },
@@ -293,6 +303,11 @@
         },
         {
           "name": "modulated",
+          "dtype": "bool",
+          "value": null
+        },
+        {
+          "name": "deterministic",
           "dtype": "bool",
           "value": null
         }
