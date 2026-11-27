@@ -42,6 +42,16 @@
         | FLOAT8_E4M3FN |  8   |
         |  FLOAT8_E5M2  |  15  |
 
+    - 场景3，当scaleAlg为1时，仅支持FLOAT8_E4M3FN、FLOAT8_E5M2（cuBLAS ceil 实现）：
+      - 将输入x以数据块（32\*32）为基本块分组，找到该块中数值的最大绝对值 $Amax$，映射到目标类型的满量程后对指数向上取整：
+        $$
+        S_{fp32} = \frac{Amax}{Amax(DType)},\quad scale = 2^{\lceil log_2(S_{fp32}) \rceil}
+        $$
+      - 其余步骤与场景1一致（$P_i = cast\_to\_dst\_type(V_i/scale, round\_mode)$，scale1/scale2 广播输出 scale）。
+      - 当 max_low_bound > 0 时，先对 $Amax$ 做下界钳位（块内元素全为 0 时不钳位）：$Amax = max(Amax, max\_low\_bound)$。
+      - 其中 $Amax(DType)$：FLOAT8_E4M3FN 为 448，FLOAT8_E5M2 为 57344。
+    - 说明：scaleAlg=2 且输入为 FLOAT16/FLOAT32 时，scale 以 FP32 精度计算（BF16 输入保持 BF16 精度）。
+
     - 场景2，当scaleAlg为2时，只涉及FLOAT4_E2M1类型：
       - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
       - 找到该块中数值的最大绝对值:
@@ -67,11 +77,12 @@
 
   | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
   | ----- | ----- |----- |----- |----- |
-  | x | 输入 | 表示输入x，对应公式中$V_i$。<br>当dst_type为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。 | FLOAT16、BFLOAT16 | ND |
+  | x | 输入 | 表示输入x，对应公式中$V_i$。<br>当dst_type为FLOAT4_E2M1、FLOAT4_E1M2时，x的最后一维必须是偶数。 | FLOAT16、BFLOAT16、FLOAT32 | ND |
   | round_mode  | 可选属性 | 表示数据转换的模式，对应公式中的round_mode。<br>当dst_type为40/41，对应输出y的数据类型为FLOAT4_E2M1/FLOAT4_E1M2时，支持{"rint", "floor", "round"}；<br>当dst_type为35/36，对应输出y的数据类型为FLOAT8_E5M2/FLOAT8_E4M3FN时，仅支持{"rint"}；<br>传入空指针时，采用"rint"模式。 | STRING | - |
   | dst_type | 输入 | 表示指定数据转换后y的类型。<br>输入范围为{35, 36, 40, 41}，分别对应输出y1和y2的数据类型为{35:FLOAT8_E5M2, 36:FLOAT8_E4M3FN, 40:FLOAT4_E2M1, 41:FLOAT4_E1M2} | INT64 | - |
-  | scale_alg | 输入 | 表示scale的计算方法。<br>当前仅支持取值0和2，分别代表OCP Microscaling Formats (Mx) Specification和Dynamic Dtype Range实现。 | INT64 | - |
+  | scale_alg | 输入 | 表示scale的计算方法。<br>支持取值0、1、2：0 代表OCP Microscaling Formats (Mx) Specification实现，1 代表cuBLAS ceil实现（仅支持dst_type为FLOAT8_E4M3FN/FLOAT8_E5M2），2 代表Dynamic Dtype Range实现（仅支持dst_type为FLOAT4_E2M1）。 | INT64 | - |
   | dst_type_max | 输入 | 表示max_type为目标数据类型的最大值。<br>在scale_alg=2，dst_type为FLOAT4_E2M1时生效，需要按照传入的数值计算scale。<br>有效值当前支持取值为0.0/6.0/7.0，只支持在FLOAT4_E2M1场景设置该值。 | FLOAT | - |
+  | max_low_bound | 可选属性 | 表示每个数据块计算出的最大绝对值的下界钳位值。<br>在scale_alg=1时生效，需要按照传入的数值钳位，块内元素全为0时不受影响。<br>有效值当前支持非负有限数；scale_alg不为1时必须为0.0。 | FLOAT | - |
   | y | 输出 | 表示输入x量化后的对应结果，对应公式中的$P_i$。<br>shape和输入x一致。 | FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2 | ND |
   | scale1 | 输出 | 表示-1轴每个分组对应的量化尺度，对应公式中的scale广播的scale1。<br>shape为x的-1轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0。 | FLOAT8_E8M0 | ND |
   | scale2 | 输出 | 表示-2轴每个分组对应的量化尺度，对应公式中的scale广播的scale2。 <br>shape为x的-2轴的值除以32向上取整，并对其进行偶数pad，pad填充值为0； <br>scale2输出需要对每两行数据进行交织处理。| FLOAT8_E8M0 | ND |
@@ -94,4 +105,5 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_dynamic_block_mx_quant](examples/arch35/test_aclnn_dynamic_block_mx_quant.cpp) | 通过[aclnnDynamicBlockMxQuant](docs/aclnnDynamicBlockMxQuant.md)接口方式调用DynamicBlockMxQuant算子。 |
+| aclnn接口（含max_low_bound） | - | 通过[aclnnDynamicBlockMxQuantV2](docs/aclnnDynamicBlockMxQuantV2.md)接口调用，支持max_low_bound属性。 |
 | 图模式 | -  | 通过[算子IR](op_graph/dynamic_block_mx_quant_proto.h)构图方式调用DynamicBlockMxQuant算子。         |
