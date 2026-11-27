@@ -26,6 +26,7 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cstdlib>
 #include <numeric>
 #include <unistd.h>
 
@@ -99,12 +100,13 @@ void ExcuteTestCase(const std::vector<int64_t>& inputShape, const std::vector<in
 
     WriteFile(path + "cce_cpu_x_grad.bin", outputGrad, outputByteSize);
     cmd = "cmp " + path + "cce_cpu_x_grad.bin " + path + "x_grad_golden.bin";
-    (void)system(cmd.c_str());
+    const int compareStatus = std::system(cmd.c_str());
 
     AscendC::GmFree(inputGrad);
     AscendC::GmFree(outputGrad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    EXPECT_EQ(compareStatus, 0) << "Binary comparison failed for " << caseName;
 }
 
 // ============ SIMT tests (TPL_SIMT_KERNEL template) ============
