@@ -59,7 +59,7 @@ namespace ge {
  *     Should be a minimum value greater than 0 (e.g. 1e-8).
  * @li grad: A tensor of the same type as "var", dtype is float16 bfloat16 or float32.
  *     Specifying gradient.
- * @li max_grad_norm: A mutable tensor of the same type as "var", an optional input,
+ * @li max_grad_norm: A tensor of the same type as "var", an optional input,
  *     dtype is float16 bfloat16 or float32.
  *     Should be from a Variable().
  *
