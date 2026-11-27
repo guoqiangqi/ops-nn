@@ -91,7 +91,7 @@ private:
     int64_t dmaOffsetUbBytes_{0};
     ReverseInputInfo inputData_;
     bool isZero_ = false;
-    bool isDav9201_ = false;
+    bool isArch92_ = false;
     bool dmaUsed_ = false;
 };
 

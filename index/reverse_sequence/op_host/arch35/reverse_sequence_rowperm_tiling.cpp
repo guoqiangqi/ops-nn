@@ -81,7 +81,7 @@ bool ReverseSequenceRowPermTiling::SbaDmaWouldRun() const
 
 bool ReverseSequenceRowPermTiling::IsCapable()
 {
-    if (!isDav9201_) {
+    if (!isArch92_) {
         // 行置换 kernel 入口仅在 arch92(960) 编译单元注册
         return false;
     }
@@ -213,7 +213,7 @@ ge::graphStatus ReverseSequenceRowPermTiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    isDav9201_ = (npuArch == NpuArch::DAV_9201) || (npuArch == NpuArch::DAV_9202);
+    isArch92_ = (npuArch == NpuArch::DAV_9201) || (npuArch == NpuArch::DAV_9202);
     return GetReverseSequencePlatformInfo(context_, ubSize_, coreNum_);
 }
 

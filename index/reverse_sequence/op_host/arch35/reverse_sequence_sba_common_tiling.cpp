@@ -69,7 +69,7 @@ bool ReverseSequenceSBACommonTiling::IsCapable()
         return false;
     }
     InitializationVars();
-    if (isDav9201_) {
+    if (isArch92_) {
         // 960: SBA/A1SBA 行级反转形态走 Scatter DMA 模板, 不满足条件回退 SIMT 兜底
         dmaUsed_ = DoDmaTiling();
         return dmaUsed_;
@@ -445,7 +445,7 @@ ge::graphStatus ReverseSequenceSBACommonTiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    isDav9201_ = (npuArch == NpuArch::DAV_9201) || (npuArch == NpuArch::DAV_9202);
+    isArch92_ = (npuArch == NpuArch::DAV_9201) || (npuArch == NpuArch::DAV_9202);
     return GetReverseSequencePlatformInfo(context_, ubSize_, coreNum_);
 }
 

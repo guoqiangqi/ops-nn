@@ -60,7 +60,7 @@ static std::string ToString(const T* value, size_t size)
 
 bool ReverseSequenceBSTiling::IsCapable()
 {
-    if (inputData_.comBineType == TYPE_SB && inputData_.inputDim[1] == 1 && isDav9201_) {
+    if (inputData_.comBineType == TYPE_SB && inputData_.inputDim[1] == 1 && isArch92_) {
         // 2D SB 退化形态(B==1): [S,1] 与 [1,S] 内存布局等价(均为 S 个连续元素),
         // seqlen 语义同为 seqGm[0] 对行内前 L 个元素反转, 重映射为 BS 布局走本模板行级反转,
         // 避免 SIMT 逐元素重排; 仅 960 开启(950 未验证保持现网行为)
@@ -324,7 +324,7 @@ ge::graphStatus ReverseSequenceBSTiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    isDav9201_ = (npuArch == NpuArch::DAV_9201) || (npuArch == NpuArch::DAV_9202);
+    isArch92_ = (npuArch == NpuArch::DAV_9201) || (npuArch == NpuArch::DAV_9202);
     return GetReverseSequencePlatformInfo(context_, ubSize_, coreNum_);
 }
 

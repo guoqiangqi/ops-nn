@@ -251,14 +251,16 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_int8) // SAB
     ExecuteTestCase(ge::DT_INT8, ge::DT_INT64, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData, 0);
 }
 
-// 960(arch92): BSA 形态走 Scatter DMA 模板, aDim*dtypeSize=1024B 为 1KB 倍数触发 bank 消减(+256B)
+// 960(arch92): BSA 形态满足收益判据(bDim>=16, sDim>=128, aLenBytes<=256)走 Scatter DMA,
+// 行距 256B 非 1KB 倍数不触发 bank 消减; 注: 收益判据限定 aLenBytes<=256 后
+// BSA 路径不存在 1KB 倍数行距, +256B bank 消减分支实际由 SBA_DMA 大行路径覆盖
+// bDim sDim aDim blockFactor blockTail bLoop sLoop ubFactorS dataUbBytes offsetUbBytes aLenBytes
+// srcStrideBytes dtypeSize; ubPerBuf=(245760-512)/2=122624, rows=122624/264=464>sDim=128 -> 128
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_bank_conflict)
 {
-    gert::StorageShape shape1 = {{3, 100, 512}, {3, 100, 512}};
-    gert::StorageShape shape2 = {{3}, {3}};
-    // bDim sDim aDim blockFactor blockTail bLoop sLoop ubFactorS dataUbBytes offsetUbBytes aLenBytes
-    // srcStrideBytes dtypeSize; ubPerBuf=122624, rows=122624/1288=95, srcStride=1024+256=1280
-    string expectTilingData = "3 100 512 0 6 6 3 2 95 121600 760 1024 1280 2 ";
+    gert::StorageShape shape1 = {{16, 128, 128}, {16, 128, 128}};
+    gert::StorageShape shape2 = {{16}, {16}};
+    string expectTilingData = "16 128 128 0 16 16 16 1 128 32768 1024 256 256 2 ";
     uint64_t tilingKeyValue = 85; // BSA_DMA(5) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 0;
     int64_t seqDim = 1;
@@ -267,12 +269,12 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_bank_conflict)
                     0, true);
 }
 
-// 960(arch92): BSA 形态走 Scatter DMA 模板, 行距 512B 非 1KB 倍数不触发 bank 消减
+// 960(arch92): BSA 形态 fp32 走 Scatter DMA, aLenBytes=64*4=256B 恰在收益判据上限
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_no_bank_conflict)
 {
-    gert::StorageShape shape1 = {{4, 200, 128}, {4, 200, 128}};
-    gert::StorageShape shape2 = {{4}, {4}};
-    string expectTilingData = "4 200 128 0 4 4 4 1 200 102400 1600 512 512 4 ";
+    gert::StorageShape shape1 = {{16, 128, 64}, {16, 128, 64}};
+    gert::StorageShape shape2 = {{16}, {16}};
+    string expectTilingData = "16 128 64 0 16 16 16 1 128 32768 1024 256 256 4 ";
     uint64_t tilingKeyValue = 101; // BSA_DMA(5) | fp32(2<<4) | INT64(1<<6)
     int64_t batchDim = 0;
     int64_t seqDim = 1;
@@ -281,14 +283,14 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_no_bank_conflict)
                     true);
 }
 
-// 960(arch92): SBA 形态走 Scatter DMA 模板
+// 960(arch92): SBA 形态满足收益判据(sDim>=2048)走 Scatter DMA
+// a1Dim sDim bDim aDim blockFactor blockTail usedCoreNum a1Loop sLoop ubFactorS dataUbBytes offsetUbBytes
+// aLenBytes srcStrideBytes dtypeSize; rows=245248/(2*2*136)=450, sLoop=CeilDiv(2048,450)=5
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma)
 {
-    gert::StorageShape shape1 = {{100, 20, 64}, {100, 20, 64}};
-    gert::StorageShape shape2 = {{20}, {20}};
-    // a1Dim sDim bDim aDim blockFactor blockTail a1Loop sLoop ubFactorS dataUbBytes offsetUbBytes seqUbBytes
-    // aLenBytes srcStrideBytes dtypeSize; seqBytes=96, rows=245152/5440=45, blocks=45*20=900
-    string expectTilingData = "1 100 20 64 0 3 3 1 3 45 115200 360 128 128 2 ";
+    gert::StorageShape shape1 = {{2048, 2, 64}, {2048, 2, 64}};
+    gert::StorageShape shape2 = {{2}, {2}};
+    string expectTilingData = "1 2048 2 64 0 5 5 1 5 450 115200 3600 128 128 2 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -297,12 +299,12 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma)
                     0, true);
 }
 
-// 960(arch92): A1SBA 形态走 Scatter DMA 模板(复用 SBA DMA kernel, a1 作为外层循环)
+// 960(arch92): A1SBA 形态满足收益判据(sDim>=2048)走 Scatter DMA(复用 SBA DMA kernel, a1 作外层循环)
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_a1sba_dma)
 {
-    gert::StorageShape shape1 = {{2, 100, 20, 64}, {2, 100, 20, 64}};
-    gert::StorageShape shape2 = {{20}, {20}};
-    string expectTilingData = "2 100 20 64 0 6 6 2 3 45 115200 360 128 128 2 ";
+    gert::StorageShape shape1 = {{2, 2048, 2, 64}, {2, 2048, 2, 64}};
+    gert::StorageShape shape2 = {{2}, {2}};
+    string expectTilingData = "2 2048 2 64 0 10 10 2 5 450 115200 3600 128 128 2 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 2;
     int64_t seqDim = 1;
@@ -311,13 +313,13 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_a1sba_dma)
                     0, true);
 }
 
-// 960(arch92): SBA 形态 aLenBytes=1024 为 1KB 倍数触发 bank 消减(+256B), rows 按 padded stride 重算
+// 960(arch92): SBA 形态 aLenBytes=1024 为 1KB 倍数触发 bank 消减(+256B), rows 按 padded stride 重算;
+// sDim=2048 满足收益判据; srcStride=1280, rows=245248/(2*2*1288)=47, sLoop=CeilDiv(2048,47)=44
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_bank_conflict)
 {
-    gert::StorageShape shape1 = {{100, 4, 512}, {100, 4, 512}};
-    gert::StorageShape shape2 = {{4}, {4}};
-    // srcStride=1280, rows=245248/(2*4*1288)=23, sLoop=5, dataUb=23*4*1280=117760, offsetUb=184
-    string expectTilingData = "1 100 4 512 0 5 5 1 5 23 117760 184 1024 1280 2 ";
+    gert::StorageShape shape1 = {{2048, 2, 512}, {2048, 2, 512}};
+    gert::StorageShape shape2 = {{2}, {2}};
+    string expectTilingData = "1 2048 2 512 0 44 44 1 44 47 120320 376 1024 1280 2 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -326,13 +328,13 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_bank_conflict)
                     0, true);
 }
 
-// 960(arch92): SBA 形态 seqLengths 为 int64, 重构后标量读取模板化支持, 仍走 DMA(不再回退)
+// 960(arch92): SBA 形态 seqLengths 为 int64, 标量读取模板化支持, 仍走 DMA(不回退)
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_int64_seq)
 {
-    gert::StorageShape shape1 = {{100, 20, 64}, {100, 20, 64}};
-    gert::StorageShape shape2 = {{20}, {20}};
+    gert::StorageShape shape1 = {{2048, 2, 64}, {2048, 2, 64}};
+    gert::StorageShape shape2 = {{2}, {2}};
     // 与 int32 seq 用例同 shape: seq dtype 不进 tilingData, 期望序列一致
-    string expectTilingData = "1 100 20 64 0 3 3 1 3 45 115200 360 128 128 2 ";
+    string expectTilingData = "1 2048 2 64 0 5 5 1 5 450 115200 3600 128 128 2 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -341,7 +343,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_int64_seq)
                     0, true);
 }
 
-// 960(arch92): BSA 形态行字节不足 32B(8*2=16B), DMA 回退旧 BSA 模板
+// 960(arch92): BSA 形态 bDim=10<16 不满足收益判据, DMA 回退旧 BSA 模板
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_fallback)
 {
     gert::StorageShape shape1 = {{10, 32, 8}, {10, 32, 8}};
@@ -369,13 +371,17 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_small_alen)
     ExecuteTestCase(ge::DT_UINT8, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
 }
 
-// 官方包 acpw_000158: rowsByUb=budget/(2*9*(97856+8))=0, 不足 MIN_ROWS_DMA 拒绝
+// 官方包 acpw_000158: SBA_DMA 收益判据拒绝(rowsByUb 不达标)后由 ROWPERM 接手——
+// 行字节 12232*8=97856B >= 8KB 收益下限, 整行 MTE 中继优于 SIMT 逐元素重排
+// sDim bDim aLenElems rowBytes totalRows sStride bStride chunksPerRow chunkElems blockFactor blockTail
+// usedCoreNum pureCopy dtypeSize; inputDim=[96,5,9,12232], totalRows=96*5*9=4320, sStride=9,
+// chunkElems=122624/8=15328, chunksPerRow=1, totalUnits=4320, blockFactor=67, blockTail=32
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_rows_zero)
 {
     gert::StorageShape shape1 = {{6, 16, 5, 9, 12232}, {6, 16, 5, 9, 12232}};
     gert::StorageShape shape2 = {{9}, {9}};
-    string expectTilingData = "9 5 12232 110088 825660 7152 64 116 3180 116 3180 512 2 ";
-    uint64_t tilingKeyValue = 48; // SIMT(idx0) | B64(3<<4) | INT32(0)
+    string expectTilingData = "5 9 12232 97856 4320 9 1 1 15328 67 32 64 0 8 ";
+    uint64_t tilingKeyValue = 119; // ROWPERM(7) | B64(3<<4) | INT64(1<<6)
 
     ExecuteTestCase(ge::DT_COMPLEX64, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
 }
@@ -389,6 +395,71 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_min_rows)
     uint64_t tilingKeyValue = 48; // SIMT(idx0) | B64(3<<4) | INT32(0)
 
     ExecuteTestCase(ge::DT_COMPLEX64, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
+}
+
+// 960(arch92): SBA 形态 Scatter DMA 判据拒绝(小张量)且行字节 >= 8KB, 由行置换模板(ROWPERM)整行接手
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_rowperm_sba)
+{
+    gert::StorageShape shape1 = {{4, 8, 8192}, {4, 8, 8192}};
+    gert::StorageShape shape2 = {{8}, {8}};
+    // sDim bDim aLenElems rowBytes totalRows sStride bStride chunksPerRow chunkElems blockFactor blockTail
+    // usedCoreNum pureCopy dtypeSize; budget=245760-512=245248, chunkBytes=245248/2=122624(32B对齐),
+    // chunkElems=122624/2=61312, chunksPerRow=CeilDiv(16384,122624)=1, totalUnits=32*1=32<64,
+    // blockFactor=0, blockTail=32, usedCoreNum=32; SbaDmaWouldRun: 512KB<8MB 拒绝, rowperm 接手
+    string expectTilingData = "4 8 8192 16384 32 8 1 1 61312 0 32 32 0 2 ";
+    uint64_t tilingKeyValue = 87; // ROWPERM(7) | fp16(1<<4) | INT64(1<<6)
+    int64_t batchDim = 1;
+    int64_t seqDim = 0;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
+// 960(arch92): sDim==1 时任意 seqlen 钳位后恒等, 行置换退化为整体拷贝(pureCopy), 整张量按 chunk 均分
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_rowperm_purecopy)
+{
+    gert::StorageShape shape1 = {{1, 8, 100000}, {1, 8, 100000}};
+    gert::StorageShape shape2 = {{8}, {8}};
+    // pureCopy: sDim=1 bDim=1 aLenElems=xShapeSize=800000 rowBytes=1600000 totalRows=1 strides=1,
+    // chunksPerRow=CeilDiv(1600000,122624)=14, totalUnits=14<64, blockTail=14, usedCoreNum=14
+    string expectTilingData = "1 1 800000 1600000 1 1 1 14 61312 0 14 14 1 2 ";
+    uint64_t tilingKeyValue = 87; // ROWPERM(7) | fp16(1<<4) | INT64(1<<6)
+    int64_t batchDim = 1;
+    int64_t seqDim = 0;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
+// 960(arch92): SBA 小张量(8KB 判据)Scatter DMA 无收益拒绝, 行字节 512*2=1024B < 8KB
+// ROWPERM 亦拒绝, 960 上 SBA 形态不再回退经典 SBA 模板, 由 SIMT 兜底
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_rowperm_reject_small_rowbytes)
+{
+    gert::StorageShape shape1 = {{2, 2, 512}, {2, 2, 512}};
+    gert::StorageShape shape2 = {{2}, {2}};
+    string expectTilingData = "2 2 512 1024 128 28608 16 1 128 1 128 64 8 ";
+    uint64_t tilingKeyValue = 16; // SIMT(idx0) | fp16(1<<4) | INT32(0), 960 上 SBA 拒 DMA 后 SIMT 兜底
+    int64_t batchDim = 1;
+    int64_t seqDim = 0;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
+// 960(arch92): 2D SB 退化形态(B==1) [S,1] 重映射为 [1,S] BS 布局, 走 BS 模板行级反转而非 SIMT 逐元素
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bs_2d_remap)
+{
+    gert::StorageShape shape1 = {{100000, 1}, {100000, 1}};
+    gert::StorageShape shape2 = {{1}, {1}};
+    string expectTilingData = "1 100000 1 0 49 1 1 2048 1 1 49 2048 49 3 2 ";
+    uint64_t tilingKeyValue = 19; // BS(3) | fp16(1<<4) | INT32(0)
+    int64_t batchDim = 1;
+    int64_t seqDim = 0;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
 // 负例：seq_lengths dtype 非法（仅支持 INT32/INT64），内层正式码首报后外层包装仅日志
 TEST_F(ReverseSequenceTiling, test_tiling_ascendc_invalid_seq_dtype)
 {

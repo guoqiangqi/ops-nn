@@ -354,7 +354,7 @@ std::string ReverseSequenceBSATiling::DmaTilingDataToString()
 
 ge::graphStatus ReverseSequenceBSATiling::DoOpTiling()
 {
-    if (isDav9201_ && DoDmaTiling()) {
+    if (isArch92_ && DoDmaTiling()) {
         dmaUsed_ = true;
         SetDmaTilingData();
         return ge::GRAPH_SUCCESS;
@@ -456,7 +456,7 @@ ge::graphStatus ReverseSequenceBSATiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    isDav9201_ = (npuArch == NpuArch::DAV_9201) || (npuArch == NpuArch::DAV_9202);
+    isArch92_ = (npuArch == NpuArch::DAV_9201) || (npuArch == NpuArch::DAV_9202);
     return GetReverseSequencePlatformInfo(context_, ubSize_, coreNum_);
 }
 

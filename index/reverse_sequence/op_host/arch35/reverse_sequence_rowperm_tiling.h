@@ -59,7 +59,7 @@ private:
     bool SbaDmaWouldRun() const;
 
     ReverseInputInfo inputData_;
-    bool isDav9201_ = false;
+    bool isArch92_ = false;
     bool pureCopy_ = false;
     int64_t sDim_ = 0;
     int64_t bDim_ = 0;

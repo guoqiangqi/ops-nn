@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file reverse_sequence_apt.cpp
+ * \file reverse_sequence.cpp
  * \brief kernel entry of ReverseSequence for arch92 (ascend960dt):
  *        BSA/SBA 行级反转形态走 Scatter DMA 模板, 其余形态沿用 arch35 通用模板
  */

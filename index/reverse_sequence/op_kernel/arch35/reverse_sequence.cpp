@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file reverse_sequence_apt.cpp
+ * \file reverse_sequence.cpp
  * \brief
  */
 #include "./reverse_sequence_simt.h"
