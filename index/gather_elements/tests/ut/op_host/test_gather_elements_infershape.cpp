@@ -40,11 +40,12 @@ TEST_F(gather_elements, gather_elements_test_1)
     gert::Shape outputShape = {2, 1, 4};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1}, {1})
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1}, {1})
                       .InputShapes({&xShape, &indexShape})
                       .OutputShapes({&outputShape})
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
@@ -71,11 +72,12 @@ TEST_F(gather_elements, gather_elements_test_4)
     gert::Shape outputShape = {-1, -1};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1}, {1})
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1}, {1})
                       .InputShapes({&xShape, &indexShape})
                       .OutputShapes({&outputShape})
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
