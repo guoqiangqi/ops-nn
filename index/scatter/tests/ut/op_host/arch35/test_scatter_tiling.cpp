@@ -2822,7 +2822,7 @@ static void RunScatterPromoteViewOffset(int64_t updatesViewOffset, int64_t expec
 {
     gert::StorageShape data_shape = {{1, 1, 1, 8}, {1, 1, 1, 8}};
     gert::StorageShape indices_shape = {{1}, {1}};
-    gert::StorageShape update_shape = {{1, 1, 1, 8}, {1, 1, 1, 8}};
+    gert::StorageShape update_shape = {{1, 1, 1, 8}, {16}};
     int64_t axis = 1;
     string reduction = "update";
     std::vector<gert::StorageShape> output_shapes(1, {{1, 1, 1, 8}, {1, 1, 1, 8}});
