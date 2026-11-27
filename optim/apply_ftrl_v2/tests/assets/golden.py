@@ -39,27 +39,14 @@ FTRL-Proximal V2 就地更新（含 l2_shrinkage），对标 tf.raw_ops.ApplyFtr
   1. inf_nan_* 用例：注入固定非有限值梯度（NaN/INF 传播覆盖）
   2. data_range 第 3+ 元素：must-contain 边界值注入（TTK 只消费前两元素）
 
-仓内修复登记（T10 golden_fix，D-003 批准，随修复批次落仓）：
-  - 契约来源：OA operator-artifacts hardening/master @ f8189a3a
-    InplaceApplyFtrlV2(ApplyFtrlV2)/Golden/golden_thirdparty.py
-    （来源 sha256 ca458abe70a5fc8dccecdbbd99d1c8e7d185cf2b72b3e1e7febea748524d2095）；
-    数值与计算链 bit-exact 派生，派生差异仅限登记性 docstring 与
-    __spec__ 键并集。
-  - GF-01（契约补齐）：本文件原仅有旧系统 __golden__ 单 snake kernel 键
-    （无 __spec__/tolerance/third_party），TTK geir 通路按 CSV op_name
-    （CamelCase 原样）查键全链 MISS，golden 缺失落 UNSUPPORTED 哨兵致
-    L0 套件 3/3 FAIL；现补齐 TestSpec 契约（__spec__ 多键注册 /
-    tolerance cross_check L1 / third_party tf，见 ApplyFtrlV2TestSpec）。
-  - GF-02（惰性导入）：tensorflow 由模块级 try import 改为 _tf()
-    惰性加载（首次计算时导入并缓存，导入失败保持旧 None 报错语义）。
+仓内修复登记（修复决策与契约来源见修复 PR 描述）：
+  - GF-01：补齐 TestSpec 契约（__spec__ 多键注册、tolerance、
+    third_party，见 ApplyFtrlV2TestSpec）。
+  - GF-02：tensorflow 惰性导入（见 _tf()）。
 """
 
 import numpy as np
 
-# GF-02：tensorflow 惰性加载——golden 插件被 TTK 惰性 exec 到 worker 进程，
-# 模块级 import tensorflow 在 golden 未被实际调用时也会拖入整个 TF 运行时；
-# 改为首次计算时加载并缓存，导入失败返回 None（保持旧 ``if tf is None``
-# 报错语义）。
 # 不得在任何时机调用 tf.compat.v1.disable_eager_execution()：TTK e2e worker 是
 # 长驻进程，golden 插件被惰性 exec 后进程级关闭 eager 会连带毒化后续输入
 # 生成（tf.Variable 变 RefVariable、EagerTensor 语义失效）。_compute 使用
