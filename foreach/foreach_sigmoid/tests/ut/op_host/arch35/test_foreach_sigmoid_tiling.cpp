@@ -15,8 +15,14 @@
  * \brief arch35 (Ascend950) tiling UT for foreach_sigmoid
  */
 
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include <iostream>
+#include <vector>
 #include <gtest/gtest.h>
+#include "../../../../op_kernel/arch35/foreach_sigmoid_tiling_key.h"
+#include "../../../../../foreach_utils/op_kernel/arch35/foreach_flat_tiling_data.h"
+#include "tiling_context_faker.h"
+#include "tiling_case_executor.h"
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
@@ -35,7 +41,8 @@ protected:
     static void TearDownTestCase() { std::cout << "ForeachSigmoidTilingTest TearDown" << std::endl; }
 };
 
-static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)
+static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dtX, std::initializer_list<int64_t> yShape,
+                   ge::DataType dtY, ge::graphStatus expectStatus, uint64_t expectKey = 0)
 {
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
     string compile_info_string = R"({
@@ -85,7 +92,7 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     ASSERT_EQ(tilingParseFn(kh.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     gert::StorageShape xS = {xShape, xShape};
-    gert::StorageShape yS = {xShape, xShape};
+    gert::StorageShape yS = {yShape, yShape};
     auto param = gert::TilingData::CreateCap(4096);
     auto wsh = gert::ContinuousVector::Create<size_t>(4096);
     auto th = gert::TilingContextFaker()
@@ -95,8 +102,8 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
                   .OutputShapes({&yS})
                   .CompileInfo(&ci)
                   .PlatformInfo(reinterpret_cast<char*>(&pf))
-                  .NodeInputTd(0, dt, ge::FORMAT_ND, ge::FORMAT_ND)
-                  .NodeOutputTd(0, dt, ge::FORMAT_ND, ge::FORMAT_ND)
+                  .NodeInputTd(0, dtX, ge::FORMAT_ND, ge::FORMAT_ND)
+                  .NodeOutputTd(0, dtY, ge::FORMAT_ND, ge::FORMAT_ND)
                   .TilingData(param.get())
                   .Workspace(reinterpret_cast<gert::ContinuousVector*>(wsh.get()))
                   .Build();
@@ -105,12 +112,69 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(ctx->GetTilingKey(), expectKey);
+    EXPECT_EQ(tilingFn(ctx), expectStatus);
+    if (expectStatus == ge::GRAPH_SUCCESS) {
+        EXPECT_EQ(ctx->GetTilingKey(), expectKey);
+    }
 }
 
-TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 0); }
+TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_float16)
+{
+    DoCase({4, 4}, ge::DT_FLOAT16, {4, 4}, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, 0);
+}
 
-TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_float32) { DoCase({4, 4}, ge::DT_FLOAT, 1); }
+TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_float32)
+{
+    DoCase({4, 4}, ge::DT_FLOAT, {4, 4}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, 1);
+}
 
-TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 2); }
+TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_bfloat16)
+{
+    DoCase({4, 4}, ge::DT_BF16, {4, 4}, ge::DT_BF16, ge::GRAPH_SUCCESS, 2);
+}
+
+TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_out_shape_mismatch)
+{
+    DoCase({4, 4}, ge::DT_FLOAT, {4, 5}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_out_dtype_mismatch)
+{
+    DoCase({4, 4}, ge::DT_FLOAT, {4, 4}, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_unsupported_dtype)
+{
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    DoCase({4, 4}, ge::DT_INT8, {4, 4}, ge::DT_INT8, ge::GRAPH_FAILED);
+    const auto reportedErrors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_FALSE(reportedErrors.empty());
+    EXPECT_EQ(reportedErrors.front().error_id, "EZ0019");
+}
+
+TEST_F(ForeachSigmoidTilingTest, foreach_sigmoid_dim_exceed)
+{
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    DoCase({2, 2, 2, 2, 2, 2, 2, 2, 2}, ge::DT_FLOAT, {2, 2, 2, 2, 2, 2, 2, 2, 2}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    const auto reportedErrors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_FALSE(reportedErrors.empty());
+    EXPECT_EQ(reportedErrors.front().error_id, "EZ0012");
+}
+
+TEST_F(ForeachSigmoidTilingTest, flat_scalar_list_launch_contract)
+{
+    const std::vector<gert::TilingContextPara::TensorDescription> tensors(3, {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND});
+    int compileInfo = 0;
+    gert::TilingContextPara context("ForeachSigmoid", tensors, tensors, {}, {3}, {3}, &compileInfo);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(context, info));
+    EXPECT_EQ(info.tilingKey, GET_TPL_TILING_KEY(FOREACH_SIGMOID_SCH_MODE_SCALARS));
+    EXPECT_EQ(info.blockNum, 1U);
+    EXPECT_EQ(info.workspaceSizes, std::vector<int64_t>({32}));
+    ASSERT_EQ(info.tilingDataSize, sizeof(ForeachFlatTilingData));
+    const auto& data = *reinterpret_cast<const ForeachFlatTilingData*>(info.tilingData.get());
+    EXPECT_EQ(data.tileElems, 3U);
+    for (size_t i = 0; i < 3; ++i) {
+        EXPECT_EQ(data.tensorDataCountList[i], 1);
+    }
+}

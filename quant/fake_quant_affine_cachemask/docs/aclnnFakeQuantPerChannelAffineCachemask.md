@@ -28,11 +28,11 @@
 
   - zero\_point的数据类型为int32
   $$
-  qval = Round(std::nearby\_int(self / scale) + zero\_point)
+  qval = Round(self / scale) + zero\_point
   $$
   - zero\_point的数据类型为float16或float32
   $$
-  qval = std::lrintf(self / scale + zero\_point)
+  qval = std::lrint(self / scale + zero\_point)
   $$
 
   $$
@@ -42,6 +42,11 @@
   $$
   mask = (qval >= quant\_min)   \&  (qval <= quant\_max)
   $$
+
+- 特殊值语义（与 PyTorch `fake_quantize_per_channel_affine_cachemask` 对齐，scale/zero\_point 取对应通道值）：
+  - NaN：out = (quant\_min - zero\_point) * scale，mask = False
+  - +Inf：out = (quant\_max - zero\_point) * scale，mask = False
+  - -Inf：out = (quant\_min - zero\_point) * scale，mask = False
 
 ## 函数原型
 
@@ -102,7 +107,7 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemask(
        <td>-</td>
        <td>FLOAT16、FLOAT32</td>
        <td>ND</td>
-       <td>0-8</td>
+       <td>1-8</td>
        <td>√</td>
       </tr>
       <tr>
@@ -120,7 +125,7 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemask(
        <td>输入</td>
        <td>公式中的zero_point，表示输入伪量化的零基准参数。</td>
        <td>size需要与scale一致且需要与self在axis轴的size一致。</td>
-       <td>INT32</td>
+       <td>INT32、FLOAT16、FLOAT32</td>
        <td>ND</td>
        <td>1</td>
        <td>√</td>
@@ -159,20 +164,20 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemask(
        <td>out</td>
        <td>输出</td>
        <td>公式中的out。</td>
-       <td>shape需要和`self`一致。</td>
+       <td>shape需要和self一致。</td>
        <td>FLOAT16、FLOAT32</td>
        <td>ND</td>
-       <td>0-8</td>
+       <td>1-8</td>
        <td>√</td>
       </tr>
       <tr>
        <td>mask</td>
        <td>输出</td>
        <td>公式中的mask。</td>
-       <td>shape需要和`self`一致。</td>
+       <td>shape需要和self一致。</td>
        <td>BOOL</td>
        <td>ND</td>
-       <td>0-8</td>
+       <td>1-8</td>
        <td>√</td>
       </tr>
       <tr>
@@ -234,13 +239,13 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemask(
       <td>scale和zeroPoint的size大小不一致。</td>
     </tr>
     <tr>
-      <td>axis指定的维度不在合法范围[-self.dim(), self.dim()-1]内。</td>
+      <td>self、out或mask的shape维度不在[1, 8]范围内，或axis指定的维度不在合法范围[-self.dim(), self.dim()-1]内。</td>
     </tr>
     <tr>
       <td>scale或zeroPoint的size与self在axis轴上的size大小不一致。</td>
     </tr>
     <tr>
-      <td>quantMin大于quantMax。</td>
+      <td>quantMin大于quantMax，或quantMin/quantMax绝对值不小于2^24（超出FP32可精确表示的整数域）。</td>
     </tr>
   </tbody>
   </table>
@@ -293,7 +298,14 @@ aclnnStatus aclnnFakeQuantPerChannelAffineCachemask(
 - 确定性计算：
   - aclnnFakeQuantPerChannelAffineCachemask默认确定性实现。
 
-- 当前新算子FakeQuantPerChannelAffineCachemask不支持zero_point的float32和float16输入，故先在aclnn接口内部拦截，待算子支持后放开该限制。
+- 本aclnn接口的zero_point支持INT32、FLOAT16、FLOAT32（越界dtype返回161002）。
+
+<!-- npu="950" id7 -->
+- <term>Ascend 950PR&950DT系列产品</term>：浮点zero_point支持与self交叉组合；GEIR图模式另支持BFLOAT16的zero_point（可与self交叉组合）。
+<!-- end id7 -->
+<!-- npu="A3,910b" id8 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：浮点zero_point仅支持与self同型；GEIR图模式（非Regbase形态）仅支持axis=0（aclnn入口通过内部Transpose归一化不受此限制）。
+<!-- end id8 -->
 
 ## 调用示例
 
@@ -390,7 +402,7 @@ int main() {
   std::vector<char> maskHostData{1};
   int64_t quantMin = 1;
   int64_t quantMax = 3;
-  int axis = 0;
+  int64_t axis = 0;
   // 创建 aclTensor
   ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
   CHECK_RET(ret == ACL_SUCCESS, return ret);

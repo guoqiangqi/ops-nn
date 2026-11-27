@@ -17,13 +17,14 @@
 #include "op_host/tiling_templates_registry.h"
 #include "../../op_kernel/arch35/quant_batch_matmul_inplace_add_tiling_key.h"
 #include "../../../quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace QuantBatchMatmulInplaceAddArch35TilingKey;
 
 namespace {
 constexpr int32_t MX_BASIC_API_TILING_PRIORITY = 0;
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
-                                               static_cast<int32_t>(NpuArch::DAV_9201)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_3510),
+                                               static_cast<int32_t>(Ops::Base::DAV_9201)};
 } // namespace
 
 namespace optiling {
@@ -59,20 +60,15 @@ ge::graphStatus QuantBatchMatmulInplaceAddMXBasicAPITiling::DoLibApiTiling()
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    // TE HIF4新方案合入并且适配后放开，如果未命中QBMMV3中BLAZE tiling
-    // 基类不会生成 withoutBatch 数据，直接报错避免下发全零 tiling。
-    if (inputParams_.isHif4PerGroup && basicTiling_.baseK % (qmmv3_tiling_const::MXFP_DIVISOR_SIZE * 2UL) != 0UL) {
-        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "When the dtype of x1 and x2 is HIFLOAT4, baseK[%u] must be an even multiple of 64.",
-                              basicTiling_.baseK);
-        return ge::GRAPH_FAILED;
-    }
     UpdateTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t QuantBatchMatmulInplaceAddMXBasicAPITiling::GetKernelType() const
 {
+    if (withoutBatchTilingData_.mL0 != 0) {
+        return isAFullLoad_ ? TPL_MX_L0C_PINGPONG_A_FULL_LOAD : TPL_MX_L0C_PINGPONG;
+    }
     return isAFullLoad_ ? TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH :
                           TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH;
 }

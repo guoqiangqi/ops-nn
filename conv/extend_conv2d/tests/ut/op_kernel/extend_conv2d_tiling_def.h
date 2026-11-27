@@ -37,6 +37,7 @@ struct Conv2DRunInfo {
     uint32_t cout = 0;
     uint32_t kh = 0;
     uint32_t kw = 0;
+    uint32_t khConv = 0;
     uint32_t batchDim = 0;
     uint32_t groupDim = 0;
     uint32_t nDim = 0;
@@ -204,6 +205,7 @@ struct Conv2DTilingData {
     uint32_t cout = 0;
     uint32_t kh = 0;
     uint32_t kw = 0;
+    uint32_t khConv = 0;
     uint32_t batchDim = 0;
     uint32_t groupDim = 0;
     uint32_t nDim = 0;
@@ -237,6 +239,7 @@ struct Conv2DTilingData {
     uint8_t fixedShiftValue = 0;
     int8_t offsetx = 0;
     int8_t roundMode = 0;
+    uint8_t disContinuous = 0;
 
     uint64_t total_shape_cout = 0;
     uint64_t strideWriteDstStride = 0;

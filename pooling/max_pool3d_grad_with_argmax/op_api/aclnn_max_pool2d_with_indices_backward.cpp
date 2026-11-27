@@ -27,6 +27,7 @@
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
 #include "pooling/pool_3d_common/op_api/pool_3d_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 using namespace Pool3DCommon;
 using namespace op;
 #ifdef __cplusplus
@@ -48,8 +49,7 @@ static const std::initializer_list<op::DataType> MASK_SELF_OUT_DTYPE_SUPPORT_910
     op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_BF16};
 
 static const std::initializer_list<op::DataType> MASK_INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT8};
-static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
-                                                                               op::DataType::DT_INT8};
+static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
 static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_REGBASE_LIST = {op::DataType::DT_INT32,
                                                                                        op::DataType::DT_INT64};
 
@@ -79,16 +79,17 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySoc
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
-        case NpuArch::DAV_2201: {
+        case Ops::Base::DAV_2201: {
             return (isMask    ? MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST :
                     isMask2ND ? MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST :
                                 SELF_OUT_DTYPE_SUPPORT_910B_LIST);
         }
-        case NpuArch::DAV_3510:
-        case NpuArch::DAV_9201: {
+        case Ops::Base::DAV_3510:
+        case Ops::Base::DAV_9202:
+        case Ops::Base::DAV_9201: {
             return SELF_OUT_DTYPE_SUPPORT_REGBASE_LIST;
         }
-        case NpuArch::DAV_1001: {
+        case Ops::Base::DAV_1001: {
             return (isMask ? MASK_SELF_OUT_DTYPE_SUPPORT_910_LIST : SELF_OUT_DTYPE_SUPPORT_910_LIST);
         }
         default: {
@@ -101,11 +102,12 @@ static const inline std::initializer_list<op::DataType> GetIndicesDtypeSupportLi
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
-        case NpuArch::DAV_3510:
-        case NpuArch::DAV_9201:
+        case Ops::Base::DAV_3510:
+        case Ops::Base::DAV_9202:
+        case Ops::Base::DAV_9201:
             return INDICES_DTYPE_SUPPORT_REGBASE_LIST;
-        case NpuArch::DAV_2201:
-        case NpuArch::DAV_1001:
+        case Ops::Base::DAV_2201:
+        case Ops::Base::DAV_1001:
         default: {
             return (isMask ? MASK_INDICES_DTYPE_SUPPORT_LIST : INDICES_DTYPE_SUPPORT_LIST);
         }
@@ -195,6 +197,24 @@ static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, cons
     if (indices->GetViewShape().GetDimNum() != DIMENTION_3 && indices->GetViewShape().GetDimNum() != DIMENTION_4) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "3D or 4D tensor expected for indices but got dim num:%zu",
                 indices->GetViewShape().GetDimNum());
+        return false;
+    }
+
+    // 3维输入仅支持ND，不支持NCHW/NHWC（避免框架按4维格式校验rank导致内部异常）
+    auto check3dOnlyNd = [](const aclTensor* tensor, const char* name) -> bool {
+        if (tensor->GetViewShape().GetDimNum() != DIMENTION_3) {
+            return true;
+        }
+        const auto format = tensor->GetStorageFormat();
+        if ((format == op::Format::FORMAT_NCHW) || (format == op::Format::FORMAT_NHWC)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "3D %s only support ND format, but got %s.", name,
+                    op::ToString(format).GetString());
+            return false;
+        }
+        return true;
+    };
+    if (!check3dOnlyNd(self, "self") || !check3dOnlyNd(gradOutput, "gradOutput") ||
+        !check3dOnlyNd(gradInput, "gradInput") || !check3dOnlyNd(indices, "indices")) {
         return false;
     }
 
@@ -348,10 +368,8 @@ static bool CheckGradInputAndIndicesShape(const aclTensor* gradOutput, const acl
     } // 判断out的shape与推导出的输出shape是否相等
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(gradOutput, calcOutShape, return false);
 
-    CheckGradInputAndIndicesShapeIsMask(outHeight, outWidth, is3d, nInputPlane, isMask2ND, isMask, kH, kW, nBatch,
-                                        indices, gradOutput, calcOutShape);
-
-    return true;
+    return CheckGradInputAndIndicesShapeIsMask(outHeight, outWidth, is3d, nInputPlane, isMask2ND, isMask, kH, kW,
+                                               nBatch, indices, gradOutput, calcOutShape);
 }
 
 static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices,
@@ -476,7 +494,7 @@ static op::DataType GetCastDtypeForMask(const aclTensor* self, bool isMask2ND)
     */
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto selfType = self->GetDataType();
-    if ((curArch == NpuArch::DAV_1001) && (selfType == op::DataType::DT_FLOAT)) {
+    if ((curArch == Ops::Base::DAV_1001) && (selfType == op::DataType::DT_FLOAT)) {
         return op::DataType::DT_FLOAT16;
     }
     if (selfType == op::DataType::DT_BF16) {
@@ -887,16 +905,19 @@ aclnnStatus aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize(const aclTensor* grad
     OP_CHECK_NULL(kernelSize, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(self, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(gradOutput, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK_NULL(stride, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK_NULL(padding, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK_NULL(dilation, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK(CheckAttrSize1Or2(kernelSize),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                      "param size must be a single int, or a tuple of two ints. "
                      "stride can be empty. kernelSize:%zu, stride:%zu, padding:%zu, dilation:%zu",
                      kernelSize->Size(), stride->Size(), padding->Size(), dilation->Size()),
-             return ACLNN_ERR_PARAM_NULLPTR);
+             return ACLNN_ERR_PARAM_INVALID);
     const aclIntArray& kernelRef = *kernelSize;
     const int64_t kH = kernelRef[0];
     const int64_t kW = (kernelRef.Size() == 1) ? kH : kernelRef[1];
-    if (!(kH == 1 && kW == 1) && (curArch == NpuArch::DAV_2201)) {
+    if (!(kH == 1 && kW == 1) && (curArch == Ops::Base::DAV_2201)) {
         L2_DFX_PHASE_1(aclnnMaxPool2dWithMaskBackward,
                        DFX_IN(gradOutput, self, indices, kernelSize, stride, padding, dilation, ceilMode),
                        DFX_OUT(gradInput));

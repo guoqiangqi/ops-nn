@@ -394,7 +394,7 @@ function(prepare_compile_from_config)
   # add Environment Variable Configurations of python & ccache
   set(_ASCENDC_ENV_VAR)
   list(APPEND _ASCENDC_ENV_VAR export HI_PYTHON=${ASCEND_PYTHON_EXECUTABLE} &&)
-  # pypto-pro ops: pin the codegen arch to the soc being built (pypto_compile_op defaults to a5).
+  # pypto-pro ops: pin the codegen arch to the soc being built (pypto_compile_op defaults to 3510).
   pypto_jit_arch_env("${CONFCMP_COMPUTE_UNIT}" _pypto_arch_env)
   if(_pypto_arch_env)
     list(APPEND _ASCENDC_ENV_VAR ${_pypto_arch_env})
@@ -483,7 +483,7 @@ function(compile_from_config)
   cmake_parse_arguments(CONFCMP "" "${oneValueArgs}" "" ${ARGN})
   set(_ASCENDC_ENV_VAR)
   list(APPEND _ASCENDC_ENV_VAR export HI_PYTHON=${ASCEND_PYTHON_EXECUTABLE} &&)
-  # pypto-pro ops: pin the codegen arch to the soc being built (pypto_compile_op defaults to a5).
+  # pypto-pro ops: pin the codegen arch to the soc being built (pypto_compile_op defaults to 3510).
   pypto_jit_arch_env("${CONFCMP_COMPUTE_UNIT}" _pypto_arch_env)
   if(_pypto_arch_env)
     list(APPEND _ASCENDC_ENV_VAR ${_pypto_arch_env})
@@ -565,7 +565,15 @@ endfunction()
 # check op_type is or not support in compute_unit
 # ######################################################################################################################
 function(check_op_supported OP_NAME COMPUTE_UNIT OP_SUPPORTED_COMPUTE_UNIT)
-  set(cmd "find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"' {} \;")
+  set(_arch_pattern "")
+  if(COMMAND get_npu_arch_by_soc_version)
+    get_npu_arch_by_soc_version("${COMPUTE_UNIT}" _check_npu_arch)
+    if(_check_npu_arch)
+      string(TOUPPER "${_check_npu_arch}" _check_npu_arch_upper)
+      set(_arch_pattern "\\|AddConfigByArch.*${_check_npu_arch_upper}")
+    endif()
+  endif()
+  set(cmd "find ${OP_DIR} -name ${OP_NAME}_def.cpp -exec grep '\.AddConfig(\\s*\"${COMPUTE_UNIT}\"${_arch_pattern}' {} \;")
   execute_process(
     COMMAND bash -c "${cmd}"
     OUTPUT_VARIABLE op_supported_compute_unit
@@ -628,6 +636,10 @@ function(gen_ops_info_and_python)
     install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/arch35/
       DESTINATION ${IMPL_INSTALL_DIR}/common/arch35
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/arch51/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/arch51
     )
     install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/pool_utils/
@@ -753,11 +765,6 @@ function(gen_ops_info_and_python)
       else()
         message(STATUS "[WARNING] There is no operator support for ${compute_unit}.")
       endif()
-      set(LOCK_CLEANUP_CMD "rm -f '${CMAKE_BINARY_DIR}/binary/${compute_unit}/bin/.*.cleaned.lock'")
-      add_custom_command(TARGET binary
-        POST_BUILD
-        COMMAND sh -c "${LOCK_CLEANUP_CMD}"
-        COMMENT "Executing cleanup: ${LOCK_CLEANUP_CMD}")
     endforeach()
   endif()
 endfunction()

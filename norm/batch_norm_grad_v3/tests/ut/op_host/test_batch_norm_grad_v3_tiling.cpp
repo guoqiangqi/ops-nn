@@ -35,6 +35,7 @@
 // #include "experiment_ops.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "base/err_mgr.h"
 
 using namespace ut_util;
 using namespace std;
@@ -58,6 +59,105 @@ static string to_string(void* buf, size_t size)
         result += " ";
     }
     return result;
+}
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
+}
+
+static void ExpectChannelSizeDiagnostic(gert::StorageShape dataShape, ge::Format format, const char* soc,
+                                        const char* arch, bool training)
+{
+    SCOPED_TRACE(soc);
+    InitErrMgr();
+    gert::StorageShape weightShape = {{2}, {2}};
+    gert::StorageShape runningVarShape = {{4}, {4}};
+    gert::StorageShape channelShape = {{3}, {3}};
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    std::map<std::string, std::string> version = {{"Short_SoC_version", soc}, {"NpuArch", arch}};
+    platform.SetPlatformRes("version", version);
+    optiling::BatchNormGradV3CompileInfo compileInfo = {};
+    auto data = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(1);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("BatchNormGradV3")
+                      .NodeIoNum(7, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&dataShape, &dataShape, &weightShape, &channelShape, &runningVarShape,
+                                    &channelShape, &channelShape})
+                      .OutputShapes({&dataShape, &channelShape, &channelShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform))
+                      .NodeInputTd(0, ge::DT_FLOAT, format, format)
+                      .NodeInputTd(1, ge::DT_FLOAT, format, format)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, format, format)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(training)},
+                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5F)}})
+                      .TilingData(data.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .Build();
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("BatchNormGradV3");
+    ASSERT_NE(impl, nullptr);
+    EXPECT_EQ(impl->tiling(holder.GetContext<gert::TilingContext>()), ge::GRAPH_FAILED);
+
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_STREQ(errors.front().error_id.get(), "EZ0016");
+    ASSERT_NE(errors.front().error_message, nullptr);
+    EXPECT_NE(std::string(errors.front().error_message.get()).find("(weight=2, running_var=4, dy channel=3)"),
+              std::string::npos);
+}
+
+TEST_F(BatchNormGradV3Tiling, reports_actual_channel_sizes_on_mismatch)
+{
+    ExpectChannelSizeDiagnostic({{2, 3, 4, 5}, {2, 3, 4, 5}}, ge::FORMAT_NCHW, "Ascend910B", "2201", true);
+    ExpectChannelSizeDiagnostic({{2, 4, 5, 3}, {2, 4, 5, 3}}, ge::FORMAT_NHWC, "Ascend950", "3510", false);
 }
 
 TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_full_load_fp32)
@@ -2642,6 +2742,73 @@ TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_train_split_load_c
         "0 0 0 5 0 10 0 40 0 925353388 0 ");
 }
 
+TEST_F(BatchNormGradV3Tiling, TrainingEmptyReduction)
+{
+    constexpr int64_t channels = 65537;
+    gert::StorageShape feature = {{2, channels, 0, 4}, {2, channels, 0, 4}};
+    gert::StorageShape parameter = {{channels}, {channels}};
+    optiling::BatchNormGradV3CompileInfo compileInfo{};
+    compileInfo.coreNum = 2;
+    compileInfo.blockSize = 32;
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    std::map<std::string, std::string> version{{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> socInfo{{"ai_core_cnt", "2"}, {"core_type_list", "AICore"}};
+    std::map<std::string, std::string> aicoreSpec{{"ub_size", "253952"}};
+    platform.SetPlatformRes("version", version);
+    platform.SetPlatformRes("SoCInfo", socInfo);
+    platform.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platform.SetCoreNumByCoreType("AICore");
+
+    auto rawData = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(1);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("BatchNormGradV3")
+                      .NodeIoNum(7, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&feature, &feature, &parameter, &parameter, &parameter, &parameter, &parameter})
+                      .OutputShapes({&feature, &parameter, &parameter})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(&platform)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)},
+                           {"output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>({false, false, true})}})
+                      .TilingData(rawData.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("BatchNormGradV3");
+    ASSERT_NE(context, nullptr);
+    ASSERT_NE(impl, nullptr);
+    ASSERT_EQ(impl->tiling(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetTilingKey(), 60000000);
+    EXPECT_EQ(context->GetBlockDim(), 2);
+    EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0);
+
+    const auto* tilingData = context->GetRawTilingData();
+    optiling::BatchNormGradV3ReduceEmptyTilingData expected;
+    expected.baseTilingData.set_aDim(channels);
+    expected.baseTilingData.set_formerBlockDim(32776);
+    expected.baseTilingData.set_blockNum(2);
+    expected.set_tileChannels(31744);
+    expected.set_outputMask(4); // Only dbias is requested.
+    std::vector<uint8_t> expectedBytes(expected.GetDataSize());
+    expected.SaveToBuffer(expectedBytes.data(), expectedBytes.size());
+    ASSERT_EQ(tilingData->GetDataSize(), expectedBytes.size());
+    EXPECT_EQ(std::memcmp(tilingData->GetData(), expectedBytes.data(), expectedBytes.size()), 0);
+}
+
 // ra_split_r fused 路径 tilingKey 派发与合计 UB 兜底用例(NCHW (N,C,1,1) HW=1×1)
 // 50000000 generic / 51000000 fused-single / 52000000 fused-pair
 namespace {
@@ -3292,93 +3459,15 @@ TEST_F(BatchNormGradV3Tiling, output_mask_invalid_length)
     }
 }
 
-// ============================================================================
-// Error code verification UT for E*9*** remediation (2026-10-21)
-// Captures ErrorManager output via weak-symbol override; asserts no EZ9999.
-// ============================================================================
-namespace error_message {
-struct CapturedError {
-    std::string code;
-    std::vector<std::string> keys;
-    std::vector<std::string> values;
-};
-static thread_local CapturedError g_last_error;
-static thread_local int g_report_count = 0;
-static thread_local std::vector<std::string> g_all_codes; // 记录用例全程上报过的全部错误码
-__attribute__((weak)) void ResetCapture()
-{
-    g_last_error.code.clear();
-    g_last_error.keys.clear();
-    g_last_error.values.clear();
-    g_report_count = 0;
-    g_all_codes.clear();
-}
-__attribute__((weak)) std::string GetLastError() { return g_last_error.code; }
-__attribute__((weak)) int GetReportCount() { return g_report_count; }
-__attribute__((weak)) bool HasCode(const std::string& c)
-{
-    for (const auto& code : g_all_codes) {
-        if (code == c) {
-            return true;
-        }
-    }
-    return false;
-}
-__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>& key,
-                                                     const std::vector<const char*>& value)
-{
-    g_last_error.code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    g_last_error.keys.clear();
-    g_last_error.values.clear();
-    for (const auto& k : key)
-        g_last_error.keys.push_back(k ? k : "");
-    for (const auto& v : value)
-        g_last_error.values.push_back(v ? v : "");
-    g_report_count++;
-    return 0;
-}
-__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
-{
-    g_last_error.code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    g_report_count++;
-    return 0;
-}
-__attribute__((weak)) int32_t ReportInnerErrMsg(const char* f, const char* fn, uint32_t l, const char* ec,
-                                                const char* fmt, ...)
-{
-    g_last_error.code = ec ? ec : "";
-    if (ec != nullptr) {
-        g_all_codes.push_back(ec);
-    }
-    g_report_count++;
-    return 0;
-}
-} // namespace error_message
+// namespace error_message
 
-// 验证弱符号截获通道在本二进制内生效: 若链接格局变化导致强定义压制弱定义, 该用例显式失败,
-// 避免EZ9999守护用例静默失效
-TEST_F(BatchNormGradV3Tiling, error_capture_channel_self_check)
-{
-    error_message::ResetCapture();
-    const std::vector<const char*> selfKey = {"self_check"};
-    const std::vector<const char*> selfValue = {"capture channel liveness"};
-    error_message::ReportPredefinedErrMsg("EZ0000", selfKey, selfValue);
-    EXPECT_TRUE(error_message::HasCode("EZ0000")) << "capture channel is dead: weak override suppressed";
-    EXPECT_EQ(error_message::GetReportCount(), 1);
-    error_message::ResetCapture();
-}
 // Global listener: after each test, verify no EZ9999 was captured
 class BATCH_NORM_GRAD_V3NoEz9999Check : public testing::EmptyTestEventListener {
 public:
     void OnTestStart(const testing::TestInfo& test_info) override
     {
-        error_message::ResetCapture(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
     }
     void OnTestEnd(const testing::TestInfo& test_info) override
     {
@@ -3394,7 +3483,7 @@ public:
         if (!guarded) {
             return;
         }
-        if (error_message::HasCode("EZ9999")) {
+        if (HasEZCode("EZ9999")) {
             ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
         }
     }

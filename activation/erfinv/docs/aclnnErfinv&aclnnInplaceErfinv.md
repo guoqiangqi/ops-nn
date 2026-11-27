@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：erfinv是高斯误差函数erf的反函数。返回输入Tensor中每个元素对应在标准正态分布函数的分位数。
+- 接口功能：erfinv是高斯误差函数erf的反函数，返回输入Tensor中每个元素对应在标准正态分布函数的分位数。
 - 计算公式：
 
   $$
@@ -109,8 +109,8 @@ aclnnStatus aclnnInplaceErfinv(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>erfinv计算的出参。对应计算公式中的y。</td>
-      <td><ul><li>shape需要与self一致。</li><li>self为FLOAT/FLOAT16/BFLOAT16时，out与self的数据类型一致；self为整型时，out仅支持FLOAT。</li></ul></td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td><ul><li>shape需要与self一致。</li><li>out需为浮点类型。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16、DOUBLE</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -249,7 +249,7 @@ aclnnStatus aclnnInplaceErfinv(
   <tbody>
       <tr>
       <td>selfRef（aclTensor*）</td>
-      <td>输入</td>
+      <td>输入/输出</td>
       <td>待进行erfinv计算的入参。输入时对应计算公式中的x，输出时内容为计算公式中的y，复用输入的空间。</td>
       <td>支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
@@ -515,7 +515,7 @@ int main() {
     LOG_PRINT("inplaceResult[%ld] is: %f\n", i, inplaceResultData[i]);
   }
 
-  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  // 6. 释放aclTensor，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
   aclDestroyTensor(out);
 

@@ -42,20 +42,6 @@ static ge::graphStatus InferShape4ApplyAdagrad(gert::InferShapeContext* context)
     return CopyShapeInputToOutputWithIdx(context, inputVarIdx, outputVarIdx);
 }
 
-static ge::graphStatus InferDataType4ApplyAdagrad(gert::InferDataTypeContext* context)
-{
-    constexpr size_t inputVarIdx = 0;
-    constexpr size_t inputNum = 4;
-    constexpr size_t outputVarIdx = 0;
-    const ge::DataType varDtype = context->GetInputDataType(inputVarIdx);
-    for (size_t inputIdx = inputVarIdx + 1; inputIdx < inputNum; ++inputIdx) {
-        OP_CHECK_IF(context->GetInputDataType(inputIdx) != varDtype,
-                    OP_LOGE(context->GetNodeName(), "All input dtypes must be the same."), return ge::GRAPH_FAILED);
-    }
-    context->SetOutputDataType(outputVarIdx, varDtype);
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(ApplyAdagrad).InferShape(InferShape4ApplyAdagrad).InferDataType(InferDataType4ApplyAdagrad);
+IMPL_OP_INFERSHAPE(ApplyAdagrad).InferShape(InferShape4ApplyAdagrad);
 
 } // namespace ops

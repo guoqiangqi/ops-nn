@@ -14,7 +14,6 @@
  */
 
 #include "common/inc/op_host/op_const_def_nn.h"
-#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "quant_batch_matmul_v3_checker.h"
@@ -204,7 +203,7 @@ bool QuantBatchMatmulV3Checker::CheckScalesDtype() const
     if (context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
         context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr) {
         OP_TILING_CHECK(!CheckScaleDtypeWithPertoken(),
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to check scale dtype with pertokenScale."),
+                        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Failed to check scale dtype with pertokenScale."),
                         return false);
     } else {
         OP_TILING_CHECK(
@@ -776,21 +775,33 @@ bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageSha
     size_t batchDimNum = pertokenShapeLen - SCALE_THREE_DIM;
     auto mDimIdx = batchDimNum + (inputParams_.transA ? 1 : 0);
     auto kDimIdx = batchDimNum + (inputParams_.transA ? 0 : 1);
-    OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(kDimIdx)) !=
-                        ops::CeilDiv(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE),
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        inputParams_.opName, "x1K, pertokenScaleK",
-                        FormatString("%lu, %ld", inputParams_.kSize, pertoken.GetDim(kDimIdx)).c_str(),
-                        "when the quantization mode is mx, the k dimension of pertokenScale must be equal to the k "
-                        "dimension size of x1 ceildivided by 64"),
-                    return false);
-    OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(mDimIdx)) != inputParams_.mSize,
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        inputParams_.opName, "x1M, pertokenScaleM",
-                        FormatString("%lu, %ld", inputParams_.mSize, pertoken.GetDim(mDimIdx)).c_str(),
-                        "when the quantization mode is mx, the m dimension of pertokenScale must be equal to the m "
-                        "dimension size of x1"),
-                    return false);
+    bool mDimHasOne = (pertoken.GetDim(kDimIdx) == 1 &&
+                       static_cast<uint64_t>(pertoken.GetDim(mDimIdx)) ==
+                           ops::CeilDiv(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE)) ||
+                      (pertoken.GetDim(mDimIdx) == 1 &&
+                       static_cast<uint64_t>(pertoken.GetDim(kDimIdx)) ==
+                           ops::CeilDiv(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE));
+    bool kDimHasOne = (pertoken.GetDim(kDimIdx) == 1 &&
+                       static_cast<uint64_t>(pertoken.GetDim(mDimIdx)) == inputParams_.mSize) ||
+                      (pertoken.GetDim(mDimIdx) == 1 &&
+                       static_cast<uint64_t>(pertoken.GetDim(kDimIdx)) == inputParams_.mSize);
+    if (!mDimHasOne && !kDimHasOne) {
+        OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(kDimIdx)) !=
+                            ops::CeilDiv(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE),
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "x1K, pertokenScaleK",
+                            FormatString("%lu, %ld", inputParams_.kSize, pertoken.GetDim(kDimIdx)).c_str(),
+                            "when the quantization mode is mx, the k dimension of pertokenScale must be equal to the k "
+                            "dimension size of x1 ceildivided by 64"),
+                        return false);
+        OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(mDimIdx)) != inputParams_.mSize,
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "x1M, pertokenScaleM",
+                            FormatString("%lu, %ld", inputParams_.mSize, pertoken.GetDim(mDimIdx)).c_str(),
+                            "when the quantization mode is mx, the m dimension of pertokenScale must be equal to the m "
+                            "dimension size of x1"),
+                        return false);
+    }
     OP_TILING_CHECK(
         static_cast<uint64_t>(pertoken.GetDim(pertokenShapeLen - 1)) != qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -909,15 +920,15 @@ bool QuantBatchMatmulV3Checker::CheckInputValidInMxPerGroupMode(const gert::Shap
         return false;
     }
     OP_TILING_CHECK(!MxPertokenScaleShapeCheck(pertokenShape),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The perTokenScale shape check failed."), return false);
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "The perTokenScale shape check failed."), return false);
     OP_TILING_CHECK(!MxScaleShapeCheck(scaleShape),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "The scale shape check failed."), return false);
     OP_TILING_CHECK(!CheckBatchValidInMxPerGroupMode(scaleShape, pertokenShape->GetStorageShape(), x1Shape, x2Shape),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The mx batch check failed."), return false);
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "The mx batch check failed."), return false);
     bool isFp4Input = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
     if (isFp4Input) {
         OP_TILING_CHECK(!CheckMXFP4Constraints(dimValueOfMKN),
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckMXFP4Constraints failed."), return false);
+                        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "CheckMXFP4Constraints failed."), return false);
     }
     return true;
 }
@@ -1140,7 +1151,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape& scaleShape, con
                     return false);
     if (pertokenShape != nullptr) {
         OP_TILING_CHECK(!PerTokenDimValueCheck(scaleShape, pertokenShape),
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to check perTokenScale shape."),
+                        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Failed to check perTokenScale shape."),
                         return false);
     }
 
@@ -1180,7 +1191,7 @@ bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape*>& mand
          !CheckInputValidInMxPerGroupMode(scaleShape, pertokenShape, x1Shape, x2Shape, dimValueOfMKN))) {
         return false;
     }
-    if (!CheckExtraShapeValid(scaleShape, pertokenShape, dimValueOfMKN)) {
+    if (!CheckExtraShapeValid(scaleShape, pertokenShape, x1Shape, x2Shape, dimValueOfMKN)) {
         return false;
     }
     if (!ExtraInputCheck()) {
@@ -1220,8 +1231,11 @@ bool QuantBatchMatmulV3Checker::CheckHif4ScaleDtypeWithPertoken() const { return
 
 bool QuantBatchMatmulV3Checker::CheckExtraOutputDtype() const { return true; }
 
-bool QuantBatchMatmulV3Checker::CheckExtraShapeValid(const gert::Shape&, const gert::StorageShape*,
-                                                     const std::vector<int64_t>&) const
+bool QuantBatchMatmulV3Checker::CheckExtraShapeValid([[maybe_unused]] const gert::Shape& scaleShape,
+                                                     [[maybe_unused]] const gert::StorageShape* pertokenShape,
+                                                     [[maybe_unused]] const gert::Shape& x1Shape,
+                                                     [[maybe_unused]] const gert::Shape& x2Shape,
+                                                     [[maybe_unused]] const std::vector<int64_t>& dimValueOfMKN) const
 {
     return true;
 }

@@ -39,8 +39,7 @@ struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
     {
 #ifdef __CCE_AICORE__
         uint32_t dtypeSize = sizeof(float);
-        constexpr uint64_t VECTOR_REG_WIDTH = 256UL;
-        uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
+        uint32_t vl = AscendC::VECTOR_REG_WIDTH / dtypeSize;
         uint32_t loopNum = (count + vl - 1) / vl;
         uint32_t vlSize = vl;
 
@@ -70,6 +69,10 @@ struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
         } else {
             Reg::RegTensor<T, Reg::RegTraitNumOne> vregInputT;
             Reg::RegTensor<T, Reg::RegTraitNumOne> divResultT;
+#if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            int64_t oriCtrl60 = AscendC::GetCtrlSpr<60, 60>();
+            AscendC::SetCtrlSpr<60, 60>(0);
+#endif
             __VEC_SCOPE__
             {
                 // 不需要cast
@@ -86,6 +89,9 @@ struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                                                                     divResultT, mask);
                 }
             }
+#if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            AscendC::SetCtrlSpr<60, 60>(oriCtrl60);
+#endif
         }
 #endif
     }
@@ -97,9 +103,8 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
     {
 #ifdef __CCE_AICORE__
         uint32_t dtypeSize = sizeof(float);
-        constexpr uint64_t VECTOR_REG_WIDTH = 256UL;
         constexpr float NEGATIVE_ONE = -1;
-        uint32_t vl = VECTOR_REG_WIDTH / dtypeSize;
+        uint32_t vl = AscendC::VECTOR_REG_WIDTH / dtypeSize;
         uint32_t loopNum = (count + vl - 1) / vl;
         uint32_t vlSize = vl;
 
@@ -132,6 +137,11 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
         } else {
             Reg::RegTensor<T, Reg::RegTraitNumOne> vregInputT;
             Reg::RegTensor<T, Reg::RegTraitNumOne> divResultT;
+            // 切单指令饱和模式使输出Cast的NO_SAT生效，免疫全局CTRL[48]漂移
+#if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            int64_t oriCtrl60 = AscendC::GetCtrlSpr<60, 60>();
+            AscendC::SetCtrlSpr<60, 60>(0);
+#endif
             __VEC_SCOPE__
             {
                 // 不需要cast
@@ -150,6 +160,9 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                                                                     divResultT, mask);
                 }
             }
+#if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            AscendC::SetCtrlSpr<60, 60>(oriCtrl60);
+#endif
         }
 #endif
     }
