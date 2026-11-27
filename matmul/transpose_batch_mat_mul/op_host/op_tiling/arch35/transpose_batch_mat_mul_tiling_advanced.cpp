@@ -95,6 +95,20 @@ static inline ge::graphStatus TBMMCheckPermAndShapeDim(const gert::TilingContext
     const auto* permX1 = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(0)->GetData());
     const auto* permX2 = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(1)->GetData());
     const auto* permY = static_cast<const int64_t*>(attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO)->GetData());
+    // The perms below are used as axis indices of the input/output shapes, and CheckScale/bias checks
+    // run after this function, so every element has to be a valid axis index before any lookup. Graph
+    // mode may pass an out-of-range value such as permX2 = {0, 1, 5}; keep this whitelist in sync with
+    // the aclnn entry check (CheckPermLimit).
+    for (size_t permIdx = 0UL; permIdx < ALLOW_DIM; ++permIdx) {
+        if ((permX1[permIdx] < 0L) || (permX1[permIdx] >= ALLOW_DIM) || (permX2[permIdx] < 0L) ||
+            (permX2[permIdx] >= ALLOW_DIM) || (permY[permIdx] < 0L) || (permY[permIdx] >= ALLOW_DIM)) {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                opName, "permX1, permX2, permY",
+                Ops::NN::FormatString("%ld, %ld, %ld", permX1[permIdx], permX2[permIdx], permY[permIdx]).c_str(),
+                Ops::NN::FormatString("Each element of the perms must be within [0, %d]", ALLOW_DIM - 1).c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
     const bool isBatchFirstY = permY[BATCH_IDX] == 0L && permY[M_IDX] == 1L && permY[N_IDX] == 2L;
     const bool isBatchCenteredX2 = permX2[BATCH_IDX] == 1L && ((permX2[KB_IDX] == 0L && permX2[N_IDX] == 2L) ||
                                                                (permX2[KB_IDX] == 2L && permX2[N_IDX] == 0L));
@@ -325,6 +339,14 @@ ge::graphStatus TransposeBatchMatMulTiling::GetArgs()
 
 ge::graphStatus TransposeBatchMatMulTiling::CheckScale(const gert::Shape& shapeScale) const
 {
+    // scale is an optional input: its rank has to be validated before any GetDim() access, otherwise a
+    // rank-2 tensor such as [b * n, 1] would be accepted by GetDim(0) and produce an untrustworthy result.
+    if (shapeScale.GetDimNum() != 1UL) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(args_.opName, "scale",
+                                                 Ops::NN::FormatString("%zu", shapeScale.GetDimNum()).c_str(),
+                                                 "The ViewShape dim of scale must be 1");
+        return ge::GRAPH_FAILED;
+    }
     const gert::Shape& bShape = context_->GetInputShape(1)->GetOriginShape();
     auto attrs = context_->GetAttrs();
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(1);
