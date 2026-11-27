@@ -683,11 +683,7 @@ ge::Status BiasOptimizeQuantRollbackBase::GetQuantProcessMode(const ge::GNodePtr
     }
     const int64_t fp16C0Value = GetC0OfFloat16();
     const bool isCubeSupportFloat16 = IsCubeSupportDtype(cubeNode, ge::DT_FLOAT16);
-    if (cDim > fp16C0Value || !isCubeSupportFloat16) {
-        quantProcessMode = QuantProcessMode::BIAS_OPTIMIZE;
-    } else {
-        quantProcessMode = QuantProcessMode::QUANT_ROLLBACK;
-    }
+    quantProcessMode = QuantProcessMode::BIAS_OPTIMIZE;
     return ge::SUCCESS;
 }
 
