@@ -243,9 +243,9 @@ check_install_path() {
     if [ "$(id -u)" -eq 0 ]; then
       TARGET_INSTALL_PATH="/root$temp_path_value"
     else
-      local home_path=$(eval echo "${USER}")
-      home_path=$(echo "${home_path}%/")
-      TARGET_INSTALL_PATH="$home_path$temp_path_value"
+      local home_path="${HOME}"
+      home_path="${home_path%/}"
+      TARGET_INSTALL_PATH="${home_path}${temp_path_value}"
     fi
   fi
 }
