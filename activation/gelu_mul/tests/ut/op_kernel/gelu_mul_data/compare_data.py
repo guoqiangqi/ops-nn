@@ -19,9 +19,15 @@ curr_dir = os.path.dirname(os.path.realpath(__file__))
 
 
 def compare_data(golden_file_lists, output_file_lists, d_type):
+    if not golden_file_lists or len(golden_file_lists) != len(output_file_lists):
+        print("FAILED! Golden and output file counts must match and be non-zero.")
+        return False
+
     np_dtype = np.float32
     if d_type == "float16":
         np_dtype = np.float16
+        precision = 1 / 100
+    elif d_type == "bfloat16_t":
         precision = 1 / 100
     elif d_type == "float32":
         precision = 1 / 10000
@@ -30,8 +36,20 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
-        tmp_out = np.fromfile(out, np_dtype)
-        tmp_gold = np.fromfile(gold, np_dtype)
+        if d_type == "bfloat16_t":
+            tmp_out_bits = np.fromfile(out, np.uint16).astype(np.uint32)
+            tmp_gold_bits = np.fromfile(gold, np.uint16).astype(np.uint32)
+            tmp_out = (tmp_out_bits << 16).view(np.float32)
+            tmp_gold = (tmp_gold_bits << 16).view(np.float32)
+        else:
+            tmp_out = np.fromfile(out, np_dtype)
+            tmp_gold = np.fromfile(gold, np_dtype)
+
+        if tmp_out.size == 0 or tmp_gold.size == 0 or tmp_out.size != tmp_gold.size:
+            print(f"FAILED! Element count mismatch for {gold} and {out}.")
+            data_same = False
+            continue
+
         diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
         diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
@@ -45,8 +63,8 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
 
 
 def get_file_lists(dtype):
-    golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
-    output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
+    golden_file_lists = sorted(glob.glob(os.path.join(curr_dir, f"{dtype}_golden*.bin")))
+    output_file_lists = sorted(glob.glob(os.path.join(curr_dir, f"{dtype}_output*.bin")))
     return golden_file_lists, output_file_lists
 
 
