@@ -24,8 +24,8 @@ def main():
 
     base_params = np.array(params_list, dtype=np.uint32)
 
-    tiling_file = open("tiling.bin", "wb")
-    base_params.tofile(tiling_file)
+    with open("tiling.bin", "wb") as tiling_file:
+        base_params.tofile(tiling_file)
 
 
 if __name__ == '__main__':
