@@ -436,6 +436,7 @@ private:
         }
         UbCopyUnaligned<T>((__local_mem__ T*)slot_[i].GetPhyAddr() + static_cast<uint64_t>(dstOff) * blockLen,
                            (__local_mem__ T*)slot_[TMP_SLOT].GetPhyAddr() + bufOff, blockLen);
+        PipeBarrier<PIPE_V>(); // 末尾 vstus 流式写与兄弟路径形态一致, 隔离 vector_align 状态
     }
 
     // 广播输入的行批聚合展开。host 按 LambBrcSrcAnalyze 下发行级源结构; 不满足聚合前提
@@ -500,11 +501,15 @@ private:
             }
             if (headAligned && k >= segRows) {
                 uint32_t bias = 0;
-                uint32_t linSpan = static_cast<uint32_t>(lin / segRows) * srcLenU;
-                if (per && !perLoaded && j + k < batch && linSpan <= tiling_->tileLen / 2) {
+                // 周期跨度按 uint64 参与门槛比较, 防超 2^32 周期截断后误过门槛; 门槛通过后截断无损(≤ tileLen/2)
+                uint64_t linSpanU = (lin / segRows) * srcLenU;
+                uint32_t linSpan = static_cast<uint32_t>(linSpanU);
+                if (per && !perLoaded && j + k < batch && linSpanU <= tiling_->tileLen / 2) {
                     // 周期驻留装载: 从线性段(周期)起点整周期一次装载, 后续子批(源周期回绕
                     // 到同一起点)按相位偏移复用驻留源, 消除逐线性段的小包装载。
                     // 周期跨度须整体落进暂存槽(与展开缓冲共用), 否则该输入退回逐子批装载。
+                    // 不变量: perLoaded 置位后 k 恒为 segRows 倍数(子批必从段头出发),
+                    // 非驻留装载仅出现在踩驻留区前的尾批。
                     uint64_t linStart = r - (r % lin);
                     WaitVToMte2();
                     DataCopyExtParams cp{1, static_cast<uint32_t>(linSpan * sizeof(T)), 0, 0, 0};

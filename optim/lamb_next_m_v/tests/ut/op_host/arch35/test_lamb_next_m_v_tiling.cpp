@@ -853,3 +853,124 @@ TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_block_vreg_overflow_falls_back)
     EXPECT_EQ(plan->brcLinRows[4], 0ULL);
     EXPECT_EQ(plan->brcPeriodic[4], 0U);
 }
+
+// F-1 review counterexample: dst width (blockLen = 1344) exceeds the vector register while
+// per-axis sizes fit (d = 64 <= vfLen, srcLen = 21 <= vfLen). The row-width criterion must
+// still force the per-row fallback for the aggregated broadcast machinery.
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_block_dst_over_vreg_falls_back)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = {21, 64};
+    inputDims[1] = {21, 64};
+    inputDims[3] = {21, 64};
+    inputDims[6] = {21, 64};
+    inputDims[4] = {21, 1};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {21, 64}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->blockLen, 1344U);
+    EXPECT_EQ(plan->rowsPerTile, 1U);
+    EXPECT_EQ(plan->totalRows, 1ULL);
+    EXPECT_EQ(plan->srcBlockLen[4], 21ULL);
+    EXPECT_EQ(plan->brcSegRows[4], LAMB_BRC_SEG_FALLBACK);
+    EXPECT_EQ(plan->brcSegRows[0], LAMB_BRC_SEG_FALLBACK);
+    EXPECT_EQ(plan->brcLinRows[4], 0ULL);
+    EXPECT_EQ(plan->brcPeriodic[4], 0U);
+}
+
+// Boundary at the limit: blockLen == vfLen (64) exactly keeps the aggregated row batch
+// (the expansion still fits a single vector register) and reaches the per-row-linear
+// source structure (segRows = 1 / linRows = co[0] / periodic = 1).
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_block_dst_eq_vreg_boundary_keeps_batch)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = {64, 64};
+    inputDims[1] = {64, 64};
+    inputDims[3] = {64, 64};
+    inputDims[6] = {64, 64};
+    inputDims[4] = {64, 1};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {64, 64}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->blockLen, 64U);
+    EXPECT_EQ(plan->rowsPerTile, 43U);
+    EXPECT_EQ(plan->totalRows, 64ULL);
+    EXPECT_EQ(plan->srcBlockLen[4], 1ULL);
+    EXPECT_EQ(plan->brcSegRows[4], 1ULL);
+    EXPECT_EQ(plan->brcLinRows[4], 64ULL);
+    EXPECT_EQ(plan->brcPeriodic[4], 1U);
+}
+
+// srcLen > vfLen family (srcBlockLen = 100 > 64, d = 8): the row-width criterion (blockLen =
+// 800 > 64) fires the fallback exactly like the historical per-axis criterion did.
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_block_src_len_over_vreg_falls_back)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = {4, 25, 8};
+    inputDims[1] = {4, 25, 8};
+    inputDims[3] = {4, 25, 8};
+    inputDims[6] = {4, 25, 8};
+    inputDims[4] = {4, 25, 1};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {4, 25, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->blockLen, 800U);
+    EXPECT_EQ(plan->rowsPerTile, 1U);
+    EXPECT_EQ(plan->totalRows, 1ULL);
+    EXPECT_EQ(plan->srcBlockLen[4], 100ULL);
+    EXPECT_EQ(plan->brcSegRows[4], LAMB_BRC_SEG_FALLBACK);
+    EXPECT_EQ(plan->brcLinRows[4], 0ULL);
+    EXPECT_EQ(plan->brcPeriodic[4], 0U);
+}
+
+// Chunked tail covered by the input (ci[last] != 1, d = 1): the row index lowest digit is the
+// chunk id, so the source advances per row -- segRows = 1 with the conservative linear period
+// innerChunkCnt (no wrap-around assumed), periodic stays 0.
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_src_analyze_chunk_covered_linear)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = {2, 3, 314214};
+    inputDims[1] = {2, 3, 314214};
+    inputDims[3] = {2, 3, 314214};
+    inputDims[6] = {2, 3, 314214};
+    inputDims[4] = {2, 1, 314214};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {2, 3, 314214}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->blockLen, 6U);
+    EXPECT_EQ(plan->innerChunkCnt, 52369U);
+    EXPECT_EQ(plan->rowsPerTile, 456U);
+    EXPECT_EQ(plan->totalRows, 314214ULL);
+    EXPECT_EQ(plan->srcBlockLen[4], 6ULL);
+    EXPECT_EQ(plan->brcSegRows[4], 1ULL);
+    EXPECT_EQ(plan->brcLinRows[4], 52369ULL);
+    EXPECT_EQ(plan->brcPeriodic[4], 0U);
+}
+
+// segRows (3) < rowsPerTile (43): reachable when splitFloor (not tileLen) is the binding
+// constraint of ChooseSplit. The host contract keeps the aggregated plan; the kernel tail rows
+// then take the in-segment single-row residual path (BrcRowFallback).
+TEST_F(LambNextMVTilingTest, lamb_next_mv_brc_block_segrows_lt_rows_per_tile)
+{
+    std::vector<std::vector<int64_t>> inputDims(13, std::vector<int64_t>{1});
+    inputDims[0] = {34, 3, 16, 4};
+    inputDims[1] = {34, 3, 16, 4};
+    inputDims[3] = {34, 3, 16, 4};
+    inputDims[6] = {34, 3, 16, 4};
+    inputDims[4] = {34, 1, 16, 1};
+    const ::LambBrcTilingData<13, 4>* plan = nullptr;
+    RunLambNextMVBrcTilingCase(inputDims, {34, 3, 16, 4}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, nullptr, nullptr, &plan);
+    ASSERT_NE(plan, nullptr);
+    EXPECT_EQ(plan->tilingKey, LAMB_BRC_KEY_BLOCK);
+    EXPECT_EQ(plan->blockLen, 64U);
+    EXPECT_EQ(plan->rowsPerTile, 43U);
+    EXPECT_EQ(plan->totalRows, 102ULL);
+    EXPECT_EQ(plan->srcBlockLen[4], 16ULL);
+    EXPECT_EQ(plan->brcSegRows[4], 3ULL);
+    EXPECT_EQ(plan->brcLinRows[4], 102ULL);
+    EXPECT_EQ(plan->brcPeriodic[4], 1U);
+}

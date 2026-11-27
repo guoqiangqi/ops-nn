@@ -293,7 +293,7 @@ void LambBrcSrcAnalyze(const std::vector<int64_t>& co, const std::vector<std::ve
                        uint32_t splitAxis, uint32_t dtSize, LambBrcTilingData<NIN, NOUT>& td)
 {
     const uint64_t vfLen = LAMB_BRC_VREG_BYTES / dtSize;
-    bool vregSafe = true; // 尾轴放大形态须在单向量寄存器内展开, 否则该 tile 无安全批量路径
+    bool vregSafe = true; // 尾轴放大的行宽(展开后 dst = blockLen)须落在单向量寄存器内, 否则该 tile 无安全批量路径
     for (uint32_t i = 0; i < NIN; i++) {
         td.brcSegRows[i] = LAMB_BRC_SEG_FALLBACK;
         td.brcLinRows[i] = 0;
@@ -303,11 +303,8 @@ void LambBrcSrcAnalyze(const std::vector<int64_t>& co, const std::vector<std::ve
         }
         uint64_t srcLen = td.srcBlockLen[i];
         uint64_t d = td.blockLen / srcLen;
-        if (d > 1 && (d > vfLen || srcLen > vfLen)) {
+        if (d > 1 && td.blockLen > vfLen) {
             vregSafe = false;
-            continue;
-        }
-        if (d > vfLen) {
             continue;
         }
         // 切段且输入覆盖最内轴时, 行号最低位(段号)每行推进源一个 srcLen —— 属逐行线性形态
