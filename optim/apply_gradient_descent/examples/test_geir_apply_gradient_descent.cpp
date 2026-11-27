@@ -122,6 +122,29 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
+static uint16_t FloatToFloat16Bits(float value)
+{
+    uint32_t f32Bits = 0;
+    memcpy(&f32Bits, &value, sizeof(f32Bits));
+    uint16_t sign = static_cast<uint16_t>((f32Bits >> 16) & 0x8000U);
+    int32_t exponent = static_cast<int32_t>((f32Bits >> 23) & 0xFFU) - 127 + 15;
+    uint32_t mantissa = f32Bits & 0x7FFFFFU;
+    if (exponent >= 0x1F) { // overflow -> infinity
+        return static_cast<uint16_t>(sign | 0x7C00U);
+    }
+    if (exponent <= 0) { // underflow (incl. subnormals) -> zero, demo data never lands here
+        return sign;
+    }
+    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exponent) << 10) | (mantissa >> 13));
+}
+
+static uint16_t FloatToBFloat16Bits(float value)
+{
+    uint32_t f32Bits = 0;
+    memcpy(&f32Bits, &value, sizeof(f32Bits));
+    return static_cast<uint16_t>(f32Bits >> 16);
+}
+
 int32_t GenOnesDataByDtype(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
                            DataType data_type, float value)
 {
@@ -140,8 +163,13 @@ int32_t GenOnesDataByDtype(vector<int64_t> shapes, Tensor& input_tensor, TensorD
         for (size_t i = 0; i < size; ++i) {
             *(pDataF32 + i) = value;
         }
-    } else if (data_type == ge::DT_FLOAT16 || data_type == ge::DT_BF16) {
-        uint16_t bits = 0x4000; // IEEE754 bit pattern of 2.0 (FP16/BF16)
+    } else if (data_type == ge::DT_FLOAT16) {
+        uint16_t bits = FloatToFloat16Bits(value);
+        for (size_t i = 0; i < size; ++i) {
+            *(reinterpret_cast<uint16_t*>(pData) + i) = bits;
+        }
+    } else if (data_type == ge::DT_BF16) {
+        uint16_t bits = FloatToBFloat16Bits(value);
         for (size_t i = 0; i < size; ++i) {
             *(reinterpret_cast<uint16_t*>(pData) + i) = bits;
         }
@@ -161,7 +189,12 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
         printf("Failed to open %s for writing\n", bin_file.c_str());
         return FAILED;
     }
-    fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    if (written != data_size) {
+        printf("Failed to write %s\n", bin_file.c_str());
+        fclose(fp);
+        return FAILED;
+    }
     fclose(fp);
     return SUCCESS;
 }

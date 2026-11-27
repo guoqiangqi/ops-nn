@@ -87,6 +87,7 @@ English | [简体中文](./README.md)
 - The var and delta input tensors and the output var must have the same shape; alpha is a scalar input whose shape size must be 1.
 - var, alpha, delta, and the output var must have the same data type, and only FLOAT, FLOAT16, and BFLOAT16 are supported.
 - Input tensors must be contiguous in memory; non-contiguous tensors are not supported.
+- When the inputs are empty tensors, the GEIR path returns an empty output directly without entering the operator computation.
 - Inputs violating the constraints above are rejected with an error during graph compilation/tiling.
 
 ## Invocation Description

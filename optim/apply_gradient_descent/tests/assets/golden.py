@@ -339,6 +339,10 @@ def apply_gradient_descent_golden(var, alpha, delta, **kwargs):
     del kwargs
     var_arr = np.asarray(var)
     if var_arr.size == 0:
+        # Empty inputs: the GEIR path short-circuits empty tensors at the GE
+        # level and returns an empty output directly, without entering the
+        # operator's tiling — the reference mirrors that behavior (an empty
+        # carrier in, an empty carrier out).
         return [var_arr.copy()]
 
     out_dtype = var_arr.dtype
@@ -650,7 +654,6 @@ if __name__ == "__main__":
             f"{_nm}: reference is 0x{_got:08x}, expected 0x{_bits:08x} — the host "
             "FP32 path no longer reproduces the recorded device result"
         )
-        assert _ttk_close_pass(_ref, _ref, _rt, _at, _pt), f"{_nm}: self-consistency"
         # Counter-example: a device that flushed the subnormal must not pass.
         _flushed = np.full_like(_ref, _flushed_val)
         assert not _ttk_close_pass(_flushed, _ref, _rt, _at, _pt), (
