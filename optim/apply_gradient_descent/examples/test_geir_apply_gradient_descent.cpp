@@ -172,9 +172,9 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
     auto applyGradientDescent1 = op::ApplyGradientDescent("applyGradientDescent1");
-    std::vector<int64_t> varShape = {(0)};
-    std::vector<int64_t> alphaShape = {(1)};
-    std::vector<int64_t> deltaShape = {(0)};
+    std::vector<int64_t> varShape = {4, 8};
+    std::vector<int64_t> alphaShape = {1};
+    std::vector<int64_t> deltaShape = {4, 8};
     ADD_INPUT(1, var, inDtype, varShape);
     ADD_INPUT(2, alpha, inDtype, alphaShape);
     ADD_INPUT(3, delta, inDtype, deltaShape);
