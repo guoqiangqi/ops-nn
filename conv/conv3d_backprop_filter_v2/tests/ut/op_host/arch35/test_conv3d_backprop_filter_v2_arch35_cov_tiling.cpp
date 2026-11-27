@@ -26,6 +26,10 @@
 #include "register/op_impl_registry.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "test_cube_util.h"
+// Pure POD tiling struct (no framework/template-argument deps, host-UT safe).
+// Do NOT include conv3d_backprop_filter_v2_tiling_key.h here: it pulls the kernel-side
+// template_argument.h which only builds in the op_kernel target.
+#include "../../../../op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
 
 using namespace std;
 using namespace ge;
@@ -56,6 +60,9 @@ struct Conv3DBpFilterV2CovParam {
     bool tiling_result;
     std::vector<int64_t> output_padding{0, 0, 0, 0, 0};
     string soc_version = "3510"; // "3510" for 950, "9201" for 960
+    // When != 0, the case must hit the DLoad template; VerifyDLoadTiling checks the raw
+    // tiling struct (baseM/singleCoreM/baseN/baseK/hf32Flag/streamkType/coreNum).
+    uint32_t dload_expect_base_m = 0;
 };
 
 const string DW_COV_CI_950 = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
@@ -95,6 +102,22 @@ static ge::DataType DwCovDtype(const string& dtype)
         return ge::DT_HIFLOAT8;
     }
     return ge::DT_FLOAT16;
+}
+
+static void VerifyDLoadTiling(const Conv3DBpFilterV2CovParam& param, gert::TilingData* tiling_data)
+{
+    ASSERT_GE(tiling_data->GetDataSize(),
+              sizeof(AscendC::conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData));
+    const auto* data = reinterpret_cast<const AscendC::conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData*>(
+        tiling_data->GetData());
+    const auto& dwt = data->dwTiling;
+    EXPECT_EQ(dwt.baseM, param.dload_expect_base_m);
+    EXPECT_EQ(dwt.singleCoreM, param.dload_expect_base_m);
+    EXPECT_EQ(dwt.baseN, 144U); // 16 cin per group x kh*kw(3*3)
+    EXPECT_EQ(dwt.baseK, 16U);
+    EXPECT_EQ(dwt.hf32Flag, 1U);
+    EXPECT_EQ(dwt.streamkType, 0U);
+    EXPECT_EQ(dwt.coreNum, param.soc_version == "3510" ? 32U : 64U);
 }
 
 static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
@@ -187,6 +210,9 @@ static void TestOneFilterCovCase(const Conv3DBpFilterV2CovParam& param)
     auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     std::cout << ">>>>>tilingKey=" << *tiling_key << " blockDim=" << *block_dim << std::endl;
+    if (param.dload_expect_base_m != 0) {
+        VerifyDLoadTiling(param, tiling_data.get());
+    }
 }
 
 class Conv3DBpFilterV2CovSuite : public testing::TestWithParam<Conv3DBpFilterV2CovParam> {};
@@ -729,7 +755,8 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              true,
                              true,
                              {0, 0, 0, 0, 0},
-                             "9201"},
+                             "9201",
+                             96},
     // 960 (9201, coreNum=64): cout/cin=384/768, dhw=6^3, baseM=96 new branch (192 blocks, 3 full rounds)
     Conv3DBpFilterV2CovParam{"cov_dload_960_384_768_d6_b8",
                              "float32",
@@ -754,7 +781,8 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              true,
                              true,
                              {0, 0, 0, 0, 0},
-                             "9201"},
+                             "9201",
+                             96},
     // 960 (9201, coreNum=64): cout/cin=768/768, dhw=3^3, baseM=96 new branch
     Conv3DBpFilterV2CovParam{"cov_dload_960_768_768_d3_b8",
                              "float32",
@@ -779,7 +807,8 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              true,
                              true,
                              {0, 0, 0, 0, 0},
-                             "9201"},
+                             "9201",
+                             96},
     // 950 (3510, coreNum=32): whitelist shape still uses baseM=128, covers the 950 operand of the ternary
     Conv3DBpFilterV2CovParam{"cov_dload_950_384_384_d6_b8",
                              "float32",
@@ -804,7 +833,8 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              true,
                              true,
                              {0, 0, 0, 0, 0},
-                             "3510"},
+                             "3510",
+                             128},
 };
 
 INSTANTIATE_TEST_SUITE_P(Conv3DBpFilterV2Cov, Conv3DBpFilterV2CovSuite, testing::ValuesIn(dw_cov_cases));
