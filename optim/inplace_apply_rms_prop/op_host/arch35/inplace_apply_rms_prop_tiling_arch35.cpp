@@ -275,7 +275,7 @@ static ge::graphStatus CheckScalarsC3(gert::TilingContext* context)
     for (size_t i = 0; i < sizeof(scalarShapes) / sizeof(scalarShapes[0]); ++i) {
         if (!IsScalarShape(*scalarShapes[i])) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), scalarNames[i],
-                                                  Ops::Base::ToString(scalarShapes[i]->GetOriginShape()).c_str(),
+                                                  Ops::Base::ToString(scalarShapes[i]->GetStorageShape()).c_str(),
                                                   "scalar parameter must be a 0-D tensor or a 1-element {1} tensor");
             return ge::GRAPH_FAILED;
         }
