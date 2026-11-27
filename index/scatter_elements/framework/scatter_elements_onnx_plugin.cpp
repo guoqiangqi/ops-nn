@@ -30,7 +30,11 @@ static Status ParseParamsScatterElements(const ge::Operator& op_src, ge::Operato
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
-            json attrs = json::parse(attrs_string.GetString());
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // axis：不做 type 校验、无 break，同名属性重复出现时后出现者生效
                 for (json& attr : attrs["attribute"]) {

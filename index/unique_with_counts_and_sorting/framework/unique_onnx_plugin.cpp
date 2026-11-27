@@ -43,7 +43,11 @@ static Status ParseParamsUnique(const ge::Operator& op_src, ge::Operator& op_des
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
-            json attrs = json::parse(attrs_string.GetString());
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 逐条扫描的单向判定（无 break）：任一同名 sorted 属性命中且取值为 0 即置 false，
                 // 之后出现 sorted=1 也不会回置为 true

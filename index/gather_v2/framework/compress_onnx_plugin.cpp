@@ -46,7 +46,11 @@ static Status parseParamsCompress(const ge::Operator& op_src, ge::Operator& op_d
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
-            json attrs = json::parse(attrs_string.GetString());
+            const char* attrs_cstr = attrs_string.GetString();
+            if (attrs_cstr == nullptr) {
+                return FAILED;
+            }
+            json attrs = json::parse(attrs_cstr);
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 // 逐条扫描属性、无 break：同名 axis 属性后出现者覆盖先出现者
                 for (json& attr : attrs["attribute"]) {
