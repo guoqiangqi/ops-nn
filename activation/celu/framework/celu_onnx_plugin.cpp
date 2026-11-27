@@ -26,7 +26,7 @@ static Status ParseParamsCelu(const Message* op_src, ge::Operator& op_dest)
 {
     const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
     if (node == nullptr) {
-        ONNX_PLUGIN_LOGE(op_dest.GetName().c_str(), "Dynamic cast op_src to NodeProto failed.");
+        ONNX_PLUGIN_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
         return FAILED;
     }
     float alpha_value = 1.0;
