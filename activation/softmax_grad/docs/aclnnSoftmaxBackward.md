@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：完成[softmax](../../softmax_v2/docs/aclnnSoftmax.md)的反向传播。
+- 接口功能：完成[Softmax](../../softmax_v2/docs/aclnnSoftmax.md)的反向传播。
 - 计算公式：对于Softmax函数的求导，可以使用以下公式：
   out（输入梯度值）和gradOutput（上一层输出梯度）、output（Softmax正向输出）的关系可表示如下：
 
@@ -113,7 +113,7 @@ aclnnStatus aclnnSoftmaxBackward(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>函数的输出是输入的梯度值。</td>
-      <td><ul><li>对输入进行求导后的结果，支持多种数据类型，不需要额外申请空间，其他数据类型（FP64、COMPLEX64等）通过自动cast能力支持，但会额外申请空间。</li><li>shape需要与gradOutput保持一致。</li></ul></td>
+      <td><ul><li>对输入进行求导后的结果，支持多种数据类型，不需要额外申请空间，其他数据类型（DOUBLE、COMPLEX64等）通过自动cast能力支持，但会额外申请空间。</li><li>shape需要与gradOutput保持一致。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
