@@ -26,11 +26,13 @@ Registered names:
                                   spec class)
 
 Reference: the golden calls the genuine stock TensorFlow kernel
-``tf.raw_ops.ApplyGradientDescent`` (NOT ResourceApplyGradientDescent and NOT
-a numpy formula) inside an isolated ``tf.Graph`` + ``tf.compat.v1.Session``
-with a reference (non-resource) variable — the same host-executed reference
-style the sibling optim/apply_adam golden uses. The op type of the executed
-node is asserted, and the updated var is read back from the very same run.
+``tf.raw_ops.ResourceApplyGradientDescent`` (the TF2 resource-variable form of
+this update, NOT a hand-written formula and NOT a numpy composition) eagerly
+on a fresh non-trainable variable: eager execution calls the kernel directly
+at the call site — the call itself is the op-type proof, no graph rewriting
+can substitute it — and the updated value is read back from the very same
+variable. The legacy ref-variable variant (``ApplyGradientDescent``) rejects
+eager execution outright, which is exactly why the resource form is used.
 When ``torch_npu`` is already loaded, importing TensorFlow into the same
 interpreter aborts with SIGSEGV, so the reference is then evaluated in a
 short-lived TF-only child process (``TORCH_DEVICE_BACKEND_AUTOLOAD=0``,
@@ -39,12 +41,12 @@ normally run in-process. The operator under test is never called: no aclnn,
 no npu dispatch, no device kernel, no reuse of DUT outputs.
 
 Third party: torch (basic-op composition, ``torch.sub`` / ``torch.mul``) and
-TensorFlow (the genuine stock ``tf.raw_ops.ApplyGradientDescent`` kernel
-itself, run at the carrier's FP32 up-cast — NOT a hand-written formula, NOT
-the resource variant). The torch leg keeps a composition independent of the
-golden oracle; the TF leg is the competitor's own implementation, and shares
-the golden's session machinery only as plumbing. Neither leg calls the
-operator under test.
+TensorFlow (the same genuine stock kernel
+``tf.raw_ops.ResourceApplyGradientDescent``, run at the carrier's FP32
+up-cast — the competitor's own implementation executed on NPU / CPU / XPU
+wherever the endpoint places it). The torch leg keeps a composition
+independent of the TF oracle; the TF leg is the api itself. Neither leg
+calls the operator under test.
 
 Precision: the reference executes the stock TF kernel in float64 and rounds
 once to the carrier dtype. This is deliberate: the device DAG (Cast<float> +
@@ -292,30 +294,27 @@ def _run_tensorflow_worker(input_path, output_path):
 
 
 def _tf_apply_gradient_descent_inproc(var32, alpha, delta32):
-    """The TF node itself, executed in whatever process calls this."""
+    """The TF node itself, executed eagerly in whatever process calls this.
+
+    ``tf.raw_ops.ResourceApplyGradientDescent`` — the stock TF kernel for this
+    update in its TF2 (resource-variable) form. The legacy ref-variable
+    variant (``ApplyGradientDescent``) rejects eager execution outright, which
+    is exactly why the resource form is used: no tf.Graph / v1.Session /
+    variables-initializer machinery is needed, and the eager call site itself
+    is the op-type proof (no graph rewriting can substitute the kernel).
+    """
     tf = _tf()
     tf_dtype = tf.as_dtype(np.asarray(var32).dtype)
-    with tf.Graph().as_default() as graph:
-        with tf.device("/CPU:0"):
-            var = tf.compat.v1.Variable(var32, name="var", use_resource=False)
-            upd = tf.raw_ops.ApplyGradientDescent(
-                var=var,
-                alpha=tf.constant(alpha, dtype=tf_dtype),
-                delta=tf.constant(delta32, dtype=tf_dtype),
-                use_locking=False,
-            )
-            assert upd.op.type == "ApplyGradientDescent", upd.op.type
-            init = tf.compat.v1.global_variables_initializer()
-        with tf.compat.v1.Session(graph=graph) as sess:
-            sess.run(init)
-            var_val, upd_val = sess.run([var, upd])
-        # the node output aliases the updated var buffer (ref semantics);
-        # NaN-aware: out-of-domain inputs legitimately produce NaN, and
-        # NaN == NaN here (the same buffer) must not read as "not executed".
-        assert np.array_equal(var_val, upd_val, equal_nan=True), (
-            "ApplyGradientDescent update not executed"
-        )
-        return var_val
+    var_ref = tf.Variable(
+        tf.constant(np.asarray(var32), dtype=tf_dtype), trainable=False
+    )
+    tf.raw_ops.ResourceApplyGradientDescent(
+        var=var_ref.handle,
+        alpha=tf.constant(np.asarray(alpha), dtype=tf_dtype),
+        delta=tf.constant(np.asarray(delta32), dtype=tf_dtype),
+        use_locking=False,
+    )
+    return var_ref.read_value().numpy()
 
 
 def apply_gradient_descent_golden(var, alpha, delta, **kwargs):
@@ -326,8 +325,8 @@ def apply_gradient_descent_golden(var, alpha, delta, **kwargs):
     attributes. Returns [var_out] — one tensor, matching the op def's single
     explicit output and the st CSV output_inplace_indexes="(0,)".
 
-    The reference is the stock ``tf.raw_ops.ApplyGradientDescent`` kernel
-    executed in float64 and rounded once to the carrier dtype: TF's CPU
+    The reference is the stock ``tf.raw_ops.ResourceApplyGradientDescent``
+    kernel executed in float64 and rounded once to the carrier dtype: TF's CPU
     FTZ/DAZ thread pool flushes FP32 subnormals that the device (and the
     zero-tolerance gd_subnormal* ST cases) preserve, while float64 execution
     reproduces the device bits exactly. NumPy is only the carrier and the
@@ -413,14 +412,15 @@ def _carrier_np(x):
 class _ApplyGradientDescentTfCompose:
     """TensorFlow third-party provider (spec-mode class form).
 
-    Calls the genuine stock TF kernel ``tf.raw_ops.ApplyGradientDescent``
-    itself (NOT a hand-written formula and NOT the resource variant), in the
-    same isolated graph/session machinery as the golden oracle, at the
-    carrier's own precision up-cast to FP32 (FP64 carriers stay FP64) —
-    mirroring the kernel's own up-cast. Note: the stock kernel at FP32 runs
-    with FTZ/DAZ on TF's CPU thread pool, so subnormal inputs flush to zero
-    here while the device preserves them — visible only under an explicit
-    cross_check run, where it is a genuine finding about the competitor.
+    Calls the genuine stock TF kernel
+    ``tf.raw_ops.ResourceApplyGradientDescent`` itself — the competitor's own
+    implementation, executed eagerly wherever the endpoint places it
+    (NPU / CPU / XPU), at the carrier's own precision up-cast to FP32 (FP64
+    carriers stay FP64) — mirroring the kernel's own up-cast. Note: the stock
+    kernel at FP32 runs with FTZ/DAZ on TF's CPU thread pool, so subnormal
+    inputs flush to zero here while the device preserves them — visible only
+    under an explicit cross_check run, where it is a genuine finding about
+    the competitor.
     """
 
     def __call__(self, var, alpha, delta, **kwargs):
@@ -541,9 +541,9 @@ if __name__ == "__main__":
     assert wild.shape == (4,), "inf/nan shape"
 
     # third-party legs agree with the golden: the torch leg composes torch
-    # basic ops; the tf leg runs the stock ApplyGradientDescent kernel at the
-    # carrier's FP32 up-cast, so it may differ from the golden's FP64
-    # single-rounding by up to ~1 ulp — the tolerance below covers that
+    # basic ops; the tf leg runs the stock ResourceApplyGradientDescent
+    # kernel at the carrier's FP32 up-cast, so it may differ from the
+    # golden's FP64 single-rounding by up to ~1 ulp — covered below
     v = np.array([1.0, -2.0, 0.5, 3.0], "float32")
     a = np.array([0.1], "float32")
     d = np.array([2.0, -1.0, 0.0, 4.0], "float32")
@@ -676,8 +676,8 @@ if __name__ == "__main__":
 # 已注册: kernel("apply_gradient_descent") + GEIR("ApplyGradientDescent", 复用同一
 #   spec 类)。两键取自 CSV op_name 与 op_host/apply_gradient_descent_def.cpp 的
 #   OP_ADD(ApplyGradientDescent)。
-# golden 口径: TF stock tf.raw_ops.ApplyGradientDescent(v1 隔离 Graph+Session, ref
-#   变量, op type 断言; torch_npu 已加载时经 TF-only 子进程求值, .npz 交换, 规避
+# golden 口径: TF stock tf.raw_ops.ResourceApplyGradientDescent(eager 执行, 无
+#   Graph/Session 机械; torch_npu 已加载时经 TF-only 子进程求值, .npz 交换, 规避
 #   torch_npu 与 TF 同进程的 SIGSEGV)。kernel 以 float64 执行、单次舍回载体 dtype:
 #   TF CPU 线程池 FTZ/DAZ 会把 FP32 次正规数冲刷为 0, 而设备 DAG(Vec::Mul+Vec::Sub,
 #   无 FTZ 选择型算法)保留次正规数且 gd_subnormal* 三条零容差 ST 用例按位级固化该
@@ -698,14 +698,14 @@ if __name__ == "__main__":
 #   下沉到本算子需要 Ascend TF adapter(npu_device / tfplugin), 当前环境未安装, 无法
 #   验证"TF 图真的落到本算子内核"。按不伪造原则, 不写 E2E 注册。
 # GPU 三方实跑: third_party 已声明 torch + tf 两条腿(torch 腿=torch 基础算子组合
-#   torch.sub/torch.mul; tf 腿=TF 原生 tf.raw_ops.ApplyGradientDescent, 载体提升
-#   FP32 后经 v1 隔离会话执行, 复用 golden 的 inproc/worker 机制)。tf 腿按竞品自身
-#   原生精度(fp32)执行, 与 golden 的 fp64 单次舍回相差不超过 1 ulp, 三方交叉仍有
-#   区分度; 注意 TF CPU 线程池 FTZ 会把次正规入参清零——显式 cross_check 时该差异
-#   属可观察的竞品事实。ref 变量 op 只能在图会话内执行, tf 腿为 host 执行(桥接
-#   torch 输入经 host numpy)。当前环境 ttk remote 未配置 endpoint, 三方比对结果记为
-#   未验证 —— 两条腿已在本文件自测块内用 CPU 载体与 golden 对齐, 但"远端 GPU 上真
-#   跑过"未验证。
+#   torch.sub/torch.mul; tf 腿=TF 原生 tf.raw_ops.ResourceApplyGradientDescent,
+#   eager 执行, 复用 golden 的 inproc/worker 机制, 在 endpoint 所在设备
+#   (NPU/CPU/XPU)上执行 api 验证精度)。tf 腿按竞品自身原生精度(fp32)执行, 与
+#   golden 的 fp64 单次舍回相差不超过 1 ulp, 三方交叉仍有区分度; 注意 TF CPU
+#   线程池 FTZ 会把次正规入参清零——显式 cross_check 时该差异属可观察的竞品事实。
+#   torch 输入经 host numpy 桥接。当前环境 ttk remote 未配置 endpoint, 三方比对
+#   结果记为未验证 —— 两条腿已在本文件自测块内用 CPU 载体与 golden 对齐, 但
+#   "远端 GPU 上真跑过"未验证。
 # 次正规(subnormal)语义: 本算子 arch35 DAG 只用 Vec::Mul + Vec::Sub(无 FTZ 选择型
 #   算法), --cce-ftz 只约束算法选择型路径(INTRINSIC / DIFF_COMPENSATION, 如
 #   Reg::Div), 故 FP32 次正规数在算子入参与结果上都保留。Ascend950PR_9589 /
