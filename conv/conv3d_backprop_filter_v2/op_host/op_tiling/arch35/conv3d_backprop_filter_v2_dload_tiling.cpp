@@ -182,11 +182,13 @@ ge::graphStatus Conv3DBackpropFilterV2DLoadTiling::DoOpTiling()
     tilingData_.dwTiling.hf32Flag = runInfo_.hf32Flag; // 支持场景恒 1（cube_math_type==3）
     // preAllocFlag 由独立 PR（A6 PreAllocation）承载，本 PR 不含该字段置位
 
-    // 核间切K准入（coreStreamK=2）：M×N 基本块数不足以铺满核数一半且 batch>=2 时，
-    // 2 个 cube 核共块各算 batch 半区（DLoad L1 批驻留布局天然按批切分：GM 流量成对
-    // 中性、dout 恒全量 → kernel 侧 dk 段 init/pad 逻辑与不切K完全一致），块尾 fixpipe
-    // 随路 atomic 累加（依赖入口 Conv3dDwInitOutput 清零）；blockDim=usedCoreNum=
-    // 2*totalCnt（每对恰一个基本块，kernel 侧 pairIdx=block_idx>>1 走位）
+    // 核间切K准入（口径同主模板 DoStreamKTiling）：存在尾轮基本块（streamkCnt=
+    // totalCnt%core_num≠0）且尾轮块恰可 2 核均分（coreStreamK=core_num/streamkCnt=2）、
+    // batch>=2 时，2 个 cube 核共块各算 batch 半区（DLoad L1 批驻留布局天然按批切分：GM
+    // 流量成对中性、dout 恒全量 → kernel 侧 dk 段 init/pad 逻辑与不切K完全一致），块尾
+    // fixpipe 随路 atomic 累加（依赖入口 Conv3dDwInitOutput 清零）；blockDim=usedCoreNum=
+    // 2*totalCnt（DLoad 无主轮概念、全部块即尾轮块，须 2*totalCnt<=core_num；每对恰一个
+    // 基本块，kernel 侧 pairIdx=block_idx>>1 走位）
     // totalCnt 与 kernel 侧蛇形走位同口径：mCnt=ceil(co/128)、nCnt=ceil(cin*hkwk/144)
     // （=ceil(cin/16)，hkwk=9 下两式恒等）
     const uint64_t mCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.co),
@@ -195,8 +197,13 @@ ge::graphStatus Conv3DBackpropFilterV2DLoadTiling::DoOpTiling()
     const uint64_t nCnt =
         Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.ci) * runInfo_.kh * runInfo_.kw, dloadBaseN);
     const uint64_t totalCnt = mCnt * nCnt;
+    // 尾轮基本块数与尾轮块可分核数（主模板 DoStreamKTiling 同口径）
+    const uint64_t streamkCnt = totalCnt % platformInfo_.core_num;
+    const uint32_t coreStreamK =
+        streamkCnt == 0 ? 0 : static_cast<uint32_t>(platformInfo_.core_num / streamkCnt);
     constexpr uint32_t DLOAD_CORE_STREAM_K = 2;
-    if (runInfo_.batch >= 2 && totalCnt * DLOAD_CORE_STREAM_K <= platformInfo_.core_num) {
+    if (runInfo_.batch >= 2 && streamkCnt != 0 && coreStreamK == DLOAD_CORE_STREAM_K &&
+        totalCnt * DLOAD_CORE_STREAM_K <= platformInfo_.core_num) {
         blockTiling_.streamkType = 1; // STREAMK_BATCHDOUT 语义（batch 对齐的 bd 切分）
         blockTiling_.coreStreamK = DLOAD_CORE_STREAM_K;
         blockTiling_.singleCoreBatchDout = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.batch),

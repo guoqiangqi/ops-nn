@@ -740,8 +740,8 @@ static Conv3DBpFilterV2CovParam dw_cov_cases[] = {
                              "",
                              2,
                              32},
-    // 同 shape 144 核平台：2*totalCnt(72)=144 <= 144 → coreStreamK=2 准入，
-    // blockDim=usedCoreNum=2*totalCnt=144，tilingKey=3（TPL_DLOAD_STREAMK，LIST 位置索引编码）
+    // 同 shape 144 核平台：尾轮块 72 个（72%144≠0）恰可 2 核均分（coreStreamK=144/72=2）
+    // 准入，blockDim=usedCoreNum=2*totalCnt=144，tilingKey=3（TPL_DLOAD_STREAMK，LIST 位置索引编码）
     Conv3DBpFilterV2CovParam{"cov_dload_0020_streamk2",
                              "float32",
                              {8, 384, 6, 6, 6},
