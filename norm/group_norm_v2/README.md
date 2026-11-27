@@ -78,7 +78,7 @@
      <tr>
       <td>data_format</td>
       <td>可选属性</td>
-      <td>预留属性，不生效；通道维固定为x的dim[1]。</td>
+      <td><ul><li>预留属性，不生效。</li><li>默认值为"NHWC"。</li></ul></td>
       <td>STRING</td>
       <td>-</td>
     </tr>

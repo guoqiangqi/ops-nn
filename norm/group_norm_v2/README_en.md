@@ -80,7 +80,7 @@ English | [简体中文](./README.md)
      <tr>
       <td>data_format</td>
       <td>Optional attribute</td>
-      <td>Reserved attribute that does not take effect; the channel dimension is fixed to dim[1] of x.</td>
+      <td><ul><li>Reserved attribute that does not take effect.</li><li>Default value: "NHWC".</li></ul></td>
       <td>STRING</td>
       <td>-</td>
     </tr>
