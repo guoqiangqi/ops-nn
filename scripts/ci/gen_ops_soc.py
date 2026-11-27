@@ -281,7 +281,9 @@ def grouped(repository_path, soc, group_size):
                 for _ in range(3):
                     current_path = os.path.dirname(current_path)
 
-                if soc in ai_core_configs:
+                if soc in ai_core_configs or (
+                    soc == "950" and "ascend950" in ai_core_configs
+                ):
                     matched = False
                     for idx, op_list in config.items():
                         if op_name in op_list:
