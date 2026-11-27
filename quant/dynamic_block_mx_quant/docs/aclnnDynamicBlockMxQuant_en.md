@@ -131,7 +131,7 @@ aclnnStatus aclnnDynamicBlockMxQuant(
       <td>Input</td>
       <td>Indicates the input x, corresponding to V<sub>i</sub> in the formula.</td>
       <td>If dstType is FLOAT4_E2M1 or FLOAT4_E1M2, the last dimension of x must be even. Empty tensors are not supported.</td>
-      <td>FLOAT16, BFLOAT16</td>
+      <td>FLOAT16, BFLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2-3</td>
       <td>√</td>
@@ -160,7 +160,7 @@ aclnnStatus aclnnDynamicBlockMxQuant(
       <td>scaleAlg (int64_t)</td>
       <td>Input</td>
       <td>Indicates the calculation method of scale1Out and scale2Out.</td>
-      <td>Currently, values 0 and 2 are supported, indicating the OCP Microscaling Formats (Mx) Specification implementation and the Dynamic Dtype Range implementation, respectively.</td>
+      <td><ul><li>Values 0, 1 and 2 are supported: 0 is the OCP Microscaling Formats (Mx) Specification implementation, 1 is the cuBLAS ceil implementation (only for FLOAT8_E4M3FN/FLOAT8_E5M2), 2 is the Dynamic Dtype Range implementation (only for FLOAT4_E2M1).</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
