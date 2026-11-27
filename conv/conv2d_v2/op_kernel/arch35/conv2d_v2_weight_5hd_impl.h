@@ -61,10 +61,10 @@ class Weight5HDVecTools {
 public:
     static constexpr uint32_t K0 = static_cast<uint32_t>(C0_SIZE) / static_cast<uint32_t>(sizeof(WeightT));
     static constexpr bool IS_FP32 = AscendC::IsSameType<WeightT, float>::value;
-    static constexpr bool IS_HIF8 = AscendC::IsSameType<WeightT, hifloat8_t>::value;
+    static constexpr bool IS_QUANT = sizeof(WeightT) == 1;
     // fp32 的 K0 为 8，按 2*K0（即 16）对齐，保证 5HD 转置时 c1 数为偶数
     static constexpr uint64_t CIN_ALIGN = IS_FP32 ? 2ULL * static_cast<uint64_t>(K0) : static_cast<uint64_t>(K0);
-    using Weight5HDT = typename Conditional<IS_HIF8, uint8_t, WeightT>::type;
+    using Weight5HDT = typename Conditional<IS_QUANT, uint8_t, WeightT>::type;
 
     __aicore__ inline Weight5HDVecTools() {}
 
@@ -204,8 +204,8 @@ private:
 
     __aicore__ inline void TransTile(LocalTensor<Weight5HDT> nd, LocalTensor<Weight5HDT> nz, uint64_t tileCnt)
     {
-        if constexpr (IS_HIF8) {
-            TransTileHif8(nd, nz, tileCnt);
+        if constexpr (IS_QUANT) {
+            TransTileQuant(nd, nz, tileCnt);
         } else if constexpr (IS_FP32) {
             TransTileFp32(nd, nz, tileCnt);
         } else {
@@ -213,7 +213,7 @@ private:
         }
     }
 
-    __aicore__ inline void TransTileHif8(LocalTensor<Weight5HDT> nd, LocalTensor<Weight5HDT> nz, uint64_t tileCnt)
+    __aicore__ inline void TransTileQuant(LocalTensor<Weight5HDT> nd, LocalTensor<Weight5HDT> nz, uint64_t tileCnt)
     {
         TransDataTo5HDParams transParams;
         transParams.srcHighHalf = false;
@@ -252,7 +252,8 @@ private:
         } else {
             for (uint64_t c1 = 0; c1 < tileCnt; c1++) {
                 const uint64_t dstTile = c1 * nzTileElems_;
-                for (uint64_t chHalf = 0; chHalf < 2; chHalf++) { // 2 = dst 高/低半区数，hif8 单次 trans 搬一个半区
+                for (uint64_t chHalf = 0; chHalf < 2;
+                     chHalf++) { // 2 = dst 高/低半区数，1 字节类型单次 trans 搬一个半区
                     for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
                         srcList[i] = static_cast<uint64_t>(
                             nd[(c1 * K0 + chHalf * WEIGHT_5HD_ADDR_LIST_SIZE + i) * alignedHW_].GetPhyAddr());
