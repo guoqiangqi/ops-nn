@@ -50,9 +50,14 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
     TORCH_CHECK(a.device().type() == at::kPrivateUse1 && b.device() == a.device(), "a and b must be on the same NPU");
     const bool supported = a.scalar_type() == at::kHalf || a.scalar_type() == at::kBFloat16;
     TORCH_CHECK(supported && b.scalar_type() == a.scalar_type(), "a and b must both be float16 or both be bfloat16");
-    TORCH_CHECK(symmType == "full", "symm_type only supports full");
+    TORCH_CHECK(symmType == "full" || symmType == "up" || symmType == "low", "symm_type only supports full/up/low");
+    const bool triFill = (symmType == "up" || symmType == "low");
     const int64_t m = transposeA ? a.size(-1) : a.size(-2);
-    at::Tensor y = a.dim() == 3 ? at::empty({a.size(0), m, m}, a.options()) : at::empty({m, m}, a.options());
+    // up/low = cublas symm (in-place routed through aclnn): the dense result is
+    // [..., m, n] (b's shape). full keeps the historical symmetric [..., m, m].
+    at::Tensor y = triFill ?
+                       at::empty(b.sizes(), a.options()) :
+                       (a.dim() == 3 ? at::empty({a.size(0), m, m}, a.options()) : at::empty({m, m}, a.options()));
 
     const c10::OptionalDeviceGuard deviceGuard(a.device());
     static const auto getWorkspaceSizeAddr = GetOpApiFuncAddr("aclnnGemmSymmGetWorkspaceSize");

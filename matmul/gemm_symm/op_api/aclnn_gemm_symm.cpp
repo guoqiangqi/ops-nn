@@ -11,6 +11,7 @@
 #include "aclnn_gemm_symm.h"
 
 #include <string>
+#include <cstring>
 
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
@@ -21,11 +22,18 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+// Reuse the cublas-symm in-place kernel for fillMode up/low routing.
+#include "../../gemm_symm_inplaced/op_api/gemm_symm_inplaced.h"
 
 using namespace op;
 
 namespace {
 constexpr float kDefaultScale = 1.0F;
+
+bool IsTriangularFill(const char* fillMode)
+{
+    return fillMode != nullptr && (std::strcmp(fillMode, "up") == 0 || std::strcmp(fillMode, "low") == 0);
+}
 
 struct GemmSymmParams {
     const aclTensor* a{nullptr};
@@ -82,9 +90,42 @@ aclnnStatus CheckParams(const GemmSymmParams& params)
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "c must match a in dtype and rank.");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (params.fillMode != nullptr && std::string(params.fillMode) != "full") {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fillMode only supports full.");
+    const bool triFill = IsTriangularFill(params.fillMode);
+    if (params.fillMode != nullptr && std::string(params.fillMode) != "full" && !triFill) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fillMode supports full/up/low.");
         return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (triFill) {
+        // cublas symm: a is [..., m, m] square, b/c/y are [..., m, n]; the
+        // stored triangle is selected by fillMode (uplo). No transpose.
+        if (params.transposeA || params.transposeB) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "transpose is not supported for fillMode up/low.");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        const auto& aShape = params.a->GetViewShape();
+        const auto& bShape = params.b->GetViewShape();
+        const auto& yShape = params.y->GetViewShape();
+        const int64_t ar = aShape.GetDimNum();
+        const int64_t m = aShape.GetDim(ar - 1);
+        const int64_t n = bShape.GetDim(bShape.GetDimNum() - 1);
+        if (aShape.GetDim(ar - 2) != m || bShape.GetDim(bShape.GetDimNum() - 2) != m ||
+            yShape.GetDim(yShape.GetDimNum() - 2) != m || yShape.GetDim(yShape.GetDimNum() - 1) != n) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "up/low fillMode requires a [...,m,m], b/y [...,m,n].");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (params.c != nullptr && (LogicalM(params.c, false) != m || LogicalK(params.c, false) != n)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "c must be [...,m,n] for up/low fillMode.");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (rank == 3 && (bShape.GetDim(0) != aShape.GetDim(0) || yShape.GetDim(0) != aShape.GetDim(0))) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch of a/b/y mismatch.");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
+            OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "GemmSymm only supports Ascend950.");
+            return ACLNN_ERR_RUNTIME_ERROR;
+        }
+        return ACLNN_SUCCESS;
     }
     if (params.cubeMathType < 0 || params.cubeMathType > 4) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cubeMathType supports 0, 1, 2, 3 and 4.");
@@ -129,6 +170,19 @@ aclnnStatus BuildGraph(const GemmSymmParams& params, aclOpExecutor* executor)
     CHECK_RET(yContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const float alpha = ReadScale(params.alphaOptional, kDefaultScale);
     const float beta = ReadScale(params.betaOptional, kDefaultScale);
+    if (IsTriangularFill(params.fillMode)) {
+        // cublas symm in-place path: seed the contiguous y buffer with C (the
+        // beta addend) when beta != 0, run the in-place kernel on it, copy back.
+        if (beta != 0.0F && cContig != nullptr) {
+            CHECK_RET(l0op::ViewCopy(cContig, const_cast<aclTensor*>(yContig), executor) != nullptr,
+                      ACLNN_ERR_INNER_NULLPTR);
+        }
+        auto inplaceRes = l0op::GemmSymmInplaced(aContig, bContig, const_cast<aclTensor*>(yContig), alpha, beta, "left",
+                                                 params.fillMode, false, false, executor);
+        CHECK_RET(inplaceRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(l0op::ViewCopy(inplaceRes, params.y, executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        return ACLNN_SUCCESS;
+    }
     auto result = l0op::GemmSymm(aContig, bContig, cContig, yContig, alpha, beta, params.transposeA, params.transposeB,
                                  params.fillMode, params.cubeMathType, executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
