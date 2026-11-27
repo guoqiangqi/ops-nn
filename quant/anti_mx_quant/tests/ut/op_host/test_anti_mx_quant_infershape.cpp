@@ -107,6 +107,30 @@ TEST_F(AntiMxQuant, AntiMxQuant_infershape_error_rank)
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
 
+// Error: mxscale rank below 2
+TEST_F(AntiMxQuant, AntiMxQuant_infershape_error_mxscale_rank_low)
+{
+    ge::op::AntiMxQuant op;
+    op.UpdateInputDesc("x", create_desc({2048, 2360}, ge::DT_FLOAT8_E5M2));
+    op.UpdateInputDesc("mxscale", create_desc({2048}, ge::DT_FLOAT8_E8M0));
+    op.SetAttr("axis", -1);
+    op.SetAttr("dst_type", 1);
+    Runtime2TestParam param{{"axis", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+// Error: mxscale rank above 8
+TEST_F(AntiMxQuant, AntiMxQuant_infershape_error_mxscale_rank_high)
+{
+    ge::op::AntiMxQuant op;
+    op.UpdateInputDesc("x", create_desc({1, 1, 1, 1, 1, 1, 2048}, ge::DT_FLOAT8_E5M2));
+    op.UpdateInputDesc("mxscale", create_desc({1, 1, 1, 1, 1, 1, 1, 1, 2}, ge::DT_FLOAT8_E8M0));
+    op.SetAttr("axis", -1);
+    op.SetAttr("dst_type", 1);
+    Runtime2TestParam param{{"axis", "dst_type"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
 // Unknown rank case
 TEST_F(AntiMxQuant, AntiMxQuant_infershape_case_unknow_rank)
 {

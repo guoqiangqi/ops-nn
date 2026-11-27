@@ -62,7 +62,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>axis</td>
       <td>Attribute</td>
-      <td>Specifies the dequantization axis. Only the tail axis is supported, that is, -1 or the equivalent rank(x)-1.</td>
+      <td>Specifies the dequantization axis. Only the tail axis (-1 or rank(x)-1) is supported.</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -91,6 +91,9 @@ English | [简体中文](./README.md)
   - mxscale.shape[-1] = 2.
   - rank(mxscale) = rank(x) + 1.
   - The other dimensions are consistent with the input x.
+  - axis only supports the tail axis (-1 or rank(x)-1); other values are rejected by tiling.
+  - Dynamic dimensions (-1/-2) are not part of the supported contract: -2 only denotes UnknownRank, and -1 is forwarded and validated by tiling. Static shapes are required.
+  - Empty tensor: x, y, and mxscale must be empty together; the kernel returns immediately for empty input without CopyIn/Compute/CopyOut.
 
 ## Invocation Description
 

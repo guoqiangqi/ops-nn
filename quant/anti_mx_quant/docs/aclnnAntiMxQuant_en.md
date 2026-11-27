@@ -109,7 +109,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>axis (int64_t)</td>
       <td>Input</td>
       <td>Specifies the dequantization axis.</td>
-      <td>Only the tail axis is supported, that is, axis = -1 or the equivalent axis = D-1, where D is the number of dimensions of input x. If a non-tail axis is passed, tiling cannot be completed and the Host side returns a failure.</td>
+      <td>Only the tail axis is supported: -1 or rank(x)-1; other values return an error.</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -133,7 +133,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>FLOAT16, BFLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -263,6 +263,8 @@ aclnnStatus aclnnAntiMxQuant(
   - mxscale.shape[-1] = 2.
   - rank(mxscale) = rank(x) + 1.
   - Other dimensions are the same as those of input x.
+  - axis only supports the tail axis (-1 or rank(x)-1); other values return 161002.
+  - Dynamic dimensions (-1/-2) are not part of the supported contract: -2 only denotes UnknownRank, and -1 is forwarded and validated by tiling. Static shapes are required.
   - FLOAT8_E4M3FN mxscale is only allowed with FLOAT4_E2M1 x; other input types return 161002.
 - Empty tensor constraint: only the scenario where x, y, and mxscale are all empty tensors is supported. In this case, the API returns success and workspaceSize is 0. If only some of the inputs are empty tensors (for example, mxscale contains a 0 dimension in its shape while x is not empty), the input is invalid and 161002 is returned.
 

@@ -218,6 +218,18 @@ TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_e4m3scale_shape)
                     253952, ge::DT_FLOAT8_E4M3FN);
 }
 
+// Empty tensor: tiling keeps one core and no tails; kernel returns immediately.
+TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_empty_tensor)
+{
+    gert::StorageShape shape = {{0, 4}, {0, 4}};
+    gert::StorageShape scaleShape = {{0, 1, 2}, {0, 1, 2}};
+    int64_t axis = -1;
+    int64_t dstType = 1; // FP16
+    string expectTilingData = "253952 1 64 1 1 1 0 4 1 0 1 0 1280 ";
+
+    ExecuteTestCase(ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT16, shape, scaleShape, axis, dstType, expectTilingData);
+}
+
 // Error case 1: invalid input dtype
 TEST_F(AntiMxQuantTiling, AntiMxQuant_tiling_error_inDtype)
 {

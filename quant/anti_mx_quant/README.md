@@ -60,7 +60,7 @@
     <tr>
       <td>axis</td>
       <td>属性</td>
-      <td>指定反量化轴。仅支持尾轴，即-1或等价的rank(x)-1。</td>
+      <td>指定反量化轴，当前仅支持尾轴（-1 或 rank(x)-1）。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -89,6 +89,9 @@
   - mxscale.shape[-1] = 2。
   - rank(mxscale) = rank(x) + 1。
   - 其它维度与输入x一致。
+  - axis 当前仅支持尾轴（-1 或 rank(x)-1），其它取值在 tiling 阶段返回错误。
+  - 动态维度（-1/-2）当前未作为支持能力承诺：-2 仅表示 UnknownRank，-1 原样传递并由 tiling 校验；接入方应使用静态 shape。
+  - 空 Tensor：x、y、mxscale 必须同时为空；kernel 对空输入直接返回，不执行 CopyIn/Compute/CopyOut。
 
 ## 调用说明
 

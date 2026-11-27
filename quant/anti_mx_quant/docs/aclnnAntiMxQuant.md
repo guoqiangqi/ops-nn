@@ -107,7 +107,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>axis (int64_t)</td>
       <td>输入</td>
       <td>指定反量化轴。</td>
-      <td>仅支持尾轴，即axis = -1或等价的axis = D-1（D为输入x的维度数）。传入非尾轴时无法完成tiling，Host侧返回失败。</td>
+      <td>当前仅支持尾轴，取值为 -1 或 rank(x)-1；其它取值返回错误。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -261,6 +261,8 @@ aclnnStatus aclnnAntiMxQuant(
   - mxscale.shape[-1] = 2。
   - rank(mxscale) = rank(x) + 1。
   - 其它维度与输入x一致。
+  - axis 当前仅支持尾轴（-1 或 rank(x)-1）；其它取值返回161002。
+  - 动态维度（-1/-2）当前未作为支持能力承诺：-2 仅表示 UnknownRank，-1 原样传递并由 tiling 校验；接入方应使用静态 shape。
   - FLOAT8_E4M3FN mxscale仅允许与FLOAT4_E2M1输入组合，其它输入类型返回161002。
 - 空Tensor约束：仅支持x、y、mxscale同时为空Tensor的场景，此时接口返回成功且workspaceSize为0；仅部分输入为空Tensor（如mxscale的shape含0维而x非空）属于非法入参，返回161002。
 

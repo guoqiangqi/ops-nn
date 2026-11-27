@@ -34,7 +34,7 @@ namespace ge {
 
 * @par Attributes:
 * @li axis: An optional int, specifying the dequantization axis.
-* Defaults to -1.
+* Only the tail axis is supported (-1 or rank(x)-1). Defaults to -1.
 * @li dst_type: An optional int, specifying the dtype of output y. Target data type enum value:
 * - 0: DT_FLOAT32
 * - 1: DT_FLOAT16
