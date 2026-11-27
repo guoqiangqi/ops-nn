@@ -110,8 +110,8 @@ aclnnStatus aclnnHardshrinkBackward(
       <td>lambd (aclScalar*)</td>
       <td>Input</td>
       <td>λ in the formula.</td>
-      <td>The value is not restricted; numeric scalars are internally converted to FLOAT for computation (except COMPLEX64 and COMPLEX128). Non-FLOAT scalar types may lose precision during conversion (for example, DOUBLE is rounded to FLOAT according to IEEE 754, and large integers may lose precision or overflow). Pass a FLOAT scalar for precision-sensitive thresholds. If λ is +inf (including values beyond the FLOAT representable range), the output is 0 for non-NaN elements; if λ is NaN, all gradients are passed through.</td>
-      <td>Numeric scalar types except COMPLEX64 and COMPLEX128</td>
+      <td>The value is not restricted. Only FLOAT and DOUBLE are supported; DOUBLE is converted to FLOAT for computation. If λ is +inf (including values beyond the FLOAT representable range), the output is 0 for non-NaN elements; if λ is NaN, all gradients are passed through.</td>
+      <td>FLOAT, DOUBLE</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -180,7 +180,7 @@ aclnnStatus aclnnHardshrinkBackward(
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="5">161002</td>
-      <td>The data types of gradOutput, self, or gradInput are not within the supported range.</td>
+      <td>The data types of gradOutput, self, or gradInput are not within the supported range; the data type of lambd is neither FLOAT nor DOUBLE.</td>
     </tr>
     <tr>
       <td>The data type promoted from gradOutput and self cannot be converted to the data type of gradInput.</td>
@@ -241,7 +241,7 @@ aclnnStatus aclnnHardshrinkBackward(
 
 ## Constraints
 
-- The `lambd` parameter accepts numeric scalar types except complex numbers and converts them to FLOAT for computation. Non-FLOAT types may lose precision; use FLOAT for precision-sensitive thresholds.
+- The `lambd` parameter supports only FLOAT and DOUBLE. DOUBLE is converted to FLOAT for computation.
 
 - Deterministic computation:
   - aclnnHardshrinkBackward defaults to a deterministic implementation.

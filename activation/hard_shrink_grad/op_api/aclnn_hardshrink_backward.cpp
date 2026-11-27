@@ -72,8 +72,12 @@ inline static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor*
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
     // 检查gradInput的数据类型是否在HardShrinkBackward算子的支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(gradInput, dtypeSupportList, return false);
-    // lambd 为数值标量，由 ToFloat 隐式转换为 FLOAT 参与计算；复数等无法安全转换的类型拒绝
-    OP_CHECK_RESULT_DTYPE_CAST_FAILED(lambd->GetDataType(), DataType::DT_FLOAT, return false);
+    // lambd 仅支持 FLOAT/DOUBLE，与前向 aclnnHardshrink 接口保持一致
+    auto lambdDtype = lambd->GetDataType();
+    OP_CHECK(lambdDtype == DataType::DT_FLOAT || lambdDtype == DataType::DT_DOUBLE,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd expected FLOAT or DOUBLE, but found %s.",
+                     op::ToString(lambdDtype).GetString()),
+             return false);
 
     return true;
 }

@@ -71,8 +71,8 @@ English | [简体中文](./README.md)
     <tr>
       <td>lambd</td>
       <td>Attribute</td>
-      <td>λ in the formula, threshold parameter, default value 0.5. Numeric scalars except COMPLEX64 and COMPLEX128 are converted to FLOAT for computation; non-FLOAT types may lose precision and the value is not restricted.</td>
-      <td>Numeric scalar types except COMPLEX64 and COMPLEX128</td>
+      <td>λ in the formula, threshold parameter, default value 0.5. The aclnn interface accepts FLOAT and DOUBLE, and converts DOUBLE to FLOAT for computation. In GE graph mode, lambd is a FLOAT attribute; the value is not restricted.</td>
+      <td>FLOAT (GE graph mode); FLOAT and DOUBLE (aclnn interface)</td>
       <td>-</td>
     </tr>
   </tbody>

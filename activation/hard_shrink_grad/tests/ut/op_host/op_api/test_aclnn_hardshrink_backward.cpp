@@ -202,8 +202,8 @@ TEST_F(l2_hardshrink_backward_test, case_lambd_dtype_double)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// lambd accepts any numeric scalar dtype; int is implicitly converted by ToFloat
-TEST_F(l2_hardshrink_backward_test, case_lambd_dtype_int_implicit)
+// The backward interface accepts the same FLOAT/DOUBLE scalar types as the forward interface.
+TEST_F(l2_hardshrink_backward_test, case_lambd_dtype_int32_rejected)
 {
     auto gradOutput_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     auto self_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -214,7 +214,46 @@ TEST_F(l2_hardshrink_backward_test, case_lambd_dtype_int_implicit)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_hardshrink_backward_test, case_lambd_dtype_int64_rejected)
+{
+    auto gradOutput_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto self_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto lambd_desc = ScalarDesc(static_cast<int64_t>(8));
+    auto gradInput_desc = TensorDesc(self_desc).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnHardshrinkBackward, INPUT(gradOutput_desc, self_desc, lambd_desc), OUTPUT(gradInput_desc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_hardshrink_backward_test, case_lambd_dtype_float16_rejected)
+{
+    auto gradOutput_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto self_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto lambd_desc = ScalarDesc(8.0f, ACL_FLOAT16);
+    auto gradInput_desc = TensorDesc(self_desc).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnHardshrinkBackward, INPUT(gradOutput_desc, self_desc, lambd_desc), OUTPUT(gradInput_desc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_hardshrink_backward_test, case_lambd_dtype_bool_rejected)
+{
+    auto gradOutput_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto self_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto lambd_desc = ScalarDesc(true);
+    auto gradInput_desc = TensorDesc(self_desc).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnHardshrinkBackward, INPUT(gradOutput_desc, self_desc, lambd_desc), OUTPUT(gradInput_desc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // the second-phase run entry must fail cleanly on a null executor instead of crashing
