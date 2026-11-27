@@ -308,3 +308,12 @@ TEST_F(l2_add_rms_norm_test, ascend910b_all_empty_no_op_success)
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
     CommonTest({0, 64}, {0}, {0, 1}, ACL_FLOAT16, ACLNN_SUCCESS);
 }
+
+// A2 上 gamma 秩大于 x1 秩（[2,8,64] vs [8,64]）应首段 161002 拒绝：修复前
+// CheckGammaAndRstdShape 仅在 regbase 分支调用，非法输入进入 l0op 的 shape 推导
+// 导致进程挂死不返回（DoS 级，issue #9873）；显式切换 ASCEND910B 的理由同上
+TEST_F(l2_add_rms_norm_test, ascend910b_gamma_rank_exceeds_x1_rejected)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    ShapeTest({8, 64}, {8, 64}, {2, 8, 64}, {8, 64}, {8, 1}, {8, 64}, ACLNN_ERR_PARAM_INVALID);
+}
