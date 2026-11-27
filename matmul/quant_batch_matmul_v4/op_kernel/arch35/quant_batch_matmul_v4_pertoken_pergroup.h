@@ -41,14 +41,14 @@ public:
 
         ubCalcM_ = tilingData->params.ubCalcM;
         ubCalcN_ = tilingData->params.ubCalcN;
-        maxAivM_ = CeilDiv(baseM_, VECCORE_NUM);
+        maxAivM_ = CeilDiv(baseM_, static_cast<uint32_t>(AscendC::GetTaskRation()));
 
         block_.Init(tilingData);
         update_.template Init<FORMAT_X1, FORMAT_X2, false, true>(&tilingData->matmulTiling, block_.params_);
         nKgroups_ = CeilDiv(block_.matmulTilingData_->Ka, groupSizeK_);
         mmObj_.SetSubBlockIdx(0);
         mmObj_.Init(&(tilingData->matmulTiling), pipe_);
-        mmObj_.SetOrgShape(baseM_, baseN_, block_.matmulTilingData_->Ka);
+        mmObj_.SetOrgShape(-1, baseN_, block_.matmulTilingData_->Ka);
         InitLocalBuffers();
     };
 
