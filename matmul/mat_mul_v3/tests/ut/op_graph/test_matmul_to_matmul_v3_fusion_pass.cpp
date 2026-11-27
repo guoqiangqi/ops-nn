@@ -51,6 +51,7 @@ void SetPlatformInfoDav3510()
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.soc_info.arch_type = 3510;
     platformInfo.ai_core_spec.l1_size = 512 * 1024;
     platformInfo.soc_info.l2_size = 192 * 1024 * 1024;
     optionalInfo.soc_version = "dav3510";
@@ -100,7 +101,8 @@ std::shared_ptr<Graph> BuildMatMulLikeGraph(const std::string& name, const char*
                                             const std::vector<int64_t>& aDims, const std::vector<int64_t>& bDims,
                                             const std::vector<int64_t>& outDims, DataType dtype, bool transX1,
                                             bool transX2, const std::vector<int64_t>& biasDims = {},
-                                            int64_t opImplModeEnum = -1, const std::vector<int64_t>& offsetWDims = {})
+                                            int64_t opImplModeEnum = -1, const std::vector<int64_t>& offsetWDims = {},
+                                            bool fp32HighPrecision = false)
 {
     auto graphBuilder = EsGraphBuilder(name.c_str());
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
@@ -189,6 +191,9 @@ std::shared_ptr<Graph> BuildMatMulLikeGraph(const std::string& name, const char*
     node.SetAttr(transAttr2, transX2Val);
     if (opImplModeEnum >= 0) {
         node.SetAttr("_op_impl_mode_enum", opImplModeEnum);
+    }
+    if (fp32HighPrecision) {
+        node.SetAttr("_op_fp32_high_precision", fp32HighPrecision);
     }
 
     auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
@@ -336,6 +341,45 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32FusionSuccess)
     CheckFusedV3Node({false, false, 0, kOpImplModeHf32}, graph);
 }
 
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32VectorHighPrecisionFusionSuccess)
+{
+    auto graph = BuildMatMulLikeGraph("matMulFp32VectorHighPrecision", "MatMul", {122872, 6}, {6, 2}, {122872, 2},
+                                      DT_FLOAT, false, false, {}, -1, {}, true);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+
+    constexpr int64_t kOpImplModeFp32VectorHighPrecision = 0x20;
+    CheckFusedV3Node({false, false, 0, kOpImplModeFp32VectorHighPrecision}, graph);
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV3", v3Node));
+    int64_t opImplModeEnum = 0;
+    ASSERT_EQ(v3Node.GetAttr("_op_impl_mode_enum", opImplModeEnum), GRAPH_SUCCESS);
+    EXPECT_EQ(opImplModeEnum, kOpImplModeFp32VectorHighPrecision);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32LegacyImplModeRemappedToHighPerformanceFusionSuccess)
+{
+    auto graph = BuildMatMulLikeGraph("matMulFp32LegacyImplMode", "MatMul", {122872, 6}, {6, 2}, {122872, 2}, DT_FLOAT,
+                                      false, false, {}, 0x4);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+
+    constexpr int64_t kOpImplModeFp32CubeHighPerformance = 0x2;
+    CheckFusedV3Node({false, false, 0, kOpImplModeFp32CubeHighPerformance}, graph);
+}
+
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulBf16FusionSuccess)
 {
     auto graph = BuildMatMulLikeGraph("matMulBf16FusionSuccess", "MatMul", {62080, 1536}, {1536, 384}, {62080, 384},
@@ -385,7 +429,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt8FusionSuccess)
 
     CheckInputDtype(graph, 0, DT_INT8);
     CheckOutputDtype(graph, DT_INT8);
-    CheckFusedV3Node({false, false, 0, 0}, graph);
+    // A5 remap: no "_op_fp32_high_precision" attr -> fp32 cube high performance mode (0x2)
+    CheckFusedV3Node({false, false, 0, 0x2}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulV2Fp16FusionSuccess)
@@ -472,7 +517,8 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulV2NonStandardIrFusionSuccess)
     ASSERT_EQ(v3Node.GetOutputDesc(0, v3OutDesc), GRAPH_SUCCESS);
     EXPECT_EQ(v3OutDesc.GetDataType(), DT_FLOAT16);
     EXPECT_EQ(v3OutDesc.GetShape().GetDims(), (std::vector<int64_t>{16, 16}));
-    CheckFusedV3Node({false, false, 0, 0}, graphPtr);
+    // A5 remap: no "_op_fp32_high_precision" attr -> fp32 cube high performance mode (0x2)
+    CheckFusedV3Node({false, false, 0, 0x2}, graphPtr);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt8CastFp16FusionSuccess)
