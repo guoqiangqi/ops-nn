@@ -924,19 +924,19 @@ TEST_F(l2_rotate_quant_test, dav9201_hif4_empty_tensor_success)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-// hif4 fail: 3D rot not allowed (hif4 only supports 2D rotation, per-axis=-1 quant)
-TEST_F(l2_rotate_quant_test, dav9201_hif4_bf16_k64_3d_rot_fail)
+// One rotation per feature segment; preserve all leading x dimensions.
+TEST_F(l2_rotate_quant_test, dav9201_hif4_bf16_k64_segmented_rank7_success)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_9201);
-    TensorDesc x_desc = TensorDesc({4, 128}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc x_desc = TensorDesc({1, 1, 1, 1, 2, 2, 128}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({2, 64, 64}, ACL_BF16, ACL_FORMAT_ND);
-    TensorDesc y_desc = TensorDesc({4, 128}, ACL_HIFLOAT4, ACL_FORMAT_ND);
-    TensorDesc scale_desc = TensorDesc({4, 2, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({1, 1, 1, 1, 2, 2, 128}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({1, 1, 1, 1, 2, 2, 2, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
     char* roundMode = const_cast<char*>("rint");
     auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
                         OUTPUT(y_desc, scale_desc));
     uint64_t workspace_size = 0;
-    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
 // ==================== dav9201 (v121) mxfp4 success cases ====================
@@ -1406,23 +1406,36 @@ TEST_F(l2_rotate_quant_test, dav9201_hif4_n_not_divisible_fail)
     EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-// v121 fail: groupList仅支持dav3510, dav9201平台hif4下V2接口传入groupList必须拒绝
-TEST_F(l2_rotate_quant_test, dav9201_rotate_quant_v2_hif4_reject_groups_fail)
+TEST_F(l2_rotate_quant_test, dav920_series_hif4_grouped_shapes)
 {
+    struct Case {
+        vector<int64_t> x;
+        vector<int64_t> rotation;
+        vector<int64_t> scale;
+        aclnnStatus expected;
+    };
+    const Case cases[] = {
+        {{7, 192}, {3, 64, 64}, {7, 3, 1}, ACLNN_SUCCESS},
+        {{7, 384}, {3, 3, 128, 128}, {7, 6, 1}, ACLNN_SUCCESS},
+        {{7, 192}, {3, 64, 64}, {7, 3, 2}, ACLNN_ERR_PARAM_INVALID},
+        {{1, 7, 192}, {3, 64, 64}, {1, 7, 3, 1}, ACLNN_ERR_PARAM_INVALID},
+        {{7, 192}, {3, 2, 64, 64}, {7, 3, 1}, ACLNN_ERR_PARAM_INVALID},
+        {{7, 192}, {3, 32, 32}, {7, 3, 1}, ACLNN_ERR_PARAM_INVALID},
+    };
     for (auto arch : {Ops::Base::DAV_9201, Ops::Base::DAV_9202}) {
         op::NpuArchManager archManager(arch);
-        for (int64_t scaleLastDim : {1, 2}) {
-            TensorDesc x_desc = TensorDesc({7, 192}, ACL_BF16, ACL_FORMAT_ND);
-            TensorDesc rot_desc = TensorDesc({3, 64, 64}, ACL_BF16, ACL_FORMAT_ND);
-            TensorDesc groups_desc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
-            TensorDesc y_desc = TensorDesc({7, 192}, ACL_HIFLOAT4, ACL_FORMAT_ND);
-            TensorDesc scale_desc = TensorDesc({7, 3, scaleLastDim}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+        for (auto& c : cases) {
+            TensorDesc x_desc(c.x, ACL_BF16, ACL_FORMAT_ND);
+            TensorDesc rot_desc(c.rotation, ACL_BF16, ACL_FORMAT_ND);
+            TensorDesc groups_desc({3}, ACL_INT64, ACL_FORMAT_ND);
+            TensorDesc y_desc(c.x, ACL_HIFLOAT4, ACL_FORMAT_ND);
+            TensorDesc scale_desc(c.scale, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
             auto ut = OP_API_UT(
                 aclnnRotateQuantV2,
                 INPUT(x_desc, rot_desc, (aclTensor*)nullptr, groups_desc, 0, -1, (char*)nullptr, 0, 0.0, false),
                 OUTPUT(y_desc, scale_desc));
             uint64_t workspace_size = 0;
-            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+            EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), c.expected);
         }
     }
 }

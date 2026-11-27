@@ -58,17 +58,25 @@ constexpr size_t ARCH_INFO_BUFFER_SIZE = 64U;
 
 const std::initializer_list<ge::DataType> INT_OUT_TYPE_LIST = {ge::DT_INT8, ge::DT_INT4};
 
-static bool IsRotateQuantDav3510Support()
+static int32_t GetRotateQuantNpuArch()
 {
     char buf[ARCH_INFO_BUFFER_SIZE] = {0};
     aclError ret = aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, buf, sizeof(buf));
     if (ret != ACL_SUCCESS) {
-        OP_LOGE("IsRotateQuantDav3510Support", "get npu arch failed.");
-        return false;
+        OP_LOGE("GetRotateQuantNpuArch", "get npu arch failed.");
+        return -1;
     }
-    return (std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_3510) ||
-            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9201) ||
-            std::atoi(buf) == static_cast<int32_t>(Ops::Base::DAV_9202));
+    return std::atoi(buf);
+}
+
+static bool SupportsHif4Output(int32_t arch)
+{
+    return arch == static_cast<int32_t>(Ops::Base::DAV_9201) || arch == static_cast<int32_t>(Ops::Base::DAV_9202);
+}
+
+static bool SupportsMxOutput(int32_t arch)
+{
+    return arch == static_cast<int32_t>(Ops::Base::DAV_3510) || SupportsHif4Output(arch);
 }
 
 static bool IsGroupedRotateQuantSupport()
@@ -184,7 +192,7 @@ static ge::graphStatus CheckInputShape4Int(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
+static ge::graphStatus CheckFloatInputShape(gert::InferShapeContext* context, ge::DataType yDtype)
 {
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
     const gert::Shape* rotShape = context->GetInputShape(ROT_INDEX);
@@ -198,7 +206,7 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
     if (xDimNum < MIN_X_DIM_NUM || xDimNum > MAX_X_DIM_NUM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
                                                  Ops::NN::FormatString("%zu", xDimNum).c_str(),
-                                                 "For MXFP output, x must have rank between 1 and 7.");
+                                                 "For floating-point quantization, x must have rank between 1 and 7.");
         return ge::GRAPH_FAILED;
     }
 
@@ -210,8 +218,7 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             context->GetNodeName(), "rotation", Ops::NN::FormatString("%zu", rotDimNum).c_str(),
             Ops::NN::FormatString(
-                "For MXFP output, rotation rank must be between %zu and %zu for the selected group mode.", minRotRank,
-                maxRotRank)
+                "Rotation rank must be between %zu and %zu for the selected group mode.", minRotRank, maxRotRank)
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -227,6 +234,19 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
+    if (yDtype == Ops::NN::DT_HIFLOAT4) {
+        if (rotLastDim > 0 && rotLastDim != 64 && rotLastDim != 128) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "rotation K",
+                                                  Ops::NN::FormatString("%ld", rotLastDim).c_str(),
+                                                  "HIFLOAT4 requires K of 64 or 128.");
+            return ge::GRAPH_FAILED;
+        }
+        if (context->GetOptionalInputShape(ALPHA_INDEX) != nullptr) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "alpha", "not nullptr",
+                                                  "HIFLOAT4 requires an absent alpha input.");
+            return ge::GRAPH_FAILED;
+        }
+    }
     if (rotLastDim == 0) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "rotation",
                                               Ops::Base::ToString(*rotShape).c_str(), "rotation K must be nonzero.");
@@ -301,20 +321,12 @@ static ge::graphStatus InferShape4Int(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShape4Mx(gert::InferShapeContext* context)
+static ge::graphStatus InferFloatOutputShape(gert::InferShapeContext* context, ge::DataType yDtype)
 {
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
     gert::Shape* yShape = context->GetOutputShape(Y_INDEX);
     gert::Shape* scaleShape = context->GetOutputShape(SCALE_INDEX);
 
-    ge::DataType yDtype = ge::DT_INT8;
-    auto* attrs = context->GetAttrs();
-    if (attrs != nullptr) {
-        const int64_t* pDstDtype = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_DST_TYPE);
-        if (pDstDtype != nullptr) {
-            yDtype = static_cast<ge::DataType>(*pDstDtype);
-        }
-    }
     int64_t scaleLastDim = (yDtype == Ops::NN::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM : MX_SCALE_LAST_DIM;
 
     size_t xDimNum = xShape->GetDimNum();
@@ -361,23 +373,18 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
         }
     }
 
-    if (context->GetOptionalInputShape(3) != nullptr && yDtype == Ops::NN::DT_HIFLOAT4) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "y_dtype",
-                                              Ops::NN::FormatString("%d", static_cast<int32_t>(yDtype)).c_str(),
-                                              "Grouped RotateQuant requires MX FP4/FP8 output.");
-        return ge::GRAPH_FAILED;
-    }
-
-    if (IsRotateQuantDav3510Support()) {
+    const auto arch = GetRotateQuantNpuArch();
+    if (SupportsMxOutput(arch)) {
         if (yDtype == ge::DT_FLOAT4_E2M1 || yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_FLOAT8_E5M2 ||
-            yDtype == Ops::NN::DT_HIFLOAT4) {
-            OP_CHECK_IF(CheckInputShape4Mx(context) == ge::GRAPH_FAILED,
-                        OP_LOGE_WITHOUT_REPORT(context, "Invalid input shape for mxfp8"), return ge::GRAPH_FAILED);
-            return InferShape4Mx(context);
+            (yDtype == Ops::NN::DT_HIFLOAT4 && SupportsHif4Output(arch))) {
+            OP_CHECK_IF(CheckFloatInputShape(context, yDtype) == ge::GRAPH_FAILED,
+                        OP_LOGE_WITHOUT_REPORT(context, "Invalid shape for floating-point quantization"),
+                        return ge::GRAPH_FAILED);
+            return InferFloatOutputShape(context, yDtype);
         } else {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 context->GetNodeName(), "y_dtype", Ops::NN::FormatString("%d", static_cast<int32_t>(yDtype)).c_str(),
-                "For this platform, supported output dtypes are FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2 and HIFLOAT4.");
+                "Use FLOAT4_E2M1, FLOAT8_E4M3FN or FLOAT8_E5M2. HIFLOAT4 requires DAV_9201 or DAV_9202.");
             return ge::GRAPH_FAILED;
         }
     } else {
@@ -412,20 +419,21 @@ static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* cont
         }
     }
 
-    if (IsRotateQuantDav3510Support()) {
+    const auto arch = GetRotateQuantNpuArch();
+    if (SupportsMxOutput(arch)) {
         if (yDtype == ge::DT_FLOAT4_E2M1) {
             context->SetOutputDataType(Y_INDEX, ge::DT_FLOAT4_E2M1);
             context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT8_E8M0);
         } else if (yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_FLOAT8_E5M2) {
             context->SetOutputDataType(Y_INDEX, yDtype);
             context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT8_E8M0);
-        } else if (yDtype == Ops::NN::DT_HIFLOAT4) {
+        } else if (yDtype == Ops::NN::DT_HIFLOAT4 && SupportsHif4Output(arch)) {
             context->SetOutputDataType(Y_INDEX, Ops::NN::DT_HIFLOAT4);
             context->SetOutputDataType(SCALE_INDEX, Ops::NN::DT_HIFLOAT4_SCALE);
         } else {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 context->GetNodeName(), "y_dtype", Ops::NN::FormatString("%d", static_cast<int32_t>(yDtype)).c_str(),
-                "For this platform, supported output dtypes are FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2 and HIFLOAT4.");
+                "Use FLOAT4_E2M1, FLOAT8_E4M3FN or FLOAT8_E5M2. HIFLOAT4 requires DAV_9201 or DAV_9202.");
             return ge::GRAPH_FAILED;
         }
     } else {

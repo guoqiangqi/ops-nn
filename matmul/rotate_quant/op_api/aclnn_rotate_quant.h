@@ -23,18 +23,20 @@ extern "C" {
  * @param [in] x: npu，待旋转量化的输入张量，必选参数。
  * device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16。
  * 支持非连续的Tensor，数据格式支持ND。
+ * Ascend 960PR/DT的HiF4场景支持1至7维输入，记最后一维为N。
  * @param [in] rotation: npu, 旋转矩阵，必选参数，数据类型与x保持一致。
  * device侧的aclTensor，数据类型支持FLOAT16、BFLOAT16。
  * 支持非连续的Tensor，数据格式支持ND。
+ * HiF4支持(K,K)共享旋转和(N/K,K,K)分段旋转，K为64或128，N为K的整数倍。
  * @param [in] alpha: clamp需要限制的范围的缩放系数，可选参数。
  * device侧的aclTensor，shape为(1,)，数据类型为BFLOAT16，取值范围[0.0, 1.0]。
- * 如果为空或值为0.0，不做clamp处理。
+ * 如果为空或值为0.0，不做clamp处理。HiF4要求alpha为nullptr。
  * @param [in] axis: 表示量化发生的轴（reduce轴）。
- * 目前只支持-1。
+ * 可取-1或最后一维的正索引。
  * @param [in] roundMode: 表示数据转换的模式。
- * 支持"rint"、"round"、"floor"，默认值为"rint"。
+ * 支持"rint"、"round"、"floor"，默认值为"rint"。HiF4仅支持"rint"。
  * @param [in] scaleAlg: 表示scale的计算算法。
- * 默认值为0，支持取值0、1、2。在mxfp4场景中只支持0和2。
+ * 默认值为0，支持取值0、1、2。在mxfp4场景中只支持0和2。HiF4仅支持0。
  * @param [in] dstTypeMax: 表示量化目标类型的最大值。
  * 在MX场景（mxfp4/float8_xx）中，当scaleAlg=0时dstTypeMax必须为0.0；
  * 当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内。
@@ -43,7 +45,7 @@ extern "C" {
  * @param [out] yOut: 量化后的输出张量。
  * device侧的aclTensor，MX场景数据类型支持FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT4；
  * INT场景数据类型支持INT8、INT32。数据格式支持ND。
- * 当trans为false时，shape为(M, N)；当trans为true时，shape为(N, M)。
+ * MX和HiF4的输出shape与x一致。INT8输出shape为(M, N)，INT4打包为INT32时输出shape为(M, N/8)。
  * @param [out] scaleOut: 动态量化计算出的缩放系数。
  * device侧的aclTensor，MX场景数据类型支持FLOAT8_E8M0；HIFLOAT4场景数据类型支持HIFLOAT4_SCALE；
  * INT场景数据类型支持FLOAT。数据格式支持ND。

@@ -237,7 +237,8 @@ static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphSt
     ASSERT_EQ(impl->infer_shape(context), expected);
     if (expected == ge::GRAPH_SUCCESS) {
         EXPECT_EQ(*context->GetOutputShape(0), gert::Shape({29, n}));
-        EXPECT_EQ(*context->GetOutputShape(1), gert::Shape({29, (n + 63) / 64, 2}));
+        const int64_t last = outputType == Ops::NN::DT_HIFLOAT4 ? 1 : 2;
+        EXPECT_EQ(*context->GetOutputShape(1), gert::Shape({29, (n + 63) / 64, last}));
     }
 }
 
@@ -258,8 +259,12 @@ TEST_F(RotateQuantInferShape, Dav920SeriesGroupedMxAndHiFloat4)
         CheckGroupedInferShapePlatform(soc, ge::GRAPH_SUCCESS, 0, arch);
         CheckGroupedInferShapePlatform(soc, ge::GRAPH_SUCCESS, 3, arch);
         CheckGroupedInferShapePlatform(soc, ge::GRAPH_FAILED, 2, arch);
-        CheckGroupedInferShapePlatform(soc, ge::GRAPH_FAILED, 0, arch, Ops::NN::DT_HIFLOAT4);
+        CheckGroupedInferShapePlatform(soc, ge::GRAPH_SUCCESS, 0, arch, Ops::NN::DT_HIFLOAT4);
+        CheckGroupedInferShapePlatform(soc, ge::GRAPH_SUCCESS, 3, arch, Ops::NN::DT_HIFLOAT4);
+        CheckGroupedInferShapePlatform(soc, ge::GRAPH_FAILED, 2, arch, Ops::NN::DT_HIFLOAT4);
     };
+    CheckGroupedInferShapePlatform("Ascend950", ge::GRAPH_FAILED, 0, static_cast<int32_t>(Ops::Base::DAV_3510),
+                                  Ops::NN::DT_HIFLOAT4);
     checkPlatform("Ascend960DT", static_cast<int32_t>(Ops::Base::DAV_9201));
     checkPlatform("Ascend960PR", static_cast<int32_t>(Ops::Base::DAV_9202));
 }

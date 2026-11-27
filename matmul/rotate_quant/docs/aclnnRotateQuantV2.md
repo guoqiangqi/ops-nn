@@ -2,6 +2,9 @@
 
 ## 产品支持情况
 
+<!-- npu="960" id13 -->
+- <term>Ascend 960PR&960DT系列产品</term>：支持
+<!-- end id13 -->
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
@@ -29,7 +32,7 @@
 - **用户选择建议**：
   - 若需要指定量化的分组情况，请选择V2版本。
 
-- 接口功能：对张量x进行旋转变换，然后执行可选的clamp操作，最后执行MX量化（目标数据类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2）。
+- 接口功能：对张量x进行旋转变换，然后执行可选的clamp操作，最后执行MX量化（目标数据类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2）。Ascend 960PR/DT还支持旋转后执行HiF4量化。
 - 计算公式：
   1. 旋转变换
 
@@ -319,7 +322,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>输出</td>
       <td>量化后的输出张量</td>
       <td>输出Tensor需预先分配。yOut的数据类型即为量化输出类型（y_dtype），torch单算子调用时通过参数传入，aclnn调用时无需单独传入y_dtype参数，通过yOut获取dtype即可。</td>
-      <td>FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2、INT8、INT32</td>
+      <td>FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT4、INT8、INT32</td>
       <td>ND</td>
       <td>1-7</td>
       <td>√</td>
@@ -329,7 +332,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>输出</td>
       <td>动态量化计算出的缩放系数</td>
       <td>输出Tensor需预先分配。</td>
-      <td>FLOAT8_E8M0、FLOAT</td>
+      <td>FLOAT8_E8M0、HIFLOAT4_SCALE、FLOAT</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -434,6 +437,19 @@ aclnnStatus aclnnRotateQuantV2(
 
 ## 约束说明
 
+<!-- npu="960" id12 -->
+- <term>Ascend 960PR&960DT系列产品</term>的HiF4输出支持以下组合，其中 `S = N/K`。
+
+  | M轴分组 | x | 所有特征段共享旋转 | 每个特征段独立旋转 |
+  | --- | --- | --- | --- |
+  | 无 | `[..., N]`，1～7维 | `[K,K]` | `[S,K,K]` |
+  | 有 | `[M,N]` | `[E,K,K]` | `[E,S,K,K]` |
+
+  - x和rotation同为FLOAT16或BFLOAT16。K取64或128，N为K的整数倍。
+  - group_list为INT64的 `[E]` 张量，E取1～1024。group_list_type取0表示累计行数，取1表示各组行数。允许空组和仅覆盖M的前缀，未覆盖行保留原输出。
+  - yOut与x同形，类型为HIFLOAT4。沿末维每64个元素生成一个4字节的HIFLOAT4_SCALE，scaleOut形状为 `[..., N/64, 1]`。
+  - alpha传nullptr，roundMode取"rint"或nullptr，scaleAlg取0，dstTypeMax取0，trans取false。
+<!-- end id12 -->
 <!-- npu="950" id9 -->
 - <term>Ascend 950PR&950DT系列产品</term>：
   - group_list支持传入nullptr。

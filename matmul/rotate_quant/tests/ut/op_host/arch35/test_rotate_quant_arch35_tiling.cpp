@@ -183,27 +183,22 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
         const bool hif4 = test_params.yDataType == Ops::NN::DT_HIFLOAT4;
         auto workspaceSizes = tiling_context->GetWorkspaceSizes(1);
         ASSERT_NE(workspaceSizes, nullptr);
-        const size_t expectedWorkspace = ROTATE_QUANT_SYS_WORKSPACE_BYTES +
-                                         (hif4 ? static_cast<size_t>(data->M) * data->N * sizeof(float) : 0);
-        EXPECT_EQ(workspaceSizes[0], expectedWorkspace);
+        EXPECT_EQ(workspaceSizes[0], ROTATE_QUANT_SYS_WORKSPACE_BYTES);
         const uint64_t alignedM = (data->mL1 + 15UL) / 16 * 16;
         const uint64_t rotationBytes = static_cast<uint64_t>(data->K) * data->K * 2;
+        EXPECT_LE(data->mL1 * data->K, 16384);
+        EXPECT_LE(2 * (alignedM * data->K * 2 + rotationBytes), stoull(aicore_spec.at("l1_size")));
+        EXPECT_LE(2 * alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
+        EXPECT_LE(2 * alignedM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
+        EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2, stoull(aicore_spec.at("l0_b_size")) / 2);
         if (hif4) {
             EXPECT_EQ(data->ubDB, 1);
-            EXPECT_EQ(data->baseK, data->K);
-            EXPECT_LE(alignedM * data->K * 2 + rotationBytes, stoull(aicore_spec.at("l1_size")));
-            EXPECT_LE(alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
-            EXPECT_LE(alignedM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
+            EXPECT_GE(stoull(aicore_spec.at("ub_size")), 72704UL);
         } else {
-            EXPECT_LE(data->mL1 * data->K, 16384);
-            EXPECT_LE(2 * (alignedM * data->K * 2 + rotationBytes), stoull(aicore_spec.at("l1_size")));
-            EXPECT_LE(2 * alignedM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
-            EXPECT_LE(2 * alignedM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
             EXPECT_GE(data->ubDB, 1);
             EXPECT_LE(data->ubDB, 2);
             const uint64_t ubWorkspace = 52736UL + static_cast<uint64_t>(data->mL1) * 32;
             EXPECT_LE(data->ubDB * ubWorkspace, stoull(aicore_spec.at("ub_size")));
-            EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2, stoull(aicore_spec.at("l0_b_size")) / 2);
         }
         if (data->K == 256) {
             EXPECT_EQ(data->baseK, 64);
@@ -261,11 +256,11 @@ static string MakeCompileInfoForTest(const string& arch, uint32_t vectorCores)
     return info;
 }
 
-// Exercise A6's 1:1 MX Tensor API and HiFloat4 Basic API paths.
+// Exercise A6's single-AIV Tensor API paths for MX and HiFloat4.
 static RotateQuantArch35Data MakeDav920SeriesCase(const string& soc, bool hif4, bool multiRot, uint32_t vectorCores = 0)
 {
     RotateQuantArch35Data data;
-    data.case_name = soc + (hif4 ? "_hif4" : multiRot ? "_mx_multi_rot" : "_mx_shared");
+    data.case_name = soc + (hif4 ? "_hif4" : "_mx") + (multiRot ? "_multi_rot" : "_shared");
     const auto arch = TestNpuArch(soc);
     data.expectedAivRatio = arch == "dav3510" ? 2 : 1;
     const uint32_t expectedVectorCores = 32 * data.expectedAivRatio;
@@ -448,8 +443,8 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      false,
      ge::GRAPH_SUCCESS,
      1}, // DAV_920系列 AIC:AIV=1:1 -> aivNumRatio=1
-    // 7: hif4 3D rot (nKRatio>1) -> tiling校验失败 (hif4 only supports 2D rotation)
-    {"v121_hif4_bf16_k64_3d_rot_fail",
+    // 7: one HiF4 rotation per K-wide segment
+    {"v121_hif4_bf16_k64_3d_rot",
      COMPILE_INFO_DAV9201,
      {{4, 128}, {4, 128}},
      {{2, 64, 64}, {2, 64, 64}},
@@ -463,7 +458,8 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      0,
      0.0f,
      false,
-     ge::GRAPH_FAILED},
+     ge::GRAPH_SUCCESS,
+     1},
 
     // ==================== dav9201 (v121) mxfp success cases ====================
     // 8: mxfp4 bf16 x, K=64, scaleAlg=0, scale shape (4, 1, 2)
@@ -826,9 +822,6 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
                         continue;
                     }
                     for (bool multiRot : {false, true}) {
-                        if (hif4 && multiRot) {
-                            continue;
-                        }
                         for (int64_t m : {1, 17, 32769}) {
                             auto data = MakeDav920SeriesCase(soc, hif4, multiRot);
                             const int64_t n = 3 * k;
@@ -844,8 +837,8 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
                             const int64_t scaleLastDim = hif4 ? 1 : 2;
                             data.scale_shape = {{m, (n + 63) / 64, scaleLastDim}, {m, (n + 63) / 64, scaleLastDim}};
                             if (hif4 && m == 32769) {
-                                data.expectedML1 = k == 64 ? 512 : 256;
-                                data.expectedTailML1 = 3;
+                                data.expectedML1 = k == 64 ? 256 : 128;
+                                data.expectedTailML1 = multiRot ? 1 : 3;
                                 data.expectedUbDB = 1;
                             }
                             cases.push_back(data);
@@ -872,7 +865,8 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
         cases.push_back(data);
 
         data = MakeDav920SeriesCase(soc, true, true);
-        data.case_name += "_reject_multi_rot";
+        data.case_name += "_reject_wrong_segment_count";
+        data.rot_shape = {{2, 128, 128}, {2, 128, 128}};
         data.expect_status = ge::GRAPH_FAILED;
         cases.push_back(data);
 
@@ -988,7 +982,7 @@ static const auto mxWorkspacePipelineCases = MakeMxWorkspacePipelineCases();
 INSTANTIATE_TEST_SUITE_P(RotateQuantMxWorkspacePipelineCases, TilingRotateQuantArch35,
                          testing::ValuesIn(mxWorkspacePipelineCases));
 
-static vector<RotateQuantArch35Data> MakeHif4BasicApiCases()
+static vector<RotateQuantArch35Data> MakeHif4TensorApiCases()
 {
     struct MainlineCase {
         int64_t k;
@@ -999,18 +993,40 @@ static vector<RotateQuantArch35Data> MakeHif4BasicApiCases()
         uint32_t tailM;
         uint32_t cores;
     };
-    // Expected values come from the mainline A6 single-buffer Basic API tiling.
+    // The two L0A stages and the 16K-element epilogue each bound the largest tile.
     const MainlineCase baselines[] = {
-        {64, 1, 1, 512, 16, 1, 1},       {64, 17, 1, 512, 16, 1, 2},      {64, 16385, 1, 512, 512, 1, 32},
-        {64, 16385, 3, 512, 512, 3, 32}, {128, 1, 1, 256, 16, 1, 1},      {128, 17, 1, 256, 16, 1, 2},
-        {128, 8193, 1, 256, 256, 1, 32}, {128, 8193, 3, 256, 256, 3, 32},
+        {64, 1, 1, 256, 16, 1, 1},       {64, 17, 1, 256, 16, 1, 2},      {64, 16385, 1, 256, 256, 1, 32},
+        {64, 16385, 3, 256, 256, 3, 32}, {128, 1, 1, 128, 16, 1, 1},      {128, 17, 1, 128, 16, 1, 2},
+        {128, 8193, 1, 128, 128, 1, 32}, {128, 8193, 3, 128, 128, 3, 32},
     };
     vector<RotateQuantArch35Data> cases;
     for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+        for (bool rankOne : {true, false}) {
+            auto data = MakeDav920SeriesCase(soc, true, true);
+            data.case_name += rankOne ? "_rank1" : "_rank7";
+            data.x_shape = rankOne ? gert::StorageShape{{384}, {384}} :
+                                     gert::StorageShape{{1, 1, 1, 1, 1, 17, 384}, {1, 1, 1, 1, 1, 17, 384}};
+            data.y_shape = data.x_shape;
+            data.scale_shape = rankOne ? gert::StorageShape{{6, 1}, {6, 1}} :
+                                         gert::StorageShape{{1, 1, 1, 1, 1, 17, 6, 1}, {1, 1, 1, 1, 1, 17, 6, 1}};
+            data.expectedML1 = 16;
+            data.expectedTailML1 = 1;
+            data.expectedBlockDim = rankOne ? 3 : 6;
+            cases.push_back(data);
+        }
+        for (const uint32_t ubBytes : {72704U, 72703U}) {
+            auto boundary = MakeDav920SeriesCase(soc, true, false);
+            boundary.case_name += "_ub_" + to_string(ubBytes);
+            const string oldUb = "\"UB_SIZE\": 253952";
+            boundary.compile_info.replace(boundary.compile_info.find(oldUb), oldUb.size(),
+                                          "\"UB_SIZE\": " + to_string(ubBytes));
+            boundary.expect_status = ubBytes == 72704U ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+            cases.push_back(boundary);
+        }
         for (ge::DataType inputType : {ge::DT_FLOAT16, ge::DT_BF16}) {
             for (const auto& baseline : baselines) {
                 auto data = MakeDav920SeriesCase(soc, true, false);
-                data.case_name = string(soc) + "_hif4_basic_api_k" + to_string(baseline.k) + "_m" +
+                data.case_name = string(soc) + "_hif4_tensor_api_k" + to_string(baseline.k) + "_m" +
                                  to_string(baseline.m) + "_segments" + to_string(baseline.segments) + "_dtype" +
                                  to_string(static_cast<int32_t>(inputType));
                 const int64_t n = baseline.k * baseline.segments;
@@ -1042,14 +1058,14 @@ static vector<RotateQuantArch35Data> MakeHif4BasicApiCases()
     return cases;
 }
 
-static const auto hif4BasicApiCases = MakeHif4BasicApiCases();
-INSTANTIATE_TEST_SUITE_P(RotateQuantHif4BasicApiCases, TilingRotateQuantArch35, testing::ValuesIn(hif4BasicApiCases));
+static const auto hif4TensorApiCases = MakeHif4TensorApiCases();
+INSTANTIATE_TEST_SUITE_P(RotateQuantHif4TensorApiCases, TilingRotateQuantArch35, testing::ValuesIn(hif4TensorApiCases));
 
 static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType, ge::DataType groupDtype,
                                ge::graphStatus expected, bool hasAlpha = true, const string& socVersion = "Ascend950",
                                int64_t k = 32, int64_t rotSlices = 0, int64_t ratio = 3,
                                const map<string, uint64_t>& resources = map<string, uint64_t>(), int64_t m = 29,
-                               uint32_t expectedUbDB = 2, uint32_t expectedML1 = 0)
+                               uint32_t expectedUbDB = 2, uint32_t expectedML1 = 0, bool hif4 = false)
 {
     RotateQuantArch35Data test_params;
     const auto arch = TestNpuArch(socVersion);
@@ -1068,7 +1084,12 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         test_params.rot_shape = gert::StorageShape({rotNum, rotSlices, k, k}, {rotNum, rotSlices, k, k});
     }
     test_params.y_shape = gert::StorageShape({m, n}, {m, n});
-    test_params.scale_shape = gert::StorageShape({m, (n + 63) / 64, 2}, {m, (n + 63) / 64, 2});
+    const int64_t scaleLast = hif4 ? 1 : 2;
+    test_params.scale_shape = gert::StorageShape({m, (n + 63) / 64, scaleLast}, {m, (n + 63) / 64, scaleLast});
+    if (hif4) {
+        test_params.yDataType = Ops::NN::DT_HIFLOAT4;
+        test_params.scaleDataType = Ops::NN::DT_HIFLOAT4_SCALE;
+    }
     test_params.expect_status = expected;
     gert::StorageShape alpha_shape = {{1}, {1}};
     gert::StorageShape group_shape = {{groupNum}, {groupNum}};
@@ -1192,7 +1213,8 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         EXPECT_LE(2 * alignedBaseM * data->baseK * 2, stoull(aicore_spec.at("l0_a_size")));
         EXPECT_LE(2 * alignedBaseM * data->K * 4, stoull(aicore_spec.at("l0_c_size")));
         EXPECT_LE(static_cast<uint64_t>(data->baseK) * data->baseN * 2, stoull(aicore_spec.at("l0_b_size")) / 2);
-        EXPECT_LE(data->ubDB * (52736UL + static_cast<uint64_t>(data->mL1) * 32), stoull(aicore_spec.at("ub_size")));
+        const uint64_t slotBytes = hif4 ? 72704UL : 52736UL + static_cast<uint64_t>(data->mL1) * 32;
+        EXPECT_LE(data->ubDB * slotBytes, stoull(aicore_spec.at("ub_size")));
         if (k == 256) {
             if (resources.count("L0B_SIZE") == 0) {
                 EXPECT_EQ(data->baseK, 64);
@@ -1200,6 +1222,20 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
             EXPECT_LE(data->mL1, 64);
         }
         EXPECT_EQ(tiling_context->GetBlockDim(), 32);
+    }
+}
+
+TEST(RotateQuantGroupedTiling, HiF4SharedAndPerSegmentRotation)
+{
+    for (const char* soc : {"dav9201", "dav9202"}) {
+        for (int64_t k : {64, 128}) {
+            for (int64_t type : {0, 1}) {
+                for (int64_t slices : {0, 3}) {
+                    CheckGroupedTiling(7, 7, type, ge::DT_INT64, ge::GRAPH_SUCCESS, false, soc, k, slices, 3, {}, 29,
+                                       1, 16, true);
+                }
+            }
+        }
     }
 }
 
