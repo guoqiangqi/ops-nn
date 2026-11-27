@@ -112,11 +112,6 @@ static constexpr int64_t DIMNCHW_N = 0;
 static constexpr int64_t DIMNCHW_C = 1;
 static constexpr int64_t DIMNCHW_H = 2;
 static constexpr int64_t DIMNCHW_W = 3;
-static constexpr int64_t DIMNCDHW_N = 0;
-static constexpr int64_t DIMNCDHW_C = 1;
-static constexpr int64_t DIMNCDHW_D = 2;
-static constexpr int64_t DIMNCDHW_H = 3;
-static constexpr int64_t DIMNCDHW_W = 4;
 
 const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_GROUPS_DEFAULT = {
     // input, weight, output, bias
@@ -693,19 +688,10 @@ public:
                 return ACLNN_ERR_PARAM_INVALID;
             }
         } else {
-            if (IsSocNeedTranspose()) {
-                if (weightFormat != Format::FORMAT_NCDHW && weightFormat != Format::FORMAT_NDHWC) {
-                    OP_LOGE_FOR_INVALID_FORMAT(
-                        engine.entityName, "filter", GeFormatToString(weightFormat),
-                        GeFormatToString(Format::FORMAT_NCDHW) + " or " + GeFormatToString(Format::FORMAT_NDHWC));
-                    return ACLNN_ERR_PARAM_INVALID;
-                }
-            } else {
-                if (weightFormat != Format::FORMAT_NCDHW) {
-                    OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", GeFormatToString(weightFormat),
-                                               GeFormatToString(Format::FORMAT_NCDHW));
-                    return ACLNN_ERR_PARAM_INVALID;
-                }
+            if (weightFormat != Format::FORMAT_NCDHW) {
+                OP_LOGE_FOR_INVALID_FORMAT(engine.entityName, "filter", GeFormatToString(weightFormat),
+                                           GeFormatToString(Format::FORMAT_NCDHW));
+                return ACLNN_ERR_PARAM_INVALID;
             }
         }
         if (outputFormat != Format::FORMAT_NCDHW) {
@@ -1293,18 +1279,9 @@ static aclnnStatus ContiguousPreProcess(const aclTensor*& input, const aclTensor
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus TransposePreProcess(const aclTensor*& weight, Format currentStorageFormat, aclOpExecutor* executor)
+static aclnnStatus TransposePreProcess(const aclTensor*& weight, aclOpExecutor* executor)
 {
-    Format expectedViewFormat;
-    FVector<int64_t> inputDims;
-
-    if (currentStorageFormat == Format::FORMAT_NCHW) {
-        inputDims = {DIMNCHW_N, DIMNCHW_H, DIMNCHW_W, DIMNCHW_C};
-        expectedViewFormat = Format::FORMAT_NHWC;
-    } else {
-        inputDims = {DIMNCDHW_N, DIMNCDHW_D, DIMNCDHW_H, DIMNCDHW_W, DIMNCDHW_C};
-        expectedViewFormat = Format::FORMAT_NDHWC;
-    }
+    FVector<int64_t> inputDims = {DIMNCHW_N, DIMNCHW_H, DIMNCHW_W, DIMNCHW_C};
 
     auto permPre = executor->AllocIntArray(inputDims.data(), inputDims.size());
     CHECK_RET(permPre != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -1312,12 +1289,12 @@ static aclnnStatus TransposePreProcess(const aclTensor*& weight, Format currentS
     weight = l0op::Transpose(weight, permPre, executor);
     CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    const_cast<aclTensor*>(weight)->SetViewFormat(expectedViewFormat);
-    const_cast<aclTensor*>(weight)->SetStorageFormat(expectedViewFormat);
-    const_cast<aclTensor*>(weight)->SetOriginalFormat(expectedViewFormat);
+    const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NHWC);
+    const_cast<aclTensor*>(weight)->SetStorageFormat(Format::FORMAT_NHWC);
+    const_cast<aclTensor*>(weight)->SetOriginalFormat(Format::FORMAT_NHWC);
 
-    OP_LOGD("Transpose weight format from %s to %s.", op::ToString(currentStorageFormat).GetString(),
-            op::ToString(expectedViewFormat).GetString());
+    OP_LOGD("Transpose weight format from %s to %s.", op::ToString(Format::FORMAT_NCHW).GetString(),
+            op::ToString(Format::FORMAT_NHWC).GetString());
     return ACLNN_SUCCESS;
 }
 
@@ -1430,12 +1407,6 @@ public:
             (bias->GetDataType() == DataType::DT_FLOAT16 || bias->GetDataType() == DataType::DT_BF16)) {
             bias = l0op::Cast(bias, DataType::DT_FLOAT, executor);
             CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
-
-        if (IsSocNeedTranspose() && groups == 1) {
-            if (weight->GetStorageFormat() == Format::FORMAT_NCDHW) {
-                return TransposePreProcess(weight, Format::FORMAT_NCDHW, executor);
-            }
         }
 
         return ACLNN_SUCCESS;
@@ -1566,7 +1537,7 @@ public:
 
         if (IsSocNeedTranspose() && groups == 1) {
             if (weight->GetStorageFormat() == Format::FORMAT_NCHW) {
-                return TransposePreProcess(weight, Format::FORMAT_NCHW, executor);
+                return TransposePreProcess(weight, executor);
             }
         }
 
