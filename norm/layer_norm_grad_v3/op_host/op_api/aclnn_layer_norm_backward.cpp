@@ -153,6 +153,10 @@ static bool CheckDimLimitsAndNormalizedRange(const aclTensor* gradOut, const acl
     OP_CHECK_MAX_DIM(input, MAX_DIM_LEN, return false);
     OP_CHECK_MAX_DIM(mean, MAX_DIM_LEN, return false);
     OP_CHECK_MAX_DIM(rstd, MAX_DIM_LEN, return false);
+    OP_CHECK_MIN_DIM(gradOut, LEAST_NORMALIZED_SHAPE_LEN, return false);
+    OP_CHECK_MIN_DIM(input, LEAST_NORMALIZED_SHAPE_LEN, return false);
+    OP_CHECK_MIN_DIM(mean, LEAST_NORMALIZED_SHAPE_LEN, return false);
+    OP_CHECK_MIN_DIM(rstd, LEAST_NORMALIZED_SHAPE_LEN, return false);
     if (normalizedShape->Size() > MAX_DIM_LEN) {
         OP_LOGE_FOR_INVALID_LISTSIZE("aclnnLayerNormBackward", "normalizedShape",
                                      std::to_string(normalizedShape->Size()).c_str(),
@@ -161,12 +165,15 @@ static bool CheckDimLimitsAndNormalizedRange(const aclTensor* gradOut, const acl
     }
     if ((*outputMask)[GRAD_INPUT_INDEX]) {
         OP_CHECK_MAX_DIM(gradInputOut, MAX_DIM_LEN, return false);
+        OP_CHECK_MIN_DIM(gradInputOut, LEAST_NORMALIZED_SHAPE_LEN, return false);
     }
     if ((*outputMask)[GRAD_WEIGHT_INDEX]) {
         OP_CHECK_MAX_DIM(gradWeightOut, MAX_DIM_LEN, return false);
+        OP_CHECK_MIN_DIM(gradWeightOut, LEAST_NORMALIZED_SHAPE_LEN, return false);
     }
     if ((*outputMask)[GRAD_BIAS_INDEX]) {
         OP_CHECK_MAX_DIM(gradBiasOut, MAX_DIM_LEN, return false);
+        OP_CHECK_MIN_DIM(gradBiasOut, LEAST_NORMALIZED_SHAPE_LEN, return false);
     }
 
     // 2.检查normalizedShape的长度是否大于等于1
@@ -187,6 +194,7 @@ static bool CheckDimLimitsAndNormalizedRange(const aclTensor* gradOut, const acl
     // 5.校验weight存在时与normalizedShape间的关系
     if (weightOptional) {
         OP_CHECK_MAX_DIM(weightOptional, MAX_DIM_LEN, return false);
+        OP_CHECK_MIN_DIM(weightOptional, LEAST_NORMALIZED_SHAPE_LEN, return false);
         OP_CHECK_WRONG_DIMENSION(weightOptional, normalizedShape->Size(), return false);
         if (!CheckShapeEqual(weightOptional, normalizedShape)) {
             return false;
@@ -195,6 +203,7 @@ static bool CheckDimLimitsAndNormalizedRange(const aclTensor* gradOut, const acl
     // 6.校验bias存在时与normalizedShape间的关系
     if (biasOptional) {
         OP_CHECK_MAX_DIM(biasOptional, MAX_DIM_LEN, return false);
+        OP_CHECK_MIN_DIM(biasOptional, LEAST_NORMALIZED_SHAPE_LEN, return false);
         OP_CHECK_WRONG_DIMENSION(biasOptional, normalizedShape->Size(), return false);
         if (!CheckShapeEqual(biasOptional, normalizedShape)) {
             return false;

@@ -555,32 +555,6 @@ int Init(int32_t deviceId, aclrtStream* stream)
     return 0;
 }
 
-bool CheckHardwareSupport()
-{
-    const char* socName = aclrtGetSocName();
-    if (socName == nullptr) {
-        LOG_PRINT("Warning: Cannot get SOC name, skip hardware check\n");
-        return true;
-    }
-
-    LOG_PRINT("Current SOC: %s\n", socName);
-
-    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr) {
-        return true;
-    }
-
-    LOG_PRINT("Warning: This operator only supports Ascend950, current SOC '%s' is not supported. Skip test.\n",
-              socName);
-    return false;
-}
-
-void Finalize(int32_t deviceId, aclrtStream stream)
-{
-    (void)aclrtDestroyStream(stream);
-    (void)aclrtResetDevice(deviceId);
-    (void)aclFinalize();
-}
-
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                     aclDataType dataType, aclTensor** tensor)
@@ -615,12 +589,6 @@ int main()
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-
-    if (!CheckHardwareSupport()) {
-        LOG_PRINT("\n=== Test SKIPPED (hardware not supported) ===\n");
-        Finalize(deviceId, stream);
-        return 0;
-    }
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     float eps = 1e-6;
